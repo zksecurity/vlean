@@ -1,0 +1,1319 @@
+# vlean: succinct proofs of Lean 4 kernel checking
+
+Status: design draft v0.2, 2026-11-16. Nothing is implemented yet.
+
+This document records the architecture agreed in the initial design session. It is the single
+source of truth for the design and is written to be read without access to that session. The work
+plan and its status are in `ROADMAP.md`.
+
+How to read it:
+
+- Appendix A lists the decisions, who made each, and the alternatives that were not chosen. Do not
+  reopen a row marked "User" without asking the user.
+- Appendix C is a glossary. Several words ("level", "core", "leaf", "trace", "K") have a fixed
+  meaning here.
+- Appendix D lists the stack APIs and limits that were read from the pinned sources.
+- Appendix E lists what is deliberately not specified yet and which roadmap step decides it. If
+  something you need is neither in the text nor in Appendix E, treat it as a gap in this document
+  and raise it. Do not guess.
+- Numbers quoted from other projects were collected in a research pass and have not been
+  re-measured here; they are marked "reported".
+
+## 1. Summary
+
+vlean produces a succinct proof that a set of Lean 4 declarations is accepted by the Lean kernel.
+
+- The kernel is expressed as a purpose-built circuit: a set of AIRs connected by LogUp interaction
+  buses, on the OpenVM `stark-backend` (SWIRL proof system). There is no zkVM and no guest program.
+- The circuit does not re-run the kernel's algorithm. The prover supplies a typing derivation as
+  structured witness tables (expressions, substitutions, reductions, equalities, typings), and the
+  circuit checks each row against one inference rule. Premises are fetched from other rows through
+  buses, and the bus-balancing argument ties the derivation together.
+- Declarations are content-addressed. Checked declarations are leaves of a Merkle tree. A proof
+  states "every leaf under subtree S was checked, using only declarations that are members of tree
+  C". Such proofs compose by hashing two subtrees together and verifying both proofs in one
+  recursion node.
+- Building on an already proven library such as Mathlib costs one recursion node. Merging two
+  independently proven developments costs one hash and one recursion node.
+
+## 2. Goals and non-goals
+
+Goals
+
+1. A succinct proof that every declaration in a committed set is accepted by a faithful formulation
+   of the Lean 4 kernel rules, including inductive types, recursors, quotients, and literal
+   extensions.
+2. Reuse without re-proving: extend, merge, and re-root proven sets at recursion cost only.
+3. All checking logic in custom AIRs. OpenVM is used only for the proof system and for its
+   recursive verifier circuit.
+4. Parallel proving: the final environment is fixed up front, batches are proven independently and
+   aggregated as a tree.
+5. Per-declaration axiom sets, so a verifier learns exactly which axioms a theorem depends on.
+
+Non-goals
+
+- Zero knowledge. The backend has no hiding and none is wanted. Succinctness is the only goal.
+- Anything above the kernel: elaboration, tactics, type-class resolution.
+- `unsafe` and `partial` declarations. They are outside the logic. The importer drops them and no
+  rule admits them (section 5.5).
+- On-chain verification. The first verifier is native Rust; an EVM wrapper is a later option.
+- Reproducing the C++ kernel's search strategy. Only its rules are reproduced (section 5.5).
+
+## 3. Background
+
+### 3.1 The stack at the pinned versions
+
+Read from `openvm-org/stark-backend` at `a6b4761` (v2.1.0) and `openvm-org/openvm` at `df4e8c5`
+(v2.1.0).
+
+| Fact | Consequence for vlean |
+|---|---|
+| Proof system is SWIRL: multilinear, sumcheck-based, WHIR as PCS. The FRI code is gone. | No quotient polynomials, no extension-field trace columns. |
+| Interactions are proven with a GKR fractional sumcheck over all AIRs at once and add no committed columns. | A rule with many premises pays per interaction, not per column. This is what makes derivation checking cheap. |
+| Bus semantics: for each bus, the total multiplicity of every distinct message is zero in the field F. | Lookups and permutation checks are conventions on top; their soundness conditions are ours to meet (section 8.2). |
+| Constraints see the current and next row only. Max degree is 3 in the app preset and 4 in the recursion presets, counting interaction message and count expressions. | Rules must be local to a row; everything else goes through buses. |
+| A message has at most 127 fields. | Not binding: our widest messages carry a few digests. |
+| No verifier challenges are available inside AIR constraints. | Anything randomised must be expressed as a bus. |
+| Every interaction carries a constant `count_weight`. Per bus, the verifier checks that the sum over AIRs of (total `count_weight` on that bus) times height stays below p (BabyBear, about 2^31). Over all AIRs, it checks that interactions per row times height stays below `max_interaction_count`, which is p in the production presets. | Caps the size of one proof. This, not cell count, is the binding budget (section 8.12). |
+| The recursive verifier enforces only the second bound on its child, and refuses at construction any child key with a height constraint that the bound does not imply. | Every `count_weight` in K must be 0 or 1 (sections 8.2 and 10). |
+| The leaf and internal aggregation presets assume at most 50 AIRs, 100 interactions and 1,000 constraints per AIR, 2,000 columns, and heights up to 2^21 (leaf) or 2^19 (internal). | The link and join circuits must fit these or carry their own soundness calculation (section 10). |
+| One proof covers many AIRs with independent power-of-two heights. An AIR can be absent from a proof unless registered with `add_required_air`. | Rule AIRs that a batch does not use cost nothing. Obligations must never live only in an optional AIR (section 12). |
+| App preset assumptions for 100-bit security: at most 100 AIRs, 30,000 columns, 2^24 rows per AIR, 2048 x 2^24 stacked cells. | The kernel circuit must fit these. |
+| No zero knowledge anywhere in the backend. | Matches the non-goal. |
+| `openvm-recursion-circuit` provides `VerifierSubCircuit`, a set of 39 AIRs that verifies stark-backend proofs for any child verifying key. Its tests verify non-VM fixture AIRs. | We can verify kernel-circuit proofs recursively without touching the VM. |
+| The aggregation layer around it (`openvm-continuations`, `VmPvsAir`) is VM-specific. | We write our own aggregation AIRs (section 10). |
+| `openvm-circuit-primitives` (range checkers, bitwise lookup, comparison sub-AIRs) and `openvm-poseidon2-air` depend only on stark-backend. | Reusable as they are. |
+| stark-backend has a `lean` feature that extracts AIR constraints and interactions to Lean 4. | A path to formally verifying the rule AIRs later. |
+
+### 3.2 Prior art
+
+- **zkPi** (Laufer, Ozdemir, Boneh; ePrint 2024/267). Checks a supplied derivation in R1CS. Targets
+  Lean 3, has no delta rule (definitions are inlined), no universe polymorphism, no quotients, and
+  no reuse across proofs. Reported coverage: 14.1% of sampled Mathlib theorems. It validates the
+  derivation-checking idea and shows what a non-compositional design costs.
+- **Ix** (Argument Computer). A Lean 4 kernel in-circuit with content-addressed constants, on
+  Plonky3 with FRI. It re-runs the kernel's `infer`/`whnf`/`defeq` as memoised functions in a DSL
+  (Aiur). Reported: all of Mathlib proven in 78 shards. It is the closest existing system.
+- **Independent kernels**: `lean4lean` (Lean, with a formal typing judgment), `nanoda_lib` (Rust),
+  and the `lean-kernel-arena` test suite. These are the references for rules and for testing.
+
+How vlean differs: it checks a certificate instead of re-running the algorithm, so only the
+successful derivation is proven and none of the kernel's failed heuristics; it runs on the audited
+OpenVM stack with its recursion circuit; and its accumulator makes proven sets composable.
+
+### 3.3 Lean kernel facts that shape the design
+
+- The kernel generates recursors; they are not supplied. Admitting an inductive type is the most
+  complex part of the kernel, especially nested and mutual inductives.
+- The input is lean4export's NDJSON, format version 3.1.0 (read at `df81913`, toolchain
+  v4.36.0-rc1). The export includes the declarations the kernel generates itself (recursors, the
+  quotient constants) and informational fields. Each definition carries a safety field: `safe`,
+  `unsafe` or `partial`.
+- The kernel refuses a safe declaration that mentions an `unsafe` or `partial` constant
+  (`type_checker.cpp`, `infer_constant`).
+- The kernel checks that every new name is fresh. Content addressing removes the need for this.
+- Whether theorem bodies can be unfolded is in flux. The C++ kernel still unfolds them as a last
+  resort; Lean PR #14896 (open) makes them opaque. vlean treats them as opaque.
+- Accelerated `Nat` operations on literals (reported at lean4 `cc15f31`): `succ, add, sub, mul,
+  pow, gcd, mod, div, beq, ble, land, lor, xor, shiftLeft, shiftRight`. String literals expand to
+  `String.ofList` of characters.
+- Reported scale for Mathlib: about 670,000 to 770,000 kernel constants, about 272 million stored
+  expression nodes, three axioms in use (`propext`, `Classical.choice`, `Quot.sound`). The official
+  checker needs about 10^13 instructions; the fastest independent checker about 4.5 x 10^11.
+
+## 4. Architecture overview
+
+```
+ Lean project
+     |  lean4export (NDJSON)
+     v
+ [importer]      strip names and metadata, compute content addresses          (untrusted)
+     v
+ [planner]       split into batches, assign strata, fix the final tree R      (untrusted)
+     v
+ [tracer]        run a kernel search, keep the successful derivation          (untrusted)
+     |  certificate: a list of rule instances
+     v
+ [kernel circuit K]   one STARK per batch:  imports |- exports                (trusted rules)
+     v
+ [link circuit]       verify K proof; check imports are in C; build subtree S
+     v                                 statement  Cov(S, C)
+ [join circuit]       verify two proofs; hash subtrees; optional weakening
+     v                                 statement  Cov(H(S1,S2), C)
+ final proof  Cov(R, R)   --->   [native verifier]
+```
+
+Components and proposed crates:
+
+| Crate | Role | Trusted |
+|---|---|---|
+| `vlean-rules` | The rule catalog, written in the rule DSL (section 9). | Yes: this is the kernel. |
+| `vlean-dsl` | Compiles rules to AIRs, trace generators, a reference checker, and docs. | Yes. |
+| `vlean-circuit` | Kernel circuit K: generated rule AIRs plus hand-written stores and hashing. | Yes. |
+| `vlean-agg` | Link and join circuits on top of `openvm-recursion-circuit`. | Yes. |
+| `vlean-hash` | The hashing spec in plain Rust: digests, addresses, info digests, cores, leaves, tree nodes. | Yes: the verifier uses it. |
+| `vlean-verify` | Native verifier; checks one declaration against a root (section 5.2). | Yes. |
+| `vlean-import` | Reads lean4export output; computes addresses, info digests and axiom sets with `vlean-hash`. | No. |
+| `vlean-plan` | Batch planning, strata, tree shape. | No. |
+| `vlean-trace` | Tracing kernel that emits certificates. | No. |
+| `vlean-prove` | Trace generation and proving orchestration. | No. |
+
+## 5. Statement and trust model
+
+### 5.1 Definitions
+
+- **Address**: an 8-element BabyBear digest that identifies a declaration by its content, including
+  the addresses of every declaration it mentions (section 6).
+- **Interface info**: the data a dependent may observe about a declaration: its type, and
+  kind-specific data such as a definition's value or a recursor's rules.
+- **Axiom set**: the set of addresses of axioms a declaration depends on, transitively.
+- **Core**: the triple (address, interface info digest, axiom set digest), hashed.
+- **Stratum** (plural strata): a natural number attached to each leaf, giving the declaration's
+  layer in the dependency order between batches. All exports of one batch share a stratum, and a
+  batch may only import leaves of strictly smaller stratum. It plays the role of a build-order
+  number (section 7.4).
+- **Leaf**: a core plus a name digest and a stratum, hashed. Leaves are what the Merkle tree
+  stores.
+- **Valid core**: all three of the following hold.
+  1. The declaration at that address, together with everything its address transitively refers
+     to, forms an environment that the reference theory accepts (section 5.5 names the reference).
+     For a theorem this is existential: some proof term of the statement is accepted. The address
+     does not say which.
+  2. The interface info is sound for it: every typing or reduction fact a dependent can draw from
+     the info is justified by the kernel's rules for that declaration. For kinds whose info has the
+     same fields as the address this is automatic. For block members it is a real condition
+     (section 8.9). It does not require the info to be the most general one (open question 10).
+  3. The axiom set is an upper bound: the declaration, and for a theorem the proof that was
+     checked, depends on no axiom outside the set. A superset is still valid. An honest prover
+     produces the exact set of section 6.4.
+
+### 5.2 What the final proof asserts
+
+The verifier holds a root R, a proof, and the expected constants: the verifying-key commitments of
+the kernel, link, and join circuits, and the digest of the primitives table (section 8.10). How
+many distinct join keys exist is settled by the stack spike (section 10). If the proof verifies and
+its public values say subject = context = R with the expected constants, then:
+
+> Every leaf in the tree with root R has a valid core.
+
+To check one theorem, a user needs R, the final proof, and for that theorem a Merkle path, a name
+digest, a stratum, and an axiom list. The user
+
+1. obtains the kernel-level statement and the definitions it transitively mentions as lean4export
+   output, and computes the theorem's address and info digest with `vlean-hash` (hashing only, no
+   type checking);
+2. checks that the axiom list contains only axioms they accept, and hashes it to the axiom set
+   digest;
+3. forms the core, then the leaf with the supplied name digest and stratum, and verifies the path
+   to R.
+
+The name digest and stratum are taken as given and need no trust: any values that make the path
+verify identify a leaf of the tree, and every leaf has a valid core.
+
+### 5.3 Soundness argument in three layers
+
+1. **Proof system.** STARK and recursion soundness plus collision resistance of Poseidon2 give that
+   each coverage statement (section 7.2) holds as stated.
+2. **Inside a batch.** Every fact row follows from its premises by a sound rule, and the premise
+   relation is well-founded (section 8.3). By induction every fact is true, so the batch establishes
+   "if all imported cores are valid then all exported cores are valid".
+3. **Across batches.** Every leaf carries a stratum, and a batch may only import leaves of strictly
+   smaller stratum. By induction on the stratum, every leaf of a closed tree is valid (section 7.4).
+
+### 5.4 Trusted base
+
+Trusted: the rule catalog and the DSL that compiles it; the hand-written store and hashing AIRs;
+the link and join AIRs; stark-backend's verifier and OpenVM's recursion circuit; Poseidon2; the
+primitives table; and, on the verifier's side, `vlean-hash`, which turns an exported Lean statement
+into an address.
+
+A user also trusts Lean's elaborator and lean4export to the extent that the exported kernel-level
+statement means what they intended. Every external kernel checker shares this.
+
+Not trusted: the importer, planner, tracer, and prover. If they misbehave, proving fails or yields
+a proof about different addresses than the user expects, which the user's own address calculation
+detects. The importer and the verifier share `vlean-hash`; only the verifier's use of it is
+trusted.
+
+### 5.5 Reference and intended divergences
+
+**Reference.** The soundness target is the typing judgment of lean4lean's formal theory: every
+derivation the rule catalog accepts must correspond to a derivation there. The behavioural
+reference, used for the tracer and for differential tests, is the C++ kernel of the pinned Lean
+toolchain (the pin is made in roadmap step 3). Completeness relative to the C++ kernel is not
+claimed. It is measured.
+
+Divergences are maintained as an explicit list, in the manner of lean4lean's `divergences.md`.
+
+| Divergence | Effect |
+|---|---|
+| Rules are nondeterministic: the circuit accepts any derivation built from kernel steps, with no fixed strategy. | Each rule is a step the kernel may take, so an accepted derivation corresponds to a kernel that guesses every heuristic choice correctly. Soundness is argued per rule against the reference theory, not by comparison with the C++ search. This is the source of the efficiency. |
+| Theorem bodies are never unfolded. | Completeness risk only. To be measured on Mathlib (section 14). |
+| `let` is typed and reduced by substituting the value, with no let-bound free variables. | Inferred types differ syntactically from the C++ kernel's but are definitionally equal. |
+| Declarations are identified by content, not by name. Name freshness is not checked. | Two Lean constants with identical content share an address. |
+| `unsafe` and `partial` declarations are not admitted: the importer drops them and no rule admits them. | A safe declaration cannot mention them (section 3.3), so nothing provable is lost. |
+| Targets kernel semantics of Lean v4.35 or later. | v4.34 fixed kernel soundness bugs (reported). |
+
+## 6. Content addressing
+
+### 6.1 Hash primitive
+
+Poseidon2 over BabyBear, width 16, 8-element digests, as used throughout the OpenVM stack. Every
+hashed object starts with a tag that fixes its kind and arity, so encodings are injective and no
+object of one kind can be reinterpreted as another.
+
+The tables below fix which fields are hashed. Everything else about the encoding belongs to the
+hashing spec (roadmap step 2) and is listed in Appendix E: sponge or compression mode, tag values,
+padding, list and array hashing, limb widths, the order used to sort addresses, the enumeration of
+block members, and the encodings of `name_digest` and `stratum`. One constraint is known: OpenVM's
+Merkle sub-AIRs hash an internal node as a Poseidon2 compression of two digests, with an optional
+tagged variant (Appendix D). The spec should pick a node hash those sub-AIRs can compute, or say
+that vlean writes its own.
+
+### 6.2 Expressions and universe levels
+
+Each node is hashed from its tag, its small fields, and the digests of its children. A term
+therefore has exactly one digest, independent of how the prover shares sub-terms or orders its
+tables. (The one exception is the block-relative mode of section 6.3, used only to compute the
+address of an inductive block.) No serialisation format exists.
+
+Addressing is syntactic. Neither terms nor universe levels are normalised before hashing, so an
+address is that of the declaration exactly as exported.
+
+| Node | Hashed fields |
+|---|---|
+| bound variable | de Bruijn index |
+| sort | level digest |
+| constant | address of the declaration, digest of the level list |
+| application | digests of function and argument |
+| lambda, pi | digests of domain and body. Binder names and binder info are dropped. |
+| let | digests of type, value, body |
+| projection | address of the structure, field index, digest of the term |
+| Nat literal | digest of the limbs |
+| String literal | digest of the bytes |
+| self-reference (block-relative mode only) | index of the inductive within its block |
+
+Free variables are never hashed because declarations are closed. Metadata nodes are stripped at
+import.
+
+Levels: `zero`, `succ l`, `max a b`, `imax a b`, `param i`. Universe parameters are positional.
+
+Cost: about two permutations per distinct node. A serialised-stream hash would need about five
+times fewer permutations but requires a canonical serialisation and a decoder; it stays an option
+if hashing dominates (section 14).
+
+### 6.3 Declarations
+
+In this table u is the number of universe parameters. Address tags and info tags are different.
+
+| Kind | Address preimage | Info preimage |
+|---|---|---|
+| axiom | tag, u, type digest | tag, u, type digest |
+| definition | tag, u, type digest, value digest | tag, u, type digest, value digest |
+| theorem | tag, u, type digest | tag, u, type digest |
+| opaque | tag, u, type digest, value digest | tag, u, type digest |
+| inductive block | tag, u, number of (term) parameters, and for every inductive of the block the digest of its type and of each constructor type, all in block-relative mode | none: a block is not a leaf, only its members are |
+| block member (inductive type, constructor, recursor) | tag, block address, role, index | tag, u, type digest, plus derived data: counts, flags, and for recursors the reduction rules (section 8.9) |
+| quotient | tag, address of `Eq`; four members by index | tag, u, type digest (the four types are fixed) |
+
+Notes
+
+- **Address and info are separate hashes.** For axioms, definitions and theorems the two preimages
+  have the same fields, and the core carries both only for uniformity. For opaque constants the
+  info omits the value. For block members the info is derived data that the address does not
+  determine by hashing alone.
+
+- **Theorems are addressed by statement only.** Dependents never unfold a theorem, so the address
+  still binds everything a dependent can observe. Proof terms are checked but never hashed, two
+  proofs of one statement share an address, and a verifier can compute a theorem's address from its
+  statement alone.
+- **Opaque constants keep their value in the address** even though dependents cannot see it. Lean
+  does not identify two opaque constants with the same type, so vlean must not either.
+- **Blocks.** A block's address is computed in block-relative mode: a reference to one of the
+  block's own inductive types is hashed as a self-reference node with the inductive's index, and
+  every other node as in section 6.2. This keeps the hash acyclic. Everywhere else, including in a
+  member's info, the same reference is an ordinary constant hashed with the member's address.
+  Recursors are not part of the block content. They are derived, and the circuit certifies that a
+  member's info is correctly derived for its address. A block and all its members are admitted in
+  one batch. The enumeration of roles and indices, including the recursors of mutual and nested
+  blocks, is fixed by the hashing spec.
+- **Reducibility hints** are not hashed. They only guide the untrusted search.
+
+### 6.4 Axiom sets
+
+The axiom set of a declaration is: itself if it is an axiom, united with the axiom sets of every
+constant mentioned in its type and value. For a theorem this includes the proof term. This matches
+what `#print axioms` computes. For an inductive block it is the union over all types and
+constructor types of the block, and every member carries it.
+
+Representation: a sorted list of axiom addresses, hashed as a chain. The order on addresses is
+fixed by the hashing spec. The empty set has a fixed digest. Because the list is sorted and
+duplicate-free, equal sets have equal digests.
+
+Per-declaration axiom sets mean that the same theorem statement can appear with two different axiom
+sets, as two leaves with the same address. A user picks the leaf whose axiom set they accept.
+
+### 6.5 Core and leaf
+
+```
+core = H(CORE, address, info_digest, axiom_set_digest)
+leaf = H(LEAF, core, name_digest, stratum)
+```
+
+- `name_digest` is a hash of the Lean name, computed outside the circuits and treated as an opaque
+  value by them. This is the soft binding of names: a leaf attests a name for an address, but
+  nothing enforces that names are unique or that an address has one name.
+- `stratum` is a small natural number used for cross-batch ordering (section 7.4).
+- The kernel circuit works only with cores. Names and strata belong to the link layer. Renaming a
+  declaration or re-planning strata therefore never invalidates a kernel proof.
+
+## 7. Accumulator
+
+### 7.1 Tree
+
+A binary Merkle tree of arbitrary shape. A tree is one of three things: `EMPTY`, a fixed digest
+that denotes the empty set; a leaf as in 6.5; or an internal node `H(NODE, left, right)`. Domain
+separation keeps the three apart. The tree denotes the set of its leaves. There are no positions
+and no ordering between leaves.
+
+### 7.2 Coverage statement
+
+`Cov(S, C)`, with S the subject root and C the context root:
+
+> For every leaf under S there is a verified kernel batch proof that exports the leaf's core, and
+> every core that batch imports is the core of a leaf under C whose stratum is strictly smaller.
+
+A root R is **valid** when `Cov(R, R)` holds.
+
+### 7.3 Rules
+
+| Rule | From | Conclude | Cost |
+|---|---|---|---|
+| Link | a kernel proof of `imports |- exports`; a stratum s; for each import a leaf under C with stratum below s | `Cov(E, C)`, with E the tree of the export leaves at stratum s | one recursive verification plus one Merkle path per import |
+| Join | `Cov(S1, C)` and `Cov(S2, C)` | `Cov(H(S1, S2), C)` | one hash, one recursion node |
+| Weaken | `Cov(S, C)` and a Merkle path showing C is a subtree of C' | `Cov(S, C')` | one path, folded into a join node |
+| Empty | nothing | `Cov(EMPTY, C)` | free; lets a join node take a single child |
+
+Weaken is sound because the leaves under C are also leaves under C'. Empty holds vacuously.
+
+A final proof is always a join proof. An environment with a single batch is closed by joining its
+link proof with `EMPTY`.
+
+### 7.4 Why strata
+
+Content addressing makes dependency cycles between declarations infeasible, since a cycle would be
+a hash cycle. That is not enough here, because a kernel proof establishes an implication for a
+whole batch: all imports valid implies all exports valid. Dependencies between batches can be
+cyclic even when dependencies between declarations are not. Example: batch 1 exports x and z, where
+z uses y; batch 2 exports y, which uses x. Batch 1 imports y and batch 2 imports x. The two
+implications "y valid implies x valid" and "x valid implies y valid" prove nothing.
+
+Two ways out were considered:
+
+1. Argue that a derivation about a term can only use declarations in that term's dependency cone,
+   so each export depends only on its own imports. This is a property of the whole rule catalog and
+   would have to be re-established for every rule added.
+2. Make the order explicit. Each leaf carries a stratum, and a batch at stratum s may import only
+   leaves with stratum below s.
+
+vlean uses the second. It costs one small field per leaf and one range check per import, and it
+makes the cross-batch argument a plain induction on the stratum that does not depend on the rule
+catalog. The planner assigns strata from a topological order of the batch dependency graph and
+splits batches when that graph has a cycle. Strata need not be dense, so leaving gaps keeps them
+stable when the dependency graph changes.
+
+### 7.5 Workflows
+
+**Proving a library from scratch.** Addresses, info digests and axiom sets are all computable from
+the export without type checking: the export contains the recursors and other declarations that
+Lean's kernel generated, and axiom sets follow from the dependency graph. The planner therefore
+fixes all batches, strata, and the final tree R before any proving. Every batch is proven and
+linked against C = R in parallel, and the results are joined pairwise up to `Cov(R, R)`.
+
+The canonical info of a block member is the hashing spec's encoding of what Lean generated. If a
+tracer derives different info, that batch's exports will not match R. This is a prover-side
+failure, never a soundness problem.
+
+**Building on a proven library.** Given `Cov(M, M)` for Mathlib and a new development D, set
+R = H(M, D). Link D's batches against C = R, join them to `Cov(D, R)`, weaken `Cov(M, M)` to
+`Cov(M, R)` with a one-step path, and join. The overhead on top of proving D is one recursion node.
+
+**Merging two developments.** Given `Cov(X, X)` and `Cov(Y, Y)`, set R = H(X, Y), weaken both, and
+join. One hash and one recursion node. No conflict is possible because nothing is keyed by name.
+
+**Upgrading a library.** A batch whose imports and exports are unchanged keeps its kernel proof,
+because the kernel proof mentions no root, name, or stratum. Only linking and joining are redone.
+
+## 8. The kernel circuit K
+
+### 8.1 Facts, rows, and buses
+
+A **fact** is a tuple asserting something, for example "expression 17 is the application of 4 to
+9" or "expression 17 has type 23". Each kind of fact has its own bus.
+
+Each trace row asserts one fact as the conclusion of one rule. The row
+
+- **provides** its conclusion on that fact's bus, with a multiplicity equal to the number of times
+  other rows use it, and
+- **looks up** each premise on the premise's bus, with multiplicity one.
+
+Design rules that follow from the backend:
+
+- **Pull, never push.** Every obligation is a lookup made by the row that benefits from the fact.
+  A fact that nobody provides cannot be looked up. No soundness condition is ever enforced only by
+  the presence of a row in an optional AIR. The two lists that leave the circuit as public values
+  (imports and exports) are not bus obligations: they are chains inside required AIRs
+  (section 8.11).
+- **One bus per fact kind.** Identifiers are meaningful only on their own bus, so an expression id
+  cannot be mistaken for a level id.
+- **Padding rows** have a validity flag of zero, which forces every count on the row to zero.
+
+### 8.2 Several AIRs providing on one bus
+
+The backend documentation assumes one table AIR per lookup bus. vlean lets several rule AIRs
+provide on the same judgment bus, because a judgment has many rules and a single wide AIR would
+carry every rule's columns and interactions on every row. This needs its own argument.
+
+Conditions imposed on every fact bus B:
+
+1. Every lookup on B has a count constrained to be boolean and `count_weight` 1. This is what
+   `LookupBus::lookup_key` emits.
+2. Every provider interaction on B has a count of minus a multiplicity column and `count_weight` 0.
+   This is what `LookupBus::add_key_with_lookups` emits.
+3. On every provider row, a non-zero multiplicity implies the row's validity flag is one, and a
+   valid row satisfies all constraints of its rule.
+4. There are no other interactions on B.
+
+Claim: if B balances, every looked-up message is the conclusion of some valid provider row.
+
+Argument: with condition 1, the number of lookups on B is below p. The native verifier checks this
+through the per-bus height constraint that keygen derives from the weights. The recursive verifier
+checks the total-interactions bound instead, which implies it because every lookup is one
+interaction (section 10). Take a message looked up L times, with 0 < L < p. Balance says L plus the
+sum of provider counts for that message is zero in F. If every provider count for that message
+were zero, L would be zero modulo p, a contradiction. So some provider row with that message has
+non-zero multiplicity, and by condition 3 it is valid.
+
+The backend documentation lists "single lookup table" as a soundness assumption to be checked by
+inspecting the verifying key. vlean departs from it deliberately, and this section should be
+reviewed as such. The argument proves membership in the union of the provider tables, which is
+exactly what derivation checking needs. It has not been exercised in code; the stack spike does
+that (ROADMAP step 1).
+
+### 8.3 Well-foundedness
+
+A lookup proves that a premise appears somewhere, not that it was derived first. Without an order,
+facts could justify each other in a circle. Three orders are enforced, each by range checks:
+
+| Order | Applies to | Enforced as |
+|---|---|---|
+| Identifier order | stores (expressions, levels, arrays) | a node's children have strictly smaller ids (section 8.4 gives the id scheme) |
+| Rank | all five judgments | each judgment fact carries a rank; every judgment premise has a strictly smaller rank |
+| Admission rank | use of declarations inside a batch | a declaration admitted by the batch is admitted at some rank; any fact that uses a constant fact about it has a larger rank (section 8.8). Imported declarations have admission rank zero. |
+
+Structural functions need no order of their own: a structural fact about a node has premises only
+about that node's children, and the store is well-founded.
+
+With these, the facts of a batch form a well-founded dependency graph in which judgments rest on
+smaller judgments, structural facts, and stores; structural facts rest on structural facts about
+smaller nodes; and stores rest on smaller store entries. The admission rank makes a batch behave
+like a kernel adding declarations one at a time: admitting a declaration cannot rely on itself.
+
+Ranks are prover-chosen field elements, range-checked to a fixed bit width, and compared by
+range-checking the difference. They are part of the fact's message. Ranks and admission ranks
+share one scale. Rank 0 is reserved for imported declarations, so every judgment has rank at
+least 1. The bit width is a parameter (Appendix E).
+
+Digest facts are the one family with no enforced order across declarations: the digest of a
+constant node needs the address of its slot, which needs the digest of that declaration's type. No
+order is needed, because every digest fact is an actual Poseidon2 computation and a cycle would be
+a fixed point of the hash.
+
+### 8.4 Stores
+
+Stores hold objects and give them identifiers. An identifier is `seq * N + tag`. The tag is a
+constant that tells apart the N store AIRs providing on one store bus, counting split copies. `seq`
+is a column constrained to increase strictly from one valid row to the next, with gaps allowed.
+Identifiers are therefore unique by construction and each denotes exactly one object. The gaps let
+every AIR place its nodes anywhere in the common order, so the rule "children have smaller ids"
+does not tie the heights of the store AIRs together. Bit widths are parameters (Appendix E). A
+depth attribute is the alternative (open question 8).
+
+The prover is not required to deduplicate: two identifiers for the same term are harmless, because
+equality by identifier is sound whenever it applies. An honest prover deduplicates to keep traces
+small. Distinct identifiers never stand for a claim that two objects differ. The places where this
+needs care:
+
+- `Abs` replaces a free variable only where the node's identifier equals the given one. A second
+  copy of the same variable under another identifier stays in place and is then caught by the `fvb`
+  check every caller makes (section 8.5).
+- `Occurs` and block-relative digests recognise a block's inductives by the slots of the block
+  being admitted. The same block imported under another slot is an ordinary constant, hashed by its
+  address, so what is being admitted is then simply a different block with a different address.
+- Two slots with one address are harmless. Facts about one do not transfer to the other, which
+  costs only completeness.
+
+| Store | Contents |
+|---|---|
+| Expression | node kind and up to three fields; split into nullary, binary, and ternary AIRs. Kinds: bound variable, free variable, sort, constant (a slot and a level list), application, lambda, pi, let, projection, Nat literal, String literal |
+| Level | universe level nodes |
+| Arrays | immutable arrays of expressions or levels with indexed lookup: substitutions, argument spines, telescopes, level lists |
+| Nat | naturals as limb arrays, with a one-row fast path for small values |
+| String | byte arrays |
+| Axiom set | an identifier bound to a digest, and optionally to the sorted list of axiom addresses behind it |
+| Constant slots | the declarations the batch imports or admits. A constant node refers to a slot, never directly to an address |
+
+Bus message layouts are not fixed. The working shape for the expression bus is
+`(id, kind, f1, f2, f3, lbr, fvb, lpb, ax)`. How arrays are stored is not designed (Appendix E).
+
+Each expression row also carries four attributes computed from its children:
+
+| Attribute | Meaning | Use |
+|---|---|---|
+| `lbr` | one more than the largest loose bound-variable index | closedness checks; skipping substitution in closed sub-terms |
+| `fvb` | one more than the largest fv-level of a free variable in the term, counting the types the variables carry | freshness when opening binders; skipping abstraction |
+| `lpb` | one more than the largest universe-parameter index | universe parameters are declared; skipping level instantiation |
+| `ax` | axiom set: the union of the axiom sets of all constants in the term | per-declaration axiom sets |
+
+The first three are maxima of the children's values and cost one range check each.
+
+`ax` is an identifier in the axiom-set store, and it is a union. A constant node takes the set of
+its slot. Three shortcuts need no lookup and compare identifiers only: both children carry the same
+set, the left is the empty set, the right is the empty set. Only when two different non-empty sets
+meet does the prover need a merge fact `AxUnion(a, b) = c`. The merge AIR opens both lists against
+their digests and walks them in sorted order. Merge facts are memoised per pair of sets. An
+imported declaration brings its axiom set as a digest only, and the list behind it stays unopened
+unless a merge needs it. An honest prover registers each distinct set once, so equal sets have
+equal identifiers.
+
+Axiom sets are small and few, so a batch in which all declarations share one axiom set performs no
+set operations at all, and the merge AIR is absent from its proof. The list layout and the merge
+AIR are not designed in detail (Appendix E).
+
+### 8.5 Binders and free variables
+
+Decision: locally nameless representation, as in the Lean kernel, with typed and levelled free
+variables.
+
+- A free-variable node is `fvar(d, A)`. d is its **fv-level**, a de Bruijn level that has nothing
+  to do with universe levels. A is its type: an expression with `lbr` zero whose own `fvb` is at
+  most d. The node's `fvb` is d + 1. Typing a free variable returns the type it carries. Judgments
+  therefore need no context and are memoised globally across the batch. Section 8.7 says what a
+  judgment about a term with free variables means.
+- Opening a binder with domain A over body b uses `fvar(d, A)` for any d at least `fvb` of the
+  binder. This guarantees the variable does not occur in b or A, nor in the type of any variable
+  that does. A rule that opens binders of two terms at once, such as `defeq-lam`, takes d at least
+  the `fvb` of both.
+- Closing a binder abstracts that exact node, matched by identifier, and then requires the
+  result's `fvb` to be at most d. The check rejects any other variable at fv-level d or above, so
+  two variables can never be merged into one binder.
+- Substituted values are always closed with respect to bound variables (`lbr` is zero), enforced
+  when a substitution array is built. Substitution therefore never shifts de Bruijn indices, and no
+  shifting relation exists in the circuit.
+
+Why freshness is critical: if two nested binders could be opened with the same variable, a body
+such as "x = y" would be checked as "x = x". With a definitional-equality check that also opens
+binders, this proves statements like "for all x y, x = y".
+
+### 8.6 Structural functions
+
+These are functions on stored terms, defined by recursion on the term. Their facts are memoised and
+ordered by identifier, so they need no rank.
+
+| Fact | Definition |
+|---|---|
+| `Inst(e, sigma, k) = e'` | sigma is an array of n expressions, each with `lbr` zero. Bound variable k + j becomes `sigma[j]` for j below n. k grows by one under each binder. There is no rule for a bound variable at k + n or above, so a fact exists only when `lbr(e)` is at most k + n, and no index is ever lowered. |
+| `Abs(e, sigma, d, k) = e'` | the opposite direction. sigma is an array of n free-variable nodes with fv-levels d + n - 1 down to d (innermost binder first). The node `sigma[j]`, matched by identifier, becomes bound variable k + j. k grows by one under each binder. Every other node is unchanged. The caller must check that `fvb(e')` is at most d. |
+| `LInst(e, ls) = e'` | replace universe parameter i by `ls[i]` in every level inside e, without normalising. Defined when `lpb(e)` is at most the length of ls. A companion fact does the same on a single level. |
+| `Spine(e) = (head, args)` | e is `head` applied to the entries of the array `args` in order, and `head` is not an application. Used in both directions. |
+| `Tele` | a family of relations that open or close a whole telescope of binders against an array of fresh variables. Needed for inductive types (section 8.9). Not designed yet (Appendix E). |
+| `Occurs(e, block) = bit` | 1 if a constant node for one of the block's inductive slots occurs in e, otherwise 0. A total function: both values are certified. |
+| `Digest(e) = digest` | the content digest of section 6.2. `DigestIn(e, block) = digest` is the block-relative variant of section 6.3. It equals `Digest(e)` when `Occurs(e, block)` is 0. |
+
+The array conventions (entry j for bound variable k + j, innermost first) are the working choice.
+Rule catalog v0 may change them, in this one place.
+
+Each has a shortcut rule driven by an attribute: `Inst` returns e unchanged when `lbr(e)` is at
+most k, `Abs` when `fvb(e)` is at most d, `LInst` when `lpb(e)` is zero. These correspond to the
+cached flags the C++ kernel uses for the same purpose.
+
+### 8.7 Judgments
+
+| Judgment | Reading |
+|---|---|
+| `Check(e, T)` | e is well-typed and has type T |
+| `Infer(e, T)` | if e is well-typed, T is its type. Arguments are not re-checked. Mirrors the kernel's infer-only mode. |
+| `Red(e, e')` | if e is well-typed, e' is well-typed and definitionally equal to e. e' is reached from e by head reduction steps. |
+| `DefEq(a, b)` | if a and b are well-typed, they are definitionally equal |
+| `LvlLeq(u, v)` | u is at most v under every assignment of universe parameters |
+
+Level equality is `LvlLeq` in both directions.
+
+Five properties of this set matter.
+
+**Subjects have no loose bound variables.** Every term a judgment talks about has `lbr` zero.
+Binders are always opened before a rule looks inside, and there is no typing rule for a bound
+variable. A rule whose subject is not already covered by a premise carries `lbr = 0` as a side
+condition on the stored attribute.
+
+**Meaning on terms with free variables.** A term with free variables is read in the context made
+of the free variables it reaches, through its own nodes and through the types those variables
+carry, ordered by fv-level, each with the type it carries. `Check(e, T)` means: in every such
+context that is well-formed, e has type T. The other judgments are read the same way. Typing a
+free variable therefore needs no premise. A context is well-formed when every carried type is a
+type over the lower variables. Rules establish this where they create a variable, because they
+only open a binder whose domain is known, or assumed, to be a type. A declaration is closed, so at
+the top level the context is empty and the statement is unconditional.
+
+**Only positive facts are needed.** The kernel asks for weak-head normal forms, but every use is
+positive: "the type of f reduces to a pi", "this type reduces to a sort". So `Red` certifies a
+reduction sequence and never certifies that a term is stuck. The prover reduces exactly as far as
+the rule needs.
+
+**No general transitivity for `DefEq`.** `DefEq` facts are conditional on both sides being
+well-typed. The kernel's invariant is that every term it compares is a sub-term or a reduct of a
+checked term, which is well-typed by subject reduction. A transitivity rule through a prover-chosen
+middle term would break that invariant. Equalities are therefore chained only through `Red`.
+(Subject reduction is known to fail in corner cases of Lean's theory. The C++ kernel relies on it
+in the same way; vlean inherits that reliance and adds nothing to it.)
+
+**When a conditional fact may be used.** `Infer`, `Red` and `DefEq` facts are conditional on their
+subject terms being well-typed. A rule that concludes `Check` may take such a fact as a premise
+only about terms it has already shown to be well-typed:
+
+- the subject or the type of a `Check` premise of the same rule;
+- a sub-term of such a term, opened with the rule's own fresh variables;
+- the result of a `Red` premise that starts from such a term.
+
+In `check-app` below, T is the type of the checked f, P is a reduct of T, A is a sub-term of P, and
+A' is the type of the checked a. A rule that concludes a conditional judgment may use conditional
+premises about sub-terms and reducts of its own subject, as the kernel's infer-only mode does. The
+rule catalog is reviewed against this criterion.
+
+Representative rules. `@r` is the rank of the conclusion and `@<r` marks a premise of smaller rank.
+
+```
+check-app
+  e = app f a
+  Check(f, T) @<r      Red(T, P) @<r      P = pi A B
+  Check(a, A') @<r     DefEq(A', A) @<r
+  Inst(B, [a], 0) = R
+  -----------------------------------------------
+  Check(e, R) @r
+
+check-lam
+  e = lam A b
+  Check(A, SA) @<r     Red(SA, sort u) @<r                 A is a type
+  x = fvar d A         d >= fvb(e)                         x is fresh
+  Inst(b, [x], 0) = b'
+  Check(b', B') @<r
+  Abs(B', [x], d, 0) = B      fvb(B) <= d                  nothing at level d or above survives
+  P = pi A B
+  -----------------------------------------------
+  Check(e, P) @r
+
+check-const
+  e = const c ls                                             c is a slot
+  ConstType(c) = (n, t) @q        q < r        length(ls) = n        constant fact, section 8.8
+  LInst(t, ls) = T
+  -----------------------------------------------
+  Check(e, T) @r
+
+red-beta        Red(app (lam A b) a, b[a])
+red-delta       Red(const c ls, v[ls])            c a definition with value v, admitted below r
+red-head        Red(f, f')  ==>  Red(app f a, app f' a)
+red-trans       Red(e, e1), Red(e1, e2)  ==>  Red(e, e2)
+
+defeq-refl      DefEq(a, a)
+defeq-red-l     Red(a, a'), DefEq(a', b)  ==>  DefEq(a, b)
+defeq-app       DefEq(f, g), DefEq(a, b)  ==>  DefEq(app f a, app g b)
+defeq-lam       DefEq(A, A'), DefEq(b[x], b'[x]) with x = fvar d A fresh  ==>  DefEq(lam A b, lam A' b')
+defeq-irrel     Infer(a, P), Infer(P, S), Red(S, sort 0), Infer(b, Q), DefEq(P, Q)  ==>  DefEq(a, b)
+```
+
+Premises of the form "Red(T, P)" and "DefEq(A', A)" are optional: when the two identifiers are
+already equal the rule skips the lookup.
+
+The full catalog covers, by group:
+
+- typing: free variables, sorts, constants, application, lambda, pi, let, projection, literals;
+  each in a checking and an inferring variant
+- reduction: beta, delta, zeta, projection of a constructor, recursor on a constructor (iota),
+  K-like reduction for `Eq`-like inductives, structure eta on a recursor's major premise, quotient
+  lift and induction, literal operations, literal to constructor conversion
+- definitional equality: reflexivity, symmetry, reduction on either side, congruence for each node
+  kind, sorts and constants up to level equality, eta, proof irrelevance, structure eta, unit-like
+  types, literal offsets
+- levels: the order on `zero`, `succ`, `max`, `imax`, and case splitting on a parameter
+
+### 8.8 Admitting declarations
+
+**Slots and constant facts.** A slot is a per-batch handle for one declaration. Everything a rule
+may know about a constant comes from *constant facts* keyed by the slot, each carrying an admission
+rank q:
+
+- `ConstType(slot) = (u, type)`, with u the number of universe parameters;
+- `ConstValue(slot) = value`, for definitions;
+- for block members, the facts describing inductives, constructors, recursors and recursor rules.
+
+A rule that uses a constant fact of rank q must itself have a rank above q.
+
+Constant facts have exactly two kinds of provider:
+
+- an **import row** (section 8.11), with q = 0;
+- an **admission row**, which provides the constant facts of the declaration it admits from the
+  same columns, and at the same rank q, as the checks it performs. Its own judgment premises have
+  rank below q, so a declaration cannot be used in its own admission.
+
+There is no third provider, so no declaration can be used without being either admitted in this
+batch or accounted for in the imports. An admission row also provides `Admitted(slot, ...)`, which
+an export row looks up (section 8.11). A declaration that is admitted but not exported is harmless:
+it was checked, it just does not appear in the tree.
+
+One rule group per kind:
+
+| Kind | Conditions |
+|---|---|
+| axiom | the declared type t is closed (`lbr` and `fvb` zero), uses only declared universe parameters (`lpb` at most u), and is a type: `Check(t, S)` and `Red(S, sort l)` for some level l |
+| definition, opaque | as axiom; the value is closed and checks at a type definitionally equal to the declared type |
+| theorem | as definition; in addition the declared type is a proposition: the S above reduces to `sort 0` |
+| quotient | `Eq` has the expected shape; the four types are built from a fixed template held in a preprocessed trace |
+| inductive block | section 8.9; the stages are separate rows at increasing ranks, each providing the constant facts that become available at that stage |
+
+### 8.9 Inductive types
+
+Admission follows the kernel's stages, each providing facts at increasing admission ranks so that
+later stages may use earlier ones and nothing may use itself.
+
+1. **Types.** Each inductive's type is a telescope of the shared parameters and its indices ending
+   in a sort. The types become usable as constants.
+2. **Constructors.** Each constructor type checks; its parameters match the block's; each field's
+   sort is within the inductive's universe unless the inductive is a proposition; each field is
+   strictly positive (`Occurs` is zero, or the field reduces to a telescope ending in an inductive
+   of the block applied to the parameters, with no occurrence in the telescope's domains or in the
+   index arguments); the result is an inductive of the block applied to the parameters. The
+   constructors become usable.
+3. **Elimination data.** Whether the recursor may eliminate into any universe; the K-like flag
+   (Lean's "K" for `Eq`-like inductives, unrelated to the circuit name K); the structure-like flag.
+4. **Recursors.** Motives, minor premises, the recursor type, and one reduction rule per
+   constructor are built from the constructor telescopes with the `Tele` and `Spine` relations.
+   The member's interface info is the digest of the result.
+
+Mutual blocks fit this scheme directly. Nested inductives are handled as the kernel does: the
+prover supplies the auxiliary mutual block and the map between nested applications and auxiliary
+types, and the circuit checks the translation in both directions with a term-replacement relation.
+
+All of this is cold-path: inductive declarations are a small fraction of a library. The rules are
+numerous but each is a small step over the same stores and structural relations as the hot path.
+
+Principle for derived data: it must be sound for any prover and canonical for an honest one. For
+instance, claiming unrestricted elimination must be impossible unless the conditions hold, whereas
+claiming a more restricted recursor than allowed is merely a weaker interface.
+
+Conditions that look negative are all positive facts or total functions:
+
+- "Unless the inductive is a proposition": the prover shows either that the field's sort is within
+  the inductive's universe, or that the inductive's sort is `sort 0`.
+- "No occurrence": `Occurs` is a total function and is certified in both directions.
+- Elimination into any universe, the K-like flag, and the structure-like flag each need positive
+  evidence, for example `LvlLeq(1, l)` for an inductive that is never a proposition. Not claiming a
+  flag needs no evidence and gives a weaker interface.
+
+Open questions 2 and 10 cover what remains to be confirmed here.
+
+### 8.10 Literals and primitives
+
+- **Nat literals.** Operations are certificate relations over limb arrays: addition and subtraction
+  with carries, schoolbook multiplication, division with a supplied quotient and remainder, gcd
+  with supplied Bezout coefficients, power by square-and-multiply, shifts and bitwise operations by
+  limb decomposition. Small operands take a one-row fast path.
+- **String literals.** Expanded to `String.ofList` of characters on demand, at the three places the
+  kernel does so.
+- **Primitives table.** The literal and quotient rules must recognise specific constants: `Nat`,
+  its constructors and accelerated operations, `Bool`, `String`, `Char`, `List`, the quotient
+  constants, `Eq`. Lean hardcodes their names. vlean holds their addresses in a small table whose
+  digest is a public value. The accelerated rules are sound only if those addresses denote the real
+  definitions, so the expected digest is fixed per Lean toolchain version and is part of the
+  verifier's configuration.
+
+### 8.11 Batch boundary and public values
+
+**Imports.** The import AIR is required and has one row per imported declaration. A row holds a
+core and opens it into address, info digest, and axiom set digest, and opens the info into its
+fields. It provides the slot's constant facts with admission rank 0. It binds a digest to a local
+expression through a `Digest` fact only where the batch needs the expression: the type when it is
+used, a definition's value only if the batch unfolds it, a recursor's rules only if the batch
+reduces with them.
+
+The import list is complete by construction, without relying on a bus. The rows form a chain: a
+running hash absorbs the core of each valid row, the step is a transition constraint between
+consecutive rows, valid rows come first, and the value on the last row is the AIR's public value
+`imports`. A row can provide constant facts only if it is valid, and a valid row is always
+absorbed.
+
+**Exports.** An export row looks up `Admitted(slot, ...)`, computes the address, info digest, axiom
+set digest, and core, and feeds the core into a Merkle tree over the batch's exports. The export
+tree AIR is required and exposes the root as `exports`. Leaving a declaration out only makes the
+proof claim less. The shape of this tree is fixed by the hashing spec.
+
+**Public values.** In this backend public values belong to individual AIRs. All three AIRs below
+are registered as required.
+
+| Value | Exposed by | Meaning |
+|---|---|---|
+| `imports` | import AIR | chained digest of the imported cores, in row order |
+| `exports` | export tree AIR | Merkle root over the exported cores |
+| `prims` | primitives AIR | digest of the primitives table |
+
+The kernel proof thus states: if every core in `imports` is valid, every core under `exports` is
+valid. It mentions no tree root, name, or stratum.
+
+### 8.12 AIR inventory and budget
+
+| Group | AIRs (approximate) |
+|---|---|
+| Stores: expression (3), level, arrays (2), Nat, String, axiom set | 9 |
+| Hashing: expression, level, array, and literal digests; Poseidon2 | 5 |
+| Structural functions | 7 |
+| Typing, reduction, definitional equality, levels | 14 |
+| Declarations: imports, simple kinds, inductive stages, nested, quotient | 10 |
+| Nat arithmetic | 5 |
+| Utilities: range checkers, bitwise lookup, primitives, public values, export tree | 6 |
+| Total | about 56 |
+
+Budgets per kernel proof under the app preset:
+
+- at most 100 AIRs and 30,000 columns in total;
+- at most 2^24 rows per AIR; a hot table that needs more is split into identical copies, which the
+  multi-provider design allows directly;
+- the sum over AIRs of interactions per row times height below p, about 2.0 x 10^9. At around ten
+  interactions per row this is about 2 x 10^8 rows, well before the cell limit of 3.4 x 10^10 is
+  reached. **Interactions per row are the quantity to minimise.**
+
+Rough scale, to be replaced by measurement in milestone M0: if one rule row corresponds to between
+50 and 500 instructions of an efficient native checker, Mathlib is between 10^9 and 10^10 rule
+rows. At 2 x 10^8 rows per proof that is 5 to 50 proofs before counting store, hashing, and
+structural rows, which this estimate leaves out. The working guess is tens to a few hundred
+batches.
+
+## 9. The rule DSL
+
+Rules are written once, as inference rules, in a small Rust DSL. A rule declares its conclusion,
+its premises with their buses, its side conditions as polynomial constraints, and how its witness
+columns are computed from a rule instance. A **rule instance** is one application of a rule: the
+rule's name plus the values of its variables (identifiers, ranks, small fields). It becomes one row
+of that rule's AIR.
+
+The DSL's syntax is not designed. Roadmap step 6 derives it from a few hand-written rule AIRs.
+Until the DSL exists, the rule catalog is a paper document and the reference checker is written by
+hand against it. Once the DSL exists it is the source of truth and generates both.
+
+From the catalog the DSL generates:
+
+1. **AIRs.** Rules are grouped; a group shares columns and interaction slots behind a rule
+   selector, so that the number of interactions per row is the maximum over the group's rules
+   rather than the sum. Allocation of columns and slots is done by the compiler under the degree-3
+   limit.
+2. **Trace generation** from certificates.
+3. **A reference checker**: a plain Rust program that replays a certificate against the same rules.
+   It is the executable specification, the fast debugging tool, and the oracle for differential
+   testing of the AIRs.
+4. **A rule catalog document** in inference-rule notation, for review and audit.
+5. **Lean output** through stark-backend's constraint extraction, for later formal verification
+   that each AIR implements its rule.
+
+The DSL also enforces the conventions of sections 8.1 to 8.3 mechanically: boolean lookup counts,
+zero multiplicity on invalid rows, a rank comparison for every judgment premise, and an admission
+rank comparison wherever a constant fact is used. Hand-written AIRs are limited to the stores,
+hashing, arithmetic, and the aggregation layer.
+
+## 10. Recursion and aggregation
+
+Three circuits, all on BabyBear with Poseidon2.
+
+| Layer | Verifies | Own logic | Public values |
+|---|---|---|---|
+| Kernel K | nothing | section 8 | `imports`, `exports`, `prims` |
+| Link | one K proof, with `VerifierSubCircuit` for K's verifying key | rebuilds the import list and export tree from witness cores and checks them against K's public values; for each import, hashes the leaf with its name and stratum, checks the stratum is below the batch's, and verifies a Merkle path to C; hashes export leaves at the batch's stratum into S | S, C, `prims`, verifying-key commitments |
+| Join | up to two proofs, each a link proof or a join proof; a missing child counts as `EMPTY` | optional weakening path for each child from its context to C; S = H(S1, S2); equal `prims` and commitments | S, C, `prims`, verifying-key commitments, layer flag, recursion depth |
+
+### 10.1 How OpenVM's layers recognise their children
+
+vlean copies this pattern. It was read from `openvm-continuations` and `openvm-verify-stark-host`
+at the pinned commit (Appendix D).
+
+- Every aggregation layer has the same list of AIRs, cached traces, and public values. What
+  differs between layers is the constraint DAG of the child, and that enters as a cached trace.
+  This is what lets one verifying key verify children of more than one kind.
+- A proof exposes, for each kind of key below it, a pair: the commitment of the cached DAG trace
+  and a pre-hash of the child verifying key. A pair is set by the first layer that verifies that
+  kind of child and is propagated unchanged above it. Pairs not yet set are zero.
+- A ternary layer flag and a recursion depth say which layer produced a proof. The parent reads
+  them from the child's public values and uses them to decide which pair must equal its own cached
+  commitment. The depth is range-checked; OpenVM allows 2^8.
+- The backend's verifier does not pin cached commitments by itself, which is why the aggregation
+  AIRs compare them and the final verifier compares the propagated pairs with expected constants.
+- OpenVM needs four circuits before the key repeats: app, leaf, internal-for-leaf, and
+  internal-recursive. The last one verifies both internal-for-leaf and internal-recursive proofs.
+
+### 10.2 What this means for vlean
+
+K plays the app role and link plays the leaf role. Join plays the internal roles. That may mean two
+join keys, one for joins directly above link proofs and one for all higher joins, as in OpenVM. The
+number of distinct keys, the exact public-value layout, and the parameters and arity of each layer
+are outputs of the stack spike (ROADMAP step 1).
+
+Known constraints:
+
+- The number and order of AIRs, cached traces, and public values must be identical across the
+  link and join layers, so that the top join key is a fixed point. The link-specific AIRs (import
+  paths, export leaves) and the join-specific AIRs are therefore in the AIR list of both layers,
+  and the ones a layer does not use are empty in its proofs. The layer flag is exposed by a
+  required AIR, and each piece of layer logic must be pulled from it (section 12, item 3).
+- A child may have at most 256 AIRs.
+- The recursion circuit enforces one bound on its child: the sum over AIRs of interactions per row
+  times max(height, 2^l_skip) is below `max_interaction_count`. At construction it panics on any
+  child key with a height constraint this bound does not imply. Every per-bus constraint of K is
+  implied as long as no interaction has a `count_weight` above 1, which section 8.2 guarantees.
+- The SDK's leaf and internal presets assume at most 50 AIRs. `VerifierSubCircuit` has 39
+  (reported), which leaves about 11 for vlean's own aggregation AIRs, unless vlean derives its own
+  parameters with the backend's soundness calculator.
+
+Reuse from OpenVM:
+
+- `VerifierSubCircuit` verifies the child proofs. It delivers the child's public values on its
+  `PublicValuesBus`, which our aggregation AIRs receive. This is the same hook `VmPvsAir` uses.
+- Merkle path and Merkle tree sub-AIRs from `openvm-continuations` and the Poseidon2 lookup AIR
+  from the recursion circuit serve the link and join logic.
+- Layer parameters start from the SDK's leaf and internal presets.
+
+The final proof is a join proof with S = C. The native verifier checks it against the top join
+key and compares the propagated commitments and `prims` with the expected constants. No root layer
+or SNARK wrapper is planned for now.
+
+## 11. Witness generation
+
+```
+lean4export  ->  import  ->  plan  ->  trace  ->  certificate  ->  trace generation  ->  prove
+```
+
+- **Import.** Parse the NDJSON export, drop names and metadata into a side table, drop `unsafe` and
+  `partial` declarations, compute addresses, info digests, and axiom sets with `vlean-hash`, and
+  build the declaration DAG. The export already contains the kernel-generated recursors, which
+  give the canonical info of block members and which the tracer uses as hints.
+- **Plan.** Group declarations into batches that respect the per-proof budgets, typically along
+  module boundaries; assign strata; fix the tree shape and root.
+- **Tracing.** A tracing kernel performs the actual search with the usual heuristics (lazy
+  unfolding by reducibility hints, caches, failed attempts). Only the successful derivation is
+  recorded, as a list of rule instances with identifiers and ranks assigned. Failed branches leave
+  no record.
+- **Certificate.** The interface between search and proving. It is replayable by the reference
+  checker without any proof system, so kernel-logic bugs and circuit bugs are debugged separately.
+  Its format is defined in roadmap step 5. Known requirements: one certificate per batch; it holds
+  the store contents, the slots with their import or export role, and the rule instances.
+- **Trace generation.** Turns a certificate into AIR trace matrices. In this document "trace"
+  alone always means these matrices, never the tracer's output.
+
+The tracing kernel is a new Rust implementation structured after `nanoda_lib` and `lean4lean`,
+since emitting rule instances touches every function of a kernel. It is tested differentially
+against the official checker on the `lean-kernel-arena` suite, which includes proofs that must be
+rejected.
+
+## 12. Security checklist
+
+Items a reviewer should verify for every AIR and every rule.
+
+1. **Field multiplicities.** Lookup counts are boolean and weighted, so keygen's per-bus height
+   constraint bounds lookups below p. Provider multiplicities are free but forced to zero on
+   invalid rows (section 8.2).
+2. **Booleans.** The backend does not constrain `enabled` flags. Every selector and flag is
+   constrained boolean in the AIR.
+3. **Optional AIRs.** Every obligation is a lookup by the beneficiary. Every AIR that exposes
+   public values is registered as required.
+4. **Well-foundedness.** Identifier order in stores, ranks on judgments, admission ranks on every
+   use of a constant fact, strata on every import.
+5. **Unique identifiers.** Within a store AIR the sequence number increases strictly along valid
+   rows; across AIRs that provide on the same store bus the tags differ (section 8.4).
+6. **Range before compare.** Every value used in an order comparison is range-checked first, so
+   differences cannot wrap around the field.
+7. **Binders.** Fresh fv-level at every opening; `lbr` zero for every substituted value and every
+   judgment subject; the `fvb` check after every abstraction.
+8. **Declarations are closed** and use only declared universe parameters.
+9. **Conditional judgments.** `Infer`, `Red`, and `DefEq` are conditional on well-typedness. A rule
+   concluding `Check` may use them only under the criterion of section 8.7. No general
+   transitivity.
+10. **Hashing.** Tags make encodings injective. Digests are 8 elements, about 124 bits of collision
+    resistance.
+11. **Pinned keys.** The verifier checks the kernel, link, and join verifying-key commitments.
+    Cached commitments are compared by our AIRs.
+12. **Primitives.** The table digest is pinned per Lean version.
+13. **Constant facts** come only from import rows and admission rows, at rank 0 and at the
+    admission's own rank. Every valid import row is absorbed into `imports`. Every export is
+    admitted.
+14. **Backend limits.** Degree at most 3 including interaction expressions; messages at most 127
+    fields; every `count_weight` 0 or 1, so that height constraints are implied by the global
+    interaction bound.
+
+## 13. Roadmap
+
+The work plan, the milestones with their exit criteria, and the current status are in
+`ROADMAP.md`. They are kept out of this document because they change more often than the design.
+
+One property of the design shapes the plan: kernel proofs are sequents, so the base calculus can be
+proven and tested before inductive types exist. An inductive type can be an import that is never
+discharged, which yields an honest conditional proof.
+
+## 14. Open questions and risks
+
+1. **Theorem opacity and completeness.** Does any Mathlib declaration need to unfold a theorem?
+   One independent checker reportedly accepts Mathlib with opaque theorems. M0 measures this
+   directly.
+2. **Are true normal forms ever required?** The analysis in 8.7 says no, including for inductive
+   admission, because every check that follows a reduction is invariant under further head
+   reduction. This must be confirmed rule by rule against the kernel's inductive module.
+3. **Cost of boundary hashing.** Every batch re-hashes the types of the constants it imports. If
+   this dominates, options are larger batches or the serialised-stream hash of 6.2.
+4. **Rows per batch and number of batches for Mathlib.** Unknown until M0.
+5. **Recursion cost** of verifying a kernel proof with about 56 AIRs, and the best arity for link
+   and join nodes.
+6. **Level rules.** A complete and sound certificate system for the level order, including `imax`
+   with parameters, needs to be written down and checked against the kernel's algorithm.
+7. **Equality caching.** The kernel's union-find cache concludes equalities by transitivity. If the
+   absence of a transitivity rule makes certificates much larger, a restricted rule needs design.
+8. **Identifier order versus a depth attribute** for acyclicity of the expression store. The
+   current scheme (section 8.4) orders identifiers. A depth attribute would allow identifiers that
+   are plain row indices and compare a smaller value, at the price of a cap on term depth.
+9. **Very large Nat literals.** Lean allows numerals up to 128 MB. Schoolbook multiplication is
+   quadratic in rows. A size cap or a better certificate may be needed.
+10. **Canonicity of derived data.** Section 8.9 requires soundness for any prover but canonicity
+    only for an honest one. Whether stricter determinism is worth negative facts is undecided.
+11. **Circuit upgrades.** A proof tree currently fixes one kernel verifying key. Mixing leaves
+    checked by different kernel versions needs a set of accepted keys in the public values.
+12. **Whether block members should bind their derived info in the address** instead of in the leaf.
+13. **Aggregation layering.** Whether vlean needs two join keys as OpenVM needs two internal keys,
+    and whether link and join logic can share one AIR list within the 50-AIR preset (section 10.2).
+    The stack spike answers this.
+14. **Arrays.** `Spine` extends an array by one entry and other rules look entries up by index. A
+    representation that makes both cheap is not designed.
+15. **Multi-provider buses in practice.** The argument of section 8.2 is on paper only. The stack
+    spike exercises it, including through the recursive verifier.
+
+## Appendix A. Decision log
+
+| # | Decision | Chosen | Decided by |
+|---|---|---|---|
+| 1 | Zero knowledge | Not needed; succinctness only | User |
+| 2 | Identity of constants | Content address binding the whole definition DAG; Lean name softly bound in the leaf | User |
+| 3 | Composition | Relocatable kernel proofs, linked afterwards; final environment fixed up front for parallel proving | User |
+| 4 | Cold path | Pure custom AIRs, including inductive admission; OpenVM only for the proof system and recursion | User |
+| 5 | Accumulator | Coverage statements over subject and context roots, with Join and Weaken | User |
+| 6 | Theorem address | Statement only; theorems opaque | User |
+| 7 | Binders | Typed, levelled free variables; no contexts, no shifting | User |
+| 8 | Fact buses | Several rule AIRs provide on one judgment bus, with the argument of 8.2 | User |
+| 9 | Expression hash | Merkle-DAG digest per node | User |
+| 10 | Axioms | Per-declaration axiom sets with canonical sorted lists, shortcut when sets coincide, optional AIRs | User |
+| 11 | Rule authoring | Declarative rule DSL | User |
+| 12 | Final verifier | Native first | User |
+| 13 | Cross-batch order | Stratum in every leaf instead of relying on hash acyclicity | Proposed in the draft; explained to the user on 2026-11-16 and accepted without objection |
+| 14 | Names and strata | Link-layer data, outside the kernel proof | Proposed in the draft; confirmed by user (strata part as row 13) |
+| 15 | In-batch order | Admission ranks, as a sequential kernel | Proposed in the draft; confirmed by user |
+| 16 | Judgment set | Check, Infer, Red, DefEq, LvlLeq; positive facts only; no general transitivity | Proposed in the draft; confirmed by user |
+| 17 | `let` | Substitution of the value | Proposed in the draft; confirmed by user |
+| 18 | Tracer | New Rust tracing kernel emitting certificates, with a reference checker (hand-written first, generated once the DSL exists) | Proposed in the draft; confirmed by user |
+| 19 | Opaque constants | Value is part of the address, not of the info | Draft choice, not individually reviewed |
+| 20 | Inductive blocks | Block address in block-relative mode with self-reference nodes; recursors derived and certified, not hashed into the block | Draft choice, not individually reviewed |
+| 21 | Import opening | Lazy: an expression is bound to its digest only if the batch uses it | Draft choice, not individually reviewed |
+| 22 | Primitives | Table of addresses whose digest is a public value pinned per Lean toolchain | Draft choice, not individually reviewed |
+| 23 | Identifiers | `seq * N + tag` with strictly increasing `seq` (v0.2; replaces "disjoint id ranges", which contradicted the child order) | Draft choice, not individually reviewed |
+| 24 | Import completeness | Chained hash inside a required import AIR that exposes `imports` itself (v0.2) | Draft choice, not individually reviewed |
+| 25 | Soundness reference | lean4lean's theory as the target; the C++ kernel as behavioural reference (v0.2) | Draft choice, not individually reviewed |
+| 26 | Axiom set semantics | An upper bound; a superset is valid (v0.2) | Draft choice, not individually reviewed |
+| 27 | Closing a tree | `Cov(EMPTY, C)` rule; a final proof is always a join proof (v0.2) | Draft choice, not individually reviewed |
+
+Rows 19 to 27 were written into the draft without being put to the user as questions. They are the
+current design, but they can be revisited without the care owed to rows 1 to 18.
+
+### A.2 Alternatives that were offered and not chosen
+
+| # | Not chosen | Why |
+|---|---|---|
+| 1 | Hiding proofs behind a final SNARK wrapper; full zero knowledge at every level. Also the recommended "succinct now, ZK-ready". | The user does not care about zero knowledge at all, only succinctness. Theorem leaves still omit the proof term, but for cost, not for hiding. |
+| 2 | Leaves keyed by Lean name (needs non-membership proofs, conflicts on merge); a content core plus a separately committed name map. | The user wants the key to bind the whole definition tree, with only a soft binding of names, so that two sets can be merged. |
+| 3 | A fixed chain in which each batch proof carries root-in and root-out, like OpenVM segment chaining. | Ties a batch proof to its position; merging means re-proving. The user added the requirement to fix the final environment up front and prove segments in parallel, aggregated as a tree. |
+| 4 | The recommended hybrid: custom AIRs for the hot path plus an OpenVM RISC-V guest running a Rust kernel for inductives and unsupported cases. Also a fragment-only prototype. | Rejected by the user: everything is designed from scratch, and OpenVM is used only for the proof system and its recursion circuit. |
+| 5 | An ordered, append-only chain of roots, as the user first sketched. | Coverage statements make reuse and merging one hash plus one recursion node. The ordering the chain gave is kept as the stratum (row 13). |
+| 6 | Theorem address includes the proof term. | Every proof term would be hashed in-circuit, and a verifier would need the proof to recompute an address. |
+| 7 | Explicit contexts with pure de Bruijn indices (needs shifting tables and weakening rules); closures with an environment machine (diverges from the reference kernel). | Typed, levelled free variables give context-free, globally memoised judgments. |
+| 8 | One wide AIR per judgment; a registry AIR per judgment matched to rule rows over a permutation bus. | Both conform to the documented single-table convention, but cost wide rows or an extra row and two interactions per fact. |
+| 9 | A sponge over a canonical serialisation of the term (about five times fewer permutations). | Needs a serialisation spec and a decoder AIR. Kept as a fallback if hashing dominates (open question 3). |
+| 10 | The recommended environment-wide axiom digest in the public values; no tracking at all. | The user wants per-declaration axiom sets, with the union logic kept cheap: skip when the two sets are the same, and keep the merge tables in optional AIRs. |
+| 11 | Hand-written AIRs for every rule group. | More plumbing and more surface for soundness bugs; the catalog would be documented separately from the code. |
+| 12 | Planning the root layer around OpenVM's BN254 config and the Halo2/KZG static verifier from the start. | Deferred. The EVM wrapper stays optional and must not constrain the design now. |
+
+## Appendix B. References
+
+- stark-backend v2.1.0, commit `a6b4761`: https://github.com/openvm-org/stark-backend
+  (`docs/interactions.md`, `docs/stark-backend.md`, `crates/stark-sdk/src/config/mod.rs`)
+- openvm v2.1.0, commit `df4e8c5`: https://github.com/openvm-org/openvm
+  (`crates/recursion`, `crates/continuations`, `docs/vocs/docs/pages/specs/architecture/continuations.mdx`)
+- zkPi: https://eprint.iacr.org/2024/267
+- Ix: https://github.com/argumentcomputer/ix
+- lean4lean: https://github.com/digama0/lean4lean
+- nanoda_lib: https://github.com/ammkrn/nanoda_lib
+- lean4export: https://github.com/leanprover/lean4export
+- lean-kernel-arena: https://github.com/leanprover/lean-kernel-arena
+- Lean PR #14896 (theorems opaque in the kernel): https://github.com/leanprover/lean4/pull/14896
+
+Revisions read during the research pass. These are what the facts in this document were read from.
+They are not pins; the pins for the Lean side are made in roadmap step 3.
+
+| Repository | Revision |
+|---|---|
+| leanprover/lean4 | `cc15f31` |
+| leanprover/lean4export | `df81913` (toolchain v4.36.0-rc1, export format 3.1.0) |
+| digama0/lean4lean | `67f63b0` (toolchain v4.33.0-rc2) |
+| ammkrn/nanoda_lib | `0da9f98` |
+| leanprover/lean-kernel-arena | `ee0dec2` |
+| leanprover/lean4checker | `91a7f0e` |
+| argumentcomputer/ix | `bdd4304` |
+
+## Appendix C. Glossary
+
+| Term | Meaning in this document |
+|---|---|
+| address | Poseidon2 digest identifying a declaration by content (section 6.3) |
+| admission | checking one declaration inside a batch; an admission row provides its constant facts |
+| admission rank | the rank at which a declaration is admitted; 0 for imports (sections 8.3 and 8.8) |
+| batch | the set of declarations checked by one kernel proof |
+| block | a group of mutually defined inductive types with their constructors; it has an address but is not a leaf |
+| certificate | the tracer's output for one batch: store contents, slots, and rule instances. Replayable without a proof system |
+| constant fact | a fact about a slot (`ConstType`, `ConstValue`, and the block-member facts), carrying an admission rank |
+| context root C | the tree in which a coverage statement looks for imports |
+| core | the hash of (address, info digest, axiom set digest). Never the Lean library, which is called `Init` here |
+| coverage, `Cov(S, C)` | the statement proven by link and join proofs (section 7.2) |
+| export | a declaration admitted in a batch and listed in its `exports` |
+| fact | a tuple asserted by one trace row as the conclusion of one rule |
+| fv-level | the de Bruijn level of a free variable. Not a universe level |
+| import | a declaration a batch uses without admitting it; discharged by the link layer |
+| info | interface info: what a dependent may observe about a declaration (section 6.3) |
+| judgment | one of `Check`, `Infer`, `Red`, `DefEq`, `LvlLeq`; its facts carry ranks |
+| K | the kernel circuit. Lean's "K" elimination is always written "K-like" |
+| leaf | a leaf of the accumulator tree: hash of (core, name digest, stratum). OpenVM's "leaf layer" is always written with "layer" or "preset"; store AIRs are "nullary", not "leaf" |
+| level | a universe level, unless written "fv-level" |
+| provider | a row that puts a fact on a bus with a multiplicity, so that others can look it up |
+| rank | a number attached to a judgment fact; premises have smaller ranks |
+| rule instance | one application of a rule: its name and the values of its variables; one AIR row |
+| slot | per-batch handle for a declaration; constant nodes refer to slots |
+| store | a table that holds objects (expressions, levels, arrays, literals, axiom sets, slots) and gives them identifiers |
+| stratum | build-order number in a leaf; a batch imports only from strictly smaller strata (section 7.4) |
+| structural function | a function on stored terms defined by recursion on the term (section 8.6); its facts need no rank |
+| subject root S | the subtree whose leaves a coverage statement is about |
+| trace | AIR trace matrices. The search stage is "tracing" and its output is a certificate |
+| valid core, valid root | sections 5.1 and 7.2 |
+
+## Appendix D. Stack notes for implementers
+
+Read from the pinned sources unless marked otherwise. Paths are relative to each repository.
+
+Dependencies
+
+- From `https://github.com/openvm-org/stark-backend.git`, tag `v2.1.0` (commit `a6b4761`):
+  `openvm-stark-backend`, `openvm-stark-sdk`, `openvm-cpu-backend`, and `openvm-cuda-backend` for
+  GPU proving. This is how the openvm workspace itself depends on them.
+- From `https://github.com/openvm-org/openvm`, commit `df4e8c5` (identified as v2.1.0 in the
+  research pass; pin by commit): `openvm-recursion-circuit` (`crates/recursion`),
+  `openvm-continuations` (`crates/continuations`), `openvm-verify-stark-host` (`crates/verify`),
+  `openvm-circuit-primitives` (`crates/circuits/primitives`), `openvm-poseidon2-air`
+  (`crates/circuits/poseidon2-air`).
+
+Interactions (`crates/stark-backend/src/interaction/mod.rs`, `docs/interactions.md`)
+
+- `InteractionBuilder::push_interaction(bus_index, fields, count, count_weight: u32)`.
+- `LookupBus::lookup_key(builder, query, enabled)` pushes count `enabled` with weight 1. The caller
+  must constrain `enabled` to be boolean.
+- `LookupBus::add_key_with_lookups(builder, key, num_lookups)` pushes count `-num_lookups` with
+  weight 0. The multiplicity is unconstrained and prover-provided.
+- `PermutationCheckBus::{send, receive, interact}` push counts in {1, -1} with weight 1.
+- All interactions with one bus index are combined into one balance check.
+- Height constraints: for each bus, the sum over AIRs of (sum of weights on that bus) times height
+  is below p; and the sum over AIRs of (number of interactions) times height is below
+  `max_interaction_count`, which is the BabyBear order in the production presets
+  (`crates/stark-sdk/src/config/log_up_params.rs`).
+- The docs name "single lookup table" as a soundness assumption that must be checked by inspecting
+  the verifying key. Section 8.2 is vlean's replacement argument.
+
+Keygen, engines, parameters
+
+- `add_air` registers an optional AIR and `add_required_air` a required one
+  (`crates/stark-backend/src/keygen/mod.rs`).
+- CPU engine: `BabyBearPoseidon2CpuEngine` (`crates/stark-sdk/src/config/baby_bear_poseidon2.rs`).
+  GPU engine: `BabyBearPoseidon2GpuEngine` (`crates/cuda-backend/src/engine.rs`). `engine.keygen`
+  takes the AIR list; `engine.debug(airs, &ctx)` checks constraints without proving.
+- Presets in `crates/stark-sdk/src/config/mod.rs`, each with stated assumptions for 100 bits:
+  - `app_params_with_100_bits_security(log_stacked_height)`: stacked height up to 2^24, at most
+    100 AIRs, 5,000 constraints and 1,000 interactions per AIR, 30,000 columns, `w_stack` 2,048,
+    degree 3.
+  - `leaf_params_with_100_bits_security()`: heights up to 2^21, at most 50 AIRs, 1,000
+    constraints and 100 interactions per AIR, 2,000 columns.
+  - `internal_params_with_100_bits_security()`: as leaf, with heights up to 2^19 and `w_stack` 512.
+  - Recursion presets use degree 4. The soundness calculation behind all presets is
+    `test_all_production_configs` in `crates/stark-backend/tests/soundness.rs`.
+- The `lean` cargo feature of `openvm-stark-backend` enables Lean constraint codegen.
+
+Recursion (`crates/recursion`)
+
+- `VerifierSubCircuit::<MAX_NUM_PROOFS>::new(child_mvk)` and
+  `new_with_options(child_mvk, VerifierConfig { continuations_enabled, final_state_bus_enabled,
+  has_cached })`. The default config is (false, false, true).
+- It supports child keys with at most 256 AIRs, and at construction asserts that every child height
+  constraint is implied by its own interaction-count bound (`src/system/mod.rs`).
+- The child's public values arrive on `PublicValuesBus` as `(air_idx, pv_idx, value)`, a per-proof
+  permutation bus (`src/bus.rs`).
+- Working examples that verify non-VM AIRs: `src/tests.rs` (`run_test`,
+  `test_recursion_circuit_interactions`). They use `circuit.commit_child_vk`,
+  `circuit.generate_proving_ctxs_base`, and `circuit.airs()`, with fixtures such as
+  `InteractionsFixture11` from `crates/stark-backend/src/test_utils/mod.rs` in stark-backend.
+- Rules for keeping a verifier key independent of its child are in `crates/recursion/README.md`.
+  Constant across layers: number and order of AIRs; number and location of cached traces; number,
+  location, and hypercube dimension of preprocessed traces; interactions per row; number,
+  location, and order of public values.
+
+Aggregation in OpenVM, as the model for section 10
+
+- `VerifierPvsAir` (`crates/continuations/src/circuit/inner/verifier/air.rs`) with public values
+  `VerifierBasePvs` and `VkCommit { cached_commit, vk_pre_hash }` (`crates/verify/src/pvs.rs`). It
+  uses `PublicValuesBus`, `CachedCommitBus`, and `PreHashBus`. `LOG_MAX_RECURSION_DEPTH` is 8.
+- `VmPvsAir` and the rest of `openvm-continuations` are specific to the VM.
+- Sub-AIRs in `crates/continuations/src/circuit/subair`: `merkle_tree`, `merkle_path`,
+  `hash_slice`. A tree node is `poseidon2_compress_with_capacity(left, right)`, or a tagged
+  compression when a tag is configured. They look hashes up on the recursion circuit's
+  `Poseidon2CompressBus`.
+
+From the research pass, not re-read for this revision
+
+- `VerifierSubCircuit` consists of 39 AIRs.
+- The backend's verifier does not pin cached-trace commitments.
+- A Halo2/KZG static verifier exists in the openvm repository (`crates/static-verifier`).
+
+## Appendix E. Not yet specified
+
+Each item is open on purpose and is decided in the roadmap step named. Do not fill these in by
+assumption elsewhere.
+
+| Item | Decided in |
+|---|---|
+| Hash mode (sponge or compression), tag values, padding | step 2, hashing spec |
+| Hashing of lists and arrays; Nat limb width and canonical form; String packing | step 2 |
+| The order on addresses used to sort axiom sets | step 2 |
+| Enumeration of block-member roles and indices, including mutual and nested recursors; the encoding of derived info | step 2, completed when inductives are implemented |
+| Encodings of `name_digest` and `stratum`; the `EMPTY` digest; the shape of a batch's export tree; whether the node hash matches OpenVM's Merkle sub-AIRs | step 2 |
+| Pinned Lean toolchain and lean4export revision | step 3 |
+| The level-order rules; the full rule catalog; array conventions; the `Tele` relations | step 4 |
+| Array storage (how `Spine` extends an array and how entries are looked up) | step 4, exercised in step 1 |
+| Certificate format; the batch unit used before a planner exists | step 5 |
+| Bit widths of identifiers, ranks, strata, fv-levels, and universe-parameter indices; maximum Merkle path length | toy values in step 1, real values after step 5 |
+| Bus message layouts | step 1 for the toy circuit, milestone M1 for the real one |
+| Axiom-set list layout and the merge AIR | milestone M1 |
+| Aggregation public-value layout, number of join keys, layer parameters, arity | step 1 |
+| DSL syntax | step 6 |
+| Licence, CI, and repository conventions | the user |
