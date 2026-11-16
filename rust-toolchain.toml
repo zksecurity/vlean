@@ -1,0 +1,4 @@
+[toolchain]
+# Matches openvm df4e8c5 (rust-version 1.91.1); stark-backend v2.1.0 pins 1.90.0.
+channel = "1.91.1"
+components = ["clippy", "rustfmt"]

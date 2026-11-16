@@ -1,0 +1,39 @@
+[workspace]
+members = ["crates/vlean-spike"]
+resolver = "2"
+
+[workspace.package]
+version = "0.0.0"
+edition = "2021"
+rust-version = "1.91.1"
+publish = false
+
+# Pinned stack (DESIGN.md Appendix D). stark-backend is referenced by tag exactly as the openvm
+# workspace references it, so that Cargo unifies the two sources; Cargo.lock pins the commit
+# (a6b4761). openvm is pinned by commit.
+[workspace.dependencies]
+openvm-stark-backend = { git = "https://github.com/openvm-org/stark-backend.git", tag = "v2.1.0", default-features = false }
+openvm-stark-sdk = { git = "https://github.com/openvm-org/stark-backend.git", tag = "v2.1.0", default-features = false }
+openvm-cpu-backend = { git = "https://github.com/openvm-org/stark-backend.git", tag = "v2.1.0", default-features = false }
+
+openvm-recursion-circuit = { git = "https://github.com/openvm-org/openvm.git", rev = "df4e8c5cce33b31e103be78856a6cc66ed08e410", default-features = false }
+openvm-recursion-circuit-derive = { git = "https://github.com/openvm-org/openvm.git", rev = "df4e8c5cce33b31e103be78856a6cc66ed08e410", default-features = false }
+openvm-continuations = { git = "https://github.com/openvm-org/openvm.git", rev = "df4e8c5cce33b31e103be78856a6cc66ed08e410", default-features = false }
+openvm-verify-stark-host = { git = "https://github.com/openvm-org/openvm.git", rev = "df4e8c5cce33b31e103be78856a6cc66ed08e410", default-features = false }
+openvm-circuit-primitives = { git = "https://github.com/openvm-org/openvm.git", rev = "df4e8c5cce33b31e103be78856a6cc66ed08e410", default-features = false }
+openvm-poseidon2-air = { git = "https://github.com/openvm-org/openvm.git", rev = "df4e8c5cce33b31e103be78856a6cc66ed08e410", default-features = false }
+
+p3-air = { version = "=0.4.3", default-features = false }
+p3-field = { version = "=0.4.3", default-features = false }
+p3-matrix = { version = "=0.4.3", default-features = false }
+p3-baby-bear = { version = "=0.4.3", default-features = false }
+
+itertools = "0.14"
+tracing = "0.1"
+eyre = "0.6"
+
+[profile.release]
+debug = 1
+
+[profile.test]
+opt-level = 3
