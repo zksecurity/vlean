@@ -157,6 +157,7 @@ fn fixture() -> Certificate {
                 ("u".into(), Field::Integer(1)),
                 ("type".into(), Field::Digest([4; 8])),
             ]),
+            recursor_rules: vec![],
             bind_type: true,
             bind_value: false,
         }],
@@ -210,7 +211,7 @@ fn encoding_contract() {
     // version u32; expression provider count u32; vector length u64; first seq u64.
     assert_eq!(
         &bytes[..24],
-        &[0, 0, 0, 0, 1, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0, 8, 7, 6, 5, 4, 3, 2, 1]
+        &[1, 0, 0, 0, 1, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0, 8, 7, 6, 5, 4, 3, 2, 1]
     );
     let json = String::from_utf8(encode(&cert, Format::Json)).unwrap();
     assert!(json.contains("\"bvar\""));
@@ -225,21 +226,21 @@ fn unsupported_versions_rejected_by_readers_and_writers() {
             Format::Json => {
                 bytes = String::from_utf8(bytes)
                     .unwrap()
-                    .replacen("\"version\": 0", "\"version\": 1", 1)
+                    .replacen("\"version\": 1", "\"version\": 0", 1)
                     .into_bytes()
             }
-            Format::Bincode => bytes[..4].copy_from_slice(&1_u32.to_le_bytes()),
+            Format::Bincode => bytes[..4].copy_from_slice(&0_u32.to_le_bytes()),
         }
         assert!(matches!(
             Certificate::read(bytes.as_slice(), format, 100_000),
-            Err(Error::UnsupportedVersion(1))
+            Err(Error::UnsupportedVersion(0))
         ));
         let mut cert = fixture();
-        cert.version = 1;
+        cert.version = 0;
         let mut out = vec![];
         assert!(matches!(
             cert.write(&mut out, format),
-            Err(Error::UnsupportedVersion(1))
+            Err(Error::UnsupportedVersion(0))
         ));
         assert!(out.is_empty());
     }

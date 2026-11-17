@@ -1,5 +1,5 @@
 {
-  "version": 0,
+  "version": 1,
   "rules": [
     {
       "rule": "get-last",
@@ -1889,6 +1889,39 @@
       "kind": "opaque",
       "fields": {
         "u": "natural",
+        "type": "digest"
+      }
+    },
+    {
+      "kind": "inductive",
+      "fields": {
+        "u": "natural",
+        "num_params": "natural",
+        "num_indices": "natural",
+        "num_ctors": "natural",
+        "is_rec": "natural",
+        "type": "digest"
+      }
+    },
+    {
+      "kind": "constructor",
+      "fields": {
+        "u": "natural",
+        "num_params": "natural",
+        "num_fields": "natural",
+        "type": "digest"
+      }
+    },
+    {
+      "kind": "recursor",
+      "fields": {
+        "u": "natural",
+        "num_params": "natural",
+        "num_indices": "natural",
+        "num_motives": "natural",
+        "num_minors": "natural",
+        "k": "natural",
+        "num_rules": "natural",
         "type": "digest"
       }
     }

@@ -1258,7 +1258,7 @@ batch is one Lean module, with all declarations it uses from other modules suppl
 A smaller hand-selected batch is allowed for phase A fixtures. The certificate is untrusted
 witness data, not evidence of kernel acceptance; only the A3 checker or K can establish that.
 
-The top-level `Certificate` contains `version = 0`, `stores`, `slots`, ordered `imports` and
+The top-level `Certificate` contains `version = 1`, `stores`, `slots`, ordered `imports` and
 `exports`, the `prims` digest, and a flat `rules` list. There is no stratum or accumulator root:
 those belong to linking. There is no compression, deduplication requirement, or failed-search
 history. The import and export vector orders are the hashing orders of `docs/hashing.md`.
@@ -1285,9 +1285,12 @@ history. The import and export vector orders are the hashing orders of `docs/has
 - Each import opening names a slot and carries address, info digest, axiom-set digest, the
   opened info's named scalar/digest fields, and explicit type/value binding flags. This supports
   lazy opening: absent values and false flags provide no corresponding constant fact. Each
-  export names a slot; its hashes are recomputed from admitted content. In v0 slots describe the
-  base-calculus interfaces; inductive admission and richer imported interfaces extend the format
-  when their rules are defined.
+  export names a slot; its hashes are recomputed from admitted content. Version 1 adds explicit import-only inductive, constructor and recursor kinds. They provide
+  only ConstType, with scalar fields matching the existing INFO_IND/INFO_CTOR/INFO_REC hashes.
+  `Import.recursor_rules` opens the ordered REC_RULE digest payload; its length equals the
+  `num_rules` scalar, and all other kinds require an empty vector. These kinds cannot be admitted
+  or bind values. The format extension enables base-calculus use of conditional block-member
+  type interfaces, not inductive admission or reduction. Version 0 is rejected by v1 codecs.
 - A rule instance is `(rule, fields, rank)`: `rule` is the catalog spelling; `fields` is a sorted
   map of named integers or digests, including all instantiated variables and premise ranks;
   `rank` is `None` for structural/hash/boundary facts and `Some(r)` for judgment/admission facts.

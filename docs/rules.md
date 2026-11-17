@@ -760,10 +760,20 @@ address binding the value. `type` and `value` are digests, not local expression 
 | definition | `u` | `type`, `value` |
 | theorem | `u` | `type` |
 | opaque | `u` | `type` |
+| inductive | `u`, `num_params`, `num_indices`, `num_ctors`, `is_rec` | `type` |
+| constructor | `u`, `num_params`, `num_fields` | `type` |
+| recursor | `u`, `num_params`, `num_indices`, `num_motives`, `num_minors`, `k`, `num_rules` | `type` |
 
 A3 binds `u` to the slot's universe count and recomputes the kind-tagged info digest using
 `docs/hashing.md` section 5.1. Type/value binding flags govern which local expression digests
 must agree, and which constant facts become available. Only a definition may bind/provide a
 value; an enabled value binding requires a local value id. These semantic checks are separate
-from the inventory's key/type checks. Richer imported inductive interfaces remain a format
-extension, as recorded in DESIGN section 11.2; they are not silently assigned a simple kind.
+from the inventory's key/type checks. Certificate v1 adds the three explicit block-member kinds. They are import-only and can provide
+ConstType at rank zero, never ConstValue or an admission fact. Their info hashes follow hashing
+section 5.2, using the exact fields above; `is_rec` and `k` must be Boolean. Recursor imports also
+carry `Import.recursor_rules`, an ordered vector of canonical REC_RULE digests: its length must
+equal `num_rules`, and INFO_REC hashes the type digest followed by that vector. Other import
+kinds require an empty vector. This opens only the hashed type interface; it does not enable
+recursor reduction or validate inductive admission. A3 must recompute the info hash and type
+binding and reject these kinds on admitted slots. Block-member addresses remain imported
+boundary commitments, with their provenance discharged by later linking/inductive proofs.

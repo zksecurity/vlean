@@ -1,4 +1,4 @@
-//! Shared v0 field schemas from `docs/rule-fields.json`.
+//! Shared field schemas from `docs/rule-fields.json`.
 //!
 //! Shape validation is opt-in, separate from the codecs. It checks field names,
 //! wire types, and which ranks must be present. It does not check store references,
@@ -139,6 +139,34 @@ impl Catalog {
         }
         if instance.fields.len() != expected {
             return Err(SchemaError(format!("extra fields for {}", instance.rule)));
+        }
+        Ok(())
+    }
+    /// Opening shape only, including the v1 ordered recursor payload.
+    pub fn validate_import_shape(
+        &self,
+        kind: &SlotKind,
+        import: &crate::Import,
+    ) -> Result<(), SchemaError> {
+        self.validate_import_fields(kind, &import.info_fields)?;
+        if *kind == SlotKind::Recursor {
+            if import.info_fields.get("num_rules")
+                != Some(&Field::Integer(import.recursor_rules.len() as u64))
+            {
+                return Err(SchemaError("recursor rule count mismatch".into()));
+            }
+        } else if !import.recursor_rules.is_empty() {
+            return Err(SchemaError("unexpected recursor rule payload".into()));
+        }
+        for flag in ["is_rec", "k"] {
+            if matches!(import.info_fields.get(flag), Some(Field::Integer(n)) if *n > 1) {
+                return Err(SchemaError(format!("non-Boolean {flag}")));
+            }
+        }
+        if *kind != SlotKind::Definition && import.bind_value {
+            return Err(SchemaError(
+                "only definitions provide imported values".into(),
+            ));
         }
         Ok(())
     }

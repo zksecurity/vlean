@@ -12,7 +12,7 @@ use std::{
 
 pub mod schema;
 
-pub const VERSION: u32 = 0;
+pub const VERSION: u32 = 1;
 pub type Id = u64;
 pub type Digest = [u32; 8];
 pub type Fields = BTreeMap<String, Field>;
@@ -147,6 +147,9 @@ pub enum SlotKind {
     Definition,
     Theorem,
     Opaque,
+    Inductive,
+    Constructor,
+    Recursor,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
@@ -173,6 +176,8 @@ pub struct Import {
     pub info: Digest,
     pub axioms: Digest,
     pub info_fields: Fields,
+    /// Ordered REC_RULE digests opening the INFO_REC payload; empty for other kinds.
+    pub recursor_rules: Vec<Digest>,
     pub bind_type: bool,
     pub bind_value: bool,
 }

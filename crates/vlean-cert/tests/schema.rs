@@ -160,7 +160,7 @@ fn complete_inventory_is_consistent_and_every_field_shape_is_checked() {
     let c = catalog();
     assert_eq!(c.version, VERSION);
     assert_eq!(c.rules.len(), 98);
-    assert_eq!(c.imports.len(), 4);
+    assert_eq!(c.imports.len(), 7);
     assert_eq!(
         c.rules
             .iter()
@@ -318,6 +318,9 @@ fn rendered_import_inventory_cannot_drift_from_shared_schema() {
             SlotKind::Definition => "definition",
             SlotKind::Theorem => "theorem",
             SlotKind::Opaque => "opaque",
+            SlotKind::Inductive => "inductive",
+            SlotKind::Constructor => "constructor",
+            SlotKind::Recursor => "recursor",
         };
         let row = rows
             .iter()
@@ -355,4 +358,61 @@ fn shape_success_does_not_assert_derivation_validity() {
         None,
     );
     catalog().validate_rule_shape(&row).unwrap();
+}
+
+#[test]
+fn v1_import_openings_enforce_block_member_shape() {
+    for kind in [
+        SlotKind::Inductive,
+        SlotKind::Constructor,
+        SlotKind::Recursor,
+    ] {
+        let fields = catalog()
+            .import(&kind)
+            .unwrap()
+            .fields
+            .iter()
+            .map(|(k, t)| {
+                (
+                    k.clone(),
+                    if *t == FieldType::Digest {
+                        Field::Digest([0; 8])
+                    } else {
+                        Field::Integer(0)
+                    },
+                )
+            })
+            .collect();
+        let mut import = vlean_cert::Import {
+            slot: 0,
+            address: [0; 8],
+            info: [0; 8],
+            axioms: [0; 8],
+            info_fields: fields,
+            recursor_rules: vec![],
+            bind_type: true,
+            bind_value: false,
+        };
+        catalog().validate_import_shape(&kind, &import).unwrap();
+        import.bind_value = true;
+        assert!(catalog().validate_import_shape(&kind, &import).is_err());
+        import.bind_value = false;
+        import.recursor_rules.push([1; 8]);
+        assert!(catalog().validate_import_shape(&kind, &import).is_err());
+        if kind == SlotKind::Recursor {
+            import
+                .info_fields
+                .insert("num_rules".into(), Field::Integer(1));
+            catalog().validate_import_shape(&kind, &import).unwrap();
+            import.info_fields.insert("k".into(), Field::Integer(2));
+            assert!(catalog().validate_import_shape(&kind, &import).is_err());
+        }
+        if kind == SlotKind::Inductive {
+            import.recursor_rules.clear();
+            import
+                .info_fields
+                .insert("is_rec".into(), Field::Integer(2));
+            assert!(catalog().validate_import_shape(&kind, &import).is_err());
+        }
+    }
 }
