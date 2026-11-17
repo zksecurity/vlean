@@ -1,0 +1,1896 @@
+{
+  "version": 0,
+  "rules": [
+    {
+      "rule": "get-last",
+      "fields": {
+        "a": "expression_array",
+        "p": "expression_array",
+        "e": "expression",
+        "i": "natural"
+      },
+      "ranked": false,
+      "conclusion": "Get(a,i)=e",
+      "premises": []
+    },
+    {
+      "rule": "get-prev",
+      "fields": {
+        "a": "expression_array",
+        "p": "expression_array",
+        "e": "expression",
+        "tail": "expression",
+        "i": "natural"
+      },
+      "ranked": false,
+      "conclusion": "Get(a,i)=e",
+      "premises": []
+    },
+    {
+      "rule": "lget-last",
+      "fields": {
+        "a": "level_array",
+        "p": "level_array",
+        "e": "level",
+        "i": "natural"
+      },
+      "ranked": false,
+      "conclusion": "LGet(a,i)=e",
+      "premises": []
+    },
+    {
+      "rule": "lget-prev",
+      "fields": {
+        "a": "level_array",
+        "p": "level_array",
+        "e": "level",
+        "tail": "level",
+        "i": "natural"
+      },
+      "ranked": false,
+      "conclusion": "LGet(a,i)=e",
+      "premises": []
+    },
+    {
+      "rule": "lsub-param-hit",
+      "fields": {
+        "l": "level",
+        "w": "level",
+        "i": "natural"
+      },
+      "ranked": false,
+      "conclusion": "LSubst(l,i,w)=w",
+      "premises": []
+    },
+    {
+      "rule": "lsub-param-miss",
+      "fields": {
+        "l": "level",
+        "w": "level",
+        "i": "natural",
+        "j": "natural"
+      },
+      "ranked": false,
+      "conclusion": "LSubst(l,i,w)=l",
+      "premises": []
+    },
+    {
+      "rule": "lsub-zero",
+      "fields": {
+        "l": "level",
+        "w": "level",
+        "i": "natural"
+      },
+      "ranked": false,
+      "conclusion": "LSubst(l,i,w)=l",
+      "premises": []
+    },
+    {
+      "rule": "lsub-succ",
+      "fields": {
+        "l": "level",
+        "w": "level",
+        "a": "level",
+        "a_prime": "level",
+        "l_prime": "level",
+        "i": "natural"
+      },
+      "ranked": false,
+      "conclusion": "LSubst(l,i,w)=l_prime",
+      "premises": []
+    },
+    {
+      "rule": "lsub-max",
+      "fields": {
+        "l": "level",
+        "w": "level",
+        "a": "level",
+        "b": "level",
+        "a_prime": "level",
+        "b_prime": "level",
+        "l_prime": "level",
+        "i": "natural"
+      },
+      "ranked": false,
+      "conclusion": "LSubst(l,i,w)=l_prime",
+      "premises": []
+    },
+    {
+      "rule": "lsub-imax",
+      "fields": {
+        "l": "level",
+        "w": "level",
+        "a": "level",
+        "b": "level",
+        "a_prime": "level",
+        "b_prime": "level",
+        "l_prime": "level",
+        "i": "natural"
+      },
+      "ranked": false,
+      "conclusion": "LSubst(l,i,w)=l_prime",
+      "premises": []
+    },
+    {
+      "rule": "linstl-skip",
+      "fields": {
+        "l": "level",
+        "us": "level_array"
+      },
+      "ranked": false,
+      "conclusion": "LInstL(l,us)=l",
+      "premises": []
+    },
+    {
+      "rule": "linstl-param",
+      "fields": {
+        "l": "level",
+        "u": "level",
+        "us": "level_array",
+        "i": "natural"
+      },
+      "ranked": false,
+      "conclusion": "LInstL(l,us)=u",
+      "premises": []
+    },
+    {
+      "rule": "linstl-zero",
+      "fields": {
+        "l": "level",
+        "us": "level_array"
+      },
+      "ranked": false,
+      "conclusion": "LInstL(l,us)=l",
+      "premises": []
+    },
+    {
+      "rule": "linstl-succ",
+      "fields": {
+        "l": "level",
+        "a": "level",
+        "a_prime": "level",
+        "l_prime": "level",
+        "us": "level_array"
+      },
+      "ranked": false,
+      "conclusion": "LInstL(l,us)=l_prime",
+      "premises": []
+    },
+    {
+      "rule": "linstl-max",
+      "fields": {
+        "l": "level",
+        "a": "level",
+        "b": "level",
+        "a_prime": "level",
+        "b_prime": "level",
+        "l_prime": "level",
+        "us": "level_array"
+      },
+      "ranked": false,
+      "conclusion": "LInstL(l,us)=l_prime",
+      "premises": []
+    },
+    {
+      "rule": "linstl-imax",
+      "fields": {
+        "l": "level",
+        "a": "level",
+        "b": "level",
+        "a_prime": "level",
+        "b_prime": "level",
+        "l_prime": "level",
+        "us": "level_array"
+      },
+      "ranked": false,
+      "conclusion": "LInstL(l,us)=l_prime",
+      "premises": []
+    },
+    {
+      "rule": "linsta-nil",
+      "fields": {
+        "vs": "level_array",
+        "us": "level_array",
+        "vs_prime": "level_array"
+      },
+      "ranked": false,
+      "conclusion": "LInstA(vs,us)=vs_prime",
+      "premises": []
+    },
+    {
+      "rule": "linsta-snoc",
+      "fields": {
+        "vs": "level_array",
+        "p": "level_array",
+        "us": "level_array",
+        "p_prime": "level_array",
+        "vs_prime": "level_array",
+        "u": "level",
+        "u_prime": "level"
+      },
+      "ranked": false,
+      "conclusion": "LInstA(vs,us)=vs_prime",
+      "premises": []
+    },
+    {
+      "rule": "linst-skip",
+      "fields": {
+        "e": "expression",
+        "us": "level_array"
+      },
+      "ranked": false,
+      "conclusion": "LInst(e,us)=e",
+      "premises": []
+    },
+    {
+      "rule": "linst-sort",
+      "fields": {
+        "e": "expression",
+        "e_prime": "expression",
+        "l": "level",
+        "l_prime": "level",
+        "us": "level_array"
+      },
+      "ranked": false,
+      "conclusion": "LInst(e,us)=e_prime",
+      "premises": []
+    },
+    {
+      "rule": "linst-const",
+      "fields": {
+        "e": "expression",
+        "e_prime": "expression",
+        "c": "slot",
+        "vs": "level_array",
+        "vs_prime": "level_array",
+        "us": "level_array"
+      },
+      "ranked": false,
+      "conclusion": "LInst(e,us)=e_prime",
+      "premises": []
+    },
+    {
+      "rule": "linst-app",
+      "fields": {
+        "e": "expression",
+        "f": "expression",
+        "a": "expression",
+        "f_prime": "expression",
+        "a_prime": "expression",
+        "e_prime": "expression",
+        "us": "level_array"
+      },
+      "ranked": false,
+      "conclusion": "LInst(e,us)=e_prime",
+      "premises": []
+    },
+    {
+      "rule": "linst-lam",
+      "fields": {
+        "e": "expression",
+        "A": "expression",
+        "b": "expression",
+        "A_prime": "expression",
+        "b_prime": "expression",
+        "e_prime": "expression",
+        "us": "level_array"
+      },
+      "ranked": false,
+      "conclusion": "LInst(e,us)=e_prime",
+      "premises": []
+    },
+    {
+      "rule": "linst-pi",
+      "fields": {
+        "e": "expression",
+        "A": "expression",
+        "b": "expression",
+        "A_prime": "expression",
+        "b_prime": "expression",
+        "e_prime": "expression",
+        "us": "level_array"
+      },
+      "ranked": false,
+      "conclusion": "LInst(e,us)=e_prime",
+      "premises": []
+    },
+    {
+      "rule": "linst-let",
+      "fields": {
+        "e": "expression",
+        "A": "expression",
+        "v": "expression",
+        "b": "expression",
+        "A_prime": "expression",
+        "v_prime": "expression",
+        "b_prime": "expression",
+        "e_prime": "expression",
+        "us": "level_array"
+      },
+      "ranked": false,
+      "conclusion": "LInst(e,us)=e_prime",
+      "premises": []
+    },
+    {
+      "rule": "inst-skip",
+      "fields": {
+        "e": "expression",
+        "s": "expression_array",
+        "k": "natural"
+      },
+      "ranked": false,
+      "conclusion": "Inst(e,s,k)=e",
+      "premises": []
+    },
+    {
+      "rule": "inst-var",
+      "fields": {
+        "e": "expression",
+        "x": "expression",
+        "s": "expression_array",
+        "k": "natural",
+        "i": "natural"
+      },
+      "ranked": false,
+      "conclusion": "Inst(e,s,k)=x",
+      "premises": []
+    },
+    {
+      "rule": "abs-skip",
+      "fields": {
+        "e": "expression",
+        "s": "expression_array",
+        "d": "natural",
+        "k": "natural"
+      },
+      "ranked": false,
+      "conclusion": "Abs(e,s,d,k)=e",
+      "premises": []
+    },
+    {
+      "rule": "abs-hit",
+      "fields": {
+        "e": "expression",
+        "A": "expression",
+        "e_prime": "expression",
+        "s": "expression_array",
+        "d": "natural",
+        "k": "natural",
+        "j": "natural",
+        "fv_level": "natural"
+      },
+      "ranked": false,
+      "conclusion": "Abs(e,s,d,k)=e_prime",
+      "premises": []
+    },
+    {
+      "rule": "abs-keep",
+      "fields": {
+        "e": "expression",
+        "A": "expression",
+        "s": "expression_array",
+        "d": "natural",
+        "k": "natural",
+        "fv_level": "natural"
+      },
+      "ranked": false,
+      "conclusion": "Abs(e,s,d,k)=e",
+      "premises": []
+    },
+    {
+      "rule": "inst-app",
+      "fields": {
+        "e": "expression",
+        "f": "expression",
+        "a": "expression",
+        "f_prime": "expression",
+        "a_prime": "expression",
+        "e_prime": "expression",
+        "s": "expression_array",
+        "k": "natural"
+      },
+      "ranked": false,
+      "conclusion": "Inst(e,s,k)=e_prime",
+      "premises": []
+    },
+    {
+      "rule": "inst-lam",
+      "fields": {
+        "e": "expression",
+        "A": "expression",
+        "b": "expression",
+        "A_prime": "expression",
+        "b_prime": "expression",
+        "e_prime": "expression",
+        "s": "expression_array",
+        "k": "natural"
+      },
+      "ranked": false,
+      "conclusion": "Inst(e,s,k)=e_prime",
+      "premises": []
+    },
+    {
+      "rule": "inst-pi",
+      "fields": {
+        "e": "expression",
+        "A": "expression",
+        "b": "expression",
+        "A_prime": "expression",
+        "b_prime": "expression",
+        "e_prime": "expression",
+        "s": "expression_array",
+        "k": "natural"
+      },
+      "ranked": false,
+      "conclusion": "Inst(e,s,k)=e_prime",
+      "premises": []
+    },
+    {
+      "rule": "inst-let",
+      "fields": {
+        "e": "expression",
+        "A": "expression",
+        "v": "expression",
+        "b": "expression",
+        "A_prime": "expression",
+        "v_prime": "expression",
+        "b_prime": "expression",
+        "e_prime": "expression",
+        "s": "expression_array",
+        "k": "natural"
+      },
+      "ranked": false,
+      "conclusion": "Inst(e,s,k)=e_prime",
+      "premises": []
+    },
+    {
+      "rule": "abs-app",
+      "fields": {
+        "e": "expression",
+        "f": "expression",
+        "a": "expression",
+        "f_prime": "expression",
+        "a_prime": "expression",
+        "e_prime": "expression",
+        "s": "expression_array",
+        "d": "natural",
+        "k": "natural"
+      },
+      "ranked": false,
+      "conclusion": "Abs(e,s,d,k)=e_prime",
+      "premises": []
+    },
+    {
+      "rule": "abs-lam",
+      "fields": {
+        "e": "expression",
+        "A": "expression",
+        "b": "expression",
+        "A_prime": "expression",
+        "b_prime": "expression",
+        "e_prime": "expression",
+        "s": "expression_array",
+        "d": "natural",
+        "k": "natural"
+      },
+      "ranked": false,
+      "conclusion": "Abs(e,s,d,k)=e_prime",
+      "premises": []
+    },
+    {
+      "rule": "abs-pi",
+      "fields": {
+        "e": "expression",
+        "A": "expression",
+        "b": "expression",
+        "A_prime": "expression",
+        "b_prime": "expression",
+        "e_prime": "expression",
+        "s": "expression_array",
+        "d": "natural",
+        "k": "natural"
+      },
+      "ranked": false,
+      "conclusion": "Abs(e,s,d,k)=e_prime",
+      "premises": []
+    },
+    {
+      "rule": "abs-let",
+      "fields": {
+        "e": "expression",
+        "A": "expression",
+        "v": "expression",
+        "b": "expression",
+        "A_prime": "expression",
+        "v_prime": "expression",
+        "b_prime": "expression",
+        "e_prime": "expression",
+        "s": "expression_array",
+        "d": "natural",
+        "k": "natural"
+      },
+      "ranked": false,
+      "conclusion": "Abs(e,s,d,k)=e_prime",
+      "premises": []
+    },
+    {
+      "rule": "spine-app",
+      "fields": {
+        "e": "expression",
+        "f": "expression",
+        "a": "expression",
+        "h": "expression",
+        "as": "expression_array",
+        "as_prime": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "Spine(e)=(h,as_prime)",
+      "premises": []
+    },
+    {
+      "rule": "spine-head",
+      "fields": {
+        "e": "expression",
+        "as": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "Spine(e)=(e,as)",
+      "premises": []
+    },
+    {
+      "rule": "digest",
+      "fields": {
+        "e": "expression",
+        "D": "digest"
+      },
+      "ranked": false,
+      "conclusion": "Digest(e)=D",
+      "premises": []
+    },
+    {
+      "rule": "ldigest",
+      "fields": {
+        "l": "level",
+        "D": "digest"
+      },
+      "ranked": false,
+      "conclusion": "LDigest(l)=D",
+      "premises": []
+    },
+    {
+      "rule": "ladigest",
+      "fields": {
+        "us": "level_array",
+        "D": "digest"
+      },
+      "ranked": false,
+      "conclusion": "LADigest(us)=D",
+      "premises": []
+    },
+    {
+      "rule": "lz-zero",
+      "fields": {
+        "l": "level"
+      },
+      "ranked": false,
+      "conclusion": "LZero(l)",
+      "premises": []
+    },
+    {
+      "rule": "lz-max",
+      "fields": {
+        "l": "level",
+        "a": "level",
+        "b": "level"
+      },
+      "ranked": false,
+      "conclusion": "LZero(l)",
+      "premises": []
+    },
+    {
+      "rule": "lz-imax",
+      "fields": {
+        "l": "level",
+        "a": "level",
+        "b": "level"
+      },
+      "ranked": false,
+      "conclusion": "LZero(l)",
+      "premises": []
+    },
+    {
+      "rule": "lp-succ",
+      "fields": {
+        "l": "level",
+        "a": "level"
+      },
+      "ranked": false,
+      "conclusion": "LPos(l)",
+      "premises": []
+    },
+    {
+      "rule": "lp-max-l",
+      "fields": {
+        "l": "level",
+        "a": "level",
+        "b": "level"
+      },
+      "ranked": false,
+      "conclusion": "LPos(l)",
+      "premises": []
+    },
+    {
+      "rule": "lp-max-r",
+      "fields": {
+        "l": "level",
+        "a": "level",
+        "b": "level"
+      },
+      "ranked": false,
+      "conclusion": "LPos(l)",
+      "premises": []
+    },
+    {
+      "rule": "lp-imax",
+      "fields": {
+        "l": "level",
+        "a": "level",
+        "b": "level"
+      },
+      "ranked": false,
+      "conclusion": "LPos(l)",
+      "premises": []
+    },
+    {
+      "rule": "leq-split",
+      "fields": {
+        "u": "level",
+        "v": "level",
+        "ku": "natural",
+        "kv": "natural",
+        "zero": "level",
+        "p_i": "level",
+        "w": "level",
+        "u0": "level",
+        "v0": "level",
+        "u1": "level",
+        "v1": "level",
+        "i": "natural"
+      },
+      "ranked": true,
+      "conclusion": "LvlLeq(u,ku,v,kv)",
+      "premises": [
+        {
+          "fact": "LvlLeq(u0,ku,v0,kv)",
+          "optional_equal": null
+        },
+        {
+          "fact": "LvlLeq(u1,ku,v1,kv)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "leq-zero",
+      "fields": {
+        "u": "level",
+        "v": "level",
+        "ku": "natural",
+        "kv": "natural"
+      },
+      "ranked": true,
+      "conclusion": "LvlLeq(u,ku,v,kv)",
+      "premises": []
+    },
+    {
+      "rule": "leq-param",
+      "fields": {
+        "u": "level",
+        "v": "level",
+        "ku": "natural",
+        "kv": "natural",
+        "i": "natural"
+      },
+      "ranked": true,
+      "conclusion": "LvlLeq(u,ku,v,kv)",
+      "premises": []
+    },
+    {
+      "rule": "leq-succ-l",
+      "fields": {
+        "u": "level",
+        "v": "level",
+        "ku": "natural",
+        "kv": "natural",
+        "a": "level"
+      },
+      "ranked": true,
+      "conclusion": "LvlLeq(u,ku,v,kv)",
+      "premises": [
+        {
+          "fact": "LvlLeq(a,ku+1,v,kv)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "leq-succ-r",
+      "fields": {
+        "u": "level",
+        "v": "level",
+        "ku": "natural",
+        "kv": "natural",
+        "b": "level"
+      },
+      "ranked": true,
+      "conclusion": "LvlLeq(u,ku,v,kv)",
+      "premises": [
+        {
+          "fact": "LvlLeq(u,ku,b,kv+1)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "leq-max-l",
+      "fields": {
+        "u": "level",
+        "v": "level",
+        "ku": "natural",
+        "kv": "natural",
+        "a": "level",
+        "b": "level"
+      },
+      "ranked": true,
+      "conclusion": "LvlLeq(u,ku,v,kv)",
+      "premises": [
+        {
+          "fact": "LvlLeq(a,ku,v,kv)",
+          "optional_equal": null
+        },
+        {
+          "fact": "LvlLeq(b,ku,v,kv)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "leq-max-r1",
+      "fields": {
+        "u": "level",
+        "v": "level",
+        "ku": "natural",
+        "kv": "natural",
+        "a": "level",
+        "b": "level"
+      },
+      "ranked": true,
+      "conclusion": "LvlLeq(u,ku,v,kv)",
+      "premises": [
+        {
+          "fact": "LvlLeq(u,ku,a,kv)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "leq-max-r2",
+      "fields": {
+        "u": "level",
+        "v": "level",
+        "ku": "natural",
+        "kv": "natural",
+        "a": "level",
+        "b": "level"
+      },
+      "ranked": true,
+      "conclusion": "LvlLeq(u,ku,v,kv)",
+      "premises": [
+        {
+          "fact": "LvlLeq(u,ku,b,kv)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "leq-imax-l0",
+      "fields": {
+        "u": "level",
+        "v": "level",
+        "ku": "natural",
+        "kv": "natural",
+        "a": "level",
+        "b": "level",
+        "zero": "level"
+      },
+      "ranked": true,
+      "conclusion": "LvlLeq(u,ku,v,kv)",
+      "premises": [
+        {
+          "fact": "LvlLeq(zero,ku,v,kv)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "leq-imax-l+",
+      "fields": {
+        "u": "level",
+        "v": "level",
+        "ku": "natural",
+        "kv": "natural",
+        "a": "level",
+        "b": "level"
+      },
+      "ranked": true,
+      "conclusion": "LvlLeq(u,ku,v,kv)",
+      "premises": [
+        {
+          "fact": "LvlLeq(a,ku,v,kv)",
+          "optional_equal": null
+        },
+        {
+          "fact": "LvlLeq(b,ku,v,kv)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "leq-imax-r0",
+      "fields": {
+        "u": "level",
+        "v": "level",
+        "ku": "natural",
+        "kv": "natural",
+        "a": "level",
+        "b": "level",
+        "zero": "level"
+      },
+      "ranked": true,
+      "conclusion": "LvlLeq(u,ku,v,kv)",
+      "premises": [
+        {
+          "fact": "LvlLeq(u,ku,zero,kv)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "leq-imax-r1",
+      "fields": {
+        "u": "level",
+        "v": "level",
+        "ku": "natural",
+        "kv": "natural",
+        "a": "level",
+        "b": "level"
+      },
+      "ranked": true,
+      "conclusion": "LvlLeq(u,ku,v,kv)",
+      "premises": [
+        {
+          "fact": "LvlLeq(u,ku,a,kv)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "leq-imax-r2",
+      "fields": {
+        "u": "level",
+        "v": "level",
+        "ku": "natural",
+        "kv": "natural",
+        "a": "level",
+        "b": "level"
+      },
+      "ranked": true,
+      "conclusion": "LvlLeq(u,ku,v,kv)",
+      "premises": [
+        {
+          "fact": "LvlLeq(u,ku,b,kv)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "lvleqa-nil",
+      "fields": {
+        "us": "level_array",
+        "vs": "level_array"
+      },
+      "ranked": true,
+      "conclusion": "LvlEqA(us,vs)",
+      "premises": []
+    },
+    {
+      "rule": "lvleqa-snoc",
+      "fields": {
+        "us": "level_array",
+        "vs": "level_array",
+        "p": "level_array",
+        "p_prime": "level_array",
+        "u": "level",
+        "v": "level"
+      },
+      "ranked": true,
+      "conclusion": "LvlEqA(us,vs)",
+      "premises": [
+        {
+          "fact": "LvlEqA(p,p_prime)",
+          "optional_equal": null
+        },
+        {
+          "fact": "LvlLeq(u,0,v,0)",
+          "optional_equal": null
+        },
+        {
+          "fact": "LvlLeq(v,0,u,0)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "check-fvar",
+      "fields": {
+        "e": "expression",
+        "A": "expression",
+        "d": "natural"
+      },
+      "ranked": true,
+      "conclusion": "Check(e,A)",
+      "premises": []
+    },
+    {
+      "rule": "check-sort",
+      "fields": {
+        "e": "expression",
+        "T": "expression",
+        "l": "level",
+        "succ_l": "level"
+      },
+      "ranked": true,
+      "conclusion": "Check(e,T)",
+      "premises": []
+    },
+    {
+      "rule": "check-const",
+      "fields": {
+        "e": "expression",
+        "t": "expression",
+        "T": "expression",
+        "c": "slot",
+        "us": "level_array",
+        "n": "natural"
+      },
+      "ranked": true,
+      "conclusion": "Check(e,T)",
+      "premises": [
+        {
+          "fact": "ConstType(c)=(n,t)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "check-app",
+      "fields": {
+        "e": "expression",
+        "f": "expression",
+        "a": "expression",
+        "F": "expression",
+        "P": "expression",
+        "A": "expression",
+        "B": "expression",
+        "A_prime": "expression",
+        "R": "expression",
+        "args": "expression_array",
+        "nil": "expression_array"
+      },
+      "ranked": true,
+      "conclusion": "Check(e,R)",
+      "premises": [
+        {
+          "fact": "Check(f,F)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Red(F,P)",
+          "optional_equal": [
+            "F",
+            "P"
+          ]
+        },
+        {
+          "fact": "Check(a,A_prime)",
+          "optional_equal": null
+        },
+        {
+          "fact": "DefEq(A_prime,A)",
+          "optional_equal": [
+            "A_prime",
+            "A"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "check-lam",
+      "fields": {
+        "e": "expression",
+        "A": "expression",
+        "b": "expression",
+        "S": "expression",
+        "sort_u": "expression",
+        "x": "expression",
+        "b_prime": "expression",
+        "B_prime": "expression",
+        "B": "expression",
+        "P": "expression",
+        "u": "level",
+        "args": "expression_array",
+        "nil": "expression_array",
+        "d": "natural"
+      },
+      "ranked": true,
+      "conclusion": "Check(e,P)",
+      "premises": [
+        {
+          "fact": "Check(A,S)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Red(S,sort_u)",
+          "optional_equal": [
+            "S",
+            "sort_u"
+          ]
+        },
+        {
+          "fact": "Check(b_prime,B_prime)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "check-let",
+      "fields": {
+        "e": "expression",
+        "A": "expression",
+        "v": "expression",
+        "b": "expression",
+        "S": "expression",
+        "sort_u": "expression",
+        "V": "expression",
+        "b_prime": "expression",
+        "T": "expression",
+        "u": "level",
+        "args": "expression_array",
+        "nil": "expression_array"
+      },
+      "ranked": true,
+      "conclusion": "Check(e,T)",
+      "premises": [
+        {
+          "fact": "Check(A,S)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Red(S,sort_u)",
+          "optional_equal": [
+            "S",
+            "sort_u"
+          ]
+        },
+        {
+          "fact": "Check(v,V)",
+          "optional_equal": null
+        },
+        {
+          "fact": "DefEq(V,A)",
+          "optional_equal": [
+            "V",
+            "A"
+          ]
+        },
+        {
+          "fact": "Check(b_prime,T)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "check-pi",
+      "fields": {
+        "e": "expression",
+        "A": "expression",
+        "b": "expression",
+        "S": "expression",
+        "sort_u": "expression",
+        "x": "expression",
+        "b_prime": "expression",
+        "S_prime": "expression",
+        "sort_v": "expression",
+        "T": "expression",
+        "u": "level",
+        "v": "level",
+        "imax_uv": "level",
+        "args": "expression_array",
+        "nil": "expression_array",
+        "d": "natural"
+      },
+      "ranked": true,
+      "conclusion": "Check(e,T)",
+      "premises": [
+        {
+          "fact": "Check(A,S)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Red(S,sort_u)",
+          "optional_equal": [
+            "S",
+            "sort_u"
+          ]
+        },
+        {
+          "fact": "Check(b_prime,S_prime)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Red(S_prime,sort_v)",
+          "optional_equal": [
+            "S_prime",
+            "sort_v"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "infer-fvar",
+      "fields": {
+        "e": "expression",
+        "A": "expression",
+        "d": "natural"
+      },
+      "ranked": true,
+      "conclusion": "Infer(e,A)",
+      "premises": []
+    },
+    {
+      "rule": "infer-sort",
+      "fields": {
+        "e": "expression",
+        "T": "expression",
+        "l": "level",
+        "succ_l": "level"
+      },
+      "ranked": true,
+      "conclusion": "Infer(e,T)",
+      "premises": []
+    },
+    {
+      "rule": "infer-const",
+      "fields": {
+        "e": "expression",
+        "t": "expression",
+        "T": "expression",
+        "c": "slot",
+        "us": "level_array",
+        "n": "natural"
+      },
+      "ranked": true,
+      "conclusion": "Infer(e,T)",
+      "premises": [
+        {
+          "fact": "ConstType(c)=(n,t)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "infer-app",
+      "fields": {
+        "e": "expression",
+        "f": "expression",
+        "a": "expression",
+        "F": "expression",
+        "P": "expression",
+        "A": "expression",
+        "B": "expression",
+        "R": "expression",
+        "args": "expression_array",
+        "nil": "expression_array"
+      },
+      "ranked": true,
+      "conclusion": "Infer(e,R)",
+      "premises": [
+        {
+          "fact": "Infer(f,F)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Red(F,P)",
+          "optional_equal": [
+            "F",
+            "P"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "infer-lam",
+      "fields": {
+        "e": "expression",
+        "A": "expression",
+        "b": "expression",
+        "x": "expression",
+        "b_prime": "expression",
+        "B_prime": "expression",
+        "B": "expression",
+        "P": "expression",
+        "args": "expression_array",
+        "nil": "expression_array",
+        "d": "natural"
+      },
+      "ranked": true,
+      "conclusion": "Infer(e,P)",
+      "premises": [
+        {
+          "fact": "Infer(b_prime,B_prime)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "infer-let",
+      "fields": {
+        "e": "expression",
+        "A": "expression",
+        "v": "expression",
+        "b": "expression",
+        "b_prime": "expression",
+        "T": "expression",
+        "args": "expression_array",
+        "nil": "expression_array"
+      },
+      "ranked": true,
+      "conclusion": "Infer(e,T)",
+      "premises": [
+        {
+          "fact": "Infer(b_prime,T)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "infer-pi",
+      "fields": {
+        "e": "expression",
+        "A": "expression",
+        "b": "expression",
+        "S": "expression",
+        "sort_u": "expression",
+        "x": "expression",
+        "b_prime": "expression",
+        "S_prime": "expression",
+        "sort_v": "expression",
+        "T": "expression",
+        "u": "level",
+        "v": "level",
+        "imax_uv": "level",
+        "args": "expression_array",
+        "nil": "expression_array",
+        "d": "natural"
+      },
+      "ranked": true,
+      "conclusion": "Infer(e,T)",
+      "premises": [
+        {
+          "fact": "Infer(A,S)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Red(S,sort_u)",
+          "optional_equal": [
+            "S",
+            "sort_u"
+          ]
+        },
+        {
+          "fact": "Infer(b_prime,S_prime)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Red(S_prime,sort_v)",
+          "optional_equal": [
+            "S_prime",
+            "sort_v"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "infer-check",
+      "fields": {
+        "e": "expression",
+        "T": "expression"
+      },
+      "ranked": true,
+      "conclusion": "Infer(e,T)",
+      "premises": [
+        {
+          "fact": "Check(e,T)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "red-beta",
+      "fields": {
+        "e": "expression",
+        "f": "expression",
+        "a": "expression",
+        "A": "expression",
+        "b": "expression",
+        "e_prime": "expression",
+        "args": "expression_array",
+        "nil": "expression_array"
+      },
+      "ranked": true,
+      "conclusion": "Red(e,e_prime)",
+      "premises": []
+    },
+    {
+      "rule": "red-zeta",
+      "fields": {
+        "e": "expression",
+        "A": "expression",
+        "v": "expression",
+        "b": "expression",
+        "e_prime": "expression",
+        "args": "expression_array",
+        "nil": "expression_array"
+      },
+      "ranked": true,
+      "conclusion": "Red(e,e_prime)",
+      "premises": []
+    },
+    {
+      "rule": "red-delta",
+      "fields": {
+        "e": "expression",
+        "v": "expression",
+        "t": "expression",
+        "e_prime": "expression",
+        "c": "slot",
+        "us": "level_array",
+        "n": "natural"
+      },
+      "ranked": true,
+      "conclusion": "Red(e,e_prime)",
+      "premises": [
+        {
+          "fact": "ConstValue(c)=v",
+          "optional_equal": null
+        },
+        {
+          "fact": "ConstType(c)=(n,t)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "red-app",
+      "fields": {
+        "e": "expression",
+        "f": "expression",
+        "a": "expression",
+        "f_prime": "expression",
+        "e_prime": "expression"
+      },
+      "ranked": true,
+      "conclusion": "Red(e,e_prime)",
+      "premises": [
+        {
+          "fact": "Red(f,f_prime)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "red-trans",
+      "fields": {
+        "e": "expression",
+        "e1": "expression",
+        "e2": "expression"
+      },
+      "ranked": true,
+      "conclusion": "Red(e,e2)",
+      "premises": [
+        {
+          "fact": "Red(e,e1)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Red(e1,e2)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "defeq-symm",
+      "fields": {
+        "a": "expression",
+        "b": "expression"
+      },
+      "ranked": true,
+      "conclusion": "DefEq(a,b)",
+      "premises": [
+        {
+          "fact": "DefEq(b,a)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "defeq-red",
+      "fields": {
+        "a": "expression",
+        "b": "expression",
+        "a_prime": "expression"
+      },
+      "ranked": true,
+      "conclusion": "DefEq(a,b)",
+      "premises": [
+        {
+          "fact": "Red(a,a_prime)",
+          "optional_equal": null
+        },
+        {
+          "fact": "DefEq(a_prime,b)",
+          "optional_equal": [
+            "a_prime",
+            "b"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "defeq-app",
+      "fields": {
+        "a": "expression",
+        "b": "expression",
+        "f": "expression",
+        "x": "expression",
+        "g": "expression",
+        "y": "expression"
+      },
+      "ranked": true,
+      "conclusion": "DefEq(a,b)",
+      "premises": [
+        {
+          "fact": "DefEq(f,g)",
+          "optional_equal": [
+            "f",
+            "g"
+          ]
+        },
+        {
+          "fact": "DefEq(x,y)",
+          "optional_equal": [
+            "x",
+            "y"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "defeq-lam",
+      "fields": {
+        "a": "expression",
+        "b": "expression",
+        "A": "expression",
+        "A_prime": "expression",
+        "s": "expression",
+        "t": "expression",
+        "z": "expression",
+        "s_prime": "expression",
+        "t_prime": "expression",
+        "args": "expression_array",
+        "nil": "expression_array",
+        "d": "natural"
+      },
+      "ranked": true,
+      "conclusion": "DefEq(a,b)",
+      "premises": [
+        {
+          "fact": "DefEq(A,A_prime)",
+          "optional_equal": [
+            "A",
+            "A_prime"
+          ]
+        },
+        {
+          "fact": "DefEq(s_prime,t_prime)",
+          "optional_equal": [
+            "s_prime",
+            "t_prime"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "defeq-pi",
+      "fields": {
+        "a": "expression",
+        "b": "expression",
+        "A": "expression",
+        "A_prime": "expression",
+        "s": "expression",
+        "t": "expression",
+        "z": "expression",
+        "s_prime": "expression",
+        "t_prime": "expression",
+        "args": "expression_array",
+        "nil": "expression_array",
+        "d": "natural"
+      },
+      "ranked": true,
+      "conclusion": "DefEq(a,b)",
+      "premises": [
+        {
+          "fact": "DefEq(A,A_prime)",
+          "optional_equal": [
+            "A",
+            "A_prime"
+          ]
+        },
+        {
+          "fact": "DefEq(s_prime,t_prime)",
+          "optional_equal": [
+            "s_prime",
+            "t_prime"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "defeq-sort",
+      "fields": {
+        "a": "expression",
+        "b": "expression",
+        "u": "level",
+        "v": "level"
+      },
+      "ranked": true,
+      "conclusion": "DefEq(a,b)",
+      "premises": [
+        {
+          "fact": "LvlLeq(u,0,v,0)",
+          "optional_equal": null
+        },
+        {
+          "fact": "LvlLeq(v,0,u,0)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "defeq-const",
+      "fields": {
+        "a": "expression",
+        "b": "expression",
+        "c": "slot",
+        "us": "level_array",
+        "vs": "level_array"
+      },
+      "ranked": true,
+      "conclusion": "DefEq(a,b)",
+      "premises": [
+        {
+          "fact": "LvlEqA(us,vs)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "defeq-eta",
+      "fields": {
+        "a": "expression",
+        "A": "expression",
+        "s": "expression",
+        "f": "expression",
+        "F": "expression",
+        "P": "expression",
+        "A_prime": "expression",
+        "B": "expression",
+        "z": "expression",
+        "y": "expression",
+        "s_prime": "expression",
+        "args": "expression_array",
+        "nil": "expression_array",
+        "d": "natural"
+      },
+      "ranked": true,
+      "conclusion": "DefEq(a,f)",
+      "premises": [
+        {
+          "fact": "Infer(f,F)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Red(F,P)",
+          "optional_equal": [
+            "F",
+            "P"
+          ]
+        },
+        {
+          "fact": "DefEq(A,A_prime)",
+          "optional_equal": [
+            "A",
+            "A_prime"
+          ]
+        },
+        {
+          "fact": "DefEq(s_prime,y)",
+          "optional_equal": [
+            "s_prime",
+            "y"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "defeq-irrel",
+      "fields": {
+        "a": "expression",
+        "b": "expression",
+        "P": "expression",
+        "S": "expression",
+        "sort_l": "expression",
+        "Q": "expression",
+        "l": "level",
+        "zero": "level"
+      },
+      "ranked": true,
+      "conclusion": "DefEq(a,b)",
+      "premises": [
+        {
+          "fact": "Infer(a,P)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Infer(P,S)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Red(S,sort_l)",
+          "optional_equal": [
+            "S",
+            "sort_l"
+          ]
+        },
+        {
+          "fact": "LvlLeq(l,0,zero,0)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Infer(b,Q)",
+          "optional_equal": null
+        },
+        {
+          "fact": "DefEq(P,Q)",
+          "optional_equal": [
+            "P",
+            "Q"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "adm-axiom",
+      "fields": {
+        "c": "slot",
+        "u": "natural",
+        "t": "expression",
+        "S": "expression",
+        "sort_l": "expression",
+        "l": "level",
+        "ax": "axiom_set"
+      },
+      "ranked": true,
+      "conclusion": "Admitted(c)",
+      "premises": [
+        {
+          "fact": "Check(t,S)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Red(S,sort_l)",
+          "optional_equal": [
+            "S",
+            "sort_l"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "adm-def",
+      "fields": {
+        "c": "slot",
+        "u": "natural",
+        "t": "expression",
+        "S": "expression",
+        "sort_l": "expression",
+        "l": "level",
+        "ax": "axiom_set",
+        "v": "expression",
+        "V": "expression"
+      },
+      "ranked": true,
+      "conclusion": "Admitted(c)",
+      "premises": [
+        {
+          "fact": "Check(t,S)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Red(S,sort_l)",
+          "optional_equal": [
+            "S",
+            "sort_l"
+          ]
+        },
+        {
+          "fact": "Check(v,V)",
+          "optional_equal": null
+        },
+        {
+          "fact": "DefEq(V,t)",
+          "optional_equal": [
+            "V",
+            "t"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "adm-thm",
+      "fields": {
+        "c": "slot",
+        "u": "natural",
+        "t": "expression",
+        "S": "expression",
+        "sort_l": "expression",
+        "l": "level",
+        "ax": "axiom_set",
+        "v": "expression",
+        "V": "expression",
+        "zero": "level"
+      },
+      "ranked": true,
+      "conclusion": "Admitted(c)",
+      "premises": [
+        {
+          "fact": "Check(t,S)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Red(S,sort_l)",
+          "optional_equal": [
+            "S",
+            "sort_l"
+          ]
+        },
+        {
+          "fact": "Check(v,V)",
+          "optional_equal": null
+        },
+        {
+          "fact": "DefEq(V,t)",
+          "optional_equal": [
+            "V",
+            "t"
+          ]
+        },
+        {
+          "fact": "LvlLeq(l,0,zero,0)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "adm-opaque",
+      "fields": {
+        "c": "slot",
+        "u": "natural",
+        "t": "expression",
+        "S": "expression",
+        "sort_l": "expression",
+        "l": "level",
+        "ax": "axiom_set",
+        "v": "expression",
+        "V": "expression"
+      },
+      "ranked": true,
+      "conclusion": "Admitted(c)",
+      "premises": [
+        {
+          "fact": "Check(t,S)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Red(S,sort_l)",
+          "optional_equal": [
+            "S",
+            "sort_l"
+          ]
+        },
+        {
+          "fact": "Check(v,V)",
+          "optional_equal": null
+        },
+        {
+          "fact": "DefEq(V,t)",
+          "optional_equal": [
+            "V",
+            "t"
+          ]
+        }
+      ]
+    }
+  ],
+  "imports": [
+    {
+      "kind": "axiom",
+      "fields": {
+        "u": "natural",
+        "type": "digest"
+      }
+    },
+    {
+      "kind": "definition",
+      "fields": {
+        "u": "natural",
+        "type": "digest",
+        "value": "digest"
+      }
+    },
+    {
+      "kind": "theorem",
+      "fields": {
+        "u": "natural",
+        "type": "digest"
+      }
+    },
+    {
+      "kind": "opaque",
+      "fields": {
+        "u": "natural",
+        "type": "digest"
+      }
+    }
+  ]
+}

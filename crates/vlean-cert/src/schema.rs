@@ -1,0 +1,161 @@
+//! Shared v0 field schemas from `docs/rule-fields.json`.
+//!
+//! Shape validation is opt-in, separate from the codecs. It checks field names,
+//! wire types, and which ranks must be present. It does not check store references,
+//! premise derivations, rank bounds/order, or the truth of any rule.
+use crate::{Field, Fields, RuleInstance, SlotKind};
+use serde::Deserialize;
+use std::{collections::BTreeMap, fmt, sync::OnceLock};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FieldType {
+    Expression,
+    Level,
+    ExpressionArray,
+    LevelArray,
+    Slot,
+    AxiomSet,
+    Natural,
+    Digest,
+}
+impl FieldType {
+    fn accepts(self, field: &Field) -> bool {
+        matches!((self, field), (Self::Digest, Field::Digest(_)))
+            || (self != Self::Digest && matches!(field, Field::Integer(_)))
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Premise {
+    /// Display notation only, not a rule language or an executable expression.
+    pub fact: String,
+    /// Omit this premise exactly when these two base fields have equal ids.
+    pub optional_equal: Option<[String; 2]>,
+}
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RuleSchema {
+    pub rule: String,
+    pub fields: BTreeMap<String, FieldType>,
+    pub ranked: bool,
+    pub conclusion: String,
+    /// Only rank-bearing premises; index fixes the `premise_{index}_rank` key.
+    pub premises: Vec<Premise>,
+}
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ImportSchema {
+    pub kind: SlotKind,
+    pub fields: BTreeMap<String, FieldType>,
+}
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Catalog {
+    pub version: u32,
+    pub rules: Vec<RuleSchema>,
+    pub imports: Vec<ImportSchema>,
+}
+
+pub fn catalog() -> &'static Catalog {
+    static CATALOG: OnceLock<Catalog> = OnceLock::new();
+    CATALOG.get_or_init(|| {
+        serde_json::from_str(include_str!("../../../docs/rule-fields.json"))
+            .expect("built-in certificate schema must parse")
+    })
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SchemaError(pub String);
+impl fmt::Display for SchemaError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+impl std::error::Error for SchemaError {}
+
+fn check_base(fields: &Fields, schema: &BTreeMap<String, FieldType>) -> Result<(), SchemaError> {
+    for (key, ty) in schema {
+        match fields.get(key) {
+            None => return Err(SchemaError(format!("missing field {key}"))),
+            Some(value) if !ty.accepts(value) => {
+                return Err(SchemaError(format!("wrong wire type for field {key}")))
+            }
+            Some(_) => (),
+        }
+    }
+    Ok(())
+}
+
+impl Catalog {
+    pub fn rule(&self, name: &str) -> Option<&RuleSchema> {
+        self.rules.iter().find(|s| s.rule == name)
+    }
+    pub fn import(&self, kind: &SlotKind) -> Option<&ImportSchema> {
+        self.imports.iter().find(|s| &s.kind == kind)
+    }
+    /// Check the field contract only. Success is not kernel acceptance.
+    pub fn validate_rule_shape(&self, instance: &RuleInstance) -> Result<(), SchemaError> {
+        let schema = self
+            .rule(&instance.rule)
+            .ok_or_else(|| SchemaError(format!("unknown rule {}", instance.rule)))?;
+        if schema.ranked != instance.rank.is_some() {
+            return Err(SchemaError(format!(
+                "wrong conclusion rank presence for {}",
+                instance.rule
+            )));
+        }
+        check_base(&instance.fields, &schema.fields)?;
+        let mut expected = schema.fields.len();
+        for (index, premise) in schema.premises.iter().enumerate() {
+            let key = format!("premise_{index}_rank");
+            let required = match &premise.optional_equal {
+                None => true,
+                Some([left, right]) => {
+                    let left = instance
+                        .fields
+                        .get(left)
+                        .ok_or_else(|| SchemaError(format!("invalid schema guard field {left}")))?;
+                    let right = instance.fields.get(right).ok_or_else(|| {
+                        SchemaError(format!("invalid schema guard field {right}"))
+                    })?;
+                    left != right
+                }
+            };
+            match (required, instance.fields.get(&key)) {
+                (true, Some(Field::Integer(_))) => expected += 1,
+                (true, Some(_)) => {
+                    return Err(SchemaError(format!("wrong wire type for field {key}")))
+                }
+                (true, None) => return Err(SchemaError(format!("missing field {key}"))),
+                (false, Some(_)) => {
+                    return Err(SchemaError(format!(
+                        "unexpected skipped-premise field {key}"
+                    )))
+                }
+                (false, None) => (),
+            }
+        }
+        if instance.fields.len() != expected {
+            return Err(SchemaError(format!("extra fields for {}", instance.rule)));
+        }
+        Ok(())
+    }
+    /// Check only the opened info's fields. Binding flags, hash equality, and `u`
+    /// agreement with the slot are obligations of the reference checker/circuit.
+    pub fn validate_import_fields(
+        &self,
+        kind: &SlotKind,
+        fields: &Fields,
+    ) -> Result<(), SchemaError> {
+        let schema = self
+            .import(kind)
+            .ok_or_else(|| SchemaError(format!("unknown import kind {kind:?}")))?;
+        check_base(fields, &schema.fields)?;
+        if fields.len() != schema.fields.len() {
+            return Err(SchemaError(format!("extra info fields for {kind:?}")));
+        }
+        Ok(())
+    }
+}

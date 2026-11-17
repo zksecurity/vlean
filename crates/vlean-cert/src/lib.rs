@@ -10,6 +10,8 @@ use std::{
     io::{Read, Write},
 };
 
+pub mod schema;
+
 pub const VERSION: u32 = 0;
 pub type Id = u64;
 pub type Digest = [u32; 8];

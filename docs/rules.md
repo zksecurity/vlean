@@ -562,3 +562,206 @@ tracer of step 5 checks this empirically), not on a translation of lean4lean der
 - Rule groups behind selectors.
 - Whether `Infer` facts are worth keeping separate from `Check` facts or should be derived only
   through `infer-check` and the `Infer` forms the eta and irrelevance rules need; step 5 measures.
+
+## 14. Certificate field schemas (A2 prerequisite)
+
+The normative machine-readable field inventory is [`rule-fields.json`](rule-fields.json), version
+0. `vlean_cert::schema::catalog()` embeds that exact file so the tracer, reference checker, and
+trace generation use one inventory. The tables below render its complete 98-rule inventory.
+This specifies witness transport, not a new rule calculus or an AIR DSL. Sections 2 to 10 still
+define rule validity. Field-shape validation alone does not establish a derivation.
+
+Every base field in a row is required, including when its value could be recovered from a store.
+No other base fields are allowed. Type codes below distinguish store id spaces: `E` expression,
+`L` level, `EA` expression array, `LA` level array, `C` slot, `AX` axiom set, `N` natural, `D`
+digest. All except `D` use `Field::Integer(u64)`; `D` uses `Field::Digest([u32; 8])`. Id-space
+membership, canonical digest limbs, integer bounds, and store relationships are A3/A4 checks.
+Primes in the paper are `_prime`. Case matters (`A`, `a`, `S`, `s` are distinct).
+
+The **ranked premises** column is ordered: its entry at index `i` is carried by the integer
+field `premise_i_rank`. Both judgments and constant facts count. Structural facts, store lookups,
+and inequalities do not. `? (x=y)` means this premise is omitted exactly when the ids of those
+two fields are equal; its rank key must then be absent. Indices stay fixed, leaving gaps when a
+premise is omitted. Repeated constant-fact ranks, such as red-delta's two `q` values, must agree
+as a semantic check. A ranked row has `RuleInstance.rank = Some(r)` (admission uses `q`); an
+unranked row has `None`. Admission's rank must equal its slot's admitted rank.
+
+Named intermediate objects have these precise meanings:
+
+- `args` is the explicit singleton expression array used by `Inst`/`Abs`, and `nil` its explicit
+  empty prefix. In check/infer-app and red-beta it is `snoc(nil,a)`; in check/infer-let and
+  red-zeta, `snoc(nil,v)`; in check/infer-lam and check/infer-pi, `snoc(nil,x)`; in defeq-lam,
+  defeq-pi and defeq-eta, `snoc(nil,z)`. Repeated uses in one rule share that array id.
+- `succ_l` is the level node `succ l` in check/infer-sort. `sort_u`, `sort_v`, `sort_l` are
+  expression nodes `sort u`, `sort v`, `sort l`. `imax_uv` is the explicit level `imax u v` in
+  check/infer-pi. All are ids, not descriptions to be matched by content search.
+- `zero` is an explicit zero level where the display had an inline zero in a premise. In
+  leq-split, `p_i` is the explicit `param i` and `w = succ p_i`; `u0,v0` are substitutions by
+  `zero` and `u1,v1` by `w`. Fixed numeric zero offsets are literals, not store references.
+- `tail` is the discarded snoc entry in get-prev/lget-prev. In abs-hit/abs-keep, the source is
+  `e = fvar(fv_level,A)`; abs-hit's result is `e_prime = bvar(k+j)`. In red-delta the unnamed
+  constant type is `t`. Axioms have no value field in the admission rule schema.
+- `as` in spine-head is an explicit nil expression array. In spine-app, `as` is the spine of
+  `f`, and `as_prime = snoc(as,a)`. In linsta-nil, both `vs` and `vs_prime` are explicit nil
+  level arrays, possibly with distinct ids. No schema relies on a canonical id for an empty node.
+
+All abbreviated families are expanded as follows; each resulting rule is listed separately:
+
+- `lget-last`/`lget-prev` are get-last/get-prev over level arrays; their entry fields are levels.
+- `lsub-imax` is lsub-max with both input/output nodes imax. `linstl-*` is the unambiguous
+  spelling for level instantiation (the paper's `linst-param` is `linstl-param`), distinct from
+  expression `linst-*`. linstl-zero preserves zero; linstl-param looks up `LGet(us,i)=u`;
+  linstl-succ/max/imax recurse over the corresponding children and rebuild the same constructor;
+  linstl-skip preserves the input when `lpb=0`.
+- `linsta-nil` maps nil to nil. In linsta-snoc, `vs=lsnoc(p,u)`, `vs_prime=lsnoc(p_prime,u_prime)`,
+  `LInstA(p,us)=p_prime`, and `LInstL(u,us)=u_prime`.
+- For linst-app/lam/pi/let, recursively apply `LInst(_,us)` to each named child and rebuild the
+  same expression constructor from the `_prime` children. For inst-app/lam/pi/let use
+  `Inst(_,s,k)` on ordinary children and `Inst(b,s,k+1)` on a lam/pi/let body. For
+  abs-app/lam/pi/let use `Abs(_,s,d,k)` and `Abs(b,s,d,k+1)` respectively. The let type is `A`,
+  value `v`, body `b`; app children are `f,a`; lam/pi children are `A,b`. Every result node is
+  `e_prime`. The preconditions of section 1 apply even to shortcuts.
+- infer-fvar/sort/const replace Check by Infer. infer-app uses Infer(f,F) and the optional
+  reduction of F, with no argument typing/equality premises. infer-lam keeps the fresh variable,
+  opening and abstraction but only Infer(b_prime,B_prime). infer-pi replaces both Check premises
+  by Infer, retaining their optional reductions. infer-let keeps only opening and Infer(b_prime,T).
+- defeq-pi is defeq-lam over pi nodes, with the same opening, freshness and optional premises.
+  adm-opaque and adm-thm use adm-def's typing premises; adm-thm appends its proposition-level
+  premise at index 4. None exposes ConstValue except adm-def.
+- `digest`, `ldigest`, `ladigest` instantiate the three total structural digest computations of
+  section 3.7 with the stated inputs/output. They are named function relations, checked by
+  recomputation in A3, rather than a per-permutation AIR layout; A4 chooses that layout. Digest
+  of a free variable is undefined. Their output `D` must match `docs/hashing.md`.
+
+Boundary data is already typed: import rows are `Certificate.imports` and export rows are
+`Certificate.exports`, not duplicate entries in `rules`. Primitive-table data is the top-level
+`prims` digest. There are no `import`, `export`, or `prims` rule names in the v0 rule inventory.
+Store attributes and the deferred axiom-set merge AIR likewise introduce no new v0 rule names.
+
+### 14.1 Rule inventory
+
+The conclusion and premise strings use the paper notation for human reference. They are not
+parsed as a DSL; the inventory's field names/types and premise order/omission guards are consumed
+by the shared schema API. Validity checks implement sections 2 to 10.
+
+| Rule | Required base fields by type | Conclusion | Ranked premises in index order |
+|---|---|---|---|
+| `get-last` | EA: `a, p`; E: `e`; N: `i` | `Get(a,i)=e` | — |
+| `get-prev` | EA: `a, p`; E: `e, tail`; N: `i` | `Get(a,i)=e` | — |
+| `lget-last` | LA: `a, p`; L: `e`; N: `i` | `LGet(a,i)=e` | — |
+| `lget-prev` | LA: `a, p`; L: `e, tail`; N: `i` | `LGet(a,i)=e` | — |
+| `lsub-param-hit` | L: `l, w`; N: `i` | `LSubst(l,i,w)=w` | — |
+| `lsub-param-miss` | L: `l, w`; N: `i, j` | `LSubst(l,i,w)=l` | — |
+| `lsub-zero` | L: `l, w`; N: `i` | `LSubst(l,i,w)=l` | — |
+| `lsub-succ` | L: `l, w, a, a_prime, l_prime`; N: `i` | `LSubst(l,i,w)=l_prime` | — |
+| `lsub-max` | L: `l, w, a, b, a_prime, b_prime, l_prime`; N: `i` | `LSubst(l,i,w)=l_prime` | — |
+| `lsub-imax` | L: `l, w, a, b, a_prime, b_prime, l_prime`; N: `i` | `LSubst(l,i,w)=l_prime` | — |
+| `linstl-skip` | L: `l`; LA: `us` | `LInstL(l,us)=l` | — |
+| `linstl-param` | L: `l, u`; LA: `us`; N: `i` | `LInstL(l,us)=u` | — |
+| `linstl-zero` | L: `l`; LA: `us` | `LInstL(l,us)=l` | — |
+| `linstl-succ` | L: `l, a, a_prime, l_prime`; LA: `us` | `LInstL(l,us)=l_prime` | — |
+| `linstl-max` | L: `l, a, b, a_prime, b_prime, l_prime`; LA: `us` | `LInstL(l,us)=l_prime` | — |
+| `linstl-imax` | L: `l, a, b, a_prime, b_prime, l_prime`; LA: `us` | `LInstL(l,us)=l_prime` | — |
+| `linsta-nil` | LA: `vs, us, vs_prime` | `LInstA(vs,us)=vs_prime` | — |
+| `linsta-snoc` | LA: `vs, p, us, p_prime, vs_prime`; L: `u, u_prime` | `LInstA(vs,us)=vs_prime` | — |
+| `linst-skip` | E: `e`; LA: `us` | `LInst(e,us)=e` | — |
+| `linst-sort` | E: `e, e_prime`; L: `l, l_prime`; LA: `us` | `LInst(e,us)=e_prime` | — |
+| `linst-const` | E: `e, e_prime`; C: `c`; LA: `vs, vs_prime, us` | `LInst(e,us)=e_prime` | — |
+| `linst-app` | E: `e, f, a, f_prime, a_prime, e_prime`; LA: `us` | `LInst(e,us)=e_prime` | — |
+| `linst-lam` | E: `e, A, b, A_prime, b_prime, e_prime`; LA: `us` | `LInst(e,us)=e_prime` | — |
+| `linst-pi` | E: `e, A, b, A_prime, b_prime, e_prime`; LA: `us` | `LInst(e,us)=e_prime` | — |
+| `linst-let` | E: `e, A, v, b, A_prime, v_prime, b_prime, e_prime`; LA: `us` | `LInst(e,us)=e_prime` | — |
+| `inst-skip` | E: `e`; EA: `s`; N: `k` | `Inst(e,s,k)=e` | — |
+| `inst-var` | E: `e, x`; EA: `s`; N: `k, i` | `Inst(e,s,k)=x` | — |
+| `abs-skip` | E: `e`; EA: `s`; N: `d, k` | `Abs(e,s,d,k)=e` | — |
+| `abs-hit` | E: `e, A, e_prime`; EA: `s`; N: `d, k, j, fv_level` | `Abs(e,s,d,k)=e_prime` | — |
+| `abs-keep` | E: `e, A`; EA: `s`; N: `d, k, fv_level` | `Abs(e,s,d,k)=e` | — |
+| `inst-app` | E: `e, f, a, f_prime, a_prime, e_prime`; EA: `s`; N: `k` | `Inst(e,s,k)=e_prime` | — |
+| `inst-lam` | E: `e, A, b, A_prime, b_prime, e_prime`; EA: `s`; N: `k` | `Inst(e,s,k)=e_prime` | — |
+| `inst-pi` | E: `e, A, b, A_prime, b_prime, e_prime`; EA: `s`; N: `k` | `Inst(e,s,k)=e_prime` | — |
+| `inst-let` | E: `e, A, v, b, A_prime, v_prime, b_prime, e_prime`; EA: `s`; N: `k` | `Inst(e,s,k)=e_prime` | — |
+| `abs-app` | E: `e, f, a, f_prime, a_prime, e_prime`; EA: `s`; N: `d, k` | `Abs(e,s,d,k)=e_prime` | — |
+| `abs-lam` | E: `e, A, b, A_prime, b_prime, e_prime`; EA: `s`; N: `d, k` | `Abs(e,s,d,k)=e_prime` | — |
+| `abs-pi` | E: `e, A, b, A_prime, b_prime, e_prime`; EA: `s`; N: `d, k` | `Abs(e,s,d,k)=e_prime` | — |
+| `abs-let` | E: `e, A, v, b, A_prime, v_prime, b_prime, e_prime`; EA: `s`; N: `d, k` | `Abs(e,s,d,k)=e_prime` | — |
+| `spine-app` | E: `e, f, a, h`; EA: `as, as_prime` | `Spine(e)=(h,as_prime)` | — |
+| `spine-head` | E: `e`; EA: `as` | `Spine(e)=(e,as)` | — |
+| `digest` | E: `e`; D: `D` | `Digest(e)=D` | — |
+| `ldigest` | L: `l`; D: `D` | `LDigest(l)=D` | — |
+| `ladigest` | LA: `us`; D: `D` | `LADigest(us)=D` | — |
+| `lz-zero` | L: `l` | `LZero(l)` | — |
+| `lz-max` | L: `l, a, b` | `LZero(l)` | — |
+| `lz-imax` | L: `l, a, b` | `LZero(l)` | — |
+| `lp-succ` | L: `l, a` | `LPos(l)` | — |
+| `lp-max-l` | L: `l, a, b` | `LPos(l)` | — |
+| `lp-max-r` | L: `l, a, b` | `LPos(l)` | — |
+| `lp-imax` | L: `l, a, b` | `LPos(l)` | — |
+| `leq-split` | L: `u, v, zero, p_i, w, u0, v0, u1, v1`; N: `ku, kv, i` | `LvlLeq(u,ku,v,kv)` @r | 0: `LvlLeq(u0,ku,v0,kv)`; 1: `LvlLeq(u1,ku,v1,kv)` |
+| `leq-zero` | L: `u, v`; N: `ku, kv` | `LvlLeq(u,ku,v,kv)` @r | — |
+| `leq-param` | L: `u, v`; N: `ku, kv, i` | `LvlLeq(u,ku,v,kv)` @r | — |
+| `leq-succ-l` | L: `u, v, a`; N: `ku, kv` | `LvlLeq(u,ku,v,kv)` @r | 0: `LvlLeq(a,ku+1,v,kv)` |
+| `leq-succ-r` | L: `u, v, b`; N: `ku, kv` | `LvlLeq(u,ku,v,kv)` @r | 0: `LvlLeq(u,ku,b,kv+1)` |
+| `leq-max-l` | L: `u, v, a, b`; N: `ku, kv` | `LvlLeq(u,ku,v,kv)` @r | 0: `LvlLeq(a,ku,v,kv)`; 1: `LvlLeq(b,ku,v,kv)` |
+| `leq-max-r1` | L: `u, v, a, b`; N: `ku, kv` | `LvlLeq(u,ku,v,kv)` @r | 0: `LvlLeq(u,ku,a,kv)` |
+| `leq-max-r2` | L: `u, v, a, b`; N: `ku, kv` | `LvlLeq(u,ku,v,kv)` @r | 0: `LvlLeq(u,ku,b,kv)` |
+| `leq-imax-l0` | L: `u, v, a, b, zero`; N: `ku, kv` | `LvlLeq(u,ku,v,kv)` @r | 0: `LvlLeq(zero,ku,v,kv)` |
+| `leq-imax-l+` | L: `u, v, a, b`; N: `ku, kv` | `LvlLeq(u,ku,v,kv)` @r | 0: `LvlLeq(a,ku,v,kv)`; 1: `LvlLeq(b,ku,v,kv)` |
+| `leq-imax-r0` | L: `u, v, a, b, zero`; N: `ku, kv` | `LvlLeq(u,ku,v,kv)` @r | 0: `LvlLeq(u,ku,zero,kv)` |
+| `leq-imax-r1` | L: `u, v, a, b`; N: `ku, kv` | `LvlLeq(u,ku,v,kv)` @r | 0: `LvlLeq(u,ku,a,kv)` |
+| `leq-imax-r2` | L: `u, v, a, b`; N: `ku, kv` | `LvlLeq(u,ku,v,kv)` @r | 0: `LvlLeq(u,ku,b,kv)` |
+| `lvleqa-nil` | LA: `us, vs` | `LvlEqA(us,vs)` @r | — |
+| `lvleqa-snoc` | LA: `us, vs, p, p_prime`; L: `u, v` | `LvlEqA(us,vs)` @r | 0: `LvlEqA(p,p_prime)`; 1: `LvlLeq(u,0,v,0)`; 2: `LvlLeq(v,0,u,0)` |
+| `check-fvar` | E: `e, A`; N: `d` | `Check(e,A)` @r | — |
+| `check-sort` | E: `e, T`; L: `l, succ_l` | `Check(e,T)` @r | — |
+| `check-const` | E: `e, t, T`; C: `c`; LA: `us`; N: `n` | `Check(e,T)` @r | 0: `ConstType(c)=(n,t)` |
+| `check-app` | E: `e, f, a, F, P, A, B, A_prime, R`; EA: `args, nil` | `Check(e,R)` @r | 0: `Check(f,F)`; 1: `Red(F,P)` ? (`F=P`); 2: `Check(a,A_prime)`; 3: `DefEq(A_prime,A)` ? (`A_prime=A`) |
+| `check-lam` | E: `e, A, b, S, sort_u, x, b_prime, B_prime, B, P`; L: `u`; EA: `args, nil`; N: `d` | `Check(e,P)` @r | 0: `Check(A,S)`; 1: `Red(S,sort_u)` ? (`S=sort_u`); 2: `Check(b_prime,B_prime)` |
+| `check-let` | E: `e, A, v, b, S, sort_u, V, b_prime, T`; L: `u`; EA: `args, nil` | `Check(e,T)` @r | 0: `Check(A,S)`; 1: `Red(S,sort_u)` ? (`S=sort_u`); 2: `Check(v,V)`; 3: `DefEq(V,A)` ? (`V=A`); 4: `Check(b_prime,T)` |
+| `check-pi` | E: `e, A, b, S, sort_u, x, b_prime, S_prime, sort_v, T`; L: `u, v, imax_uv`; EA: `args, nil`; N: `d` | `Check(e,T)` @r | 0: `Check(A,S)`; 1: `Red(S,sort_u)` ? (`S=sort_u`); 2: `Check(b_prime,S_prime)`; 3: `Red(S_prime,sort_v)` ? (`S_prime=sort_v`) |
+| `infer-fvar` | E: `e, A`; N: `d` | `Infer(e,A)` @r | — |
+| `infer-sort` | E: `e, T`; L: `l, succ_l` | `Infer(e,T)` @r | — |
+| `infer-const` | E: `e, t, T`; C: `c`; LA: `us`; N: `n` | `Infer(e,T)` @r | 0: `ConstType(c)=(n,t)` |
+| `infer-app` | E: `e, f, a, F, P, A, B, R`; EA: `args, nil` | `Infer(e,R)` @r | 0: `Infer(f,F)`; 1: `Red(F,P)` ? (`F=P`) |
+| `infer-lam` | E: `e, A, b, x, b_prime, B_prime, B, P`; EA: `args, nil`; N: `d` | `Infer(e,P)` @r | 0: `Infer(b_prime,B_prime)` |
+| `infer-let` | E: `e, A, v, b, b_prime, T`; EA: `args, nil` | `Infer(e,T)` @r | 0: `Infer(b_prime,T)` |
+| `infer-pi` | E: `e, A, b, S, sort_u, x, b_prime, S_prime, sort_v, T`; L: `u, v, imax_uv`; EA: `args, nil`; N: `d` | `Infer(e,T)` @r | 0: `Infer(A,S)`; 1: `Red(S,sort_u)` ? (`S=sort_u`); 2: `Infer(b_prime,S_prime)`; 3: `Red(S_prime,sort_v)` ? (`S_prime=sort_v`) |
+| `infer-check` | E: `e, T` | `Infer(e,T)` @r | 0: `Check(e,T)` |
+| `red-beta` | E: `e, f, a, A, b, e_prime`; EA: `args, nil` | `Red(e,e_prime)` @r | — |
+| `red-zeta` | E: `e, A, v, b, e_prime`; EA: `args, nil` | `Red(e,e_prime)` @r | — |
+| `red-delta` | E: `e, v, t, e_prime`; C: `c`; LA: `us`; N: `n` | `Red(e,e_prime)` @r | 0: `ConstValue(c)=v`; 1: `ConstType(c)=(n,t)` |
+| `red-app` | E: `e, f, a, f_prime, e_prime` | `Red(e,e_prime)` @r | 0: `Red(f,f_prime)` |
+| `red-trans` | E: `e, e1, e2` | `Red(e,e2)` @r | 0: `Red(e,e1)`; 1: `Red(e1,e2)` |
+| `defeq-symm` | E: `a, b` | `DefEq(a,b)` @r | 0: `DefEq(b,a)` |
+| `defeq-red` | E: `a, b, a_prime` | `DefEq(a,b)` @r | 0: `Red(a,a_prime)`; 1: `DefEq(a_prime,b)` ? (`a_prime=b`) |
+| `defeq-app` | E: `a, b, f, x, g, y` | `DefEq(a,b)` @r | 0: `DefEq(f,g)` ? (`f=g`); 1: `DefEq(x,y)` ? (`x=y`) |
+| `defeq-lam` | E: `a, b, A, A_prime, s, t, z, s_prime, t_prime`; EA: `args, nil`; N: `d` | `DefEq(a,b)` @r | 0: `DefEq(A,A_prime)` ? (`A=A_prime`); 1: `DefEq(s_prime,t_prime)` ? (`s_prime=t_prime`) |
+| `defeq-pi` | E: `a, b, A, A_prime, s, t, z, s_prime, t_prime`; EA: `args, nil`; N: `d` | `DefEq(a,b)` @r | 0: `DefEq(A,A_prime)` ? (`A=A_prime`); 1: `DefEq(s_prime,t_prime)` ? (`s_prime=t_prime`) |
+| `defeq-sort` | E: `a, b`; L: `u, v` | `DefEq(a,b)` @r | 0: `LvlLeq(u,0,v,0)`; 1: `LvlLeq(v,0,u,0)` |
+| `defeq-const` | E: `a, b`; C: `c`; LA: `us, vs` | `DefEq(a,b)` @r | 0: `LvlEqA(us,vs)` |
+| `defeq-eta` | E: `a, A, s, f, F, P, A_prime, B, z, y, s_prime`; EA: `args, nil`; N: `d` | `DefEq(a,f)` @r | 0: `Infer(f,F)`; 1: `Red(F,P)` ? (`F=P`); 2: `DefEq(A,A_prime)` ? (`A=A_prime`); 3: `DefEq(s_prime,y)` ? (`s_prime=y`) |
+| `defeq-irrel` | E: `a, b, P, S, sort_l, Q`; L: `l, zero` | `DefEq(a,b)` @r | 0: `Infer(a,P)`; 1: `Infer(P,S)`; 2: `Red(S,sort_l)` ? (`S=sort_l`); 3: `LvlLeq(l,0,zero,0)`; 4: `Infer(b,Q)`; 5: `DefEq(P,Q)` ? (`P=Q`) |
+| `adm-axiom` | C: `c`; N: `u`; E: `t, S, sort_l`; L: `l`; AX: `ax` | `Admitted(c)` @r | 0: `Check(t,S)`; 1: `Red(S,sort_l)` ? (`S=sort_l`) |
+| `adm-def` | C: `c`; N: `u`; E: `t, S, sort_l, v, V`; L: `l`; AX: `ax` | `Admitted(c)` @r | 0: `Check(t,S)`; 1: `Red(S,sort_l)` ? (`S=sort_l`); 2: `Check(v,V)`; 3: `DefEq(V,t)` ? (`V=t`) |
+| `adm-thm` | C: `c`; N: `u`; E: `t, S, sort_l, v, V`; L: `l, zero`; AX: `ax` | `Admitted(c)` @r | 0: `Check(t,S)`; 1: `Red(S,sort_l)` ? (`S=sort_l`); 2: `Check(v,V)`; 3: `DefEq(V,t)` ? (`V=t`); 4: `LvlLeq(l,0,zero,0)` |
+| `adm-opaque` | C: `c`; N: `u`; E: `t, S, sort_l, v, V`; L: `l`; AX: `ax` | `Admitted(c)` @r | 0: `Check(t,S)`; 1: `Red(S,sort_l)` ? (`S=sort_l`); 2: `Check(v,V)`; 3: `DefEq(V,t)` ? (`V=t`) |
+
+### 14.2 Import info fields
+
+All listed keys are mandatory even when binding flags are false. There are no extra keys.
+These open the info hash, not the address hash: opaque info has no value digest despite its
+address binding the value. `type` and `value` are digests, not local expression ids. The
+`Import.address`, `info`, and `axioms` digests and slot name digest remain in their typed fields.
+
+| Slot kind | Integer fields | Digest fields |
+|---|---|---|
+| axiom | `u` | `type` |
+| definition | `u` | `type`, `value` |
+| theorem | `u` | `type` |
+| opaque | `u` | `type` |
+
+A3 binds `u` to the slot's universe count and recomputes the kind-tagged info digest using
+`docs/hashing.md` section 5.1. Type/value binding flags govern which local expression digests
+must agree, and which constant facts become available. Only a definition may bind/provide a
+value; an enabled value binding requires a local value id. These semantic checks are separate
+from the inventory's key/type checks. Richer imported inductive interfaces remain a format
+extension, as recorded in DESIGN section 11.2; they are not silently assigned a simple kind.
