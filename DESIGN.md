@@ -1179,8 +1179,8 @@ lean4export  ->  import  ->  plan  ->  trace  ->  certificate  ->  trace generat
   no record.
 - **Certificate.** The interface between search and proving. It is replayable by the reference
   checker without any proof system, so kernel-logic bugs and circuit bugs are debugged separately.
-  Its format is defined in roadmap step 5. Known requirements: one certificate per batch; it holds
-  the store contents, the slots with their import or export role, and the rule instances.
+  Its v0 format is defined in section 11.2 and implemented by `vlean-cert`: one certificate per
+  batch, holding the stores, slots, boundary openings, and rule instances.
 - **Trace generation.** Turns a certificate into AIR trace matrices. In this document "trace"
   alone always means these matrices, never the tracer's output.
 
@@ -1249,6 +1249,64 @@ Findings:
    constant reference resolved, so the export is in dependency order.
 7. **Cost.** Mathlib streams through the importer in 8 minutes (bounded by lean4export) with a
    peak of 7.8 GB for the importer and 14 GB for lean4export; nothing is written to disk.
+
+### 11.2 Certificate format v0 (roadmap A1)
+
+`crates/vlean-cert` owns the shared data model and reader/writer. Before the planner exists, a
+batch is one Lean module, with all declarations it uses from other modules supplied as imports.
+A smaller hand-selected batch is allowed for phase A fixtures. The certificate is untrusted
+witness data, not evidence of kernel acceptance; only the A3 checker or K can establish that.
+
+The top-level `Certificate` contains `version = 0`, `stores`, `slots`, ordered `imports` and
+`exports`, the `prims` digest, and a flat `rules` list. There is no stratum or accumulator root:
+those belong to linking. There is no compression, deduplication requirement, or failed-search
+history. The import and export vector orders are the hashing orders of `docs/hashing.md`.
+
+- `stores` holds expression, level, expression-array, and level-array tables, plus axiom-set
+  witnesses. Each node table declares its provider count `N`; every row holds `seq`, `tag`, and
+  its node. Its identifier is `seq * N + tag`, using checked integer arithmetic. Within a tag,
+  rows appear in strictly increasing `seq` order, with gaps allowed. Tags distinguish arity AIRs
+  and any future split copies; their eventual circuit assignment is A4 work. Each reference to a
+  child in the same store must be smaller than its parent. Different stores have separate id
+  spaces; cross-store references do not impose an order. No id, including zero, is a sentinel.
+- Expression nodes are exactly the eight base-calculus forms in `docs/rules.md` section 2.3.
+  They carry the witness attributes `lbr`, `fvb`, `lpb`, and `ax`. Levels carry `lpb`; snoc level
+  arrays carry `len`, `lpb`; snoc expression arrays carry `len`, `lbr`, `fvb`. Empty arrays are
+  explicit nodes. Axiom sets have an id, digest, and optionally their sorted address list; the
+  empty set is explicit too. This transport representation does not settle the merge AIR layout.
+- The slot table uses the same provider/sequence scheme. A slot has kind (axiom, definition,
+  theorem, opaque), universe count `u`, type id, optional value id, name digest, axiom-set id,
+  and role (`imported` or `admitted` with its admission rank). `None` is the wire representation
+  of the axiom dummy value, or an unopened imported value. Admission of a non-axiom requires a
+  value even for a theorem, whose value is checked but never exposed as `ConstValue`.
+- Each import opening names a slot and carries address, info digest, axiom-set digest, the
+  opened info's named scalar/digest fields, and explicit type/value binding flags. This supports
+  lazy opening: absent values and false flags provide no corresponding constant fact. Each
+  export names a slot; its hashes are recomputed from admitted content. In v0 slots describe the
+  base-calculus interfaces; inductive admission and richer imported interfaces extend the format
+  when their rules are defined.
+- A rule instance is `(rule, fields, rank)`: `rule` is the catalog spelling; `fields` is a sorted
+  map of named integers or digests, including all instantiated variables and premise ranks;
+  `rank` is `None` for structural/hash/boundary facts and `Some(r)` for judgment/admission facts.
+  Premise-rank keys are `premise_0_rank`, `premise_1_rank`, etc., in display order in the catalog,
+  counting only the rank-bearing premises (optional omitted premises have no key). Other keys
+  use the catalog's variable names, with primes written `_prime`. Abbreviated rule families in
+  the paper catalog are expanded by the emitting/checking implementation. The A3 checker must
+  reject unknown rules, missing/extra fields, wrong field types, and incorrect ranks; the codec
+  deliberately does not pretend to validate derivations.
+
+Integers and ids are `u64` on the wire, counts/tags/version are `u32`, digests are eight canonical
+BabyBear `u32` limbs. Wire widths do not fix the circuit range-check widths still open in
+Appendix E. The A3 checker must recompute attributes, validate references, identifier discipline,
+canonical digests, boundary bindings, rule schemas, and all rank bounds and premises.
+
+JSON is serde's pretty representation (externally tagged snake-case node/field enums, named
+struct fields, unknown struct fields rejected). Bincode is 1.3 with fixed-width little-endian
+integers, the same serde model, and trailing bytes rejected. Both readers and writers check
+`version`; incompatible changes require a version bump. Readers take an explicit byte limit and
+reject oversized input; bincode also applies that limit while decoding. The limits are resource
+controls, not a proof of validity. JSON is for inspection, bincode for size measurements. No
+hashes or acceptance claims are trusted merely because a codec round trip succeeds.
 
 ## 12. Security checklist
 
@@ -1380,6 +1438,7 @@ discharged, which yields an honest conditional proof.
 | 36 | Arrays | Snoc cells in a store (prefix sharing); entry lookup by a memoised walk from the end | User, 2026-11-17 |
 | 38 | Nested inductive types | Supported later (milestone M4); until then hashed provisionally by the non-nested rules so that dependents have addresses, and kept as imports in kernel proofs. Dropping them was measured first: `Lean.Syntax` is nested and `autoParam` mentions it, so 10% of `Init` and 46% of `Lean` would lose their addresses | User, 2026-11-17 |
 | 37 | Rule catalog v0 details | Infer forms plus `infer-check`; `Abs` as a relation with `abs-keep` and the caller's `fvb` check; `defeq-eta` with a domain-equality premise; theorem admission via `LvlLeq(l, zero)`; slot rows binding a slot to one content; lazy binding of import types and values through flags (`docs/rules.md`) | Draft choice in step 4, not individually reviewed |
+| 39 | Certificate transport v0 | One module per naive batch; shared `vlean-cert` model, JSON and fixed-width little-endian bincode, named rule fields; wire integers do not fix circuit widths (section 11.2) | Draft choice in A1 |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
 Rows 19 to 29, 34, and 37 were written into the draft without being put to the user as questions. They are the
@@ -1597,7 +1656,6 @@ assumption elsewhere.
 |---|---|
 | Hashing of nested inductive blocks: auxiliary types and their recursors (`docs/hashing.md` section 9); the primitives table digest | milestone M4 (non-nested blocks are fixed by `docs/hashing.md` section 5.2) |
 | The `Tele` relations and every rule involving inductive types, literals, projections, or quotients | milestones M3 and M4 (the base calculus is `docs/rules.md`) |
-| Certificate format; the batch unit used before a planner exists | step 5 |
 | Bit widths of identifiers, ranks, strata, fv-levels, and universe-parameter indices; maximum Merkle path length | real values after step 5 (the toy used 10 bits throughout, section 10.3 item 9) |
 | Bus message layouts | milestone M1 (the toy layouts are in section 10.3, item 9) |
 | Axiom-set list layout and the merge AIR | milestone M1 |
