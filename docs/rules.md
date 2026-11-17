@@ -625,8 +625,8 @@ tracer of step 5 checks this empirically), not on a translation of lean4lean der
 
 ## 13. Left to milestone M1
 
-- Bus message layouts and column allocation (the naive circuit of roadmap A4, then the DSL of phase D).
-- The axiom-set list layout and merge AIR (section 8.4).
+- Circuit measurements and proving baseline (roadmap A5). The naive bus, hashing, and
+  axiom-set layouts are in `DESIGN.md` section 11.10.
 - Rule groups behind selectors.
 - Whether `Infer` facts are worth keeping separate from `Check` facts or should be derived only
   through `infer-check` and the `Infer` forms the eta and irrelevance rules need; step 5 measures.
@@ -698,9 +698,9 @@ All abbreviated families are expanded as follows; each resulting rule is listed 
   premise at index 4. None exposes ConstValue except adm-def.
 - `digest`, `ldigest`, `ladigest` instantiate the three total structural digest computations of
   section 3.7 with the stated inputs/output. They are named function relations, checked by
-  recomputation in A3. A4 chooses the per-node rule rows and their hash-interaction layout;
-  this is tracked in DESIGN Appendix E. Changing the certificate inventory requires a schema
-  version bump. Digest of a free variable is undefined. Their output `D` must match
+  recomputation in A3. A4 opens the three relations with per-constructor digest AIRs
+  (`DESIGN.md` section 11.10). Changing the certificate inventory requires a schema version
+  bump. Digest of a free variable is undefined. Their output `D` must match
   `docs/hashing.md`.
 
 Boundary data is already typed: import rows are `Certificate.imports` and export rows are

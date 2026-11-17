@@ -1,0 +1,25 @@
+{
+  "manifest_sha256": "5af8ed36b563d6771a8015f6e6dff9caac2fa868c49954879c4374c38030bb74",
+  "circuit_debug_failures": 0,
+  "export_cores_match_reference_and_importer": true,
+  "certificates": 22758,
+  "distinct_import_cores": 18550,
+  "import_occurrences": 301957,
+  "cores_with_checked_provider": 9909,
+  "occurrences_with_checked_provider": 114931,
+  "unresolved_by_classification": {
+    "outside_target_by_predicate": {
+      "distinct_cores": 8641,
+      "occurrences": 187026
+    }
+  },
+  "maximum_active_airs": 105,
+  "certificates_above_100_active_airs": 10,
+  "maximum_total_padded_rows": 656840,
+  "unresolved_distinct_cores_by_reason": {
+    "a_kernel_fragment": 6694,
+    "c_unfolded_body": 104,
+    "d_import_interface": 47,
+    "inductive_admission": 1796
+  }
+}

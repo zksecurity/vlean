@@ -5,8 +5,9 @@ section 10.3 and the code is the throwaway crate `crates/vlean-spike`. Roadmap s
 done: the normative encoding is `docs/hashing.md`, implemented by `crates/vlean-hash`. Roadmap
 step 3 (importer) is done: `crates/vlean-import`, results in section 11.1. The base rule catalog
 is `docs/rules.md`; the tracing kernel port is in `crates/vlean-trace` (step 5 in progress). A1
-is done: the certificate format and shared codec are in section 11.2 and `crates/vlean-cert`. A3 native replay is in section 11.9 and
-`crates/vlean-refcheck`.
+is done: the certificate format and shared codec are in section 11.2 and `crates/vlean-cert`.
+A3 native replay is in section 11.9 and `crates/vlean-refcheck`. The A4 kernel circuit is in
+section 11.10 and `crates/vlean-circuit`.
 
 This document records the architecture agreed in the initial design session. It is the single
 source of truth for the design and is written to be read without access to that session. The work
@@ -590,8 +591,9 @@ needs care:
 | Axiom set | an identifier bound to a digest, and optionally to the sorted list of axiom addresses behind it |
 | Constant slots | the declarations the batch imports or admits. A constant node refers to a slot, never directly to an address |
 
-Bus message layouts are not fixed. The working shape for the expression bus is
-`(id, kind, f1, f2, f3, lbr, fvb, lpb, ax)`. How arrays are stored is not designed (Appendix E).
+The A4 expression bus message is `(id, kind, f1, f2, f3, lbr, fvb, lpb, ax)`. Arrays are
+snoc cells with their prefix, entry, length, and attributes. Section 11.10 records the base
+calculus store and hashing layouts.
 
 Each expression row also carries four attributes computed from its children:
 
@@ -614,8 +616,7 @@ unless a merge needs it. An honest prover registers each distinct set once, so e
 equal identifiers.
 
 Axiom sets are small and few, so a batch in which all declarations share one axiom set performs no
-set operations at all, and the merge AIR is absent from its proof. The list layout and the merge
-AIR are not designed in detail (Appendix E).
+set operations at all, and the merge AIR is absent from its proof. The base-calculus list and union constraints are in section 11.10.
 
 ### 8.5 Binders and free variables
 
@@ -1754,6 +1755,78 @@ paper context-extension argument is in the rule catalog, section 4. Section 7 do
 open sort and pi injectivity obligations behind unique typing and subject reduction, and the
 unfinished lean4lean environment model for valid inductive imports.
 
+### 11.10 Naive kernel circuit (A4)
+
+`vlean-circuit` registers 141 AIRs. Each of the 98 wire rule names has its own AIR and static
+interactions. The three digest assertions look up facts from additional per-constructor
+digest AIRs. The shared Rust helpers build polynomial constraints and fixed-position
+interactions. All consumers constrain the lookup count to be Boolean. Each provider has a
+multiplicity column that is zero outside its active rows. Optional judgment premises use
+a constrained comparison of the actual identifiers. Judgment providers check positive
+conclusion ranks, and consumers check the exact premise message at a smaller rank.
+
+The A4 profile uses 28-bit identifiers, ranks, and naturals. A single 16-bit table checks a
+low limb and a high limb, with the high limb scaled by 16 in a third lookup to enforce its
+12-bit width. The resulting bounds also keep differences away from BabyBear wraparound.
+Expression, level, and array store edges decrease within their own identifier spaces.
+The expression store has four providers, one per arity, using `seq * 4 + tag`. The level,
+array, slot, and axiom-set store buses have one provider each. Their principal messages
+include the following fields.
+
+| Bus | Message |
+|---|---|
+| Expression | `id, kind, x, y, z, lbr, fvb, lpb, ax` |
+| Level | `id, kind, x, y, lpb` |
+| Expression array | `id, snoc, prefix, entry, len, lbr, fvb` |
+| Level array | `id, snoc, prefix, entry, len, lpb` |
+| Slot | `id, kind, u, type, value, has_value, ax, rank, name_digest, address` |
+| Axiom set | `id, length, opened, digest` |
+
+The prover repacks certificate IDs in ascending order into the circuit's store layout.
+Digest rows compute the tagged header and the payload chain using the Poseidon2 compression
+table. Level lists carry the raw chain of their prefix. Axiom-set openings use a uniquely
+ordered table keyed by set ID and member position. It hashes each prefix, compares successive
+addresses in canonical lexicographic order, and provides membership. Set union checks
+inclusion of each operand in the output and inclusion of the output in the union of the
+operands. Digest equality and the empty set allow the corresponding inclusion to skip an
+opening. Set ID zero denotes an explicit circuit row for the empty set.
+
+The required import AIR absorbs every active row into the zero-seeded chain. The opening
+for each import binds the slot and core to a row in that chain. It exposes a rank-zero
+constant fact only when the matching type or definition body is bound by digest. Axiom,
+theorem, and definition import addresses are recomputed from their openings. Opaque and
+block-member addresses are commitments of the imported core. The required export AIR reads
+a canonical export tree over cores computed during admission. The `prims` AIR exposes the
+placeholder commitment; callers authenticate it. The prover uses the spike's symbolic
+interaction evaluator to generate the Poseidon2 trace and fill every multiplicity.
+
+The Phase A, selected Init, and eta fixtures agree with A3's public commitments. The AIR
+debugger rejects all A3 roadmap mutations. A native CPU proof of `idProof` verifies with the
+backend test parameters. The complete Init v9 replay and import-provider audit are recorded
+below. These checks operate on independent conditional batches.
+
+All 22,758 v9 certificates passed the AIR debugger. Every export core agrees with both
+the A3 result and the pinned Init export processed by `vlean-import`. The batches have
+18,550 distinct import cores across 301,957 import occurrences. Checked certificates
+provide 9,909 of those cores. All 8,641 remaining cores match declarations classified as
+outside the v9 target predicate. Their provider evidence remains open for later linking.
+The audit lists each unresolved core, its declaration and reason, and its occurrence count.
+See `docs/reports/init-circuit-v9.json` for the machine-readable summary.
+
+To reproduce, build the `vlean-circuit` release example `replay` and run it with
+`--scan` followed by the emitted files from the v9 manifest. Keep a separate output file
+per worker before concatenating the results. Run the same example with `--index`
+followed by the pinned Init NDJSON export. Then run
+`scripts/audit-circuit-providers.py MANIFEST REPLAY_TSV CORE_INDEX_TSV UNRESOLVED_TSV`.
+The audit checks each export against the importer, checks manifest coverage and import
+counts, and writes the unresolved core list.
+
+The 141-AIR inventory exceeds the app preset's stated bound of 100 AIRs. Ten checked
+Init certificates also activate more than 100 AIRs, with a maximum of 105. The maximum
+total padded row count is 656,840. The A4 tests use backend test parameters. Production
+security parameter selection for this inventory and the full A5 proving baseline remain
+open.
+
 ## 12. Security checklist
 
 Items a reviewer should verify for every AIR and every rule.
@@ -1893,9 +1966,10 @@ discharged, which yields an honest conditional proof.
 | 42 | Unsupported-step observations | Optional per-declaration counts from the selected kernel-check attempt, conservative candidate/unsupported/rejected/unchecked statuses; reports do not assert certificate support (section 11.6) | Draft choice in A2 |
 | 43 | Initial materialization | Certificate v1 import-only block-member kinds; strict selected batches plus independent conditional per-declaration coverage scans; caller supplies primitive commitment; root digest facts await A4 expansion (section 11.8) | Draft choice in A2 |
 | 44 | Init target and reconstruction boundary | Define the target by four clauses: (a) the declaration is a kernel candidate (a simple axiom, definition, theorem or opaque accepted by the pure port with theorems opaque and no excluded fragment observations); (b) its own type and value use only the eight base forms; (c) every body the kernel delta-unfolds uses only base forms; (d) its import type interfaces qualify transitively (base forms, existing constants, no quotient interface). Compute this predicate from the pure port independently of recorder errors. Reconstruct admission premises only, with isolated oracle caches/counters, literal-universe congruence and explicit live-row scan budgets. This excludes 639 candidates (386 by unfolded body, 253 by import interface), of which 28 nevertheless emit through alternate base derivations. Three named regressions are enabled; `Std.Rci.size.eq_1` stays an ignored success test, reclassified as a projection representability requirement and not fixed. Coverage is of this predicate, not of every base-derivable declaration. See sections 11.3 and 11.8. | Draft choice awaiting the owner's confirmation |
+| 45 | Naive A4 circuit profile | One AIR per wire rule, 28-bit natural and rank profile over one 16-bit table, axiom prefix membership and inclusion both ways for union, required boundary AIRs (section 11.10) | Draft choice in A4 |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
-Rows 19 to 29, 34, 37, 39, 40, 41, 42, 43, and 44 were written into the draft without being put to the user as questions. They are the
+Rows 19 to 29, 34, 37, 39, 40, 41, 42, 43, 44, and 45 were written into the draft without being put to the user as questions. They are the
 current design, but they can be revisited without the care owed to rows 1 to 18.
 
 ### A.2 Alternatives that were offered and not chosen
@@ -2111,9 +2185,6 @@ assumption elsewhere.
 | Hashing of nested inductive blocks: auxiliary types and their recursors (`docs/hashing.md` section 9); the primitives table digest | milestone M4 (non-nested blocks are fixed by `docs/hashing.md` section 5.2) |
 | The `Tele` relations and every rule involving inductive types, literals, projections, or quotients | milestones M3 and M4 (the base calculus is `docs/rules.md`) |
 | Bit widths of identifiers, ranks, strata, fv-levels, and universe-parameter indices; maximum Merkle path length | real values after step 5 (the toy used 10 bits throughout, section 10.3 item 9) |
-| Per-node digest rule rows and hash-interaction layout; any change to the certificate inventory requires a schema version bump (`docs/rules.md` section 14) | A4 |
-| Bus message layouts | milestone M1 (the toy layouts are in section 10.3, item 9) |
-| Axiom-set list layout and the merge AIR | milestone M1 |
 | The real link and join logic (Merkle path AIR, strata checks, weakening) inside the 8 spare AIRs; arity above two; the depth-tolerant `VerifierPvsAir` variant | milestone M2 (layout, key count, and presets fixed by step 1, section 10.3) |
 | Library batch time/heap/row budgets beyond the explicit A2 coverage-scan cap (section 11.8) | phase D planner measurements |
 | DSL syntax | roadmap phase D |

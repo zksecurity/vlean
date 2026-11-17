@@ -1,9 +1,9 @@
 # vlean roadmap
 
 Status: 2026-11-17. Steps 1 to 4 are done. Step 5 (tracer and measurements) is in progress: the
-kernel port checks `Init` and `Lean`. A1 through A3 are done. Next is A4, the naive kernel
-circuit for an end-to-end proof of one Lean file (user decision, 2026-11-17: naive solutions first,
-optimize later).
+kernel port checks `Init` and `Lean`. A1 through A4 are done. Next is A5, the CPU proof and
+measurement baseline for Phase A (user decision, 2026-11-17: naive solutions first, optimize
+later).
 
 `DESIGN.md` is the source of truth for the design. This file says what to build, in what order, and
 how to tell that a step is done. Read `DESIGN.md` first, in particular its "How to read it" notes,
@@ -297,20 +297,27 @@ its declared imports.
 
 ### A4. Naive kernel circuit K
 
-- [ ] Crate `vlean-circuit`, hand-written AIRs, one per rule (no rule groups, no shared
+- [x] Crate `vlean-circuit`, hand-written AIRs, one per rule (no rule groups, no shared
       interaction slots), on the conventions of `DESIGN.md` sections 8.1 to 8.3: boolean lookup
       counts, multiplicities zero on invalid rows, rank gaps and rank widths range-checked.
-- [ ] Stores: expression store by arity (nullary, unary, binary, ternary), level store, expression
+- [x] Stores: expression store by arity (nullary, unary, binary, ternary), level store, expression
       and level array stores (snoc cells), slot store.
-- [ ] Structural relations: `Inst`, `Abs`, `LInst` (with `LInstL`, `LInstA`), array lookup,
+- [x] Structural relations: `Inst`, `Abs`, `LInst` (with `LInstL`, `LInstA`), array lookup,
       `LSubst`, `LZero`, `LPos`.
-- [ ] Judgment rules of `docs/rules.md` sections 5 to 8; admission rules of section 9.
-- [ ] `Digest` AIRs for expressions, levels, and level lists over the Poseidon2 table; import and
+- [x] Judgment rules of `docs/rules.md` sections 5 to 8; admission rules of section 9.
+- [x] `Digest` AIRs for expressions, levels, and level lists over the Poseidon2 table; import and
       export AIRs (`imports` chain, `exports` tree, `prims` placeholder). Imported block-member addresses
       are conditional commitments; A3/linking must not treat them as content-derived. Track
       providers for imports from failed/unchecked scan declarations before closing a context.
-- [ ] One 16-bit range table; trace generation from certificates with the spike's generic
+- [x] One 16-bit range table; trace generation from certificates with the spike's generic
       multiplicity filler.
+
+The AIR debugger accepted all 22,758 certificates from the uniform Init v9 scan and rejected
+the A3 roadmap mutations. Export commitments agree with the importer. A native smoke proof
+of `idProof` verifies with test parameters. The provider audit locates 9,909 checked import
+cores and tracks the 8,641 cores outside the scan target. The complete AIR inventory exceeds
+the app preset's documented 100-AIR bound. See `DESIGN.md` section 11.10 and
+`docs/reports/init-circuit-v9.json`.
 
 ### A5. First proof
 
