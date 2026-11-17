@@ -1,6 +1,7 @@
 # vlean roadmap
 
-Status: 2026-11-16. Nothing is implemented. No step has started.
+Status: 2026-11-17. Step 1 is done (results in `DESIGN.md` section 10.3, code in
+`crates/vlean-spike`). No other step has started.
 
 `DESIGN.md` is the source of truth for the design. This file says what to build, in what order, and
 how to tell that a step is done. Read `DESIGN.md` first, in particular its "How to read it" notes,
@@ -42,9 +43,9 @@ on and that nobody has run yet.
 
 **Build**
 
-- [ ] A Cargo workspace with the pinned dependencies (Appendix D) and a throwaway crate
+- [x] A Cargo workspace with the pinned dependencies (Appendix D) and a throwaway crate
       `vlean-spike`.
-- [ ] A toy kernel circuit, written by hand against the stark-backend API:
+- [x] A toy kernel circuit, written by hand against the stark-backend API:
   - an expression store with two AIRs providing on one store bus, using the identifier scheme of
     section 8.4 (`seq * N + tag`, children have smaller identifiers);
   - one structural function, `Inst` for a single variable, with its `lbr` shortcut;
@@ -53,34 +54,42 @@ on and that nobody has run yet.
   - a required AIR with a chained hash that exposes a public value, as the import AIR of section
     8.11 does;
   - one optional AIR that is absent from some proofs.
-- [ ] Negative tests with `engine.debug` and with real proofs: a circular pair of facts, a lookup
+- [x] Negative tests with `engine.debug` and with real proofs: a circular pair of facts, a lookup
       of a fact nobody provides, a non-zero multiplicity on an invalid row, a duplicated
       identifier, an import row left out of the chain. Each must fail.
-- [ ] A link-like circuit: `VerifierSubCircuit` for the toy key plus one own AIR that receives the
+- [x] A link-like circuit: `VerifierSubCircuit` for the toy key plus one own AIR that receives the
       toy circuit's public value on `PublicValuesBus` and re-exposes a hash of it.
-- [ ] A join-like circuit that verifies two children, each either a link-like proof or a join-like
+- [x] A join-like circuit that verifies two children, each either a link-like proof or a join-like
       proof, hashes their public values, and propagates key commitments in the manner of
       `VerifierPvsAir` (section 10.1). Recurse at least three levels.
-- [ ] A native verification of the top proof against expected key commitments.
+- [x] A native verification of the top proof against expected key commitments.
 
 **Questions it must answer** (write the answers into `DESIGN.md`)
 
-- [ ] Do several provider AIRs on one bus prove and verify, natively and through the recursive
+- [x] Do several provider AIRs on one bus prove and verify, natively and through the recursive
       verifier? (open question 15)
-- [ ] Does `VerifierSubCircuit::new` accept the toy key, that is, are all its height constraints
+- [x] Does `VerifierSubCircuit::new` accept the toy key, that is, are all its height constraints
       implied by the interaction-count bound? Which constructs break this?
-- [ ] How many distinct join keys are needed before the key repeats, and what is the public-value
+- [x] How many distinct join keys are needed before the key repeats, and what is the public-value
       layout? Can link logic and join logic share one AIR list? (open question 13)
-- [ ] How many AIRs, columns, and interactions do link and join need, and do they fit the leaf and
+- [x] How many AIRs, columns, and interactions do link and join need, and do they fit the leaf and
       internal presets (at most 50 AIRs)? If not, what parameters does the backend's soundness
       calculator give?
-- [ ] What does one recursion node cost in time and memory on the CPU engine, as a function of
+- [x] What does one recursion node cost in time and memory on the CPU engine, as a function of
       the child's number of AIRs? Measure with a child padded to about 56 AIRs. (open question 5)
-- [ ] Can the Merkle sub-AIRs of `openvm-continuations` be used outside the VM, and which node
+- [x] Can the Merkle sub-AIRs of `openvm-continuations` be used outside the VM, and which node
       hash do they compute? (input to step 2)
 
 **Done when** a three-level tree of toy proofs verifies natively, all negative tests fail as
 expected, and the questions above are answered in `DESIGN.md`.
+
+**Outcome (2026-11-17).** Done. No fallback was needed. Two caveats, both in `DESIGN.md`: the bus
+imbalance tests fail at the prover, which refuses to prove an unbalanced trace, so the verifier's
+rejection of such proofs is argued from GKR soundness but not exercised (section 10.3, item 1); and
+OpenVM's `VerifierPvsAir` requires all children of a join to have the same recursion depth, which
+costs extra recursion nodes when building on a proven library unless vlean writes a variant
+(open question 16, to be built in M2). Recursion times were measured on a shared machine and are
+upper bounds.
 
 **If it fails**
 

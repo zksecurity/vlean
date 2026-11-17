@@ -1,6 +1,7 @@
 # vlean: succinct proofs of Lean 4 kernel checking
 
-Status: design draft v0.2, 2026-11-16. Nothing is implemented yet.
+Status: design draft v0.3, 2026-11-17. Roadmap step 1 (stack spike) is done; its results are in
+section 10.3 and the code is the throwaway crate `crates/vlean-spike`. Nothing else is implemented.
 
 This document records the architecture agreed in the initial design session. It is the single
 source of truth for the design and is written to be read without access to that session. The work
@@ -75,7 +76,7 @@ Read from `openvm-org/stark-backend` at `a6b4761` (v2.1.0) and `openvm-org/openv
 | A message has at most 127 fields. | Not binding: our widest messages carry a few digests. |
 | No verifier challenges are available inside AIR constraints. | Anything randomised must be expressed as a bus. |
 | Every interaction carries a constant `count_weight`. Per bus, the verifier checks that the sum over AIRs of (total `count_weight` on that bus) times height stays below p (BabyBear, about 2^31). Over all AIRs, it checks that interactions per row times height stays below `max_interaction_count`, which is p in the production presets. | Caps the size of one proof. This, not cell count, is the binding budget (section 8.12). |
-| The recursive verifier enforces only the second bound on its child, and refuses at construction any child key with a height constraint that the bound does not imply. | Every `count_weight` in K must be 0 or 1 (sections 8.2 and 10). |
+| The recursive verifier enforces only the second bound on its child, and refuses at construction any child key with a height constraint that the bound does not imply. | Every `count_weight` in K must be 0 or 1 (sections 8.2 and 10). This is sufficient; the exact criterion is in section 10.3, item 5. |
 | The leaf and internal aggregation presets assume at most 50 AIRs, 100 interactions and 1,000 constraints per AIR, 2,000 columns, and heights up to 2^21 (leaf) or 2^19 (internal). | The link and join circuits must fit these or carry their own soundness calculation (section 10). |
 | One proof covers many AIRs with independent power-of-two heights. An AIR can be absent from a proof unless registered with `add_required_air`. | Rule AIRs that a batch does not use cost nothing. Obligations must never live only in an optional AIR (section 12). |
 | App preset assumptions for 100-bit security: at most 100 AIRs, 30,000 columns, 2^24 rows per AIR, 2048 x 2^24 stacked cells. | The kernel circuit must fit these. |
@@ -190,8 +191,8 @@ Components and proposed crates:
 ### 5.2 What the final proof asserts
 
 The verifier holds a root R, a proof, and the expected constants: the verifying-key commitments of
-the kernel, link, and join circuits, and the digest of the primitives table (section 8.10). How
-many distinct join keys exist is settled by the stack spike (section 10). If the proof verifies and
+the kernel, link, and join circuits, and the digest of the primitives table (section 8.10). There are
+two join keys, so the verifier expects four key commitments (section 10.3, item 3). If the proof verifies and
 its public values say subject = context = R with the expected constants, then:
 
 > Every leaf in the tree with root R has a valid core.
@@ -267,8 +268,9 @@ hashing spec (roadmap step 2) and is listed in Appendix E: sponge or compression
 padding, list and array hashing, limb widths, the order used to sort addresses, the enumeration of
 block members, and the encodings of `name_digest` and `stratum`. One constraint is known: OpenVM's
 Merkle sub-AIRs hash an internal node as a Poseidon2 compression of two digests, with an optional
-tagged variant (Appendix D). The spec should pick a node hash those sub-AIRs can compute, or say
-that vlean writes its own.
+tagged variant (Appendix D). The stack spike found that those sub-AIRs do not fit vlean's tree
+(section 10.3, item 8), so vlean writes its own path AIR and the spec is free to choose the node
+hash. One compression lookup per node is the cheapest choice.
 
 ### 6.2 Expressions and universe levels
 
@@ -436,7 +438,9 @@ failure, never a soundness problem.
 
 **Building on a proven library.** Given `Cov(M, M)` for Mathlib and a new development D, set
 R = H(M, D). Link D's batches against C = R, join them to `Cov(D, R)`, weaken `Cov(M, M)` to
-`Cov(M, R)` with a one-step path, and join. The overhead on top of proving D is one recursion node.
+`Cov(M, R)` with a one-step path, and join. The overhead on top of proving D is one recursion node,
+provided the join accepts children of different recursion depths (open question 16; OpenVM's
+`VerifierPvsAir` does not).
 
 **Merging two developments.** Given `Cov(X, X)` and `Cov(Y, Y)`, set R = H(X, Y), weaken both, and
 join. One hash and one recursion node. No conflict is possible because nothing is keyed by name.
@@ -497,8 +501,9 @@ non-zero multiplicity, and by condition 3 it is valid.
 The backend documentation lists "single lookup table" as a soundness assumption to be checked by
 inspecting the verifying key. vlean departs from it deliberately, and this section should be
 reviewed as such. The argument proves membership in the union of the provider tables, which is
-exactly what derivation checking needs. It has not been exercised in code; the stack spike does
-that (ROADMAP step 1).
+exactly what derivation checking needs. The stack spike exercised it (section 10.3, item 1): two store
+AIRs on one store bus and two rule AIRs on one judgment bus prove and verify natively and through
+the recursive verifier, and a circular derivation is rejected only because of the rank check.
 
 ### 8.3 Well-foundedness
 
@@ -534,6 +539,9 @@ a fixed point of the hash.
 Stores hold objects and give them identifiers. An identifier is `seq * N + tag`. The tag is a
 constant that tells apart the N store AIRs providing on one store bus, counting split copies. `seq`
 is a column constrained to increase strictly from one valid row to the next, with gaps allowed.
+Because the constraint links adjacent rows only, the valid rows of a store AIR must form a prefix
+(enforced as `next.valid <= valid`); otherwise an invalid row between two valid ones would skip the
+comparison. `seq` itself is range-checked on every valid row, so all values are small integers.
 Identifiers are therefore unique by construction and each denotes exactly one object. The gaps let
 every AIR place its nodes anywhere in the common order, so the rule "children have smaller ids"
 does not tie the heights of the store AIRs together. Bit widths are parameters (Appendix E). A
@@ -845,7 +853,9 @@ expression through a `Digest` fact only where the batch needs the expression: th
 used, a definition's value only if the batch unfolds it, a recursor's rules only if the batch
 reduces with them.
 
-The import list is complete by construction, without relying on a bus. The rows form a chain: a
+The import list is complete by construction, without relying on a bus. (In the spike an invalid
+row passes the accumulator through unchanged, so valid rows need not come first; section 10.3,
+item 2.) The rows form a chain: a
 running hash absorbs the core of each valid row, the step is a transition constraint between
 consecutive rows, valid rows come first, and the value on the last row is the AIR's public value
 `imports`. A row can provide constant facts only if it is valid, and a valid row is always
@@ -958,10 +968,9 @@ at the pinned commit (Appendix D).
 
 ### 10.2 What this means for vlean
 
-K plays the app role and link plays the leaf role. Join plays the internal roles. That may mean two
-join keys, one for joins directly above link proofs and one for all higher joins, as in OpenVM. The
-number of distinct keys, the exact public-value layout, and the parameters and arity of each layer
-are outputs of the stack spike (ROADMAP step 1).
+K plays the app role and link plays the leaf role. Join plays the internal roles: one key for joins
+directly above link proofs (join-for-link) and one for all higher joins (recursive join), as in
+OpenVM. The stack spike confirmed this and fixed the layout (section 10.3).
 
 Known constraints:
 
@@ -975,21 +984,158 @@ Known constraints:
   times max(height, 2^l_skip) is below `max_interaction_count`. At construction it panics on any
   child key with a height constraint this bound does not imply. Every per-bus constraint of K is
   implied as long as no interaction has a `count_weight` above 1, which section 8.2 guarantees.
-- The SDK's leaf and internal presets assume at most 50 AIRs. `VerifierSubCircuit` has 39
-  (reported), which leaves about 11 for vlean's own aggregation AIRs, unless vlean derives its own
-  parameters with the backend's soundness calculator.
+- The SDK's leaf and internal presets assume at most 50 AIRs. `VerifierSubCircuit<2>` has 39
+  (measured), and the spike's aggregation circuit has 42, which leaves 8 for vlean's own link and
+  join logic, unless vlean derives its own parameters with the backend's soundness calculator.
 
 Reuse from OpenVM:
 
 - `VerifierSubCircuit` verifies the child proofs. It delivers the child's public values on its
   `PublicValuesBus`, which our aggregation AIRs receive. This is the same hook `VmPvsAir` uses.
-- Merkle path and Merkle tree sub-AIRs from `openvm-continuations` and the Poseidon2 lookup AIR
-  from the recursion circuit serve the link and join logic.
+- The Poseidon2 AIR of the recursion circuit serves the link and join logic through its
+  `Poseidon2CompressBus`; our AIRs pass their compression inputs to the sub-circuit's trace
+  generator as external data. The Merkle sub-AIRs of `openvm-continuations` do not fit vlean's tree
+  (section 10.3, item 8).
+- `VerifierPvsAir` can be reused unchanged for the spike, but not for vlean (section 10.3, item 4).
 - Layer parameters start from the SDK's leaf and internal presets.
 
 The final proof is a join proof with S = C. The native verifier checks it against the top join
 key and compares the propagated commitments and `prims` with the expected constants. No root layer
 or SNARK wrapper is planned for now.
+
+### 10.3 Stack spike results (roadmap step 1)
+
+The spike is the crate `crates/vlean-spike`; its tests are the evidence for each item. Parameters:
+small test parameters for the functional tests (`tests/kernel.rs`, `tests/negative.rs`,
+`tests/tree.rs`, `tests/recursion_keys.rs`); the production presets for the measurements
+(`src/bin/measure.rs`): K with `app_params_with_100_bits_security(24)`, link with the leaf
+preset, joins with the internal preset.
+
+**What was built.** A toy K with 9 AIRs: a range table; the recursion circuit's Poseidon2 AIR
+(degree 3, one S-box register) as K's hash table; a required import AIR with a chained hash that
+exposes `imports`; a required export AIR that exposes `exports`; two expression store AIRs
+(nullary and binary) providing on one store bus with `id = seq * 2 + tag`; the structural function
+`Inst` for one variable with its `lbr` shortcut; and one ranked judgment `Red` provided by two rule
+AIRs (`red-beta` alone, and a group of `red-trans`, `red-head`, `red-delta` behind a selector with
+shared interaction slots). Rule AIRs are optional. Provider multiplicities are filled by
+evaluating each AIR's symbolic interactions from the verifying key (`src/interactions.rs`), so the
+trace generator never restates an interaction formula. One aggregation circuit serves the link
+layer and both join layers. The toy link logic passes K's digests through: S = H(S_0, S_1 or
+EMPTY), C = the children's common context, with K's `exports` as a link child's S and K's
+`imports` as its C. The tree test proves four kernel batches, links each, joins them pairwise,
+joins the two results with the recursive join key, then joins that proof with itself twice more
+(recursion depths 1, 2, and 3), and verifies all three roots natively against the expected key
+commitments.
+
+**Answers.**
+
+1. **Several providers on one bus work** (open question 15, now closed). Two store AIRs on the
+   expression bus and two rule AIRs on the `Red` bus prove and verify natively and through the
+   recursive verifier, with no special handling. Negative tests: a circular pair of `red-trans`
+   facts, a lookup of a fact nobody provides (directly and as a rule premise), a non-zero
+   multiplicity on an invalid row, a duplicated store identifier, and an import row left out of the
+   chain (as a valid row that is not absorbed, and as a row marked invalid that still provides).
+   All five fail under `engine.debug`. A broken variant of the rule AIR without the rank check
+   accepts the circular pair and proves the false fact, which shows the test exercises the rank
+   check.
+   With real proofs, the four bus imbalances never reach the verifier: the prover refuses with
+   `LogupZerocheck(NonZeroRootSum)` in release builds too. The protocol does not transmit the root
+   numerator of the fractional sum; the verifier assumes it is zero, so a proof of an imbalanced
+   trace needs a modified prover and is then rejected by GKR soundness. That case was not tested
+   with a modified prover. The constraint violations (an invalid row that provides, an invalid
+   import row) do yield proofs, and the verifier rejects them (`BatchConstraintError::
+   InconsistentClaims`).
+2. **The import chain.** `acc = compress(prev, core)` on a valid row, `acc = prev` on an invalid
+   row, `prev = 0` on the first row, `next.prev = acc`, and the last `acc` is the public value.
+   Every valid row is absorbed in row order, so valid rows need not come first.
+3. **Keys and layout** (open question 13, now closed). The circuits are K, link, join-for-link,
+   and recursive join. Their keys are all distinct, and the recursive join key is a fixed point:
+   building the recursive join over its own key gives the same pre-hash. That is two join keys,
+   four expected key commitments. Link and join share one AIR list:
+
+   | AIR index | AIR | public values |
+   |---|---|---|
+   | 0 | `VerifierPvsAir` from `openvm-continuations`, deferrals disabled | `VerifierBasePvs`, 66 elements: layer flag, K commitment, link commitment, join-for-link commitment, recursion depth, recursive-join commitment (each commitment is a cached-trace commitment and a key pre-hash, 16 elements) |
+   | 1 | `VleanPvsAir` | S (8), C (8) |
+   | 2 | `UnsetPvsAir` with no public values | none; a placeholder |
+   | 3 to 41 | `VerifierSubCircuit<2>` | none |
+
+   `VerifierPvsAir` hardcodes its own index 0 and the index 3 of the child's constraint-evaluation
+   AIR, so exactly three AIRs precede the sub-circuit. The layer is read from `has_verifier_pvs`,
+   which `VerifierPvsAir` provides on a consistency bus; `VleanPvsAir` uses it to select which
+   child AIR and public-value indices to read, as `VmPvsAir` does, so its constraints are the same
+   in every layer. With `continuations_enabled`, the sub-circuit sends every public value of every
+   child AIR on `PublicValuesBus` a second time, and the aggregation AIRs must receive each exactly
+   once. The real link layer must therefore consume all of K's public values, `prims` included.
+4. **Constraints on the shape of the tree.** All children of one node are verified against one
+   child key (one cached constraint-DAG trace per node), so a node cannot mix a link proof and a
+   join proof, or a join-for-link proof and a recursive-join proof. In addition `VerifierPvsAir`
+   requires all children of a node to carry the same recursion depth. Trees are therefore
+   balanced: a shallower subtree must be lifted with unary joins, one recursion node per level.
+   This contradicts "building on Mathlib costs one recursion node" (section 7.5) whenever the
+   Mathlib proof and the new development have different depths. The equal-depth rule is OpenVM's
+   choice, not a backend limit: a vlean variant of `VerifierPvsAir` can set the depth to one plus
+   the larger child depth and compare the recursive-join commitment only on children that have it
+   set. Mixing kinds of child in one node stays impossible. This is recorded as open question 16
+   and decision 28.
+5. **`VerifierSubCircuit::new` accepts K's key**, padded to 56 AIRs as well. The exact criterion
+   (`tests/recursion_keys.rs`): every per-bus height constraint is implied by the
+   interaction-count bound if, for every AIR and bus, the sum of `count_weight` over the AIR's
+   interactions on that bus is at most the AIR's total number of interactions, and
+   `max_interaction_count <= p`. One interaction of weight 2 alone in its AIR is refused. "Every
+   `count_weight` is 0 or 1" is sufficient and is what vlean keeps; nothing in K breaks it. The
+   sub-circuit also requires at most 256 child AIRs.
+6. **Budget of the aggregation layers.** Measured from the keys and proofs:
+
+   | Layer | AIRs | columns | max interactions per AIR | max constraints per AIR | max log height | proof size |
+   |---|---|---|---|---|---|---|
+   | link (child K) | 42 | 1,638 to 1,648 | 78 (`ProofShapeAir`) | 282 | 17 | 416 KiB |
+   | join-for-link (2 link children) | 42 | 1,642 | 78 | 282 | 19 (`FinalPolyQueryEvalAir`) | 522 KiB |
+   | recursive join (2 children) | 42 | 1,642 | 78 | 282 | 15 | 286 KiB |
+
+   `VerifierPvsAir` has 70 interactions per row. All of this fits the leaf and internal presets
+   (at most 50 AIRs, 2,000 columns, 100 interactions and 1,000 constraints per AIR, heights 2^21
+   and 2^19), with 8 AIRs and about 350 columns of headroom for the real link and join logic. The
+   join-for-link layer is exactly at the internal preset's height limit with two children, because
+   it verifies leaf-preset proofs. Its arity cannot grow under that preset; a wider join-for-link
+   node needs its own parameters from the soundness calculator. The recursive join has room (2^15).
+   Columns grow by under 1% from a 9-AIR to a 100-AIR child.
+7. **Cost of one recursion node** (open question 5, partly closed). CPU engine, 16 cores, minimum of
+   three runs. The machine was shared with unrelated jobs (load average 40 to 60), so the times are
+   upper bounds; memory is the peak resident set size during the proving call.
+
+   | Node | K with 9 AIRs | K with 56 AIRs | K with 100 AIRs |
+   |---|---|---|---|
+   | link, one kernel child | 9.6 s, 1.4 GB | 12.8 s, 1.4 GB | 18.1 s, 1.3 GB |
+   | join-for-link, two link children | 21.9 s, 4.1 GB | 25.5 s, 4.0 GB | 28.7 s, 4.1 GB |
+   | recursive join, two join-for-link children | 14.7 s, 2.6 GB | 16.2 s, 2.6 GB | 21.2 s, 2.6 GB |
+
+   The child's AIR count matters little. The link node's memory does not change, and its time
+   rises from 9.6 to 18.1 s between 9 and 100 child AIRs. But the recursive join, whose input does
+   not depend on K at all, varied just as much (14.7 to 21.2 s), so most of that rise is noise from
+   the shared machine. Repeat on an idle machine before relying on the times. Proving the toy
+   K itself took 20 to 40 s at stacked height 2^24, dominated by the fixed stacked height rather
+   than the toy's tiny traces, so it says nothing about real batches. Not measured: the GPU
+   engine, and nodes of arity above two.
+8. **OpenVM's Merkle sub-AIRs** (input to step 2). They are usable outside the VM: they depend only
+   on the recursion circuit's `Poseidon2CompressBus` (and on `openvm-circuit` for one constant).
+   They compute a node as `compress(left, right)`, the first 8 elements of the Poseidon2
+   permutation of `left || right` (`poseidon2_compress_with_capacity`), with no domain separation;
+   the tagged variant computes `compress(compress(tag, left), right)`, two permutations per node,
+   with `tag = [1, 0, ..]` for nodes above leaves and `[2, 0, ..]` above that. They do not fit
+   vlean: `MerklePathSubAir` checks one path per AIR, of fixed length and fixed leaf position, and
+   `MerkleTreeSubAir` builds one complete tree from consecutive rows. The link layer needs many
+   paths per AIR, of variable length, in a positionless tree of arbitrary shape, so vlean writes its
+   own path AIR on the same Poseidon2 bus.
+9. **Toy parameters.** Every range check in the toy uses one 10-bit table: store sequence numbers,
+   sequence gaps, identifier gaps, de Bruijn indices, ranks, and rank gaps. Toy bus messages:
+   expression `(id, kind, f1, f2, lbr)`; `Inst` `(e, x, k, e')`; `Red` `(e, e', rank)`; constant
+   `(slot, value, admission_rank)`; range `(value)`; Poseidon2 compression `(input[16],
+   output[8])`. Real widths and layouts are still decided later (Appendix E).
+
+Not covered by the spike, although Appendix E listed it as "exercised in step 1": array storage for
+`Spine` and indexed lookup. The roadmap's build list for step 1 does not include it; it stays with
+step 4.
 
 ## 11. Witness generation
 
@@ -1074,8 +1220,10 @@ discharged, which yields an honest conditional proof.
 3. **Cost of boundary hashing.** Every batch re-hashes the types of the constants it imports. If
    this dominates, options are larger batches or the serialised-stream hash of 6.2.
 4. **Rows per batch and number of batches for Mathlib.** Unknown until M0.
-5. **Recursion cost** of verifying a kernel proof with about 56 AIRs, and the best arity for link
-   and join nodes.
+5. **Recursion cost.** Measured for toy proofs on the CPU engine (section 10.3, item 7): about
+   10 to 30 s and 1.4 to 4 GB per node, nearly independent of the child's AIR count. Still open:
+   the cost with the real link logic, on the GPU engine, and with arity above two (join-for-link is
+   at the internal preset's height limit with two children).
 6. **Level rules.** A complete and sound certificate system for the level order, including `imax`
    with parameters, needs to be written down and checked against the kernel's algorithm.
 7. **Equality caching.** The kernel's union-find cache concludes equalities by transitivity. If the
@@ -1090,13 +1238,19 @@ discharged, which yields an honest conditional proof.
 11. **Circuit upgrades.** A proof tree currently fixes one kernel verifying key. Mixing leaves
     checked by different kernel versions needs a set of accepted keys in the public values.
 12. **Whether block members should bind their derived info in the address** instead of in the leaf.
-13. **Aggregation layering.** Whether vlean needs two join keys as OpenVM needs two internal keys,
-    and whether link and join logic can share one AIR list within the 50-AIR preset (section 10.2).
-    The stack spike answers this.
+13. **Aggregation layering.** Closed by the stack spike: two join keys, one shared AIR list of 42
+    AIRs (section 10.3, item 3). The number is kept so that references stay valid.
 14. **Arrays.** `Spine` extends an array by one entry and other rules look entries up by index. A
     representation that makes both cheap is not designed.
-15. **Multi-provider buses in practice.** The argument of section 8.2 is on paper only. The stack
-    spike exercises it, including through the recursive verifier.
+15. **Multi-provider buses in practice.** Closed by the stack spike: they work natively and
+    through the recursive verifier (section 10.3, item 1).
+16. **Joins of subtrees of different depth.** With OpenVM's `VerifierPvsAir`, all children of a node
+    must have the same key and the same recursion depth (section 10.3, item 4), so a tree must be
+    balanced with unary joins, and building on a proven library costs one recursion node per level
+    of depth difference instead of one. Proposed fix (decision 28): a vlean variant of
+    `VerifierPvsAir` whose depth is one plus the larger child depth. To be built and reviewed in
+    milestone M2. Children of different keys (a link proof next to a join proof) still need lifting
+    by unary joins.
 
 ## Appendix A. Decision log
 
@@ -1129,8 +1283,10 @@ discharged, which yields an honest conditional proof.
 | 25 | Soundness reference | lean4lean's theory as the target; the C++ kernel as behavioural reference (v0.2) | Draft choice, not individually reviewed |
 | 26 | Axiom set semantics | An upper bound; a superset is valid (v0.2) | Draft choice, not individually reviewed |
 | 27 | Closing a tree | `Cov(EMPTY, C)` rule; a final proof is always a join proof (v0.2) | Draft choice, not individually reviewed |
+| 28 | Aggregation layers | Four circuits (K, link, join-for-link, recursive join) sharing one aggregation AIR list: `VerifierPvsAir`-style key propagation at index 0, vlean's statement AIR at 1, a placeholder at 2, `VerifierSubCircuit<2>` from 3; leaf preset for link, internal preset for joins; a vlean variant of `VerifierPvsAir` that accepts children of different recursion depths (v0.3, from step 1) | Draft choice from the stack spike, not individually reviewed |
+| 29 | Tree hashing | vlean writes its own Merkle path AIR on the recursion circuit's Poseidon2 bus instead of OpenVM's sub-AIRs (v0.3, from step 1) | Draft choice from the stack spike, not individually reviewed |
 
-Rows 19 to 27 were written into the draft without being put to the user as questions. They are the
+Rows 19 to 29 were written into the draft without being put to the user as questions. They are the
 current design, but they can be revisited without the care owed to rows 1 to 18.
 
 ### A.2 Alternatives that were offered and not chosen
@@ -1289,10 +1445,38 @@ Aggregation in OpenVM, as the model for section 10
   compression when a tag is configured. They look hashes up on the recursion circuit's
   `Poseidon2CompressBus`.
 
-From the research pass, not re-read for this revision
+Observed while building the stack spike (step 1)
 
-- `VerifierSubCircuit` consists of 39 AIRs.
-- The backend's verifier does not pin cached-trace commitments.
+- Build: the workspace uses Rust 1.91.1 (openvm's `rust-version`). stark-backend must be referenced
+  as `tag = "v2.1.0"`, exactly as the openvm workspace does, or Cargo treats it as a second source
+  and the types do not unify; `Cargo.lock` pins the commit `a6b4761`. `openvm-recursion-circuit`
+  pulls in `openvm-circuit` (the VM crate) as a dependency, though nothing of the VM is used.
+- `VerifierSubCircuit<2>` has 39 AIRs (measured). It needs `VerifierConfig { continuations_enabled:
+  true, .. }` for the cached-commit and pre-hash buses that `VerifierPvsAir` reads. With it,
+  `ProofShapeAir` sends each child public value twice on `PublicValuesBus` (once for constraint
+  evaluation, once for the aggregation AIRs), so the aggregation AIRs must receive every child
+  public value exactly once.
+- The child's constraint DAG becomes a cached trace of the parent. For the toy K it has 2^15 rows,
+  more than the small test parameters' stacked height 2^12 (`LayoutHeightExceeded`); the spike's
+  aggregation tests use `l_skip = 2, n_stack = 17`.
+- The backend's verifier does not pin cached-trace commitments; `VerifierPvsAir` checks a child's
+  cached commitment against the commitment the child's public values record, and the final
+  verifier checks the top proof's own cached commitment (`trace_vdata[3].cached_commitments[0]`).
+- External AIRs use the sub-circuit's Poseidon2 AIR by looking up on `Poseidon2CompressBus` and
+  passing the inputs as `VerifierExternalData::poseidon2_compress_inputs`; likewise for range
+  checks.
+- The recursion circuit's `Poseidon2Air<F, 1>` (one S-box register, degree 3) works as the hash
+  table of a degree-3 app circuit. Its compression is the first 8 elements of the permutation, the
+  same as `poseidon2_compress_with_capacity(..).0`.
+- The prover returns `LogupZerocheck(NonZeroRootSum)` for a trace whose buses do not balance, in
+  release builds too; with `assert_zero` the root numerator is not part of the proof.
+- `engine.keygen` registers every AIR as optional; required AIRs need
+  `MultiStarkKeygenBuilder::add_required_air`. `engine.debug` ignores required-ness.
+- The symbolic interactions in `vk.inner.per_air[i].symbolic_constraints` can be evaluated on
+  concrete rows (`crates/vlean-spike/src/interactions.rs`); the spike fills all multiplicities
+  this way.
+
+From the research pass, not re-read for this revision
 - A Halo2/KZG static verifier exists in the openvm repository (`crates/static-verifier`).
 
 ## Appendix E. Not yet specified
@@ -1306,14 +1490,14 @@ assumption elsewhere.
 | Hashing of lists and arrays; Nat limb width and canonical form; String packing | step 2 |
 | The order on addresses used to sort axiom sets | step 2 |
 | Enumeration of block-member roles and indices, including mutual and nested recursors; the encoding of derived info | step 2, completed when inductives are implemented |
-| Encodings of `name_digest` and `stratum`; the `EMPTY` digest; the shape of a batch's export tree; whether the node hash matches OpenVM's Merkle sub-AIRs | step 2 |
+| Encodings of `name_digest` and `stratum`; the `EMPTY` digest; the shape of a batch's export tree; the tree node hash (OpenVM's Merkle sub-AIRs are not used, section 10.3 item 8) | step 2 |
 | Pinned Lean toolchain and lean4export revision | step 3 |
 | The level-order rules; the full rule catalog; array conventions; the `Tele` relations | step 4 |
-| Array storage (how `Spine` extends an array and how entries are looked up) | step 4, exercised in step 1 |
+| Array storage (how `Spine` extends an array and how entries are looked up) | step 4 (not exercised in step 1, whose build list does not include it) |
 | Certificate format; the batch unit used before a planner exists | step 5 |
-| Bit widths of identifiers, ranks, strata, fv-levels, and universe-parameter indices; maximum Merkle path length | toy values in step 1, real values after step 5 |
-| Bus message layouts | step 1 for the toy circuit, milestone M1 for the real one |
+| Bit widths of identifiers, ranks, strata, fv-levels, and universe-parameter indices; maximum Merkle path length | real values after step 5 (the toy used 10 bits throughout, section 10.3 item 9) |
+| Bus message layouts | milestone M1 (the toy layouts are in section 10.3, item 9) |
 | Axiom-set list layout and the merge AIR | milestone M1 |
-| Aggregation public-value layout, number of join keys, layer parameters, arity | step 1 |
+| The real link and join logic (Merkle path AIR, strata checks, weakening) inside the 8 spare AIRs; arity above two; the depth-tolerant `VerifierPvsAir` variant | milestone M2 (layout, key count, and presets fixed by step 1, section 10.3) |
 | DSL syntax | step 6 |
 | Licence, CI, and repository conventions | the user |
