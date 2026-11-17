@@ -1,8 +1,8 @@
 # vlean roadmap
 
 Status: 2026-11-17. Steps 1 to 4 are done. Step 5 (tracer and measurements) is in progress: the
-kernel port checks `Init` and `Lean`. A1 (certificate format and codec) is done; next is A2 tracer emission for a naive end-to-end
-kernel proof of one Lean file (user decision, 2026-11-17: naive solutions first, optimize later).
+kernel port checks `Init` and `Lean`. A1 (certificate format and codec) and A2 (base tracer emission and Init coverage) are done;
+next is A3 reference checking for a naive end-to-end kernel proof of one Lean file (user decision, 2026-11-17: naive solutions first, optimize later).
 
 `DESIGN.md` is the source of truth for the design. This file says what to build, in what order, and
 how to tell that a step is done. Read `DESIGN.md` first, in particular its "How to read it" notes,
@@ -248,21 +248,21 @@ clean. Tracer Clippy passes with only the existing `needless_range_loop` and
       batches. Phase A emits 10 exports; the selected Init fixture emits 5. The 59,979-declaration
       scan wrote 16,866 independent conditional certificates (6.19 GB), all passing codec and
       field-shape readback only. Opus review found no materializer soundness bug, but rejected
-      closure of the original broader Init-coverage item; that work remains open immediately below.
+      closure of the original broader Init-coverage item; the following item records its subsequent completion.
       See `DESIGN.md` section 11.8 and `docs/reports/certificate-emission.md`.
-- [ ] Finish Init inductive-free coverage: define and compute the target set independently of
-      recorder errors, mirror the port's equality/reduction decision order with isolated oracle
-      sub-decisions, and fix remaining recorder defects. The sort-result self-check false alarm
-      is fixed; `OrElse.recOn` and `HAnd.noConfusionType` success regressions are enabled.
-      `Std.Rci.size.eq_1` and `compareLex.eq_1` still fail and remain ignored. Validate affected
-      rule instances and enable both after repair. Rescan Init to a new directory; classify every
-      target declaration in structured manifest/summary data as emitted, extension requirement,
-      explicit resource limit or named recorder defect. Revisit row budgets and all old failure
-      cohorts, explain the six certificates outside the kernel candidate cohort, and record the
-      manifest hash and summary. Audit and cite tests for interface consistency across batches,
-      reachable nodes including unfolded bodies, admission providers or eligible explicit imports,
-      and failure propagation. No new full scan or exhaustive coverage claim accompanies the
-      partial sort-check repair.
+- [x] Finish Init inductive-free coverage: independent pure-kernel target predicates,
+      isolated reconstruction oracles, kernel-ordered cheap reduction/lazy delta and literal
+      universe congruence, complete transactional result self-checks, and structured scan classes.
+      Final scan: 23,327 candidates, 22,688 targets; 22,321 target certificates, 367 explicit
+      10,000-live-row resource limits, zero target recorder defects. The 639 excluded candidates
+      are classified by unfolded bodies (386) or import interfaces (253). All 22,376 emitted
+      certificates pass transport/schema and exact ranked-premise audits. Manifest hash,
+      historical failure-cohort accounting and boundary/provider/failure-propagation test evidence
+      are in `docs/reports/certificate-emission.md` and `init-certificates-v7.json`.
+      `compare_lex_eq_1` is enabled; the unchanged ignored `rci_size_eq_1` success assertion has
+      evidenced projection representability classification. Hook-only admission reconstruction
+      is removed after measurement; Phase A falls from 327 to 176 rows. Formatting, workspace
+      tests with/without recorder metrics and scoped Clippy pass. Semantic replay remains A3.
 
 ### A3. Hand-written reference checker
 

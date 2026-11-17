@@ -248,14 +248,14 @@ imports. This coverage mode does not change selected-batch semantics or module p
 checked-in Lean/NDJSON fixtures cover Phase A, selected Init declarations and a negative hidden
 literal. See `docs/reports/certificate-emission.md` for commands, output counts and limitations.
 
-Opus review left the broader Init inductive-free coverage target open in A2. The recorder can
+The earlier Opus review left Init coverage open in A2. At that point the recorder could
 infer incorrect types for simple recursor wrappers and fail levels on native-accepted theorems;
-these require witness/rule correctness triage before or alongside A3. The separate materialization
+the follow-up below repairs and classifies those cases. The separate materialization
 and fixture-emission work is delivered. `recorder_regressions.rs` has four ignored success tests
 that must be enabled after fixing the recorded failures, plus a passing ordinary-port check.
 
 
-## Partial Init recorder repair (2026-11-17)
+## Historical partial Init recorder repair (2026-11-17)
 
 `OrElse.recOn` and `HAnd.noConfusionType` pass and are enabled in
 `tests/recorder_regressions.rs`. `inference_returns_port_type_but_records_literal_pi_universes`
@@ -264,3 +264,24 @@ checks literal pi-rule fields, ranked premise identities and the returned port h
 of unequal levels and rollback. The other two success regressions remain ignored.
 No lazy-equality repair, new scan, independent target definition or exhaustive classification
 is delivered by this partial repair. Existing full-scan numbers are historical.
+
+
+## Admission reconstruction and Init coverage follow-up
+
+Admission now checks with the pure port, then reconstructs only the admission
+premises. All reconstruction oracles own separate caches and counters; pure
+Stats records the names of delta-unfolded constants for target-set clause (c).
+Standalone hook self-checks compare universe occurrences throughout expression
+DAGs, always rolling back their comparison facts. The port result remains the
+return value. Equality reconstructs cheap reduction, proof irrelevance, lazy
+delta by hints (universe and outside-in arguments for equal regular heads),
+constant/application congruence and eta. Single delta steps lift through spines.
+Stuck recursor applications are not classified as executed iota.
+
+`compare_lex_eq_1` is enabled. The one remaining ignored success regression,
+`rci_size_eq_1`, has projection representability evidence in the emission report.
+`lazy_equal_heads_preserve_arguments_and_oracle_counters` checks exact premise
+fields/ranks and oracle counter isolation. `certificate-inspect` now audits
+ranked premise identities/providers, in addition to transport and field shapes;
+full semantic replay remains A3. The scan's structured target predicate and
+resource classifications are specified in DESIGN section 11.8.

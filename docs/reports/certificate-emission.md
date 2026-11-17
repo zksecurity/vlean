@@ -291,8 +291,10 @@ explicit ranked admission-premise graph. On the first 300 emitted Init witnesses
 in export order, 222,434 of 315,148 rows (70.6%) are outside that graph. This is a
 conservative lower bound: rank collisions are followed to every provider.
 Unranked structural facts have implicit uses and must not be removed merely
-because they have no ranked-premise edge. `certificate-inspect` reproduces this
-measurement as `explicit_premise_unreachable_lower_bound`.
+because they have no ranked-premise edge. The initial estimate followed ranks alone. The final `certificate-inspect`
+measurement matches premise identities as well, records
+`explicit_premise_unreachable_rows`, and separates unranked structural rows from
+unused ranked rows; the refined counts are given below.
 
 Admission now runs the pure kernel check with hooks detached, then reconstructs
 only the admission derivation. Thus intermediate hook reconstruction failures no
@@ -362,3 +364,114 @@ whole application before a single head-delta step, matching `whnf`.
 
 Diagnostic complete v2 and v4 outputs and the failed partial v3 attempt remain
 on disk. The final scan uses `target/init-certificates-v7`; none overwrites v1.
+
+### Boundary and failure-propagation audit
+
+| A2 clause | Evidence |
+|---|---|
+| Frozen interfaces, including conflicts at later admissions | `independent_batches_share_interfaces_and_reject_changed_definition_bodies`; `imports_freeze_and_requested_exports_never_fall_back`; `corrupt_block_member_info_is_rejected_against_frozen_hashes`; `Batch::admit` and `Materializer::slot` compare against the frozen addressed interface. Independently built batches use the same addressed export manifest. |
+| Reachable expression kinds, including imported unfolded bodies | `hidden_literal_is_rejected_during_materialization`; `target_evidence_checks_unfolded_bodies_independently_of_emission`; every materialized expression is translated by the exhaustive eight-form match. |
+| Exact admission providers or eligible explicit imports | `init_batch_has_explicit_block_member_imports`; `phase_a_materializes_with_exact_premises_and_roundtrips`; `admission_dependencies_use_provider_ranks_and_keep_theorems_and_opaque_values_opaque`; full-scan `certificate-inspect` audit resolves ranked facts against imports/admissions. |
+| Failure propagation and output preservation | `cli_writes_binary_and_preserves_output_on_failed_selection`; `row_limit_failure_can_retry_without_stale_admission_or_witness`; shard script rejects any nonzero child before merging/auditing the manifest. |
+| Budget and batch/shard consistency | `scan_shards_preserve_certificates_and_row_limits_are_explicit_failures` checks exact certificate equality across shards, target evidence and explicit resource classification. |
+| Reconstruction rule identities and ranks | `lazy_equal_heads_preserve_arguments_and_oracle_counters`; `full_reduction_lifts_one_delta_through_the_complete_application`; existing exact-field/premise tests in `emission.rs` and `certificate.rs`. |
+
+Validation commands run for this repair:
+
+```
+cargo test --workspace
+cargo test --workspace --features vlean-trace/recorder-metrics
+cargo test -p vlean-trace --test recorder_regressions
+cargo fmt --check
+cargo clippy -p vlean-trace --all-targets -- -D warnings -A clippy::needless_range_loop -A clippy::wrong_self_convention
+cargo clippy -p vlean-trace --all-targets --features recorder-metrics -- -D warnings -A clippy::needless_range_loop -A clippy::wrong_self_convention
+```
+
+The explicit ignored Rci run still fails at the evidenced projection substitution;
+its unchanged success assertion is retained for future extension work. No trusted
+catalogue or certificate format was changed. No pinned dependency was upgraded.
+The audit checks transport, field shapes and ranked premise identities/ranks; it
+has not validated every rule semantically or verified an AIR proof. Those remain
+A3/A4 responsibilities.
+
+### Final Init coverage result
+
+The final output is `target/init-certificates-v7`, alongside the retained v1,
+v2 and v4 scans. The merged manifest has 59,979 entries and SHA-256
+`b25950c0834bd8e442ccb1cdd55400c65ce8dc643bc9612ff30b75a6a9e9778a`.
+The checked-in structured summary is `docs/reports/init-certificates-v7.json`.
+There are 22,376 certificates (5,523,986,977 bytes), versus 16,866 in v1.
+All emitted certificates passed transport, field-shape and ranked-premise
+identity/provider/rank auditing.
+
+Of 23,327 kernel candidates, 22,688 satisfy the independent target predicate:
+22,321 emitted, 367 hit the explicit 10,000-live-row budget, zero require an
+extension within the target, and zero remain recorder defects. No target class
+requiring DefEq transitivity was identified. Resource-capped cases do not prove
+that transitivity could not reduce their cost. Examples of remaining resource
+limits are `Classical.em`, `Int.natAbs_eq_natAbs_iff`, and `Prod.lexAccessible`.
+
+The other 639 candidates fail target clause (c) (386) or (d) (253). Examples:
+`Classical.choose_spec` unfolds projection-bearing `Subtype.val`;
+`Std.Rci.size.eq_1` unfolds projection-bearing `Std.Rxi.HasSize.size`;
+`Int.subNatNat` requires the non-base import interface `Int.negOfNat.match_1`.
+The predicate is deliberately conservative: 27 of these excluded candidates
+nevertheless emit alternate base derivations. The failed-clause evidence names
+the extension needed to follow the kernel path; the emission classification
+separately records successful alternate derivations. The same distinction
+explains certificates outside the kernel candidate cohort.
+
+| Historical candidate cohort | Count | Now emitted | Extension requirement | Resource limit |
+|---|---:|---:|---:|---:|
+| Emitted | 16,860 | 16,860 | 0 | 0 |
+| Result comparison | 2,813 | 2,775 | 24 | 14 |
+| Masked equality search | 1,868 | 1,521 | 285 | 62 |
+| Substitution | 797 | 695 | 45 | 57 |
+| Row cap | 713 | 423 | 56 | 234 |
+| Hidden nodes | 215 | 43 | 172 | 0 |
+| Iota/quotient | 52 | 30 | 22 | 0 |
+| Quotient import | 8 | 0 | 8 | 0 |
+| Level substitution | 1 | 1 | 0 | 0 |
+
+Every historical candidate success remains a success. `Nat.le.intro` and the
+single level-substitution example now emit. The full historical row-cap cohort
+has been re-examined: 423 emit, 234 still cap, and 56 fail independent extension
+clauses. New cap cases from other historical cohorts bring the target cap count
+to 367. Candidate emissions total 22,348, of which 22,321 are in the target.
+
+The six historical successes with kernel projection observations all still emit:
+`Std.PreorderPackage.ofLE`, `String.Slice.Pattern.BackwardSliceSearcher.endsWith`,
+`_private.Init.Data.String.Basic.0.String.Pos.Raw.substrEq.loop._unary`,
+`Std.Packages.LinearOrderOfLEArgs.casesOn`, `String.Slice.instInhabitedRevByteIterator`,
+and `Std.Packages.LinearOrderOfLEArgs.recOn`. Their historical witnesses total
+24,827 rows, have only base expression forms, and pass the exact ranked-premise
+audit. Admission reconstruction avoids the projections observed during kernel
+search: these are legitimate alternate conditional base derivations, not permission
+to put projection nodes or projection rules into the witness. The final scan
+emits 28 certificates outside the candidate cohort.
+
+The exact Phase A explicit-premise graph has 183 of 327 rows outside it (56.0%),
+including six ranked rows and 177 implicitly used structural rows. Admission-only
+reconstruction reduces it to 176 rows, with 98 unranked structural rows and zero
+unreachable ranked rows. On the first 300 final Init successes, the witness has
+150,018 rows versus 315,148 in the historical sample; all 114,682 rows outside
+the explicit-premise graph are unranked structural facts. Those facts are
+required by implicit structural premises and are retained deliberately.
+
+Reproduce the final merge, audit and baseline cohort summary with:
+
+```
+python3 scripts/scan-init-certificates.py /root/vlean-ext/exports/init.ndjson target/init-certificates-v7 --merge-only --baseline-manifest target/init-certificates-v1/manifest.json --prims 0,0,0,0,0,0,0,0 --summary docs/reports/init-certificates-v7.json
+```
+
+Omit `--merge-only` and use a new output directory to perform a fresh scan. The
+script preserves diagnostic strings in the on-disk manifest/audit and summarizes
+coverage by structured classes and independent target predicates.
+
+Across the complete final scan, 18,440,091 of 25,823,338 rule rows are unranked
+structural facts. There are 75 additional ranked rows outside the explicit
+admission-premise graph (0.00029% of rule rows), retained as a measured naive
+reconstruction cost. This small remainder does not justify another pruning
+mechanism in A2; the substantial hook-only materialization cost has been removed.
+The audit records both counts explicitly rather than confusing implicit
+structural uses with unused ranked derivations.

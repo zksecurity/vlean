@@ -1329,14 +1329,38 @@ hashes or acceptance claims are trusted merely because a codec round trip succee
 `crates/vlean-trace/src/emission`. The ordinary port remains the acceptance oracle for checked
 inference, equality, and reduction; a deliberately naive reconstruction pass expands successful
 operations into catalogue-sized derivations. Inferred types and reducts are checked for
-definitional equality with the port's results, preserving the whnf_core flags. For sort
-results, the check uses catalogue level ordering in both directions: the port's normalizer
-is incomplete on the literal nested `imax` trees emitted by `check-pi`. Non-sort results
-still use the port's equality check. Identical results need no additional facts. All three
-recording hooks return the port's result to kernel callers; the reconstructed literal types
-and reducts remain in the witness. This avoids feeding unsimplified recorder levels back
-into subsequent kernel comparisons. This pass does not
-use success-cache entries as proofs or invent DefEq transitivity. `PORT.md` documents the expansions of optimized kernel operations.
+definitional equality with the port's results. The comparison canonicalizes every universe
+occurrence in both expression DAGs (including constant arguments and sorts below binders)
+by complete catalogue level ordering in both directions, then compares the expressions with
+the port. Every comparison transaction rolls back, including successful ones; comparison
+facts are not witness premises. Unequal results remain errors attributed to the calling hook.
+All three hooks return the port's result, while literal reconstructed types remain in rows.
+
+Admission first runs the pure port with hooks detached. It then reconstructs the admission
+and its premises in a separate oracle checker with independent caches and counters. Thus a
+hook-only reconstruction failure on an intermediate subject cannot reject an otherwise
+representable admission. Standalone hooks still reconstruct and self-check. Their oracle
+sub-decisions likewise cannot modify the deciding port's caches or fragment counters.
+Equality follows quick sort/binder checks, cheap beta/zeta on both sides, proof irrelevance,
+then lazy delta selected by definitional height. Equal regular heads compare universe
+arguments directly before comparing term arguments outside-in; other application congruence
+and eta follow delta. Each delta step is lifted along the application spine rather than
+fully normalizing the function first. Failure diagnostics preserve the selected premise's
+reason. No success-cache entry is used as a proof and no DefEq transitivity is invented.
+
+This remains deliberately naive: fresh hook oracles, repeated inference during equality,
+recursive reconstruction and retention of structural rows emitted by admission recursion.
+Removing hook reconstruction from admission reduced Phase A from 327 to 176 rule rows.
+The final full scan retains 75 unused ranked rows among 25,823,338 rule rows
+(0.00029%), a known naive cost. Its 18,440,091 unranked structural rows have implicit
+uses and are not candidates for deletion based on the ranked-premise graph.
+In Phase A, 183 of the historical 327 rows (56.0%) are outside the explicit
+premise graph, including six unused ranked rows and 177 structural facts. The
+176-row admission-only witness has zero unused ranked rows and 98 structural facts.
+In 300 historical Init certificates, 223,787 of 315,148 rows (71.0%) are outside the explicit
+ranked admission-premise graph (matching both premise identity and rank). This graph omits
+implicit structural uses, so deleting all those rows would be incorrect. The substantial
+avoidable hook cost is removed at its source; all admission structural facts are retained.
 
 These are internal events awaiting the later A2 certificate-materialization item. Each
 `RecordedRule` contains a schema-checked `RuleInstance` plus `scope` (ordered universe parameter
@@ -1628,15 +1652,39 @@ limits do not apply to normal selected batches by default. This is intentionally
 module-sized selected batches and is not a closed or linked proof of Init. It discards kernel
 scratch only after the independent certificate owns wire data. The full procedure, limits and
 results are in `docs/reports/certificate-emission.md`; real derivation acceptance remains A3.
-Opus review accepted the materialization mechanism but rejected closure of the broader Init
-inductive-free coverage target. That remains an open A2 item. The sort-result self-check
-false alarm is corrected: `OrElse.recOn` and `HAnd.noConfusionType` now emit certificates,
-and their success regressions are enabled. This does not establish that every recorded type
-is correct. `Std.Rci.size.eq_1` and `compareLex.eq_1` still fail reconstruction and their
-success regressions remain ignored. Equality reconstruction still uses eager reduction rather
-than the kernel's lazy decision order. The target set has not yet been defined independently
-of recorder errors, nor has a new full scan or structured classification been delivered.
-The original scan remains the only recorded full-export result.
+The Init target set is computed independently of emission diagnostics by
+`certificate::target_evidence`. A simple axiom, definition, theorem or opaque declaration
+belongs exactly when (a) a fresh pure checker accepts it with theorems opaque and no excluded
+fragment observations, (b) its own type and value contain only the eight base forms,
+(c) every body actually delta-unfolded by that checker contains only base forms, and
+(d) its transitive import type interfaces are base-form expressions, refer to existing
+constants, and contain no quotient interface. Clause (c) uses the pure checker's recorded
+set of unfolded constant names, including cached unfoldings; it does not consult recorder
+errors. Clause (d) checks imported types transitively; unused definition bodies need not be
+opened. Inductive, constructor and recursor interfaces remain eligible conditional imports.
+
+Every scan entry contains target evidence (candidate flag, target flag, failed clause,
+failing subject and unfolded names), one classification, a reason and an explicit row budget.
+The classifications are certificate_emitted, extension_requirement, resource_limit and
+recorder_defect. Failed target clauses name extension requirements outside the target set;
+target failures must still be classified by their actual cause. The 10,000-row scan budget
+bounds live recorder rule events, including structural and speculative events until rollback;
+it does not bound output bytes, wire-store rows or runtime. Normal selected batches have no
+default row cap. Output/manifest failures propagate as process errors, never successes.
+
+`compareLex.eq_1`, `OrElse.recOn` and `HAnd.noConfusionType` success regressions are enabled.
+`Std.Rci.size.eq_1` remains an unchanged ignored success assertion with evidenced projection
+representability classification: kernel-ordered substitution reaches Proj(61,0,4). A projection
+cannot occur in any expression carried by certificate v1, even if the kernel never executes it.
+The complete rescan and cohort accounting are recorded in `docs/reports/certificate-emission.md`
+and its machine-readable summary. The final scan has 23,327 candidates and a 22,688-declaration
+target set: 22,321 emitted, 367 explicitly capped at 10,000 live rows, and zero recorder defects.
+The 639 excluded candidates fail unfolded-body representability (386) or import-interface
+representability (253). These conservative exclusions name extension requirements for the
+kernel path; 27 excluded candidates still have alternate base derivations. The full scan emits
+22,376 certificates, including 28 outside the candidate cohort. No target transitivity-only
+failure was identified, but capped cases leave the size question open. These are independent conditional certificates, not a
+closed proof of Init. Schema and ranked-premise audits do not replace the A3 reference checker.
 
 ## 12. Security checklist
 
@@ -1701,8 +1749,9 @@ discharged, which yields an honest conditional proof.
 6. **Level rules.** Closed: case-split certificates (decision 35), with soundness and completeness
    arguments in `docs/rules.md` section 5. The system accepts every inequality Lean's `is_geq`
    accepts.
-7. **Equality caching.** A2 has not yet measured a class requiring transitivity;
-   reconstruction must first mirror the port's decision order. No new rule is authorized.
+7. **Equality caching.** A2 mirrors the port's decision order without adding a rule.
+   Resource-capped cases do not establish whether transitivity would reduce their size.
+   No new rule is authorized.
    **Open measurement:** The kernel's union-find cache concludes equalities by transitivity. If the
    absence of a transitivity rule makes certificates much larger, a restricted rule needs design.
 8. **Identifier order versus a depth attribute** for acyclicity of the expression store. The
@@ -1775,9 +1824,10 @@ discharged, which yields an honest conditional proof.
 | 41 | Honest rank allocation | Judgment depth is one plus the maximum premise rank; admissions additionally exceed the previous admission rank. Sequential in-memory admission checks before publishing rank-bearing constant facts (section 11.5) | Draft choice in A2 |
 | 42 | Unsupported-step observations | Optional per-declaration counts from the selected kernel-check attempt, conservative candidate/unsupported/rejected/unchecked statuses; reports do not assert certificate support (section 11.6) | Draft choice in A2 |
 | 43 | Initial materialization | Certificate v1 import-only block-member kinds; strict selected batches plus independent conditional per-declaration coverage scans; caller supplies primitive commitment; root digest facts await A4 expansion (section 11.8) | Draft choice in A2 |
+| 44 | Init target and reconstruction boundary | Pure-port fragment/syntax/unfolded-body/import predicates define the target; admission-only reconstruction uses isolated oracles, literal-universe congruence and explicit live-row scan budgets (sections 11.3 and 11.8) | Draft choice in A2 coverage follow-up |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
-Rows 19 to 29, 34, 37, 39, 40, 41, 42, and 43 were written into the draft without being put to the user as questions. They are the
+Rows 19 to 29, 34, 37, 39, 40, 41, 42, 43, and 44 were written into the draft without being put to the user as questions. They are the
 current design, but they can be revisited without the care owed to rows 1 to 18.
 
 ### A.2 Alternatives that were offered and not chosen
@@ -1997,5 +2047,6 @@ assumption elsewhere.
 | Bus message layouts | milestone M1 (the toy layouts are in section 10.3, item 9) |
 | Axiom-set list layout and the merge AIR | milestone M1 |
 | The real link and join logic (Merkle path AIR, strata checks, weakening) inside the 8 spare AIRs; arity above two; the depth-tolerant `VerifierPvsAir` variant | milestone M2 (layout, key count, and presets fixed by step 1, section 10.3) |
+| Library batch time/heap/row budgets beyond the explicit A2 coverage-scan cap (section 11.8) | phase D planner measurements |
 | DSL syntax | roadmap phase D |
 | Licence, CI, and repository conventions | the user |
