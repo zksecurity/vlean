@@ -1080,6 +1080,61 @@ fn binding_and_eta_equality_take_the_bound_of_both_subjects() {
 }
 
 #[test]
+fn non_proof_eta_equality_takes_the_bound_of_both_subjects() {
+    use vlean_trace::expr::ExprNode;
+    let mut env = env();
+    let prop = env.store.sort(0);
+    let one = env.store.levels.succ(0);
+    let ty = env.store.sort(one);
+    let ft = env.store.pi(prop, ty);
+    let f = env.store.mk_fvar(ft, None);
+    let low_f = env.store.mk_fvar(ft, None);
+    let high = env.store.mk_fvar(prop, None);
+    let b0 = env.store.bvar(0);
+    let b1 = env.store.bvar(1);
+    let body = env.store.app(f, b0);
+    let eta = env.store.lam(prop, body);
+    let high_body = env.store.app(low_f, b1);
+    let high_body = env.store.mk(ExprNode::Let(prop, high, high_body));
+    let high_eta = env.store.lam(prop, high_body);
+    let mut tc = TypeChecker::new_recording(&mut env, opts());
+    tc.register_recording_fvar(f, 12).unwrap();
+    tc.register_recording_fvar(low_f, 2).unwrap();
+    tc.register_recording_fvar(high, 14).unwrap();
+    for (lambda, function, bound) in [(eta, f, 13), (high_eta, low_f, 15)] {
+        for swapped in [false, true] {
+            let start = tc.recording().unwrap().rules().len();
+            let (left, right) = if swapped {
+                (function, lambda)
+            } else {
+                (lambda, function)
+            };
+            assert!(tc.is_def_eq(left, right).unwrap());
+            let r = tc.recording().unwrap();
+            let added = &r.rules()[start..];
+            let row = &added
+                .iter()
+                .find(|e| e.instance.rule == "defeq-eta")
+                .unwrap()
+                .instance;
+            assert_eq!(n(row, "a"), lambda as u64);
+            assert_eq!(n(row, "f"), function as u64);
+            assert_eq!(n(row, "d"), bound);
+            assert_eq!(r.free_variables()[&(n(row, "z") as E)].level, bound);
+            if swapped {
+                let row = &added.last().unwrap().instance;
+                assert_eq!(row.rule, "defeq-symm");
+                assert_eq!(n(row, "a"), function as u64);
+                assert_eq!(n(row, "b"), lambda as u64);
+            }
+        }
+    }
+    let r = tc.recording().unwrap();
+    check_typed_variables(r, &tc);
+    check_premises(r);
+}
+
+#[test]
 fn carried_types_are_checked_and_live_mappings_cannot_change() {
     let mut env = env();
     let prop = env.store.sort(0);
