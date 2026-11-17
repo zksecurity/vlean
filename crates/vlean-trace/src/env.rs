@@ -158,6 +158,11 @@ pub struct Prims {
     pub quot_mk: Option<N>,
     pub quot_lift: Option<N>,
     pub quot_ind: Option<N>,
+    /// Type annotation gadgets removed by `consume_type_annotations`.
+    pub opt_param: Option<N>,
+    pub auto_param: Option<N>,
+    pub out_param: Option<N>,
+    pub semi_out_param: Option<N>,
 }
 
 pub struct Env {
@@ -443,6 +448,10 @@ fn prims(env: &Env) -> Prims {
         quot_mk: g("Quot.mk"),
         quot_lift: g("Quot.lift"),
         quot_ind: g("Quot.ind"),
+        opt_param: g("optParam"),
+        auto_param: g("autoParam"),
+        out_param: g("outParam"),
+        semi_out_param: g("semiOutParam"),
         ..Default::default()
     };
     for op in [

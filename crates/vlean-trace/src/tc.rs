@@ -211,7 +211,7 @@ impl<'a> TypeChecker<'a> {
     }
 
     /// `local_ctx::mk_binding` (`mk_pi` with `remove_dead_let`)
-    fn mk_pi(&mut self, fvars: &[E], b: E, remove_dead_let: bool) -> E {
+    pub fn mk_pi(&mut self, fvars: &[E], b: E, remove_dead_let: bool) -> E {
         let mut r = self.st().abstract_fvars(b, fvars);
         let mut i = fvars.len();
         while i > 0 {
@@ -231,6 +231,25 @@ impl<'a> TypeChecker<'a> {
             }
         }
         r
+    }
+
+    /// `local_ctx::mk_lambda` (no let-variables)
+    pub fn mk_lambda(&mut self, fvars: &[E], b: E) -> E {
+        let mut r = self.st().abstract_fvars(b, fvars);
+        let mut i = fvars.len();
+        while i > 0 {
+            i -= 1;
+            let d = self.env.store.local_decl(fvars[i]).unwrap();
+            let t = self.st().abstract_fvars(d.ty, &fvars[..i]);
+            r = self.st().lam(t, r);
+        }
+        r
+    }
+
+    /// `ensure_type`
+    pub fn ensure_type(&mut self, e: E) -> R<E> {
+        let t = self.infer(e)?;
+        self.ensure_sort(t)
     }
 
     /// `infer_lambda`
@@ -482,7 +501,7 @@ impl<'a> TypeChecker<'a> {
     }
 
     /// `normalizes_to_zero`
-    fn normalizes_to_zero(&self, l: L) -> bool {
+    pub fn normalizes_to_zero(&self, l: L) -> bool {
         match self.env.store.levels.node(l) {
             LevelNode::Zero => true,
             LevelNode::Param(_) | LevelNode::Succ(_) => false,

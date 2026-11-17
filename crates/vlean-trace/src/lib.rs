@@ -4,6 +4,7 @@
 
 pub mod env;
 pub mod expr;
+pub mod inductive;
 pub mod level;
 pub mod tc;
 
@@ -15,7 +16,9 @@ use tc::{Options, Stats, TypeChecker};
 pub struct Report {
     pub checked: u64,
     pub failed: Vec<(String, String)>,
-    /// Inductive blocks added without admission checks (admission is not ported yet).
+    /// Inductive blocks admitted by the ported `add_inductive_fn`.
+    pub checked_blocks: u64,
+    /// Nested inductive blocks added without admission checks (not ported yet).
     pub unchecked_blocks: u64,
     pub stats: Stats,
 }
@@ -40,9 +43,17 @@ pub fn check_all(env: &mut Env, decls: Vec<Declaration>, opts: Options) -> Repor
                 env.add(c);
             }
             Declaration::Inductive { types, ctors, recs } => {
-                rep.unchecked_blocks += 1;
-                for c in types.into_iter().chain(ctors).chain(recs) {
-                    env.add(c);
+                let all: Vec<_> = types.iter().chain(&ctors).chain(&recs).cloned().collect();
+                let name = env.name_string(types[0].name);
+                match inductive::add_inductive(env, opts, types, ctors, recs) {
+                    Ok(inductive::Outcome::Checked) => rep.checked_blocks += 1,
+                    Ok(inductive::Outcome::NestedUnsupported) => rep.unchecked_blocks += 1,
+                    Err(e) => rep.failed.push((name, e.0)),
+                }
+                for c in all {
+                    if env.get(c.name).is_none() {
+                        env.add(c);
+                    }
                 }
             }
         }

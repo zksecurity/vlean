@@ -22,7 +22,7 @@ fn main() {
             let t = Instant::now();
             let rep = check_all(&mut env, decls, Options { unfold_theorems: !opaque });
             eprintln!("checked in {:.1} s", t.elapsed().as_secs_f64());
-            println!("checked {} declarations; {} failed; {} inductive blocks added unchecked; theorem unfolds {}", rep.checked, rep.failed.len(), rep.unchecked_blocks, rep.stats.theorem_unfolds);
+            println!("checked {} declarations and {} inductive blocks; {} failed; {} nested blocks added unchecked; theorem unfolds {}", rep.checked, rep.checked_blocks, rep.failed.len(), rep.unchecked_blocks, rep.stats.theorem_unfolds);
             let mut counts: Vec<_> = rep.stats.counts.iter().collect();
             counts.sort();
             println!("steps: {counts:?}");
