@@ -15,6 +15,7 @@ use std::collections::HashMap;
 use vlean_cert::{Field, RuleInstance};
 mod equality;
 mod levels;
+mod rollback;
 mod scopes;
 mod structural;
 mod typing;
@@ -27,13 +28,13 @@ struct MemoKey {
     args: Vec<u64>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RecordedRule {
     pub instance: RuleInstance,
     pub scope: Vec<N>,
     pub source_scope: Option<Vec<N>>,
 }
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Recording {
     pub rules: Vec<RecordedRule>,
     /// Row zero is nil; each subsequent row is snoc(prefix, entry).
@@ -47,6 +48,8 @@ pub struct Recording {
     memo_arrays: HashMap<MemoKey, Vec<L>>,
     expression_array_index: HashMap<(u64, E), u64>,
     level_array_index: HashMap<(u64, L), u64>,
+    undo: Vec<rollback::Undo>,
+    transaction_depth: usize,
 }
 impl Recording {
     pub fn new() -> Self {
@@ -152,24 +155,8 @@ impl Recording {
         }
         visit(self, tc, e, &mut HashMap::new())
     }
-    fn fresh(&mut self, tc: &mut TypeChecker<'_>, ty: E, d: u64) -> E {
-        let e = tc.env.store.mk_fvar(ty, None);
-        self.fvar_levels.insert(e, d);
-        e
-    }
     fn unsupported<T>(what: &str) -> R<T> {
         Err(KernelError(format!("unsupported certificate step: {what}")))
-    }
-    /// Restore witness buffers on failed alternatives, including rank/array bookkeeping.
-    fn attempt<T>(&mut self, f: impl FnOnce(&mut Self) -> R<T>) -> R<T> {
-        let saved = self.clone();
-        match f(self) {
-            Ok(x) => Ok(x),
-            Err(e) => {
-                *self = saved;
-                Err(e)
-            }
-        }
     }
     pub fn check(&mut self, tc: &mut TypeChecker<'_>, e: E, scope: &[N]) -> R<(E, u64)> {
         self.attempt(|s| {
@@ -221,6 +208,8 @@ impl Default for Recording {
             memo_arrays: HashMap::new(),
             expression_array_index: HashMap::new(),
             level_array_index: HashMap::new(),
+            undo: Vec::new(),
+            transaction_depth: 0,
         }
     }
 }

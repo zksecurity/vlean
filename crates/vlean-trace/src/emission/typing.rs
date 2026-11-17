@@ -2,6 +2,9 @@ use super::*;
 use crate::env::ConstKind;
 impl Recording {
     pub fn infer(&mut self, tc: &mut TypeChecker<'_>, e: E, infer_only: bool) -> R<(E, u64)> {
+        self.atomic(|r| r.infer_recorded(tc, e, infer_only))
+    }
+    fn infer_recorded(&mut self, tc: &mut TypeChecker<'_>, e: E, infer_only: bool) -> R<(E, u64)> {
         if tc.env.store.lbr(e) != 0 {
             return Err(KernelError("loose bound variable in judgment".into()));
         }
@@ -208,6 +211,9 @@ impl Recording {
         }
     }
     pub fn unfold(&mut self, tc: &mut TypeChecker<'_>, e: E) -> R<(E, Option<u64>)> {
+        self.atomic(|r| r.unfold_recorded(tc, e))
+    }
+    fn unfold_recorded(&mut self, tc: &mut TypeChecker<'_>, e: E) -> R<(E, Option<u64>)> {
         match tc.env.store.node(e) {
             ExprNode::Const(c, ll) => {
                 let info = tc
@@ -270,6 +276,14 @@ impl Recording {
         }
     }
     pub fn reduce(&mut self, tc: &mut TypeChecker<'_>, e: E, delta: bool) -> R<(E, Option<u64>)> {
+        self.atomic(|r| r.reduce_recorded(tc, e, delta))
+    }
+    fn reduce_recorded(
+        &mut self,
+        tc: &mut TypeChecker<'_>,
+        e: E,
+        delta: bool,
+    ) -> R<(E, Option<u64>)> {
         let (mid, first) = match tc.env.store.node(e) {
             ExprNode::Let(a, v, b) => {
                 let out = self.instantiate(tc, b, &[v], 0)?;

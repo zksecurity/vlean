@@ -9,7 +9,7 @@ impl Recording {
             return Ok(out as L);
         }
         let out = self.linst_uncached(tc, l, ps, ls)?;
-        self.memo.insert(key, out as u64);
+        self.memo_insert(key, out as u64);
         Ok(out)
     }
     fn linst_uncached(&mut self, tc: &mut TypeChecker<'_>, l: L, ps: &[N], ls: &[L]) -> R<L> {
@@ -70,7 +70,7 @@ impl Recording {
             return Ok(());
         }
         self.get_level_uncached(a, i, e)?;
-        self.memo.insert(key, 0);
+        self.memo_insert(key, 0);
         Ok(())
     }
     fn get_level_uncached(&mut self, a: u64, i: usize, e: L) -> R<()> {
@@ -110,7 +110,7 @@ impl Recording {
             return Ok(out.clone());
         }
         let out = self.linst_array_uncached(tc, vs, ps, ls)?;
-        self.memo_arrays.insert(key, out.clone());
+        self.memo_array_insert(key, out.clone());
         Ok(out)
     }
     fn linst_array_uncached(
@@ -152,17 +152,14 @@ impl Recording {
         if self.memo.contains_key(&key) {
             return Ok(true);
         }
-        let saved = self.clone();
-        match self.sign_uncached(tc, l, positive) {
-            Ok(true) => {
-                self.memo.insert(key, 0);
+        self.attempt_bool(|s| {
+            if s.sign_uncached(tc, l, positive)? {
+                s.memo_insert(key, 0);
                 Ok(true)
+            } else {
+                Ok(false)
             }
-            other => {
-                *self = saved;
-                other
-            }
-        }
+        })
     }
     fn sign_uncached(&mut self, tc: &TypeChecker<'_>, l: L, positive: bool) -> R<bool> {
         let mut fs = vec![("l", l as u64)];
@@ -260,7 +257,7 @@ impl Recording {
             return Ok(out as L);
         }
         let out = self.lsub_uncached(tc, l, n, w)?;
-        self.memo.insert(key, out as u64);
+        self.memo_insert(key, out as u64);
         Ok(out)
     }
     fn lsub_uncached(&mut self, tc: &mut TypeChecker<'_>, l: L, n: N, w: L) -> R<L> {
@@ -320,7 +317,7 @@ impl Recording {
             return Ok(rank);
         }
         let rank = self.leq_uncached(tc, u, ku, v, kv)?;
-        self.memo.insert(key, rank);
+        self.memo_insert(key, rank);
         Ok(rank)
     }
     fn leq_uncached(&mut self, tc: &mut TypeChecker<'_>, u: L, ku: u64, v: L, kv: u64) -> R<u64> {

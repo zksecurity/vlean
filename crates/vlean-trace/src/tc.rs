@@ -134,13 +134,38 @@ impl<'a> TypeChecker<'a> {
         f: impl FnOnce(&mut crate::emission::Recording, &mut Self) -> R<T>,
     ) -> R<T> {
         let mut recorder = self.recording.take().expect("recording enabled");
-        let saved = recorder.clone();
-        let result = f(&mut recorder, self);
-        if result.is_err() {
-            recorder = saved;
-        }
+        let result = recorder.attempt(|r| f(r, self));
         self.recording = Some(recorder);
         result
+    }
+
+    // Keep recording enabled while higher-level helpers execute their nested
+    // hooks. Kernel arenas/caches survive; only witness state is transactional.
+    fn recording_transaction<T>(
+        &mut self,
+        f: impl FnOnce(&mut Self) -> R<T>,
+        keep: impl FnOnce(&T) -> bool,
+    ) -> R<T> {
+        let cp = self.recording.as_mut().map(|r| r.checkpoint());
+        let result = f(self);
+        if let Some(cp) = cp {
+            let r = self.recording.as_mut().expect("recording remains enabled");
+            if result.as_ref().is_ok_and(keep) {
+                r.commit(cp);
+            } else {
+                r.rollback(cp);
+            }
+        }
+        result
+    }
+
+    fn record_scoped_bool(
+        &mut self,
+        exprs: &[E],
+        levels: &[L],
+        f: impl FnOnce(&mut crate::emission::Recording, &mut Self) -> R<bool>,
+    ) -> R<bool> {
+        self.recording_transaction(|tc| tc.record_scoped(exprs, levels, f), |yes| *yes)
     }
 
     fn record_scoped<T>(
@@ -210,6 +235,10 @@ impl<'a> TypeChecker<'a> {
 
     /// `ensure_sort_core`
     pub fn ensure_sort(&mut self, e: E) -> R<E> {
+        self.recording_transaction(|tc| tc.ensure_sort_recorded(e), |_| true)
+    }
+
+    fn ensure_sort_recorded(&mut self, e: E) -> R<E> {
         if matches!(self.node(e), ExprNode::Sort(_)) {
             return Ok(e);
         }
@@ -223,6 +252,10 @@ impl<'a> TypeChecker<'a> {
 
     /// `ensure_pi_core`
     pub fn ensure_pi(&mut self, e: E) -> R<E> {
+        self.recording_transaction(|tc| tc.ensure_pi_recorded(e), |_| true)
+    }
+
+    fn ensure_pi_recorded(&mut self, e: E) -> R<E> {
         if matches!(self.node(e), ExprNode::Pi(..)) {
             return Ok(e);
         }
@@ -329,8 +362,13 @@ impl<'a> TypeChecker<'a> {
 
     /// `ensure_type`
     pub fn ensure_type(&mut self, e: E) -> R<E> {
-        let t = self.infer(e)?;
-        self.ensure_sort(t)
+        self.recording_transaction(
+            |tc| {
+                let t = tc.infer(e)?;
+                tc.ensure_sort(t)
+            },
+            |_| true,
+        )
     }
 
     /// `infer_lambda`
@@ -613,6 +651,10 @@ impl<'a> TypeChecker<'a> {
 
     /// `is_prop`
     pub fn is_prop(&mut self, e: E) -> R<bool> {
+        self.recording_transaction(|tc| tc.is_prop_recorded(e), |yes| *yes)
+    }
+
+    fn is_prop_recorded(&mut self, e: E) -> R<bool> {
         let t = self.infer(e)?;
         let s = self.ensure_sort(t)?;
         let ExprNode::Sort(l) = self.node(s) else {
@@ -1740,7 +1782,7 @@ impl<'a> TypeChecker<'a> {
     pub fn is_def_eq_core(&mut self, t: E, s: E) -> R<bool> {
         if self.recording.is_some() {
             // Preserve the official port's decision; then record only its successful case.
-            return self.record_scoped(&[t, s], &[], |r, tc| {
+            return self.record_scoped_bool(&[t, s], &[], |r, tc| {
                 if !tc.is_def_eq_core(t, s)? {
                     return Ok(false);
                 }
@@ -1868,7 +1910,7 @@ impl<'a> TypeChecker<'a> {
     /// constants (whose types the kernel builds itself; here they are checked as axioms are).
     pub fn check_simple(&mut self, c: &ConstInfo) -> R<()> {
         let saved = self.lparams.replace(c.lparams.clone());
-        let result = self.check_simple_core(c);
+        let result = self.recording_transaction(|tc| tc.check_simple_core(c), |_| true);
         self.lparams = saved;
         result
     }

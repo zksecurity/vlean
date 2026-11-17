@@ -1,6 +1,9 @@
 use super::*;
 impl Recording {
     pub fn instantiate(&mut self, tc: &mut TypeChecker<'_>, e: E, xs: &[E], k: u32) -> R<E> {
+        self.atomic(|r| r.instantiate_memo(tc, e, xs, k))
+    }
+    fn instantiate_memo(&mut self, tc: &mut TypeChecker<'_>, e: E, xs: &[E], k: u32) -> R<E> {
         let args = [e as u64, k as u64]
             .into_iter()
             .chain(xs.iter().map(|&e| e as u64))
@@ -10,7 +13,7 @@ impl Recording {
             return Ok(out as E);
         }
         let out = self.instantiate_uncached(tc, e, xs, k)?;
-        self.memo.insert(key, out as u64);
+        self.memo_insert(key, out as u64);
         Ok(out)
     }
     fn instantiate_uncached(&mut self, tc: &mut TypeChecker<'_>, e: E, xs: &[E], k: u32) -> R<E> {
@@ -84,7 +87,7 @@ impl Recording {
             return Ok(());
         }
         self.get_expr_uncached(a, i, e)?;
-        self.memo.insert(key, 0);
+        self.memo_insert(key, 0);
         Ok(())
     }
     fn get_expr_uncached(&mut self, a: u64, i: usize, e: E) -> R<()> {
@@ -118,6 +121,16 @@ impl Recording {
         d: u64,
         k: u32,
     ) -> R<E> {
+        self.atomic(|r| r.abstract_vars_memo(tc, e, xs, d, k))
+    }
+    fn abstract_vars_memo(
+        &mut self,
+        tc: &mut TypeChecker<'_>,
+        e: E,
+        xs: &[E],
+        d: u64,
+        k: u32,
+    ) -> R<E> {
         let args = [e as u64, d, k as u64]
             .into_iter()
             .chain(xs.iter().map(|&e| e as u64))
@@ -127,7 +140,7 @@ impl Recording {
             return Ok(out as E);
         }
         let out = self.abstract_vars_uncached(tc, e, xs, d, k)?;
-        self.memo.insert(key, out as u64);
+        self.memo_insert(key, out as u64);
         Ok(out)
     }
     fn abstract_vars_uncached(
@@ -218,6 +231,15 @@ impl Recording {
         ps: &[N],
         ls: &[L],
     ) -> R<E> {
+        self.atomic(|r| r.instantiate_lparams_memo(tc, e, ps, ls))
+    }
+    fn instantiate_lparams_memo(
+        &mut self,
+        tc: &mut TypeChecker<'_>,
+        e: E,
+        ps: &[N],
+        ls: &[L],
+    ) -> R<E> {
         let args = std::iter::once(e as u64)
             .chain(ls.iter().map(|&l| l as u64))
             .collect();
@@ -226,7 +248,7 @@ impl Recording {
             return Ok(out as E);
         }
         let out = self.instantiate_lparams_uncached(tc, e, ps, ls)?;
-        self.memo.insert(key, out as u64);
+        self.memo_insert(key, out as u64);
         Ok(out)
     }
     fn instantiate_lparams_uncached(
