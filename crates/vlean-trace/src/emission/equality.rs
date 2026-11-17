@@ -1,24 +1,89 @@
 use super::*;
 impl Recording {
-    /// Independent result check: the port's level normalizer is incomplete on
-    /// the literal, unsimplified imax trees required by check-pi.
+    /// Compare all universe occurrences using the catalogue's complete order,
+    /// then let the port compare the resulting expressions. This check is not
+    /// part of the witness, even on success.
     pub(crate) fn result_agrees(
         &mut self,
         tc: &mut TypeChecker<'_>,
         expected: E,
         actual: E,
     ) -> R<bool> {
-        if expected == actual {
-            return Ok(true);
+        let cp = self.checkpoint();
+        let result = (|| {
+            let mut representatives = Vec::new();
+            let mut memo = std::collections::HashMap::new();
+            let a = self.canonical_result(tc, expected, &mut representatives, &mut memo)?;
+            let b = self.canonical_result(tc, actual, &mut representatives, &mut memo)?;
+            tc.is_def_eq(a, b)
+        })();
+        self.rollback(cp);
+        result
+    }
+
+    fn canonical_result(
+        &mut self,
+        tc: &mut TypeChecker<'_>,
+        e: E,
+        representatives: &mut Vec<L>,
+        memo: &mut std::collections::HashMap<E, E>,
+    ) -> R<E> {
+        if let Some(&r) = memo.get(&e) {
+            return Ok(r);
         }
-        if let (ExprNode::Sort(u), ExprNode::Sort(v)) =
-            (tc.env.store.node(expected), tc.env.store.node(actual))
-        {
-            self.level_leq(tc, u, 0, v, 0)?;
-            self.level_leq(tc, v, 0, u, 0)?;
-            return Ok(true);
+        let node = match tc.env.store.node(e) {
+            ExprNode::Sort(l) => ExprNode::Sort(self.canonical_level(tc, l, representatives)),
+            ExprNode::Const(c, ls) => {
+                let ls = tc.env.store.llist(ls).to_vec();
+                let ls: Vec<_> = ls
+                    .into_iter()
+                    .map(|l| self.canonical_level(tc, l, representatives))
+                    .collect();
+                ExprNode::Const(c, tc.env.store.mk_llist(&ls))
+            }
+            ExprNode::App(a, b) | ExprNode::Lam(a, b) | ExprNode::Pi(a, b) => {
+                let a = self.canonical_result(tc, a, representatives, memo)?;
+                let b = self.canonical_result(tc, b, representatives, memo)?;
+                match tc.env.store.node(e) {
+                    ExprNode::App(..) => ExprNode::App(a, b),
+                    ExprNode::Lam(..) => ExprNode::Lam(a, b),
+                    _ => ExprNode::Pi(a, b),
+                }
+            }
+            ExprNode::Let(a, v, b) => ExprNode::Let(
+                self.canonical_result(tc, a, representatives, memo)?,
+                self.canonical_result(tc, v, representatives, memo)?,
+                self.canonical_result(tc, b, representatives, memo)?,
+            ),
+            ExprNode::Proj(c, i, a) => {
+                ExprNode::Proj(c, i, self.canonical_result(tc, a, representatives, memo)?)
+            }
+            n => n,
+        };
+        let r = tc.env.store.mk(node);
+        memo.insert(e, r);
+        Ok(r)
+    }
+
+    fn canonical_level(
+        &mut self,
+        tc: &mut TypeChecker<'_>,
+        l: L,
+        representatives: &mut Vec<L>,
+    ) -> L {
+        for &r in representatives.iter() {
+            let cp = self.checkpoint();
+            let equal = self
+                .level_leq(tc, l, 0, r, 0)
+                .and_then(|_| self.level_leq(tc, r, 0, l, 0))
+                .is_ok();
+            self.rollback(cp);
+            if equal {
+                return r;
+            }
         }
-        tc.is_def_eq(expected, actual)
+        representatives.push(l);
+        l
     }
 
     /// Returns zero without emitting a fact for identical ids; callers must omit
@@ -244,6 +309,41 @@ mod tests {
     use super::*;
 
     #[test]
+    fn result_check_compares_constant_arguments_and_always_rolls_back() {
+        let (mut env, _) = crate::env::load(std::io::Cursor::new("")).unwrap();
+        let u = env.store.levels.param(10);
+        let v = env.store.levels.param(11);
+        let positive = env.store.levels.succ(v);
+        let im = env
+            .store
+            .levels
+            .mk(crate::level::LevelNode::IMax(u, positive));
+        let mm = env
+            .store
+            .levels
+            .mk(crate::level::LevelNode::Max(u, positive));
+        let ls = env.store.mk_llist(&[im]);
+        let rs = env.store.mk_llist(&[mm]);
+        let a = env.store.mk(ExprNode::Const(99, ls));
+        let b = env.store.mk(ExprNode::Const(99, rs));
+        let mut tc = TypeChecker::new(&mut env, crate::tc::Options::default());
+        let mut r = Recording::new();
+        r.scope = vec![10, 11];
+        let before = r.clone();
+        assert!(r.result_agrees(&mut tc, a, b).unwrap());
+        assert_eq!(r, before);
+        let ls = tc.env.store.mk_llist(&[0]);
+        let c = tc.env.store.mk(ExprNode::Const(99, ls));
+        // Use defined sorts for the negative case: unknown constants would be
+        // rejected by inference rather than by universe comparison.
+        let a = tc.env.store.sort(im);
+        let b = tc.env.store.sort(0);
+        let _ = c;
+        assert!(!r.result_agrees(&mut tc, a, b).unwrap());
+        assert_eq!(r, before);
+    }
+
+    #[test]
     fn result_check_rejects_unequal_sorts_and_discards_partial_level_facts() {
         let mut env = crate::env::Env {
             store: crate::expr::Store::new(),
@@ -258,7 +358,7 @@ mod tests {
         let mut tc = TypeChecker::new(&mut env, crate::tc::Options::default());
         let mut r = Recording::new();
         for (a, b) in [(zero, higher), (higher, zero)] {
-            assert!(r.attempt(|r| r.result_agrees(&mut tc, a, b)).is_err());
+            assert!(!r.result_agrees(&mut tc, a, b).unwrap());
             assert!(r.rules().is_empty());
         }
     }

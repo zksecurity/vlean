@@ -47,3 +47,36 @@ fn rci_size_eq_1() {
 fn compare_lex_eq_1() {
     must_emit("compareLex.eq_1")
 }
+
+#[test]
+fn nested_sort_under_binder() {
+    use vlean_trace::{expr::Store, tc::TypeChecker};
+    let mut env = env::Env {
+        store: Store::new(),
+        consts: Default::default(),
+        names: vec![],
+        prims: Default::default(),
+        quot_initialized: false,
+    };
+    let u = env.store.levels.param(10);
+    let u1 = env.store.levels.param(11);
+    let su = env.store.levels.succ(u);
+    let sort_su = env.store.sort(su);
+    let sort_u1 = env.store.sort(u1);
+    let prop = env.store.sort(0);
+    let a2 = env.store.bvar(2);
+    let d = env.store.pi(prop, a2);
+    let b1 = env.store.bvar(1);
+    let b = env.store.pi(d, b1);
+    let inner = env.store.lam(sort_u1, b);
+    let e = env.store.lam(sort_su, inner);
+    let opts = Options {
+        unfold_theorems: false,
+    };
+    TypeChecker::new(&mut env, opts)
+        .check(e, &[10, 11])
+        .unwrap();
+    TypeChecker::new_recording(&mut env, opts)
+        .check(e, &[10, 11])
+        .unwrap();
+}

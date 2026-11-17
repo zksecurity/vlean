@@ -256,3 +256,14 @@ These are recorder outcomes, **not independent target classifications**. The joi
 confirms that all six emitted certificates outside the candidate cohort have kernel
 projection observations (2 to 6 each). No explanation of their derivations is established
 by that join alone.
+
+### Recursive result comparison review repair
+
+The result self-check now canonicalizes universe occurrences throughout both
+expression DAGs by catalogue level equivalence before asking the port to compare
+them. This includes sorts below binders and constant universe arguments. All
+comparison transactions roll back on both success and failure; a false level
+comparison therefore reports the hook's disagreement message and leaves no rows.
+`nested_sort_under_binder` exercises the reported accepted term;
+`result_check_compares_constant_arguments_and_always_rolls_back` checks constant
+arguments, a negative sort comparison, and exact recorder-state restoration.
