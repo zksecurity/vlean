@@ -238,3 +238,28 @@ impl Recording {
         )
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn result_check_rejects_unequal_sorts_and_discards_partial_level_facts() {
+        let mut env = crate::env::Env {
+            store: crate::expr::Store::new(),
+            consts: Default::default(),
+            names: vec![],
+            prims: Default::default(),
+            quot_initialized: false,
+        };
+        let zero = env.store.sort(0);
+        let one = env.store.levels.succ(0);
+        let higher = env.store.sort(one);
+        let mut tc = TypeChecker::new(&mut env, crate::tc::Options::default());
+        let mut r = Recording::new();
+        for (a, b) in [(zero, higher), (higher, zero)] {
+            assert!(r.attempt(|r| r.result_agrees(&mut tc, a, b)).is_err());
+            assert!(r.rules().is_empty());
+        }
+    }
+}
