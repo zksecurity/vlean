@@ -22,7 +22,7 @@ fn opts() -> Options {
     }
 }
 fn names(r: &Recording) -> BTreeSet<&str> {
-    r.rules.iter().map(|r| r.instance.rule.as_str()).collect()
+    r.rules().iter().map(|r| r.instance.rule.as_str()).collect()
 }
 fn n(row: &vlean_cert::RuleInstance, key: &str) -> u64 {
     match row.fields[key] {
@@ -49,7 +49,7 @@ fn fact(text: &str, row: &vlean_cert::RuleInstance) -> (String, Vec<u64>) {
 }
 fn check_premises(r: &Recording) {
     let mut provided = HashSet::new();
-    for event in &r.rules {
+    for event in r.rules() {
         let row = &event.instance;
         catalog().validate_rule_shape(row).unwrap();
         let schema = catalog().rule(&row.rule).unwrap();
@@ -111,7 +111,7 @@ fn records_identity_typing_and_preserves_kernel_type() {
         assert!(ns.contains(name), "missing {name}");
     }
     let mut fv = vec![];
-    for row in &r.rules {
+    for row in r.rules() {
         if row.instance.rule == "check-fvar" {
             fv.push(n(&row.instance, "d"));
         }
@@ -185,10 +185,10 @@ fn records_universe_instantiation_and_declared_scope() {
     check_premises(r);
     assert!(names(r).contains("linstl-param"));
     assert!(r
-        .rules
+        .rules()
         .iter()
         .any(|e| e.source_scope.as_deref() == Some(&[10])));
-    assert_eq!(r.scope, vec![20]);
+    assert_eq!(r.scope(), vec![20]);
 }
 #[test]
 fn records_level_certificates_for_unresolved_imax_and_failed_comparisons() {
@@ -203,9 +203,9 @@ fn records_level_certificates_for_unresolved_imax_and_failed_comparisons() {
     tc.check(sort, &[10, 20]).unwrap();
     assert!(tc.is_level_geq(mx, im).unwrap());
     assert!(tc.is_level_equivalent(im, im).unwrap());
-    let before = tc.recording().unwrap().rules.len();
+    let before = tc.recording().unwrap().rules().len();
     assert!(!tc.is_level_geq(0, u).unwrap());
-    assert_eq!(tc.recording().unwrap().rules.len(), before);
+    assert_eq!(tc.recording().unwrap().rules().len(), before);
     let r = tc.recording().unwrap();
     check_premises(r);
     let ns = names(r);
@@ -279,13 +279,13 @@ fn unsupported_or_failed_calls_leave_no_rows() {
         .unwrap_err()
         .0
         .contains("unsupported certificate step"));
-    assert!(tc.recording().unwrap().rules.is_empty());
+    assert!(tc.recording().unwrap().rules().is_empty());
     assert!(!tc.is_def_eq(prop, ty).unwrap());
-    assert!(tc.recording().unwrap().rules.is_empty());
+    assert!(tc.recording().unwrap().rules().is_empty());
     tc.check(prop, &[]).unwrap();
-    let rows = tc.recording().unwrap().rules.len();
+    let rows = tc.recording().unwrap().rules().len();
     tc.check(prop, &[]).unwrap();
-    assert!(tc.recording().unwrap().rules.len() > rows); // no unrecorded kernel cache hits
+    assert!(tc.recording().unwrap().rules().len() > rows); // no unrecorded kernel cache hits
 }
 
 #[test]
@@ -378,7 +378,7 @@ fn universe_structural_families_use_source_and_target_parameter_orders() {
     let b = env.store.levels.param(21);
     let mut tc = TypeChecker::new(&mut env, opts());
     let mut r = Recording::new();
-    r.scope = vec![20, 21];
+    r.set_scope(vec![20, 21]);
     for e in [
         p_sort, q_sort, max_sort, imax_sort, succ_sort, c, app, lam, pi, let_e,
     ] {
@@ -406,7 +406,7 @@ fn universe_structural_families_use_source_and_target_parameter_orders() {
     ] {
         assert!(ns.contains(name), "missing {name}");
     }
-    for event in &r.rules {
+    for event in r.rules() {
         catalog().validate_rule_shape(&event.instance).unwrap();
         if event.instance.rule.starts_with("linst") {
             assert_eq!(event.source_scope, Some(vec![10, 11]));
@@ -464,7 +464,7 @@ fn equality_emits_all_base_congruences_and_reduction_orientation() {
     ] {
         assert!(ns.contains(name), "missing {name}");
     }
-    assert!(!r.rules.iter().any(|e| e.instance.rule == "defeq-trans"));
+    assert!(!r.rules().iter().any(|e| e.instance.rule == "defeq-trans"));
 }
 
 #[test]
@@ -482,17 +482,17 @@ fn each_hook_resolves_its_scope_without_leftover_recorder_state() {
     tc.check(su, &[10]).unwrap();
     tc.infer(sv).unwrap();
     assert_eq!(
-        tc.recording().unwrap().rules.last().unwrap().scope,
+        tc.recording().unwrap().rules().last().unwrap().scope,
         vec![20]
     );
     tc.infer_type_core(su, false).unwrap();
     assert_eq!(
-        tc.recording().unwrap().rules.last().unwrap().scope,
+        tc.recording().unwrap().rules().last().unwrap().scope,
         vec![10]
     );
-    let count = tc.recording().unwrap().rules.len();
+    let count = tc.recording().unwrap().rules().len();
     assert!(tc.check(sv, &[10]).is_err());
-    assert_eq!(tc.recording().unwrap().rules.len(), count);
+    assert_eq!(tc.recording().unwrap().rules().len(), count);
     // Fresh checkers exercise equality, level comparison and both whnf hooks
     // without any preceding check that could happen to seed the right scope.
     let mut tc = TypeChecker::new_recording(tc.env, opts());
@@ -501,10 +501,10 @@ fn each_hook_resolves_its_scope_without_leftover_recorder_state() {
     assert!(tc.is_level_geq(uv, u).unwrap());
     tc.whnf(sv).unwrap();
     tc.whnf_core(su, true, true).unwrap();
-    for event in &tc.recording().unwrap().rules {
+    for event in tc.recording().unwrap().rules() {
         assert_eq!(event.scope, vec![10, 20]);
     }
-    assert_eq!(tc.recording().unwrap().scope, vec![10]);
+    assert_eq!(tc.recording().unwrap().scope(), vec![10]);
     check_premises(tc.recording().unwrap());
 }
 
@@ -533,7 +533,7 @@ fn declaration_recording_preserves_declared_parameter_order_and_theorem_path() {
     assert!(tc
         .recording()
         .unwrap()
-        .rules
+        .rules()
         .iter()
         .all(|e| e.scope == vec![20, 10]));
     check_premises(tc.recording().unwrap());
@@ -541,7 +541,7 @@ fn declaration_recording_preserves_declared_parameter_order_and_theorem_path() {
     tc.check(sort_v, &[10]).unwrap();
     tc.infer(sort_u).unwrap();
     assert_eq!(
-        tc.recording().unwrap().rules.last().unwrap().scope,
+        tc.recording().unwrap().rules().last().unwrap().scope,
         vec![20]
     );
     let prop = tc.env.store.sort(0);
@@ -594,51 +594,51 @@ fn shared_dag_structural_recording_is_linear_and_scope_sensitive() {
     let mut r = Recording::new();
     let out = r.instantiate(&mut tc, e, &[x], 0).unwrap();
     assert!(
-        r.rules.len() < 40,
+        r.rules().len() < 40,
         "{} rows for a 17-node DAG",
-        r.rules.len()
+        r.rules().len()
     );
-    let rows = r.rules.len();
+    let rows = r.rules().len();
     assert_eq!(r.instantiate(&mut tc, e, &[x], 0).unwrap(), out);
-    assert_eq!(r.rules.len(), rows);
+    assert_eq!(r.rules().len(), rows);
     assert_eq!(r.abstract_vars(&mut tc, out, &[x], 0, 0).unwrap(), e);
-    assert!(r.rules.len() < 80);
+    assert!(r.rules().len() < 80);
     assert_eq!(r.fvb(&tc, out), 1);
-    r.scope = vec![10];
-    let start = r.rules.len();
+    r.set_scope(vec![10]);
+    let start = r.rules().len();
     r.instantiate(&mut tc, e, &[x], 0).unwrap();
-    assert_eq!(r.rules.len() - start, rows);
-    assert!(r.rules[start..].iter().all(|e| e.scope == vec![10]));
+    assert_eq!(r.rules().len() - start, rows);
+    assert!(r.rules()[start..].iter().all(|e| e.scope == vec![10]));
     let u = tc.env.store.levels.param(20);
     let v = tc.env.store.levels.param(30);
     let mut e = tc.env.store.sort(u);
     for _ in 0..16 {
         e = tc.env.store.app(e, e);
     }
-    r.scope = vec![30];
-    let start = r.rules.len();
+    r.set_scope(vec![30]);
+    let start = r.rules().len();
     let out = r.instantiate_lparams(&mut tc, e, &[20], &[v]).unwrap();
-    assert!(r.rules.len() - start < 40);
-    let rows = r.rules.len();
+    assert!(r.rules().len() - start < 40);
+    let rows = r.rules().len();
     assert_eq!(r.instantiate_lparams(&mut tc, e, &[20], &[v]).unwrap(), out);
-    assert_eq!(r.rules.len(), rows);
-    r.scope = vec![30, 40];
+    assert_eq!(r.rules().len(), rows);
+    r.set_scope(vec![30, 40]);
     r.instantiate_lparams(&mut tc, e, &[20], &[v]).unwrap();
-    assert!(r.rules.len() > rows);
-    assert!(r.rules[rows..].iter().all(|e| e.scope == vec![30, 40]));
+    assert!(r.rules().len() > rows);
+    assert!(r.rules()[rows..].iter().all(|e| e.scope == vec![30, 40]));
 }
 
 // Replay the two binder structural functions with the original expression port,
 // and check freshness at the callers. This is targeted regression coverage, not A3.
 fn check_openings(r: &Recording, env: &mut Env) {
     let tc = TypeChecker::new(env, opts());
-    for event in &r.rules {
+    for event in r.rules() {
         let row = &event.instance;
         let name = row.rule.as_str();
         let array = |id: u64| {
             let mut xs = vec![];
             let mut p = id;
-            while let Some((prev, e)) = r.expression_arrays[p as usize] {
+            while let Some((prev, e)) = r.expression_arrays()[p as usize] {
                 xs.push(e);
                 p = prev;
             }
@@ -747,7 +747,7 @@ fn low_level_errors_truncate_partial_structural_and_reduction_witnesses() {
     let bad_infer = env.store.app(ty, ty);
     let mut tc = TypeChecker::new(&mut env, opts());
     let mut r = Recording::new();
-    r.scope = vec![20];
+    r.set_scope(vec![20]);
     r.instantiate(&mut tc, b0, &[x], 0).unwrap();
     let before = r.clone();
     assert!(r.instantiate(&mut tc, bad_inst, &[x], 0).is_err());
@@ -764,9 +764,9 @@ fn low_level_errors_truncate_partial_structural_and_reduction_witnesses() {
     assert_eq!(r, before);
     // Retry the successful prefix from the failed LInst branch: its providers
     // must be emitted again rather than hidden behind discarded cache entries.
-    let rows = r.rules.len();
+    let rows = r.rules().len();
     r.instantiate_lparams(&mut tc, source, &[10], &[v]).unwrap();
-    assert!(r.rules.len() > rows);
+    assert!(r.rules().len() > rows);
     assert!(names(&r).contains("linsta-snoc"));
 }
 
@@ -806,7 +806,7 @@ fn failed_congruence_is_discarded_before_proof_irrelevance_succeeds() {
     let r = tc.recording().unwrap();
     assert!(names(r).contains("defeq-irrel"));
     assert!(!r
-        .rules
+        .rules()
         .iter()
         .any(|e| e.instance.rule == "infer-const" && [2, 3].contains(&n(&e.instance, "c"))));
     check_premises(r);

@@ -36,14 +36,14 @@ pub struct RecordedRule {
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Recording {
-    pub rules: Vec<RecordedRule>,
+    rules: Vec<RecordedRule>,
     /// Row zero is nil; each subsequent row is snoc(prefix, entry).
-    pub expression_arrays: Vec<Option<(u64, E)>>,
-    pub level_arrays: Vec<Option<(u64, L)>>,
-    pub scope: Vec<N>,
-    pub fvar_levels: HashMap<E, u64>,
+    expression_arrays: Vec<Option<(u64, E)>>,
+    level_arrays: Vec<Option<(u64, L)>>,
+    scope: Vec<N>,
+    fvar_levels: HashMap<E, u64>,
     /// Constant-fact ranks. Absent entries refer to imports at rank zero.
-    pub constant_ranks: HashMap<N, u64>,
+    constant_ranks: HashMap<N, u64>,
     memo: HashMap<MemoKey, u64>,
     memo_arrays: HashMap<MemoKey, Vec<L>>,
     expression_array_index: HashMap<(u64, E), u64>,
@@ -55,6 +55,34 @@ impl Recording {
     pub fn new() -> Self {
         Self::default()
     }
+    /// Read-only witness access keeps append-only buffers and rollback indexes coherent.
+    pub fn rules(&self) -> &[RecordedRule] {
+        &self.rules
+    }
+    /// Row zero is nil; subsequent rows are snoc(prefix, entry).
+    pub fn expression_arrays(&self) -> &[Option<(u64, E)>] {
+        &self.expression_arrays
+    }
+    pub fn level_arrays(&self) -> &[Option<(u64, L)>] {
+        &self.level_arrays
+    }
+    pub fn scope(&self) -> &[N] {
+        &self.scope
+    }
+    pub fn fvar_levels(&self) -> &HashMap<E, u64> {
+        &self.fvar_levels
+    }
+    pub fn constant_ranks(&self) -> &HashMap<N, u64> {
+        &self.constant_ranks
+    }
+
+    /// Set the target parameter order for low-level operations. A failed
+    /// transaction restores its previous scope; a successful one keeps this scope.
+    /// TypeChecker resolves its own scope independently at every recording hook.
+    pub fn set_scope(&mut self, scope: Vec<N>) {
+        self.scope = scope;
+    }
+
     fn key(&self, relation: &'static str, source_scope: &[N], args: Vec<u64>) -> MemoKey {
         MemoKey {
             relation,

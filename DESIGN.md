@@ -1366,7 +1366,13 @@ free-variable-map writes are undone in reverse order, and the scope is restored.
 updates through `set_constant_rank` use the same journal. Successful inner attempts retain undo
 records until their enclosing attempt commits; the outermost commit releases the journal.
 Only changes since a checkpoint are visited during rollback, including restoring overwritten
-entries. Reused cache entries therefore always retain their provider rows.
+entries. Reused cache entries therefore always retain their provider rows. Recorder fields are
+private outside the emission module, with read-only accessors for buffers, maps, and scope.
+External callers use indexed interning, `set_scope`, and `set_constant_rank` rather than raw
+mutation. Successful child transactions keep their target scope; only rollback restores the
+parent's prior scope. All undo records remain live through an outer declaration transaction,
+including cloned memo keys and their scopes; the pre-Init measurement item must account for
+this extra peak memory.
 
 Top-level TypeChecker hooks, declaration checks, and helpers roll back on error; boolean
 alternatives also roll back on false. Equality/level choices and sign tests have their own nested

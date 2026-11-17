@@ -181,8 +181,8 @@ impl<'a> TypeChecker<'a> {
             self.lparams.as_deref(),
         )?;
         self.record(|r, tc| {
-            r.scope = scope;
-            let start = r.rules.len();
+            r.set_scope(scope);
+            let start = r.rules().len();
             let result = f(r, tc)?;
             r.validate_scopes(tc, start)?;
             Ok(result)

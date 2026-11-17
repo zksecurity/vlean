@@ -90,6 +90,11 @@ Internal source-scope annotations modify newly appended rows only. Memo insertio
 updates use journalled helpers; constant-rank updates use `set_constant_rank`. New interning
 entries are removed by walking only the truncated snoc suffix, so retried branches can reuse ids
 without stale index entries. There is no retained undo history after an outermost commit.
+Recorder buffers and maps are private, with read-only accessors; supported writes use the
+interning, scope, and journal-aware metadata methods. Successful child transactions keep their
+scope, while rollback restores the previous one. The declaration-wide journal retains cloned
+memo keys/scopes until declaration commit; its peak memory is part of the pre-Init measurement
+item.
 
 Preliminary fv-level mappings and ranks support these events; batch-wide admission ranks and
 certificate attributes remain the following A2 items. Unsupported projection/literal/iota/

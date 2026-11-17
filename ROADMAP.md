@@ -205,7 +205,8 @@ clean. Tracer Clippy passes with only the existing `needless_range_loop` and
       the declaration unsupported; count them per declaration.
 - [ ] Before `Init` emission, measure recorder time and row growth on shared DAGs and nested
       binders; structural memoisation, indexed snoc interning, and checkpoint-based witness
-      rollback are implemented; large-library time and memory budgets remain to be measured.
+      rollback are implemented; measure declaration-wide undo-journal peak memory and cloned
+      memo-key/scope allocations as well as witness sizes. Large-library budgets remain open.
 - [ ] Emit certificates for the phase A test files, and for the inductive-free declarations of
       `Init` (with inductive types as imports).
 
