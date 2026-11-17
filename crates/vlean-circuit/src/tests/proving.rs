@@ -7,7 +7,6 @@ use std::{
 use crate::{KernelCircuit, EXPORTS_AIR, IMPORTS_AIR, PRIMS_AIR};
 use openvm_cpu_backend::error::CpuProverError;
 use openvm_stark_backend::{
-    calculate_n_logup,
     codec::Encode,
     keygen::types::{MultiStarkProvingKey, MultiStarkVerifyingKey},
     prover::{error::LogupZerocheckError, stacked_pcs::StackedLayout, DeviceDataTransporter},
@@ -15,11 +14,11 @@ use openvm_stark_backend::{
     verifier::{batch_constraints::BatchConstraintError, VerifierError},
     StarkEngine,
 };
-use openvm_stark_sdk::config::{base_field_order, challenge_field_bits};
 use p3_field::PrimeCharacteristicRing;
 use p3_matrix::Matrix;
 use vlean_cert::{
-    ArrayNode, Certificate, ExprNode, ExpressionArray, Field, Fields, Row, RuleInstance, SlotRole,
+    ArrayNode, Certificate, ExprNode, ExpressionArray, Field, Fields, Row, RuleInstance, SlotKind,
+    SlotRole,
 };
 use vlean_hash as hash;
 use vlean_spike::{
@@ -43,6 +42,10 @@ fn native_proofs_match_importer_commitments() {
         "keygen {:.3?}; parameters {:?}",
         start.elapsed(),
         vk.inner.params
+    );
+    eprintln!(
+        "verifying key: {:.2} estimated soundness bits",
+        SoundnessCalculator::calculate_from_vk(&vk).total_bits
     );
 
     for &(label, source, names) in BATCHES {
@@ -99,7 +102,6 @@ fn native_proofs_match_importer_commitments() {
         let params = &vk.inner.params;
         let skip_height = 1 << params.l_skip;
         let mut dimensions = Vec::new();
-        let mut max_constraints = 0;
         for (index, trace) in traces.iter().enumerate() {
             if let Some(trace) = trace {
                 let height = trace.matrix.height();
@@ -108,50 +110,33 @@ fn native_proofs_match_importer_commitments() {
                 rows += height;
                 columns += width;
                 cells += height * width;
-                let air = &vk.inner.per_air[index];
-                max_constraints =
-                    max_constraints.max(air.symbolic_constraints.constraints.num_constraints());
-                let slots_per_row = air.num_interactions();
+                let slots_per_row = vk.inner.per_air[index].num_interactions();
                 interactions += height * slots_per_row;
                 logup_slots += height.max(skip_height) * slots_per_row;
             }
         }
         dimensions.sort_unstable_by_key(|&(_, log_height)| Reverse(log_height));
-        let max_log_height = dimensions[0].1;
         let layout =
             StackedLayout::new(params.l_skip, params.log_stacked_height(), dimensions).unwrap();
-        let security = SoundnessCalculator::calculate(
-            params,
-            base_field_order(),
-            challenge_field_bits(),
-            max_constraints,
-            traces.iter().flatten().count(),
-            params.max_constraint_degree,
-            max_log_height,
-            columns,
-            // The backend's calculation uses the configured stacked-width bound.
-            params.w_stack,
-            calculate_n_logup(params.l_skip, logup_slots as u64),
-        );
         let mut encoded = Vec::new();
         proof.encode(&mut encoded).unwrap();
         eprintln!(
             "{label}: {} imports, {} exports, {} active AIRs, {rows} padded rows, \
              {columns} columns, {cells} cells, {interactions} trace interaction slots, \
              {logup_slots} LogUp slots, {} stacked columns, {} proof bytes, \
-             {:.2} estimated soundness bits, \
              trace {trace_time:.3?}, prove {prove_time:.3?}, verify {verify_time:.3?}",
             cert.imports.len(),
             cert.exports.len(),
             traces.iter().flatten().count(),
             layout.width(),
             encoded.len(),
-            security.total_bits,
         );
 
         if label == "PhaseA" {
             let mut altered = proof;
             altered.public_values[EXPORTS_AIR][0] += F::ONE;
+            // The root changes the transcript before the batch checks. The
+            // first failed check can vary with the prover's grinding witness.
             let error = engine
                 .verify(&vk, &altered)
                 .expect_err("changed proof export root");
@@ -378,8 +363,21 @@ fn malformed_witnesses_are_rejected_in_debug_and_cpu_proving() {
     let mut bad_digest = imported.clone();
     bad_digest.imports[index].info[0] ^= 1;
     reject(
-        "an incorrect import info digest",
+        "an incorrect definition import info digest",
         &bad_digest,
+        ConstraintSum,
+    );
+
+    let mut bad_axiom_info = imported.clone();
+    let axiom = bad_axiom_info
+        .imports
+        .iter_mut()
+        .find(|i| imported.slots.rows[i.slot as usize].node.kind == SlotKind::Axiom)
+        .unwrap();
+    axiom.info[0] ^= 1;
+    reject(
+        "an incorrect axiom import info digest",
+        &bad_axiom_info,
         ConstraintSum,
     );
 

@@ -327,9 +327,10 @@ verified CPU proofs. The correctness-test parameter profile and per-batch measur
 - [x] Prove the Phase A test files with K on the CPU engine and verify natively.
 - [x] Check that `exports` equals the export tree that `vlean-import` and `vlean-hash` compute for
       the same declarations.
-- [x] Exercise the A3 semantic mutations under `engine.debug` and in CPU proving. Native
-      verification rejects all 10 malformed-witness proofs emitted by the release prover. The
-      pinned CPU prover rejects the other 13 cases at the LogUp sum check before emitting a proof.
+- [x] Exercise the A3 and A4 certificate mutations and an incorrect public export root under
+      `engine.debug` and in CPU proving. Native verification rejects all 11 malformed-witness
+      proofs emitted by the release prover. The pinned CPU prover rejects 13 cases at the LogUp
+      sum check before emitting a proof.
 - [x] Record rows, columns, interactions, proving time, and proof parameter assumptions per
       batch in `DESIGN.md` section 8.12 as the naive baseline.
 

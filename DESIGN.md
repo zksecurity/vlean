@@ -968,10 +968,10 @@ Poseidon2. The backend's `test_system_params_small(2, 17, 3)` sets `l_skip = 2`,
 LogUp uses an interaction bound of `2^30`, a log message-length bound of 7, and 2 bits of grinding.
 WHIR uses folding arity `2^3`, final polynomial log length 1, and six query rounds with 10, 4, 2,
 2, 1, and 1 queries. Query, folding, and μ grinding use 1, 2, and 3 bits respectively. The proximity
-strategy is `SplitUniqueList` with `m = 3` and `list_start_round = 1`. The pinned soundness
-calculator estimates 5.15 bits for each measured shape using the configured stacked-width bound.
-These are correctness-test parameters. Phase D tracks the production parameter budget for the
-141 registered AIRs.
+strategy is `SplitUniqueList` with `m = 3` and `list_start_round = 1`. The pinned backend's
+`SoundnessCalculator::calculate_from_vk` estimates 5.15 bits using the verifier's shape bounds for
+the entire key. These are correctness-test parameters. Phase D tracks the production parameter
+budget for the 141 registered AIRs.
 
 Reproduce the baseline from the checked-in Lean exports with the following command. The test uses
 `[7; 8]` for the fixture primitives digest.
@@ -981,14 +981,14 @@ RAYON_NUM_THREADS=4 cargo test --locked --release -p vlean-circuit --lib \
   native_proofs_match_importer_commitments -- --nocapture
 ```
 
-The AIR debugger rejects the A3 semantic mutation cases. The CPU regression tests submit the
-same malformed witness traces to the pinned prover. For balanced traces that violate local
-constraints, the release prover produces proof objects that native verification rejects with
-`SumClaimMismatch`. The CPU prover returns `NonZeroRootSum` for the unbalanced lookup cases before
-it emits a proof. The debugger and CPU prover exercise rejection for those cases. Verifier-side
-rejection with an emitted proof was exercised for the local constraint failures and for a changed
-export root in an otherwise valid proof. Missing rule fields and duplicate wire store sequence
+The AIR debugger rejects the A3 semantic mutation cases and the additional boundary cases. The
+CPU regression tests submit the same malformed witness traces to the pinned prover. For balanced
+traces that violate local constraints, the release prover produces proof objects that native
+verification rejects with `SumClaimMismatch`. The CPU prover returns `NonZeroRootSum` for cases
+with unbalanced lookups before it emits a proof. Native verification also rejects a changed export
+root in an otherwise valid proof. Missing rule fields and duplicate wire store sequence
 numbers fail trace generation, and valid interleaved store identifiers preserve the export root.
+Run the circuit crate's tests with `--release` to exercise the verifier on malformed proofs.
 
 ## 9. The rule DSL
 
