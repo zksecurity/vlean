@@ -348,10 +348,9 @@ impl Recording {
                         if matches!(
                             tc.env.get(c).map(|x| &x.kind),
                             Some(ConstKind::Rec { .. } | ConstKind::Quot(_))
-                        ) {
-                            if tc.whnf_core(e, false, true)? != e {
-                                return Self::unsupported("iota or quotient reduction");
-                            }
+                        ) && tc.whnf_core(e, false, true)? != e
+                        {
+                            return Self::unsupported("iota or quotient reduction");
                         }
                     }
                     return Ok((e, None));

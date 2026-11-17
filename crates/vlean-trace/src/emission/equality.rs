@@ -156,7 +156,7 @@ impl Recording {
         let (an, ar) = self.reduce(tc, a, false)?;
         let (bn, br) = self.reduce(tc, b, false)?;
         if an != a || bn != b {
-            return self.reduced_equality(tc, a, b, an, ar, bn, br);
+            return self.reduced_equality(tc, a, b, (an, ar), (bn, br));
         }
         let ty = tc.infer(a)?;
         if tc.is_prop(ty)? {
@@ -188,7 +188,7 @@ impl Recording {
             } else {
                 (b, None)
             };
-            return self.reduced_equality(tc, a, b, an, ar, bn, br);
+            return self.reduced_equality(tc, a, b, (an, ar), (bn, br));
         }
         match (tc.env.store.node(a), tc.env.store.node(b)) {
             (ExprNode::Const(c, _), ExprNode::Const(d, _)) if c == d => {
@@ -221,10 +221,8 @@ impl Recording {
         tc: &mut TypeChecker<'_>,
         a: E,
         b: E,
-        an: E,
-        ar: Option<u64>,
-        bn: E,
-        br: Option<u64>,
+        (an, ar): (E, Option<u64>),
+        (bn, br): (E, Option<u64>),
     ) -> R<u64> {
         // Nest the two reductions; no DefEq transitivity rule is assumed.
         let inner = if bn != b {

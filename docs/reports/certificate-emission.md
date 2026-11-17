@@ -306,3 +306,29 @@ The remaining ignored Rci regression is a representability requirement:
 `Std.Rci.size.eq_1` reaches `inst cannot carry Proj(61, 0, 4)` at expression 351,
 cutoff zero, after the kernel-ordered equality repair. Its success assertion is
 unchanged; the ignore annotation now records this classification.
+
+### Independent target set and cohort iteration
+
+`certificate::target_evidence` runs a fresh pure checker before recording. The
+set consists of simple declarations that (a) are accepted without excluded
+kernel observations, (b) have only base nodes in their own type/value, (c) have
+only base nodes in every body delta-unfolded by the pure checker, and (d) have
+eligible import interfaces transitively (base types, existing constants, no
+quotient interfaces). Pure `Stats::unfolded_constants` supplies clause (c).
+The scan stores the predicate, failed clause, unfolded names, classification,
+reason and row budget separately from diagnostic error strings.
+
+The first up-to-250 entries of each distinct old error cohort (1,978 total)
+were scanned with `--scan-indices target/cohort-sample-indices.json`. There were
+396 targets: 351 emitted, 45 resource limits, zero recorder defects. Among
+non-target simple declarations, 1,131 failed clause (a), 49 clause (c), and 152
+clause (d); the other 250 entries were inductive admissions. This sample used
+169,389,840 bytes. Phase A now uses 176 rule rows rather than 327.
+
+The row budget bounds live recorder rule events, including unranked structural
+rows and speculative rows until rollback; it is not a wire-store byte bound or
+an execution-time bound. The full rescan retains the explicit 10,000-event
+budget to compare with v1. No cap failure is classified as a calculus extension.
+Before the full scan, 42,524,233,728 bytes were free. The observed sample mean
+(~480 KB per emitted certificate), even extrapolated to all 59,979 entries,
+is below 29 GB, leaving over 5 GB free. Historical output is retained.

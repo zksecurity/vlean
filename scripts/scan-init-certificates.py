@@ -2,6 +2,7 @@
 """Reproduce the recorded four-shard Init scan, merge, and transport/schema audit."""
 import argparse
 import hashlib
+from collections import Counter
 import json
 from pathlib import Path
 import subprocess
@@ -67,7 +68,15 @@ def main():
         str(ROOT / "target/release/examples/certificate-inspect"), str(output)
     ], check=True, capture_output=True, text=True, cwd=ROOT)
     # Only replace the summary after the complete audit succeeds.
-    args.summary.write_text(inspected.stdout)
+    summary = json.loads(inspected.stdout)
+    candidates = [r for r in entries if (r.get("target_evidence") or {}).get("candidate")]
+    targets = [r for r in entries if (r.get("target_evidence") or {}).get("target")]
+    summary.update({"candidates": len(candidates), "target_set": len(targets),
+                    "classifications": dict(Counter(r["classification"] for r in entries)),
+                    "target_classifications": dict(Counter(r["classification"] for r in targets)),
+                    "candidate_exclusion_clauses": dict(Counter(r["target_evidence"]["failed_clause"] for r in candidates if not r["target_evidence"]["target"])),
+                    "manifest_sha256": hashlib.sha256(manifest.read_bytes()).hexdigest()})
+    args.summary.write_text(json.dumps(summary, indent=2) + "\n")
     print(f"manifest SHA-256: {hashlib.sha256(manifest.read_bytes()).hexdigest()}")
     print(f"schema/transport summary: {args.summary}")
 

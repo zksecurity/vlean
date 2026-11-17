@@ -875,6 +875,88 @@ pub fn emit_selected(
 
 /// Streaming coverage scan: one independent conditional certificate per supported simple declaration.
 /// Unselected declarations and block members are explicitly imported, never admitted by this API.
+/// Syntax and import checks are independent of recorder errors.
+fn base_nodes(env: &Env, roots: &[E], constants: &mut HashSet<N>) -> bool {
+    let mut pending = roots.to_vec();
+    let mut seen = HashSet::new();
+    while let Some(e) = pending.pop() {
+        if !seen.insert(e) {
+            continue;
+        }
+        match env.store.node(e) {
+            KExpr::Const(c, _) => {
+                constants.insert(c);
+            }
+            KExpr::App(a, b) | KExpr::Pi(a, b) | KExpr::Lam(a, b) => pending.extend([a, b]),
+            KExpr::Let(a, v, b) => pending.extend([a, v, b]),
+            KExpr::Proj(..) | KExpr::NatLit(_) | KExpr::StrLit(_) => return false,
+            _ => (),
+        }
+    }
+    true
+}
+
+#[derive(Debug, serde::Serialize)]
+pub struct TargetEvidence {
+    pub candidate: bool,
+    pub target: bool,
+    pub failed_clause: Option<String>,
+    pub unfolded_constants: Vec<String>,
+}
+fn target_evidence(env: &mut Env, c: &ConstInfo) -> TargetEvidence {
+    let mut tc = crate::tc::TypeChecker::new(
+        env,
+        Options {
+            unfold_theorems: false,
+        },
+    );
+    let accepted = tc.check_simple(c).is_ok();
+    let candidate = accepted
+        && tc.stats.unsupported_steps().is_empty()
+        && !matches!(c.kind, ConstKind::Quot(_));
+    let unfolded: Vec<_> = tc.stats.unfolded_constants.iter().copied().collect();
+    let env = &*tc.env;
+    let mut evidence = TargetEvidence {
+        candidate,
+        target: false,
+        failed_clause: None,
+        unfolded_constants: unfolded.iter().map(|&n| env.name_string(n)).collect(),
+    };
+    if !candidate {
+        evidence.failed_clause = Some("a_kernel_fragment".into());
+        return evidence;
+    }
+    let mut imports = HashSet::new();
+    let mut roots = vec![c.ty];
+    roots.extend(c.value());
+    if !base_nodes(env, &roots, &mut imports) {
+        evidence.failed_clause = Some("b_own_nodes".into());
+        return evidence;
+    }
+    for n in unfolded {
+        if let Some(v) = env.get(n).and_then(|c| c.value()) {
+            if !base_nodes(env, &[v], &mut imports) {
+                evidence.failed_clause = Some("c_unfolded_body".into());
+                return evidence;
+            }
+        }
+    }
+    let mut checked = HashSet::new();
+    while let Some(&n) = imports.iter().find(|n| !checked.contains(*n)) {
+        checked.insert(n);
+        let Some(info) = env.get(n) else {
+            evidence.failed_clause = Some("d_missing_import".into());
+            return evidence;
+        };
+        if matches!(info.kind, ConstKind::Quot(_)) || !base_nodes(env, &[info.ty], &mut imports) {
+            evidence.failed_clause = Some("d_import_interface".into());
+            return evidence;
+        }
+    }
+    evidence.target = true;
+    evidence
+}
+
 #[derive(Debug, serde::Serialize)]
 pub struct ScanEntry {
     pub index: usize,
@@ -883,6 +965,10 @@ pub struct ScanEntry {
     pub error: Option<String>,
     pub imports: usize,
     pub rules: usize,
+    pub target_evidence: Option<TargetEvidence>,
+    pub classification: String,
+    pub reason: Option<String>,
+    pub row_budget: Option<usize>,
 }
 pub fn emit_supported_each(
     env: Env,
@@ -894,12 +980,23 @@ pub fn emit_supported_each(
     emit_supported_limited(env, decls, boundary, prims, None, None, output)
 }
 pub fn emit_supported_limited(
-    mut env: Env,
+    env: Env,
     decls: Vec<Declaration>,
     boundary: Boundary,
     prims: c::Digest,
     max_rows: Option<usize>,
     shard: Option<(usize, usize)>,
+    output: impl FnMut(usize, &c::Certificate) -> R<String>,
+) -> R<Vec<ScanEntry>> {
+    emit_supported_filtered(env, decls, boundary, prims, max_rows, (shard, None), output)
+}
+pub fn emit_supported_filtered(
+    mut env: Env,
+    decls: Vec<Declaration>,
+    boundary: Boundary,
+    prims: c::Digest,
+    max_rows: Option<usize>,
+    (shard, selected): (Option<(usize, usize)>, Option<&HashSet<usize>>),
     mut output: impl FnMut(usize, &c::Certificate) -> R<String>,
 ) -> R<Vec<ScanEntry>> {
     if max_rows == Some(0) || shard.is_some_and(|(i, n)| n == 0 || i >= n) {
@@ -912,12 +1009,15 @@ pub fn emit_supported_limited(
             Declaration::Simple(c) => {
                 let i = index;
                 index += 1;
-                if shard.is_some_and(|(part, total)| i % total != part) {
+                if shard.is_some_and(|(part, total)| i % total != part)
+                    || selected.is_some_and(|s| !s.contains(&i))
+                {
                     env.add(c);
                     continue;
                 }
                 let name = env.name_string(c.name);
                 let cp = env.store.checkpoint();
+                let evidence = target_evidence(&mut env, &c);
                 let result = (|| -> R<c::Certificate> {
                     let mut r = Recording::new();
                     r.set_row_limit(max_rows);
@@ -934,7 +1034,7 @@ pub fn emit_supported_limited(
                     )?;
                     Materializer::new(&env, &r, &boundary, prims).finish(&[c.name])
                 })();
-                let entry = match result {
+                let mut entry = match result {
                     Ok(cert) => {
                         let file = output(i, &cert)?;
                         ScanEntry {
@@ -944,17 +1044,35 @@ pub fn emit_supported_limited(
                             error: None,
                             imports: cert.imports.len(),
                             rules: cert.rules.len(),
+                            target_evidence: None,
+                            classification: "certificate_emitted".into(),
+                            reason: None,
+                            row_budget: max_rows,
                         }
                     }
                     Err(e) => ScanEntry {
                         index: i,
                         name,
                         file: None,
+                        classification: if e.0.contains("row limit exceeded") {
+                            "resource_limit"
+                        } else {
+                            "recorder_defect"
+                        }
+                        .into(),
+                        reason: Some(e.0.clone()),
                         error: Some(e.0),
                         imports: 0,
                         rules: 0,
+                        target_evidence: None,
+                        row_budget: max_rows,
                     },
                 };
+                if !evidence.target && entry.file.is_none() {
+                    entry.classification = "extension_requirement".into();
+                    entry.reason = evidence.failed_clause.clone();
+                }
+                entry.target_evidence = Some(evidence);
                 // The certificate owns only wire ids. Recorder and kernel scratch may now be discarded.
                 env.store.rollback(cp);
                 env.add(c);
@@ -964,7 +1082,9 @@ pub fn emit_supported_limited(
                 for c in types.into_iter().chain(ctors).chain(recs) {
                     let i = index;
                     index += 1;
-                    if shard.is_none_or(|(part, total)| i % total == part) {
+                    if shard.is_none_or(|(part, total)| i % total == part)
+                        && selected.is_none_or(|s| s.contains(&i))
+                    {
                         report.push(ScanEntry {
                         index:i,
                         name: env.name_string(c.name),
@@ -974,7 +1094,8 @@ pub fn emit_supported_limited(
                                 .into(),
                         ),
                         imports: 0,
-                        rules: 0,
+                        rules: 0, target_evidence: None,
+                        classification: "extension_requirement".into(), reason: Some("inductive_admission".into()), row_budget: max_rows,
                     });
                     }
                     env.add(c);

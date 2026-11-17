@@ -326,6 +326,10 @@ fn independent_scan_emits_owned_certificates_before_scratch_rollback() {
     })
     .unwrap();
     assert_eq!(report.len(), 10);
+    assert!(report
+        .iter()
+        .all(|r| r.target_evidence.as_ref().unwrap().target
+            && r.classification == "certificate_emitted"));
     assert!(report.iter().all(|r| r.error.is_none()));
     assert_eq!(outputs.len(), 10);
     for c in outputs {
@@ -390,6 +394,12 @@ fn scan_shards_preserve_certificates_and_row_limits_are_explicit_failures() {
         )
         .unwrap();
         assert!(report.iter().all(|r| r.index % 2 == part));
+        assert!(report
+            .iter()
+            .all(|r| r.target_evidence.as_ref().unwrap().target));
+        assert!(report
+            .iter()
+            .all(|r| r.classification == "certificate_emitted"));
     }
     assert_eq!(seen.len(), whole.len());
     let (env, ds, b) = load(PHASE);
@@ -404,6 +414,11 @@ fn scan_shards_preserve_certificates_and_row_limits_are_explicit_failures() {
     )
     .unwrap();
     assert_eq!(report.len(), 10);
+    assert!(report
+        .iter()
+        .all(|r| r.target_evidence.as_ref().unwrap().target
+            && r.classification == "resource_limit"
+            && r.row_budget == Some(1)));
     assert!(report
         .iter()
         .all(|r| r.file.is_none() && r.error.as_ref().unwrap().contains("row limit")));
