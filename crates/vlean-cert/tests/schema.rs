@@ -304,6 +304,40 @@ fn rendered_inventory_cannot_drift_from_shared_schema() {
 }
 
 #[test]
+fn rendered_import_inventory_cannot_drift_from_shared_schema() {
+    let doc = include_str!("../../../docs/rules.md");
+    let table = doc.split("### 14.2 Import info fields").nth(1).unwrap();
+    let rows: Vec<_> = table
+        .lines()
+        .filter(|line| line.starts_with("| ") && !line.starts_with("| Slot kind"))
+        .collect();
+    assert_eq!(rows.len(), catalog().imports.len());
+    for schema in &catalog().imports {
+        let kind = match schema.kind {
+            SlotKind::Axiom => "axiom",
+            SlotKind::Definition => "definition",
+            SlotKind::Theorem => "theorem",
+            SlotKind::Opaque => "opaque",
+        };
+        let row = rows
+            .iter()
+            .find(|row| row.starts_with(&format!("| {kind} |")))
+            .unwrap();
+        let columns: Vec<_> = row.split('|').collect();
+        let mut actual = BTreeMap::new();
+        for (column, ty) in [(2, FieldType::Natural), (3, FieldType::Digest)] {
+            for name in columns[column].trim().split(", ") {
+                assert!(name.starts_with('`') && name.ends_with('`'));
+                assert!(actual
+                    .insert(name.trim_matches('`').to_string(), ty)
+                    .is_none());
+            }
+        }
+        assert_eq!(actual, schema.fields, "{kind} import fields");
+    }
+}
+
+#[test]
 fn shape_success_does_not_assert_derivation_validity() {
     // No store or premises are supplied and bounds/order are deliberately wrong.
     let row = rule(

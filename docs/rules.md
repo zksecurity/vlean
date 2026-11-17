@@ -630,8 +630,10 @@ All abbreviated families are expanded as follows; each resulting rule is listed 
   premise at index 4. None exposes ConstValue except adm-def.
 - `digest`, `ldigest`, `ladigest` instantiate the three total structural digest computations of
   section 3.7 with the stated inputs/output. They are named function relations, checked by
-  recomputation in A3, rather than a per-permutation AIR layout; A4 chooses that layout. Digest
-  of a free variable is undefined. Their output `D` must match `docs/hashing.md`.
+  recomputation in A3. A4 chooses the per-node rule rows and their hash-interaction layout;
+  this is tracked in DESIGN Appendix E. Changing the certificate inventory requires a schema
+  version bump. Digest of a free variable is undefined. Their output `D` must match
+  `docs/hashing.md`.
 
 Boundary data is already typed: import rows are `Certificate.imports` and export rows are
 `Certificate.exports`, not duplicate entries in `rules`. Primitive-table data is the top-level

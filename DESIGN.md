@@ -1450,7 +1450,7 @@ discharged, which yields an honest conditional proof.
 | 36 | Arrays | Snoc cells in a store (prefix sharing); entry lookup by a memoised walk from the end | User, 2026-11-17 |
 | 38 | Nested inductive types | Supported later (milestone M4); until then hashed provisionally by the non-nested rules so that dependents have addresses, and kept as imports in kernel proofs. Dropping them was measured first: `Lean.Syntax` is nested and `autoParam` mentions it, so 10% of `Init` and 46% of `Lean` would lose their addresses | User, 2026-11-17 |
 | 37 | Rule catalog v0 details | Infer forms plus `infer-check`; `Abs` as a relation with `abs-keep` and the caller's `fvb` check; `defeq-eta` with a domain-equality premise; theorem admission via `LvlLeq(l, zero)`; slot rows binding a slot to one content; lazy binding of import types and values through flags (`docs/rules.md`) | Draft choice in step 4, not individually reviewed |
-| 39 | Certificate transport v0 | One module per naive batch; shared `vlean-cert` model, JSON and fixed-width little-endian bincode, named rule fields; wire integers do not fix circuit widths (section 11.2) | Draft choice in A1 |
+| 39 | Certificate transport v0 | One module per naive batch; shared `vlean-cert` model, JSON and fixed-width little-endian bincode, named rule fields; wire integers do not fix circuit widths (section 11.2). A2 field schemas require omission of equal-id optional premises, allow the redundant `linstl-zero`, and represent digest computations by roots checked through recomputation in A3 (`docs/rules.md` section 14) | Draft choice in A1; schema details in A2 |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
 Rows 19 to 29, 34, 37, and 39 were written into the draft without being put to the user as questions. They are the
@@ -1669,6 +1669,7 @@ assumption elsewhere.
 | Hashing of nested inductive blocks: auxiliary types and their recursors (`docs/hashing.md` section 9); the primitives table digest | milestone M4 (non-nested blocks are fixed by `docs/hashing.md` section 5.2) |
 | The `Tele` relations and every rule involving inductive types, literals, projections, or quotients | milestones M3 and M4 (the base calculus is `docs/rules.md`) |
 | Bit widths of identifiers, ranks, strata, fv-levels, and universe-parameter indices; maximum Merkle path length | real values after step 5 (the toy used 10 bits throughout, section 10.3 item 9) |
+| Per-node digest rule rows and hash-interaction layout; any change to the certificate inventory requires a schema version bump (`docs/rules.md` section 14) | A4 |
 | Bus message layouts | milestone M1 (the toy layouts are in section 10.3, item 9) |
 | Axiom-set list layout and the merge AIR | milestone M1 |
 | The real link and join logic (Merkle path AIR, strata checks, weakening) inside the 8 spare AIRs; arity above two; the depth-tolerant `VerifierPvsAir` variant | milestone M2 (layout, key count, and presets fixed by step 1, section 10.3) |

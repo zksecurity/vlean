@@ -169,8 +169,10 @@ section 11.2.
 
 Schema prerequisite done 2026-11-17: `docs/rules.md` section 14 specifies 98 rule schemas and
 four import info schemas; `docs/rule-fields.json` is embedded by `vlean_cert::schema` for all
-consumers. Thirteen certificate tests pass (seven codec, six schema); Clippy and formatting are
-clean. Tracer instrumentation and certificate emission remain below.
+consumers. Fourteen certificate tests pass (seven codec, seven schema); Clippy and formatting are
+clean. Opus 5.5 review found no blocker; digest-row layout is tracked for A4 and both field
+inventory tables are checked against the shared schemas. Tracer instrumentation and certificate
+emission remain below.
 
 - [x] Before emission, specify every rule's field names/types in `docs/rules.md`, including
       anonymous intermediate node/array ids, expanded rule families, fixed premise-rank indices
