@@ -1359,15 +1359,28 @@ premise graph, including six unused ranked rows and 177 structural facts. The
 176-row admission-only witness has zero unused ranked rows and 98 structural facts.
 In 300 historical Init certificates, 223,787 of 315,148 rows (71.0%) are outside the explicit
 ranked admission-premise graph (matching both premise identity and rank). This graph omits
-implicit structural uses, so deleting all those rows would be incorrect. The substantial
+implicit structural uses, so deleting all those rows would be incorrect. The earlier rank-only graph
+found 222,434 unreachable rows (70.6%) in the same
+315,148-row historical sample; matching premise identity as well as rank finds
+223,787 (71.0%), since equal ranks need not provide the same fact. The substantial
 avoidable hook cost is removed at its source; all admission structural facts are retained.
 
-These are internal events awaiting the later A2 certificate-materialization item. Each
+There is no memo for judgment conclusions and no failure cache, so derivations repeat.
+An independent auditor's 80-certificate sample found 82.7% of ranked rows re-derived
+an already-derived conclusion; `IsLongestMatchAt.sliceTo` has 42,811 ranked rows
+and 1,179 distinct conclusions. These supplied measurements were not remeasured here.
+The 75 unused ranked rows measure reachability, not redundancy of reachable derivations.
+Attempt/rollback backtracking is unbounded. The row budget counts live rows, so it
+bounds neither search time nor total work; selected mode has no default budget.
+`Materializer::slot` scans every rule row once per slot. These costs are deliberately
+naive and deferred to phase D; no judgment memo or failure cache is implemented.
+
+These are internal events translated by the delivered A2 materializer (section 11.8). Each
 `RecordedRule` contains a schema-checked `RuleInstance` plus `scope` (ordered universe parameter
 names) and optional `source_scope`. Expression/level ids refer to the still-live kernel arena;
 slot ids are export name handles, and array ids index the recorder's snoc tables. Materialization
-must assign the section 8.4 ids, translate parameter names to indices, fill/check attributes and
-axiom sets, and construct slots and boundary openings before writing a certificate. Arena handles
+assigns the section 8.4 ids, translates parameter names to indices, fills/checks attributes and
+axiom sets, and constructs slots and boundary openings before writing a certificate. Arena handles
 become invalid on rollback even if the event vector has been moved out.
 
 Every TypeChecker hook resolves its scope independently: the current declaration context gives
@@ -1404,20 +1417,23 @@ private outside the emission module, with read-only accessors for buffers, maps,
 External callers use indexed interning, `set_scope`, and `admit_declaration` rather than raw
 mutation or manually assigning constant ranks. Successful child transactions keep their target scope; only rollback restores the
 parent's prior scope. All undo records remain live through an outer declaration transaction,
-including cloned memo keys and their scopes; the pre-Init measurement item must account for
-this extra peak memory. Repeated `fvb` traversals at recursive inference entry, operation entry,
+including cloned memo keys and their scopes; section 11.7 measures
+this extra peak memory on synthetic fixtures. Repeated `fvb` traversals at recursive inference entry, operation entry,
 and row-scope validation also belong in that measurement: each traversal respects DAG sharing,
 but repeating it over nested subterms can cost size times depth, including carried-type walks.
 
 Top-level TypeChecker hooks, declaration checks, and helpers roll back on error; boolean
 alternatives also roll back on false. Equality/level choices and sign tests have their own nested
-checkpoints. Public low-level emission operations start an outer transaction when needed, so
+checkpoints. Only explicitly recoverable rule-inapplicability errors permit another
+alternative; cap hits, arithmetic overflow, scope and invariant errors propagate.
+A cap hit therefore ends the declaration even if its speculative rows roll back. Public low-level
+emission operations start an outer transaction when needed, so
 errors cannot leave partial structural witnesses behind. Kernel arenas, local declarations and
 search caches remain live across these failures: rolling them back separately would invalidate
 the port's cached handles. Their existing per-declaration Store rollback is unchanged.
 
 Admission rank recording is implemented in section 11.5, and unsupported-step reporting in
-section 11.6. Complete batch materialization remains an unchecked A2 item. The event tests check
+section 11.6. Complete batch materialization is delivered in section 11.8. The event tests check
 schema shapes, actual
 ranked premise identities and order, structural agreement with the port, caller freshness,
 check_simple declaration recording, scope changes, reduction flags, shared-DAG row bounds,
@@ -1464,8 +1480,7 @@ Tests cover exact bounds despite pre-existing kernel locals, unused nested binde
 carried types, both orientations of binding equality and eta with either subject setting the
 maximum bound, explicit
 ambient scopes, immutable mappings, invalid/open/let-bound types, bound overflow, and failed
-openings followed by successful retries. Full certificate store materialization remains the
-later A2 emission item.
+openings followed by successful retries. Full certificate store materialization is delivered in section 11.8.
 
 ### 11.5 Judgment and admission ranks (A2)
 
@@ -1491,9 +1506,9 @@ facts at `q`. Only definitions expose `ConstValue`. `admissions()` exposes read-
 `AdmittedDeclaration` metadata, including rank, kind, ordered universe parameters, type, optional
 value, and axiom-set handle; `last_admission_rank()` exposes the ordering bound. Later constant
 uses verify their environment interface against this recorded provider and use its rank.
-Unadmitted environment constants are conditional imports at rank zero. Their interfaces are not
-yet frozen by this API: boundary materialization must bind one consistent interface per imported
-slot for the whole batch and reject conflicting mid-batch changes. A3 must check that binding.
+Unadmitted environment constants are conditional imports at rank zero. The standalone recording
+API does not freeze their interfaces; the delivered Batch/boundary materializer binds one
+consistent interface per imported slot and rejects conflicting mid-batch changes. A3 must check that binding.
 No public setter can assign arbitrary constant ranks. The metadata's `q` is the value materialization must copy into
 `SlotRole::Admitted { rank }`, agreeing with the admission row.
 
@@ -1514,7 +1529,7 @@ growth and no-op rollback are allowed. This conservatively forbids truncating ev
 scratch allocations after an admission. It does not detect arbitrary edits to public arena
 contents. The API does not change `check_all` or add CLI certificate output. The `axioms` argument is an explicit caller-owned
 axiom-set handle; its contents, unions, and digest bindings must be supplied and validated by the
-later store/boundary materialization and A3 checker. Admission recording does not establish those
+delivered store/boundary materializer and the future A3 checker. Admission recording does not establish those
 claims or serialize a complete certificate. Tests validate actual ranked premises/providers,
 independent and dependent ordering, opacity, polymorphic scopes, mutated environment interfaces,
 failed admissions/retries, overflow, nested rollback of admission metadata, and rejection of
@@ -1579,7 +1594,7 @@ are written even when a declaration is rejected; the existing kernel-failure exi
 1. Unsupported or unchecked fragment status alone does not change kernel acceptance or its exit
 status. The flag may be combined with `--opaque-theorems`. It does not produce certificates,
 change `Recording::admit_declaration` failure semantics, or attempt unsupported proof emission.
-The report is a conservative selection aid for later materialization/A3 work. As in existing
+The report is a conservative selection aid for the delivered materializer and future A3 work. As in existing
 check_all behavior, rejected declarations are still added for checking dependents: a later entry
 is assessed against that current environment, not a claim that all its imports have been verified.
 The CLI rejects unknown options, extra input arguments and invalid report arguments with exit 2.
@@ -1665,9 +1680,13 @@ opened. Inductive, constructor and recursor interfaces remain eligible condition
 
 Every scan entry contains target evidence (candidate flag, target flag, failed clause,
 failing subject and unfolded names), one classification, a reason and an explicit row budget.
-The classifications are certificate_emitted, extension_requirement, resource_limit and
-recorder_defect. Failed target clauses name extension requirements outside the target set;
-target failures must still be classified by their actual cause. Classification reads the recorder's
+New scans use certificate_emitted, outside_target_by_predicate, resource_limit and
+recorder_defect. Historical v8 stores the label extension_requirement for non-target
+failures; its summary relabels these as outside_target_by_predicate without changing
+the manifest. The failed clause is the reason for exclusion, not a failure cause.
+The `error` strings diagnose attempted reconstruction; outside-target defects cannot
+be ruled out by these labels. The summary groups those strings as diagnostic text,
+not as a classification. Target failures are classified by their actual cause. Classification reads the recorder's
 explicit cap-hit state, which survives witness rollback and resets when a new limit is set;
 diagnostic text does not determine resource classification. The initial 10,000-row scan budget
 and the 1,048,576-row review-rerun budget bound live recorder rule events, including structural
@@ -1683,19 +1702,31 @@ The complete rescan and cohort accounting are recorded in `docs/reports/certific
 and its machine-readable summary. The final scan has 23,327 candidates and a 22,688-declaration
 target set: all 22,688 emitted, with zero remaining resource limits or recorder defects.
 All 1,239 v7 row-capped entries were revisited at 1,048,576 live rows (2^20, providing
-headroom above the observed 261,853-rule maximum); 382 emitted and 857 failed extension
-clauses outside the target. The other 58,740 entries retain their original 10,000-row budget.
+headroom above the observed 261,853-rule maximum); 382 emitted and 857 failed
+outside the target by predicate. The other 58,740 entries retain their original 10,000-row budget.
 The 639 excluded candidates fail unfolded-body representability (386) or import-interface
 representability (253). These conservative exclusions name extension requirements for the
 kernel path; 28 excluded candidates still have alternate base derivations. The full scan emits
 22,758 certificates, including 42 outside the candidate cohort. The remaining 37,221 entries
-are extension requirements outside the target (including inductive admissions). No target transitivity-only
+are outside the target by predicate (including inductive admissions); their error
+strings are diagnostics of attempted reconstruction, not established causes. No target transitivity-only
 failure was identified. Emitted rule rows have median 631, 90th percentile 3,166,
 99th percentile 14,448 and maximum 261,853 (nearest-rank percentiles).
 The final output is `target/init-certificates-v8`; its complete 59,979-entry manifest has SHA-256
 `f726abb18bb97684eb82f3007c94ff9211d11d4436410205d46a8fc220eab84e`,
 with summary `docs/reports/init-certificates-v8.json`. These are independent conditional certificates, not a
-closed proof of Init. Schema and ranked-premise audits do not replace the A3 reference checker.
+closed proof of Init. The certificates pass transport, field-shape and exact ranked-premise
+identity/provider/rank auditing only. The inspector does not replay structural relations,
+recompute store attributes or hashes, or check freshness. Changing `d` from 1 to 0
+on an `exists_true_left` defeq-eta row still passes that transport, field-shape and
+ranked-premise identity/provider/rank audit; A3 must reject it.
+
+Closed against the operational target set of decision 44, a draft choice awaiting the owner's
+confirmation. This target excludes 639 kernel candidates whose kernel path needs projection or
+literal nodes that certificate v1 cannot carry (386 by unfolded body, 253 by import interface); 28
+nevertheless emit. Three of the four named regressions are enabled; `Std.Rci.size.eq_1` remains an
+ignored success test, reclassified as such an extension requirement and not fixed. The measurements
+show full coverage of that predicate, not of every base-derivable declaration.
 
 ## 12. Security checklist
 
@@ -1835,7 +1866,7 @@ discharged, which yields an honest conditional proof.
 | 41 | Honest rank allocation | Judgment depth is one plus the maximum premise rank; admissions additionally exceed the previous admission rank. Sequential in-memory admission checks before publishing rank-bearing constant facts (section 11.5) | Draft choice in A2 |
 | 42 | Unsupported-step observations | Optional per-declaration counts from the selected kernel-check attempt, conservative candidate/unsupported/rejected/unchecked statuses; reports do not assert certificate support (section 11.6) | Draft choice in A2 |
 | 43 | Initial materialization | Certificate v1 import-only block-member kinds; strict selected batches plus independent conditional per-declaration coverage scans; caller supplies primitive commitment; root digest facts await A4 expansion (section 11.8) | Draft choice in A2 |
-| 44 | Init target and reconstruction boundary | Pure-port fragment/syntax/unfolded-body/import predicates define the target; admission-only reconstruction uses isolated oracles, literal-universe congruence and explicit live-row scan budgets (sections 11.3 and 11.8) | Draft choice in A2 coverage follow-up |
+| 44 | Init target and reconstruction boundary | Closed against the operational target set of decision 44, a draft choice awaiting the owner's confirmation. This target excludes 639 kernel candidates whose kernel path needs projection or literal nodes that certificate v1 cannot carry (386 by unfolded body, 253 by import interface); 28 nevertheless emit. Three of the four named regressions are enabled; `Std.Rci.size.eq_1` remains an ignored success test, reclassified as such an extension requirement and not fixed. The measurements show full coverage of that predicate, not of every base-derivable declaration. See sections 11.3 and 11.8. | Draft choice awaiting the owner's confirmation |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
 Rows 19 to 29, 34, 37, 39, 40, 41, 42, 43, and 44 were written into the draft without being put to the user as questions. They are the

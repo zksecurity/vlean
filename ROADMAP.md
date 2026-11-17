@@ -250,20 +250,27 @@ clean. Tracer Clippy passes with only the existing `needless_range_loop` and
       field-shape readback only. Opus review found no materializer soundness bug, but rejected
       closure of the original broader Init-coverage item; the following item records its subsequent completion.
       See `DESIGN.md` section 11.8 and `docs/reports/certificate-emission.md`.
-- [x] Finish Init inductive-free coverage: independent pure-kernel target predicates,
-      isolated reconstruction oracles, kernel-ordered cheap reduction/lazy delta and literal
-      universe congruence, complete transactional result self-checks, and structured scan classes.
-      Final scan: 23,327 candidates, all 22,688 targets emit; zero remaining resource limits
-      or recorder defects. All 1,239 diagnostic row caps were revisited at 1,048,576 live rows;
-      382 now emit, 857 have evidenced extension requirements outside the target. The 639 excluded candidates
-      are classified by unfolded bodies (386) or import interfaces (253). All 22,758 emitted
-      certificates pass transport/schema and exact ranked-premise audits. Manifest hash,
-      historical failure-cohort accounting and boundary/provider/failure-propagation test evidence
-      are in `docs/reports/certificate-emission.md` and `init-certificates-v8.json`.
-      `compare_lex_eq_1` is enabled; the unchanged ignored `rci_size_eq_1` success assertion has
-      evidenced projection representability classification. Hook-only admission reconstruction
-      is removed after measurement; Phase A falls from 327 to 176 rows. Formatting, workspace
-      tests with/without recorder metrics and scoped Clippy pass. Semantic replay remains A3.
+- [x] Emit certificates for the inductive-free declarations of Init, with eligible block members
+      as explicit conditional imports. Define the target set independently of recorder error text;
+      distinguish extension requirements, recorder defects and resource limits.
+      Triage the 8,485 level, 4,057 type-disagreement and 4,092 instantiation failures before or
+      alongside A3; incorrect recorded types are potentially relevant to witness/rule correctness,
+      not merely coverage. `InitRecorderFailures.ndjson` and ignored success regressions reproduce
+      `OrElse.recOn`, `HAnd.noConfusionType`, `Std.Rci.size.eq_1` and `compareLex.eq_1`; the ordinary
+      port accepts the fixture. Fix these and validate affected rule instances, then enable the
+      regressions. Revisit the 1,298 row-limited declarations with explicit budgets. Bind consistent
+      interfaces across batches, reject conflicting changes, validate all reachable node kinds
+      including unfolded bodies, and require admission providers or eligible explicit imports;
+      propagate failure when neither is available.
+      Done 2026-11-17: Closed against the operational target set of decision 44, a draft choice
+      awaiting the owner's confirmation. This target excludes 639 kernel candidates whose kernel
+      path needs projection or literal nodes that certificate v1 cannot carry (386 by unfolded body,
+      253 by import interface); 28 nevertheless emit. Three of the four named regressions are
+      enabled; `Std.Rci.size.eq_1` remains an ignored success test, reclassified as such an
+      extension requirement and not fixed. The measurements show full coverage of that predicate,
+      not of every base-derivable declaration.
+      All 22,688 targets emit; 22,758 certificates pass transport, field-shape and exact
+      ranked-premise identity/provider/rank auditing. Semantic replay remains A3.
 
 ### A3. Hand-written reference checker
 
@@ -274,7 +281,8 @@ clean. Tracer Clippy passes with only the existing `needless_range_loop` and
 - [ ] Honest certificates from A2 pass.
 - [ ] Mutation tests fail: wrong type, a cycle, a missing premise, a non-fresh free variable, an
       eta step without the domain premise, a rank above the width, an import whose digest does not
-      match.
+      match. Include `exists_true_left` with a `defeq-eta` row's `d` changed from 1 to 0: the A2
+      inspector accepts this freshness mutation; A3 must reject it.
 - [ ] Discharge the two open proof obligations of step 4, or record precisely what remains.
 
 ### A4. Naive kernel circuit K
@@ -347,6 +355,7 @@ matches `vlean-import`, and every A3 mutation is rejected by the circuit.
       measurements in `docs/reports/recorder-profile.md` do not set those budgets.
 - [ ] Optimizations chosen from step 5's measurements: interactions per row, lazy import binding,
       cheaper digests, hot-table splitting, a restricted `DefEq` transitivity if needed.
+- [ ] Optimize repeated judgment conclusions (no judgment memo or failure cache), unbounded attempt/rollback search (live-row caps bound neither time nor total work; selected mode defaults to no cap), and `Materializer::slot` scanning every rule row per slot; 80-certificate audit: 82.7% repeated ranked conclusions, `IsLongestMatchAt.sliceTo`: 42,811 ranked rows / 1,179 distinct conclusions; 75 unused ranked rows measure reachability, not redundancy.
 - [ ] GPU proving.
 
 ## Milestones

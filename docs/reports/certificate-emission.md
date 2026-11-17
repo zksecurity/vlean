@@ -29,10 +29,10 @@ The base-calculus emitter uses no primitive-rule rows. A later checker/verifier 
 field to the expected primitive-table commitment; these fixture commands do not settle that
 future table specification. `--bincode` selects the fixed-width little-endian binary transport.
 
-Phase A emits 10 slots, no imports, 98 expressions and 327 rule rows. The Lean source includes
+Phase A emits 10 slots, no imports, 62 expressions and 176 rule rows. The Lean source includes
 axioms, a polymorphic identity, dependent binders, theorem admission and uses of an admitted
 constant. `throughDelta` and `throughLet` force the delta and zeta rules during type comparison.
-The selected Init batch emits 5 exports, 4 imports, 1,210 expressions and 3,068 rule rows.
+The selected Init batch emits 5 exports, 4 imports, 678 expressions and 1,491 rule rows.
 It opens Eq's inductive, constructor and recursor interfaces, plus a simple definition.
 
 Fixture SHA-256 values:
@@ -77,7 +77,10 @@ and value axioms. All axiom sets are opened and canonicalized. Slot-root digest 
 A4's per-node hash AIR layout remains open. Arena-retention stamps are checked again at
 materialization, including when no subsequent admission occurs.
 
-## Full Init coverage scan
+## Historical v1 full Init coverage scan
+
+The following v1 scan, review and partial-repair sections record historical status.
+The current outcome is in “Final Init coverage result” below.
 
 ```sh
 cargo build --release -p vlean-trace --bin vlean-certify --example certificate-inspect
@@ -100,7 +103,7 @@ closed proof of Init or an automatically linked collection. Module planning rema
 
 The recorded full scan uses a cap of 10,000 recorder rows per declaration. Hitting it is a
 resource-limit result, not a claim that the declaration is outside the base calculus. The cap
-bounds recorder row generation, not oracle time, scope walks, materialized store size or added
+bounds live recorder rows, not cumulative generation, total search work, oracle time, scope walks, materialized store size or added
 digest rows. The default selected mode remains unbounded. An earlier unbounded diagnostic run
 was stopped after reaching an expensive declaration; its partial outputs were discarded rather
 than presented as complete coverage.
@@ -129,7 +132,7 @@ negative hidden-literal handling and CLI destination preservation. Additional te
 arena rollback rejection, shard equivalence and failure/retry after the diagnostic row cap. These tests do not replace A3.
 
 
-## Completed Init result
+## Historical v1 completed Init result
 
 All four partitions completed and cover indices 0 through 59,978 exactly once. The combined
 manifest is `target/init-certificates-v1/manifest.json`, SHA-256
@@ -163,7 +166,7 @@ scoped Clippy. The positive fixture interpreter checks ranked premise identities
 wire ids; it does not validate every structural relation or derivation.
 
 
-## Opus review correction and open regressions
+## Historical Opus review correction and open regressions
 
 Review rejected closure of the original Init-coverage checkbox: `OrElse.recOn` and
 `HAnd.noConfusionType` are base-calculus wrappers around imported recursors, yet the recorder's
@@ -204,7 +207,7 @@ all four reported failures. Formatting and scoped Clippy pass. The checked-in sc
 `--merge-only` path reproduces the recorded manifest SHA and inspection summary exactly.
 
 
-## Partial sort self-check repair (2026-11-17)
+## Historical partial sort self-check repair (2026-11-17)
 
 The recorder's three inference/reduction hooks now return the port's result. Their
 self-check uses catalogue `LvlLeq` in both directions for sort results, retaining the
@@ -292,7 +295,8 @@ in export order, 222,434 of 315,148 rows (70.6%) are outside that graph. This is
 conservative lower bound: rank collisions are followed to every provider.
 Unranked structural facts have implicit uses and must not be removed merely
 because they have no ranked-premise edge. The initial estimate followed ranks alone. The final `certificate-inspect`
-measurement matches premise identities as well, records
+measurement matches premise identities as well: 223,787 of the same 315,148
+rows (71.0%) are unreachable because rank alone can match an unrelated provider. It records
 `explicit_premise_unreachable_rows`, and separates unranked structural rows from
 unused ranked rows; the refined counts are given below.
 
@@ -391,7 +395,7 @@ cargo clippy -p vlean-trace --all-targets --features recorder-metrics -- -D warn
 The explicit ignored Rci run still fails at the evidenced projection substitution;
 its unchanged success assertion is retained for future extension work. No trusted
 catalogue or certificate format was changed. No pinned dependency was upgraded.
-The audit checks transport, field shapes and ranked premise identities/ranks; it
+The audit checks transport, field shapes and ranked premise identities/providers/ranks; it
 has not validated every rule semantically or verified an AIR proof. Those remain
 A3/A4 responsibilities.
 
@@ -408,7 +412,7 @@ identity/provider/rank auditing.
 
 Of 23,327 kernel candidates, all 22,688 targets emit. There are zero remaining
 resource limits, target extension requirements or recorder defects. The other
-37,221 entries are extension requirements outside the target, including
+37,221 non-emitting entries are outside the target by predicate, including
 inductive admissions and excluded simple declarations such as `Subtype.val`
 (clause a), `Classical.choose_spec` (clause c), and `Quot.liftOn` (clause d). No target
 class requiring DefEq transitivity was identified.
@@ -421,8 +425,8 @@ count. The budget includes structural and speculative recorder rows until
 rollback; it bounds neither wire-store bytes nor runtime. All four scan shards
 completed within a few minutes; no per-declaration wall-clock limit was needed.
 Of the rerun entries, 382 emit (all 367 targets, 14 non-candidates and one
-clause-(c) exclusion); 857 have extension evidence: 807 clause (a), 39 clause
-(c), 11 clause (d). These are classified by their new failure, not their old cap.
+clause-(c) exclusion); 857 fail outside the target by predicate: 807 clause (a), 39 clause
+(c), 11 clause (d). Their reason is the failed predicate clause; their error strings diagnose attempted reconstruction.
 No entry reached the larger budget. If one had, its diagnostic would report the
 live count reached (the budget), and the explicit recorder cap-hit state would
 classify it as resource_limit even outside the target.
@@ -430,7 +434,8 @@ classify it as resource_limit even outside the target.
 The other 58,740 entries retain their v7 result and actual 10,000-row budget;
 only local file paths change. An independent merge check compared every retained
 entry and verified all retained certificate paths refer to the same files by
-hard link. The complete v8 output was audited, including the new certificates.
+hard link. The complete v8 output passed transport, field-shape and ranked-premise
+identity/provider/rank auditing, including the new certificates.
 Emitted certificate rule-row counts, using nearest-rank percentiles over all
 22,758 successes: median 631, p90 3,166, p99 14,448, maximum 261,853
 (`Lean.Grind.Config.mk.injEq`). The distribution counts final rule rows; the
@@ -453,7 +458,7 @@ the extension needed to follow the kernel path; the emission classification
 separately records successful alternate derivations. The same distinction
 explains certificates outside the kernel candidate cohort.
 
-| Historical candidate cohort | Count | Now emitted | Extension requirement | Resource limit |
+| Historical candidate cohort | Count | Now emitted | Outside target by predicate | Resource limit |
 |---|---:|---:|---:|---:|
 | Emitted | 16,860 | 16,860 | 0 | 0 |
 | Result comparison | 2,813 | 2,789 | 24 | 0 |
@@ -475,8 +480,8 @@ The six historical successes with kernel projection observations all still emit:
 `_private.Init.Data.String.Basic.0.String.Pos.Raw.substrEq.loop._unary`,
 `Std.Packages.LinearOrderOfLEArgs.casesOn`, `String.Slice.instInhabitedRevByteIterator`,
 and `Std.Packages.LinearOrderOfLEArgs.recOn`. Their historical witnesses total
-24,827 rows, have only base expression forms, and pass the exact ranked-premise
-audit. Admission reconstruction avoids the projections observed during kernel
+24,827 rows, have only base expression forms, and pass transport, field-shape and exact ranked-premise identity/provider/rank
+auditing. Admission reconstruction avoids the projections observed during kernel
 search: these are legitimate alternate conditional base derivations, not permission
 to put projection nodes or projection rules into the witness. The final scan
 emits 42 certificates outside the candidate cohort.
@@ -514,9 +519,73 @@ Resource classification reads explicit recorder state that survives rollback;
 a regression proves diagnostic text containing "row limit exceeded" alone
 remains a recorder defect. Retrying with a new budget resets the flag.
 
-After the successful merged audit, removed diagnostic directories
+After the successful transport, field-shape and ranked-premise identity/provider/rank
+audit, removed diagnostic directories
 `target/init-certificates-v2`, `-v3`, `-v4`, their `*-run.log` files, and the
 smaller `init-cohort-sample-v2`, `iter-cohort-v4` through `-v7`,
 `six-projection-certificates`, `reachability-before`, `reachability-after`
 directories and their associated sample logs/index files. Kept v1, v7 and the
 complete v8. Nothing under `/root/vlean-ext` was modified.
+
+### Audit corrections and verification
+
+Closed against the operational target set of decision 44, a draft choice awaiting the owner's
+confirmation. This target excludes 639 kernel candidates whose kernel path needs projection or
+literal nodes that certificate v1 cannot carry (386 by unfolded body, 253 by import interface); 28
+nevertheless emit. Three of the four named regressions are enabled; `Std.Rci.size.eq_1` remains an
+ignored success test, reclassified as such an extension requirement and not fixed. The measurements
+show full coverage of that predicate, not of every base-derivable declaration.
+
+The 37,221 non-emitting entries are outside the target by predicate. Their failed
+clause supplies the reason; `error` strings are diagnostics of attempted reconstruction,
+not an independent classification of causes. V8's historical `extension_requirement`
+label is normalized in the summary only. Both 42 non-candidates and 28 excluded
+candidates emit, demonstrating why predicate exclusion does not establish failure.
+
+The inspector checks transport, field shapes and exact ranked-premise identities,
+providers and ranks. It does not replay structural relations, recompute store
+attributes or hashes, or check freshness. The supplied audit mutation changing
+`d` from 1 to 0 on an `exists_true_left` defeq-eta row is accepted by this limited
+inspection; A3 must reject it. The roadmap includes that mutation explicitly.
+
+The 75 unused ranked rows measure reachability, not repeated conclusions.
+The auditor's separate 80-certificate sample found 82.7% repeated ranked conclusions;
+`IsLongestMatchAt.sliceTo` has 42,811 ranked rows and 1,179 distinct conclusions.
+These redundancy figures are supplied audit measurements, not remeasured here.
+Judgment memoization and failure caching remain phase D work, as do unbounded
+attempt/rollback search and the per-slot scan over all rule rows.
+
+The fixture commands above were rerun with output paths under `/tmp/vlean-a2-audit`:
+Phase A emitted 62 expressions / 176 rule rows; selected Init emitted 678 / 1,491.
+A readback of the first 300 historical v1 certificates with `certificate-inspect`
+reproduced 315,148 rule rows and 223,787 rows outside the exact premise graph.
+The old 222,434-row estimate follows ranks alone; the exact graph additionally
+identifies 1,353 unreachable ranked rows.
+
+After operational-error propagation, two indexed samples cover 482 distinct Init
+declarations spread over the manifest, including 70 of the 1,239 larger-budget
+rerun entries. `vlean-certify --all-supported --scan-indices` used an explicit
+1,048,576-row limit. All 304 emitted certificates are byte-identical to v8;
+all success/failure outcomes match. Nine failed attempts have different diagnostic
+strings (including changed arena handles and an earlier representability failure);
+no certificate differs. This is a sample comparison, not a new full Init scan.
+
+The merge-only command above regenerated the summary and re-inspected every existing
+v8 file. The manifest is byte-unchanged with SHA-256
+`f726abb18bb97684eb82f3007c94ff9211d11d4436410205d46a8fc220eab84e`;
+all existing numerical measurements remain unchanged. The summary adds nine grouped
+non-target failure diagnostic-text categories and failed-clause reasons, separately
+from classifications. Historical manifest labels remain intact.
+
+Current repair verification runs `cargo test --workspace`, the same command with
+`--features vlean-trace/recorder-metrics`, `cargo fmt --check`, and
+`cargo clippy -p vlean-trace --all-targets -- -D warnings -A clippy::needless_range_loop -A clippy::wrong_self_convention`.
+The operational-error tests exercise actual level-offset overflow and undeclared
+scope errors inside alternatives, explicit cap-hit resource classification after
+rollback, ordinary search fallback, and cap/scope propagation through canonical
+level comparison. The interface-conflict test requires admission to succeed and
+materialization to reject with `frozen dependency missing/changed for 3`.
+Regression witnesses retain their export assertion and additionally check exact
+ranked-premise identities/providers/ranks and all eight base expression forms.
+No full Init reconstruction scan, independent semantic replay, redundancy
+remeasurement, trusted-file change or certificate-format change is part of this repair.

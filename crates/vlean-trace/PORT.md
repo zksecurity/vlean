@@ -50,9 +50,9 @@ successful operation, not an alternative acceptance oracle. Its recursive routin
 ported kernel's binder loops, multi-beta substitutions, cheap type beta reductions, and lazy delta
 search into one catalogue rule at a time. Recorded types may use unsimplified `imax` nodes rather
 than the port's normalized levels. The infer_type_core, whnf_core and whnf hooks return
-the port's result to callers. Their self-check compares sort results with catalogue level
-ordering in both directions (the port normalizer is incomplete on nested literal imax);
-non-sort comparisons still use port equality. Substitution rebuilds level nodes without simplification so
+the port's result to callers. Their self-check canonicalizes all universe occurrences, including sorts below binders
+and constant arguments, by catalogue level ordering in both directions, then uses port equality.
+Substitution rebuilds level nodes without simplification so
 structural facts retain the catalogue's literal constructor shape.
 
 - Inference/checking records the seven typing forms; infer-only mode uses the Infer forms.
@@ -78,7 +78,7 @@ parameters reachable from that operation and orders them by export name index, i
 previous calls. New rows are checked against their target/source scopes. check_simple preserves
 the declared order across its whole body, including unused parameters. See DESIGN section 11.3. All arena references
 must be materialized before `Store::rollback`; extracting the vector alone does not preserve the
-arena. No CLI certificate writer or batch/admission/boundary materialization is added by this item.
+arena. The delivered certificate writer and batch/boundary materializer are described below.
 
 Top-level recording calls, declaration checks, and helpers use witness checkpoints. Errors
 (and false boolean alternatives) truncate row/array buffers and undo memo, fv-level, scope, and
@@ -86,6 +86,8 @@ constant-rank updates. Successful inner attempts retain their journal entries un
 attempt commits; outermost commits release the journal. Scope vectors are copied at checkpoints,
 but existing witness rows, arrays and maps are not. Public low-level emission operations are
 atomic on error; inner equality/level alternatives and sign tests explicitly checkpoint choices.
+Only explicit rule-inapplicability errors allow fallback; cap, overflow, scope and
+invariant errors propagate, including from canonical universe comparison.
 
 The checkpoint mechanism leaves the port's arena allocations and caches live, because its caches
 can still refer to scratch handles. Their existing per-declaration Store rollback is unchanged.
@@ -101,16 +103,17 @@ item.
 
 Typed fv-level mappings are implemented in `emission/fvars.rs`; admission ranks and a sequential
 in-memory admission API are implemented in `emission/admission.rs`. Certificate store
-materialization remains a following A2 item. Unsupported projection/literal/iota/
-quotient/theorem-unfolding steps return an emission error; counting them per declaration remains
-the unsupported-reporting item.
+materialization is delivered below. Unsupported projection/literal/iota/
+quotient/theorem-unfolding steps return an emission error; the delivered fragment reporter
+counts observed excluded kernel operations per declaration.
 
 Structural relations and level-order facts are memoised by target scope, source scope where
 applicable, and arguments. Their cache writes share the checkpoint journal so rollback cannot
 retain an entry whose provider was discarded. Snoc arrays use hash indexes for interning;
 free-variable bounds and level-sign/parameter searches visit shared DAG nodes once per traversal.
-The depth-16 shared-expression regression requires fewer than 40 substitution rows. Large-library
-performance remains to be measured before Init emission.
+The depth-16 shared-expression regression requires fewer than 40 substitution rows. Init emission
+measurements are recorded in the certificate-emission report; broader library
+performance remains open.
 
 ## Typed free-variable mapping (A2)
 
@@ -134,7 +137,7 @@ receive the same level and type and retain distinct kernel handles. Materializat
 duplicate rows or deduplicate equal `fvar(d, A)` nodes, as allowed by DESIGN section 8.4.
 Abstraction matches the resulting identifier, and a surviving variable at or above the closing
 bound fails the caller's fv-bound check. Rolled-back mappings are removed even though kernel local ids are not
-reused. See DESIGN section 11.4; the separate full-certificate item still assigns wire ids.
+reused. See DESIGN section 11.4; the delivered full-certificate materializer assigns wire ids.
 
 The pre-Init performance item includes repeated `fvb` traversals in recursive inference,
 operation entry and row-scope validation. Although each traversal memoises DAG nodes, visiting
@@ -156,8 +159,8 @@ rows, memos and the last-admission bound. Environment publication is restricted 
 transactions. Subsequent uses check that the admitted declaration's interface is unchanged.
 Existing environment declarations are imports at rank zero; `check_simple` alone does not admit.
 
-The caller supplies an axiom-set handle for each admission. The later materialization/A3 work
-must compute/check the contents, unions and digest bindings; this API supplies ranks and scoped
+The caller supplies an axiom-set handle for each admission. The delivered materializer computes and
+A3 must check the contents, unions and digest bindings; this API supplies ranks and scoped
 raw-handle rows, not complete certificates. Keep the kernel arena alive for the whole batch.
 Search caches reset per declaration; witness memos and admission state persist. `check_all` and
 the CLI continue using their existing paths. See DESIGN section 11.5.
@@ -167,8 +170,8 @@ and rollback revisions. A later admission checks this stamp before reading decla
 rollback followed by regrowth cannot hide handle reuse. Store or level-arena replacement also
 fails. Ordinary arena growth and no-op rollback remain allowed. This conservative guard does
 not detect arbitrary edits to public arena contents; callers must still preserve live handles.
-Imported (rank-zero) interfaces are not frozen yet: the boundary-materialization item must bind
-one consistent interface per import across the whole batch, with A3 validating those bindings.
+Imported (rank-zero) interfaces are frozen by the delivered boundary materializer,
+with A3 still responsible for validating those bindings.
 
 ## Unsupported-step reporting (A2)
 
@@ -190,7 +193,7 @@ the first failure remains authoritative. Witness rollback does not erase these d
 Use `vlean-trace FILE --opaque-theorems --unsupported-report report.json` to save deterministic
 version-0 JSON. A kernel rejection still writes the report and exits 1; fragment exclusions alone
 do not change the existing exit status. This adds neither a certificate writer nor a fallback
-proof path for excluded operations. Full certificate materialization and A3 remain later items.
+proof path for excluded operations. Full certificate materialization is delivered below; A3 remains open.
 
 Candidates can still carry literal/projection nodes that never execute a counted operation
 (for example a literal under `f` exposed by delta then matched by pointer equality). Labels do
@@ -251,8 +254,9 @@ literal. See `docs/reports/certificate-emission.md` for commands, output counts 
 The earlier Opus review left Init coverage open in A2. At that point the recorder could
 infer incorrect types for simple recursor wrappers and fail levels on native-accepted theorems;
 the follow-up below repairs and classifies those cases. The separate materialization
-and fixture-emission work is delivered. `recorder_regressions.rs` has four ignored success tests
-that must be enabled after fixing the recorded failures, plus a passing ordinary-port check.
+and fixture-emission work is delivered. `recorder_regressions.rs` now enables three named success tests and retains
+`Std.Rci.size.eq_1` as an ignored success test, reclassified as a projection/literal
+representability extension requirement, not fixed. The ordinary-port check passes.
 
 
 ## Historical partial Init recorder repair (2026-11-17)
@@ -261,7 +265,7 @@ that must be enabled after fixing the recorded failures, plus a passing ordinary
 `tests/recorder_regressions.rs`. `inference_returns_port_type_but_records_literal_pi_universes`
 checks literal pi-rule fields, ranked premise identities and the returned port handle.
 `result_check_rejects_unequal_sorts_and_discards_partial_level_facts` checks both orientations
-of unequal levels and rollback. The other two success regressions remain ignored.
+of unequal levels and rollback. At this historical stage the other two success regressions remained ignored.
 No lazy-equality repair, new scan, independent target definition or exhaustive classification
 is delivered by this partial repair. Existing full-scan numbers are historical.
 
