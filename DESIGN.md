@@ -1389,6 +1389,46 @@ nested transaction outcomes, cache/index restoration, failed-branch retries, and
 allocation of the existing witness during empty failed attempts. They are not an A3 reference
 checker and do not establish acceptance of a serialized certificate.
 
+### 11.4 Typed free-variable mapping (A2)
+
+`Recording::free_variables()` maps each recorded kernel free-variable handle to an immutable
+`FreeVariable { level: d, ty: A }`: the declaration-local representation of `fvar(d, A)`.
+The type remains a kernel expression handle, interpreted in the referring event's parameter
+scope, until certificate materialization assigns store ids. Distinct kernel variables retain
+distinct handles even if their level and carried type coincide; materialization must preserve
+that identity rather than merge variables by descriptor contents.
+
+Every recorded lambda/pi opening goes through `open_binder`, which computes `d` as exactly
+`fvb(e)` for its subject. The binding-equality and eta rules pass both subjects and use the
+maximum of their bounds. This is the honest generator's choice within the catalogue's
+`d >= fvb(...)` condition, not a stronger circuit rule. The new kernel variable is registered
+immediately, before instantiation or recursive inference. Neither kernel local-context indices
+nor the number of previously allocated variables contributes to `d`. Unused nested binders may
+therefore have equal levels while remaining different variables.
+
+Creation and explicit registration require `lbr(A) = 0`, all variables reached from `A` already
+mapped, `fvb(A) <= d`, and representable `d + 1`. `fvb` traverses carried types as well as expression
+children, checks those invariants and the kernel local declaration's type/value against the
+mapping, memoises within the traversal, and returns an error for missing mappings or cycles.
+Live mappings cannot be reassigned; re-registering an identical descriptor is a no-op. This
+immutability keeps the attributes underlying structural memo entries stable. Types need not be
+rechecked here: the typing rule's premises or conditional interpretation establish that they
+are types; A3/A4 remain responsible for validating the completed witness.
+
+Variables created by the unrecorded port while it computes the acceptance oracle are scratch
+locals and do not become witness variables. Callers supplying an ambient variable created
+outside recording must explicitly register its chosen level, after its type dependencies, using
+`TypeChecker::register_recording_fvar` or low-level `Recording::register_fvar`. Unknown handles
+are errors, with no fallback to the kernel's local index. The normal declaration path starts
+closed and needs no ambient registrations. Failed attempts undo typed mappings with the same
+journal as witness rows, while retained kernel locals keep their original, unreused handles.
+
+Tests cover exact bounds despite pre-existing kernel locals, unused nested binders, dependent
+carried types, maximum bounds for both orientations of binding equality and for eta, explicit
+ambient scopes, immutable mappings, invalid/open/let-bound types, bound overflow, and failed
+openings followed by successful retries. Full certificate store materialization remains the
+later A2 emission item.
+
 ## 12. Security checklist
 
 Items a reviewer should verify for every AIR and every rule.

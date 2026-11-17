@@ -96,8 +96,8 @@ scope, while rollback restores the previous one. The declaration-wide journal re
 memo keys/scopes until declaration commit; its peak memory is part of the pre-Init measurement
 item.
 
-Preliminary fv-level mappings and ranks support these events; batch-wide admission ranks and
-certificate attributes remain the following A2 items. Unsupported projection/literal/iota/
+Typed fv-level mappings are implemented in `emission/fvars.rs`; batch-wide admission ranks and
+certificate store materialization remain the following A2 items. Unsupported projection/literal/iota/
 quotient/theorem-unfolding steps return an emission error; counting them per declaration remains
 the unsupported-reporting item.
 
@@ -107,3 +107,26 @@ retain an entry whose provider was discarded. Snoc arrays use hash indexes for i
 free-variable bounds and level-sign/parameter searches visit shared DAG nodes once per traversal.
 The depth-16 shared-expression regression requires fewer than 40 substitution rows. Large-library
 performance remains to be measured before Init emission.
+
+## Typed free-variable mapping (A2)
+
+The recorder stores `FreeVariable { level, ty }` for each witness kernel handle and exposes a
+read-only `free_variables()` map. `open_binder` centralizes creation for check/infer lam/pi,
+defeq-lam/pi and defeq-eta: one subject uses its exact fv-bound; two use their maximum. The type
+must have no loose bound variables and may mention only mapped variables strictly below the
+new variable's level. The descriptor is installed before any substitution sees the new handle.
+
+The old fallback from unknown handles to local-context indices is removed. `fvb` now returns a
+Result, follows carried types, and checks mapped type consistency, closedness, level bounds and
+overflow. The ordinary port retains its original local-context representation. Its temporary
+oracle locals do not need mappings; witness reconstruction creates its own locals. External
+ambient locals require explicit registration through `register_recording_fvar` on TypeChecker
+(or `register_fvar` on Recording), in dependency order. Re-registering an identical mapping is
+allowed; changing a live mapping is rejected. Registration does not replace the typing premises
+that establish the carried type is a type.
+
+Kernel identity remains independent of fv-level. Unused nested binders may receive the same
+level and type and still must remain different identifiers during materialization. Abstraction
+matches the exact identifier, and a surviving variable at or above the closing bound fails the
+caller's fv-bound check. Rolled-back mappings are removed even though kernel local ids are not
+reused. See DESIGN section 11.4; the separate full-certificate item still assigns wire ids.

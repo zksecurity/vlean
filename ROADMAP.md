@@ -198,8 +198,12 @@ clean. Tracer Clippy passes with only the existing `needless_range_loop` and
       All 38 tracer/certificate tests pass, including failed declarations/helpers, low-level
       structural failures, equality/level alternatives, overwritten metadata, retries, nested
       outcomes, and preservation of existing witness allocations. See `DESIGN.md` section 11.3.
-- [ ] Map the kernel's free variables to vlean's `fvar(d, A)` when they are created, with `d` the
+- [x] Map the kernel's free variables to vlean's `fvar(d, A)` when they are created, with `d` the
       `fvb` of the term being opened (or of both terms, for rules that open two).
+      Done 2026-11-17: immutable typed descriptors in `emission/fvars.rs`, centralized exact-bound
+      opening, checked carried types and overflow, explicit ambient registration, and journalled
+      rollback. No kernel-index fallback. All 44 tests pass (25 emission, 5 tracer unit, 14 cert);
+      formatting and scoped Clippy pass. See `DESIGN.md` section 11.4 and `PORT.md`.
 - [ ] Ranks: one plus the maximum of the premises; admission ranks increase along the batch.
 - [ ] Steps outside the catalog (iota, projections, literals, quotients, theorem unfolding) mark
       the declaration unsupported; count them per declaration.
