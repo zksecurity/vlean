@@ -184,7 +184,9 @@ impl<'a> TypeChecker<'a> {
 
     /// `infer_constant`
     fn infer_constant(&mut self, e: E, infer_only: bool) -> R<E> {
-        let ExprNode::Const(c, ls) = self.node(e) else { unreachable!() };
+        let ExprNode::Const(c, ls) = self.node(e) else {
+            unreachable!()
+        };
         let info = self.const_info(c)?;
         let ls: Vec<L> = self.env.store.llist(ls).to_vec();
         if info.lparams.len() != ls.len() {
@@ -207,7 +209,9 @@ impl<'a> TypeChecker<'a> {
         if ls.is_empty() || !self.env.store.has_lparam(info.ty) {
             return info.ty;
         }
-        self.env.store.instantiate_lparams(info.ty, &info.lparams, ls)
+        self.env
+            .store
+            .instantiate_lparams(info.ty, &info.lparams, ls)
     }
 
     /// `local_ctx::mk_binding` (`mk_pi` with `remove_dead_let`)
@@ -281,7 +285,9 @@ impl<'a> TypeChecker<'a> {
             let d = self.st().instantiate_rev(t, &fvars);
             let s = self.infer_type_core(d, infer_only)?;
             let s = self.ensure_sort(s)?;
-            let ExprNode::Sort(u) = self.node(s) else { unreachable!() };
+            let ExprNode::Sort(u) = self.node(s) else {
+                unreachable!()
+            };
             us.push(u);
             let fv = self.st().mk_fvar(d, None);
             fvars.push(fv);
@@ -290,7 +296,9 @@ impl<'a> TypeChecker<'a> {
         let body = self.st().instantiate_rev(e, &fvars);
         let s = self.infer_type_core(body, infer_only)?;
         let s = self.ensure_sort(s)?;
-        let ExprNode::Sort(mut r) = self.node(s) else { unreachable!() };
+        let ExprNode::Sort(mut r) = self.node(s) else {
+            unreachable!()
+        };
         let mut i = us.len();
         while i > 0 {
             i -= 1;
@@ -306,12 +314,16 @@ impl<'a> TypeChecker<'a> {
 
     /// `infer_app`
     fn infer_app(&mut self, e: E, infer_only: bool) -> R<E> {
-        let ExprNode::App(f, a) = self.node(e) else { unreachable!() };
+        let ExprNode::App(f, a) = self.node(e) else {
+            unreachable!()
+        };
         if !infer_only {
             let ft = self.infer_type_core(f, infer_only)?;
             let ft = self.ensure_pi(ft)?;
             let at = self.infer_type_core(a, infer_only)?;
-            let ExprNode::Pi(dt, body) = self.node(ft) else { unreachable!() };
+            let ExprNode::Pi(dt, body) = self.node(ft) else {
+                unreachable!()
+            };
             let ok = if self.is_eager_reduce(a) {
                 let saved = self.eager_reduce;
                 self.eager_reduce = true;
@@ -337,7 +349,9 @@ impl<'a> TypeChecker<'a> {
                 } else {
                     ft = self.st().instantiate_rev(ft, &args[j..i]);
                     ft = self.ensure_pi(ft)?;
-                    let ExprNode::Pi(_, b) = self.node(ft) else { unreachable!() };
+                    let ExprNode::Pi(_, b) = self.node(ft) else {
+                        unreachable!()
+                    };
                     ft = b;
                     j = i;
                 }
@@ -373,7 +387,9 @@ impl<'a> TypeChecker<'a> {
 
     /// `infer_proj`
     fn infer_proj(&mut self, e: E, infer_only: bool) -> R<E> {
-        let ExprNode::Proj(sname, idx, s) = self.node(e) else { unreachable!() };
+        let ExprNode::Proj(sname, idx, s) = self.node(e) else {
+            unreachable!()
+        };
         let t = self.infer_type_core(s, infer_only)?;
         let ty = self.whnf(t)?;
         let args = self.env.store.app_args(ty);
@@ -402,13 +418,17 @@ impl<'a> TypeChecker<'a> {
         let mut r = self.instantiate_type_lparams(&c_info, &i_ls);
         for &a in args.iter().take(*num_params as usize) {
             r = self.whnf(r)?;
-            let ExprNode::Pi(_, b) = self.node(r) else { return err("invalid projection") };
+            let ExprNode::Pi(_, b) = self.node(r) else {
+                return err("invalid projection");
+            };
             r = self.st().instantiate1(b, a);
         }
         let is_prop_type = self.is_prop(ty)?;
         for i in 0..idx {
             r = self.whnf(r)?;
-            let ExprNode::Pi(d, b) = self.node(r) else { return err("invalid projection") };
+            let ExprNode::Pi(d, b) = self.node(r) else {
+                return err("invalid projection");
+            };
             if self.env.store.has_loose_bvars(b) {
                 if is_prop_type && !self.is_prop(d)? {
                     return err("invalid projection");
@@ -420,7 +440,9 @@ impl<'a> TypeChecker<'a> {
             }
         }
         r = self.whnf(r)?;
-        let ExprNode::Pi(d, _) = self.node(r) else { return err("invalid projection") };
+        let ExprNode::Pi(d, _) = self.node(r) else {
+            return err("invalid projection");
+        };
         if is_prop_type && !self.is_prop(d)? {
             return err("invalid projection");
         }
@@ -434,7 +456,11 @@ impl<'a> TypeChecker<'a> {
                 if self.env.store.nats[i as usize].bits() / 8 > NAT_MAX_BYTES {
                     return err("Nat literal too large");
                 }
-                let n = self.env.prims.nat.ok_or_else(|| KernelError("Nat missing".into()))?;
+                let n = self
+                    .env
+                    .prims
+                    .nat
+                    .ok_or_else(|| KernelError("Nat missing".into()))?;
                 Ok(self.st().cnst(n, &[]))
             }
             ExprNode::StrLit(_) => {
@@ -496,7 +522,9 @@ impl<'a> TypeChecker<'a> {
     pub fn is_prop(&mut self, e: E) -> R<bool> {
         let t = self.infer(e)?;
         let s = self.ensure_sort(t)?;
-        let ExprNode::Sort(l) = self.node(s) else { unreachable!() };
+        let ExprNode::Sort(l) = self.node(s) else {
+            unreachable!()
+        };
         Ok(self.normalizes_to_zero(l))
     }
 
@@ -545,7 +573,9 @@ impl<'a> TypeChecker<'a> {
     fn mk_nullary_cnstr(&mut self, ty: E, num_params: u32) -> Option<E> {
         let mut args = self.env.store.app_args(ty);
         let d = self.env.store.app_fn(ty);
-        let ExprNode::Const(dn, ls) = self.node(d) else { return None };
+        let ExprNode::Const(dn, ls) = self.node(d) else {
+            return None;
+        };
         let c = self.first_ctor(dn)?;
         args.truncate(num_params as usize);
         let ls: Vec<L> = self.env.store.llist(ls).to_vec();
@@ -557,8 +587,12 @@ impl<'a> TypeChecker<'a> {
     fn expand_eta_struct(&mut self, e_type: E, e: E) -> R<E> {
         let mut args = self.env.store.app_args(e_type);
         let i = self.env.store.app_fn(e_type);
-        let ExprNode::Const(i_name, ls) = self.node(i) else { return Ok(e) };
-        let Some(c) = self.first_ctor(i_name) else { return Ok(e) };
+        let ExprNode::Const(i_name, ls) = self.node(i) else {
+            return Ok(e);
+        };
+        let Some(c) = self.first_ctor(i_name) else {
+            return Ok(e);
+        };
         let ConstKind::Ctor {
             num_params,
             num_fields,
@@ -580,10 +614,20 @@ impl<'a> TypeChecker<'a> {
 
     /// `nat_lit_to_constructor`
     fn nat_lit_to_constructor(&mut self, e: E) -> R<E> {
-        let ExprNode::NatLit(i) = self.node(e) else { unreachable!() };
+        let ExprNode::NatLit(i) = self.node(e) else {
+            unreachable!()
+        };
         let v = self.env.store.nats[i as usize].clone();
-        let zero = self.env.prims.nat_zero.ok_or_else(|| KernelError("Nat.zero missing".into()))?;
-        let succ = self.env.prims.nat_succ.ok_or_else(|| KernelError("Nat.succ missing".into()))?;
+        let zero = self
+            .env
+            .prims
+            .nat_zero
+            .ok_or_else(|| KernelError("Nat.zero missing".into()))?;
+        let succ = self
+            .env
+            .prims
+            .nat_succ
+            .ok_or_else(|| KernelError("Nat.succ missing".into()))?;
         if v.is_zero() {
             Ok(self.st().cnst(zero, &[]))
         } else {
@@ -595,12 +639,18 @@ impl<'a> TypeChecker<'a> {
 
     /// `string_lit_to_constructor`
     fn string_lit_to_constructor(&mut self, e: E) -> R<E> {
-        let ExprNode::StrLit(i) = self.node(e) else { unreachable!() };
+        let ExprNode::StrLit(i) = self.node(e) else {
+            unreachable!()
+        };
         let s = self.env.store.strs[i as usize].clone();
         let p = &self.env.prims;
-        let (Some(mk), Some(cons), Some(nil), Some(ch), Some(of_nat)) =
-            (p.string_of_list, p.list_cons, p.list_nil, p.char, p.char_of_nat)
-        else {
+        let (Some(mk), Some(cons), Some(nil), Some(ch), Some(of_nat)) = (
+            p.string_of_list,
+            p.list_cons,
+            p.list_nil,
+            p.char,
+            p.char_of_nat,
+        ) else {
             return err("String primitives missing");
         };
         let char_ty = self.st().cnst(ch, &[]);
@@ -624,10 +674,14 @@ impl<'a> TypeChecker<'a> {
         let n = rec.major_idx()?;
         let mut t = rec.ty;
         for _ in 0..n {
-            let ExprNode::Pi(_, b) = self.node(t) else { return None };
+            let ExprNode::Pi(_, b) = self.node(t) else {
+                return None;
+            };
             t = b;
         }
-        let ExprNode::Pi(d, _) = self.node(t) else { return None };
+        let ExprNode::Pi(d, _) = self.node(t) else {
+            return None;
+        };
         match self.node(self.env.store.app_fn(d)) {
             ExprNode::Const(c, _) => Some(c),
             _ => None,
@@ -642,7 +696,9 @@ impl<'a> TypeChecker<'a> {
         if !matches!(self.node(i), ExprNode::Const(c, _) if Some(c) == self.major_induct(rec)) {
             return Ok(e);
         }
-        let Some(new) = self.mk_nullary_cnstr(app_type, num_params) else { return Ok(e) };
+        let Some(new) = self.mk_nullary_cnstr(app_type, num_params) else {
+            return Ok(e);
+        };
         let new_type = self.infer(new)?;
         if !self.is_def_eq(app_type, new_type)? {
             return Ok(e);
@@ -670,8 +726,12 @@ impl<'a> TypeChecker<'a> {
     /// `inductive_reduce_rec`. `cheap` selects `whnf_core(cheap_rec, cheap_proj)` for the major.
     fn inductive_reduce_rec(&mut self, e: E, cheap: Option<(bool, bool)>) -> R<Option<E>> {
         let rec_fn = self.env.store.app_fn(e);
-        let ExprNode::Const(rn, rls) = self.node(rec_fn) else { return Ok(None) };
-        let Some(rec) = self.env.get(rn).cloned() else { return Ok(None) };
+        let ExprNode::Const(rn, rls) = self.node(rec_fn) else {
+            return Ok(None);
+        };
+        let Some(rec) = self.env.get(rn).cloned() else {
+            return Ok(None);
+        };
         let ConstKind::Rec {
             num_params,
             num_motives,
@@ -709,7 +769,9 @@ impl<'a> TypeChecker<'a> {
         }
         // get_rec_rule_for
         let f = self.env.store.app_fn(major);
-        let ExprNode::Const(fc, _) = self.node(f) else { return Ok(None) };
+        let ExprNode::Const(fc, _) = self.node(f) else {
+            return Ok(None);
+        };
         let Some(rule): Option<RecRule> = rules.iter().find(|r| r.ctor == fc).cloned() else {
             return Ok(None);
         };
@@ -736,7 +798,9 @@ impl<'a> TypeChecker<'a> {
     /// `quot_reduce_rec`
     fn quot_reduce_rec(&mut self, e: E) -> R<Option<E>> {
         let f = self.env.store.app_fn(e);
-        let ExprNode::Const(c, _) = self.node(f) else { return Ok(None) };
+        let ExprNode::Const(c, _) = self.node(f) else {
+            return Ok(None);
+        };
         let (mk_pos, arg_pos) = if Some(c) == self.env.prims.quot_lift {
             (5, 3)
         } else if Some(c) == self.env.prims.quot_ind {
@@ -750,10 +814,14 @@ impl<'a> TypeChecker<'a> {
         }
         let mk = self.whnf(args[mk_pos])?;
         let mk_fn = self.env.store.app_fn(mk);
-        if !self.is_const_named(mk_fn, self.env.prims.quot_mk) || self.env.store.app_num_args(mk) != 3 {
+        if !self.is_const_named(mk_fn, self.env.prims.quot_mk)
+            || self.env.store.app_num_args(mk) != 3
+        {
             return Ok(None);
         }
-        let ExprNode::App(_, mk_arg) = self.node(mk) else { unreachable!() };
+        let ExprNode::App(_, mk_arg) = self.node(mk) else {
+            unreachable!()
+        };
         let mut r = self.st().app(args[arg_pos], mk_arg);
         if args.len() > mk_pos + 1 {
             r = self.st().apps(r, &args[mk_pos + 1..]);
@@ -769,7 +837,11 @@ impl<'a> TypeChecker<'a> {
                 return Ok(Some(r));
             }
         }
-        let cheap = if cheap_rec { Some((cheap_rec, cheap_proj)) } else { None };
+        let cheap = if cheap_rec {
+            Some((cheap_rec, cheap_proj))
+        } else {
+            None
+        };
         self.inductive_reduce_rec(e, cheap)
     }
 
@@ -778,7 +850,10 @@ impl<'a> TypeChecker<'a> {
     // ------------------------------------------------------------------------------------------
 
     fn is_let_fvar(&self, e: E) -> bool {
-        self.env.store.local_decl(e).is_some_and(|d| d.value.is_some())
+        self.env
+            .store
+            .local_decl(e)
+            .is_some_and(|d| d.value.is_some())
     }
 
     /// `whnf_fvar`
@@ -800,7 +875,9 @@ impl<'a> TypeChecker<'a> {
         }
         let args = self.env.store.app_args(c);
         let mk = self.env.store.app_fn(c);
-        let ExprNode::Const(mkn, _) = self.node(mk) else { return Ok(None) };
+        let ExprNode::Const(mkn, _) = self.node(mk) else {
+            return Ok(None);
+        };
         let Some(ConstKind::Ctor {
             induct, num_params, ..
         }) = self.env.get(mkn).map(|i| i.kind.clone())
@@ -821,7 +898,9 @@ impl<'a> TypeChecker<'a> {
 
     /// `reduce_proj`
     fn reduce_proj(&mut self, e: E, cheap_rec: bool, cheap_proj: bool) -> R<Option<E>> {
-        let ExprNode::Proj(sname, idx, s) = self.node(e) else { unreachable!() };
+        let ExprNode::Proj(sname, idx, s) = self.node(e) else {
+            unreachable!()
+        };
         let c = if cheap_proj {
             self.whnf_core(s, cheap_rec, cheap_proj)?
         } else {
@@ -874,7 +953,9 @@ impl<'a> TypeChecker<'a> {
                         }
                         break;
                     }
-                    let ExprNode::Lam(_, body) = self.node(fb) else { unreachable!() };
+                    let ExprNode::Lam(_, body) = self.node(fb) else {
+                        unreachable!()
+                    };
                     let mut rev: Vec<E> = args[..m].to_vec();
                     rev.reverse();
                     let inst = self.st().instantiate(body, &rev);
@@ -907,7 +988,9 @@ impl<'a> TypeChecker<'a> {
     /// `is_delta`
     fn is_delta(&mut self, e: E) -> Option<ConstInfo> {
         let f = self.env.store.app_fn(e);
-        let ExprNode::Const(c, ls) = self.node(f) else { return None };
+        let ExprNode::Const(c, ls) = self.node(f) else {
+            return None;
+        };
         let info = self.env.get(c)?;
         let has_value = match info.kind {
             ConstKind::Def { .. } => true,
@@ -923,7 +1006,9 @@ impl<'a> TypeChecker<'a> {
 
     /// `unfold_definition_core`
     fn unfold_definition_core(&mut self, e: E) -> Option<E> {
-        let ExprNode::Const(_, ls) = self.node(e) else { return None };
+        let ExprNode::Const(_, ls) = self.node(e) else {
+            return None;
+        };
         let d = self.is_delta(e)?;
         if matches!(d.kind, ConstKind::Thm { .. }) {
             self.stats.theorem_unfolds += 1;
@@ -960,7 +1045,8 @@ impl<'a> TypeChecker<'a> {
     }
 
     fn is_nat_lit_ext(&self, e: E) -> bool {
-        self.is_const_named(e, self.env.prims.nat_zero) || matches!(self.node(e), ExprNode::NatLit(_))
+        self.is_const_named(e, self.env.prims.nat_zero)
+            || matches!(self.node(e), ExprNode::NatLit(_))
     }
     fn nat_val(&self, e: E) -> BigUint {
         match self.node(e) {
@@ -970,8 +1056,12 @@ impl<'a> TypeChecker<'a> {
     }
 
     fn bin_nat_args(&mut self, e: E) -> R<Option<(BigUint, BigUint)>> {
-        let ExprNode::App(f, a2) = self.node(e) else { return Ok(None) };
-        let ExprNode::App(_, a1) = self.node(f) else { return Ok(None) };
+        let ExprNode::App(f, a2) = self.node(e) else {
+            return Ok(None);
+        };
+        let ExprNode::App(_, a1) = self.node(f) else {
+            return Ok(None);
+        };
         let x = self.whnf(a1)?;
         if !self.is_nat_lit_ext(x) {
             return Ok(None);
@@ -984,7 +1074,11 @@ impl<'a> TypeChecker<'a> {
     }
 
     fn mk_bool(&mut self, b: bool) -> R<E> {
-        let n = if b { self.env.prims.bool_true } else { self.env.prims.bool_false };
+        let n = if b {
+            self.env.prims.bool_true
+        } else {
+            self.env.prims.bool_false
+        };
         let n = n.ok_or_else(|| KernelError("Bool missing".into()))?;
         Ok(self.st().cnst(n, &[]))
     }
@@ -1001,7 +1095,9 @@ impl<'a> TypeChecker<'a> {
     fn reduce_nat(&mut self, e: E) -> R<Option<E>> {
         let nargs = self.env.store.app_num_args(e);
         if nargs == 1 {
-            let ExprNode::App(f, a) = self.node(e) else { unreachable!() };
+            let ExprNode::App(f, a) = self.node(e) else {
+                unreachable!()
+            };
             if self.is_const_named(f, self.env.prims.nat_succ) {
                 let x = self.whnf(a)?;
                 if !self.is_nat_lit_ext(x) {
@@ -1014,9 +1110,15 @@ impl<'a> TypeChecker<'a> {
             }
         } else if nargs == 2 {
             let f = self.env.store.app_fn(e);
-            let ExprNode::Const(c, _) = self.node(f) else { return Ok(None) };
-            let Some(&op) = self.env.prims.nat_ops.get(&c) else { return Ok(None) };
-            let Some((x, y)) = self.bin_nat_args(e)? else { return Ok(None) };
+            let ExprNode::Const(c, _) = self.node(f) else {
+                return Ok(None);
+            };
+            let Some(&op) = self.env.prims.nat_ops.get(&c) else {
+                return Ok(None);
+            };
+            let Some((x, y)) = self.bin_nat_args(e)? else {
+                return Ok(None);
+            };
             self.stats.bump("nat_op");
             let r = match op {
                 "add" => x + y,
@@ -1032,7 +1134,8 @@ impl<'a> TypeChecker<'a> {
                     let Some(k) = y.to_u32() else {
                         return err("Nat.pow exponent does not fit in 32 bits");
                     };
-                    if x > BigUint::from(1u32) && k != 0 && x.bits() / 8 > NAT_MAX_BYTES / k as u64 {
+                    if x > BigUint::from(1u32) && k != 0 && x.bits() / 8 > NAT_MAX_BYTES / k as u64
+                    {
                         return err("Nat.pow result too large");
                     }
                     x.pow(k)
@@ -1087,7 +1190,10 @@ impl<'a> TypeChecker<'a> {
     /// `whnf`
     pub fn whnf(&mut self, e: E) -> R<E> {
         match self.node(e) {
-            ExprNode::BVar(_) | ExprNode::Sort(_) | ExprNode::Pi(..) | ExprNode::NatLit(_)
+            ExprNode::BVar(_)
+            | ExprNode::Sort(_)
+            | ExprNode::Pi(..)
+            | ExprNode::NatLit(_)
             | ExprNode::StrLit(_) => return Ok(e),
             ExprNode::FVar(_) => {
                 if !self.is_let_fvar(e) {
@@ -1124,9 +1230,8 @@ impl<'a> TypeChecker<'a> {
         let mut subst: Vec<E> = vec![];
         loop {
             let (td, tb, sd, sb) = match (self.node(t), self.node(s)) {
-                (ExprNode::Lam(a, b), ExprNode::Lam(c, d)) | (ExprNode::Pi(a, b), ExprNode::Pi(c, d)) => {
-                    (a, b, c, d)
-                }
+                (ExprNode::Lam(a, b), ExprNode::Lam(c, d))
+                | (ExprNode::Pi(a, b), ExprNode::Pi(c, d)) => (a, b, c, d),
                 _ => unreachable!(),
             };
             let mut var_s_type = None;
@@ -1154,7 +1259,8 @@ impl<'a> TypeChecker<'a> {
             s = sb;
             let same = matches!(
                 (self.node(t), self.node(s), is_lam),
-                (ExprNode::Lam(..), ExprNode::Lam(..), true) | (ExprNode::Pi(..), ExprNode::Pi(..), false)
+                (ExprNode::Lam(..), ExprNode::Lam(..), true)
+                    | (ExprNode::Pi(..), ExprNode::Pi(..), false)
             );
             if !same {
                 break;
@@ -1193,9 +1299,8 @@ impl<'a> TypeChecker<'a> {
             (ExprNode::Sort(a), ExprNode::Sort(b)) => {
                 Ok(lb(self.env.store.levels.is_equivalent(a, b)))
             }
-            (ExprNode::NatLit(_), ExprNode::NatLit(_)) | (ExprNode::StrLit(_), ExprNode::StrLit(_)) => {
-                Ok(LBool::False)
-            }
+            (ExprNode::NatLit(_), ExprNode::NatLit(_))
+            | (ExprNode::StrLit(_), ExprNode::StrLit(_)) => Ok(LBool::False),
             _ => Ok(LBool::Undef),
         }
     }
@@ -1209,7 +1314,10 @@ impl<'a> TypeChecker<'a> {
             t = tf;
             s = sf;
         }
-        Ok(!matches!(self.node(t), ExprNode::App(..)) && !matches!(self.node(s), ExprNode::App(..)))
+        Ok(
+            !matches!(self.node(t), ExprNode::App(..))
+                && !matches!(self.node(s), ExprNode::App(..)),
+        )
     }
 
     /// `try_eta_expansion_core`
@@ -1217,7 +1325,9 @@ impl<'a> TypeChecker<'a> {
         if matches!(self.node(t), ExprNode::Lam(..)) && !matches!(self.node(s), ExprNode::Lam(..)) {
             let st = self.infer(s)?;
             let s_type = self.whnf(st)?;
-            let ExprNode::Pi(d, _) = self.node(s_type) else { return Ok(false) };
+            let ExprNode::Pi(d, _) = self.node(s_type) else {
+                return Ok(false);
+            };
             let b0 = self.st().bvar(0);
             let s1 = self.st().lift_loose_bvars(s, 1);
             let body = self.st().app(s1, b0);
@@ -1236,7 +1346,9 @@ impl<'a> TypeChecker<'a> {
     /// `try_eta_struct_core`
     fn try_eta_struct_core(&mut self, t: E, s: E) -> R<bool> {
         let f = self.env.store.app_fn(s);
-        let ExprNode::Const(c, _) = self.node(f) else { return Ok(false) };
+        let ExprNode::Const(c, _) = self.node(f) else {
+            return Ok(false);
+        };
         let Some(ConstKind::Ctor {
             induct,
             num_params,
@@ -1259,7 +1371,9 @@ impl<'a> TypeChecker<'a> {
         }
         let s_args = self.env.store.app_args(s);
         for i in num_params as usize..s_args.len() {
-            let p = self.st().mk(ExprNode::Proj(induct, (i - num_params as usize) as u32, t));
+            let p = self
+                .st()
+                .mk(ExprNode::Proj(induct, (i - num_params as usize) as u32, t));
             if !self.is_def_eq(p, s_args[i])? {
                 return Ok(false);
             }
@@ -1350,10 +1464,13 @@ impl<'a> TypeChecker<'a> {
                         && matches!(self.node(*s_n), ExprNode::App(..));
                     let same = dt.name == ds.name;
                     let regular = matches!(dt.hints(), crate::env::Hints::Regular(_));
-                    if both_app && same && regular && !self.failure.contains(&Self::key(*t_n, *s_n)) {
+                    if both_app && same && regular && !self.failure.contains(&Self::key(*t_n, *s_n))
+                    {
                         let tf = self.env.store.app_fn(*t_n);
                         let sf = self.env.store.app_fn(*s_n);
-                        let (ExprNode::Const(_, tl), ExprNode::Const(_, sl)) = (self.node(tf), self.node(sf)) else {
+                        let (ExprNode::Const(_, tl), ExprNode::Const(_, sl)) =
+                            (self.node(tf), self.node(sf))
+                        else {
                             unreachable!()
                         };
                         let tl: Vec<L> = self.env.store.llist(tl).to_vec();
@@ -1418,7 +1535,9 @@ impl<'a> TypeChecker<'a> {
             if r != LBool::Undef {
                 return Ok(r);
             }
-            if (!self.env.store.has_fvar(*t_n) && !self.env.store.has_fvar(*s_n)) || self.eager_reduce {
+            if (!self.env.store.has_fvar(*t_n) && !self.env.store.has_fvar(*s_n))
+                || self.eager_reduce
+            {
                 if let Some(tv) = self.reduce_nat(*t_n)? {
                     return Ok(lb(self.is_def_eq_core(tv, *s_n)?));
                 } else if let Some(sv) = self.reduce_nat(*s_n)? {
@@ -1435,7 +1554,13 @@ impl<'a> TypeChecker<'a> {
     }
 
     /// `lazy_delta_proj_reduction`
-    fn lazy_delta_proj_reduction(&mut self, t_n: &mut E, s_n: &mut E, sname: N, idx: u32) -> R<bool> {
+    fn lazy_delta_proj_reduction(
+        &mut self,
+        t_n: &mut E,
+        s_n: &mut E,
+        sname: N,
+        idx: u32,
+    ) -> R<bool> {
         loop {
             match self.lazy_delta_reduction_step(t_n, s_n)? {
                 ReductionStatus::Continue => {}
@@ -1477,12 +1602,16 @@ impl<'a> TypeChecker<'a> {
         let tt = self.infer(t)?;
         let t_type = self.whnf(tt)?;
         let i = self.env.store.app_fn(t_type);
-        let ExprNode::Const(in_, _) = self.node(i) else { return Ok(false) };
+        let ExprNode::Const(in_, _) = self.node(i) else {
+            return Ok(false);
+        };
         if !self.is_non_rec_structure(in_) {
             return Ok(false);
         }
         let c = self.first_ctor(in_).unwrap();
-        let ConstKind::Ctor { num_fields, .. } = self.const_info(c)?.kind else { return Ok(false) };
+        let ConstKind::Ctor { num_fields, .. } = self.const_info(c)?.kind else {
+            return Ok(false);
+        };
         if num_fields != 0 {
             return Ok(false);
         }
@@ -1500,7 +1629,9 @@ impl<'a> TypeChecker<'a> {
         if r != LBool::Undef {
             return Ok(r == LBool::True);
         }
-        if (!self.env.store.has_fvar(t) || self.eager_reduce) && self.is_const_named(s, self.env.prims.bool_true) {
+        if (!self.env.store.has_fvar(t) || self.eager_reduce)
+            && self.is_const_named(s, self.env.prims.bool_true)
+        {
             let w = self.whnf(t)?;
             if self.is_const_named(w, self.env.prims.bool_true) {
                 return Ok(true);
@@ -1536,7 +1667,9 @@ impl<'a> TypeChecker<'a> {
                 return Ok(true);
             }
         }
-        if let (ExprNode::Proj(sa, ia, ea), ExprNode::Proj(sb, ib, eb)) = (self.node(t_n), self.node(s_n)) {
+        if let (ExprNode::Proj(sa, ia, ea), ExprNode::Proj(sb, ib, eb)) =
+            (self.node(t_n), self.node(s_n))
+        {
             if sa == sb && ia == ib {
                 let (mut tc, mut sc) = (ea, eb);
                 if self.lazy_delta_proj_reduction(&mut tc, &mut sc, sa, ia)? {
@@ -1612,7 +1745,10 @@ impl<'a> TypeChecker<'a> {
     /// constants (whose types the kernel builds itself; here they are checked as axioms are).
     pub fn check_simple(&mut self, c: &ConstInfo) -> R<()> {
         if self.env.get(c.name).is_some() {
-            return err(format!("already declared: '{}'", self.env.name_string(c.name)));
+            return err(format!(
+                "already declared: '{}'",
+                self.env.name_string(c.name)
+            ));
         }
         match c.kind {
             ConstKind::Axiom | ConstKind::Quot(_) => self.check_constant_val(c),

@@ -111,6 +111,8 @@ impl Expr {
 /// An inductive type of a block with everything needed for the addresses and infos of its members.
 #[derive(Clone, Debug)]
 pub struct Inductive {
+    /// Name digest.
+    pub name: Digest,
     pub ty: Expr,
     pub num_indices: u64,
     pub is_rec: bool,
@@ -120,6 +122,8 @@ pub struct Inductive {
 
 #[derive(Clone, Debug)]
 pub struct Constructor {
+    /// Name digest.
+    pub name: Digest,
     pub ty: Expr,
     pub num_fields: u64,
 }
@@ -160,11 +164,12 @@ impl Block {
             .iter()
             .map(|t| {
                 Ok(IndSpec {
+                    name: t.name,
                     ty: t.ty.digest_in(Mode::BlockRelative)?,
                     ctors: t
                         .ctors
                         .iter()
-                        .map(|c| c.ty.digest_in(Mode::BlockRelative))
+                        .map(|c| Ok((c.name, c.ty.digest_in(Mode::BlockRelative)?)))
                         .collect::<Result<_>>()?,
                 })
             })

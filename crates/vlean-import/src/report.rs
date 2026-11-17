@@ -97,6 +97,7 @@ pub fn report(im: &mut Import) -> Value {
                    "reordered_recursor_blocks": im.reordered_recursor_blocks,
                    "unrecognised_recursors": im.unrecognised_recursors,
                    "type_order_mismatches": im.type_order_mismatches},
-        "skipped": {"unsafe_or_partial": im.skipped.unsafe_or_partial, "unresolved": im.skipped.unresolved.len(), "unresolved_examples": unresolved},
+        "skipped": {"unsafe_or_partial": im.skipped.unsafe_or_partial, "unsupported": im.skipped.unsupported,
+                    "unresolved (depend on unsupported or unresolved declarations)": im.skipped.unresolved.len(), "unresolved_examples": unresolved},
     })
 }

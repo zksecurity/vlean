@@ -42,7 +42,9 @@ pub fn check_all(env: &mut Env, decls: Vec<Declaration>, opts: Options) -> Repor
                 };
                 let res = match res {
                     Err(e) if !opts.unfold_theorems => {
-                        let retry = Options { unfold_theorems: true };
+                        let retry = Options {
+                            unfold_theorems: true,
+                        };
                         if TypeChecker::new(env, retry).check_simple(&c).is_ok() {
                             rep.needs_theorem_unfold.push(env.name_string(c.name));
                             Ok(())

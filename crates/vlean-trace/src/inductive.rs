@@ -64,14 +64,22 @@ impl<'a> Admit<'a> {
             let st = &self.env.store;
             let f = st.app_fn(e);
             let n = st.app_num_args(e);
-            let ExprNode::Const(c, _) = st.node(f) else { return e };
+            let ExprNode::Const(c, _) = st.node(f) else {
+                return e;
+            };
             let p = &self.env.prims;
             if (Some(c) == p.opt_param || Some(c) == p.auto_param) && n == 2 {
-                let ExprNode::App(g, _) = st.node(e) else { unreachable!() };
-                let ExprNode::App(_, a) = st.node(g) else { unreachable!() };
+                let ExprNode::App(g, _) = st.node(e) else {
+                    unreachable!()
+                };
+                let ExprNode::App(_, a) = st.node(g) else {
+                    unreachable!()
+                };
                 e = a;
             } else if (Some(c) == p.out_param || Some(c) == p.semi_out_param) && n == 1 {
-                let ExprNode::App(_, a) = st.node(e) else { unreachable!() };
+                let ExprNode::App(_, a) = st.node(e) else {
+                    unreachable!()
+                };
                 e = a;
             } else {
                 return e;
@@ -81,7 +89,9 @@ impl<'a> Admit<'a> {
 
     /// `mk_local_decl_for`
     fn local_for(&mut self, pi: E) -> E {
-        let ExprNode::Pi(d, _) = self.node(pi) else { unreachable!() };
+        let ExprNode::Pi(d, _) = self.node(pi) else {
+            unreachable!()
+        };
         let d = self.consume_type_annotations(d);
         self.env.store.mk_fvar(d, None)
     }
@@ -90,7 +100,9 @@ impl<'a> Admit<'a> {
         self.env.store.mk_fvar(t, None)
     }
     fn inst_body(&mut self, pi: E, v: E) -> E {
-        let ExprNode::Pi(_, b) = self.node(pi) else { unreachable!() };
+        let ExprNode::Pi(_, b) = self.node(pi) else {
+            unreachable!()
+        };
         self.env.store.instantiate1(b, v)
     }
     fn whnf(&mut self, e: E) -> R<E> {
@@ -119,7 +131,9 @@ impl<'a> Admit<'a> {
             ExprNode::App(a, b) | ExprNode::Lam(a, b) | ExprNode::Pi(a, b) => {
                 self.has_ind_occ(a) || self.has_ind_occ(b)
             }
-            ExprNode::Let(a, b, c) => self.has_ind_occ(a) || self.has_ind_occ(b) || self.has_ind_occ(c),
+            ExprNode::Let(a, b, c) => {
+                self.has_ind_occ(a) || self.has_ind_occ(b) || self.has_ind_occ(c)
+            }
             ExprNode::Proj(_, _, a) => self.has_ind_occ(a),
             _ => false,
         }
@@ -259,7 +273,9 @@ impl<'a> Admit<'a> {
                 return err("number of parameters mismatch in inductive datatype declaration");
             }
             let s = self.tc().ensure_sort(t)?;
-            let ExprNode::Sort(lvl) = self.node(s) else { unreachable!() };
+            let ExprNode::Sort(lvl) = self.node(s) else {
+                unreachable!()
+            };
             if first {
                 self.result_level = lvl;
                 self.is_not_zero = self.env.store.levels.is_not_zero(lvl);
@@ -308,9 +324,12 @@ impl<'a> Admit<'a> {
                         t = self.inst_body(t, p);
                     } else {
                         let s = self.tc().ensure_type(d)?;
-                        let ExprNode::Sort(sl) = self.node(s) else { unreachable!() };
+                        let ExprNode::Sort(sl) = self.node(s) else {
+                            unreachable!()
+                        };
                         let rl = self.result_level;
-                        let ok = self.env.store.levels.is_geq(rl, sl) || self.tc().normalizes_to_zero(rl);
+                        let ok = self.env.store.levels.is_geq(rl, sl)
+                            || self.tc().normalizes_to_zero(rl);
                         if !ok {
                             return err("constructor argument universe level too big");
                         }
@@ -350,7 +369,9 @@ impl<'a> Admit<'a> {
             let fv = self.local_for(t);
             if i >= self.nparams {
                 let s = self.tc().ensure_type(d)?;
-                let ExprNode::Sort(sl) = self.node(s) else { unreachable!() };
+                let ExprNode::Sort(sl) = self.node(s) else {
+                    unreachable!()
+                };
                 if !self.tc().normalizes_to_zero(sl) {
                     to_check.push(fv);
                 }
@@ -386,7 +407,9 @@ impl<'a> Admit<'a> {
 
     /// `get_I_indices`
     fn get_i_indices(&self, t: E) -> (usize, Vec<E>) {
-        let i = self.is_valid_ind_app(t).expect("valid inductive application");
+        let i = self
+            .is_valid_ind_app(t)
+            .expect("valid inductive application");
         let args = self.env.store.app_args(t);
         (i, args[self.nparams..].to_vec())
     }
@@ -517,7 +540,11 @@ impl<'a> Admit<'a> {
     /// `declare_recursors` and `mk_rec_rules`; returns the generated recursors.
     fn mk_recursors(&mut self, rec_names: &[N]) -> R<Vec<ConstInfo>> {
         let cs: Vec<E> = self.rec_infos.iter().map(|r| r.motive).collect();
-        let minors: Vec<E> = self.rec_infos.iter().flat_map(|r| r.minors.clone()).collect();
+        let minors: Vec<E> = self
+            .rec_infos
+            .iter()
+            .flat_map(|r| r.minors.clone())
+            .collect();
         let lvls = self.rec_levels();
         let params = self.params.clone();
         let mut out = vec![];
@@ -586,7 +613,11 @@ impl<'a> Admit<'a> {
     /// `check_recursors`
     fn check_recursors(&mut self, rec_names: &[N]) -> R<()> {
         let cs: Vec<E> = self.rec_infos.iter().map(|r| r.motive).collect();
-        let minors: Vec<E> = self.rec_infos.iter().flat_map(|r| r.minors.clone()).collect();
+        let minors: Vec<E> = self
+            .rec_infos
+            .iter()
+            .flat_map(|r| r.minors.clone())
+            .collect();
         let lvls = self.rec_levels();
         let rlps = self.rec_lparams();
         let params = self.params.clone();
@@ -639,8 +670,14 @@ pub fn add_inductive(
         return Ok(Outcome::NestedUnsupported);
     }
     let lparams = types[0].lparams.clone();
-    let ConstKind::Induct { num_params, .. } = types[0].kind else { unreachable!() };
-    for n in types.iter().map(|t| t.name).chain(ctors.iter().map(|c| c.name)) {
+    let ConstKind::Induct { num_params, .. } = types[0].kind else {
+        unreachable!()
+    };
+    for n in types
+        .iter()
+        .map(|t| t.name)
+        .chain(ctors.iter().map(|c| c.name))
+    {
         if env.get(n).is_some() {
             return err(format!("already declared: '{}'", env.name_string(n)));
         }
@@ -702,14 +739,21 @@ pub fn add_inductive(
         else {
             unreachable!()
         };
-        let i = a.names.iter().position(|&n| n == induct).ok_or_else(|| KernelError("bad constructor".into()))?;
+        let i = a
+            .names
+            .iter()
+            .position(|&n| n == induct)
+            .ok_or_else(|| KernelError("bad constructor".into()))?;
         let mut arity = 0;
         let mut it = c.ty;
         while let ExprNode::Pi(_, b) = a.node(it) {
             it = b;
             arity += 1;
         }
-        if a.ctor_names[i].get(cidx as usize) != Some(&c.name) || np as usize != a.nparams || num_fields as usize + a.nparams != arity {
+        if a.ctor_names[i].get(cidx as usize) != Some(&c.name)
+            || np as usize != a.nparams
+            || num_fields as usize + a.nparams != arity
+        {
             return err("exported constructor value differs from the generated one");
         }
         a.env.add(c.clone());
@@ -722,7 +766,9 @@ pub fn add_inductive(
             .first()
             .and_then(|r| r.lparams.first().copied())
             .filter(|p| !lparams.contains(p))
-            .ok_or_else(|| KernelError("exported recursor lacks the elimination universe".into()))?;
+            .ok_or_else(|| {
+                KernelError("exported recursor lacks the elimination universe".into())
+            })?;
         a.elim_param = Some(p);
         a.elim_level = a.env.store.levels.param(p);
     }
@@ -732,23 +778,50 @@ pub fn add_inductive(
     let rec_names: Vec<N> = (0..a.names.len())
         .map(|i| {
             let want = format!("{}.rec", a.env.name_string(a.names[i]));
-            recs.iter().find(|r| a.env.name_string(r.name) == want).map(|r| r.name)
+            recs.iter()
+                .find(|r| a.env.name_string(r.name) == want)
+                .map(|r| r.name)
         })
         .collect::<Option<Vec<_>>>()
         .ok_or_else(|| KernelError("missing recursor in export".into()))?;
     let generated = a.mk_recursors(&rec_names)?;
     for g in &generated {
         let exp = recs.iter().find(|r| r.name == g.name).unwrap();
-        let same = exp.ty == g.ty && exp.lparams == g.lparams && match (&exp.kind, &g.kind) {
-            (
-                ConstKind::Rec { num_params: a1, num_indices: b1, num_motives: c1, num_minors: d1, rules: r1, k: k1, .. },
-                ConstKind::Rec { num_params: a2, num_indices: b2, num_motives: c2, num_minors: d2, rules: r2, k: k2, .. },
-            ) => {
-                a1 == a2 && b1 == b2 && c1 == c2 && d1 == d2 && k1 == k2 && r1.len() == r2.len()
-                    && r1.iter().zip(r2).all(|(x, y)| x.ctor == y.ctor && x.nfields == y.nfields && x.rhs == y.rhs)
-            }
-            _ => false,
-        };
+        let same = exp.ty == g.ty
+            && exp.lparams == g.lparams
+            && match (&exp.kind, &g.kind) {
+                (
+                    ConstKind::Rec {
+                        num_params: a1,
+                        num_indices: b1,
+                        num_motives: c1,
+                        num_minors: d1,
+                        rules: r1,
+                        k: k1,
+                        ..
+                    },
+                    ConstKind::Rec {
+                        num_params: a2,
+                        num_indices: b2,
+                        num_motives: c2,
+                        num_minors: d2,
+                        rules: r2,
+                        k: k2,
+                        ..
+                    },
+                ) => {
+                    a1 == a2
+                        && b1 == b2
+                        && c1 == c2
+                        && d1 == d2
+                        && k1 == k2
+                        && r1.len() == r2.len()
+                        && r1.iter().zip(r2).all(|(x, y)| {
+                            x.ctor == y.ctor && x.nfields == y.nfields && x.rhs == y.rhs
+                        })
+                }
+                _ => false,
+            };
         if !same {
             return err(format!(
                 "exported recursor '{}' differs from the generated one",

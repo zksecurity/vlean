@@ -31,13 +31,14 @@ case("level_list_one", "level_list", levels=[Z])
 case("level_list_three", "level_list", levels=[Z, param(0), succ(param(1))])
 
 # simple declarations used as constants below
-case("N", "axiom", u=0, type=TYPE)
-case("Z", "axiom", u=0, type=const(ref("N/address")))
-case("S", "axiom", u=0, type=pi(const(ref("N/address")), const(ref("N/address"))))
+case("N", "axiom", lean_name=["N"], u=0, type=TYPE)
+case("Z", "axiom", lean_name=["Z"], u=0, type=const(ref("N/address")))
+case("S", "axiom", lean_name=["S"], u=0, type=pi(const(ref("N/address")), const(ref("N/address"))))
 N = const(ref("N/address")); Zc = const(ref("Z/address")); S = const(ref("S/address"))
-case("id_def", "def", u=1, type=pi(sort(param(0)), pi(bvar(0), bvar(1))), value=lam(sort(param(0)), lam(bvar(0), bvar(0))))
-case("thm", "theorem", u=0, type=pi(N, PROP))
-case("opq", "opaque", u=2, type=sort({"max": [param(0), param(1)]}), value=sort(Z))
+case("id_def", "def", lean_name=["id"], u=1, type=pi(sort(param(0)), pi(bvar(0), bvar(1))), value=lam(sort(param(0)), lam(bvar(0), bvar(0))))
+case("thm", "theorem", lean_name=["Foo", "bar_baz"], u=0, type=pi(N, PROP))
+case("thm_renamed", "theorem", lean_name=["Foo", "qux"], u=0, type=pi(N, PROP))
+case("opq", "opaque", lean_name=["opq"], u=2, type=sort({"max": [param(0), param(1)]}), value=sort(Z))
 
 # expressions
 case("expr_bvar0", "expr", expr=bvar(0))
@@ -73,14 +74,14 @@ def motive_ty():  # (n : N) -> Even n -> Prop, shape only
     return pi(N, pi(app(Even(), bvar(0)), PROP))
 even_rec_ty = pi(motive_ty(), pi(pi(N, pi(app(Odd(), bvar(0)), PROP)), pi(app(bvar(1), Zc, member(1, 0, 0)), pi(N, PROP))))
 case("evenodd", "block", u=0, numParams=0, types=[
-    {"type": pi(N, PROP), "numIndices": 1, "isRec": True,
-     "ctors": [{"type": app(Even(), Zc), "numFields": 0},
-               {"type": pi(N, pi(app(Odd(), bvar(0)), app(Even(), app(S, bvar(1))))), "numFields": 2}],
+    {"lean_name": ["Even"], "type": pi(N, PROP), "numIndices": 1, "isRec": True,
+     "ctors": [{"lean_name": ["Even", "zero"], "type": app(Even(), Zc), "numFields": 0},
+               {"lean_name": ["Even", "succ"], "type": pi(N, pi(app(Odd(), bvar(0)), app(Even(), app(S, bvar(1))))), "numFields": 2}],
      "rec": {"u": 0, "type": even_rec_ty, "numIndices": 1, "numMotives": 2, "numMinors": 3, "k": False,
              "rules": [{"ctor": [0, 0], "nfields": 0, "rhs": lam(PROP, lam(PROP, lam(PROP, bvar(0))))},
                        {"ctor": [0, 1], "nfields": 2, "rhs": lam(N, lam(app(Odd(), bvar(0)), app(member(2, 1, 0), bvar(1), bvar(0))))}]}},
-    {"type": pi(N, PROP), "numIndices": 1, "isRec": True,
-     "ctors": [{"type": pi(N, pi(app(Even(), bvar(0)), app(Odd(), app(S, bvar(1))))), "numFields": 2}],
+    {"lean_name": ["Odd"], "type": pi(N, PROP), "numIndices": 1, "isRec": True,
+     "ctors": [{"lean_name": ["Odd", "succ"], "type": pi(N, pi(app(Even(), bvar(0)), app(Odd(), app(S, bvar(1))))), "numFields": 2}],
      "rec": {"u": 0, "type": pi(motive_ty(), PROP), "numIndices": 1, "numMotives": 2, "numMinors": 3, "k": False,
              "rules": [{"ctor": [1, 0], "nfields": 2, "rhs": lam(N, app(member(2, 0, 0), bvar(0)))}]}},
 ])
@@ -88,9 +89,9 @@ case("evenodd", "block", u=0, numParams=0, types=[
 # a structure-like block with parameters and universes: Pair.{u v} (A : Sort u) (B : Sort v)
 P = lambda: member(0, 0, 0, [param(0), param(1)])
 case("pair", "block", u=2, numParams=2, types=[
-    {"type": pi(sort(param(0)), pi(sort(param(1)), sort({"max": [{"max": [succ(Z), param(0)]}, param(1)]}))),
+    {"lean_name": ["Pair"], "type": pi(sort(param(0)), pi(sort(param(1)), sort({"max": [{"max": [succ(Z), param(0)]}, param(1)]}))),
      "numIndices": 0, "isRec": False,
-     "ctors": [{"type": pi(sort(param(0)), pi(sort(param(1)), pi(bvar(1), pi(bvar(1), app(P(), bvar(3), bvar(2)))))), "numFields": 2}],
+     "ctors": [{"lean_name": ["Pair", "mk"], "type": pi(sort(param(0)), pi(sort(param(1)), pi(bvar(1), pi(bvar(1), app(P(), bvar(3), bvar(2)))))), "numFields": 2}],
      "rec": {"u": 3, "type": pi(sort(param(0)), pi(sort(param(1)), pi(pi(app(P(), bvar(1), bvar(0)), sort(param(2))), sort(param(2))))),
              "numIndices": 0, "numMotives": 1, "numMinors": 1, "k": False,
              "rules": [{"ctor": [0, 0], "nfields": 2, "rhs": lam(bvar(0), lam(bvar(1), app(bvar(2), bvar(1), bvar(0))))}]}},
@@ -106,9 +107,9 @@ case("axset_empty", "axset", addrs=[])
 case("axset_one", "axset", addrs=[ref("N/address")])
 case("axset_unsorted_dup", "axset", addrs=[ref("S/address"), ref("N/address"), ref("Z/address"), ref("N/address")])
 case("core_thm", "core", address=ref("thm/address"), info=ref("thm/info"), axset=ref("axset_unsorted_dup/digest"))
-case("leaf_thm", "leaf", core=ref("core_thm/digest"), lean_name=["Foo", "bar_baz"], stratum=7)
+case("leaf_thm", "leaf", core=ref("core_thm/digest"), stratum=7)
 case("core_even", "core", address=ref("evenodd/ind.0.address"), info=ref("evenodd/ind.0.info"), axset=ref("axset_empty/digest"))
-case("leaf_even", "leaf", core=ref("core_even/digest"), lean_name=["Even"], stratum=0)
+case("leaf_even", "leaf", core=ref("core_even/digest"), stratum=0)
 case("node", "node", left=ref("leaf_thm/digest"), right=ref("leaf_even/digest"))
 case("empty", "empty")
 case("export_empty", "export_empty")
@@ -116,6 +117,6 @@ items = [ref(f"{c}/digest") for c in ["leaf_thm", "leaf_even", "core_thm", "core
 for n in range(6):
     case(f"leaf_tree_{n}", "tree", tree="leaf", items=items[:n])
     case(f"export_tree_{n}", "tree", tree="export", items=items[:n])
-json.dump({"format": "vlean-hash test vectors v1; see docs/hashing.md and crates/vlean-hash/vectors/README.md",
+json.dump({"format": "vlean-hash test vectors v2; see docs/hashing.md and crates/vlean-hash/vectors/README.md",
            "cases": C}, open(sys.argv[1], "w"), indent=1, ensure_ascii=False)
 print(len(C), "cases")

@@ -278,6 +278,19 @@ pub enum NamePart {
     Num(String),
 }
 
+/// `name_digest` of `anonymous`.
+pub fn name_anon() -> Digest {
+    hash_tagged(tag::NAME_ANON, &[], &[]).unwrap()
+}
+/// `name_digest` of `Name.str prefix s`, from the prefix's digest.
+pub fn name_str(prefix: &Digest, s: &str) -> Result<Digest> {
+    hash_packed(tag::NAME_STR, &code_points(s), &[*prefix])
+}
+/// `name_digest` of `Name.num prefix n`, from the prefix's digest; `n` is a decimal numeral.
+pub fn name_num(prefix: &Digest, decimal: &str) -> Result<Digest> {
+    hash_packed(tag::NAME_NUM, &nat_digits(decimal)?, &[*prefix])
+}
+
 /// `name_digest` of a name given as its components, outermost prefix first (`Nat.add` is
 /// `[Str("Nat"), Str("add")]`). `Num` holds a decimal numeral.
 pub fn name_digest(parts: &[NamePart]) -> Result<Digest> {
@@ -302,27 +315,27 @@ pub struct AddrInfo {
     pub info: Digest,
 }
 
-pub fn axiom(u: u64, ty: &Digest) -> Result<AddrInfo> {
+pub fn axiom(u: u64, name: &Digest, ty: &Digest) -> Result<AddrInfo> {
     Ok(AddrInfo {
-        address: hash_tagged(tag::ADDR_AXIOM, &[u], &[*ty])?,
+        address: hash_tagged(tag::ADDR_AXIOM, &[u], &[*name, *ty])?,
         info: hash_tagged(tag::INFO_AXIOM, &[u], &[*ty])?,
     })
 }
-pub fn definition(u: u64, ty: &Digest, value: &Digest) -> Result<AddrInfo> {
+pub fn definition(u: u64, name: &Digest, ty: &Digest, value: &Digest) -> Result<AddrInfo> {
     Ok(AddrInfo {
-        address: hash_tagged(tag::ADDR_DEF, &[u], &[*ty, *value])?,
+        address: hash_tagged(tag::ADDR_DEF, &[u], &[*name, *ty, *value])?,
         info: hash_tagged(tag::INFO_DEF, &[u], &[*ty, *value])?,
     })
 }
-pub fn theorem(u: u64, ty: &Digest) -> Result<AddrInfo> {
+pub fn theorem(u: u64, name: &Digest, ty: &Digest) -> Result<AddrInfo> {
     Ok(AddrInfo {
-        address: hash_tagged(tag::ADDR_THM, &[u], &[*ty])?,
+        address: hash_tagged(tag::ADDR_THM, &[u], &[*name, *ty])?,
         info: hash_tagged(tag::INFO_THM, &[u], &[*ty])?,
     })
 }
-pub fn opaque(u: u64, ty: &Digest, value: &Digest) -> Result<AddrInfo> {
+pub fn opaque(u: u64, name: &Digest, ty: &Digest, value: &Digest) -> Result<AddrInfo> {
     Ok(AddrInfo {
-        address: hash_tagged(tag::ADDR_OPAQUE, &[u], &[*ty, *value])?,
+        address: hash_tagged(tag::ADDR_OPAQUE, &[u], &[*name, *ty, *value])?,
         info: hash_tagged(tag::INFO_OPAQUE, &[u], &[*ty])?,
     })
 }
@@ -334,16 +347,21 @@ pub mod role {
     pub const RECURSOR: u64 = 2;
 }
 
-/// One inductive type of a block, with block-relative digests of its type and constructor types.
+/// One inductive type of a block: its name digest and block-relative type digest, and for each
+/// constructor its name digest and block-relative type digest.
 #[derive(Clone, Debug)]
 pub struct IndSpec {
+    pub name: Digest,
     pub ty: Digest,
-    pub ctors: Vec<Digest>,
+    pub ctors: Vec<(Digest, Digest)>,
 }
 
 pub fn ind_spec(spec: &IndSpec) -> Result<Digest> {
-    let mut payload = vec![spec.ty];
-    payload.extend(&spec.ctors);
+    let mut payload = vec![spec.name, spec.ty];
+    for (n, t) in &spec.ctors {
+        payload.push(*n);
+        payload.push(*t);
+    }
     hash_tagged(tag::IND_SPEC, &[spec.ctors.len() as u64], &payload)
 }
 
@@ -471,8 +489,8 @@ pub fn core(address: &Digest, info: &Digest, axioms: &Digest) -> Digest {
     hash_tagged(tag::CORE, &[], &[*address, *info, *axioms]).unwrap()
 }
 
-pub fn leaf(core: &Digest, name: &Digest, stratum: u64) -> Result<Digest> {
-    hash_tagged(tag::LEAF, &[stratum], &[*core, *name])
+pub fn leaf(core: &Digest, stratum: u64) -> Result<Digest> {
+    hash_tagged(tag::LEAF, &[stratum], &[*core])
 }
 
 pub fn node(left: &Digest, right: &Digest) -> Digest {

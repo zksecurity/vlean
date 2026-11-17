@@ -85,12 +85,13 @@ def compute(c):
     elif k in ('axiom','theorem','def','opaque'):
         a,b={'axiom':(48,64),'theorem':(50,66),'def':(49,65),'opaque':(51,67)}[k]
         t=expr(c['type']); v=[expr(c['value'])] if k in ('def','opaque') else []
-        return {'address':obj(a,[c['u']],[t]+v),'info':obj(b,[c['u']],[t]+(v if k=='def' else []))}
+        return {'address':obj(a,[c['u']],[name(c['lean_name']),t]+v),'info':obj(b,[c['u']],[t]+(v if k=='def' else []))}
     elif k=='block':
         out={}; specs=[]
         for i,t in enumerate(c['types']):
-            ds=[expr(t['type'],relative=True)];out[f'rel.ind.{i}.type']=ds[0]
+            ds=[name(t['lean_name']),expr(t['type'],relative=True)];out[f'rel.ind.{i}.type']=ds[1]
             for j,ct in enumerate(t['ctors']):
+                ds.append(name(ct['lean_name']))
                 ds.append(expr(ct['type'],relative=True));out[f'rel.ctor.{i}.{j}.type']=ds[-1]
             specs.append(obj(53,[len(t['ctors'])],ds))
         b=obj(52,[c['u'],c['numParams'],len(specs)],specs);out['block']=b
@@ -113,7 +114,7 @@ def compute(c):
     elif k=='axset':
         xs=sorted(set(tuple(ref(x)) for x in c['addrs']));d=obj(80,[len(xs)],xs)
     elif k=='core':d=obj(81,payload=[ref(c[x]) for x in ('address','info','axset')])
-    elif k=='leaf':d=obj(82,[c['stratum']],[ref(c['core']),name(c['lean_name'])])
+    elif k=='leaf':d=obj(82,[c['stratum']],[ref(c['core'])])
     elif k=='node':d=obj(83,payload=[ref(c['left']),ref(c['right'])])
     elif k in ('empty','export_empty'):d=obj(84 if k=='empty' else 86)
     elif k=='tree':d=tree([ref(x) for x in c['items']],c['tree']=='export')

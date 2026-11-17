@@ -57,9 +57,16 @@ pub struct RecRule {
 #[derive(Clone, Debug)]
 pub enum ConstKind {
     Axiom,
-    Def { value: E, hints: Hints },
-    Thm { value: E },
-    Opaque { value: E },
+    Def {
+        value: E,
+        hints: Hints,
+    },
+    Thm {
+        value: E,
+    },
+    Opaque {
+        value: E,
+    },
     Quot(QuotKind),
     Induct {
         num_params: u32,
@@ -455,8 +462,20 @@ fn prims(env: &Env) -> Prims {
         ..Default::default()
     };
     for op in [
-        "add", "sub", "mul", "pow", "gcd", "mod", "div", "beq", "ble", "land", "lor", "xor",
-        "shiftLeft", "shiftRight",
+        "add",
+        "sub",
+        "mul",
+        "pow",
+        "gcd",
+        "mod",
+        "div",
+        "beq",
+        "ble",
+        "land",
+        "lor",
+        "xor",
+        "shiftLeft",
+        "shiftRight",
     ] {
         if let Some(n) = g(&format!("Nat.{op}")) {
             p.nat_ops.insert(n, op);

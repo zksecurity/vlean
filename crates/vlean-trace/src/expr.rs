@@ -174,7 +174,9 @@ impl Store {
                 self.has_lparam(t) || self.has_lparam(b),
             ),
             ExprNode::Let(t, v, b) => (
-                self.lbr(t).max(self.lbr(v)).max(self.lbr(b).saturating_sub(1)),
+                self.lbr(t)
+                    .max(self.lbr(v))
+                    .max(self.lbr(b).saturating_sub(1)),
                 self.has_fvar(t) || self.has_fvar(v) || self.has_fvar(b),
                 self.has_lparam(t) || self.has_lparam(v) || self.has_lparam(b),
             ),
@@ -401,7 +403,9 @@ impl Store {
                 self.has_loose_bvar(t, i) || self.has_loose_bvar(b, i + 1)
             }
             ExprNode::Let(t, v, b) => {
-                self.has_loose_bvar(t, i) || self.has_loose_bvar(v, i) || self.has_loose_bvar(b, i + 1)
+                self.has_loose_bvar(t, i)
+                    || self.has_loose_bvar(v, i)
+                    || self.has_loose_bvar(b, i + 1)
             }
             ExprNode::Proj(_, _, a) => self.has_loose_bvar(a, i),
             _ => false,
@@ -524,8 +528,10 @@ impl Store {
                 match st.node(m) {
                     ExprNode::Const(c, us) => {
                         let us: Vec<L> = st.llist(us).to_vec();
-                        let new: Vec<L> =
-                            us.iter().map(|&u| st.levels.instantiate(u, lps, ls)).collect();
+                        let new: Vec<L> = us
+                            .iter()
+                            .map(|&u| st.levels.instantiate(u, lps, ls))
+                            .collect();
                         Some(st.cnst(c, &new))
                     }
                     ExprNode::Sort(l) => {

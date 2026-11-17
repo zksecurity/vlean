@@ -1,13 +1,14 @@
 # vlean hashing specification
 
-Status: v1, 2026-11-17 (roadmap step 2). Implemented by `crates/vlean-hash`. Test vectors are in
+Status: v2, 2026-11-17 (roadmap step 2; v2 binds Lean names into addresses, decision 2 as revised
+by the user). Implemented by `crates/vlean-hash`. Test vectors are in
 `crates/vlean-hash/vectors/`.
 
 This document fixes every encoding that goes into an address, an info digest, an axiom-set digest,
 a core, a leaf, a tree node, or a batch export tree. It is normative: the circuits, the importer,
 and the verifier must compute exactly these values. `DESIGN.md` section 6 explains why the hashed
 objects contain what they contain; this document says how they are encoded. Nested inductive blocks
-are not covered yet (section 9).
+are not supported (section 9).
 
 ## 1. Field and permutation
 
@@ -95,12 +96,12 @@ zero) would be a preimage of Poseidon2, so headers and digests are never confuse
 | 32 | `NAME_ANON` | | |
 | 33 | `NAME_STR` | n, then up to 6 code points | prefix name, code point blocks |
 | 34 | `NAME_NUM` | n, then up to 6 digits | prefix name, digit blocks |
-| 48 | `ADDR_AXIOM` | u | type |
-| 49 | `ADDR_DEF` | u | type, value |
-| 50 | `ADDR_THM` | u | type |
-| 51 | `ADDR_OPAQUE` | u | type, value |
+| 48 | `ADDR_AXIOM` | u | name, type |
+| 49 | `ADDR_DEF` | u | name, type, value |
+| 50 | `ADDR_THM` | u | name, type |
+| 51 | `ADDR_OPAQUE` | u | name, type, value |
 | 52 | `ADDR_BLOCK` | u, numParams, numTypes | one `IND_SPEC` per inductive, in block order |
-| 53 | `IND_SPEC` | numCtors | type, then each constructor type in order (block-relative) |
+| 53 | `IND_SPEC` | numCtors | name, type, then for each constructor in order its name and its type (types block-relative) |
 | 54 | `ADDR_MEMBER` | role, i, j | block address |
 | 55 | `ADDR_QUOT_PKG` | | address of `Eq` |
 | 56 | `ADDR_QUOT` | kind | quotient package address |
@@ -115,7 +116,7 @@ zero) would be a preimage of Poseidon2, so headers and digests are never confuse
 | 72 | `INFO_QUOT` | u | type |
 | 80 | `AXSET` | n | n axiom addresses, sorted |
 | 81 | `CORE` | | address, info, axiom set |
-| 82 | `LEAF` | stratum | core, name |
+| 82 | `LEAF` | stratum | core |
 | 83 | `NODE` | | left, right |
 | 84 | `EMPTY` | | |
 | 85 | `EXPORT_NODE` | | left, right |
@@ -153,23 +154,26 @@ including references to other blocks, is hashed as usual. A term that does not m
 own types therefore has the same digest in both modes. Outside the block content (in infos, in
 dependents) the same constant is an ordinary `EXPR_CONST` with the member's address.
 
-**Names** (for `name_digest`, which only the link layer and the verifier use). `anonymous` is
+**Names.** A declaration's name is part of its address (section 5); the circuits treat a name
+digest as an opaque input and never open it, and the verifier computes it from the name. `anonymous` is
 `NAME_ANON`. `str p s` is `NAME_STR` with the code points of `s` packed as in section 2 and the
 digest of `p` as the first payload digest, before the blocks. `num p i` is `NAME_NUM` with `i` in
 base `2^24` digits as for Nat literals, and the digest of `p` first.
 
 ## 5. Declarations
 
-`u` is always the number of universe parameters of the declaration.
+`u` is always the number of universe parameters of the declaration, and `name` the digest of its
+Lean name (section 4). Binding the name makes a constant's identity its name together with its
+content: two declarations with the same content and different names have different addresses.
 
 ### 5.1 Simple kinds
 
 | Kind | Address | Info |
 |---|---|---|
-| axiom | `ADDR_AXIOM [u]; type` | `INFO_AXIOM [u]; type` |
-| definition | `ADDR_DEF [u]; type, value` | `INFO_DEF [u]; type, value` |
-| theorem | `ADDR_THM [u]; type` | `INFO_THM [u]; type` |
-| opaque | `ADDR_OPAQUE [u]; type, value` | `INFO_OPAQUE [u]; type` |
+| axiom | `ADDR_AXIOM [u]; name, type` | `INFO_AXIOM [u]; type` |
+| definition | `ADDR_DEF [u]; name, type, value` | `INFO_DEF [u]; type, value` |
+| theorem | `ADDR_THM [u]; name, type` | `INFO_THM [u]; type` |
+| opaque | `ADDR_OPAQUE [u]; name, type, value` | `INFO_OPAQUE [u]; type` |
 
 Reducibility hints, the `all` lists of mutual definitions, and safety are not hashed. `unsafe` and
 `partial` declarations are dropped before hashing and have no address.
@@ -181,7 +185,8 @@ the `all` list), with shared `u` and `numParams`. Inductive `Ii` has a type and 
 `Ci,0, ..., Ci,(ci-1)` in the order of its `ctors` list.
 
 ```
-spec_i  = hash(IND_SPEC [ci]; T(Ii), T(Ci,0), ..., T(Ci,(ci-1)))     T = block-relative digest
+spec_i  = hash(IND_SPEC [ci]; N(Ii), T(Ii), N(Ci,0), T(Ci,0), ..., N(Ci,(ci-1)), T(Ci,(ci-1)))
+                                       N = name digest, T = block-relative digest
 block   = hash(ADDR_BLOCK [u, numParams, m]; spec_0, ..., spec_(m-1))
 ```
 
@@ -193,7 +198,8 @@ Members and their addresses, `hash(ADDR_MEMBER [role, i, j]; block)`:
 | constructor `Ci,j` | 1 | i | j (its position, Lean's `cidx`) |
 | recursor `Ii.rec` | 2 | i | 0 |
 
-The recursor of `Ii` is the constant named `Ii.rec`. lean4export lists the recursors of a mutual
+Members' names are fixed by the block: types and constructors are named in the specs, and the
+recursor of `Ii` is the constant named `Ii.rec`. lean4export lists the recursors of a mutual
 block in no fixed order, so an importer identifies them by name, not by position in the export.
 
 A block itself is not a leaf. Its members are, and every member carries the axiom set of the whole
@@ -223,6 +229,7 @@ from Lean's export; the circuit certifies that it is sound (`DESIGN.md` section 
 ```
 package  = hash(ADDR_QUOT_PKG; address of Eq)
 member   = hash(ADDR_QUOT [kind]; package)        kind: Quot 0, Quot.mk 1, Quot.lift 2, Quot.ind 3
+                                                  (the kind fixes the name: Quot, Quot.mk, ...)
 info     = hash(INFO_QUOT [u]; type)
 ```
 
@@ -237,12 +244,12 @@ starting at element 0. The empty set is `hash([80, 0, 0, ...]; )`.
 
 ```
 core   = hash(CORE; address, info, axiom set)            3 permutations
-leaf   = hash(LEAF [stratum]; core, name)                 2 permutations
+leaf   = hash(LEAF [stratum]; core)                       1 permutation
 node   = hash(NODE; left, right)                          2 permutations
 EMPTY  = hash(EMPTY; )
 ```
 
-`stratum` is a small field. `name` is the name digest of section 4. A tree is `EMPTY`, a leaf, or a
+`stratum` is a small field. The name is inside the address, so the leaf has no name field. A tree is `EMPTY`, a leaf, or a
 `NODE` of two trees (`DESIGN.md` section 7.1).
 
 **Canonical shape.** For a list `x1, ..., xn` of items and a node constructor `N`, the canonical
@@ -266,12 +273,14 @@ in the same order, with `N = NODE` and `E = EMPTY`.
 | `app`, `lam`, `pi`, `const`, `max`, `imax`, `proj` | 2 |
 | `let` | 3 |
 | Nat literal below `2^144`, string of at most 6 characters | 1 |
+| address of an axiom or theorem | 2 (plus the name digest, computed outside the circuit) |
+| address of a definition or opaque constant | 3 |
 | core | 3 |
-| leaf, tree node | 2 |
+| leaf | 1 |
+| tree node | 2 |
 
 ## 9. Not covered
 
-- Nested inductive blocks: the auxiliary types, their recursors (`rec_1`, ...), and how
-  self-references through nested occurrences are hashed. Decided by milestone M4. Tags are
-  reserved.
+- Nested inductive blocks are not supported (user decision, 2026-11-17): they have no address,
+  and neither does any declaration that mentions a member of one. Tags remain reserved.
 - The primitives table and its digest (`DESIGN.md` section 8.10). Decided with the literal rules.

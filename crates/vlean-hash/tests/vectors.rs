@@ -140,22 +140,24 @@ impl Ctx {
             "expr" => put("digest", e("expr")),
             "name" => put("digest", self.name(&c["lean_name"])),
             "axiom" => {
-                let ai = axiom(u("u"), &e("type")).unwrap();
+                let ai = axiom(u("u"), &self.name(&c["lean_name"]), &e("type")).unwrap();
                 put("address", ai.address);
                 put("info", ai.info);
             }
             "def" => {
-                let ai = definition(u("u"), &e("type"), &e("value")).unwrap();
+                let ai = definition(u("u"), &self.name(&c["lean_name"]), &e("type"), &e("value"))
+                    .unwrap();
                 put("address", ai.address);
                 put("info", ai.info);
             }
             "theorem" => {
-                let ai = theorem(u("u"), &e("type")).unwrap();
+                let ai = theorem(u("u"), &self.name(&c["lean_name"]), &e("type")).unwrap();
                 put("address", ai.address);
                 put("info", ai.info);
             }
             "opaque" => {
-                let ai = opaque(u("u"), &e("type"), &e("value")).unwrap();
+                let ai =
+                    opaque(u("u"), &self.name(&c["lean_name"]), &e("type"), &e("value")).unwrap();
                 put("address", ai.address);
                 put("info", ai.info);
             }
@@ -217,15 +219,7 @@ impl Ctx {
                     &self.r(&c["axset"]),
                 ),
             ),
-            "leaf" => put(
-                "digest",
-                leaf(
-                    &self.r(&c["core"]),
-                    &self.name(&c["lean_name"]),
-                    u("stratum"),
-                )
-                .unwrap(),
-            ),
+            "leaf" => put("digest", leaf(&self.r(&c["core"]), u("stratum")).unwrap()),
             "node" => put("digest", node(&self.r(&c["left"]), &self.r(&c["right"]))),
             "empty" => put("digest", empty()),
             "export_empty" => put("digest", export_empty()),
@@ -256,6 +250,7 @@ impl Ctx {
             .map(|t| {
                 let r = &t["rec"];
                 Inductive {
+                    name: self.name(&t["lean_name"]),
                     ty: self.expr(&t["type"]),
                     num_indices: t["numIndices"].as_u64().unwrap(),
                     is_rec: t["isRec"].as_bool().unwrap(),
@@ -264,6 +259,7 @@ impl Ctx {
                         .unwrap()
                         .iter()
                         .map(|k| Constructor {
+                            name: self.name(&k["lean_name"]),
                             ty: self.expr(&k["type"]),
                             num_fields: k["numFields"].as_u64().unwrap(),
                         })

@@ -123,7 +123,11 @@ impl Levels {
     /// `mk_max`
     pub fn max(&mut self, l1: L, l2: L) -> L {
         if self.is_explicit(l1) && self.is_explicit(l2) {
-            return if self.depth(l1) >= self.depth(l2) { l1 } else { l2 };
+            return if self.depth(l1) >= self.depth(l2) {
+                l1
+            } else {
+                l2
+            };
         }
         if l1 == l2 {
             return l1;
@@ -192,7 +196,11 @@ impl Levels {
             },
             LevelNode::Succ(a) => {
                 let a2 = self.instantiate(a, ps, ls);
-                if a2 == a { l } else { self.succ(a2) }
+                if a2 == a {
+                    l
+                } else {
+                    self.succ(a2)
+                }
             }
             LevelNode::Max(a, b) | LevelNode::IMax(a, b) => {
                 let a2 = self.instantiate(a, ps, ls);

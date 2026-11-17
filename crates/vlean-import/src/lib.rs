@@ -302,6 +302,8 @@ pub struct BlockStats {
 #[derive(Clone, Debug, Default)]
 pub struct Skipped {
     pub unsafe_or_partial: BTreeMap<&'static str, u64>,
+    /// Declarations outside the supported fragment (nested inductive blocks).
+    pub unsupported: BTreeMap<&'static str, u64>,
     /// Declarations that mention a constant without an address.
     pub unresolved: Vec<(u32, u32)>,
 }
@@ -340,6 +342,7 @@ pub struct Import {
     visit_stamp: Vec<u32>,
     stamp: u32,
     pub lines: u64,
+    name_digests: Vec<Option<Digest>>,
     /// Blocks whose recursors the export lists in another order than the canonical one.
     pub reordered_recursor_blocks: u64,
     /// Blocks with a recursor whose name fits neither `I.rec` nor `I.rec_k`.
@@ -609,8 +612,27 @@ impl Import {
         parts
     }
 
-    pub fn name_digest(&self, n: u32) -> Digest {
-        vh::name_digest(&self.name_parts(n)).expect("name component too large")
+    /// Name digest, memoised per name index (prefixes are shared).
+    pub fn name_digest(&mut self, n: u32) -> Digest {
+        if let Some(Some(d)) = self.name_digests.get(n as usize) {
+            return *d;
+        }
+        let d = match self.names[n as usize].clone() {
+            NameNode::Anon => vh::name_anon(),
+            NameNode::Str(p, s) => {
+                let pd = self.name_digest(p);
+                vh::name_str(&pd, &s).expect("name component too large")
+            }
+            NameNode::Num(p, s) => {
+                let pd = self.name_digest(p);
+                vh::name_num(&pd, &s).expect("name component too large")
+            }
+        };
+        if self.name_digests.len() <= n as usize {
+            self.name_digests.resize(n as usize + 1, None);
+        }
+        self.name_digests[n as usize] = Some(d);
+        d
     }
 
     // ---- levels and expressions ----
@@ -908,6 +930,7 @@ impl Import {
 
     fn simple(&mut self, kind: Kind, name: u32, params: &[u32], ty: u32, value: Option<u32>) {
         let u = params.len() as u64;
+        let nd = self.name_digest(name);
         let r = (|| -> Result<(Digest, Digest), Unresolved> {
             let t = self.digest(ty, params)?;
             let v = match value {
@@ -915,10 +938,10 @@ impl Import {
                 _ => None,
             };
             let ai = match kind {
-                Kind::Axiom => vh::axiom(u, &t),
-                Kind::Theorem => vh::theorem(u, &t),
-                Kind::Definition => vh::definition(u, &t, &v.unwrap()),
-                Kind::Opaque => vh::opaque(u, &t, &v.unwrap()),
+                Kind::Axiom => vh::axiom(u, &nd, &t),
+                Kind::Theorem => vh::theorem(u, &nd, &t),
+                Kind::Definition => vh::definition(u, &nd, &t, &v.unwrap()),
+                Kind::Opaque => vh::opaque(u, &nd, &t, &v.unwrap()),
                 _ => unreachable!(),
             }
             .unwrap();
@@ -1035,6 +1058,16 @@ impl Import {
         let u = params.len() as u64;
         let num_params = d.types[0].num_params;
         let nested = d.types.iter().any(|t| t.num_nested > 0);
+        if nested {
+            // Nested inductive types are not supported (user decision, 2026-11-17): the block gets
+            // no address, so every declaration mentioning one of its members is unresolved.
+            *self
+                .skipped
+                .unsupported
+                .entry("nested inductive block")
+                .or_default() += 1;
+            return;
+        }
         let selfmap: SelfMap = d
             .types
             .iter()
@@ -1052,9 +1085,11 @@ impl Import {
                 let mut ctors = vec![];
                 for c in &t.ctors {
                     let cv = ctor_of[c];
-                    ctors.push(self.expr_digest(cv.ty, &params, ctx, Some(&selfmap), &mut rel)?);
+                    let ct = self.expr_digest(cv.ty, &params, ctx, Some(&selfmap), &mut rel)?;
+                    ctors.push((self.name_digest(*c), ct));
                 }
-                specs.push(vh::IndSpec { ty, ctors });
+                let name = self.name_digest(t.name);
+                specs.push(vh::IndSpec { name, ty, ctors });
             }
             Ok(specs)
         })();
