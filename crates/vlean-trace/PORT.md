@@ -87,7 +87,7 @@ atomic on error; inner equality/level alternatives and sign tests explicitly che
 The checkpoint mechanism leaves the port's arena allocations and caches live, because its caches
 can still refer to scratch handles. Their existing per-declaration Store rollback is unchanged.
 Internal source-scope annotations modify newly appended rows only. Memo insertions and fv-level
-updates use journalled helpers; constant-rank updates use `set_constant_rank`. New interning
+updates use journalled helpers; constant-rank updates use the private `set_constant_rank`. New interning
 entries are removed by walking only the truncated snoc suffix, so retried branches can reuse ids
 without stale index entries. There is no retained undo history after an outermost commit.
 Recorder buffers and maps are private, with read-only accessors; supported writes use the
@@ -96,8 +96,9 @@ scope, while rollback restores the previous one. The declaration-wide journal re
 memo keys/scopes until declaration commit; its peak memory is part of the pre-Init measurement
 item.
 
-Typed fv-level mappings are implemented in `emission/fvars.rs`; batch-wide admission ranks and
-certificate store materialization remain the following A2 items. Unsupported projection/literal/iota/
+Typed fv-level mappings are implemented in `emission/fvars.rs`; admission ranks and a sequential
+in-memory admission API are implemented in `emission/admission.rs`. Certificate store
+materialization remains a following A2 item. Unsupported projection/literal/iota/
 quotient/theorem-unfolding steps return an emission error; counting them per declaration remains
 the unsupported-reporting item.
 
@@ -135,3 +136,25 @@ reused. See DESIGN section 11.4; the separate full-certificate item still assign
 The pre-Init performance item includes repeated `fvb` traversals in recursive inference,
 operation entry and row-scope validation. Although each traversal memoises DAG nodes, visiting
 nested subterms repeatedly can cost size times depth, including the carried-type graphs.
+
+## Judgment and admission ranks (A2)
+
+Judgments use one plus the maximum of the actual ranked premises (zero for an empty maximum);
+structural rows remain unranked. Admissions use one plus the maximum of their actual premises
+and the previous admission rank, ensuring strict batch order even for independent declarations
+with equal proof depth. The previous rank is an ordering bound, not an extra catalogue premise.
+Both allocations check `u64` addition; circuit rank widths are still undecided.
+
+`Recording::admit_declaration` moves the recording into a fresh TypeChecker, runs the port's
+checks, reconstructs the admission row, and publishes the declaration into Env only on success.
+The retained recording gets a read-only `AdmittedDeclaration` descriptor and constant-fact rank;
+only definitions provide a value fact. Failed operations restore admission descriptors, ranks,
+rows, memos and the last-admission bound. Environment publication is restricted to outermost
+transactions. Subsequent uses check that the admitted declaration's interface is unchanged.
+Existing environment declarations are imports at rank zero; `check_simple` alone does not admit.
+
+The caller supplies an axiom-set handle for each admission. The later materialization/A3 work
+must compute/check the contents, unions and digest bindings; this API supplies ranks and scoped
+raw-handle rows, not complete certificates. Keep the kernel arena alive for the whole batch.
+Search caches reset per declaration; witness memos and admission state persist. `check_all` and
+the CLI continue using their existing paths. See DESIGN section 11.5.

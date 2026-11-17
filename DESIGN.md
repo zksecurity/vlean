@@ -1363,13 +1363,13 @@ array and undo-journal lengths, nesting depth, and a copy of the parameter scope
 not grow with the existing witness. Rows and snoc cells are append-only. On failure, rows and
 cells are truncated, suffix cells are removed from their interning indexes, journalled memo and
 free-variable-map writes are undone in reverse order, and the scope is restored. Constant-rank
-updates through `set_constant_rank` use the same journal. Successful inner attempts retain undo
+updates use the same journal through the private `set_constant_rank` helper. Successful inner attempts retain undo
 records until their enclosing attempt commits; the outermost commit releases the journal.
 Only changes since a checkpoint are visited during rollback, including restoring overwritten
 entries. Reused cache entries therefore always retain their provider rows. Recorder fields are
 private outside the emission module, with read-only accessors for buffers, maps, and scope.
-External callers use indexed interning, `set_scope`, and `set_constant_rank` rather than raw
-mutation. Successful child transactions keep their target scope; only rollback restores the
+External callers use indexed interning, `set_scope`, and `admit_declaration` rather than raw
+mutation or manually assigning constant ranks. Successful child transactions keep their target scope; only rollback restores the
 parent's prior scope. All undo records remain live through an outer declaration transaction,
 including cloned memo keys and their scopes; the pre-Init measurement item must account for
 this extra peak memory. Repeated `fvb` traversals at recursive inference entry, operation entry,
@@ -1383,8 +1383,8 @@ errors cannot leave partial structural witnesses behind. Kernel arenas, local de
 search caches remain live across these failures: rolling them back separately would invalidate
 the port's cached handles. Their existing per-declaration Store rollback is unchanged.
 
-Complete batch lifetime management, admission ranks, unsupported-step counts and full
-certificates remain separate unchecked A2 items. The event tests check schema shapes, actual
+Admission rank recording is implemented in section 11.5. Complete batch materialization,
+unsupported-step counts and full certificates remain separate unchecked A2 items. The event tests check schema shapes, actual
 ranked premise identities and order, structural agreement with the port, caller freshness,
 check_simple declaration recording, scope changes, reduction flags, shared-DAG row bounds,
 nested transaction outcomes, cache/index restoration, failed-branch retries, and unchanged
@@ -1432,6 +1432,51 @@ maximum bound, explicit
 ambient scopes, immutable mappings, invalid/open/let-bound types, bound overflow, and failed
 openings followed by successful retries. Full certificate store materialization remains the
 later A2 emission item.
+
+### 11.5 Judgment and admission ranks (A2)
+
+The honest recorder assigns every judgment (including the auxiliary `LvlEqA`) rank
+`1 + max(actual ranked premise ranks)`, taking the maximum of an empty list as zero. Structural
+facts have no rank. Optional premises omitted by equal identifiers contribute no rank; imported
+constant facts contribute rank zero. Integer addition is checked for overflow. These are `u64`
+witness integers, not a choice of the circuit widths still open in Appendix E.
+
+Admission also has an ordering requirement. Two independent axioms with `Check(sort 0, sort 1)`
+at rank 1 would both get rank 2 from premise depth alone. The recorder instead assigns
+`q = 1 + max(previous admission rank, actual admission premise ranks)`, with initial previous
+rank zero. The previous admission rank is an ordering bound, not a fabricated rule premise or
+a new bus fact. Every judgment premise is still strictly below `q`, and admission ranks increase
+strictly in batch order. This refines the naive generation policy without changing the catalogue's
+soundness conditions or imposing an exact-rank requirement on the verifier.
+
+`Recording::admit_declaration(env, declaration, axioms, opts)` uses a fresh ported TypeChecker
+for each declaration while retaining the recording's rows, structural memos, and admission
+metadata. It checks the declaration through the port, reconstructs the premises of the appropriate
+`adm-axiom`, `adm-def`, `adm-thm`, or `adm-opaque` row, assigns `q`, then publishes its constant
+facts at `q`. Only definitions expose `ConstValue`. `admissions()` exposes read-only
+`AdmittedDeclaration` metadata, including rank, kind, ordered universe parameters, type, optional
+value, and axiom-set handle; `last_admission_rank()` exposes the ordering bound. Later constant
+uses verify their environment interface against this recorded provider and use its rank.
+Unadmitted environment constants are conditional imports at rank zero. No public setter can
+assign arbitrary constant ranks. The metadata's `q` is the value materialization must copy into
+`SlotRole::Admitted { rank }`, agreeing with the admission row.
+
+Only after the whole operation succeeds is the declaration added to the kernel environment.
+Self-references and forward references absent from the environment are rejected; duplicate
+admissions are rejected. Errors roll back rows, memo entries, constant ranks, admission metadata,
+and the previous-admission bound, so a retry does not consume a rank. The publishing API requires
+an outermost transaction: it cannot publish an environment declaration inside a witness attempt
+that might subsequently be rolled back. Its internal nested transactions remain journalled.
+`TypeChecker::check_simple` remains checking-only and does not publish an admission.
+
+This is a naive in-memory batch API: the kernel arena must stay live across admissions until the
+scoped raw handles are materialized, and search caches reset per declaration. It does not change
+`check_all` or add CLI certificate output. The `axioms` argument is an explicit caller-owned
+axiom-set handle; its contents, unions, and digest bindings must be supplied and validated by the
+later store/boundary materialization and A3 checker. Admission recording does not establish those
+claims or serialize a complete certificate. Tests validate actual ranked premises/providers,
+independent and dependent ordering, opacity, polymorphic scopes, mutated environment interfaces,
+failed admissions/retries, overflow, and nested rollback of admission metadata.
 
 ## 12. Security checklist
 
@@ -1565,9 +1610,10 @@ discharged, which yields an honest conditional proof.
 | 37 | Rule catalog v0 details | Infer forms plus `infer-check`; `Abs` as a relation with `abs-keep` and the caller's `fvb` check; `defeq-eta` with a domain-equality premise; theorem admission via `LvlLeq(l, zero)`; slot rows binding a slot to one content; lazy binding of import types and values through flags (`docs/rules.md`) | Draft choice in step 4, not individually reviewed |
 | 39 | Certificate transport v0 | One module per naive batch; shared `vlean-cert` model, JSON and fixed-width little-endian bincode, named rule fields; wire integers do not fix circuit widths (section 11.2). A2 field schemas require omission of equal-id optional premises, allow the redundant `linstl-zero`, and represent digest computations by roots checked through recomputation in A3 (`docs/rules.md` section 14) | Draft choice in A1; schema details in A2 |
 | 40 | Initial rule recording | Opt-in declaration-local catalogue reconstruction after the official port accepts inference/equality; scoped arena handles until batch materialization, unsimplified structural level nodes, nested checkpoints with row/array truncation and journalled memo/metadata rollback (`PORT.md`, section 11.3) | Draft choice in A2 |
+| 41 | Honest rank allocation | Judgment depth is one plus the maximum premise rank; admissions additionally exceed the previous admission rank. Sequential in-memory admission checks before publishing rank-bearing constant facts (section 11.5) | Draft choice in A2 |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
-Rows 19 to 29, 34, 37, 39, and 40 were written into the draft without being put to the user as questions. They are the
+Rows 19 to 29, 34, 37, 39, 40, and 41 were written into the draft without being put to the user as questions. They are the
 current design, but they can be revisited without the care owed to rows 1 to 18.
 
 ### A.2 Alternatives that were offered and not chosen

@@ -1,6 +1,6 @@
 //! Catalogue-sized witness recording for the ported kernel.
 //!
-//! These are declaration-local events, not serialized certificates. Expression and level
+//! These are scoped events, accumulated for one or more declarations, not serialized certificates. Expression and level
 //! references are kernel arena handles, array references index the recorder's snoc tables,
 //! and slots are export name handles. `scope` gives parameter-name order; `source_scope`
 //! overrides the source of LInst/LInstL/LInstA and the declaration type/value in

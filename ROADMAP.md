@@ -204,7 +204,14 @@ clean. Tracer Clippy passes with only the existing `needless_range_loop` and
       opening, checked carried types and overflow, explicit ambient registration, and journalled
       rollback. No kernel-index fallback. All 44 tests pass (25 emission, 5 tracer unit, 14 cert);
       formatting and scoped Clippy pass. See `DESIGN.md` section 11.4 and `PORT.md`.
-- [ ] Ranks: one plus the maximum of the premises; admission ranks increase along the batch.
+- [x] Ranks: judgments use one plus the maximum of the premises; admission ranks also exceed
+      the previous admission rank, so independent declarations remain ordered.
+      Done 2026-11-17: `Recording::admit_declaration` records all four base admission forms,
+      publishes constant facts at their admission rank only after success, and journals metadata
+      and the ordering bound. All 50 tests pass (29 emission, 7 tracer unit, 14 cert); premise
+      checks verify exact rank assignment and nonzero constant-fact providers. Overflow, failed
+      admission/retry, opacity and polymorphic scopes are covered; formatting and scoped Clippy
+      pass. See `DESIGN.md` section 11.5 and `PORT.md`.
 - [ ] Steps outside the catalog (iota, projections, literals, quotients, theorem unfolding) mark
       the declaration unsupported; count them per declaration.
 - [ ] Before `Init` emission, measure recorder time and row growth on shared DAGs and nested
@@ -212,7 +219,8 @@ clean. Tracer Clippy passes with only the existing `needless_range_loop` and
       rollback are implemented; measure declaration-wide undo-journal peak memory and cloned
       memo-key/scope allocations as well as witness sizes. Include repeated `fvb`/carried-type
       traversals at recursive inference, operation entry and row-scope validation (potentially
-      size times depth). Large-library budgets remain open.
+      size times depth), and retained kernel arenas across admissions. Large-library budgets
+      remain open.
 - [ ] Emit certificates for the phase A test files, and for the inductive-free declarations of
       `Init` (with inductive types as imports).
 
