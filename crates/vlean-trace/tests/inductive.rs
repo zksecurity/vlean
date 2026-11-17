@@ -1,0 +1,134 @@
+use vlean_trace::{
+    check_all,
+    env::{load, ConstInfo, ConstKind, Declaration, Env},
+    inductive::{add_inductive, Outcome},
+    tc::Options,
+};
+
+const FIXTURE: &[u8] = include_bytes!("../../../tests/lean/InductiveAdmission.ndjson");
+const OPTS: Options = Options {
+    unfold_theorems: false,
+};
+
+type Members = (Vec<ConstInfo>, Vec<ConstInfo>, Vec<ConstInfo>);
+
+fn block(env: &Env, name: &str, decls: Vec<Declaration>) -> Members {
+    decls
+        .into_iter()
+        .find_map(|decl| match decl {
+            Declaration::Inductive { types, ctors, recs }
+                if types.iter().any(|c| env.name_string(c.name) == name) =>
+            {
+                Some((types, ctors, recs))
+            }
+            _ => None,
+        })
+        .unwrap()
+}
+
+#[test]
+fn checks_real_recursive_indexed_structure_and_mutual_blocks() {
+    let (mut env, mut decls) = load(FIXTURE).unwrap();
+    for decl in &mut decls {
+        if let Declaration::Inductive { recs, .. } = decl {
+            recs.reverse();
+        }
+    }
+    let report = check_all(&mut env, decls, OPTS);
+    assert!(report.failed.is_empty(), "{:?}", report.failed);
+    assert_eq!(report.checked_blocks, 6);
+    assert_eq!(report.unchecked_blocks, 0);
+}
+
+fn reject_nat(mutate: impl FnOnce(&mut Env, &mut Members), expected: &str) {
+    let (mut env, decls) = load(FIXTURE).unwrap();
+    let original = block(&env, "Nat", decls);
+    let mut changed = original.clone();
+    mutate(&mut env, &mut changed);
+    let len = env.store.len();
+    let before = env.consts.clone();
+    let (types, ctors, recs) = changed;
+    let Err(error) = add_inductive(&mut env, OPTS, types, ctors, recs) else {
+        panic!("malformed block was admitted");
+    };
+    assert!(error.0.contains(expected), "unexpected error: {}", error.0);
+    assert_eq!(env.consts, before);
+    assert_eq!(env.store.len(), len);
+    let (types, ctors, recs) = original;
+    assert!(matches!(
+        add_inductive(&mut env, OPTS, types, ctors, recs),
+        Ok(Outcome::Checked)
+    ));
+}
+
+#[test]
+fn rejects_invalid_constructor_fields_and_allows_retry() {
+    reject_nat(
+        |env, (types, ctors, _)| {
+            let nat = env.store.cnst(types[0].name, &[]);
+            let negative = env.store.pi(nat, nat);
+            ctors[1].ty = env.store.pi(negative, nat);
+        },
+        "non positive occurrence",
+    );
+    reject_nat(
+        |env, (types, ctors, _)| {
+            let nat = env.store.cnst(types[0].name, &[]);
+            let one = env.store.levels.one();
+            let larger = env.store.sort(one);
+            let recursive = env.store.pi(nat, nat);
+            ctors[1].ty = env.store.pi(larger, recursive);
+        },
+        "universe level too big",
+    );
+    reject_nat(
+        |env, (types, ctors, _)| {
+            let nat = env.store.cnst(types[0].name, &[]);
+            ctors[0].ty = env.store.mk_fvar(nat, None);
+        },
+        "free or loose variables",
+    );
+}
+
+#[test]
+fn rejects_inconsistent_member_metadata_and_recursion_rules() {
+    reject_nat(|_, (_, ctors, _)| ctors.clear(), "missing constructor");
+    reject_nat(
+        |_, (_, ctors, recs)| recs[0].name = ctors[0].name,
+        "already declared",
+    );
+    reject_nat(
+        |_, (_, _, recs)| {
+            let ConstKind::Rec { rules, .. } = &mut recs[0].kind else {
+                unreachable!()
+            };
+            rules.swap(0, 1);
+        },
+        "differs from the generated one",
+    );
+    reject_nat(
+        |_, (_, _, recs)| {
+            let ConstKind::Rec { all, .. } = &mut recs[0].kind else {
+                unreachable!()
+            };
+            all.clear();
+        },
+        "differs from the generated one",
+    );
+}
+
+#[test]
+fn a_recursor_name_collision_preserves_the_previous_declaration() {
+    let (mut env, decls) = load(FIXTURE).unwrap();
+    let (types, ctors, recs) = block(&env, "Nat", decls);
+    let old = ConstInfo {
+        kind: ConstKind::Axiom,
+        ..recs[0].clone()
+    };
+    env.add(old.clone());
+    let len = env.store.len();
+    assert!(add_inductive(&mut env, OPTS, types, ctors, recs).is_err());
+    assert_eq!(env.get(old.name), Some(&old));
+    assert_eq!(env.consts.len(), 1);
+    assert_eq!(env.store.len(), len);
+}

@@ -101,7 +101,10 @@ fn check_all_impl(
             }
             Declaration::Inductive { types, ctors, recs } => {
                 let all: Vec<_> = types.iter().chain(&ctors).chain(&recs).cloned().collect();
-                let name = env.name_string(types[0].name);
+                let name = types.first().map_or_else(
+                    || "<empty inductive block>".into(),
+                    |c| env.name_string(c.name),
+                );
                 let result = inductive::add_inductive(env, opts, types, ctors, recs);
                 if let Some(report) = &mut rep.fragment {
                     let (status, step, error) = match &result {

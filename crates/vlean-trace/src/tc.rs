@@ -1962,7 +1962,7 @@ impl<'a> TypeChecker<'a> {
     // ------------------------------------------------------------------------------------------
 
     /// `check_constant_val`
-    fn check_constant_val(&mut self, c: &ConstInfo) -> R<()> {
+    pub(crate) fn check_constant_val(&mut self, c: &ConstInfo) -> R<()> {
         let mut seen = std::collections::HashSet::new();
         for p in &c.lparams {
             if !seen.insert(p) {

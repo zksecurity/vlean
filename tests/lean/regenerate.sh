@@ -14,3 +14,5 @@ lean tests/lean/Excluded.lean -o tests/lean/Excluded.olean
 "$exporter" Init -- exists_true_left > tests/lean/ExistsTrueLeft.ndjson
 lean tests/lean/EtaDomain.lean -o tests/lean/EtaDomain.olean
 "$exporter" EtaDomain -- witness > tests/lean/EtaDomain.ndjson
+lean tests/lean/InductiveAdmission.lean -o tests/lean/InductiveAdmission.olean
+"$exporter" InductiveAdmission -- Nat Eq Prod Empty LeftTree RightTree SmallChoice > tests/lean/InductiveAdmission.ndjson

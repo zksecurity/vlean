@@ -352,7 +352,7 @@ pub fn load(reader: impl std::io::BufRead) -> Result<(Env, Vec<Declaration>), St
                     kind: ConstKind::Quot(k),
                 }));
             } else if let Some(d) = l.inductive {
-                decls.push(inductive(d, &ex));
+                decls.push(inductive(d, &ex)?);
             }
         }
     }
@@ -367,68 +367,80 @@ pub fn load(reader: impl std::io::BufRead) -> Result<(Env, Vec<Declaration>), St
     Ok((env, decls))
 }
 
-fn inductive(d: InductiveDecl, ex: &[E]) -> Declaration {
+fn inductive(d: InductiveDecl, ex: &[E]) -> Result<Declaration, String> {
+    if d.types.is_empty() {
+        return Err("empty inductive block".into());
+    }
     let e = |x: u32| ex[x as usize];
+    let count = |n| u32::try_from(n).map_err(|_| "inductive metadata exceeds u32".to_owned());
     let types = d
         .types
         .into_iter()
-        .map(|t| ConstInfo {
-            name: t.name,
-            lparams: t.level_params,
-            ty: e(t.ty),
-            kind: ConstKind::Induct {
-                num_params: t.num_params as u32,
-                num_indices: t.num_indices as u32,
-                all: t.all,
-                ctors: t.ctors,
-                is_rec: t.is_rec,
-                num_nested: t.num_nested as u32,
-            },
+        .map(|t| {
+            Ok(ConstInfo {
+                name: t.name,
+                lparams: t.level_params,
+                ty: e(t.ty),
+                kind: ConstKind::Induct {
+                    num_params: count(t.num_params)?,
+                    num_indices: count(t.num_indices)?,
+                    all: t.all,
+                    ctors: t.ctors,
+                    is_rec: t.is_rec,
+                    num_nested: count(t.num_nested)?,
+                },
+            })
         })
-        .collect::<Vec<_>>();
+        .collect::<Result<Vec<_>, String>>()?;
     let lparams = types[0].lparams.clone();
     let ctors = d
         .ctors
         .into_iter()
-        .map(|c| ConstInfo {
-            name: c.name,
-            lparams: lparams.clone(),
-            ty: e(c.ty),
-            kind: ConstKind::Ctor {
-                induct: c.induct,
-                cidx: c.cidx as u32,
-                num_params: c.num_params as u32,
-                num_fields: c.num_fields as u32,
-            },
+        .map(|c| {
+            Ok(ConstInfo {
+                name: c.name,
+                lparams: lparams.clone(),
+                ty: e(c.ty),
+                kind: ConstKind::Ctor {
+                    induct: c.induct,
+                    cidx: count(c.cidx)?,
+                    num_params: count(c.num_params)?,
+                    num_fields: count(c.num_fields)?,
+                },
+            })
         })
-        .collect();
+        .collect::<Result<_, String>>()?;
     let recs = d
         .recs
         .into_iter()
-        .map(|r| ConstInfo {
-            name: r.name,
-            lparams: r.level_params,
-            ty: e(r.ty),
-            kind: ConstKind::Rec {
-                all: r.all,
-                num_params: r.num_params as u32,
-                num_indices: r.num_indices as u32,
-                num_motives: r.num_motives as u32,
-                num_minors: r.num_minors as u32,
-                rules: r
-                    .rules
-                    .into_iter()
-                    .map(|x| RecRule {
-                        ctor: x.ctor,
-                        nfields: x.nfields as u32,
-                        rhs: e(x.rhs),
-                    })
-                    .collect(),
-                k: r.k,
-            },
+        .map(|r| {
+            Ok(ConstInfo {
+                name: r.name,
+                lparams: r.level_params,
+                ty: e(r.ty),
+                kind: ConstKind::Rec {
+                    all: r.all,
+                    num_params: count(r.num_params)?,
+                    num_indices: count(r.num_indices)?,
+                    num_motives: count(r.num_motives)?,
+                    num_minors: count(r.num_minors)?,
+                    rules: r
+                        .rules
+                        .into_iter()
+                        .map(|x| {
+                            Ok(RecRule {
+                                ctor: x.ctor,
+                                nfields: count(x.nfields)?,
+                                rhs: e(x.rhs),
+                            })
+                        })
+                        .collect::<Result<_, String>>()?,
+                    k: r.k,
+                },
+            })
         })
-        .collect();
-    Declaration::Inductive { types, ctors, recs }
+        .collect::<Result<_, String>>()?;
+    Ok(Declaration::Inductive { types, ctors, recs })
 }
 
 fn prims(env: &Env) -> Prims {

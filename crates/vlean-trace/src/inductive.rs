@@ -4,6 +4,10 @@
 //!
 //! Not ported yet: `elim_nested_inductive_fn` (nested blocks are reported as unsupported).
 
+use std::collections::{HashMap, HashSet};
+
+use vlean_import::NameNode;
+
 use crate::{
     env::{ConstInfo, ConstKind, Env, RecRule},
     expr::{ExprNode, E, N},
@@ -38,7 +42,7 @@ struct Admit<'a> {
     /// Constructor names per type, in order.
     ctor_names: Vec<Vec<N>>,
     /// Constructor types by name.
-    ctor_types: std::collections::HashMap<N, E>,
+    ctor_types: HashMap<N, E>,
     params: Vec<E>,
     ind_consts: Vec<E>,
     nindices: Vec<usize>,
@@ -242,8 +246,7 @@ impl<'a> Admit<'a> {
     fn check_inductive_types(&mut self, types: &[ConstInfo]) -> R<()> {
         for (k, ty) in types.iter().enumerate() {
             let first = k == 0;
-            let lps = self.lparams.clone();
-            self.tc().check(ty.ty, &lps)?;
+            self.tc().check_constant_val(ty)?;
             self.nindices.push(0);
             let mut i = 0;
             let mut t = self.whnf(ty.ty)?;
@@ -306,13 +309,12 @@ impl<'a> Admit<'a> {
     }
 
     /// `check_constructors`
-    fn check_constructors(&mut self) -> R<()> {
+    fn check_constructors(&mut self, ctors: &HashMap<N, &ConstInfo>) -> R<()> {
         for idx in 0..self.names.len() {
             for ci in 0..self.ctor_names[idx].len() {
                 let n = self.ctor_names[idx][ci];
                 let mut t = self.ctor_types[&n];
-                let lps = self.lparams.clone();
-                self.tc().check(t, &lps)?;
+                self.tc().check_constant_val(ctors[&n])?;
                 let mut i = 0;
                 while let ExprNode::Pi(d, _) = self.node(t) {
                     if i < self.nparams {
@@ -619,11 +621,10 @@ impl<'a> Admit<'a> {
             .flat_map(|r| r.minors.clone())
             .collect();
         let lvls = self.rec_levels();
-        let rlps = self.rec_lparams();
         let params = self.params.clone();
         for d_idx in 0..self.names.len() {
-            let rty = self.env.get(rec_names[d_idx]).unwrap().ty;
-            self.tc().check(rty, &rlps)?;
+            let rec = self.env.get(rec_names[d_idx]).unwrap().clone();
+            self.tc().check_constant_val(&rec)?;
             let rc = self.env.store.cnst(rec_names[d_idx], &lvls);
             let pre = self.apps(rc, &params);
             let pre = self.apps(pre, &cs);
@@ -641,6 +642,9 @@ impl<'a> Admit<'a> {
                 let mut tc = self.tc();
                 let expected = tc.infer(lhs)?;
                 let reduct = tc.whnf(lhs)?;
+                if reduct == lhs {
+                    return err("generated recursor computation rule did not reduce");
+                }
                 let actual = tc.infer(reduct)?;
                 if !tc.is_def_eq(actual, expected)? {
                     return err("generated recursor computation rule is not type-preserving");
@@ -651,8 +655,8 @@ impl<'a> Admit<'a> {
     }
 }
 
-/// `environment::add_inductive` for a block without nested occurrences. Adds the block's
-/// constants to `env` (the exported ones, after checking that they equal the generated ones).
+/// Check an exported block against the kernel's construction. A rejected block
+/// leaves the environment and expression store at their original state.
 pub fn add_inductive(
     env: &mut Env,
     opts: Options,
@@ -660,6 +664,15 @@ pub fn add_inductive(
     ctors: Vec<ConstInfo>,
     recs: Vec<ConstInfo>,
 ) -> R<Outcome> {
+    if types.is_empty() {
+        return err("empty inductive block");
+    }
+    let mut names = HashSet::new();
+    for c in types.iter().chain(&ctors).chain(&recs) {
+        if !names.insert(c.name) || env.get(c.name).is_some() {
+            return err(format!("already declared: '{}'", env.name_string(c.name)));
+        }
+    }
     let nested = types
         .iter()
         .any(|t| matches!(t.kind, ConstKind::Induct { num_nested, .. } if num_nested > 0));
@@ -669,35 +682,89 @@ pub fn add_inductive(
         }
         return Ok(Outcome::NestedUnsupported);
     }
-    let lparams = types[0].lparams.clone();
-    let ConstKind::Induct { num_params, .. } = types[0].kind else {
-        unreachable!()
-    };
-    for n in types
-        .iter()
-        .map(|t| t.name)
-        .chain(ctors.iter().map(|c| c.name))
-    {
-        if env.get(n).is_some() {
-            return err(format!("already declared: '{}'", env.name_string(n)));
+    let checkpoint = env.store.checkpoint();
+    let quot_initialized = env.quot_initialized;
+    match check_block(env, opts, &types, &ctors, &recs) {
+        Ok(()) => Ok(Outcome::Checked),
+        Err(error) => {
+            for n in names {
+                env.consts.remove(&n);
+            }
+            env.quot_initialized = quot_initialized;
+            env.store.rollback(checkpoint);
+            Err(error)
         }
     }
+}
+
+fn check_block(
+    env: &mut Env,
+    opts: Options,
+    types: &[ConstInfo],
+    ctors: &[ConstInfo],
+    recs: &[ConstInfo],
+) -> R<()> {
+    let lparams = types[0].lparams.clone();
+    let ConstKind::Induct { num_params, .. } = types[0].kind else {
+        return err("expected an inductive type");
+    };
+    let names: Vec<_> = types.iter().map(|t| t.name).collect();
+    let ctor_infos: HashMap<_, _> = ctors.iter().map(|c| (c.name, c)).collect();
+    let mut ctor_names = Vec::with_capacity(types.len());
+    let mut ctor_count = 0;
+    for ty in types {
+        let ConstKind::Induct {
+            num_params: n,
+            all,
+            ctors,
+            ..
+        } = &ty.kind
+        else {
+            return err("expected an inductive type");
+        };
+        if *n != num_params || ty.lparams != lparams || *all != names {
+            return err("inconsistent inductive block parameters or membership");
+        }
+        for (index, name) in ctors.iter().enumerate() {
+            let Some(info) = ctor_infos.get(name) else {
+                return err("missing constructor in export");
+            };
+            if !matches!(info.kind, ConstKind::Ctor { induct, cidx, num_params: n, .. }
+                if induct == ty.name && cidx as usize == index && n == num_params)
+                || info.lparams != lparams
+            {
+                return err("inconsistent constructor parent, index or parameters");
+            }
+        }
+        ctor_count += ctors.len();
+        ctor_names.push(ctors.clone());
+    }
+    if ctor_count != ctors.len() {
+        return err("unexpected constructor in export");
+    }
+    if recs.len() != types.len() {
+        return err("incorrect number of recursors in export");
+    }
+    let ordered_recs: Vec<_> = names
+        .iter()
+        .map(|&parent| {
+            recs.iter().find(|r| {
+                matches!(&env.names[r.name as usize],
+                    NameNode::Str(prefix, suffix) if *prefix == parent && suffix == "rec")
+            })
+        })
+        .collect::<Option<_>>()
+        .ok_or_else(|| KernelError::operational("missing recursor in export".into()))?;
+    let rec_names: Vec<_> = ordered_recs.iter().map(|r| r.name).collect();
     let levels: Vec<L> = lparams.iter().map(|&p| env.store.levels.param(p)).collect();
     let ctor_types = ctors.iter().map(|c| (c.name, c.ty)).collect();
-    let ctor_names: Vec<Vec<N>> = types
-        .iter()
-        .map(|t| match &t.kind {
-            ConstKind::Induct { ctors, .. } => ctors.clone(),
-            _ => unreachable!(),
-        })
-        .collect();
     let mut a = Admit {
         env,
         opts,
         lparams: lparams.clone(),
         levels,
         nparams: num_params as usize,
-        names: types.iter().map(|t| t.name).collect(),
+        names,
         ctor_names,
         ctor_types,
         params: vec![],
@@ -711,7 +778,7 @@ pub fn add_inductive(
         rec_infos: vec![],
     };
     a.check_uniform_ind_occs()?;
-    a.check_inductive_types(&types)?;
+    a.check_inductive_types(types)?;
     // declare_inductive_types: compare the computed data with the export, then add.
     let is_rec = a.is_rec();
     for (k, t) in types.iter().enumerate() {
@@ -728,32 +795,18 @@ pub fn add_inductive(
         }
         a.env.add(t.clone());
     }
-    a.check_constructors()?;
-    for c in &ctors {
-        let ConstKind::Ctor {
-            induct,
-            cidx,
-            num_params: np,
-            num_fields,
-        } = c.kind
-        else {
+    a.check_constructors(&ctor_infos)?;
+    for c in ctors {
+        let ConstKind::Ctor { num_fields, .. } = c.kind else {
             unreachable!()
         };
-        let i = a
-            .names
-            .iter()
-            .position(|&n| n == induct)
-            .ok_or_else(|| KernelError::operational("bad constructor".into()))?;
         let mut arity = 0;
         let mut it = c.ty;
         while let ExprNode::Pi(_, b) = a.node(it) {
             it = b;
             arity += 1;
         }
-        if a.ctor_names[i].get(cidx as usize) != Some(&c.name)
-            || np as usize != a.nparams
-            || num_fields as usize + a.nparams != arity
-        {
+        if num_fields as usize + a.nparams != arity {
             return err("exported constructor value differs from the generated one");
         }
         a.env.add(c.clone());
@@ -762,7 +815,7 @@ pub fn add_inductive(
     if a.elim_only_at_universe_zero()? {
         a.elim_level = ZERO;
     } else {
-        let p = recs
+        let p = ordered_recs
             .first()
             .and_then(|r| r.lparams.first().copied())
             .filter(|p| !lparams.contains(p))
@@ -773,56 +826,10 @@ pub fn add_inductive(
         a.elim_level = a.env.store.levels.param(p);
     }
     a.init_k_target();
-    a.mk_rec_infos(&types)?;
-    // Recursor `i` of the export is `I_i.rec` (the importer orders them; here we match by name).
-    let rec_names: Vec<N> = (0..a.names.len())
-        .map(|i| {
-            let want = format!("{}.rec", a.env.name_string(a.names[i]));
-            recs.iter()
-                .find(|r| a.env.name_string(r.name) == want)
-                .map(|r| r.name)
-        })
-        .collect::<Option<Vec<_>>>()
-        .ok_or_else(|| KernelError::operational("missing recursor in export".into()))?;
+    a.mk_rec_infos(types)?;
     let generated = a.mk_recursors(&rec_names)?;
-    for g in &generated {
-        let exp = recs.iter().find(|r| r.name == g.name).unwrap();
-        let same = exp.ty == g.ty
-            && exp.lparams == g.lparams
-            && match (&exp.kind, &g.kind) {
-                (
-                    ConstKind::Rec {
-                        num_params: a1,
-                        num_indices: b1,
-                        num_motives: c1,
-                        num_minors: d1,
-                        rules: r1,
-                        k: k1,
-                        ..
-                    },
-                    ConstKind::Rec {
-                        num_params: a2,
-                        num_indices: b2,
-                        num_motives: c2,
-                        num_minors: d2,
-                        rules: r2,
-                        k: k2,
-                        ..
-                    },
-                ) => {
-                    a1 == a2
-                        && b1 == b2
-                        && c1 == c2
-                        && d1 == d2
-                        && k1 == k2
-                        && r1.len() == r2.len()
-                        && r1.iter().zip(r2).all(|(x, y)| {
-                            x.ctor == y.ctor && x.nfields == y.nfields && x.rhs == y.rhs
-                        })
-                }
-                _ => false,
-            };
-        if !same {
+    for (exp, g) in ordered_recs.into_iter().zip(generated) {
+        if *exp != g {
             return err(format!(
                 "exported recursor '{}' differs from the generated one",
                 a.env.name_string(g.name)
@@ -831,5 +838,5 @@ pub fn add_inductive(
         a.env.add(exp.clone());
     }
     a.check_recursors(&rec_names)?;
-    Ok(Outcome::Checked)
+    Ok(())
 }
