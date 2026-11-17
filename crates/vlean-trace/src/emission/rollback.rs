@@ -7,6 +7,7 @@ pub(super) enum Undo {
     Memo(MemoKey, Option<u64>),
     MemoArray(MemoKey, Option<Vec<L>>),
     Fvar(E, Option<u64>),
+    ConstantRank(N, Option<u64>),
 }
 
 pub(crate) struct Checkpoint {
@@ -70,6 +71,14 @@ impl Recording {
                         self.fvar_levels.remove(&key);
                     }
                 },
+                Undo::ConstantRank(key, old) => match old {
+                    Some(value) => {
+                        self.constant_ranks.insert(key, value);
+                    }
+                    None => {
+                        self.constant_ranks.remove(&key);
+                    }
+                },
             }
         }
         for cell in self.expression_arrays.drain(cp.expression_arrays..) {
@@ -98,6 +107,15 @@ impl Recording {
         } else {
             let old = self.memo_arrays.insert(key.clone(), value);
             self.undo.push(Undo::MemoArray(key, old));
+        }
+    }
+
+    /// Register a constant-fact rank without losing rollback of admission metadata.
+    /// Imports need no entry: their rank defaults to zero.
+    pub fn set_constant_rank(&mut self, name: N, rank: u64) {
+        let old = self.constant_ranks.insert(name, rank);
+        if self.transaction_depth != 0 {
+            self.undo.push(Undo::ConstantRank(name, old));
         }
     }
 
@@ -144,5 +162,142 @@ impl Recording {
         let e = tc.env.store.mk_fvar(ty, None);
         self.fvar_insert(e, d);
         e
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn row(r: &mut Recording, e: u64) {
+        r.structural("inst-skip", &[("e", e), ("s", 0), ("k", 0)])
+            .unwrap();
+    }
+    fn fail<T>() -> R<T> {
+        Err(KernelError("discard this branch".into()))
+    }
+    fn checker(env: &mut crate::env::Env) -> TypeChecker<'_> {
+        TypeChecker::new(
+            env,
+            crate::tc::Options {
+                unfold_theorems: false,
+            },
+        )
+    }
+
+    #[test]
+    fn successful_child_is_undone_when_parent_fails() {
+        let (mut env, _) = crate::env::load(std::io::Cursor::new("")).unwrap();
+        let ty = env.store.sort(0);
+        let mut tc = checker(&mut env);
+        let mut r = Recording::new();
+        r.scope = vec![10, 20];
+        row(&mut r, ty as u64);
+        r.expression_array(&[ty]);
+        r.level_array(&[0]);
+        let key = r.key("test", &[], vec![1]);
+        r.memo_insert(key.clone(), 7);
+        r.memo_array_insert(key.clone(), vec![0]);
+        let fv = r.fresh(&mut tc, ty, 0);
+        r.set_constant_rank(99, 4);
+        let before = r.clone();
+        let result: R<()> = r.attempt(|r| {
+            r.scope = vec![30];
+            row(r, 2);
+            r.expression_array(&[ty, fv]);
+            r.level_array(&[0, 0]);
+            r.memo_insert(key.clone(), 8);
+            r.memo_array_insert(key.clone(), vec![0, 0]);
+            r.fvar_insert(fv, 1);
+            r.set_constant_rank(99, 5);
+            r.attempt(|r| {
+                row(r, 3);
+                r.expression_array(&[fv, ty]);
+                r.level_array(&[0, 0, 0]);
+                r.memo_insert(key.clone(), 9);
+                r.memo_array_insert(key.clone(), vec![0, 0, 0]);
+                r.fvar_insert(fv, 2);
+                r.set_constant_rank(99, 6);
+                r.set_constant_rank(100, 7);
+                r.fresh(&mut tc, ty, 3);
+                let new = r.key("new", &[], vec![2]);
+                r.memo_insert(new.clone(), 99);
+                r.memo_array_insert(new, vec![0]);
+                Ok(())
+            })?;
+            assert!(!r.undo.is_empty());
+            fail()
+        });
+        assert!(result.is_err());
+        assert_eq!(r, before);
+        assert_eq!(r.transaction_depth, 0);
+        assert!(r.undo.is_empty());
+    }
+
+    #[test]
+    fn failed_child_preserves_parent_and_removed_array_ids_can_be_reused() {
+        let mut r = Recording::new();
+        row(&mut r, 0);
+        r.attempt(|r| {
+            r.scope = vec![10];
+            row(r, 1);
+            r.expression_array(&[1]);
+            r.level_array(&[1]);
+            let key = r.key("parent", &[], vec![]);
+            r.memo_insert(key, 42);
+            let before = r.clone();
+            let discarded_e = r.expression_arrays.len() as u64;
+            let discarded_l = r.level_arrays.len() as u64;
+            let failed: R<()> = r.attempt(|r| {
+                r.scope = vec![20];
+                row(r, 2);
+                assert_eq!(r.expression_array(&[1, 2]), discarded_e);
+                assert_eq!(r.level_array(&[1, 2]), discarded_l);
+                let key = r.key("child", &[], vec![]);
+                r.memo_insert(key, 9);
+                fail()
+            });
+            assert!(failed.is_err());
+            assert_eq!(*r, before);
+            assert_eq!(r.expression_array(&[1, 3]), discarded_e);
+            assert_eq!(r.level_array(&[1, 3]), discarded_l);
+            let id = r.expression_array(&[1, 2]);
+            assert_ne!(id, discarded_e);
+            assert_eq!(r.expression_arrays[id as usize], Some((1, 2)));
+            let id = r.level_array(&[1, 2]);
+            assert_ne!(id, discarded_l);
+            assert_eq!(r.level_arrays[id as usize], Some((1, 2)));
+            row(r, 3);
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(r.rules.len(), 3);
+        assert_eq!(r.scope, vec![10]);
+        assert!(r.undo.is_empty());
+        assert_eq!(r.transaction_depth, 0);
+        let before = r.clone();
+        let result: R<()> = r.attempt(|r| {
+            row(r, 4);
+            fail()
+        });
+        assert!(result.is_err());
+        assert_eq!(r, before);
+    }
+
+    #[test]
+    fn empty_failed_attempts_keep_existing_witness_allocations() {
+        let mut r = Recording::new();
+        for i in 0..1024 {
+            row(&mut r, i);
+        }
+        let buffer = r.rules.as_ptr();
+        let name = r.rules[0].instance.rule.as_ptr();
+        for _ in 0..1024 {
+            let result: R<()> = r.attempt(|_| fail());
+            assert!(result.is_err());
+            assert_eq!(r.rules.as_ptr(), buffer);
+            assert_eq!(r.rules[0].instance.rule.as_ptr(), name);
+            assert_eq!(r.rules.len(), 1024);
+            assert!(r.undo.is_empty());
+        }
     }
 }

@@ -723,3 +723,159 @@ fn declaration_openings_replay_against_the_original_structural_port() {
     check_premises(&r);
     check_openings(&r, tc.env);
 }
+
+#[test]
+fn low_level_errors_truncate_partial_structural_and_reduction_witnesses() {
+    use vlean_trace::expr::ExprNode;
+    let mut env = env();
+    let ty = env.store.sort(0);
+    let x = env.store.mk_fvar(ty, None);
+    let b0 = env.store.bvar(0);
+    let b2 = env.store.bvar(2);
+    let bad_inst = env.store.app(b0, b2);
+    let projection = env.store.mk(ExprNode::Proj(99, 0, x));
+    let bad_abs = env.store.app(x, projection);
+    let u = env.store.levels.param(10);
+    let v = env.store.levels.param(20);
+    let source = env.store.cnst(99, &[u]);
+    let sort_u = env.store.sort(u);
+    let projection = env.store.mk(ExprNode::Proj(99, 0, sort_u));
+    let bad_linst = env.store.app(source, projection);
+    let lit = env.store.nat_lit(1u32.into());
+    let f = env.store.lam(ty, lit);
+    let bad_reduce = env.store.app(f, ty);
+    let bad_infer = env.store.app(ty, ty);
+    let mut tc = TypeChecker::new(&mut env, opts());
+    let mut r = Recording::new();
+    r.scope = vec![20];
+    r.instantiate(&mut tc, b0, &[x], 0).unwrap();
+    let before = r.clone();
+    assert!(r.instantiate(&mut tc, bad_inst, &[x], 0).is_err());
+    assert_eq!(r, before);
+    assert!(r.abstract_vars(&mut tc, bad_abs, &[x], 0, 0).is_err());
+    assert_eq!(r, before);
+    assert!(r
+        .instantiate_lparams(&mut tc, bad_linst, &[10], &[v])
+        .is_err());
+    assert_eq!(r, before);
+    assert!(r.reduce(&mut tc, bad_reduce, true).is_err());
+    assert_eq!(r, before);
+    assert!(r.infer(&mut tc, bad_infer, false).is_err());
+    assert_eq!(r, before);
+    // Retry the successful prefix from the failed LInst branch: its providers
+    // must be emitted again rather than hidden behind discarded cache entries.
+    let rows = r.rules.len();
+    r.instantiate_lparams(&mut tc, source, &[10], &[v]).unwrap();
+    assert!(r.rules.len() > rows);
+    assert!(names(&r).contains("linsta-snoc"));
+}
+
+#[test]
+fn failed_congruence_is_discarded_before_proof_irrelevance_succeeds() {
+    let mut env = env();
+    let prop = env.store.sort(0);
+    env.add(ConstInfo {
+        name: 1,
+        lparams: vec![],
+        ty: prop,
+        kind: ConstKind::Axiom,
+    });
+    let p = env.store.cnst(1, &[]);
+    for name in [2, 3] {
+        env.add(ConstInfo {
+            name,
+            lparams: vec![],
+            ty: prop,
+            kind: ConstKind::Axiom,
+        });
+    }
+    let a = env.store.cnst(2, &[]);
+    let b = env.store.cnst(3, &[]);
+    let ft = env.store.pi(prop, p);
+    env.add(ConstInfo {
+        name: 4,
+        lparams: vec![],
+        ty: ft,
+        kind: ConstKind::Axiom,
+    });
+    let f = env.store.cnst(4, &[]);
+    let fa = env.store.app(f, a);
+    let fb = env.store.app(f, b);
+    let mut tc = TypeChecker::new_recording(&mut env, opts());
+    assert!(tc.is_def_eq(fa, fb).unwrap());
+    let r = tc.recording().unwrap();
+    assert!(names(r).contains("defeq-irrel"));
+    assert!(!r
+        .rules
+        .iter()
+        .any(|e| e.instance.rule == "infer-const" && [2, 3].contains(&n(&e.instance, "c"))));
+    check_premises(r);
+}
+
+#[test]
+fn failed_level_alternative_discards_its_sign_providers() {
+    let mut env = env();
+    let u = env.store.levels.param(10);
+    let su = env.store.levels.succ(u);
+    let one = env.store.levels.one();
+    let left = env.store.levels.mk(LevelNode::IMax(0, one));
+    let right = env.store.levels.mk(LevelNode::Max(left, su));
+    let mut tc = TypeChecker::new_recording(&mut env, opts());
+    assert!(tc.is_level_geq(right, su).unwrap());
+    let r = tc.recording().unwrap();
+    assert!(names(r).contains("leq-max-r2"));
+    assert!(!names(r).contains("lp-succ"));
+    check_premises(r);
+}
+
+#[test]
+fn failed_declarations_and_helpers_restore_preexisting_recording() {
+    use vlean_trace::expr::ExprNode;
+    let mut env = env();
+    let prop = env.store.sort(0);
+    let one = env.store.levels.one();
+    let sort1 = env.store.sort(one);
+    let domain = env.store.pi(prop, prop);
+    let bad = ConstInfo {
+        name: 1,
+        lparams: vec![],
+        ty: prop,
+        kind: ConstKind::Def {
+            value: prop,
+            hints: Hints::Abbrev,
+        },
+    };
+    let good = ConstInfo {
+        name: 2,
+        lparams: vec![],
+        ty: sort1,
+        kind: ConstKind::Def {
+            value: prop,
+            hints: Hints::Abbrev,
+        },
+    };
+    let mut tc = TypeChecker::new_recording(&mut env, opts());
+    tc.check(prop, &[]).unwrap();
+    let before = tc.recording().unwrap().clone();
+    assert!(tc.check_simple(&bad).is_err());
+    assert_eq!(tc.recording().unwrap(), &before);
+    assert!(!tc.is_prop(prop).unwrap());
+    assert_eq!(tc.recording().unwrap(), &before);
+    assert!(!tc.is_def_eq(prop, sort1).unwrap());
+    assert_eq!(tc.recording().unwrap(), &before);
+    let b0 = tc.env.store.bvar(0);
+    let f = tc.env.store.lam(domain, b0);
+    let e = tc.env.store.app(f, domain); // reductions succeed, but neither target is a sort/pi
+    let non_sort = tc.env.store.mk(ExprNode::Let(sort1, f, b0));
+    assert!(tc.ensure_sort(e).is_err());
+    assert_eq!(tc.recording().unwrap(), &before);
+    assert!(tc.ensure_pi(non_sort).is_err());
+    assert_eq!(tc.recording().unwrap(), &before);
+    let p = tc.env.store.mk_fvar(prop, None);
+    // A proof term has a proposition as type; it is not itself a type.
+    let proof = tc.env.store.mk_fvar(p, None);
+    assert!(tc.ensure_type(proof).is_err());
+    assert_eq!(tc.recording().unwrap(), &before);
+    tc.check_simple(&good).unwrap();
+    check_premises(tc.recording().unwrap());
+}
