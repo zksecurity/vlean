@@ -62,6 +62,7 @@ pub struct TypeChecker<'a> {
     pub env: &'a mut Env,
     pub opts: Options,
     pub stats: Stats,
+    recording: Option<crate::emission::Recording>,
     lparams: Option<Vec<N>>,
     infer_cache: [FxHashMap<E, E>; 2],
     whnf_core_cache: FxHashMap<E, E>,
@@ -100,6 +101,7 @@ impl<'a> TypeChecker<'a> {
             env,
             opts,
             stats: Stats::default(),
+            recording: None,
             lparams: None,
             infer_cache: [FxHashMap::default(), FxHashMap::default()],
             whnf_core_cache: FxHashMap::default(),
@@ -109,6 +111,58 @@ impl<'a> TypeChecker<'a> {
             failure: FxHashSet::default(),
             eager_reduce: false,
         }
+    }
+
+    /// Opt-in catalogue emission. The ordinary checker path and caches are unchanged.
+    pub fn new_recording(env: &'a mut Env, opts: Options) -> Self {
+        let mut tc = Self::new(env, opts);
+        tc.recording = Some(crate::emission::Recording::new());
+        tc
+    }
+
+    pub fn recording(&self) -> Option<&crate::emission::Recording> {
+        self.recording.as_ref()
+    }
+
+    /// Move out declaration-local rows before the caller rolls back the kernel arena.
+    pub fn take_recording(&mut self) -> Option<crate::emission::Recording> {
+        self.recording.take()
+    }
+
+    fn record<T>(
+        &mut self,
+        f: impl FnOnce(&mut crate::emission::Recording, &mut Self) -> R<T>,
+    ) -> R<T> {
+        let mut recorder = self.recording.take().expect("recording enabled");
+        let saved = recorder.clone();
+        let result = f(&mut recorder, self);
+        if result.is_err() {
+            recorder = saved;
+        }
+        self.recording = Some(recorder);
+        result
+    }
+
+    /// The pinned kernel's comparison decides success; successful comparisons also
+    /// construct the catalogue's level-order certificate (not a normalization claim).
+    pub fn is_level_geq(&mut self, a: L, b: L) -> R<bool> {
+        let yes = self.env.store.levels.is_geq(a, b);
+        if yes && self.recording.is_some() {
+            self.record(|r, tc| r.level_leq(tc, b, 0, a, 0).map(|_| ()))?;
+        }
+        Ok(yes)
+    }
+
+    pub fn is_level_equivalent(&mut self, a: L, b: L) -> R<bool> {
+        let yes = self.env.store.levels.is_equivalent(a, b);
+        if yes && self.recording.is_some() {
+            self.record(|r, tc| {
+                r.level_leq(tc, a, 0, b, 0)?;
+                r.level_leq(tc, b, 0, a, 0)?;
+                Ok(())
+            })?;
+        }
+        Ok(yes)
     }
 
     fn node(&self, e: E) -> ExprNode {
@@ -477,6 +531,20 @@ impl<'a> TypeChecker<'a> {
 
     /// `infer_type_core`
     pub fn infer_type_core(&mut self, e: E, infer_only: bool) -> R<E> {
+        if self.recording.is_some() {
+            let scope = self.lparams.clone();
+            return self.record(|r, tc| {
+                if infer_only {
+                    if let Some(scope) = scope {
+                        r.scope = scope;
+                    }
+                    r.infer(tc, e, true).map(|(t, _)| t)
+                } else {
+                    r.check(tc, e, scope.as_deref().unwrap_or(&[]))
+                        .map(|(t, _)| t)
+                }
+            });
+        }
         if self.env.store.has_loose_bvars(e) {
             return err("type checker does not support loose bound variables");
         }
@@ -911,6 +979,9 @@ impl<'a> TypeChecker<'a> {
 
     /// `whnf_core`
     pub fn whnf_core(&mut self, e: E, cheap_rec: bool, cheap_proj: bool) -> R<E> {
+        if self.recording.is_some() {
+            return self.record(|r, tc| r.reduce(tc, e, false).map(|(t, _)| t));
+        }
         match self.node(e) {
             ExprNode::BVar(_)
             | ExprNode::Sort(_)
@@ -1189,6 +1260,9 @@ impl<'a> TypeChecker<'a> {
 
     /// `whnf`
     pub fn whnf(&mut self, e: E) -> R<E> {
+        if self.recording.is_some() {
+            return self.record(|r, tc| r.reduce(tc, e, true).map(|(t, _)| t));
+        }
         match self.node(e) {
             ExprNode::BVar(_)
             | ExprNode::Sort(_)
@@ -1625,6 +1699,16 @@ impl<'a> TypeChecker<'a> {
 
     /// `is_def_eq_core`
     pub fn is_def_eq_core(&mut self, t: E, s: E) -> R<bool> {
+        if self.recording.is_some() {
+            // Preserve the official port's decision; then record only its successful case.
+            return self.record(|r, tc| {
+                if !tc.is_def_eq_core(t, s)? {
+                    return Ok(false);
+                }
+                r.defeq(tc, t, s)?;
+                Ok(true)
+            });
+        }
         let r = self.quick_is_def_eq(t, s)?;
         if r != LBool::Undef {
             return Ok(r == LBool::True);

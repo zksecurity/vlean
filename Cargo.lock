@@ -2367,6 +2367,7 @@ dependencies = [
  "num-traits",
  "rustc-hash",
  "serde_json",
+ "vlean-cert",
  "vlean-import",
 ]
 

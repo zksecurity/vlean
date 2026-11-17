@@ -1,0 +1,401 @@
+use super::*;
+impl Recording {
+    pub(super) fn linst(&mut self, tc: &mut TypeChecker<'_>, l: L, ps: &[N], ls: &[L]) -> R<L> {
+        let us = self.level_array(ls);
+        let mut fs = vec![("l", l as u64), ("us", us)];
+        let (name, out) = if !tc.env.store.levels.has_param(l) {
+            ("linstl-skip", l)
+        } else {
+            match tc.env.store.levels.node(l) {
+                LevelNode::Param(n) => {
+                    let i = ps
+                        .iter()
+                        .position(|&p| p == n)
+                        .ok_or_else(|| KernelError("undeclared universe parameter".into()))?;
+                    let u = *ls
+                        .get(i)
+                        .ok_or_else(|| KernelError("universe arity".into()))?;
+                    self.get_level(us, i, u)?;
+                    fs.extend([("i", i as u64), ("u", u as u64)]);
+                    ("linstl-param", u)
+                }
+                LevelNode::Succ(a) => {
+                    let ap = self.linst(tc, a, ps, ls)?;
+                    fs.extend([("a", a as u64), ("a_prime", ap as u64)]);
+                    ("linstl-succ", tc.env.store.levels.succ(ap))
+                }
+                LevelNode::Max(a, b) | LevelNode::IMax(a, b) => {
+                    let ap = self.linst(tc, a, ps, ls)?;
+                    let bp = self.linst(tc, b, ps, ls)?;
+                    fs.extend([
+                        ("a", a as u64),
+                        ("b", b as u64),
+                        ("a_prime", ap as u64),
+                        ("b_prime", bp as u64),
+                    ]);
+                    if matches!(tc.env.store.levels.node(l), LevelNode::Max(..)) {
+                        ("linstl-max", tc.env.store.levels.mk(LevelNode::Max(ap, bp)))
+                    } else {
+                        (
+                            "linstl-imax",
+                            tc.env.store.levels.mk(LevelNode::IMax(ap, bp)),
+                        )
+                    }
+                }
+                LevelNode::Zero => unreachable!(),
+            }
+        };
+        if name != "linstl-skip" && name != "linstl-param" {
+            fs.push(("l_prime", out as u64));
+        }
+        self.structural(name, &fs)?;
+        self.rules.last_mut().unwrap().source_scope = Some(ps.to_vec());
+        Ok(out)
+    }
+    fn get_level(&mut self, a: u64, i: usize, e: L) -> R<()> {
+        let Some((p, tail)) = self.level_arrays[a as usize] else {
+            return Self::unsupported("level array index");
+        };
+        let mut len = 1;
+        let mut cur = p;
+        while let Some((prev, _)) = self.level_arrays[cur as usize] {
+            len += 1;
+            cur = prev;
+        }
+        if i >= len {
+            return Self::unsupported("level array index");
+        }
+        let last = i + 1 == len;
+        if !last {
+            self.get_level(p, i, e)?;
+        }
+        let mut fs = vec![("a", a), ("p", p), ("e", e as u64), ("i", i as u64)];
+        if !last {
+            fs.push(("tail", tail as u64));
+        }
+        self.structural(if last { "lget-last" } else { "lget-prev" }, &fs)
+    }
+    pub(super) fn linst_array(
+        &mut self,
+        tc: &mut TypeChecker<'_>,
+        vs: &[L],
+        ps: &[N],
+        ls: &[L],
+    ) -> R<Vec<L>> {
+        let us = self.level_array(ls);
+        let mut out = vec![];
+        self.structural("linsta-nil", &[("vs", 0), ("us", us), ("vs_prime", 0)])?;
+        self.rules.last_mut().unwrap().source_scope = Some(ps.to_vec());
+        for (i, &u) in vs.iter().enumerate() {
+            let up = self.linst(tc, u, ps, ls)?;
+            let p = self.level_array(&vs[..i]);
+            let pp = self.level_array(&out);
+            out.push(up);
+            let v = self.level_array(&vs[..=i]);
+            let vp = self.level_array(&out);
+            self.structural(
+                "linsta-snoc",
+                &[
+                    ("vs", v),
+                    ("p", p),
+                    ("us", us),
+                    ("p_prime", pp),
+                    ("vs_prime", vp),
+                    ("u", u as u64),
+                    ("u_prime", up as u64),
+                ],
+            )?;
+            self.rules.last_mut().unwrap().source_scope = Some(ps.to_vec());
+        }
+        Ok(out)
+    }
+    fn sign(&mut self, tc: &TypeChecker<'_>, l: L, positive: bool) -> R<bool> {
+        let mut fs = vec![("l", l as u64)];
+        let name = match tc.env.store.levels.node(l) {
+            LevelNode::Zero if !positive => "lz-zero",
+            LevelNode::Succ(a) if positive => {
+                fs.push(("a", a as u64));
+                "lp-succ"
+            }
+            LevelNode::Max(a, b) => {
+                fs.extend([("a", a as u64), ("b", b as u64)]);
+                if positive {
+                    if self.sign(tc, a, true)? {
+                        "lp-max-l"
+                    } else if self.sign(tc, b, true)? {
+                        "lp-max-r"
+                    } else {
+                        return Ok(false);
+                    }
+                } else if self.sign(tc, a, false)? && self.sign(tc, b, false)? {
+                    "lz-max"
+                } else {
+                    return Ok(false);
+                }
+            }
+            LevelNode::IMax(a, b) => {
+                fs.extend([("a", a as u64), ("b", b as u64)]);
+                if !self.sign(tc, b, positive)? {
+                    return Ok(false);
+                }
+                if positive {
+                    "lp-imax"
+                } else {
+                    "lz-imax"
+                }
+            }
+            _ => return Ok(false),
+        };
+        self.structural(name, &fs)?;
+        Ok(true)
+    }
+    fn sign_value(tc: &TypeChecker<'_>, l: L) -> Option<bool> {
+        match tc.env.store.levels.node(l) {
+            LevelNode::Zero => Some(false),
+            LevelNode::Succ(_) => Some(true),
+            LevelNode::Param(_) => None,
+            LevelNode::IMax(_, b) => Self::sign_value(tc, b),
+            LevelNode::Max(a, b) => match (Self::sign_value(tc, a), Self::sign_value(tc, b)) {
+                (Some(true), _) | (_, Some(true)) => Some(true),
+                (Some(false), Some(false)) => Some(false),
+                _ => None,
+            },
+        }
+    }
+    fn unknown_parameter(tc: &TypeChecker<'_>, l: L) -> Option<N> {
+        if Self::sign_value(tc, l).is_some() {
+            return None;
+        }
+        match tc.env.store.levels.node(l) {
+            LevelNode::Param(n) => Some(n),
+            LevelNode::Max(a, b) => {
+                Self::unknown_parameter(tc, a).or_else(|| Self::unknown_parameter(tc, b))
+            }
+            LevelNode::IMax(_, b) => Self::unknown_parameter(tc, b),
+            _ => None,
+        }
+    }
+    fn split_parameter(tc: &TypeChecker<'_>, l: L) -> Option<N> {
+        match tc.env.store.levels.node(l) {
+            LevelNode::IMax(a, b) => Self::unknown_parameter(tc, b)
+                .or_else(|| Self::split_parameter(tc, a))
+                .or_else(|| Self::split_parameter(tc, b)),
+            LevelNode::Max(a, b) => {
+                Self::split_parameter(tc, a).or_else(|| Self::split_parameter(tc, b))
+            }
+            LevelNode::Succ(a) => Self::split_parameter(tc, a),
+            _ => None,
+        }
+    }
+    fn lsub(&mut self, tc: &mut TypeChecker<'_>, l: L, n: N, w: L) -> R<L> {
+        let i = self
+            .scope
+            .iter()
+            .position(|&p| p == n)
+            .ok_or_else(|| KernelError("undeclared universe parameter".into()))?
+            as u64;
+        let mut fs = vec![("l", l as u64), ("i", i), ("w", w as u64)];
+        let (name, out) = match tc.env.store.levels.node(l) {
+            LevelNode::Zero => ("lsub-zero", l),
+            LevelNode::Param(j) if j == n => ("lsub-param-hit", w),
+            LevelNode::Param(j) => {
+                let j = self
+                    .scope
+                    .iter()
+                    .position(|&p| p == j)
+                    .ok_or_else(|| KernelError("undeclared universe parameter".into()))?;
+                fs.push(("j", j as u64));
+                ("lsub-param-miss", l)
+            }
+            LevelNode::Succ(a) => {
+                let ap = self.lsub(tc, a, n, w)?;
+                fs.extend([("a", a as u64), ("a_prime", ap as u64)]);
+                ("lsub-succ", tc.env.store.levels.succ(ap))
+            }
+            LevelNode::Max(a, b) | LevelNode::IMax(a, b) => {
+                let ap = self.lsub(tc, a, n, w)?;
+                let bp = self.lsub(tc, b, n, w)?;
+                fs.extend([
+                    ("a", a as u64),
+                    ("b", b as u64),
+                    ("a_prime", ap as u64),
+                    ("b_prime", bp as u64),
+                ]);
+                if matches!(tc.env.store.levels.node(l), LevelNode::Max(..)) {
+                    ("lsub-max", tc.env.store.levels.mk(LevelNode::Max(ap, bp)))
+                } else {
+                    ("lsub-imax", tc.env.store.levels.mk(LevelNode::IMax(ap, bp)))
+                }
+            }
+        };
+        if matches!(name, "lsub-succ" | "lsub-max" | "lsub-imax") {
+            fs.push(("l_prime", out as u64));
+        }
+        self.structural(name, &fs)?;
+        Ok(out)
+    }
+    /// Construct the level-order certificate, including case splits for unresolved imax.
+    pub fn level_leq(&mut self, tc: &mut TypeChecker<'_>, u: L, ku: u64, v: L, kv: u64) -> R<u64> {
+        self.attempt(|s| s.leq(tc, u, ku, v, kv))
+    }
+    fn leq(&mut self, tc: &mut TypeChecker<'_>, u: L, ku: u64, v: L, kv: u64) -> R<u64> {
+        let mut fs = vec![("u", u as u64), ("v", v as u64), ("ku", ku), ("kv", kv)];
+        let mut ps = vec![];
+        let name = if let Some(n) =
+            Self::split_parameter(tc, u).or_else(|| Self::split_parameter(tc, v))
+        {
+            let i = self
+                .scope
+                .iter()
+                .position(|&p| p == n)
+                .ok_or_else(|| KernelError("undeclared universe parameter".into()))?;
+            let p = tc.env.store.levels.param(n);
+            let w = tc.env.store.levels.succ(p);
+            let u0 = self.lsub(tc, u, n, 0)?;
+            let v0 = self.lsub(tc, v, n, 0)?;
+            let u1 = self.lsub(tc, u, n, w)?;
+            let v1 = self.lsub(tc, v, n, w)?;
+            fs.extend([
+                ("i", i as u64),
+                ("zero", 0),
+                ("p_i", p as u64),
+                ("w", w as u64),
+                ("u0", u0 as u64),
+                ("v0", v0 as u64),
+                ("u1", u1 as u64),
+                ("v1", v1 as u64),
+            ]);
+            ps.push((0, self.leq(tc, u0, ku, v0, kv)?));
+            ps.push((1, self.leq(tc, u1, ku, v1, kv)?));
+            "leq-split"
+        } else {
+            match (tc.env.store.levels.node(u), tc.env.store.levels.node(v)) {
+                (LevelNode::Zero, _) if ku <= kv => "leq-zero",
+                (LevelNode::Param(i), LevelNode::Param(j)) if i == j && ku <= kv => {
+                    let i = self
+                        .scope
+                        .iter()
+                        .position(|&p| p == i)
+                        .ok_or_else(|| KernelError("undeclared universe parameter".into()))?;
+                    fs.push(("i", i as u64));
+                    "leq-param"
+                }
+                (LevelNode::Succ(a), _) => {
+                    fs.push(("a", a as u64));
+                    ps.push((
+                        0,
+                        self.leq(
+                            tc,
+                            a,
+                            ku.checked_add(1)
+                                .ok_or_else(|| KernelError("level offset overflow".into()))?,
+                            v,
+                            kv,
+                        )?,
+                    ));
+                    "leq-succ-l"
+                }
+                (_, LevelNode::Succ(b)) => {
+                    fs.push(("b", b as u64));
+                    ps.push((
+                        0,
+                        self.leq(
+                            tc,
+                            u,
+                            ku,
+                            b,
+                            kv.checked_add(1)
+                                .ok_or_else(|| KernelError("level offset overflow".into()))?,
+                        )?,
+                    ));
+                    "leq-succ-r"
+                }
+                (LevelNode::Max(a, b), _) => {
+                    fs.extend([("a", a as u64), ("b", b as u64)]);
+                    ps.push((0, self.leq(tc, a, ku, v, kv)?));
+                    ps.push((1, self.leq(tc, b, ku, v, kv)?));
+                    "leq-max-l"
+                }
+                (LevelNode::IMax(a, b), _) => {
+                    fs.extend([("a", a as u64), ("b", b as u64)]);
+                    if self.sign(tc, b, false)? {
+                        fs.push(("zero", 0));
+                        ps.push((0, self.leq(tc, 0, ku, v, kv)?));
+                        "leq-imax-l0"
+                    } else {
+                        if !self.sign(tc, b, true)? {
+                            return Self::unsupported("undecided level sign");
+                        }
+                        ps.push((0, self.leq(tc, a, ku, v, kv)?));
+                        ps.push((1, self.leq(tc, b, ku, v, kv)?));
+                        "leq-imax-l+"
+                    }
+                }
+                (_, LevelNode::Max(a, b)) => {
+                    fs.extend([("a", a as u64), ("b", b as u64)]);
+                    if let Ok(r) = self.attempt(|s| s.leq(tc, u, ku, a, kv)) {
+                        ps.push((0, r));
+                        "leq-max-r1"
+                    } else {
+                        ps.push((0, self.leq(tc, u, ku, b, kv)?));
+                        "leq-max-r2"
+                    }
+                }
+                (_, LevelNode::IMax(a, b)) => {
+                    fs.extend([("a", a as u64), ("b", b as u64)]);
+                    if self.sign(tc, b, false)? {
+                        fs.push(("zero", 0));
+                        ps.push((0, self.leq(tc, u, ku, 0, kv)?));
+                        "leq-imax-r0"
+                    } else {
+                        if !self.sign(tc, b, true)? {
+                            return Self::unsupported("undecided level sign");
+                        }
+                        if let Ok(r) = self.attempt(|s| s.leq(tc, u, ku, a, kv)) {
+                            ps.push((0, r));
+                            "leq-imax-r1"
+                        } else {
+                            ps.push((0, self.leq(tc, u, ku, b, kv)?));
+                            "leq-imax-r2"
+                        }
+                    }
+                }
+                _ => return Err(KernelError("level inequality is false".into())),
+            }
+        };
+        self.push(name, &fs, &ps, true)
+    }
+    pub(super) fn level_eq_array(
+        &mut self,
+        tc: &mut TypeChecker<'_>,
+        us: &[L],
+        vs: &[L],
+    ) -> R<u64> {
+        if us.len() != vs.len() {
+            return Err(KernelError("universe arity".into()));
+        }
+        let mut r = self.push("lvleqa-nil", &[("us", 0), ("vs", 0)], &[], true)?;
+        for i in 0..us.len() {
+            let p = self.level_array(&us[..i]);
+            let pp = self.level_array(&vs[..i]);
+            let u = self.level_array(&us[..=i]);
+            let v = self.level_array(&vs[..=i]);
+            let uv = self.level_leq(tc, us[i], 0, vs[i], 0)?;
+            let vu = self.level_leq(tc, vs[i], 0, us[i], 0)?;
+            r = self.push(
+                "lvleqa-snoc",
+                &[
+                    ("us", u),
+                    ("vs", v),
+                    ("p", p),
+                    ("p_prime", pp),
+                    ("u", us[i] as u64),
+                    ("v", vs[i] as u64),
+                ],
+                &[(0, r), (1, uv), (2, vu)],
+                true,
+            )?;
+        }
+        Ok(r)
+    }
+}

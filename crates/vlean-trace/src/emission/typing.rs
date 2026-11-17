@@ -1,0 +1,364 @@
+use super::*;
+use crate::env::ConstKind;
+impl Recording {
+    pub fn infer(&mut self, tc: &mut TypeChecker<'_>, e: E, infer_only: bool) -> R<(E, u64)> {
+        if tc.env.store.lbr(e) != 0 {
+            return Err(KernelError("loose bound variable in judgment".into()));
+        }
+        let prefix = if infer_only { "infer" } else { "check" };
+        let mut fs = vec![("e", e as u64)];
+        let mut ps = vec![];
+        let (suffix, ty) = match tc.env.store.node(e) {
+            ExprNode::FVar(_) => {
+                let d = tc
+                    .env
+                    .store
+                    .local_decl(e)
+                    .ok_or_else(|| KernelError("unknown free variable".into()))?;
+                if d.value.is_some() {
+                    return Self::unsupported("let-bound free variable");
+                }
+                fs.extend([("A", d.ty as u64), ("d", self.fvb(tc, e) - 1)]);
+                ("fvar", d.ty)
+            }
+            ExprNode::Sort(l) => {
+                if !infer_only && tc.env.store.levels.undef_param(l, &self.scope).is_some() {
+                    return Err(KernelError("undeclared universe parameter".into()));
+                }
+                let sl = tc.env.store.levels.succ(l);
+                let ty = tc.env.store.sort(sl);
+                fs.extend([("l", l as u64), ("succ_l", sl as u64), ("T", ty as u64)]);
+                ("sort", ty)
+            }
+            ExprNode::Const(c, ll) => {
+                let info = tc
+                    .env
+                    .get(c)
+                    .cloned()
+                    .ok_or_else(|| KernelError("unknown constant".into()))?;
+                let us = tc.env.store.llist(ll).to_vec();
+                if us.len() != info.lparams.len() {
+                    return Err(KernelError("universe arity".into()));
+                }
+                if !infer_only
+                    && us
+                        .iter()
+                        .any(|&l| tc.env.store.levels.undef_param(l, &self.scope).is_some())
+                {
+                    return Err(KernelError("undeclared universe parameter".into()));
+                }
+                let ty = self.instantiate_lparams(tc, info.ty, &info.lparams, &us)?;
+                let us = self.level_array(&us);
+                fs.extend([
+                    ("c", c as u64),
+                    ("us", us),
+                    ("n", info.lparams.len() as u64),
+                    ("t", info.ty as u64),
+                    ("T", ty as u64),
+                ]);
+                ps.push((0, *self.constant_ranks.get(&c).unwrap_or(&0)));
+                ("const", ty)
+            }
+            ExprNode::App(f, a) => {
+                let (ft, fr) = self.infer(tc, f, infer_only)?;
+                let (p, rp) = self.reduce(tc, ft, true)?;
+                let ExprNode::Pi(a_ty, b) = tc.env.store.node(p) else {
+                    return Err(KernelError("function expected".into()));
+                };
+                ps.push((0, fr));
+                self.optional_red(ft, p, rp, 1, &mut ps)?;
+                fs.extend([
+                    ("f", f as u64),
+                    ("a", a as u64),
+                    ("F", ft as u64),
+                    ("P", p as u64),
+                    ("A", a_ty as u64),
+                    ("B", b as u64),
+                ]);
+                if !infer_only {
+                    let (at, ar) = self.infer(tc, a, false)?;
+                    ps.push((2, ar));
+                    self.optional_eq(tc, at, a_ty, 3, &mut ps)?;
+                    fs.push(("A_prime", at as u64));
+                }
+                let ty = self.instantiate(tc, b, &[a], 0)?;
+                let args = self.expression_array(&[a]);
+                fs.extend([("R", ty as u64), ("args", args), ("nil", 0)]);
+                ("app", ty)
+            }
+            ExprNode::Lam(a, b) | ExprNode::Pi(a, b) => {
+                let lam = matches!(tc.env.store.node(e), ExprNode::Lam(..));
+                fs.extend([("A", a as u64), ("b", b as u64)]);
+                let mut u = None;
+                if !infer_only || !lam {
+                    let (s, sr) = self.infer(tc, a, infer_only)?;
+                    let (sort_u, red) = self.reduce(tc, s, true)?;
+                    let ExprNode::Sort(ul) = tc.env.store.node(sort_u) else {
+                        return Err(KernelError("type expected".into()));
+                    };
+                    ps.push((0, sr));
+                    self.optional_red(s, sort_u, red, 1, &mut ps)?;
+                    fs.extend([("S", s as u64), ("sort_u", sort_u as u64), ("u", ul as u64)]);
+                    u = Some(ul);
+                }
+                let d = self.fvb(tc, e);
+                let x = self.fresh(tc, a, d);
+                let args = self.expression_array(&[x]);
+                let bp = self.instantiate(tc, b, &[x], 0)?;
+                let (bt, br) = self.infer(tc, bp, infer_only)?;
+                fs.extend([
+                    ("x", x as u64),
+                    ("d", d),
+                    ("args", args),
+                    ("nil", 0),
+                    ("b_prime", bp as u64),
+                ]);
+                if lam {
+                    ps.push((if infer_only { 0 } else { 2 }, br));
+                    let body = self.abstract_vars(tc, bt, &[x], d, 0)?;
+                    if self.fvb(tc, body) > d {
+                        return Err(KernelError("abstraction freshness".into()));
+                    }
+                    let ty = tc.env.store.pi(a, body);
+                    fs.extend([("B_prime", bt as u64), ("B", body as u64), ("P", ty as u64)]);
+                    ("lam", ty)
+                } else {
+                    ps.push((2, br));
+                    let (sort_v, red) = self.reduce(tc, bt, true)?;
+                    self.optional_red(bt, sort_v, red, 3, &mut ps)?;
+                    let ExprNode::Sort(v) = tc.env.store.node(sort_v) else {
+                        return Err(KernelError("type expected".into()));
+                    };
+                    let im = tc.env.store.levels.mk(LevelNode::IMax(u.unwrap(), v));
+                    let ty = tc.env.store.sort(im);
+                    fs.extend([
+                        ("S_prime", bt as u64),
+                        ("sort_v", sort_v as u64),
+                        ("v", v as u64),
+                        ("imax_uv", im as u64),
+                        ("T", ty as u64),
+                    ]);
+                    ("pi", ty)
+                }
+            }
+            ExprNode::Let(a, v, b) => {
+                fs.extend([("A", a as u64), ("v", v as u64), ("b", b as u64)]);
+                if !infer_only {
+                    let (s, sr) = self.infer(tc, a, false)?;
+                    let (sort_u, red) = self.reduce(tc, s, true)?;
+                    let ExprNode::Sort(u) = tc.env.store.node(sort_u) else {
+                        return Err(KernelError("type expected".into()));
+                    };
+                    ps.push((0, sr));
+                    self.optional_red(s, sort_u, red, 1, &mut ps)?;
+                    let (vt, vr) = self.infer(tc, v, false)?;
+                    ps.push((2, vr));
+                    self.optional_eq(tc, vt, a, 3, &mut ps)?;
+                    fs.extend([
+                        ("S", s as u64),
+                        ("sort_u", sort_u as u64),
+                        ("u", u as u64),
+                        ("V", vt as u64),
+                    ]);
+                }
+                let bp = self.instantiate(tc, b, &[v], 0)?;
+                let (ty, tr) = self.infer(tc, bp, infer_only)?;
+                ps.push((if infer_only { 0 } else { 4 }, tr));
+                let args = self.expression_array(&[v]);
+                fs.extend([
+                    ("b_prime", bp as u64),
+                    ("T", ty as u64),
+                    ("args", args),
+                    ("nil", 0),
+                ]);
+                ("let", ty)
+            }
+            _ => return Self::unsupported("typing projections or literals"),
+        };
+        let rank = self.push(&format!("{prefix}-{suffix}"), &fs, &ps, true)?;
+        if let ExprNode::Const(c, _) = tc.env.store.node(e) {
+            self.rules.last_mut().unwrap().source_scope =
+                Some(tc.env.get(c).unwrap().lparams.clone());
+        }
+        Ok((ty, rank))
+    }
+    fn compose(
+        &mut self,
+        e: E,
+        mid: E,
+        out: E,
+        first: Option<u64>,
+        second: Option<u64>,
+    ) -> R<Option<u64>> {
+        if e == out {
+            return Ok(None);
+        }
+        match (first, second) {
+            (Some(a), Some(b)) if e != mid && mid != out => self
+                .push(
+                    "red-trans",
+                    &[("e", e as u64), ("e1", mid as u64), ("e2", out as u64)],
+                    &[(0, a), (1, b)],
+                    true,
+                )
+                .map(Some),
+            (Some(a), _) => Ok(Some(a)),
+            (_, Some(b)) => Ok(Some(b)),
+            _ => Err(KernelError("missing reduction step".into())),
+        }
+    }
+    pub fn unfold(&mut self, tc: &mut TypeChecker<'_>, e: E) -> R<(E, Option<u64>)> {
+        match tc.env.store.node(e) {
+            ExprNode::Const(c, ll) => {
+                let info = tc
+                    .env
+                    .get(c)
+                    .cloned()
+                    .ok_or_else(|| KernelError("unknown constant".into()))?;
+                let value = match info.kind {
+                    ConstKind::Def { value, .. } => value,
+                    ConstKind::Thm { .. } if tc.opts.unfold_theorems => {
+                        return Self::unsupported("theorem unfolding")
+                    }
+                    _ => return Ok((e, None)),
+                };
+                let us = tc.env.store.llist(ll).to_vec();
+                if us.len() != info.lparams.len() {
+                    return Err(KernelError("universe arity".into()));
+                }
+                let out = self.instantiate_lparams(tc, value, &info.lparams, &us)?;
+                let us = self.level_array(&us);
+                let q = *self.constant_ranks.get(&c).unwrap_or(&0);
+                let r = self.push(
+                    "red-delta",
+                    &[
+                        ("e", e as u64),
+                        ("v", value as u64),
+                        ("t", info.ty as u64),
+                        ("e_prime", out as u64),
+                        ("c", c as u64),
+                        ("us", us),
+                        ("n", info.lparams.len() as u64),
+                    ],
+                    &[(0, q), (1, q)],
+                    true,
+                )?;
+                self.rules.last_mut().unwrap().source_scope = Some(info.lparams.clone());
+                Ok((out, Some(r)))
+            }
+            ExprNode::App(f, a) => {
+                let (fp, r) = self.unfold(tc, f)?;
+                if f == fp {
+                    return Ok((e, None));
+                }
+                let out = tc.env.store.app(fp, a);
+                let rank = self.push(
+                    "red-app",
+                    &[
+                        ("e", e as u64),
+                        ("f", f as u64),
+                        ("a", a as u64),
+                        ("f_prime", fp as u64),
+                        ("e_prime", out as u64),
+                    ],
+                    &[(0, r.unwrap())],
+                    true,
+                )?;
+                Ok((out, Some(rank)))
+            }
+            _ => Ok((e, None)),
+        }
+    }
+    pub fn reduce(&mut self, tc: &mut TypeChecker<'_>, e: E, delta: bool) -> R<(E, Option<u64>)> {
+        let (mid, first) = match tc.env.store.node(e) {
+            ExprNode::Let(a, v, b) => {
+                let out = self.instantiate(tc, b, &[v], 0)?;
+                let args = self.expression_array(&[v]);
+                let r = self.push(
+                    "red-zeta",
+                    &[
+                        ("e", e as u64),
+                        ("A", a as u64),
+                        ("v", v as u64),
+                        ("b", b as u64),
+                        ("e_prime", out as u64),
+                        ("args", args),
+                        ("nil", 0),
+                    ],
+                    &[],
+                    true,
+                )?;
+                (out, Some(r))
+            }
+            ExprNode::App(f, a) => {
+                let (fp, fr) = self.reduce(tc, f, delta)?;
+                if fp != f {
+                    let out = tc.env.store.app(fp, a);
+                    let r = self.push(
+                        "red-app",
+                        &[
+                            ("e", e as u64),
+                            ("f", f as u64),
+                            ("a", a as u64),
+                            ("f_prime", fp as u64),
+                            ("e_prime", out as u64),
+                        ],
+                        &[(0, fr.unwrap())],
+                        true,
+                    )?;
+                    (out, Some(r))
+                } else if let ExprNode::Lam(ty, b) = tc.env.store.node(f) {
+                    let out = self.instantiate(tc, b, &[a], 0)?;
+                    let args = self.expression_array(&[a]);
+                    let r = self.push(
+                        "red-beta",
+                        &[
+                            ("e", e as u64),
+                            ("f", f as u64),
+                            ("a", a as u64),
+                            ("A", ty as u64),
+                            ("b", b as u64),
+                            ("e_prime", out as u64),
+                            ("args", args),
+                            ("nil", 0),
+                        ],
+                        &[],
+                        true,
+                    )?;
+                    (out, Some(r))
+                } else {
+                    let head = tc.env.store.app_fn(e);
+                    if let ExprNode::Const(c, _) = tc.env.store.node(head) {
+                        if matches!(
+                            tc.env.get(c).map(|x| &x.kind),
+                            Some(ConstKind::Rec { .. } | ConstKind::Quot(_))
+                        ) {
+                            return Self::unsupported("iota or quotient reduction");
+                        }
+                    }
+                    return Ok((e, None));
+                }
+            }
+            ExprNode::Const(..) if delta => self.unfold(tc, e)?,
+            ExprNode::Proj(..) | ExprNode::NatLit(_) | ExprNode::StrLit(_) => {
+                return Self::unsupported("projection or literal reduction")
+            }
+            ExprNode::FVar(_)
+                if tc
+                    .env
+                    .store
+                    .local_decl(e)
+                    .is_some_and(|d| d.value.is_some()) =>
+            {
+                return Self::unsupported("let-bound free variable reduction")
+            }
+            _ => return Ok((e, None)),
+        };
+        if mid == e {
+            return Ok((e, None));
+        }
+        let (out, second) = self.reduce(tc, mid, delta)?;
+        let r = self.compose(e, mid, out, first, second)?;
+        Ok((out, r))
+    }
+}

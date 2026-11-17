@@ -2,6 +2,7 @@
 //! (`third_party/lean4-kernel`). See `PORT.md` for the correspondence and the deviations.
 //! Untrusted: a mistake costs completeness, never soundness.
 
+pub mod emission;
 pub mod env;
 pub mod expr;
 pub mod inductive;
