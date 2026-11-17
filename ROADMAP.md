@@ -224,13 +224,20 @@ clean. Tracer Clippy passes with only the existing `needless_range_loop` and
       `DESIGN.md` section 11.6 and `PORT.md`.
       Opus 5.5 review kept the item closed; node representability and dependency closure are
       explicitly deferred to materialization, and report I/O errors are diagnosed with exit 2.
-- [ ] Before `Init` emission, measure recorder time and row growth on shared DAGs and nested
+- [x] Before `Init` emission, measure recorder time and row growth on shared DAGs and nested
       binders; structural memoisation, indexed snoc interning, and checkpoint-based witness
       rollback are implemented; measure declaration-wide undo-journal peak memory and cloned
       memo-key/scope allocations as well as witness sizes. Include repeated `fvb`/carried-type
       traversals at recursive inference, operation entry and row-scope validation (potentially
       size times depth), and retained kernel arenas across admissions. Large-library budgets
       remain open.
+      Done 2026-11-17: opt-in `recorder-metrics` and the release `recorder-profile` example;
+      60 raw samples cover shared DAGs, nested binders, repeated carried-type walks and
+      retained batches with shared/distinct parameter scopes. Rows are linear on the tested
+      DAG/binder families; traversal visits grow faster. Journal capacity/payload and memo-key
+      clone volume are measured separately from requested heap bytes. See
+      `docs/reports/recorder-profile.md` for methodology, raw data, chart and limits.
+      All 64 default tests and 65 feature-enabled tests pass; formatting and scoped Clippy pass.
 - [ ] Emit certificates for the phase A test files, and for the inductive-free declarations of
       `Init` (with inductive types as imports). Bind one consistent interface per imported slot
       across the batch, reject conflicting mid-batch import changes, and expose those bindings
@@ -312,7 +319,10 @@ matches `vlean-import`, and every A3 mutation is rejected by the circuit.
       `vlean-dsl` with column and interaction-slot allocation under the degree-3 limit, rule groups
       behind a selector, mechanical enforcement of sections 8.1 to 8.3; generate the reference
       checker and the AIRs, and retire the hand-written ones when they agree on real certificates.
-- [ ] Planner by budget (rows and interactions per batch) instead of one batch per module.
+- [ ] Planner by budget (rows and interactions per batch) instead of one batch per module. Establish time/heap
+      budgets on real supported Init/library batches after materialization; include retained
+      kernel arenas, RSS/allocator overhead and safe scope-aware traversal reuse. Synthetic
+      measurements in `docs/reports/recorder-profile.md` do not set those budgets.
 - [ ] Optimizations chosen from step 5's measurements: interactions per row, lazy import binding,
       cheaper digests, hot-table splitting, a restricted `DefEq` transitivity if needed.
 - [ ] GPU proving.

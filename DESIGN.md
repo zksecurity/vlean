@@ -1563,6 +1563,24 @@ under delta and unsupported dependencies, CLI output and report I/O failure exit
 operation fixtures use synthetic imported metadata to isolate a kernel path; they are not full
 Lean-environment or certificate proofs.
 
+### 11.7 Recorder measurement (A2)
+
+The opt-in `recorder-metrics` feature and `recorder-profile` release example measure synthetic
+shared DAG substitution, nested-binder inference, repeated carried-type walks and retained
+admission batches. The report in `docs/reports/recorder-profile.md` includes reproducible commands,
+60 raw samples, row/array sizes, RuleInstance JSON sizes, traversal visits, memo-key clone volume,
+journal reserved/payload peaks, live requested heap deltas and retained arena/local counts.
+Instrumentation is disabled in default builds and is diagnostic state outside rollback; the
+thread-local journal counters require one active recorder per thread and reset outside transactions.
+
+On these families, memoization gives linear witness-row growth while repeated fvb/scope validation
+visits grow approximately quadratically. Admission journals clear per declaration, but witness
+storage and retained arenas grow across batches. The report distinguishes requested heap from RSS,
+net retained memory from witness-only memory, and instrumented timings from production overhead.
+This closes synthetic measurement only. Real supported Init/library workloads, safe traversal reuse,
+and explicit batch time/heap budgets remain open in the planner item; no library-scale budget is
+inferred from these results.
+
 ## 12. Security checklist
 
 Items a reviewer should verify for every AIR and every rule.

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="360" viewBox="0 0 840 360"><rect width="840" height="360" fill="white"/><g font-family="sans-serif" font-size="13" fill="#17212b">
+<text x="40" y="25">Nested inference: growth relative to n=8 (log₂ vertical scale)</text>
+<path d="M60 295.0 H510" stroke="#ddd"/><text x="25" y="299.0">1×</text>
+<path d="M60 257.0 H510" stroke="#ddd"/><text x="25" y="261.0">2×</text>
+<path d="M60 219.0 H510" stroke="#ddd"/><text x="25" y="223.0">4×</text>
+<path d="M60 181.0 H510" stroke="#ddd"/><text x="25" y="185.0">8×</text>
+<path d="M60 143.0 H510" stroke="#ddd"/><text x="25" y="147.0">16×</text>
+<path d="M60 105.0 H510" stroke="#ddd"/><text x="25" y="109.0">32×</text>
+<path d="M60 67.0 H510" stroke="#ddd"/><text x="25" y="71.0">64×</text>
+<text x="75" y="320">n=8</text>
+<text x="210" y="320">n=16</text>
+<text x="345" y="320">n=32</text>
+<text x="480" y="320">n=64</text>
+<polyline points="85,295.0 220,258.63661143189165 355,221.47361107243162 490,183.89695226142925" fill="none" stroke="#1665a3" stroke-width="3"/><text x="550" y="85" fill="#1665a3">Witness rows</text>
+<polyline points="85,295.0 220,232.50937231990036 355,164.50850912096632 490,92.92510249445891" fill="none" stroke="#b33b26" stroke-width="3"/><text x="550" y="117" fill="#b33b26">fvb visits</text>
+<polyline points="85,295.0 220,233.29803244586344 355,165.8398804257741 490,94.5856735291701" fill="none" stroke="#27763d" stroke-width="3"/><text x="550" y="149" fill="#27763d">Scope visits</text>
+<text x="40" y="348">Counts from recorder-profile.jsonl; timings and heap accounting are in the report.</text></g></svg>

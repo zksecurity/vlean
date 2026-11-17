@@ -200,3 +200,19 @@ CLI parsing now rejects unknown options and extra positional arguments with exit
 argument is a file path; `-` is rejected, and `./-` names that literal file. Output is opened
 before loading/checking, with truncation deferred to writing the finished report. Report I/O
 failures print a diagnostic and exit 2 instead of panicking after a completed kernel check.
+
+## Recorder measurement (A2)
+
+Enable `recorder-metrics` to count fvb/scope visits, validated row fields, journal entry/capacity/
+payload peaks and memo-key clone bytes/allocations. These thread-local diagnostics are outside
+witness rollback and support one active recorder per thread; reset only outside transactions.
+Default builds omit the counters. Journal mutations share one append helper for profiling;
+the transaction semantics are unchanged.
+
+Run `cargo run --release -p vlean-trace --features recorder-metrics --example recorder-profile -- 3`
+for JSONL covering shared DAGs, nested binders, carried types and retained admissions. The example
+uses a counting System allocator and reports requested heap deltas, not RSS or allocator overhead.
+See `docs/reports/recorder-profile.md` for the recorded results and accounting limits. Row counts
+scale linearly on the synthetic DAG/binder families, but traversal visits grow faster; journals
+clear per declaration while retained arenas/witnesses keep growing. Real library budgets remain
+open, and instrumented timings must not be treated as production overhead estimates.
