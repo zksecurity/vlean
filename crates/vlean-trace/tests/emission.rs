@@ -1758,4 +1758,27 @@ fn lazy_equal_heads_preserve_arguments_and_oracle_counters() {
     assert_eq!(n(row, "y"), equivalent as u64);
     assert!(!row.fields.contains_key("premise_0_rank"));
     check_premises(r);
+    tc.env.add(ConstInfo {
+        name: 2,
+        lparams: vec![10],
+        ty,
+        kind: ConstKind::Def {
+            value: body,
+            hints: Hints::Regular(1),
+        },
+    });
+    let f = tc.env.store.cnst(2, &[0]);
+    let g = tc.env.store.cnst(2, &[zero_max]);
+    let a = tc.env.store.app(f, prop);
+    let b = tc.env.store.app(g, equivalent);
+    assert!(tc.is_def_eq(a, b).unwrap());
+    let r = tc.recording().unwrap();
+    assert!(!names(r).contains("red-delta"));
+    assert!(names(r).contains("defeq-const"));
+    let row = &r.rules().last().unwrap().instance;
+    assert_eq!(row.rule, "defeq-app");
+    assert_eq!(n(row, "f"), f as u64);
+    assert_eq!(n(row, "g"), g as u64);
+    assert!(row.fields.contains_key("premise_0_rank"));
+    check_premises(r);
 }

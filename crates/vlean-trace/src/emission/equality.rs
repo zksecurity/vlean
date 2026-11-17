@@ -315,7 +315,11 @@ impl Recording {
     fn equal_head_arguments(&mut self, tc: &mut TypeChecker<'_>, a: E, b: E) -> R<u64> {
         let f = tc.env.store.app_fn(a);
         let g = tc.env.store.app_fn(b);
-        let head_rank = self.defeq(tc, f, g)?;
+        let head_rank = if f == g {
+            0
+        } else {
+            self.congruence(tc, f, g)?
+        };
         self.reverse_arguments(tc, a, b, head_rank)
     }
     fn reverse_arguments(
