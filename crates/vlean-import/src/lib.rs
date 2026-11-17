@@ -227,14 +227,16 @@ pub enum LevelNode {
 pub enum ExprNode {
     BVar(u64),
     Sort(u32),
-    Const(u32, Box<[u32]>),
+    /// Name, index into `Import::level_lists`.
+    Const(u32, u32),
     App(u32, u32),
     Lam(u32, u32),
     Pi(u32, u32),
     Let(u32, u32, u32),
-    Proj(u32, u64, u32),
-    Nat(Box<str>),
-    Str(Box<str>),
+    Proj(u32, u32, u32),
+    /// Index into `Import::literals`.
+    Nat(u32),
+    Str(u32),
     MData(u32),
 }
 
@@ -303,6 +305,9 @@ pub struct Import {
     pub names: Vec<NameNode>,
     pub levels: Vec<LevelNode>,
     pub exprs: Vec<ExprNode>,
+    pub level_lists: Vec<Box<[u32]>>,
+    level_list_ids: HashMap<Vec<u32>, u32>,
+    pub literals: Vec<Box<str>>,
     /// Expression contains a universe parameter.
     expr_has_param: Vec<bool>,
     /// Expression contains a constant.
@@ -425,7 +430,7 @@ impl Import {
             } else if let Some(x) = l.sort {
                 ExprNode::Sort(x)
             } else if let Some(c) = l.const_ {
-                ExprNode::Const(c.name, c.us.into())
+                ExprNode::Const(c.name, self.intern_levels(c.us))
             } else if let Some(a) = l.app {
                 ExprNode::App(a.f, a.arg)
             } else if let Some(b) = l.lam {
@@ -435,11 +440,15 @@ impl Import {
             } else if let Some(b) = l.let_e {
                 ExprNode::Let(b.ty, b.value, b.body)
             } else if let Some(p) = l.proj {
-                ExprNode::Proj(p.type_name, p.idx, p.e)
+                ExprNode::Proj(
+                    p.type_name,
+                    u32::try_from(p.idx).expect("projection index"),
+                    p.e,
+                )
             } else if let Some(n) = l.nat_val {
-                ExprNode::Nat(n.into())
+                ExprNode::Nat(self.push_literal(n))
             } else if let Some(s) = l.str_val {
-                ExprNode::Str(s.into())
+                ExprNode::Str(self.push_literal(s))
             } else if let Some(m) = l.mdata {
                 ExprNode::MData(m.expr)
             } else {
@@ -504,7 +513,12 @@ impl Import {
     fn add_expr(&mut self, i: u32, node: ExprNode) {
         let (has_param, has_const) = match &node {
             ExprNode::Sort(l) => (self.level_has_param(*l), false),
-            ExprNode::Const(_, us) => (us.iter().any(|&u| self.level_has_param(u)), true),
+            ExprNode::Const(_, us) => (
+                self.level_lists[*us as usize]
+                    .iter()
+                    .any(|&u| self.level_has_param(u)),
+                true,
+            ),
             ExprNode::App(a, b) | ExprNode::Lam(a, b) | ExprNode::Pi(a, b) => (
                 self.expr_has_param[*a as usize] || self.expr_has_param[*b as usize],
                 self.expr_has_const[*a as usize] || self.expr_has_const[*b as usize],
@@ -524,6 +538,21 @@ impl Import {
         Self::set(&mut self.expr_has_param, i, has_param, false);
         Self::set(&mut self.expr_has_const, i, has_const, false);
         Self::set(&mut self.expr_axioms, i, u32::MAX, u32::MAX);
+    }
+
+    fn intern_levels(&mut self, us: Vec<u32>) -> u32 {
+        if let Some(&i) = self.level_list_ids.get(&us) {
+            return i;
+        }
+        let i = self.level_lists.len() as u32;
+        self.level_lists.push(us.clone().into());
+        self.level_list_ids.insert(us, i);
+        i
+    }
+
+    fn push_literal(&mut self, s: String) -> u32 {
+        self.literals.push(s.into());
+        (self.literals.len() - 1) as u32
     }
 
     fn level_has_param(&self, l: u32) -> bool {
@@ -641,7 +670,7 @@ impl Import {
                 ExprNode::BVar(i) => vh::expr_bvar(*i).expect("bvar index too large"),
                 ExprNode::Sort(l) => vh::expr_sort(&self.level_digest(*l, params)),
                 ExprNode::Const(n, us) => {
-                    let lv = self.levels_digest(us, params);
+                    let lv = self.levels_digest(&self.level_lists[*us as usize], params);
                     if let Some(i) = selfmap.and_then(|m| m.get(n)) {
                         vh::expr_self(*i, &lv).unwrap()
                     } else {
@@ -671,13 +700,15 @@ impl Import {
                     };
                     vh::expr_proj(
                         &self.decls[di as usize].address,
-                        *idx,
+                        *idx as u64,
                         &get(self, *a, rel_memo),
                     )
                     .unwrap()
                 }
-                ExprNode::Nat(s) => vh::expr_nat(s).expect("bad Nat literal"),
-                ExprNode::Str(s) => vh::expr_str(s).unwrap(),
+                ExprNode::Nat(s) => {
+                    vh::expr_nat(&self.literals[*s as usize]).expect("bad Nat literal")
+                }
+                ExprNode::Str(s) => vh::expr_str(&self.literals[*s as usize]).unwrap(),
                 ExprNode::MData(a) => get(self, *a, rel_memo),
             };
             if selfmap.is_some() {
@@ -1161,3 +1192,5 @@ impl Import {
         vh::core(&a, &i, &axd)
     }
 }
+
+const _: () = assert!(std::mem::size_of::<ExprNode>() == 16);
