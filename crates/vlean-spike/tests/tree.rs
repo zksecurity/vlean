@@ -24,12 +24,14 @@ fn agg_params() -> SystemParams {
     p
 }
 
-fn kernel_proofs() -> (
+type KernelSetup = (
     Arc<openvm_stark_backend::keygen::types::MultiStarkVerifyingKey<SC>>,
     Vec<Proof<SC>>,
     Vec<[vlean_spike::F; 8]>,
     [vlean_spike::F; 8],
-) {
+);
+
+fn kernel_proofs() -> KernelSetup {
     let engine = Engine::new(kernel_params());
     let kc = KernelCircuit::new(0);
     let (pk, vk) = kc.keygen(&engine);
@@ -100,7 +102,10 @@ fn tree_of_toy_proofs() {
     link.debug(&[kproofs[0].clone()], ChildKind::Kernel);
     let l: Vec<_> = kproofs
         .iter()
-        .map(|p| link.prove(&[p.clone()], ChildKind::Kernel).unwrap())
+        .map(|p| {
+            link.prove(std::slice::from_ref(p), ChildKind::Kernel)
+                .unwrap()
+        })
         .collect();
     for p in &l {
         link.engine.verify(&link.vk, p).unwrap();
@@ -115,7 +120,9 @@ fn tree_of_toy_proofs() {
     // Level 3: recursive join over join-for-link proofs.
     let r1 = j2.prove(&[a, b], ChildKind::Standard).unwrap();
     // Levels 4 and 5: recursive join over its own proofs, unary and binary.
-    let r2 = j2.prove(&[r1.clone()], ChildKind::RecursiveSelf).unwrap();
+    let r2 = j2
+        .prove(std::slice::from_ref(&r1), ChildKind::RecursiveSelf)
+        .unwrap();
     let r3 = j2
         .prove(&[r2.clone(), r2.clone()], ChildKind::RecursiveSelf)
         .unwrap();
@@ -172,6 +179,40 @@ fn tree_of_toy_proofs() {
         verify_root(&j2.vk, &r1, &expected, &bad_st),
         Err(RootError::Statement)
     ));
+
+    // A join whose children have different contexts is rejected.
+    let other = {
+        let engine = Engine::new(kernel_params());
+        let kc = KernelCircuit::new(0);
+        let (pk, vk) = kc.keygen(&engine);
+        let mut b = examples::beta_only(1);
+        let extra = b.cnst(2);
+        b.import(3, extra);
+        assert_ne!(b.imports_digest(), imports);
+        let (traces, left) = b.build_traces(&kc, &vk, |_| {});
+        assert!(left.is_empty());
+        let p = circuit::prove(&engine, &pk, &traces).unwrap();
+        link.prove(&[p], ChildKind::Kernel).unwrap()
+    };
+    let mixed = [l[0].clone(), other];
+    let debug = quiet(|| j1.debug(&mixed, ChildKind::Standard));
+    assert!(debug.is_err(), "join of different contexts passed debug");
+    let proved = quiet(|| j1.prove(&mixed, ChildKind::Standard));
+    match proved {
+        Ok(Ok(p)) => assert!(
+            j1.engine.verify(&j1.vk, &p).is_err(),
+            "join of different contexts verified"
+        ),
+        _ => println!("join of different contexts: prover refused"),
+    }
+}
+
+fn quiet<R>(f: impl FnOnce() -> R) -> std::thread::Result<R> {
+    let hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(|_| {}));
+    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f));
+    std::panic::set_hook(hook);
+    r
 }
 
 use p3_field::PrimeCharacteristicRing;
