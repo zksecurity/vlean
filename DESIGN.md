@@ -1750,8 +1750,9 @@ produce the same commitments as the importer. The complete v9 scan above contain
 certificates, including all 22,688 operational targets. All replayed successfully. A3 tests
 exercise incorrect types, rank cycles and width, missing ranked and structural premises,
 incorrect store attributes and import bindings, and eta freshness and domain equality. The
-paper context-extension argument and the remaining sorry-free subject-reduction obligation
-are in the rule catalog, sections 4 and 7.
+paper context-extension argument is in the rule catalog, section 4. Section 7 documents the
+open sort and pi injectivity obligations behind unique typing and subject reduction, and the
+unfinished lean4lean environment model for valid inductive imports.
 
 ## 12. Security checklist
 

@@ -225,10 +225,11 @@ A `param` is neither; it must be split first (section 5).
 `LvlLeq(u, 0, v, 0)`.
 
 **Free variables.** A judgment about terms with free variables is read in every well-formed
-context that contains the variables reached from the terms of the fact (through their nodes and
-the types those variables carry), ordered by fv-level. Variables at equal levels have types over
-strictly lower levels, so any order among them is a valid telescope. A context is well-formed when
-each carried type is a type in the context below it. Rules create a variable only for a binder
+context that contains the variables reached from the terms of the fact through their nodes and
+carried types. Among these variables, the telescope preserves fv-level order. Variables at equal
+levels have types over strictly lower levels, so they can occur in either order. Other entries
+can occur anywhere the telescope stays well-formed. Each carried type must be a type in the
+context below its entry. Rules create a variable only for a binder
 whose domain is known, or assumed by the reading of the conclusion, to be a type.
 
 **Context extension.** Interpret a term by mapping each free-variable identifier in its
@@ -415,6 +416,8 @@ rule has an `Infer` premise.
 - Infer forms: if the subject is well-typed, inversion of `IsDefEq` gives the omitted premises, and
   then the `Check` argument applies. Uniqueness of types up to `≡`
   (`Lean4Lean/Theory/Typing/UniqueTyping.lean`) makes "its type" well-defined up to `defeqDF`.
+  Section 7 records the outstanding injectivity obligations behind the cited uniqueness and
+  conversion lemmas.
 
 ## 7. Reduction
 
@@ -430,31 +433,33 @@ red-trans      Red(e, e1) @<r    Red(e1, e2) @<r                               =
 `ConstValue` exists only for definitions: theorems and opaque constants are never unfolded
 (decision 6, section 5.5).
 
-**Soundness.** Each rule is one step of lean4lean's weak head reduction `WHRed` (or a composition
-of steps): `red-beta` is its beta step, `red-zeta` is the identity under the `let` translation,
-`red-delta` is its `extra` step for the definition's unfolding equation instantiated at `us`, and
-`red-app` reduces the head of an application. The conditional reading needs, for a well-typed `e`,
-that the result is well-typed with the same type and definitionally equal to `e`. lean4lean states
-this as `WHRed.hasType` and `WHRedS.hasType` (`Typing/HeadReduction.lean`), under the hypotheses
-that the environment is well-formed (`VEnv.WF`) and the context consists of types
-(`OnCtx Γ (env.IsType U)`); `red-trans` composes them. Both hypotheses hold for a batch by
-induction on admission rank (section 9) and by the context-extension lemma. The A3 audit of lean4lean
-at `67f63b0`, built with its pinned Lean `v4.33.0-rc2`, found that
-`WHRed.hasType`, `WHRedS.hasType`, `WHRed.defeq`, and `ParRed.defeq` all transitively
-depend on `sorryAx` (alongside `propext` and `Quot.sound`). Traversing the type and value
-dependencies of the two `hasType` declarations reaches these direct `sorryAx` uses.
+**Soundness.** `red-beta` is lean4lean's `WHRed` beta step, `red-delta` uses the definition's
+unfolding equation at `us`, and `red-app` reduces the head of an application. Zeta is the identity
+under the let translation. The conditional reading needs every step on a well-typed expression
+to preserve its type and induce definitional equality. `red-trans` composes these equalities.
+The cited results `WHRed.hasType`, `WHRedS.hasType`, and `WHRed.defeq`
+(`Typing/HeadReduction.lean`) assume a well-formed environment (`VEnv.WF`) and a context of types
+(`OnCtx Γ (env.IsType U)`). The argument extends the hypothesized valid import environment
+by induction on admission rank (section 9) and uses the context extension in section 4.
+
+**A3 proof audit.** At lean4lean `67f63b0` with Lean `v4.33.0-rc2`, the weak-head reduction
+results above and `ParRed.defeq` all depend on `sorryAx`, alongside `propext` and `Quot.sound`.
+The same is true of `IsDefEq.uniq`, `IsDefEqU.defeqDF`, and `IsDefEq.trans_l`. The soundness
+arguments for the Infer forms and for definitional equality in sections 6 and 8 use the
+unique-typing and conversion results. The dependency audit reaches these direct `sorryAx` uses.
 
 - `VEnv.IsDefEqU.sort_inv` and `VEnv.IsDefEqU.forallE_inv_stratified` in
-  `Typing/Injectivity.lean`. The beta branch of `ParRed.defeq` uses `IsDefEqU.forallE_inv`,
-  which itself depends on `sorryAx`.
+  `Typing/Injectivity.lean`. The latter also feeds `IsDefEqU.forallE_inv`, used in the beta
+  case of `ParRed.defeq`. A sorry-free account of sort and pi injectivity for the fragment,
+  with environment hypotheses sufficient for its valid imports, is needed for both unique
+  typing and subject reduction.
 - `VInductDecl.WF` and `VEnv.addInduct` in `Inductive.lean`, and `VEnv.addInduct_WF`
-  in `Typing/InductiveLemmas.lean`.
+  in `Typing/InductiveLemmas.lean`. The pinned `VEnv.WF` itself depends on the unfinished
+  inductive definitions. The full environment model for valid inductive, constructor, and
+  recursor imports therefore remains unfinished. A3 checks each such import's committed
+  interface and replays a batch conditional on that import's validity.
 
-The remaining obligation is a sorry-free proof that the base beta, delta, and head application
-steps preserve type and induce definitional equality under the valid-import hypothesis, or a
-completed upstream proof with that guarantee. Zeta follows from the let translation and
-transitivity composes the resulting equalities. The native checker checks the reduction rules'
-syntactic and premise obligations. The upstream dependency audit can be reproduced with
+The upstream dependency audit can be reproduced with
 `lake build Lean4Lean.Theory.Typing.HeadReduction` and `lake env lean Audit.lean` at the
 pinned revision, with the following contents in `Audit.lean`.
 
@@ -464,6 +469,10 @@ import Lean4Lean.Theory.Typing.HeadReduction
 #print axioms Lean4Lean.VEnv.WHRedS.hasType
 #print axioms Lean4Lean.VEnv.WHRed.defeq
 #print axioms Lean4Lean.VEnv.ParRed.defeq
+#print axioms Lean4Lean.VEnv.IsDefEq.uniq
+#print axioms Lean4Lean.VEnv.IsDefEqU.defeqDF
+#print axioms Lean4Lean.VEnv.IsDefEq.trans_l
+#print axioms Lean4Lean.VEnv.WF
 #print axioms Lean4Lean.VEnv.IsDefEq.weakN
 #print axioms Lean4Lean.VEnv.HasType.weakN
 ```
@@ -508,7 +517,8 @@ lambdas, which compares domains.
 `defeq-lam`, `defeq-pi`: `appDF`, `lamDF`, `forallEDF` (with `defeqDF` and unique typing to align
 the types). `defeq-sort`: `sortDF` with `≈` from `LvlLeq` in both directions. `defeq-const`:
 `constDF`. `defeq-eta`: `eta` after aligning `A` and `A'`. `defeq-irrel`: `proofIrrel`, since `P`
-is a proposition (`S ≡ sort 0` because `l ≈ 0`) and `a, b : P` (`Q ≡ P`).
+is a proposition (`S ≡ sort 0` because `l ≈ 0`) and `a, b : P` (`Q ≡ P`). Section 7 records the remaining injectivity obligations behind the
+unique-typing and conversion steps.
 
 ## 9. Admission
 

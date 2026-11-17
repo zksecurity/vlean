@@ -101,8 +101,8 @@ Done 2026-11-17.
       (decision 35), snoc-cell arrays (decision 36), admission, batch boundary, per-rule soundness
       against lean4lean, coverage review against the C++ kernel.
 - [x] Independent review: no soundness counterexample; its points are folded in.
-- A3 supplies the paper context-extension argument and records the remaining sorry-free
-  subject-reduction obligation in `docs/rules.md` sections 4 and 7.
+- A3 supplies the paper context-extension argument and records the remaining injectivity and
+  inductive environment obligations in `docs/rules.md` sections 4 and 7.
 
 ## In progress
 
@@ -291,8 +291,9 @@ its declared imports.
       incorrect store data or import bindings, and eta without its domain equality.
       The `exists_true_left` eta row with `d` changed from 1 to 0 fails freshness validation.
 - [x] The paper context-extension argument is in `docs/rules.md` section 4. The pinned
-      lean4lean audit confirms that both `WHRed.hasType` and `WHRedS.hasType` depend on
-      `sorryAx`. Section 7 identifies the dependencies and the open subject-reduction proof.
+      lean4lean audit identifies the `sorryAx` dependencies of subject reduction, unique
+      typing, and the environment model. Section 7 records the remaining sort and pi
+      injectivity obligations and the unfinished inductive environment model.
 
 ### A4. Naive kernel circuit K
 
