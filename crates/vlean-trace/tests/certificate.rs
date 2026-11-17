@@ -538,3 +538,41 @@ fn target_evidence_checks_unfolded_bodies_independently_of_emission() {
     assert!(e.unfolded_constants.iter().any(|n| n == "wrappedNat"));
     assert_eq!(report[0].classification, "extension_requirement");
 }
+
+#[test]
+fn independent_batches_share_interfaces_and_reject_changed_definition_bodies() {
+    let a = emit(PHASE, &["useAxiom"]);
+    let b = emit(PHASE, &["idProof", "useAxiom"]);
+    for i in &a.imports {
+        let name = a.slots.rows[i.slot as usize].node.name;
+        let j = b
+            .imports
+            .iter()
+            .find(|j| b.slots.rows[j.slot as usize].node.name == name)
+            .unwrap();
+        assert_eq!(i.address, j.address);
+        assert_eq!(i.info, j.info);
+        assert_eq!(i.axioms, j.axioms);
+    }
+    let (mut env, ds, boundary) = load(PHASE);
+    let mut selected = None;
+    for d in ds {
+        if let Declaration::Simple(mut c) = d {
+            if env.name_string(c.name) == "deltaId" {
+                selected = Some(c);
+                continue;
+            }
+            if env.name_string(c.name) == "polyId" {
+                let v = env.store.sort(0);
+                if let env::ConstKind::Def { value, .. } = &mut c.kind {
+                    *value = v;
+                }
+            }
+            env.add(c);
+        }
+    }
+    let mut batch = Batch::new(boundary);
+    if batch.admit(&mut env, selected.unwrap()).is_ok() {
+        assert!(batch.materialize(&env, [0; 8]).is_err());
+    }
+}
