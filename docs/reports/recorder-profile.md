@@ -46,10 +46,18 @@ rule-size serialization happen after measurement. `allocation_calls` counts allo
 Journal accounting records the high-water entry count, reserved Vec bytes, and live owned
 payload capacity bytes (keys, old arrays and old admission parameter lists). The last two are
 separate maxima; summing them is an upper bound, not a simultaneous sampled peak. Memo-key
-clone bytes count the element lengths copied to the map, and clone allocations count nonempty
-scope/source-scope/argument vectors, not allocator calls for all bookkeeping. Cleared journals
+clone bytes count the element lengths copied to the map by transactional memo inserts only,
+and clone allocations count those inserts' nonempty scope/source-scope/argument vectors.
+They exclude scope/source-scope copies made while building lookup keys (including cache hits),
+row scope copies and checkpoint scope copies. Those costs are included in overall allocation
+and heap figures but are not attributed separately. `rule_scope_bytes` measures row scope
+contents, not the number of copies. Every fixture has at most one universe parameter; distinct
+scopes vary parameter identity, not scope length. Multi-parameter scopes and per-lookup key,
+row and checkpoint clone attribution remain planner/optimization follow-ups. Cleared journals
 keep their reserved Vec capacity. Metrics are thread-local, support one active recorder per
-thread, and must be reset outside transactions. They are disabled in default builds.
+thread, and must be reset outside transactions. A misplaced reset is diagnosed by a debug
+assertion on payload removal; release removal saturates instead of wrapping. It does not restore
+accurate counters after misuse. Counters are disabled in default builds.
 
 `fvb_nodes` counts memo misses per walk, including carried types; `scope_expression_nodes`
 counts unique expression visits per scope walk. `row_scope_fields` counts validated fields
@@ -91,14 +99,14 @@ lengths, arena nodes and local-context entries.
 
 Structural memoization removes the previous exponential row growth: the shared DAG has n+2
 rows, including at n=64. Repeated validation still revisits shared subterms: `fvb` visits
-increase from 54 to 2,210 across n=8..64, despite only 10..66 witness rows.
+increase approximately quadratically, from 54 to 2,210 across n=8..64, despite only 10..66 witness rows.
 
 Nested inference produces 4n+2 rows, while fvb and scope visits grow approximately quadratically
 on this family. At n=64 the recorder visits 29,036 fvb nodes and 17,993 scope expression nodes.
 This supports targeting per-operation/per-scope traversal reuse before assigning library-scale
 budgets. It does not establish an asymptotic bound for all terms.
 
-In the 64-declaration distinct-scope batch the recorder retains 7,616 rows, 4,737 arena nodes
+The 64-declaration distinct-scope batch retains 7,616 recorder rows, 4,737 kernel arena nodes
 and 3,072 locals. Input arena nodes are 1,089; kernel growth contributes the remaining 3,648.
 The shared batch also grows (3,099 nodes and 3,072 locals), since each admission opens fresh
 binders. The journal's 84-entry peak stays per declaration, while witness and live arenas grow

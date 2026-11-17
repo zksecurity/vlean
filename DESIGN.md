@@ -1568,10 +1568,14 @@ Lean-environment or certificate proofs.
 The opt-in `recorder-metrics` feature and `recorder-profile` release example measure synthetic
 shared DAG substitution, nested-binder inference, repeated carried-type walks and retained
 admission batches. The report in `docs/reports/recorder-profile.md` includes reproducible commands,
-60 raw samples, row/array sizes, RuleInstance JSON sizes, traversal visits, memo-key clone volume,
+60 raw samples, row/array sizes, RuleInstance JSON sizes, traversal visits, transactional memo-insert
+key clone volume,
 journal reserved/payload peaks, live requested heap deltas and retained arena/local counts.
 Instrumentation is disabled in default builds and is diagnostic state outside rollback; the
 thread-local journal counters require one active recorder per thread and reset outside transactions.
+Lookup-key, row and checkpoint scope copies are included only in aggregate heap/allocation figures;
+the fixtures use scopes of at most one parameter. Wider scopes and separate clone attribution
+remain planner/optimization follow-ups.
 
 On these families, memoization gives linear witness-row growth while repeated fvb/scope validation
 visits grow approximately quadratically. Admission journals clear per declaration, but witness

@@ -204,10 +204,12 @@ failures print a diagnostic and exit 2 instead of panicking after a completed ke
 ## Recorder measurement (A2)
 
 Enable `recorder-metrics` to count fvb/scope visits, validated row fields, journal entry/capacity/
-payload peaks and memo-key clone bytes/allocations. These thread-local diagnostics are outside
-witness rollback and support one active recorder per thread; reset only outside transactions.
-Default builds omit the counters. Journal mutations share one append helper for profiling;
-the transaction semantics are unchanged.
+payload peaks and transactional memo-insert key clone bytes/allocations. These thread-local
+diagnostics are outside witness rollback and support one active recorder per thread; reset only outside transactions.
+Lookup-key, row and checkpoint scope clones contribute to overall heap/allocation measurements
+but are not separately attributed; fixtures use at most one parameter per scope. Wider scopes
+and clone attribution remain follow-ups. Default builds omit the counters. Journal mutations
+share one append helper for profiling; the transaction semantics are unchanged.
 
 Run `cargo run --release -p vlean-trace --features recorder-metrics --example recorder-profile -- 3`
 for JSONL covering shared DAGs, nested binders, carried types and retained admissions. The example

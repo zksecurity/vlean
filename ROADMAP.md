@@ -234,10 +234,13 @@ clean. Tracer Clippy passes with only the existing `needless_range_loop` and
       Done 2026-11-17: opt-in `recorder-metrics` and the release `recorder-profile` example;
       60 raw samples cover shared DAGs, nested binders, repeated carried-type walks and
       retained batches with shared/distinct parameter scopes. Rows are linear on the tested
-      DAG/binder families; traversal visits grow faster. Journal capacity/payload and memo-key
-      clone volume are measured separately from requested heap bytes. See
+      DAG/binder families; traversal visits grow faster. Journal capacity/payload and transactional
+      memo-insert key clone volume are measured separately from requested heap bytes. Lookup,
+      row and checkpoint scope copies are only included in aggregate allocation/heap totals;
+      scope length is at most one. Opus 5.5 review kept the measurement item closed; wider scopes
+      and clone attribution remain explicit planner/optimization follow-ups. See
       `docs/reports/recorder-profile.md` for methodology, raw data, chart and limits.
-      All 64 default tests and 65 feature-enabled tests pass; formatting and scoped Clippy pass.
+      All 64 default tests and 66 feature-enabled tests pass; formatting and scoped Clippy pass.
 - [ ] Emit certificates for the phase A test files, and for the inductive-free declarations of
       `Init` (with inductive types as imports). Bind one consistent interface per imported slot
       across the batch, reject conflicting mid-batch import changes, and expose those bindings
@@ -321,7 +324,9 @@ matches `vlean-import`, and every A3 mutation is rejected by the circuit.
       checker and the AIRs, and retire the hand-written ones when they agree on real certificates.
 - [ ] Planner by budget (rows and interactions per batch) instead of one batch per module. Establish time/heap
       budgets on real supported Init/library batches after materialization; include retained
-      kernel arenas, RSS/allocator overhead and safe scope-aware traversal reuse. Synthetic
+      kernel arenas, RSS/allocator overhead and safe scope-aware traversal reuse. Measure multi-
+      parameter scopes and attribute lookup-key (including cache-hit), row and checkpoint scope
+      clones separately from transactional memo-insert key clones. Synthetic
       measurements in `docs/reports/recorder-profile.md` do not set those budgets.
 - [ ] Optimizations chosen from step 5's measurements: interactions per row, lazy import binding,
       cheaper digests, hot-table splitting, a restricted `DefEq` transitivity if needed.

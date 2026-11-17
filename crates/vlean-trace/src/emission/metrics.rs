@@ -14,7 +14,9 @@ pub struct Metrics {
     pub journal_entries_peak: usize,
     pub journal_reserved_bytes_peak: usize,
     pub journal_payload_bytes_peak: usize,
+    /// Element bytes copied by transactional memo-insert key.clone() only.
     pub cloned_memo_key_bytes: usize,
+    /// Nonempty vectors copied by those inserts; excludes lookup/row/checkpoint copies.
     pub cloned_memo_key_allocations: usize,
     #[serde(skip)]
     live_payload: usize,
@@ -66,7 +68,14 @@ pub(super) fn pushed(u: &Undo, len: usize, capacity: usize) {
     });
 }
 pub(super) fn popped(u: &Undo) {
-    update(|m| m.live_payload -= payload(u));
+    update(|m| {
+        let bytes = payload(u);
+        debug_assert!(
+            m.live_payload >= bytes,
+            "journal metrics reset during transaction"
+        );
+        m.live_payload = m.live_payload.saturating_sub(bytes);
+    });
 }
 pub(super) fn cleared() {
     update(|m| m.live_payload = 0);
@@ -75,6 +84,18 @@ pub(super) fn cleared() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn misplaced_reset_is_detected_in_debug_and_does_not_wrap_in_release() {
+        reset();
+        let r = super::super::Recording::new();
+        let entry = Undo::Memo(r.key("probe", &[], vec![1]), None);
+        pushed(&entry, 1, 1);
+        reset();
+        let result = std::panic::catch_unwind(|| popped(&entry));
+        assert_eq!(result.is_err(), cfg!(debug_assertions));
+        assert_eq!(snapshot().live_payload, 0);
+        assert_eq!(snapshot().journal_payload_bytes_peak, 0);
+    }
     #[test]
     fn journal_peaks_include_payload_and_clear_after_rollback_and_commit() {
         reset();
