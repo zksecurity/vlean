@@ -1,11 +1,16 @@
-use std::io::Cursor;
+use std::{io::Cursor, time::Instant};
 
 use crate::{KernelCircuit, EXPORTS_AIR, IMPORTS_AIR, PRIMS_AIR};
 use openvm_stark_backend::{test_utils::test_system_params_small, StarkEngine};
 use p3_field::PrimeCharacteristicRing;
+use p3_matrix::Matrix;
 use vlean_cert::{Certificate, ExprNode, Field, Fields, Row, RuleInstance, SlotKind};
 use vlean_hash as hash;
-use vlean_spike::{interactions::Traces, kernel::circuit::proving_ctx, Engine, F};
+use vlean_spike::{
+    interactions::Traces,
+    kernel::circuit::{prove, proving_ctx},
+    Engine, F,
+};
 use vlean_trace::{
     certificate::{emit_selected, Boundary},
     env,
@@ -27,20 +32,46 @@ const PHASE_EXPORTS: &[&str] = &[
     "throughDelta",
     "throughLet",
 ];
+const BATCHES: &[(&str, &str, &[&str])] = &[
+    ("PhaseA", PHASE, PHASE_EXPORTS),
+    (
+        "PhaseA with imports",
+        PHASE,
+        &["throughDelta", "throughLet"],
+    ),
+    (
+        "InitSelected",
+        INIT,
+        &[
+            "id",
+            "Function.comp",
+            "Function.const",
+            "Eq.symm",
+            "Eq.trans",
+        ],
+    ),
+    ("ExistsTrueLeft", EXISTS_TRUE_LEFT, &["exists_true_left"]),
+    ("EtaDomain", ETA_DOMAIN, &["witness"]),
+];
 
 fn emit(source: &str, names: &[&str]) -> Certificate {
+    emit_with_importer(source, names).0
+}
+
+fn emit_with_importer(source: &str, names: &[&str]) -> (Certificate, vlean_import::Import) {
     let mut importer = vlean_import::Import::new();
     importer.read(Cursor::new(source)).unwrap();
     let (env, decls) = env::load(Cursor::new(source)).unwrap();
     let boundary = Boundary::from_export(&env, &decls, &mut importer).unwrap();
-    emit_selected(
+    let cert = emit_selected(
         env,
         decls,
         boundary,
         &names.iter().map(|s| s.to_string()).collect::<Vec<_>>(),
         [7; 8],
     )
-    .unwrap()
+    .unwrap();
+    (cert, importer)
 }
 
 fn engine() -> Engine {
@@ -52,22 +83,7 @@ fn emitted_certificates_match_replay_commitments() {
     let circuit = KernelCircuit::new();
     let engine = engine();
     let (_, vk) = circuit.keygen(&engine);
-    for (source, names) in [
-        (PHASE, PHASE_EXPORTS),
-        (PHASE, &["throughDelta", "throughLet"][..]),
-        (
-            INIT,
-            &[
-                "id",
-                "Function.comp",
-                "Function.const",
-                "Eq.symm",
-                "Eq.trans",
-            ][..],
-        ),
-        (EXISTS_TRUE_LEFT, &["exists_true_left"][..]),
-        (ETA_DOMAIN, &["witness"][..]),
-    ] {
+    for &(_, source, names) in BATCHES {
         let cert = emit(source, names);
         let reference = vlean_refcheck::check(&cert).unwrap();
         let traces = circuit
@@ -273,14 +289,88 @@ fn malformed_witnesses_are_rejected_by_the_air_constraints() {
 }
 
 #[test]
-fn native_proof_smoke_test() {
+fn native_proofs_match_importer_commitments() {
     let circuit = KernelCircuit::new();
     let engine = engine();
+    let start = Instant::now();
     let (pk, vk) = circuit.keygen(&engine);
-    let cert = emit(PHASE, &["idProof"]);
-    let traces = circuit.traces(&cert, &vk).unwrap();
-    let proof = vlean_spike::kernel::circuit::prove(&engine, &pk, &traces).unwrap();
-    engine.verify(&vk, &proof).unwrap();
+    eprintln!(
+        "keygen {:.3?}; parameters {:?}",
+        start.elapsed(),
+        vk.inner.params
+    );
+
+    for &(label, source, names) in BATCHES {
+        let (cert, mut importer) = emit_with_importer(source, names);
+        let reference = vlean_refcheck::check(&cert).unwrap();
+        let cores: Vec<_> = names
+            .iter()
+            .map(|name| {
+                let index = importer
+                    .decls
+                    .iter()
+                    .position(|d| importer.name_string(d.name) == *name)
+                    .unwrap();
+                importer.core(index as u32)
+            })
+            .collect();
+        let expected_root = hash::export_tree(&cores);
+
+        let start = Instant::now();
+        let traces = circuit
+            .traces(&cert, &vk)
+            .unwrap_or_else(|error| panic!("{label}: trace generation: {error:#}"));
+        let trace_time = start.elapsed();
+        let start = Instant::now();
+        let proof = prove(&engine, &pk, &traces)
+            .unwrap_or_else(|error| panic!("{label}: CPU proving: {error:#}"));
+        let prove_time = start.elapsed();
+        let start = Instant::now();
+        engine
+            .verify(&vk, &proof)
+            .unwrap_or_else(|error| panic!("{label}: native verification: {error:?}"));
+        let verify_time = start.elapsed();
+
+        assert_eq!(proof.public_values[EXPORTS_AIR], expected_root, "{label}");
+        assert_eq!(
+            proof.public_values[IMPORTS_AIR],
+            hash::from_u32s(reference.import_chain),
+            "{label}"
+        );
+        assert_eq!(
+            proof.public_values[PRIMS_AIR],
+            hash::from_u32s(reference.prims),
+            "{label}"
+        );
+
+        let mut rows = 0;
+        let mut columns = 0;
+        let mut cells = 0;
+        let mut interactions = 0;
+        let mut logup_slots = 0;
+        let skip_height = 1 << vk.inner.params.l_skip;
+        for (index, trace) in traces.iter().enumerate() {
+            if let Some(trace) = trace {
+                let height = trace.matrix.height();
+                let width = trace.matrix.width();
+                rows += height;
+                columns += width;
+                cells += height * width;
+                let slots_per_row = vk.inner.per_air[index].num_interactions();
+                interactions += height * slots_per_row;
+                logup_slots += height.max(skip_height) * slots_per_row;
+            }
+        }
+        eprintln!(
+            "{label}: {} imports, {} exports, {} active AIRs, {rows} padded rows, \
+             {columns} columns, {cells} cells, {interactions} trace interaction slots, \
+             {logup_slots} LogUp slots, \
+             trace {trace_time:.3?}, prove {prove_time:.3?}, verify {verify_time:.3?}",
+            cert.imports.len(),
+            cert.exports.len(),
+            traces.iter().flatten().count(),
+        );
+    }
 }
 
 #[test]
