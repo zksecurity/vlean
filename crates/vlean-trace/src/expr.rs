@@ -58,7 +58,54 @@ pub struct Store {
     pub lctx: Vec<LocalDecl>,
 }
 
+/// Sizes of the arenas at a point in time (`Store::checkpoint`).
+#[derive(Clone, Copy, Debug)]
+pub struct Checkpoint {
+    levels: usize,
+    nodes: usize,
+    llists: usize,
+    nats: usize,
+    strs: usize,
+    lctx: usize,
+}
+
 impl Store {
+    pub fn checkpoint(&self) -> Checkpoint {
+        Checkpoint {
+            levels: self.levels.checkpoint(),
+            nodes: self.nodes.len(),
+            llists: self.llists.len(),
+            nats: self.nats.len(),
+            strs: self.strs.len(),
+            lctx: self.lctx.len(),
+        }
+    }
+
+    /// Removes everything created after `cp`. Callers must not keep identifiers created after it.
+    pub fn rollback(&mut self, cp: Checkpoint) {
+        for i in cp.nodes..self.nodes.len() {
+            self.map.remove(&self.nodes[i]);
+        }
+        self.nodes.truncate(cp.nodes);
+        self.lbr.truncate(cp.nodes);
+        self.has_fvar.truncate(cp.nodes);
+        self.has_lparam.truncate(cp.nodes);
+        for i in cp.llists..self.llists.len() {
+            self.llist_map.remove(&self.llists[i]);
+        }
+        self.llists.truncate(cp.llists);
+        for i in cp.nats..self.nats.len() {
+            self.nat_map.remove(&self.nats[i]);
+        }
+        self.nats.truncate(cp.nats);
+        for i in cp.strs..self.strs.len() {
+            self.str_map.remove(&self.strs[i]);
+        }
+        self.strs.truncate(cp.strs);
+        self.lctx.truncate(cp.lctx);
+        self.levels.rollback(cp.levels);
+    }
+
     pub fn new() -> Self {
         Self {
             levels: Levels::new(),

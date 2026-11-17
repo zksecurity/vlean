@@ -26,6 +26,7 @@ fn main() {
             let mut counts: Vec<_> = rep.stats.counts.iter().collect();
             counts.sort();
             println!("steps: {counts:?}");
+            println!("need theorem unfolding: {} {:?}", rep.needs_theorem_unfold.len(), rep.needs_theorem_unfold.iter().take(50).collect::<Vec<_>>());
             for (n, e) in rep.failed.iter().take(30) {
                 println!("FAILED {n}: {e}");
             }

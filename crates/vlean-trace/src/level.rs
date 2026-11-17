@@ -47,6 +47,19 @@ impl Levels {
         s
     }
 
+    /// Number of levels; levels created after a checkpoint are removed by `rollback`.
+    pub fn checkpoint(&self) -> usize {
+        self.nodes.len()
+    }
+    pub fn rollback(&mut self, n: usize) {
+        for i in n..self.nodes.len() {
+            self.map.remove(&self.nodes[i]);
+        }
+        self.nodes.truncate(n);
+        self.depth.truncate(n);
+        self.has_param.truncate(n);
+    }
+
     pub fn node(&self, l: L) -> LevelNode {
         self.nodes[l as usize]
     }

@@ -20,6 +20,9 @@ pub struct Report {
     pub checked_blocks: u64,
     /// Nested inductive blocks added without admission checks (not ported yet).
     pub unchecked_blocks: u64,
+    /// Declarations that fail with opaque theorems and pass when theorems may be unfolded
+    /// (open question 1 of DESIGN.md).
+    pub needs_theorem_unfold: Vec<String>,
     pub stats: Stats,
 }
 
@@ -28,6 +31,7 @@ pub struct Report {
 pub fn check_all(env: &mut Env, decls: Vec<Declaration>, opts: Options) -> Report {
     let mut rep = Report::default();
     for d in decls {
+        let cp = env.store.checkpoint();
         match d {
             Declaration::Simple(c) => {
                 let res = {
@@ -35,6 +39,18 @@ pub fn check_all(env: &mut Env, decls: Vec<Declaration>, opts: Options) -> Repor
                     let r = tc.check_simple(&c);
                     merge(&mut rep.stats, &tc.stats);
                     r
+                };
+                let res = match res {
+                    Err(e) if !opts.unfold_theorems => {
+                        let retry = Options { unfold_theorems: true };
+                        if TypeChecker::new(env, retry).check_simple(&c).is_ok() {
+                            rep.needs_theorem_unfold.push(env.name_string(c.name));
+                            Ok(())
+                        } else {
+                            Err(e)
+                        }
+                    }
+                    r => r,
                 };
                 match res {
                     Ok(()) => rep.checked += 1,
@@ -57,6 +73,8 @@ pub fn check_all(env: &mut Env, decls: Vec<Declaration>, opts: Options) -> Repor
                 }
             }
         }
+        // Terms built while checking are scratch: constants refer only to exported terms.
+        env.store.rollback(cp);
     }
     rep
 }
