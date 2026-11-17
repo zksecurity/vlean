@@ -1,16 +1,12 @@
 use super::*;
 impl Recording {
+    /// Returns zero without emitting a fact for identical ids; callers must omit
+    /// the optional premise in that case. Non-reflexive successes return a rank.
     pub fn defeq(&mut self, tc: &mut TypeChecker<'_>, a: E, b: E) -> R<u64> {
         if a == b {
             return Ok(0);
         } // Reflexivity is represented only by an omitted optional premise.
-        if self.equality_depth >= 256 {
-            return Self::unsupported("equality recursion budget");
-        }
-        self.equality_depth += 1;
-        let result = self.attempt(|s| s.defeq_core(tc, a, b));
-        self.equality_depth -= 1;
-        result
+        self.attempt(|s| s.defeq_core(tc, a, b))
     }
     fn defeq_core(&mut self, tc: &mut TypeChecker<'_>, a: E, b: E) -> R<u64> {
         if tc.env.store.lbr(a) != 0 || tc.env.store.lbr(b) != 0 {

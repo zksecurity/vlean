@@ -534,15 +534,21 @@ impl<'a> TypeChecker<'a> {
         if self.recording.is_some() {
             let scope = self.lparams.clone();
             return self.record(|r, tc| {
-                if infer_only {
+                // Keep the official port authoritative; reconstruct its successful
+                // base-calculus derivation as catalogue-sized rows.
+                let expected = tc.infer_type_core(e, infer_only)?;
+                let (actual, _) = if infer_only {
                     if let Some(scope) = scope {
                         r.scope = scope;
                     }
-                    r.infer(tc, e, true).map(|(t, _)| t)
+                    r.infer(tc, e, true)?
                 } else {
-                    r.check(tc, e, scope.as_deref().unwrap_or(&[]))
-                        .map(|(t, _)| t)
+                    r.check(tc, e, scope.as_deref().unwrap_or(&[]))?
+                };
+                if !tc.is_def_eq(expected, actual)? {
+                    return err("recorded type disagrees with the official kernel port");
                 }
+                Ok(actual)
             });
         }
         if self.env.store.has_loose_bvars(e) {

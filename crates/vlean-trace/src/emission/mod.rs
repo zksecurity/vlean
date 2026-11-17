@@ -34,7 +34,6 @@ pub struct Recording {
     pub fvar_levels: HashMap<E, u64>,
     /// Constant-fact ranks. Absent entries refer to imports at rank zero.
     pub constant_ranks: HashMap<N, u64>,
-    equality_depth: usize,
 }
 impl Recording {
     pub fn new() -> Self {
@@ -189,7 +188,6 @@ impl Default for Recording {
             scope: Vec::new(),
             fvar_levels: HashMap::new(),
             constant_ranks: HashMap::new(),
-            equality_depth: 0,
         }
     }
 }
