@@ -1,0 +1,528 @@
+{
+  "axiom_sets": {
+    "by_use": [
+      {
+        "axioms": [
+          "propext",
+          "Classical.choice",
+          "Quot.sound"
+        ],
+        "declarations": 67683
+      },
+      {
+        "axioms": [],
+        "declarations": 59930
+      },
+      {
+        "axioms": [
+          "propext"
+        ],
+        "declarations": 26218
+      },
+      {
+        "axioms": [
+          "propext",
+          "Quot.sound"
+        ],
+        "declarations": 20099
+      },
+      {
+        "axioms": [
+          "Classical.choice"
+        ],
+        "declarations": 1034
+      },
+      {
+        "axioms": [
+          "Quot.sound"
+        ],
+        "declarations": 285
+      },
+      {
+        "axioms": [
+          "Classical.choice",
+          "Quot.sound"
+        ],
+        "declarations": 169
+      },
+      {
+        "axioms": [
+          "propext",
+          "Classical.choice"
+        ],
+        "declarations": 120
+      },
+      {
+        "axioms": [
+          "sorryAx"
+        ],
+        "declarations": 1
+      }
+    ],
+    "distinct_in_use": 9,
+    "interned": 9
+  },
+  "blocks": {
+    "count": 2954,
+    "ctors_per_block": {
+      "max": 71,
+      "n": 2954,
+      "p50": 1,
+      "p90": 3,
+      "p99": 12,
+      "sum": 4810
+    },
+    "nested": 39,
+    "recursor_order_mismatches": 14,
+    "size": {
+      "max": 835,
+      "n": 2954,
+      "p50": 12,
+      "p90": 44,
+      "p99": 177,
+      "sum": 65429
+    },
+    "types_per_block": {
+      "1": 2944,
+      "12": 1,
+      "2": 7,
+      "4": 1,
+      "7": 1
+    }
+  },
+  "declarations": 175539,
+  "digest_memo_entries": {
+    "contexts": 491,
+    "per_context": 1953005,
+    "plain": 2113914
+  },
+  "distinct_expression_digests": 3795018,
+  "export": {
+    "expressions": 12027005,
+    "levels": 1265,
+    "lines": 13186176,
+    "names": 990305
+  },
+  "meta": {
+    "exporter": {
+      "name": "lean4export",
+      "version": "3.1.0"
+    },
+    "format": {
+      "version": "3.1.0"
+    },
+    "lean": {
+      "githash": "611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9",
+      "version": "4.36.0"
+    }
+  },
+  "per_kind": {
+    "Axiom": {
+      "declarations": 4,
+      "distinct_addresses": 4,
+      "size": {
+        "max": 28,
+        "n": 4,
+        "p50": 14,
+        "p90": 28,
+        "p99": 28,
+        "sum": 54
+      }
+    },
+    "Constructor": {
+      "declarations": 4810,
+      "distinct_addresses": 3982,
+      "size": {
+        "max": 835,
+        "n": 4810,
+        "p50": 11,
+        "p90": 64,
+        "p99": 511,
+        "sum": 161660
+      }
+    },
+    "Definition": {
+      "declarations": 82135,
+      "distinct_addresses": 69131,
+      "size": {
+        "max": 8264,
+        "n": 82135,
+        "p50": 46,
+        "p90": 187,
+        "p99": 663,
+        "sum": 7124719
+      }
+    },
+    "Inductive": {
+      "declarations": 2981,
+      "distinct_addresses": 2480,
+      "size": {
+        "max": 835,
+        "n": 2981,
+        "p50": 12,
+        "p90": 47,
+        "p99": 179,
+        "sum": 68406
+      }
+    },
+    "Opaque": {
+      "declarations": 2576,
+      "distinct_addresses": 1818,
+      "size": {
+        "max": 141,
+        "n": 2576,
+        "p50": 17,
+        "p90": 44,
+        "p99": 75,
+        "sum": 57093
+      }
+    },
+    "Quotient": {
+      "declarations": 4,
+      "distinct_addresses": 4,
+      "size": {
+        "max": 31,
+        "n": 4,
+        "p50": 26,
+        "p90": 31,
+        "p99": 31,
+        "sum": 78
+      }
+    },
+    "Recursor": {
+      "declarations": 3100,
+      "distinct_addresses": 2599,
+      "size": {
+        "max": 835,
+        "n": 3100,
+        "p50": 12,
+        "p90": 48,
+        "p99": 179,
+        "sum": 72866
+      }
+    },
+    "Theorem": {
+      "declarations": 79929,
+      "distinct_addresses": 69858,
+      "size": {
+        "max": 79001,
+        "n": 79929,
+        "p50": 109,
+        "p90": 495,
+        "p99": 2152,
+        "sum": 19366374
+      }
+    }
+  },
+  "shared_addresses": {
+    "declarations": 33519,
+    "examples": [
+      {
+        "count": 629,
+        "kind": "Definition",
+        "names": [
+          "Lean.Omega.Constraint.isImpossible._sparseCasesOn_1",
+          "_private.Lean.Elab.Term.TermElabM.0.Lean.Elab.Term.extraMsgToMsg._sparseCasesOn_1",
+          "_private.Lean.Meta.Tactic.Grind.Types.0.Lean.Meta.Grind.incCounter._sparseCasesOn_1",
+          "_private.Lean.Meta.Tactic.Grind.Arith.Linear.LinearM.0.Lean.Meta.Grind.Arith.Linear.getRingCore?._sparseCasesOn_1",
+          "_private.Lean.Environment.0.Lean.Kernel.Environment.Diagnostics.recordUnfold._sparseCasesOn_1",
+          "_private.Lean.ReducibilityAttrs.0.Lean.reducibilityCoreExt._sparseCasesOn_1"
+        ]
+      },
+      {
+        "count": 231,
+        "kind": "Opaque",
+        "names": [
+          "Lean.diagnostics",
+          "Lean.pp.rawOnError",
+          "Lean.Meta.tactic.hygienic",
+          "Lean.trace.profiler",
+          "Lean.trace.profiler.useHeartbeats",
+          "Lean.pp.raw"
+        ]
+      },
+      {
+        "count": 163,
+        "kind": "Definition",
+        "names": [
+          "_private.Lean.Meta.WHNF.0.Lean.Meta.toCtorWhenK.match_1",
+          "_private.Lean.Meta.Sym.SymM.0.Lean.Meta.Sym.unfoldReducibleStep.match_1",
+          "_private.Lean.Meta.Transform.0.Lean.Meta.zetaReduce.match_4",
+          "_private.Lean.Meta.Tactic.Grind.MatchCond.0.Lean.Meta.Grind.collectMatchCondLhssAndAbstract.go.match_1",
+          "_private.Lean.Meta.Sym.AlphaShareCommon.0.Lean.Meta.Sym.visit.match_1",
+          "_private.Lean.Meta.Sorry.0.Lean.Meta.forEachSorryM.match_1"
+        ]
+      },
+      {
+        "count": 162,
+        "kind": "Theorem",
+        "names": [
+          "_private.Std.Data.DHashMap.RawLemmas.0.Std.DHashMap.Raw.size_filter_eq_size_iff._simp_1_1",
+          "_private.Std.Data.DHashMap.RawLemmas.0.Std.DHashMap.Raw.mem_of_mem_map._simp_1_1",
+          "_private.Std.Data.DHashMap.RawLemmas.0.Std.DHashMap.Raw.mem_of_mem_union_of_not_mem_right._simp_1_1",
+          "_private.Std.Data.DHashMap.RawLemmas.0.Std.DHashMap.Raw.size_insertIfNew._simp_1_1",
+          "_private.Std.Data.DHashMap.RawLemmas.0.Std.DHashMap.Raw.mem_of_mem_insertIfNew._simp_1_1",
+          "_private.Std.Data.DHashMap.RawLemmas.0.Std.DHashMap.Raw.mem_of_mem_erase._simp_1_1"
+        ]
+      },
+      {
+        "count": 160,
+        "kind": "Definition",
+        "names": [
+          "Std.DTreeMap._auto_1",
+          "Std.TreeMap._auto_1",
+          "Std.TreeMap.Raw._auto_1",
+          "Std.DTreeMap.Raw._auto_1",
+          "Std.TreeSet._auto_1",
+          "Std.ExtTreeSet._auto_1"
+        ]
+      },
+      {
+        "count": 144,
+        "kind": "Theorem",
+        "names": [
+          "_private.Std.Data.DTreeMap.Internal.Lemmas.0.Std.DTreeMap.Internal.Impl.Equiv.mem_iff._simp_1_1",
+          "_private.Std.Data.DTreeMap.Internal.Lemmas.0.Std.DTreeMap.Internal.Impl.Const.mem_iff_isSome_get?._simp_1_1",
+          "_private.Std.Data.DTreeMap.Internal.Lemmas.0.Std.DTreeMap.Internal.Impl.getKey_eq._simp_1_3",
+          "_private.Std.Data.DTreeMap.Internal.Lemmas.0.Std.DTreeMap.Internal.Impl.mem_of_getKey?_eq_some._simp_1_3",
+          "_private.Std.Data.DTreeMap.Internal.Lemmas.0.Std.DTreeMap.Internal.Impl.minKey!_eq_iff_getKey?_eq_self_and_forall._simp_1_3",
+          "_private.Std.Data.DTreeMap.Internal.Queries.0.Std.DTreeMap.Internal.Impl.get._simp_3"
+        ]
+      },
+      {
+        "count": 143,
+        "kind": "Theorem",
+        "names": [
+          "_private.Std.Data.DTreeMap.Internal.Cell.0.Std.DTreeMap.Internal.Cell.containsKey_inner_toList._simp_1_3",
+          "_private.Std.Data.DTreeMap.Internal.Lemmas.0.Std.DTreeMap.Internal.Impl.Const.compare_minKey_modify_eq._simp_1_1",
+          "_private.Std.Data.DTreeMap.Internal.WF.Lemmas.0.Std.DTreeMap.Internal.Impl.toListModel_insertₘ._simp_1_1",
+          "_private.Std.Data.DTreeMap.Internal.Lemmas.0.Std.DTreeMap.Internal.Impl.Const.minKey!_modify._simp_1_1",
+          "_private.Std.Data.DTreeMap.Internal.Lemmas.0.Std.DTreeMap.Internal.Impl.getKeyD_congr._simp_1_1",
+          "_private.Std.Data.DTreeMap.Internal.Lemmas.0.Std.DTreeMap.Internal.Impl.get!_alter._simp_1_1"
+        ]
+      },
+      {
+        "count": 133,
+        "kind": "Definition",
+        "names": [
+          "Ordering.casesOn",
+          "Lean.OLeanLevel.casesOn",
+          "Lean.LBool.casesOn",
+          "Lean.MetavarKind.casesOn",
+          "Lean.Meta.EtaStructMode.casesOn",
+          "Lean.DefinitionSafety.casesOn"
+        ]
+      },
+      {
+        "count": 127,
+        "kind": "Definition",
+        "names": [
+          "_private.Lean.Meta.Tactic.Grind.Arith.Linear.LinearM.0.Lean.Meta.Grind.Arith.Linear.getRingCore?.match_1",
+          "_private.Lean.Meta.Basic.0.Lean.Meta.recordUnfold.match_1",
+          "_private.Lean.Meta.WHNF.0.Lean.Meta.unfoldDefinition?.match_1",
+          "_private.Lean.Meta.LitValues.0.Lean.Meta.getNatValue?.match_1",
+          "_private.Lean.Meta.Sym.Canon.0.Lean.Meta.Sym.Canon.normOfNatArgs?.match_1",
+          "_private.Lean.Level.0.Lean.Level.PP.toResult.match_1"
+        ]
+      },
+      {
+        "count": 116,
+        "kind": "Definition",
+        "names": [
+          "_private.Lean.Expr.0.Lean.Expr.isConst._sparseCasesOn_1",
+          "_private.Lean.Meta.Sym.SymM.0.Lean.Meta.Sym.unfoldReducibleStep._sparseCasesOn_4",
+          "_private.Lean.Meta.WHNF.0.Lean.Meta.matchConstAux._sparseCasesOn_4",
+          "_private.Lean.MonadEnv.0.Lean.matchConst._sparseCasesOn_3",
+          "_private.Lean.Meta.CtorRecognizer.0.Lean.Meta.isConstructorAppCore?._sparseCasesOn_3",
+          "_private.Lean.Meta.LitValues.0.Lean.Meta.getBoolLit?._sparseCasesOn_1"
+        ]
+      },
+      {
+        "count": 106,
+        "kind": "Definition",
+        "names": [
+          "List.compareLex._sparseCasesOn_1",
+          "Lean.Data.AC.evalList._sparseCasesOn_1",
+          "_private.Init.Data.AC.0.Lean.Data.AC.removeNeutrals.match_1.splitter._sparseCasesOn_2",
+          "_private.Init.Data.AC.0.Lean.Data.AC.evalList.match_1.splitter._sparseCasesOn_3",
+          "Nat.Internal.Linear.Poly.isNum?._sparseCasesOn_1",
+          "_private.Init.Data.Nat.Internal.Linear.0.Nat.Internal.Linear.Poly.isZero.match_1.splitter._sparseCasesOn_2"
+        ]
+      },
+      {
+        "count": 99,
+        "kind": "Definition",
+        "names": [
+          "_private.Init.Data.ToString.Name.0.Lean.Name.toStringWithToken.maybePseudoSyntax._sparseCasesOn_1",
+          "_private.Lean.Meta.Match.MatcherInfo.0.Lean.Meta.Match.Extension.getMatcherInfo?._sparseCasesOn_1",
+          "_private.Lean.Util.Trace.0.Lean.checkTraceOption.go._sparseCasesOn_1",
+          "_private.Init.Meta.Defs.0.Lean.Name.Internal.Meta.toStringWithToken.maybePseudoSyntax._sparseCasesOn_1",
+          "_private.Lean.Meta.LitValues.0.Lean.Meta.getBoolLit?._sparseCasesOn_2",
+          "_private.Lean.AddDecl.0.Lean.isNamespaceName._sparseCasesOn_1"
+        ]
+      },
+      {
+        "count": 92,
+        "kind": "Definition",
+        "names": [
+          "List.get?Internal._sparseCasesOn_1",
+          "_private.Lean.ScopedEnvExtension.0.Lean.ScopedEnvExtension.popScope._sparseCasesOn_1",
+          "_private.Lean.Util.InstantiateLevelParams.0.Lean.Expr.getParamSubst._sparseCasesOn_1",
+          "_private.Lean.Environment.0.Lean.AsyncContext.descr._sparseCasesOn_1",
+          "_private.Lean.AddDecl.0.Lean.addDeclCore._sparseCasesOn_5",
+          "_private.Lean.Meta.Tactic.Grind.Types.0.Lean.Meta.Grind.Goal.getEqcs._sparseCasesOn_1"
+        ]
+      },
+      {
+        "count": 92,
+        "kind": "Definition",
+        "names": [
+          "_private.Lean.Meta.Sym.SymM.0.Lean.Meta.Sym.unfoldReducibleStep.match_4",
+          "_private.Lean.Meta.WHNF.0.Lean.Meta.matchConstAux.match_4",
+          "_private.Lean.Expr.0.Lean.Expr.isConst.match_1",
+          "_private.Lean.MonadEnv.0.Lean.matchConst.match_3",
+          "_private.Lean.Meta.CtorRecognizer.0.Lean.Meta.isConstructorAppCore?.match_3",
+          "_private.Lean.Environment.0.Lean.subsumesInfo.isPropCheap.match_4"
+        ]
+      },
+      {
+        "count": 91,
+        "kind": "Definition",
+        "names": [
+          "Bool.casesOn",
+          "Float.Model.UnpackedFloat.Sign.casesOn",
+          "Lean.AsyncBranch.casesOn",
+          "Lean.RBColor.casesOn",
+          "Std.Tactic.BVDecide.BVBinPred.casesOn",
+          "Lean.Environment.Visibility.casesOn"
+        ]
+      },
+      {
+        "count": 90,
+        "kind": "Definition",
+        "names": [
+          "_private.Lean.Meta.Sorry.0.Lean.Meta.isLabeledSorry?.match_1",
+          "_private.Lean.Environment.0.Lean.Environment.addDeclCore.match_1",
+          "_private.Lean.AutoDecl.0.Lean.isAutoDeclOrPrivate_Internal.match_1",
+          "_private.Lean.Meta.Basic.0.Lean.Meta.withNewFVar.match_1",
+          "_private.Lean.Meta.Tactic.Simp.Types.0.Lean.Meta.Simp.recordSimpTheorem.match_1",
+          "_private.Lean.Meta.WHNF.0.Lean.Meta.mkNullaryCtor.match_1"
+        ]
+      },
+      {
+        "count": 81,
+        "kind": "Definition",
+        "names": [
+          "Ordering.swap.match_1",
+          "Array.compareLex.match_1",
+          "Float.Model.UnpackedFloat.normalize.match_1",
+          "_private.Lean.Meta.Basic.0.Lean.Meta.EtaStructMode.toUInt64.match_1",
+          "_private.Lean.Meta.SynthInstance.0.Lean.Meta.synthInstanceCore?.match_3",
+          "_private.Lean.Meta.Sym.Arith.Norm.0.Lean.Meta.Sym.Arith.normalizeRelCore.match_13"
+        ]
+      },
+      {
+        "count": 71,
+        "kind": "Definition",
+        "names": [
+          "_private.Lean.Meta.Tactic.Grind.Types.0.Lean.Meta.Grind.congrHash._sparseCasesOn_1",
+          "Lean.Expr.isForall._sparseCasesOn_1",
+          "_private.Lean.Meta.Sym.AlphaShareCommon.0.Lean.Meta.Sym.alphaEq._sparseCasesOn_7",
+          "_private.Lean.Meta.Tactic.Contradiction.0.Lean.Meta.mkGenDiseqMask.go._sparseCasesOn_1",
+          "_private.Lean.Expr.0.Lean.Expr.getForallBody._sparseCasesOn_1",
+          "_private.Lean.Meta.Tactic.Grind.Inv.0.Lean.Meta.Grind.checkMatchCondParent._sparseCasesOn_1"
+        ]
+      },
+      {
+        "count": 70,
+        "kind": "Definition",
+        "names": [
+          "_private.Lean.Data.Name.0.Lean.Name.eqStr._sparseCasesOn_1",
+          "_private.Init.Data.ToString.Name.0.Lean.Name.toStringWithSep._sparseCasesOn_1",
+          "_private.Init.Meta.Defs.0.Lean.Name.getRoot._sparseCasesOn_1",
+          "_private.Lean.Meta.LitValues.0.Lean.Meta.getBoolLit?._sparseCasesOn_3",
+          "_private.Lean.AddDecl.0.Lean.isNamespaceName._sparseCasesOn_2",
+          "Lean.Core.instMonadLogCoreM._sparseCasesOn_4"
+        ]
+      },
+      {
+        "count": 69,
+        "kind": "Inductive",
+        "names": [
+          "Ordering",
+          "Lean.AttributeKind",
+          "Lean.MessageSeverity",
+          "Lean.LocalDeclKind",
+          "Lean.MetavarKind",
+          "Lean.DefinitionSafety"
+        ]
+      },
+      {
+        "count": 69,
+        "kind": "Constructor",
+        "names": [
+          "Ordering.gt",
+          "Lean.AttributeKind.scoped",
+          "Lean.MessageSeverity.error",
+          "Lean.LocalDeclKind.auxDecl",
+          "Lean.MetavarKind.syntheticOpaque",
+          "Lean.DefinitionSafety.partial"
+        ]
+      },
+      {
+        "count": 69,
+        "kind": "Recursor",
+        "names": [
+          "Ordering.rec",
+          "Lean.AttributeKind.rec",
+          "Lean.MessageSeverity.rec",
+          "Lean.LocalDeclKind.rec",
+          "Lean.MetavarKind.rec",
+          "Lean.DefinitionSafety.rec"
+        ]
+      },
+      {
+        "count": 69,
+        "kind": "Constructor",
+        "names": [
+          "Ordering.eq",
+          "Lean.AttributeKind.local",
+          "Lean.MessageSeverity.warning",
+          "Lean.LocalDeclKind.implDetail",
+          "Lean.MetavarKind.synthetic",
+          "Lean.DefinitionSafety.safe"
+        ]
+      },
+      {
+        "count": 69,
+        "kind": "Constructor",
+        "names": [
+          "Ordering.lt",
+          "Lean.AttributeKind.global",
+          "Lean.MessageSeverity.information",
+          "Lean.LocalDeclKind.default",
+          "Lean.MetavarKind.natural",
+          "Lean.DefinitionSafety.unsafe"
+        ]
+      },
+      {
+        "count": 68,
+        "kind": "Definition",
+        "names": [
+          "Ordering.ctorIdx",
+          "Lean.OLeanLevel.ctorIdx",
+          "Lean.MetavarKind.ctorIdx",
+          "Lean.DefinitionSafety.ctorIdx",
+          "Lean.MessageSeverity.ctorIdx",
+          "IO.TaskState.ctorIdx"
+        ]
+      }
+    ],
+    "groups": 7856
+  },
+  "skipped": {
+    "unresolved": 0,
+    "unresolved_examples": [],
+    "unsafe_or_partial": {}
+  }
+}

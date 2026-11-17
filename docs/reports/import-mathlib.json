@@ -1,0 +1,531 @@
+{
+  "axiom_sets": {
+    "by_use": [
+      {
+        "axioms": [
+          "propext",
+          "Quot.sound",
+          "Classical.choice"
+        ],
+        "declarations": 440720
+      },
+      {
+        "axioms": [],
+        "declarations": 137050
+      },
+      {
+        "axioms": [
+          "propext",
+          "Quot.sound"
+        ],
+        "declarations": 79297
+      },
+      {
+        "axioms": [
+          "propext"
+        ],
+        "declarations": 69798
+      },
+      {
+        "axioms": [
+          "Quot.sound"
+        ],
+        "declarations": 9281
+      },
+      {
+        "axioms": [
+          "Classical.choice"
+        ],
+        "declarations": 1990
+      },
+      {
+        "axioms": [
+          "propext",
+          "Classical.choice"
+        ],
+        "declarations": 845
+      },
+      {
+        "axioms": [
+          "Quot.sound",
+          "Classical.choice"
+        ],
+        "declarations": 470
+      },
+      {
+        "axioms": [
+          "sorryAx"
+        ],
+        "declarations": 1
+      }
+    ],
+    "distinct_in_use": 9,
+    "interned": 9
+  },
+  "blocks": {
+    "count": 7130,
+    "ctors_per_block": {
+      "max": 71,
+      "n": 7130,
+      "p50": 1,
+      "p90": 2,
+      "p99": 8,
+      "sum": 10007
+    },
+    "nested": 42,
+    "reordered_recursor_blocks": 45,
+    "size": {
+      "max": 1690,
+      "n": 7130,
+      "p50": 37,
+      "p90": 196,
+      "p99": 628,
+      "sum": 573020
+    },
+    "type_order_mismatches": 0,
+    "types_per_block": {
+      "1": 7116,
+      "12": 1,
+      "2": 9,
+      "3": 2,
+      "4": 1,
+      "7": 1
+    },
+    "unrecognised_recursors": 0
+  },
+  "declarations": 739452,
+  "digest_memo_entries": {
+    "contexts": 3055,
+    "per_context": 29690995,
+    "plain": 3473446
+  },
+  "distinct_expression_digests": 28686991,
+  "export": {
+    "expressions": 107075511,
+    "levels": 48268,
+    "lines": 112121231,
+    "names": 4275325
+  },
+  "meta": {
+    "exporter": {
+      "name": "lean4export",
+      "version": "3.1.0"
+    },
+    "format": {
+      "version": "3.1.0"
+    },
+    "lean": {
+      "githash": "611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9",
+      "version": "4.36.0"
+    }
+  },
+  "per_kind": {
+    "Axiom": {
+      "declarations": 4,
+      "distinct_addresses": 4,
+      "size": {
+        "max": 28,
+        "n": 4,
+        "p50": 14,
+        "p90": 28,
+        "p99": 28,
+        "sum": 54
+      }
+    },
+    "Constructor": {
+      "declarations": 10007,
+      "distinct_addresses": 8833,
+      "size": {
+        "max": 1690,
+        "n": 10007,
+        "p50": 32,
+        "p90": 231,
+        "p99": 960,
+        "sum": 960392
+      }
+    },
+    "Definition": {
+      "declarations": 187318,
+      "distinct_addresses": 162416,
+      "size": {
+        "max": 30920,
+        "n": 187318,
+        "p50": 70,
+        "p90": 343,
+        "p99": 1155,
+        "sum": 27843223
+      }
+    },
+    "Inductive": {
+      "declarations": 7163,
+      "distinct_addresses": 6406,
+      "size": {
+        "max": 1690,
+        "n": 7163,
+        "p50": 37,
+        "p90": 197,
+        "p99": 622,
+        "sum": 577460
+      }
+    },
+    "Opaque": {
+      "declarations": 2855,
+      "distinct_addresses": 2002,
+      "size": {
+        "max": 1198,
+        "n": 2855,
+        "p50": 17,
+        "p90": 47,
+        "p99": 106,
+        "sum": 69700
+      }
+    },
+    "Quotient": {
+      "declarations": 4,
+      "distinct_addresses": 4,
+      "size": {
+        "max": 31,
+        "n": 4,
+        "p50": 26,
+        "p90": 31,
+        "p99": 31,
+        "sum": 78
+      }
+    },
+    "Recursor": {
+      "declarations": 7284,
+      "distinct_addresses": 6527,
+      "size": {
+        "max": 1690,
+        "n": 7284,
+        "p50": 37,
+        "p90": 195,
+        "p99": 620,
+        "sum": 581756
+      }
+    },
+    "Theorem": {
+      "declarations": 524817,
+      "distinct_addresses": 458123,
+      "size": {
+        "max": 95123,
+        "n": 524817,
+        "p50": 167,
+        "p90": 805,
+        "p99": 3530,
+        "sum": 200156363
+      }
+    }
+  },
+  "shared_addresses": {
+    "declarations": 129093,
+    "examples": [
+      {
+        "count": 1120,
+        "kind": "Definition",
+        "names": [
+          "CategoryTheory.Category.id_comp._autoParam",
+          "CategoryTheory.Category.comp_id._autoParam",
+          "CategoryTheory.Category.assoc._autoParam",
+          "CategoryTheory.Functor.map_id._autoParam",
+          "CategoryTheory.Functor.map_comp._autoParam",
+          "CategoryTheory.NatTrans.naturality._autoParam"
+        ]
+      },
+      {
+        "count": 750,
+        "kind": "Definition",
+        "names": [
+          "Lean.Omega.Constraint.isImpossible._sparseCasesOn_1",
+          "_private.Lean.Environment.0.Lean.Kernel.Environment.Diagnostics.recordUnfold._sparseCasesOn_1",
+          "_private.Lean.ReducibilityAttrs.0.Lean.reducibilityCoreExt._sparseCasesOn_1",
+          "_private.Lean.Meta.GetUnfoldableConst.0.Lean.Meta.getUnfoldableConst?._sparseCasesOn_4",
+          "_private.Lean.Meta.WHNF.0.Lean.Meta.matchConstAux._sparseCasesOn_1",
+          "_private.Lean.CoreM.0.Lean.Core.instantiateTypeLevelParams._sparseCasesOn_1"
+        ]
+      },
+      {
+        "count": 538,
+        "kind": "Definition",
+        "names": [
+          "CochainComplex.isZero_of_isStrictlyLE._auto_1",
+          "CochainComplex.isStrictlyGE_iff._auto_1",
+          "CochainComplex.isZero_of_isStrictlyGE._auto_1",
+          "CochainComplex.shortComplexTruncLEX₃ToTruncGE._auto_1",
+          "CochainComplex.g_shortComplexTruncLEX₃ToTruncGE._auto_1",
+          "CochainComplex.exactAt_of_isGE._auto_1"
+        ]
+      },
+      {
+        "count": 432,
+        "kind": "Theorem",
+        "names": [
+          "_private.Mathlib.Data.Multiset.UnionInter.0.Multiset.union_add_distrib._simp_1_1",
+          "_private.Mathlib.Data.Finsupp.Single.0.Finsupp.single_eq_pi_single._simp_1_1",
+          "_private.Mathlib.Algebra.Polynomial.Coeff.0.Polynomial.coeff_C_mul_X_pow._simp_1_1",
+          "_private.Init.Data.Int.Lemmas.0.Int.neg_ofNat_eq_negSucc_iff._simp_1_1",
+          "_private.Init.Data.Int.Lemmas.0.Int.neg_ofNat_eq_negSucc_add_one_iff._simp_1_1",
+          "_private.Init.Data.Rat.Lemmas.0.Rat.divInt_eq_divInt_iff._simp_1_4"
+        ]
+      },
+      {
+        "count": 417,
+        "kind": "Theorem",
+        "names": [
+          "_private.Mathlib.Algebra.MvPolynomial.Eval.0.MvPolynomial.eval₂_mul._simp_1_1",
+          "_private.Mathlib.Algebra.Group.Commute.Defs.0.Commute.mul_pow._simp_1_3",
+          "_private.Mathlib.Algebra.Group.Commute.Defs.0.Commute.left_comm._simp_1_1",
+          "_private.Mathlib.Algebra.Group.Invertible.Defs.0.invertibleMul._simp_1",
+          "_private.Mathlib.Tactic.NormNum.Basic.0.Mathlib.Meta.NormNum.isNNRat_mul._simp_1_1",
+          "_private.Mathlib.Tactic.NormNum.Basic.0.Mathlib.Meta.NormNum.isNNRat_add._simp_1_1"
+        ]
+      },
+      {
+        "count": 407,
+        "kind": "Theorem",
+        "names": [
+          "and_imp._simp_1",
+          "_private.Init.Data.List.Pairwise.0.List.pairwise_flatten._simp_1_4",
+          "_private.Mathlib.Data.List.Nodup.0.List.nodup_flatMap._simp_1_6",
+          "_private.Mathlib.Algebra.Module.Submodule.Map.0.Submodule.gciMapComap._simp_2",
+          "_private.Mathlib.Data.Finset.Lattice.Fold.0.Finset.sup_le_iff._simp_1_2",
+          "_private.Mathlib.Topology.Neighborhoods.0.all_mem_nhds._simp_1_1"
+        ]
+      },
+      {
+        "count": 406,
+        "kind": "Definition",
+        "names": [
+          "_private.Mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.NonUnital.0._auto_84",
+          "_private.Mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.NonUnital.0._auto_262",
+          "_private.Mathlib.Analysis.CStarAlgebra.ContinuousFunctionalCalculus.NonUnital.0._auto_230",
+          "isometry_cfcHom._auto_1",
+          "NonUnitalIsometricContinuousFunctionalCalculus.isGreatest_nnNorm_quasispectrum._auto_1",
+          "IsGreatest.nnNorm_cfcₙ._auto_5"
+        ]
+      },
+      {
+        "count": 387,
+        "kind": "Definition",
+        "names": [
+          "_private.Init.Prelude.0.Nat.ble_self_eq_true.match_1_1",
+          "_private.Init.Prelude.0.Nat.not_succ_le_self.match_1_1",
+          "_private.Init.Data.Nat.Basic.0.Nat.zero_add.match_1_1",
+          "_private.Init.Data.Nat.Basic.0.Nat.eq_zero_or_pos.match_1_1",
+          "_private.Init.Data.Nat.Basic.0.Nat.zero_mul.match_1_1",
+          "_private.Init.Data.Int.Lemmas.0.Int.subNatNat_self.match_1_1"
+        ]
+      },
+      {
+        "count": 346,
+        "kind": "Theorem",
+        "names": [
+          "exists_prop._simp_1",
+          "_private.Mathlib.Order.Directed.0.directedOn_iff_directed._simp_1_5",
+          "_private.Mathlib.Order.Filter.Basic.0.Filter.mem_biInf_of_directed._simp_1_2",
+          "_private.Mathlib.Order.Filter.Basic.0.Filter.eq_biInf_of_mem_iff_exists_mem._simp_1_2",
+          "_private.Mathlib.Order.Bounds.Basic.0.lt_isLUB_iff._simp_1_5",
+          "_private.Mathlib.Data.Set.Basic.0.Set.not_subset._simp_1_2"
+        ]
+      },
+      {
+        "count": 330,
+        "kind": "Opaque",
+        "names": [
+          "Lean.diagnostics",
+          "Lean.pp.rawOnError",
+          "Lean.Meta.tactic.hygienic",
+          "Lean.trace.profiler",
+          "Lean.trace.profiler.useHeartbeats",
+          "Lean.pp.raw"
+        ]
+      },
+      {
+        "count": 302,
+        "kind": "Theorem",
+        "names": [
+          "Set.mem_iUnion._simp_1",
+          "_private.Mathlib.Order.Filter.Basic.0.Filter.iInf_sets_eq._simp_1_3",
+          "_private.Mathlib.Order.Filter.Basic.0.Filter.mem_iInf_of_directed._simp_1_2",
+          "_private.Mathlib.Data.Set.Lattice.Indexed.0.Set.mem_iUnion₂._simp_1_1",
+          "_private.Mathlib.Data.Set.Lattice.Order.0.iSup_iUnion._simp_1_1",
+          "_private.Mathlib.Analysis.LocallyConvex.WithSeminorms.0.SeminormFamily.basisSets_iff._simp_1_2"
+        ]
+      },
+      {
+        "count": 287,
+        "kind": "Theorem",
+        "names": [
+          "_private.Mathlib.RingTheory.Ideal.Maps.0.Ideal.comap._simp_1",
+          "Set.mem_preimage._simp_1",
+          "_private.Mathlib.Order.Filter.AtTopBot.Basic.0.Filter.tendsto_atTop'._simp_1_2",
+          "_private.Mathlib.Order.Interval.Set.OrdConnectedComponent.0.Set.dual_ordSeparatingSet._simp_1_2",
+          "_private.Mathlib.Order.Interval.Set.OrdConnectedComponent.0.Set.dual_ordConnectedSection._simp_1_6",
+          "_private.Mathlib.Topology.Inseparable.0.Topology.IsInducing.specializes_iff._simp_1_2"
+        ]
+      },
+      {
+        "count": 255,
+        "kind": "Theorem",
+        "names": [
+          "Set.mem_image._simp_1",
+          "_private.Mathlib.Topology.Order.0.closure_induced._simp_1_3",
+          "_private.Mathlib.Topology.Category.Profinite.Nobeling.Basic.0.Profinite.NobelingProof.Products.eval_πs_image._simp_1_1",
+          "_private.Mathlib.Topology.Category.Profinite.Nobeling.Basic.0.Profinite.NobelingProof.Products.eval_πs_image'._simp_1_1",
+          "_private.Mathlib.Data.Finset.Image.0.Finset.coe_image._simp_1_2",
+          "_private.Mathlib.Order.Directed.0.directedOn_image._simp_1_2"
+        ]
+      },
+      {
+        "count": 254,
+        "kind": "Definition",
+        "names": [
+          "Std.Packages.PreorderOfLEArgs.le._autoParam",
+          "Std.Packages.PreorderOfLEArgs.decidableLE._autoParam",
+          "Ultrafilter.unique._auto_1",
+          "CategoryTheory.Limits.HasColimitsOfShape.has_colimit._autoParam",
+          "CategoryTheory.Limits.HasColimitsOfSize.has_colimits_of_shape._autoParam",
+          "CategoryTheory.LocallySmall.hom_small._autoParam"
+        ]
+      },
+      {
+        "count": 251,
+        "kind": "Theorem",
+        "names": [
+          "SetLike.mem_coe._simp_1",
+          "_private.Mathlib.RingTheory.Ideal.Maps.0.Ideal.comap._simp_2",
+          "_private.Mathlib.LinearAlgebra.Dimension.StrongRankCondition.0.linearIndependent_le_infinite_basis._simp_1_1",
+          "_private.Mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Defs.0.AffineSubspace.mem_direction_iff_eq_vsub._simp_1_1",
+          "_private.Mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Defs.0.direction_affineSpan._simp_1_1",
+          "AddCommGrpCat.Colimits.Quot.desc._simp_3"
+        ]
+      },
+      {
+        "count": 251,
+        "kind": "Theorem",
+        "names": [
+          "_private.Mathlib.Algebra.Order.CauSeq.Completion.0.CauSeq.Completion.ofRat_injective._simp_1_5",
+          "_private.Mathlib.LinearAlgebra.LinearIndependent.Defs.0.linearIndependent_iff'._simp_1_1",
+          "_private.Mathlib.Algebra.NoZeroSMulDivisors.Defs.0.instIsTorsionFreeOfIsDomainOfNoZeroSMulDivisors._simp_1",
+          "_private.Mathlib.AlgebraicGeometry.StructureSheaf.0.AlgebraicGeometry.StructureSheaf.toBasicOpenₗ_injective._simp_1_1",
+          "_private.Mathlib.RingTheory.TwoSidedIdeal.Kernel.0.TwoSidedIdeal.ker_eq_bot._simp_1_3",
+          "_private.Mathlib.MeasureTheory.Measure.Lebesgue.EqHaar.0.MeasureTheory.Measure.addHaar_submodule._simp_1_7"
+        ]
+      },
+      {
+        "count": 232,
+        "kind": "Theorem",
+        "names": [
+          "_private.Mathlib.Data.Multiset.FinsetOps.0.Multiset.ndunion_le._simp_1_2",
+          "_private.Mathlib.Data.List.Nodup.0.List.nodup_flatMap._simp_1_3",
+          "_private.Mathlib.Order.Interval.Set.Defs.0.Set.Ioo._simp_2",
+          "_private.Mathlib.Order.Directed.0.directedOn_iff_directed._simp_1_7",
+          "_private.Mathlib.Topology.Constructions.SumProd.0.mem_nhds_prod_iff'._simp_1_2",
+          "_private.Mathlib.Data.Set.Prod.0.Set.prod_image_image_eq._simp_1_3"
+        ]
+      },
+      {
+        "count": 230,
+        "kind": "Theorem",
+        "names": [
+          "forall_exists_index._simp_1",
+          "_private.Mathlib.Algebra.Module.Submodule.Map.0.Submodule.gciMapComap._simp_1",
+          "_private.Init.Data.List.Pairwise.0.List.pairwise_pmap._simp_1_3",
+          "_private.Init.Data.List.Pairwise.0.List.pairwise_iff_getElem._simp_1_3",
+          "_private.Std.Data.DTreeMap.Internal.WF.Lemmas.0.Std.DTreeMap.Internal.Impl.applyCell_eq_apply_toListModel._simp_1_4",
+          "_private.Init.Data.List.Lemmas.0.List.flatMap_eq_nil_iff._simp_1_1"
+        ]
+      },
+      {
+        "count": 228,
+        "kind": "Theorem",
+        "names": [
+          "Classical.not_forall._simp_1",
+          "Lean.Grind.not_forall",
+          "_private.Mathlib.Algebra.Order.CauSeq.Basic.0.CauSeq.abv_pos_of_not_limZero._simp_1_3",
+          "_private.Mathlib.Order.Bounds.Basic.0.lt_isLUB_iff._simp_1_3",
+          "_private.Mathlib.Data.Set.Basic.0.Set.not_subset._simp_1_1",
+          "_private.Mathlib.Order.Cover.0.not_covBy._simp_1_3"
+        ]
+      },
+      {
+        "count": 226,
+        "kind": "Theorem",
+        "names": [
+          "Set.mem_singleton_iff._simp_1",
+          "_private.Mathlib.Data.Set.Image.0.Set.range_eq_singleton_iff._simp_1_3",
+          "_private.Mathlib.Topology.Separation.Basic.0.t1Space_tfae._simp_1_4",
+          "_private.Mathlib.Order.Filter.Tendsto.0.Filter.tendsto_pure._simp_1_4",
+          "_private.Mathlib.Data.Set.Pairwise.Basic.0.Set.pairwise_insert._simp_1_2",
+          "_private.Mathlib.Analysis.LocallyConvex.WithSeminorms.0.SeminormFamily.basisSets_iff._simp_1_4"
+        ]
+      },
+      {
+        "count": 223,
+        "kind": "Theorem",
+        "names": [
+          "not_and._simp_1",
+          "_private.Mathlib.Algebra.Order.CauSeq.Basic.0.CauSeq.abv_pos_of_not_limZero._simp_1_2",
+          "_private.Init.Data.List.Find.0.List.findIdx_lt_length._simp_1_2",
+          "_private.Mathlib.Order.Filter.Bases.Basic.0.Filter.HasBasis.disjoint_iff._simp_1_5",
+          "_private.Mathlib.Order.Cover.0.not_covBy._simp_1_2",
+          "_private.Init.Data.List.Lemmas.0.List.filter_eq_nil_iff._simp_1_2"
+        ]
+      },
+      {
+        "count": 222,
+        "kind": "Theorem",
+        "names": [
+          "_private.Mathlib.CategoryTheory.Sites.DenseSubsite.Basic.0.CategoryTheory.Functor.IsCoverDense.compatiblePreserving._simp_1_2",
+          "_private.Mathlib.CategoryTheory.Limits.Cones.0.CategoryTheory.Limits.ConeMorphism.map_w._simp_1_1",
+          "_private.Mathlib.Algebra.Category.ModuleCat.Stalk.0.CategoryTheory.Limits.filteredColimitsModule._simp_2",
+          "_private.Mathlib.Geometry.RingedSpace.OpenImmersion.0.AlgebraicGeometry.PresheafedSpace.IsOpenImmersion.pullbackConeOfLeftFst._simp_6",
+          "_private.Mathlib.Geometry.RingedSpace.OpenImmersion.0.AlgebraicGeometry.PresheafedSpace.IsOpenImmersion.inv_invApp._simp_1_1",
+          "_private.Mathlib.Geometry.RingedSpace.PresheafedSpace.Gluing.0.AlgebraicGeometry.PresheafedSpace.GlueData.ιInvApp_π._simp_1_4"
+        ]
+      },
+      {
+        "count": 206,
+        "kind": "Theorem",
+        "names": [
+          "Set.mem_range._simp_1",
+          "_private.Mathlib.Data.Set.Image.0.Set.range_eq_singleton_iff._simp_1_2",
+          "_private.Mathlib.Order.Interval.Set.OrdConnectedComponent.0.Set.dual_ordConnectedSection._simp_1_4",
+          "_private.Mathlib.Algebra.Module.Submodule.Lattice.0.Submodule.coe_iInf._simp_1_1",
+          "_private.Mathlib.Data.Set.Image.0.Option.injective_iff._simp_1_1",
+          "_private.Mathlib.Order.SuccPred.Limit.0.Order.not_isSuccPrelimit_iff_mem_range_succ._simp_1_4"
+        ]
+      },
+      {
+        "count": 204,
+        "kind": "Theorem",
+        "names": [
+          "not_exists._simp_1",
+          "Lean.Grind.not_exists",
+          "_private.Mathlib.Basic.Nontrivial.Defs.0.not_nontrivial_iff_subsingleton._simp_1_3",
+          "_private.Mathlib.Algebra.Order.CauSeq.Basic.0.CauSeq.abv_pos_of_not_limZero._simp_1_1",
+          "_private.Mathlib.Data.Set.Basic.0.Set.not_nonempty_iff_eq_empty._simp_1_2",
+          "_private.Mathlib.Order.CompleteBooleanAlgebra.0.CompleteLinearOrder.toCompletelyDistribLattice._simp_3"
+        ]
+      },
+      {
+        "count": 191,
+        "kind": "Definition",
+        "names": [
+          "Filter.limsInf_le_limsSup._auto_1",
+          "Filter.limsInf_le_limsSup._auto_3",
+          "Filter.liminf_le_of_le._auto_1",
+          "Filter.le_limsup_of_le._auto_1",
+          "Filter.limsSup_le_limsSup_of_le._auto_1",
+          "Filter.limsSup_le_limsSup_of_le._auto_3"
+        ]
+      }
+    ],
+    "groups": 33956
+  },
+  "skipped": {
+    "unresolved": 0,
+    "unresolved_examples": [],
+    "unsafe_or_partial": {}
+  }
+}

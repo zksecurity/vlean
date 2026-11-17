@@ -1,0 +1,524 @@
+{
+  "axiom_sets": {
+    "by_use": [
+      {
+        "axioms": [
+          "propext",
+          "Quot.sound",
+          "Classical.choice"
+        ],
+        "declarations": 36556
+      },
+      {
+        "axioms": [],
+        "declarations": 28739
+      },
+      {
+        "axioms": [
+          "propext"
+        ],
+        "declarations": 16730
+      },
+      {
+        "axioms": [
+          "propext",
+          "Quot.sound"
+        ],
+        "declarations": 16311
+      },
+      {
+        "axioms": [
+          "Classical.choice"
+        ],
+        "declarations": 470
+      },
+      {
+        "axioms": [
+          "Quot.sound"
+        ],
+        "declarations": 258
+      },
+      {
+        "axioms": [
+          "Quot.sound",
+          "Classical.choice"
+        ],
+        "declarations": 169
+      },
+      {
+        "axioms": [
+          "propext",
+          "Classical.choice"
+        ],
+        "declarations": 72
+      },
+      {
+        "axioms": [
+          "sorryAx"
+        ],
+        "declarations": 1
+      }
+    ],
+    "distinct_in_use": 9,
+    "interned": 9
+  },
+  "blocks": {
+    "count": 1022,
+    "ctors_per_block": {
+      "max": 64,
+      "n": 1022,
+      "p50": 1,
+      "p90": 2,
+      "p99": 12,
+      "sum": 1653
+    },
+    "nested": 3,
+    "recursor_order_mismatches": 0,
+    "size": {
+      "max": 835,
+      "n": 1022,
+      "p50": 21,
+      "p90": 76,
+      "p99": 316,
+      "sum": 39481
+    },
+    "types_per_block": {
+      "1": 1022
+    }
+  },
+  "declarations": 99306,
+  "digest_memo_entries": {
+    "contexts": 243,
+    "per_context": 1481884,
+    "plain": 701457
+  },
+  "distinct_expression_digests": 2019308,
+  "export": {
+    "expressions": 9467771,
+    "levels": 918,
+    "lines": 10123010,
+    "names": 557695
+  },
+  "meta": {
+    "exporter": {
+      "name": "lean4export",
+      "version": "3.1.0"
+    },
+    "format": {
+      "version": "3.1.0"
+    },
+    "lean": {
+      "githash": "611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9",
+      "version": "4.36.0"
+    }
+  },
+  "per_kind": {
+    "Axiom": {
+      "declarations": 4,
+      "distinct_addresses": 4,
+      "size": {
+        "max": 28,
+        "n": 4,
+        "p50": 14,
+        "p90": 28,
+        "p99": 28,
+        "sum": 54
+      }
+    },
+    "Constructor": {
+      "declarations": 1653,
+      "distinct_addresses": 1397,
+      "size": {
+        "max": 835,
+        "n": 1653,
+        "p50": 19,
+        "p90": 133,
+        "p99": 695,
+        "sum": 101042
+      }
+    },
+    "Definition": {
+      "declarations": 26532,
+      "distinct_addresses": 22757,
+      "size": {
+        "max": 8264,
+        "n": 26532,
+        "p50": 46,
+        "p90": 157,
+        "p99": 652,
+        "sum": 2163536
+      }
+    },
+    "Inductive": {
+      "declarations": 1022,
+      "distinct_addresses": 836,
+      "size": {
+        "max": 835,
+        "n": 1022,
+        "p50": 21,
+        "p90": 76,
+        "p99": 316,
+        "sum": 39481
+      }
+    },
+    "Opaque": {
+      "declarations": 337,
+      "distinct_addresses": 236,
+      "size": {
+        "max": 141,
+        "n": 337,
+        "p50": 16,
+        "p90": 34,
+        "p99": 58,
+        "sum": 6487
+      }
+    },
+    "Quotient": {
+      "declarations": 4,
+      "distinct_addresses": 4,
+      "size": {
+        "max": 31,
+        "n": 4,
+        "p50": 26,
+        "p90": 31,
+        "p99": 31,
+        "sum": 78
+      }
+    },
+    "Recursor": {
+      "declarations": 1026,
+      "distinct_addresses": 840,
+      "size": {
+        "max": 835,
+        "n": 1026,
+        "p50": 21,
+        "p90": 76,
+        "p99": 316,
+        "sum": 39570
+      }
+    },
+    "Theorem": {
+      "declarations": 68728,
+      "distinct_addresses": 60311,
+      "size": {
+        "max": 79001,
+        "n": 68728,
+        "p50": 117,
+        "p90": 514,
+        "p99": 2278,
+        "sum": 17605821
+      }
+    }
+  },
+  "shared_addresses": {
+    "declarations": 17888,
+    "examples": [
+      {
+        "count": 162,
+        "kind": "Theorem",
+        "names": [
+          "_private.Std.Data.DHashMap.RawLemmas.0.Std.DHashMap.Raw.Const.mem_iff_isSome_get?._simp_1_1",
+          "_private.Std.Data.DHashMap.RawLemmas.0.Std.DHashMap.Raw.Const.get?_map'._simp_1_1",
+          "_private.Std.Data.DHashMap.RawLemmas.0.Std.DHashMap.Raw.size_filter_eq_size_iff._simp_1_1",
+          "_private.Std.Data.DHashMap.RawLemmas.0.Std.DHashMap.Raw.mem_iff_isSome_get?._simp_1_1",
+          "_private.Std.Data.DHashMap.RawLemmas.0.Std.DHashMap.Raw.get?_eq_some_iff._simp_1_1",
+          "_private.Std.Data.DHashMap.RawLemmas.0.Std.DHashMap.Raw.mem_of_mem_map._simp_1_1"
+        ]
+      },
+      {
+        "count": 160,
+        "kind": "Definition",
+        "names": [
+          "Std.DTreeMap._auto_1",
+          "Std.TreeSet._auto_1",
+          "Std.TreeMap._auto_1",
+          "Std.ExtTreeMap._auto_1",
+          "Std.ExtDTreeMap._auto_1",
+          "Std.DTreeMap.isSetoid._auto_1"
+        ]
+      },
+      {
+        "count": 144,
+        "kind": "Theorem",
+        "names": [
+          "_private.Std.Data.DTreeMap.Internal.Lemmas.0.Std.DTreeMap.Internal.Impl.Equiv.mem_iff._simp_1_1",
+          "_private.Std.Data.DTreeMap.Internal.Queries.0.Std.DTreeMap.Internal.Impl.get._simp_3",
+          "_private.Std.Data.DTreeMap.Internal.Lemmas.0.Std.DTreeMap.Internal.Impl.Const.maxKey!_alter_eq_self._simp_1_3",
+          "_private.Std.Data.DTreeMap.Internal.Lemmas.0.Std.DTreeMap.Internal.Impl.Const.getKey!_modify_self._simp_1_3",
+          "_private.Std.Data.DTreeMap.Internal.Lemmas.0.Std.DTreeMap.Internal.Impl.Const.mem_iff_isSome_get?._simp_1_1",
+          "_private.Std.Data.DTreeMap.Internal.Lemmas.0.Std.DTreeMap.Internal.Impl.getKey_eq._simp_1_3"
+        ]
+      },
+      {
+        "count": 143,
+        "kind": "Theorem",
+        "names": [
+          "_private.Std.Data.DTreeMap.Internal.Cell.0.Std.DTreeMap.Internal.Cell.containsKey_inner_toList._simp_1_3",
+          "_private.Std.Data.DTreeMap.Internal.Lemmas.0.Std.DTreeMap.Internal.Impl.Const.compare_minKey_modify_eq._simp_1_1",
+          "_private.Std.Data.DTreeMap.Internal.WF.Lemmas.0.Std.DTreeMap.Internal.Impl.toListModel_insertₘ._simp_1_1",
+          "_private.Std.Data.DTreeMap.Internal.Lemmas.0.Std.DTreeMap.Internal.Impl.Const.distinct_keys_toList._simp_1_1",
+          "_private.Std.Data.DTreeMap.Internal.Lemmas.0.Std.DTreeMap.Internal.Impl.Const.minKey!_modify._simp_1_1",
+          "_private.Std.Data.DTreeMap.Internal.WF.Lemmas.0.Std.DTreeMap.Internal.Impl.toListModel_eraseₘ._simp_1_1"
+        ]
+      },
+      {
+        "count": 67,
+        "kind": "Theorem",
+        "names": [
+          "_private.Std.Data.DHashMap.Lemmas.0.Std.DHashMap.Const.get?_eq_none._simp_1_1",
+          "_private.Std.Data.DHashMap.Lemmas.0.Std.DHashMap.Const.mem_alter._simp_1_1",
+          "_private.Std.Data.DHashMap.Lemmas.0.Std.DHashMap.Const.mem_alter_of_beq_eq_false._simp_1_1",
+          "_private.Std.Data.DHashMap.Lemmas.0.Std.DHashMap.Const.getKeyD_insertManyIfNewUnit_list_of_not_mem_of_contains_eq_false._simp_1_1",
+          "_private.Std.Data.DHashMap.Lemmas.0.Std.DHashMap.Const.getKey!_insertManyIfNewUnit_list_of_not_mem_of_mem._simp_1_1",
+          "_private.Std.Data.DHashMap.Lemmas.0.Std.DHashMap.Equiv.mem_iff._simp_1_1"
+        ]
+      },
+      {
+        "count": 64,
+        "kind": "Theorem",
+        "names": [
+          "beq_iff_eq._simp_1",
+          "_private.Std.Data.DTreeMap.Internal.WF.Lemmas.0.Std.DTreeMap.Internal.Impl.applyPartition_eq._simp_1_6",
+          "_private.Std.Data.DTreeMap.Internal.WF.Lemmas.0.Std.DTreeMap.Internal.Impl.toListModel_filter_lt_of_lt._simp_1_2",
+          "_private.Std.Data.DTreeMap.Internal.WF.Lemmas.0.Std.DTreeMap.Internal.Impl.ordered_updateCell._simp_1_4",
+          "_private.Init.Data.String.Decode.0.UInt8.isUTF8ContinuationByte_iff_toBitVec._simp_1_2",
+          "_private.Std.Sat.AIG.Basic.0.Std.Sat.AIG.Cache.WF.push_cache._simp_1_1"
+        ]
+      },
+      {
+        "count": 58,
+        "kind": "Theorem",
+        "names": [
+          "_private.Std.Do.Triple.SpecLemmas.0.Std.Do.Spec.throw_Except._simp_1_1",
+          "_private.Std.Do.Triple.SpecLemmas.0.Std.Do.Spec.adapt_ExceptT._simp_1_1",
+          "_private.Std.Do.Triple.SpecLemmas.0.Std.Do.Spec.monadMap_trans._simp_1_1",
+          "_private.Std.Do.Triple.SpecLemmas.0.Std.Do.Spec.liftWith_StateT._simp_1_1",
+          "_private.Std.Do.Triple.SpecLemmas.0.Std.Do.Spec.orElse_OptionT._simp_1_1",
+          "_private.Std.Do.Triple.SpecLemmas.0.Std.Do.Spec.tryCatch_ExceptT_lift._simp_1_1"
+        ]
+      },
+      {
+        "count": 53,
+        "kind": "Theorem",
+        "names": [
+          "_private.Init.Data.String.Basic.0.String.Slice.Pos.ofStr._simp_2",
+          "_private.Init.Data.String.PosRaw.0.String.Pos.Raw.offsetBy_unoffsetBy_of_le._simp_1_1",
+          "_private.Init.Data.String.Basic.0.String.Pos.Raw.isValidUTF8_extract_iff._simp_1_1",
+          "_private.Init.Data.String.Defs.0.String.Pos.Raw.isValid_empty_iff._simp_1_1",
+          "_private.Init.Data.String.Defs.0.String.Pos.Raw.isValid_zero._simp_1_1",
+          "_private.Init.Data.String.Basic.0.String.Pos.Raw.IsValid.isValidUTF8_extract_utf8ByteSize._simp_1_1"
+        ]
+      },
+      {
+        "count": 52,
+        "kind": "Definition",
+        "names": [
+          "_private.Init.Prelude.0.Nat.ble_self_eq_true.match_1_1",
+          "_private.Init.Prelude.0.Nat.not_succ_le_self.match_1_1",
+          "_private.Init.Data.Nat.Basic.0.Nat.zero_add.match_1_1",
+          "_private.Init.Data.Nat.Basic.0.Nat.eq_zero_or_pos.match_1_1",
+          "_private.Init.Data.Nat.Basic.0.Nat.zero_mul.match_1_1",
+          "_private.Init.Data.Nat.Basic.0.Nat.sub_le_sub_right.match_1_1"
+        ]
+      },
+      {
+        "count": 52,
+        "kind": "Theorem",
+        "names": [
+          "_private.Init.Data.List.Lemmas.0.List.mem_filterMap._simp_1_2",
+          "_private.Init.Data.Option.List.0.Option.mem_toList._simp_1_1",
+          "_private.Init.Data.Int.Lemmas.0.Int.neg_ofNat_eq_negSucc_iff._simp_1_1",
+          "_private.Init.Data.Int.Lemmas.0.Int.neg_ofNat_eq_negSucc_add_one_iff._simp_1_1",
+          "_private.Init.Grind.Ring.Basic.0.Lean.Grind.IsCharP.mk'._simp_2",
+          "_private.Init.Data.Range.Polymorphic.Lemmas.0.Std.Rco.toList_succ_succ_eq_map._simp_1_4"
+        ]
+      },
+      {
+        "count": 50,
+        "kind": "Theorem",
+        "names": [
+          "_private.Init.Data.Nat.Bitwise.Basic.0.PSigma.casesOn._arg_pusher",
+          "_private.Init.Data.Nat.Gcd.0.PSigma.casesOn._arg_pusher",
+          "_private.Init.Data.Nat.Power2.Basic.0.PSigma.casesOn._arg_pusher",
+          "_private.Init.Data.Array.Basic.0.PSigma.casesOn._arg_pusher",
+          "_private.Std.Data.DHashMap.Internal.Defs.0.PSigma.casesOn._arg_pusher",
+          "_private.Std.Data.DTreeMap.Internal.Operations.0.PSigma.casesOn._arg_pusher"
+        ]
+      },
+      {
+        "count": 48,
+        "kind": "Theorem",
+        "names": [
+          "gt_iff_lt._simp_1",
+          "ge_iff_le._simp_1",
+          "_private.Init.Data.BitVec.Lemmas.0.BitVec.getLsbD_shiftLeft._simp_1_1",
+          "_private.Init.Data.BitVec.Lemmas.0.BitVec.getElem_shiftLeft._simp_1_1",
+          "_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.le_val_assemble₄._simp_1_3",
+          "_private.Init.Data.BitVec.Bootstrap.0.BitVec.getElem_cons._simp_1_3"
+        ]
+      },
+      {
+        "count": 47,
+        "kind": "Theorem",
+        "names": [
+          "_private.Init.Data.String.Basic.0.String.Pos.Raw.isValidUTF8_extract_iff._simp_1_2",
+          "_private.Init.Data.String.Basic.0.String.Pos.Raw.isValid_iff_isUTF8FirstByte._simp_1_1",
+          "_private.Init.Data.String.PosRaw.0.String.Pos.Raw.lt_of_lt_of_le._simp_1_2",
+          "_private.Init.Data.String.Defs.0.String.Slice.getUTF8Byte._simp_1",
+          "_private.Init.Data.String.Basic.0.String.Pos.Raw.isValidForSlice_eq_true_iff._simp_1_5",
+          "_private.Init.Data.String.Basic.0.String.Pos.Raw.isValid_iff_isSome_utf8DecodeChar?._simp_1_2"
+        ]
+      },
+      {
+        "count": 46,
+        "kind": "Theorem",
+        "names": [
+          "and_imp._simp_1",
+          "_private.Init.Data.List.Lemmas.0.List.flatMap_eq_nil_iff._simp_1_2",
+          "_private.Init.Data.Array.Lemmas.0.Array.all_iff_forall._simp_1_5",
+          "_private.Std.Data.DTreeMap.Internal.WF.Lemmas.0.Std.DTreeMap.Internal.Impl.applyCell_eq_apply_toListModel._simp_1_5",
+          "_private.Std.Data.Internal.List.Associative.0.Std.Internal.List.getEntry?_eq_some_iff._simp_1_5",
+          "_private.Init.Data.Order.Lemmas.0.Std.instLawfulBEqOfLawfulOrderBEqOfIsPartialOrder._simp_1"
+        ]
+      },
+      {
+        "count": 46,
+        "kind": "Theorem",
+        "names": [
+          "Nat.not_lt._simp_1",
+          "_private.Std.Data.DTreeMap.Internal.Balancing.0.Std.DTreeMap.Internal.Impl.balance!_eq_balanceₘ._simp_1_33",
+          "_private.Init.Data.BitVec.Lemmas.0.BitVec.extractLsb'_append_extractLsb'_eq_extractLsb'._simp_1_2",
+          "_private.Init.Data.BitVec.Lemmas.0.BitVec.extractLsb'_append_eq_ite._simp_1_2",
+          "_private.Init.Data.BitVec.Lemmas.0.BitVec.extractLsb'_append_eq_of_add_le._simp_1_2",
+          "_private.Init.Data.String.Basic.0.String.Pos.Raw.isValid_iff_isUTF8FirstByte._simp_1_7"
+        ]
+      },
+      {
+        "count": 46,
+        "kind": "Theorem",
+        "names": [
+          "_private.Std.Data.DHashMap.Internal.RawLemmas.0.Std.DHashMap.Internal.Raw₀.erase_equiv_congr._simp_1_1",
+          "_private.Std.Data.DHashMap.Internal.RawLemmas.0.Std.DHashMap.Internal.Raw₀.Equiv.diff_congr._simp_1_1",
+          "_private.Std.Data.DHashMap.Internal.RawLemmas.0.Std.DHashMap.Internal.Raw₀.insertIfNew_equiv_congr._simp_1_1",
+          "_private.Std.Data.DHashMap.Internal.RawLemmas.0.Std.DHashMap.Internal.Raw₀.map_id_equiv._simp_1_1",
+          "_private.Std.Data.DHashMap.Internal.RawLemmas.0.Std.DHashMap.Internal.Raw₀.Const.insertManyIfNewUnit_list_equiv_congr._simp_1_1",
+          "_private.Std.Data.DHashMap.Internal.RawLemmas.0.Std.DHashMap.Internal.Raw₀.insert_equiv_congr._simp_1_1"
+        ]
+      },
+      {
+        "count": 45,
+        "kind": "Definition",
+        "names": [
+          "Lean.Omega.Constraint.isImpossible._sparseCasesOn_1",
+          "Std.Sat.AIG.mkGateCached.go._sparseCasesOn_1",
+          "_private.Std.Sat.AIG.CachedLemmas.0.Std.Sat.AIG.mkGateCached.go.match_1.splitter._sparseCasesOn_2",
+          "_private.Std.Http.Data.Body.Stream.0.Std.Http.Body.Channel.decreaseKnownSize._sparseCasesOn_1",
+          "_private.Std.Time.Format.Basic.0.Std.Time.parseOffset._sparseCasesOn_3",
+          "Array.findSomeM?._sparseCasesOn_1"
+        ]
+      },
+      {
+        "count": 42,
+        "kind": "Definition",
+        "names": [
+          "_private.Init.GetElem.0.List.getElem?_eq_none_iff.match_1_1",
+          "_private.Init.Data.List.Lemmas.0.List.getElem?_eq_some_iff.match_1_1",
+          "_private.Init.Data.List.Perm.0.List.Perm.refl.match_1_1",
+          "_private.Init.Data.List.Lemmas.0.List.mem_map.match_1_1",
+          "_private.Init.Data.List.Sublist.0.List.Sublist.refl.match_1_1",
+          "_private.Init.Data.List.Sublist.0.List.nil_sublist.match_1_1"
+        ]
+      },
+      {
+        "count": 42,
+        "kind": "Theorem",
+        "names": [
+          "List.mem_cons._simp_1",
+          "_private.Init.Data.List.Perm.0.List.Perm.mem_iff._simp_1_1",
+          "_private.Std.Data.DHashMap.Internal.WF.0.Std.DHashMap.Internal.Raw₀.isHashSelf_reinsertAux._simp_1_1",
+          "_private.Std.Data.DHashMap.Internal.WF.0.Std.DHashMap.Internal.Raw₀.isHashSelf_consₘ._simp_1_1",
+          "_private.Std.Data.Internal.List.Associative.0.Std.Internal.List.mem_eraseKey_of_key_beq_eq_false._simp_1_3",
+          "_private.Std.Data.Internal.List.Associative.0.Std.Internal.List.mem_replaceEntry_of_beq_eq_false._simp_1_3"
+        ]
+      },
+      {
+        "count": 42,
+        "kind": "Theorem",
+        "names": [
+          "_private.Init.Data.UInt.Bitwise.0.USize.shiftLeft_zero._simp_1_1",
+          "_private.Init.Data.Range.Polymorphic.UInt.0.USize.succ?_ofBitVec._simp_1_1",
+          "_private.Init.Data.Range.Polymorphic.UInt.0.USize.instLawfulHasSize._simp_2",
+          "_private.Init.Data.UInt.Lemmas.0.USize.neg_inj._simp_1_1",
+          "_private.Init.Data.UInt.Lemmas.0.USize.lt_one_iff._simp_1_2",
+          "_private.Init.Data.UInt.Bitwise.0.USize.and_not_self._simp_1_1"
+        ]
+      },
+      {
+        "count": 42,
+        "kind": "Theorem",
+        "names": [
+          "_private.Std.Data.DTreeMap.Internal.Lemmas.0.Std.DTreeMap.Internal.Impl.equiv_empty_iff_isEmpty._simp_1_1",
+          "_private.Std.Data.DTreeMap.Internal.Lemmas.0.Std.DTreeMap.Internal.Impl.Equiv.constModify._simp_1_4",
+          "_private.Std.Data.DTreeMap.Internal.Lemmas.0.Std.DTreeMap.Internal.Impl.Equiv.filterMap._simp_1_1",
+          "_private.Std.Data.DTreeMap.Internal.Lemmas.0.Std.DTreeMap.Internal.Impl.Equiv.insert._simp_1_4",
+          "_private.Std.Data.DTreeMap.Internal.Lemmas.0.Std.DTreeMap.Internal.Impl.Equiv.union_congr._simp_1_4",
+          "_private.Std.Data.DTreeMap.Internal.Lemmas.0.Std.DTreeMap.Internal.Impl.Equiv.insertIfNew._simp_1_4"
+        ]
+      },
+      {
+        "count": 42,
+        "kind": "Theorem",
+        "names": [
+          "_private.Init.Data.String.OrderInstances.0.String.Pos.Raw.instTotalLe._simp_6",
+          "_private.Init.Data.String.Lemmas.FindPos.0.String.Slice.le_posLE_iff._simp_1_2",
+          "_private.Init.Data.String.Lemmas.FindPos.0.String.Slice.Pos.prev_lt_iff_le._simp_1_1",
+          "_private.Init.Data.String.Lemmas.Basic.0.String.Slice.Pos.startPos_le._simp_1_1",
+          "_private.Init.Data.String.Defs.0.String.Slice.Pos.le_refl._simp_1_1",
+          "_private.Init.Data.String.Basic.0.String.Slice.Pos.sliceFrom_inj._simp_1_2"
+        ]
+      },
+      {
+        "count": 39,
+        "kind": "Theorem",
+        "names": [
+          "_private.Init.Data.String.Basic.0.String.Pos.Raw.isValidUTF8_extract_iff._simp_1_3",
+          "_private.Init.Data.String.Basic.0.String.Pos.Raw.isValid_ofList._simp_1_2",
+          "_private.Init.Data.String.Basic.0.String.Pos.Raw.isValid_singleton._simp_1_2",
+          "_private.Init.Data.String.Basic.0.String.Pos.Raw.isValid_push._simp_1_2",
+          "_private.Init.Data.String.Basic.0.String.rawEndPos_push._simp_1_1",
+          "_private.Init.Data.String.Basic.0.String.Slice.rawEndPos_copy._simp_1_1"
+        ]
+      },
+      {
+        "count": 39,
+        "kind": "Theorem",
+        "names": [
+          "_private.Init.Data.SInt.Lemmas.0.ISize.neg_nonpos_iff._simp_1_1",
+          "_private.Init.Data.SInt.Lemmas.0.ISize.neg_ne_zero._simp_1_1",
+          "_private.Init.Data.SInt.Bitwise.0.ISize.xor_right_inj._simp_1_1",
+          "_private.Init.Data.SInt.Bitwise.0.ISize.and_eq_neg_one_iff._simp_1_1",
+          "_private.Init.Data.SInt.Lemmas.0.ISize.toInt_div_of_ne_left._simp_1_1",
+          "_private.Init.Data.SInt.Lemmas.0.ISize.add_eq_left._simp_1_1"
+        ]
+      },
+      {
+        "count": 35,
+        "kind": "Theorem",
+        "names": [
+          "_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.parseFirstByte_eq_done_iff_toBitVec._simp_1_2",
+          "UInt8.eq_iff_toBitVec_eq._simp_1",
+          "_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.assemble₂_eq_some_iff_utf8EncodeChar_eq._simp_1_3",
+          "_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.parseFirstByte_eq_oneMore_iff_toBitVec._simp_1_2",
+          "_private.Init.Data.String.Decode.0.UInt8.isUTF8ContinuationByte_iff_toBitVec._simp_1_3",
+          "_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.assemble₃_eq_some_iff_utf8EncodeChar_eq._simp_1_3"
+        ]
+      }
+    ],
+    "groups": 4967
+  },
+  "skipped": {
+    "unresolved": 0,
+    "unresolved_examples": [],
+    "unsafe_or_partial": {}
+  }
+}

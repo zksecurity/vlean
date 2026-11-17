@@ -2,8 +2,9 @@
 
 Status: design draft v0.4, 2026-11-17. Roadmap step 1 (stack spike) is done; its results are in
 section 10.3 and the code is the throwaway crate `crates/vlean-spike`. Roadmap step 2 (hashing) is
-done: the normative encoding is `docs/hashing.md`, implemented by `crates/vlean-hash`. Nothing else
-is implemented.
+done: the normative encoding is `docs/hashing.md`, implemented by `crates/vlean-hash`. Roadmap
+step 3 (importer) is done: `crates/vlean-import`, results in section 11.1. Nothing else is
+implemented.
 
 This document records the architecture agreed in the initial design session. It is the single
 source of truth for the design and is written to be read without access to that session. The work
@@ -253,7 +254,7 @@ Divergences are maintained as an explicit list, in the manner of lean4lean's `di
 | Rules are nondeterministic: the circuit accepts any derivation built from kernel steps, with no fixed strategy. | Each rule is a step the kernel may take, so an accepted derivation corresponds to a kernel that guesses every heuristic choice correctly. Soundness is argued per rule against the reference theory, not by comparison with the C++ search. This is the source of the efficiency. |
 | Theorem bodies are never unfolded. | Completeness risk only. To be measured on Mathlib (section 14). |
 | `let` is typed and reduced by substituting the value, with no let-bound free variables. | Inferred types differ syntactically from the C++ kernel's but are definitionally equal. |
-| Declarations are identified by content, not by name. Name freshness is not checked. | Two Lean constants with identical content share an address. |
+| Declarations are identified by content, not by name. Name freshness is not checked. | Two Lean constants with identical content share an address. For inductive types this means that two structurally identical types with different names are the same type in vlean, so an equation between them (`Foo = Bar`) is provable in vlean but not in Lean. Mathlib has 757 such inductive declarations (section 11.1). The statement is consistent with Lean's theory, but it is a theorem vlean certifies that Lean rejects. |
 | `unsafe` and `partial` declarations are not admitted: the importer drops them and no rule admits them. | A safe declaration cannot mention them (section 3.3), so nothing provable is lost. |
 | Targets kernel semantics of Lean v4.35 or later. | v4.34 fixed kernel soundness bugs (reported). |
 
@@ -1182,6 +1183,58 @@ since emitting rule instances touches every function of a kernel. It is tested d
 against the official checker on the `lean-kernel-arena` suite, which includes proofs that must be
 rejected.
 
+### 11.1 Import results (roadmap step 3)
+
+`crates/vlean-import` reads lean4export output (from a file or a pipe), computes addresses, infos,
+and axiom sets with `vlean-hash`, builds the declaration DAG, and writes a report. Reports for the
+four exports are in `docs/reports/import-*.json`. Each export includes its dependencies, so `Std`,
+`Lean`, and `Mathlib` contain `Init`.
+
+| Export | lines | declarations | distinct addresses | in a shared address | distinct expression digests | axiom sets | inductive blocks (nested) |
+|---|---|---|---|---|---|---|---|
+| `Init` | 6.5 M | 59,979 | 50,997 | 12,671 | 1.05 M | 9 | 605 (1) |
+| `Std` | 10.1 M | 99,306 | 86,385 | 17,888 | 2.02 M | 9 | 1,022 (3) |
+| `Lean` | 13.2 M | 175,539 | 149,876 | 33,519 | 3.80 M | 9 | 2,954 (39) |
+| `Mathlib` | 112 M | 739,452 | 644,315 | 129,093 | 28.7 M | 9 | 7,130 (42) |
+
+Mathlib by kind (declarations / distinct addresses): theorems 524,817 / 458,123; definitions
+187,318 / 162,416; inductive types 7,163 / 6,406; constructors 10,007 / 8,833; recursors 7,284 /
+6,527; opaque 2,855 / 2,002; axioms 4; quotient constants 4. Size of a declaration, in distinct
+expression nodes of its type and value: theorems median 167, 99th percentile 3,530, maximum
+95,123; definitions median 70, 99th percentile 1,155, maximum 30,920. Over all declarations the
+sizes sum to 230 M (nodes shared between declarations are counted once per declaration). Blocks:
+7,116 have one type, 14 are mutual (up to 12 types); constructors per block: median 1, maximum 71.
+"Distinct expression digests" counts the nodes the addresses hash, that is, types and definition
+values; theorem proofs are checked but not hashed.
+
+Findings:
+
+1. **Axiom sets.** Every export has exactly nine distinct axiom sets, over the four axioms
+   `propext`, `Quot.sound`, `Classical.choice`, and `sorryAx` (the last only in its own set).
+   60% of Mathlib declarations carry all three standard axioms; 19% carry none. On 200 random
+   theorems of Mathlib and 200 of `Lean`, the importer's sets agree with an exact reachability
+   computation in Lean that follows `CollectAxioms`' edges
+   (`crates/vlean-import/scripts/check_axioms.py`). They also agree with `#print axioms` on all
+   Mathlib samples. On `Lean` they differ once (`Float32.ofModel.inj`), where `#print axioms` is
+   wrong: its cache records an inductive's axioms while one of its constructors is still being
+   processed, so the inductive's set misses that constructor's axioms. vlean's set is the correct
+   one for the rule of section 6.4.
+2. **Shared addresses.** 17% of Mathlib declarations share an address with another declaration.
+   Most are auxiliary theorems and definitions that Lean generates with identical statements
+   (`_simp_` lemmas, `match_` functions, `_proof_` terms). Structurally identical inductive types
+   also merge (757 inductive declarations), with the consequence noted in section 5.5.
+3. **Recursor order.** lean4export lists the recursors of mutual and nested blocks in no fixed
+   order (45 blocks in Mathlib). The importer identifies them by name (`docs/hashing.md`
+   section 5.2). The `types` of every block follow its `all` list.
+4. **Nested blocks.** 42 blocks, hashed provisionally with the non-nested rules; their
+   auxiliary recursors get indices after the block's types. `docs/hashing.md` section 9 leaves the
+   final encoding to milestone M4.
+5. **Nothing unresolved, nothing dropped.** lean4export omits `unsafe` declarations unless asked,
+   and partial definitions appear as safe opaque constants, so the importer dropped none. Every
+   constant reference resolved, so the export is in dependency order.
+6. **Cost.** Mathlib streams through the importer in 8 minutes (bounded by lean4export) with a
+   peak of 7.8 GB for the importer and 14 GB for lean4export; nothing is written to disk.
+
 ## 12. Security checklist
 
 Items a reviewer should verify for every AIR and every rule.
@@ -1347,6 +1400,14 @@ current design, but they can be revisited without the care owed to rows 1 to 18.
 - lean4export: https://github.com/leanprover/lean4export
 - lean-kernel-arena: https://github.com/leanprover/lean-kernel-arena
 - Lean PR #14896 (theorems opaque in the kernel): https://github.com/leanprover/lean4/pull/14896
+
+Pins (roadmap step 3, 2026-11-17):
+
+| What | Pin |
+|---|---|
+| Lean toolchain | `leanprover/lean4:v4.36.0` (githash `611c117`) |
+| lean4export | `df81913` (export format 3.1.0), built with its `lean-toolchain` set to `v4.36.0` instead of its own `v4.36.0-rc1` |
+| Mathlib | `leanprover-community/mathlib4` master at `7bf7466`, whose toolchain is `v4.36.0`, with the prebuilt cache |
 
 Revisions read during the research pass. These are what the facts in this document were read from.
 They are not pins; the pins for the Lean side are made in roadmap step 3.
@@ -1515,7 +1576,6 @@ assumption elsewhere.
 | Item | Decided in |
 |---|---|
 | Hashing of nested inductive blocks: auxiliary types and their recursors (`docs/hashing.md` section 9); the primitives table digest | milestone M4 (non-nested blocks are fixed by `docs/hashing.md` section 5.2) |
-| Pinned Lean toolchain and lean4export revision | step 3 |
 | The level-order rules; the full rule catalog; array conventions; the `Tele` relations | step 4 |
 | Array storage (how `Spine` extends an array and how entries are looked up) | step 4 (not exercised in step 1, whose build list does not include it) |
 | Certificate format; the batch unit used before a planner exists | step 5 |

@@ -1,7 +1,8 @@
 # vlean roadmap
 
-Status: 2026-11-17. Step 1 is done (results in `DESIGN.md` section 10.3, code in
-`crates/vlean-spike`). No other step has started.
+Status: 2026-11-17. Steps 1, 2, and 3 are done (results in `DESIGN.md` sections 10.3 and 11.1,
+`docs/hashing.md`; code in `crates/vlean-spike`, `crates/vlean-hash`, `crates/vlean-import`).
+Step 4 is in progress.
 
 `DESIGN.md` is the source of truth for the design. This file says what to build, in what order, and
 how to tell that a step is done. Read `DESIGN.md` first, in particular its "How to read it" notes,
@@ -105,35 +106,43 @@ upper bounds.
 **Goal.** Fix every encoding left open in Appendix E under "step 2", so that addresses are stable
 from here on.
 
-- [ ] `docs/hashing.md`: hash mode, tags, padding; expression and level nodes; lists and arrays;
+- [x] `docs/hashing.md`: hash mode, tags, padding; expression and level nodes; lists and arrays;
       Nat and String literals; declaration addresses and info preimages for the simple kinds;
       axiom set digests and the order on addresses; core, leaf, tree node, `EMPTY`; the shape of
       a batch's export tree.
-- [ ] Decide the tree node hash with step 1's finding about the OpenVM Merkle sub-AIRs in hand.
-- [ ] Crate `vlean-hash`: plain Rust, no proof-system dependency beyond the Poseidon2 permutation.
-- [ ] Test vectors checked into the repository, including block-relative digests for a small
+- [x] Decide the tree node hash with step 1's finding about the OpenVM Merkle sub-AIRs in hand.
+- [x] Crate `vlean-hash`: plain Rust, no proof-system dependency beyond the Poseidon2 permutation.
+- [x] Test vectors checked into the repository, including block-relative digests for a small
       mutual inductive.
-- [ ] Block members: fix the enumeration of roles and indices and the encoding of the derived info
+- [x] Block members: fix the enumeration of roles and indices and the encoding of the derived info
       for non-nested blocks. Nested blocks may be left as a marked gap until milestone M4.
 
 **Done when** two independent computations of the test vectors agree and Appendix E has no "step
 2" rows left except the nested-block gap.
 
+**Outcome (2026-11-17).** Spec, crate, and 72 vectors done; the user decided the hash mode, the
+tree node, literal encodings, and the scope of block-member infos (decisions 30 to 33). The
+independent second implementation (`vectors/check.py`) is being written by a separate agent from
+the spec alone.
+
 ## Step 3. Importer and address calculator
 
 **Goal.** Turn a lean4export file into addressed declarations and a dependency graph.
 
-- [ ] Pin the Lean toolchain and the lean4export revision; record both in `DESIGN.md` Appendix B.
-- [ ] Crate `vlean-import`: parse NDJSON format 3.1.0; strip names, binder info, and metadata into
+- [x] Pin the Lean toolchain and the lean4export revision; record both in `DESIGN.md` Appendix B.
+- [x] Crate `vlean-import`: parse NDJSON format 3.1.0; strip names, binder info, and metadata into
       a side table; drop `unsafe` and `partial` declarations; compute addresses, info digests, and
       axiom sets with `vlean-hash`; build the declaration DAG.
-- [ ] Run it on `Init`, then `Std` and `Lean`, then Mathlib.
-- [ ] Report: number of declarations and distinct addresses per kind; declarations that share an
+- [x] Run it on `Init`, then `Std` and `Lean`, then Mathlib.
+- [x] Report: number of declarations and distinct addresses per kind; declarations that share an
       address; distinct expression nodes after sharing; number of distinct axiom sets; size
       distribution of declarations and of inductive blocks.
 
 **Done when** the report exists for Mathlib and the axiom sets agree with `#print axioms` on a
 sample of at least 100 theorems.
+
+**Outcome (2026-11-17).** Done (`DESIGN.md` section 11.1). 200 of 200 sampled Mathlib theorems
+agree. One `Lean` theorem shows a caching bug in `#print axioms` itself; the importer is right.
 
 ## Step 4. Rule catalog v0
 
