@@ -1695,3 +1695,36 @@ fn admission_retention_allows_growth_and_noop_rollback_but_rejects_store_replace
     assert_eq!(r, before);
     assert!(env.get(4).is_none());
 }
+
+#[test]
+fn inference_returns_port_type_but_records_literal_pi_universes() {
+    let mut env = env();
+    let prop = env.store.sort(0);
+    let one = env.store.levels.succ(0);
+    let ty = env.store.sort(one);
+    let inner = env.store.pi(prop, ty);
+    let term = env.store.pi(ty, inner);
+    let expected = TypeChecker::new(&mut env, opts())
+        .infer_type_core(term, false)
+        .unwrap();
+    let mut tc = TypeChecker::new_recording(&mut env, opts());
+    assert_eq!(tc.infer_type_core(term, false).unwrap(), expected);
+    let r = tc.recording().unwrap();
+    check_premises(r);
+    let row = r
+        .rules()
+        .iter()
+        .rev()
+        .find(|r| r.instance.rule == "check-pi")
+        .unwrap();
+    let row = &row.instance;
+    let u = n(row, "u") as u32;
+    let v = n(row, "v") as u32;
+    let imax = n(row, "imax_uv") as u32;
+    assert_eq!(tc.env.store.levels.node(imax), LevelNode::IMax(u, v));
+    assert_eq!(
+        tc.env.store.node(n(row, "T") as u32),
+        vlean_trace::expr::ExprNode::Sort(imax)
+    );
+    assert_ne!(n(row, "T"), expected as u64);
+}

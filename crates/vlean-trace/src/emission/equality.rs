@@ -1,5 +1,26 @@
 use super::*;
 impl Recording {
+    /// Independent result check: the port's level normalizer is incomplete on
+    /// the literal, unsimplified imax trees required by check-pi.
+    pub(crate) fn result_agrees(
+        &mut self,
+        tc: &mut TypeChecker<'_>,
+        expected: E,
+        actual: E,
+    ) -> R<bool> {
+        if expected == actual {
+            return Ok(true);
+        }
+        if let (ExprNode::Sort(u), ExprNode::Sort(v)) =
+            (tc.env.store.node(expected), tc.env.store.node(actual))
+        {
+            self.level_leq(tc, u, 0, v, 0)?;
+            self.level_leq(tc, v, 0, u, 0)?;
+            return Ok(true);
+        }
+        tc.is_def_eq(expected, actual)
+    }
+
     /// Returns zero without emitting a fact for identical ids; callers must omit
     /// the optional premise in that case. Non-reflexive successes return a rank.
     pub fn defeq(&mut self, tc: &mut TypeChecker<'_>, a: E, b: E) -> R<u64> {

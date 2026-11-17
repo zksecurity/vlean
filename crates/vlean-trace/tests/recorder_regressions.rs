@@ -30,12 +30,10 @@ fn must_emit(name: &str) {
     assert_eq!(cert.exports.len(), 1);
 }
 #[test]
-#[ignore = "open A2: recorded/kernel type disagreement in a recursor wrapper"]
 fn or_else_rec_on() {
     must_emit("OrElse.recOn")
 }
 #[test]
-#[ignore = "open A2: recorded/kernel type disagreement in a noConfusionType wrapper"]
 fn h_and_no_confusion_type() {
     must_emit("HAnd.noConfusionType")
 }

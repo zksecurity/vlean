@@ -638,10 +638,10 @@ impl<'a> TypeChecker<'a> {
                 } else {
                     r.infer(tc, e, false)?
                 };
-                if !tc.is_def_eq(expected, actual)? {
+                if !r.result_agrees(tc, expected, actual)? {
                     return err("recorded type disagrees with the official kernel port");
                 }
-                Ok(actual)
+                Ok(expected)
             });
         }
         if self.env.store.has_loose_bvars(e) {
@@ -1088,10 +1088,10 @@ impl<'a> TypeChecker<'a> {
             return self.record_scoped(&[e], &[], |r, tc| {
                 let expected = tc.whnf_core(e, cheap_rec, cheap_proj)?;
                 let (actual, _) = r.reduce(tc, e, false)?;
-                if !tc.is_def_eq(expected, actual)? {
+                if !r.result_agrees(tc, expected, actual)? {
                     return err("recorded core reduction disagrees with the official kernel port");
                 }
-                Ok(actual)
+                Ok(expected)
             });
         }
         match self.node(e) {
@@ -1376,10 +1376,10 @@ impl<'a> TypeChecker<'a> {
             return self.record_scoped(&[e], &[], |r, tc| {
                 let expected = tc.whnf(e)?;
                 let (actual, _) = r.reduce(tc, e, true)?;
-                if !tc.is_def_eq(expected, actual)? {
+                if !r.result_agrees(tc, expected, actual)? {
                     return err("recorded reduction disagrees with the official kernel port");
                 }
-                Ok(actual)
+                Ok(expected)
             });
         }
         match self.node(e) {
