@@ -74,7 +74,7 @@ impl Recording {
     }
     fn get_level_uncached(&mut self, a: u64, i: usize, e: L) -> R<()> {
         let Some((p, tail)) = self.level_arrays[a as usize] else {
-            return Self::unsupported("level array index");
+            return Err(KernelError::operational("level array index".into()));
         };
         let mut len = 1;
         let mut cur = p;
@@ -83,7 +83,7 @@ impl Recording {
             cur = prev;
         }
         if i >= len {
-            return Self::unsupported("level array index");
+            return Err(KernelError::operational("level array index".into()));
         }
         let last = i + 1 == len;
         if !last {

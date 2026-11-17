@@ -10,3 +10,4 @@ lean tests/lean/Excluded.lean -o tests/lean/Excluded.olean
 "$exporter" Excluded -- hiddenLiteral > tests/lean/Excluded.ndjson
 "$exporter" Init -- id Function.comp Function.const Eq.symm Eq.trans > tests/lean/InitSelected.ndjson
 "$exporter" Init -- OrElse.recOn HAnd.noConfusionType Std.Rci.size.eq_1 compareLex.eq_1 > tests/lean/InitRecorderFailures.ndjson
+"$exporter" Init -- Vector.attach_mk > tests/lean/VectorAttach.ndjson

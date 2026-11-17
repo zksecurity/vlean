@@ -18,7 +18,7 @@ impl Recording {
     }
     fn instantiate_uncached(&mut self, tc: &mut TypeChecker<'_>, e: E, xs: &[E], k: u32) -> R<E> {
         if xs.iter().any(|&x| tc.env.store.lbr(x) != 0) {
-            return Self::unsupported("open substitution");
+            return Err(KernelError::operational("open substitution".into()));
         }
         self.fvb(tc, e)?;
         for &x in xs {
@@ -76,6 +76,11 @@ impl Recording {
                     ]);
                     ("inst-let", tc.env.store.mk(ExprNode::Let(ap, vp, bp)))
                 }
+                ExprNode::BVar(_) => {
+                    return Err(KernelError::operational(
+                        "substitution index out of range".into(),
+                    ));
+                }
                 node => {
                     return Self::unsupported(&format!(
                         "inst cannot carry {node:?} (expression {e}, cutoff {k})"
@@ -100,7 +105,7 @@ impl Recording {
     }
     fn get_expr_uncached(&mut self, a: u64, i: usize, e: E) -> R<()> {
         let Some((p, tail)) = self.expression_arrays[a as usize] else {
-            return Self::unsupported("array index");
+            return Err(KernelError::operational("array index".into()));
         };
         let mut len = 1;
         let mut cur = p;
@@ -109,7 +114,7 @@ impl Recording {
             cur = prev;
         }
         if i >= len {
-            return Self::unsupported("array index");
+            return Err(KernelError::operational("array index".into()));
         }
         let last = i + 1 == len;
         if !last {
@@ -163,7 +168,7 @@ impl Recording {
             if !matches!(tc.env.store.node(x), ExprNode::FVar(_))
                 || self.fvb(tc, x)? != d + xs.len() as u64 - j as u64
             {
-                return Self::unsupported("abstraction telescope");
+                return Err(KernelError::operational("abstraction telescope".into()));
             }
         }
         let s = self.expression_array(xs);
@@ -267,7 +272,9 @@ impl Recording {
         ls: &[L],
     ) -> R<E> {
         if tc.env.store.has_fvar(e) {
-            return Self::unsupported("LInst of free variable term");
+            return Err(KernelError::operational(
+                "LInst of free variable term".into(),
+            ));
         }
         let us = self.level_array(ls);
         let mut fs = vec![("e", e as u64), ("us", us)];

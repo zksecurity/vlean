@@ -225,7 +225,7 @@ impl Recording {
         p
     }
     fn unsupported<T>(what: &str) -> R<T> {
-        Err(KernelError::operational(format!(
+        Err(KernelError::not_applicable(format!(
             "unsupported certificate step: {what}"
         )))
     }

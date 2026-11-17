@@ -28,7 +28,7 @@ impl KernelError {
     pub fn operational(message: String) -> Self {
         Self(message, ErrorKind::Operational)
     }
-    /// A reconstruction rule does not apply; an alternative may be tried.
+    /// A reconstruction rule does not apply or cannot be represented; try an alternative.
     pub(crate) fn not_applicable(message: impl Into<String>) -> Self {
         Self(message.into(), ErrorKind::NotApplicable)
     }

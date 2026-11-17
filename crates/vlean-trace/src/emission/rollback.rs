@@ -244,6 +244,31 @@ mod tests {
         assert_eq!(r.rules().len(), 1);
     }
 
+    #[test]
+    fn unsupported_alternative_rolls_back_and_next_rule_succeeds() {
+        let mut r = Recording::new();
+        let before = r.clone();
+        let first = r
+            .alternative::<u64>(|r| {
+                row(r, 1);
+                Recording::unsupported("iota or quotient reduction")
+            })
+            .unwrap();
+        assert!(first.is_none());
+        assert_eq!(r, before);
+        let next = r
+            .alternative(|r| r.structural("inst-skip", &[("e", 0), ("s", 0), ("k", 0)]))
+            .unwrap();
+        assert!(next.is_some());
+        assert_eq!(r.rules().len(), 1);
+        let error = Recording::unsupported::<()>("typing projections or literals").unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "unsupported certificate step: typing projections or literals"
+        );
+        assert!(error.is_not_applicable());
+    }
+
     fn row(r: &mut Recording, e: u64) {
         r.structural("inst-skip", &[("e", e), ("s", 0), ("k", 0)])
             .unwrap();

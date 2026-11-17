@@ -289,3 +289,49 @@ fields/ranks and oracle counter isolation. `certificate-inspect` now audits
 ranked premise identities/providers, in addition to transport and field shapes;
 full semantic replay remains A3. The scan's structured target predicate and
 resource classifications are specified in DESIGN section 11.8.
+
+## Reconstruction alternative error audit (2026-11-17)
+
+Representability failures use `NotApplicable`: an alternative rolls back and tries
+its next rule, and `canonical_level` tries its next representative. Outside a
+search alternative the same error, including its `unsupported certificate step:`
+message, propagates unchanged. This covers substitution/abstraction/level
+substitution carrying projections or literals, typing and reduction of those
+nodes, executed iota/quotient reduction, theorem unfolding, let-bound free
+variables, admission outside the base calculus, and undecided level sign.
+An unsupported step is a limitation of this derivation, not proof that every
+base derivation is impossible. `VectorAttach.ndjson`, exported with just
+`Vector.attach_mk` selected, reproduces one of the four lost Init certificates;
+its enabled success test audits base nodes and ranked premises.
+
+Audit of the other errors made operational by `fa594d1` (including callees of
+search branches):
+
+- Row cap and emission-rank, level-offset and free-variable-bound overflow stay
+  operational: exhausting a resource or integer range must end the declaration.
+- Duplicate/undeclared/unbound universe parameters, universe arity, missing source
+  scope, open equality/declaration/inference subjects and loose bound variables
+  stay operational: they violate scope or input preconditions.
+- Unknown/unmapped/missing free variables or constants, cyclic or invalid carried
+  types, types exceeding their level, immutable mapping conflicts, missing binder
+  subjects, abstraction freshness, expected function/type/free-variable errors
+  stay operational: these indicate inconsistent context or failed typing, not an
+  alternative rule's shape mismatch.
+- Missing reduction step/derivation or delta premise, invalid rule schema, absent
+  admission provider, changed admitted interface/kind, duplicate admission,
+  non-outermost publication and invalid retained arenas stay operational: they
+  violate witness or transaction invariants.
+- Missing constructor/recursor/primitive metadata (including Nat, String and Bool),
+  and an exported recursor without its elimination universe stay operational:
+  the imported environment is incomplete or inconsistent.
+- Boundary lookup, materializer array handles, hash/schema validation and output
+  I/O errors stay operational. Materialization/output run after reconstruction,
+  outside search, and must never be retried as a different equality rule.
+- False level inequalities, failed congruence/eta/equality shape conditions and
+  exhausted base equality search remain `NotApplicable`, as before.
+
+The audit also found invariant checks previously routed through `unsupported`:
+open substitution arguments, malformed abstraction telescopes, free-variable
+terms passed to level substitution, out-of-range substitution variables, and expression/level array indices. These
+are operational; changing representability classification must not hide them.
+No trusted catalogue, hash implementation or wire format changes are involved.

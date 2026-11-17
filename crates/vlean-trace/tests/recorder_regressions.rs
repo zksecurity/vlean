@@ -22,9 +22,12 @@ fn official_port_accepts_the_recorder_regression_fixture() {
     assert!(report.needs_theorem_unfold.is_empty());
 }
 fn must_emit(name: &str) {
+    must_emit_from(INPUT, name);
+}
+fn must_emit_from(input: &str, name: &str) {
     let mut source = vlean_import::Import::new();
-    source.read(Cursor::new(INPUT)).unwrap();
-    let (env, ds) = env::load(Cursor::new(INPUT)).unwrap();
+    source.read(Cursor::new(input)).unwrap();
+    let (env, ds) = env::load(Cursor::new(input)).unwrap();
     let boundary = Boundary::from_export(&env, &ds, &mut source).unwrap();
     let cert = emit_selected(env, ds, boundary, &[name.into()], [0; 8])
         .unwrap_or_else(|e| panic!("{name}: {e}"));
@@ -93,4 +96,12 @@ fn nested_sort_under_binder() {
     TypeChecker::new_recording(&mut env, opts)
         .check(e, &[10, 11])
         .unwrap();
+}
+
+#[test]
+fn vector_attach_mk_uses_an_alternate_base_derivation() {
+    must_emit_from(
+        include_str!("../../../tests/lean/VectorAttach.ndjson"),
+        "Vector.attach_mk",
+    );
 }
