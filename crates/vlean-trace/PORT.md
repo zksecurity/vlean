@@ -38,3 +38,41 @@ listed here.
 - The elimination universe of a recursor is named after the exported recursor's first universe
   parameter instead of being generated fresh (`init_elim_level`), so that generated and exported
   recursors can be compared by identifier.
+
+## Catalogue recording (A2, first emission item)
+
+`TypeChecker::new_recording` opts into declaration-local rule events in `emission/`. The default
+constructor retains the original port and its caches. In recording mode the port's inference and
+equality decide acceptance first; inference additionally checks that the reconstructed type is
+definitionally equal to the port's result. This is a naive witness reconstruction pass over the
+successful operation, not an alternative acceptance oracle. Its recursive routines expand the
+ported kernel's binder loops, multi-beta substitutions, cheap type beta reductions, and lazy delta
+search into one catalogue rule at a time. Returned types may use unsimplified `imax` nodes rather
+than the port's normalized levels. Substitution rebuilds level nodes without simplification so
+structural facts retain the catalogue's literal constructor shape.
+
+- Inference/checking records the seven typing forms; infer-only mode uses the Infer forms.
+- Reduction records beta, zeta, delta, application lifting, and transitive reduction chains.
+- Equality records reductions with symmetry where needed, application/binder/constant/sort
+  congruence, function eta (including the domain premise), and proof irrelevance. It introduces no
+  general DefEq transitivity rule. The kernel's success cache is not treated as a witness.
+- Level comparisons retain the port's decision in `is_level_geq`/`is_level_equivalent`, then build
+  the level-order certificates of decision 35 over the original levels, including substitution,
+  zero/positive facts, offsets and parameter case splits. Standalone `Levels` remains the ordinary
+  kernel API; the recording entry points live on TypeChecker.
+- Instantiation, abstraction, and universe instantiation record recursive structural facts and
+  array-lookup facts. The recorder owns prefix-sharing snoc arrays, while the kernel keeps its
+  original vector level-list representation.
+
+`recording()` exposes `RecordedRule` events; `take_recording()` moves them out. Their expression,
+level, and constant fields are arena/name handles, not final certificate ids. Events retain the
+parameter scopes needed to translate those handles. See DESIGN section 11.3. All arena references
+must be materialized before `Store::rollback`; extracting the vector alone does not preserve the
+arena. No CLI certificate writer or batch/admission/boundary materialization is added by this item.
+
+Top-level recording calls restore witness snapshots on error, and equality/level alternatives
+restore failed witness attempts. This deliberately copies buffers; the separate rollback item
+still needs a truncate-based implementation and full branch tests. Preliminary fv-level mappings
+and ranks support these events; batch-wide admission ranks and certificate attributes remain the
+following A2 items. Unsupported projection/literal/iota/quotient/theorem-unfolding steps return
+an emission error; counting them per declaration remains the unsupported-reporting item.

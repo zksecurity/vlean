@@ -171,14 +171,18 @@ Schema prerequisite done 2026-11-17: `docs/rules.md` section 14 specifies 98 rul
 four import info schemas; `docs/rule-fields.json` is embedded by `vlean_cert::schema` for all
 consumers. Fourteen certificate tests pass (seven codec, seven schema); Clippy and formatting are
 clean. Opus 5.5 review found no blocker; digest-row layout is tracked for A4 and both field
-inventory tables are checked against the shared schemas. Tracer instrumentation and certificate
-emission remain below.
+inventory tables are checked against the shared schemas. The first rule-emission item is also done: `TypeChecker::new_recording` emits scoped,
+declaration-local catalogue rows (`DESIGN.md` section 11.3, `PORT.md`). Ten integration tests check
+typing, all base equality forms, reductions, level case splits, structural families, and premise
+identity/order; the port's level unit test and all fourteen certificate tests pass. Formatting is
+clean. Tracer Clippy passes with only the existing `needless_range_loop` and
+`wrong_self_convention` warnings allowed. Batch certificate emission remains below.
 
 - [x] Before emission, specify every rule's field names/types in `docs/rules.md`, including
       anonymous intermediate node/array ids, expanded rule families, fixed premise-rank indices
       (including constant facts), and per-kind import info-field schemas; share this specification
       with A3 and trace generation (`DESIGN.md` section 11.2).
-- [ ] Instrument `vlean-trace` so that every successful step emits catalog rule instances:
+- [x] Instrument `vlean-trace` so that every successful step emits catalog rule instances:
       `infer_*` and `check` to `Check` and `Infer` rules; `whnf_core` and `unfold_definition` to
       `Red` steps; the branches of `is_def_eq_core` to `DefEq` rules; `is_geq` and
       `is_equivalent` to level rules; `instantiate`, `abstract`, and `instantiate_lparams` to
