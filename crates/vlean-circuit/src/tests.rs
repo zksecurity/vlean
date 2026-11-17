@@ -1,16 +1,17 @@
-use std::{io::Cursor, time::Instant};
+mod proving;
+
+use std::{
+    any::Any,
+    io::Cursor,
+    panic::{catch_unwind, resume_unwind, AssertUnwindSafe},
+};
 
 use crate::{KernelCircuit, EXPORTS_AIR, IMPORTS_AIR, PRIMS_AIR};
 use openvm_stark_backend::{test_utils::test_system_params_small, StarkEngine};
 use p3_field::PrimeCharacteristicRing;
-use p3_matrix::Matrix;
-use vlean_cert::{Certificate, ExprNode, Field, Fields, Row, RuleInstance, SlotKind};
+use vlean_cert::{Certificate, ExprNode, Field, Level, LevelNode, Row, RuleInstance, SlotKind};
 use vlean_hash as hash;
-use vlean_spike::{
-    interactions::Traces,
-    kernel::circuit::{prove, proving_ctx},
-    Engine, F,
-};
+use vlean_spike::{interactions::Traces, kernel::circuit::proving_ctx, Engine, F};
 use vlean_trace::{
     certificate::{emit_selected, Boundary},
     env,
@@ -129,265 +130,93 @@ fn number(row: &RuleInstance, key: &str) -> u64 {
     n
 }
 
+fn panic_message(payload: &(dyn Any + Send)) -> &str {
+    payload
+        .downcast_ref::<String>()
+        .map(String::as_str)
+        .or_else(|| payload.downcast_ref::<&str>().copied())
+        .unwrap_or_default()
+}
+
 fn reject_trace(engine: &Engine, circuit: &KernelCircuit, traces: &Traces, label: &str) {
-    let bad = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+    let payload = catch_unwind(AssertUnwindSafe(|| {
         engine.debug(&circuit.airs(), &proving_ctx(traces));
-    }));
-    assert!(bad.is_err(), "AIRs accepted {label}");
-}
-
-#[test]
-fn malformed_witnesses_are_rejected_by_the_air_constraints() {
-    let circuit = KernelCircuit::new();
-    let engine = engine();
-    let (_, vk) = circuit.keygen(&engine);
-    let reject = |label: &str, cert: &Certificate| {
-        // Build even when some messages have no provider, so the engine itself
-        // exercises the violated constraint or interaction.
-        let (traces, _) = crate::witness::build(&circuit, cert, &vk)
-            .unwrap_or_else(|e| panic!("{label} failed before AIR debug: {e:?}"));
-        reject_trace(&engine, &circuit, &traces, label);
-    };
-    let honest = emit(PHASE, PHASE_EXPORTS);
-    let check_sort = honest
-        .rules
-        .iter()
-        .find(|r| r.rule == "check-sort")
-        .unwrap()
-        .clone();
-
-    let mut wrong_type = honest.clone();
-    let mut unused = check_sort.clone();
-    unused
-        .fields
-        .insert("T".into(), Field::Integer(number(&unused, "e")));
-    wrong_type.rules.push(unused);
-    reject("wrong type even on an unused judgment row", &wrong_type);
-
-    let mut no_premise = honest.clone();
-    let adm = no_premise
-        .rules
-        .iter()
-        .find(|r| r.rule == "adm-axiom")
-        .unwrap();
-    let (ty, sort, rank) = (
-        number(adm, "t"),
-        number(adm, "S"),
-        number(adm, "premise_0_rank"),
-    );
-    no_premise.rules.retain(|r| {
-        !(r.rule == "check-sort"
-            && r.rank == Some(rank)
-            && number(r, "e") == ty
-            && number(r, "T") == sort)
-    });
-    reject("missing ranked premise", &no_premise);
-
-    let a = number(&check_sort, "e");
-    let mut cycle = honest.clone();
-    cycle.rules.push(RuleInstance {
-        rule: "defeq-symm".into(),
-        fields: Fields::from([
-            ("a".into(), Field::Integer(a)),
-            ("b".into(), Field::Integer(a)),
-            ("premise_0_rank".into(), Field::Integer(1)),
-        ]),
-        rank: Some(1),
-    });
-    reject("a cyclic premise", &cycle);
-
-    let mut rank = honest.clone();
-    let mut unused = check_sort;
-    unused.rank = Some(u64::from(crate::INTEGER_LIMIT));
-    rank.rules.push(unused);
-    reject("an out-of-range conclusion rank", &rank);
-
-    let mut unordered_axioms = honest.clone();
-    let set = unordered_axioms
-        .stores
-        .axiom_sets
-        .iter_mut()
-        .find(|set| {
-            set.addresses
-                .as_ref()
-                .is_some_and(|addresses| addresses.len() > 1)
-        })
-        .expect("Phase A has a multi-axiom export");
-    let addresses = set.addresses.as_mut().unwrap();
-    addresses.reverse();
-    let payload: Vec<_> = addresses.iter().copied().map(hash::from_u32s).collect();
-    set.digest = hash::to_u32s(
-        &hash::hash_tagged(hash::tag::AXSET, &[payload.len() as u64], &payload).unwrap(),
-    );
-    reject(
-        "an unsorted but correctly hashed axiom set",
-        &unordered_axioms,
-    );
-
-    let mut bad_digest = emit(PHASE, &["throughDelta", "throughLet"]);
-    bad_digest.imports[0].info[0] ^= 1;
-    reject("an incorrect import digest", &bad_digest);
-
-    let mut nonfresh = emit(EXISTS_TRUE_LEFT, &["exists_true_left"]);
-    let eta = nonfresh
-        .rules
-        .iter_mut()
-        .find(|r| r.rule == "defeq-eta")
-        .unwrap();
-    assert_eq!(number(eta, "d"), 1);
-    eta.fields.insert("d".into(), Field::Integer(0));
-    let roadmap_mutation = nonfresh.clone();
-    reject(
-        "the original exists_true_left eta mutation",
-        &roadmap_mutation,
-    );
-    let eta = nonfresh
-        .rules
-        .iter()
-        .find(|row| row.rule == "defeq-eta")
-        .unwrap();
-    let (z, opened, args) = (
-        number(eta, "z"),
-        number(eta, "s_prime"),
-        number(eta, "args"),
-    );
-    let vlean_cert::ExprNode::Fvar { level, .. } =
-        &mut nonfresh.stores.expressions.rows[z as usize].node.node
-    else {
-        unreachable!()
-    };
-    *level = 0;
-    nonfresh.stores.expressions.rows[z as usize].node.fvb = 1;
-    nonfresh.stores.expressions.rows[opened as usize].node.fvb = 1;
-    nonfresh.stores.expression_arrays.rows[args as usize]
-        .node
-        .fvb = 1;
-    reject(
-        "the consistent non-fresh exists_true_left eta opening",
-        &nonfresh,
-    );
-
-    let mut missing_domain = emit(ETA_DOMAIN, &["witness"]);
-    let eta = missing_domain
-        .rules
-        .iter()
-        .find(|r| r.rule == "defeq-eta")
-        .unwrap();
-    let (a, b, rank) = (
-        number(eta, "A"),
-        number(eta, "A_prime"),
-        number(eta, "premise_2_rank"),
-    );
-    assert_ne!(a, b);
-    missing_domain.rules.retain(|r| {
-        !(r.rule.starts_with("defeq-")
-            && r.rank == Some(rank)
-            && number(r, "a") == a
-            && number(r, if r.rule == "defeq-eta" { "f" } else { "b" }) == b)
-    });
-    reject("eta without its domain equality", &missing_domain);
-}
-
-#[test]
-fn native_proofs_match_importer_commitments() {
-    let circuit = KernelCircuit::new();
-    let engine = engine();
-    let start = Instant::now();
-    let (pk, vk) = circuit.keygen(&engine);
-    eprintln!(
-        "keygen {:.3?}; parameters {:?}",
-        start.elapsed(),
-        vk.inner.params
-    );
-
-    for &(label, source, names) in BATCHES {
-        let (cert, mut importer) = emit_with_importer(source, names);
-        let reference = vlean_refcheck::check(&cert).unwrap();
-        let cores: Vec<_> = names
-            .iter()
-            .map(|name| {
-                let index = importer
-                    .decls
-                    .iter()
-                    .position(|d| importer.name_string(d.name) == *name)
-                    .unwrap();
-                importer.core(index as u32)
-            })
-            .collect();
-        let expected_root = hash::export_tree(&cores);
-
-        let start = Instant::now();
-        let traces = circuit
-            .traces(&cert, &vk)
-            .unwrap_or_else(|error| panic!("{label}: trace generation: {error:#}"));
-        let trace_time = start.elapsed();
-        let start = Instant::now();
-        let proof = prove(&engine, &pk, &traces)
-            .unwrap_or_else(|error| panic!("{label}: CPU proving: {error:#}"));
-        let prove_time = start.elapsed();
-        let start = Instant::now();
-        engine
-            .verify(&vk, &proof)
-            .unwrap_or_else(|error| panic!("{label}: native verification: {error:?}"));
-        let verify_time = start.elapsed();
-
-        assert_eq!(proof.public_values[EXPORTS_AIR], expected_root, "{label}");
-        assert_eq!(
-            proof.public_values[IMPORTS_AIR],
-            hash::from_u32s(reference.import_chain),
-            "{label}"
-        );
-        assert_eq!(
-            proof.public_values[PRIMS_AIR],
-            hash::from_u32s(reference.prims),
-            "{label}"
-        );
-
-        let mut rows = 0;
-        let mut columns = 0;
-        let mut cells = 0;
-        let mut interactions = 0;
-        let mut logup_slots = 0;
-        let skip_height = 1 << vk.inner.params.l_skip;
-        for (index, trace) in traces.iter().enumerate() {
-            if let Some(trace) = trace {
-                let height = trace.matrix.height();
-                let width = trace.matrix.width();
-                rows += height;
-                columns += width;
-                cells += height * width;
-                let slots_per_row = vk.inner.per_air[index].num_interactions();
-                interactions += height * slots_per_row;
-                logup_slots += height.max(skip_height) * slots_per_row;
-            }
-        }
-        eprintln!(
-            "{label}: {} imports, {} exports, {} active AIRs, {rows} padded rows, \
-             {columns} columns, {cells} cells, {interactions} trace interaction slots, \
-             {logup_slots} LogUp slots, \
-             trace {trace_time:.3?}, prove {prove_time:.3?}, verify {verify_time:.3?}",
-            cert.imports.len(),
-            cert.exports.len(),
-            traces.iter().flatten().count(),
-        );
+    }))
+    .expect_err(label);
+    let message = panic_message(&*payload);
+    if message != "LogUp multiset equality check failed."
+        && !message.contains("constraints had nonzero value on air ")
+        && !message.contains("values didn't match on air ")
+    {
+        resume_unwind(payload);
     }
 }
 
 #[test]
-fn boundary_air_checks_lazy_type_bindings_and_export_commitments() {
+fn trace_generation_checks_certificate_shape() {
     let circuit = KernelCircuit::new();
     let engine = engine();
     let (_, vk) = circuit.keygen(&engine);
 
-    let cert = emit(PHASE, PHASE_EXPORTS);
-    let mut traces = circuit.traces(&cert, &vk).unwrap();
-    traces[EXPORTS_AIR].as_mut().unwrap().public_values[0] += F::ONE;
-    reject_trace(
-        &engine,
-        &circuit,
-        &traces,
-        "an incorrect public export root",
+    let mut missing_field = emit(ETA_DOMAIN, &["witness"]);
+    let eta = missing_field
+        .rules
+        .iter_mut()
+        .find(|r| r.rule == "defeq-eta")
+        .unwrap();
+    assert!(eta.fields.remove("premise_2_rank").is_some());
+    let error = circuit
+        .traces(&missing_field, &vk)
+        .err()
+        .expect("missing rank");
+    assert!(
+        error.to_string().contains("missing field premise_2_rank"),
+        "{error:#}"
     );
+
+    let mut interleaved = emit(PHASE, &["baseP"]);
+    let expected = circuit.traces(&interleaved, &vk).unwrap();
+    let levels = &mut interleaved.stores.levels;
+    assert_eq!(levels.providers, 1);
+    levels.providers = 2;
+    for row in &mut levels.rows {
+        row.tag = (row.seq % 2) as u32;
+        row.seq /= 2;
+    }
+    let next = levels.rows.len() as u64;
+    let extra = |id| Row {
+        seq: id / 2,
+        tag: (id % 2) as u32,
+        node: Level {
+            node: LevelNode::Zero,
+            lpb: 0,
+        },
+    };
+    levels.rows.extend([extra(next + 1), extra(next)]);
+    let traces = circuit.traces(&interleaved, &vk).unwrap();
+    engine.debug(&circuit.airs(), &proving_ctx(&traces));
+    assert_eq!(
+        traces[EXPORTS_AIR].as_ref().unwrap().public_values,
+        expected[EXPORTS_AIR].as_ref().unwrap().public_values,
+    );
+    interleaved.stores.levels.rows.push(extra(next));
+    let error = circuit
+        .traces(&interleaved, &vk)
+        .err()
+        .expect("duplicate sequence");
+    assert!(
+        error
+            .to_string()
+            .contains("sequence does not increase within provider"),
+        "{error:#}"
+    );
+}
+
+#[test]
+fn boundary_air_checks_lazy_import_bindings() {
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
 
     // Keep the baseP axiom import, and give it a local type expression whose
     // digest differs from the one in the opening. The batch uses neither type.
@@ -447,35 +276,10 @@ fn boundary_air_checks_lazy_type_bindings_and_export_commitments() {
 }
 
 #[test]
-fn admission_requires_its_axiom_set_and_delta_premises_agree() {
+fn delta_premises_must_agree_on_rank() {
     let circuit = KernelCircuit::new();
     let engine = engine();
     let (_, vk) = circuit.keygen(&engine);
-
-    let mut cert = emit(PHASE, &["baseP"]);
-    let empty = cert
-        .stores
-        .axiom_sets
-        .iter()
-        .find(|set| set.addresses.as_deref() == Some(&[]))
-        .unwrap()
-        .id;
-    let slot = &mut cert.slots.rows[0].node;
-    assert_ne!(slot.ax, empty);
-    slot.ax = empty;
-    let admission = cert
-        .rules
-        .iter_mut()
-        .find(|row| row.rule == "adm-axiom")
-        .unwrap();
-    admission.fields.insert("ax".into(), Field::Integer(empty));
-    let (traces, _) = crate::witness::build(&circuit, &cert, &vk).unwrap();
-    reject_trace(
-        &engine,
-        &circuit,
-        &traces,
-        "an admitted axiom omitted from its own set",
-    );
 
     let mut cert = emit(PHASE, PHASE_EXPORTS);
     let delta = cert

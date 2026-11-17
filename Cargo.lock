@@ -2320,6 +2320,7 @@ name = "vlean-circuit"
 version = "0.0.0"
 dependencies = [
  "eyre",
+ "openvm-cpu-backend",
  "openvm-poseidon2-air",
  "openvm-recursion-circuit",
  "openvm-stark-backend",

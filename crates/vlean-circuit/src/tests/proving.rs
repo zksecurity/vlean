@@ -1,0 +1,580 @@
+use std::{
+    cmp::Reverse,
+    panic::{catch_unwind, resume_unwind, AssertUnwindSafe},
+    time::Instant,
+};
+
+use crate::{KernelCircuit, EXPORTS_AIR, IMPORTS_AIR, PRIMS_AIR};
+use openvm_cpu_backend::error::CpuProverError;
+use openvm_stark_backend::{
+    calculate_n_logup,
+    codec::Encode,
+    keygen::types::{MultiStarkProvingKey, MultiStarkVerifyingKey},
+    prover::{error::LogupZerocheckError, stacked_pcs::StackedLayout, DeviceDataTransporter},
+    soundness::SoundnessCalculator,
+    verifier::{batch_constraints::BatchConstraintError, VerifierError},
+    StarkEngine,
+};
+use openvm_stark_sdk::config::{base_field_order, challenge_field_bits};
+use p3_field::PrimeCharacteristicRing;
+use p3_matrix::Matrix;
+use vlean_cert::{
+    ArrayNode, Certificate, ExprNode, ExpressionArray, Field, Fields, Row, RuleInstance, SlotRole,
+};
+use vlean_hash as hash;
+use vlean_spike::{
+    interactions::Traces,
+    kernel::circuit::{prove, proving_ctx},
+    Engine, F, SC,
+};
+
+use super::{
+    emit, emit_with_importer, engine, number, panic_message, reject_trace, BATCHES, ETA_DOMAIN,
+    EXISTS_TRUE_LEFT, PHASE, PHASE_EXPORTS,
+};
+
+#[test]
+fn native_proofs_match_importer_commitments() {
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let start = Instant::now();
+    let (pk, vk) = circuit.keygen(&engine);
+    eprintln!(
+        "keygen {:.3?}; parameters {:?}",
+        start.elapsed(),
+        vk.inner.params
+    );
+
+    for &(label, source, names) in BATCHES {
+        let (cert, mut importer) = emit_with_importer(source, names);
+        let reference = vlean_refcheck::check(&cert).unwrap();
+        let cores: Vec<_> = names
+            .iter()
+            .map(|name| {
+                let index = importer
+                    .decls
+                    .iter()
+                    .position(|d| importer.name_string(d.name) == *name)
+                    .unwrap();
+                importer.core(index as u32)
+            })
+            .collect();
+        let expected_root = hash::export_tree(&cores);
+
+        let start = Instant::now();
+        let traces = circuit
+            .traces(&cert, &vk)
+            .unwrap_or_else(|error| panic!("{label}: trace generation: {error:#}"));
+        let trace_time = start.elapsed();
+        let start = Instant::now();
+        let proof = prove(&engine, &pk, &traces)
+            .unwrap_or_else(|error| panic!("{label}: CPU proving: {error:#}"));
+        let prove_time = start.elapsed();
+        let start = Instant::now();
+        engine
+            .verify(&vk, &proof)
+            .unwrap_or_else(|error| panic!("{label}: native verification: {error:?}"));
+        let verify_time = start.elapsed();
+
+        assert_eq!(proof.public_values[EXPORTS_AIR], expected_root, "{label}");
+        assert_eq!(
+            proof.public_values[IMPORTS_AIR],
+            hash::from_u32s(reference.import_chain),
+            "{label}"
+        );
+        assert_eq!(
+            proof.public_values[PRIMS_AIR],
+            hash::from_u32s(reference.prims),
+            "{label}"
+        );
+
+        let mut rows = 0;
+        let mut columns = 0;
+        let mut cells = 0;
+        let mut interactions = 0;
+        let mut logup_slots = 0;
+        let params = &vk.inner.params;
+        let skip_height = 1 << params.l_skip;
+        let mut dimensions = Vec::new();
+        let mut max_constraints = 0;
+        for (index, trace) in traces.iter().enumerate() {
+            if let Some(trace) = trace {
+                let height = trace.matrix.height();
+                let width = trace.matrix.width();
+                dimensions.push((width, height.ilog2() as usize));
+                rows += height;
+                columns += width;
+                cells += height * width;
+                let air = &vk.inner.per_air[index];
+                max_constraints =
+                    max_constraints.max(air.symbolic_constraints.constraints.num_constraints());
+                let slots_per_row = air.num_interactions();
+                interactions += height * slots_per_row;
+                logup_slots += height.max(skip_height) * slots_per_row;
+            }
+        }
+        dimensions.sort_unstable_by_key(|&(_, log_height)| Reverse(log_height));
+        let max_log_height = dimensions[0].1;
+        let layout =
+            StackedLayout::new(params.l_skip, params.log_stacked_height(), dimensions).unwrap();
+        let security = SoundnessCalculator::calculate(
+            params,
+            base_field_order(),
+            challenge_field_bits(),
+            max_constraints,
+            traces.iter().flatten().count(),
+            params.max_constraint_degree,
+            max_log_height,
+            columns,
+            // The backend's calculation uses the configured stacked-width bound.
+            params.w_stack,
+            calculate_n_logup(params.l_skip, logup_slots as u64),
+        );
+        let mut encoded = Vec::new();
+        proof.encode(&mut encoded).unwrap();
+        eprintln!(
+            "{label}: {} imports, {} exports, {} active AIRs, {rows} padded rows, \
+             {columns} columns, {cells} cells, {interactions} trace interaction slots, \
+             {logup_slots} LogUp slots, {} stacked columns, {} proof bytes, \
+             {:.2} estimated soundness bits, \
+             trace {trace_time:.3?}, prove {prove_time:.3?}, verify {verify_time:.3?}",
+            cert.imports.len(),
+            cert.exports.len(),
+            traces.iter().flatten().count(),
+            layout.width(),
+            encoded.len(),
+            security.total_bits,
+        );
+
+        if label == "PhaseA" {
+            let mut altered = proof;
+            altered.public_values[EXPORTS_AIR][0] += F::ONE;
+            let error = engine
+                .verify(&vk, &altered)
+                .expect_err("changed proof export root");
+            assert!(
+                matches!(error, VerifierError::BatchConstraintError(_)),
+                "{error:?}"
+            );
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Rejection {
+    LookupSum,
+    ConstraintSum,
+}
+
+fn reject_proving(
+    engine: &Engine,
+    pk: &MultiStarkProvingKey<SC>,
+    vk: &MultiStarkVerifyingKey<SC>,
+    traces: &Traces,
+    label: &str,
+) -> Rejection {
+    let device_key = engine.device().transport_pk_to_device(pk);
+    let context = proving_ctx(traces);
+    match catch_unwind(AssertUnwindSafe(|| engine.prove(&device_key, context))) {
+        Ok(Ok(proof)) => {
+            let error = engine.verify(vk, &proof).expect_err(label);
+            assert!(
+                matches!(
+                    error,
+                    VerifierError::BatchConstraintError(
+                        BatchConstraintError::SumClaimMismatch { .. }
+                    )
+                ),
+                "{label}: unexpected verification error: {error:?}"
+            );
+            eprintln!("{label}: native verifier rejected the constraint sum");
+            Rejection::ConstraintSum
+        }
+        Ok(Err(CpuProverError::LogupZerocheck(LogupZerocheckError::NonZeroRootSum))) => {
+            eprintln!("{label}: CPU prover rejected the LogUp sum before producing a proof");
+            Rejection::LookupSum
+        }
+        Ok(Err(error)) => panic!("{label}: unexpected proving error: {error:?}"),
+        Err(payload) => {
+            // Debug builds also check the zerocheck sum in the CPU prover.
+            if !cfg!(debug_assertions)
+                || !panic_message(&*payload).contains("Zerocheck sum is not zero for air_id: ")
+            {
+                resume_unwind(payload);
+            }
+            eprintln!("{label}: CPU prover debug assertion rejected the constraint sum");
+            Rejection::ConstraintSum
+        }
+    }
+}
+
+#[test]
+fn malformed_witnesses_are_rejected_in_debug_and_cpu_proving() {
+    use Rejection::{ConstraintSum, LookupSum};
+
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (pk, vk) = circuit.keygen(&engine);
+    let reject = |label: &str, cert: &Certificate, expected: Rejection| {
+        // Build even when some messages have no provider, so the engine itself
+        // exercises the violated constraint or interaction.
+        let (traces, _) = crate::witness::build(&circuit, cert, &vk)
+            .unwrap_or_else(|e| panic!("{label} failed before AIR debug: {e:?}"));
+        reject_trace(&engine, &circuit, &traces, label);
+        assert_eq!(
+            reject_proving(&engine, &pk, &vk, &traces, label),
+            expected,
+            "{label}"
+        );
+    };
+    let honest = emit(PHASE, PHASE_EXPORTS);
+    let check_sort = honest
+        .rules
+        .iter()
+        .find(|r| r.rule == "check-sort")
+        .unwrap()
+        .clone();
+
+    let mut wrong_type = honest.clone();
+    let mut unused = check_sort.clone();
+    unused
+        .fields
+        .insert("T".into(), Field::Integer(number(&unused, "e")));
+    wrong_type.rules.push(unused);
+    reject(
+        "wrong type even on an unused judgment row",
+        &wrong_type,
+        ConstraintSum,
+    );
+
+    let mut no_premise = honest.clone();
+    let adm = no_premise
+        .rules
+        .iter()
+        .find(|r| r.rule == "adm-axiom")
+        .unwrap();
+    let (ty, sort, rank) = (
+        number(adm, "t"),
+        number(adm, "S"),
+        number(adm, "premise_0_rank"),
+    );
+    let rule_count = no_premise.rules.len();
+    no_premise.rules.retain(|r| {
+        !(r.rule == "check-sort"
+            && r.rank == Some(rank)
+            && number(r, "e") == ty
+            && number(r, "T") == sort)
+    });
+    assert!(no_premise.rules.len() < rule_count);
+    reject("missing ranked premise", &no_premise, LookupSum);
+
+    let mut no_instantiation = emit(PHASE, &["baseP", "baseProof"]);
+    let typing = no_instantiation
+        .rules
+        .iter()
+        .find(|row| row.rule == "check-const")
+        .unwrap();
+    let (ty, arguments) = (number(typing, "t"), number(typing, "us"));
+    assert_eq!(ty, number(typing, "T"));
+    let rule_count = no_instantiation.rules.len();
+    no_instantiation.rules.retain(|row| {
+        !(row.rule == "linst-skip" && number(row, "e") == ty && number(row, "us") == arguments)
+    });
+    assert!(no_instantiation.rules.len() < rule_count);
+    reject("missing structural premise", &no_instantiation, LookupSum);
+
+    let a = number(&check_sort, "e");
+    let mut cycle = honest.clone();
+    cycle.rules.push(RuleInstance {
+        rule: "defeq-symm".into(),
+        fields: Fields::from([
+            ("a".into(), Field::Integer(a)),
+            ("b".into(), Field::Integer(a)),
+            ("premise_0_rank".into(), Field::Integer(1)),
+        ]),
+        rank: Some(1),
+    });
+    reject("a cyclic premise", &cycle, LookupSum);
+
+    let mut rank = honest.clone();
+    let mut unused = check_sort;
+    let limit = u64::from(crate::INTEGER_LIMIT);
+    unused.rank = Some(limit - 1);
+    rank.rules.push(unused);
+    let traces = circuit.traces(&rank, &vk).unwrap();
+    engine.debug(&circuit.airs(), &proving_ctx(&traces));
+    rank.rules.last_mut().unwrap().rank = Some(limit);
+    reject("an out-of-range conclusion rank", &rank, LookupSum);
+
+    let mut store = honest.clone();
+    let bvar = store
+        .stores
+        .expressions
+        .rows
+        .iter_mut()
+        .find(|row| matches!(row.node.node, ExprNode::Bvar { index: 0 }))
+        .unwrap();
+    assert_eq!(bvar.node.lbr, 1);
+    bvar.node.lbr = 0;
+    let entry = bvar.seq;
+    reject("an incorrect expression store bound", &store, ConstraintSum);
+
+    let mut open_substitution = honest.clone();
+    let arrays = &mut open_substitution.stores.expression_arrays;
+    let seq = arrays.rows.len() as u64;
+    arrays.rows.push(Row {
+        seq,
+        tag: 0,
+        node: ExpressionArray {
+            node: ArrayNode::Snoc { prefix: 0, entry },
+            len: 1,
+            lbr: 1,
+            fvb: 0,
+        },
+    });
+    open_substitution.rules.push(RuleInstance {
+        rule: "inst-skip".into(),
+        fields: Fields::from([
+            ("e".into(), Field::Integer(entry)),
+            ("s".into(), Field::Integer(seq)),
+            ("k".into(), Field::Integer(1)),
+        ]),
+        rank: None,
+    });
+    reject(
+        "a substitution containing a loose bound variable",
+        &open_substitution,
+        ConstraintSum,
+    );
+
+    let mut unordered_axioms = honest.clone();
+    let set = unordered_axioms
+        .stores
+        .axiom_sets
+        .iter_mut()
+        .find(|set| {
+            set.addresses
+                .as_ref()
+                .is_some_and(|addresses| addresses.len() > 1)
+        })
+        .expect("Phase A has a multi-axiom export");
+    let addresses = set.addresses.as_mut().unwrap();
+    addresses.reverse();
+    let payload: Vec<_> = addresses.iter().copied().map(hash::from_u32s).collect();
+    set.digest = hash::to_u32s(
+        &hash::hash_tagged(hash::tag::AXSET, &[payload.len() as u64], &payload).unwrap(),
+    );
+    reject(
+        "an unsorted but correctly hashed axiom set",
+        &unordered_axioms,
+        LookupSum,
+    );
+
+    let imported = emit(PHASE, &["throughDelta", "throughLet"]);
+    let index = imported.imports.iter().position(|i| i.bind_value).unwrap();
+    let mut bad_digest = imported.clone();
+    bad_digest.imports[index].info[0] ^= 1;
+    reject(
+        "an incorrect import info digest",
+        &bad_digest,
+        ConstraintSum,
+    );
+
+    let mut bad_address = imported.clone();
+    bad_address.rules.retain(|row| row.rule != "digest");
+    bad_address.imports[index].address[0] ^= 1;
+    bad_address.imports[index].bind_value = false;
+    reject(
+        "an incorrect definition import address",
+        &bad_address,
+        ConstraintSum,
+    );
+
+    let mut bad_axioms = imported.clone();
+    bad_axioms.imports[index].axioms[0] ^= 1;
+    reject(
+        "an incorrect import axiom set digest",
+        &bad_axioms,
+        ConstraintSum,
+    );
+
+    let slot = imported.imports[index].slot as usize;
+    let mut bad_type = imported.clone();
+    let definition = &mut bad_type.slots.rows[slot].node;
+    let value = definition.value.unwrap();
+    assert_ne!(definition.ty, value);
+    definition.ty = value;
+    reject("an incorrect imported type binding", &bad_type, LookupSum);
+
+    let mut unbound = imported.clone();
+    unbound.imports[index].bind_value = false;
+    reject("a missing imported value binding", &unbound, ConstraintSum);
+
+    let mut bad_value = imported;
+    let definition = &mut bad_value.slots.rows[slot].node;
+    definition.value = Some(definition.ty);
+    reject("an incorrect imported value binding", &bad_value, LookupSum);
+
+    let axiom = emit(PHASE, &["baseP"]);
+    let mut no_admission = axiom.clone();
+    no_admission.rules.retain(|row| row.rule != "adm-axiom");
+    assert!(no_admission.rules.len() < axiom.rules.len());
+    reject(
+        "an exported slot with no admission",
+        &no_admission,
+        LookupSum,
+    );
+
+    let mut wrong_axioms = axiom.clone();
+    let slot = &mut wrong_axioms.slots.rows[0].node;
+    let empty = wrong_axioms
+        .stores
+        .axiom_sets
+        .iter()
+        .find(|set| set.addresses.as_deref() == Some(&[]))
+        .unwrap()
+        .id;
+    assert_ne!(slot.ax, empty);
+    slot.ax = empty;
+    let admission = wrong_axioms
+        .rules
+        .iter_mut()
+        .find(|r| r.rule == "adm-axiom")
+        .unwrap();
+    admission.fields.insert("ax".into(), Field::Integer(empty));
+    reject(
+        "an admitted axiom omitted from its own set",
+        &wrong_axioms,
+        ConstraintSum,
+    );
+
+    let mut admission_rank = axiom;
+    let exported = admission_rank.exports[0] as usize;
+    admission_rank.slots.rows[exported].node.role = SlotRole::Admitted { rank: limit };
+    admission_rank
+        .rules
+        .iter_mut()
+        .find(|r| r.rule == "adm-axiom")
+        .unwrap()
+        .rank = Some(limit);
+    reject(
+        "an out-of-range admission and slot rank",
+        &admission_rank,
+        LookupSum,
+    );
+
+    let mut nonfresh = emit(EXISTS_TRUE_LEFT, &["exists_true_left"]);
+    let eta = nonfresh
+        .rules
+        .iter_mut()
+        .find(|r| r.rule == "defeq-eta")
+        .unwrap();
+    assert_eq!(number(eta, "d"), 1);
+    eta.fields.insert("d".into(), Field::Integer(0));
+    reject(
+        "the original exists_true_left eta mutation",
+        &nonfresh,
+        LookupSum,
+    );
+    let eta = nonfresh
+        .rules
+        .iter()
+        .find(|row| row.rule == "defeq-eta")
+        .unwrap();
+    let (z, opened, args) = (
+        number(eta, "z"),
+        number(eta, "s_prime"),
+        number(eta, "args"),
+    );
+    let (domain, function) = (number(eta, "A"), number(eta, "f"));
+    let vlean_cert::ExprNode::Fvar { level, .. } =
+        &mut nonfresh.stores.expressions.rows[z as usize].node.node
+    else {
+        unreachable!()
+    };
+    *level = 0;
+    nonfresh.stores.expressions.rows[z as usize].node.fvb = 1;
+    nonfresh.stores.expressions.rows[opened as usize].node.fvb = 1;
+    nonfresh.stores.expression_arrays.rows[args as usize]
+        .node
+        .fvb = 1;
+    reject(
+        "the consistent non-fresh exists_true_left eta opening",
+        &nonfresh,
+        LookupSum,
+    );
+
+    let exists = emit(EXISTS_TRUE_LEFT, &["exists_true_left"]);
+    let mut bad_abs = exists.clone();
+    bad_abs.rules.push(RuleInstance {
+        rule: "abs-skip".into(),
+        fields: Fields::from([
+            ("e".into(), Field::Integer(domain)),
+            ("s".into(), Field::Integer(args)),
+            ("d".into(), Field::Integer(0)),
+            ("k".into(), Field::Integer(0)),
+        ]),
+        rank: None,
+    });
+    reject("an invalid abstraction telescope", &bad_abs, ConstraintSum);
+
+    let mut bad_linst = exists;
+    bad_linst.rules.push(RuleInstance {
+        rule: "linst-skip".into(),
+        fields: Fields::from([
+            ("e".into(), Field::Integer(function)),
+            ("us".into(), Field::Integer(0)),
+        ]),
+        rank: None,
+    });
+    reject(
+        "universe instantiation on an open expression",
+        &bad_linst,
+        ConstraintSum,
+    );
+
+    let mut missing_domain = emit(ETA_DOMAIN, &["witness"]);
+    let eta = missing_domain
+        .rules
+        .iter()
+        .find(|r| r.rule == "defeq-eta")
+        .unwrap();
+    let (a, b, rank) = (
+        number(eta, "A"),
+        number(eta, "A_prime"),
+        number(eta, "premise_2_rank"),
+    );
+    assert_ne!(a, b);
+    let rule_count = missing_domain.rules.len();
+    missing_domain.rules.retain(|r| {
+        !(r.rule.starts_with("defeq-")
+            && r.rank == Some(rank)
+            && number(r, "a") == a
+            && number(r, if r.rule == "defeq-eta" { "f" } else { "b" }) == b)
+    });
+    assert!(missing_domain.rules.len() < rule_count);
+    reject(
+        "eta without its domain equality",
+        &missing_domain,
+        LookupSum,
+    );
+
+    let mut traces = circuit.traces(&honest, &vk).unwrap();
+    traces[EXPORTS_AIR].as_mut().unwrap().public_values[0] += F::ONE;
+    reject_trace(
+        &engine,
+        &circuit,
+        &traces,
+        "an incorrect public export root",
+    );
+    assert_eq!(
+        reject_proving(
+            &engine,
+            &pk,
+            &vk,
+            &traces,
+            "an incorrect public export root"
+        ),
+        LookupSum
+    );
+}
