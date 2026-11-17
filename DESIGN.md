@@ -1351,8 +1351,8 @@ reason. No success-cache entry is used as a proof and no DefEq transitivity is i
 This remains deliberately naive: fresh hook oracles, repeated inference during equality,
 recursive reconstruction and retention of structural rows emitted by admission recursion.
 Removing hook reconstruction from admission reduced Phase A from 327 to 176 rule rows.
-The final full scan retains 75 unused ranked rows among 25,823,338 rule rows
-(0.00029%), a known naive cost. Its 18,440,091 unranked structural rows have implicit
+The final full scan retains 75 unused ranked rows among 34,808,564 rule rows
+(0.00022%), a known naive cost. Its 23,507,421 unranked structural rows have implicit
 uses and are not candidates for deletion based on the ranked-premise graph.
 In Phase A, 183 of the historical 327 rows (56.0%) are outside the explicit
 premise graph, including six unused ranked rows and 177 structural facts. The
@@ -1667,9 +1667,12 @@ Every scan entry contains target evidence (candidate flag, target flag, failed c
 failing subject and unfolded names), one classification, a reason and an explicit row budget.
 The classifications are certificate_emitted, extension_requirement, resource_limit and
 recorder_defect. Failed target clauses name extension requirements outside the target set;
-target failures must still be classified by their actual cause. The 10,000-row scan budget
-bounds live recorder rule events, including structural and speculative events until rollback;
-it does not bound output bytes, wire-store rows or runtime. Normal selected batches have no
+target failures must still be classified by their actual cause. Classification reads the recorder's
+explicit cap-hit state, which survives witness rollback and resets when a new limit is set;
+diagnostic text does not determine resource classification. The initial 10,000-row scan budget
+and the 1,048,576-row review-rerun budget bound live recorder rule events, including structural
+and speculative events until rollback;
+these budgets do not bound output bytes, wire-store rows or runtime. Normal selected batches have no
 default row cap. Output/manifest failures propagate as process errors, never successes.
 
 `compareLex.eq_1`, `OrElse.recOn` and `HAnd.noConfusionType` success regressions are enabled.
@@ -1678,12 +1681,20 @@ representability classification: kernel-ordered substitution reaches Proj(61,0,4
 cannot occur in any expression carried by certificate v1, even if the kernel never executes it.
 The complete rescan and cohort accounting are recorded in `docs/reports/certificate-emission.md`
 and its machine-readable summary. The final scan has 23,327 candidates and a 22,688-declaration
-target set: 22,321 emitted, 367 explicitly capped at 10,000 live rows, and zero recorder defects.
+target set: all 22,688 emitted, with zero remaining resource limits or recorder defects.
+All 1,239 v7 row-capped entries were revisited at 1,048,576 live rows (2^20, providing
+headroom above the observed 261,853-rule maximum); 382 emitted and 857 failed extension
+clauses outside the target. The other 58,740 entries retain their original 10,000-row budget.
 The 639 excluded candidates fail unfolded-body representability (386) or import-interface
 representability (253). These conservative exclusions name extension requirements for the
-kernel path; 27 excluded candidates still have alternate base derivations. The full scan emits
-22,376 certificates, including 28 outside the candidate cohort. No target transitivity-only
-failure was identified, but capped cases leave the size question open. These are independent conditional certificates, not a
+kernel path; 28 excluded candidates still have alternate base derivations. The full scan emits
+22,758 certificates, including 42 outside the candidate cohort. The remaining 37,221 entries
+are extension requirements outside the target (including inductive admissions). No target transitivity-only
+failure was identified. Emitted rule rows have median 631, 90th percentile 3,166,
+99th percentile 14,448 and maximum 261,853 (nearest-rank percentiles).
+The final output is `target/init-certificates-v8`; its complete 59,979-entry manifest has SHA-256
+`f726abb18bb97684eb82f3007c94ff9211d11d4436410205d46a8fc220eab84e`,
+with summary `docs/reports/init-certificates-v8.json`. These are independent conditional certificates, not a
 closed proof of Init. Schema and ranked-premise audits do not replace the A3 reference checker.
 
 ## 12. Security checklist

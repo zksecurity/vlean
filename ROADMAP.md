@@ -253,12 +253,13 @@ clean. Tracer Clippy passes with only the existing `needless_range_loop` and
 - [x] Finish Init inductive-free coverage: independent pure-kernel target predicates,
       isolated reconstruction oracles, kernel-ordered cheap reduction/lazy delta and literal
       universe congruence, complete transactional result self-checks, and structured scan classes.
-      Final scan: 23,327 candidates, 22,688 targets; 22,321 target certificates, 367 explicit
-      10,000-live-row resource limits, zero target recorder defects. The 639 excluded candidates
-      are classified by unfolded bodies (386) or import interfaces (253). All 22,376 emitted
+      Final scan: 23,327 candidates, all 22,688 targets emit; zero remaining resource limits
+      or recorder defects. All 1,239 diagnostic row caps were revisited at 1,048,576 live rows;
+      382 now emit, 857 have evidenced extension requirements outside the target. The 639 excluded candidates
+      are classified by unfolded bodies (386) or import interfaces (253). All 22,758 emitted
       certificates pass transport/schema and exact ranked-premise audits. Manifest hash,
       historical failure-cohort accounting and boundary/provider/failure-propagation test evidence
-      are in `docs/reports/certificate-emission.md` and `init-certificates-v7.json`.
+      are in `docs/reports/certificate-emission.md` and `init-certificates-v8.json`.
       `compare_lex_eq_1` is enabled; the unchanged ignored `rci_size_eq_1` success assertion has
       evidenced projection representability classification. Hook-only admission reconstruction
       is removed after measurement; Phase A falls from 327 to 176 rows. Formatting, workspace

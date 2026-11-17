@@ -329,11 +329,12 @@ clause (d); the other 250 entries were inductive admissions. This sample used
 
 The row budget bounds live recorder rule events, including unranked structural
 rows and speculative rows until rollback; it is not a wire-store byte bound or
-an execution-time bound. The full rescan retains the explicit 10,000-event
-budget to compare with v1. No cap failure is classified as a calculus extension.
+an execution-time bound. The diagnostic v7 rescan used the explicit 10,000-event
+budget to compare with v1; the larger-budget review repair below supersedes its caps. No cap failure is classified as a calculus extension.
 Before the full scan, 42,524,233,728 bytes were free. The observed sample mean
 (~480 KB per emitted certificate), even extrapolated to all 59,979 entries,
-is below 29 GB, leaving over 5 GB free. Historical output is retained.
+is below 29 GB, leaving over 5 GB free. The historical baseline v1 is retained;
+superseded diagnostic and sample outputs were removed after the v8 audit.
 
 ### Final audit additions
 
@@ -359,11 +360,11 @@ the port no longer had identical recorder handles. Catalogue sort/constant/app
 congruence now aligns these literal universe differences before entering kernel
 search. This is representation alignment, with real level-order premises, not
 an oracle equality accepted without a derivation. All eleven emitted in
-`target/iter-cohort-v7`. Full reduction also now runs cheap reduction on the
+the focused iterator cohort (its temporary output was removed after the v8 audit). Full reduction also now runs cheap reduction on the
 whole application before a single head-delta step, matching `whnf`.
 
-Diagnostic complete v2 and v4 outputs and the failed partial v3 attempt remain
-on disk. The final scan uses `target/init-certificates-v7`; none overwrites v1.
+Diagnostic v2/v4 outputs, the partial v3 attempt and smaller sample outputs
+were removed after the complete v8 merge and audit. Both v1 and v7 are retained.
 
 ### Boundary and failure-propagation audit
 
@@ -396,26 +397,57 @@ A3/A4 responsibilities.
 
 ### Final Init coverage result
 
-The final output is `target/init-certificates-v7`, alongside the retained v1,
-v2 and v4 scans. The merged manifest has 59,979 entries and SHA-256
-`b25950c0834bd8e442ccb1cdd55400c65ce8dc643bc9612ff30b75a6a9e9778a`.
-The checked-in structured summary is `docs/reports/init-certificates-v7.json`.
-There are 22,376 certificates (5,523,986,977 bytes), versus 16,866 in v1.
+The final output is `target/init-certificates-v8`, alongside retained v1 and v7.
+Every retained v7 certificate has a local hard link in v8, so v8 is self-contained.
+The merged manifest has 59,979 entries and SHA-256
+`f726abb18bb97684eb82f3007c94ff9211d11d4436410205d46a8fc220eab84e`.
+The checked-in structured summary is `docs/reports/init-certificates-v8.json`.
+There are 22,758 certificates (7,468,327,446 bytes), versus 16,866 in v1.
 All emitted certificates passed transport, field-shape and ranked-premise
 identity/provider/rank auditing.
 
-Of 23,327 kernel candidates, 22,688 satisfy the independent target predicate:
-22,321 emitted, 367 hit the explicit 10,000-live-row budget, zero require an
-extension within the target, and zero remain recorder defects. No target class
-requiring DefEq transitivity was identified. Resource-capped cases do not prove
-that transitivity could not reduce their cost. Examples of remaining resource
-limits are `Classical.em`, `Int.natAbs_eq_natAbs_iff`, and `Prod.lexAccessible`.
+Of 23,327 kernel candidates, all 22,688 targets emit. There are zero remaining
+resource limits, target extension requirements or recorder defects. The other
+37,221 entries are extension requirements outside the target, including
+inductive admissions and excluded simple declarations such as `Subtype.val`
+(clause a), `Classical.choose_spec` (clause c), and `Quot.liftOn` (clause d). No target
+class requiring DefEq transitivity was identified.
+
+The v8 review reran every one of v7's 1,239 row-capped entries using
+`--scan-indices`, at an explicit budget of 1,048,576 (2^20) live recorder rows.
+This power of two gives substantial headroom above the sampled ordinary
+certificates and, retrospectively, almost four times the largest emitted rule
+count. The budget includes structural and speculative recorder rows until
+rollback; it bounds neither wire-store bytes nor runtime. All four scan shards
+completed within a few minutes; no per-declaration wall-clock limit was needed.
+Of the rerun entries, 382 emit (all 367 targets, 14 non-candidates and one
+clause-(c) exclusion); 857 have extension evidence: 807 clause (a), 39 clause
+(c), 11 clause (d). These are classified by their new failure, not their old cap.
+No entry reached the larger budget. If one had, its diagnostic would report the
+live count reached (the budget), and the explicit recorder cap-hit state would
+classify it as resource_limit even outside the target.
+
+The other 58,740 entries retain their v7 result and actual 10,000-row budget;
+only local file paths change. An independent merge check compared every retained
+entry and verified all retained certificate paths refer to the same files by
+hard link. The complete v8 output was audited, including the new certificates.
+Emitted certificate rule-row counts, using nearest-rank percentiles over all
+22,758 successes: median 631, p90 3,166, p99 14,448, maximum 261,853
+(`Lean.Grind.Config.mk.injEq`). The distribution counts final rule rows; the
+budget bounds live recorder rows, a different quantity.
+
+Before rerunning, `df -h /` showed 20 GB free. Hard links avoided copying the
+5.3 GB retained witnesses. Extrapolating the supplied largest sample (~7.7 MB)
+to 1,239 outputs suggested about 10 GB, leaving more than 5 GB free. The runner
+also stopped if free space fell below 6 GiB to protect that reserve. Actual new
+certificate bytes were 1,944,340,469; 18 GB remained free before cleanup and
+29 GB afterward.
 
 The other 639 candidates fail target clause (c) (386) or (d) (253). Examples:
 `Classical.choose_spec` unfolds projection-bearing `Subtype.val`;
 `Std.Rci.size.eq_1` unfolds projection-bearing `Std.Rxi.HasSize.size`;
 `Int.subNatNat` requires the non-base import interface `Int.negOfNat.match_1`.
-The predicate is deliberately conservative: 27 of these excluded candidates
+The predicate is deliberately conservative: 28 of these excluded candidates
 nevertheless emit alternate base derivations. The failed-clause evidence names
 the extension needed to follow the kernel path; the emission classification
 separately records successful alternate derivations. The same distinction
@@ -424,20 +456,19 @@ explains certificates outside the kernel candidate cohort.
 | Historical candidate cohort | Count | Now emitted | Extension requirement | Resource limit |
 |---|---:|---:|---:|---:|
 | Emitted | 16,860 | 16,860 | 0 | 0 |
-| Result comparison | 2,813 | 2,775 | 24 | 14 |
-| Masked equality search | 1,868 | 1,521 | 285 | 62 |
-| Substitution | 797 | 695 | 45 | 57 |
-| Row cap | 713 | 423 | 56 | 234 |
+| Result comparison | 2,813 | 2,789 | 24 | 0 |
+| Masked equality search | 1,868 | 1,583 | 285 | 0 |
+| Substitution | 797 | 752 | 45 | 0 |
+| Row cap | 713 | 658 | 55 | 0 |
 | Hidden nodes | 215 | 43 | 172 | 0 |
 | Iota/quotient | 52 | 30 | 22 | 0 |
 | Quotient import | 8 | 0 | 8 | 0 |
 | Level substitution | 1 | 1 | 0 | 0 |
 
 Every historical candidate success remains a success. `Nat.le.intro` and the
-single level-substitution example now emit. The full historical row-cap cohort
-has been re-examined: 423 emit, 234 still cap, and 56 fail independent extension
-clauses. New cap cases from other historical cohorts bring the target cap count
-to 367. Candidate emissions total 22,348, of which 22,321 are in the target.
+single level-substitution example emit. The full historical row-cap cohort has
+been fully accounted for after the larger-budget rerun. Candidate emissions total 22,716, of
+which 22,688 are in the target.
 
 The six historical successes with kernel projection observations all still emit:
 `Std.PreorderPackage.ofLE`, `String.Slice.Pattern.BackwardSliceSearcher.endsWith`,
@@ -448,12 +479,12 @@ and `Std.Packages.LinearOrderOfLEArgs.recOn`. Their historical witnesses total
 audit. Admission reconstruction avoids the projections observed during kernel
 search: these are legitimate alternate conditional base derivations, not permission
 to put projection nodes or projection rules into the witness. The final scan
-emits 28 certificates outside the candidate cohort.
+emits 42 certificates outside the candidate cohort.
 
 The exact Phase A explicit-premise graph has 183 of 327 rows outside it (56.0%),
 including six ranked rows and 177 implicitly used structural rows. Admission-only
 reconstruction reduces it to 176 rows, with 98 unranked structural rows and zero
-unreachable ranked rows. On the first 300 final Init successes, the witness has
+unreachable ranked rows. On the first 300 v7 Init successes, the witness has
 150,018 rows versus 315,148 in the historical sample; all 114,682 rows outside
 the explicit-premise graph are unranked structural facts. Those facts are
 required by implicit structural premises and are retained deliberately.
@@ -461,17 +492,31 @@ required by implicit structural premises and are retained deliberately.
 Reproduce the final merge, audit and baseline cohort summary with:
 
 ```
-python3 scripts/scan-init-certificates.py /root/vlean-ext/exports/init.ndjson target/init-certificates-v7 --merge-only --baseline-manifest target/init-certificates-v1/manifest.json --prims 0,0,0,0,0,0,0,0 --summary docs/reports/init-certificates-v7.json
+python3 scripts/scan-init-certificates.py /root/vlean-ext/exports/init.ndjson target/init-certificates-v8 --rerun-capped-from target/init-certificates-v7 --max-rows 1048576 --merge-only --baseline-manifest target/init-certificates-v1/manifest.json --prims 0,0,0,0,0,0,0,0 --summary docs/reports/init-certificates-v8.json
 ```
 
-Omit `--merge-only` and use a new output directory to perform a fresh scan. The
+Omit `--merge-only` and use a new output directory to perform a fresh indexed rerun.
+Also omit `--rerun-capped-from` for a complete scan at the specified budget. The
 script preserves diagnostic strings in the on-disk manifest/audit and summarizes
 coverage by structured classes and independent target predicates.
 
-Across the complete final scan, 18,440,091 of 25,823,338 rule rows are unranked
+Across the complete final scan, 23,507,421 of 34,808,564 rule rows are unranked
 structural facts. There are 75 additional ranked rows outside the explicit
-admission-premise graph (0.00029% of rule rows), retained as a measured naive
-reconstruction cost. This small remainder does not justify another pruning
-mechanism in A2; the substantial hook-only materialization cost has been removed.
-The audit records both counts explicitly rather than confusing implicit
-structural uses with unused ranked derivations.
+admission-premise graph (0.00022% of rule rows), retained as a measured naive
+reconstruction cost. The audit records both counts explicitly; unranked
+structural facts have implicit uses and are retained deliberately.
+
+The eta review regression uses functions returning `Type`, in both orientations
+and with either subject setting the greater freshness bound. It checks eta's
+`a`, `f`, `d`, fresh `z` level and swapped `defeq-symm` conclusion, while the
+existing proposition-valued fixture retains its proof-irrelevance assertions.
+Resource classification reads explicit recorder state that survives rollback;
+a regression proves diagnostic text containing "row limit exceeded" alone
+remains a recorder defect. Retrying with a new budget resets the flag.
+
+After the successful merged audit, removed diagnostic directories
+`target/init-certificates-v2`, `-v3`, `-v4`, their `*-run.log` files, and the
+smaller `init-cohort-sample-v2`, `iter-cohort-v4` through `-v7`,
+`six-projection-certificates`, `reachability-before`, `reachability-after`
+directories and their associated sample logs/index files. Kept v1, v7 and the
+complete v8. Nothing under `/root/vlean-ext` was modified.
