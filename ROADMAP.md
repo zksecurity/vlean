@@ -1,8 +1,9 @@
 # vlean roadmap
 
 Status: 2026-11-17. Steps 1 to 4 are done. Step 5 (tracer and measurements) is in progress: the
-kernel port checks `Init` and `Lean`. A1 (certificate format and codec) and A2 (base tracer emission and Init coverage) are done;
-next is A3 reference checking for a naive end-to-end kernel proof of one Lean file (user decision, 2026-11-17: naive solutions first, optimize later).
+kernel port checks `Init` and `Lean`. A1 through A3 are done. Next is A4, the naive kernel
+circuit for an end-to-end proof of one Lean file (user decision, 2026-11-17: naive solutions first,
+optimize later).
 
 `DESIGN.md` is the source of truth for the design. This file says what to build, in what order, and
 how to tell that a step is done. Read `DESIGN.md` first, in particular its "How to read it" notes,
@@ -100,9 +101,8 @@ Done 2026-11-17.
       (decision 35), snoc-cell arrays (decision 36), admission, batch boundary, per-rule soundness
       against lean4lean, coverage review against the C++ kernel.
 - [x] Independent review: no soundness counterexample; its points are folded in.
-- Open proof obligations (carried to A3): prove the context-extension lemma (`docs/rules.md`
-  section 4); check that the cited lean4lean theorems (`WHRed.hasType` and those it uses) are free
-  of `sorry`.
+- A3 supplies the paper context-extension argument and records the remaining sorry-free
+  subject-reduction obligation in `docs/rules.md` sections 4 and 7.
 
 ## In progress
 
@@ -279,16 +279,20 @@ clean. Tracer Clippy passes with only the existing `needless_range_loop` and
 
 ### A3. Hand-written reference checker
 
-- [ ] Crate `vlean-refcheck`: replays a certificate against `docs/rules.md`: store integrity
-      (identifier order, attributes), every structural fact recomputed, every rule instance's
-      premises present with strictly smaller rank and in-range ranks, admission and boundary rows,
-      subject closedness, structural-relation preconditions.
-- [ ] Honest certificates from A2 pass.
-- [ ] Mutation tests fail: wrong type, a cycle, a missing premise, a non-fresh free variable, an
-      eta step without the domain premise, a rank above the width, an import whose digest does not
-      match. Include `exists_true_left` with a `defeq-eta` row's `d` changed from 1 to 0: the A2
-      inspector accepts this freshness mutation; A3 must reject it.
-- [ ] Discharge the two open proof obligations of step 4, or record precisely what remains.
+Results are in `DESIGN.md` section 11.9. This is a conditional check of the batch against
+its declared imports.
+
+- [x] Crate `vlean-refcheck` replays the v1 certificate against `docs/rules.md`: store
+      integrity, exact structural and ranked premises, bounded and strictly decreasing
+      ranks, admission, boundaries, subject closedness, and structural preconditions.
+- [x] Phase A and selected Init fixtures match the importer's commitments. All 22,758
+      certificates from the uniform Init v9 scan replay successfully.
+- [x] Mutations fail for wrong types, cyclic or out-of-width ranks, missing premises,
+      incorrect store data or import bindings, and eta without its domain equality.
+      The `exists_true_left` eta row with `d` changed from 1 to 0 fails freshness validation.
+- [x] The paper context-extension argument is in `docs/rules.md` section 4. The pinned
+      lean4lean audit confirms that both `WHRed.hasType` and `WHRedS.hasType` depend on
+      `sorryAx`. Section 7 identifies the dependencies and the open subject-reduction proof.
 
 ### A4. Naive kernel circuit K
 

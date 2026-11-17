@@ -1,7 +1,7 @@
 # vlean rule catalog v0: the base calculus
 
-Status: v0, 2026-11-17 (roadmap step 4). Paper catalog; the reference checker of step 5 is written
-against it, and the rule DSL (roadmap phase D) replaces it as the source of truth.
+Status: v0, 2026-11-17 (roadmap step 4). The native reference checker (A3) replays this
+catalog. The rule DSL (phase D) will replace it as the source of truth.
 
 Scope: the type theory without inductive types, literals, projections, and quotients. Stores,
 structural relations, the five judgments, admission of axioms, definitions, theorems, and opaque
@@ -231,25 +231,53 @@ strictly lower levels, so any order among them is a valid telescope. A context i
 each carried type is a type in the context below it. Rules create a variable only for a binder
 whose domain is known, or assumed by the reading of the conclusion, to be a type.
 
-**Context extension.** The soundness arguments below rely on one lemma, stated here and to be
-proved with the reference checker (step 5) as part of the catalog review:
+**Context extension.** Interpret a term by mapping each free-variable identifier in its
+transitive support to a distinct entry of a well-formed target telescope, preserving the order
+of the used fv-levels. The support includes occurrences inside carried types. At each mapped
+entry the type is the translation of that variable's carried type using the earlier entries.
+Entries unused by the term may be anywhere in the target telescope. Bound indices keep their
+lexical depths. A free variable mapped to an entry `i` places from the end translates under
+`k` lexical binders to bound index `i + k`, with the last telescope entry at distance zero.
 
-> Let `Γ` be a well-formed context (a telescope of free-variable nodes ordered by fv-level, each
-> carried type a type over the variables below it). If a premise holds in every well-formed
-> context containing the variables it reaches, then it holds in every well-formed `Γ` that
-> contains those variables, in particular in a `Γ` extended by variables the conclusion does not
-> mention. Conversely, if `x = fvar(d, A)` with `d >= fvb(e)` and `Abs(B', [x], d, 0) = B` with
-> `fvb(B) <= d`, then `B'` is `B` instantiated at `x`, and a judgment about `b[x]` and `B'` in a
-> context ending in `x : A` corresponds to lean4lean's judgment about `b` and `B` in the context
-> extended by `A`.
+The context-extension argument is as follows.
 
-The first half is weakening (lean4lean `IsDefEq.weakN`, `HasType.weakN`) read through the
-translation of contexts. The second half is the locally nameless correspondence: because `d` is at
-least the `fvb` of everything opened, `x` occurs in none of `b`, `A`, or the carried types of the
-variables reached from them, and because `fvb(B) <= d`, no variable at level `d` or above survives
-abstraction, so `Abs` is the inverse of `Inst` on the terms involved. A premise whose inferred type
-or reduct mentions variables beyond those of its subject is covered by the first half; `check-lam`
-and `check-pi` are the cases that use the second.
+1. Inserting target telescope entries without altering the interpretation of the original
+   entries replaces every free occurrence's distance by the distance to the same entry in the
+   extended telescope. Recursing through the term, including carrying the increased cutoff in a
+   binder body, gives exactly the lift in lean4lean's `Ctx.LiftN` for each insertion.
+   `IsDefEq.weakN` and `HasType.weakN` therefore transport judgments across these insertions.
+   A premise quantified over all well-formed realizations of its support can also be applied
+   directly in an ambient telescope by restricting the identifier assignment to that support.
+2. For a binder with domain `A`, choose `x = fvar(d, A)` with `d` at least the `fvb` of
+   the binder subjects. Their support, including carried types and the domain, has levels
+   strictly below `d`. Extend the target telescope by the translated domain and map `x` to
+   its last entry. Existing entries outside the support need no assignment. At lexical depth
+   `k`, `Inst(b, [x], 0)` replaces the occurrence at index `k` by `x`; under translation
+   that free occurrence again has index `k`. Indices below `k` are kept and all prior mapped
+   free variables are one entry farther away. Constructors recurse at the same depth on their
+   ordinary children and at `k + 1` on binder bodies. This gives the translation of the
+   original body in the extended context.
+3. For closing a body type `B_prime` with `lbr = 0`, `Abs(B_prime, [x], d, 0) = B` turns
+   the exact node `x` into index `k` under `k` binders. The condition `fvb(B) <= d`
+   excludes every surviving variable at or above `d`, including any other id with the same
+   level as `x` and any such variable in a carried type. Old bound variables have indices below
+   `k`. Thus opening the result restores the input by induction on the structural derivation,
+   up to the term represented by any duplicate store ids. The two translations in the extended
+   context agree. The argument includes let bodies by traversing the type and value at depth
+   `k` and the body at `k + 1`; erasing a let by substitution commutes with this translation.
+
+For availability of the premise contexts, `Check(e,T)`, `Infer(e,T)` and `Red(e,T)`
+each preserve the inclusion `support(T) ⊆ support(e)`. This follows by rank induction.
+Constant types and values are closed before universe substitution. Application and zeta
+substitute a subterm, and head reduction preserves support by its premise or composes two
+support-preserving steps. Typing a variable reads its carried type. Sort and pi produce a sort.
+Lambda typing opens the body with only the new variable and then abstracts it, and let typing
+checks or infers the body after replacing the binder by the value. The additional comparison
+subjects in the equality rules are subterms, these types or reducts, or terms opened with the
+rule's fresh variable. The domain's typing premise, or inversion of the assumed typing of a
+subject for a conditional rule, justifies extending the context. This is a paper argument for
+the binder correspondence. Lean4Lean's pinned weakening lemmas were checked with `#print axioms`
+and have no `sorryAx` dependency.
 
 **Conditional premises** (section 8.7). A rule concluding `Check` uses an `Infer`, `Red`, or
 `DefEq` premise only about: the subject or type of one of its own `Check` premises; a sub-term of
@@ -410,10 +438,35 @@ that the result is well-typed with the same type and definitionally equal to `e`
 this as `WHRed.hasType` and `WHRedS.hasType` (`Typing/HeadReduction.lean`), under the hypotheses
 that the environment is well-formed (`VEnv.WF`) and the context consists of types
 (`OnCtx Γ (env.IsType U)`); `red-trans` composes them. Both hypotheses hold for a batch by
-induction on admission rank (section 9) and by the context-extension lemma. Whether these
-lean4lean theorems are fully proved at revision `67f63b0` (no `sorry` in their dependencies) is to
-be checked; the corner cases where subject reduction fails for Lean's full theory (section 8.7 of
-`DESIGN.md`) involve inductive types, which v0 does not cover.
+induction on admission rank (section 9) and by the context-extension lemma. The A3 audit of lean4lean
+at `67f63b0`, built with its pinned Lean `v4.33.0-rc2`, found that
+`WHRed.hasType`, `WHRedS.hasType`, `WHRed.defeq`, and `ParRed.defeq` all transitively
+depend on `sorryAx` (alongside `propext` and `Quot.sound`). Traversing the type and value
+dependencies of the two `hasType` declarations reaches these direct `sorryAx` uses.
+
+- `VEnv.IsDefEqU.sort_inv` and `VEnv.IsDefEqU.forallE_inv_stratified` in
+  `Typing/Injectivity.lean`. The beta branch of `ParRed.defeq` uses `IsDefEqU.forallE_inv`,
+  which itself depends on `sorryAx`.
+- `VInductDecl.WF` and `VEnv.addInduct` in `Inductive.lean`, and `VEnv.addInduct_WF`
+  in `Typing/InductiveLemmas.lean`.
+
+The remaining obligation is a sorry-free proof that the base beta, delta, and head application
+steps preserve type and induce definitional equality under the valid-import hypothesis, or a
+completed upstream proof with that guarantee. Zeta follows from the let translation and
+transitivity composes the resulting equalities. The native checker checks the reduction rules'
+syntactic and premise obligations. The upstream dependency audit can be reproduced with
+`lake build Lean4Lean.Theory.Typing.HeadReduction` and `lake env lean Audit.lean` at the
+pinned revision, with the following contents in `Audit.lean`.
+
+```lean
+import Lean4Lean.Theory.Typing.HeadReduction
+#print axioms Lean4Lean.VEnv.WHRed.hasType
+#print axioms Lean4Lean.VEnv.WHRedS.hasType
+#print axioms Lean4Lean.VEnv.WHRed.defeq
+#print axioms Lean4Lean.VEnv.ParRed.defeq
+#print axioms Lean4Lean.VEnv.IsDefEq.weakN
+#print axioms Lean4Lean.VEnv.HasType.weakN
+```
 
 ## 8. Definitional equality
 

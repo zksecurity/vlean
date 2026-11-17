@@ -146,6 +146,23 @@ fn rejects_wrong_type_and_missing_ranked_provider() {
 }
 
 #[test]
+fn rejects_missing_structural_provider() {
+    let (mut cert, _) = emit(PHASE, &["baseP", "baseProof"]);
+    let typing = cert
+        .rules
+        .iter()
+        .find(|row| row.rule == "check-const")
+        .unwrap();
+    let (ty, args) = (n(typing, "t"), n(typing, "us"));
+    assert_eq!(ty, n(typing, "T"));
+    let len = cert.rules.len();
+    cert.rules
+        .retain(|row| !(row.rule == "linst-skip" && n(row, "e") == ty && n(row, "us") == args));
+    assert!(cert.rules.len() < len);
+    reject(&cert, "missing structural premise LInst");
+}
+
+#[test]
 fn rejects_rank_cycle_and_out_of_range_rank() {
     let (cert, _) = emit(PHASE, PHASE_EXPORTS);
     let mut cyclic = cert.clone();

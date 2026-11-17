@@ -5,7 +5,8 @@ section 10.3 and the code is the throwaway crate `crates/vlean-spike`. Roadmap s
 done: the normative encoding is `docs/hashing.md`, implemented by `crates/vlean-hash`. Roadmap
 step 3 (importer) is done: `crates/vlean-import`, results in section 11.1. The base rule catalog
 is `docs/rules.md`; the tracing kernel port is in `crates/vlean-trace` (step 5 in progress). A1
-is done: the certificate format and shared codec are in section 11.2 and `crates/vlean-cert`.
+is done: the certificate format and shared codec are in section 11.2 and `crates/vlean-cert`. A3 native replay is in section 11.9 and
+`crates/vlean-refcheck`.
 
 This document records the architecture agreed in the initial design session. It is the single
 source of truth for the design and is written to be read without access to that session. The work
@@ -1726,6 +1727,31 @@ literal nodes that certificate v1 cannot carry (386 by unfolded body, 253 by imp
 nevertheless emit. Three of the four named regressions are enabled; `Std.Rci.size.eq_1` remains an
 ignored success test, reclassified as such an extension requirement and not fixed. The measurements
 show full coverage of that predicate, not of every base-derivable declaration.
+
+### 11.9 Native certificate replay (A3)
+
+`vlean-refcheck` consumes the v1 certificate and shared field inventory. It checks same-store
+identifier order, recomputes attributes and axiom-set unions, and validates every structural row
+against its constructor and exact structural premises. Recursive structural dependencies decrease
+on input ids. The checker validates ranked rules in increasing rank, with exact messages
+at each selected premise rank. Each admitted slot needs its own admission fact. Only an
+import with the corresponding digest binding provides a rank-zero constant fact.
+
+The replay profile uses 30-bit store ids and natural fields. Rank width defaults to 30 bits
+and can be narrowed with `check_with_rank_bits` or `--rank-bits`. Rank zero belongs to imports.
+Circuit widths remain in Appendix E. The native digest walk detects cycles across admitted
+slots and expressions. With valid import bindings it returns the ordered import and export
+cores, the zero-seeded import chain, the export root, and the canonical primitives commitment.
+Imports and the primitives commitment require authentication by the caller. Opaque and
+block-member address provenance stays conditional on the import core.
+
+Phase A's ten exports, the five selected Init exports, and the two eta fixtures replay and
+produce the same commitments as the importer. The complete v9 scan above contains 22,758
+certificates, including all 22,688 operational targets. All replayed successfully. A3 tests
+exercise incorrect types, rank cycles and width, missing ranked and structural premises,
+incorrect store attributes and import bindings, and eta freshness and domain equality. The
+paper context-extension argument and the remaining sorry-free subject-reduction obligation
+are in the rule catalog, sections 4 and 7.
 
 ## 12. Security checklist
 
