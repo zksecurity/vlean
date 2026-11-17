@@ -886,3 +886,238 @@ fn failed_declarations_and_helpers_restore_preexisting_recording() {
     tc.check_simple(&good).unwrap();
     check_premises(tc.recording().unwrap());
 }
+
+fn check_typed_variables(r: &Recording, tc: &TypeChecker<'_>) {
+    for (&e, info) in r.free_variables() {
+        let local = tc.env.store.local_decl(e).unwrap();
+        assert_eq!(local.ty, info.ty);
+        assert!(local.value.is_none());
+        assert_eq!(tc.env.store.lbr(info.ty), 0);
+        assert!(r.fvb(tc, info.ty).unwrap() <= info.level);
+        assert_eq!(r.fvb(tc, e).unwrap(), info.level + 1);
+    }
+}
+
+#[test]
+fn binder_levels_are_term_bounds_instead_of_kernel_local_indices() {
+    use vlean_trace::expr::ExprNode;
+    let mut env = env();
+    let prop = env.store.sort(0);
+    for _ in 0..64 {
+        env.store.mk_fvar(prop, None);
+    }
+    let b0 = env.store.bvar(0);
+    let inner = env.store.lam(b0, b0);
+    let e = env.store.lam(prop, inner);
+    let mut tc = TypeChecker::new_recording(&mut env, opts());
+    tc.check(e, &[]).unwrap();
+    let r = tc.recording().unwrap();
+    check_typed_variables(r, &tc);
+    let mut levels = vec![];
+    for event in r.rules().iter().filter(|e| e.instance.rule == "check-lam") {
+        let row = &event.instance;
+        let x = n(row, "x") as E;
+        let info = r.free_variables()[&x];
+        assert_eq!(info.ty, n(row, "A") as E);
+        assert_eq!(info.level, n(row, "d"));
+        assert_eq!(info.level, r.fvb(&tc, n(row, "e") as E).unwrap());
+        let ExprNode::FVar(index) = tc.env.store.node(x) else {
+            panic!("not a kernel fvar")
+        };
+        assert!(index >= 64);
+        assert!(info.level < index as u64);
+        levels.push(info.level);
+    }
+    levels.sort();
+    assert_eq!(levels, vec![0, 1]);
+    check_premises(r);
+}
+
+#[test]
+fn unused_binders_may_share_a_level_while_preserving_variable_identity() {
+    let mut env = env();
+    let prop = env.store.sort(0);
+    let b0 = env.store.bvar(0);
+    let inner = env.store.lam(prop, b0);
+    let e = env.store.lam(prop, inner);
+    let mut tc = TypeChecker::new_recording(&mut env, opts());
+    tc.check(e, &[]).unwrap();
+    let r = tc.recording().unwrap();
+    let xs: Vec<_> = r
+        .rules()
+        .iter()
+        .filter(|e| e.instance.rule == "check-lam")
+        .map(|e| n(&e.instance, "x") as E)
+        .collect();
+    assert_eq!(xs.len(), 2);
+    assert_ne!(xs[0], xs[1]);
+    assert_eq!(r.free_variables()[&xs[0]], r.free_variables()[&xs[1]]);
+    assert_eq!(r.free_variables()[&xs[0]].level, 0);
+    let mut r = tc.take_recording().unwrap();
+    let pair = tc.env.store.app(xs[0], xs[1]);
+    let out = r.abstract_vars(&mut tc, pair, &[xs[0]], 0, 0).unwrap();
+    // Abstracting one identifier cannot hide the other variable at that level.
+    assert!(r.fvb(&tc, out).unwrap() > 0);
+    check_typed_variables(&r, &tc);
+}
+
+#[test]
+fn binding_and_eta_equality_take_the_bound_of_both_subjects() {
+    use vlean_trace::expr::ExprNode;
+    let mut env = env();
+    let prop = env.store.sort(0);
+    let x = env.store.mk_fvar(prop, None);
+    let y = env.store.mk_fvar(prop, None);
+    let let_x = env.store.mk(ExprNode::Let(prop, y, x));
+    let lam_a = env.store.lam(prop, x);
+    let lam_b = env.store.lam(prop, let_x);
+    let pi_a = env.store.pi(prop, x);
+    let pi_b = env.store.pi(prop, let_x);
+    let mut tc = TypeChecker::new_recording(&mut env, opts());
+    tc.register_recording_fvar(x, 3).unwrap();
+    tc.register_recording_fvar(y, 9).unwrap();
+    for (a, b) in [(lam_a, lam_b), (lam_b, lam_a), (pi_a, pi_b), (pi_b, pi_a)] {
+        assert!(tc.is_def_eq(a, b).unwrap());
+    }
+    let r = tc.recording().unwrap();
+    let rows: Vec<_> = r
+        .rules()
+        .iter()
+        .filter(|e| matches!(e.instance.rule.as_str(), "defeq-lam" | "defeq-pi"))
+        .collect();
+    assert_eq!(rows.len(), 4);
+    for event in rows {
+        let row = &event.instance;
+        assert_eq!(n(row, "d"), 10);
+        assert_eq!(r.free_variables()[&(n(row, "z") as E)].level, 10);
+    }
+    check_typed_variables(r, &tc);
+    check_premises(r);
+    // Here the function alone sets the largest bound: the lambda returns a
+    // proof, and proof irrelevance justifies its body equality with f z.
+    let p = tc.env.store.mk_fvar(prop, None);
+    let proof = tc.env.store.mk_fvar(p, None);
+    let ft = tc.env.store.pi(prop, p);
+    let f = tc.env.store.mk_fvar(ft, None);
+    let eta = tc.env.store.lam(prop, proof);
+    tc.register_recording_fvar(p, 0).unwrap();
+    tc.register_recording_fvar(proof, 1).unwrap();
+    tc.register_recording_fvar(f, 12).unwrap();
+    assert!(tc.is_def_eq(eta, f).unwrap());
+    let r = tc.recording().unwrap();
+    let row = &r
+        .rules()
+        .iter()
+        .find(|e| e.instance.rule == "defeq-eta")
+        .unwrap()
+        .instance;
+    assert_eq!(n(row, "d"), 13);
+    assert_eq!(r.free_variables()[&(n(row, "z") as E)].level, 13);
+    check_typed_variables(r, &tc);
+    check_premises(r);
+}
+
+#[test]
+fn carried_types_are_checked_and_live_mappings_cannot_change() {
+    let mut env = env();
+    let prop = env.store.sort(0);
+    let p = env.store.mk_fvar(prop, None);
+    let x = env.store.mk_fvar(p, None);
+    let b0 = env.store.bvar(0);
+    let open = env.store.mk_fvar(b0, None);
+    let let_var = env.store.mk_fvar(prop, Some(prop));
+    let mut tc = TypeChecker::new(&mut env, opts());
+    let mut r = Recording::new();
+    assert!(r.fvb(&tc, p).unwrap_err().0.contains("unmapped"));
+    assert!(r.register_fvar(&tc, x, 3).is_err());
+    assert!(r.free_variables().is_empty());
+    r.register_fvar(&tc, p, 2).unwrap();
+    let before = r.clone();
+    assert!(r.register_fvar(&tc, x, 2).is_err());
+    assert_eq!(r, before);
+    r.register_fvar(&tc, x, 3).unwrap();
+    let before = r.clone();
+    assert!(r
+        .register_fvar(&tc, x, 4)
+        .unwrap_err()
+        .0
+        .contains("immutable"));
+    assert_eq!(r, before);
+    r.register_fvar(&tc, x, 3).unwrap();
+    assert_eq!(r, before);
+    for (e, d) in [(open, 0), (let_var, 0), (prop, 0), (p, u64::MAX)] {
+        assert!(r.register_fvar(&tc, e, d).is_err());
+        assert_eq!(r, before);
+    }
+    let count = tc.env.store.lctx.len();
+    assert!(r.open_binder(&mut tc, p, &[prop]).is_err());
+    assert_eq!(tc.env.store.lctx.len(), count);
+    assert_eq!(r, before);
+    assert!(r.open_binder(&mut tc, b0, &[prop]).is_err());
+    assert_eq!(tc.env.store.lctx.len(), count);
+    assert!(r.open_binder(&mut tc, prop, &[]).is_err());
+    assert_eq!(r, before);
+    let binder = tc.env.store.pi(p, b0);
+    let (fresh, d) = r.open_binder(&mut tc, p, &[binder]).unwrap();
+    assert_eq!(d, 3);
+    assert_eq!(r.free_variables()[&fresh].ty, p);
+    check_typed_variables(&r, &tc);
+    let high = tc.env.store.mk_fvar(prop, None);
+    r.register_fvar(&tc, high, u64::MAX - 1).unwrap();
+    let before = r.clone();
+    let count = tc.env.store.lctx.len();
+    assert!(r
+        .open_binder(&mut tc, prop, &[high])
+        .unwrap_err()
+        .0
+        .contains("overflow"));
+    assert_eq!(tc.env.store.lctx.len(), count);
+    assert_eq!(r, before);
+}
+
+#[test]
+fn failed_opening_discards_its_mapping_even_though_kernel_ids_are_not_reused() {
+    use vlean_trace::expr::ExprNode;
+    let mut env = env();
+    let prop = env.store.sort(0);
+    let b0 = env.store.bvar(0);
+    let app = env.store.app(b0, b0);
+    let bad = env.store.lam(prop, app);
+    let good = env.store.lam(prop, b0);
+    let mut tc = TypeChecker::new(&mut env, opts());
+    let mut r = Recording::new();
+    let before = r.clone();
+    assert!(r.check(&mut tc, bad, &[]).is_err());
+    assert_eq!(r, before);
+    assert!(!tc.env.store.lctx.is_empty());
+    let failed = tc.env.store.mk(ExprNode::FVar(0));
+    assert!(r.fvb(&tc, failed).unwrap_err().0.contains("unmapped"));
+    r.check(&mut tc, good, &[]).unwrap();
+    let row = &r.rules().last().unwrap().instance;
+    let x = n(row, "x") as E;
+    assert_ne!(x, failed);
+    assert_eq!(r.free_variables()[&x].level, 0);
+    assert!(!r.free_variables().contains_key(&failed));
+    check_typed_variables(&r, &tc);
+    check_premises(&r);
+}
+
+#[test]
+fn ambient_registration_is_explicit_and_uses_the_current_parameter_scope() {
+    let mut env = env();
+    let u = env.store.levels.param(20);
+    let ty = env.store.sort(u);
+    let x = env.store.mk_fvar(ty, None);
+    let mut tc = TypeChecker::new_recording(&mut env, opts());
+    assert!(tc.infer(x).unwrap_err().0.contains("unmapped"));
+    assert!(tc.recording().unwrap().free_variables().is_empty());
+    tc.register_recording_fvar(x, 0).unwrap();
+    assert_eq!(tc.recording().unwrap().scope(), &[20]);
+    assert_eq!(tc.infer(x).unwrap(), ty);
+    let before = tc.recording().unwrap().clone();
+    assert!(tc.check(x, &[]).is_err());
+    assert_eq!(tc.recording().unwrap(), &before);
+    let row = &tc.recording().unwrap().rules().last().unwrap().instance;
+    assert_eq!(row.rule, "infer-fvar");
+    assert_eq!(n(row, "d"), 0);
+}
