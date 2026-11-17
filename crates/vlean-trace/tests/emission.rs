@@ -466,3 +466,260 @@ fn equality_emits_all_base_congruences_and_reduction_orientation() {
     }
     assert!(!r.rules.iter().any(|e| e.instance.rule == "defeq-trans"));
 }
+
+#[test]
+fn each_hook_resolves_its_scope_without_leftover_recorder_state() {
+    let mut env = env();
+    let u = env.store.levels.param(10);
+    let v = env.store.levels.param(20);
+    let su = env.store.sort(u);
+    let sv = env.store.sort(v);
+    let uv = env.store.levels.mk(LevelNode::Max(u, v));
+    let vu = env.store.levels.mk(LevelNode::Max(v, u));
+    let suv = env.store.sort(uv);
+    let svu = env.store.sort(vu);
+    let mut tc = TypeChecker::new_recording(&mut env, opts());
+    tc.check(su, &[10]).unwrap();
+    tc.infer(sv).unwrap();
+    assert_eq!(
+        tc.recording().unwrap().rules.last().unwrap().scope,
+        vec![20]
+    );
+    tc.infer_type_core(su, false).unwrap();
+    assert_eq!(
+        tc.recording().unwrap().rules.last().unwrap().scope,
+        vec![10]
+    );
+    let count = tc.recording().unwrap().rules.len();
+    assert!(tc.check(sv, &[10]).is_err());
+    assert_eq!(tc.recording().unwrap().rules.len(), count);
+    // Fresh checkers exercise equality, level comparison and both whnf hooks
+    // without any preceding check that could happen to seed the right scope.
+    let mut tc = TypeChecker::new_recording(tc.env, opts());
+    assert!(tc.is_def_eq(suv, svu).unwrap());
+    assert!(tc.is_level_equivalent(uv, vu).unwrap());
+    assert!(tc.is_level_geq(uv, u).unwrap());
+    tc.whnf(sv).unwrap();
+    tc.whnf_core(su, true, true).unwrap();
+    for event in &tc.recording().unwrap().rules {
+        assert_eq!(event.scope, vec![10, 20]);
+    }
+    assert_eq!(tc.recording().unwrap().scope, vec![10]);
+    check_premises(tc.recording().unwrap());
+}
+
+#[test]
+fn declaration_recording_preserves_declared_parameter_order_and_theorem_path() {
+    let mut env = env();
+    let u = env.store.levels.param(20);
+    let v = env.store.levels.param(10);
+    let sort_u = env.store.sort(u);
+    let sort_v = env.store.sort(v);
+    let b0 = env.store.bvar(0);
+    let body = env.store.lam(sort_u, b0);
+    let ty = env.store.pi(sort_u, sort_u);
+    // The second parameter is unused; its position must still be preserved.
+    let def = ConstInfo {
+        name: 1,
+        lparams: vec![20, 10],
+        ty,
+        kind: ConstKind::Def {
+            value: body,
+            hints: Hints::Abbrev,
+        },
+    };
+    let mut tc = TypeChecker::new_recording(&mut env, opts());
+    tc.check_simple(&def).unwrap();
+    assert!(tc
+        .recording()
+        .unwrap()
+        .rules
+        .iter()
+        .all(|e| e.scope == vec![20, 10]));
+    check_premises(tc.recording().unwrap());
+    // Calling check restores the previous declaration context after it exits.
+    tc.check(sort_v, &[10]).unwrap();
+    tc.infer(sort_u).unwrap();
+    assert_eq!(
+        tc.recording().unwrap().rules.last().unwrap().scope,
+        vec![20]
+    );
+    let prop = tc.env.store.sort(0);
+    let b1 = tc.env.store.bvar(1);
+    let inner_ty = tc.env.store.pi(b0, b1);
+    let theorem_ty = tc.env.store.pi(prop, inner_ty);
+    let inner_val = tc.env.store.lam(b0, b0);
+    let theorem_val = tc.env.store.lam(prop, inner_val);
+    let theorem = ConstInfo {
+        name: 2,
+        lparams: vec![],
+        ty: theorem_ty,
+        kind: ConstKind::Thm { value: theorem_val },
+    };
+    tc.check_simple(&theorem).unwrap();
+    check_premises(tc.recording().unwrap());
+}
+
+#[test]
+fn recorded_reductions_run_the_port_with_each_core_flag_setting() {
+    let mut env = env();
+    let prop = env.store.sort(0);
+    let b0 = env.store.bvar(0);
+    let f = env.store.lam(prop, b0);
+    let e = env.store.app(f, prop);
+    for (cheap_rec, cheap_proj) in [(false, false), (true, false), (false, true), (true, true)] {
+        let expected = TypeChecker::new(&mut env, opts())
+            .whnf_core(e, cheap_rec, cheap_proj)
+            .unwrap();
+        let mut tc = TypeChecker::new_recording(&mut env, opts());
+        assert_eq!(tc.whnf_core(e, cheap_rec, cheap_proj).unwrap(), expected);
+        assert!(tc.stats.counts.get("beta").copied().unwrap_or(0) > 0);
+        check_premises(tc.recording().unwrap());
+    }
+    let mut tc = TypeChecker::new_recording(&mut env, opts());
+    assert_eq!(tc.whnf(e).unwrap(), prop);
+    assert!(tc.stats.counts.get("beta").copied().unwrap_or(0) > 0);
+}
+
+#[test]
+fn shared_dag_structural_recording_is_linear_and_scope_sensitive() {
+    let mut env = env();
+    let prop = env.store.sort(0);
+    let x = env.store.mk_fvar(prop, None);
+    let mut e = env.store.bvar(0);
+    for _ in 0..16 {
+        e = env.store.app(e, e);
+    }
+    let mut tc = TypeChecker::new(&mut env, opts());
+    let mut r = Recording::new();
+    let out = r.instantiate(&mut tc, e, &[x], 0).unwrap();
+    assert!(
+        r.rules.len() < 40,
+        "{} rows for a 17-node DAG",
+        r.rules.len()
+    );
+    let rows = r.rules.len();
+    assert_eq!(r.instantiate(&mut tc, e, &[x], 0).unwrap(), out);
+    assert_eq!(r.rules.len(), rows);
+    assert_eq!(r.abstract_vars(&mut tc, out, &[x], 0, 0).unwrap(), e);
+    assert!(r.rules.len() < 80);
+    assert_eq!(r.fvb(&tc, out), 1);
+    r.scope = vec![10];
+    let start = r.rules.len();
+    r.instantiate(&mut tc, e, &[x], 0).unwrap();
+    assert_eq!(r.rules.len() - start, rows);
+    assert!(r.rules[start..].iter().all(|e| e.scope == vec![10]));
+    let u = tc.env.store.levels.param(20);
+    let v = tc.env.store.levels.param(30);
+    let mut e = tc.env.store.sort(u);
+    for _ in 0..16 {
+        e = tc.env.store.app(e, e);
+    }
+    r.scope = vec![30];
+    let start = r.rules.len();
+    let out = r.instantiate_lparams(&mut tc, e, &[20], &[v]).unwrap();
+    assert!(r.rules.len() - start < 40);
+    let rows = r.rules.len();
+    assert_eq!(r.instantiate_lparams(&mut tc, e, &[20], &[v]).unwrap(), out);
+    assert_eq!(r.rules.len(), rows);
+    r.scope = vec![30, 40];
+    r.instantiate_lparams(&mut tc, e, &[20], &[v]).unwrap();
+    assert!(r.rules.len() > rows);
+    assert!(r.rules[rows..].iter().all(|e| e.scope == vec![30, 40]));
+}
+
+// Replay the two binder structural functions with the original expression port,
+// and check freshness at the callers. This is targeted regression coverage, not A3.
+fn check_openings(r: &Recording, env: &mut Env) {
+    let tc = TypeChecker::new(env, opts());
+    for event in &r.rules {
+        let row = &event.instance;
+        let name = row.rule.as_str();
+        let array = |id: u64| {
+            let mut xs = vec![];
+            let mut p = id;
+            while let Some((prev, e)) = r.expression_arrays[p as usize] {
+                xs.push(e);
+                p = prev;
+            }
+            xs.reverse();
+            xs
+        };
+        if name.starts_with("inst-") {
+            let e = n(row, "e") as E;
+            let xs = array(n(row, "s"));
+            let k = n(row, "k") as u32;
+            assert!(xs.iter().all(|&e| tc.env.store.lbr(e) == 0));
+            let expected = tc.env.store.instantiate_from(e, k, &xs);
+            let out = match name {
+                "inst-skip" => e,
+                "inst-var" => n(row, "x") as E,
+                _ => n(row, "e_prime") as E,
+            };
+            assert_eq!(out, expected, "{name}");
+        }
+        if name.starts_with("abs-") {
+            let e = n(row, "e") as E;
+            let mut xs = array(n(row, "s"));
+            let k = n(row, "k");
+            let d = n(row, "d");
+            for (j, &x) in xs.iter().enumerate() {
+                assert_eq!(r.fvb(&tc, x), d + xs.len() as u64 - j as u64);
+            }
+            let dummy = tc.env.store.sort(0);
+            let mut wrapped = e;
+            for _ in 0..k {
+                wrapped = tc.env.store.lam(dummy, wrapped);
+            }
+            xs.reverse();
+            let mut expected = tc.env.store.abstract_fvars(wrapped, &xs);
+            for _ in 0..k {
+                let vlean_trace::expr::ExprNode::Lam(_, b) = tc.env.store.node(expected) else {
+                    panic!("missing wrapper")
+                };
+                expected = b;
+            }
+            let out = if matches!(name, "abs-skip" | "abs-keep") {
+                e
+            } else {
+                n(row, "e_prime") as E
+            };
+            assert_eq!(out, expected, "{name}");
+        }
+        let freshness_subjects: &[&str] = match name {
+            "check-lam" | "infer-lam" | "check-pi" | "infer-pi" => &["e"],
+            "defeq-lam" | "defeq-pi" => &["a", "b"],
+            "defeq-eta" => &["a", "f"],
+            _ => &[],
+        };
+        for &subject in freshness_subjects {
+            assert!(n(row, "d") >= r.fvb(&tc, n(row, subject) as E));
+        }
+        if matches!(name, "check-lam" | "infer-lam") {
+            assert!(r.fvb(&tc, n(row, "B") as E) <= n(row, "d"));
+        }
+    }
+}
+
+#[test]
+fn declaration_openings_replay_against_the_original_structural_port() {
+    let mut env = env();
+    let prop = env.store.sort(0);
+    let b0 = env.store.bvar(0);
+    let b1 = env.store.bvar(1);
+    let inner_ty = env.store.pi(b0, b1);
+    let ty = env.store.pi(prop, inner_ty);
+    let inner_val = env.store.lam(b0, b0);
+    let value = env.store.lam(prop, inner_val);
+    let theorem = ConstInfo {
+        name: 1,
+        lparams: vec![],
+        ty,
+        kind: ConstKind::Thm { value },
+    };
+    let mut tc = TypeChecker::new_recording(&mut env, opts());
+    tc.check_simple(&theorem).unwrap();
+    let r = tc.take_recording().unwrap();
+    check_premises(&r);
+    check_openings(&r, tc.env);
+}

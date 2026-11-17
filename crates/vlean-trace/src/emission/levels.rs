@@ -472,3 +472,30 @@ impl Recording {
         Ok(r)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn failed_sign_attempt_restores_rows_and_memoised_subfacts() {
+        let (mut env, _) = crate::env::load(std::io::Cursor::new("")).unwrap();
+        let zeros = env.store.levels.mk(LevelNode::Max(0, 0));
+        let one = env.store.levels.one();
+        let mixed = env.store.levels.mk(LevelNode::Max(zeros, one));
+        let tc = TypeChecker::new(
+            &mut env,
+            crate::tc::Options {
+                unfold_theorems: false,
+            },
+        );
+        let mut r = Recording::new();
+        assert!(!r.sign(&tc, mixed, false).unwrap());
+        assert!(r.rules.is_empty());
+        assert!(r.memo.is_empty());
+        assert!(r.sign(&tc, mixed, true).unwrap());
+        assert!(r.rules.iter().all(|e| e.instance.rule.starts_with("lp-")));
+        let rows = r.rules.len();
+        assert!(r.sign(&tc, zeros, false).unwrap());
+        assert!(r.rules.len() > rows); // a discarded memo entry cannot hide its provider
+    }
+}
