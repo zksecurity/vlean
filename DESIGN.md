@@ -1921,7 +1921,10 @@ The pinned Lean fixture `tests/lean/InductiveAdmission.ndjson` checks native por
 for recursive, indexed, mutual and structure cases. The circuit fixture checks the three
 constructor-free types from `Init`, their recursors, and `eliminateEmpty` as a closed seven-export
 batch. The native CPU proof uses the backend test parameters and is compared with the importer's
-export commitment. Mutations test recursor-slot binding, the generated name and the level shift.
+export commitment. Mutations test recursor-slot binding, the generated name and the level shift
+through the native verifier. Reference replay and AIR debug also reject incorrect member ranks,
+universe arities, axiom sets, values, and syntactic recursor types. Opus 5.5 review found no
+soundness issue in the constructor-free rule.
 Rerunning the full `Init` export through the hardened port checked 604 non-nested blocks and
 57,942 simple declarations with zero failures and no theorem unfolding. One nested block
 was reported unchecked.

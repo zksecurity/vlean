@@ -526,3 +526,133 @@ fn occurrence_evidence_uses_the_actual_expression_and_block_members() {
         reject_trace(&engine, &circuit, &traces, &format!("{name} {field}"));
     }
 }
+
+#[test]
+fn constructor_free_admission_checks_member_metadata() {
+    use vlean_cert::{AxiomSet, Expression, SlotRole};
+
+    let cert = emit(INDUCTIVES, &["Empty", "Empty.rec"]);
+    let [ind, rec] = cert.exports.as_slice() else {
+        panic!("expected the inductive and its recursor");
+    };
+    let (ind, rec) = (*ind as usize, *rec as usize);
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+
+    let mut wrong_arity = cert.clone();
+    wrong_arity.slots.rows[rec].node.u += 1;
+
+    let mut wrong_rank = cert.clone();
+    let SlotRole::Admitted { rank } = wrong_rank.slots.rows[rec].node.role else {
+        panic!("expected an admitted recursor");
+    };
+    wrong_rank.slots.rows[rec].node.role = SlotRole::Admitted { rank: rank + 1 };
+
+    let mut with_value = cert.clone();
+    let member = &mut with_value.slots.rows[rec].node;
+    member.value = Some(member.ty);
+
+    let mut with_axioms = cert.clone();
+    let ax = with_axioms.stores.axiom_sets.len() as u64;
+    let address = hash::from_u32s(cert.prims);
+    with_axioms.stores.axiom_sets.push(AxiomSet {
+        id: ax,
+        digest: hash::to_u32s(&hash::axiom_set(&[address]).unwrap()),
+        addresses: Some(vec![cert.prims]),
+    });
+    with_axioms.slots.rows[rec].node.ax = ax;
+
+    let rec_type = cert.slots.rows[rec].node.ty;
+    let expr = |id: u64| &cert.stores.expressions.rows[id as usize].node.node;
+    let ExprNode::Pi {
+        domain: motive,
+        body: result,
+    } = *expr(rec_type)
+    else {
+        panic!("expected recursor telescope");
+    };
+    let ExprNode::Pi {
+        body: motive_sort, ..
+    } = *expr(motive)
+    else {
+        panic!("expected motive telescope");
+    };
+    let ExprNode::Pi {
+        body: motive_app, ..
+    } = *expr(result)
+    else {
+        panic!("expected major premise binder");
+    };
+    let ExprNode::App { function, argument } = *expr(motive_app) else {
+        panic!("expected motive application");
+    };
+    // Recompute the recursor's digest from the changed store through the
+    // admission AIR. A stale explicit digest assertion would also reject.
+    let omit_rec_digest = |cert: &mut Certificate| {
+        cert.rules
+            .retain(|r| r.rule != "digest" || number(r, "e") != rec_type);
+    };
+    let mut wrong_motive_sort = cert.clone();
+    let zero = wrong_motive_sort
+        .stores
+        .levels
+        .rows
+        .iter()
+        .find(|row| row.node.node == LevelNode::Zero)
+        .unwrap()
+        .seq;
+    wrong_motive_sort.stores.expressions.rows[motive_sort as usize]
+        .node
+        .node = ExprNode::Sort { level: zero };
+    for id in [motive_sort, motive, rec_type] {
+        wrong_motive_sort.stores.expressions.rows[id as usize]
+            .node
+            .lpb = 0;
+    }
+    omit_rec_digest(&mut wrong_motive_sort);
+
+    let mut swapped_indices = cert.clone();
+    swapped_indices.stores.expressions.rows[motive_app as usize]
+        .node
+        .node = ExprNode::App {
+        function: argument,
+        argument: function,
+    };
+    omit_rec_digest(&mut swapped_indices);
+
+    let mut not_sort = cert;
+    let sort = not_sort.slots.rows[ind].node.ty;
+    let exprs = &mut not_sort.stores.expressions;
+    let seq = exprs.rows.len() as u64;
+    assert_eq!(exprs.providers, 1);
+    exprs.rows.push(Row {
+        seq,
+        tag: 0,
+        node: Expression {
+            node: ExprNode::Pi {
+                domain: sort,
+                body: sort,
+            },
+            ..exprs.rows[sort as usize].node
+        },
+    });
+    not_sort.slots.rows[ind].node.ty = seq;
+
+    for (label, witness) in [
+        ("wrong recursor universe arity", wrong_arity),
+        ("different member ranks", wrong_rank),
+        ("recursor with a value", with_value),
+        ("recursor with a nonempty axiom set", with_axioms),
+        ("inductive type is not a sort", not_sort),
+        (
+            "motive sort does not use the elimination universe",
+            wrong_motive_sort,
+        ),
+        ("swapped motive and major premise indices", swapped_indices),
+    ] {
+        assert!(vlean_refcheck::check(&witness).is_err(), "{label}");
+        let (traces, _) = crate::witness::build(&circuit, &witness, &vk).unwrap();
+        reject_trace(&engine, &circuit, &traces, label);
+    }
+}
