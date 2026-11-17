@@ -88,6 +88,11 @@ identifier for axioms). Slot identifiers are unique by the store discipline, so 
 one content. Every import row and admission row looks up its slot row; constant facts are keyed by
 the slot.
 
+The v1 certificate transport also has import-only inductive, constructor and recursor kinds.
+They use the same slot fields and can provide only rank-zero ConstType through the openings in
+section 14.2. None is permitted on an admitted slot or as a ConstValue provider. This extends
+conditional base-calculus interfaces without introducing any inductive admission/reduction rule.
+
 ## 3. Structural relations
 
 Each is a function of its inputs, defined by recursion on store identifiers; facts are memoised

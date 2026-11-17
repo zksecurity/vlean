@@ -1,0 +1,159 @@
+# A2 certificate emission, 2026-11-17
+
+The emitter produces certificate **version 1**, with the 98 unchanged base-calculus rule schemas
+and seven import-interface kinds. This is witness generation; A3 derivation checking and the
+kernel circuit remain unimplemented. A codec round trip or an emitted file is not an acceptance
+claim, and conditional imports do not assert that providers exist in a proved context.
+
+## Reproduce the fixtures
+
+Lean v4.36.0 and lean4export df81913 are pinned. `tests/lean/regenerate.sh` regenerates the
+checked-in NDJSON from the Lean sources and from the selected built-in Init declarations.
+Set `VLEAN_EXPORTER` to the pinned exporter's binary path. The script uses the pinned elan
+version and adds `tests/lean` to LEAN_PATH; generated `.olean` files are ignored.
+
+```sh
+VLEAN_EXPORTER=/root/vlean-ext/lean4export/.lake/build/bin/lean4export tests/lean/regenerate.sh
+cargo run -p vlean-trace --bin vlean-certify -- tests/lean/PhaseA.ndjson target/phase-a.cert.json \
+  --export baseP --export baseProof --export polyId --export deltaId --export letId \
+  --export idProof --export useAxiom --export propAlias --export throughDelta --export throughLet \
+  --prims 0,0,0,0,0,0,0,0
+cargo run -p vlean-trace --bin vlean-certify -- tests/lean/InitSelected.ndjson target/init-selected.cert.json \
+  --export id --export Function.comp --export Function.const --export Eq.symm --export Eq.trans \
+  --prims 0,0,0,0,0,0,0,0
+```
+
+`--prims` is mandatory and supplies eight canonical BabyBear integer limbs. The all-zero
+commitment above is an explicit fixture input, not a computed primitive-table commitment.
+The base-calculus emitter uses no primitive-rule rows. A later checker/verifier must bind this
+field to the expected primitive-table commitment; these fixture commands do not settle that
+future table specification. `--bincode` selects the fixed-width little-endian binary transport.
+
+Phase A emits 10 slots, no imports, 98 expressions and 327 rule rows. The Lean source includes
+axioms, a polymorphic identity, dependent binders, theorem admission and uses of an admitted
+constant. `throughDelta` and `throughLet` force the delta and zeta rules during type comparison.
+The selected Init batch emits 5 exports, 4 imports, 1,210 expressions and 3,068 rule rows.
+It opens Eq's inductive, constructor and recursor interfaces, plus a simple definition.
+
+Fixture SHA-256 values:
+
+- PhaseA.ndjson: `1e53f58ef87e53b5875cb68c307d5b3cc6df718fe60ad2fb78937ed44c9e17aa`
+- InitSelected.ndjson: `4adea22562648a5541e7517e9f5257cddf9417720c767511f9aa382171d0447e`
+- Excluded.ndjson: `68d7246f56d3bafa27878caa82b3b5a30b994f53c4eb5d92754a42b237e17a0a`
+
+`Excluded.lean` is a real Lean theorem that a kernel execution report can consider a candidate:
+delta reveals a literal under an application and equality can finish by identity. Materialization
+rejects the literal node needed for that import value. Execution counters are not used as a
+substitute for node representability checks.
+
+## Boundaries and selection
+
+`Boundary::from_export` freezes the typed kernel interfaces alongside the importer's addressed
+metadata. `Batch::admit` validates previously used constant-fact interfaces before another
+admission. Every materialized slot must still match its frozen interface, and emitted type,
+value and info hashes are recomputed against the importer's commitments. Simple addresses are
+also recomputed; block-member addresses remain conditional boundary commitments, with provenance
+belonging to linking/inductive proofs. Frozen equality includes kind, universe order, type,
+value and kernel metadata, conservatively rejecting even changes that do not affect type facts.
+
+`emit_selected` checks exactly the named exports in source order. All other declarations are
+explicitly unselected conditional imports. A requested export that fails recording, has excluded
+nodes, has an unencodable dependency or has no address is an error; it never silently becomes
+an import. Inductive, constructor, recursor and quotient admission are outside the base calculus.
+Version 1 can import the first three kinds, but cannot import quotient members. Only definitions
+provide imported values, opened only when a recorded delta row requires one. Other imported
+bodies need not enter the local expression store. All slot types and every referenced rule field
+are materialized; bound imported values are materialized too. Thus a selected declaration cannot
+hide a literal or projection in an unfolded import body.
+
+Scoped arena handles become local wire ids with one provider, tag zero, and contiguous sequence
+numbers. Children in the same store precede their parents. Parameter positions are resolved per
+field using the same source/target context function as recorder scope validation. Parameter-free
+closed expressions and levels are shared across contexts; free variables retain their typed
+handle identity. Snoc cells are interned by wire children, so constant nodes and rule fields
+refer to exactly the same array ids. Attributes and axiom unions are computed while constructing
+the stores. Axioms include the type's axioms and their own address; other admissions union type
+and value axioms. All axiom sets are opened and canonicalized. Slot-root digest rows are added;
+A4's per-node hash AIR layout remains open. Arena-retention stamps are checked again at
+materialization, including when no subsequent admission occurs.
+
+## Full Init coverage scan
+
+```sh
+cargo run --release -p vlean-trace --bin vlean-certify -- /root/vlean-ext/exports/init.ndjson \
+  target/init-certificates-v1 --all-supported --max-rows 10000 --bincode --prims 0,0,0,0,0,0,0,0
+cargo run --release -p vlean-trace --example certificate-inspect -- target/init-certificates-v1
+```
+
+The input is the previously checked Init export (59,979 declarations), SHA-256
+`93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba`.
+Unlike selected multi-export batches, this coverage mode deliberately emits one **independent
+conditional certificate per supported simple declaration**. Every other declaration is imported
+for that certificate. Blocks are imported without claiming admission. Each declaration is
+attempted, and the manifest records its output filename or the reason no certificate was emitted.
+A dependency that cannot be represented as an eligible import causes failure to propagate.
+An eligible import does not require that another scan certificate proves it; the scan is not a
+closed proof of Init or an automatically linked collection. Module planning remains later work.
+
+The recorded full scan uses a cap of 10,000 recorder rows per declaration. Hitting it is a
+resource-limit result, not a claim that the declaration is outside the base calculus. The cap
+bounds recorder row generation, not oracle time, scope walks, materialized store size or added
+digest rows. The default selected mode remains unbounded. An earlier unbounded diagnostic run
+was stopped after reaching an expensive declaration; its partial outputs were discarded rather
+than presented as complete coverage.
+
+`--scan-shard INDEX/COUNT` optionally assigns declaration indices modulo COUNT (zero-based) to
+independent processes. Every process still imports unselected declarations in source order.
+The scan entry `index` gives the global flattened declaration position. The recorded run uses
+four shards, each with the same 10,000-row cap. Tests compare shard certificates byte-for-byte
+with the unpartitioned scan on Phase A. Concatenate completed manifests, sort by `index`, prefix
+each filename by its shard directory, and assert every input index appears once before inspecting
+the combined output. This partitioning does not change any certificate's assumptions or content.
+
+The directory must be new. Completed output files are flushed before being recorded in the
+manifest; failures abort the scan and leave a partial directory without a completed manifest.
+Selected output is prepared in a new sibling temporary file, then renamed over the destination;
+failed emission preserves any existing destination. The scan may roll back kernel scratch after
+serializing each independent certificate. Selected multi-declaration batches retain arenas until
+materialization. No recorder snapshots are cloned for selection or rollback.
+
+The transport/schema inspection tool reads the manifest's completed binary/JSON files, checks
+codecs and row/import shapes, and totals output sizes. It does not validate derivations,
+axiom-set provenance, imported assumptions, statement soundness or rank sufficiency. The six
+original materialization integration tests independently check ranked premise identities, store
+attributes, constant-array identity, JSON/bincode round trips, determinism, frozen interfaces,
+negative hidden-literal handling and CLI destination preservation. Additional tests check
+arena rollback rejection, shard equivalence and failure/retry after the diagnostic row cap. These tests do not replace A3.
+
+
+## Completed Init result
+
+All four partitions completed and cover indices 0 through 59,978 exactly once. The combined
+manifest is `target/init-certificates-v1/manifest.json`, SHA-256
+`5de2556762352f3668cbadcd43ef84a1ff936c0e2b62a91702904fd116b39d0e`.
+The reproducible transport/schema inspection summary is checked in as
+[init-certificate-scan.json](init-certificate-scan.json). Every emitted file was read back and
+its rule/import field shapes checked. Results:
+
+- 16,866 independent conditional certificates, 6,188,206,117 encoded bytes.
+- 10,870,371 expression rows, 29,351,348 rule rows, 207,915 import openings across those files.
+- 1,298 attempts hit the 10,000-recorded-row cap; these are resource-limited, not declared invalid.
+- 2,037 block members have no base-calculus admission; 4 quotient declarations are also excluded.
+- Other excluded paths include projection/literal typing (21,722), iota/quotient reduction (1,194),
+  excluded local literal/projection nodes (215), quotient import interfaces (8), and LInst outside
+  the base calculus (1).
+- Completeness failures requiring investigation include level reconstruction (8,485), disagreement
+  between recorded and kernel-inferred types (4,057), and structural instantiation outside the
+  base calculus or out-of-range variables (4,092). These last error classes are not proof that a
+  declaration requires a missing calculus rule. The manifest keeps the names for differential
+  follow-up after A3 validates the positive corpus. Examples include `eq_of_heq` (level failure),
+  `Subtype.val` (recorded type disagreement) and `Inhabited.default` (instantiation exclusion).
+
+This completes emission and a bounded full-export attempt, not full Init completeness. No file
+was emitted for the 43,113 failing/excluded/resource-limited declarations. The remaining coverage
+work is explicit in ROADMAP; a closed or linked Init proof is not claimed. The checked-in positive
+fixtures and the emitted cohort still need the independent A3 checker.
+
+Validation at completion: 75 default tests and 77 tests with recorder metrics, formatting and
+scoped Clippy. The positive fixture interpreter checks ranked premise identities on translated
+wire ids; it does not validate every structural relation or derivation.

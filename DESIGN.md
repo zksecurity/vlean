@@ -1180,7 +1180,7 @@ lean4export  ->  import  ->  plan  ->  trace  ->  certificate  ->  trace generat
   no record.
 - **Certificate.** The interface between search and proving. It is replayable by the reference
   checker without any proof system, so kernel-logic bugs and circuit bugs are debugged separately.
-  Its v0 format is defined in section 11.2 and implemented by `vlean-cert`: one certificate per
+  Its format (v0 in A1, extended to v1 during A2) is defined in section 11.2 and implemented by `vlean-cert`: one certificate per
   batch, holding the stores, slots, boundary openings, and rule instances.
 - **Trace generation.** Turns a certificate into AIR trace matrices. In this document "trace"
   alone always means these matrices, never the tracer's output.
@@ -1251,7 +1251,7 @@ Findings:
 7. **Cost.** Mathlib streams through the importer in 8 minutes (bounded by lean4export) with a
    peak of 7.8 GB for the importer and 14 GB for lean4export; nothing is written to disk.
 
-### 11.2 Certificate format v0 (roadmap A1)
+### 11.2 Certificate format (v0 in A1, v1 import extension in A2)
 
 `crates/vlean-cert` owns the shared data model and reader/writer. Before the planner exists, a
 batch is one Lean module, with all declarations it uses from other modules supplied as imports.
@@ -1534,9 +1534,9 @@ Labels are local to a declaration and do not propagate through dependencies. A c
 a batch-local unsupported, unchecked or rejected declaration. Materialization must require an
 admission provider for every batch-local constant fact, or explicitly move an eligible dependency
 to the import boundary and bind its interface there. This report does not perform that selection.
-The current import schema covers only axiom, definition, theorem and opaque kinds; references to
-inductives, constructors and recursors can be candidates here but need an explicit import-format
-extension before they can be certified. They must not silently acquire a simple import kind.
+The original v0 import schema covered only axiom, definition, theorem and opaque kinds. The v1
+extension in section 11.8 supplies explicit inductive, constructor and recursor import kinds;
+they never silently acquire a simple import kind.
 
 For inductive blocks, the report records one admission marker per exported member. Checked
 non-nested blocks are `unsupported` for the base admission catalogue; nested blocks are
@@ -1587,6 +1587,41 @@ net retained memory from witness-only memory, and instrumented timings from prod
 This closes synthetic measurement only. Real supported Init/library workloads, safe traversal reuse,
 and explicit batch time/heap budgets remain open in the planner item; no library-scale budget is
 inferred from these results.
+
+### 11.8 Certificate materialization and emission (A2)
+
+`certificate::Boundary`, `Batch` and `emit_selected` translate scoped recorder events into v1
+certificates. Types, values, levels, explicit snoc cells, slots and axiom sets receive local ids;
+attributes, axiom unions and boundary hashes are recomputed. Source and target universe contexts
+use the same per-field mapping as recorder validation. Closed parameter-free terms share ids
+across scopes; snoc cells share ids by children. Free variables retain typed handle identity.
+Wire stores have one provider and tag zero, with contiguous sequences and children before parents
+within each store. Imported/admitted slot cycles do not impose a cross-store identifier order.
+
+The selected API admits exactly the requested simple declarations and errors on any emission or
+materialization failure. Unselected dependencies become explicit conditional imports when their
+interfaces are representable. A frozen manifest prevents conflicting interfaces for a name across
+the batch; used constant facts are checked before subsequent admission, and every materialized
+slot is checked against the original interface. The recorder's arena-retention stamp is also
+checked before translation. Slot-root digest rows are emitted; per-node hash AIR expansion is A4.
+
+Version 1 extends only imported interfaces: inductive and constructor scalar fields follow the
+existing info hashes; recursors carry their scalar fields and ordered REC_RULE digest payload.
+They provide only ConstType. Only definitions may bind an imported value, and values are opened
+when a recorded delta step uses them. Quotient interfaces and inductive admission remain outside
+this version. All reachable local nodes, including bound imported bodies, must use the eight
+base forms. A source theorem with a hidden literal is rejected during materialization even if
+execution counters observed no excluded operation.
+
+`vlean-certify` emits JSON or bincode from checked-in Lean/export fixtures. It requires an explicit
+caller-supplied canonical `prims` digest; fixture zero limbs do not define a primitive-table hash.
+`--all-supported` is a coverage mode, emitting independent conditional certificates per supported
+simple declaration with a manifest of successes/failures. Optional recorded-row caps distinguish
+resource-limited attempts; deterministic index shards partition independent scan work. These
+limits do not apply to normal selected batches by default. This is intentionally separate from
+module-sized selected batches and is not a closed or linked proof of Init. It discards kernel
+scratch only after the independent certificate owns wire data. The full procedure, limits and
+results are in `docs/reports/certificate-emission.md`; real derivation acceptance remains A3.
 
 ## 12. Security checklist
 
@@ -1722,9 +1757,10 @@ discharged, which yields an honest conditional proof.
 | 40 | Initial rule recording | Opt-in declaration-local catalogue reconstruction after the official port accepts inference/equality; scoped arena handles until batch materialization, unsimplified structural level nodes, nested checkpoints with row/array truncation and journalled memo/metadata rollback (`PORT.md`, section 11.3) | Draft choice in A2 |
 | 41 | Honest rank allocation | Judgment depth is one plus the maximum premise rank; admissions additionally exceed the previous admission rank. Sequential in-memory admission checks before publishing rank-bearing constant facts (section 11.5) | Draft choice in A2 |
 | 42 | Unsupported-step observations | Optional per-declaration counts from the selected kernel-check attempt, conservative candidate/unsupported/rejected/unchecked statuses; reports do not assert certificate support (section 11.6) | Draft choice in A2 |
+| 43 | Initial materialization | Certificate v1 import-only block-member kinds; strict selected batches plus independent conditional per-declaration coverage scans; caller supplies primitive commitment; root digest facts await A4 expansion (section 11.8) | Draft choice in A2 |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
-Rows 19 to 29, 34, 37, 39, 40, 41, and 42 were written into the draft without being put to the user as questions. They are the
+Rows 19 to 29, 34, 37, 39, 40, 41, 42, and 43 were written into the draft without being put to the user as questions. They are the
 current design, but they can be revisited without the care owed to rows 1 to 18.
 
 ### A.2 Alternatives that were offered and not chosen

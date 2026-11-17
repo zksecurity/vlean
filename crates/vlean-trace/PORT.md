@@ -193,8 +193,8 @@ Candidates can still carry literal/projection nodes that never execute a counted
 (for example a literal under `f` exposed by delta then matched by pointer equality). Labels do
 not propagate from unsupported, unchecked or rejected dependencies. Materialization must check
 all reachable nodes and provide admitted facts or explicit eligible imports for dependencies.
-Inductive/constructor/recursor imports require an explicit extension of the current simple-kind
-import schema; observing no reduction does not make their imports encodable in v0.
+The v1 materialization extension supplies explicit inductive/constructor/recursor imports;
+observing no reduction alone did not make them encodable in the original v0 format.
 
 CLI parsing now rejects unknown options and extra positional arguments with exit 2. The report
 argument is a file path; `-` is rejected, and `./-` names that literal file. Output is opened
@@ -218,3 +218,29 @@ See `docs/reports/recorder-profile.md` for the recorded results and accounting l
 scale linearly on the synthetic DAG/binder families, but traversal visits grow faster; journals
 clear per declaration while retained arenas/witnesses keep growing. Real library budgets remain
 open, and instrumented timings must not be treated as production overhead estimates.
+
+## Certificate materialization and emission (A2)
+
+`certificate.rs` translates scoped events to v1 wire stores and boundary openings. The source/
+target field-scope function is shared with recorder validation. Closed parameter-free terms
+share ids across contexts, while fvars retain typed handle identity. Snoc interning preserves
+exact ids between constant nodes and rule fields. Attribute/axiom unions and hashes are computed
+at construction; every materialized slot must match its frozen interface and imported hashes.
+Arena-retention guards also run before materialization. A3 still validates actual derivations.
+
+`vlean-certify INPUT OUTPUT --export NAME ... --prims limb,...` is strict: named exports must
+be admitted and representable. Other declarations are explicit conditional imports. `--bincode`
+chooses binary output. V1 adds import-only inductive/constructor/recursor openings, never value
+facts for those kinds. Local literal/projection nodes and quotient imports are rejected. Only
+imported definition values used by delta enter the local store. `prims` is a mandatory caller
+commitment, not a value inferred from the environment or an implicit test placeholder.
+
+`--all-supported` instead requires a new output directory and attempts independent certificates
+per simple declaration, recording failures in a manifest. `--max-rows` is an optional diagnostic
+recorder-row cap, with a distinct resource-limit error rather than a calculus exclusion.
+`--scan-shard INDEX/COUNT` partitions global declaration indices modulo COUNT without changing
+individual certificates. Selected batches remain unbounded by default. It imports all other declarations for
+that certificate and releases scratch arenas after serialization; it does not prove or link the
+imports. This coverage mode does not change selected-batch semantics or module planning. The
+checked-in Lean/NDJSON fixtures cover Phase A, selected Init declarations and a negative hidden
+literal. See `docs/reports/certificate-emission.md` for commands, output counts and limitations.

@@ -1,0 +1,23 @@
+{
+  "bytes": 6188206117,
+  "certificates": 16866,
+  "declarations": 59979,
+  "derivations_checked": false,
+  "errors": {
+    "excluded literal/projection node in certificate store": 215,
+    "inductive admission outside base catalogue; conditional import only": 2037,
+    "level inequality is false": 8485,
+    "quotient import not supported by certificate v1": 8,
+    "recorded type disagrees with the official kernel port": 4057,
+    "recording row limit exceeded: 10000": 1298,
+    "unsupported certificate step: LInst outside base calculus": 1,
+    "unsupported certificate step: admission outside the base calculus": 4,
+    "unsupported certificate step: inst outside base calculus or out-of-range bvar": 4092,
+    "unsupported certificate step: iota or quotient reduction": 1194,
+    "unsupported certificate step: typing projections or literals": 21722
+  },
+  "expression_rows": 10870371,
+  "import_openings": 207915,
+  "rule_rows": 29351348,
+  "version": 1
+}

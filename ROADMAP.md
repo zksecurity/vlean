@@ -241,7 +241,7 @@ clean. Tracer Clippy passes with only the existing `needless_range_loop` and
       and clone attribution remain explicit planner/optimization follow-ups. See
       `docs/reports/recorder-profile.md` for methodology, raw data, chart and limits.
       All 64 default tests and 66 feature-enabled tests pass; formatting and scoped Clippy pass.
-- [ ] Emit certificates for the phase A test files, and for the inductive-free declarations of
+- [x] Emit certificates for the phase A test files, and for the inductive-free declarations of
       `Init` (with inductive types as imports). Bind one consistent interface per imported slot
       across the batch, reject conflicting mid-batch import changes, and expose those bindings
       for A3 validation. Validate all reachable node kinds, including unfolded import bodies:
@@ -249,6 +249,14 @@ clean. Tracer Clippy passes with only the existing `needless_range_loop` and
       admission providers for batch-local dependencies or select eligible ones as explicit
       imports; propagate failure when neither is available. Specify and version import kinds
       for inductive types/constructors/recursors before emitting them; v0 only has simple kinds.
+      Done 2026-11-17: certificate v1 import-only block-member interfaces, scoped wire stores,
+      computed attributes/hashes/axiom sets, frozen imports and strict `vlean-certify --export`
+      batches. Phase A emits 10 exports; the selected Init fixture emits 5. A bounded full Init
+      scan attempted all 59,979 declarations and wrote 16,866 independent conditional certificates
+      (6.19 GB); every file passes codec and field-schema readback. This is not full Init coverage:
+      resource limits and recorder completeness failures are recorded and tracked below.
+      All 75 default / 77 profiling tests, formatting and scoped Clippy pass. See
+      `DESIGN.md` section 11.8 and `docs/reports/certificate-emission.md`.
 
 ### A3. Hand-written reference checker
 
@@ -261,6 +269,12 @@ clean. Tracer Clippy passes with only the existing `needless_range_loop` and
       eta step without the domain premise, a rank above the width, an import whose digest does not
       match.
 - [ ] Discharge the two open proof obligations of step 4, or record precisely what remains.
+
+- [ ] After positive-corpus checking, expand Init emission coverage with differential regressions
+      for level reconstruction, recorded/kernel type disagreements and structural instantiation
+      failures in `docs/reports/certificate-emission.md`. Distinguish base-calculus completeness
+      bugs from excluded calculus extensions; revisit the 1,298 row-limited declarations with
+      explicit resource budgets. Do not infer invalidity or calculus requirements from these errors.
 
 ### A4. Naive kernel circuit K
 
