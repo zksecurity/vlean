@@ -1059,14 +1059,13 @@ impl Import {
         let num_params = d.types[0].num_params;
         let nested = d.types.iter().any(|t| t.num_nested > 0);
         if nested {
-            // Nested inductive types are not supported (user decision, 2026-11-17): the block gets
-            // no address, so every declaration mentioning one of its members is unresolved.
+            // Nested blocks get provisional addresses by the non-nested rules (docs/hashing.md
+            // section 9); their admission is milestone M4 (user decision, 2026-11-17).
             *self
                 .skipped
                 .unsupported
-                .entry("nested inductive block")
+                .entry("nested inductive block (provisional address)")
                 .or_default() += 1;
-            return;
         }
         let selfmap: SelfMap = d
             .types

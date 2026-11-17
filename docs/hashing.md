@@ -8,7 +8,7 @@ This document fixes every encoding that goes into an address, an info digest, an
 a core, a leaf, a tree node, or a batch export tree. It is normative: the circuits, the importer,
 and the verifier must compute exactly these values. `DESIGN.md` section 6 explains why the hashed
 objects contain what they contain; this document says how they are encoded. Nested inductive blocks
-are not supported (section 9).
+are hashed provisionally (section 9).
 
 ## 1. Field and permutation
 
@@ -281,6 +281,8 @@ in the same order, with `N = NODE` and `E = EMPTY`.
 
 ## 9. Not covered
 
-- Nested inductive blocks are not supported (user decision, 2026-11-17): they have no address,
-  and neither does any declaration that mentions a member of one. Tags remain reserved.
+- Nested inductive blocks (user decision, 2026-11-17: supported later, in milestone M4). Until
+  then they are hashed provisionally by the rules of section 5.2, with their auxiliary recursors
+  (`I.rec_1`, ...) numbered after the block's types, so that their dependents have addresses. The
+  final encoding may change these addresses. Tags remain reserved.
 - The primitives table and its digest (`DESIGN.md` section 8.10). Decided with the literal rules.

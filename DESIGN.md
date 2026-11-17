@@ -1239,10 +1239,15 @@ Findings:
 4. **Nested blocks.** 42 blocks, hashed provisionally with the non-nested rules; their
    auxiliary recursors get indices after the block's types. `docs/hashing.md` section 9 leaves the
    final encoding to milestone M4.
-5. **Nothing unresolved, nothing dropped.** lean4export omits `unsafe` declarations unless asked,
+5. **Nested types reach far.** `Lean.Syntax` (in `Init`) is a nested inductive type and
+   `autoParam` mentions it, so everything that has a default-by-tactic argument depends on a nested
+   block: 5,964 of 59,979 `Init` declarations and 78,192 of 175,539 `Lean` declarations
+   (measured by withholding addresses from nested blocks). Nested blocks therefore stay in scope
+   (decision 38).
+6. **Nothing unresolved, nothing dropped.** lean4export omits `unsafe` declarations unless asked,
    and partial definitions appear as safe opaque constants, so the importer dropped none. Every
    constant reference resolved, so the export is in dependency order.
-6. **Cost.** Mathlib streams through the importer in 8 minutes (bounded by lean4export) with a
+7. **Cost.** Mathlib streams through the importer in 8 minutes (bounded by lean4export) with a
    peak of 7.8 GB for the importer and 14 GB for lean4export; nothing is written to disk.
 
 ## 12. Security checklist
@@ -1373,6 +1378,7 @@ discharged, which yields an honest conditional proof.
 | 33 | Block-member infos | Only fields the kernel reads when checking dependents; Lean's informational fields (`isReflexive`, `numNested`, `cidx`, `all`) are not hashed | User, 2026-11-17 |
 | 35 | Level order certificates | Case split on a universe parameter (zero / successor), then decomposition with offsets; positive `LZero`/`LPos` facts resolve `imax` (`docs/rules.md` section 5) | User, 2026-11-17 |
 | 36 | Arrays | Snoc cells in a store (prefix sharing); entry lookup by a memoised walk from the end | User, 2026-11-17 |
+| 38 | Nested inductive types | Supported later (milestone M4); until then hashed provisionally by the non-nested rules so that dependents have addresses, and kept as imports in kernel proofs. Dropping them was measured first: `Lean.Syntax` is nested and `autoParam` mentions it, so 10% of `Init` and 46% of `Lean` would lose their addresses | User, 2026-11-17 |
 | 37 | Rule catalog v0 details | Infer forms plus `infer-check`; `Abs` as a relation with `abs-keep` and the caller's `fvb` check; `defeq-eta` with a domain-equality premise; theorem admission via `LvlLeq(l, zero)`; slot rows binding a slot to one content; lazy binding of import types and values through flags (`docs/rules.md`) | Draft choice in step 4, not individually reviewed |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
