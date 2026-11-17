@@ -1,204 +1,138 @@
 # vlean roadmap
 
-Status: 2026-11-17. Steps 1, 2, and 3 are done (results in `DESIGN.md` sections 10.3 and 11.1,
-`docs/hashing.md`; code in `crates/vlean-spike`, `crates/vlean-hash`, `crates/vlean-import`).
-Step 4 is done (`docs/rules.md`). Step 5 is in progress.
+Status: 2026-11-17. Steps 1 to 4 are done. Step 5 (tracer and measurements) is in progress: the
+kernel port checks `Init` and `Lean`. Next is phase A, a naive end-to-end kernel proof of one Lean
+file (user decision, 2026-11-17: naive solutions first, optimize later).
 
 `DESIGN.md` is the source of truth for the design. This file says what to build, in what order, and
 how to tell that a step is done. Read `DESIGN.md` first, in particular its "How to read it" notes,
 the glossary (Appendix C), the stack notes (Appendix D), and the list of things not yet specified
-(Appendix E).
+(Appendix E). The rule catalog is `docs/rules.md`; the hashing spec is `docs/hashing.md`.
 
 ## Rules for working on this plan
 
 - **Record results in `DESIGN.md`.** When a step settles something listed in Appendix E or in the
   open questions (section 14), write the answer into the design document, remove the item from the
   list, and add a row to the decision log if a real choice was made. Tick the box here.
-- **Do not reopen user decisions.** Rows 1 to 18 of the decision log were decided or confirmed by
-  the user. If a step shows one of them is wrong, stop and report; do not work around it.
-- **Pinned stack.** stark-backend tag `v2.1.0` (commit `a6b4761`) and openvm commit `df4e8c5`.
-  Dependency lines and the APIs that matter are in Appendix D. Do not upgrade without asking.
-- **Trusted and untrusted code.** The rule catalog, the DSL, the circuits, `vlean-hash`, and the
-  verifier are trusted and are reviewed against the security checklist (section 12). The importer,
-  planner, tracer, and prover are not trusted and need to be correct only for completeness.
+- **Do not reopen user decisions.** Rows marked "User" in the decision log (rows 1 to 18, 30 to 33,
+  35, 36, 38, and the revisions of rows 2 and 18) were decided or confirmed by the user. If a step
+  shows one of them is wrong, stop and report; do not work around it.
+- **Pinned stack.** stark-backend tag `v2.1.0` (commit `a6b4761`) and openvm commit `df4e8c5`;
+  Lean `v4.36.0`, lean4export `df81913`, Mathlib `7bf7466` (Appendix B). Do not upgrade without
+  asking.
+- **Trusted and untrusted code.** The rule catalog, the circuits (and later the DSL), `vlean-hash`,
+  and the verifier are trusted and are reviewed against the security checklist (section 12). The
+  importer, planner, tracer, and prover are not trusted and need to be correct only for
+  completeness.
+- **Naive first.** Until phase D, prefer the simplest construction that is sound: one AIR per rule,
+  no shared interaction slots, one batch per module. Write down what is deliberately naive so that
+  phase D knows what to optimize.
 - **Words.** "Core" is the hashed triple of section 5.1. Lean's bundled library is called `Init`
   here. "Base calculus" means the type theory without inductive types.
 
 ## Order of work
 
 ```
-step 1  stack spike ───────────────────────────────────────────┐
-step 2  hashing spec ──> step 3  importer ──┐                  ├──> step 6  rule DSL ──> M1
-step 4  rule catalog v0 ────────────────────┴──> step 5  tracer ┘
+done:  step 1 spike   step 2 hashing   step 3 importer   step 4 rule catalog v0
+                                                              │
+step 5 tracer (port done) ──> A1 certificate format ──> A2 tracer emission ──> A3 reference checker
+                                                                                   │
+                                     A4 naive kernel circuit ──> A5 first proof <──┘
+                                                                     │
+                     B1 link ──> B2 join ──> B3 planner, verifier ──> B4 multi-batch root
+                                                                     │
+                     C1 inductives ──> C2 literals, quotients ──> C3 nested inductives
+                                                                     │
+                     D  DSL, rule groups, measurements-driven optimization, GPU
 ```
 
-Steps 1, 2, and 4 have no dependencies and can start in parallel. Step 1 goes first if only one
-thing can be done: it is the only step whose failure would change the architecture.
+Step 5's measurements run alongside phases A and B; they no longer block them.
 
-Steps 2 to 5 together are milestone M0. Step 1 is a prerequisite of M1 and M2. Step 6 opens M1.
+## Done
 
-## Step 1. Stack spike
+### Step 1. Stack spike (`crates/vlean-spike`, throwaway)
 
-**Goal.** Exercise, on a toy circuit, every assumption about the OpenVM stack that the design rests
-on and that nobody has run yet.
+Done 2026-11-17; results in `DESIGN.md` section 10.3.
 
-**Build**
+- [x] Workspace with the pinned dependencies; toy kernel circuit (two store AIRs on one bus,
+      `Inst`, a ranked judgment provided by two rule AIRs, a chained-hash import AIR, optional
+      AIRs); negative tests; link-like and join-like circuits on `VerifierSubCircuit`; a tree of
+      depth 3 verified natively against expected key commitments.
+- [x] Answers: several providers on one bus work natively and recursively; `VerifierSubCircuit`
+      accepts the key (exact criterion recorded); two join keys, one shared AIR list of 42 AIRs;
+      fits the leaf and internal presets; recursion node cost measured (upper bounds, shared
+      machine); OpenVM's Merkle sub-AIRs do not fit vlean's tree.
+- [x] Review fix: conclusion ranks are range-checked (a wrap-around cycle was possible).
+- Caveats: bus-imbalance rejection is argued from GKR soundness, not exercised (the prover refuses
+  such traces); OpenVM's `VerifierPvsAir` needs equal child depths, so vlean builds a variant
+  (decision 28, phase B2).
 
-- [x] A Cargo workspace with the pinned dependencies (Appendix D) and a throwaway crate
-      `vlean-spike`.
-- [x] A toy kernel circuit, written by hand against the stark-backend API:
-  - an expression store with two AIRs providing on one store bus, using the identifier scheme of
-    section 8.4 (`seq * N + tag`, children have smaller identifiers);
-  - one structural function, `Inst` for a single variable, with its `lbr` shortcut;
-  - one ranked judgment with two rule AIRs providing on the same judgment bus under the four
-    conditions of section 8.2;
-  - a required AIR with a chained hash that exposes a public value, as the import AIR of section
-    8.11 does;
-  - one optional AIR that is absent from some proofs.
-- [x] Negative tests with `engine.debug` and with real proofs: a circular pair of facts, a lookup
-      of a fact nobody provides, a non-zero multiplicity on an invalid row, a duplicated
-      identifier, an import row left out of the chain. Each must fail.
-- [x] A link-like circuit: `VerifierSubCircuit` for the toy key plus one own AIR that receives the
-      toy circuit's public value on `PublicValuesBus` and re-exposes a hash of it.
-- [x] A join-like circuit that verifies two children, each either a link-like proof or a join-like
-      proof, hashes their public values, and propagates key commitments in the manner of
-      `VerifierPvsAir` (section 10.1). Recurse at least three levels.
-- [x] A native verification of the top proof against expected key commitments.
+### Step 2. Hashing spec and `vlean-hash`
 
-**Questions it must answer** (write the answers into `DESIGN.md`)
+Done 2026-11-17: `docs/hashing.md` (v2), `crates/vlean-hash`, 73 vectors.
 
-- [x] Do several provider AIRs on one bus prove and verify, natively and through the recursive
-      verifier? (open question 15)
-- [x] Does `VerifierSubCircuit::new` accept the toy key, that is, are all its height constraints
-      implied by the interaction-count bound? Which constructs break this?
-- [x] How many distinct join keys are needed before the key repeats, and what is the public-value
-      layout? Can link logic and join logic share one AIR list? (open question 13)
-- [x] How many AIRs, columns, and interactions do link and join need, and do they fit the leaf and
-      internal presets (at most 50 AIRs)? If not, what parameters does the backend's soundness
-      calculator give?
-- [x] What does one recursion node cost in time and memory on the CPU engine, as a function of
-      the child's number of AIRs? Measure with a child padded to about 56 AIRs. (open question 5)
-- [x] Can the Merkle sub-AIRs of `openvm-continuations` be used outside the VM, and which node
-      hash do they compute? (input to step 2)
+- [x] Header-last compression, tagged tree nodes, Nat in base 2^24, String as code points,
+      kernel-only block-member infos (decisions 30 to 33).
+- [x] v2: Lean names bound into addresses (decision 2 revised by the user); leaves carry no name.
+- [x] Independent Python implementation (`vectors/check.py`) agrees on every vector. It was written
+      from the spec by a separate agent for v1 and updated by hand for v2.
+- Open: nested blocks are hashed provisionally until C3 (decision 38).
 
-**Done when** a three-level tree of toy proofs verifies natively, all negative tests fail as
-expected, and the questions above are answered in `DESIGN.md`.
+### Step 3. Importer (`crates/vlean-import`)
 
-**Outcome (2026-11-17).** Done. No fallback was needed. Two caveats, both in `DESIGN.md`: the bus
-imbalance tests fail at the prover, which refuses to prove an unbalanced trace, so the verifier's
-rejection of such proofs is argued from GKR soundness but not exercised (section 10.3, item 1); and
-OpenVM's `VerifierPvsAir` requires all children of a join to have the same recursion depth, which
-costs extra recursion nodes when building on a proven library unless vlean writes a variant
-(open question 16, to be built in M2). Recursion times were measured on a shared machine and are
-upper bounds.
+Done 2026-11-17; results in `DESIGN.md` section 11.1, reports in `docs/reports/`.
 
-**If it fails**
+- [x] lean4export 3.1.0 to addresses, infos, axiom sets, and the declaration DAG; pins recorded.
+- [x] Runs on `Init`, `Std`, `Lean`, and Mathlib (739,452 declarations, 8 minutes, nothing
+      unresolved).
+- [x] Axiom sets agree with Lean on 200 of 200 sampled Mathlib theorems
+      (`scripts/check_axioms.py`; one `#print axioms` caching bug found in Lean itself).
+- [x] With names in addresses, no two declarations of `Init` or `Lean` share an address. (The
+      Mathlib report in `docs/reports/` predates the change.)
+- [x] Nested blocks: measured that withholding their addresses would cost 10% of `Init` and 46%
+      of `Lean` (`Lean.Syntax` via `autoParam`); they are hashed provisionally (decision 38).
 
-| Finding | Fallback |
-|---|---|
-| Several providers on one bus are rejected or unsound in practice | the registry design: one table AIR per judgment, matched to rule rows over a permutation bus (alternative 8 in `DESIGN.md` A.2). Ask the user first: this is decision 8. |
-| The recursion circuit rejects K's height constraints | find the offending interaction; every `count_weight` must be 0 or 1 |
-| Link and join cannot share an AIR list | add an intermediate layer, as OpenVM has internal-for-leaf |
-| The 50-AIR preset is too small | derive own parameters with the soundness calculator |
+### Step 4. Rule catalog v0 (`docs/rules.md`)
 
-## Step 2. Hashing spec and `vlean-hash`
+Done 2026-11-17.
 
-**Goal.** Fix every encoding left open in Appendix E under "step 2", so that addresses are stable
-from here on.
+- [x] Base calculus: stores, structural relations, the judgments, level case-split certificates
+      (decision 35), snoc-cell arrays (decision 36), admission, batch boundary, per-rule soundness
+      against lean4lean, coverage review against the C++ kernel.
+- [x] Independent review: no soundness counterexample; its points are folded in.
+- Open proof obligations (carried to A3): prove the context-extension lemma (`docs/rules.md`
+  section 4); check that the cited lean4lean theorems (`WHRed.hasType` and those it uses) are free
+  of `sorry`.
 
-- [x] `docs/hashing.md`: hash mode, tags, padding; expression and level nodes; lists and arrays;
-      Nat and String literals; declaration addresses and info preimages for the simple kinds;
-      axiom set digests and the order on addresses; core, leaf, tree node, `EMPTY`; the shape of
-      a batch's export tree.
-- [x] Decide the tree node hash with step 1's finding about the OpenVM Merkle sub-AIRs in hand.
-- [x] Crate `vlean-hash`: plain Rust, no proof-system dependency beyond the Poseidon2 permutation.
-- [x] Test vectors checked into the repository, including block-relative digests for a small
-      mutual inductive.
-- [x] Block members: fix the enumeration of roles and indices and the encoding of the derived info
-      for non-nested blocks. Nested blocks may be left as a marked gap until milestone M4.
+## In progress
 
-**Done when** two independent computations of the test vectors agree and Appendix E has no "step
-2" rows left except the nested-block gap.
+### Step 5. Tracing kernel and measurements (`crates/vlean-trace`)
 
-**Outcome (2026-11-17).** Spec, crate, and 72 vectors done; the user decided the hash mode, the
-tree node, literal encodings, and the scope of block-member infos (decisions 30 to 33). The
-independent second implementation (`vectors/check.py`, written by a separate agent from the spec
-alone, in Python with its own Poseidon2) reproduces all 72 vectors and found no ambiguity. Done.
+The tracer is a function-by-function Rust port of Lean's official v4.36.0 kernel, whose sources are
+copied in `third_party/lean4-kernel` (decision 18, revised by the user). `crates/vlean-trace/PORT.md`
+maps C++ functions to Rust ones and lists the deviations.
 
-## Step 3. Importer and address calculator
-
-**Goal.** Turn a lean4export file into addressed declarations and a dependency graph.
-
-- [x] Pin the Lean toolchain and the lean4export revision; record both in `DESIGN.md` Appendix B.
-- [x] Crate `vlean-import`: parse NDJSON format 3.1.0; strip names, binder info, and metadata into
-      a side table; drop `unsafe` and `partial` declarations; compute addresses, info digests, and
-      axiom sets with `vlean-hash`; build the declaration DAG.
-- [x] Run it on `Init`, then `Std` and `Lean`, then Mathlib.
-- [x] Report: number of declarations and distinct addresses per kind; declarations that share an
-      address; distinct expression nodes after sharing; number of distinct axiom sets; size
-      distribution of declarations and of inductive blocks.
-
-**Done when** the report exists for Mathlib and the axiom sets agree with `#print axioms` on a
-sample of at least 100 theorems.
-
-**Outcome (2026-11-17).** Done (`DESIGN.md` section 11.1). 200 of 200 sampled Mathlib theorems
-agree. One `Lean` theorem shows a caching bug in `#print axioms` itself; the importer is right.
-
-## Step 4. Rule catalog v0
-
-**Goal.** The base calculus, written as inference rules and reviewed. No inductive types, no
-literals, no quotients.
-
-- [x] `docs/rules.md` in the notation of section 8.7, covering: stores and attributes; `Inst`,
-      `Abs`, `LInst`, `Spine`, `Digest`; all rules for `Check`, `Infer`, `Red`, `DefEq`, and
-      `LvlLeq` that do not involve inductives; admission of axioms, definitions, theorems, and
-      opaque constants; the import and export rows.
-- [x] For each rule, state the ranks, the side conditions, and the argument that it is sound
-      against lean4lean's theory, using the criterion of section 8.7 for conditional premises.
-- [x] A complete and sound certificate system for the level order, including `imax` with
-      parameters. (open question 6)
-- [x] An array representation that serves `Spine` and indexed lookup. (open question 14)
-- [x] Confirm, rule by rule, that no rule needs a true normal form. (open question 2, for this
-      fragment)
-- [x] Review the catalog against `lean4lean` and the C++ `type_checker.cpp`. List every kernel
-      step that has no rule, with the reason.
-
-**Done when** the catalog is reviewed and the list of uncovered kernel steps contains only
-inductives, literals, and quotients.
-
-**Outcome (2026-11-17).** Done. The user chose case-split level certificates and snoc-cell arrays
-(decisions 35, 36). An independent review found no soundness counterexample; its points are folded
-in: subjects closed by a uniform DSL rule, structural-relation preconditions, a context-extension
-lemma, reduction soundness through lean4lean's `WHRed.hasType`, and a tighter level-completeness
-argument. Open proof obligations, carried into step 5: prove the context-extension lemma, and check
-that the cited lean4lean theorems are free of `sorry`.
-
-## Step 5. Tracing kernel, certificates, reference checker
-
-**Goal.** Real numbers. This step decides batch sizes and tests the two riskiest completeness
-assumptions.
-
-- [ ] Define the certificate format (requirements in section 11) and record it in `DESIGN.md`.
-- [ ] Crate `vlean-trace`: a Rust port of the official kernel in `third_party/lean4-kernel`
-      (decision 18; user, 2026-11-17), with the
-      usual heuristics, that records the successful derivation as rule instances. It covers the
-      full kernel so that it can check whole libraries, and it counts rule instances for the parts
-      of the kernel that have no catalog rules yet.
-- [ ] A reference checker, written by hand against `docs/rules.md`, that replays a certificate for
-      the base-calculus fragment.
-- [ ] Differential tests of the tracing kernel against the official checker on the
-      `lean-kernel-arena` suite, including the proofs that must be rejected.
-- [ ] Until a planner exists, one batch per Lean module.
-- [ ] Measure on `Init`, `Std`, and Mathlib:
-  - rule instances per rule and per module, and store rows per store;
-  - interactions per row implied by the catalog, hence rows and interactions per batch;
-  - how often a theorem body would have to be unfolded (open question 1);
-  - how much larger certificates are without a transitivity rule for `DefEq` (open question 7);
-  - the share of boundary hashing (open question 3);
-  - the largest Nat literals and the cost of operations on them (open question 9).
-
-**Done when** certificates for the base-calculus part of `Init` replay in the reference checker,
-and the measurements are written into `DESIGN.md` section 8.12 in place of the rough estimate.
+- [x] Port of `level.cpp`, the expression layer (`instantiate`, `abstract`, local context),
+      `type_checker.cpp` (inference, `whnf`, lazy delta, definitional equality, iota, K-like
+      reduction, structure eta, projections, quotients, Nat and String extensions, proof
+      irrelevance, unit-like types), and the declaration checks.
+- [x] Port of `add_inductive_fn` for non-nested blocks; generated inductive, constructor, and
+      recursor values are compared with the export.
+- [x] Per-declaration rollback of scratch terms (memory: `Init` peaks at 0.74 GB).
+- [x] `--opaque-theorems` with a retry that counts declarations needing theorem unfolding.
+- [x] `Init`: 57,942 declarations and 604 inductive blocks, 0 failures, theorems opaque, every
+      generated recursor identical to Lean's. `Lean` (with `Std`, before inductive admission was
+      ported): 164,648 declarations, 0 failures, theorems opaque.
+- [ ] Mathlib with theorems opaque: running (started 2026-11-17); record the count of declarations
+      that need theorem unfolding in `DESIGN.md` (open question 1, decision 6).
+- [ ] Port `elim_nested_inductive_fn` (moved to C3).
+- [ ] Differential tests against the official checker on the `lean-kernel-arena` suite, including
+      the proofs that must be rejected.
+- [ ] Measurements, once A2 emits rule instances, on `Init`, `Std`, and Mathlib, one batch per
+      module: rule instances per rule and per module; store rows per store; interactions per row
+      and per batch; certificate growth without `DefEq` transitivity (open question 7); share of
+      boundary hashing (open question 3); largest Nat literals (open question 9); number of
+      universe parameters split by level certificates. Write them into `DESIGN.md` section 8.12.
 
 **If it fails**
 
@@ -208,34 +142,126 @@ and the measurements are written into `DESIGN.md` section 8.12 in place of the r
 | Certificates blow up without transitivity | design a restricted transitivity rule (open question 7) |
 | Boundary hashing dominates | larger batches, or the serialised hash (alternative 9) |
 
-## Step 6. Rule DSL
+## Phase A. One theorem, end to end (naive)
 
-**Goal.** Rules written once, compiled to AIRs, trace generation, checker, and documentation
-(section 9).
+**Goal.** A kernel proof, natively verified, for a small inductive-free Lean file: for example
+`theorem id' : ∀ (A : Prop), A → A := fun A a => a`, plus definitions that need delta reduction,
+a `let`, universe-polymorphic constants, and an axiom. Test files go in `tests/lean/` with their
+lean4export output.
 
-- [ ] Hand-write three or four real rule AIRs from the catalog, starting from the spike's code:
-      one typing rule with optional premises (`check-app`), one binder rule (`check-lam`), one
-      reduction rule, one structural function.
-- [ ] Derive the DSL's surface from what these have in common. Write it down in `DESIGN.md`
-      section 9.
-- [ ] Crate `vlean-dsl`: column and interaction-slot allocation under the degree-3 limit; rule
-      groups behind a selector; mechanical enforcement of the conventions of sections 8.1 to 8.3.
-- [ ] Generate the reference checker and compare it with the hand-written one on step 5's
-      certificates. Retire the hand-written one when they agree.
+### A1. Certificate format v0
 
-**Done when** the generated AIRs for the hand-written rules are equivalent to the hand-written
-ones on real certificates, and the generated checker replaces the hand-written one.
+- [ ] Define the format and record it in `DESIGN.md` section 11: per batch, the expression, level,
+      and array stores (with identifiers assigned as in section 8.4), the slots (kind, `u`, type,
+      value, imported or admitted, name digest), and the rule instances as a flat list of
+      `(rule name, field values, rank)`. Naive encoding: JSON for inspection, bincode for size;
+      no compression.
+- [ ] Reader and writer in a small crate `vlean-cert`, shared by the tracer, the reference
+      checker, and trace generation.
+
+### A2. Tracer emission (base calculus)
+
+- [ ] Instrument `vlean-trace` so that every successful step emits catalog rule instances:
+      `infer_*` and `check` to `Check` and `Infer` rules; `whnf_core` and `unfold_definition` to
+      `Red` steps; the branches of `is_def_eq_core` to `DefEq` rules; `is_geq` and
+      `is_equivalent` to level rules; `instantiate`, `abstract`, and `instantiate_lparams` to
+      structural facts.
+- [ ] Discard failed branches: record into a buffer and truncate it when a branch fails.
+- [ ] Map the kernel's free variables to vlean's `fvar(d, A)` when they are created, with `d` the
+      `fvb` of the term being opened (or of both terms, for rules that open two).
+- [ ] Ranks: one plus the maximum of the premises; admission ranks increase along the batch.
+- [ ] Steps outside the catalog (iota, projections, literals, quotients, theorem unfolding) mark
+      the declaration unsupported; count them per declaration.
+- [ ] Emit certificates for the phase A test files, and for the inductive-free declarations of
+      `Init` (with inductive types as imports).
+
+### A3. Hand-written reference checker
+
+- [ ] Crate `vlean-refcheck`: replays a certificate against `docs/rules.md`: store integrity
+      (identifier order, attributes), every structural fact recomputed, every rule instance's
+      premises present with strictly smaller rank and in-range ranks, admission and boundary rows,
+      subject closedness, structural-relation preconditions.
+- [ ] Honest certificates from A2 pass.
+- [ ] Mutation tests fail: wrong type, a cycle, a missing premise, a non-fresh free variable, an
+      eta step without the domain premise, a rank above the width, an import whose digest does not
+      match.
+- [ ] Discharge the two open proof obligations of step 4, or record precisely what remains.
+
+### A4. Naive kernel circuit K
+
+- [ ] Crate `vlean-circuit`, hand-written AIRs, one per rule (no rule groups, no shared
+      interaction slots), on the conventions of `DESIGN.md` sections 8.1 to 8.3: boolean lookup
+      counts, multiplicities zero on invalid rows, rank gaps and rank widths range-checked.
+- [ ] Stores: expression store by arity (nullary, unary, binary, ternary), level store, expression
+      and level array stores (snoc cells), slot store.
+- [ ] Structural relations: `Inst`, `Abs`, `LInst` (with `LInstL`, `LInstA`), array lookup,
+      `LSubst`, `LZero`, `LPos`.
+- [ ] Judgment rules of `docs/rules.md` sections 5 to 8; admission rules of section 9.
+- [ ] `Digest` AIRs for expressions, levels, and level lists over the Poseidon2 table; import and
+      export AIRs (`imports` chain, `exports` tree, `prims` placeholder).
+- [ ] One 16-bit range table; trace generation from certificates with the spike's generic
+      multiplicity filler.
+
+### A5. First proof
+
+- [ ] Prove the phase A test files with K on the CPU engine and verify natively.
+- [ ] Check that `exports` equals the export tree that `vlean-import` and `vlean-hash` compute for
+      the same declarations.
+- [ ] Circuit-level negative tests: the A3 mutations, under `engine.debug` and with real proofs.
+- [ ] Record rows, columns, interactions, and proving time per batch in `DESIGN.md` section 8.12
+      as the naive baseline.
+
+**Done when** a theorem from a real Lean file is proven by K, verified natively, its export tree
+matches `vlean-import`, and every A3 mutation is rejected by the circuit.
+
+## Phase B. Composition (naive)
+
+- [ ] **B1. Link.** Import-leaf AIR with the stratum range check; a Merkle path AIR with variable
+      length (one row per level, many paths per AIR); export-leaf tree in the canonical shape;
+      receive all of K's public values.
+- [ ] **B2. Join.** Two children, `EMPTY` for a missing one, optional weakening path per child;
+      the depth-tolerant variant of `VerifierPvsAir` (decision 28).
+- [ ] **B3. Planner and verifier.** One batch per module, strata from module order, canonical
+      tree shape (crate `vlean-plan`); native verifier for one theorem given its address, Merkle
+      path, stratum, axiom list, and the root (crate `vlean-verify`).
+- [ ] **B4. Multi-batch root.** A valid root for a multi-file toy environment; building on a proven
+      set (one recursion node) and merging two proven sets demonstrated.
+
+**Done when** B4's demonstrations verify natively against pinned key commitments.
+
+## Phase C. Grow the fragment
+
+- [ ] **C1. Inductive types.** Catalog rules (rule catalog v1) for iota, projections, structure
+      eta, K-like reduction, unit-like types, and the admission stages of `DESIGN.md` section 8.9;
+      review as in step 4; tracer emission; circuits. Target: real `Init` declarations that use
+      `Nat`, `Eq`, and structures.
+- [ ] **C2. Literals and quotients.** Nat and String literals, the accelerated Nat operations,
+      the primitives table and its digest, quotient reduction.
+- [ ] **C3. Nested inductive types** (decision 38). Port `elim_nested_inductive_fn`; final hashing
+      of nested blocks in `docs/hashing.md`; catalog rules and circuits for the translation to an
+      auxiliary mutual block.
+
+## Phase D. Optimize
+
+- [ ] **Rule DSL** (formerly step 6): derive its surface from the hand-written AIRs of A4; crate
+      `vlean-dsl` with column and interaction-slot allocation under the degree-3 limit, rule groups
+      behind a selector, mechanical enforcement of sections 8.1 to 8.3; generate the reference
+      checker and the AIRs, and retire the hand-written ones when they agree on real certificates.
+- [ ] Planner by budget (rows and interactions per batch) instead of one batch per module.
+- [ ] Optimizations chosen from step 5's measurements: interactions per row, lazy import binding,
+      cheaper digests, hot-table splitting, a restricted `DefEq` transitivity if needed.
+- [ ] GPU proving.
 
 ## Milestones
 
 | Milestone | Content | Exit criterion |
 |---|---|---|
-| M0 Measure | steps 2 to 5 | certificates for the base-calculus part of `Init` replay in the reference checker; rows per rule measured for `Init`, `Std`, and Mathlib; theorem-unfolding needs counted |
-| M1 Base calculus | step 6; stores; structural functions; typing, reduction, equality, and level rules without inductives; axioms, definitions, theorems, opaque constants; digests and the batch boundary (`imports`, `exports`, `prims`) | kernel proofs for inductive-free test files on the CPU prover, natively verified, with inductive types as imports that are never discharged |
-| M2 Composition | link and join circuits built on step 1; planner; native verifier | a valid root for a multi-batch toy environment; building on a proven set and merging two sets demonstrated |
-| M3 Inductives | admission of non-nested inductive and mutual blocks; recursors; iota, projections, structure eta, K-like reduction; quotients | a valid root for a self-contained fragment of `Init` |
-| M4 Full kernel | nested inductives; Nat and String literals and accelerated operations | a valid root for all of `Init` and `Std` |
-| M5 Scale | GPU proving, planner tuning, hot-table splitting | a valid root for Mathlib |
+| M0 Measure | steps 2 to 5 | step 5's measurements written into `DESIGN.md`; theorem-unfolding needs counted on Mathlib |
+| M1 Base calculus | phase A | a real inductive-free Lean file proven by the naive K, natively verified |
+| M2 Composition | phase B | a valid root for a multi-batch toy environment; building on a proven set and merging two sets demonstrated |
+| M3 Inductives | C1, and quotients from C2 | a valid root for a self-contained fragment of `Init` |
+| M4 Full kernel | C2 literals, C3 nested inductives | a valid root for all of `Init` and `Std` |
+| M5 Scale | phase D, GPU, planner tuning | a valid root for Mathlib |
 | M6 Assurance | Lean extraction of rule AIRs and proofs against the rule catalog; optional EVM wrapper | decided later |
 
 M1 can be tested before M3 because kernel proofs are sequents: an inductive type can stay an

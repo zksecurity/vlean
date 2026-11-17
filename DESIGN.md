@@ -934,7 +934,7 @@ columns are computed from a rule instance. A **rule instance** is one applicatio
 rule's name plus the values of its variables (identifiers, ranks, small fields). It becomes one row
 of that rule's AIR.
 
-The DSL's syntax is not designed. Roadmap step 6 derives it from a few hand-written rule AIRs.
+The DSL's syntax is not designed. Roadmap phase D derives it from the hand-written rule AIRs of the naive kernel circuit (roadmap A4; user decision of 2026-11-17 to build naive solutions first).
 Until the DSL exists, the rule catalog is a paper document and the reference checker is written by
 hand against it. Once the DSL exists it is the source of truth and generates both.
 
@@ -1602,5 +1602,5 @@ assumption elsewhere.
 | Bus message layouts | milestone M1 (the toy layouts are in section 10.3, item 9) |
 | Axiom-set list layout and the merge AIR | milestone M1 |
 | The real link and join logic (Merkle path AIR, strata checks, weakening) inside the 8 spare AIRs; arity above two; the depth-tolerant `VerifierPvsAir` variant | milestone M2 (layout, key count, and presets fixed by step 1, section 10.3) |
-| DSL syntax | step 6 |
+| DSL syntax | roadmap phase D |
 | Licence, CI, and repository conventions | the user |

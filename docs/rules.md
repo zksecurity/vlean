@@ -1,7 +1,7 @@
 # vlean rule catalog v0: the base calculus
 
 Status: v0, 2026-11-17 (roadmap step 4). Paper catalog; the reference checker of step 5 is written
-against it, and the rule DSL of step 6 replaces it as the source of truth.
+against it, and the rule DSL (roadmap phase D) replaces it as the source of truth.
 
 Scope: the type theory without inductive types, literals, projections, and quotients. Stores,
 structural relations, the five judgments, admission of axioms, definitions, theorems, and opaque
@@ -557,7 +557,7 @@ tracer of step 5 checks this empirically), not on a translation of lean4lean der
 
 ## 13. Left to milestone M1
 
-- Bus message layouts and column allocation (the DSL, step 6).
+- Bus message layouts and column allocation (the naive circuit of roadmap A4, then the DSL of phase D).
 - The axiom-set list layout and merge AIR (section 8.4).
 - Rule groups behind selectors.
 - Whether `Infer` facts are worth keeping separate from `Check` facts or should be derived only
