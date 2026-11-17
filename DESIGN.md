@@ -1,7 +1,9 @@
 # vlean: succinct proofs of Lean 4 kernel checking
 
-Status: design draft v0.3, 2026-11-17. Roadmap step 1 (stack spike) is done; its results are in
-section 10.3 and the code is the throwaway crate `crates/vlean-spike`. Nothing else is implemented.
+Status: design draft v0.4, 2026-11-17. Roadmap step 1 (stack spike) is done; its results are in
+section 10.3 and the code is the throwaway crate `crates/vlean-spike`. Roadmap step 2 (hashing) is
+done: the normative encoding is `docs/hashing.md`, implemented by `crates/vlean-hash`. Nothing else
+is implemented.
 
 This document records the architecture agreed in the initial design session. It is the single
 source of truth for the design and is written to be read without access to that session. The work
@@ -263,14 +265,21 @@ Poseidon2 over BabyBear, width 16, 8-element digests, as used throughout the Ope
 hashed object starts with a tag that fixes its kind and arity, so encodings are injective and no
 object of one kind can be reinterpreted as another.
 
-The tables below fix which fields are hashed. Everything else about the encoding belongs to the
-hashing spec (roadmap step 2) and is listed in Appendix E: sponge or compression mode, tag values,
-padding, list and array hashing, limb widths, the order used to sort addresses, the enumeration of
-block members, and the encodings of `name_digest` and `stratum`. One constraint is known: OpenVM's
-Merkle sub-AIRs hash an internal node as a Poseidon2 compression of two digests, with an optional
-tagged variant (Appendix D). The stack spike found that those sub-AIRs do not fit vlean's tree
-(section 10.3, item 8), so vlean writes its own path AIR and the spec is free to choose the node
-hash. One compression lookup per node is the cheapest choice.
+The tables below fix which fields are hashed. The encoding itself is fixed by the hashing spec,
+`docs/hashing.md`, which is normative. In short (decisions 30 to 33):
+
+- `compress(a, b)` is the first 8 elements of the Poseidon2 permutation of `a || b`, the
+  compression OpenVM's recursion circuit provides on its `Poseidon2CompressBus`.
+- Header-last compression: an object with header `H` (tag and small fields) and child digests
+  `D1..Dk` hashes to `compress(H, chain)`, where `chain` folds the children with `compress`. It
+  costs `max(1, k)` permutations, so two for an application or a binder.
+- Tree nodes are tagged like every other object: `compress(NODE, compress(left, right))`, two
+  permutations per level.
+- Nat literals are base-2^24 digits; String literals are sequences of Unicode scalar values;
+  values that fit are inlined in the header.
+- Block-member infos hold only what the kernel reads when checking dependents.
+
+OpenVM's Merkle sub-AIRs are not used (section 10.3, item 8).
 
 ### 6.2 Expressions and universe levels
 
@@ -315,7 +324,7 @@ In this table u is the number of universe parameters. Address tags and info tags
 | theorem | tag, u, type digest | tag, u, type digest |
 | opaque | tag, u, type digest, value digest | tag, u, type digest |
 | inductive block | tag, u, number of (term) parameters, and for every inductive of the block the digest of its type and of each constructor type, all in block-relative mode | none: a block is not a leaf, only its members are |
-| block member (inductive type, constructor, recursor) | tag, block address, role, index | tag, u, type digest, plus derived data: counts, flags, and for recursors the reduction rules (section 8.9) |
+| block member (inductive type, constructor, recursor) | tag, block address, role, index | tag, u, type digest, plus the data the kernel reads when checking dependents: for an inductive, numParams, numIndices, number of constructors, isRec; for a constructor, numParams, numFields; for a recursor, numParams, numIndices, numMotives, numMinors, the K-like flag, and its rules (constructor address, number of fields, right-hand side) (section 8.9; decision 33) |
 | quotient | tag, address of `Eq`; four members by index | tag, u, type digest (the four types are fixed) |
 
 Notes
@@ -349,7 +358,7 @@ what `#print axioms` computes. For an inductive block it is the union over all t
 constructor types of the block, and every member carries it.
 
 Representation: a sorted list of axiom addresses, hashed as a chain. The order on addresses is
-fixed by the hashing spec. The empty set has a fixed digest. Because the list is sorted and
+element-wise on canonical integers, element 0 first (`docs/hashing.md` section 6). The empty set has a fixed digest. Because the list is sorted and
 duplicate-free, equal sets have equal digests.
 
 Per-declaration axiom sets mean that the same theorem statement can appear with two different axiom
@@ -1256,9 +1265,9 @@ discharged, which yields an honest conditional proof.
 16. **Joins of subtrees of different depth.** With OpenVM's `VerifierPvsAir`, all children of a node
     must have the same key and the same recursion depth (section 10.3, item 4), so a tree must be
     balanced with unary joins, and building on a proven library costs one recursion node per level
-    of depth difference instead of one. Proposed fix (decision 28): a vlean variant of
-    `VerifierPvsAir` whose depth is one plus the larger child depth. To be built and reviewed in
-    milestone M2. Children of different keys (a link proof next to a join proof) still need lifting
+    of depth difference instead of one. Fix, decided by the user on 2026-11-17 (decision 28): a
+    vlean variant of `VerifierPvsAir` whose depth is one plus the larger child depth. To be built
+    and reviewed in milestone M2. Children of different keys (a link proof next to a join proof) still need lifting
     by unary joins.
 
 ## Appendix A. Decision log
@@ -1292,10 +1301,15 @@ discharged, which yields an honest conditional proof.
 | 25 | Soundness reference | lean4lean's theory as the target; the C++ kernel as behavioural reference (v0.2) | Draft choice, not individually reviewed |
 | 26 | Axiom set semantics | An upper bound; a superset is valid (v0.2) | Draft choice, not individually reviewed |
 | 27 | Closing a tree | `Cov(EMPTY, C)` rule; a final proof is always a join proof (v0.2) | Draft choice, not individually reviewed |
-| 28 | Aggregation layers | Four circuits (K, link, join-for-link, recursive join) sharing one aggregation AIR list: `VerifierPvsAir`-style key propagation at index 0, vlean's statement AIR at 1, a placeholder at 2, `VerifierSubCircuit<2>` from 3; leaf preset for link, internal preset for joins; a vlean variant of `VerifierPvsAir` that accepts children of different recursion depths (v0.3, from step 1) | Draft choice from the stack spike, not individually reviewed |
+| 28 | Aggregation layers | Four circuits (K, link, join-for-link, recursive join) sharing one aggregation AIR list: `VerifierPvsAir`-style key propagation at index 0, vlean's statement AIR at 1, a placeholder at 2, `VerifierSubCircuit<2>` from 3; leaf preset for link, internal preset for joins; a vlean variant of `VerifierPvsAir` that accepts children of different recursion depths (v0.3, from step 1) | Draft choice from the stack spike; the depth-tolerant variant was accepted by the user on 2026-11-17 |
 | 29 | Tree hashing | vlean writes its own Merkle path AIR on the recursion circuit's Poseidon2 bus instead of OpenVM's sub-AIRs (v0.3, from step 1) | Draft choice from the stack spike, not individually reviewed |
+| 30 | Hash mode | Header-last compression: `compress(header, chain of child digests)` (`docs/hashing.md` section 2) | User, 2026-11-17 |
+| 31 | Tree node hash | Tagged: `compress(NODE, compress(left, right))`, two permutations per level | User, 2026-11-17 |
+| 32 | Literals in addresses | Nat as base-2^24 digits; String as Unicode scalar values | User, 2026-11-17 |
+| 33 | Block-member infos | Only fields the kernel reads when checking dependents; Lean's informational fields (`isReflexive`, `numNested`, `cidx`, `all`) are not hashed | User, 2026-11-17 |
+| 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
-Rows 19 to 29 were written into the draft without being put to the user as questions. They are the
+Rows 19 to 29 and 34 were written into the draft without being put to the user as questions. They are the
 current design, but they can be revisited without the care owed to rows 1 to 18.
 
 ### A.2 Alternatives that were offered and not chosen
@@ -1314,6 +1328,11 @@ current design, but they can be revisited without the care owed to rows 1 to 18.
 | 10 | The recommended environment-wide axiom digest in the public values; no tracking at all. | The user wants per-declaration axiom sets, with the union logic kept cheap: skip when the two sets are the same, and keep the merge tables in optional AIRs. |
 | 11 | Hand-written AIRs for every rule group. | More plumbing and more surface for soundness bugs; the catalog would be documented separately from the code. |
 | 12 | Planning the root layer around OpenVM's BN254 config and the Halo2/KZG static verifier from the start. | Deferred. The EVM wrapper stays optional and must not constrain the design now. |
+| 13 | Header-first Merkle-Damgard chaining; a rate-8 sponge (about 1.5 times the permutations). | The user chose header-last compression (decision 30). |
+| 14 | An untagged tree node `compress(left, right)`, one permutation per level, as OpenVM's untagged Merkle sub-AIRs compute. Sound with header-last objects, because a node can equal a leaf only through a Poseidon2 preimage. | The user preferred explicit domain separation that does not depend on how leaves are encoded (decision 31). |
+| 15 | Nat as base-2^16 or base-2^8 digits; String as UTF-8 bytes. | Base 2^24 halves or thirds the permutations for large literals and recombines linearly from byte limbs; code points are what the kernel's string expansion uses (decision 32). |
+| 16 | Hashing all of Lean's exported inductive, constructor, and recursor fields. | Every hashed field must be certified; informational fields are not needed (decision 33). |
+| 17 | Keeping OpenVM's `VerifierPvsAir` and balancing trees with unary joins. | Building on a proven library would cost one recursion node per level of depth difference (decision 28). |
 
 ## Appendix B. References
 
@@ -1495,11 +1514,7 @@ assumption elsewhere.
 
 | Item | Decided in |
 |---|---|
-| Hash mode (sponge or compression), tag values, padding | step 2, hashing spec |
-| Hashing of lists and arrays; Nat limb width and canonical form; String packing | step 2 |
-| The order on addresses used to sort axiom sets | step 2 |
-| Enumeration of block-member roles and indices, including mutual and nested recursors; the encoding of derived info | step 2, completed when inductives are implemented |
-| Encodings of `name_digest` and `stratum`; the `EMPTY` digest; the shape of a batch's export tree; the tree node hash (OpenVM's Merkle sub-AIRs are not used, section 10.3 item 8) | step 2 |
+| Hashing of nested inductive blocks: auxiliary types and their recursors (`docs/hashing.md` section 9); the primitives table digest | milestone M4 (non-nested blocks are fixed by `docs/hashing.md` section 5.2) |
 | Pinned Lean toolchain and lean4export revision | step 3 |
 | The level-order rules; the full rule catalog; array conventions; the `Tele` relations | step 4 |
 | Array storage (how `Spine` extends an array and how entries are looked up) | step 4 (not exercised in step 1, whose build list does not include it) |

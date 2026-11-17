@@ -2308,6 +2308,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "vlean-import"
+version = "0.0.0"
+dependencies = [
+ "p3-field",
+ "serde",
+ "serde_json",
+ "vlean-hash",
+]
+
+[[package]]
 name = "vlean-spike"
 version = "0.0.0"
 dependencies = [

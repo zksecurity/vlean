@@ -1,0 +1,13 @@
+[package]
+name = "vlean-import"
+description = "Reads lean4export NDJSON, computes vlean addresses, infos, axiom sets, and the declaration DAG"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+vlean-hash = { path = "../vlean-hash" }
+p3-field = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
