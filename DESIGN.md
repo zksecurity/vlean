@@ -1280,6 +1280,8 @@ history. The import and export vector orders are the hashing orders of `docs/has
   and role (`imported` or `admitted` with its admission rank). `None` is the wire representation
   of the axiom dummy value, or an unopened imported value. Admission of a non-axiom requires a
   value even for a theorem, whose value is checked but never exposed as `ConstValue`.
+  A3 must check that each admitted slot's rank equals the rank on its admission rule instance;
+  neither copy overrides a mismatch.
 - Each import opening names a slot and carries address, info digest, axiom-set digest, the
   opened info's named scalar/digest fields, and explicit type/value binding flags. This supports
   lazy opening: absent values and false flags provide no corresponding constant fact. Each
@@ -1290,20 +1292,28 @@ history. The import and export vector orders are the hashing orders of `docs/has
   map of named integers or digests, including all instantiated variables and premise ranks;
   `rank` is `None` for structural/hash/boundary facts and `Some(r)` for judgment/admission facts.
   Premise-rank keys are `premise_0_rank`, `premise_1_rank`, etc., in display order in the catalog,
-  counting only the rank-bearing premises (optional omitted premises have no key). Other keys
-  use the catalog's variable names, with primes written `_prime`. Abbreviated rule families in
-  the paper catalog are expanded by the emitting/checking implementation. The A3 checker must
+  counting judgment premises and constant-fact premises (`ConstType`/`ConstValue @q`). Indices
+  are fixed by the fully expanded rule schema: an omitted optional premise leaves a gap. Other
+  keys use the catalog's variable names, with primes written `_prime`. The complete per-rule
+  schemas remain an A2 prerequisite tracked in Appendix E: they must name anonymous intermediate
+  node/array ids (including `[x]`, `succ l`, and `nil`), expand every abbreviated rule family,
+  and fix import `info_fields` names/types per kind. These ids cannot be reconstructed by content
+  lookup because stores allow duplicate nodes. A2 must record the schemas in `docs/rules.md`
+  before emission; A3 and trace generation must consume that same specification. The A3 checker must
   reject unknown rules, missing/extra fields, wrong field types, and incorrect ranks; the codec
   deliberately does not pretend to validate derivations.
 
-Integers and ids are `u64` on the wire, counts/tags/version are `u32`, digests are eight canonical
-BabyBear `u32` limbs. Wire widths do not fix the circuit range-check widths still open in
+Integers and ids, including universe counts and array lengths, are `u64` on the wire; only
+provider counts, tags, and the version are `u32`. Digests are eight canonical BabyBear `u32` limbs. Wire widths do not fix the circuit range-check widths still open in
 Appendix E. The A3 checker must recompute attributes, validate references, identifier discipline,
 canonical digests, boundary bindings, rule schemas, and all rank bounds and premises.
 
 JSON is serde's pretty representation (externally tagged snake-case node/field enums, named
 struct fields, unknown struct fields rejected). Bincode is 1.3 with fixed-width little-endian
-integers, the same serde model, and trailing bytes rejected. Both readers and writers check
+integers, the same serde model, and trailing bytes rejected. Field maps accept arbitrary key
+order and duplicate keys in both codecs; the last value wins. Decoded maps and writer output
+are sorted by key. Certificate bytes are therefore not a canonical encoding and must not be
+used as content identities; A3 validates the decoded fields. Both readers and writers check
 `version`; incompatible changes require a version bump. Readers take an explicit byte limit and
 reject oversized input; bincode also applies that limit while decoding. The limits are resource
 controls, not a proof of validity. JSON is for inspection, bincode for size measurements. No
@@ -1442,7 +1452,7 @@ discharged, which yields an honest conditional proof.
 | 39 | Certificate transport v0 | One module per naive batch; shared `vlean-cert` model, JSON and fixed-width little-endian bincode, named rule fields; wire integers do not fix circuit widths (section 11.2) | Draft choice in A1 |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
-Rows 19 to 29, 34, and 37 were written into the draft without being put to the user as questions. They are the
+Rows 19 to 29, 34, 37, and 39 were written into the draft without being put to the user as questions. They are the
 current design, but they can be revisited without the care owed to rows 1 to 18.
 
 ### A.2 Alternatives that were offered and not chosen
@@ -1658,6 +1668,7 @@ assumption elsewhere.
 | Hashing of nested inductive blocks: auxiliary types and their recursors (`docs/hashing.md` section 9); the primitives table digest | milestone M4 (non-nested blocks are fixed by `docs/hashing.md` section 5.2) |
 | The `Tele` relations and every rule involving inductive types, literals, projections, or quotients | milestones M3 and M4 (the base calculus is `docs/rules.md`) |
 | Bit widths of identifiers, ranks, strata, fv-levels, and universe-parameter indices; maximum Merkle path length | real values after step 5 (the toy used 10 bits throughout, section 10.3 item 9) |
+| Complete per-rule certificate field schemas (including anonymous intermediate ids and expanded rule families), and import info-field schemas | A2, before tracer emission; shared specification in `docs/rules.md` |
 | Bus message layouts | milestone M1 (the toy layouts are in section 10.3, item 9) |
 | Axiom-set list layout and the merge AIR | milestone M1 |
 | The real link and join logic (Merkle path AIR, strata checks, weakening) inside the 8 spare AIRs; arity above two; the depth-tolerant `VerifierPvsAir` variant | milestone M2 (layout, key count, and presets fixed by step 1, section 10.3) |

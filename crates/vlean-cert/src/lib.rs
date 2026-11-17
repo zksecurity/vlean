@@ -252,6 +252,8 @@ impl Certificate {
         cert.check_version()?;
         Ok(cert)
     }
+    /// Write one certificate. For file output, callers should use a `BufWriter`
+    /// and explicitly flush it to observe any delayed I/O errors.
     pub fn write(&self, mut writer: impl Write, format: Format) -> Result<(), Error> {
         self.check_version()?;
         match format {
