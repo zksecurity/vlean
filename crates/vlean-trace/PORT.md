@@ -244,3 +244,9 @@ that certificate and releases scratch arenas after serialization; it does not pr
 imports. This coverage mode does not change selected-batch semantics or module planning. The
 checked-in Lean/NDJSON fixtures cover Phase A, selected Init declarations and a negative hidden
 literal. See `docs/reports/certificate-emission.md` for commands, output counts and limitations.
+
+Opus review left the broader Init inductive-free coverage target open in A2. The recorder can
+infer incorrect types for simple recursor wrappers and fail levels on native-accepted theorems;
+these require witness/rule correctness triage before or alongside A3. The separate materialization
+and fixture-emission work is delivered. `recorder_regressions.rs` has four ignored success tests
+that must be enabled after fixing the recorded failures, plus a passing ordinary-port check.

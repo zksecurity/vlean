@@ -241,22 +241,27 @@ clean. Tracer Clippy passes with only the existing `needless_range_loop` and
       and clone attribution remain explicit planner/optimization follow-ups. See
       `docs/reports/recorder-profile.md` for methodology, raw data, chart and limits.
       All 64 default tests and 66 feature-enabled tests pass; formatting and scoped Clippy pass.
-- [x] Emit certificates for the phase A test files, and for the inductive-free declarations of
-      `Init` (with inductive types as imports). Bind one consistent interface per imported slot
-      across the batch, reject conflicting mid-batch import changes, and expose those bindings
-      for A3 validation. Validate all reachable node kinds, including unfolded import bodies:
-      a fragment-report candidate can still contain excluded literal/projection nodes. Require
-      admission providers for batch-local dependencies or select eligible ones as explicit
-      imports; propagate failure when neither is available. Specify and version import kinds
-      for inductive types/constructors/recursors before emitting them; v0 only has simple kinds.
-      Done 2026-11-17: certificate v1 import-only block-member interfaces, scoped wire stores,
-      computed attributes/hashes/axiom sets, frozen imports and strict `vlean-certify --export`
-      batches. Phase A emits 10 exports; the selected Init fixture emits 5. A bounded full Init
-      scan attempted all 59,979 declarations and wrote 16,866 independent conditional certificates
-      (6.19 GB); every file passes codec and field-schema readback. This is not full Init coverage:
-      resource limits and recorder completeness failures are recorded and tracked below.
-      All 75 default / 77 profiling tests, formatting and scoped Clippy pass. See
-      `DESIGN.md` section 11.8 and `docs/reports/certificate-emission.md`.
+- [x] Implement v1 certificate materialization and frozen boundaries; emit certificates for the
+      Phase A test files and selected Init fixtures, and record a bounded full-export scan.
+      Done 2026-11-17: scoped wire stores, computed attributes/hashes/axiom sets, explicit
+      inductive/constructor/recursor import-only interfaces and strict `vlean-certify --export`
+      batches. Phase A emits 10 exports; the selected Init fixture emits 5. The 59,979-declaration
+      scan wrote 16,866 independent conditional certificates (6.19 GB), all passing codec and
+      field-shape readback only. Opus review found no materializer soundness bug, but rejected
+      closure of the original broader Init-coverage item; that work remains open immediately below.
+      See `DESIGN.md` section 11.8 and `docs/reports/certificate-emission.md`.
+- [ ] Emit certificates for the inductive-free declarations of Init, with eligible block members
+      as explicit conditional imports. Define the target set independently of recorder error text;
+      distinguish extension requirements, recorder defects and resource limits.
+      Triage the 8,485 level, 4,057 type-disagreement and 4,092 instantiation failures before or
+      alongside A3; incorrect recorded types are potentially relevant to witness/rule correctness,
+      not merely coverage. `InitRecorderFailures.ndjson` and ignored success regressions reproduce
+      `OrElse.recOn`, `HAnd.noConfusionType`, `Std.Rci.size.eq_1` and `compareLex.eq_1`; the ordinary
+      port accepts the fixture. Fix these and validate affected rule instances, then enable the
+      regressions. Revisit the 1,298 row-limited declarations with explicit budgets. Bind consistent
+      interfaces across batches, reject conflicting changes, validate all reachable node kinds
+      including unfolded bodies, and require admission providers or eligible explicit imports;
+      propagate failure when neither is available.
 
 ### A3. Hand-written reference checker
 
@@ -270,12 +275,6 @@ clean. Tracer Clippy passes with only the existing `needless_range_loop` and
       match.
 - [ ] Discharge the two open proof obligations of step 4, or record precisely what remains.
 
-- [ ] After positive-corpus checking, expand Init emission coverage with differential regressions
-      for level reconstruction, recorded/kernel type disagreements and structural instantiation
-      failures in `docs/reports/certificate-emission.md`. Distinguish base-calculus completeness
-      bugs from excluded calculus extensions; revisit the 1,298 row-limited declarations with
-      explicit resource budgets. Do not infer invalidity or calculus requirements from these errors.
-
 ### A4. Naive kernel circuit K
 
 - [ ] Crate `vlean-circuit`, hand-written AIRs, one per rule (no rule groups, no shared
@@ -287,7 +286,9 @@ clean. Tracer Clippy passes with only the existing `needless_range_loop` and
       `LSubst`, `LZero`, `LPos`.
 - [ ] Judgment rules of `docs/rules.md` sections 5 to 8; admission rules of section 9.
 - [ ] `Digest` AIRs for expressions, levels, and level lists over the Poseidon2 table; import and
-      export AIRs (`imports` chain, `exports` tree, `prims` placeholder).
+      export AIRs (`imports` chain, `exports` tree, `prims` placeholder). Imported block-member addresses
+      are conditional commitments; A3/linking must not treat them as content-derived. Track
+      providers for imports from failed/unchecked scan declarations before closing a context.
 - [ ] One 16-bit range table; trace generation from certificates with the spike's generic
       multiplicity filler.
 

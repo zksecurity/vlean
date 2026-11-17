@@ -80,9 +80,12 @@ materialization, including when no subsequent admission occurs.
 ## Full Init coverage scan
 
 ```sh
-cargo run --release -p vlean-trace --bin vlean-certify -- /root/vlean-ext/exports/init.ndjson \
-  target/init-certificates-v1 --all-supported --max-rows 10000 --bincode --prims 0,0,0,0,0,0,0,0
-cargo run --release -p vlean-trace --example certificate-inspect -- target/init-certificates-v1
+cargo build --release -p vlean-trace --bin vlean-certify --example certificate-inspect
+scripts/scan-init-certificates.py /root/vlean-ext/exports/init.ndjson target/init-certificates-v1 \
+  --prims 0,0,0,0,0,0,0,0 --summary /tmp/init-certificate-scan.json
+# With the four recorded part directories already present, reproduce only merge and readback:
+scripts/scan-init-certificates.py /root/vlean-ext/exports/init.ndjson target/init-certificates-v1 \
+  --merge-only --prims 0,0,0,0,0,0,0,0 --summary /tmp/init-certificate-scan.json
 ```
 
 The input is the previously checked Init export (59,979 declarations), SHA-256
@@ -146,10 +149,11 @@ its rule/import field shapes checked. Results:
   between recorded and kernel-inferred types (4,057), and structural instantiation outside the
   base calculus or out-of-range variables (4,092). These last error classes are not proof that a
   declaration requires a missing calculus rule. The manifest keeps the names for differential
-  follow-up after A3 validates the positive corpus. Examples include `eq_of_heq` (level failure),
+  follow-up in the open A2 coverage item, before or alongside A3. Examples include `eq_of_heq` (level failure),
   `Subtype.val` (recorded type disagreement) and `Inhabited.default` (instantiation exclusion).
 
-This completes emission and a bounded full-export attempt, not full Init completeness. No file
+This completes materialization, fixture emission and a bounded full-export attempt. The original
+Init inductive-free coverage target remains open in A2. No file
 was emitted for the 43,113 failing/excluded/resource-limited declarations. The remaining coverage
 work is explicit in ROADMAP; a closed or linked Init proof is not claimed. The checked-in positive
 fixtures and the emitted cohort still need the independent A3 checker.
@@ -157,3 +161,44 @@ fixtures and the emitted cohort still need the independent A3 checker.
 Validation at completion: 75 default tests and 77 tests with recorder metrics, formatting and
 scoped Clippy. The positive fixture interpreter checks ranked premise identities on translated
 wire ids; it does not validate every structural relation or derivation.
+
+
+## Opus review correction and open regressions
+
+Review rejected closure of the original Init-coverage checkbox: `OrElse.recOn` and
+`HAnd.noConfusionType` are base-calculus wrappers around imported recursors, yet the recorder's
+inferred type disagrees with the kernel's. `Std.Rci.size.eq_1` and `compareLex.eq_1` fail level
+reconstruction. These are not demonstrated extension requirements. An incorrect intermediate
+type can indicate invalid witness rows even where a final result happens to agree; triage the
+recorder/rule interaction before or alongside A3 rather than classifying this as coverage only.
+The materializer itself had no soundness finding in this review.
+
+`tests/lean/InitRecorderFailures.ndjson` exports those four declarations and their dependencies.
+A default test checks ordinary port acceptance. Four explicitly ignored **success** tests fail
+on the current recorder and are the open A2 acceptance criteria (not expected-error tests):
+
+```sh
+cargo test -p vlean-trace --test recorder_regressions -- --ignored
+```
+
+The command is expected to fail until A2 fixes the recorder. The target set of inductive-free
+Init declarations still needs an independent classification; recorder error messages do not
+provide it. No correction of the underlying recorder bugs is claimed in this follow-up.
+
+The scan's row cap has a separate unit regression showing that a failed admission can retry
+without stale witness state. The coverage scan itself does not retry capped declarations.
+Its imported assumptions can refer to failed or unchecked declarations, and the manifest does
+not yet annotate that status per import; linking must track provenance before closing a context.
+Block-member addresses likewise remain conditional commitments, not content-derived addresses.
+
+The follow-up adds corrupted block-member info hash tests and selected multi-export imported
+value binding coverage. Root digest selection now builds a reverse lookup for the requested roots;
+admission checks index new rows once and recheck distinct referenced slots, preserving mutation
+detection while avoiding a full historical-row scan on every admission. Rechecking referenced
+interfaces can still grow with the number of admissions. The unused Boundary::validate API was
+removed; slot/materialization freezing remains enforced and tested.
+
+Follow-up validation: 78 default tests and 80 tests with metrics pass, with the four open A2
+success regressions explicitly ignored in each normal run. Running them explicitly reproduces
+all four reported failures. Formatting and scoped Clippy pass. The checked-in scan script's
+`--merge-only` path reproduces the recorded manifest SHA and inspection summary exactly.

@@ -1622,6 +1622,12 @@ limits do not apply to normal selected batches by default. This is intentionally
 module-sized selected batches and is not a closed or linked proof of Init. It discards kernel
 scratch only after the independent certificate owns wire data. The full procedure, limits and
 results are in `docs/reports/certificate-emission.md`; real derivation acceptance remains A3.
+Opus review accepted the materialization mechanism but rejected closure of the broader Init
+inductive-free coverage target. That remains an open A2 item: native-accepted base wrappers can
+produce a non-definitionally-equal recorded type, and accepted theorems can fail level
+reconstruction. These witness/rule correctness risks must be triaged before or alongside A3.
+The target set must be classified independently of recorder error strings. Four ignored success
+regressions and an ordinary-port acceptance test preserve the reported failures.
 
 ## 12. Security checklist
 
