@@ -9,6 +9,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let (mut files, mut bytes, mut expressions, mut rules, mut imports) =
         (0u64, 0u64, 0u64, 0u64, 0u64);
     let mut errors = std::collections::BTreeMap::<String, u64>::new();
+    let mut unreachable_lower_bound = 0usize;
     for entry in &manifest {
         if let Some(name) = entry["file"].as_str() {
             let path = dir.join(name);
@@ -28,6 +29,36 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             for row in &cert.rules {
                 catalog().validate_rule_shape(row)?;
             }
+            // Rank alone can have several providers. Following every provider
+            // overestimates reachability, so this is a conservative lower bound
+            // on rows outside the explicit ranked admission-premise graph.
+            let mut ranks = std::collections::HashSet::new();
+            let mut pending: Vec<_> = cert
+                .rules
+                .iter()
+                .filter(|r| r.rule.starts_with("adm-"))
+                .filter_map(|r| r.rank)
+                .collect();
+            while let Some(rank) = pending.pop() {
+                if !ranks.insert(rank) {
+                    continue;
+                }
+                for row in cert.rules.iter().filter(|r| r.rank == Some(rank)) {
+                    for (key, value) in &row.fields {
+                        if key.starts_with("premise_") && key.ends_with("_rank") {
+                            if let vlean_cert::Field::Integer(r) = value {
+                                pending.push(*r);
+                            }
+                        }
+                    }
+                }
+            }
+            unreachable_lower_bound += cert
+                .rules
+                .iter()
+                .filter(|r| r.rank.is_none_or(|rank| !ranks.contains(&rank)))
+                .count();
+
             for import in &cert.imports {
                 let slot = cert
                     .slots
@@ -53,7 +84,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!(
         "{}",
         serde_json::to_string_pretty(
-            &serde_json::json!({"version":vlean_cert::VERSION,"declarations":manifest.len(),"certificates":files,"bytes":bytes,"expression_rows":expressions,"rule_rows":rules,"import_openings":imports,"derivations_checked":false,"errors":errors})
+            &serde_json::json!({"version":vlean_cert::VERSION,"declarations":manifest.len(),"certificates":files,"bytes":bytes,"expression_rows":expressions,"rule_rows":rules,"import_openings":imports,"explicit_premise_unreachable_lower_bound":unreachable_lower_bound,"derivations_checked":false,"errors":errors})
         )?
     );
     Ok(())

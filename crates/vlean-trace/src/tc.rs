@@ -56,6 +56,7 @@ pub struct Stats {
     pub counts: HashMap<&'static str, u64>,
     /// Theorems unfolded by `is_delta`.
     pub theorem_unfolds: u64,
+    pub unfolded_constants: std::collections::BTreeSet<N>,
 }
 
 impl Stats {
@@ -1197,6 +1198,7 @@ impl<'a> TypeChecker<'a> {
             self.stats.theorem_unfolds += 1;
         }
         self.stats.bump("delta");
+        self.stats.unfolded_constants.insert(d.name);
         let us: Vec<L> = self.env.store.llist(ls).to_vec();
         let v = d.value().unwrap();
         if !us.is_empty() {
@@ -1966,7 +1968,13 @@ impl<'a> TypeChecker<'a> {
         let saved = self.lparams.replace(c.lparams.clone());
         let result = self.recording_transaction(
             |tc| {
-                tc.check_simple_core(c)?;
+                // Admission reconstructs its own complete derivation. Running
+                // hook reconstructions here adds speculative rows and can fail
+                // on subjects that the admission never needs to carry.
+                let recorder = tc.recording.take();
+                let checked = tc.check_simple_core(c);
+                tc.recording = recorder;
+                checked?;
                 let mut subjects = vec![c.ty];
                 match c.kind {
                     ConstKind::Def { value, .. }
@@ -1974,7 +1982,13 @@ impl<'a> TypeChecker<'a> {
                     | ConstKind::Opaque { value } => subjects.push(value),
                     _ => (),
                 }
-                tc.record_scoped(&subjects, &[], |r, tc| r.emit_admission(tc, c, axioms))
+                tc.record_scoped(&subjects, &[], |r, tc| {
+                    // A separate oracle owns all reconstruction caches and
+                    // counters. It cannot affect the kernel's decision/report.
+                    let mut oracle = TypeChecker::new(tc.env, tc.opts);
+                    oracle.lparams = tc.lparams.clone();
+                    r.emit_admission(&mut oracle, c, axioms)
+                })
             },
             |_| true,
         );

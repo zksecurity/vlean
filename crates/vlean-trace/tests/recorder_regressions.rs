@@ -38,7 +38,7 @@ fn h_and_no_confusion_type() {
     must_emit("HAnd.noConfusionType")
 }
 #[test]
-#[ignore = "open A2: incorrect level reconstruction on an accepted theorem"]
+#[ignore = "extension requirement: substitution carries Proj(61, 0, 4); see certificate-emission.md"]
 fn rci_size_eq_1() {
     must_emit("Std.Rci.size.eq_1")
 }
