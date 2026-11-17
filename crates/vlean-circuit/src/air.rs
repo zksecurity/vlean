@@ -247,12 +247,14 @@ impl Spec {
         cell
     }
 
-    pub fn input(&mut self, name: &str) -> E {
-        if let Some(i) = self
-            .columns
+    pub(crate) fn input_column(&self, name: &str) -> Option<usize> {
+        self.columns
             .iter()
             .position(|col| matches!(col, Column::Input(s) if s == name))
-        {
+    }
+
+    pub fn input(&mut self, name: &str) -> E {
+        if let Some(i) = self.input_column(name) {
             return E::cell(Cell::Local(i));
         }
         self.push(Column::Input(name.into()))

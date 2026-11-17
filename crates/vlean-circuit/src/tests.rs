@@ -2,9 +2,10 @@ use std::io::Cursor;
 
 use crate::{KernelCircuit, EXPORTS_AIR, IMPORTS_AIR, PRIMS_AIR};
 use openvm_stark_backend::{test_utils::test_system_params_small, StarkEngine};
-use vlean_cert::{Certificate, Field, Fields, RuleInstance};
+use p3_field::PrimeCharacteristicRing;
+use vlean_cert::{Certificate, ExprNode, Field, Fields, Row, RuleInstance, SlotKind};
 use vlean_hash as hash;
-use vlean_spike::{kernel::circuit::proving_ctx, Engine};
+use vlean_spike::{interactions::Traces, kernel::circuit::proving_ctx, Engine, F};
 use vlean_trace::{
     certificate::{emit_selected, Boundary},
     env,
@@ -112,21 +113,24 @@ fn number(row: &RuleInstance, key: &str) -> u64 {
     n
 }
 
+fn reject_trace(engine: &Engine, circuit: &KernelCircuit, traces: &Traces, label: &str) {
+    let bad = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        engine.debug(&circuit.airs(), &proving_ctx(traces));
+    }));
+    assert!(bad.is_err(), "AIRs accepted {label}");
+}
+
 #[test]
 fn malformed_witnesses_are_rejected_by_the_air_constraints() {
     let circuit = KernelCircuit::new();
     let engine = engine();
     let (_, vk) = circuit.keygen(&engine);
-    let airs = circuit.airs();
     let reject = |label: &str, cert: &Certificate| {
         // Build even when some messages have no provider, so the engine itself
         // exercises the violated constraint or interaction.
         let (traces, _) = crate::witness::build(&circuit, cert, &vk)
             .unwrap_or_else(|e| panic!("{label} failed before AIR debug: {e:?}"));
-        let bad = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            engine.debug(&airs, &proving_ctx(&traces));
-        }));
-        assert!(bad.is_err(), "AIRs accepted {label}");
+        reject_trace(&engine, &circuit, &traces, label);
     };
     let honest = emit(PHASE, PHASE_EXPORTS);
     let check_sort = honest
@@ -277,4 +281,230 @@ fn native_proof_smoke_test() {
     let traces = circuit.traces(&cert, &vk).unwrap();
     let proof = vlean_spike::kernel::circuit::prove(&engine, &pk, &traces).unwrap();
     engine.verify(&vk, &proof).unwrap();
+}
+
+#[test]
+fn boundary_air_checks_lazy_type_bindings_and_export_commitments() {
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+
+    let cert = emit(PHASE, PHASE_EXPORTS);
+    let mut traces = circuit.traces(&cert, &vk).unwrap();
+    traces[EXPORTS_AIR].as_mut().unwrap().public_values[0] += F::ONE;
+    reject_trace(
+        &engine,
+        &circuit,
+        &traces,
+        "an incorrect public export root",
+    );
+
+    // Keep the baseP axiom import, and give it a local type expression whose
+    // digest differs from the one in the opening. The batch uses neither type.
+    let mut cert = emit(PHASE, &["baseProof"]);
+    assert_eq!(cert.imports.len(), 1);
+    let slot = cert.imports[0].slot;
+    let different_type = cert
+        .stores
+        .expressions
+        .rows
+        .iter()
+        .find(|r| matches!(r.node.node, ExprNode::Const { slot: id, .. } if id == slot))
+        .unwrap()
+        .id(cert.stores.expressions.providers)
+        .unwrap();
+    let providers = cert.slots.providers;
+    cert.slots.rows.retain(|r| r.id(providers) == Some(slot));
+    let axiom = &mut cert.slots.rows[0].node;
+    assert_eq!(axiom.kind, SlotKind::Axiom);
+    assert_ne!(axiom.ty, different_type);
+    axiom.ty = different_type;
+    cert.rules.clear();
+    cert.exports.clear();
+    cert.imports[0].bind_type = false;
+
+    let mut traces = circuit.traces(&cert, &vk).unwrap();
+    engine.debug(&circuit.airs(), &proving_ctx(&traces));
+
+    // A wire certificate cannot set this flag for a non-definition. Change
+    // the opening trace directly to exercise the AIR's independent guard.
+    let (opening, spec) = circuit
+        .specs
+        .iter()
+        .enumerate()
+        .find(|(_, spec)| spec.name == format!("import-opening-{}", crate::store::AXIOM))
+        .unwrap();
+    let column = spec.input_column("bind-value").unwrap();
+    traces[opening + 2].as_mut().unwrap().matrix.values[column] = F::ONE;
+    reject_trace(
+        &engine,
+        &circuit,
+        &traces,
+        "a value binding on an axiom import",
+    );
+
+    cert.imports[0].bind_type = true;
+    let (traces, missing) = crate::witness::build(&circuit, &cert, &vk).unwrap();
+    assert!(missing
+        .keys()
+        .any(|(bus, _)| *bus == crate::air::Bus::ExprHash.index()));
+    reject_trace(
+        &engine,
+        &circuit,
+        &traces,
+        "an imported type binding with the wrong digest",
+    );
+}
+
+#[test]
+fn admission_requires_its_axiom_set_and_delta_premises_agree() {
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+
+    let mut cert = emit(PHASE, &["baseP"]);
+    let empty = cert
+        .stores
+        .axiom_sets
+        .iter()
+        .find(|set| set.addresses.as_deref() == Some(&[]))
+        .unwrap()
+        .id;
+    let slot = &mut cert.slots.rows[0].node;
+    assert_ne!(slot.ax, empty);
+    slot.ax = empty;
+    let admission = cert
+        .rules
+        .iter_mut()
+        .find(|row| row.rule == "adm-axiom")
+        .unwrap();
+    admission.fields.insert("ax".into(), Field::Integer(empty));
+    let (traces, _) = crate::witness::build(&circuit, &cert, &vk).unwrap();
+    reject_trace(
+        &engine,
+        &circuit,
+        &traces,
+        "an admitted axiom omitted from its own set",
+    );
+
+    let mut cert = emit(PHASE, PHASE_EXPORTS);
+    let delta = cert
+        .rules
+        .iter_mut()
+        .find(|row| row.rule == "red-delta" && number(row, "premise_0_rank") > 0)
+        .unwrap();
+    assert_eq!(
+        number(delta, "premise_0_rank"),
+        number(delta, "premise_1_rank")
+    );
+    delta
+        .fields
+        .insert("premise_1_rank".into(), Field::Integer(0));
+    let (traces, _) = crate::witness::build(&circuit, &cert, &vk).unwrap();
+    reject_trace(
+        &engine,
+        &circuit,
+        &traces,
+        "delta premises at different ranks",
+    );
+}
+
+#[test]
+fn check_lambda_rejects_a_local_variable_left_by_abs_keep() {
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+    let mut cert = emit(PHASE, &["polyId"]);
+
+    let mut lam = cert
+        .rules
+        .iter()
+        .find(|rule| {
+            if rule.rule != "check-lam" {
+                return false;
+            }
+            let x = number(rule, "x");
+            let ty = &cert.stores.expressions.rows[number(rule, "B_prime") as usize].node;
+            matches!(ty.node, ExprNode::Pi { domain, body } if domain == x && body == x)
+        })
+        .unwrap()
+        .clone();
+    let (x, d, args, opened_type) = (
+        number(&lam, "x"),
+        number(&lam, "d"),
+        number(&lam, "args"),
+        number(&lam, "B_prime"),
+    );
+    let ExprNode::Fvar { level, ty } = cert.stores.expressions.rows[x as usize].node.node else {
+        unreachable!()
+    };
+
+    // Abs permits keeping the local variable. Witness the identity on both
+    // children of the body type, and then on the whole pi.
+    for k in [0, 1] {
+        cert.rules.push(RuleInstance {
+            rule: "abs-keep".into(),
+            fields: [
+                ("e", x),
+                ("A", ty),
+                ("s", args),
+                ("d", d),
+                ("k", k),
+                ("fv_level", level),
+            ]
+            .into_iter()
+            .map(|(name, value)| (name.into(), Field::Integer(value)))
+            .collect(),
+            rank: None,
+        });
+    }
+    cert.rules.push(RuleInstance {
+        rule: "abs-pi".into(),
+        fields: [
+            ("e", opened_type),
+            ("e_prime", opened_type),
+            ("A", x),
+            ("A_prime", x),
+            ("b", x),
+            ("b_prime", x),
+            ("s", args),
+            ("d", d),
+            ("k", 0),
+        ]
+        .into_iter()
+        .map(|(name, value)| (name.into(), Field::Integer(value)))
+        .collect(),
+        rank: None,
+    });
+    let rows = &mut cert.stores.expressions.rows;
+    let mut ty = rows[number(&lam, "P") as usize].node.clone();
+    ty.node = ExprNode::Pi {
+        domain: number(&lam, "A"),
+        body: opened_type,
+    };
+    ty.fvb = rows[opened_type as usize].node.fvb;
+    assert!(ty.fvb > d);
+    let seq = rows.len() as u64;
+    rows.push(Row {
+        seq,
+        tag: 0,
+        node: ty,
+    });
+    lam.fields.insert("P".into(), Field::Integer(seq));
+    lam.fields.insert("B".into(), Field::Integer(opened_type));
+    cert.rules.push(lam);
+
+    let (traces, missing) = crate::witness::build(&circuit, &cert, &vk).unwrap();
+    assert!(
+        !missing.is_empty()
+            && missing
+                .keys()
+                .all(|(bus, _)| *bus == crate::air::Bus::Range.index())
+    );
+    reject_trace(
+        &engine,
+        &circuit,
+        &traces,
+        "a check-lam result containing its local variable",
+    );
 }
