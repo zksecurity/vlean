@@ -171,10 +171,13 @@ Schema prerequisite done 2026-11-17: `docs/rules.md` section 14 specifies 98 rul
 four import info schemas; `docs/rule-fields.json` is embedded by `vlean_cert::schema` for all
 consumers. Fourteen certificate tests pass (seven codec, seven schema); Clippy and formatting are
 clean. Opus 5.5 review found no blocker; digest-row layout is tracked for A4 and both field
-inventory tables are checked against the shared schemas. The first rule-emission item is also done: `TypeChecker::new_recording` emits scoped,
-declaration-local catalogue rows (`DESIGN.md` section 11.3, `PORT.md`). Ten integration tests check
-typing, all base equality forms, reductions, level case splits, structural families, and premise
-identity/order; the port's level unit test and all fourteen certificate tests pass. Formatting is
+inventory tables are checked against the shared schemas. The first rule-emission item is also
+done: `TypeChecker::new_recording` emits scoped, declaration-local catalogue rows (`DESIGN.md` section 11.3, `PORT.md`). Fifteen integration tests
+check typing, all base equality forms, reductions, level case splits, structural families,
+premise identity/order, operation scopes, declaration checks, binder side conditions, and shared
+DAGs. Two tracer unit tests and all fourteen certificate tests also pass. Opus 5.5 review kept
+the emission item closed; follow-up fixes validate each row's scope, check reductions against
+the port, memoise structural facts, and discard failed sign attempts. Formatting is
 clean. Tracer Clippy passes with only the existing `needless_range_loop` and
 `wrong_self_convention` warnings allowed. Batch certificate emission remains below.
 
@@ -184,8 +187,9 @@ clean. Tracer Clippy passes with only the existing `needless_range_loop` and
       with A3 and trace generation (`DESIGN.md` section 11.2).
 - [x] Instrument `vlean-trace` so that every successful step emits catalog rule instances:
       `infer_*` and `check` to `Check` and `Infer` rules; `whnf_core` and `unfold_definition` to
-      `Red` steps; the branches of `is_def_eq_core` to `DefEq` rules; `is_geq` and
-      `is_equivalent` to level rules; `instantiate`, `abstract`, and `instantiate_lparams` to
+      `Red` steps; the branches of `is_def_eq_core` to `DefEq` rules; reconstructed sort/constant
+      equalities and standalone level comparisons to level rules (the port's direct Levels calls
+      remain uninstrumented); `instantiate`, `abstract`, and `instantiate_lparams` to
       structural facts.
 - [ ] Discard failed branches: record into a buffer and truncate it when a branch fails.
 - [ ] Map the kernel's free variables to vlean's `fvar(d, A)` when they are created, with `d` the
@@ -193,6 +197,9 @@ clean. Tracer Clippy passes with only the existing `needless_range_loop` and
 - [ ] Ranks: one plus the maximum of the premises; admission ranks increase along the batch.
 - [ ] Steps outside the catalog (iota, projections, literals, quotients, theorem unfolding) mark
       the declaration unsupported; count them per declaration.
+- [ ] Before `Init` emission, measure recorder time and row growth on shared DAGs and nested
+      binders; structural memoisation and indexed snoc interning are implemented, but full-buffer
+      snapshots still copy existing witnesses and must be replaced by the rollback item above.
 - [ ] Emit certificates for the phase A test files, and for the inductive-free declarations of
       `Init` (with inductive types as imports).
 

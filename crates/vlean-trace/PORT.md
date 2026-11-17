@@ -42,9 +42,10 @@ listed here.
 ## Catalogue recording (A2, first emission item)
 
 `TypeChecker::new_recording` opts into declaration-local rule events in `emission/`. The default
-constructor retains the original port and its caches. In recording mode the port's inference and
-equality decide acceptance first; inference additionally checks that the reconstructed type is
-definitionally equal to the port's result. This is a naive witness reconstruction pass over the
+constructor retains the original port and its caches. In recording mode the port's inference,
+equality, and reduction run first. Inference and reduction additionally check that the
+reconstructed type or reduct is definitionally equal to the port's result; whnf_core forwards
+its original cheap_rec/cheap_proj flags to the port. This is a naive witness reconstruction pass over the
 successful operation, not an alternative acceptance oracle. Its recursive routines expand the
 ported kernel's binder loops, multi-beta substitutions, cheap type beta reductions, and lazy delta
 search into one catalogue rule at a time. Returned types may use unsimplified `imax` nodes rather
@@ -56,7 +57,9 @@ structural facts retain the catalogue's literal constructor shape.
 - Equality records reductions with symmetry where needed, application/binder/constant/sort
   congruence, function eta (including the domain premise), and proof irrelevance. It introduces no
   general DefEq transitivity rule. The kernel's success cache is not treated as a witness.
-- Level comparisons retain the port's decision in `is_level_geq`/`is_level_equivalent`, then build
+- During checking, the reconstructed defeq-sort/defeq-const cases produce level certificates;
+  the port's own direct calls to Levels remain uninstrumented. Standalone recording level
+  comparisons retain the port's decision in `is_level_geq`/`is_level_equivalent`, then build
   the level-order certificates of decision 35 over the original levels, including substitution,
   zero/positive facts, offsets and parameter case splits. Standalone `Levels` remains the ordinary
   kernel API; the recording entry points live on TypeChecker.
@@ -66,7 +69,11 @@ structural facts retain the catalogue's literal constructor shape.
 
 `recording()` exposes `RecordedRule` events; `take_recording()` moves them out. Their expression,
 level, and constant fields are arena/name handles, not final certificate ids. Events retain the
-parameter scopes needed to translate those handles. See DESIGN section 11.3. All arena references
+parameter scopes needed to translate those handles. Every TypeChecker recording hook resolves
+its scope from the current declaration context. Without a declaration context, it discovers the
+parameters reachable from that operation and orders them by export name index, independently of
+previous calls. New rows are checked against their target/source scopes. check_simple preserves
+the declared order across its whole body, including unused parameters. See DESIGN section 11.3. All arena references
 must be materialized before `Store::rollback`; extracting the vector alone does not preserve the
 arena. No CLI certificate writer or batch/admission/boundary materialization is added by this item.
 
@@ -76,3 +83,11 @@ still needs a truncate-based implementation and full branch tests. Preliminary f
 and ranks support these events; batch-wide admission ranks and certificate attributes remain the
 following A2 items. Unsupported projection/literal/iota/quotient/theorem-unfolding steps return
 an emission error; counting them per declaration remains the unsupported-reporting item.
+
+Structural relations and level-order facts are memoised by target scope, source scope where
+applicable, and arguments. Successful memo entries are part of the witness snapshot so rollback
+cannot retain an entry whose provider was discarded. Snoc arrays use hash indexes for interning;
+free-variable bounds and level-sign/parameter searches visit shared DAG nodes once per traversal.
+The depth-16 shared-expression regression now requires fewer than 40 substitution rows, rather
+than the review probe's 196,607. Whole-buffer snapshot copying is still deliberately naive and
+tracked by the next rollback item; large-library performance remains to be measured.

@@ -1324,10 +1324,10 @@ hashes or acceptance claims are trusted merely because a codec round trip succee
 
 `TypeChecker::new_recording` records catalogue rule instances for base-calculus operations through
 `crates/vlean-trace/src/emission`. The ordinary port remains the acceptance oracle for checked
-inference and equality; a deliberately naive reconstruction pass expands successful operations
-into catalogue-sized derivations. Inferred recording types are checked for definitional equality
-with the port's types. This pass does not use success-cache entries as proofs or invent DefEq
-transitivity. `PORT.md` documents the expansions of optimized kernel operations.
+inference, equality, and reduction; a deliberately naive reconstruction pass expands successful
+operations into catalogue-sized derivations. Inferred types and reducts are checked for
+definitional equality with the port's results, preserving the whnf_core flags. This pass does not
+use success-cache entries as proofs or invent DefEq transitivity. `PORT.md` documents the expansions of optimized kernel operations.
 
 These are internal events awaiting the later A2 certificate-materialization item. Each
 `RecordedRule` contains a schema-checked `RuleInstance` plus `scope` (ordered universe parameter
@@ -1337,6 +1337,16 @@ must assign the section 8.4 ids, translate parameter names to indices, fill/chec
 axiom sets, and construct slots and boundary openings before writing a certificate. Arena handles
 become invalid on rollback even if the event vector has been moved out.
 
+Every TypeChecker hook resolves its scope independently: the current declaration context gives
+its exact parameter order (including unused parameters). Without one, the hook collects the
+parameters reachable from the operation's inputs and carried free-variable types, in ascending
+export-name-index order. It never inherits the previous recorder scope. check_simple keeps its
+declaration context active across all of its checks. Every newly emitted row's expression, level,
+and array references are checked against its target/source scope before committing the operation.
+The base checker's reconstructed defeq-sort/defeq-const cases emit level certificates; the port's
+direct Levels calls remain ordinary kernel computation. The standalone is_level_geq and
+is_level_equivalent APIs separately record successful port comparisons.
+
 For `linst-*`, unprimed source expression/child fields use `source_scope`, while the universe
 arguments and primed outputs use `scope`. For `linstl-*`, source level/child fields use
 `source_scope`; `us`, outputs and the looked-up `u` of linstl-param use `scope`. For linsta-snoc,
@@ -1345,12 +1355,15 @@ For check-const/infer-const only `t` uses `source_scope`; for red-delta, `t` and
 handles are independent of parameter scope. This keeps equal raw arena handles from conflating
 parameter indices of different declarations.
 
-The recorder currently clones witness buffers for speculative attempts. Efficient truncation,
-complete batch lifetime management, admission ranks, unsupported-step counts and full
+Structural facts and level-order certificates are memoised by scope and arguments, with memo
+entries included in rollback state. Snoc cells use indexed interning; fv-bound and level searches
+respect DAG sharing. The recorder currently clones witness buffers for speculative attempts.
+Efficient truncation, complete batch lifetime management, admission ranks, unsupported-step counts and full
 certificates remain separate unchecked A2 items. The event tests check schema shapes, actual
-ranked premise identities and order, structural agreement with the port, and definitionally equal
-inferred types on small base-calculus examples. They are not an A3 reference checker and do not
-establish acceptance of a serialized certificate.
+ranked premise identities and order, structural agreement with the port, caller freshness,
+check_simple declaration recording, scope changes, reduction flags, shared-DAG row bounds, and
+definitionally equal inferred types on small base-calculus examples. They are not an A3 reference
+checker and do not establish acceptance of a serialized certificate.
 
 ## 12. Security checklist
 

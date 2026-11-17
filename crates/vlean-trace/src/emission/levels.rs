@@ -205,17 +205,25 @@ impl Recording {
         Ok(true)
     }
     fn sign_value(tc: &TypeChecker<'_>, l: L) -> Option<bool> {
-        match tc.env.store.levels.node(l) {
-            LevelNode::Zero => Some(false),
-            LevelNode::Succ(_) => Some(true),
-            LevelNode::Param(_) => None,
-            LevelNode::IMax(_, b) => Self::sign_value(tc, b),
-            LevelNode::Max(a, b) => match (Self::sign_value(tc, a), Self::sign_value(tc, b)) {
-                (Some(true), _) | (_, Some(true)) => Some(true),
-                (Some(false), Some(false)) => Some(false),
-                _ => None,
-            },
+        fn visit(tc: &TypeChecker<'_>, l: L, memo: &mut HashMap<L, Option<bool>>) -> Option<bool> {
+            if let Some(&sign) = memo.get(&l) {
+                return sign;
+            }
+            let sign = match tc.env.store.levels.node(l) {
+                LevelNode::Zero => Some(false),
+                LevelNode::Succ(_) => Some(true),
+                LevelNode::Param(_) => None,
+                LevelNode::IMax(_, b) => visit(tc, b, memo),
+                LevelNode::Max(a, b) => match (visit(tc, a, memo), visit(tc, b, memo)) {
+                    (Some(true), _) | (_, Some(true)) => Some(true),
+                    (Some(false), Some(false)) => Some(false),
+                    _ => None,
+                },
+            };
+            memo.insert(l, sign);
+            sign
         }
+        visit(tc, l, &mut HashMap::new())
     }
     fn unknown_parameter(tc: &TypeChecker<'_>, l: L) -> Option<N> {
         if Self::sign_value(tc, l).is_some() {
@@ -231,16 +239,20 @@ impl Recording {
         }
     }
     fn split_parameter(tc: &TypeChecker<'_>, l: L) -> Option<N> {
-        match tc.env.store.levels.node(l) {
-            LevelNode::IMax(a, b) => Self::unknown_parameter(tc, b)
-                .or_else(|| Self::split_parameter(tc, a))
-                .or_else(|| Self::split_parameter(tc, b)),
-            LevelNode::Max(a, b) => {
-                Self::split_parameter(tc, a).or_else(|| Self::split_parameter(tc, b))
+        fn visit(tc: &TypeChecker<'_>, l: L, seen: &mut std::collections::HashSet<L>) -> Option<N> {
+            if !seen.insert(l) {
+                return None;
             }
-            LevelNode::Succ(a) => Self::split_parameter(tc, a),
-            _ => None,
+            match tc.env.store.levels.node(l) {
+                LevelNode::IMax(a, b) => Recording::unknown_parameter(tc, b)
+                    .or_else(|| visit(tc, a, seen))
+                    .or_else(|| visit(tc, b, seen)),
+                LevelNode::Max(a, b) => visit(tc, a, seen).or_else(|| visit(tc, b, seen)),
+                LevelNode::Succ(a) => visit(tc, a, seen),
+                _ => None,
+            }
         }
+        visit(tc, l, &mut std::collections::HashSet::new())
     }
     fn lsub(&mut self, tc: &mut TypeChecker<'_>, l: L, n: N, w: L) -> R<L> {
         let key = self.key("lsub", &[], vec![l as u64, n as u64, w as u64]);
