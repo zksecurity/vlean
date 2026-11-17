@@ -3,8 +3,9 @@
 Status: design draft v0.5, 2026-11-17 (v0.5: Lean names bound into addresses). Roadmap step 1 (stack spike) is done; its results are in
 section 10.3 and the code is the throwaway crate `crates/vlean-spike`. Roadmap step 2 (hashing) is
 done: the normative encoding is `docs/hashing.md`, implemented by `crates/vlean-hash`. Roadmap
-step 3 (importer) is done: `crates/vlean-import`, results in section 11.1. Nothing else is
-implemented.
+step 3 (importer) is done: `crates/vlean-import`, results in section 11.1. The base rule catalog
+is `docs/rules.md`; the tracing kernel port is in `crates/vlean-trace` (step 5 in progress). A1
+is done: the certificate format and shared codec are in section 11.2 and `crates/vlean-cert`.
 
 This document records the architecture agreed in the initial design session. It is the single
 source of truth for the design and is written to be read without access to that session. The work

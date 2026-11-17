@@ -1,8 +1,8 @@
 # vlean roadmap
 
 Status: 2026-11-17. Steps 1 to 4 are done. Step 5 (tracer and measurements) is in progress: the
-kernel port checks `Init` and `Lean`. Next is phase A, a naive end-to-end kernel proof of one Lean
-file (user decision, 2026-11-17: naive solutions first, optimize later).
+kernel port checks `Init` and `Lean`. A1 (certificate format and codec) is done; next is A2 tracer emission for a naive end-to-end
+kernel proof of one Lean file (user decision, 2026-11-17: naive solutions first, optimize later).
 
 `DESIGN.md` is the source of truth for the design. This file says what to build, in what order, and
 how to tell that a step is done. Read `DESIGN.md` first, in particular its "How to read it" notes,
@@ -151,12 +151,16 @@ lean4export output.
 
 ### A1. Certificate format v0
 
-- [ ] Define the format and record it in `DESIGN.md` section 11: per batch, the expression, level,
+Done 2026-11-17: `DESIGN.md` section 11.2 and `crates/vlean-cert`. Seven codec tests pass;
+`cargo clippy -p vlean-cert --all-targets -- -D warnings` is clean. Codec decoding checks format,
+version, and byte limits; derivation validation remains A3.
+
+- [x] Define the format and record it in `DESIGN.md` section 11: per batch, the expression, level,
       and array stores (with identifiers assigned as in section 8.4), the slots (kind, `u`, type,
       value, imported or admitted, name digest), and the rule instances as a flat list of
       `(rule name, field values, rank)`. Naive encoding: JSON for inspection, bincode for size;
       no compression.
-- [ ] Reader and writer in a small crate `vlean-cert`, shared by the tracer, the reference
+- [x] Reader and writer in a small crate `vlean-cert`, shared by the tracer, the reference
       checker, and trace generation.
 
 ### A2. Tracer emission (base calculus)
