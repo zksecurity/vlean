@@ -13,6 +13,8 @@ use crate::{
 };
 use std::collections::HashMap;
 use vlean_cert::{Field, RuleInstance};
+mod admission;
+pub use admission::AdmittedDeclaration;
 mod equality;
 mod fvars;
 pub use fvars::FreeVariable;
@@ -46,6 +48,8 @@ pub struct Recording {
     free_variables: HashMap<E, FreeVariable>,
     /// Constant-fact ranks. Absent entries refer to imports at rank zero.
     constant_ranks: HashMap<N, u64>,
+    admissions: HashMap<N, AdmittedDeclaration>,
+    last_admission_rank: u64,
     memo: HashMap<MemoKey, u64>,
     memo_arrays: HashMap<MemoKey, Vec<L>>,
     expression_array_index: HashMap<(u64, E), u64>,
@@ -100,6 +104,16 @@ impl Recording {
         premises: &[(usize, u64)],
         ranked: bool,
     ) -> R<u64> {
+        self.push_with_floor(name, fields, premises, ranked, 0)
+    }
+    fn push_with_floor(
+        &mut self,
+        name: &str,
+        fields: &[(&str, u64)],
+        premises: &[(usize, u64)],
+        ranked: bool,
+        floor: u64,
+    ) -> R<u64> {
         let rank = if ranked {
             Some(
                 premises
@@ -107,6 +121,7 @@ impl Recording {
                     .map(|(_, r)| *r)
                     .max()
                     .unwrap_or(0)
+                    .max(floor)
                     .checked_add(1)
                     .ok_or_else(|| KernelError("emission rank overflow".into()))?,
             )
@@ -211,6 +226,8 @@ impl Default for Recording {
             scope: Vec::new(),
             free_variables: HashMap::new(),
             constant_ranks: HashMap::new(),
+            admissions: HashMap::new(),
+            last_admission_rank: 0,
             memo: HashMap::new(),
             memo_arrays: HashMap::new(),
             expression_array_index: HashMap::new(),

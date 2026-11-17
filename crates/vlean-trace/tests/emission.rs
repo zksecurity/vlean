@@ -61,8 +61,9 @@ fn check_premises(r: &Recording) {
                     let q = n(row, &key);
                     assert!(q < rank);
                     let f = fact(&premise.fact, row);
-                    if f.0.starts_with("Const") {
-                        assert_eq!(q, 0);
+                    if f.0.starts_with("Const") && q == 0 {
+                        // Imported constant facts are conditional inputs until
+                        // the later batch-boundary materialization item.
                     } else {
                         assert!(
                             provided.contains(&(f, q)),
@@ -75,6 +76,16 @@ fn check_premises(r: &Recording) {
                 }
             }
             provided.insert((fact(&schema.conclusion, row), rank));
+            if row.rule.starts_with("adm-") {
+                let c = n(row, "c");
+                provided.insert((
+                    ("ConstType".into(), vec![c, n(row, "u"), n(row, "t")]),
+                    rank,
+                ));
+                if row.rule == "adm-def" {
+                    provided.insert((("ConstValue".into(), vec![c, n(row, "v")]), rank));
+                }
+            }
         }
     }
 }

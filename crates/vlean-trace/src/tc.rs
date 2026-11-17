@@ -115,8 +115,16 @@ impl<'a> TypeChecker<'a> {
 
     /// Opt-in catalogue emission. The ordinary checker path and caches are unchanged.
     pub fn new_recording(env: &'a mut Env, opts: Options) -> Self {
+        Self::with_recording(env, opts, crate::emission::Recording::new())
+    }
+
+    pub(crate) fn with_recording(
+        env: &'a mut Env,
+        opts: Options,
+        recording: crate::emission::Recording,
+    ) -> Self {
         let mut tc = Self::new(env, opts);
-        tc.recording = Some(crate::emission::Recording::new());
+        tc.recording = Some(recording);
         tc
     }
 
@@ -1928,6 +1936,26 @@ impl<'a> TypeChecker<'a> {
     pub fn check_simple(&mut self, c: &ConstInfo) -> R<()> {
         let saved = self.lparams.replace(c.lparams.clone());
         let result = self.recording_transaction(|tc| tc.check_simple_core(c), |_| true);
+        self.lparams = saved;
+        result
+    }
+
+    pub(crate) fn admit_recorded(&mut self, c: &ConstInfo, axioms: u64) -> R<u64> {
+        let saved = self.lparams.replace(c.lparams.clone());
+        let result = self.recording_transaction(
+            |tc| {
+                tc.check_simple_core(c)?;
+                let mut subjects = vec![c.ty];
+                match c.kind {
+                    ConstKind::Def { value, .. }
+                    | ConstKind::Thm { value }
+                    | ConstKind::Opaque { value } => subjects.push(value),
+                    _ => (),
+                }
+                tc.record_scoped(&subjects, &[], |r, tc| r.emit_admission(tc, c, axioms))
+            },
+            |_| true,
+        );
         self.lparams = saved;
         result
     }

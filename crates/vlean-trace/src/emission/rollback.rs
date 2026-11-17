@@ -8,6 +8,7 @@ pub(super) enum Undo {
     MemoArray(MemoKey, Option<Vec<L>>),
     Fvar(E, Option<FreeVariable>),
     ConstantRank(N, Option<u64>),
+    Admission(N, Option<AdmittedDeclaration>),
 }
 
 pub(crate) struct Checkpoint {
@@ -17,6 +18,7 @@ pub(crate) struct Checkpoint {
     undo: usize,
     scope: Vec<N>,
     depth: usize,
+    last_admission_rank: u64,
 }
 
 impl Recording {
@@ -28,6 +30,7 @@ impl Recording {
             undo: self.undo.len(),
             scope: self.scope.clone(),
             depth: self.transaction_depth,
+            last_admission_rank: self.last_admission_rank,
         };
         self.transaction_depth += 1;
         cp
@@ -79,6 +82,14 @@ impl Recording {
                         self.constant_ranks.remove(&key);
                     }
                 },
+                Undo::Admission(key, old) => match old {
+                    Some(value) => {
+                        self.admissions.insert(key, value);
+                    }
+                    None => {
+                        self.admissions.remove(&key);
+                    }
+                },
             }
         }
         for cell in self.expression_arrays.drain(cp.expression_arrays..) {
@@ -89,6 +100,7 @@ impl Recording {
         }
         self.rules.truncate(cp.rules);
         self.scope = cp.scope;
+        self.last_admission_rank = cp.last_admission_rank;
         self.transaction_depth -= 1;
     }
 
@@ -112,10 +124,19 @@ impl Recording {
 
     /// Register a constant-fact rank without losing rollback of admission metadata.
     /// Imports need no entry: their rank defaults to zero.
-    pub fn set_constant_rank(&mut self, name: N, rank: u64) {
+    pub(super) fn set_constant_rank(&mut self, name: N, rank: u64) {
         let old = self.constant_ranks.insert(name, rank);
         if self.transaction_depth != 0 {
             self.undo.push(Undo::ConstantRank(name, old));
+        }
+    }
+
+    pub(super) fn admission_insert(&mut self, name: N, value: AdmittedDeclaration) {
+        if self.transaction_depth == 0 {
+            self.admissions.insert(name, value);
+        } else {
+            let old = self.admissions.insert(name, value);
+            self.undo.push(Undo::Admission(name, old));
         }
     }
 
