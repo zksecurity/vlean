@@ -1,0 +1,16 @@
+[package]
+name = "vlean-refcheck"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+vlean-cert = { path = "../vlean-cert" }
+vlean-hash = { path = "../vlean-hash" }
+p3-field.workspace = true
+rustc-hash.workspace = true
+
+[dev-dependencies]
+vlean-import = { path = "../vlean-import" }
+vlean-trace = { path = "../vlean-trace" }

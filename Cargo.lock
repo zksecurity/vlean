@@ -2336,6 +2336,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "vlean-refcheck"
+version = "0.0.0"
+dependencies = [
+ "p3-field",
+ "rustc-hash",
+ "vlean-cert",
+ "vlean-hash",
+ "vlean-import",
+ "vlean-trace",
+]
+
+[[package]]
 name = "vlean-spike"
 version = "0.0.0"
 dependencies = [

@@ -1,0 +1,212 @@
+use rustc_hash::{FxHashMap, FxHashSet};
+use vlean_cert::{ArrayNode, ExprNode, Id, LevelNode, SlotKind};
+use vlean_hash as hash;
+
+use crate::{canonical, require, Error, Result, Stores};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum Node {
+    Address(Id),
+    Expr(Id),
+    Level(Id),
+    Levels(Id),
+}
+
+pub(crate) struct Digests<'a> {
+    imported: &'a FxHashMap<Id, hash::Digest>,
+    values: FxHashMap<Node, hash::Digest>,
+}
+
+impl<'a> Digests<'a> {
+    pub fn new(imported: &'a FxHashMap<Id, hash::Digest>) -> Self {
+        Self {
+            imported,
+            values: FxHashMap::default(),
+        }
+    }
+
+    pub fn expr(&mut self, stores: &Stores<'_>, id: Id) -> Result<hash::Digest> {
+        self.compute(stores, Node::Expr(id))
+    }
+
+    pub fn level(&mut self, stores: &Stores<'_>, id: Id) -> Result<hash::Digest> {
+        self.compute(stores, Node::Level(id))
+    }
+
+    pub fn levels(&mut self, stores: &Stores<'_>, id: Id) -> Result<hash::Digest> {
+        self.compute(stores, Node::Levels(id))
+    }
+
+    pub fn declaration(&mut self, stores: &Stores<'_>, id: Id) -> Result<hash::AddrInfo> {
+        let slot = stores.slots.get(id)?;
+        let ty = self.expr(stores, slot.ty)?;
+        let value = if matches!(slot.kind, SlotKind::Definition | SlotKind::Opaque) {
+            Some(self.expr(stores, slot.value.expect("checked admitted value"))?)
+        } else {
+            None
+        };
+        declaration_hash(&slot.kind, slot.u, canonical(slot.name)?, ty, value)
+    }
+
+    fn compute(&mut self, stores: &Stores<'_>, root: Node) -> Result<hash::Digest> {
+        // Same-store edges decrease by id. Slot/expression edges may cross stores,
+        // so track the active path as well. The stack is independent of term depth.
+        let mut pending = vec![(root, false)];
+        let mut active = FxHashSet::default();
+        while let Some((node, expanded)) = pending.pop() {
+            if expanded {
+                let value = self.combine(stores, node)?;
+                self.values.insert(node, value);
+                active.remove(&node);
+                continue;
+            }
+            if self.values.contains_key(&node) {
+                continue;
+            }
+            require(active.insert(node), "cyclic declaration digest dependency")?;
+            pending.push((node, true));
+            self.push_children(stores, node, &mut pending)?;
+        }
+        Ok(self.values[&root])
+    }
+
+    fn push_children(
+        &self,
+        stores: &Stores<'_>,
+        node: Node,
+        pending: &mut Vec<(Node, bool)>,
+    ) -> Result<()> {
+        use Node::*;
+        let mut push = |child| pending.push((child, false));
+        match node {
+            Address(id) => {
+                if !self.imported.contains_key(&id) {
+                    let slot = stores.slots.get(id)?;
+                    push(Expr(slot.ty));
+                    if matches!(slot.kind, SlotKind::Definition | SlotKind::Opaque) {
+                        push(Expr(slot.value.expect("checked admitted value")));
+                    }
+                }
+            }
+            Expr(id) => match stores.expressions.get(id)?.node {
+                ExprNode::Bvar { .. } => (),
+                ExprNode::Fvar { .. } => return Err(Error("cannot digest a free variable".into())),
+                ExprNode::Sort { level } => push(Level(level)),
+                ExprNode::Const { slot, levels } => {
+                    push(Address(slot));
+                    push(Levels(levels));
+                }
+                ExprNode::App { function, argument } => {
+                    push(Expr(function));
+                    push(Expr(argument));
+                }
+                ExprNode::Lam { domain, body } | ExprNode::Pi { domain, body } => {
+                    push(Expr(domain));
+                    push(Expr(body));
+                }
+                ExprNode::Let { ty, value, body } => {
+                    push(Expr(ty));
+                    push(Expr(value));
+                    push(Expr(body));
+                }
+            },
+            Level(id) => match stores.levels.get(id)?.node {
+                LevelNode::Zero | LevelNode::Param { .. } => (),
+                LevelNode::Succ { level } => push(Level(level)),
+                LevelNode::Max { left, right } | LevelNode::Imax { left, right } => {
+                    push(Level(left));
+                    push(Level(right));
+                }
+            },
+            Levels(mut id) => {
+                while let ArrayNode::Snoc { prefix, entry } = stores.level_arrays.get(id)?.node {
+                    push(Level(entry));
+                    id = prefix;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn combine(&self, stores: &Stores<'_>, node: Node) -> Result<hash::Digest> {
+        use Node::*;
+        let addr = |id| &self.values[&Address(id)];
+        let expr = |id| &self.values[&Expr(id)];
+        let level = |id| &self.values[&Level(id)];
+        let levels = |id| &self.values[&Levels(id)];
+        Ok(match node {
+            Address(id) => {
+                if let Some(&address) = self.imported.get(&id) {
+                    address
+                } else {
+                    let slot = stores.slots.get(id)?;
+                    let value = if matches!(slot.kind, SlotKind::Definition | SlotKind::Opaque) {
+                        slot.value.map(|id| *expr(id))
+                    } else {
+                        None
+                    };
+                    declaration_hash(
+                        &slot.kind,
+                        slot.u,
+                        canonical(slot.name)?,
+                        *expr(slot.ty),
+                        value,
+                    )?
+                    .address
+                }
+            }
+            Expr(id) => match stores.expressions.get(id)?.node {
+                ExprNode::Bvar { index } => hash::expr_bvar(index)?,
+                ExprNode::Fvar { .. } => unreachable!("rejected when finding digest dependencies"),
+                ExprNode::Sort { level: id } => hash::expr_sort(level(id)),
+                ExprNode::Const { slot, levels: id } => hash::expr_const(addr(slot), levels(id)),
+                ExprNode::App { function, argument } => {
+                    hash::expr_app(expr(function), expr(argument))
+                }
+                ExprNode::Lam { domain, body } => hash::expr_lam(expr(domain), expr(body)),
+                ExprNode::Pi { domain, body } => hash::expr_pi(expr(domain), expr(body)),
+                ExprNode::Let { ty, value, body } => {
+                    hash::expr_let(expr(ty), expr(value), expr(body))
+                }
+            },
+            Level(id) => match stores.levels.get(id)?.node {
+                LevelNode::Zero => hash::level_zero(),
+                LevelNode::Param { index } => hash::level_param(index)?,
+                LevelNode::Succ { level: id } => hash::level_succ(level(id)),
+                LevelNode::Max { left, right } => hash::level_max(level(left), level(right)),
+                LevelNode::Imax { left, right } => hash::level_imax(level(left), level(right)),
+            },
+            Levels(mut id) => {
+                let mut values = Vec::new();
+                while let ArrayNode::Snoc { prefix, entry } = stores.level_arrays.get(id)?.node {
+                    values.push(*level(entry));
+                    id = prefix;
+                }
+                values.reverse();
+                hash::level_list(&values)?
+            }
+        })
+    }
+}
+
+pub(crate) fn declaration_hash(
+    kind: &SlotKind,
+    u: u64,
+    name: hash::Digest,
+    ty: hash::Digest,
+    value: Option<hash::Digest>,
+) -> Result<hash::AddrInfo> {
+    Ok(match kind {
+        SlotKind::Axiom => hash::axiom(u, &name, &ty)?,
+        SlotKind::Theorem => hash::theorem(u, &name, &ty)?,
+        SlotKind::Definition => {
+            hash::definition(u, &name, &ty, &value.expect("definition opening"))?
+        }
+        SlotKind::Opaque => hash::opaque(u, &name, &ty, &value.expect("opaque opening"))?,
+        _ => {
+            return Err(Error(
+                "import-only slot has no base declaration hash".into(),
+            ))
+        }
+    })
+}

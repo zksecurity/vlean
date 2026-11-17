@@ -1,0 +1,197 @@
+//! Native replay of the base-calculus certificate catalog.
+//!
+//! Success establishes the conditional batch statement given by the returned
+//! commitments. Callers must authenticate the imports and the primitives digest.
+mod boundary;
+mod digest;
+mod ranked;
+mod stores;
+mod structural;
+
+use std::fmt;
+use vlean_cert::schema::{catalog, FieldType, RuleSchema};
+use vlean_cert::{Certificate, Digest, Field, Fields, RuleInstance, VERSION};
+use vlean_hash as hash;
+
+use stores::Stores;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Error(String);
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+impl std::error::Error for Error {}
+
+impl From<hash::HashError> for Error {
+    fn from(error: hash::HashError) -> Self {
+        Self(error.to_string())
+    }
+}
+impl From<vlean_cert::schema::SchemaError> for Error {
+    fn from(error: vlean_cert::schema::SchemaError) -> Self {
+        Self(error.to_string())
+    }
+}
+
+type Result<T> = std::result::Result<T, Error>;
+
+fn require(condition: bool, message: &str) -> Result<()> {
+    if condition {
+        Ok(())
+    } else {
+        Err(Error(message.into()))
+    }
+}
+
+fn canonical(digest: Digest) -> Result<hash::Digest> {
+    use p3_field::PrimeField32;
+    require(
+        digest.iter().all(|&limb| limb < hash::F::ORDER_U32),
+        "noncanonical digest limb",
+    )?;
+    Ok(hash::from_u32s(digest))
+}
+
+fn number(fields: &Fields, name: &str) -> u64 {
+    match fields[name] {
+        Field::Integer(value) => value,
+        _ => unreachable!("checked catalog field {name}"),
+    }
+}
+
+fn digest_field(fields: &Fields, name: &str) -> Result<hash::Digest> {
+    match fields[name] {
+        Field::Digest(value) => canonical(value),
+        _ => unreachable!("checked catalog field {name}"),
+    }
+}
+
+fn natural(value: u64) -> Result<u64> {
+    require(
+        value < u64::from(hash::SMALL_LIMIT),
+        "integer exceeds reference width",
+    )?;
+    Ok(value)
+}
+
+/// Default replay rank width. Circuit widths are a separate design parameter.
+pub const DEFAULT_RANK_BITS: u32 = 30;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Core {
+    pub address: Digest,
+    pub info: Digest,
+    pub axioms: Digest,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CheckedBatch {
+    /// Cores in the certificate's import-chain order.
+    pub imports: Vec<Core>,
+    /// Cores in the certificate's export-tree order.
+    pub exports: Vec<Core>,
+    pub export_root: Digest,
+    pub prims: Digest,
+}
+
+/// Replay all rows, including rows unused by any export.
+pub fn check(certificate: &Certificate) -> Result<CheckedBatch> {
+    check_with_rank_bits(certificate, DEFAULT_RANK_BITS)
+}
+
+/// Replay with ranks in `[0, 2^rank_bits)`. Zero is exclusive to imports.
+pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result<CheckedBatch> {
+    require(
+        certificate.version == VERSION,
+        "unsupported certificate version",
+    )?;
+    require(
+        (1..=DEFAULT_RANK_BITS).contains(&rank_bits),
+        "rank width must be between 1 and 30 bits",
+    )?;
+    let rank_limit = 1 << rank_bits;
+    let mut stores = Stores::new(certificate, rank_limit)?;
+    let boundary = boundary::Boundary::new(certificate, &stores)?;
+    let mut hashes = digest::Digests::new(&boundary.addresses);
+    let mut structural = structural::Structural::default();
+    let mut ranked = Vec::new();
+    let mut unranked = Vec::new();
+    for (index, row) in certificate.rules.iter().enumerate() {
+        let checked = (|| {
+            catalog().validate_rule_shape(row)?;
+            let schema = catalog().rule(&row.rule).expect("checked rule name");
+            validate_fields(row, schema, &stores)?;
+            if let Some(rank) = row.rank {
+                require(
+                    rank > 0 && rank < rank_limit,
+                    "conclusion rank out of range",
+                )?;
+                ranked.push((rank, index, row));
+            } else {
+                if let Some(fact) = structural::conclusion(row) {
+                    structural.insert(fact);
+                }
+                unranked.push((index, row));
+            }
+            Ok(())
+        })();
+        checked.map_err(|error| rule_error(index, row, error))?;
+    }
+    for (index, row) in unranked {
+        structural
+            .validate(row, &stores, &mut hashes)
+            .map_err(|error| rule_error(index, row, error))?;
+    }
+    let mut facts = ranked::Facts::default();
+    boundary.bind_imports(certificate, &stores, &mut hashes, &mut facts)?;
+    // Stable order among equal ranks is immaterial: premises must be strictly smaller.
+    ranked.sort_unstable_by_key(|&(rank, index, _)| (rank, index));
+    for (rank, index, row) in ranked {
+        facts
+            .validate(row, rank, &mut stores, &structural, &mut hashes)
+            .map_err(|error| rule_error(index, row, error))?;
+    }
+    boundary.finish(certificate, &stores, &mut hashes, &facts)
+}
+
+fn rule_error(index: usize, row: &RuleInstance, error: Error) -> Error {
+    Error(format!("rule row {index} ({}): {error}", row.rule))
+}
+
+fn validate_fields(row: &RuleInstance, schema: &RuleSchema, stores: &Stores<'_>) -> Result<()> {
+    for (name, kind) in &schema.fields {
+        if *kind == FieldType::Digest {
+            let _ = digest_field(&row.fields, name)?;
+            continue;
+        }
+        let id = number(&row.fields, name);
+        match kind {
+            FieldType::Expression => {
+                stores.expressions.get(id)?;
+            }
+            FieldType::Level => {
+                stores.levels.get(id)?;
+            }
+            FieldType::ExpressionArray => {
+                stores.expression_arrays.get(id)?;
+            }
+            FieldType::LevelArray => {
+                stores.level_arrays.get(id)?;
+            }
+            FieldType::Slot => {
+                stores.slots.get(id)?;
+            }
+            FieldType::AxiomSet => {
+                stores.axioms.get(id)?;
+            }
+            FieldType::Natural => {
+                natural(id)?;
+            }
+            FieldType::Digest => unreachable!(),
+        }
+    }
+    Ok(())
+}

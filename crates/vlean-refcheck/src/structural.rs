@@ -1,0 +1,465 @@
+use rustc_hash::FxHashSet;
+use vlean_cert::{ArrayNode, ExprNode, Id, LevelNode, RuleInstance};
+
+use crate::digest::Digests;
+use crate::{digest_field, natural, number, require, Error, Result, Stores};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum Fact {
+    Get(Id, u64, Id),
+    LGet(Id, u64, Id),
+    LSubst(Id, u64, Id, Id),
+    LInstL(Id, Id, Id),
+    LInstA(Id, Id, Id),
+    LInst(Id, Id, Id),
+    Inst(Id, Id, u64, Id),
+    Abs(Id, Id, u64, u64, Id),
+    Spine(Id, Id, Id),
+    Zero(Id),
+    Pos(Id),
+}
+
+#[derive(Default)]
+pub(crate) struct Structural {
+    facts: FxHashSet<Fact>,
+    telescopes: FxHashSet<(Id, u64)>,
+}
+
+pub(crate) fn conclusion(row: &RuleInstance) -> Option<Fact> {
+    use Fact::*;
+    let n = |name| number(&row.fields, name);
+    let fact = match row.rule.as_str() {
+        "get-last" | "get-prev" => Get(n("a"), n("i"), n("e")),
+        "lget-last" | "lget-prev" => LGet(n("a"), n("i"), n("e")),
+        "lsub-param-hit" => LSubst(n("l"), n("i"), n("w"), n("w")),
+        "lsub-param-miss" | "lsub-zero" => LSubst(n("l"), n("i"), n("w"), n("l")),
+        "lsub-succ" | "lsub-max" | "lsub-imax" => LSubst(n("l"), n("i"), n("w"), n("l_prime")),
+        "linstl-skip" | "linstl-zero" => LInstL(n("l"), n("us"), n("l")),
+        "linstl-param" => LInstL(n("l"), n("us"), n("u")),
+        "linstl-succ" | "linstl-max" | "linstl-imax" => LInstL(n("l"), n("us"), n("l_prime")),
+        "linsta-nil" | "linsta-snoc" => LInstA(n("vs"), n("us"), n("vs_prime")),
+        "linst-skip" => LInst(n("e"), n("us"), n("e")),
+        "linst-sort" | "linst-const" | "linst-app" | "linst-lam" | "linst-pi" | "linst-let" => {
+            LInst(n("e"), n("us"), n("e_prime"))
+        }
+        "inst-skip" => Inst(n("e"), n("s"), n("k"), n("e")),
+        "inst-var" => Inst(n("e"), n("s"), n("k"), n("x")),
+        "inst-app" | "inst-lam" | "inst-pi" | "inst-let" => {
+            Inst(n("e"), n("s"), n("k"), n("e_prime"))
+        }
+        "abs-skip" | "abs-keep" => Abs(n("e"), n("s"), n("d"), n("k"), n("e")),
+        "abs-hit" | "abs-app" | "abs-lam" | "abs-pi" | "abs-let" => {
+            Abs(n("e"), n("s"), n("d"), n("k"), n("e_prime"))
+        }
+        "spine-head" => Spine(n("e"), n("e"), n("as")),
+        "spine-app" => Spine(n("e"), n("h"), n("as_prime")),
+        "lz-zero" | "lz-max" | "lz-imax" => Zero(n("l")),
+        "lp-succ" | "lp-max-l" | "lp-max-r" | "lp-imax" => Pos(n("l")),
+        _ => return None,
+    };
+    Some(fact)
+}
+
+impl Structural {
+    pub fn insert(&mut self, fact: Fact) {
+        self.facts.insert(fact);
+    }
+
+    // Every recursive premise decreases the input id. Cross-relation premises
+    // flow from expression substitutions to level/array substitutions and from
+    // substitutions to lookup, so the pre-indexed rows cannot justify a cycle.
+    pub fn premise(&self, fact: Fact) -> Result<()> {
+        if self.facts.contains(&fact) {
+            Ok(())
+        } else {
+            Err(Error(format!("missing structural premise {fact:?}")))
+        }
+    }
+
+    fn telescope(&mut self, stores: &Stores<'_>, mut array: Id, mut depth: u64) -> Result<()> {
+        let mut checked = Vec::new();
+        while !self.telescopes.contains(&(array, depth)) {
+            checked.push((array, depth));
+            let ArrayNode::Snoc { prefix, entry } = stores.expression_arrays.get(array)?.node
+            else {
+                break;
+            };
+            require(
+                matches!(stores.expressions.get(entry)?.node, ExprNode::Fvar { level, .. } if level == depth),
+                "abstraction telescope has an invalid free-variable level",
+            )?;
+            depth = natural(depth + 1)?;
+            array = prefix;
+        }
+        self.telescopes.extend(checked);
+        Ok(())
+    }
+
+    pub fn validate(
+        &mut self,
+        row: &RuleInstance,
+        stores: &Stores<'_>,
+        hashes: &mut Digests<'_>,
+    ) -> Result<()> {
+        use Fact::*;
+        let rule = row.rule.as_str();
+        let n = |name| number(&row.fields, name);
+        let expr = |name| stores.expressions.get(n(name)).map(|e| &e.node);
+        let level = |name| stores.levels.get(n(name)).map(|l| &l.node);
+        let level_array = |name| stores.level_arrays.get(n(name)).map(|a| &a.node);
+        let array = |name| stores.expression_arrays.get(n(name)).map(|a| &a.node);
+        match conclusion(row) {
+            Some(Inst(_, s, _, _)) => require(
+                stores.expression_arrays.get(s)?.lbr == 0,
+                "instantiation substitution contains loose bound variables",
+            )?,
+            Some(Abs(_, s, d, _, _)) => self.telescope(stores, s, d)?,
+            Some(LInst(e, _, _)) => require(
+                stores.expressions.get(e)?.fvb == 0,
+                "universe instantiation input has free variables",
+            )?,
+            _ => (),
+        }
+        let premise = |fact| self.premise(fact);
+        match rule {
+            "get-last" | "get-prev" | "lget-last" | "lget-prev" => {
+                let is_level = rule.starts_with('l');
+                let is_last = rule.ends_with("-last");
+                let p = n("p");
+                let i = n("i");
+                let e = n("e");
+                let (node, len) = if is_level {
+                    (level_array("a")?, stores.level_arrays.get(p)?.len)
+                } else {
+                    (array("a")?, stores.expression_arrays.get(p)?.len)
+                };
+                let entry = if is_last { e } else { n("tail") };
+                require(
+                    *node == ArrayNode::Snoc { prefix: p, entry },
+                    "array lookup cell mismatch",
+                )?;
+                if is_last {
+                    require(i == len, "get-last index mismatch")?;
+                } else {
+                    require(i < len, "get-prev index outside the prefix")?;
+                    premise(if is_level {
+                        LGet(p, i, e)
+                    } else {
+                        Get(p, i, e)
+                    })?;
+                }
+            }
+            "lsub-param-hit" | "lsub-param-miss" | "linstl-param" => {
+                let index = if rule == "lsub-param-miss" {
+                    n("j")
+                } else {
+                    n("i")
+                };
+                require(
+                    *level("l")? == LevelNode::Param { index },
+                    "level parameter mismatch",
+                )?;
+                if rule == "lsub-param-miss" {
+                    require(
+                        index != n("i"),
+                        "level substitution miss matches the target",
+                    )?;
+                }
+                if rule == "linstl-param" {
+                    premise(LGet(n("us"), index, n("u")))?;
+                }
+            }
+            "lsub-zero" | "linstl-zero" | "lz-zero" => {
+                require(*level("l")? == LevelNode::Zero, "expected a zero level")?;
+            }
+            "linstl-skip" => require(
+                stores.levels.get(n("l"))?.lpb == 0,
+                "level skip has parameters",
+            )?,
+            "lsub-succ" | "lsub-max" | "lsub-imax" | "linstl-succ" | "linstl-max"
+            | "linstl-imax" => {
+                let (shape, binary) = if rule.ends_with("-succ") {
+                    (LevelShape::Succ, false)
+                } else if rule.ends_with("-imax") {
+                    (LevelShape::Imax, true)
+                } else {
+                    (LevelShape::Max, true)
+                };
+                let a = n("a");
+                let ap = n("a_prime");
+                let (b, bp) = if binary {
+                    (n("b"), n("b_prime"))
+                } else {
+                    (0, 0)
+                };
+                require(
+                    *level("l")? == shape.node(a, b),
+                    "level substitution input shape mismatch",
+                )?;
+                require(
+                    *level("l_prime")? == shape.node(ap, bp),
+                    "level substitution result shape mismatch",
+                )?;
+                let recurse = |input, output| {
+                    premise(if rule.starts_with("lsub-") {
+                        LSubst(input, n("i"), n("w"), output)
+                    } else {
+                        LInstL(input, n("us"), output)
+                    })
+                };
+                recurse(a, ap)?;
+                if binary {
+                    recurse(b, bp)?;
+                }
+            }
+            "linsta-nil" => {
+                require(
+                    *level_array("vs")? == ArrayNode::Nil
+                        && *level_array("vs_prime")? == ArrayNode::Nil,
+                    "expected empty level arrays",
+                )?;
+            }
+            "linsta-snoc" => {
+                require(
+                    *level_array("vs")?
+                        == ArrayNode::Snoc {
+                            prefix: n("p"),
+                            entry: n("u"),
+                        }
+                        && *level_array("vs_prime")?
+                            == ArrayNode::Snoc {
+                                prefix: n("p_prime"),
+                                entry: n("u_prime"),
+                            },
+                    "universe instantiation snoc mismatch",
+                )?;
+                premise(LInstA(n("p"), n("us"), n("p_prime")))?;
+                premise(LInstL(n("u"), n("us"), n("u_prime")))?;
+            }
+            "linst-skip" => require(
+                stores.expressions.get(n("e"))?.lpb == 0,
+                "expression skip has parameters",
+            )?,
+            "linst-sort" => {
+                require(
+                    *expr("e")? == ExprNode::Sort { level: n("l") }
+                        && *expr("e_prime")?
+                            == ExprNode::Sort {
+                                level: n("l_prime"),
+                            },
+                    "universe instantiation sort mismatch",
+                )?;
+                premise(LInstL(n("l"), n("us"), n("l_prime")))?;
+            }
+            "linst-const" => {
+                require(
+                    *expr("e")?
+                        == ExprNode::Const {
+                            slot: n("c"),
+                            levels: n("vs"),
+                        }
+                        && *expr("e_prime")?
+                            == ExprNode::Const {
+                                slot: n("c"),
+                                levels: n("vs_prime"),
+                            },
+                    "universe instantiation constant mismatch",
+                )?;
+                premise(LInstA(n("vs"), n("us"), n("vs_prime")))?;
+            }
+            "inst-skip" => require(
+                stores.expressions.get(n("e"))?.lbr <= n("k"),
+                "inst-skip exceeds cutoff",
+            )?,
+            "inst-var" => {
+                require(
+                    *expr("e")? == ExprNode::Bvar { index: n("i") },
+                    "instantiation bound variable mismatch",
+                )?;
+                let i = n("i")
+                    .checked_sub(n("k"))
+                    .ok_or_else(|| Error("instantiation index below cutoff".into()))?;
+                require(
+                    i < stores.expression_arrays.get(n("s"))?.len,
+                    "instantiation index outside substitution",
+                )?;
+                premise(Get(n("s"), i, n("x")))?;
+            }
+            "abs-skip" => require(
+                stores.expressions.get(n("e"))?.fvb <= n("d"),
+                "abs-skip exceeds cutoff",
+            )?,
+            "abs-hit" | "abs-keep" => {
+                require(
+                    *expr("e")?
+                        == ExprNode::Fvar {
+                            level: n("fv_level"),
+                            ty: n("A"),
+                        },
+                    "abstraction free variable mismatch",
+                )?;
+                if rule == "abs-hit" {
+                    require(
+                        *expr("e_prime")?
+                            == ExprNode::Bvar {
+                                index: natural(n("k") + n("j"))?,
+                            },
+                        "abstraction bound variable mismatch",
+                    )?;
+                    premise(Get(n("s"), n("j"), n("e")))?;
+                }
+            }
+            "linst-app" | "linst-lam" | "linst-pi" | "linst-let" | "inst-app" | "inst-lam"
+            | "inst-pi" | "inst-let" | "abs-app" | "abs-lam" | "abs-pi" | "abs-let" => {
+                let (relation, shape) = rule.split_once('-').expect("compound rule name");
+                let mut recurse = |input, output, binder| {
+                    let input = n(input);
+                    let output = n(output);
+                    let fact = match relation {
+                        "linst" => LInst(input, n("us"), output),
+                        "inst" => Inst(input, n("s"), natural(n("k") + u64::from(binder))?, output),
+                        "abs" => Abs(
+                            input,
+                            n("s"),
+                            n("d"),
+                            natural(n("k") + u64::from(binder))?,
+                            output,
+                        ),
+                        _ => unreachable!(),
+                    };
+                    premise(fact)?;
+                    Ok((input, output))
+                };
+                let (input, output) = rebuild(shape, &mut recurse)?;
+                require(
+                    *expr("e")? == input && *expr("e_prime")? == output,
+                    "expression recursion input or result shape mismatch",
+                )?;
+            }
+            "spine-head" => require(
+                !matches!(expr("e")?, ExprNode::App { .. }) && *array("as")? == ArrayNode::Nil,
+                "spine-head shape mismatch",
+            )?,
+            "spine-app" => {
+                require(
+                    *expr("e")?
+                        == ExprNode::App {
+                            function: n("f"),
+                            argument: n("a"),
+                        }
+                        && *array("as_prime")?
+                            == ArrayNode::Snoc {
+                                prefix: n("as"),
+                                entry: n("a"),
+                            },
+                    "spine-app shape mismatch",
+                )?;
+                premise(Spine(n("f"), n("h"), n("as")))?;
+            }
+            "lp-succ" => require(
+                *level("l")? == LevelNode::Succ { level: n("a") },
+                "expected a successor level",
+            )?,
+            "lz-max" | "lp-max-l" | "lp-max-r" | "lz-imax" | "lp-imax" => {
+                let a = n("a");
+                let b = n("b");
+                let shape = if rule.ends_with("imax") {
+                    LevelShape::Imax
+                } else {
+                    LevelShape::Max
+                };
+                require(*level("l")? == shape.node(a, b), "level sign node mismatch")?;
+                match rule {
+                    "lz-max" => {
+                        premise(Zero(a))?;
+                        premise(Zero(b))?;
+                    }
+                    "lz-imax" => premise(Zero(b))?,
+                    "lp-max-l" => premise(Pos(a))?,
+                    "lp-max-r" | "lp-imax" => premise(Pos(b))?,
+                    _ => unreachable!(),
+                }
+            }
+            "digest" | "ldigest" | "ladigest" => {
+                let computed = match rule {
+                    "digest" => hashes.expr(stores, n("e"))?,
+                    "ldigest" => hashes.level(stores, n("l"))?,
+                    "ladigest" => hashes.levels(stores, n("us"))?,
+                    _ => unreachable!(),
+                };
+                require(
+                    computed == digest_field(&row.fields, "D")?,
+                    "structural digest mismatch",
+                )?;
+            }
+            _ => return Err(Error("unsupported unranked rule".into())),
+        }
+        Ok(())
+    }
+}
+
+pub(crate) enum LevelShape {
+    Succ,
+    Max,
+    Imax,
+}
+
+impl LevelShape {
+    pub fn node(&self, a: Id, b: Id) -> LevelNode {
+        match self {
+            Self::Succ => LevelNode::Succ { level: a },
+            Self::Max => LevelNode::Max { left: a, right: b },
+            Self::Imax => LevelNode::Imax { left: a, right: b },
+        }
+    }
+}
+
+fn rebuild(
+    shape: &str,
+    child: &mut impl FnMut(&'static str, &'static str, bool) -> Result<(Id, Id)>,
+) -> Result<(ExprNode, ExprNode)> {
+    Ok(match shape {
+        "app" => {
+            let (f, fp) = child("f", "f_prime", false)?;
+            let (a, ap) = child("a", "a_prime", false)?;
+            (
+                ExprNode::App {
+                    function: f,
+                    argument: a,
+                },
+                ExprNode::App {
+                    function: fp,
+                    argument: ap,
+                },
+            )
+        }
+        "lam" | "pi" => {
+            let (a, ap) = child("A", "A_prime", false)?;
+            let (b, bp) = child("b", "b_prime", true)?;
+            let node = if shape == "lam" {
+                |domain, body| ExprNode::Lam { domain, body }
+            } else {
+                |domain, body| ExprNode::Pi { domain, body }
+            };
+            (node(a, b), node(ap, bp))
+        }
+        "let" => {
+            let (a, ap) = child("A", "A_prime", false)?;
+            let (v, vp) = child("v", "v_prime", false)?;
+            let (b, bp) = child("b", "b_prime", true)?;
+            (
+                ExprNode::Let {
+                    ty: a,
+                    value: v,
+                    body: b,
+                },
+                ExprNode::Let {
+                    ty: ap,
+                    value: vp,
+                    body: bp,
+                },
+            )
+        }
+        _ => unreachable!(),
+    })
+}

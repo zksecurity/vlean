@@ -1,0 +1,708 @@
+use rustc_hash::FxHashSet;
+use vlean_cert::{ArrayNode, ExprNode, Id, LevelNode, RuleInstance, SlotKind, SlotRole};
+use vlean_hash as hash;
+
+use crate::digest::Digests;
+use crate::structural::{Fact as StructuralFact, LevelShape, Structural};
+use crate::{natural, number, require, Error, Result, Stores};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum Fact {
+    Check(Id, Id),
+    Infer(Id, Id),
+    Red(Id, Id),
+    DefEq(Id, Id),
+    Leq(Id, u64, Id, u64),
+    LevelArraysEqual(Id, Id),
+    ConstType(Id, u64, Id),
+    ConstValue(Id, Id),
+    Admitted(Id),
+}
+
+#[derive(Default)]
+pub(crate) struct Facts(FxHashSet<(Fact, u64)>);
+
+impl Facts {
+    pub fn import_type(&mut self, id: Id, u: u64, ty: Id) {
+        self.0.insert((Fact::ConstType(id, u, ty), 0));
+    }
+
+    pub fn import_value(&mut self, id: Id, value: Id) {
+        self.0.insert((Fact::ConstValue(id, value), 0));
+    }
+
+    pub fn admitted(&self, id: Id, rank: u64) -> bool {
+        self.0.contains(&(Fact::Admitted(id), rank))
+    }
+
+    pub fn validate(
+        &mut self,
+        row: &RuleInstance,
+        rank: u64,
+        stores: &mut Stores<'_>,
+        structural: &Structural,
+        hashes: &mut Digests<'_>,
+    ) -> Result<()> {
+        let replay = Replay {
+            row,
+            rank,
+            stores,
+            structural,
+            facts: self,
+        };
+        let name = row.rule.as_str();
+        let conclusion = if name.starts_with("leq-") || name.starts_with("lvleqa-") {
+            replay.levels()?
+        } else if name.starts_with("check-") || name.starts_with("infer-") {
+            replay.typing()?
+        } else if name.starts_with("red-") {
+            replay.reduction()?
+        } else if name.starts_with("defeq-") {
+            replay.equality()?
+        } else if name.starts_with("adm-") {
+            let id = replay.admission()?;
+            let slot = stores.slots.get(id)?;
+            let ty = stores.expressions.get(slot.ty)?.ax;
+            let digest = match slot.value {
+                Some(value) => {
+                    stores.axiom_union(&[ty, stores.expressions.get(value)?.ax], None)?
+                }
+                None => {
+                    let address = hashes.declaration(stores, id)?.address;
+                    stores.axiom_union(&[ty], Some(address))?
+                }
+            };
+            require(
+                hash::to_u32s(&digest) == stores.axioms.get(slot.ax)?.digest,
+                "admission axiom set mismatch",
+            )?;
+            self.0.insert((Fact::ConstType(id, slot.u, slot.ty), rank));
+            if slot.kind == SlotKind::Definition {
+                self.0.insert((
+                    Fact::ConstValue(id, slot.value.expect("checked definition value")),
+                    rank,
+                ));
+            }
+            Fact::Admitted(id)
+        } else {
+            return Err(Error("unsupported ranked rule".into()));
+        };
+        match conclusion {
+            Fact::Check(e, t) | Fact::Infer(e, t) | Fact::Red(e, t) | Fact::DefEq(e, t) => {
+                require(
+                    stores.expressions.get(e)?.lbr == 0 && stores.expressions.get(t)?.lbr == 0,
+                    "judgment expression has loose bound variables",
+                )?;
+            }
+            _ => (),
+        }
+        self.0.insert((conclusion, rank));
+        Ok(())
+    }
+}
+
+struct Replay<'a, 'cert> {
+    row: &'a RuleInstance,
+    rank: u64,
+    stores: &'a Stores<'cert>,
+    structural: &'a Structural,
+    facts: &'a Facts,
+}
+
+const PREMISE_KEYS: [&str; 6] = [
+    "premise_0_rank",
+    "premise_1_rank",
+    "premise_2_rank",
+    "premise_3_rank",
+    "premise_4_rank",
+    "premise_5_rank",
+];
+
+impl Replay<'_, '_> {
+    fn n(&self, field: &str) -> u64 {
+        number(&self.row.fields, field)
+    }
+
+    fn premise_rank(&self, index: usize) -> u64 {
+        self.n(PREMISE_KEYS[index])
+    }
+
+    fn premise(&self, index: usize, fact: Fact) -> Result<()> {
+        let rank = self.premise_rank(index);
+        require(rank < self.rank, "premise rank must be strictly smaller")?;
+        if self.facts.0.contains(&(fact, rank)) {
+            Ok(())
+        } else {
+            Err(Error(format!(
+                "missing ranked premise {index} {fact:?} at {rank}"
+            )))
+        }
+    }
+
+    fn optional_red(&self, index: usize, source: Id, result: Id) -> Result<()> {
+        if source != result {
+            self.premise(index, Fact::Red(source, result))?;
+        }
+        Ok(())
+    }
+
+    fn optional_eq(&self, index: usize, left: Id, right: Id) -> Result<()> {
+        if left != right {
+            self.premise(index, Fact::DefEq(left, right))?;
+        }
+        Ok(())
+    }
+
+    fn expr(&self, field: &str, expected: ExprNode) -> Result<()> {
+        if self.stores.expressions.get(self.n(field))?.node == expected {
+            Ok(())
+        } else {
+            Err(Error(format!("expression {field} is not {expected:?}")))
+        }
+    }
+
+    fn level(&self, field: &str, expected: LevelNode) -> Result<()> {
+        if self.stores.levels.get(self.n(field))?.node == expected {
+            Ok(())
+        } else {
+            Err(Error(format!("level {field} is not {expected:?}")))
+        }
+    }
+
+    fn level_array(&self, field: &str, expected: ArrayNode) -> Result<()> {
+        require(
+            self.stores.level_arrays.get(self.n(field))?.node == expected,
+            "level array shape mismatch",
+        )
+    }
+
+    fn singleton(&self, entry: Id) -> Result<Id> {
+        let nil = self.n("nil");
+        let args = self.n("args");
+        require(
+            self.stores.expression_arrays.get(nil)?.node == ArrayNode::Nil
+                && self.stores.expression_arrays.get(args)?.node
+                    == ArrayNode::Snoc { prefix: nil, entry },
+            "argument array is not the specified singleton",
+        )?;
+        Ok(args)
+    }
+
+    fn inst(&self, input: Id, args: Id, result: Id) -> Result<()> {
+        self.structural
+            .premise(StructuralFact::Inst(input, args, 0, result))
+    }
+
+    fn fresh(&self, field: &str, domain: Id, subjects: &[Id]) -> Result<Id> {
+        let depth = self.n("d");
+        for &subject in subjects {
+            require(
+                depth >= self.stores.expressions.get(subject)?.fvb,
+                "free-variable level is not fresh",
+            )?;
+        }
+        self.expr(
+            field,
+            ExprNode::Fvar {
+                level: depth,
+                ty: domain,
+            },
+        )?;
+        self.singleton(self.n(field))
+    }
+
+    fn const_args(&self) -> Result<(Id, Id, u64)> {
+        let slot = self.n("c");
+        let levels = self.n("us");
+        let arity = self.n("n");
+        self.expr("e", ExprNode::Const { slot, levels })?;
+        require(
+            self.stores.level_arrays.get(levels)?.len == arity,
+            "constant universe arity mismatch",
+        )?;
+        Ok((slot, levels, arity))
+    }
+
+    fn levels(&self) -> Result<Fact> {
+        use Fact::{Leq, LevelArraysEqual};
+        let n = |field| self.n(field);
+        let rule = self.row.rule.as_str();
+        if rule == "lvleqa-nil" {
+            self.level_array("us", ArrayNode::Nil)?;
+            self.level_array("vs", ArrayNode::Nil)?;
+            return Ok(LevelArraysEqual(n("us"), n("vs")));
+        }
+        if rule == "lvleqa-snoc" {
+            self.level_array(
+                "us",
+                ArrayNode::Snoc {
+                    prefix: n("p"),
+                    entry: n("u"),
+                },
+            )?;
+            self.level_array(
+                "vs",
+                ArrayNode::Snoc {
+                    prefix: n("p_prime"),
+                    entry: n("v"),
+                },
+            )?;
+            self.premise(0, LevelArraysEqual(n("p"), n("p_prime")))?;
+            self.premise(1, Leq(n("u"), 0, n("v"), 0))?;
+            self.premise(2, Leq(n("v"), 0, n("u"), 0))?;
+            return Ok(LevelArraysEqual(n("us"), n("vs")));
+        }
+        let (u, ku, v, kv) = (n("u"), n("ku"), n("v"), n("kv"));
+        let lhs = |index, left| self.premise(index, Leq(left, ku, v, kv));
+        let rhs = |right| self.premise(0, Leq(u, ku, right, kv));
+        match rule {
+            "leq-split" => {
+                let (i, zero, p, w) = (n("i"), n("zero"), n("p_i"), n("w"));
+                self.level("zero", LevelNode::Zero)?;
+                self.level("p_i", LevelNode::Param { index: i })?;
+                self.level("w", LevelNode::Succ { level: p })?;
+                for (input, replacement, output) in [
+                    (u, zero, n("u0")),
+                    (v, zero, n("v0")),
+                    (u, w, n("u1")),
+                    (v, w, n("v1")),
+                ] {
+                    self.structural.premise(StructuralFact::LSubst(
+                        input,
+                        i,
+                        replacement,
+                        output,
+                    ))?;
+                }
+                self.premise(0, Leq(n("u0"), ku, n("v0"), kv))?;
+                self.premise(1, Leq(n("u1"), ku, n("v1"), kv))?;
+            }
+            "leq-zero" => {
+                self.level("u", LevelNode::Zero)?;
+                require(ku <= kv, "level offset inequality fails")?;
+            }
+            "leq-param" => {
+                let param = LevelNode::Param { index: n("i") };
+                self.level("u", param.clone())?;
+                self.level("v", param)?;
+                require(ku <= kv, "level offset inequality fails")?;
+            }
+            "leq-succ-l" => {
+                self.level("u", LevelNode::Succ { level: n("a") })?;
+                self.premise(0, Leq(n("a"), natural(ku + 1)?, v, kv))?;
+            }
+            "leq-succ-r" => {
+                self.level("v", LevelNode::Succ { level: n("b") })?;
+                self.premise(0, Leq(u, ku, n("b"), natural(kv + 1)?))?;
+            }
+            "leq-max-l" | "leq-max-r1" | "leq-max-r2" => {
+                let (a, b) = (n("a"), n("b"));
+                let left = rule == "leq-max-l";
+                self.level(if left { "u" } else { "v" }, LevelShape::Max.node(a, b))?;
+                if left {
+                    lhs(0, a)?;
+                    lhs(1, b)?;
+                } else {
+                    rhs(if rule == "leq-max-r1" { a } else { b })?;
+                }
+            }
+            "leq-imax-l0" | "leq-imax-l+" | "leq-imax-r0" | "leq-imax-r1" | "leq-imax-r2" => {
+                let (a, b) = (n("a"), n("b"));
+                let left = rule.starts_with("leq-imax-l");
+                self.level(if left { "u" } else { "v" }, LevelShape::Imax.node(a, b))?;
+                if rule.ends_with('0') {
+                    self.level("zero", LevelNode::Zero)?;
+                    self.structural.premise(StructuralFact::Zero(b))?;
+                    if left {
+                        lhs(0, n("zero"))?;
+                    } else {
+                        rhs(n("zero"))?;
+                    }
+                } else {
+                    self.structural.premise(StructuralFact::Pos(b))?;
+                    if left {
+                        lhs(0, a)?;
+                        lhs(1, b)?;
+                    } else {
+                        rhs(if rule.ends_with('1') { a } else { b })?;
+                    }
+                }
+            }
+            _ => return Err(Error("unsupported universe rule".into())),
+        }
+        Ok(Leq(u, ku, v, kv))
+    }
+
+    fn typing(&self) -> Result<Fact> {
+        use Fact::{Check, ConstType, Infer};
+        let n = |field| self.n(field);
+        let (mode, form) = self.row.rule.split_once('-').expect("typing rule name");
+        let checking = mode == "check";
+        let typing = if checking { Check } else { Infer };
+        let e = n("e");
+        let ty = match form {
+            "fvar" => {
+                self.expr(
+                    "e",
+                    ExprNode::Fvar {
+                        level: n("d"),
+                        ty: n("A"),
+                    },
+                )?;
+                n("A")
+            }
+            "sort" => {
+                self.expr("e", ExprNode::Sort { level: n("l") })?;
+                self.level("succ_l", LevelNode::Succ { level: n("l") })?;
+                self.expr("T", ExprNode::Sort { level: n("succ_l") })?;
+                n("T")
+            }
+            "const" => {
+                let (slot, levels, arity) = self.const_args()?;
+                self.premise(0, ConstType(slot, arity, n("t")))?;
+                self.structural
+                    .premise(StructuralFact::LInst(n("t"), levels, n("T")))?;
+                n("T")
+            }
+            "app" => {
+                self.expr(
+                    "e",
+                    ExprNode::App {
+                        function: n("f"),
+                        argument: n("a"),
+                    },
+                )?;
+                self.expr(
+                    "P",
+                    ExprNode::Pi {
+                        domain: n("A"),
+                        body: n("B"),
+                    },
+                )?;
+                self.premise(0, typing(n("f"), n("F")))?;
+                self.optional_red(1, n("F"), n("P"))?;
+                if checking {
+                    self.premise(2, Check(n("a"), n("A_prime")))?;
+                    self.optional_eq(3, n("A_prime"), n("A"))?;
+                }
+                self.inst(n("B"), self.singleton(n("a"))?, n("R"))?;
+                n("R")
+            }
+            "lam" => {
+                self.expr(
+                    "e",
+                    ExprNode::Lam {
+                        domain: n("A"),
+                        body: n("b"),
+                    },
+                )?;
+                self.expr(
+                    "P",
+                    ExprNode::Pi {
+                        domain: n("A"),
+                        body: n("B"),
+                    },
+                )?;
+                let args = self.fresh("x", n("A"), &[e])?;
+                self.inst(n("b"), args, n("b_prime"))?;
+                if checking {
+                    self.premise(0, Check(n("A"), n("S")))?;
+                    self.expr("sort_u", ExprNode::Sort { level: n("u") })?;
+                    self.optional_red(1, n("S"), n("sort_u"))?;
+                }
+                self.premise(
+                    if checking { 2 } else { 0 },
+                    typing(n("b_prime"), n("B_prime")),
+                )?;
+                self.structural.premise(StructuralFact::Abs(
+                    n("B_prime"),
+                    args,
+                    n("d"),
+                    0,
+                    n("B"),
+                ))?;
+                require(
+                    self.stores.expressions.get(n("B"))?.fvb <= n("d"),
+                    "abstraction result still contains a local free variable",
+                )?;
+                n("P")
+            }
+            "pi" => {
+                self.expr(
+                    "e",
+                    ExprNode::Pi {
+                        domain: n("A"),
+                        body: n("b"),
+                    },
+                )?;
+                self.expr("sort_u", ExprNode::Sort { level: n("u") })?;
+                self.expr("sort_v", ExprNode::Sort { level: n("v") })?;
+                self.level("imax_uv", LevelShape::Imax.node(n("u"), n("v")))?;
+                self.expr(
+                    "T",
+                    ExprNode::Sort {
+                        level: n("imax_uv"),
+                    },
+                )?;
+                let args = self.fresh("x", n("A"), &[e])?;
+                self.inst(n("b"), args, n("b_prime"))?;
+                self.premise(0, typing(n("A"), n("S")))?;
+                self.optional_red(1, n("S"), n("sort_u"))?;
+                self.premise(2, typing(n("b_prime"), n("S_prime")))?;
+                self.optional_red(3, n("S_prime"), n("sort_v"))?;
+                n("T")
+            }
+            "let" => {
+                self.expr(
+                    "e",
+                    ExprNode::Let {
+                        ty: n("A"),
+                        value: n("v"),
+                        body: n("b"),
+                    },
+                )?;
+                self.inst(n("b"), self.singleton(n("v"))?, n("b_prime"))?;
+                if checking {
+                    self.premise(0, Check(n("A"), n("S")))?;
+                    self.expr("sort_u", ExprNode::Sort { level: n("u") })?;
+                    self.optional_red(1, n("S"), n("sort_u"))?;
+                    self.premise(2, Check(n("v"), n("V")))?;
+                    self.optional_eq(3, n("V"), n("A"))?;
+                }
+                self.premise(if checking { 4 } else { 0 }, typing(n("b_prime"), n("T")))?;
+                n("T")
+            }
+            "check" if !checking => {
+                self.premise(0, Check(e, n("T")))?;
+                n("T")
+            }
+            _ => return Err(Error("unsupported typing rule".into())),
+        };
+        Ok(typing(e, ty))
+    }
+
+    fn reduction(&self) -> Result<Fact> {
+        use Fact::{ConstType, ConstValue, Red};
+        let n = |field| self.n(field);
+        let e = n("e");
+        let result = match self.row.rule.as_str() {
+            "red-beta" => {
+                self.expr(
+                    "e",
+                    ExprNode::App {
+                        function: n("f"),
+                        argument: n("a"),
+                    },
+                )?;
+                self.expr(
+                    "f",
+                    ExprNode::Lam {
+                        domain: n("A"),
+                        body: n("b"),
+                    },
+                )?;
+                self.inst(n("b"), self.singleton(n("a"))?, n("e_prime"))?;
+                n("e_prime")
+            }
+            "red-zeta" => {
+                self.expr(
+                    "e",
+                    ExprNode::Let {
+                        ty: n("A"),
+                        value: n("v"),
+                        body: n("b"),
+                    },
+                )?;
+                self.inst(n("b"), self.singleton(n("v"))?, n("e_prime"))?;
+                n("e_prime")
+            }
+            "red-delta" => {
+                let (slot, levels, arity) = self.const_args()?;
+                self.premise(0, ConstValue(slot, n("v")))?;
+                self.premise(1, ConstType(slot, arity, n("t")))?;
+                require(
+                    self.premise_rank(0) == self.premise_rank(1),
+                    "delta constant-fact ranks disagree",
+                )?;
+                self.structural
+                    .premise(StructuralFact::LInst(n("v"), levels, n("e_prime")))?;
+                n("e_prime")
+            }
+            "red-app" => {
+                self.expr(
+                    "e",
+                    ExprNode::App {
+                        function: n("f"),
+                        argument: n("a"),
+                    },
+                )?;
+                self.expr(
+                    "e_prime",
+                    ExprNode::App {
+                        function: n("f_prime"),
+                        argument: n("a"),
+                    },
+                )?;
+                self.premise(0, Red(n("f"), n("f_prime")))?;
+                n("e_prime")
+            }
+            "red-trans" => {
+                self.premise(0, Red(e, n("e1")))?;
+                self.premise(1, Red(n("e1"), n("e2")))?;
+                n("e2")
+            }
+            _ => return Err(Error("unsupported reduction rule".into())),
+        };
+        Ok(Red(e, result))
+    }
+
+    fn equality(&self) -> Result<Fact> {
+        use Fact::{DefEq, Infer, Leq, LevelArraysEqual, Red};
+        let n = |field| self.n(field);
+        let a = n("a");
+        let rule = self.row.rule.as_str();
+        let b = if rule == "defeq-eta" { n("f") } else { n("b") };
+        match rule {
+            "defeq-symm" => self.premise(0, DefEq(b, a))?,
+            "defeq-red" => {
+                self.premise(0, Red(a, n("a_prime")))?;
+                self.optional_eq(1, n("a_prime"), b)?;
+            }
+            "defeq-app" => {
+                self.expr(
+                    "a",
+                    ExprNode::App {
+                        function: n("f"),
+                        argument: n("x"),
+                    },
+                )?;
+                self.expr(
+                    "b",
+                    ExprNode::App {
+                        function: n("g"),
+                        argument: n("y"),
+                    },
+                )?;
+                self.optional_eq(0, n("f"), n("g"))?;
+                self.optional_eq(1, n("x"), n("y"))?;
+            }
+            "defeq-lam" | "defeq-pi" => {
+                let node = if rule == "defeq-lam" {
+                    |domain, body| ExprNode::Lam { domain, body }
+                } else {
+                    |domain, body| ExprNode::Pi { domain, body }
+                };
+                self.expr("a", node(n("A"), n("s")))?;
+                self.expr("b", node(n("A_prime"), n("t")))?;
+                self.optional_eq(0, n("A"), n("A_prime"))?;
+                let args = self.fresh("z", n("A"), &[a, b])?;
+                self.inst(n("s"), args, n("s_prime"))?;
+                self.inst(n("t"), args, n("t_prime"))?;
+                self.optional_eq(1, n("s_prime"), n("t_prime"))?;
+            }
+            "defeq-sort" => {
+                let (u, v) = (n("u"), n("v"));
+                self.expr("a", ExprNode::Sort { level: u })?;
+                self.expr("b", ExprNode::Sort { level: v })?;
+                self.premise(0, Leq(u, 0, v, 0))?;
+                self.premise(1, Leq(v, 0, u, 0))?;
+            }
+            "defeq-const" => {
+                self.expr(
+                    "a",
+                    ExprNode::Const {
+                        slot: n("c"),
+                        levels: n("us"),
+                    },
+                )?;
+                self.expr(
+                    "b",
+                    ExprNode::Const {
+                        slot: n("c"),
+                        levels: n("vs"),
+                    },
+                )?;
+                self.premise(0, LevelArraysEqual(n("us"), n("vs")))?;
+            }
+            "defeq-eta" => {
+                self.expr(
+                    "a",
+                    ExprNode::Lam {
+                        domain: n("A"),
+                        body: n("s"),
+                    },
+                )?;
+                self.expr(
+                    "P",
+                    ExprNode::Pi {
+                        domain: n("A_prime"),
+                        body: n("B"),
+                    },
+                )?;
+                self.premise(0, Infer(b, n("F")))?;
+                self.optional_red(1, n("F"), n("P"))?;
+                self.optional_eq(2, n("A"), n("A_prime"))?;
+                let args = self.fresh("z", n("A"), &[a, b])?;
+                self.expr(
+                    "y",
+                    ExprNode::App {
+                        function: b,
+                        argument: n("z"),
+                    },
+                )?;
+                self.inst(n("s"), args, n("s_prime"))?;
+                self.optional_eq(3, n("s_prime"), n("y"))?;
+            }
+            "defeq-irrel" => {
+                self.premise(0, Infer(a, n("P")))?;
+                self.premise(1, Infer(n("P"), n("S")))?;
+                self.expr("sort_l", ExprNode::Sort { level: n("l") })?;
+                self.optional_red(2, n("S"), n("sort_l"))?;
+                self.level("zero", LevelNode::Zero)?;
+                self.premise(3, Leq(n("l"), 0, n("zero"), 0))?;
+                self.premise(4, Infer(b, n("Q")))?;
+                self.optional_eq(5, n("P"), n("Q"))?;
+            }
+            _ => return Err(Error("unsupported equality rule".into())),
+        }
+        Ok(DefEq(a, b))
+    }
+
+    fn admission(&self) -> Result<Id> {
+        use Fact::{Check, Leq};
+        let n = |field| self.n(field);
+        let c = n("c");
+        let slot = self.stores.slots.get(c)?;
+        let kind = match self.row.rule.as_str() {
+            "adm-axiom" => SlotKind::Axiom,
+            "adm-def" => SlotKind::Definition,
+            "adm-thm" => SlotKind::Theorem,
+            "adm-opaque" => SlotKind::Opaque,
+            _ => return Err(Error("unsupported admission rule".into())),
+        };
+        require(
+            slot.kind == kind
+                && slot.u == n("u")
+                && slot.ty == n("t")
+                && slot.ax == n("ax")
+                && slot.role == SlotRole::Admitted { rank: self.rank },
+            "admission slot does not match rule",
+        )?;
+        self.expr("sort_l", ExprNode::Sort { level: n("l") })?;
+        self.premise(0, Check(slot.ty, n("S")))?;
+        self.optional_red(1, n("S"), n("sort_l"))?;
+        if kind != SlotKind::Axiom {
+            require(
+                slot.value == Some(n("v")),
+                "admission value does not match slot",
+            )?;
+            self.premise(2, Check(n("v"), n("V")))?;
+            self.optional_eq(3, n("V"), slot.ty)?;
+        }
+        if kind == SlotKind::Theorem {
+            self.level("zero", LevelNode::Zero)?;
+            self.premise(4, Leq(n("l"), 0, n("zero"), 0))?;
+        }
+        Ok(c)
+    }
+}
