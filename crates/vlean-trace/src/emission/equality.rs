@@ -32,13 +32,13 @@ impl Recording {
             return Ok(r);
         }
         let node = match tc.env.store.node(e) {
-            ExprNode::Sort(l) => ExprNode::Sort(self.canonical_level(tc, l, representatives)),
+            ExprNode::Sort(l) => ExprNode::Sort(self.canonical_level(tc, l, representatives)?),
             ExprNode::Const(c, ls) => {
                 let ls = tc.env.store.llist(ls).to_vec();
                 let ls: Vec<_> = ls
                     .into_iter()
                     .map(|l| self.canonical_level(tc, l, representatives))
-                    .collect();
+                    .collect::<R<Vec<_>>>()?;
                 ExprNode::Const(c, tc.env.store.mk_llist(&ls))
             }
             ExprNode::App(a, b) | ExprNode::Lam(a, b) | ExprNode::Pi(a, b) => {
@@ -70,20 +70,23 @@ impl Recording {
         tc: &mut TypeChecker<'_>,
         l: L,
         representatives: &mut Vec<L>,
-    ) -> L {
+    ) -> R<L> {
         for &r in representatives.iter() {
             let cp = self.checkpoint();
             let equal = self
                 .level_leq(tc, l, 0, r, 0)
-                .and_then(|_| self.level_leq(tc, r, 0, l, 0))
-                .is_ok();
+                .and_then(|_| self.level_leq(tc, r, 0, l, 0));
             self.rollback(cp);
-            if equal {
-                return r;
+            if match equal {
+                Ok(_) => true,
+                Err(e) if e.is_not_applicable() => false,
+                Err(e) => return Err(e),
+            } {
+                return Ok(r);
             }
         }
         representatives.push(l);
-        l
+        Ok(l)
     }
 
     /// Returns zero without emitting a fact for identical ids; callers must omit
@@ -96,7 +99,7 @@ impl Recording {
     }
     fn defeq_core(&mut self, tc: &mut TypeChecker<'_>, a: E, b: E) -> R<u64> {
         if tc.env.store.lbr(a) != 0 || tc.env.store.lbr(b) != 0 {
-            return Err(KernelError("open equality subject".into()));
+            return Err(KernelError::operational("open equality subject".into()));
         }
         // The kernel's quick binding/sort cases precede lazy delta.
         match (tc.env.store.node(a), tc.env.store.node(b)) {
@@ -158,7 +161,7 @@ impl Recording {
             (tc.env.store.node(a), tc.env.store.node(b))
         {
             if c == d {
-                if let Ok(rank) = self.attempt(|r| r.congruence(tc, a, b)) {
+                if let Some(rank) = self.alternative(|r| r.congruence(tc, a, b))? {
                     return Ok(rank);
                 }
             }
@@ -172,7 +175,7 @@ impl Recording {
         }
         // Restore the port's syntactic quick check for expressions whose
         // only differences are literal (unsimplified) universe trees.
-        if let Ok(rank) = self.attempt(|r| r.literal_congruence(tc, a, b)) {
+        if let Some(rank) = self.alternative(|r| r.literal_congruence(tc, a, b))? {
             return Ok(rank);
         }
         let ty = tc.infer(a)?;
@@ -183,7 +186,7 @@ impl Recording {
         let db = tc.is_delta(b);
         if let (Some(x), Some(y)) = (&da, &db) {
             if x.name == y.name && matches!(x.hints(), crate::env::Hints::Regular(_)) {
-                if let Ok(r) = self.attempt(|r| r.equal_head_arguments(tc, a, b)) {
+                if let Some(r) = self.alternative(|r| r.equal_head_arguments(tc, a, b))? {
                     return Ok(r);
                 }
             }
@@ -228,8 +231,8 @@ impl Recording {
             }
             _ => (),
         }
-        Err(KernelError(
-            "no base equality rule for kernel equality (possible transitivity or extension)".into(),
+        Err(KernelError::not_applicable(
+            "no base equality rule for kernel equality (possible transitivity or extension)",
         ))
     }
 
@@ -290,7 +293,7 @@ impl Recording {
                 ],
                 &[(
                     0,
-                    r.ok_or_else(|| KernelError("missing delta step".into()))?,
+                    r.ok_or_else(|| KernelError::operational("missing delta step".into()))?,
                 )],
                 true,
             )?;
@@ -304,7 +307,7 @@ impl Recording {
         let (s, sr) = self.infer(tc, p, true)?;
         let (sort_l, red) = self.reduce(tc, s, true)?;
         let ExprNode::Sort(l) = tc.env.store.node(sort_l) else {
-            return Err(KernelError("equality failed".into()));
+            return Err(KernelError::not_applicable("equality failed"));
         };
         let lr = self.level_leq(tc, l, 0, 0, 0)?;
         let (q, qr) = self.infer(tc, b, true)?;
@@ -358,7 +361,9 @@ impl Recording {
                     true,
                 )
             }
-            _ => Err(KernelError("not literal universe congruence".into())),
+            _ => Err(KernelError::not_applicable(
+                "not literal universe congruence",
+            )),
         }
     }
 
@@ -403,7 +408,9 @@ impl Recording {
                 )
             }
             (ExprNode::Const(..), ExprNode::Const(..)) => Ok(head_rank),
-            _ => Err(KernelError("equal-head application arity differs".into())),
+            _ => Err(KernelError::not_applicable(
+                "equal-head application arity differs",
+            )),
         }
     }
 
@@ -446,17 +453,17 @@ impl Recording {
                     true,
                 )
             }
-            _ => Err(KernelError("no congruence rule".into())),
+            _ => Err(KernelError::not_applicable("no congruence rule")),
         }
     }
     fn eta(&mut self, tc: &mut TypeChecker<'_>, a: E, f: E) -> R<u64> {
         let ExprNode::Lam(at, s) = tc.env.store.node(a) else {
-            return Err(KernelError("not an eta branch".into()));
+            return Err(KernelError::not_applicable("not an eta branch"));
         };
         let (ft, fr) = self.infer(tc, f, true)?;
         let (p, red) = self.reduce(tc, ft, true)?;
         let ExprNode::Pi(ap, b) = tc.env.store.node(p) else {
-            return Err(KernelError("eta requires a function".into()));
+            return Err(KernelError::not_applicable("eta requires a function"));
         };
         let mut ps = vec![(0, fr)];
         self.optional_red(ft, p, red, 1, &mut ps)?;
@@ -493,6 +500,37 @@ impl Recording {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn canonical_comparison_propagates_cap_and_scope_errors() {
+        let (mut env, _) = crate::env::load(std::io::Cursor::new("")).unwrap();
+        let one = env.store.levels.one();
+        let a = env.store.sort(one);
+        let b = env.store.sort(0);
+        let u = env.store.levels.param(10);
+        let v = env.store.levels.mk(crate::level::LevelNode::Max(u, u));
+        let su = env.store.sort(u);
+        let sv = env.store.sort(v);
+        let mut tc = TypeChecker::new(
+            &mut env,
+            crate::tc::Options {
+                unfold_theorems: false,
+            },
+        );
+        let mut r = Recording::new();
+        r.set_row_limit(Some(0));
+        let error = r.result_agrees(&mut tc, a, b).unwrap_err();
+        assert_eq!(
+            crate::certificate::recording_failure(&r, &error).0,
+            "resource_limit"
+        );
+        assert!(r.rules().is_empty());
+        r.set_row_limit(None);
+        let error = r.result_agrees(&mut tc, su, sv).unwrap_err();
+        assert_eq!(error.0, "undeclared universe parameter");
+        assert!(!r.row_limit_hit());
+        assert!(r.rules().is_empty());
+    }
 
     #[test]
     fn result_check_compares_constant_arguments_and_always_rolls_back() {

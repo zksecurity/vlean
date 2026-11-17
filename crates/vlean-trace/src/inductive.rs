@@ -12,7 +12,7 @@ use crate::{
 };
 
 fn err<T>(m: impl Into<String>) -> R<T> {
-    Err(KernelError(m.into()))
+    Err(KernelError::operational(m.into()))
 }
 
 pub enum Outcome {
@@ -743,7 +743,7 @@ pub fn add_inductive(
             .names
             .iter()
             .position(|&n| n == induct)
-            .ok_or_else(|| KernelError("bad constructor".into()))?;
+            .ok_or_else(|| KernelError::operational("bad constructor".into()))?;
         let mut arity = 0;
         let mut it = c.ty;
         while let ExprNode::Pi(_, b) = a.node(it) {
@@ -767,7 +767,7 @@ pub fn add_inductive(
             .and_then(|r| r.lparams.first().copied())
             .filter(|p| !lparams.contains(p))
             .ok_or_else(|| {
-                KernelError("exported recursor lacks the elimination universe".into())
+                KernelError::operational("exported recursor lacks the elimination universe".into())
             })?;
         a.elim_param = Some(p);
         a.elim_level = a.env.store.levels.param(p);
@@ -783,7 +783,7 @@ pub fn add_inductive(
                 .map(|r| r.name)
         })
         .collect::<Option<Vec<_>>>()
-        .ok_or_else(|| KernelError("missing recursor in export".into()))?;
+        .ok_or_else(|| KernelError::operational("missing recursor in export".into()))?;
     let generated = a.mk_recursors(&rec_names)?;
     for g in &generated {
         let exp = recs.iter().find(|r| r.name == g.name).unwrap();

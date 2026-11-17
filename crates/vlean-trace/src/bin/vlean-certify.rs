@@ -111,7 +111,7 @@ fn run() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                     .write(true)
                     .create_new(true)
                     .open(dir.join(&name))
-                    .map_err(|e| vlean_trace::tc::KernelError(e.to_string()))?;
+                    .map_err(|e| vlean_trace::tc::KernelError::operational(e.to_string()))?;
                 let mut writer = BufWriter::new(file);
                 cert.write(
                     &mut writer,
@@ -121,10 +121,10 @@ fn run() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                         vlean_cert::Format::Json
                     },
                 )
-                .map_err(|e| vlean_trace::tc::KernelError(e.to_string()))?;
+                .map_err(|e| vlean_trace::tc::KernelError::operational(e.to_string()))?;
                 writer
                     .flush()
-                    .map_err(|e| vlean_trace::tc::KernelError(e.to_string()))?;
+                    .map_err(|e| vlean_trace::tc::KernelError::operational(e.to_string()))?;
                 emitted += 1;
                 if emitted.is_multiple_of(100) {
                     eprintln!("emitted {emitted} certificates (declaration {i})");

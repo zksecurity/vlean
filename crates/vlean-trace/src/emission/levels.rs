@@ -20,13 +20,12 @@ impl Recording {
         } else {
             match tc.env.store.levels.node(l) {
                 LevelNode::Param(n) => {
-                    let i = ps
-                        .iter()
-                        .position(|&p| p == n)
-                        .ok_or_else(|| KernelError("undeclared universe parameter".into()))?;
+                    let i = ps.iter().position(|&p| p == n).ok_or_else(|| {
+                        KernelError::operational("undeclared universe parameter".into())
+                    })?;
                     let u = *ls
                         .get(i)
-                        .ok_or_else(|| KernelError("universe arity".into()))?;
+                        .ok_or_else(|| KernelError::operational("universe arity".into()))?;
                     self.get_level(us, i, u)?;
                     fs.extend([("i", i as u64), ("u", u as u64)]);
                     ("linstl-param", u)
@@ -265,18 +264,16 @@ impl Recording {
             .scope
             .iter()
             .position(|&p| p == n)
-            .ok_or_else(|| KernelError("undeclared universe parameter".into()))?
+            .ok_or_else(|| KernelError::operational("undeclared universe parameter".into()))?
             as u64;
         let mut fs = vec![("l", l as u64), ("i", i), ("w", w as u64)];
         let (name, out) = match tc.env.store.levels.node(l) {
             LevelNode::Zero => ("lsub-zero", l),
             LevelNode::Param(j) if j == n => ("lsub-param-hit", w),
             LevelNode::Param(j) => {
-                let j = self
-                    .scope
-                    .iter()
-                    .position(|&p| p == j)
-                    .ok_or_else(|| KernelError("undeclared universe parameter".into()))?;
+                let j = self.scope.iter().position(|&p| p == j).ok_or_else(|| {
+                    KernelError::operational("undeclared universe parameter".into())
+                })?;
                 fs.push(("j", j as u64));
                 ("lsub-param-miss", l)
             }
@@ -326,11 +323,10 @@ impl Recording {
         let name = if let Some(n) =
             Self::split_parameter(tc, u).or_else(|| Self::split_parameter(tc, v))
         {
-            let i = self
-                .scope
-                .iter()
-                .position(|&p| p == n)
-                .ok_or_else(|| KernelError("undeclared universe parameter".into()))?;
+            let i =
+                self.scope.iter().position(|&p| p == n).ok_or_else(|| {
+                    KernelError::operational("undeclared universe parameter".into())
+                })?;
             let p = tc.env.store.levels.param(n);
             let w = tc.env.store.levels.succ(p);
             let u0 = self.lsub(tc, u, n, 0)?;
@@ -354,11 +350,9 @@ impl Recording {
             match (tc.env.store.levels.node(u), tc.env.store.levels.node(v)) {
                 (LevelNode::Zero, _) if ku <= kv => "leq-zero",
                 (LevelNode::Param(i), LevelNode::Param(j)) if i == j && ku <= kv => {
-                    let i = self
-                        .scope
-                        .iter()
-                        .position(|&p| p == i)
-                        .ok_or_else(|| KernelError("undeclared universe parameter".into()))?;
+                    let i = self.scope.iter().position(|&p| p == i).ok_or_else(|| {
+                        KernelError::operational("undeclared universe parameter".into())
+                    })?;
                     fs.push(("i", i as u64));
                     "leq-param"
                 }
@@ -369,8 +363,9 @@ impl Recording {
                         self.leq(
                             tc,
                             a,
-                            ku.checked_add(1)
-                                .ok_or_else(|| KernelError("level offset overflow".into()))?,
+                            ku.checked_add(1).ok_or_else(|| {
+                                KernelError::operational("level offset overflow".into())
+                            })?,
                             v,
                             kv,
                         )?,
@@ -386,8 +381,9 @@ impl Recording {
                             u,
                             ku,
                             b,
-                            kv.checked_add(1)
-                                .ok_or_else(|| KernelError("level offset overflow".into()))?,
+                            kv.checked_add(1).ok_or_else(|| {
+                                KernelError::operational("level offset overflow".into())
+                            })?,
                         )?,
                     ));
                     "leq-succ-r"
@@ -415,7 +411,7 @@ impl Recording {
                 }
                 (_, LevelNode::Max(a, b)) => {
                     fs.extend([("a", a as u64), ("b", b as u64)]);
-                    if let Ok(r) = self.attempt(|s| s.leq(tc, u, ku, a, kv)) {
+                    if let Some(r) = self.alternative(|s| s.leq(tc, u, ku, a, kv))? {
                         ps.push((0, r));
                         "leq-max-r1"
                     } else {
@@ -433,7 +429,7 @@ impl Recording {
                         if !self.sign(tc, b, true)? {
                             return Self::unsupported("undecided level sign");
                         }
-                        if let Ok(r) = self.attempt(|s| s.leq(tc, u, ku, a, kv)) {
+                        if let Some(r) = self.alternative(|s| s.leq(tc, u, ku, a, kv))? {
                             ps.push((0, r));
                             "leq-imax-r1"
                         } else {
@@ -442,7 +438,7 @@ impl Recording {
                         }
                     }
                 }
-                _ => return Err(KernelError("level inequality is false".into())),
+                _ => return Err(KernelError::not_applicable("level inequality is false")),
             }
         };
         self.push(name, &fs, &ps, true)
@@ -454,7 +450,7 @@ impl Recording {
         vs: &[L],
     ) -> R<u64> {
         if us.len() != vs.len() {
-            return Err(KernelError("universe arity".into()));
+            return Err(KernelError::operational("universe arity".into()));
         }
         let mut r = self.push("lvleqa-nil", &[("us", 0), ("vs", 0)], &[], true)?;
         for i in 0..us.len() {

@@ -9,7 +9,9 @@ impl Recording {
     }
     fn infer_recorded(&mut self, tc: &mut TypeChecker<'_>, e: E, infer_only: bool) -> R<(E, u64)> {
         if tc.env.store.lbr(e) != 0 {
-            return Err(KernelError("loose bound variable in judgment".into()));
+            return Err(KernelError::operational(
+                "loose bound variable in judgment".into(),
+            ));
         }
         let prefix = if infer_only { "infer" } else { "check" };
         let mut fs = vec![("e", e as u64)];
@@ -20,7 +22,7 @@ impl Recording {
                     .env
                     .store
                     .local_decl(e)
-                    .ok_or_else(|| KernelError("unknown free variable".into()))?;
+                    .ok_or_else(|| KernelError::operational("unknown free variable".into()))?;
                 if d.value.is_some() {
                     return Self::unsupported("let-bound free variable");
                 }
@@ -29,7 +31,9 @@ impl Recording {
             }
             ExprNode::Sort(l) => {
                 if !infer_only && tc.env.store.levels.undef_param(l, &self.scope).is_some() {
-                    return Err(KernelError("undeclared universe parameter".into()));
+                    return Err(KernelError::operational(
+                        "undeclared universe parameter".into(),
+                    ));
                 }
                 let sl = tc.env.store.levels.succ(l);
                 let ty = tc.env.store.sort(sl);
@@ -41,17 +45,19 @@ impl Recording {
                     .env
                     .get(c)
                     .cloned()
-                    .ok_or_else(|| KernelError("unknown constant".into()))?;
+                    .ok_or_else(|| KernelError::operational("unknown constant".into()))?;
                 let us = tc.env.store.llist(ll).to_vec();
                 if us.len() != info.lparams.len() {
-                    return Err(KernelError("universe arity".into()));
+                    return Err(KernelError::operational("universe arity".into()));
                 }
                 if !infer_only
                     && us
                         .iter()
                         .any(|&l| tc.env.store.levels.undef_param(l, &self.scope).is_some())
                 {
-                    return Err(KernelError("undeclared universe parameter".into()));
+                    return Err(KernelError::operational(
+                        "undeclared universe parameter".into(),
+                    ));
                 }
                 let ty = self.instantiate_lparams(tc, info.ty, &info.lparams, &us)?;
                 let us = self.level_array(&us);
@@ -69,7 +75,7 @@ impl Recording {
                 let (ft, fr) = self.infer(tc, f, infer_only)?;
                 let (p, rp) = self.reduce(tc, ft, true)?;
                 let ExprNode::Pi(a_ty, b) = tc.env.store.node(p) else {
-                    return Err(KernelError("function expected".into()));
+                    return Err(KernelError::operational("function expected".into()));
                 };
                 ps.push((0, fr));
                 self.optional_red(ft, p, rp, 1, &mut ps)?;
@@ -100,7 +106,7 @@ impl Recording {
                     let (s, sr) = self.infer(tc, a, infer_only)?;
                     let (sort_u, red) = self.reduce(tc, s, true)?;
                     let ExprNode::Sort(ul) = tc.env.store.node(sort_u) else {
-                        return Err(KernelError("type expected".into()));
+                        return Err(KernelError::operational("type expected".into()));
                     };
                     ps.push((0, sr));
                     self.optional_red(s, sort_u, red, 1, &mut ps)?;
@@ -122,7 +128,7 @@ impl Recording {
                     ps.push((if infer_only { 0 } else { 2 }, br));
                     let body = self.abstract_vars(tc, bt, &[x], d, 0)?;
                     if self.fvb(tc, body)? > d {
-                        return Err(KernelError("abstraction freshness".into()));
+                        return Err(KernelError::operational("abstraction freshness".into()));
                     }
                     let ty = tc.env.store.pi(a, body);
                     fs.extend([("B_prime", bt as u64), ("B", body as u64), ("P", ty as u64)]);
@@ -132,7 +138,7 @@ impl Recording {
                     let (sort_v, red) = self.reduce(tc, bt, true)?;
                     self.optional_red(bt, sort_v, red, 3, &mut ps)?;
                     let ExprNode::Sort(v) = tc.env.store.node(sort_v) else {
-                        return Err(KernelError("type expected".into()));
+                        return Err(KernelError::operational("type expected".into()));
                     };
                     let im = tc.env.store.levels.mk(LevelNode::IMax(u.unwrap(), v));
                     let ty = tc.env.store.sort(im);
@@ -152,7 +158,7 @@ impl Recording {
                     let (s, sr) = self.infer(tc, a, false)?;
                     let (sort_u, red) = self.reduce(tc, s, true)?;
                     let ExprNode::Sort(u) = tc.env.store.node(sort_u) else {
-                        return Err(KernelError("type expected".into()));
+                        return Err(KernelError::operational("type expected".into()));
                     };
                     ps.push((0, sr));
                     self.optional_red(s, sort_u, red, 1, &mut ps)?;
@@ -209,7 +215,7 @@ impl Recording {
                 .map(Some),
             (Some(a), _) => Ok(Some(a)),
             (_, Some(b)) => Ok(Some(b)),
-            _ => Err(KernelError("missing reduction step".into())),
+            _ => Err(KernelError::operational("missing reduction step".into())),
         }
     }
     pub fn unfold(&mut self, tc: &mut TypeChecker<'_>, e: E) -> R<(E, Option<u64>)> {
@@ -222,7 +228,7 @@ impl Recording {
                     .env
                     .get(c)
                     .cloned()
-                    .ok_or_else(|| KernelError("unknown constant".into()))?;
+                    .ok_or_else(|| KernelError::operational("unknown constant".into()))?;
                 let value = match info.kind {
                     ConstKind::Def { value, .. } => value,
                     ConstKind::Thm { .. } if tc.opts.unfold_theorems => {
@@ -232,7 +238,7 @@ impl Recording {
                 };
                 let us = tc.env.store.llist(ll).to_vec();
                 if us.len() != info.lparams.len() {
-                    return Err(KernelError("universe arity".into()));
+                    return Err(KernelError::operational("universe arity".into()));
                 }
                 let out = self.instantiate_lparams(tc, value, &info.lparams, &us)?;
                 let us = self.level_array(&us);

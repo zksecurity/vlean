@@ -80,10 +80,12 @@ impl Recording {
         }
         if let Some(declared) = declared {
             if declared.iter().copied().collect::<HashSet<_>>().len() != declared.len() {
-                return Err(KernelError("duplicate universe level parameter".into()));
+                return Err(KernelError::operational(
+                    "duplicate universe level parameter".into(),
+                ));
             }
             if !params.iter().all(|p| declared.contains(p)) {
-                return Err(KernelError(
+                return Err(KernelError::operational(
                     "undeclared universe parameter in recorded operation".into(),
                 ));
             }

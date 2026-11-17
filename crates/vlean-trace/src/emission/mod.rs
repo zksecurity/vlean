@@ -56,7 +56,7 @@ impl RecordedRule {
         if source {
             self.source_scope
                 .as_deref()
-                .ok_or_else(|| KernelError("missing source parameter scope".into()))
+                .ok_or_else(|| KernelError::operational("missing source parameter scope".into()))
         } else {
             Ok(&self.scope)
         }
@@ -156,7 +156,7 @@ impl Recording {
             .is_some_and(|limit| self.rules.len() >= limit)
         {
             self.row_limit_hit = true;
-            return Err(KernelError(format!(
+            return Err(KernelError::operational(format!(
                 "recording row limit exceeded: {}",
                 self.row_limit.unwrap()
             )));
@@ -170,7 +170,7 @@ impl Recording {
                     .unwrap_or(0)
                     .max(floor)
                     .checked_add(1)
-                    .ok_or_else(|| KernelError("emission rank overflow".into()))?,
+                    .ok_or_else(|| KernelError::operational("emission rank overflow".into()))?,
             )
         } else {
             None
@@ -189,7 +189,7 @@ impl Recording {
         };
         vlean_cert::schema::catalog()
             .validate_rule_shape(&instance)
-            .map_err(|e| KernelError(e.to_string()))?;
+            .map_err(|e| KernelError::operational(e.to_string()))?;
         self.rules.push(RecordedRule {
             instance,
             scope: self.scope.clone(),
@@ -225,7 +225,9 @@ impl Recording {
         p
     }
     fn unsupported<T>(what: &str) -> R<T> {
-        Err(KernelError(format!("unsupported certificate step: {what}")))
+        Err(KernelError::operational(format!(
+            "unsupported certificate step: {what}"
+        )))
     }
     pub fn check(&mut self, tc: &mut TypeChecker<'_>, e: E, scope: &[N]) -> R<(E, u64)> {
         self.attempt(|s| {
@@ -257,7 +259,9 @@ impl Recording {
         if from != to {
             ps.push((
                 index,
-                rank.ok_or_else(|| KernelError("missing reduction derivation".into()))?,
+                rank.ok_or_else(|| {
+                    KernelError::operational("missing reduction derivation".into())
+                })?,
             ));
         }
         Ok(())

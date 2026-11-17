@@ -30,7 +30,7 @@ impl Recording {
             .as_ref()
             .is_some_and(|stamp| !env.store.retains(stamp))
         {
-            return Err(KernelError(
+            return Err(KernelError::operational(
                 "recording arena was rolled back, shrunk, or replaced before materialization"
                     .into(),
             ));
@@ -50,7 +50,7 @@ impl Recording {
         opts: Options,
     ) -> R<u64> {
         if self.transaction_depth != 0 {
-            return Err(KernelError(
+            return Err(KernelError::operational(
                 "admission publishing requires an outermost transaction".into(),
             ));
         }
@@ -59,12 +59,12 @@ impl Recording {
             .as_ref()
             .is_some_and(|stamp| !env.store.retains(stamp))
         {
-            return Err(KernelError(
+            return Err(KernelError::operational(
                 "recording arena was rolled back, shrunk, or replaced between admissions".into(),
             ));
         }
         if self.admissions.contains_key(&c.name) || env.get(c.name).is_some() {
-            return Err(KernelError(
+            return Err(KernelError::operational(
                 "constant already present in admission environment".into(),
             ));
         }
@@ -94,7 +94,7 @@ impl Recording {
     pub(super) fn constant_fact_rank(&self, c: &ConstInfo) -> R<u64> {
         let Some(admitted) = self.admissions.get(&c.name) else {
             if self.constant_ranks.contains_key(&c.name) {
-                return Err(KernelError(
+                return Err(KernelError::operational(
                     "constant rank has no admission provider".into(),
                 ));
             }
@@ -105,7 +105,11 @@ impl Recording {
             ConstKind::Def { value, .. } => (SlotKind::Definition, Some(value)),
             ConstKind::Thm { value } => (SlotKind::Theorem, Some(value)),
             ConstKind::Opaque { value } => (SlotKind::Opaque, Some(value)),
-            _ => return Err(KernelError("admitted constant kind changed".into())),
+            _ => {
+                return Err(KernelError::operational(
+                    "admitted constant kind changed".into(),
+                ))
+            }
         };
         if admitted.ty != c.ty
             || admitted.lparams != c.lparams
@@ -113,7 +117,9 @@ impl Recording {
             || admitted.value != value
             || self.constant_ranks.get(&c.name) != Some(&admitted.rank)
         {
-            return Err(KernelError("admitted constant interface changed".into()));
+            return Err(KernelError::operational(
+                "admitted constant interface changed".into(),
+            ));
         }
         Ok(admitted.rank)
     }
@@ -125,7 +131,9 @@ impl Recording {
         axioms: u64,
     ) -> R<u64> {
         if self.admissions.contains_key(&c.name) {
-            return Err(KernelError("duplicate recorded admission".into()));
+            return Err(KernelError::operational(
+                "duplicate recorded admission".into(),
+            ));
         }
         let (name, kind, value) = match c.kind {
             ConstKind::Axiom => ("adm-axiom", SlotKind::Axiom, None),
@@ -135,12 +143,14 @@ impl Recording {
             _ => return Self::unsupported("admission outside the base calculus"),
         };
         if tc.env.store.lbr(c.ty) != 0 || self.fvb(tc, c.ty)? != 0 {
-            return Err(KernelError("open declaration type".into()));
+            return Err(KernelError::operational("open declaration type".into()));
         }
         let (s, sr) = self.infer(tc, c.ty, false)?;
         let (sort_l, red) = self.reduce(tc, s, true)?;
         let ExprNode::Sort(l) = tc.env.store.node(sort_l) else {
-            return Err(KernelError("declaration type is not a type".into()));
+            return Err(KernelError::operational(
+                "declaration type is not a type".into(),
+            ));
         };
         let mut ps = vec![(0, sr)];
         self.optional_red(s, sort_l, red, 1, &mut ps)?;
@@ -155,7 +165,7 @@ impl Recording {
         ];
         if let Some(v) = value {
             if tc.env.store.lbr(v) != 0 || self.fvb(tc, v)? != 0 {
-                return Err(KernelError("open declaration value".into()));
+                return Err(KernelError::operational("open declaration value".into()));
             }
             let (vt, vr) = self.infer(tc, v, false)?;
             ps.push((2, vr));
@@ -251,7 +261,7 @@ mod tests {
                 assert_eq!(r.emit_admission(&mut tc, &c, 2)?, 3);
                 Ok(())
             })?;
-            Err(KernelError("discard both admissions".into()))
+            Err(KernelError::operational("discard both admissions".into()))
         });
         assert!(result.is_err());
         assert_eq!(r, before);

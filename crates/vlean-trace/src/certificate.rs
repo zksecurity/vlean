@@ -11,11 +11,11 @@ use vlean_cert::{self as c, schema::FieldType, Field};
 use vlean_hash as h;
 impl From<h::HashError> for KernelError {
     fn from(e: h::HashError) -> Self {
-        Self(e.to_string())
+        Self::operational(e.to_string())
     }
 }
 fn error<T>(message: impl Into<String>) -> R<T> {
-    Err(KernelError(message.into()))
+    Err(KernelError::operational(message.into()))
 }
 fn store<T>() -> c::Store<T> {
     c::Store {
@@ -83,9 +83,9 @@ impl Boundary {
         Ok(Self { entries })
     }
     fn get(&self, n: N) -> R<&Addressed> {
-        self.entries
-            .get(&n)
-            .ok_or_else(|| KernelError(format!("no addressed interface for constant {n}")))
+        self.entries.get(&n).ok_or_else(|| {
+            KernelError::operational(format!("no addressed interface for constant {n}"))
+        })
     }
 }
 /// One selected batch. Imports are the explicitly unselected dependencies.
@@ -234,11 +234,10 @@ impl<'a> Materializer<'a> {
         let (node, lpb) = match self.env.store.levels.node(l) {
             KLevel::Zero => (c::LevelNode::Zero, 0),
             KLevel::Param(n) => {
-                let i = scope
-                    .iter()
-                    .position(|x| *x == n)
-                    .ok_or_else(|| KernelError("unbound universe parameter".into()))?
-                    as u64;
+                let i =
+                    scope.iter().position(|x| *x == n).ok_or_else(|| {
+                        KernelError::operational("unbound universe parameter".into())
+                    })? as u64;
                 (c::LevelNode::Param { index: i }, i + 1)
             }
             KLevel::Succ(a) => {
@@ -358,7 +357,7 @@ impl<'a> Materializer<'a> {
                     .r
                     .free_variables()
                     .get(&e)
-                    .ok_or_else(|| KernelError("unmapped free variable".into()))?;
+                    .ok_or_else(|| KernelError::operational("unmapped free variable".into()))?;
                 let ty = self.expr(f.ty, scope)?;
                 children.push(ty);
                 c::ExprNode::Fvar { level: f.level, ty }
@@ -411,7 +410,7 @@ impl<'a> Materializer<'a> {
             fvb = fvb.max(
                 level
                     .checked_add(1)
-                    .ok_or_else(|| KernelError("fvb overflow".into()))?,
+                    .ok_or_else(|| KernelError::operational("fvb overflow".into()))?,
             );
         }
         if let Some(ax) = own_ax {
@@ -439,7 +438,8 @@ impl<'a> Materializer<'a> {
                 scope
                     .iter()
                     .position(|x| *x == n)
-                    .ok_or_else(|| KernelError("unbound parameter".into()))? as u64,
+                    .ok_or_else(|| KernelError::operational("unbound parameter".into()))?
+                    as u64,
             )?,
             KLevel::Succ(a) => h::level_succ(&self.level_hash(a, scope)?),
             KLevel::Max(a, b) => {
@@ -701,7 +701,7 @@ impl<'a> Materializer<'a> {
             };
             c::schema::catalog()
                 .validate_import_shape(&kind, &import)
-                .map_err(|e| KernelError(e.to_string()))?;
+                .map_err(|e| KernelError::operational(e.to_string()))?;
             self.cert.imports.push(import);
         }
         self.cert.slots.rows[id as usize].node.ty = ty;
@@ -722,7 +722,7 @@ impl<'a> Materializer<'a> {
                 .r
                 .level_arrays()
                 .get(id as usize)
-                .ok_or_else(|| KernelError("bad level-array handle".into()))?;
+                .ok_or_else(|| KernelError::operational("bad level-array handle".into()))?;
             let cell = if let Some((p, l)) = raw {
                 let p = self.array(p, scope, true)?;
                 let l = self.level(l, scope)?;
@@ -732,11 +732,10 @@ impl<'a> Materializer<'a> {
             };
             self.level_cell(cell)
         } else {
-            let raw = *self
-                .r
-                .expression_arrays()
-                .get(id as usize)
-                .ok_or_else(|| KernelError("bad expression-array handle".into()))?;
+            let raw =
+                *self.r.expression_arrays().get(id as usize).ok_or_else(|| {
+                    KernelError::operational("bad expression-array handle".into())
+                })?;
             let cell = if let Some((p, e)) = raw {
                 let p = self.array(p, scope, false)?;
                 let e = self.expr(e, scope)?;
@@ -784,7 +783,7 @@ impl<'a> Materializer<'a> {
             }
             c::schema::catalog()
                 .validate_rule_shape(&row)
-                .map_err(|e| KernelError(e.to_string()))?;
+                .map_err(|e| KernelError::operational(e.to_string()))?;
             self.cert.rules.push(row);
         }
         let mut roots = vec![];
@@ -845,7 +844,7 @@ pub fn emit_selected(
                 if requested.contains(&name) {
                     batch
                         .admit(&mut env, c)
-                        .map_err(|e| KernelError(format!("{name}: {e}")))?;
+                        .map_err(|e| KernelError::operational(format!("{name}: {e}")))?;
                     found.insert(name);
                 } else {
                     env.add(c);
@@ -1109,7 +1108,10 @@ pub fn emit_supported_filtered(
     Ok(report)
 }
 
-fn recording_failure(recording: &Recording, error: &KernelError) -> (&'static str, String) {
+pub(crate) fn recording_failure(
+    recording: &Recording,
+    error: &KernelError,
+) -> (&'static str, String) {
     let class = if recording.row_limit_hit() {
         "resource_limit"
     } else {
@@ -1124,7 +1126,8 @@ mod review_tests {
     #[test]
     fn diagnostic_text_does_not_imply_resource_limit() {
         let r = Recording::new();
-        let error = KernelError("unrelated failure containing row limit exceeded".into());
+        let error =
+            KernelError::operational("unrelated failure containing row limit exceeded".into());
         let (class, reason) = recording_failure(&r, &error);
         assert_eq!(class, "recorder_defect");
         assert_eq!(reason, error.0);

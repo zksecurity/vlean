@@ -172,6 +172,15 @@ impl Recording {
         result
     }
 
+    /// Roll back a failed search branch, but never conceal operational errors.
+    pub(super) fn alternative<T>(&mut self, f: impl FnOnce(&mut Self) -> R<T>) -> R<Option<T>> {
+        match self.attempt(f) {
+            Ok(value) => Ok(Some(value)),
+            Err(error) if error.is_not_applicable() => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
     pub(super) fn attempt_bool(&mut self, f: impl FnOnce(&mut Self) -> R<bool>) -> R<bool> {
         let cp = self.checkpoint();
         let result = f(self);
@@ -197,12 +206,50 @@ impl Recording {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn alternatives_propagate_operational_errors_and_allow_search_failure() {
+        let mut r = Recording::new();
+        r.set_row_limit(Some(0));
+        let error = r
+            .alternative(|r| r.structural("inst-skip", &[("e", 0), ("s", 0), ("k", 0)]))
+            .unwrap_err();
+        assert_eq!(
+            crate::certificate::recording_failure(&r, &error).0,
+            "resource_limit"
+        );
+        assert!(r.rules().is_empty());
+        r.set_row_limit(None);
+        let (mut env, _) = crate::env::load(std::io::Cursor::new("")).unwrap();
+        let one = env.store.levels.one();
+        let param = env.store.levels.param(42);
+        let mut tc = checker(&mut env);
+        let overflow = r
+            .alternative(|r| r.level_leq(&mut tc, one, u64::MAX, 0, 0))
+            .unwrap_err();
+        assert_eq!(overflow.0, "level offset overflow");
+        let scope = r
+            .alternative(|r| r.level_leq(&mut tc, param, 0, param, 0))
+            .unwrap_err();
+        assert_eq!(scope.0, "undeclared universe parameter");
+        assert!(!r.row_limit_hit());
+        let mut next = false;
+        let result = r
+            .alternative::<()>(|_| Err(KernelError::not_applicable("no rule")))
+            .unwrap();
+        if result.is_none() {
+            next = true;
+            row(&mut r, 0);
+        }
+        assert!(next);
+        assert_eq!(r.rules().len(), 1);
+    }
+
     fn row(r: &mut Recording, e: u64) {
         r.structural("inst-skip", &[("e", e), ("s", 0), ("k", 0)])
             .unwrap();
     }
     fn fail<T>() -> R<T> {
-        Err(KernelError("discard this branch".into()))
+        Err(KernelError::operational("discard this branch".into()))
     }
     fn checker(env: &mut crate::env::Env) -> TypeChecker<'_> {
         TypeChecker::new(

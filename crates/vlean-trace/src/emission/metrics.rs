@@ -104,7 +104,7 @@ mod tests {
         let failed: crate::tc::R<()> = r.attempt(|r| {
             let key = r.key("probe", &[], vec![1, 2]);
             r.memo_insert(key, 1);
-            Err(crate::tc::KernelError("probe".into()))
+            Err(crate::tc::KernelError::operational("probe".into()))
         });
         assert!(failed.is_err());
         let m = snapshot();

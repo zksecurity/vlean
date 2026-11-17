@@ -18,7 +18,24 @@ use crate::{
 };
 
 #[derive(Debug, Clone)]
-pub struct KernelError(pub String);
+pub struct KernelError(pub String, ErrorKind);
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ErrorKind {
+    Operational,
+    NotApplicable,
+}
+impl KernelError {
+    pub fn operational(message: String) -> Self {
+        Self(message, ErrorKind::Operational)
+    }
+    /// A reconstruction rule does not apply; an alternative may be tried.
+    pub(crate) fn not_applicable(message: impl Into<String>) -> Self {
+        Self(message.into(), ErrorKind::NotApplicable)
+    }
+    pub(crate) fn is_not_applicable(&self) -> bool {
+        self.1 == ErrorKind::NotApplicable
+    }
+}
 impl std::fmt::Display for KernelError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&self.0)
@@ -29,7 +46,7 @@ impl std::error::Error for KernelError {}
 pub type R<T> = Result<T, KernelError>;
 
 fn err<T>(m: impl Into<String>) -> R<T> {
-    Err(KernelError(m.into()))
+    Err(KernelError::operational(m.into()))
 }
 
 /// `LEAN_NAT_MAX_SIZE` default: 128 MB.
@@ -617,7 +634,7 @@ impl<'a> TypeChecker<'a> {
                     .env
                     .prims
                     .nat
-                    .ok_or_else(|| KernelError("Nat missing".into()))?;
+                    .ok_or_else(|| KernelError::operational("Nat missing".into()))?;
                 let ty = self.st().cnst(n, &[]);
                 self.stats.bump("infer_nat_literal");
                 Ok(ty)
@@ -627,7 +644,7 @@ impl<'a> TypeChecker<'a> {
                     .env
                     .prims
                     .string
-                    .ok_or_else(|| KernelError("String missing".into()))?;
+                    .ok_or_else(|| KernelError::operational("String missing".into()))?;
                 let ty = self.st().cnst(n, &[]);
                 self.stats.bump("infer_string_literal");
                 Ok(ty)
@@ -802,12 +819,12 @@ impl<'a> TypeChecker<'a> {
             .env
             .prims
             .nat_zero
-            .ok_or_else(|| KernelError("Nat.zero missing".into()))?;
+            .ok_or_else(|| KernelError::operational("Nat.zero missing".into()))?;
         let succ = self
             .env
             .prims
             .nat_succ
-            .ok_or_else(|| KernelError("Nat.succ missing".into()))?;
+            .ok_or_else(|| KernelError::operational("Nat.succ missing".into()))?;
         self.stats.bump("expand_nat_literal");
         if v.is_zero() {
             Ok(self.st().cnst(zero, &[]))
@@ -1277,7 +1294,7 @@ impl<'a> TypeChecker<'a> {
         } else {
             self.env.prims.bool_false
         };
-        let n = n.ok_or_else(|| KernelError("Bool missing".into()))?;
+        let n = n.ok_or_else(|| KernelError::operational("Bool missing".into()))?;
         Ok(self.st().cnst(n, &[]))
     }
 
