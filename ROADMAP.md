@@ -154,7 +154,7 @@ lean4export output.
 Done 2026-11-17: `DESIGN.md` section 11.2 and `crates/vlean-cert`. Seven codec tests pass;
 `cargo clippy -p vlean-cert --all-targets -- -D warnings` is clean. Codec decoding checks format,
 version, and byte limits; derivation validation remains A3. Opus 5.5 review found no blocker to
-closing A1; its schema gap is tracked as an A2 prerequisite, with wire semantics clarified in
+closing A1; its schema gap was resolved by the first A2 item, with wire semantics clarified in
 section 11.2.
 
 - [x] Define the format and record it in `DESIGN.md` section 11: per batch, the expression, level,
@@ -167,10 +167,15 @@ section 11.2.
 
 ### A2. Tracer emission (base calculus)
 
-- [ ] Before emission, specify every rule's field names/types in `docs/rules.md`, including
+Schema prerequisite done 2026-11-17: `docs/rules.md` section 14 specifies 98 rule schemas and
+four import info schemas; `docs/rule-fields.json` is embedded by `vlean_cert::schema` for all
+consumers. Thirteen certificate tests pass (seven codec, six schema); Clippy and formatting are
+clean. Tracer instrumentation and certificate emission remain below.
+
+- [x] Before emission, specify every rule's field names/types in `docs/rules.md`, including
       anonymous intermediate node/array ids, expanded rule families, fixed premise-rank indices
       (including constant facts), and per-kind import info-field schemas; share this specification
-      with A3 and trace generation (`DESIGN.md` section 11.2 and Appendix E).
+      with A3 and trace generation (`DESIGN.md` section 11.2).
 - [ ] Instrument `vlean-trace` so that every successful step emits catalog rule instances:
       `infer_*` and `check` to `Check` and `Infer` rules; `whnf_core` and `unfold_definition` to
       `Red` steps; the branches of `is_def_eq_core` to `DefEq` rules; `is_geq` and
