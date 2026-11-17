@@ -1,0 +1,345 @@
+use crate::air::{c, Bus, Spec, D, E};
+
+pub(crate) const BVAR: u32 = 0;
+pub(crate) const FVAR: u32 = 1;
+pub(crate) const SORT: u32 = 2;
+pub(crate) const CONST: u32 = 3;
+pub(crate) const APP: u32 = 4;
+pub(crate) const LAM: u32 = 5;
+pub(crate) const PI: u32 = 6;
+pub(crate) const LET: u32 = 7;
+pub(crate) const ZERO: u32 = 0;
+pub(crate) const PARAM: u32 = 1;
+pub(crate) const SUCC: u32 = 2;
+pub(crate) const MAX: u32 = 3;
+pub(crate) const IMAX: u32 = 4;
+pub(crate) const AXIOM: u32 = 0;
+pub(crate) const DEF: u32 = 1;
+pub(crate) const THM: u32 = 2;
+pub(crate) const OPAQUE: u32 = 3;
+pub(crate) const IND: u32 = 4;
+pub(crate) const CTOR: u32 = 5;
+pub(crate) const REC: u32 = 6;
+
+pub(crate) const EXPR_FIELDS: [&str; 8] = ["kind", "x", "y", "z", "lbr", "fvb", "lpb", "ax"];
+pub(crate) const LEVEL_FIELDS: [&str; 4] = ["kind", "x", "y", "lpb"];
+pub(crate) const EA_FIELDS: [&str; 6] = ["snoc", "prefix", "entry", "len", "lbr", "fvb"];
+pub(crate) const LA_FIELDS: [&str; 5] = ["snoc", "prefix", "entry", "len", "lpb"];
+pub(crate) const SLOT_FIELDS: [&str; 7] = ["kind", "u", "ty", "value", "has_value", "ax", "rank"];
+
+#[derive(Clone)]
+pub(crate) struct Expr {
+    pub kind: E,
+    pub fields: [E; 3],
+    pub lbr: E,
+    pub fvb: E,
+    pub lpb: E,
+    pub ax: E,
+}
+
+impl From<[E; 8]> for Expr {
+    fn from([kind, x, y, z, lbr, fvb, lpb, ax]: [E; 8]) -> Self {
+        Self {
+            kind,
+            fields: [x, y, z],
+            lbr,
+            fvb,
+            lpb,
+            ax,
+        }
+    }
+}
+
+#[derive(Clone)]
+pub(crate) struct Level {
+    pub kind: E,
+    pub fields: [E; 2],
+    pub lpb: E,
+}
+
+impl From<[E; 4]> for Level {
+    fn from([kind, x, y, lpb]: [E; 4]) -> Self {
+        Self {
+            kind,
+            fields: [x, y],
+            lpb,
+        }
+    }
+}
+
+#[derive(Clone)]
+pub(crate) struct Slot {
+    pub kind: E,
+    pub u: E,
+    pub ty: E,
+    pub value: E,
+    pub has_value: E,
+    pub ax: E,
+    pub rank: E,
+    pub name: D,
+    pub address: D,
+}
+
+impl From<[E; 23]> for Slot {
+    fn from(row: [E; 23]) -> Self {
+        let [kind, u, ty, value, has_value, ax, rank, n0, n1, n2, n3, n4, n5, n6, n7, a0, a1, a2, a3, a4, a5, a6, a7] =
+            row;
+        Self {
+            kind,
+            u,
+            ty,
+            value,
+            has_value,
+            ax,
+            rank,
+            name: [n0, n1, n2, n3, n4, n5, n6, n7],
+            address: [a0, a1, a2, a3, a4, a5, a6, a7],
+        }
+    }
+}
+
+pub(crate) fn expression(s: &mut Spec, g: &E, id: E) -> Expr {
+    s.record(Bus::Expr, id, g).into()
+}
+
+pub(crate) fn level(s: &mut Spec, g: &E, id: E) -> Level {
+    s.record(Bus::Level, id, g).into()
+}
+
+pub(crate) fn slot(s: &mut Spec, g: &E, id: E) -> Slot {
+    s.record(Bus::Slot, id, g).into()
+}
+
+pub(crate) fn declaration_expr(s: &mut Spec, g: &E, expr: &Expr, universes: E) {
+    s.eq(g.clone(), expr.lbr.clone(), c(0));
+    s.eq(g.clone(), expr.fvb.clone(), c(0));
+    s.le(g, expr.lpb.clone(), universes);
+}
+
+pub(crate) fn expression_air(arity: usize) -> Spec {
+    let mut s = Spec::new(format!("expression-{arity}"), 0);
+    let valid = s.valid.clone();
+    let seq = s.input("seq");
+    s.sequence(seq.clone());
+    let id = seq.scale(4) + c(arity as u32);
+    s.range(&valid, id.clone());
+    let row = EXPR_FIELDS.map(|name| s.input(name));
+    let expr = Expr::from(row.clone());
+    for x in [expr.lbr.clone(), expr.fvb.clone(), expr.lpb.clone()] {
+        s.range(&valid, x);
+    }
+    let [x, y, z] = expr.fields.clone();
+    let kinds: &[u32] = match arity {
+        0 => &[BVAR],
+        1 => &[SORT],
+        2 => &[FVAR, CONST, APP, LAM, PI],
+        3 => &[LET],
+        _ => unreachable!(),
+    };
+    let mut recognized = c(0);
+    for &kind in kinds {
+        let eq = s.is_zero(&valid, expr.kind.clone() - c(kind));
+        let g = s.and(valid.clone(), eq);
+        recognized = recognized + g.clone();
+        for field in &expr.fields[arity..] {
+            // A bound variable carries its index in the first payload field.
+            if kind != BVAR {
+                s.eq(g.clone(), field.clone(), c(0));
+            }
+        }
+        match kind {
+            BVAR => {
+                s.range(&g, x.clone());
+                s.eq(g.clone(), y.clone(), c(0));
+                s.eq(g.clone(), z.clone(), c(0));
+                attributes(&mut s, &g, &expr, [x.clone() + c(1), c(0), c(0), c(0)]);
+            }
+            FVAR => {
+                s.range(&g, x.clone());
+                s.lt(&g, y.clone(), id.clone());
+                let a = expression(&mut s, &g, y.clone());
+                s.eq(g.clone(), a.lbr, c(0));
+                s.le(&g, a.fvb, x.clone());
+                attributes(&mut s, &g, &expr, [c(0), x.clone() + c(1), a.lpb, a.ax]);
+            }
+            SORT => {
+                let a = level(&mut s, &g, x.clone());
+                attributes(&mut s, &g, &expr, [c(0), c(0), a.lpb, c(0)]);
+            }
+            CONST => {
+                let slot = slot(&mut s, &g, x.clone());
+                let [_, _, _, _, lpb] = s.record(Bus::LevelArray, y.clone(), &g);
+                attributes(&mut s, &g, &expr, [c(0), c(0), lpb, slot.ax]);
+            }
+            APP | LAM | PI | LET => {
+                s.lt(&g, x.clone(), id.clone());
+                s.lt(&g, y.clone(), id.clone());
+                let a = expression(&mut s, &g, x.clone());
+                let b = expression(&mut s, &g, y.clone());
+                let b_lbr = if matches!(kind, LAM | PI) {
+                    s.pred(&g, b.lbr)
+                } else {
+                    b.lbr
+                };
+                let (lbr, fvb, lpb, extra_ax) = if kind == LET {
+                    s.lt(&g, z.clone(), id.clone());
+                    let d = expression(&mut s, &g, z.clone());
+                    let lbr = s.pred(&g, d.lbr);
+                    let lb = s.maximum(&g, b_lbr, lbr);
+                    let fb = s.maximum(&g, b.fvb, d.fvb);
+                    let lp = s.maximum(&g, b.lpb, d.lpb);
+                    (lb, fb, lp, d.ax)
+                } else {
+                    (b_lbr, b.fvb, b.lpb, c(0))
+                };
+                s.max(&g, a.lbr, lbr, expr.lbr.clone());
+                s.max(&g, a.fvb, fvb, expr.fvb.clone());
+                s.max(&g, a.lpb, lpb, expr.lpb.clone());
+                s.lookup(
+                    Bus::AxiomUnion,
+                    [expr.ax.clone(), a.ax, b.ax, extra_ax],
+                    g.clone(),
+                );
+            }
+            _ => unreachable!(),
+        }
+    }
+    s.eq(c(1), recognized, valid.clone());
+    s.provide(Bus::Expr, std::iter::once(id).chain(row), valid);
+    s
+}
+
+fn attributes(s: &mut Spec, g: &E, expr: &Expr, [lbr, fvb, lpb, ax]: [E; 4]) {
+    s.eq(g.clone(), expr.lbr.clone(), lbr);
+    s.eq(g.clone(), expr.fvb.clone(), fvb);
+    s.eq(g.clone(), expr.lpb.clone(), lpb);
+    let [_, _, a, b, c0, d, e, f, h, i] = s.record(Bus::AxiomSet, expr.ax.clone(), g);
+    let [_, _, a0, b0, c1, d0, e0, f0, h0, i0] = s.record(Bus::AxiomSet, ax, g);
+    s.digest_eq(
+        g,
+        &[a, b, c0, d, e, f, h, i],
+        &[a0, b0, c1, d0, e0, f0, h0, i0],
+    );
+}
+
+pub(crate) fn level_air() -> Spec {
+    let mut s = Spec::new("level-store", 0);
+    let v = s.valid.clone();
+    let id = s.input("seq");
+    s.sequence(id.clone());
+    let row = LEVEL_FIELDS.map(|name| s.input(name));
+    let [kind, x, y, lpb] = row.clone();
+    s.range(&v, lpb.clone());
+    let mut recognized = c(0);
+    for k in [ZERO, PARAM, SUCC, MAX, IMAX] {
+        let eq = s.is_zero(&v, kind.clone() - c(k));
+        let g = s.and(v.clone(), eq);
+        recognized = recognized + g.clone();
+        if k != MAX && k != IMAX {
+            s.eq(g.clone(), y.clone(), c(0));
+        }
+        match k {
+            ZERO => {
+                s.eq(g.clone(), x.clone(), c(0));
+                s.eq(g, lpb.clone(), c(0));
+            }
+            PARAM => {
+                s.range(&g, x.clone());
+                s.eq(g, lpb.clone(), x.clone() + c(1));
+            }
+            SUCC => {
+                s.lt(&g, x.clone(), id.clone());
+                let a = level(&mut s, &g, x.clone());
+                s.eq(g, lpb.clone(), a.lpb);
+            }
+            MAX | IMAX => {
+                s.lt(&g, x.clone(), id.clone());
+                s.lt(&g, y.clone(), id.clone());
+                let a = level(&mut s, &g, x.clone());
+                let b = level(&mut s, &g, y.clone());
+                s.max(&g, a.lpb, b.lpb, lpb.clone());
+            }
+            _ => unreachable!(),
+        }
+    }
+    s.eq(c(1), recognized, v.clone());
+    s.provide(Bus::Level, std::iter::once(id).chain(row), v);
+    s
+}
+
+pub(crate) fn array_air(universe: bool) -> Spec {
+    let (name, bus, fields) = if universe {
+        ("level-array-store", Bus::LevelArray, LA_FIELDS.as_slice())
+    } else {
+        (
+            "expression-array-store",
+            Bus::ExprArray,
+            EA_FIELDS.as_slice(),
+        )
+    };
+    let mut s = Spec::new(name, 0);
+    let v = s.valid.clone();
+    let id = s.input("seq");
+    s.sequence(id.clone());
+    let row: Vec<_> = fields.iter().map(|name| s.input(name)).collect();
+    let [snoc, prefix, entry, len, attr, rest @ ..] = row.as_slice() else {
+        unreachable!()
+    };
+    s.boolean(v.clone(), snoc.clone());
+    let g = s.and(v.clone(), snoc.clone());
+    let nil = v.clone() - g.clone();
+    for field in &row[1..] {
+        s.eq(nil.clone(), field.clone(), c(0));
+    }
+    s.range(&v, len.clone());
+    s.lt(&g, prefix.clone(), id.clone());
+    if universe {
+        let [_, _, _, plen, plpb] = s.record(bus, prefix.clone(), &g);
+        let e = level(&mut s, &g, entry.clone());
+        s.eq(g.clone(), len.clone(), plen + c(1));
+        s.max(&g, plpb, e.lpb, attr.clone());
+    } else {
+        let [_, _, _, plen, plbr, pfvb] = s.record(bus, prefix.clone(), &g);
+        let e = expression(&mut s, &g, entry.clone());
+        s.eq(g.clone(), len.clone(), plen + c(1));
+        s.max(&g, plbr, e.lbr, attr.clone());
+        s.max(&g, pfvb, e.fvb, rest[0].clone());
+    }
+    s.provide(bus, std::iter::once(id).chain(row), v);
+    s
+}
+
+pub(crate) fn slot_air() -> Spec {
+    let mut s = Spec::new("slot-store", 0);
+    let v = s.valid.clone();
+    let id = s.input("seq");
+    s.sequence(id.clone());
+    let row: Vec<_> = SLOT_FIELDS
+        .map(|name| s.input(name))
+        .into_iter()
+        .chain(s.digest("name"))
+        .chain(s.digest("address"))
+        .collect();
+    let payload: [E; 23] = row.clone().try_into().unwrap();
+    let slot = Slot::from(payload);
+    s.range(&v, slot.kind.clone());
+    s.le(&v, slot.kind.clone(), c(REC));
+    s.range(&v, slot.u.clone());
+    s.range(&v, slot.rank.clone());
+    s.boolean(v.clone(), slot.has_value.clone());
+    let ty = expression(&mut s, &v, slot.ty.clone());
+    declaration_expr(&mut s, &v, &ty, slot.u.clone());
+    let has = s.and(v.clone(), slot.has_value.clone());
+    let value = expression(&mut s, &has, slot.value.clone());
+    declaration_expr(&mut s, &has, &value, slot.u.clone());
+    s.eq(v.clone() - has.clone(), slot.value.clone(), c(0));
+    s.lt(&has, c(AXIOM), slot.kind.clone());
+    s.le(&has, slot.kind.clone(), c(OPAQUE));
+    let imported = s.is_zero(&v, slot.rank.clone());
+    let im = s.and(v.clone(), imported);
+    let adm = v.clone() - im.clone();
+    s.lookup(Bus::Imported, [id.clone()], im);
+    s.lookup(Bus::Admitted, [id.clone(), slot.rank], adm);
+    s.provide(Bus::Slot, std::iter::once(id).chain(row), v);
+    s
+}

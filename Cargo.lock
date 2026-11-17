@@ -2316,6 +2316,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "vlean-circuit"
+version = "0.0.0"
+dependencies = [
+ "eyre",
+ "openvm-poseidon2-air",
+ "openvm-recursion-circuit",
+ "openvm-stark-backend",
+ "openvm-stark-sdk",
+ "p3-air",
+ "p3-field",
+ "p3-matrix",
+ "rustc-hash",
+ "vlean-cert",
+ "vlean-hash",
+ "vlean-import",
+ "vlean-refcheck",
+ "vlean-spike",
+ "vlean-trace",
+]
+
+[[package]]
 name = "vlean-hash"
 version = "0.0.0"
 dependencies = [

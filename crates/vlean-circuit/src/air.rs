@@ -1,0 +1,594 @@
+use std::ops::{Add, Sub};
+
+use openvm_stark_backend::{
+    interaction::{BusIndex, InteractionBuilder, LookupBus},
+    BaseAirWithPublicValues, PartitionedBaseAir,
+};
+use p3_air::{Air, AirBuilder, AirBuilderWithPublicValues, BaseAir};
+use p3_field::{Field, PrimeCharacteristicRing, PrimeField32};
+use p3_matrix::Matrix;
+use rustc_hash::FxHashMap;
+use vlean_hash::F;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+#[repr(u16)]
+pub(crate) enum Bus {
+    Range,
+    // Bus 1 is the spike Poseidon2 AIR's unused permutation bus.
+    Compress = 2,
+    Expr,
+    Level,
+    ExprArray,
+    LevelArray,
+    Slot,
+    Get,
+    LGet,
+    Inst,
+    Abs,
+    LInst,
+    LInstL,
+    LInstA,
+    LSubst,
+    Spine,
+    Zero,
+    Pos,
+    Check,
+    Infer,
+    Red,
+    DefEq,
+    Leq,
+    LevelEqArray,
+    ConstType,
+    ConstValue,
+    Admitted,
+    Imported,
+    Address,
+    ExprHash,
+    LevelHash,
+    LevelsHash,
+    LevelChain,
+    AbstractionScope,
+    AxiomSet,
+    AxiomPrefix,
+    AxiomMember,
+    AxiomSubset,
+    AxiomUnion,
+    AxiomSingleton,
+    RecChain,
+    ImportCore,
+    VerifiedImport,
+    Power,
+    ExportTree,
+    ExportCore,
+}
+
+impl Bus {
+    pub fn index(self) -> BusIndex {
+        self as BusIndex
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Cell {
+    Local(usize),
+    Next(usize),
+    Public(usize),
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct E {
+    offset: F,
+    terms: Vec<(Cell, F)>,
+}
+
+pub(crate) fn c(n: u32) -> E {
+    E::constant(F::from_u32(n))
+}
+
+impl E {
+    pub fn constant(offset: F) -> Self {
+        Self {
+            offset,
+            terms: Vec::new(),
+        }
+    }
+
+    fn cell(cell: Cell) -> Self {
+        Self {
+            offset: F::ZERO,
+            terms: vec![(cell, F::ONE)],
+        }
+    }
+
+    pub fn next(&self) -> Self {
+        let mut result = self.clone();
+        for (cell, _) in &mut result.terms {
+            let Cell::Local(index) = *cell else {
+                panic!("expected a local expression")
+            };
+            *cell = Cell::Next(index);
+        }
+        result
+    }
+
+    pub fn scale(mut self, factor: u32) -> Self {
+        let factor = F::from_u32(factor);
+        self.offset *= factor;
+        for (_, coefficient) in &mut self.terms {
+            *coefficient *= factor;
+        }
+        self
+    }
+
+    fn eval(&self, get_cell: impl Fn(Cell) -> F) -> F {
+        self.terms.iter().fold(self.offset, |sum, &(cell, coeff)| {
+            sum + coeff * get_cell(cell)
+        })
+    }
+
+    fn symbolic<AB: AirBuilder<F = F>>(
+        &self,
+        local: &[AB::Var],
+        next: &[AB::Var],
+        public: &[AB::Expr],
+    ) -> AB::Expr {
+        self.terms
+            .iter()
+            .fold(AB::Expr::from(self.offset), |sum, &(cell, coefficient)| {
+                let value = match cell {
+                    Cell::Local(i) => local[i].clone().into(),
+                    Cell::Next(i) => next[i].clone().into(),
+                    Cell::Public(i) => public[i].clone(),
+                };
+                sum + value * AB::Expr::from(coefficient)
+            })
+    }
+}
+
+impl Add for E {
+    type Output = E;
+    fn add(mut self, rhs: Self) -> Self {
+        self.offset += rhs.offset;
+        self.terms.extend(rhs.terms);
+        self
+    }
+}
+
+impl Sub for E {
+    type Output = E;
+    fn sub(mut self, rhs: Self) -> Self {
+        self.offset -= rhs.offset;
+        self.terms
+            .extend(rhs.terms.into_iter().map(|(atom, coeff)| (atom, -coeff)));
+        self
+    }
+}
+
+pub(crate) type D = [E; 8];
+pub(crate) fn zeros() -> D {
+    std::array::from_fn(|_| c(0))
+}
+
+#[derive(Clone, Debug)]
+enum Column {
+    Input(String),
+    Record(Bus, E, usize),
+    Product(E, E),
+    Zero(E),
+    Inverse(E),
+    Low(E),
+    High(E),
+    Smaller(E, E),
+    NextRow(E),
+    Compress(D, D, usize),
+    Mult,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Row {
+    Every,
+    First,
+    Last,
+    Transition,
+}
+
+#[derive(Clone, Debug)]
+struct Constraint {
+    row: Row,
+    gate: E,
+    left: E,
+    right: E,
+    target: E,
+}
+
+#[derive(Clone, Debug)]
+struct Interaction {
+    bus: Bus,
+    message: Vec<E>,
+    count: E,
+    provider: bool,
+}
+
+/// One instance per AIR. Each interaction always occupies its own slot.
+#[derive(Clone, Debug)]
+pub(crate) struct Spec {
+    pub name: String,
+    pub public: usize,
+    columns: Vec<Column>,
+    constraints: Vec<Constraint>,
+    interactions: Vec<Interaction>,
+    pub valid: E,
+}
+
+pub(crate) type Inputs = FxHashMap<String, F>;
+pub(crate) type Records = FxHashMap<(Bus, F), Vec<F>>;
+
+impl Spec {
+    pub fn new(name: impl Into<String>, public: usize) -> Self {
+        let mut spec = Self {
+            name: name.into(),
+            public,
+            columns: Vec::new(),
+            constraints: Vec::new(),
+            interactions: Vec::new(),
+            valid: c(0),
+        };
+        spec.valid = spec.input("valid");
+        spec.boolean(c(1), spec.valid.clone());
+        spec
+    }
+
+    fn push(&mut self, column: Column) -> E {
+        let cell = E::cell(Cell::Local(self.columns.len()));
+        self.columns.push(column);
+        cell
+    }
+
+    pub fn input(&mut self, name: &str) -> E {
+        if let Some(i) = self
+            .columns
+            .iter()
+            .position(|col| matches!(col, Column::Input(s) if s == name))
+        {
+            return E::cell(Cell::Local(i));
+        }
+        self.push(Column::Input(name.into()))
+    }
+
+    pub fn digest(&mut self, name: &str) -> D {
+        std::array::from_fn(|i| self.input(&format!("{name}.{i}")))
+    }
+
+    pub fn pv(&self, index: usize) -> E {
+        assert!(index < self.public);
+        E::cell(Cell::Public(index))
+    }
+
+    pub fn polynomial(&mut self, row: Row, gate: E, left: E, right: E, target: E) {
+        self.constraints.push(Constraint {
+            row,
+            gate,
+            left,
+            right,
+            target,
+        });
+    }
+
+    pub fn eq_at(&mut self, row: Row, gate: E, left: E, right: E) {
+        self.polynomial(row, gate, left, c(1), right);
+    }
+
+    pub fn eq(&mut self, gate: E, left: E, right: E) {
+        self.eq_at(Row::Every, gate, left, right);
+    }
+
+    pub fn digest_eq(&mut self, gate: &E, left: &D, right: &D) {
+        for (l, r) in left.iter().zip(right) {
+            self.eq(gate.clone(), l.clone(), r.clone());
+        }
+    }
+
+    pub fn boolean(&mut self, gate: E, value: E) {
+        self.polynomial(Row::Every, gate, value.clone(), value.clone() - c(1), c(0));
+    }
+
+    pub fn flag(&mut self, gate: &E, name: &str) -> E {
+        let flag = self.input(name);
+        self.boolean(gate.clone(), flag.clone());
+        flag
+    }
+
+    pub fn and(&mut self, left: E, right: E) -> E {
+        let out = self.push(Column::Product(left.clone(), right.clone()));
+        self.polynomial(Row::Every, c(1), left, right, out.clone());
+        out
+    }
+
+    pub fn is_zero(&mut self, gate: &E, diff: E) -> E {
+        let zero = self.push(Column::Zero(diff.clone()));
+        let inverse = self.push(Column::Inverse(diff.clone()));
+        self.polynomial(Row::Every, gate.clone(), diff.clone(), zero.clone(), c(0));
+        self.polynomial(Row::Every, gate.clone(), diff, inverse, c(1) - zero.clone());
+        zero
+    }
+
+    pub fn lookup(&mut self, bus: Bus, message: impl IntoIterator<Item = E>, count: E) {
+        self.boolean(c(1), count.clone());
+        self.interactions.push(Interaction {
+            bus,
+            message: message.into_iter().collect(),
+            count,
+            provider: false,
+        });
+    }
+
+    pub fn provide(&mut self, bus: Bus, message: impl IntoIterator<Item = E>, active: E) {
+        let mult = self.push(Column::Mult);
+        self.eq(c(1) - active, mult.clone(), c(0));
+        self.interactions.push(Interaction {
+            bus,
+            message: message.into_iter().collect(),
+            count: mult,
+            provider: true,
+        });
+    }
+
+    pub fn record<const N: usize>(&mut self, bus: Bus, id: E, gate: &E) -> [E; N] {
+        let payload = std::array::from_fn(|i| self.push(Column::Record(bus, id.clone(), i)));
+        self.lookup(
+            bus,
+            std::iter::once(id).chain(payload.iter().cloned()),
+            gate.clone(),
+        );
+        payload
+    }
+
+    // One 16-bit table is shared by all 28-bit integer checks.
+    pub fn range(&mut self, gate: &E, value: E) {
+        let (lo, hi) = self.split(gate, value);
+        self.lookup(Bus::Range, [lo], gate.clone());
+        self.lookup(Bus::Range, [hi.clone()], gate.clone());
+        self.lookup(Bus::Range, [hi.scale(16)], gate.clone());
+    }
+
+    fn split(&mut self, gate: &E, value: E) -> (E, E) {
+        let low = self.push(Column::Low(value.clone()));
+        let high = self.push(Column::High(value.clone()));
+        self.eq(
+            gate.clone(),
+            value,
+            low.clone() + high.clone().scale(1 << 16),
+        );
+        (low, high)
+    }
+
+    pub fn le(&mut self, gate: &E, left: E, right: E) {
+        self.range(gate, right - left);
+    }
+
+    pub fn lt(&mut self, gate: &E, left: E, right: E) {
+        self.range(gate, right - left - c(1));
+    }
+
+    pub fn max(&mut self, gate: &E, a: E, b: E, out: E) {
+        let choose_a = self.push(Column::Smaller(b.clone(), a.clone() + c(1)));
+        self.boolean(gate.clone(), choose_a.clone());
+        let left = self.and(gate.clone(), choose_a.clone());
+        let right = self.and(gate.clone(), c(1) - choose_a);
+        self.le(&left, b.clone(), a.clone());
+        self.le(&right, a.clone(), b.clone());
+        self.eq(left, out.clone(), a);
+        self.eq(right, out, b);
+    }
+
+    pub fn maximum(&mut self, gate: &E, a: E, b: E) -> E {
+        let choose_a = self.push(Column::Smaller(b.clone(), a.clone() + c(1)));
+        self.boolean(gate.clone(), choose_a.clone());
+        let left = self.and(gate.clone(), choose_a);
+        self.le(&left, b.clone(), a.clone());
+        let right = gate.clone() - left.clone();
+        self.le(&right, a.clone(), b.clone());
+        a.clone() + self.and(right, b - a)
+    }
+
+    pub fn pred(&mut self, gate: &E, value: E) -> E {
+        let zero = self.is_zero(gate, value.clone());
+        value - (c(1) - zero)
+    }
+
+    /// Check ordering of bounded identifiers and restrict valid rows to a prefix.
+    pub fn sequence(&mut self, seq: E) {
+        let valid = self.valid.clone();
+        let has_next = self.push(Column::NextRow(valid.next()));
+        self.eq_at(Row::Transition, c(1), has_next.clone(), valid.next());
+        self.eq_at(Row::Last, c(1), has_next.clone(), c(0));
+        self.eq(c(1) - valid.clone(), has_next.clone(), c(0));
+        self.range(&valid, seq.clone());
+        self.lt(&has_next, seq.clone(), seq.next());
+    }
+
+    pub fn pair_sequence(&mut self, id: E, index: E) {
+        let valid = self.valid.clone();
+        let next = self.push(Column::NextRow(valid.next()));
+        self.eq_at(Row::Transition, c(1), next.clone(), valid.next());
+        self.eq_at(Row::Last, c(1), next.clone(), c(0));
+        self.eq(c(1) - valid.clone(), next.clone(), c(0));
+        self.range(&valid, id.clone());
+        self.range(&valid, index.clone());
+        let equal = self.is_zero(&next, id.clone() - id.next());
+        let same = self.and(next.clone(), equal);
+        self.lt(&same, index.clone(), index.next());
+        self.lt(&(next - same), id.clone(), id.next());
+    }
+
+    pub fn digest_equal(&mut self, gate: &E, left: &D, right: &D) -> E {
+        let mut same = gate.clone();
+        for (l, r) in left.iter().zip(right) {
+            let equal = self.is_zero(&same, l.clone() - r.clone());
+            same = self.and(same, equal);
+        }
+        same
+    }
+
+    pub fn compress(&mut self, gate: &E, left: D, right: D) -> D {
+        let out =
+            std::array::from_fn(|i| self.push(Column::Compress(left.clone(), right.clone(), i)));
+        self.lookup(
+            Bus::Compress,
+            left.into_iter().chain(right).chain(out.iter().cloned()),
+            gate.clone(),
+        );
+        out
+    }
+
+    pub fn tagged(&mut self, gate: &E, tag: u32, scalars: &[E], payload: &[D]) -> D {
+        let mut header = zeros();
+        header[0] = c(tag);
+        header[1..1 + scalars.len()].clone_from_slice(scalars);
+        let chain = match payload.split_first() {
+            None => zeros(),
+            Some((first, rest)) => rest.iter().fold(first.clone(), |acc, child| {
+                self.compress(gate, acc, child.clone())
+            }),
+        };
+        self.compress(gate, header, chain)
+    }
+
+    /// Canonical 31-bit decomposition of a field element for lexicographic digest order.
+    fn canonical_split(&mut self, gate: &E, x: E) -> (E, E) {
+        let (lo, hi) = self.split(gate, x);
+        self.lookup(Bus::Range, [lo.clone()], gate.clone());
+        self.lookup(Bus::Range, [hi.clone()], gate.clone());
+        let max_hi = (F::ORDER_U32 - 1) >> 16;
+        self.lookup(Bus::Range, [c(max_hi) - hi.clone()], gate.clone());
+        let at_top = self.is_zero(gate, hi.clone() - c(max_hi));
+        let top = self.and(gate.clone(), at_top);
+        self.eq(top, lo.clone(), c(0));
+        (lo, hi)
+    }
+
+    pub fn digest_lt(&mut self, gate: &E, left: &D, right: &D) {
+        let mut searching = gate.clone();
+        for (l, r) in left.iter().zip(right) {
+            let equal = self.is_zero(&searching, l.clone() - r.clone());
+            let different = self.and(searching.clone(), c(1) - equal);
+            let (ll, lh) = self.canonical_split(&different, l.clone());
+            let (rl, rh) = self.canonical_split(&different, r.clone());
+            let eq_hi = self.is_zero(&different, lh.clone() - rh.clone());
+            let compare_lo = self.and(different.clone(), eq_hi);
+            let compare_hi = different.clone() - compare_lo.clone();
+            self.lookup(Bus::Range, [rh - lh - c(1)], compare_hi);
+            self.lookup(Bus::Range, [rl - ll - c(1)], compare_lo);
+            searching = searching - different;
+        }
+        self.eq(c(1), searching, c(0));
+    }
+
+    pub fn width(&self) -> usize {
+        self.columns.len()
+    }
+
+    pub fn witness(
+        &self,
+        input: &Inputs,
+        next_input: &Inputs,
+        records: &Records,
+        public: &[F],
+        last: bool,
+    ) -> Vec<F> {
+        let mut values = Vec::with_capacity(self.width());
+        let mut last_hash = None;
+        for col in &self.columns {
+            let eval = |e: &E| {
+                e.eval(|cell| match cell {
+                    Cell::Local(i) => values[i],
+                    Cell::Public(i) => public[i],
+                    Cell::Next(i) => {
+                        if let Column::Input(name) = &self.columns[i] {
+                            next_input.get(name).copied().unwrap_or(F::ZERO)
+                        } else {
+                            panic!("next-row witness expression must refer to an input column")
+                        }
+                    }
+                })
+            };
+            let value = match col {
+                Column::Input(key) => input.get(key).copied().unwrap_or(F::ZERO),
+                Column::Record(bus, id, i) => records
+                    .get(&(*bus, eval(id)))
+                    .map_or(F::ZERO, |fields| fields[*i]),
+                Column::Product(x, y) => eval(x) * eval(y),
+                Column::Zero(x) => F::from_bool(eval(x) == F::ZERO),
+                Column::Inverse(x) => eval(x).try_inverse().unwrap_or(F::ZERO),
+                Column::Low(x) => F::from_u32(eval(x).as_canonical_u32() & 0xffff),
+                Column::High(x) => F::from_u32(eval(x).as_canonical_u32() >> 16),
+                Column::Smaller(x, y) => {
+                    F::from_bool(eval(x).as_canonical_u32() < eval(y).as_canonical_u32())
+                }
+                Column::NextRow(x) => {
+                    if last {
+                        F::ZERO
+                    } else {
+                        eval(x)
+                    }
+                }
+                Column::Compress(left, right, i) => {
+                    if *i == 0 {
+                        last_hash = Some(vlean_hash::compress(
+                            &std::array::from_fn(|i| eval(&left[i])),
+                            &std::array::from_fn(|i| eval(&right[i])),
+                        ));
+                    }
+                    last_hash.unwrap()[*i]
+                }
+                Column::Mult => F::ZERO,
+            };
+            values.push(value);
+        }
+        values
+    }
+}
+
+impl BaseAir<F> for Spec {
+    fn width(&self) -> usize {
+        self.width()
+    }
+}
+
+impl BaseAirWithPublicValues<F> for Spec {
+    fn num_public_values(&self) -> usize {
+        self.public
+    }
+}
+
+impl PartitionedBaseAir<F> for Spec {}
+
+impl<AB: AirBuilder<F = F> + InteractionBuilder + AirBuilderWithPublicValues> Air<AB> for Spec {
+    fn eval(&self, builder: &mut AB) {
+        let main = builder.main();
+        let local = main.row_slice(0).unwrap();
+        let next = main.row_slice(1).unwrap();
+        let public: Vec<_> = builder.public_values().iter().map(|&p| p.into()).collect();
+        let eval = |e: &E| e.symbolic::<AB>(&local, &next, &public);
+        for constraint in &self.constraints {
+            let eq = eval(&constraint.gate)
+                * (eval(&constraint.left) * eval(&constraint.right) - eval(&constraint.target));
+            match constraint.row {
+                Row::Every => builder.assert_zero(eq),
+                Row::First => builder.when_first_row().assert_zero(eq),
+                Row::Last => builder.when_last_row().assert_zero(eq),
+                Row::Transition => builder.when_transition().assert_zero(eq),
+            }
+        }
+        for interaction in &self.interactions {
+            let bus = LookupBus::new(interaction.bus.index());
+            let message = interaction.message.iter().map(eval);
+            let count = eval(&interaction.count);
+            if interaction.provider {
+                bus.add_key_with_lookups(builder, message, count);
+            } else {
+                bus.lookup_key(builder, message, count);
+            }
+        }
+    }
+}

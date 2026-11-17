@@ -1,0 +1,696 @@
+//! Certificate-to-trace translation and lookup multiplicity assignment.
+
+use std::collections::BTreeMap;
+
+use eyre::{ensure, eyre, Result, WrapErr};
+use openvm_stark_backend::keygen::types::MultiStarkVerifyingKey;
+use p3_field::{PrimeCharacteristicRing, PrimeField32};
+use p3_matrix::dense::RowMajorMatrix;
+use rustc_hash::{FxHashMap, FxHashSet};
+use vlean_cert::{ArrayNode, Certificate, ExprNode, Field, Id, LevelNode, SlotKind, SlotRole};
+use vlean_hash::{self as hash, Digest, F};
+use vlean_spike::{
+    interactions::{self, Trace, Traces},
+    SC,
+};
+
+use crate::{
+    air::{Bus, Inputs, Records, Spec},
+    hash_witness::{Hashes, Node},
+    normalize::{self, digest, expr_kind, level_kind, slot_kind},
+    store::{EA_FIELDS, EXPR_FIELDS, LA_FIELDS, LEVEL_FIELDS, SLOT_FIELDS},
+    KernelCircuit,
+};
+
+fn integer(n: u64) -> Result<F> {
+    ensure!(
+        n < u64::from(F::ORDER_U32),
+        "integer {n} exceeds BabyBear field"
+    );
+    Ok(F::from_u64(n))
+}
+
+fn valid() -> Inputs {
+    Inputs::from_iter([("valid".into(), F::ONE)])
+}
+
+fn field(row: &mut Inputs, key: &str, n: u64) -> Result<()> {
+    row.insert(key.into(), integer(n)?);
+    Ok(())
+}
+
+fn limbs(row: &mut Inputs, key: &str, d: Digest) {
+    for (i, x) in d.into_iter().enumerate() {
+        row.insert(format!("{key}.{i}"), x);
+    }
+}
+
+fn read_id(row: &vlean_cert::RuleInstance, key: &str) -> Id {
+    let Field::Integer(id) = row.fields[key] else {
+        unreachable!()
+    };
+    id
+}
+
+fn input_fields(row: &mut Inputs, fields: &vlean_cert::Fields) -> Result<()> {
+    for (key, field) in fields {
+        match *field {
+            Field::Integer(n) => {
+                row.insert(key.clone(), integer(n)?);
+            }
+            Field::Digest(d) => limbs(row, key, digest(d)?),
+        }
+    }
+    Ok(())
+}
+
+#[derive(Clone, Debug)]
+struct Set {
+    digest: Digest,
+    opening: Option<Vec<(Digest, Digest)>>,
+}
+
+impl Set {
+    fn new(digest: Digest, opening: Option<Vec<Digest>>) -> Self {
+        let opening = opening.map(|addresses| {
+            let mut chain = None;
+            addresses
+                .into_iter()
+                .map(|address| {
+                    let next = chain.map_or(address, |prev| hash::compress(&prev, &address));
+                    chain = Some(next);
+                    (address, next)
+                })
+                .collect()
+        });
+        Self { digest, opening }
+    }
+}
+
+#[derive(Default)]
+struct Witness {
+    rows: BTreeMap<String, Vec<Inputs>>,
+    records: Records,
+    public: BTreeMap<String, Vec<F>>,
+    sets: FxHashMap<Id, Set>,
+}
+
+impl Witness {
+    fn row(&mut self, name: &str, row: Inputs) {
+        self.rows.entry(name.into()).or_default().push(row);
+    }
+
+    fn store(
+        &mut self,
+        name: &str,
+        bus: Bus,
+        id: Id,
+        seq: u64,
+        fields: &[&str],
+        scalars: &[u64],
+        digests: &[(&str, Digest)],
+    ) -> Result<()> {
+        let mut row = valid();
+        field(&mut row, "seq", seq)?;
+        let mut payload = Vec::new();
+        for (&key, &n) in fields.iter().zip(scalars) {
+            let value = integer(n)?;
+            row.insert(key.into(), value);
+            payload.push(value);
+        }
+        for &(key, digest) in digests {
+            limbs(&mut row, key, digest);
+            payload.extend(digest);
+        }
+        self.records.insert((bus, integer(id)?), payload);
+        self.row(name, row);
+        Ok(())
+    }
+
+    fn stores(&mut self, cert: &Certificate, hashes: &Hashes<'_>) -> Result<()> {
+        for row in &cert.stores.expressions.rows {
+            use ExprNode::*;
+            let e = &row.node;
+            let [x, y, z] = match e.node {
+                Bvar { index } => [index, 0, 0],
+                Fvar { level, ty } => [level, ty, 0],
+                Sort { level } => [level, 0, 0],
+                Const { slot, levels } => [slot, levels, 0],
+                App { function, argument } => [function, argument, 0],
+                Lam { domain, body } | Pi { domain, body } => [domain, body, 0],
+                Let { ty, value, body } => [ty, value, body],
+            };
+            self.store(
+                &format!("expression-{}", row.tag),
+                Bus::Expr,
+                row.id(4).unwrap(),
+                row.seq,
+                &EXPR_FIELDS,
+                &[
+                    expr_kind(&e.node).into(),
+                    x,
+                    y,
+                    z,
+                    e.lbr,
+                    e.fvb,
+                    e.lpb,
+                    e.ax,
+                ],
+                &[],
+            )?;
+        }
+        for row in &cert.stores.levels.rows {
+            let [x, y] = match row.node.node {
+                LevelNode::Zero => [0, 0],
+                LevelNode::Param { index } => [index, 0],
+                LevelNode::Succ { level } => [level, 0],
+                LevelNode::Max { left, right } | LevelNode::Imax { left, right } => [left, right],
+            };
+            self.store(
+                "level-store",
+                Bus::Level,
+                row.seq,
+                row.seq,
+                &LEVEL_FIELDS,
+                &[level_kind(&row.node.node).into(), x, y, row.node.lpb],
+                &[],
+            )?;
+        }
+        let array = |node: &ArrayNode| match *node {
+            ArrayNode::Nil => [0, 0, 0],
+            ArrayNode::Snoc { prefix, entry } => [1, prefix, entry],
+        };
+        for row in &cert.stores.expression_arrays.rows {
+            let e = &row.node;
+            let [snoc, prefix, entry] = array(&e.node);
+            self.store(
+                "expression-array-store",
+                Bus::ExprArray,
+                row.seq,
+                row.seq,
+                &EA_FIELDS,
+                &[snoc, prefix, entry, e.len, e.lbr, e.fvb],
+                &[],
+            )?;
+        }
+        for row in &cert.stores.level_arrays.rows {
+            let e = &row.node;
+            let [snoc, prefix, entry] = array(&e.node);
+            self.store(
+                "level-array-store",
+                Bus::LevelArray,
+                row.seq,
+                row.seq,
+                &LA_FIELDS,
+                &[snoc, prefix, entry, e.len, e.lpb],
+                &[],
+            )?;
+        }
+        for row in &cert.slots.rows {
+            let slot = &row.node;
+            let rank = match slot.role {
+                SlotRole::Imported => 0,
+                SlotRole::Admitted { rank } => rank,
+            };
+            self.store(
+                "slot-store",
+                Bus::Slot,
+                row.seq,
+                row.seq,
+                &SLOT_FIELDS,
+                &[
+                    slot_kind(&slot.kind).into(),
+                    slot.u,
+                    slot.ty,
+                    slot.value.unwrap_or(0),
+                    u64::from(slot.value.is_some()),
+                    slot.ax,
+                    rank,
+                ],
+                &[
+                    ("name", digest(slot.name)?),
+                    ("address", hashes.values[&Node::Address(row.seq)]),
+                ],
+            )?;
+        }
+        for (&node, &hash) in &hashes.values {
+            let (bus, id, name) = match node {
+                Node::Expr(id) => {
+                    let kind =
+                        expr_kind(&cert.stores.expressions.rows[(id / 4) as usize].node.node);
+                    (Bus::ExprHash, id, format!("digest-expression-{kind}"))
+                }
+                Node::Level(id) => {
+                    let kind = level_kind(&cert.stores.levels.rows[id as usize].node.node);
+                    (Bus::LevelHash, id, format!("digest-level-{kind}"))
+                }
+                Node::Levels(id) => (Bus::LevelsHash, id, "digest-level-list".into()),
+                Node::Address(id) => {
+                    self.records
+                        .insert((Bus::Address, integer(id)?), hash.to_vec());
+                    continue;
+                }
+            };
+            self.records.insert((bus, integer(id)?), hash.to_vec());
+            let mut row = valid();
+            field(&mut row, "id", id)?;
+            if matches!(node, Node::Levels(_)) {
+                let chain = hashes.chains[&id];
+                self.records
+                    .insert((Bus::LevelChain, integer(id)?), chain.to_vec());
+                limbs(&mut row, "chain", chain);
+            }
+            self.row(&name, row);
+        }
+        Ok(())
+    }
+
+    fn axiom_sets(&mut self, cert: &Certificate, hashes: &Hashes<'_>) -> Result<FxHashMap<Id, Id>> {
+        self.sets
+            .insert(0, Set::new(crate::axiom::empty(), Some(vec![])));
+        for set in &cert.stores.axiom_sets {
+            let addresses = set
+                .addresses
+                .as_ref()
+                .map(|items| items.iter().map(|&d| digest(d)).collect::<Result<Vec<_>>>())
+                .transpose()?;
+            self.sets
+                .insert(set.id, Set::new(digest(set.digest)?, addresses));
+        }
+        let mut singletons = FxHashMap::default();
+        for row in &cert.slots.rows {
+            if row.node.role == SlotRole::Imported || row.node.kind != SlotKind::Axiom {
+                continue;
+            }
+            let addr = hashes.values[&Node::Address(row.seq)];
+            let id = self.sets.len() as Id;
+            self.sets
+                .insert(id, Set::new(hash::axiom_set(&[addr])?, Some(vec![addr])));
+            singletons.insert(row.seq, id);
+            let mut data = valid();
+            field(&mut data, "set", id)?;
+            limbs(&mut data, "address", addr);
+            self.row("axiom-singleton", data);
+        }
+        let mut sets: Vec<_> = self.sets.keys().copied().collect();
+        sets.sort_unstable();
+        for id in sets {
+            let set = self.sets[&id].clone();
+            let len = set.opening.as_ref().map_or(0, Vec::len) as u64;
+            let last = set
+                .opening
+                .as_ref()
+                .and_then(|rows| rows.last())
+                .copied()
+                .unwrap_or_default();
+            self.store(
+                "axiom-set-store",
+                Bus::AxiomSet,
+                id,
+                id,
+                &["len", "open"],
+                &[len, u64::from(set.opening.is_some())],
+                &[("digest", set.digest)],
+            )?;
+            let row = self
+                .rows
+                .get_mut("axiom-set-store")
+                .unwrap()
+                .last_mut()
+                .unwrap();
+            limbs(row, "last", last.0);
+            limbs(row, "chain", last.1);
+            if let Some(records) = set.opening {
+                let mut prev = (hash::ZERO, hash::ZERO);
+                for (index, &(address, chain)) in records.iter().enumerate() {
+                    let mut row = valid();
+                    field(&mut row, "set", id)?;
+                    field(&mut row, "index", (index + 1) as u64)?;
+                    limbs(&mut row, "address", address);
+                    limbs(&mut row, "chain", chain);
+                    limbs(&mut row, "previous-address", prev.0);
+                    limbs(&mut row, "previous-chain", prev.1);
+                    self.row("axiom-set-prefix", row);
+                    prev = (address, chain);
+                }
+            }
+        }
+        Ok(singletons)
+    }
+
+    fn rules(&mut self, cert: &Certificate, singletons: &FxHashMap<Id, Id>) -> Result<()> {
+        for rule in &cert.rules {
+            let mut row = valid();
+            input_fields(&mut row, &rule.fields).wrap_err_with(|| format!("rule {}", rule.rule))?;
+            if let Some(rank) = rule.rank {
+                field(&mut row, "rank", rank)?;
+            }
+            match rule.rule.as_str() {
+                "adm-axiom" => {
+                    let slot = read_id(rule, "c");
+                    // A wrong slot kind still reaches the admission AIR.
+                    field(
+                        &mut row,
+                        "singleton",
+                        singletons.get(&slot).copied().unwrap_or(0),
+                    )?;
+                }
+                "digest" => field(&mut row, "id", read_id(rule, "e"))?,
+                "ldigest" => field(&mut row, "id", read_id(rule, "l"))?,
+                "ladigest" => field(&mut row, "id", read_id(rule, "us"))?,
+                _ => (),
+            }
+            self.row(&rule.rule, row);
+        }
+        Ok(())
+    }
+
+    fn boundaries(&mut self, cert: &Certificate, hashes: &Hashes<'_>) -> Result<()> {
+        let mut acc = hash::ZERO;
+        for import in &cert.imports {
+            let slot = &cert.slots.rows[import.slot as usize].node;
+            let addr = digest(import.address)?;
+            let info = digest(import.info)?;
+            let ax = digest(import.axioms)?;
+            let core = hash::core(&addr, &info, &ax);
+            let mut chain = valid();
+            field(&mut chain, "slot", import.slot)?;
+            limbs(&mut chain, "core", core);
+            limbs(&mut chain, "previous", acc);
+            acc = hash::compress(&acc, &core);
+            limbs(&mut chain, "accumulator", acc);
+            self.row("imports", chain);
+            let mut opening = valid();
+            field(&mut opening, "slot", import.slot)?;
+            limbs(&mut opening, "address", addr);
+            limbs(&mut opening, "info", info);
+            limbs(&mut opening, "axioms", ax);
+            field(&mut opening, "bind-type", import.bind_type.into())?;
+            field(&mut opening, "bind-value", import.bind_value.into())?;
+            input_fields(&mut opening, &import.info_fields)?;
+            if slot.kind == SlotKind::Definition {
+                let Field::Digest(value) = import.info_fields["value"] else {
+                    unreachable!()
+                };
+                limbs(&mut opening, "value-digest", digest(value)?);
+            }
+            if slot.kind == SlotKind::Recursor {
+                let Field::Digest(ty) = import.info_fields["type"] else {
+                    unreachable!()
+                };
+                let ty = digest(ty)?;
+                let mut hash = ty;
+                for (i, rule) in std::iter::once(Ok(hash::ZERO))
+                    .chain(import.recursor_rules.iter().map(|&d| digest(d)))
+                    .enumerate()
+                {
+                    let rule = rule?;
+                    let prev = hash;
+                    if i != 0 {
+                        hash = hash::compress(&prev, &rule);
+                    }
+                    let mut row = valid();
+                    field(&mut row, "slot", import.slot)?;
+                    field(&mut row, "index", i as u64)?;
+                    limbs(&mut row, "type", ty);
+                    limbs(&mut row, "rule", rule);
+                    limbs(&mut row, "previous", prev);
+                    limbs(&mut row, "chain", hash);
+                    self.row("recursor-rule-chain", row);
+                }
+                limbs(&mut opening, "rule-chain", hash);
+            }
+            self.row(
+                &format!("import-opening-{}", slot_kind(&slot.kind)),
+                opening,
+            );
+        }
+        let imports = self.rows.entry("imports".into()).or_default();
+        imports.resize_with(height(imports.len()), || {
+            crate::boundary::empty_import_row(acc)
+        });
+        self.public.insert("imports".into(), acc.to_vec());
+
+        let mut cores = Vec::new();
+        let mut seen = FxHashSet::default();
+        for (index, &id) in cert.exports.iter().enumerate() {
+            ensure!(seen.insert(id), "duplicate export slot");
+            let slot = &cert.slots.rows[id as usize].node;
+            let declared = hashes
+                .declarations
+                .get(&id)
+                .ok_or_else(|| eyre!("export slot is not admitted"))?;
+            let ax = digest(cert.stores.axiom_sets[(slot.ax - 1) as usize].digest)?;
+            let core = hash::core(&declared.address, &declared.info, &ax);
+            self.records
+                .insert((Bus::ExportCore, integer(id)?), core.to_vec());
+            cores.push(core);
+            let mut row = valid();
+            field(&mut row, "slot", id)?;
+            field(&mut row, "index", index as u64)?;
+            self.row("export-leaf", row);
+        }
+        let mut powers = FxHashSet::default();
+        let root = self.export_tree(0, &cores, &mut powers)?;
+        for p in powers {
+            let mut row = valid();
+            field(&mut row, "power", p as u64)?;
+            self.row("powers-of-two", row);
+        }
+        let mut exports = valid();
+        field(&mut exports, "count", cores.len() as u64)?;
+        self.row("exports", exports);
+        self.public.insert("exports".into(), root.to_vec());
+        let mut prims = valid();
+        let value = digest(cert.prims)?;
+        limbs(&mut prims, "digest", value);
+        self.row("primitives", prims);
+        self.public.insert("primitives".into(), value.to_vec());
+        Ok(())
+    }
+
+    fn export_tree(
+        &mut self,
+        start: usize,
+        cores: &[Digest],
+        powers: &mut FxHashSet<usize>,
+    ) -> Result<Digest> {
+        Ok(match cores {
+            [] => hash::export_empty(),
+            [leaf] => *leaf,
+            _ => {
+                let split = hash::largest_power_of_two_below(cores.len());
+                powers.insert(split);
+                let left = self.export_tree(start, &cores[..split], powers)?;
+                let right = self.export_tree(start + split, &cores[split..], powers)?;
+                let mut row = valid();
+                field(&mut row, "start", start as u64)?;
+                field(&mut row, "count", cores.len() as u64)?;
+                field(&mut row, "left-count", split as u64)?;
+                limbs(&mut row, "left", left);
+                limbs(&mut row, "right", right);
+                self.row("export-node", row);
+                hash::export_node(&left, &right)
+            }
+        })
+    }
+
+    fn scopes(&mut self, cert: &Certificate, requests: Vec<Vec<F>>) -> Result<()> {
+        let mut seen = FxHashSet::default();
+        for request in requests {
+            let mut id = u64::from(request[0].as_canonical_u32());
+            let mut depth = u64::from(request[1].as_canonical_u32());
+            while seen.insert((id, depth)) {
+                let mut row = valid();
+                field(&mut row, "array", id)?;
+                field(&mut row, "d", depth)?;
+                self.row("abstraction-scope", row);
+                let Some(cell) = cert.stores.expression_arrays.rows.get(id as usize) else {
+                    break;
+                };
+                let ArrayNode::Snoc { prefix, .. } = cell.node.node else {
+                    break;
+                };
+                if prefix >= id {
+                    // Keep the witness finite for a malformed cyclic store.
+                    break;
+                }
+                id = prefix;
+                depth += 1;
+            }
+        }
+        Ok(())
+    }
+
+    fn unions(&mut self, requests: Vec<Vec<F>>) {
+        for request in requests {
+            let mut row = valid();
+            for (name, value) in ["out", "a", "b", "c"].into_iter().zip(request) {
+                row.insert(name.into(), value);
+            }
+            self.row("axiom-union", row);
+        }
+    }
+
+    fn subsets(&mut self, requests: Vec<Vec<F>>) -> Result<()> {
+        let mut seen = FxHashSet::default();
+        for request in requests {
+            let [src, a, b, c, count]: [F; 5] = request.try_into().unwrap();
+            let src_id = u64::from(src.as_canonical_u32());
+            let destinations = [a, b, c].map(|v| u64::from(v.as_canonical_u32()));
+            let Some(src_set) = self.sets.get(&src_id) else {
+                continue;
+            };
+            let Some(opening) = src_set.opening.as_ref() else {
+                continue;
+            };
+            let mut count = count.as_canonical_u32() as usize;
+            if count > opening.len() {
+                continue;
+            }
+            let mut rows = Vec::new();
+            while seen.insert((src, a, b, c, count)) {
+                let mut row = valid();
+                field(&mut row, "src", src_id)?;
+                field(&mut row, "count", count as u64)?;
+                for (key, id) in ["a", "b", "c"].into_iter().zip(destinations) {
+                    field(&mut row, key, id)?;
+                }
+                if count != 0 {
+                    let (addr, chain) = opening[count - 1];
+                    limbs(&mut row, "address", addr);
+                    limbs(&mut row, "chain", chain);
+                    let position = destinations.iter().position(|id| {
+                        self.sets
+                            .get(id)
+                            .and_then(|set| set.opening.as_ref())
+                            .is_some_and(|addresses| addresses.iter().any(|(x, _)| x == &addr))
+                    });
+                    if let Some(p) = position {
+                        field(&mut row, ["pick-a", "pick-b", "pick-c"][p], 1)?;
+                    }
+                }
+                rows.push(row);
+                if count == 0 {
+                    break;
+                }
+                count -= 1;
+            }
+            self.rows
+                .entry("axiom-subset".into())
+                .or_default()
+                .extend(rows);
+        }
+        Ok(())
+    }
+
+    fn trace(&self, spec: &Spec) -> Option<Trace> {
+        let rows = self.rows.get(&spec.name)?;
+        let public_values = self.public.get(&spec.name).cloned().unwrap_or_default();
+        let h = height(rows.len());
+        let mut values = Vec::with_capacity(spec.width() * h);
+        let empty = Inputs::default();
+        for i in 0..h {
+            values.extend(spec.witness(
+                rows.get(i).unwrap_or(&empty),
+                rows.get(i + 1).unwrap_or(&empty),
+                &self.records,
+                &public_values,
+                i + 1 == h,
+            ));
+        }
+        Some(Trace {
+            matrix: RowMajorMatrix::new(values, spec.width()),
+            public_values,
+        })
+    }
+
+    fn collect(&self, circuit: &KernelCircuit) -> Traces {
+        [None, None]
+            .into_iter()
+            .chain(circuit.specs.iter().map(|spec| self.trace(spec)))
+            .collect()
+    }
+}
+
+fn height(n: usize) -> usize {
+    n.max(2).next_power_of_two()
+}
+
+fn range_trace() -> Trace {
+    let mut values = F::zero_vec(2 * (1 << 16));
+    for (i, row) in values.chunks_exact_mut(2).enumerate() {
+        row[0] = F::from_usize(i);
+    }
+    Trace {
+        matrix: RowMajorMatrix::new(values, 2),
+        public_values: vec![],
+    }
+}
+
+fn poseidon_trace(circuit: &KernelCircuit, entries: Vec<Vec<F>>) -> Option<Trace> {
+    if entries.is_empty() {
+        return None;
+    }
+    let mut inputs: Vec<[F; 16]> = entries
+        .iter()
+        .map(|e| e[..16].try_into().unwrap())
+        .collect();
+    inputs.sort_unstable_by_key(|input| input.map(|limb| limb.as_canonical_u32()));
+    inputs.dedup();
+    inputs.resize(height(inputs.len()), [F::ZERO; 16]);
+    let computed = circuit.poseidon.generate_trace(inputs);
+    let stride = computed.width + 2;
+    let mut values = Vec::with_capacity(computed.values.len() / computed.width * stride);
+    for inner in computed.values.chunks_exact(computed.width) {
+        values.extend(inner);
+        values.extend([F::ZERO; 2]);
+    }
+    Some(Trace {
+        matrix: RowMajorMatrix::new(values, stride),
+        public_values: vec![],
+    })
+}
+
+pub(crate) fn build(
+    circuit: &KernelCircuit,
+    certificate: &Certificate,
+    vk: &MultiStarkVerifyingKey<SC>,
+) -> Result<Traces> {
+    let cert = normalize::certificate(certificate.clone())?;
+    let hashes = Hashes::build(&cert)?;
+    let mut witness = Witness::default();
+    witness.stores(&cert, &hashes)?;
+    let singletons = witness.axiom_sets(&cert, &hashes)?;
+    witness.rules(&cert, &singletons)?;
+    witness.boundaries(&cert, &hashes)?;
+
+    let mut traces = witness.collect(circuit);
+    let counts = interactions::collect_lookups(vk, &traces);
+    let messages = |counts, bus: Bus| interactions::messages_on_bus(counts, bus.index());
+    witness.scopes(&cert, messages(&counts, Bus::AbstractionScope))?;
+    witness.unions(messages(&counts, Bus::AxiomUnion));
+    for (i, spec) in circuit.specs.iter().enumerate() {
+        if matches!(spec.name.as_str(), "abstraction-scope" | "axiom-union") {
+            traces[i + 2] = witness.trace(spec);
+        }
+    }
+    let counts = interactions::collect_lookups(vk, &traces);
+    witness.subsets(messages(&counts, Bus::AxiomSubset))?;
+    for (i, spec) in circuit.specs.iter().enumerate() {
+        if spec.name == "axiom-subset" {
+            traces[i + 2] = witness.trace(spec);
+        }
+    }
+    let mut counts = interactions::collect_lookups(vk, &traces);
+    traces[0] = Some(range_trace());
+    traces[1] = poseidon_trace(circuit, messages(&counts, Bus::Compress));
+    interactions::assign_multiplicities(vk, &mut traces, &mut counts);
+    ensure!(
+        counts.is_empty(),
+        "{} lookup messages are missing a provider; first missing bus {:?}",
+        counts.len(),
+        counts.keys().map(|(bus, _)| *bus).min()
+    );
+    Ok(traces)
+}

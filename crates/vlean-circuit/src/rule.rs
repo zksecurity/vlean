@@ -1,0 +1,897 @@
+use std::collections::BTreeMap;
+
+use vlean_cert::schema::{FieldType, RuleSchema};
+use vlean_hash::tag;
+
+use crate::air::{c, Bus, Spec, D, E};
+use crate::store::*;
+
+pub(crate) fn build(schema: &RuleSchema) -> Option<Spec> {
+    let rule = schema.rule.as_str();
+    if matches!(rule, "digest" | "ldigest" | "ladigest") {
+        // A4 expands these relations into per-node digest AIRs.
+        return None;
+    }
+    let mut s = Spec::new(rule, 0);
+    let g = s.valid.clone();
+    let mut scalars = BTreeMap::new();
+    for (name, kind) in &schema.fields {
+        let field = s.input(name);
+        match kind {
+            FieldType::Expression => {
+                s.record::<8>(Bus::Expr, field.clone(), &g);
+            }
+            FieldType::Level => {
+                s.record::<4>(Bus::Level, field.clone(), &g);
+            }
+            FieldType::ExpressionArray => {
+                s.record::<6>(Bus::ExprArray, field.clone(), &g);
+            }
+            FieldType::LevelArray => {
+                s.record::<5>(Bus::LevelArray, field.clone(), &g);
+            }
+            FieldType::Slot => {
+                s.record::<23>(Bus::Slot, field.clone(), &g);
+            }
+            FieldType::AxiomSet => {
+                s.record::<10>(Bus::AxiomSet, field.clone(), &g);
+            }
+            FieldType::Natural => s.range(&g, field.clone()),
+            FieldType::Digest => unreachable!("wire digest rules have dedicated AIRs"),
+        }
+        scalars.insert(name.as_str(), field);
+    }
+    let rank = if schema.ranked {
+        let rank = s.input("rank");
+        s.range(&g, rank.clone());
+        s.lt(&g, c(0), rank.clone());
+        rank
+    } else {
+        c(0)
+    };
+    let mut r = Rule {
+        s,
+        g,
+        scalars,
+        rank,
+    };
+    if schema.ranked {
+        r.ranked(rule);
+    } else {
+        r.structural(rule);
+    }
+    Some(r.s)
+}
+
+struct Rule<'a> {
+    s: Spec,
+    g: E,
+    scalars: BTreeMap<&'a str, E>,
+    rank: E,
+}
+
+impl Rule<'_> {
+    fn n(&self, key: &str) -> E {
+        self.scalars[key].clone()
+    }
+
+    fn eq(&mut self, l: E, r: E) {
+        self.s.eq(self.g.clone(), l, r);
+    }
+    fn le(&mut self, l: E, r: E) {
+        self.s.le(&self.g, l, r);
+    }
+    fn lt(&mut self, l: E, r: E) {
+        self.s.lt(&self.g, l, r);
+    }
+
+    fn need(&mut self, bus: Bus, args: impl IntoIterator<Item = E>) {
+        self.s.lookup(bus, args, self.g.clone());
+    }
+
+    fn give(&mut self, bus: Bus, args: impl IntoIterator<Item = E>) {
+        self.s.provide(bus, args, self.g.clone());
+    }
+
+    fn ex(&mut self, id: E, kind: u32, fields: &[E]) -> Expr {
+        let node = expression(&mut self.s, &self.g, id);
+        self.eq(node.kind.clone(), c(kind));
+        for (actual, expected) in node.fields.iter().zip(fields) {
+            self.eq(actual.clone(), expected.clone());
+        }
+        node
+    }
+
+    fn lev(&mut self, id: E, kind: u32, fields: &[E]) -> Level {
+        let node = level(&mut self.s, &self.g, id);
+        self.eq(node.kind.clone(), c(kind));
+        for (actual, expected) in node.fields.iter().zip(fields) {
+            self.eq(actual.clone(), expected.clone());
+        }
+        node
+    }
+
+    fn ea(&mut self, id: E) -> [E; 6] {
+        self.s.record(Bus::ExprArray, id, &self.g)
+    }
+    fn la(&mut self, id: E) -> [E; 5] {
+        self.s.record(Bus::LevelArray, id, &self.g)
+    }
+
+    fn array(&mut self, universe: bool, a: E, p: E, e: E) -> E {
+        let (snoc, prefix, entry, len) = if universe {
+            let [snoc, prefix, entry, len, _] = self.la(a);
+            (snoc, prefix, entry, len)
+        } else {
+            let [snoc, prefix, entry, len, _, _] = self.ea(a);
+            (snoc, prefix, entry, len)
+        };
+        self.eq(snoc, c(1));
+        self.eq(prefix, p);
+        self.eq(entry, e);
+        len
+    }
+
+    fn singleton(&mut self, entry: E) -> E {
+        let nil = self.n("nil");
+        let args = self.n("args");
+        let [snoc, ..] = self.ea(nil.clone());
+        self.eq(snoc, c(0));
+        self.array(false, args.clone(), nil, entry);
+        args
+    }
+
+    fn fresh(&mut self, field: &str, domain: E, subjects: &[E]) -> E {
+        let d = self.n("d");
+        let x = self.n(field);
+        for subject in subjects {
+            let bound = expression(&mut self.s, &self.g, subject.clone()).fvb;
+            self.le(bound, d.clone());
+        }
+        self.ex(x.clone(), FVAR, &[d, domain]);
+        self.singleton(x)
+    }
+
+    fn inst(&mut self, e: E, args: E, result: E) {
+        self.need(Bus::Inst, [e, args, c(0), result]);
+    }
+
+    fn premise(&mut self, index: usize, bus: Bus, message: impl IntoIterator<Item = E>) -> E {
+        self.premise_when(index, bus, message, self.g.clone())
+    }
+
+    fn premise_when(
+        &mut self,
+        index: usize,
+        bus: Bus,
+        message: impl IntoIterator<Item = E>,
+        gate: E,
+    ) -> E {
+        let q = self.s.input(&format!("premise_{index}_rank"));
+        self.s.lt(&gate, q.clone(), self.rank.clone());
+        self.s
+            .lookup(bus, message.into_iter().chain([q.clone()]), gate);
+        q
+    }
+
+    fn optional(&mut self, index: usize, bus: Bus, left: E, right: E) {
+        let eq = self.s.is_zero(&self.g, left.clone() - right.clone());
+        let enabled = self.s.and(self.g.clone(), c(1) - eq);
+        self.premise_when(index, bus, [left, right], enabled);
+    }
+
+    fn conclusion(&mut self, bus: Bus, args: impl IntoIterator<Item = E>) {
+        let args: Vec<_> = args.into_iter().collect();
+        if matches!(bus, Bus::Check | Bus::Infer | Bus::Red | Bus::DefEq) {
+            for arg in &args {
+                let node = expression(&mut self.s, &self.g, arg.clone());
+                self.eq(node.lbr, c(0));
+            }
+        }
+        self.give(bus, args.into_iter().chain([self.rank.clone()]));
+    }
+
+    fn structural(&mut self, rule: &str) {
+        let (family, form) = rule.split_once('-').unwrap();
+        match family {
+            "get" | "lget" => {
+                let level = family == "lget";
+                let bus = if level { Bus::LGet } else { Bus::Get };
+                let (a, p, i, e) = (self.n("a"), self.n("p"), self.n("i"), self.n("e"));
+                let tail = if form == "last" {
+                    e.clone()
+                } else {
+                    self.n("tail")
+                };
+                let len = self.array(level, a.clone(), p.clone(), tail);
+                if form == "last" {
+                    self.eq(len, i.clone() + c(1));
+                } else {
+                    self.lt(i.clone() + c(1), len);
+                    self.need(bus, [p, i.clone(), e.clone()]);
+                }
+                self.give(bus, [a, i, e]);
+            }
+            "lsub" | "linstl" => self.level_substitution(family == "lsub", form),
+            "linsta" => {
+                let (src, us, dst) = (self.n("vs"), self.n("us"), self.n("vs_prime"));
+                if form == "nil" {
+                    let [a, ..] = self.la(src.clone());
+                    let [b, ..] = self.la(dst.clone());
+                    self.eq(a, c(0));
+                    self.eq(b, c(0));
+                } else {
+                    self.array(true, src.clone(), self.n("p"), self.n("u"));
+                    self.array(true, dst.clone(), self.n("p_prime"), self.n("u_prime"));
+                    self.need(Bus::LInstA, [self.n("p"), us.clone(), self.n("p_prime")]);
+                    self.need(Bus::LInstL, [self.n("u"), us.clone(), self.n("u_prime")]);
+                }
+                self.give(Bus::LInstA, [src, us, dst]);
+            }
+            "inst" | "abs" | "linst" => self.expr_substitution(family, form),
+            "spine" => {
+                let (e, array) = (self.n("e"), self.n("as"));
+                if form == "head" {
+                    let node = expression(&mut self.s, &self.g, e.clone());
+                    let is_app = self.s.is_zero(&self.g, node.kind - c(APP));
+                    self.eq(is_app, c(0));
+                    let [snoc, ..] = self.ea(array.clone());
+                    self.eq(snoc, c(0));
+                    self.give(Bus::Spine, [e.clone(), e, array]);
+                } else {
+                    let (f, a, h, result) =
+                        (self.n("f"), self.n("a"), self.n("h"), self.n("as_prime"));
+                    self.ex(e.clone(), APP, &[f.clone(), a.clone()]);
+                    self.array(false, result.clone(), array.clone(), a);
+                    self.need(Bus::Spine, [f, h.clone(), array]);
+                    self.give(Bus::Spine, [e, h, result]);
+                }
+            }
+            "lz" | "lp" => {
+                let zero = family == "lz";
+                let bus = if zero { Bus::Zero } else { Bus::Pos };
+                let l = self.n("l");
+                match form {
+                    "zero" => {
+                        self.lev(l.clone(), ZERO, &[]);
+                    }
+                    "succ" => {
+                        self.lev(l.clone(), SUCC, &[self.n("a")]);
+                    }
+                    "max" | "max-l" | "max-r" | "imax" => {
+                        let a = self.n("a");
+                        let b = self.n("b");
+                        self.lev(
+                            l.clone(),
+                            if form == "imax" { IMAX } else { MAX },
+                            &[a.clone(), b.clone()],
+                        );
+                        if matches!(form, "max" | "max-l") {
+                            self.need(bus, [a]);
+                        }
+                        if form != "max-l" {
+                            self.need(bus, [b]);
+                        }
+                    }
+                    _ => unreachable!(),
+                }
+                self.give(bus, [l]);
+            }
+            _ => unreachable!("unhandled structural rule {rule}"),
+        }
+    }
+
+    fn level_substitution(&mut self, substitute: bool, form: &str) {
+        let l = self.n("l");
+        let key = if substitute {
+            vec![self.n("i"), self.n("w")]
+        } else {
+            vec![self.n("us")]
+        };
+        let bus = if substitute { Bus::LSubst } else { Bus::LInstL };
+        let fact = |input, out| std::iter::once(input).chain(key.clone()).chain([out]);
+        let out = match form {
+            "skip" => {
+                let node = level(&mut self.s, &self.g, l.clone());
+                self.eq(node.lpb, c(0));
+                l.clone()
+            }
+            "zero" => {
+                self.lev(l.clone(), ZERO, &[]);
+                l.clone()
+            }
+            "param-hit" => {
+                self.lev(l.clone(), PARAM, &[self.n("i")]);
+                self.n("w")
+            }
+            "param-miss" => {
+                self.lev(l.clone(), PARAM, &[self.n("j")]);
+                let equal = self.s.is_zero(&self.g, self.n("j") - self.n("i"));
+                self.eq(equal, c(0));
+                l.clone()
+            }
+            "param" => {
+                self.lev(l.clone(), PARAM, &[self.n("i")]);
+                self.need(Bus::LGet, [self.n("us"), self.n("i"), self.n("u")]);
+                self.n("u")
+            }
+            "succ" | "max" | "imax" => {
+                let (kind, names): (_, &[(&str, &str)]) = match form {
+                    "succ" => (SUCC, &[("a", "a_prime")]),
+                    "max" => (MAX, &[("a", "a_prime"), ("b", "b_prime")]),
+                    _ => (IMAX, &[("a", "a_prime"), ("b", "b_prime")]),
+                };
+                let old: Vec<_> = names.iter().map(|(a, _)| self.n(a)).collect();
+                let new: Vec<_> = names.iter().map(|(_, a)| self.n(a)).collect();
+                let result = self.n("l_prime");
+                self.lev(l.clone(), kind, &old);
+                self.lev(result.clone(), kind, &new);
+                for (input, out) in old.into_iter().zip(new) {
+                    self.need(bus, fact(input, out));
+                }
+                result
+            }
+            _ => unreachable!(),
+        };
+        self.give(bus, fact(l, out));
+    }
+
+    fn expr_substitution(&mut self, family: &str, form: &str) {
+        let e = self.n("e");
+        let bus = match family {
+            "inst" => {
+                let [_, _, _, _, lbr, _] = self.ea(self.n("s"));
+                self.eq(lbr, c(0));
+                Bus::Inst
+            }
+            "abs" => {
+                self.need(Bus::AbstractionScope, [self.n("s"), self.n("d")]);
+                Bus::Abs
+            }
+            _ => {
+                let node = expression(&mut self.s, &self.g, e.clone());
+                self.eq(node.fvb, c(0));
+                Bus::LInst
+            }
+        };
+        // The nonrecursive cases and child calls use the same exact message layout.
+        let key: Vec<E> = match bus {
+            Bus::Inst => vec![self.n("s"), self.n("k")],
+            Bus::Abs => vec![self.n("s"), self.n("d"), self.n("k")],
+            _ => vec![self.n("us")],
+        };
+        let fact = |input, binder: bool, out| {
+            let mut key = key.clone();
+            if binder && bus != Bus::LInst {
+                let cutoff = key.last_mut().unwrap();
+                *cutoff = cutoff.clone() + c(1);
+            }
+            std::iter::once(input).chain(key).chain([out])
+        };
+        let out = match (family, form) {
+            ("inst", "skip") => {
+                let node = expression(&mut self.s, &self.g, e.clone());
+                self.le(node.lbr, self.n("k"));
+                e.clone()
+            }
+            ("inst", "var") => {
+                let i = self.n("i");
+                self.ex(e.clone(), BVAR, &[i.clone()]);
+                self.le(self.n("k"), i.clone());
+                let index = i - self.n("k");
+                let [_, _, _, len, _, _] = self.ea(self.n("s"));
+                self.lt(index.clone(), len);
+                self.need(Bus::Get, [self.n("s"), index, self.n("x")]);
+                self.n("x")
+            }
+            ("abs", "skip") => {
+                let node = expression(&mut self.s, &self.g, e.clone());
+                self.le(node.fvb, self.n("d"));
+                e.clone()
+            }
+            ("abs", "keep" | "hit") => {
+                self.ex(e.clone(), FVAR, &[self.n("fv_level"), self.n("A")]);
+                if form == "hit" {
+                    let out = self.n("e_prime");
+                    self.ex(out.clone(), BVAR, &[self.n("k") + self.n("j")]);
+                    self.need(Bus::Get, [self.n("s"), self.n("j"), e.clone()]);
+                    out
+                } else {
+                    e.clone()
+                }
+            }
+            ("linst", "skip") => {
+                let node = expression(&mut self.s, &self.g, e.clone());
+                self.eq(node.lpb, c(0));
+                e.clone()
+            }
+            ("linst", "sort") => {
+                self.ex(e.clone(), SORT, &[self.n("l")]);
+                self.ex(self.n("e_prime"), SORT, &[self.n("l_prime")]);
+                self.need(Bus::LInstL, [self.n("l"), self.n("us"), self.n("l_prime")]);
+                self.n("e_prime")
+            }
+            ("linst", "const") => {
+                self.ex(e.clone(), CONST, &[self.n("c"), self.n("vs")]);
+                self.ex(self.n("e_prime"), CONST, &[self.n("c"), self.n("vs_prime")]);
+                self.need(
+                    Bus::LInstA,
+                    [self.n("vs"), self.n("us"), self.n("vs_prime")],
+                );
+                self.n("e_prime")
+            }
+            (_, "app" | "lam" | "pi" | "let") => {
+                let (kind, names): (_, &[(&str, &str, bool)]) = match form {
+                    "app" => (APP, &[("f", "f_prime", false), ("a", "a_prime", false)]),
+                    "lam" => (LAM, &[("A", "A_prime", false), ("b", "b_prime", true)]),
+                    "pi" => (PI, &[("A", "A_prime", false), ("b", "b_prime", true)]),
+                    _ => (
+                        LET,
+                        &[
+                            ("A", "A_prime", false),
+                            ("v", "v_prime", false),
+                            ("b", "b_prime", true),
+                        ],
+                    ),
+                };
+                let old: Vec<_> = names.iter().map(|(a, _, _)| self.n(a)).collect();
+                let new: Vec<_> = names.iter().map(|(_, a, _)| self.n(a)).collect();
+                let out = self.n("e_prime");
+                self.ex(e.clone(), kind, &old);
+                self.ex(out.clone(), kind, &new);
+                for ((input, out), (_, _, binder)) in old.into_iter().zip(new).zip(names) {
+                    self.need(bus, fact(input, *binder, out));
+                }
+                out
+            }
+            _ => unreachable!(),
+        };
+        self.give(bus, fact(e, false, out));
+    }
+
+    fn ranked(&mut self, rule: &str) {
+        let (family, form) = rule.split_once('-').unwrap();
+        match family {
+            "check" | "infer" => self.typing(family == "check", form),
+            "lvleqa" => {
+                let (us, vs) = (self.n("us"), self.n("vs"));
+                if form == "nil" {
+                    let [a, ..] = self.la(us.clone());
+                    let [b, ..] = self.la(vs.clone());
+                    self.eq(a, c(0));
+                    self.eq(b, c(0));
+                } else {
+                    self.array(true, us.clone(), self.n("p"), self.n("u"));
+                    self.array(true, vs.clone(), self.n("p_prime"), self.n("v"));
+                    self.premise(0, Bus::LevelEqArray, [self.n("p"), self.n("p_prime")]);
+                    self.premise(1, Bus::Leq, [self.n("u"), c(0), self.n("v"), c(0)]);
+                    self.premise(2, Bus::Leq, [self.n("v"), c(0), self.n("u"), c(0)]);
+                }
+                self.conclusion(Bus::LevelEqArray, [us, vs]);
+            }
+            "leq" => self.inequality(form),
+            "red" => self.reduction(form),
+            "defeq" => self.equality(form),
+            "adm" => self.admission(form),
+            _ => unreachable!("unhandled ranked rule {rule}"),
+        }
+    }
+
+    fn inequality(&mut self, form: &str) {
+        let (u, ku, v, kv) = (self.n("u"), self.n("ku"), self.n("v"), self.n("kv"));
+        match form {
+            "zero" => {
+                self.lev(u.clone(), ZERO, &[]);
+                self.le(ku.clone(), kv.clone());
+            }
+            "param" => {
+                let i = self.n("i");
+                self.lev(u.clone(), PARAM, &[i.clone()]);
+                self.lev(v.clone(), PARAM, &[i]);
+                self.le(ku.clone(), kv.clone());
+            }
+            "succ-l" => {
+                let a = self.n("a");
+                self.lev(u.clone(), SUCC, &[a.clone()]);
+                self.premise(0, Bus::Leq, [a, ku.clone() + c(1), v.clone(), kv.clone()]);
+            }
+            "succ-r" => {
+                let b = self.n("b");
+                self.lev(v.clone(), SUCC, &[b.clone()]);
+                self.premise(0, Bus::Leq, [u.clone(), ku.clone(), b, kv.clone() + c(1)]);
+            }
+            "split" => {
+                let (i, p, w, zero) = (self.n("i"), self.n("p_i"), self.n("w"), self.n("zero"));
+                self.lev(zero.clone(), ZERO, &[]);
+                self.lev(p.clone(), PARAM, &[i.clone()]);
+                self.lev(w.clone(), SUCC, &[p]);
+                for (index, (replacement, left, right)) in [(zero, "u0", "v0"), (w, "u1", "v1")]
+                    .into_iter()
+                    .enumerate()
+                {
+                    let (left, right) = (self.n(left), self.n(right));
+                    self.need(
+                        Bus::LSubst,
+                        [u.clone(), i.clone(), replacement.clone(), left.clone()],
+                    );
+                    self.need(
+                        Bus::LSubst,
+                        [v.clone(), i.clone(), replacement, right.clone()],
+                    );
+                    self.premise(index, Bus::Leq, [left, ku.clone(), right, kv.clone()]);
+                }
+            }
+            _ => {
+                let (a, b) = (self.n("a"), self.n("b"));
+                let (op, side) = form.split_once('-').unwrap();
+                let left = side.starts_with('l');
+                let imax = op == "imax";
+                self.lev(
+                    if left { u.clone() } else { v.clone() },
+                    if imax { IMAX } else { MAX },
+                    &[a.clone(), b.clone()],
+                );
+                if imax && side.ends_with('0') {
+                    let zero = self.n("zero");
+                    self.lev(zero.clone(), ZERO, &[]);
+                    self.need(Bus::Zero, [b]);
+                    let (left, right) = if left {
+                        (zero, v.clone())
+                    } else {
+                        (u.clone(), zero)
+                    };
+                    self.premise(0, Bus::Leq, [left, ku.clone(), right, kv.clone()]);
+                } else {
+                    if imax {
+                        self.need(Bus::Pos, [b.clone()]);
+                    }
+                    if left {
+                        self.premise(0, Bus::Leq, [a, ku.clone(), v.clone(), kv.clone()]);
+                        self.premise(1, Bus::Leq, [b, ku.clone(), v.clone(), kv.clone()]);
+                    } else {
+                        self.premise(
+                            0,
+                            Bus::Leq,
+                            [
+                                u.clone(),
+                                ku.clone(),
+                                if side == "r1" { a } else { b },
+                                kv.clone(),
+                            ],
+                        );
+                    }
+                }
+            }
+        }
+        self.conclusion(Bus::Leq, [u, ku, v, kv]);
+    }
+
+    fn const_args(&mut self) -> (E, E, E) {
+        let (slot, us, n) = (self.n("c"), self.n("us"), self.n("n"));
+        self.ex(self.n("e"), CONST, &[slot.clone(), us.clone()]);
+        let [_, _, _, len, _] = self.la(us.clone());
+        self.eq(len, n.clone());
+        (slot, us, n)
+    }
+
+    fn typing(&mut self, checking: bool, form: &str) {
+        let bus = if checking { Bus::Check } else { Bus::Infer };
+        let e = self.n("e");
+        let ty = match form {
+            "fvar" => {
+                self.ex(e.clone(), FVAR, &[self.n("d"), self.n("A")]);
+                self.n("A")
+            }
+            "sort" => {
+                self.ex(e.clone(), SORT, &[self.n("l")]);
+                self.lev(self.n("succ_l"), SUCC, &[self.n("l")]);
+                self.ex(self.n("T"), SORT, &[self.n("succ_l")]);
+                self.n("T")
+            }
+            "const" => {
+                let (slot, us, n) = self.const_args();
+                self.premise(0, Bus::ConstType, [slot, n, self.n("t")]);
+                self.need(Bus::LInst, [self.n("t"), us, self.n("T")]);
+                self.n("T")
+            }
+            "app" => {
+                self.ex(e.clone(), APP, &[self.n("f"), self.n("a")]);
+                self.ex(self.n("P"), PI, &[self.n("A"), self.n("B")]);
+                self.premise(0, bus, [self.n("f"), self.n("F")]);
+                self.optional(1, Bus::Red, self.n("F"), self.n("P"));
+                if checking {
+                    self.premise(2, Bus::Check, [self.n("a"), self.n("A_prime")]);
+                    self.optional(3, Bus::DefEq, self.n("A_prime"), self.n("A"));
+                }
+                let args = self.singleton(self.n("a"));
+                self.inst(self.n("B"), args, self.n("R"));
+                self.n("R")
+            }
+            "lam" | "pi" => {
+                let lam = form == "lam";
+                self.ex(
+                    e.clone(),
+                    if lam { LAM } else { PI },
+                    &[self.n("A"), self.n("b")],
+                );
+                let args = self.fresh("x", self.n("A"), std::slice::from_ref(&e));
+                self.inst(self.n("b"), args.clone(), self.n("b_prime"));
+                if checking || !lam {
+                    self.premise(0, bus, [self.n("A"), self.n("S")]);
+                    self.ex(self.n("sort_u"), SORT, &[self.n("u")]);
+                    self.optional(1, Bus::Red, self.n("S"), self.n("sort_u"));
+                }
+                if lam {
+                    self.premise(
+                        if checking { 2 } else { 0 },
+                        bus,
+                        [self.n("b_prime"), self.n("B_prime")],
+                    );
+                    self.need(
+                        Bus::Abs,
+                        [self.n("B_prime"), args, self.n("d"), c(0), self.n("B")],
+                    );
+                    self.ex(self.n("P"), PI, &[self.n("A"), self.n("B")]);
+                    let b = self.n("B");
+                    let bound = expression(&mut self.s, &self.g, b).fvb;
+                    self.le(bound, self.n("d"));
+                    self.n("P")
+                } else {
+                    self.premise(2, bus, [self.n("b_prime"), self.n("S_prime")]);
+                    self.ex(self.n("sort_v"), SORT, &[self.n("v")]);
+                    self.optional(3, Bus::Red, self.n("S_prime"), self.n("sort_v"));
+                    self.lev(self.n("imax_uv"), IMAX, &[self.n("u"), self.n("v")]);
+                    self.ex(self.n("T"), SORT, &[self.n("imax_uv")]);
+                    self.n("T")
+                }
+            }
+            "let" => {
+                self.ex(e.clone(), LET, &[self.n("A"), self.n("v"), self.n("b")]);
+                let args = self.singleton(self.n("v"));
+                self.inst(self.n("b"), args, self.n("b_prime"));
+                if checking {
+                    self.premise(0, Bus::Check, [self.n("A"), self.n("S")]);
+                    self.ex(self.n("sort_u"), SORT, &[self.n("u")]);
+                    self.optional(1, Bus::Red, self.n("S"), self.n("sort_u"));
+                    self.premise(2, Bus::Check, [self.n("v"), self.n("V")]);
+                    self.optional(3, Bus::DefEq, self.n("V"), self.n("A"));
+                }
+                self.premise(
+                    if checking { 4 } else { 0 },
+                    bus,
+                    [self.n("b_prime"), self.n("T")],
+                );
+                self.n("T")
+            }
+            "check" => {
+                self.premise(0, Bus::Check, [e.clone(), self.n("T")]);
+                self.n("T")
+            }
+            _ => unreachable!(),
+        };
+        self.conclusion(bus, [e, ty]);
+    }
+
+    fn reduction(&mut self, form: &str) {
+        let e = self.n("e");
+        let out = match form {
+            "beta" => {
+                self.ex(e.clone(), APP, &[self.n("f"), self.n("a")]);
+                self.ex(self.n("f"), LAM, &[self.n("A"), self.n("b")]);
+                let args = self.singleton(self.n("a"));
+                self.inst(self.n("b"), args, self.n("e_prime"));
+                self.n("e_prime")
+            }
+            "zeta" => {
+                self.ex(e.clone(), LET, &[self.n("A"), self.n("v"), self.n("b")]);
+                let args = self.singleton(self.n("v"));
+                self.inst(self.n("b"), args, self.n("e_prime"));
+                self.n("e_prime")
+            }
+            "delta" => {
+                let (slot, us, n) = self.const_args();
+                let value = self.premise(0, Bus::ConstValue, [slot.clone(), self.n("v")]);
+                let ty = self.premise(1, Bus::ConstType, [slot, n, self.n("t")]);
+                self.eq(value, ty);
+                self.need(Bus::LInst, [self.n("v"), us, self.n("e_prime")]);
+                self.n("e_prime")
+            }
+            "app" => {
+                self.ex(e.clone(), APP, &[self.n("f"), self.n("a")]);
+                self.ex(self.n("e_prime"), APP, &[self.n("f_prime"), self.n("a")]);
+                self.premise(0, Bus::Red, [self.n("f"), self.n("f_prime")]);
+                self.n("e_prime")
+            }
+            "trans" => {
+                self.premise(0, Bus::Red, [e.clone(), self.n("e1")]);
+                self.premise(1, Bus::Red, [self.n("e1"), self.n("e2")]);
+                self.n("e2")
+            }
+            _ => unreachable!(),
+        };
+        self.conclusion(Bus::Red, [e, out]);
+    }
+
+    fn equality(&mut self, form: &str) {
+        let a = self.n("a");
+        let b = self.n(if form == "eta" { "f" } else { "b" });
+        match form {
+            "symm" => {
+                self.premise(0, Bus::DefEq, [b.clone(), a.clone()]);
+            }
+            "red" => {
+                self.premise(0, Bus::Red, [a.clone(), self.n("a_prime")]);
+                self.optional(1, Bus::DefEq, self.n("a_prime"), b.clone());
+            }
+            "app" => {
+                self.ex(a.clone(), APP, &[self.n("f"), self.n("x")]);
+                self.ex(b.clone(), APP, &[self.n("g"), self.n("y")]);
+                self.optional(0, Bus::DefEq, self.n("f"), self.n("g"));
+                self.optional(1, Bus::DefEq, self.n("x"), self.n("y"));
+            }
+            "lam" | "pi" => {
+                let kind = if form == "lam" { LAM } else { PI };
+                self.ex(a.clone(), kind, &[self.n("A"), self.n("s")]);
+                self.ex(b.clone(), kind, &[self.n("A_prime"), self.n("t")]);
+                self.optional(0, Bus::DefEq, self.n("A"), self.n("A_prime"));
+                let args = self.fresh("z", self.n("A"), &[a.clone(), b.clone()]);
+                self.inst(self.n("s"), args.clone(), self.n("s_prime"));
+                self.inst(self.n("t"), args, self.n("t_prime"));
+                self.optional(1, Bus::DefEq, self.n("s_prime"), self.n("t_prime"));
+            }
+            "sort" => {
+                let (u, v) = (self.n("u"), self.n("v"));
+                self.ex(a.clone(), SORT, &[u.clone()]);
+                self.ex(b.clone(), SORT, &[v.clone()]);
+                self.premise(0, Bus::Leq, [u.clone(), c(0), v.clone(), c(0)]);
+                self.premise(1, Bus::Leq, [v, c(0), u, c(0)]);
+            }
+            "const" => {
+                self.ex(a.clone(), CONST, &[self.n("c"), self.n("us")]);
+                self.ex(b.clone(), CONST, &[self.n("c"), self.n("vs")]);
+                self.premise(0, Bus::LevelEqArray, [self.n("us"), self.n("vs")]);
+            }
+            "eta" => {
+                self.ex(a.clone(), LAM, &[self.n("A"), self.n("s")]);
+                self.ex(self.n("P"), PI, &[self.n("A_prime"), self.n("B")]);
+                self.premise(0, Bus::Infer, [b.clone(), self.n("F")]);
+                self.optional(1, Bus::Red, self.n("F"), self.n("P"));
+                self.optional(2, Bus::DefEq, self.n("A"), self.n("A_prime"));
+                let args = self.fresh("z", self.n("A"), &[a.clone(), b.clone()]);
+                self.ex(self.n("y"), APP, &[b.clone(), self.n("z")]);
+                self.inst(self.n("s"), args, self.n("s_prime"));
+                self.optional(3, Bus::DefEq, self.n("s_prime"), self.n("y"));
+            }
+            "irrel" => {
+                self.premise(0, Bus::Infer, [a.clone(), self.n("P")]);
+                self.premise(1, Bus::Infer, [self.n("P"), self.n("S")]);
+                self.ex(self.n("sort_l"), SORT, &[self.n("l")]);
+                self.optional(2, Bus::Red, self.n("S"), self.n("sort_l"));
+                self.lev(self.n("zero"), ZERO, &[]);
+                self.premise(3, Bus::Leq, [self.n("l"), c(0), self.n("zero"), c(0)]);
+                self.premise(4, Bus::Infer, [b.clone(), self.n("Q")]);
+                self.optional(5, Bus::DefEq, self.n("P"), self.n("Q"));
+            }
+            _ => unreachable!(),
+        }
+        self.conclusion(Bus::DefEq, [a, b]);
+    }
+
+    fn admission(&mut self, form: &str) {
+        let kind = match form {
+            "axiom" => AXIOM,
+            "def" => DEF,
+            "thm" => THM,
+            "opaque" => OPAQUE,
+            _ => unreachable!(),
+        };
+        let id = self.n("c");
+        let slot = slot(&mut self.s, &self.g, id.clone());
+        self.eq(slot.kind, c(kind));
+        self.eq(slot.u.clone(), self.n("u"));
+        self.eq(slot.ty.clone(), self.n("t"));
+        self.eq(slot.ax.clone(), self.n("ax"));
+        self.eq(slot.rank, self.rank.clone());
+        self.eq(slot.has_value, c(u32::from(kind != AXIOM)));
+        self.ex(self.n("sort_l"), SORT, &[self.n("l")]);
+        self.premise(0, Bus::Check, [slot.ty.clone(), self.n("S")]);
+        self.optional(1, Bus::Red, self.n("S"), self.n("sort_l"));
+        let ty = expression(&mut self.s, &self.g, slot.ty.clone());
+        let ty_hash = self.s.record(Bus::ExprHash, slot.ty.clone(), &self.g);
+        let value_hash = if matches!(kind, DEF | OPAQUE) {
+            Some(self.s.record(Bus::ExprHash, slot.value.clone(), &self.g))
+        } else {
+            None
+        };
+        let (addr, info) = declaration(
+            &mut self.s,
+            &self.g,
+            kind,
+            slot.u.clone(),
+            slot.name,
+            ty_hash,
+            value_hash,
+        );
+        self.s.digest_eq(&self.g, &addr, &slot.address);
+        let added = if kind != AXIOM {
+            self.eq(slot.value.clone(), self.n("v"));
+            self.premise(2, Bus::Check, [slot.value.clone(), self.n("V")]);
+            self.optional(3, Bus::DefEq, self.n("V"), slot.ty.clone());
+            expression(&mut self.s, &self.g, slot.value.clone()).ax
+        } else {
+            let singleton = self.s.input("singleton");
+            self.need(
+                Bus::AxiomSingleton,
+                std::iter::once(singleton.clone()).chain(addr.clone()),
+            );
+            singleton
+        };
+        if kind == THM {
+            self.lev(self.n("zero"), ZERO, &[]);
+            self.premise(4, Bus::Leq, [self.n("l"), c(0), self.n("zero"), c(0)]);
+        }
+        let [_, _, a, b, d, e, f, h, i, j] = self.s.record(Bus::AxiomSet, slot.ax.clone(), &self.g);
+        self.need(Bus::AxiomUnion, [slot.ax, ty.ax, added, c(0)]);
+        self.give(
+            Bus::Address,
+            std::iter::once(id.clone()).chain(addr.clone()),
+        );
+        let core = self.s.tagged(
+            &self.g,
+            tag::CORE,
+            &[],
+            &[addr, info, [a, b, d, e, f, h, i, j]],
+        );
+        self.give(Bus::ExportCore, std::iter::once(id.clone()).chain(core));
+        self.conclusion(Bus::Admitted, [id.clone()]);
+        self.conclusion(Bus::ConstType, [id.clone(), slot.u, slot.ty]);
+        if kind == DEF {
+            self.conclusion(Bus::ConstValue, [id, slot.value]);
+        }
+    }
+}
+
+pub(crate) fn declaration(
+    s: &mut Spec,
+    g: &E,
+    kind: u32,
+    u: E,
+    name: D,
+    ty: D,
+    value: Option<D>,
+) -> (D, D) {
+    let payload = if let Some(value) = &value {
+        vec![name, ty.clone(), value.clone()]
+    } else {
+        vec![name, ty.clone()]
+    };
+    let info_payload = if kind == DEF {
+        vec![ty, value.expect("definition value")]
+    } else {
+        vec![ty]
+    };
+    let addr = s.tagged(
+        g,
+        tag::ADDR_AXIOM + kind,
+        std::slice::from_ref(&u),
+        &payload,
+    );
+    let info = s.tagged(g, tag::INFO_AXIOM + kind, &[u], &info_payload);
+    (addr, info)
+}
+
+pub(crate) fn abstraction_scope_air() -> Spec {
+    let mut s = Spec::new("abstraction-scope", 0);
+    let v = s.valid.clone();
+    let id = s.input("array");
+    let d = s.input("d");
+    s.range(&v, d.clone());
+    let [snoc, prefix, entry, _, _, _] = s.record(Bus::ExprArray, id.clone(), &v);
+    let more = s.and(v.clone(), snoc);
+    let var = expression(&mut s, &more, entry);
+    s.eq(more.clone(), var.kind, c(FVAR));
+    s.eq(more.clone(), var.fields[0].clone(), d.clone());
+    s.lookup(Bus::AbstractionScope, [prefix, d.clone() + c(1)], more);
+    s.provide(Bus::AbstractionScope, [id, d], v);
+    s
+}
