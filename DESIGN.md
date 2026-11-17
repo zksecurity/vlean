@@ -1,6 +1,6 @@
 # vlean: succinct proofs of Lean 4 kernel checking
 
-Status: design draft v0.4, 2026-11-17. Roadmap step 1 (stack spike) is done; its results are in
+Status: design draft v0.5, 2026-11-17 (v0.5: Lean names bound into addresses). Roadmap step 1 (stack spike) is done; its results are in
 section 10.3 and the code is the throwaway crate `crates/vlean-spike`. Roadmap step 2 (hashing) is
 done: the normative encoding is `docs/hashing.md`, implemented by `crates/vlean-hash`. Roadmap
 step 3 (importer) is done: `crates/vlean-import`, results in section 11.1. Nothing else is
@@ -33,7 +33,7 @@ vlean produces a succinct proof that a set of Lean 4 declarations is accepted by
   structured witness tables (expressions, substitutions, reductions, equalities, typings), and the
   circuit checks each row against one inference rule. Premises are fetched from other rows through
   buses, and the bus-balancing argument ties the derivation together.
-- Declarations are content-addressed. Checked declarations are leaves of a Merkle tree. A proof
+- Declarations are addressed by their Lean name and their content. Checked declarations are leaves of a Merkle tree. A proof
   states "every leaf under subtree S was checked, using only declarations that are members of tree
   C". Such proofs compose by hashing two subtrees together and verifying both proofs in one
   recursion node.
@@ -115,7 +115,8 @@ OpenVM stack with its recursion circuit; and its accumulator makes proven sets c
   `unsafe` or `partial`.
 - The kernel refuses a safe declaration that mentions an `unsafe` or `partial` constant
   (`type_checker.cpp`, `infer_constant`).
-- The kernel checks that every new name is fresh. Content addressing removes the need for this.
+- The kernel checks that every new name is fresh. vlean binds the name into the address but does not
+  check freshness across a tree (section 5.5).
 - Whether theorem bodies can be unfolded is in flux. The C++ kernel still unfolds them as a last
   resort; Lean PR #14896 (open) makes them opaque. vlean treats them as opaque.
 - Accelerated `Nat` operations on literals (reported at lean4 `cc15f31`): `succ, add, sub, mul,
@@ -166,8 +167,9 @@ Components and proposed crates:
 
 ### 5.1 Definitions
 
-- **Address**: an 8-element BabyBear digest that identifies a declaration by its content, including
-  the addresses of every declaration it mentions (section 6).
+- **Address**: an 8-element BabyBear digest that identifies a declaration by its Lean name and its
+  content, including the addresses of every declaration it mentions (section 6; decision 2 as
+  revised by the user on 2026-11-17).
 - **Interface info**: the data a dependent may observe about a declaration: its type, and
   kind-specific data such as a definition's value or a recursor's rules.
 - **Axiom set**: the set of addresses of axioms a declaration depends on, transitively.
@@ -176,7 +178,7 @@ Components and proposed crates:
   layer in the dependency order between batches. All exports of one batch share a stratum, and a
   batch may only import leaves of strictly smaller stratum. It plays the role of a build-order
   number (section 7.4).
-- **Leaf**: a core plus a name digest and a stratum, hashed. Leaves are what the Merkle tree
+- **Leaf**: a core plus a stratum, hashed. Leaves are what the Merkle tree
   stores.
 - **Valid core**: all three of the following hold.
   1. The declaration at that address, together with everything its address transitively refers
@@ -200,19 +202,18 @@ its public values say subject = context = R with the expected constants, then:
 
 > Every leaf in the tree with root R has a valid core.
 
-To check one theorem, a user needs R, the final proof, and for that theorem a Merkle path, a name
-digest, a stratum, and an axiom list. The user
+To check one theorem, a user needs R, the final proof, and for that theorem a Merkle path, a
+stratum, and an axiom list. The user
 
 1. obtains the kernel-level statement and the definitions it transitively mentions as lean4export
-   output, and computes the theorem's address and info digest with `vlean-hash` (hashing only, no
-   type checking);
+   output, and computes the theorem's address (which includes its name and the names of everything
+   it mentions) and info digest with `vlean-hash` (hashing only, no type checking);
 2. checks that the axiom list contains only axioms they accept, and hashes it to the axiom set
    digest;
-3. forms the core, then the leaf with the supplied name digest and stratum, and verifies the path
-   to R.
+3. forms the core, then the leaf with the supplied stratum, and verifies the path to R.
 
-The name digest and stratum are taken as given and need no trust: any values that make the path
-verify identify a leaf of the tree, and every leaf has a valid core.
+The stratum is taken as given and needs no trust: any value that makes the path verify identifies a
+leaf of the tree, and every leaf has a valid core.
 
 ### 5.3 Soundness argument in three layers
 
@@ -254,7 +255,7 @@ Divergences are maintained as an explicit list, in the manner of lean4lean's `di
 | Rules are nondeterministic: the circuit accepts any derivation built from kernel steps, with no fixed strategy. | Each rule is a step the kernel may take, so an accepted derivation corresponds to a kernel that guesses every heuristic choice correctly. Soundness is argued per rule against the reference theory, not by comparison with the C++ search. This is the source of the efficiency. |
 | Theorem bodies are never unfolded. | Completeness risk only. To be measured on Mathlib (section 14). |
 | `let` is typed and reduced by substituting the value, with no let-bound free variables. | Inferred types differ syntactically from the C++ kernel's but are definitionally equal. |
-| Declarations are identified by content, not by name. Name freshness is not checked. | Two Lean constants with identical content share an address. For inductive types this means that two structurally identical types with different names are the same type in vlean, so an equation between them (`Foo = Bar`) is provable in vlean but not in Lean. Mathlib has 757 such inductive declarations (section 11.1). The statement is consistent with Lean's theory, but it is a theorem vlean certifies that Lean rejects. |
+| Declarations are identified by name and content. Name freshness is not checked. | Two declarations with the same name and different content have different addresses and may both be leaves of one tree (after merging two developments, say). A user always verifies a full address, which fixes the content, so this is harmless; a tree is not a Lean environment with unique names. (Until v0.5 addresses were content-only, which merged structurally identical constants with different names and made `Foo = Bar` provable for such inductive types; the user rejected that.) |
 | `unsafe` and `partial` declarations are not admitted: the importer drops them and no rule admits them. | A safe declaration cannot mention them (section 3.3), so nothing provable is lost. |
 | Targets kernel semantics of Lean v4.35 or later. | v4.34 fixed kernel soundness bugs (reported). |
 
@@ -320,11 +321,11 @@ In this table u is the number of universe parameters. Address tags and info tags
 
 | Kind | Address preimage | Info preimage |
 |---|---|---|
-| axiom | tag, u, type digest | tag, u, type digest |
-| definition | tag, u, type digest, value digest | tag, u, type digest, value digest |
-| theorem | tag, u, type digest | tag, u, type digest |
-| opaque | tag, u, type digest, value digest | tag, u, type digest |
-| inductive block | tag, u, number of (term) parameters, and for every inductive of the block the digest of its type and of each constructor type, all in block-relative mode | none: a block is not a leaf, only its members are |
+| axiom | tag, u, name digest, type digest | tag, u, type digest |
+| definition | tag, u, name digest, type digest, value digest | tag, u, type digest, value digest |
+| theorem | tag, u, name digest, type digest | tag, u, type digest |
+| opaque | tag, u, name digest, type digest, value digest | tag, u, type digest |
+| inductive block | tag, u, number of (term) parameters, and for every inductive of the block its name digest and the digest of its type, and for each constructor its name digest and the digest of its type, types in block-relative mode | none: a block is not a leaf, only its members are |
 | block member (inductive type, constructor, recursor) | tag, block address, role, index | tag, u, type digest, plus the data the kernel reads when checking dependents: for an inductive, numParams, numIndices, number of constructors, isRec; for a constructor, numParams, numFields; for a recursor, numParams, numIndices, numMotives, numMinors, the K-like flag, and its rules (constructor address, number of fields, right-hand side) (section 8.9; decision 33) |
 | quotient | tag, address of `Eq`; four members by index | tag, u, type digest (the four types are fixed) |
 
@@ -335,7 +336,10 @@ Notes
   info omits the value. For block members the info is derived data that the address does not
   determine by hashing alone.
 
-- **Theorems are addressed by statement only.** Dependents never unfold a theorem, so the address
+- **Names are part of the address.** The name digest is an opaque input to the circuits, which
+  never open it; the verifier computes it from the name. A block names its types and constructors;
+  recursor names are derived (`I.rec`).
+- **Theorems are addressed by name and statement only.** Dependents never unfold a theorem, so the address
   still binds everything a dependent can observe. Proof terms are checked but never hashed, two
   proofs of one statement share an address, and a verifier can compute a theorem's address from its
   statement alone.
@@ -369,15 +373,14 @@ sets, as two leaves with the same address. A user picks the leaf whose axiom set
 
 ```
 core = H(CORE, address, info_digest, axiom_set_digest)
-leaf = H(LEAF, core, name_digest, stratum)
+leaf = H(LEAF, core, stratum)
 ```
 
-- `name_digest` is a hash of the Lean name, computed outside the circuits and treated as an opaque
-  value by them. This is the soft binding of names: a leaf attests a name for an address, but
-  nothing enforces that names are unique or that an address has one name.
+- The name is inside the address (section 6.3), so the leaf has no name field.
 - `stratum` is a small natural number used for cross-batch ordering (section 7.4).
-- The kernel circuit works only with cores. Names and strata belong to the link layer. Renaming a
-  declaration or re-planning strata therefore never invalidates a kernel proof.
+- The kernel circuit works only with cores. Strata belong to the link layer, so re-planning strata
+  never invalidates a kernel proof. Renaming a declaration changes its address and the addresses of
+  everything that mentions it, so their batches must be re-proven.
 
 ## 7. Accumulator
 
@@ -961,7 +964,7 @@ Three circuits, all on BabyBear with Poseidon2.
 | Layer | Verifies | Own logic | Public values |
 |---|---|---|---|
 | Kernel K | nothing | section 8 | `imports`, `exports`, `prims` |
-| Link | one K proof, with `VerifierSubCircuit` for K's verifying key | rebuilds the import list and export tree from witness cores and checks them against K's public values; for each import, hashes the leaf with its name and stratum, checks the stratum is below the batch's, and verifies a Merkle path to C; hashes export leaves at the batch's stratum into S | S, C, `prims`, verifying-key commitments |
+| Link | one K proof, with `VerifierSubCircuit` for K's verifying key | rebuilds the import list and export tree from witness cores and checks them against K's public values; for each import, hashes the leaf with its stratum, checks the stratum is below the batch's, and verifies a Merkle path to C; hashes export leaves at the batch's stratum into S | S, C, `prims`, verifying-key commitments |
 | Join | up to two proofs, each a link proof or a join proof; a missing child counts as `EMPTY` | optional weakening path for each child from its context to C; S = H(S1, S2); equal `prims` and commitments | S, C, `prims`, verifying-key commitments, layer flag, recursion depth |
 
 ### 10.1 How OpenVM's layers recognise their children
@@ -1225,7 +1228,8 @@ Findings:
    wrong: its cache records an inductive's axioms while one of its constructors is still being
    processed, so the inductive's set misses that constructor's axioms. vlean's set is the correct
    one for the rule of section 6.4.
-2. **Shared addresses.** 17% of Mathlib declarations share an address with another declaration.
+2. **Shared addresses** (content-only addresses, superseded: with names in the address, re-running
+   `Init` and `Lean` gives no shared addresses at all). 17% of Mathlib declarations shared an address with another declaration.
    Most are auxiliary theorems and definitions that Lean generates with identical statements
    (`_simp_` lemmas, `match_` functions, `_proof_` terms). Structurally identical inductive types
    also merge (757 inductive declarations), with the consequence noted in section 5.5.
@@ -1335,7 +1339,7 @@ discharged, which yields an honest conditional proof.
 | # | Decision | Chosen | Decided by |
 |---|---|---|---|
 | 1 | Zero knowledge | Not needed; succinctness only | User |
-| 2 | Identity of constants | Content address binding the whole definition DAG; Lean name softly bound in the leaf | User |
+| 2 | Identity of constants | Address binding the Lean name and the whole definition DAG (names of every mentioned constant included); no uniqueness of names across a tree | User; revised by the user on 2026-11-17 from "content only, name softly bound in the leaf" |
 | 3 | Composition | Relocatable kernel proofs, linked afterwards; final environment fixed up front for parallel proving | User |
 | 4 | Cold path | Pure custom AIRs, including inductive admission; OpenVM only for the proof system and recursion | User |
 | 5 | Accumulator | Coverage statements over subject and context roots, with Join and Weaken | User |
@@ -1347,7 +1351,7 @@ discharged, which yields an honest conditional proof.
 | 11 | Rule authoring | Declarative rule DSL | User |
 | 12 | Final verifier | Native first | User |
 | 13 | Cross-batch order | Stratum in every leaf instead of relying on hash acyclicity | Proposed in the draft; explained to the user on 2026-11-16 and accepted without objection |
-| 14 | Names and strata | Link-layer data, outside the kernel proof | Proposed in the draft; confirmed by user (strata part as row 13) |
+| 14 | Names and strata | Strata are link-layer data, outside the kernel proof; names moved into the address with the revision of row 2 (2026-11-17) | Proposed in the draft; confirmed by user (strata part as row 13) |
 | 15 | In-batch order | Admission ranks, as a sequential kernel | Proposed in the draft; confirmed by user |
 | 16 | Judgment set | Check, Infer, Red, DefEq, LvlLeq; positive facts only; no general transitivity | Proposed in the draft; confirmed by user |
 | 17 | `let` | Substitution of the value | Proposed in the draft; confirmed by user |
@@ -1453,7 +1457,7 @@ They are not pins; the pins for the Lean side are made in roadmap step 3.
 | info | interface info: what a dependent may observe about a declaration (section 6.3) |
 | judgment | one of `Check`, `Infer`, `Red`, `DefEq`, `LvlLeq`; its facts carry ranks |
 | K | the kernel circuit. Lean's "K" elimination is always written "K-like" |
-| leaf | a leaf of the accumulator tree: hash of (core, name digest, stratum). OpenVM's "leaf layer" is always written with "layer" or "preset"; store AIRs are "nullary", not "leaf" |
+| leaf | a leaf of the accumulator tree: hash of (core, stratum). OpenVM's "leaf layer" is always written with "layer" or "preset"; store AIRs are "nullary", not "leaf" |
 | level | a universe level, unless written "fv-level" |
 | provider | a row that puts a fact on a bus with a multiplicity, so that others can look it up |
 | rank | a number attached to a judgment fact; premises have smaller ranks |
