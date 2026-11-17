@@ -165,6 +165,7 @@ struct IndVal {
     ty: u32,
     num_params: u64,
     num_indices: u64,
+    all: Vec<u32>,
     ctors: Vec<u32>,
     num_nested: u64,
     is_rec: bool,
@@ -327,8 +328,12 @@ pub struct Import {
     visit_stamp: Vec<u32>,
     stamp: u32,
     pub lines: u64,
-    /// Non-nested blocks whose recursors are not exported in the order of their types.
-    pub rec_order_mismatches: u64,
+    /// Blocks whose recursors the export lists in another order than the canonical one.
+    pub reordered_recursor_blocks: u64,
+    /// Blocks with a recursor whose name fits neither `I.rec` nor `I.rec_k`.
+    pub unrecognised_recursors: u64,
+    /// Blocks whose `types` are not in the order of their `all` list.
+    pub type_order_mismatches: u64,
 }
 
 #[derive(Debug)]
@@ -950,7 +955,44 @@ impl Import {
         });
     }
 
-    fn block(&mut self, d: InductiveDecl) {
+    /// Puts the recursors in canonical order (`docs/hashing.md` section 5.2): `I_i.rec` at
+    /// position i, then the auxiliary recursors `I_0.rec_k` of nested blocks in order of k. The
+    /// export lists the recursors of mutual blocks in no particular order.
+    fn order_recursors(&mut self, d: &mut InductiveDecl) {
+        let types: Vec<String> = d.types.iter().map(|t| self.name_string(t.name)).collect();
+        let m = types.len() as u64;
+        let key = |s: &Self, r: &RecVal| -> u64 {
+            let n = s.name_string(r.name);
+            if let Some(i) = types.iter().position(|t| n == format!("{t}.rec")) {
+                return i as u64;
+            }
+            if let Some(k) = n
+                .strip_prefix(&format!("{}.rec_", types[0]))
+                .and_then(|k| k.parse::<u64>().ok())
+            {
+                return m + k - 1;
+            }
+            u64::MAX
+        };
+        let keys: Vec<u64> = d.recs.iter().map(|r| key(self, r)).collect();
+        if keys.contains(&u64::MAX) {
+            self.unrecognised_recursors += 1;
+        }
+        let mut idx: Vec<usize> = (0..d.recs.len()).collect();
+        idx.sort_by_key(|&i| keys[i]);
+        if idx.iter().enumerate().any(|(p, &i)| p != i) {
+            self.reordered_recursor_blocks += 1;
+        }
+        let mut recs: Vec<Option<RecVal>> =
+            std::mem::take(&mut d.recs).into_iter().map(Some).collect();
+        d.recs = idx.into_iter().map(|i| recs[i].take().unwrap()).collect();
+        if d.types.iter().map(|t| t.name).collect::<Vec<_>>() != d.types[0].all {
+            self.type_order_mismatches += 1;
+        }
+    }
+
+    fn block(&mut self, mut d: InductiveDecl) {
+        self.order_recursors(&mut d);
         let params = d.types[0].level_params.clone();
         let u = params.len() as u64;
         let num_params = d.types[0].num_params;
@@ -1106,13 +1148,6 @@ impl Import {
                 }
             }
             Err(Unresolved(n)) => self.skipped.unresolved.push((d.types[0].name, n)),
-        }
-        if !nested {
-            for (r, t) in d.recs.iter().zip(&d.types) {
-                if self.name_string(r.name) != format!("{}.rec", self.name_string(t.name)) {
-                    self.rec_order_mismatches += 1;
-                }
-            }
         }
     }
 

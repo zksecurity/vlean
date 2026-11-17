@@ -193,6 +193,9 @@ Members and their addresses, `hash(ADDR_MEMBER [role, i, j]; block)`:
 | constructor `Ci,j` | 1 | i | j (its position, Lean's `cidx`) |
 | recursor `Ii.rec` | 2 | i | 0 |
 
+The recursor of `Ii` is the constant named `Ii.rec`. lean4export lists the recursors of a mutual
+block in no fixed order, so an importer identifies them by name, not by position in the export.
+
 A block itself is not a leaf. Its members are, and every member carries the axiom set of the whole
 block (`DESIGN.md` section 6.4).
 

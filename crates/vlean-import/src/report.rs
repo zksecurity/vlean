@@ -94,7 +94,9 @@ pub fn report(im: &mut Import) -> Value {
                    "types_per_block": types_hist,
                    "ctors_per_block": percentiles(blocks.iter().map(|b| b.ctors as u64).collect()),
                    "size": percentiles(blocks.iter().map(|b| b.size).collect()),
-                   "recursor_order_mismatches": im.rec_order_mismatches},
+                   "reordered_recursor_blocks": im.reordered_recursor_blocks,
+                   "unrecognised_recursors": im.unrecognised_recursors,
+                   "type_order_mismatches": im.type_order_mismatches},
         "skipped": {"unsafe_or_partial": im.skipped.unsafe_or_partial, "unresolved": im.skipped.unresolved.len(), "unresolved_examples": unresolved},
     })
 }
