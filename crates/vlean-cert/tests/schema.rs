@@ -1,0 +1,324 @@
+use std::collections::{BTreeMap, BTreeSet};
+use vlean_cert::{
+    schema::{catalog, FieldType},
+    Field, Fields, RuleInstance, SlotKind, VERSION,
+};
+
+fn integers(names: &[(&str, u64)]) -> Fields {
+    names
+        .iter()
+        .map(|(name, n)| ((*name).into(), Field::Integer(*n)))
+        .collect()
+}
+fn rule(name: &str, fields: Fields, rank: Option<u64>) -> RuleInstance {
+    RuleInstance {
+        rule: name.into(),
+        fields,
+        rank,
+    }
+}
+
+#[test]
+fn optional_premises_keep_fixed_indices_and_compare_ids() {
+    // Equal F/P ids skip premise 1; unequal A'/A ids require premise 3.
+    let mut row = rule(
+        "check-app",
+        integers(&[
+            ("e", 100),
+            ("f", 10),
+            ("a", 11),
+            ("F", 30),
+            ("P", 30),
+            ("A", 40),
+            ("B", 41),
+            ("A_prime", 42),
+            ("R", 50),
+            ("args", 60),
+            ("nil", 0),
+            ("premise_0_rank", 1),
+            ("premise_2_rank", 2),
+            ("premise_3_rank", 3),
+        ]),
+        Some(4),
+    );
+    let c = catalog();
+    c.validate_rule_shape(&row).unwrap();
+    row.fields
+        .insert("premise_1_rank".into(), Field::Integer(1));
+    assert!(c.validate_rule_shape(&row).is_err());
+    row.fields.remove("premise_1_rank");
+    // Compacted numbering after skipping a premise is forbidden.
+    let rank = row.fields.remove("premise_2_rank").unwrap();
+    row.fields.insert("premise_1_rank".into(), rank);
+    assert!(c.validate_rule_shape(&row).is_err());
+    row.fields.remove("premise_1_rank");
+    row.fields
+        .insert("premise_2_rank".into(), Field::Integer(2));
+    // These two ids could denote duplicate pi nodes; unequal ids still need Red.
+    row.fields.insert("P".into(), Field::Integer(31));
+    assert!(c.validate_rule_shape(&row).is_err());
+    row.fields
+        .insert("premise_1_rank".into(), Field::Integer(2));
+    c.validate_rule_shape(&row).unwrap();
+    row.fields.insert("A_prime".into(), Field::Integer(40));
+    assert!(c.validate_rule_shape(&row).is_err());
+    row.fields.remove("premise_3_rank");
+    c.validate_rule_shape(&row).unwrap();
+}
+
+#[test]
+fn constant_fact_ranks_count_and_anonymous_ids_are_required() {
+    let c = catalog();
+    let mut row = rule(
+        "red-delta",
+        integers(&[
+            ("e", 8),
+            ("v", 6),
+            ("t", 4),
+            ("e_prime", 5),
+            ("c", 0),
+            ("us", 0),
+            ("n", 0),
+            ("premise_0_rank", 0),
+            ("premise_1_rank", 0),
+        ]),
+        Some(1),
+    );
+    c.validate_rule_shape(&row).unwrap();
+    row.fields.remove("premise_1_rank");
+    assert!(c.validate_rule_shape(&row).is_err());
+    let mut row = rule(
+        "check-sort",
+        integers(&[("e", 0), ("T", 1), ("l", 0), ("succ_l", 1)]),
+        Some(1),
+    );
+    c.validate_rule_shape(&row).unwrap();
+    row.fields.remove("succ_l");
+    assert!(c.validate_rule_shape(&row).is_err());
+    let mut row = rule(
+        "abs-hit",
+        integers(&[
+            ("e", 1),
+            ("A", 0),
+            ("e_prime", 2),
+            ("s", 1),
+            ("d", 0),
+            ("k", 0),
+            ("j", 0),
+            ("fv_level", 0),
+        ]),
+        None,
+    );
+    c.validate_rule_shape(&row).unwrap();
+    row.fields.remove("A");
+    assert!(c.validate_rule_shape(&row).is_err());
+}
+
+#[test]
+fn import_info_contract_distinguishes_addresses_from_infos() {
+    let c = catalog();
+    let base = BTreeMap::from([
+        ("u".into(), Field::Integer(1)),
+        ("type".into(), Field::Digest([2; 8])),
+    ]);
+    for kind in [SlotKind::Axiom, SlotKind::Theorem, SlotKind::Opaque] {
+        c.validate_import_fields(&kind, &base).unwrap();
+        let mut extra_value = base.clone();
+        extra_value.insert("value".into(), Field::Digest([3; 8]));
+        assert!(c.validate_import_fields(&kind, &extra_value).is_err());
+    }
+    assert!(c
+        .validate_import_fields(&SlotKind::Definition, &base)
+        .is_err());
+    let mut definition = base.clone();
+    definition.insert("value".into(), Field::Digest([3; 8]));
+    c.validate_import_fields(&SlotKind::Definition, &definition)
+        .unwrap();
+    for key in ["u", "type", "value"] {
+        let mut missing = definition.clone();
+        missing.remove(key);
+        assert!(c
+            .validate_import_fields(&SlotKind::Definition, &missing)
+            .is_err());
+        let mut wrong_type = definition.clone();
+        wrong_type.insert(
+            key.into(),
+            if key == "u" {
+                Field::Digest([0; 8])
+            } else {
+                Field::Integer(0)
+            },
+        );
+        assert!(c
+            .validate_import_fields(&SlotKind::Definition, &wrong_type)
+            .is_err());
+    }
+}
+
+#[test]
+fn complete_inventory_is_consistent_and_every_field_shape_is_checked() {
+    let c = catalog();
+    assert_eq!(c.version, VERSION);
+    assert_eq!(c.rules.len(), 98);
+    assert_eq!(c.imports.len(), 4);
+    assert_eq!(
+        c.rules
+            .iter()
+            .map(|s| &s.rule)
+            .collect::<BTreeSet<_>>()
+            .len(),
+        c.rules.len()
+    );
+    for schema in &c.rules {
+        assert!(!schema.conclusion.is_empty());
+        let mut fields = BTreeMap::new();
+        for (index, (name, kind)) in schema.fields.iter().enumerate() {
+            assert!(!name.starts_with("premise_"));
+            fields.insert(
+                name.clone(),
+                if *kind == FieldType::Digest {
+                    Field::Digest([0; 8])
+                } else {
+                    Field::Integer(index as u64)
+                },
+            );
+        }
+        assert!(schema.ranked || schema.premises.is_empty());
+        for (index, p) in schema.premises.iter().enumerate() {
+            assert!(!p.fact.is_empty());
+            if let Some([left, right]) = &p.optional_equal {
+                let left_ty = schema.fields.get(left).unwrap();
+                assert_eq!(Some(left_ty), schema.fields.get(right));
+                assert_ne!(*left_ty, FieldType::Digest);
+                assert_ne!(left, right);
+            }
+            fields.insert(format!("premise_{index}_rank"), Field::Integer(0));
+        }
+        let row = rule(&schema.rule, fields, schema.ranked.then_some(1));
+        c.validate_rule_shape(&row).unwrap();
+        for key in row.fields.keys() {
+            let mut missing = row.clone();
+            missing.fields.remove(key);
+            assert!(
+                c.validate_rule_shape(&missing).is_err(),
+                "{} missing {key}",
+                schema.rule
+            );
+            let mut wrong_type = row.clone();
+            wrong_type.fields.insert(
+                key.clone(),
+                match row.fields[key] {
+                    Field::Integer(_) => Field::Digest([0; 8]),
+                    Field::Digest(_) => Field::Integer(0),
+                },
+            );
+            assert!(
+                c.validate_rule_shape(&wrong_type).is_err(),
+                "{} wrong {key}",
+                schema.rule
+            );
+        }
+        let mut extra = row.clone();
+        extra.fields.insert("typo".into(), Field::Integer(0));
+        assert!(c.validate_rule_shape(&extra).is_err());
+        let mut wrong_rank = row.clone();
+        wrong_rank.rank = if schema.ranked { None } else { Some(1) };
+        assert!(c.validate_rule_shape(&wrong_rank).is_err());
+    }
+    assert!(c
+        .validate_rule_shape(&rule("unknown", BTreeMap::new(), None))
+        .is_err());
+}
+
+#[test]
+fn rendered_inventory_cannot_drift_from_shared_schema() {
+    let doc = include_str!("../../../docs/rules.md");
+    let table = doc
+        .split("### 14.1 Rule inventory")
+        .nth(1)
+        .unwrap()
+        .split("### 14.2")
+        .next()
+        .unwrap();
+    let lines: Vec<_> = table.lines().filter(|l| l.starts_with("| `")).collect();
+    assert_eq!(lines.len(), catalog().rules.len());
+    let code = |t| match t {
+        FieldType::Expression => "E",
+        FieldType::Level => "L",
+        FieldType::ExpressionArray => "EA",
+        FieldType::LevelArray => "LA",
+        FieldType::Slot => "C",
+        FieldType::AxiomSet => "AX",
+        FieldType::Natural => "N",
+        FieldType::Digest => "D",
+    };
+    for schema in &catalog().rules {
+        let line = lines
+            .iter()
+            .find(|line| line.starts_with(&format!("| `{}` |", schema.rule)))
+            .unwrap();
+        let columns: Vec<_> = line.split('|').collect();
+        let mut actual_fields = BTreeMap::new();
+        for group in columns[2].trim().split(';') {
+            let (ty, names) = group.trim().split_once(": ").unwrap();
+            for name in names.trim_matches('`').split(", ") {
+                actual_fields.insert(name, ty);
+            }
+        }
+        let expected: BTreeMap<_, _> = schema
+            .fields
+            .iter()
+            .map(|(name, ty)| (name.as_str(), code(*ty)))
+            .collect();
+        assert_eq!(actual_fields, expected, "{} fields", schema.rule);
+        assert_eq!(
+            columns[3].trim(),
+            format!(
+                "`{}`{}",
+                schema.conclusion,
+                if schema.ranked { " @r" } else { "" }
+            )
+        );
+        let premises = schema
+            .premises
+            .iter()
+            .enumerate()
+            .map(|(index, p)| {
+                let mut text = format!("{index}: `{}`", p.fact);
+                if let Some([a, b]) = &p.optional_equal {
+                    text += &format!(" ? (`{a}={b}`)");
+                }
+                text
+            })
+            .collect::<Vec<_>>()
+            .join("; ");
+        assert_eq!(
+            columns[4].trim(),
+            if premises.is_empty() {
+                "—"
+            } else {
+                &premises
+            }
+        );
+    }
+}
+
+#[test]
+fn shape_success_does_not_assert_derivation_validity() {
+    // No store or premises are supplied and bounds/order are deliberately wrong.
+    let row = rule(
+        "infer-check",
+        integers(&[("e", u64::MAX), ("T", u64::MAX), ("premise_0_rank", 999)]),
+        Some(0),
+    );
+    catalog().validate_rule_shape(&row).unwrap();
+    let row = rule(
+        "digest",
+        BTreeMap::from([
+            ("e".into(), Field::Integer(u64::MAX)),
+            ("D".into(), Field::Digest([u32::MAX; 8])),
+        ]),
+        None,
+    );
+    catalog().validate_rule_shape(&row).unwrap();
+}
