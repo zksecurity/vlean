@@ -1355,14 +1355,32 @@ For check-const/infer-const only `t` uses `source_scope`; for red-delta, `t` and
 handles are independent of parameter scope. This keeps equal raw arena handles from conflating
 parameter indices of different declarations.
 
-Structural facts and level-order certificates are memoised by scope and arguments, with memo
-entries included in rollback state. Snoc cells use indexed interning; fv-bound and level searches
-respect DAG sharing. The recorder currently clones witness buffers for speculative attempts.
-Efficient truncation, complete batch lifetime management, admission ranks, unsupported-step counts and full
+Structural facts and level-order certificates are memoised by scope and arguments. Snoc cells
+use indexed interning; fv-bound and level searches respect DAG sharing.
+
+Witness rollback uses nested checkpoints (`emission/rollback.rs`). A checkpoint saves only row,
+array and undo-journal lengths, nesting depth, and a copy of the parameter scope; its cost does
+not grow with the existing witness. Rows and snoc cells are append-only. On failure, rows and
+cells are truncated, suffix cells are removed from their interning indexes, journalled memo and
+free-variable-map writes are undone in reverse order, and the scope is restored. Constant-rank
+updates through `set_constant_rank` use the same journal. Successful inner attempts retain undo
+records until their enclosing attempt commits; the outermost commit releases the journal.
+Only changes since a checkpoint are visited during rollback, including restoring overwritten
+entries. Reused cache entries therefore always retain their provider rows.
+
+Top-level TypeChecker hooks, declaration checks, and helpers roll back on error; boolean
+alternatives also roll back on false. Equality/level choices and sign tests have their own nested
+checkpoints. Public low-level emission operations start an outer transaction when needed, so
+errors cannot leave partial structural witnesses behind. Kernel arenas, local declarations and
+search caches remain live across these failures: rolling them back separately would invalidate
+the port's cached handles. Their existing per-declaration Store rollback is unchanged.
+
+Complete batch lifetime management, admission ranks, unsupported-step counts and full
 certificates remain separate unchecked A2 items. The event tests check schema shapes, actual
 ranked premise identities and order, structural agreement with the port, caller freshness,
-check_simple declaration recording, scope changes, reduction flags, shared-DAG row bounds, and
-definitionally equal inferred types on small base-calculus examples. They are not an A3 reference
+check_simple declaration recording, scope changes, reduction flags, shared-DAG row bounds,
+nested transaction outcomes, cache/index restoration, failed-branch retries, and unchanged
+allocation of the existing witness during empty failed attempts. They are not an A3 reference
 checker and do not establish acceptance of a serialized certificate.
 
 ## 12. Security checklist
@@ -1496,7 +1514,7 @@ discharged, which yields an honest conditional proof.
 | 38 | Nested inductive types | Supported later (milestone M4); until then hashed provisionally by the non-nested rules so that dependents have addresses, and kept as imports in kernel proofs. Dropping them was measured first: `Lean.Syntax` is nested and `autoParam` mentions it, so 10% of `Init` and 46% of `Lean` would lose their addresses | User, 2026-11-17 |
 | 37 | Rule catalog v0 details | Infer forms plus `infer-check`; `Abs` as a relation with `abs-keep` and the caller's `fvb` check; `defeq-eta` with a domain-equality premise; theorem admission via `LvlLeq(l, zero)`; slot rows binding a slot to one content; lazy binding of import types and values through flags (`docs/rules.md`) | Draft choice in step 4, not individually reviewed |
 | 39 | Certificate transport v0 | One module per naive batch; shared `vlean-cert` model, JSON and fixed-width little-endian bincode, named rule fields; wire integers do not fix circuit widths (section 11.2). A2 field schemas require omission of equal-id optional premises, allow the redundant `linstl-zero`, and represent digest computations by roots checked through recomputation in A3 (`docs/rules.md` section 14) | Draft choice in A1; schema details in A2 |
-| 40 | Initial rule recording | Opt-in declaration-local catalogue reconstruction after the official port accepts inference/equality; scoped arena handles until batch materialization, unsimplified structural level nodes, copying snapshots before truncate-based rollback (`PORT.md`, section 11.3) | Draft choice in A2 |
+| 40 | Initial rule recording | Opt-in declaration-local catalogue reconstruction after the official port accepts inference/equality; scoped arena handles until batch materialization, unsimplified structural level nodes, nested checkpoints with row/array truncation and journalled memo/metadata rollback (`PORT.md`, section 11.3) | Draft choice in A2 |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
 Rows 19 to 29, 34, 37, 39, and 40 were written into the draft without being put to the user as questions. They are the

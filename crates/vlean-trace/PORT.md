@@ -77,17 +77,28 @@ the declared order across its whole body, including unused parameters. See DESIG
 must be materialized before `Store::rollback`; extracting the vector alone does not preserve the
 arena. No CLI certificate writer or batch/admission/boundary materialization is added by this item.
 
-Top-level recording calls restore witness snapshots on error, and equality/level alternatives
-restore failed witness attempts. This deliberately copies buffers; the separate rollback item
-still needs a truncate-based implementation and full branch tests. Preliminary fv-level mappings
-and ranks support these events; batch-wide admission ranks and certificate attributes remain the
-following A2 items. Unsupported projection/literal/iota/quotient/theorem-unfolding steps return
-an emission error; counting them per declaration remains the unsupported-reporting item.
+Top-level recording calls, declaration checks, and helpers use witness checkpoints. Errors
+(and false boolean alternatives) truncate row/array buffers and undo memo, fv-level, scope, and
+constant-rank updates. Successful inner attempts retain their journal entries until the outer
+attempt commits; outermost commits release the journal. Scope vectors are copied at checkpoints,
+but existing witness rows, arrays and maps are not. Public low-level emission operations are
+atomic on error; inner equality/level alternatives and sign tests explicitly checkpoint choices.
+
+The checkpoint mechanism leaves the port's arena allocations and caches live, because its caches
+can still refer to scratch handles. Their existing per-declaration Store rollback is unchanged.
+Internal source-scope annotations modify newly appended rows only. Memo insertions and fv-level
+updates use journalled helpers; constant-rank updates use `set_constant_rank`. New interning
+entries are removed by walking only the truncated snoc suffix, so retried branches can reuse ids
+without stale index entries. There is no retained undo history after an outermost commit.
+
+Preliminary fv-level mappings and ranks support these events; batch-wide admission ranks and
+certificate attributes remain the following A2 items. Unsupported projection/literal/iota/
+quotient/theorem-unfolding steps return an emission error; counting them per declaration remains
+the unsupported-reporting item.
 
 Structural relations and level-order facts are memoised by target scope, source scope where
-applicable, and arguments. Successful memo entries are part of the witness snapshot so rollback
-cannot retain an entry whose provider was discarded. Snoc arrays use hash indexes for interning;
+applicable, and arguments. Their cache writes share the checkpoint journal so rollback cannot
+retain an entry whose provider was discarded. Snoc arrays use hash indexes for interning;
 free-variable bounds and level-sign/parameter searches visit shared DAG nodes once per traversal.
-The depth-16 shared-expression regression now requires fewer than 40 substitution rows, rather
-than the review probe's 196,607. Whole-buffer snapshot copying is still deliberately naive and
-tracked by the next rollback item; large-library performance remains to be measured.
+The depth-16 shared-expression regression requires fewer than 40 substitution rows. Large-library
+performance remains to be measured before Init emission.

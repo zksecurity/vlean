@@ -172,10 +172,10 @@ four import info schemas; `docs/rule-fields.json` is embedded by `vlean_cert::sc
 consumers. Fourteen certificate tests pass (seven codec, seven schema); Clippy and formatting are
 clean. Opus 5.5 review found no blocker; digest-row layout is tracked for A4 and both field
 inventory tables are checked against the shared schemas. The first rule-emission item is also
-done: `TypeChecker::new_recording` emits scoped, declaration-local catalogue rows (`DESIGN.md` section 11.3, `PORT.md`). Fifteen integration tests
+done: `TypeChecker::new_recording` emits scoped, declaration-local catalogue rows (`DESIGN.md` section 11.3, `PORT.md`). Nineteen integration tests
 check typing, all base equality forms, reductions, level case splits, structural families,
 premise identity/order, operation scopes, declaration checks, binder side conditions, and shared
-DAGs. Two tracer unit tests and all fourteen certificate tests also pass. Opus 5.5 review kept
+DAGs. Five tracer unit tests and all fourteen certificate tests also pass. Opus 5.5 review kept
 the emission item closed; follow-up fixes validate each row's scope, check reductions against
 the port, memoise structural facts, and discard failed sign attempts. Formatting is
 clean. Tracer Clippy passes with only the existing `needless_range_loop` and
@@ -191,15 +191,21 @@ clean. Tracer Clippy passes with only the existing `needless_range_loop` and
       equalities and standalone level comparisons to level rules (the port's direct Levels calls
       remain uninstrumented); `instantiate`, `abstract`, and `instantiate_lparams` to
       structural facts.
-- [ ] Discard failed branches: record into a buffer and truncate it when a branch fails.
+- [x] Discard failed branches: record into a buffer and truncate it when a branch fails.
+      Done 2026-11-17: nested checkpoints in `emission/rollback.rs`, with journalled cache and
+      metadata restoration and suffix-only snoc-index cleanup. Errors and false alternatives
+      discard speculative state; successful child attempts remain rollbackable by their parent.
+      All 38 tracer/certificate tests pass, including failed declarations/helpers, low-level
+      structural failures, equality/level alternatives, overwritten metadata, retries, nested
+      outcomes, and preservation of existing witness allocations. See `DESIGN.md` section 11.3.
 - [ ] Map the kernel's free variables to vlean's `fvar(d, A)` when they are created, with `d` the
       `fvb` of the term being opened (or of both terms, for rules that open two).
 - [ ] Ranks: one plus the maximum of the premises; admission ranks increase along the batch.
 - [ ] Steps outside the catalog (iota, projections, literals, quotients, theorem unfolding) mark
       the declaration unsupported; count them per declaration.
 - [ ] Before `Init` emission, measure recorder time and row growth on shared DAGs and nested
-      binders; structural memoisation and indexed snoc interning are implemented, but full-buffer
-      snapshots still copy existing witnesses and must be replaced by the rollback item above.
+      binders; structural memoisation, indexed snoc interning, and checkpoint-based witness
+      rollback are implemented; large-library time and memory budgets remain to be measured.
 - [ ] Emit certificates for the phase A test files, and for the inductive-free declarations of
       `Init` (with inductive types as imports).
 
