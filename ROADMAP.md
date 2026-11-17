@@ -172,7 +172,8 @@ inductives, literals, and quotients.
 assumptions.
 
 - [ ] Define the certificate format (requirements in section 11) and record it in `DESIGN.md`.
-- [ ] Crate `vlean-trace`: a Rust kernel structured after `nanoda_lib` and `lean4lean`, with the
+- [ ] Crate `vlean-trace`: a Rust port of the official kernel in `third_party/lean4-kernel`
+      (decision 18; user, 2026-11-17), with the
       usual heuristics, that records the successful derivation as rule instances. It covers the
       full kernel so that it can check whole libraries, and it counts rule instances for the parts
       of the kernel that have no catalog rules yet.

@@ -1167,7 +1167,7 @@ lean4export  ->  import  ->  plan  ->  trace  ->  certificate  ->  trace generat
   give the canonical info of block members and which the tracer uses as hints.
 - **Plan.** Group declarations into batches that respect the per-proof budgets, typically along
   module boundaries; assign strata; fix the tree shape and root.
-- **Tracing.** A tracing kernel performs the actual search with the usual heuristics (lazy
+- **Tracing.** A tracing kernel (a Rust port of the official kernel, decision 18) performs the actual search with the usual heuristics (lazy
   unfolding by reducibility hints, caches, failed attempts). Only the successful derivation is
   recorded, as a list of rule instances with identifiers and ranks assigned. Failed branches leave
   no record.
@@ -1178,8 +1178,11 @@ lean4export  ->  import  ->  plan  ->  trace  ->  certificate  ->  trace generat
 - **Trace generation.** Turns a certificate into AIR trace matrices. In this document "trace"
   alone always means these matrices, never the tracer's output.
 
-The tracing kernel is a new Rust implementation structured after `nanoda_lib` and `lean4lean`,
-since emitting rule instances touches every function of a kernel. It is tested differentially
+The tracing kernel is a function-by-function Rust port of Lean's official C++ kernel (v4.36.0,
+copied into `third_party/lean4-kernel` as the reference), since emitting rule instances touches
+every function of a kernel (decision 18, user, 2026-11-17). `nanoda_lib` and `lean4lean` remain
+references; `nanoda_lib` checks the pinned `Init` export without error and serves as a second
+oracle. It is tested differentially
 against the official checker on the `lean-kernel-arena` suite, which includes proofs that must be
 rejected.
 
@@ -1345,7 +1348,7 @@ discharged, which yields an honest conditional proof.
 | 15 | In-batch order | Admission ranks, as a sequential kernel | Proposed in the draft; confirmed by user |
 | 16 | Judgment set | Check, Infer, Red, DefEq, LvlLeq; positive facts only; no general transitivity | Proposed in the draft; confirmed by user |
 | 17 | `let` | Substitution of the value | Proposed in the draft; confirmed by user |
-| 18 | Tracer | New Rust tracing kernel emitting certificates, with a reference checker (hand-written first, generated once the DSL exists) | Proposed in the draft; confirmed by user |
+| 18 | Tracer | A Rust port of Lean's official C++ kernel (v4.36.0, sources copied unchanged into `third_party/lean4-kernel` as the reference, not a GitHub fork) that records the successful derivation as a certificate, with a reference checker (hand-written first, generated once the DSL exists) | Proposed in the draft; confirmed by user; base changed by the user on 2026-11-17 from "structured after nanoda_lib" to the official kernel |
 | 19 | Opaque constants | Value is part of the address, not of the info | Draft choice, not individually reviewed |
 | 20 | Inductive blocks | Block address in block-relative mode with self-reference nodes; recursors derived and certified, not hashed into the block | Draft choice, not individually reviewed |
 | 21 | Import opening | Lazy: an expression is bound to its digest only if the batch uses it | Draft choice, not individually reviewed |
