@@ -2,7 +2,7 @@
 
 Status: 2026-11-17. Steps 1, 2, and 3 are done (results in `DESIGN.md` sections 10.3 and 11.1,
 `docs/hashing.md`; code in `crates/vlean-spike`, `crates/vlean-hash`, `crates/vlean-import`).
-Step 4 is in progress.
+Step 4 is done (`docs/rules.md`). Step 5 is in progress.
 
 `DESIGN.md` is the source of truth for the design. This file says what to build, in what order, and
 how to tell that a step is done. Read `DESIGN.md` first, in particular its "How to read it" notes,
@@ -122,8 +122,8 @@ from here on.
 
 **Outcome (2026-11-17).** Spec, crate, and 72 vectors done; the user decided the hash mode, the
 tree node, literal encodings, and the scope of block-member infos (decisions 30 to 33). The
-independent second implementation (`vectors/check.py`) is being written by a separate agent from
-the spec alone.
+independent second implementation (`vectors/check.py`, written by a separate agent from the spec
+alone, in Python with its own Poseidon2) reproduces all 72 vectors and found no ambiguity. Done.
 
 ## Step 3. Importer and address calculator
 
@@ -149,22 +149,29 @@ agree. One `Lean` theorem shows a caching bug in `#print axioms` itself; the imp
 **Goal.** The base calculus, written as inference rules and reviewed. No inductive types, no
 literals, no quotients.
 
-- [ ] `docs/rules.md` in the notation of section 8.7, covering: stores and attributes; `Inst`,
+- [x] `docs/rules.md` in the notation of section 8.7, covering: stores and attributes; `Inst`,
       `Abs`, `LInst`, `Spine`, `Digest`; all rules for `Check`, `Infer`, `Red`, `DefEq`, and
       `LvlLeq` that do not involve inductives; admission of axioms, definitions, theorems, and
       opaque constants; the import and export rows.
-- [ ] For each rule, state the ranks, the side conditions, and the argument that it is sound
+- [x] For each rule, state the ranks, the side conditions, and the argument that it is sound
       against lean4lean's theory, using the criterion of section 8.7 for conditional premises.
-- [ ] A complete and sound certificate system for the level order, including `imax` with
+- [x] A complete and sound certificate system for the level order, including `imax` with
       parameters. (open question 6)
-- [ ] An array representation that serves `Spine` and indexed lookup. (open question 14)
-- [ ] Confirm, rule by rule, that no rule needs a true normal form. (open question 2, for this
+- [x] An array representation that serves `Spine` and indexed lookup. (open question 14)
+- [x] Confirm, rule by rule, that no rule needs a true normal form. (open question 2, for this
       fragment)
-- [ ] Review the catalog against `lean4lean` and the C++ `type_checker.cpp`. List every kernel
+- [x] Review the catalog against `lean4lean` and the C++ `type_checker.cpp`. List every kernel
       step that has no rule, with the reason.
 
 **Done when** the catalog is reviewed and the list of uncovered kernel steps contains only
 inductives, literals, and quotients.
+
+**Outcome (2026-11-17).** Done. The user chose case-split level certificates and snoc-cell arrays
+(decisions 35, 36). An independent review found no soundness counterexample; its points are folded
+in: subjects closed by a uniform DSL rule, structural-relation preconditions, a context-extension
+lemma, reduction soundness through lean4lean's `WHRed.hasType`, and a tighter level-completeness
+argument. Open proof obligations, carried into step 5: prove the context-extension lemma, and check
+that the cited lean4lean theorems are free of `sorry`.
 
 ## Step 5. Tracing kernel, certificates, reference checker
 

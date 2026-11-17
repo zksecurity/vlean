@@ -712,7 +712,10 @@ A' is the type of the checked a. A rule that concludes a conditional judgment ma
 premises about sub-terms and reducts of its own subject, as the kernel's infer-only mode does. The
 rule catalog is reviewed against this criterion.
 
-Representative rules. `@r` is the rank of the conclusion and `@<r` marks a premise of smaller rank.
+Representative rules, kept here to explain the ideas. The rule catalog `docs/rules.md` is
+normative and supersedes them: it has no reflexivity rule (optional premises play that role),
+treats `Abs` as a relation, and spells out side conditions omitted here. `@r` is the rank of the
+conclusion and `@<r` marks a premise of smaller rank.
 
 ```
 check-app

@@ -31,6 +31,14 @@ rule-name
   `T = P` (zero steps), `DefEq(A, B)` when `A = B`. There is no reflexivity rule for `Red` or
   `DefEq`; optional premises play its role.
 - Identifiers are compared, never contents. Two identifiers for one term are harmless (section 8.4).
+- **Subjects are closed.** Every expression field of a judgment message (`Check`, `Infer`, `Red`,
+  `DefEq`) has `lbr = 0`. The DSL enforces this on every row that provides a judgment fact, by a
+  lookup of the field's store entry with `lbr = 0`, so individual rule displays do not repeat it.
+  For example, `red-beta` cannot provide `Red(app (lam (sort 0) (bvar 0)) (bvar 0), bvar 0)`.
+- **Preconditions of structural relations** are enforced on every row that provides the fact,
+  including shortcut rows: `Inst(e, s, k)` requires `lbr(s) = 0`; `LInst(e, us)` requires
+  `fvb(e) = 0`; `Abs(e, s, d, k)` requires that the entries of `s` are free variables at levels
+  `d + len(s) - 1, ..., d`.
 
 ## 2. Stores and attributes
 
@@ -120,14 +128,14 @@ maps `LInstL` over a level array, cell by cell.
 types and values are closed):
 
 ```
-linst-skip     lpb(e) = 0                                        ==>  LInst(e, us) = e
+linst-skip     lpb(e) = 0     fvb(e) = 0                        ==>  LInst(e, us) = e
 linst-sort     e = sort l     LInstL(l, us) = l'     e' = sort l'          ==>  LInst(e, us) = e'
 linst-const    e = const(c, vs)   LInstA(vs, us) = vs'   e' = const(c, vs')  ==>  LInst(e, us) = e'
 linst-app      e = app f a    LInst(f, us) = f'   LInst(a, us) = a'   e' = app f' a'   ==>  ...
 linst-lam, linst-pi, linst-let   likewise
 ```
 
-There is no rule for `fvar`, so no fact exists for a term with free variables.
+Every row requires `fvb(e) = 0` (section 1), so no fact exists for a term with free variables.
 
 ### 3.4 Instantiation of bound variables
 
@@ -218,6 +226,26 @@ strictly lower levels, so any order among them is a valid telescope. A context i
 each carried type is a type in the context below it. Rules create a variable only for a binder
 whose domain is known, or assumed by the reading of the conclusion, to be a type.
 
+**Context extension.** The soundness arguments below rely on one lemma, stated here and to be
+proved with the reference checker (step 5) as part of the catalog review:
+
+> Let `Γ` be a well-formed context (a telescope of free-variable nodes ordered by fv-level, each
+> carried type a type over the variables below it). If a premise holds in every well-formed
+> context containing the variables it reaches, then it holds in every well-formed `Γ` that
+> contains those variables, in particular in a `Γ` extended by variables the conclusion does not
+> mention. Conversely, if `x = fvar(d, A)` with `d >= fvb(e)` and `Abs(B', [x], d, 0) = B` with
+> `fvb(B) <= d`, then `B'` is `B` instantiated at `x`, and a judgment about `b[x]` and `B'` in a
+> context ending in `x : A` corresponds to lean4lean's judgment about `b` and `B` in the context
+> extended by `A`.
+
+The first half is weakening (lean4lean `IsDefEq.weakN`, `HasType.weakN`) read through the
+translation of contexts. The second half is the locally nameless correspondence: because `d` is at
+least the `fvb` of everything opened, `x` occurs in none of `b`, `A`, or the carried types of the
+variables reached from them, and because `fvb(B) <= d`, no variable at level `d` or above survives
+abstraction, so `Abs` is the inverse of `Inst` on the terms involved. A premise whose inferred type
+or reduct mentions variables beyond those of its subject is covered by the first half; `check-lam`
+and `check-pi` are the cases that use the second.
+
 **Conditional premises** (section 8.7). A rule concluding `Check` uses an `Infer`, `Red`, or
 `DefEq` premise only about: the subject or type of one of its own `Check` premises; a sub-term of
 such a term, opened with the rule's own fresh variables; the result of a `Red` premise from such a
@@ -266,15 +294,22 @@ is `0` and `max a b` when `b > 0`; `LZero` and `LPos` are sound by induction on 
 rule covers all assignments. This is lean4lean's `VLevel.LE` (`∀ ls, a.eval ls <= b.eval ls`).
 
 **Completeness.** Suppose `u + ku <= v + kv` holds for every assignment. Split every parameter
-occurring in the second argument of an `imax` in `u` or `v` (finitely many). Then every `imax`
-resolves. The left side decomposes through `max`, `succ`, and `imax` into atoms `zero + k` and
+occurring in the second argument of an `imax` in `u` or `v` (finitely many; a split substitutes
+but does not remove `imax`). After the splits, every parameter in such an argument occurs under a
+`succ`, so the sign of every `imax` second argument is decided bottom-up: `LZero` and `LPos` are
+derivable for its sub-levels from the leaves up, and then for the argument itself. Then every
+`imax` resolves. The left side decomposes through `max`, `succ`, and `imax` into atoms `zero + k` and
 `param i + k`. For an atom `x` of the left side, `x <= v'` holds for every assignment, where `v'`
 is the right side; decomposing `v'` through `succ` and the resolved `imax` gives a maximum of atoms,
 and an atom is below a maximum of atoms for all assignments iff it is below one of them: for
-`param i + k`, make `param i` large and every other parameter zero; for `zero + k`, make every
-parameter zero. An atom is below an atom exactly in the cases of `leq-zero` and `leq-param`. Hence
-a derivation exists, and its size is exponential only in the number of split parameters, which is
-small in practice (zero or one in Lean's library). Lean's own `is_geq` is a sound but incomplete
+`param i + k`, make `param i` large and every other parameter zero, which leaves only right atoms
+`param i + k'` able to dominate, and those need `k' >= k`; for `zero + k`, make every parameter
+zero, which makes each right atom equal to its offset, so some right atom has offset at least `k`.
+Offsets are accumulated by `leq-succ-l` and `leq-succ-r`, so the atom rules compare `zero + k` with
+any atom of offset `>= k` (`leq-zero`) and `param i + k` with `param i + k'` (`leq-param`). Hence a
+derivation exists. Its size is linear in the sizes of `u` and `v` for each combination of split
+cases, so at most `2^s` times that for `s` split parameters. How large `s` gets in Lean's library is
+measured in step 5. Lean's own `is_geq` is a sound but incomplete
 approximation of the same order, so this system accepts every level inequality the kernel accepts.
 
 ## 6. Typing
@@ -340,10 +375,8 @@ rule has an `Infer` premise.
   `LInst` is `instL`.
 - `check-app`: `appDF` with `defeqDF` to move `a` from `A'` to `A` and `f` from `F` to `P`
   (`Red` gives `F ≡ P`).
-- `check-lam`, `check-pi`: `lamDF`, `forallEDF`. Opening with a fresh `x` and abstracting with the
-  `fvb` check is the locally nameless form of extending `Γ` by `A`; freshness (`d >= fvb(e)`)
-  guarantees that `x` occurs in neither `b` nor `A` nor the type of any variable that does, so
-  abstraction inverts instantiation.
+- `check-lam`, `check-pi`: `lamDF`, `forallEDF`, through the context-extension lemma of section 4
+  (opening with a fresh `x` and abstracting with the `fvb` check is extending `Γ` by `A`).
 - `check-let`: lean4lean has no `let`; the translation of `let A v b` is `b[v]` (decision 17), and
   the rule checks exactly `b[v]` after checking `A` is a type and `v : A`.
 - Infer forms: if the subject is well-typed, inversion of `IsDefEq` gives the omitted premises, and
@@ -364,11 +397,18 @@ red-trans      Red(e, e1) @<r    Red(e1, e2) @<r                               =
 `ConstValue` exists only for definitions: theorems and opaque constants are never unfolded
 (decision 6, section 5.5).
 
-**Soundness.** `red-beta`: `beta`. `red-zeta`: identity under the `let` translation. `red-delta`:
-`extra` with the definition's unfolding equation instantiated at `us`. `red-app`: `appDF` with
-`f ≡ f'`. `red-trans`: `trans`. Each step preserves typing (subject reduction, which lean4lean's
-theory establishes for these rules and on which the C++ kernel relies in the same way; section
-8.7). The conditional reading only needs: if `e` is well-typed, each step's result is.
+**Soundness.** Each rule is one step of lean4lean's weak head reduction `WHRed` (or a composition
+of steps): `red-beta` is its beta step, `red-zeta` is the identity under the `let` translation,
+`red-delta` is its `extra` step for the definition's unfolding equation instantiated at `us`, and
+`red-app` reduces the head of an application. The conditional reading needs, for a well-typed `e`,
+that the result is well-typed with the same type and definitionally equal to `e`. lean4lean states
+this as `WHRed.hasType` and `WHRedS.hasType` (`Typing/HeadReduction.lean`), under the hypotheses
+that the environment is well-formed (`VEnv.WF`) and the context consists of types
+(`OnCtx Γ (env.IsType U)`); `red-trans` composes them. Both hypotheses hold for a batch by
+induction on admission rank (section 9) and by the context-extension lemma. Whether these
+lean4lean theorems are fully proved at revision `67f63b0` (no `sorry` in their dependencies) is to
+be checked; the corner cases where subject reduction fails for Lean's full theory (section 8.7 of
+`DESIGN.md`) involve inductive types, which v0 does not cover.
 
 ## 8. Definitional equality
 
@@ -505,11 +545,15 @@ rule of the theory and vlean needs none.
 | `mdata` | stripped at import |
 
 Every kernel step without a rule here is search, or belongs to inductives, literals, or quotients.
-lean4lean's `IsDefEq` constructors map as follows: `bvar` to `check-fvar`; `symm`, `trans` to
-`defeq-symm` and the chaining through `Red`; `sortDF`, `constDF`, `appDF`, `lamDF`, `forallEDF`
+lean4lean's `IsDefEq` constructors map as follows: `bvar` to `check-fvar`; `symm` to `defeq-symm`;
+`sortDF`, `constDF`, `appDF`, `lamDF`, `forallEDF`
 to the congruence and typing rules; `defeqDF` to the optional `DefEq` and `Red` premises of typing
 rules; `beta`, `eta`, `proofIrrel` to their rules; `extra` to `red-delta` (and, later, iota and
-quotient rules). Its general `trans` has no counterpart (decision 16).
+quotient rules). Its general `trans` has no counterpart (decision 16): chaining through `Red`
+covers the transitivity the kernel's algorithm uses, but it does not translate an arbitrary
+lean4lean derivation that uses `trans`. Completeness relative to the kernel therefore rests on the
+kernel's algorithm, which reaches every equality it accepts by reductions and congruences (the
+tracer of step 5 checks this empirically), not on a translation of lean4lean derivations.
 
 ## 13. Left to milestone M1
 
