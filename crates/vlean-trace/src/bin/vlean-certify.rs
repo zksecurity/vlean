@@ -5,7 +5,7 @@ use std::{
     path::Path,
 };
 use vlean_trace::{
-    certificate::{emit_selected, emit_supported_each, Boundary},
+    certificate::{emit_selected, emit_supported_limited, Boundary},
     env,
 };
 fn run() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
@@ -16,6 +16,8 @@ fn run() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let mut prims = None;
     let mut binary = false;
     let mut all_supported = false;
+    let mut max_rows = None;
+    let mut shard = None;
     while let Some(a) = args.next() {
         match a.as_str() {
             "--export" => exports.push(args.next().ok_or("--export needs a name")?),
@@ -33,10 +35,29 @@ fn run() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                 }
                 prims = Some(d);
             }
+            "--scan-shard" => {
+                let s = args.next().ok_or("--scan-shard needs INDEX/COUNT")?;
+                let (a, b) = s.split_once('/').ok_or("--scan-shard needs INDEX/COUNT")?;
+                let (a, b) = (a.parse::<usize>()?, b.parse::<usize>()?);
+                if b == 0 || a >= b {
+                    return Err("invalid scan shard".into());
+                }
+                shard = Some((a, b));
+            }
             "--bincode" => binary = true,
             "--all-supported" => all_supported = true,
+            "--max-rows" => {
+                let n = args
+                    .next()
+                    .ok_or("--max-rows needs a positive integer")?
+                    .parse::<usize>()?;
+                if n == 0 {
+                    return Err("--max-rows must be positive".into());
+                }
+                max_rows = Some(n);
+            }
             "--help" => {
-                println!("vlean-certify INPUT OUTPUT (--export NAME... | --all-supported) --prims limb,limb,limb,limb,limb,limb,limb,limb [--bincode]");
+                println!("vlean-certify INPUT OUTPUT (--export NAME... | --all-supported) --prims limb,limb,limb,limb,limb,limb,limb,limb [--bincode] [--max-rows N] [--scan-shard INDEX/COUNT]");
                 return Ok(());
             }
             x if x.starts_with('-') => return Err(format!("unknown option {x}").into()),
@@ -67,37 +88,41 @@ fn run() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         std::fs::create_dir(&output)?;
         let dir = Path::new(&output);
         let mut emitted = 0usize;
-        let report = emit_supported_each(env, decls, boundary, prims, |i, cert| {
-            let name = format!("{i}.{}", if binary { "bin" } else { "json" });
-            let file = std::fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(dir.join(&name))
+        let report =
+            emit_supported_limited(env, decls, boundary, prims, max_rows, shard, |i, cert| {
+                let name = format!("{i}.{}", if binary { "bin" } else { "json" });
+                let file = std::fs::OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .open(dir.join(&name))
+                    .map_err(|e| vlean_trace::tc::KernelError(e.to_string()))?;
+                let mut writer = BufWriter::new(file);
+                cert.write(
+                    &mut writer,
+                    if binary {
+                        vlean_cert::Format::Bincode
+                    } else {
+                        vlean_cert::Format::Json
+                    },
+                )
                 .map_err(|e| vlean_trace::tc::KernelError(e.to_string()))?;
-            let mut writer = BufWriter::new(file);
-            cert.write(
-                &mut writer,
-                if binary {
-                    vlean_cert::Format::Bincode
-                } else {
-                    vlean_cert::Format::Json
-                },
-            )
-            .map_err(|e| vlean_trace::tc::KernelError(e.to_string()))?;
-            writer
-                .flush()
-                .map_err(|e| vlean_trace::tc::KernelError(e.to_string()))?;
-            emitted += 1;
-            if emitted.is_multiple_of(100) {
-                eprintln!("emitted {emitted} certificates (declaration {i})");
-            }
-            Ok(name)
-        })?;
+                writer
+                    .flush()
+                    .map_err(|e| vlean_trace::tc::KernelError(e.to_string()))?;
+                emitted += 1;
+                if emitted.is_multiple_of(100) {
+                    eprintln!("emitted {emitted} certificates (declaration {i})");
+                }
+                Ok(name)
+            })?;
         let mut manifest = BufWriter::new(File::create(dir.join("manifest.json"))?);
         serde_json::to_writer_pretty(&mut manifest, &report)?;
         manifest.flush()?;
         println!("{emitted} independent conditional certificates; {} declarations outside emission coverage",report.len()-emitted);
         return Ok(());
+    }
+    if max_rows.is_some() || shard.is_some() {
+        return Err("--max-rows and --scan-shard apply only to --all-supported".into());
     }
     let cert = emit_selected(env, decls, boundary, &exports, prims)?;
     // Prepare completely before replacing the destination; failed selection leaves it intact.

@@ -757,6 +757,7 @@ impl<'a> Materializer<'a> {
         Ok(out)
     }
     fn finish(mut self, exports: &[N]) -> R<c::Certificate> {
+        self.r.validate_retained_arena(self.env)?;
         self.axiom_set(vec![])?;
         self.array(0, &[], false)?;
         self.array(0, &[], true)?;
@@ -873,6 +874,7 @@ pub fn emit_selected(
 /// Unselected declarations and block members are explicitly imported, never admitted by this API.
 #[derive(Debug, serde::Serialize)]
 pub struct ScanEntry {
+    pub index: usize,
     pub name: String,
     pub file: Option<String>,
     pub error: Option<String>,
@@ -880,20 +882,42 @@ pub struct ScanEntry {
     pub rules: usize,
 }
 pub fn emit_supported_each(
+    env: Env,
+    decls: Vec<Declaration>,
+    boundary: Boundary,
+    prims: c::Digest,
+    output: impl FnMut(usize, &c::Certificate) -> R<String>,
+) -> R<Vec<ScanEntry>> {
+    emit_supported_limited(env, decls, boundary, prims, None, None, output)
+}
+pub fn emit_supported_limited(
     mut env: Env,
     decls: Vec<Declaration>,
     boundary: Boundary,
     prims: c::Digest,
+    max_rows: Option<usize>,
+    shard: Option<(usize, usize)>,
     mut output: impl FnMut(usize, &c::Certificate) -> R<String>,
 ) -> R<Vec<ScanEntry>> {
+    if max_rows == Some(0) || shard.is_some_and(|(i, n)| n == 0 || i >= n) {
+        return error("invalid scan resource limit or shard");
+    }
+    let mut index = 0;
     let mut report = vec![];
     for d in decls {
         match d {
             Declaration::Simple(c) => {
+                let i = index;
+                index += 1;
+                if shard.is_some_and(|(part, total)| i % total != part) {
+                    env.add(c);
+                    continue;
+                }
                 let name = env.name_string(c.name);
                 let cp = env.store.checkpoint();
                 let result = (|| -> R<c::Certificate> {
                     let mut r = Recording::new();
+                    r.set_row_limit(max_rows);
                     if boundary.get(c.name)?.interface != c {
                         return error("declaration changed from manifest");
                     }
@@ -909,8 +933,9 @@ pub fn emit_supported_each(
                 })();
                 let entry = match result {
                     Ok(cert) => {
-                        let file = output(report.len(), &cert)?;
+                        let file = output(i, &cert)?;
                         ScanEntry {
+                            index: i,
                             name,
                             file: Some(file),
                             error: None,
@@ -919,6 +944,7 @@ pub fn emit_supported_each(
                         }
                     }
                     Err(e) => ScanEntry {
+                        index: i,
                         name,
                         file: None,
                         error: Some(e.0),
@@ -933,7 +959,11 @@ pub fn emit_supported_each(
             }
             Declaration::Inductive { types, ctors, recs } => {
                 for c in types.into_iter().chain(ctors).chain(recs) {
-                    report.push(ScanEntry {
+                    let i = index;
+                    index += 1;
+                    if shard.is_none_or(|(part, total)| i % total == part) {
+                        report.push(ScanEntry {
+                        index:i,
                         name: env.name_string(c.name),
                         file: None,
                         error: Some(
@@ -943,6 +973,7 @@ pub fn emit_supported_each(
                         imports: 0,
                         rules: 0,
                     });
+                    }
                     env.add(c);
                 }
             }

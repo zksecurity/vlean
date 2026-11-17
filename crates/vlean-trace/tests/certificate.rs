@@ -338,3 +338,114 @@ fn independent_scan_emits_owned_certificates_before_scratch_rollback() {
         );
     }
 }
+
+#[test]
+fn materialization_rejects_arena_rollback_without_needing_another_admission() {
+    let (mut env, ds, b) = load(PHASE);
+    let cp = env.store.checkpoint();
+    let mut batch = Batch::new(b);
+    let mut target = None;
+    for d in ds {
+        if let Declaration::Simple(c) = d {
+            if env.name_string(c.name) == "polyId" {
+                target = Some(c)
+            } else {
+                env.add(c);
+            }
+        }
+    }
+    batch.admit(&mut env, target.unwrap()).unwrap();
+    env.store.rollback(cp);
+    assert!(batch
+        .materialize(&env, [0; 8])
+        .unwrap_err()
+        .0
+        .contains("arena"));
+}
+
+#[test]
+fn scan_shards_preserve_certificates_and_row_limits_are_explicit_failures() {
+    let (env, ds, b) = load(PHASE);
+    let mut whole = std::collections::BTreeMap::new();
+    vlean_trace::certificate::emit_supported_each(env, ds, b, [0; 8], |i, c| {
+        whole.insert(i, c.clone());
+        Ok(format!("{i}.bin"))
+    })
+    .unwrap();
+    let mut seen = HashSet::new();
+    for part in 0..2 {
+        let (env, ds, b) = load(PHASE);
+        let report = vlean_trace::certificate::emit_supported_limited(
+            env,
+            ds,
+            b,
+            [0; 8],
+            None,
+            Some((part, 2)),
+            |i, c| {
+                assert_eq!(whole.get(&i), Some(c));
+                assert!(seen.insert(i));
+                Ok(format!("{i}.bin"))
+            },
+        )
+        .unwrap();
+        assert!(report.iter().all(|r| r.index % 2 == part));
+    }
+    assert_eq!(seen.len(), whole.len());
+    let (env, ds, b) = load(PHASE);
+    let report = vlean_trace::certificate::emit_supported_limited(
+        env,
+        ds,
+        b,
+        [0; 8],
+        Some(1),
+        None,
+        |_, _| panic!("cap must prevent emission"),
+    )
+    .unwrap();
+    assert_eq!(report.len(), 10);
+    assert!(report
+        .iter()
+        .all(|r| r.file.is_none() && r.error.as_ref().unwrap().contains("row limit")));
+}
+
+#[test]
+fn row_limit_failure_can_retry_without_stale_admission_or_witness() {
+    let (mut env, ds, _) = load(PHASE);
+    let c = ds
+        .into_iter()
+        .find_map(|d| match d {
+            Declaration::Simple(c) if env.name_string(c.name) == "polyId" => Some(c),
+            _ => None,
+        })
+        .unwrap();
+    let mut r = vlean_trace::emission::Recording::new();
+    r.set_row_limit(Some(1));
+    assert!(r
+        .admit_declaration(
+            &mut env,
+            c.clone(),
+            0,
+            vlean_trace::tc::Options {
+                unfold_theorems: false
+            }
+        )
+        .unwrap_err()
+        .0
+        .contains("row limit"));
+    assert!(r.rules().is_empty());
+    assert!(r.admissions().is_empty());
+    assert!(env.get(c.name).is_none());
+    r.set_row_limit(None);
+    r.admit_declaration(
+        &mut env,
+        c.clone(),
+        0,
+        vlean_trace::tc::Options {
+            unfold_theorems: false,
+        },
+    )
+    .unwrap();
+    assert!(r.admissions().contains_key(&c.name));
+    assert!(env.get(c.name).is_some());
+}

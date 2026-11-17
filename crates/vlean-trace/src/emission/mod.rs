@@ -66,6 +66,7 @@ impl RecordedRule {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Recording {
     rules: Vec<RecordedRule>,
+    row_limit: Option<usize>,
     /// Row zero is nil; each subsequent row is snoc(prefix, entry).
     expression_arrays: Vec<Option<(u64, E)>>,
     level_arrays: Vec<Option<(u64, L)>>,
@@ -132,6 +133,10 @@ impl Recording {
     ) -> R<u64> {
         self.push_with_floor(name, fields, premises, ranked, 0)
     }
+    /// Optional diagnostic resource cap; default recording remains unbounded.
+    pub fn set_row_limit(&mut self, limit: Option<usize>) {
+        self.row_limit = limit;
+    }
     fn push_with_floor(
         &mut self,
         name: &str,
@@ -140,6 +145,15 @@ impl Recording {
         ranked: bool,
         floor: u64,
     ) -> R<u64> {
+        if self
+            .row_limit
+            .is_some_and(|limit| self.rules.len() >= limit)
+        {
+            return Err(KernelError(format!(
+                "recording row limit exceeded: {}",
+                self.row_limit.unwrap()
+            )));
+        }
         let rank = if ranked {
             Some(
                 premises
@@ -247,6 +261,7 @@ impl Default for Recording {
     fn default() -> Self {
         Self {
             rules: Vec::new(),
+            row_limit: None,
             expression_arrays: vec![None],
             level_arrays: vec![None],
             scope: Vec::new(),

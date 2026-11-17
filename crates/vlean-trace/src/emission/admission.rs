@@ -24,6 +24,20 @@ impl Recording {
         self.last_admission_rank
     }
 
+    pub(crate) fn validate_retained_arena(&self, env: &Env) -> R<()> {
+        if self
+            .arena_retention
+            .as_ref()
+            .is_some_and(|stamp| !env.store.retains(stamp))
+        {
+            return Err(KernelError(
+                "recording arena was rolled back, shrunk, or replaced before materialization"
+                    .into(),
+            ));
+        }
+        Ok(())
+    }
+
     /// Check and admit one declaration, then add it to the environment on success.
     /// A fresh checker resets search caches for each declaration while recording
     /// ranks/memos persist. Keep the kernel arena alive until materialization;
