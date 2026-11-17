@@ -586,6 +586,7 @@ impl<'a> TypeChecker<'a> {
         if is_prop_type && !self.is_prop(d)? {
             return err("invalid projection");
         }
+        self.stats.bump("infer_projection");
         Ok(d)
     }
 
@@ -601,7 +602,9 @@ impl<'a> TypeChecker<'a> {
                     .prims
                     .nat
                     .ok_or_else(|| KernelError("Nat missing".into()))?;
-                Ok(self.st().cnst(n, &[]))
+                let ty = self.st().cnst(n, &[]);
+                self.stats.bump("infer_nat_literal");
+                Ok(ty)
             }
             ExprNode::StrLit(_) => {
                 let n = self
@@ -609,7 +612,9 @@ impl<'a> TypeChecker<'a> {
                     .prims
                     .string
                     .ok_or_else(|| KernelError("String missing".into()))?;
-                Ok(self.st().cnst(n, &[]))
+                let ty = self.st().cnst(n, &[]);
+                self.stats.bump("infer_string_literal");
+                Ok(ty)
             }
             _ => unreachable!(),
         }
@@ -788,6 +793,7 @@ impl<'a> TypeChecker<'a> {
             .prims
             .nat_succ
             .ok_or_else(|| KernelError("Nat.succ missing".into()))?;
+        self.stats.bump("expand_nat_literal");
         if v.is_zero() {
             Ok(self.st().cnst(zero, &[]))
         } else {
@@ -826,6 +832,7 @@ impl<'a> TypeChecker<'a> {
             r = self.st().app(x, r);
         }
         let mk_c = self.st().cnst(mk, &[]);
+        self.stats.bump("expand_string_literal");
         Ok(self.st().app(mk_c, r))
     }
 
@@ -1697,13 +1704,22 @@ impl<'a> TypeChecker<'a> {
 
     /// `is_def_eq_offset`
     fn is_def_eq_offset(&mut self, t: E, s: E) -> R<LBool> {
+        let has_literal = matches!(self.node(t), ExprNode::NatLit(_))
+            || matches!(self.node(s), ExprNode::NatLit(_));
         if self.is_nat_zero(t) && self.is_nat_zero(s) {
+            if has_literal {
+                self.stats.bump("compare_nat_literal");
+            }
             return Ok(LBool::True);
         }
         let pt = self.is_nat_succ(t);
         let ps = self.is_nat_succ(s);
         if let (Some(a), Some(b)) = (pt, ps) {
-            return Ok(lb(self.is_def_eq_core(a, b)?));
+            let yes = self.is_def_eq_core(a, b)?;
+            if yes && has_literal {
+                self.stats.bump("compare_nat_literal");
+            }
+            return Ok(lb(yes));
         }
         Ok(LBool::Undef)
     }
