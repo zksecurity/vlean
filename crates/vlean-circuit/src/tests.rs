@@ -167,8 +167,8 @@ fn trace_generation_checks_certificate_shape() {
     assert!(eta.fields.remove("premise_2_rank").is_some());
     let error = circuit
         .traces(&missing_field, &vk)
-        .err()
-        .expect("missing rank");
+        .map(drop)
+        .expect_err("missing rank");
     assert!(
         error.to_string().contains("missing field premise_2_rank"),
         "{error:#}"
@@ -202,8 +202,8 @@ fn trace_generation_checks_certificate_shape() {
     interleaved.stores.levels.rows.push(extra(next));
     let error = circuit
         .traces(&interleaved, &vk)
-        .err()
-        .expect("duplicate sequence");
+        .map(drop)
+        .expect_err("duplicate sequence");
     assert!(
         error
             .to_string()

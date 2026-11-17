@@ -47,6 +47,9 @@ fn native_proofs_match_importer_commitments() {
 
     for &(label, source, names) in BATCHES {
         let (cert, mut importer) = emit_with_importer(source, names);
+        if label == "PhaseA" {
+            assert!(cert.imports.is_empty(), "full Phase A batch must be closed");
+        }
         let reference = vlean_refcheck::check(&cert).unwrap();
         let cores: Vec<_> = names
             .iter()
