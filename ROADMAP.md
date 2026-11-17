@@ -325,8 +325,8 @@ the app preset's documented 100-AIR bound. See `DESIGN.md` section 11.10 and
 - [ ] Check that `exports` equals the export tree that `vlean-import` and `vlean-hash` compute for
       the same declarations.
 - [ ] Circuit-level negative tests: the A3 mutations, under `engine.debug` and with real proofs.
-- [ ] Record rows, columns, interactions, and proving time per batch in `DESIGN.md` section 8.12
-      as the naive baseline.
+- [ ] Record rows, columns, interactions, proving time, and proof parameter assumptions per
+      batch in `DESIGN.md` section 8.12 as the naive baseline.
 
 **Done when** a theorem from a real Lean file is proven by K, verified natively, its export tree
 matches `vlean-import`, and every A3 mutation is rejected by the circuit.
@@ -364,6 +364,9 @@ matches `vlean-import`, and every A3 mutation is rejected by the circuit.
       `vlean-dsl` with column and interaction-slot allocation under the degree-3 limit, rule groups
       behind a selector, mechanical enforcement of sections 8.1 to 8.3; generate the reference
       checker and the AIRs, and retire the hand-written ones when they agree on real certificates.
+- [ ] Fit a production proof parameter budget for the chosen AIR inventory. Validate its
+      security assumptions for registered and active AIR counts, columns, interactions,
+      and trace sizes. A4 registers 141 AIRs against the app preset's 100-AIR assumption.
 - [ ] Planner by budget (rows and interactions per batch) instead of one batch per module. Establish time/heap
       budgets on real supported Init/library batches after materialization; include retained
       kernel arenas, RSS/allocator overhead and safe scope-aware traversal reuse. Measure multi-

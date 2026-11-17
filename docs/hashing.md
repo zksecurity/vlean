@@ -257,9 +257,11 @@ tree is: `E` (the empty tree) for `n = 0`; `x1` for `n = 1`; otherwise, with `m`
 of two strictly below `n`, `N(tree(x1..xm), tree(x(m+1)..xn))`. This is the shape of RFC 6962
 (Certificate Transparency) Merkle trees.
 
-**Batch export tree.** The public value `exports` of a kernel proof is the canonical tree over the
-exported cores in export-row order, with `N = EXPORT_NODE` and `E = hash(EXPORT_EMPTY; )`. It uses
-its own tags because its items are cores, not leaves; it is never a subtree of the accumulator.
+**Batch export tree.** The public value `exports` of a kernel proof is the canonical tree over
+the sequence of admitted cores selected by the prover through numbered export leaves. The
+certificate trace numbers leaves in certificate order. Valid traces can choose another order
+or repeat a core at multiple positions. The tree uses `N = EXPORT_NODE` and
+`E = hash(EXPORT_EMPTY; )`, with distinct tags for its core items and the accumulator's leaves.
 
 **Link output.** The subtree a link proof contributes is the canonical tree over the batch's leaves,
 in the same order, with `N = NODE` and `E = EMPTY`.

@@ -85,7 +85,7 @@ Read from `openvm-org/stark-backend` at `a6b4761` (v2.1.0) and `openvm-org/openv
 | The recursive verifier enforces only the second bound on its child, and refuses at construction any child key with a height constraint that the bound does not imply. | Every `count_weight` in K must be 0 or 1 (sections 8.2 and 10). This is sufficient; the exact criterion is in section 10.3, item 5. |
 | The leaf and internal aggregation presets assume at most 50 AIRs, 100 interactions and 1,000 constraints per AIR, 2,000 columns, and heights up to 2^21 (leaf) or 2^19 (internal). | The link and join circuits must fit these or carry their own soundness calculation (section 10). |
 | One proof covers many AIRs with independent power-of-two heights. An AIR can be absent from a proof unless registered with `add_required_air`. | Rule AIRs that a batch does not use cost nothing. Obligations must never live only in an optional AIR (section 12). |
-| App preset assumptions for 100-bit security: at most 100 AIRs, 30,000 columns, 2^24 rows per AIR, 2048 x 2^24 stacked cells. | The kernel circuit must fit these. |
+| App preset assumptions for 100-bit security: at most 100 AIRs, 30,000 columns, 2^24 rows per AIR, 2048 x 2^24 stacked cells. | The A4 inventory exceeds the AIR count assumption (section 11.10). Phase D tracks the production parameter budget. |
 | No zero knowledge anywhere in the backend. | Matches the non-goal. |
 | `openvm-recursion-circuit` provides `VerifierSubCircuit`, a set of 39 AIRs that verifies stark-backend proofs for any child verifying key. Its tests verify non-VM fixture AIRs. | We can verify kernel-circuit proofs recursively without touching the VM. |
 | The aggregation layer around it (`openvm-continuations`, `VmPvsAir`) is VM-specific. | We write our own aggregation AIRs (section 10). |
@@ -606,17 +606,12 @@ Each expression row also carries four attributes computed from its children:
 
 The first three are maxima of the children's values and cost one range check each.
 
-`ax` is an identifier in the axiom-set store, and it is a union. A constant node takes the set of
-its slot. Three shortcuts need no lookup and compare identifiers only: both children carry the same
-set, the left is the empty set, the right is the empty set. Only when two different non-empty sets
-meet does the prover need a merge fact `AxUnion(a, b) = c`. The merge AIR opens both lists against
-their digests and walks them in sorted order. Merge facts are memoised per pair of sets. An
-imported declaration brings its axiom set as a digest only, and the list behind it stays unopened
-unless a merge needs it. An honest prover registers each distinct set once, so equal sets have
-equal identifiers.
-
-Axiom sets are small and few, so a batch in which all declarations share one axiom set performs no
-set operations at all, and the merge AIR is absent from its proof. The base-calculus list and union constraints are in section 11.10.
+`ax` is an identifier in the axiom-set store. A constant node takes the set of its slot.
+Composite expression rows look up the exact union, with three operand positions to cover
+`let`. The union AIR uses equal digests and the empty digest to discharge the corresponding
+inclusions directly. Other inclusions use authenticated prefix and membership facts for opened
+sets. Imported sets can stay unopened wherever the digest checks suffice. Section 11.10
+describes the base-calculus union constraints.
 
 ### 8.5 Binders and free variables
 
@@ -884,10 +879,12 @@ consecutive rows, valid rows come first, and the value on the last row is the AI
 `imports`. A row can provide constant facts only if it is valid, and a valid row is always
 absorbed.
 
-**Exports.** An export row looks up `Admitted(slot, ...)`, computes the address, info digest, axiom
-set digest, and core, and feeds the core into a Merkle tree over the batch's exports. The export
-tree AIR is required and exposes the root as `exports`. Leaving a declaration out only makes the
-proof claim less. The shape of this tree is fixed by the hashing spec.
+**Exports.** Admission computes the address, info digest, axiom-set digest, and core. Export
+leaves look up these cores by admitted slot at prover-selected indices. The required export
+AIR exposes `exports`, the root of the canonical tree over those indices. The circuit
+certifies an admitted core at each position. The certificate trace uses the supplied export
+order. Another valid trace may reorder or repeat cores, so linking treats the committed
+sequence as given.
 
 **Public values.** In this backend public values belong to individual AIRs. All three AIRs below
 are registered as required.
@@ -1796,7 +1793,8 @@ for each import binds the slot and core to a row in that chain. It exposes a ran
 constant fact only when the matching type or definition body is bound by digest. Axiom,
 theorem, and definition import addresses are recomputed from their openings. Opaque and
 block-member addresses are commitments of the imported core. The required export AIR reads
-a canonical export tree over cores computed during admission. The `prims` AIR exposes the
+the canonical tree over the prover-selected sequence of cores computed during admission.
+Section 8.11 describes the ordering guarantee. The `prims` AIR exposes the
 placeholder commitment; callers authenticate it. The prover uses the spike's symbolic
 interaction evaluator to generate the Poseidon2 trace and fill every multiplicity.
 
@@ -1816,16 +1814,19 @@ See `docs/reports/init-circuit-v9.json` for the machine-readable summary.
 To reproduce, build the `vlean-circuit` release example `replay` and run it with
 `--scan` followed by the emitted files from the v9 manifest. Keep a separate output file
 per worker before concatenating the results. Run the same example with `--index`
-followed by the pinned Init NDJSON export. Then run
-`scripts/audit-circuit-providers.py MANIFEST REPLAY_TSV CORE_INDEX_TSV UNRESOLVED_TSV`.
-The audit checks each export against the importer, checks manifest coverage and import
+followed by the pinned Init NDJSON export. Run the release `vlean-refcheck` over the same
+certificate paths to produce the A3 replay log. Use per-worker output files for this log too.
+Run `scripts/audit-circuit-providers.py MANIFEST REPLAY_TSV CORE_INDEX_TSV UNRESOLVED_TSV
+--reference A3_REPLAY_LOG` to reproduce the complete JSON summary. The audit checks each
+export against the importer and the reference replay, checks manifest coverage and import
 counts, and writes the unresolved core list.
 
 The 141-AIR inventory exceeds the app preset's stated bound of 100 AIRs. Ten checked
 Init certificates also activate more than 100 AIRs, with a maximum of 105. The maximum
-total padded row count is 656,840. The A4 tests use backend test parameters. Production
-security parameter selection for this inventory and the full A5 proving baseline remain
-open.
+total padded row count is 656,840. The A4 key has 10,863 main columns in total. The
+per-AIR maxima are 550 columns, 394 constraints, and 116 interactions. The A4 tests use
+backend test parameters. Phase D tracks fitting a production security parameter budget.
+A5 measures the naive proving baseline with its stated parameter assumptions.
 
 ## 12. Security checklist
 
