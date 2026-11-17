@@ -151,12 +151,29 @@ impl Recording {
             }
             _ => (),
         }
+        // Catalogue typing retains literal universe trees. The port's
+        // corresponding constants can already be identical after universe
+        // simplification; align them by level congruence before delta.
+        if let (ExprNode::Const(c, _), ExprNode::Const(d, _)) =
+            (tc.env.store.node(a), tc.env.store.node(b))
+        {
+            if c == d {
+                if let Ok(rank) = self.attempt(|r| r.congruence(tc, a, b)) {
+                    return Ok(rank);
+                }
+            }
+        }
         // Cheap beta/zeta normalization on both sides precedes proof
         // irrelevance and height-directed delta unfolding.
         let (an, ar) = self.reduce(tc, a, false)?;
         let (bn, br) = self.reduce(tc, b, false)?;
         if an != a || bn != b {
             return self.reduced_equality(tc, a, b, (an, ar), (bn, br));
+        }
+        // Restore the port's syntactic quick check for expressions whose
+        // only differences are literal (unsimplified) universe trees.
+        if let Ok(rank) = self.attempt(|r| r.literal_congruence(tc, a, b)) {
+            return Ok(rank);
         }
         let ty = tc.infer(a)?;
         if tc.is_prop(ty)? {
@@ -258,7 +275,7 @@ impl Recording {
         )
     }
 
-    fn delta_step(&mut self, tc: &mut TypeChecker<'_>, e: E) -> R<(E, Option<u64>)> {
+    pub(super) fn delta_step(&mut self, tc: &mut TypeChecker<'_>, e: E) -> R<(E, Option<u64>)> {
         if let ExprNode::App(f, a) = tc.env.store.node(e) {
             let (fp, r) = self.delta_step(tc, f)?;
             let out = tc.env.store.app(fp, a);
@@ -310,6 +327,41 @@ impl Recording {
             true,
         )
     }
+    fn literal_congruence(&mut self, tc: &mut TypeChecker<'_>, a: E, b: E) -> R<u64> {
+        if a == b {
+            return Ok(0);
+        }
+        match (tc.env.store.node(a), tc.env.store.node(b)) {
+            (ExprNode::Sort(..), ExprNode::Sort(..)) => self.defeq_core(tc, a, b),
+            (ExprNode::Const(c, _), ExprNode::Const(d, _)) if c == d => self.congruence(tc, a, b),
+            (ExprNode::App(f, x), ExprNode::App(g, y)) => {
+                let fr = self.literal_congruence(tc, f, g)?;
+                let xr = self.literal_congruence(tc, x, y)?;
+                let mut ps = vec![];
+                if f != g {
+                    ps.push((0, fr));
+                }
+                if x != y {
+                    ps.push((1, xr));
+                }
+                self.push(
+                    "defeq-app",
+                    &[
+                        ("a", a as u64),
+                        ("b", b as u64),
+                        ("f", f as u64),
+                        ("x", x as u64),
+                        ("g", g as u64),
+                        ("y", y as u64),
+                    ],
+                    &ps,
+                    true,
+                )
+            }
+            _ => Err(KernelError("not literal universe congruence".into())),
+        }
+    }
+
     /// The lazy equal-head optimization checks universe arguments first,
     /// then term arguments from the outside of the application spine inward.
     fn equal_head_arguments(&mut self, tc: &mut TypeChecker<'_>, a: E, b: E) -> R<u64> {

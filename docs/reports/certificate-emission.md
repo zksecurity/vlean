@@ -345,3 +345,20 @@ pure-kernel candidate with a hidden literal in `wrappedNat` is excluded by claus
 checks exact ranked premise identities against imported/admitted providers; it
 still does not claim A3 derivation validation. Extension evidence names the
 failing declaration, unfolded body or import interface.
+
+### Iterator cohort and final reconstruction
+
+The first complete diagnostic rescan found eleven target failures, all the
+`Std.Iter.map`/`filterMap`/`filter` wrappers. A focused rerun showed the pure port
+unfolded only `outParam`, whereas reconstruction unfolded `Pure.pure`, iterator
+map and postcondition definitions, reaching projections. The extra search came
+from literal universe trees in reconstructed types: expressions identical in
+the port no longer had identical recorder handles. Catalogue sort/constant/app
+congruence now aligns these literal universe differences before entering kernel
+search. This is representation alignment, with real level-order premises, not
+an oracle equality accepted without a derivation. All eleven emitted in
+`target/iter-cohort-v7`. Full reduction also now runs cheap reduction on the
+whole application before a single head-delta step, matching `whnf`.
+
+Diagnostic complete v2 and v4 outputs and the failed partial v3 attempt remain
+on disk. The final scan uses `target/init-certificates-v7`; none overwrites v1.

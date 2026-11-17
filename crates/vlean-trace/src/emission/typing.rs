@@ -286,6 +286,22 @@ impl Recording {
         e: E,
         delta: bool,
     ) -> R<(E, Option<u64>)> {
+        if delta {
+            // whnf performs cheap reduction on the complete application before
+            // taking one head-delta step. Normalizing the partial function
+            // first can expose bodies the kernel never unfolds.
+            let (mid, first) = self.reduce(tc, e, false)?;
+            if mid != e {
+                let (out, second) = self.reduce(tc, mid, true)?;
+                return Ok((out, self.compose(e, mid, out, first, second)?));
+            }
+            if tc.is_delta(e).is_some() {
+                let (mid, first) = self.delta_step(tc, e)?;
+                let (out, second) = self.reduce(tc, mid, true)?;
+                return Ok((out, self.compose(e, mid, out, first, second)?));
+            }
+            return Ok((e, None));
+        }
         let (mid, first) = match tc.env.store.node(e) {
             ExprNode::Let(a, v, b) => {
                 let out = self.instantiate(tc, b, &[v], 0)?;
