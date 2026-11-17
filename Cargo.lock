@@ -2341,6 +2341,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "vlean-trace"
+version = "0.0.0"
+dependencies = [
+ "num-bigint",
+ "num-integer",
+ "num-traits",
+ "rustc-hash",
+ "vlean-import",
+]
+
+[[package]]
 name = "wasi"
 version = "0.11.1+wasi-snapshot-preview1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
