@@ -1,7 +1,7 @@
 //! `vlean-trace [FILE | -] [--opaque-theorems] [--unsupported-report PATH]`: check a lean4export file with the ported kernel.
 
 use std::{
-    fs::File,
+    fs::{File, OpenOptions},
     io::{BufReader, BufWriter, Write},
     time::Instant,
 };
@@ -24,9 +24,9 @@ fn main() {
                 }
                 report_path = Some(
                     args.next()
-                        .filter(|path| !path.starts_with("--"))
+                        .filter(|path| path != "-" && !path.starts_with("--"))
                         .unwrap_or_else(|| {
-                            eprintln!("--unsupported-report requires a path");
+                            eprintln!("--unsupported-report requires a file path (use ./- for a file named -)");
                             std::process::exit(2)
                         }),
                 );
@@ -57,6 +57,12 @@ fn main() {
     let child = std::thread::Builder::new()
         .stack_size(1 << 30)
         .spawn(move || {
+            // Validate output before checking, but defer truncation until writing:
+            // the input may be the same file, and an input failure should preserve it.
+            let report_file = report_path.as_ref().map(|path| {
+                OpenOptions::new().write(true).create(true).truncate(false).open(path)
+                    .unwrap_or_else(|e| report_error(path, e))
+            });
             let t = Instant::now();
             let (mut env, decls) = match input.as_deref() {
                 None | Some("-") => load(std::io::stdin().lock()),
@@ -76,13 +82,24 @@ fn main() {
             for (n, e) in rep.failed.iter().take(30) {
                 println!("FAILED {n}: {e}");
             }
-            if let (Some(path),Some(report))=(report_path,rep.fragment.as_ref()) {
-                let mut writer=BufWriter::new(File::create(&path).unwrap());
-                serde_json::to_writer_pretty(&mut writer,report).unwrap();writer.write_all(b"\n").unwrap();writer.flush().unwrap();
+            if let (Some(path),Some(file),Some(report))=(report_path,report_file,rep.fragment.as_ref()) {
+                (|| -> Result<(), Box<dyn std::error::Error>> {
+                    file.set_len(0)?;
+                    let mut writer=BufWriter::new(file);
+                    serde_json::to_writer_pretty(&mut writer,report)?;
+                    writer.write_all(b"\n")?;
+                    writer.flush()?;
+                    Ok(())
+                })().unwrap_or_else(|e| report_error(&path, e));
                 println!("fragment report {path}: {} candidates, {} unsupported, {} rejected, {} unchecked",report.count(FragmentStatus::Candidate),report.count(FragmentStatus::Unsupported),report.count(FragmentStatus::Rejected),report.count(FragmentStatus::Unchecked));
             }
             if !rep.failed.is_empty() { std::process::exit(1); }
         })
         .unwrap();
     child.join().unwrap();
+}
+
+fn report_error(path: &str, error: impl std::fmt::Display) -> ! {
+    eprintln!("cannot write fragment report {path}: {error}");
+    std::process::exit(2);
 }
