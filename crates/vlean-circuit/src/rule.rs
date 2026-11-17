@@ -6,6 +6,8 @@ use vlean_hash::tag;
 use crate::air::{c, Bus, Spec, D, E};
 use crate::store::*;
 
+mod inductive;
+
 pub(crate) fn build(schema: &RuleSchema) -> Option<Spec> {
     let rule = schema.rule.as_str();
     if matches!(rule, "digest" | "ldigest" | "ladigest") {
@@ -231,6 +233,42 @@ impl Rule<'_> {
             "inst" | "abs" | "linst" => self.expr_substitution(family, form),
             "ind" => self.inductive_member(form),
             "occurs" => self.occurs(form),
+            "lam" => {
+                let (t, e) = (self.n("t"), self.n("e"));
+                let (n, tail) = if form == "prefix-nil" {
+                    (c(0), e.clone())
+                } else {
+                    let (t_body, e_body, n) = (self.n("t_body"), self.n("e_body"), self.n("n"));
+                    let [a, body, _] = self.ex(t.clone(), PI, &[]).fields;
+                    self.eq(body, t_body.clone());
+                    self.ex(e.clone(), LAM, &[a, e_body.clone()]);
+                    self.lt(c(0), n.clone());
+                    let tail = self.n("tail");
+                    self.need(
+                        Bus::LamPrefix,
+                        [t_body, e_body, n.clone() - c(1), tail.clone()],
+                    );
+                    (n, tail)
+                };
+                self.give(Bus::LamPrefix, [t, e, n, tail]);
+            }
+            "bvar" => {
+                let (head, i) = (self.n("head"), self.n("index"));
+                let (e, n) = if form == "app-nil" {
+                    (head.clone(), c(0))
+                } else {
+                    let (e, f, n) = (self.n("e"), self.n("f"), self.n("n"));
+                    let [_, arg, _] = self.ex(e.clone(), APP, std::slice::from_ref(&f)).fields;
+                    self.ex(arg, BVAR, std::slice::from_ref(&i));
+                    self.lt(c(0), n.clone());
+                    self.need(
+                        Bus::BvarApp,
+                        [f, head.clone(), i.clone() + c(1), n.clone() - c(1)],
+                    );
+                    (e, n)
+                };
+                self.give(Bus::BvarApp, [e, head, i, n]);
+            }
             "lparams" => {
                 let (us, start) = (self.n("us"), self.n("start"));
                 if form == "nil" {
@@ -867,92 +905,6 @@ impl Rule<'_> {
             _ => unreachable!(),
         }
         self.conclusion(Bus::DefEq, [a, b]);
-    }
-
-    fn empty_admission(&mut self) {
-        let id = self.n("c");
-        let rec_id = self.n("r");
-        let ind = slot(&mut self.s, &self.g, id.clone());
-        let rec = slot(&mut self.s, &self.g, rec_id.clone());
-        self.eq(ind.kind.clone(), c(IND));
-        self.eq(rec.kind.clone(), c(REC));
-        self.eq(rec.u.clone(), ind.u.clone() + c(1));
-        self.ex(ind.ty.clone(), SORT, &[]);
-
-        // (motive : I → Sort v) → (major : I) → motive major
-        let [motive, result, _] = self.ex(rec.ty.clone(), PI, &[]).fields;
-        let [ind_const, sort, _] = self.ex(motive, PI, &[]).fields;
-        let levels = self
-            .ex(ind_const.clone(), CONST, std::slice::from_ref(&id))
-            .fields[1]
-            .clone();
-        let [_, _, _, len, _] = self.la(levels.clone());
-        self.eq(len, ind.u.clone());
-        self.need(Bus::LevelParams, [levels, c(1)]);
-        let [universe, ..] = self.ex(sort, SORT, &[]).fields;
-        self.lev(universe, PARAM, &[c(0)]);
-        let [_, app, _] = self.ex(result, PI, &[ind_const]).fields;
-        let [m, x, _] = self.ex(app, APP, &[]).fields;
-        self.ex(m, BVAR, &[c(1)]);
-        self.ex(x, BVAR, &[c(0)]);
-
-        let rec_name = self.s.tagged(
-            &self.g,
-            tag::NAME_STR,
-            &[c(3), c('r' as u32), c('e' as u32), c('c' as u32)],
-            std::slice::from_ref(&ind.name),
-        );
-        self.s.digest_eq(&self.g, &rec.name, &rec_name);
-        let ty = self.s.record(Bus::ExprHash, ind.ty.clone(), &self.g);
-        let spec = self.s.tagged(
-            &self.g,
-            tag::IND_SPEC,
-            &[c(0)],
-            &[ind.name.clone(), ty.clone()],
-        );
-        let block = self.s.tagged(
-            &self.g,
-            tag::ADDR_BLOCK,
-            &[ind.u.clone(), c(0), c(1)],
-            &[spec],
-        );
-        let rec_ty = self.s.record(Bus::ExprHash, rec.ty.clone(), &self.g);
-        let ind_info = self.s.tagged(
-            &self.g,
-            tag::INFO_IND,
-            &[ind.u.clone(), c(0), c(0), c(0), c(0)],
-            &[ty],
-        );
-        let rec_info = self.s.tagged(
-            &self.g,
-            tag::INFO_REC,
-            &[rec.u.clone(), c(0), c(0), c(1), c(0), c(0), c(0)],
-            &[rec_ty],
-        );
-        let empty = crate::axiom::empty().map(E::constant);
-        for (id, slot, role, info) in [(id, ind, 0, ind_info), (rec_id, rec, 2, rec_info)] {
-            self.eq(slot.rank, self.rank.clone());
-            self.eq(slot.has_value, c(0));
-            let [_, _, a, b, d, e, f, h, i, j] = self.s.record(Bus::AxiomSet, slot.ax, &self.g);
-            self.s.digest_eq(&self.g, &[a, b, d, e, f, h, i, j], &empty);
-            let address = self.s.tagged(
-                &self.g,
-                tag::ADDR_MEMBER,
-                &[c(role), c(0), c(0)],
-                std::slice::from_ref(&block),
-            );
-            self.s.digest_eq(&self.g, &address, &slot.address);
-            self.give(
-                Bus::Address,
-                std::iter::once(id.clone()).chain(address.clone()),
-            );
-            let core = self
-                .s
-                .tagged(&self.g, tag::CORE, &[], &[address, info, empty.clone()]);
-            self.give(Bus::ExportCore, std::iter::once(id.clone()).chain(core));
-            self.conclusion(Bus::Admitted, [id.clone()]);
-            self.conclusion(Bus::ConstType, [id, slot.u, slot.ty]);
-        }
     }
 
     fn admission(&mut self, form: &str) {

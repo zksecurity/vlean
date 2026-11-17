@@ -227,6 +227,12 @@ and let return the OR of the results on all of their immediate syntactic childre
 variable is an atom for this relation. Recursive premises use smaller expression or array ids.
 These relations alone give neither positivity nor admission facts.
 
+`LamPrefix(t,e,n)=tail` checks that the first `n` lambda binders of `e` copy the domains
+of the first `n` Pi binders of `t` and return body `tail`. The zero case returns `e`.
+`BvarApp(e,head,index,n)` checks that `e` is `head` applied to `n` bound variables in
+descending index order, ending at `index`. Its step peels the last application and
+increments the expected index. Both relations consume actual store children at every step.
+
 ## 4. Judgments
 
 | Judgment | Message | Reading |
@@ -675,7 +681,7 @@ tracer of step 5 checks this empirically), not on a translation of lean4lean der
 
 The normative machine-readable field inventory is [`rule-fields.json`](rule-fields.json), version
 1. `vlean_cert::schema::catalog()` embeds that exact file so the tracer, reference checker, and
-trace generation use one inventory. The tables below render its complete 109-rule inventory.
+trace generation use one inventory. The tables below render its complete 113-rule inventory.
 This specifies witness transport, not a new rule calculus or an AIR DSL. Sections 2 to 10 still
 define rule validity. Field-shape validation alone does not establish a derivation.
 
@@ -865,6 +871,10 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `adm-thm` | C: `c`; N: `u`; E: `t, S, sort_l, v, V`; L: `l, zero`; AX: `ax` | `Admitted(c)` @r | 0: `Check(t,S)`; 1: `Red(S,sort_l)` ? (`S=sort_l`); 2: `Check(v,V)`; 3: `DefEq(V,t)` ? (`V=t`); 4: `LvlLeq(l,0,zero,0)` |
 | `adm-empty` | C: `c, r` | `Admitted(c), Admitted(r), ConstType(c,u), ConstType(r,u+1)` @r | — |
 | `adm-opaque` | C: `c`; N: `u`; E: `t, S, sort_l, v, V`; L: `l`; AX: `ax` | `Admitted(c)` @r | 0: `Check(t,S)`; 1: `Red(S,sort_l)` ? (`S=sort_l`); 2: `Check(v,V)`; 3: `DefEq(V,t)` ? (`V=t`) |
+| `lam-prefix-nil` | E: `e, t` | `LamPrefix(t,e,0)=e` | — |
+| `lam-prefix-step` | E: `e, e_body, t, t_body, tail`; N: `n` | `LamPrefix(t,e,n)=tail` | — |
+| `bvar-app-nil` | E: `head`; N: `index` | `BvarApp(head,head,index,0)` | — |
+| `bvar-app-snoc` | E: `e, f, head`; N: `index, n` | `BvarApp(e,head,index,n)` | — |
 
 ### 14.2 Import info fields
 

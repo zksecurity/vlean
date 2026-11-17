@@ -18,6 +18,8 @@ pub(crate) enum Fact {
     Member(Id, Id, u64),
     Occurs(Id, Id, u64),
     LevelParams(Id, u64),
+    LamPrefix(Id, Id, u64, Id),
+    BvarApp(Id, Id, u64, u64),
     Zero(Id),
     Pos(Id),
 }
@@ -63,6 +65,10 @@ pub(crate) fn conclusion(row: &RuleInstance) -> Option<Fact> {
             Occurs(n("e"), n("block"), n("bit"))
         }
         "lparams-nil" | "lparams-snoc" => LevelParams(n("us"), n("start")),
+        "lam-prefix-nil" => LamPrefix(n("t"), n("e"), 0, n("e")),
+        "lam-prefix-step" => LamPrefix(n("t"), n("e"), n("n"), n("tail")),
+        "bvar-app-nil" => BvarApp(n("head"), n("head"), n("index"), 0),
+        "bvar-app-snoc" => BvarApp(n("e"), n("head"), n("index"), n("n")),
         "lz-zero" | "lz-max" | "lz-imax" => Zero(n("l")),
         "lp-succ" | "lp-max-l" | "lp-max-r" | "lp-imax" => Pos(n("l")),
         _ => return None,
@@ -133,6 +139,36 @@ impl Structural {
         }
         let premise = |fact| self.premise(fact);
         match rule {
+            "lam-prefix-nil" | "bvar-app-nil" => {}
+            "lam-prefix-step" => {
+                let ExprNode::Pi { domain, body } = *expr("t")? else {
+                    return Err(Error("lambda prefix requires a Pi".into()));
+                };
+                require(
+                    n("n") > 0
+                        && body == n("t_body")
+                        && *expr("e")?
+                            == ExprNode::Lam {
+                                domain,
+                                body: n("e_body"),
+                            },
+                    "Pi and lambda prefix disagree",
+                )?;
+                premise(LamPrefix(body, n("e_body"), n("n") - 1, n("tail")))?;
+            }
+            "bvar-app-snoc" => {
+                let ExprNode::App { function, argument } = *expr("e")? else {
+                    return Err(Error("bound-variable spine requires an application".into()));
+                };
+                require(
+                    n("n") > 0
+                        && function == n("f")
+                        && stores.expressions.get(argument)?.node
+                            == ExprNode::Bvar { index: n("index") },
+                    "bound-variable spine mismatch",
+                )?;
+                premise(BvarApp(function, n("head"), n("index") + 1, n("n") - 1))?;
+            }
             "lparams-nil" => {
                 require(
                     *level_array("us")? == ArrayNode::Nil,

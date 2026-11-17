@@ -2001,6 +2001,53 @@
       "ranked": false,
       "conclusion": "LevelParams(us,start)",
       "premises": []
+    },
+    {
+      "rule": "lam-prefix-nil",
+      "fields": {
+        "t": "expression",
+        "e": "expression"
+      },
+      "ranked": false,
+      "conclusion": "LamPrefix(t,e,0)=e",
+      "premises": []
+    },
+    {
+      "rule": "lam-prefix-step",
+      "fields": {
+        "t": "expression",
+        "e": "expression",
+        "t_body": "expression",
+        "e_body": "expression",
+        "tail": "expression",
+        "n": "natural"
+      },
+      "ranked": false,
+      "conclusion": "LamPrefix(t,e,n)=tail",
+      "premises": []
+    },
+    {
+      "rule": "bvar-app-nil",
+      "fields": {
+        "head": "expression",
+        "index": "natural"
+      },
+      "ranked": false,
+      "conclusion": "BvarApp(head,head,index,0)",
+      "premises": []
+    },
+    {
+      "rule": "bvar-app-snoc",
+      "fields": {
+        "e": "expression",
+        "f": "expression",
+        "head": "expression",
+        "index": "natural",
+        "n": "natural"
+      },
+      "ranked": false,
+      "conclusion": "BvarApp(e,head,index,n)",
+      "premises": []
     }
   ],
   "imports": [

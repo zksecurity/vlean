@@ -66,6 +66,8 @@ pub(crate) enum Bus {
     IndMember,
     Occurs,
     LevelParams,
+    LamPrefix,
+    BvarApp,
 }
 
 impl Bus {
