@@ -2,7 +2,10 @@ use super::*;
 use crate::env::ConstKind;
 impl Recording {
     pub fn infer(&mut self, tc: &mut TypeChecker<'_>, e: E, infer_only: bool) -> R<(E, u64)> {
-        self.atomic(|r| r.infer_recorded(tc, e, infer_only))
+        self.atomic(|r| {
+            r.fvb(tc, e)?;
+            r.infer_recorded(tc, e, infer_only)
+        })
     }
     fn infer_recorded(&mut self, tc: &mut TypeChecker<'_>, e: E, infer_only: bool) -> R<(E, u64)> {
         if tc.env.store.lbr(e) != 0 {
@@ -21,7 +24,7 @@ impl Recording {
                 if d.value.is_some() {
                     return Self::unsupported("let-bound free variable");
                 }
-                fs.extend([("A", d.ty as u64), ("d", self.fvb(tc, e) - 1)]);
+                fs.extend([("A", d.ty as u64), ("d", self.fvb(tc, e)? - 1)]);
                 ("fvar", d.ty)
             }
             ExprNode::Sort(l) => {
@@ -104,8 +107,7 @@ impl Recording {
                     fs.extend([("S", s as u64), ("sort_u", sort_u as u64), ("u", ul as u64)]);
                     u = Some(ul);
                 }
-                let d = self.fvb(tc, e);
-                let x = self.fresh(tc, a, d);
+                let (x, d) = self.open_binder(tc, a, &[e])?;
                 let args = self.expression_array(&[x]);
                 let bp = self.instantiate(tc, b, &[x], 0)?;
                 let (bt, br) = self.infer(tc, bp, infer_only)?;
@@ -119,7 +121,7 @@ impl Recording {
                 if lam {
                     ps.push((if infer_only { 0 } else { 2 }, br));
                     let body = self.abstract_vars(tc, bt, &[x], d, 0)?;
-                    if self.fvb(tc, body) > d {
+                    if self.fvb(tc, body)? > d {
                         return Err(KernelError("abstraction freshness".into()));
                     }
                     let ty = tc.env.store.pi(a, body);

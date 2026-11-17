@@ -20,6 +20,10 @@ impl Recording {
         if xs.iter().any(|&x| tc.env.store.lbr(x) != 0) {
             return Self::unsupported("open substitution");
         }
+        self.fvb(tc, e)?;
+        for &x in xs {
+            self.fvb(tc, x)?;
+        }
         let s = self.expression_array(xs);
         let mut fs = vec![("e", e as u64), ("s", s), ("k", k as u64)];
         let (name, out) = if tc.env.store.lbr(e) <= k {
@@ -153,20 +157,20 @@ impl Recording {
     ) -> R<E> {
         for (j, &x) in xs.iter().enumerate() {
             if !matches!(tc.env.store.node(x), ExprNode::FVar(_))
-                || self.fvb(tc, x) != d + xs.len() as u64 - j as u64
+                || self.fvb(tc, x)? != d + xs.len() as u64 - j as u64
             {
                 return Self::unsupported("abstraction telescope");
             }
         }
         let s = self.expression_array(xs);
         let mut fs = vec![("e", e as u64), ("s", s), ("d", d), ("k", k as u64)];
-        let (name, out) = if self.fvb(tc, e) <= d {
+        let (name, out) = if self.fvb(tc, e)? <= d {
             ("abs-skip", e)
         } else {
             match tc.env.store.node(e) {
                 ExprNode::FVar(_) => {
                     let ty = tc.env.store.local_decl(e).unwrap().ty;
-                    fs.extend([("A", ty as u64), ("fv_level", self.fvb(tc, e) - 1)]);
+                    fs.extend([("A", ty as u64), ("fv_level", self.fvb(tc, e)? - 1)]);
                     if let Some(j) = xs.iter().position(|&x| x == e) {
                         self.get_expr(s, j, e)?;
                         fs.push(("j", j as u64));

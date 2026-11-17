@@ -124,6 +124,20 @@ impl<'a> TypeChecker<'a> {
         self.recording.as_ref()
     }
 
+    /// Register a free variable created outside the recording path. Dependencies
+    /// in its carried type must be registered first; the level is never guessed.
+    pub fn register_recording_fvar(&mut self, e: E, level: u64) -> R<()> {
+        if self.recording.is_none() {
+            return err("free-variable registration requires recording");
+        }
+        let scope =
+            crate::emission::Recording::operation_scope(self, &[e], &[], self.lparams.as_deref())?;
+        self.record(|r, tc| {
+            r.set_scope(scope);
+            r.register_fvar(tc, e, level)
+        })
+    }
+
     /// Move out declaration-local rows before the caller rolls back the kernel arena.
     pub fn take_recording(&mut self) -> Option<crate::emission::Recording> {
         self.recording.take()
@@ -182,6 +196,9 @@ impl<'a> TypeChecker<'a> {
         )?;
         self.record(|r, tc| {
             r.set_scope(scope);
+            for &e in exprs {
+                r.fvb(tc, e)?;
+            }
             let start = r.rules().len();
             let result = f(r, tc)?;
             r.validate_scopes(tc, start)?;

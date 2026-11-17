@@ -137,6 +137,9 @@ impl Recording {
                     }
                     _ => continue,
                 }
+                for &e in &es {
+                    self.fvb(tc, e)?;
+                }
                 Self::operation_scope(tc, &es, &ls, Some(scope))?;
             }
         }

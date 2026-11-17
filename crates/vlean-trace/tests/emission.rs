@@ -336,6 +336,8 @@ fn structural_operations_match_the_port_and_emit_recursive_facts() {
         .mk(vlean_trace::expr::ExprNode::Let(prop, b0, app));
     let mut tc = TypeChecker::new(&mut env, opts());
     let mut r = Recording::default();
+    r.register_fvar(&tc, x, 0).unwrap();
+    r.register_fvar(&tc, y, 1).unwrap();
     for e in [b0, b1, app, lam, pi, let_e] {
         let expected = tc.env.store.instantiate(e, &[y, x]);
         let actual = r.instantiate(&mut tc, e, &[y, x], 0).unwrap();
@@ -592,6 +594,7 @@ fn shared_dag_structural_recording_is_linear_and_scope_sensitive() {
     }
     let mut tc = TypeChecker::new(&mut env, opts());
     let mut r = Recording::new();
+    r.register_fvar(&tc, x, 0).unwrap();
     let out = r.instantiate(&mut tc, e, &[x], 0).unwrap();
     assert!(
         r.rules().len() < 40,
@@ -603,7 +606,7 @@ fn shared_dag_structural_recording_is_linear_and_scope_sensitive() {
     assert_eq!(r.rules().len(), rows);
     assert_eq!(r.abstract_vars(&mut tc, out, &[x], 0, 0).unwrap(), e);
     assert!(r.rules().len() < 80);
-    assert_eq!(r.fvb(&tc, out), 1);
+    assert_eq!(r.fvb(&tc, out).unwrap(), 1);
     r.set_scope(vec![10]);
     let start = r.rules().len();
     r.instantiate(&mut tc, e, &[x], 0).unwrap();
@@ -664,7 +667,7 @@ fn check_openings(r: &Recording, env: &mut Env) {
             let k = n(row, "k");
             let d = n(row, "d");
             for (j, &x) in xs.iter().enumerate() {
-                assert_eq!(r.fvb(&tc, x), d + xs.len() as u64 - j as u64);
+                assert_eq!(r.fvb(&tc, x).unwrap(), d + xs.len() as u64 - j as u64);
             }
             let dummy = tc.env.store.sort(0);
             let mut wrapped = e;
@@ -693,10 +696,10 @@ fn check_openings(r: &Recording, env: &mut Env) {
             _ => &[],
         };
         for &subject in freshness_subjects {
-            assert!(n(row, "d") >= r.fvb(&tc, n(row, subject) as E));
+            assert!(n(row, "d") >= r.fvb(&tc, n(row, subject) as E).unwrap());
         }
         if matches!(name, "check-lam" | "infer-lam") {
-            assert!(r.fvb(&tc, n(row, "B") as E) <= n(row, "d"));
+            assert!(r.fvb(&tc, n(row, "B") as E).unwrap() <= n(row, "d"));
         }
     }
 }
@@ -748,6 +751,7 @@ fn low_level_errors_truncate_partial_structural_and_reduction_witnesses() {
     let mut tc = TypeChecker::new(&mut env, opts());
     let mut r = Recording::new();
     r.set_scope(vec![20]);
+    r.register_fvar(&tc, x, 0).unwrap();
     r.instantiate(&mut tc, b0, &[x], 0).unwrap();
     let before = r.clone();
     assert!(r.instantiate(&mut tc, bad_inst, &[x], 0).is_err());
@@ -874,8 +878,11 @@ fn failed_declarations_and_helpers_restore_preexisting_recording() {
     let p = tc.env.store.mk_fvar(prop, None);
     // A proof term has a proposition as type; it is not itself a type.
     let proof = tc.env.store.mk_fvar(p, None);
+    tc.register_recording_fvar(p, 0).unwrap();
+    tc.register_recording_fvar(proof, 1).unwrap();
+    let before_proof = tc.recording().unwrap().clone();
     assert!(tc.ensure_type(proof).is_err());
-    assert_eq!(tc.recording().unwrap(), &before);
+    assert_eq!(tc.recording().unwrap(), &before_proof);
     tc.check_simple(&good).unwrap();
     check_premises(tc.recording().unwrap());
 }

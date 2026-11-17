@@ -14,6 +14,8 @@ use crate::{
 use std::collections::HashMap;
 use vlean_cert::{Field, RuleInstance};
 mod equality;
+mod fvars;
+pub use fvars::FreeVariable;
 mod levels;
 mod rollback;
 mod scopes;
@@ -41,7 +43,7 @@ pub struct Recording {
     expression_arrays: Vec<Option<(u64, E)>>,
     level_arrays: Vec<Option<(u64, L)>>,
     scope: Vec<N>,
-    fvar_levels: HashMap<E, u64>,
+    free_variables: HashMap<E, FreeVariable>,
     /// Constant-fact ranks. Absent entries refer to imports at rank zero.
     constant_ranks: HashMap<N, u64>,
     memo: HashMap<MemoKey, u64>,
@@ -69,8 +71,8 @@ impl Recording {
     pub fn scope(&self) -> &[N] {
         &self.scope
     }
-    pub fn fvar_levels(&self) -> &HashMap<E, u64> {
-        &self.fvar_levels
+    pub fn free_variables(&self) -> &HashMap<E, FreeVariable> {
+        &self.free_variables
     }
     pub fn constant_ranks(&self) -> &HashMap<N, u64> {
         &self.constant_ranks
@@ -160,29 +162,6 @@ impl Recording {
         }
         p
     }
-    pub fn fvb(&self, tc: &TypeChecker<'_>, e: E) -> u64 {
-        // Memoise within the traversal so DAG sharing is linear without retaining
-        // stale attributes if the caller changes a free-variable mapping.
-        fn visit(r: &Recording, tc: &TypeChecker<'_>, e: E, memo: &mut HashMap<E, u64>) -> u64 {
-            if let Some(&d) = memo.get(&e) {
-                return d;
-            }
-            let d = match tc.env.store.node(e) {
-                ExprNode::FVar(i) => r.fvar_levels.get(&e).copied().unwrap_or(i as u64) + 1,
-                ExprNode::App(a, b) | ExprNode::Lam(a, b) | ExprNode::Pi(a, b) => {
-                    visit(r, tc, a, memo).max(visit(r, tc, b, memo))
-                }
-                ExprNode::Let(a, b, c) => visit(r, tc, a, memo)
-                    .max(visit(r, tc, b, memo))
-                    .max(visit(r, tc, c, memo)),
-                ExprNode::Proj(_, _, e) => visit(r, tc, e, memo),
-                _ => 0,
-            };
-            memo.insert(e, d);
-            d
-        }
-        visit(self, tc, e, &mut HashMap::new())
-    }
     fn unsupported<T>(what: &str) -> R<T> {
         Err(KernelError(format!("unsupported certificate step: {what}")))
     }
@@ -230,7 +209,7 @@ impl Default for Recording {
             expression_arrays: vec![None],
             level_arrays: vec![None],
             scope: Vec::new(),
-            fvar_levels: HashMap::new(),
+            free_variables: HashMap::new(),
             constant_ranks: HashMap::new(),
             memo: HashMap::new(),
             memo_arrays: HashMap::new(),

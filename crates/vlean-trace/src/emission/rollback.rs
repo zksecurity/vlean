@@ -6,7 +6,7 @@ use super::*;
 pub(super) enum Undo {
     Memo(MemoKey, Option<u64>),
     MemoArray(MemoKey, Option<Vec<L>>),
-    Fvar(E, Option<u64>),
+    Fvar(E, Option<FreeVariable>),
     ConstantRank(N, Option<u64>),
 }
 
@@ -65,10 +65,10 @@ impl Recording {
                 },
                 Undo::Fvar(key, old) => match old {
                     Some(value) => {
-                        self.fvar_levels.insert(key, value);
+                        self.free_variables.insert(key, value);
                     }
                     None => {
-                        self.fvar_levels.remove(&key);
+                        self.free_variables.remove(&key);
                     }
                 },
                 Undo::ConstantRank(key, old) => match old {
@@ -119,8 +119,8 @@ impl Recording {
         }
     }
 
-    fn fvar_insert(&mut self, key: E, value: u64) {
-        let old = self.fvar_levels.insert(key, value);
+    pub(super) fn fvar_insert(&mut self, key: E, value: FreeVariable) {
+        let old = self.free_variables.insert(key, value);
         if self.transaction_depth != 0 {
             self.undo.push(Undo::Fvar(key, old));
         }
@@ -157,12 +157,6 @@ impl Recording {
             f(self)
         }
     }
-
-    pub(super) fn fresh(&mut self, tc: &mut TypeChecker<'_>, ty: E, d: u64) -> E {
-        let e = tc.env.store.mk_fvar(ty, None);
-        self.fvar_insert(e, d);
-        e
-    }
 }
 
 #[cfg(test)]
@@ -197,7 +191,7 @@ mod tests {
         let key = r.key("test", &[], vec![1]);
         r.memo_insert(key.clone(), 7);
         r.memo_array_insert(key.clone(), vec![0]);
-        let fv = r.fresh(&mut tc, ty, 0);
+        let fv = r.fresh(&mut tc, ty, 0).unwrap();
         r.set_constant_rank(99, 4);
         let before = r.clone();
         let result: R<()> = r.attempt(|r| {
@@ -207,7 +201,7 @@ mod tests {
             r.level_array(&[0, 0]);
             r.memo_insert(key.clone(), 8);
             r.memo_array_insert(key.clone(), vec![0, 0]);
-            r.fvar_insert(fv, 1);
+            r.fvar_insert(fv, FreeVariable { level: 1, ty });
             r.set_constant_rank(99, 5);
             r.attempt(|r| {
                 row(r, 3);
@@ -215,10 +209,10 @@ mod tests {
                 r.level_array(&[0, 0, 0]);
                 r.memo_insert(key.clone(), 9);
                 r.memo_array_insert(key.clone(), vec![0, 0, 0]);
-                r.fvar_insert(fv, 2);
+                r.fvar_insert(fv, FreeVariable { level: 2, ty });
                 r.set_constant_rank(99, 6);
                 r.set_constant_rank(100, 7);
-                r.fresh(&mut tc, ty, 3);
+                r.fresh(&mut tc, ty, 3)?;
                 let new = r.key("new", &[], vec![2]);
                 r.memo_insert(new.clone(), 99);
                 r.memo_array_insert(new, vec![0]);

@@ -33,8 +33,7 @@ impl Recording {
             | (ExprNode::Pi(at, s), ExprNode::Pi(bt, t)) => {
                 let mut ps = vec![];
                 self.optional_eq(tc, at, bt, 0, &mut ps)?;
-                let d = self.fvb(tc, a).max(self.fvb(tc, b));
-                let z = self.fresh(tc, at, d);
+                let (z, d) = self.open_binder(tc, at, &[a, b])?;
                 let args = self.expression_array(&[z]);
                 let sp = self.instantiate(tc, s, &[z], 0)?;
                 let tp = self.instantiate(tc, t, &[z], 0)?;
@@ -190,8 +189,7 @@ impl Recording {
         let mut ps = vec![(0, fr)];
         self.optional_red(ft, p, red, 1, &mut ps)?;
         self.optional_eq(tc, at, ap, 2, &mut ps)?;
-        let d = self.fvb(tc, a).max(self.fvb(tc, f));
-        let z = self.fresh(tc, at, d);
+        let (z, d) = self.open_binder(tc, at, &[a, f])?;
         let args = self.expression_array(&[z]);
         let y = tc.env.store.app(f, z);
         let sp = self.instantiate(tc, s, &[z], 0)?;
