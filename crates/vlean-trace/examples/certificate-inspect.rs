@@ -73,6 +73,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (0u64, 0u64, 0u64, 0u64, 0u64);
     let mut errors = std::collections::BTreeMap::<String, u64>::new();
     let mut unreachable_lower_bound = 0usize;
+    let mut unranked_rows = 0usize;
+    let mut ranked_unreachable = 0usize;
     for entry in &manifest {
         if let Some(name) = entry["file"].as_str() {
             let path = dir.join(name);
@@ -133,6 +135,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
             unreachable_lower_bound += cert.rules.len() - seen.len();
+            unranked_rows += cert.rules.iter().filter(|r| r.rank.is_none()).count();
+            ranked_unreachable += cert
+                .rules
+                .iter()
+                .enumerate()
+                .filter(|(i, r)| r.rank.is_some() && !seen.contains(i))
+                .count();
             for import in &cert.imports {
                 let slot = cert
                     .slots
@@ -158,7 +167,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!(
         "{}",
         serde_json::to_string_pretty(
-            &serde_json::json!({"version":vlean_cert::VERSION,"declarations":manifest.len(),"certificates":files,"bytes":bytes,"expression_rows":expressions,"rule_rows":rules,"import_openings":imports,"explicit_premise_unreachable_rows":unreachable_lower_bound,"ranked_premise_identities_checked":true,"derivations_checked":false,"errors":errors})
+            &serde_json::json!({"version":vlean_cert::VERSION,"declarations":manifest.len(),"certificates":files,"bytes":bytes,"expression_rows":expressions,"rule_rows":rules,"import_openings":imports,"explicit_premise_unreachable_rows":unreachable_lower_bound,"unranked_rule_rows":unranked_rows,"ranked_unreachable_rows":ranked_unreachable,"ranked_premise_identities_checked":true,"derivations_checked":false,"errors":errors})
         )?
     );
     Ok(())

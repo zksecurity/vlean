@@ -1,0 +1,182 @@
+{
+  "bytes": 5523986977,
+  "certificates": 22376,
+  "declarations": 59979,
+  "derivations_checked": false,
+  "explicit_premise_unreachable_rows": 18440166,
+  "expression_rows": 10831175,
+  "import_openings": 286207,
+  "ranked_premise_identities_checked": true,
+  "ranked_unreachable_rows": 75,
+  "rule_rows": 25823338,
+  "unranked_rule_rows": 18440091,
+  "version": 1,
+  "input_sha256": "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba",
+  "candidates": 23327,
+  "target_set": 22688,
+  "classifications": {
+    "certificate_emitted": 22376,
+    "extension_requirement": 37236,
+    "resource_limit": 367,
+    "recorder_defect": 0
+  },
+  "target_classifications": {
+    "certificate_emitted": 22321,
+    "extension_requirement": 0,
+    "resource_limit": 367,
+    "recorder_defect": 0
+  },
+  "candidate_exclusion_clauses": {
+    "c_unfolded_body": 386,
+    "d_import_interface": 253
+  },
+  "target_defects": [],
+  "row_budget": 10000,
+  "manifest_sha256": "b25950c0834bd8e442ccb1cdd55400c65ce8dc643bc9612ff30b75a6a9e9778a",
+  "baseline_candidate_cohorts": {
+    "emitted": {
+      "candidates": 16860,
+      "target_set": 16860,
+      "outcomes": {
+        "certificate_emitted": 16860,
+        "extension_requirement": 0,
+        "resource_limit": 0,
+        "recorder_defect": 0
+      },
+      "target_outcomes": {
+        "certificate_emitted": 16860,
+        "extension_requirement": 0,
+        "resource_limit": 0,
+        "recorder_defect": 0
+      }
+    },
+    "equality_search": {
+      "candidates": 1868,
+      "target_set": 1574,
+      "outcomes": {
+        "certificate_emitted": 1521,
+        "extension_requirement": 285,
+        "resource_limit": 62,
+        "recorder_defect": 0
+      },
+      "target_outcomes": {
+        "certificate_emitted": 1512,
+        "extension_requirement": 0,
+        "resource_limit": 62,
+        "recorder_defect": 0
+      }
+    },
+    "hidden_nodes": {
+      "candidates": 215,
+      "target_set": 43,
+      "outcomes": {
+        "certificate_emitted": 43,
+        "extension_requirement": 172,
+        "resource_limit": 0,
+        "recorder_defect": 0
+      },
+      "target_outcomes": {
+        "certificate_emitted": 43,
+        "extension_requirement": 0,
+        "resource_limit": 0,
+        "recorder_defect": 0
+      }
+    },
+    "iota_or_quotient": {
+      "candidates": 52,
+      "target_set": 16,
+      "outcomes": {
+        "certificate_emitted": 30,
+        "extension_requirement": 22,
+        "resource_limit": 0,
+        "recorder_defect": 0
+      },
+      "target_outcomes": {
+        "certificate_emitted": 16,
+        "extension_requirement": 0,
+        "resource_limit": 0,
+        "recorder_defect": 0
+      }
+    },
+    "level_substitution": {
+      "candidates": 1,
+      "target_set": 1,
+      "outcomes": {
+        "certificate_emitted": 1,
+        "extension_requirement": 0,
+        "resource_limit": 0,
+        "recorder_defect": 0
+      },
+      "target_outcomes": {
+        "certificate_emitted": 1,
+        "extension_requirement": 0,
+        "resource_limit": 0,
+        "recorder_defect": 0
+      }
+    },
+    "quotient_import": {
+      "candidates": 8,
+      "target_set": 0,
+      "outcomes": {
+        "certificate_emitted": 0,
+        "extension_requirement": 8,
+        "resource_limit": 0,
+        "recorder_defect": 0
+      },
+      "target_outcomes": {
+        "certificate_emitted": 0,
+        "extension_requirement": 0,
+        "resource_limit": 0,
+        "recorder_defect": 0
+      }
+    },
+    "result_comparison": {
+      "candidates": 2813,
+      "target_set": 2785,
+      "outcomes": {
+        "certificate_emitted": 2775,
+        "extension_requirement": 24,
+        "resource_limit": 14,
+        "recorder_defect": 0
+      },
+      "target_outcomes": {
+        "certificate_emitted": 2771,
+        "extension_requirement": 0,
+        "resource_limit": 14,
+        "recorder_defect": 0
+      }
+    },
+    "row_budget": {
+      "candidates": 713,
+      "target_set": 657,
+      "outcomes": {
+        "certificate_emitted": 423,
+        "extension_requirement": 56,
+        "resource_limit": 234,
+        "recorder_defect": 0
+      },
+      "target_outcomes": {
+        "certificate_emitted": 423,
+        "extension_requirement": 0,
+        "resource_limit": 234,
+        "recorder_defect": 0
+      }
+    },
+    "substitution": {
+      "candidates": 797,
+      "target_set": 752,
+      "outcomes": {
+        "certificate_emitted": 695,
+        "extension_requirement": 45,
+        "resource_limit": 57,
+        "recorder_defect": 0
+      },
+      "target_outcomes": {
+        "certificate_emitted": 695,
+        "extension_requirement": 0,
+        "resource_limit": 57,
+        "recorder_defect": 0
+      }
+    }
+  }
+}

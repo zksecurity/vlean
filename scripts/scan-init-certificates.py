@@ -17,6 +17,7 @@ def main():
     parser.add_argument("input", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--prims", required=True)
+    parser.add_argument("--baseline-manifest", type=Path)
     parser.add_argument("--merge-only", action="store_true", help="reuse four completed shard directories")
     parser.add_argument("--summary", type=Path, required=True)
     args = parser.parse_args()
@@ -69,13 +70,44 @@ def main():
     ], check=True, capture_output=True, text=True, cwd=ROOT)
     # Only replace the summary after the complete audit succeeds.
     summary = json.loads(inspected.stdout)
+    (output / "audit.json").write_text(inspected.stdout)
+    # Per-attempt diagnostic strings stay in the manifest/audit. Coverage is
+    # summarized by structured predicates and classes.
+    summary.pop("errors", None)
     candidates = [r for r in entries if (r.get("target_evidence") or {}).get("candidate")]
     targets = [r for r in entries if (r.get("target_evidence") or {}).get("target")]
-    summary.update({"candidates": len(candidates), "target_set": len(targets),
-                    "classifications": dict(Counter(r["classification"] for r in entries)),
-                    "target_classifications": dict(Counter(r["classification"] for r in targets)),
+    classes = ("certificate_emitted", "extension_requirement", "resource_limit", "recorder_defect")
+    def counts(rows):
+        c = Counter(r["classification"] for r in rows)
+        return {k: c[k] for k in classes}
+    summary.update({"input_sha256": INPUT_SHA, "candidates": len(candidates), "target_set": len(targets),
+                    "classifications": counts(entries),
+                    "target_classifications": counts(targets),
                     "candidate_exclusion_clauses": dict(Counter(r["target_evidence"]["failed_clause"] for r in candidates if not r["target_evidence"]["target"])),
+                    "target_defects": [{"name": r["name"], "reason": r["reason"]} for r in targets if r["classification"] == "recorder_defect"],
+                    "row_budget": 10000,
                     "manifest_sha256": hashlib.sha256(manifest.read_bytes()).hexdigest()})
+    if args.baseline_manifest:
+        previous = {r["name"]: r for r in json.loads(args.baseline_manifest.read_text())}
+        cohort_names = {
+            "recorded type disagrees with the official kernel port": "result_comparison",
+            "level inequality is false": "equality_search",
+            "unsupported certificate step: inst outside base calculus or out-of-range bvar": "substitution",
+            "recording row limit exceeded: 10000": "row_budget",
+            "excluded literal/projection node in certificate store": "hidden_nodes",
+            "unsupported certificate step: iota or quotient reduction": "iota_or_quotient",
+            "quotient import not supported by certificate v1": "quotient_import",
+            "unsupported certificate step: LInst outside base calculus": "level_substitution",
+        }
+        cohorts = {}
+        for row in candidates:
+            old = previous[row["name"]]
+            key = "emitted" if old["file"] else cohort_names.get(old["error"], "other")
+            cohorts.setdefault(key, []).append(row)
+        summary["baseline_candidate_cohorts"] = {
+            k: {"candidates": len(rows), "target_set": sum(r["target_evidence"]["target"] for r in rows),
+                "outcomes": counts(rows), "target_outcomes": counts([r for r in rows if r["target_evidence"]["target"]])}
+            for k, rows in sorted(cohorts.items())}
     args.summary.write_text(json.dumps(summary, indent=2) + "\n")
     print(f"manifest SHA-256: {hashlib.sha256(manifest.read_bytes()).hexdigest()}")
     print(f"schema/transport summary: {args.summary}")
