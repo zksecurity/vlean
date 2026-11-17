@@ -158,3 +158,11 @@ must compute/check the contents, unions and digest bindings; this API supplies r
 raw-handle rows, not complete certificates. Keep the kernel arena alive for the whole batch.
 Search caches reset per declaration; witness memos and admission state persist. `check_all` and
 the CLI continue using their existing paths. See DESIGN section 11.5.
+
+After a successful admission the recording retains store/level-arena identity tokens, sizes,
+and rollback revisions. A later admission checks this stamp before reading declaration terms;
+rollback followed by regrowth cannot hide handle reuse. Store or level-arena replacement also
+fails. Ordinary arena growth and no-op rollback remain allowed. This conservative guard does
+not detect arbitrary edits to public arena contents; callers must still preserve live handles.
+Imported (rank-zero) interfaces are not frozen yet: the boundary-materialization item must bind
+one consistent interface per import across the whole batch, with A3 validating those bindings.

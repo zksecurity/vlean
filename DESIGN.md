@@ -1457,8 +1457,10 @@ facts at `q`. Only definitions expose `ConstValue`. `admissions()` exposes read-
 `AdmittedDeclaration` metadata, including rank, kind, ordered universe parameters, type, optional
 value, and axiom-set handle; `last_admission_rank()` exposes the ordering bound. Later constant
 uses verify their environment interface against this recorded provider and use its rank.
-Unadmitted environment constants are conditional imports at rank zero. No public setter can
-assign arbitrary constant ranks. The metadata's `q` is the value materialization must copy into
+Unadmitted environment constants are conditional imports at rank zero. Their interfaces are not
+yet frozen by this API: boundary materialization must bind one consistent interface per imported
+slot for the whole batch and reject conflicting mid-batch changes. A3 must check that binding.
+No public setter can assign arbitrary constant ranks. The metadata's `q` is the value materialization must copy into
 `SlotRole::Admitted { rank }`, agreeing with the admission row.
 
 Only after the whole operation succeeds is the declaration added to the kernel environment.
@@ -1470,13 +1472,19 @@ that might subsequently be rolled back. Its internal nested transactions remain 
 `TypeChecker::check_simple` remains checking-only and does not publish an admission.
 
 This is a naive in-memory batch API: the kernel arena must stay live across admissions until the
-scoped raw handles are materialized, and search caches reset per declaration. It does not change
-`check_all` or add CLI certificate output. The `axioms` argument is an explicit caller-owned
+scoped raw handles are materialized, and search caches reset per declaration. After each
+successful admission, a retention stamp saves arena identities, sizes and rollback revisions.
+Subsequent admissions reject arena replacement or shrinkage, including rollback followed by
+regrowth to the same sizes. Direct level-arena rollback/replacement is covered too; ordinary
+growth and no-op rollback are allowed. This conservatively forbids truncating even unused
+scratch allocations after an admission. It does not detect arbitrary edits to public arena
+contents. The API does not change `check_all` or add CLI certificate output. The `axioms` argument is an explicit caller-owned
 axiom-set handle; its contents, unions, and digest bindings must be supplied and validated by the
 later store/boundary materialization and A3 checker. Admission recording does not establish those
 claims or serialize a complete certificate. Tests validate actual ranked premises/providers,
 independent and dependent ordering, opacity, polymorphic scopes, mutated environment interfaces,
-failed admissions/retries, overflow, and nested rollback of admission metadata.
+failed admissions/retries, overflow, nested rollback of admission metadata, and rejection of
+stale arenas before publishing or consuming another rank.
 
 ## 12. Security checklist
 

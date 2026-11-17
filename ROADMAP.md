@@ -208,10 +208,12 @@ clean. Tracer Clippy passes with only the existing `needless_range_loop` and
       the previous admission rank, so independent declarations remain ordered.
       Done 2026-11-17: `Recording::admit_declaration` records all four base admission forms,
       publishes constant facts at their admission rank only after success, and journals metadata
-      and the ordering bound. All 50 tests pass (29 emission, 7 tracer unit, 14 cert); premise
+      and the ordering bound. All 53 tests pass (32 emission, 7 tracer unit, 14 cert); premise
       checks verify exact rank assignment and nonzero constant-fact providers. Overflow, failed
       admission/retry, opacity and polymorphic scopes are covered; formatting and scoped Clippy
-      pass. See `DESIGN.md` section 11.5 and `PORT.md`.
+      pass. Opus 5.5 review kept the item closed; follow-up guards reject arena rollback,
+      shrinkage and replacement between admissions, including regrowth with reused handles.
+      See `DESIGN.md` section 11.5 and `PORT.md`.
 - [ ] Steps outside the catalog (iota, projections, literals, quotients, theorem unfolding) mark
       the declaration unsupported; count them per declaration.
 - [ ] Before `Init` emission, measure recorder time and row growth on shared DAGs and nested
@@ -222,7 +224,9 @@ clean. Tracer Clippy passes with only the existing `needless_range_loop` and
       size times depth), and retained kernel arenas across admissions. Large-library budgets
       remain open.
 - [ ] Emit certificates for the phase A test files, and for the inductive-free declarations of
-      `Init` (with inductive types as imports).
+      `Init` (with inductive types as imports). Bind one consistent interface per imported slot
+      across the batch, reject conflicting mid-batch import changes, and expose those bindings
+      for A3 validation.
 
 ### A3. Hand-written reference checker
 
