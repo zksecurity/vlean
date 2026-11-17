@@ -219,9 +219,11 @@ clean. Tracer Clippy passes with only the existing `needless_range_loop` and
       Done 2026-11-17: structured kernel-execution observations in `fragment.rs`, opt-in
       `check_all_with_fragment_report` and `--unsupported-report PATH` JSON output. Kernel
       rejection and unchecked nested blocks are separate statuses; a candidate is not certified.
-      Selected successful theorem retries supply their counters. All 61 tests pass (32 emission,
-      8 fragment/CLI, 7 tracer unit, 14 cert); formatting and scoped Clippy pass. See
+      Selected successful theorem retries supply their counters. All 64 tests pass (32 emission,
+      11 fragment/CLI, 7 tracer unit, 14 cert); formatting and scoped Clippy pass. See
       `DESIGN.md` section 11.6 and `PORT.md`.
+      Opus 5.5 review kept the item closed; node representability and dependency closure are
+      explicitly deferred to materialization, and report I/O errors are diagnosed with exit 2.
 - [ ] Before `Init` emission, measure recorder time and row growth on shared DAGs and nested
       binders; structural memoisation, indexed snoc interning, and checkpoint-based witness
       rollback are implemented; measure declaration-wide undo-journal peak memory and cloned
@@ -232,7 +234,11 @@ clean. Tracer Clippy passes with only the existing `needless_range_loop` and
 - [ ] Emit certificates for the phase A test files, and for the inductive-free declarations of
       `Init` (with inductive types as imports). Bind one consistent interface per imported slot
       across the batch, reject conflicting mid-batch import changes, and expose those bindings
-      for A3 validation.
+      for A3 validation. Validate all reachable node kinds, including unfolded import bodies:
+      a fragment-report candidate can still contain excluded literal/projection nodes. Require
+      admission providers for batch-local dependencies or select eligible ones as explicit
+      imports; propagate failure when neither is available. Specify and version import kinds
+      for inductive types/constructors/recursors before emitting them; v0 only has simple kinds.
 
 ### A3. Hand-written reference checker
 

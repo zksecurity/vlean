@@ -1520,6 +1520,21 @@ simple-declaration Stats use the successful retry, fixing the previous aggregate
 theorem unfolds. If both attempts fail, the original failure and its observations are retained.
 Diagnostic counts are independent of witness rollback: they do not certify or provide rule facts.
 
+An excluded node can survive without executing a counted operation. For example, unfolding an
+imported `c := f 7` while comparing `P c` with `P (f 7)` can finish by pointer equality without
+inferring, expanding or comparing the literal. Such a declaration can be `candidate` even though
+the v0 expression store cannot represent the literal (or a projection node). Materialization must
+validate every reachable node kind, including unfolded imported bodies, and reject excluded nodes
+unless a separately specified, justified translation removes them.
+
+Labels are local to a declaration and do not propagate through dependencies. A candidate can use
+a batch-local unsupported, unchecked or rejected declaration. Materialization must require an
+admission provider for every batch-local constant fact, or explicitly move an eligible dependency
+to the import boundary and bind its interface there. This report does not perform that selection.
+The current import schema covers only axiom, definition, theorem and opaque kinds; references to
+inductives, constructors and recursors can be candidates here but need an explicit import-format
+extension before they can be certified. They must not silently acquire a simple import kind.
+
 For inductive blocks, the report records one admission marker per exported member. Checked
 non-nested blocks are `unsupported` for the base admission catalogue; nested blocks are
 `unchecked`. A failed block marks its members `rejected` with the block error. Internal block
@@ -1534,12 +1549,19 @@ change `Recording::admit_declaration` failure semantics, or attempt unsupported 
 The report is a conservative selection aid for later materialization/A3 work. As in existing
 check_all behavior, rejected declarations are still added for checking dependents: a later entry
 is assessed against that current environment, not a claim that all its imports have been verified.
+The CLI rejects unknown options, extra input arguments and invalid report arguments with exit 2.
+`PATH` is a file path; `-` is rejected (use `./-` for that literal filename). Output is opened before
+loading/checking and truncated only when writing the completed report. Report open/write/flush
+failures produce a diagnostic and exit 2; successful report I/O preserves the kernel exit codes.
 
 Tests execute literal typing, projection typing, iota, quotient reduction/admission, Nat operations,
 structure eta, unit-like equality, a checked empty inductive and an unchecked nested block. They
 also cover candidate/rejected separation, no counter leakage, JSON determinism, successful retry
-selection, CLI output and failure exit status. Some operation fixtures use synthetic imported
-metadata to isolate a kernel path; they are not full Lean-environment or certificate proofs.
+selection against a direct successful run, retention of the original error/counters when both
+attempts fail, failed-block error markers, literal expansion/offset counters, unobserved literals
+under delta and unsupported dependencies, CLI output and report I/O failure exit status. Some
+operation fixtures use synthetic imported metadata to isolate a kernel path; they are not full
+Lean-environment or certificate proofs.
 
 ## 12. Security checklist
 

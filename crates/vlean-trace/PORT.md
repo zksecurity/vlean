@@ -188,3 +188,15 @@ Use `vlean-trace FILE --opaque-theorems --unsupported-report report.json` to sav
 version-0 JSON. A kernel rejection still writes the report and exits 1; fragment exclusions alone
 do not change the existing exit status. This adds neither a certificate writer nor a fallback
 proof path for excluded operations. Full certificate materialization and A3 remain later items.
+
+Candidates can still carry literal/projection nodes that never execute a counted operation
+(for example a literal under `f` exposed by delta then matched by pointer equality). Labels do
+not propagate from unsupported, unchecked or rejected dependencies. Materialization must check
+all reachable nodes and provide admitted facts or explicit eligible imports for dependencies.
+Inductive/constructor/recursor imports require an explicit extension of the current simple-kind
+import schema; observing no reduction does not make their imports encodable in v0.
+
+CLI parsing now rejects unknown options and extra positional arguments with exit 2. The report
+argument is a file path; `-` is rejected, and `./-` names that literal file. Output is opened
+before loading/checking, with truncation deferred to writing the finished report. Report I/O
+failures print a diagnostic and exit 2 instead of panicking after a completed kernel check.
