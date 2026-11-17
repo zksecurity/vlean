@@ -1,6 +1,7 @@
-//! Open A2 regressions: native acceptance must eventually produce valid witnesses.
-//! Run ignored tests explicitly while fixing the recorder; do not bless current errors.
+//! A2 regression witnesses, with Rci retained as an ignored extension success test.
+//! Run the ignored test explicitly during extension work; do not bless its current error.
 use std::io::Cursor;
+mod support;
 use vlean_trace::{
     certificate::{emit_selected, Boundary},
     env,
@@ -28,6 +29,20 @@ fn must_emit(name: &str) {
     let cert = emit_selected(env, ds, boundary, &[name.into()], [0; 8])
         .unwrap_or_else(|e| panic!("{name}: {e}"));
     assert_eq!(cert.exports.len(), 1);
+    support::check_ranked_premises(&cert);
+    for row in &cert.stores.expressions.rows {
+        assert!(matches!(
+            row.node.node,
+            vlean_cert::ExprNode::Bvar { .. }
+                | vlean_cert::ExprNode::Fvar { .. }
+                | vlean_cert::ExprNode::Sort { .. }
+                | vlean_cert::ExprNode::Const { .. }
+                | vlean_cert::ExprNode::App { .. }
+                | vlean_cert::ExprNode::Lam { .. }
+                | vlean_cert::ExprNode::Pi { .. }
+                | vlean_cert::ExprNode::Let { .. }
+        ));
+    }
 }
 #[test]
 fn or_else_rec_on() {

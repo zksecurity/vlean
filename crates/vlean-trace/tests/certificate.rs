@@ -1,5 +1,5 @@
 use std::{collections::HashSet, io::Cursor};
-use vlean_cert::{ArrayNode, Certificate, ExprNode, Field, Format, SlotKind, SlotRole};
+use vlean_cert::{ArrayNode, Certificate, ExprNode, Field, Format, SlotKind};
 use vlean_trace::{
     certificate::{emit_selected, Batch, Boundary},
     env::{self, Declaration},
@@ -28,63 +28,8 @@ fn number(row: &vlean_cert::RuleInstance, k: &str) -> u64 {
         _ => panic!(),
     }
 }
-fn fact(text: &str, row: &vlean_cert::RuleInstance) -> (String, Vec<u64>) {
-    let relation = text.split('(').next().unwrap().to_string();
-    let args = text[relation.len()..]
-        .split(|c: char| !c.is_ascii_alphanumeric() && c != '_' && c != '+')
-        .filter(|s| !s.is_empty())
-        .map(|s| {
-            let mut p = s.split('+');
-            let x = p.next().unwrap();
-            x.parse::<u64>().unwrap_or_else(|_| number(row, x))
-                + p.next().map(|x| x.parse::<u64>().unwrap()).unwrap_or(0)
-        })
-        .collect();
-    (relation, args)
-}
-fn check_ranked_premises(cert: &Certificate) {
-    let mut facts = HashSet::new();
-    for i in &cert.imports {
-        let slot = &cert.slots.rows[i.slot as usize].node;
-        if i.bind_type {
-            facts.insert((("ConstType".into(), vec![i.slot, slot.u, slot.ty]), 0));
-        }
-        if i.bind_value {
-            facts.insert((("ConstValue".into(), vec![i.slot, slot.value.unwrap()]), 0));
-        }
-    }
-    for row in &cert.rules {
-        let schema = vlean_cert::schema::catalog().rule(&row.rule).unwrap();
-        vlean_cert::schema::catalog()
-            .validate_rule_shape(row)
-            .unwrap();
-        if let Some(rank) = row.rank {
-            for (i, p) in schema.premises.iter().enumerate() {
-                let key = format!("premise_{i}_rank");
-                if let Some(Field::Integer(q)) = row.fields.get(&key) {
-                    assert!(*q < rank);
-                    assert!(
-                        facts.contains(&(fact(&p.fact, row), *q)),
-                        "{} missing {} at {}",
-                        row.rule,
-                        p.fact,
-                        q
-                    );
-                }
-            }
-            facts.insert((fact(&schema.conclusion, row), rank));
-            if row.rule.starts_with("adm-") {
-                let id = number(row, "c");
-                let s = &cert.slots.rows[id as usize].node;
-                assert_eq!(s.role, SlotRole::Admitted { rank });
-                facts.insert((("ConstType".into(), vec![id, s.u, s.ty]), rank));
-                if s.kind == SlotKind::Definition {
-                    facts.insert((("ConstValue".into(), vec![id, s.value.unwrap()]), rank));
-                }
-            }
-        }
-    }
-}
+mod support;
+use support::check_ranked_premises;
 fn check_stores(c: &Certificate) {
     for row in &c.stores.expressions.rows {
         let id = row.id(1).unwrap();
@@ -574,7 +519,7 @@ fn independent_batches_share_interfaces_and_reject_changed_definition_bodies() {
         }
     }
     let mut batch = Batch::new(boundary);
-    if batch.admit(&mut env, selected.unwrap()).is_ok() {
-        assert!(batch.materialize(&env, [0; 8]).is_err());
-    }
+    batch.admit(&mut env, selected.unwrap()).unwrap();
+    let error = batch.materialize(&env, [0; 8]).unwrap_err();
+    assert_eq!(error.to_string(), "frozen dependency missing/changed for 3");
 }
