@@ -1372,7 +1372,9 @@ External callers use indexed interning, `set_scope`, and `set_constant_rank` rat
 mutation. Successful child transactions keep their target scope; only rollback restores the
 parent's prior scope. All undo records remain live through an outer declaration transaction,
 including cloned memo keys and their scopes; the pre-Init measurement item must account for
-this extra peak memory.
+this extra peak memory. Repeated `fvb` traversals at recursive inference entry, operation entry,
+and row-scope validation also belong in that measurement: each traversal respects DAG sharing,
+but repeating it over nested subterms can cost size times depth, including carried-type walks.
 
 Top-level TypeChecker hooks, declaration checks, and helpers roll back on error; boolean
 alternatives also roll back on false. Equality/level choices and sign tests have their own nested
@@ -1395,8 +1397,9 @@ checker and do not establish acceptance of a serialized certificate.
 `FreeVariable { level: d, ty: A }`: the declaration-local representation of `fvar(d, A)`.
 The type remains a kernel expression handle, interpreted in the referring event's parameter
 scope, until certificate materialization assigns store ids. Distinct kernel variables retain
-distinct handles even if their level and carried type coincide; materialization must preserve
-that identity rather than merge variables by descriptor contents.
+distinct handles during recording even if their level and carried type coincide. As in section
+8.4, materialization may retain duplicate rows or deduplicate equal `fvar(d, A)` nodes; abstraction
+and freshness checks still apply to the resulting certificate.
 
 Every recorded lambda/pi opening goes through `open_binder`, which computes `d` as exactly
 `fvb(e)` for its subject. The binding-equality and eta rules pass both subjects and use the
@@ -1424,7 +1427,8 @@ closed and needs no ambient registrations. Failed attempts undo typed mappings w
 journal as witness rows, while retained kernel locals keep their original, unreused handles.
 
 Tests cover exact bounds despite pre-existing kernel locals, unused nested binders, dependent
-carried types, maximum bounds for both orientations of binding equality and for eta, explicit
+carried types, both orientations of binding equality and eta with either subject setting the
+maximum bound, explicit
 ambient scopes, immutable mappings, invalid/open/let-bound types, bound overflow, and failed
 openings followed by successful retries. Full certificate store materialization remains the
 later A2 emission item.

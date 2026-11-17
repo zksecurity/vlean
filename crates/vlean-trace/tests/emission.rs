@@ -1003,16 +1003,46 @@ fn binding_and_eta_equality_take_the_bound_of_both_subjects() {
     tc.register_recording_fvar(p, 0).unwrap();
     tc.register_recording_fvar(proof, 1).unwrap();
     tc.register_recording_fvar(f, 12).unwrap();
-    assert!(tc.is_def_eq(eta, f).unwrap());
+    // A second pair makes the lambda, rather than the function, set the bound.
+    let high_proof = tc.env.store.mk_fvar(p, None);
+    let low_f = tc.env.store.mk_fvar(ft, None);
+    let high_eta = tc.env.store.lam(prop, high_proof);
+    tc.register_recording_fvar(high_proof, 14).unwrap();
+    tc.register_recording_fvar(low_f, 2).unwrap();
+    for (lambda, function, bound) in [(eta, f, 13), (high_eta, low_f, 15)] {
+        for swapped in [false, true] {
+            let start = tc.recording().unwrap().rules().len();
+            let (left, right) = if swapped {
+                (function, lambda)
+            } else {
+                (lambda, function)
+            };
+            assert!(tc.is_def_eq(left, right).unwrap());
+            let r = tc.recording().unwrap();
+            let added = &r.rules()[start..];
+            let eta_rows: Vec<_> = added
+                .iter()
+                .filter(|e| e.instance.rule == "defeq-eta")
+                .collect();
+            assert_eq!(eta_rows.len(), 1);
+            let row = &eta_rows[0].instance;
+            assert_eq!(n(row, "a"), lambda as u64);
+            assert_eq!(n(row, "f"), function as u64);
+            assert_eq!(n(row, "d"), bound);
+            assert_eq!(
+                r.fvb(&tc, left).unwrap().max(r.fvb(&tc, right).unwrap()),
+                bound
+            );
+            assert_eq!(r.free_variables()[&(n(row, "z") as E)].level, bound);
+            if swapped {
+                let conclusion = &added.last().unwrap().instance;
+                assert_eq!(conclusion.rule, "defeq-symm");
+                assert_eq!(n(conclusion, "a"), function as u64);
+                assert_eq!(n(conclusion, "b"), lambda as u64);
+            }
+        }
+    }
     let r = tc.recording().unwrap();
-    let row = &r
-        .rules()
-        .iter()
-        .find(|e| e.instance.rule == "defeq-eta")
-        .unwrap()
-        .instance;
-    assert_eq!(n(row, "d"), 13);
-    assert_eq!(r.free_variables()[&(n(row, "z") as E)].level, 13);
     check_typed_variables(r, &tc);
     check_premises(r);
 }

@@ -125,8 +125,13 @@ ambient locals require explicit registration through `register_recording_fvar` o
 allowed; changing a live mapping is rejected. Registration does not replace the typing premises
 that establish the carried type is a type.
 
-Kernel identity remains independent of fv-level. Unused nested binders may receive the same
-level and type and still must remain different identifiers during materialization. Abstraction
-matches the exact identifier, and a surviving variable at or above the closing bound fails the
-caller's fv-bound check. Rolled-back mappings are removed even though kernel local ids are not
+Kernel identity remains independent of fv-level during recording. Unused nested binders may
+receive the same level and type and retain distinct kernel handles. Materialization may preserve
+duplicate rows or deduplicate equal `fvar(d, A)` nodes, as allowed by DESIGN section 8.4.
+Abstraction matches the resulting identifier, and a surviving variable at or above the closing
+bound fails the caller's fv-bound check. Rolled-back mappings are removed even though kernel local ids are not
 reused. See DESIGN section 11.4; the separate full-certificate item still assigns wire ids.
+
+The pre-Init performance item includes repeated `fvb` traversals in recursive inference,
+operation entry and row-scope validation. Although each traversal memoises DAG nodes, visiting
+nested subterms repeatedly can cost size times depth, including the carried-type graphs.
