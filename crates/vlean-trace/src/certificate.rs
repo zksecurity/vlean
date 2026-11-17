@@ -1023,9 +1023,9 @@ pub fn emit_supported_filtered(
                 let name = env.name_string(c.name);
                 let cp = env.store.checkpoint();
                 let evidence = target_evidence(&mut env, &c);
+                let mut r = Recording::new();
+                r.set_row_limit(max_rows);
                 let result = (|| -> R<c::Certificate> {
-                    let mut r = Recording::new();
-                    r.set_row_limit(max_rows);
                     if boundary.get(c.name)?.interface != c {
                         return error("declaration changed from manifest");
                     }
@@ -1055,25 +1055,23 @@ pub fn emit_supported_filtered(
                             row_budget: max_rows,
                         }
                     }
-                    Err(e) => ScanEntry {
-                        index: i,
-                        name,
-                        file: None,
-                        classification: if e.0.contains("row limit exceeded") {
-                            "resource_limit"
-                        } else {
-                            "recorder_defect"
+                    Err(e) => {
+                        let (classification, reason) = recording_failure(&r, &e);
+                        ScanEntry {
+                            index: i,
+                            name,
+                            file: None,
+                            classification: classification.into(),
+                            reason: Some(reason),
+                            error: Some(e.0),
+                            imports: 0,
+                            rules: 0,
+                            target_evidence: None,
+                            row_budget: max_rows,
                         }
-                        .into(),
-                        reason: Some(e.0.clone()),
-                        error: Some(e.0),
-                        imports: 0,
-                        rules: 0,
-                        target_evidence: None,
-                        row_budget: max_rows,
-                    },
+                    }
                 };
-                if !evidence.target && entry.file.is_none() {
+                if !evidence.target && entry.file.is_none() && !r.row_limit_hit() {
                     entry.classification = "extension_requirement".into();
                     entry.reason = evidence.failed_clause.clone();
                 }
@@ -1109,4 +1107,26 @@ pub fn emit_supported_filtered(
         }
     }
     Ok(report)
+}
+
+fn recording_failure(recording: &Recording, error: &KernelError) -> (&'static str, String) {
+    let class = if recording.row_limit_hit() {
+        "resource_limit"
+    } else {
+        "recorder_defect"
+    };
+    (class, error.0.clone())
+}
+
+#[cfg(test)]
+mod review_tests {
+    use super::*;
+    #[test]
+    fn diagnostic_text_does_not_imply_resource_limit() {
+        let r = Recording::new();
+        let error = KernelError("unrelated failure containing row limit exceeded".into());
+        let (class, reason) = recording_failure(&r, &error);
+        assert_eq!(class, "recorder_defect");
+        assert_eq!(reason, error.0);
+    }
 }

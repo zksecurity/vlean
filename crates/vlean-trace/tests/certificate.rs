@@ -448,10 +448,12 @@ fn row_limit_failure_can_retry_without_stale_admission_or_witness() {
         .unwrap_err()
         .0
         .contains("row limit"));
+    assert!(r.row_limit_hit());
     assert!(r.rules().is_empty());
     assert!(r.admissions().is_empty());
     assert!(env.get(c.name).is_none());
     r.set_row_limit(None);
+    assert!(!r.row_limit_hit());
     r.admit_declaration(
         &mut env,
         c.clone(),

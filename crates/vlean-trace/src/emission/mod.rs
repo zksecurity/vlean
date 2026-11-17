@@ -67,6 +67,7 @@ impl RecordedRule {
 pub struct Recording {
     rules: Vec<RecordedRule>,
     row_limit: Option<usize>,
+    row_limit_hit: bool,
     /// Row zero is nil; each subsequent row is snoc(prefix, entry).
     expression_arrays: Vec<Option<(u64, E)>>,
     level_arrays: Vec<Option<(u64, L)>>,
@@ -136,6 +137,11 @@ impl Recording {
     /// Optional diagnostic resource cap; default recording remains unbounded.
     pub fn set_row_limit(&mut self, limit: Option<usize>) {
         self.row_limit = limit;
+        self.row_limit_hit = false;
+    }
+    /// Diagnostic state survives witness rollback; setting a new limit resets it.
+    pub fn row_limit_hit(&self) -> bool {
+        self.row_limit_hit
     }
     fn push_with_floor(
         &mut self,
@@ -149,6 +155,7 @@ impl Recording {
             .row_limit
             .is_some_and(|limit| self.rules.len() >= limit)
         {
+            self.row_limit_hit = true;
             return Err(KernelError(format!(
                 "recording row limit exceeded: {}",
                 self.row_limit.unwrap()
@@ -262,6 +269,7 @@ impl Default for Recording {
         Self {
             rules: Vec::new(),
             row_limit: None,
+            row_limit_hit: false,
             expression_arrays: vec![None],
             level_arrays: vec![None],
             scope: Vec::new(),
