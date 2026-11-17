@@ -517,8 +517,8 @@ lambdas, which compares domains.
 `defeq-lam`, `defeq-pi`: `appDF`, `lamDF`, `forallEDF` (with `defeqDF` and unique typing to align
 the types). `defeq-sort`: `sortDF` with `≈` from `LvlLeq` in both directions. `defeq-const`:
 `constDF`. `defeq-eta`: `eta` after aligning `A` and `A'`. `defeq-irrel`: `proofIrrel`, since `P`
-is a proposition (`S ≡ sort 0` because `l ≈ 0`) and `a, b : P` (`Q ≡ P`). Section 7 records the remaining injectivity obligations behind the
-unique-typing and conversion steps.
+is a proposition (`S ≡ sort 0` because `l ≈ 0`) and `a, b : P` (`Q ≡ P`). Section 7 records the
+remaining injectivity obligations behind the unique-typing and conversion steps.
 
 ## 9. Admission
 

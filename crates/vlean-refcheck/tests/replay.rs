@@ -1,8 +1,8 @@
 use std::io::Cursor;
 
 use vlean_cert::{
-    ArrayNode, Certificate, ExpressionArray, Field, Fields, Format, Level, LevelNode, Row,
-    RuleInstance,
+    ArrayNode, Certificate, ExprNode, ExpressionArray, Field, Fields, Format, Level, LevelNode,
+    Row, RuleInstance,
 };
 use vlean_hash as hash;
 use vlean_refcheck::{check, check_with_rank_bits, DEFAULT_RANK_BITS};
@@ -183,7 +183,27 @@ fn rejects_rank_cycle_and_out_of_range_rank() {
     unused.rank = Some(1 << DEFAULT_RANK_BITS);
     out_of_range.rules.push(unused);
     reject(&out_of_range, "conclusion rank out of range");
-    assert!(check_with_rank_bits(&out_of_range, DEFAULT_RANK_BITS + 1).is_err());
+}
+
+#[test]
+fn narrowed_rank_width_checks_rule_and_slot_ranks() {
+    let (mut cert, _) = emit(PHASE, &["baseP"]);
+    check_with_rank_bits(&cert, 2).unwrap();
+    assert!(check_with_rank_bits(&cert, 1)
+        .unwrap_err()
+        .to_string()
+        .contains("admission rank out of range"));
+
+    let mut spare = row_mut(&mut cert, "check-sort").clone();
+    spare.rank = Some(3);
+    cert.rules.push(spare.clone());
+    check_with_rank_bits(&cert, 2).unwrap();
+    spare.rank = Some(4);
+    cert.rules.push(spare);
+    assert!(check_with_rank_bits(&cert, 2)
+        .unwrap_err()
+        .to_string()
+        .contains("conclusion rank out of range"));
 }
 
 #[test]
@@ -196,6 +216,44 @@ fn rejects_exists_true_left_eta_freshness_mutation() {
     vlean_cert::schema::catalog()
         .validate_rule_shape(eta)
         .unwrap();
+    let (z, domain, body, args, f) = (
+        n(eta, "z"),
+        n(eta, "A"),
+        n(eta, "s_prime"),
+        n(eta, "args"),
+        n(eta, "f"),
+    );
+    assert_eq!(body, n(eta, "y"));
+    reject(&cert, "free-variable level is not fresh");
+
+    // Rebuild the carried variable and bounds at level 0. The substitution
+    // still uses the same ids and its result remains the eta application.
+    let variable = &mut cert.stores.expressions.rows[z as usize].node;
+    assert_eq!(
+        variable.node,
+        ExprNode::Fvar {
+            level: 1,
+            ty: domain
+        }
+    );
+    variable.node = ExprNode::Fvar {
+        level: 0,
+        ty: domain,
+    };
+    variable.fvb = 1;
+    let application = &mut cert.stores.expressions.rows[body as usize].node;
+    assert_eq!(
+        application.node,
+        ExprNode::App {
+            function: f,
+            argument: z
+        }
+    );
+    application.fvb = 1;
+    let args = &mut cert.stores.expression_arrays.rows[args as usize].node;
+    assert!(matches!(args.node, ArrayNode::Snoc { entry, .. } if entry == z));
+    args.fvb = 1;
+    assert_eq!(cert.stores.expressions.rows[f as usize].node.fvb, 1);
     reject(&cert, "free-variable level is not fresh");
 }
 
@@ -244,6 +302,22 @@ fn rejects_import_opening_and_binding_mutations() {
     reject(&altered, "import info digest mismatch");
 
     let mut altered = cert.clone();
+    // Remove redundant digest rows so a dependent digest cannot fail first.
+    altered.rules.retain(|row| row.rule != "digest");
+    check(&altered).unwrap();
+    altered.imports[index].address[0] ^= 1;
+    altered.imports[index].bind_value = false;
+    reject(&altered, "import address mismatch");
+
+    let mut altered = cert.clone();
+    let slot = altered.imports[index].slot as usize;
+    let definition = &mut altered.slots.rows[slot].node;
+    let value = definition.value.unwrap();
+    assert_ne!(definition.ty, value);
+    definition.ty = value;
+    reject(&altered, "import type digest mismatch");
+
+    let mut altered = cert.clone();
     altered.imports[index].bind_value = false;
     reject(&altered, "missing ranked premise 0 ConstValue");
 
@@ -251,6 +325,69 @@ fn rejects_import_opening_and_binding_mutations() {
     let slot = altered.imports[index].slot as usize;
     altered.slots.rows[slot].node.value = Some(altered.slots.rows[slot].node.ty);
     reject(&altered, "import value digest mismatch");
+}
+
+#[test]
+fn rejects_missing_admission_and_wrong_admission_axioms() {
+    let (cert, _) = emit(PHASE, &["baseP"]);
+    let mut missing = cert.clone();
+    missing.rules.retain(|row| row.rule != "adm-axiom");
+    reject(&missing, "admitted slot lacks a valid admission row");
+
+    let mut wrong = cert;
+    let slot = wrong.exports[0] as usize;
+    let empty = wrong
+        .stores
+        .axiom_sets
+        .iter()
+        .find(|set| set.addresses.as_deref() == Some(&[]))
+        .unwrap()
+        .id;
+    assert_ne!(wrong.slots.rows[slot].node.ax, empty);
+    wrong.slots.rows[slot].node.ax = empty;
+    set(row_mut(&mut wrong, "adm-axiom"), "ax", empty);
+    reject(&wrong, "admission axiom set mismatch");
+}
+
+#[test]
+fn structural_shortcuts_check_telescope_and_universe_instantiation_preconditions() {
+    let (cert, _) = emit(EXISTS_TRUE_LEFT, &["exists_true_left"]);
+    let eta = cert
+        .rules
+        .iter()
+        .find(|row| row.rule == "defeq-eta")
+        .unwrap();
+    let (array, domain, function) = (n(eta, "args"), n(eta, "A"), n(eta, "f"));
+
+    let mut bad_abs = cert.clone();
+    bad_abs.rules.push(RuleInstance {
+        rule: "abs-skip".into(),
+        fields: Fields::from([
+            ("e".into(), Field::Integer(domain)),
+            ("s".into(), Field::Integer(array)),
+            ("d".into(), Field::Integer(0)),
+            ("k".into(), Field::Integer(0)),
+        ]),
+        rank: None,
+    });
+    reject(
+        &bad_abs,
+        "abstraction telescope has an invalid free-variable level",
+    );
+
+    let mut bad_linst = cert;
+    bad_linst.rules.push(RuleInstance {
+        rule: "linst-skip".into(),
+        fields: Fields::from([
+            ("e".into(), Field::Integer(function)),
+            ("us".into(), Field::Integer(0)),
+        ]),
+        rank: None,
+    });
+    reject(
+        &bad_linst,
+        "universe instantiation input has free variables",
+    );
 }
 
 #[test]
@@ -262,7 +399,7 @@ fn rejects_bad_store_attributes_and_open_shortcut_substitution() {
         .expressions
         .rows
         .iter_mut()
-        .find(|row| matches!(row.node.node, vlean_cert::ExprNode::Bvar { index: 0 }))
+        .find(|row| matches!(row.node.node, ExprNode::Bvar { index: 0 }))
         .unwrap();
     bvar.node.lbr = 0;
     let entry = bvar.seq;
