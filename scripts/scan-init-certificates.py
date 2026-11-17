@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reproduce the recorded four-shard Init scan, merge, and transport/schema audit."""
+"""Reproduce the recorded four-shard Init scan, merge, and transport/schema/ranked-premise audit."""
 import argparse
 import hashlib
 from collections import Counter
@@ -118,10 +118,30 @@ def main():
     summary.pop("errors", None)
     candidates = [r for r in entries if (r.get("target_evidence") or {}).get("candidate")]
     targets = [r for r in entries if (r.get("target_evidence") or {}).get("target")]
-    classes = ("certificate_emitted", "extension_requirement", "resource_limit", "recorder_defect")
+    classes = ("certificate_emitted", "outside_target_by_predicate", "resource_limit", "recorder_defect")
     def counts(rows):
-        c = Counter(r["classification"] for r in rows)
+        # Preserve historical manifests; their extension label only records exclusion.
+        c = Counter("outside_target_by_predicate" if r["classification"] == "extension_requirement"
+                    else r["classification"] for r in rows)
         return {k: c[k] for k in classes}
+    def diagnostic_category(error):
+        # Group diagnostic text only; do not infer a semantic failure cause.
+        if error.startswith("unsupported certificate step: inst cannot carry "):
+            return "unsupported certificate step: inst cannot carry <node>"
+        return error
+    non_target_failures = [r for r in entries if r["file"] is None
+                           and not (r.get("target_evidence") or {}).get("target")]
+    summary["non_target_failure_diagnostic_text"] = {
+        "meaning": "Grouped error strings from attempted reconstruction; not a classification of causes",
+        "entries": len(non_target_failures),
+        "categories": dict(sorted(Counter(diagnostic_category(r.get("error") or "unknown")
+                                          for r in non_target_failures).items())),
+    }
+    summary["outside_target_by_predicate"] = {
+        "non_emitting_entries": len(non_target_failures),
+        "reasons": dict(sorted(Counter(r["reason"] for r in non_target_failures).items())),
+        "note": "Reasons are failed predicate clauses, not reconstruction failure causes; historical manifest labels are preserved",
+    }
     summary.update({"input_sha256": INPUT_SHA, "candidates": len(candidates), "target_set": len(targets),
                     "classifications": counts(entries),
                     "target_classifications": counts(targets),

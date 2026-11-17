@@ -11,18 +11,43 @@
   "rule_rows": 34808564,
   "unranked_rule_rows": 23507421,
   "version": 1,
+  "non_target_failure_diagnostic_text": {
+    "meaning": "Grouped error strings from attempted reconstruction; not a classification of causes",
+    "entries": 37221,
+    "categories": {
+      "excluded literal/projection node in certificate store": 324,
+      "inductive admission outside base catalogue; conditional import only": 2037,
+      "no base equality rule for kernel equality (possible transitivity or extension)": 91,
+      "quotient import not supported by certificate v1": 41,
+      "unsupported certificate step: LInst outside base calculus": 937,
+      "unsupported certificate step: admission outside the base calculus": 4,
+      "unsupported certificate step: inst cannot carry <node>": 8338,
+      "unsupported certificate step: iota or quotient reduction": 2642,
+      "unsupported certificate step: typing projections or literals": 22807
+    }
+  },
+  "outside_target_by_predicate": {
+    "non_emitting_entries": 37221,
+    "reasons": {
+      "a_kernel_fragment": 34573,
+      "c_unfolded_body": 358,
+      "d_import_interface": 253,
+      "inductive_admission": 2037
+    },
+    "note": "Reasons are failed predicate clauses, not reconstruction failure causes; historical manifest labels are preserved"
+  },
   "input_sha256": "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba",
   "candidates": 23327,
   "target_set": 22688,
   "classifications": {
     "certificate_emitted": 22758,
-    "extension_requirement": 37221,
+    "outside_target_by_predicate": 37221,
     "resource_limit": 0,
     "recorder_defect": 0
   },
   "target_classifications": {
     "certificate_emitted": 22688,
-    "extension_requirement": 0,
+    "outside_target_by_predicate": 0,
     "resource_limit": 0,
     "recorder_defect": 0
   },
@@ -50,13 +75,13 @@
       "target_set": 16860,
       "outcomes": {
         "certificate_emitted": 16860,
-        "extension_requirement": 0,
+        "outside_target_by_predicate": 0,
         "resource_limit": 0,
         "recorder_defect": 0
       },
       "target_outcomes": {
         "certificate_emitted": 16860,
-        "extension_requirement": 0,
+        "outside_target_by_predicate": 0,
         "resource_limit": 0,
         "recorder_defect": 0
       }
@@ -66,13 +91,13 @@
       "target_set": 1574,
       "outcomes": {
         "certificate_emitted": 1583,
-        "extension_requirement": 285,
+        "outside_target_by_predicate": 285,
         "resource_limit": 0,
         "recorder_defect": 0
       },
       "target_outcomes": {
         "certificate_emitted": 1574,
-        "extension_requirement": 0,
+        "outside_target_by_predicate": 0,
         "resource_limit": 0,
         "recorder_defect": 0
       }
@@ -82,13 +107,13 @@
       "target_set": 43,
       "outcomes": {
         "certificate_emitted": 43,
-        "extension_requirement": 172,
+        "outside_target_by_predicate": 172,
         "resource_limit": 0,
         "recorder_defect": 0
       },
       "target_outcomes": {
         "certificate_emitted": 43,
-        "extension_requirement": 0,
+        "outside_target_by_predicate": 0,
         "resource_limit": 0,
         "recorder_defect": 0
       }
@@ -98,13 +123,13 @@
       "target_set": 16,
       "outcomes": {
         "certificate_emitted": 30,
-        "extension_requirement": 22,
+        "outside_target_by_predicate": 22,
         "resource_limit": 0,
         "recorder_defect": 0
       },
       "target_outcomes": {
         "certificate_emitted": 16,
-        "extension_requirement": 0,
+        "outside_target_by_predicate": 0,
         "resource_limit": 0,
         "recorder_defect": 0
       }
@@ -114,13 +139,13 @@
       "target_set": 1,
       "outcomes": {
         "certificate_emitted": 1,
-        "extension_requirement": 0,
+        "outside_target_by_predicate": 0,
         "resource_limit": 0,
         "recorder_defect": 0
       },
       "target_outcomes": {
         "certificate_emitted": 1,
-        "extension_requirement": 0,
+        "outside_target_by_predicate": 0,
         "resource_limit": 0,
         "recorder_defect": 0
       }
@@ -130,13 +155,13 @@
       "target_set": 0,
       "outcomes": {
         "certificate_emitted": 0,
-        "extension_requirement": 8,
+        "outside_target_by_predicate": 8,
         "resource_limit": 0,
         "recorder_defect": 0
       },
       "target_outcomes": {
         "certificate_emitted": 0,
-        "extension_requirement": 0,
+        "outside_target_by_predicate": 0,
         "resource_limit": 0,
         "recorder_defect": 0
       }
@@ -146,13 +171,13 @@
       "target_set": 2785,
       "outcomes": {
         "certificate_emitted": 2789,
-        "extension_requirement": 24,
+        "outside_target_by_predicate": 24,
         "resource_limit": 0,
         "recorder_defect": 0
       },
       "target_outcomes": {
         "certificate_emitted": 2785,
-        "extension_requirement": 0,
+        "outside_target_by_predicate": 0,
         "resource_limit": 0,
         "recorder_defect": 0
       }
@@ -162,13 +187,13 @@
       "target_set": 657,
       "outcomes": {
         "certificate_emitted": 658,
-        "extension_requirement": 55,
+        "outside_target_by_predicate": 55,
         "resource_limit": 0,
         "recorder_defect": 0
       },
       "target_outcomes": {
         "certificate_emitted": 657,
-        "extension_requirement": 0,
+        "outside_target_by_predicate": 0,
         "resource_limit": 0,
         "recorder_defect": 0
       }
@@ -178,13 +203,13 @@
       "target_set": 752,
       "outcomes": {
         "certificate_emitted": 752,
-        "extension_requirement": 45,
+        "outside_target_by_predicate": 45,
         "resource_limit": 0,
         "recorder_defect": 0
       },
       "target_outcomes": {
         "certificate_emitted": 752,
-        "extension_requirement": 0,
+        "outside_target_by_predicate": 0,
         "resource_limit": 0,
         "recorder_defect": 0
       }

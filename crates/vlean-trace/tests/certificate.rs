@@ -483,7 +483,7 @@ fn target_evidence_checks_unfolded_bodies_independently_of_emission() {
     assert!(!e.target);
     assert_eq!(e.failed_clause.as_deref(), Some("c_unfolded_body"));
     assert!(e.unfolded_constants.iter().any(|n| n == "wrappedNat"));
-    assert_eq!(report[0].classification, "extension_requirement");
+    assert_eq!(report[0].classification, "outside_target_by_predicate");
 }
 
 #[test]

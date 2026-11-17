@@ -1071,7 +1071,7 @@ pub fn emit_supported_filtered(
                     }
                 };
                 if !evidence.target && entry.file.is_none() && !r.row_limit_hit() {
-                    entry.classification = "extension_requirement".into();
+                    entry.classification = "outside_target_by_predicate".into();
                     entry.reason = evidence.failed_clause.clone();
                 }
                 entry.target_evidence = Some(evidence);
@@ -1097,7 +1097,7 @@ pub fn emit_supported_filtered(
                         ),
                         imports: 0,
                         rules: 0, target_evidence: None,
-                        classification: "extension_requirement".into(), reason: Some("inductive_admission".into()), row_budget: max_rows,
+                        classification: "outside_target_by_predicate".into(), reason: Some("inductive_admission".into()), row_budget: max_rows,
                     });
                     }
                     env.add(c);
