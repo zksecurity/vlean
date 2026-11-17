@@ -1285,9 +1285,9 @@ discharged, which yields an honest conditional proof.
 1. **Theorem opacity and completeness.** Does any Mathlib declaration need to unfold a theorem?
    One independent checker reportedly accepts Mathlib with opaque theorems. M0 measures this
    directly.
-2. **Are true normal forms ever required?** The analysis in 8.7 says no, including for inductive
-   admission, because every check that follows a reduction is invariant under further head
-   reduction. This must be confirmed rule by rule against the kernel's inductive module.
+2. **Are true normal forms ever required?** No for the base calculus: `docs/rules.md` section 11
+   confirms it rule by rule. Still to be confirmed against the kernel's inductive module, where the
+   analysis of 8.7 predicts the same.
 3. **Cost of boundary hashing.** Every batch re-hashes the types of the constants it imports. If
    this dominates, options are larger batches or the serialised-stream hash of 6.2.
 4. **Rows per batch and number of batches for Mathlib.** Unknown until M0.
@@ -1295,8 +1295,9 @@ discharged, which yields an honest conditional proof.
    10 to 30 s and 1.4 to 4 GB per node, nearly independent of the child's AIR count. Still open:
    the cost with the real link logic, on the GPU engine, and with arity above two (join-for-link is
    at the internal preset's height limit with two children).
-6. **Level rules.** A complete and sound certificate system for the level order, including `imax`
-   with parameters, needs to be written down and checked against the kernel's algorithm.
+6. **Level rules.** Closed: case-split certificates (decision 35), with soundness and completeness
+   arguments in `docs/rules.md` section 5. The system accepts every inequality Lean's `is_geq`
+   accepts.
 7. **Equality caching.** The kernel's union-find cache concludes equalities by transitivity. If the
    absence of a transitivity rule makes certificates much larger, a restricted rule needs design.
 8. **Identifier order versus a depth attribute** for acyclicity of the expression store. The
@@ -1311,8 +1312,8 @@ discharged, which yields an honest conditional proof.
 12. **Whether block members should bind their derived info in the address** instead of in the leaf.
 13. **Aggregation layering.** Closed by the stack spike: two join keys, one shared AIR list of 42
     AIRs (section 10.3, item 3). The number is kept so that references stay valid.
-14. **Arrays.** `Spine` extends an array by one entry and other rules look entries up by index. A
-    representation that makes both cheap is not designed.
+14. **Arrays.** Closed: snoc cells with a memoised walking lookup (decision 36, `docs/rules.md`
+    sections 2.2, 2.4, 3.1).
 15. **Multi-provider buses in practice.** Closed by the stack spike: they work natively and
     through the recursive verifier (section 10.3, item 1).
 16. **Joins of subtrees of different depth.** With OpenVM's `VerifierPvsAir`, all children of a node
@@ -1360,9 +1361,12 @@ discharged, which yields an honest conditional proof.
 | 31 | Tree node hash | Tagged: `compress(NODE, compress(left, right))`, two permutations per level | User, 2026-11-17 |
 | 32 | Literals in addresses | Nat as base-2^24 digits; String as Unicode scalar values | User, 2026-11-17 |
 | 33 | Block-member infos | Only fields the kernel reads when checking dependents; Lean's informational fields (`isReflexive`, `numNested`, `cidx`, `all`) are not hashed | User, 2026-11-17 |
+| 35 | Level order certificates | Case split on a universe parameter (zero / successor), then decomposition with offsets; positive `LZero`/`LPos` facts resolve `imax` (`docs/rules.md` section 5) | User, 2026-11-17 |
+| 36 | Arrays | Snoc cells in a store (prefix sharing); entry lookup by a memoised walk from the end | User, 2026-11-17 |
+| 37 | Rule catalog v0 details | Infer forms plus `infer-check`; `Abs` as a relation with `abs-keep` and the caller's `fvb` check; `defeq-eta` with a domain-equality premise; theorem admission via `LvlLeq(l, zero)`; slot rows binding a slot to one content; lazy binding of import types and values through flags (`docs/rules.md`) | Draft choice in step 4, not individually reviewed |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
-Rows 19 to 29 and 34 were written into the draft without being put to the user as questions. They are the
+Rows 19 to 29, 34, and 37 were written into the draft without being put to the user as questions. They are the
 current design, but they can be revisited without the care owed to rows 1 to 18.
 
 ### A.2 Alternatives that were offered and not chosen
@@ -1576,8 +1580,7 @@ assumption elsewhere.
 | Item | Decided in |
 |---|---|
 | Hashing of nested inductive blocks: auxiliary types and their recursors (`docs/hashing.md` section 9); the primitives table digest | milestone M4 (non-nested blocks are fixed by `docs/hashing.md` section 5.2) |
-| The level-order rules; the full rule catalog; array conventions; the `Tele` relations | step 4 |
-| Array storage (how `Spine` extends an array and how entries are looked up) | step 4 (not exercised in step 1, whose build list does not include it) |
+| The `Tele` relations and every rule involving inductive types, literals, projections, or quotients | milestones M3 and M4 (the base calculus is `docs/rules.md`) |
 | Certificate format; the batch unit used before a planner exists | step 5 |
 | Bit widths of identifiers, ranks, strata, fv-levels, and universe-parameter indices; maximum Merkle path length | real values after step 5 (the toy used 10 bits throughout, section 10.3 item 9) |
 | Bus message layouts | milestone M1 (the toy layouts are in section 10.3, item 9) |
