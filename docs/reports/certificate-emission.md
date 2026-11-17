@@ -202,3 +202,57 @@ Follow-up validation: 78 default tests and 80 tests with metrics pass, with the 
 success regressions explicitly ignored in each normal run. Running them explicitly reproduces
 all four reported failures. Formatting and scoped Clippy pass. The checked-in scan script's
 `--merge-only` path reproduces the recorded manifest SHA and inspection summary exactly.
+
+
+## Partial sort self-check repair (2026-11-17)
+
+The recorder's three inference/reduction hooks now return the port's result. Their
+self-check uses catalogue `LvlLeq` in both directions for sort results, retaining the
+port equality check for other results. This corrects a false rejection of literal nested
+`imax` levels without accepting unequal levels or changing any trusted rule.
+The construction remains deliberately naive: extra level-order witnesses are emitted
+for nonidentical sort results; no level normalizer or rule is added.
+
+`or_else_rec_on` and `h_and_no_confusion_type` now pass and are enabled without changing
+their assertions. `inference_returns_port_type_but_records_literal_pi_universes` checks
+pi-rule level fields, literal constructors and ranked premises, plus the exact port return
+handle. `result_check_rejects_unequal_sorts_and_discards_partial_level_facts` checks that
+unequal sorts fail in both orientations and failed comparisons discard partial providers.
+The remaining two ignored success tests still reproduce `level inequality is false`.
+
+An experimental equality-order reconstruction was removed because it failed existing
+rule tests; it is not part of the delivered implementation. In that experiment
+`compareLex.eq_1` emitted, but `Std.Rci.size.eq_1` reached substitution through a projection
+node. That observation is not a demonstrated extension requirement: it remains necessary
+to determine whether a kernel-aligned reconstruction avoids opening that term. No class
+is labelled “needs transitivity” on this evidence.
+
+This is a partial repair, not completion of the Init coverage item. The target set size
+remains unmeasured; no v2 scan, manifest hash or after-scan counts exist. The original
+23,327 kernel candidates and 16,860 candidate certificates (16,866 certificates overall)
+are baseline numbers, not results after this repair. The six emitted certificates outside
+the candidate cohort have not been audited here. Row-budget reconsideration and the
+independent target/classification work remain open; existing boundary/node/import tests
+have passed but have not been audited as sufficient for every clause of that item.
+
+Disk inspection found 40 GB available. No full scan was started, and neither the previous
+scan nor external exports were changed.
+
+Rejoining the existing fragment report and v1 manifest by name reproduces this baseline:
+
+| Candidate outcome in v1 | Count | Example |
+|---|---:|---|
+| Emitted | 16,860 | `NonemptyType` |
+| Recorded/kernel type disagreement | 2,813 | `instHPow` |
+| Level reconstruction error | 1,868 | `Classical.choose_spec` |
+| Structural instantiation error | 797 | `Nat.le.intro` |
+| 10,000 recorded-row limit | 713 | `Classical.em` |
+| Hidden literal/projection node | 215 | `Int.subNatNat` |
+| Iota/quotient reconstruction error | 52 | `noConfusion_of_Nat` |
+| Unrepresentable quotient import | 8 | `Quot.sound` |
+| Universe instantiation error | 1 | `_private.Init.Data.Int.Linear.0.Int.Internal.Linear.orOver_of_exists` |
+
+These are recorder outcomes, **not independent target classifications**. The join also
+confirms that all six emitted certificates outside the candidate cohort have kernel
+projection observations (2 to 6 each). No explanation of their derivations is established
+by that join alone.

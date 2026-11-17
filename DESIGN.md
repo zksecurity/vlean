@@ -1329,7 +1329,13 @@ hashes or acceptance claims are trusted merely because a codec round trip succee
 `crates/vlean-trace/src/emission`. The ordinary port remains the acceptance oracle for checked
 inference, equality, and reduction; a deliberately naive reconstruction pass expands successful
 operations into catalogue-sized derivations. Inferred types and reducts are checked for
-definitional equality with the port's results, preserving the whnf_core flags. This pass does not
+definitional equality with the port's results, preserving the whnf_core flags. For sort
+results, the check uses catalogue level ordering in both directions: the port's normalizer
+is incomplete on the literal nested `imax` trees emitted by `check-pi`. Non-sort results
+still use the port's equality check. Identical results need no additional facts. All three
+recording hooks return the port's result to kernel callers; the reconstructed literal types
+and reducts remain in the witness. This avoids feeding unsimplified recorder levels back
+into subsequent kernel comparisons. This pass does not
 use success-cache entries as proofs or invent DefEq transitivity. `PORT.md` documents the expansions of optimized kernel operations.
 
 These are internal events awaiting the later A2 certificate-materialization item. Each
@@ -1623,11 +1629,14 @@ module-sized selected batches and is not a closed or linked proof of Init. It di
 scratch only after the independent certificate owns wire data. The full procedure, limits and
 results are in `docs/reports/certificate-emission.md`; real derivation acceptance remains A3.
 Opus review accepted the materialization mechanism but rejected closure of the broader Init
-inductive-free coverage target. That remains an open A2 item: native-accepted base wrappers can
-produce a non-definitionally-equal recorded type, and accepted theorems can fail level
-reconstruction. These witness/rule correctness risks must be triaged before or alongside A3.
-The target set must be classified independently of recorder error strings. Four ignored success
-regressions and an ordinary-port acceptance test preserve the reported failures.
+inductive-free coverage target. That remains an open A2 item. The sort-result self-check
+false alarm is corrected: `OrElse.recOn` and `HAnd.noConfusionType` now emit certificates,
+and their success regressions are enabled. This does not establish that every recorded type
+is correct. `Std.Rci.size.eq_1` and `compareLex.eq_1` still fail reconstruction and their
+success regressions remain ignored. Equality reconstruction still uses eager reduction rather
+than the kernel's lazy decision order. The target set has not yet been defined independently
+of recorder errors, nor has a new full scan or structured classification been delivered.
+The original scan remains the only recorded full-export result.
 
 ## 12. Security checklist
 
@@ -1692,7 +1701,9 @@ discharged, which yields an honest conditional proof.
 6. **Level rules.** Closed: case-split certificates (decision 35), with soundness and completeness
    arguments in `docs/rules.md` section 5. The system accepts every inequality Lean's `is_geq`
    accepts.
-7. **Equality caching.** The kernel's union-find cache concludes equalities by transitivity. If the
+7. **Equality caching.** A2 has not yet measured a class requiring transitivity;
+   reconstruction must first mirror the port's decision order. No new rule is authorized.
+   **Open measurement:** The kernel's union-find cache concludes equalities by transitivity. If the
    absence of a transitivity rule makes certificates much larger, a restricted rule needs design.
 8. **Identifier order versus a depth attribute** for acyclicity of the expression store. The
    current scheme (section 8.4) orders identifiers. A depth attribute would allow identifiers that

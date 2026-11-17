@@ -48,8 +48,11 @@ reconstructed type or reduct is definitionally equal to the port's result; whnf_
 its original cheap_rec/cheap_proj flags to the port. This is a naive witness reconstruction pass over the
 successful operation, not an alternative acceptance oracle. Its recursive routines expand the
 ported kernel's binder loops, multi-beta substitutions, cheap type beta reductions, and lazy delta
-search into one catalogue rule at a time. Returned types may use unsimplified `imax` nodes rather
-than the port's normalized levels. Substitution rebuilds level nodes without simplification so
+search into one catalogue rule at a time. Recorded types may use unsimplified `imax` nodes rather
+than the port's normalized levels. The infer_type_core, whnf_core and whnf hooks return
+the port's result to callers. Their self-check compares sort results with catalogue level
+ordering in both directions (the port normalizer is incomplete on nested literal imax);
+non-sort comparisons still use port equality. Substitution rebuilds level nodes without simplification so
 structural facts retain the catalogue's literal constructor shape.
 
 - Inference/checking records the seven typing forms; infer-only mode uses the Infer forms.
@@ -250,3 +253,14 @@ infer incorrect types for simple recursor wrappers and fail levels on native-acc
 these require witness/rule correctness triage before or alongside A3. The separate materialization
 and fixture-emission work is delivered. `recorder_regressions.rs` has four ignored success tests
 that must be enabled after fixing the recorded failures, plus a passing ordinary-port check.
+
+
+## Partial Init recorder repair (2026-11-17)
+
+`OrElse.recOn` and `HAnd.noConfusionType` pass and are enabled in
+`tests/recorder_regressions.rs`. `inference_returns_port_type_but_records_literal_pi_universes`
+checks literal pi-rule fields, ranked premise identities and the returned port handle.
+`result_check_rejects_unequal_sorts_and_discards_partial_level_facts` checks both orientations
+of unequal levels and rollback. The other two success regressions remain ignored.
+No lazy-equality repair, new scan, independent target definition or exhaustive classification
+is delivered by this partial repair. Existing full-scan numbers are historical.

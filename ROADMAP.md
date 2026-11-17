@@ -250,18 +250,19 @@ clean. Tracer Clippy passes with only the existing `needless_range_loop` and
       field-shape readback only. Opus review found no materializer soundness bug, but rejected
       closure of the original broader Init-coverage item; that work remains open immediately below.
       See `DESIGN.md` section 11.8 and `docs/reports/certificate-emission.md`.
-- [ ] Emit certificates for the inductive-free declarations of Init, with eligible block members
-      as explicit conditional imports. Define the target set independently of recorder error text;
-      distinguish extension requirements, recorder defects and resource limits.
-      Triage the 8,485 level, 4,057 type-disagreement and 4,092 instantiation failures before or
-      alongside A3; incorrect recorded types are potentially relevant to witness/rule correctness,
-      not merely coverage. `InitRecorderFailures.ndjson` and ignored success regressions reproduce
-      `OrElse.recOn`, `HAnd.noConfusionType`, `Std.Rci.size.eq_1` and `compareLex.eq_1`; the ordinary
-      port accepts the fixture. Fix these and validate affected rule instances, then enable the
-      regressions. Revisit the 1,298 row-limited declarations with explicit budgets. Bind consistent
-      interfaces across batches, reject conflicting changes, validate all reachable node kinds
-      including unfolded bodies, and require admission providers or eligible explicit imports;
-      propagate failure when neither is available.
+- [ ] Finish Init inductive-free coverage: define and compute the target set independently of
+      recorder errors, mirror the port's equality/reduction decision order with isolated oracle
+      sub-decisions, and fix remaining recorder defects. The sort-result self-check false alarm
+      is fixed; `OrElse.recOn` and `HAnd.noConfusionType` success regressions are enabled.
+      `Std.Rci.size.eq_1` and `compareLex.eq_1` still fail and remain ignored. Validate affected
+      rule instances and enable both after repair. Rescan Init to a new directory; classify every
+      target declaration in structured manifest/summary data as emitted, extension requirement,
+      explicit resource limit or named recorder defect. Revisit row budgets and all old failure
+      cohorts, explain the six certificates outside the kernel candidate cohort, and record the
+      manifest hash and summary. Audit and cite tests for interface consistency across batches,
+      reachable nodes including unfolded bodies, admission providers or eligible explicit imports,
+      and failure propagation. No new full scan or exhaustive coverage claim accompanies the
+      partial sort-check repair.
 
 ### A3. Hand-written reference checker
 
