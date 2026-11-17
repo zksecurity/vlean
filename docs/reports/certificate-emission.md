@@ -267,3 +267,19 @@ comparison therefore reports the hook's disagreement message and leaves no rows.
 `nested_sort_under_binder` exercises the reported accepted term;
 `result_check_compares_constant_arguments_and_always_rolls_back` checks constant
 arguments, a negative sort comparison, and exact recorder-state restoration.
+
+### Kernel decision order repair
+
+Equality now reconstructs cheap beta/zeta on both sides, then proof irrelevance,
+then delta steps selected by definitional hints, including an equal-head
+congruence attempt before unfolding regular definitions. Each delta step lifts
+through the application spine without fully normalizing the head first. Constant
+and application congruence and eta follow delta. Failed premise errors propagate
+from the selected branch rather than being replaced by a proof-irrelevance level
+error. Stuck recursor applications no longer count as executed iota reductions.
+
+`compare_lex_eq_1` now passes and is enabled. Two existing emission fixtures were
+updated: the application-congruence fixture now has a function type (the old
+fixture deliberately applied a non-function); proposition-valued functions now
+expect proof irrelevance, as the kernel does before eta. Premise/rank validation
+continues to run on those rows.

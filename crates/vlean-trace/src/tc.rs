@@ -1169,7 +1169,7 @@ impl<'a> TypeChecker<'a> {
     }
 
     /// `is_delta`
-    fn is_delta(&mut self, e: E) -> Option<ConstInfo> {
+    pub(crate) fn is_delta(&mut self, e: E) -> Option<ConstInfo> {
         let f = self.env.store.app_fn(e);
         let ExprNode::Const(c, ls) = self.node(f) else {
             return None;

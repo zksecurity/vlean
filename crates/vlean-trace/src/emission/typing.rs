@@ -349,7 +349,9 @@ impl Recording {
                             tc.env.get(c).map(|x| &x.kind),
                             Some(ConstKind::Rec { .. } | ConstKind::Quot(_))
                         ) {
-                            return Self::unsupported("iota or quotient reduction");
+                            if tc.whnf_core(e, false, true)? != e {
+                                return Self::unsupported("iota or quotient reduction");
+                            }
                         }
                     }
                     return Ok((e, None));

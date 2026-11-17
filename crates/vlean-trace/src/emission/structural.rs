@@ -76,7 +76,11 @@ impl Recording {
                     ]);
                     ("inst-let", tc.env.store.mk(ExprNode::Let(ap, vp, bp)))
                 }
-                _ => return Self::unsupported("inst outside base calculus or out-of-range bvar"),
+                node => {
+                    return Self::unsupported(&format!(
+                        "inst cannot carry {node:?} (expression {e}, cutoff {k})"
+                    ))
+                }
             }
         };
         if name != "inst-skip" && name != "inst-var" {

@@ -43,7 +43,6 @@ fn rci_size_eq_1() {
     must_emit("Std.Rci.size.eq_1")
 }
 #[test]
-#[ignore = "open A2: incorrect level reconstruction on an accepted theorem"]
 fn compare_lex_eq_1() {
     must_emit("compareLex.eq_1")
 }

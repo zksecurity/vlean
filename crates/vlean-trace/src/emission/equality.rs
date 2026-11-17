@@ -151,49 +151,140 @@ impl Recording {
             }
             _ => (),
         }
-        let (an, ar) = self.reduce(tc, a, true)?;
-        if an != a {
-            let mut ps = vec![(0, ar.unwrap())];
-            self.optional_eq(tc, an, b, 1, &mut ps)?;
-            return self.push(
-                "defeq-red",
-                &[("a", a as u64), ("b", b as u64), ("a_prime", an as u64)],
-                &ps,
-                true,
-            );
+        // Cheap beta/zeta normalization on both sides precedes proof
+        // irrelevance and height-directed delta unfolding.
+        let (an, ar) = self.reduce(tc, a, false)?;
+        let (bn, br) = self.reduce(tc, b, false)?;
+        if an != a || bn != b {
+            return self.reduced_equality(tc, a, b, an, ar, bn, br);
         }
-        let (bn, br) = self.reduce(tc, b, true)?;
-        if bn != b {
+        let ty = tc.infer(a)?;
+        if tc.is_prop(ty)? {
+            return self.proof_irrelevance(tc, a, b);
+        }
+        let da = tc.is_delta(a);
+        let db = tc.is_delta(b);
+        if let (Some(x), Some(y)) = (&da, &db) {
+            if x.name == y.name && matches!(x.hints(), crate::env::Hints::Regular(_)) {
+                if let Ok(r) = self.attempt(|r| r.congruence(tc, a, b)) {
+                    return Ok(r);
+                }
+            }
+        }
+        let order = match (&da, &db) {
+            (Some(x), Some(y)) => crate::env::compare_hints(x.hints(), y.hints()),
+            (Some(_), None) => -1,
+            (None, Some(_)) => 1,
+            _ => 0,
+        };
+        if da.is_some() || db.is_some() {
+            let (an, ar) = if order <= 0 && da.is_some() {
+                self.delta_step(tc, a)?
+            } else {
+                (a, None)
+            };
+            let (bn, br) = if order >= 0 && db.is_some() {
+                self.delta_step(tc, b)?
+            } else {
+                (b, None)
+            };
+            return self.reduced_equality(tc, a, b, an, ar, bn, br);
+        }
+        match (tc.env.store.node(a), tc.env.store.node(b)) {
+            (ExprNode::Const(c, _), ExprNode::Const(d, _)) if c == d => {
+                return self.congruence(tc, a, b)
+            }
+            (ExprNode::App(..), ExprNode::App(..)) => {
+                // Preserve the actual failing premise; eta only applies when
+                // exactly one side is a lambda.
+                return self.congruence(tc, a, b);
+            }
+            (ExprNode::Lam(..), _) => return self.eta(tc, a, b),
+            (_, ExprNode::Lam(..)) => {
+                let r = self.eta(tc, b, a)?;
+                return self.push(
+                    "defeq-symm",
+                    &[("a", a as u64), ("b", b as u64)],
+                    &[(0, r)],
+                    true,
+                );
+            }
+            _ => (),
+        }
+        Err(KernelError(
+            "no base equality rule for kernel equality (possible transitivity or extension)".into(),
+        ))
+    }
+
+    fn reduced_equality(
+        &mut self,
+        tc: &mut TypeChecker<'_>,
+        a: E,
+        b: E,
+        an: E,
+        ar: Option<u64>,
+        bn: E,
+        br: Option<u64>,
+    ) -> R<u64> {
+        // Nest the two reductions; no DefEq transitivity rule is assumed.
+        let inner = if bn != b {
             let mut ps = vec![(0, br.unwrap())];
-            self.optional_eq(tc, bn, a, 1, &mut ps)?;
+            self.optional_eq(tc, bn, an, 1, &mut ps)?;
             let r = self.push(
                 "defeq-red",
-                &[("a", b as u64), ("b", a as u64), ("a_prime", bn as u64)],
+                &[("a", b as u64), ("b", an as u64), ("a_prime", bn as u64)],
                 &ps,
                 true,
             )?;
-            return self.push(
+            self.push(
                 "defeq-symm",
-                &[("a", a as u64), ("b", b as u64)],
+                &[("a", an as u64), ("b", b as u64)],
                 &[(0, r)],
                 true,
-            );
+            )?
+        } else {
+            self.defeq(tc, an, b)?
+        };
+        if an == a {
+            return Ok(inner);
         }
-        // Failed congruence/eta paths must not leak partial witness rows.
-        if let Ok(r) = self.attempt(|s| s.congruence(tc, a, b)) {
-            return Ok(r);
+        let mut ps = vec![(0, ar.unwrap())];
+        if an != b {
+            ps.push((1, inner));
         }
-        if let Ok(r) = self.attempt(|s| s.eta(tc, a, b)) {
-            return Ok(r);
-        }
-        if let Ok(r) = self.attempt(|s| s.eta(tc, b, a)) {
-            return self.push(
-                "defeq-symm",
-                &[("a", a as u64), ("b", b as u64)],
-                &[(0, r)],
+        self.push(
+            "defeq-red",
+            &[("a", a as u64), ("b", b as u64), ("a_prime", an as u64)],
+            &ps,
+            true,
+        )
+    }
+
+    fn delta_step(&mut self, tc: &mut TypeChecker<'_>, e: E) -> R<(E, Option<u64>)> {
+        if let ExprNode::App(f, a) = tc.env.store.node(e) {
+            let (fp, r) = self.delta_step(tc, f)?;
+            let out = tc.env.store.app(fp, a);
+            let r = self.push(
+                "red-app",
+                &[
+                    ("e", e as u64),
+                    ("f", f as u64),
+                    ("a", a as u64),
+                    ("f_prime", fp as u64),
+                    ("e_prime", out as u64),
+                ],
+                &[(
+                    0,
+                    r.ok_or_else(|| KernelError("missing delta step".into()))?,
+                )],
                 true,
-            );
+            )?;
+            return Ok((out, Some(r)));
         }
+        self.unfold(tc, e)
+    }
+
+    fn proof_irrelevance(&mut self, tc: &mut TypeChecker<'_>, a: E, b: E) -> R<u64> {
         let (p, pr) = self.infer(tc, a, true)?;
         let (s, sr) = self.infer(tc, p, true)?;
         let (sort_l, red) = self.reduce(tc, s, true)?;
