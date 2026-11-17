@@ -1,6 +1,69 @@
 //! Transport/schema audit of a completed coverage scan. Does not validate derivations.
 use std::{fs::File, io::BufReader, path::Path};
 use vlean_cert::{schema::catalog, Certificate, Format};
+fn number(row: &vlean_cert::RuleInstance, k: &str) -> u64 {
+    match row.fields[k] {
+        vlean_cert::Field::Integer(x) => x,
+        _ => panic!(),
+    }
+}
+fn fact(text: &str, row: &vlean_cert::RuleInstance) -> (String, Vec<u64>) {
+    let relation = text.split('(').next().unwrap().to_string();
+    let args = text[relation.len()..]
+        .split(|c: char| !c.is_ascii_alphanumeric() && c != '_' && c != '+')
+        .filter(|s| !s.is_empty())
+        .map(|s| {
+            let mut p = s.split('+');
+            let x = p.next().unwrap();
+            x.parse::<u64>().unwrap_or_else(|_| number(row, x))
+                + p.next().map(|x| x.parse::<u64>().unwrap()).unwrap_or(0)
+        })
+        .collect();
+    (relation, args)
+}
+fn check_ranked_premises(cert: &Certificate) {
+    let mut facts = std::collections::HashSet::new();
+    for i in &cert.imports {
+        let slot = &cert.slots.rows[i.slot as usize].node;
+        if i.bind_type {
+            facts.insert((("ConstType".into(), vec![i.slot, slot.u, slot.ty]), 0));
+        }
+        if i.bind_value {
+            facts.insert((("ConstValue".into(), vec![i.slot, slot.value.unwrap()]), 0));
+        }
+    }
+    for row in &cert.rules {
+        let schema = vlean_cert::schema::catalog().rule(&row.rule).unwrap();
+        vlean_cert::schema::catalog()
+            .validate_rule_shape(row)
+            .unwrap();
+        if let Some(rank) = row.rank {
+            for (i, p) in schema.premises.iter().enumerate() {
+                let key = format!("premise_{i}_rank");
+                if let Some(vlean_cert::Field::Integer(q)) = row.fields.get(&key) {
+                    assert!(*q < rank);
+                    assert!(
+                        facts.contains(&(fact(&p.fact, row), *q)),
+                        "{} missing {} at {}",
+                        row.rule,
+                        p.fact,
+                        q
+                    );
+                }
+            }
+            facts.insert((fact(&schema.conclusion, row), rank));
+            if row.rule.starts_with("adm-") {
+                let id = number(row, "c");
+                let s = &cert.slots.rows[id as usize].node;
+                assert_eq!(s.role, vlean_cert::SlotRole::Admitted { rank });
+                facts.insert((("ConstType".into(), vec![id, s.u, s.ty]), rank));
+                if s.kind == vlean_cert::SlotKind::Definition {
+                    facts.insert((("ConstValue".into(), vec![id, s.value.unwrap()]), rank));
+                }
+            }
+        }
+    }
+}
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let directory = std::env::args().nth(1).ok_or("expected scan directory")?;
     let dir = Path::new(&directory);
@@ -29,36 +92,47 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             for row in &cert.rules {
                 catalog().validate_rule_shape(row)?;
             }
-            // Rank alone can have several providers. Following every provider
-            // overestimates reachability, so this is a conservative lower bound
-            // on rows outside the explicit ranked admission-premise graph.
-            let mut ranks = std::collections::HashSet::new();
+            check_ranked_premises(&cert);
+            let mut providers = std::collections::HashMap::<_, Vec<usize>>::new();
+            for (i, row) in cert.rules.iter().enumerate() {
+                if let Some(rank) = row.rank {
+                    let schema = catalog().rule(&row.rule).unwrap();
+                    providers
+                        .entry((fact(&schema.conclusion, row), rank))
+                        .or_default()
+                        .push(i);
+                }
+            }
+            let mut seen = std::collections::HashSet::new();
             let mut pending: Vec<_> = cert
                 .rules
                 .iter()
-                .filter(|r| r.rule.starts_with("adm-"))
-                .filter_map(|r| r.rank)
+                .enumerate()
+                .filter(|(_, r)| r.rule.starts_with("adm-"))
+                .map(|(i, _)| i)
                 .collect();
-            while let Some(rank) = pending.pop() {
-                if !ranks.insert(rank) {
+            while let Some(i) = pending.pop() {
+                if !seen.insert(i) {
                     continue;
                 }
-                for row in cert.rules.iter().filter(|r| r.rank == Some(rank)) {
-                    for (key, value) in &row.fields {
-                        if key.starts_with("premise_") && key.ends_with("_rank") {
-                            if let vlean_cert::Field::Integer(r) = value {
-                                pending.push(*r);
-                            }
+                let row = &cert.rules[i];
+                for (j, p) in catalog()
+                    .rule(&row.rule)
+                    .unwrap()
+                    .premises
+                    .iter()
+                    .enumerate()
+                {
+                    if let Some(vlean_cert::Field::Integer(rank)) =
+                        row.fields.get(&format!("premise_{j}_rank"))
+                    {
+                        if let Some(indices) = providers.get(&(fact(&p.fact, row), *rank)) {
+                            pending.extend(indices);
                         }
                     }
                 }
             }
-            unreachable_lower_bound += cert
-                .rules
-                .iter()
-                .filter(|r| r.rank.is_none_or(|rank| !ranks.contains(&rank)))
-                .count();
-
+            unreachable_lower_bound += cert.rules.len() - seen.len();
             for import in &cert.imports {
                 let slot = cert
                     .slots
@@ -84,7 +158,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!(
         "{}",
         serde_json::to_string_pretty(
-            &serde_json::json!({"version":vlean_cert::VERSION,"declarations":manifest.len(),"certificates":files,"bytes":bytes,"expression_rows":expressions,"rule_rows":rules,"import_openings":imports,"explicit_premise_unreachable_lower_bound":unreachable_lower_bound,"derivations_checked":false,"errors":errors})
+            &serde_json::json!({"version":vlean_cert::VERSION,"declarations":manifest.len(),"certificates":files,"bytes":bytes,"expression_rows":expressions,"rule_rows":rules,"import_openings":imports,"explicit_premise_unreachable_rows":unreachable_lower_bound,"ranked_premise_identities_checked":true,"derivations_checked":false,"errors":errors})
         )?
     );
     Ok(())

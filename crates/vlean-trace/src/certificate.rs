@@ -901,6 +901,7 @@ pub struct TargetEvidence {
     pub candidate: bool,
     pub target: bool,
     pub failed_clause: Option<String>,
+    pub failed_subject: Option<String>,
     pub unfolded_constants: Vec<String>,
 }
 fn target_evidence(env: &mut Env, c: &ConstInfo) -> TargetEvidence {
@@ -920,6 +921,7 @@ fn target_evidence(env: &mut Env, c: &ConstInfo) -> TargetEvidence {
         candidate,
         target: false,
         failed_clause: None,
+        failed_subject: None,
         unfolded_constants: unfolded.iter().map(|&n| env.name_string(n)).collect(),
     };
     if !candidate {
@@ -930,25 +932,28 @@ fn target_evidence(env: &mut Env, c: &ConstInfo) -> TargetEvidence {
     let mut roots = vec![c.ty];
     roots.extend(c.value());
     if !base_nodes(env, &roots, &mut imports) {
+        evidence.failed_subject = Some(env.name_string(c.name));
         evidence.failed_clause = Some("b_own_nodes".into());
         return evidence;
     }
     for n in unfolded {
         if let Some(v) = env.get(n).and_then(|c| c.value()) {
             if !base_nodes(env, &[v], &mut imports) {
+                evidence.failed_subject = Some(env.name_string(n));
                 evidence.failed_clause = Some("c_unfolded_body".into());
                 return evidence;
             }
         }
     }
     let mut checked = HashSet::new();
-    while let Some(&n) = imports.iter().find(|n| !checked.contains(*n)) {
+    while let Some(&n) = imports.iter().filter(|n| !checked.contains(*n)).min() {
         checked.insert(n);
         let Some(info) = env.get(n) else {
             evidence.failed_clause = Some("d_missing_import".into());
             return evidence;
         };
         if matches!(info.kind, ConstKind::Quot(_)) || !base_nodes(env, &[info.ty], &mut imports) {
+            evidence.failed_subject = Some(env.name_string(n));
             evidence.failed_clause = Some("d_import_interface".into());
             return evidence;
         }

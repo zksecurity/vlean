@@ -168,6 +168,15 @@ impl<'a> TypeChecker<'a> {
         result
     }
 
+    /// Run reconstruction sub-decisions without changing the deciding port's
+    /// caches, counters, parameter scope, or eager-reduction setting.
+    fn oracle<T>(&mut self, f: impl FnOnce(&mut TypeChecker<'_>) -> R<T>) -> R<T> {
+        let mut oracle = TypeChecker::new(self.env, self.opts);
+        oracle.lparams = self.lparams.clone();
+        oracle.eager_reduce = self.eager_reduce;
+        f(&mut oracle)
+    }
+
     // Keep recording enabled while higher-level helpers execute their nested
     // hooks. Kernel arenas/caches survive; only witness state is transactional.
     fn recording_transaction<T>(
@@ -634,14 +643,13 @@ impl<'a> TypeChecker<'a> {
                 // Keep the official port authoritative; reconstruct its successful
                 // base-calculus derivation as catalogue-sized rows.
                 let expected = tc.infer_type_core(e, infer_only)?;
-                let (actual, _) = if infer_only {
-                    r.infer(tc, e, true)?
-                } else {
-                    r.infer(tc, e, false)?
-                };
-                if !r.result_agrees(tc, expected, actual)? {
-                    return err("recorded type disagrees with the official kernel port");
-                }
+                tc.oracle(|tc| {
+                    let (actual, _) = r.infer(tc, e, infer_only)?;
+                    if !r.result_agrees(tc, expected, actual)? {
+                        return err("recorded type disagrees with the official kernel port");
+                    }
+                    Ok(())
+                })?;
                 Ok(expected)
             });
         }
@@ -1088,10 +1096,15 @@ impl<'a> TypeChecker<'a> {
         if self.recording.is_some() {
             return self.record_scoped(&[e], &[], |r, tc| {
                 let expected = tc.whnf_core(e, cheap_rec, cheap_proj)?;
-                let (actual, _) = r.reduce(tc, e, false)?;
-                if !r.result_agrees(tc, expected, actual)? {
-                    return err("recorded core reduction disagrees with the official kernel port");
-                }
+                tc.oracle(|tc| {
+                    let (actual, _) = r.reduce(tc, e, false)?;
+                    if !r.result_agrees(tc, expected, actual)? {
+                        return err(
+                            "recorded core reduction disagrees with the official kernel port",
+                        );
+                    }
+                    Ok(())
+                })?;
                 Ok(expected)
             });
         }
@@ -1377,10 +1390,13 @@ impl<'a> TypeChecker<'a> {
         if self.recording.is_some() {
             return self.record_scoped(&[e], &[], |r, tc| {
                 let expected = tc.whnf(e)?;
-                let (actual, _) = r.reduce(tc, e, true)?;
-                if !r.result_agrees(tc, expected, actual)? {
-                    return err("recorded reduction disagrees with the official kernel port");
-                }
+                tc.oracle(|tc| {
+                    let (actual, _) = r.reduce(tc, e, true)?;
+                    if !r.result_agrees(tc, expected, actual)? {
+                        return err("recorded reduction disagrees with the official kernel port");
+                    }
+                    Ok(())
+                })?;
                 Ok(expected)
             });
         }
@@ -1835,7 +1851,7 @@ impl<'a> TypeChecker<'a> {
                 if !tc.is_def_eq_core(t, s)? {
                     return Ok(false);
                 }
-                r.defeq(tc, t, s)?;
+                tc.oracle(|tc| r.defeq(tc, t, s))?;
                 Ok(true)
             });
         }

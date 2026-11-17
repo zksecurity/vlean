@@ -332,3 +332,16 @@ budget to compare with v1. No cap failure is classified as a calculus extension.
 Before the full scan, 42,524,233,728 bytes were free. The observed sample mean
 (~480 KB per emitted certificate), even extrapolated to all 59,979 entries,
 is below 29 GB, leaving over 5 GB free. Historical output is retained.
+
+### Final audit additions
+
+`lazy_equal_heads_preserve_arguments_and_oracle_counters` checks the application
+fields, optional premise omission and ranks, and zero kernel delta observations
+for the lazy equal-head case. Equal-head universe arguments precede term
+arguments, and term arguments are visited outside-in as in the port.
+`target_evidence_checks_unfolded_bodies_independently_of_emission` proves that a
+pure-kernel candidate with a hidden literal in `wrappedNat` is excluded by clause
+(c), independently of its emission failure. The certificate audit now also
+checks exact ranked premise identities against imported/admitted providers; it
+still does not claim A3 derivation validation. Extension evidence names the
+failing declaration, unfolded body or import interface.

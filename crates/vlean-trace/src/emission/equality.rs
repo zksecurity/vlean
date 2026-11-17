@@ -166,7 +166,7 @@ impl Recording {
         let db = tc.is_delta(b);
         if let (Some(x), Some(y)) = (&da, &db) {
             if x.name == y.name && matches!(x.hints(), crate::env::Hints::Regular(_)) {
-                if let Ok(r) = self.attempt(|r| r.congruence(tc, a, b)) {
+                if let Ok(r) = self.attempt(|r| r.equal_head_arguments(tc, a, b)) {
                     return Ok(r);
                 }
             }
@@ -310,6 +310,47 @@ impl Recording {
             true,
         )
     }
+    /// The lazy equal-head optimization checks universe arguments first,
+    /// then term arguments from the outside of the application spine inward.
+    fn equal_head_arguments(&mut self, tc: &mut TypeChecker<'_>, a: E, b: E) -> R<u64> {
+        let f = tc.env.store.app_fn(a);
+        let g = tc.env.store.app_fn(b);
+        let head_rank = self.defeq(tc, f, g)?;
+        self.reverse_arguments(tc, a, b, head_rank)
+    }
+    fn reverse_arguments(
+        &mut self,
+        tc: &mut TypeChecker<'_>,
+        a: E,
+        b: E,
+        head_rank: u64,
+    ) -> R<u64> {
+        match (tc.env.store.node(a), tc.env.store.node(b)) {
+            (ExprNode::App(f, x), ExprNode::App(g, y)) => {
+                let mut ps = vec![];
+                self.optional_eq(tc, x, y, 1, &mut ps)?;
+                if f != g {
+                    ps.push((0, self.reverse_arguments(tc, f, g, head_rank)?));
+                }
+                self.push(
+                    "defeq-app",
+                    &[
+                        ("a", a as u64),
+                        ("b", b as u64),
+                        ("f", f as u64),
+                        ("x", x as u64),
+                        ("g", g as u64),
+                        ("y", y as u64),
+                    ],
+                    &ps,
+                    true,
+                )
+            }
+            (ExprNode::Const(..), ExprNode::Const(..)) => Ok(head_rank),
+            _ => Err(KernelError("equal-head application arity differs".into())),
+        }
+    }
+
     fn congruence(&mut self, tc: &mut TypeChecker<'_>, a: E, b: E) -> R<u64> {
         match (tc.env.store.node(a), tc.env.store.node(b)) {
             (ExprNode::App(f, x), ExprNode::App(g, y)) => {
@@ -415,6 +456,14 @@ mod tests {
         let rs = env.store.mk_llist(&[mm]);
         let a = env.store.mk(ExprNode::Const(99, ls));
         let b = env.store.mk(ExprNode::Const(99, rs));
+        let one = env.store.levels.succ(0);
+        let ty = env.store.sort(one);
+        env.add(crate::env::ConstInfo {
+            name: 99,
+            lparams: vec![10],
+            ty,
+            kind: crate::env::ConstKind::Axiom,
+        });
         let mut tc = TypeChecker::new(&mut env, crate::tc::Options::default());
         let mut r = Recording::new();
         r.scope = vec![10, 11];
@@ -423,12 +472,7 @@ mod tests {
         assert_eq!(r, before);
         let ls = tc.env.store.mk_llist(&[0]);
         let c = tc.env.store.mk(ExprNode::Const(99, ls));
-        // Use defined sorts for the negative case: unknown constants would be
-        // rejected by inference rather than by universe comparison.
-        let a = tc.env.store.sort(im);
-        let b = tc.env.store.sort(0);
-        let _ = c;
-        assert!(!r.result_agrees(&mut tc, a, b).unwrap());
+        assert!(!r.result_agrees(&mut tc, a, c).unwrap());
         assert_eq!(r, before);
     }
 

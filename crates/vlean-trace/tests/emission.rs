@@ -1719,3 +1719,43 @@ fn inference_returns_port_type_but_records_literal_pi_universes() {
     );
     assert_ne!(n(row, "T"), expected as u64);
 }
+
+#[test]
+fn lazy_equal_heads_preserve_arguments_and_oracle_counters() {
+    let mut env = env();
+    let prop = env.store.sort(0);
+    let one = env.store.levels.succ(0);
+    let sort_one = env.store.sort(one);
+    let zero_max = env.store.levels.mk(LevelNode::Max(0, 0));
+    let equivalent = env.store.sort(zero_max);
+    let b0 = env.store.bvar(0);
+    let body = env.store.lam(sort_one, b0);
+    let ty = env.store.pi(sort_one, sort_one);
+    env.add(ConstInfo {
+        name: 1,
+        lparams: vec![],
+        ty,
+        kind: ConstKind::Def {
+            value: body,
+            hints: Hints::Regular(1),
+        },
+    });
+    let f = env.store.cnst(1, &[]);
+    let a = env.store.app(f, prop);
+    let b = env.store.app(f, equivalent);
+    let mut tc = TypeChecker::new_recording(&mut env, opts());
+    assert!(tc.is_def_eq(a, b).unwrap());
+    assert_eq!(tc.stats.counts.get("delta").copied().unwrap_or(0), 0);
+    let r = tc.recording().unwrap();
+    assert!(!names(r).contains("red-delta"));
+    let row = &r.rules().last().unwrap().instance;
+    assert_eq!(row.rule, "defeq-app");
+    assert_eq!(n(row, "a"), a as u64);
+    assert_eq!(n(row, "b"), b as u64);
+    assert_eq!(n(row, "f"), f as u64);
+    assert_eq!(n(row, "g"), f as u64);
+    assert_eq!(n(row, "x"), prop as u64);
+    assert_eq!(n(row, "y"), equivalent as u64);
+    assert!(!row.fields.contains_key("premise_0_rank"));
+    check_premises(r);
+}

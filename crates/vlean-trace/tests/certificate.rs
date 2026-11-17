@@ -501,3 +501,40 @@ fn selected_multi_export_batch_can_bind_an_imported_definition_value() {
     check_stores(&c);
     check_ranked_premises(&c);
 }
+
+#[test]
+fn target_evidence_checks_unfolded_bodies_independently_of_emission() {
+    let (env, ds, b) = load(include_str!("../../../tests/lean/Excluded.ndjson"));
+    let mut index = 0;
+    let mut selected = HashSet::new();
+    for d in &ds {
+        match d {
+            Declaration::Simple(c) => {
+                if env.name_string(c.name) == "hiddenLiteral" {
+                    selected.insert(index);
+                }
+                index += 1;
+            }
+            Declaration::Inductive { types, ctors, recs } => {
+                index += types.len() + ctors.len() + recs.len()
+            }
+        }
+    }
+    assert_eq!(selected.len(), 1);
+    let report = vlean_trace::certificate::emit_supported_filtered(
+        env,
+        ds,
+        b,
+        [0; 8],
+        Some(10000),
+        (None, Some(&selected)),
+        |_, _| panic!("hidden body cannot be materialized"),
+    )
+    .unwrap();
+    let e = report[0].target_evidence.as_ref().unwrap();
+    assert!(e.candidate);
+    assert!(!e.target);
+    assert_eq!(e.failed_clause.as_deref(), Some("c_unfolded_body"));
+    assert!(e.unfolded_constants.iter().any(|n| n == "wrappedNat"));
+    assert_eq!(report[0].classification, "extension_requirement");
+}
