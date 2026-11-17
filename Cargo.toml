@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/vlean-spike"]
+members = ["crates/vlean-hash", "crates/vlean-spike"]
 resolver = "2"
 
 [workspace.package]
@@ -27,6 +27,8 @@ p3-air = { version = "=0.4.3", default-features = false }
 p3-field = { version = "=0.4.3", default-features = false }
 p3-matrix = { version = "=0.4.3", default-features = false }
 p3-baby-bear = { version = "=0.4.3", default-features = false }
+p3-symmetric = { version = "=0.4.3", default-features = false }
+serde_json = "1"
 
 itertools = "0.14"
 tracing = "0.1"

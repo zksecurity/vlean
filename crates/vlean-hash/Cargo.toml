@@ -1,0 +1,15 @@
+[package]
+name = "vlean-hash"
+description = "The vlean hashing specification (docs/hashing.md) in plain Rust"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+p3-baby-bear = { workspace = true }
+p3-field = { workspace = true }
+p3-symmetric = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }

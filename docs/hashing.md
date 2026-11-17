@@ -1,0 +1,274 @@
+# vlean hashing specification
+
+Status: v1, 2026-11-17 (roadmap step 2). Implemented by `crates/vlean-hash`. Test vectors are in
+`crates/vlean-hash/vectors/`.
+
+This document fixes every encoding that goes into an address, an info digest, an axiom-set digest,
+a core, a leaf, a tree node, or a batch export tree. It is normative: the circuits, the importer,
+and the verifier must compute exactly these values. `DESIGN.md` section 6 explains why the hashed
+objects contain what they contain; this document says how they are encoded. Nested inductive blocks
+are not covered yet (section 9).
+
+## 1. Field and permutation
+
+- **Field.** BabyBear, `p = 2^31 - 2^27 + 1 = 2013265921`. A field element is written as its
+  canonical integer in `[0, p)`.
+- **Permutation.** `P` is Poseidon2 over BabyBear with width 16, exactly as constructed by
+  `p3_baby_bear::default_babybear_poseidon2_16()` in `p3-baby-bear` 0.4.3: S-box `x^7`, 8 full
+  rounds (4 initial, 4 final) and 13 partial rounds, the HorizenLabs round constants
+  (`BABYBEAR_RC16_EXTERNAL_INITIAL`, `BABYBEAR_RC16_EXTERNAL_FINAL`, `BABYBEAR_RC16_INTERNAL`), and
+  Plonky3's linear layers for BabyBear (the `4x4` MDS-based external layer and the internal layer
+  `1 + Diag(V)` with V as documented in that crate). This is the permutation that
+  `openvm_stark_sdk::config::baby_bear_poseidon2::poseidon2_perm()` returns and that the
+  Poseidon2 AIR of the OpenVM recursion circuit evaluates. A known-answer vector is in
+  `vectors/primitives.json`.
+- **Digest.** 8 field elements.
+- **Compression.** For digests `a` and `b`, `compress(a, b)` is the first 8 elements of
+  `P(a || b)`. This is `poseidon2_compress_with_capacity(a, b).0` in `openvm-stark-sdk`, and the
+  output of a lookup on the recursion circuit's `Poseidon2CompressBus` with input `a || b`.
+- `ZERO` is the digest of eight zeros.
+
+## 2. The object hash
+
+Every hashed object has a **header** `H`, which is 8 field elements, and a **payload**, which is a
+sequence of `k` digests `D1, ..., Dk`. Its digest is
+
+```
+hash(H; )             = compress(H, ZERO)                          k = 0
+hash(H; D1)           = compress(H, D1)                            k = 1
+hash(H; D1, ..., Dk)  = compress(H, chain(D1, ..., Dk))            k >= 2
+chain(D1, D2)         = compress(D1, D2)
+chain(D1, ..., Dj)    = compress(chain(D1, ..., D(j-1)), Dj)        j >= 3
+```
+
+It costs `max(1, k)` permutations.
+
+Rules for headers:
+
+1. `H[0]` is the object's **tag** (section 3). Tags are unique across all object kinds.
+2. `H[1..]` holds the object's small fields in the order the tables below give, followed by zeros.
+   A small field is an integer in `[0, 2^30)`; booleans are 0 or 1. An importer must reject an
+   input whose small field would be `2^30` or more. Lean imposes no such limit; none is expected
+   to be reached.
+3. The tag and the small fields determine `k`. Hence two objects with the same header have
+   payloads of the same length.
+
+**Packed sequences.** A sequence of small values `v0, ..., v(n-1)` (Nat digits, code points) is
+stored as follows. The header holds `n` and then the first values inline, as many as fit, which is
+6 for every packed kind here. The remaining values `v6, v7, ...` are cut into blocks of 8, the last
+block padded with zeros, and each block is one payload digest, in order, after any other payload
+digests of the object. The number of blocks is `ceil(max(0, n - 6) / 8)`. Unused inline slots are
+zero.
+
+**Lists of digests.** A list is an object whose header holds a list tag and the length `n`, and
+whose payload is the `n` digests in order.
+
+**Why this is injective.** For two objects with equal digests: if their final compressions have
+different inputs, that is a collision of `compress`. Otherwise their headers are equal, so they
+have the same kind, the same small fields, and the same `k`; then their chains have equal outputs,
+and walking the chain backwards either finds a collision of `compress` or shows that the payloads
+are equal. The final compression of every object has a header on the left; a chain step and a tree
+node have digests there. A digest equal to a header (whose elements past the small fields are
+zero) would be a preimage of Poseidon2, so headers and digests are never confused.
+
+## 3. Tags
+
+| Tag | Name | Header after the tag | Payload |
+|---|---|---|---|
+| 1 | `LEVEL_ZERO` | | |
+| 2 | `LEVEL_SUCC` | | level |
+| 3 | `LEVEL_MAX` | | level a, level b |
+| 4 | `LEVEL_IMAX` | | level a, level b |
+| 5 | `LEVEL_PARAM` | index i | |
+| 6 | `LEVEL_LIST` | length n | n levels |
+| 16 | `EXPR_BVAR` | de Bruijn index | |
+| 17 | `EXPR_SORT` | | level |
+| 18 | `EXPR_CONST` | | address, level list |
+| 19 | `EXPR_APP` | | function, argument |
+| 20 | `EXPR_LAM` | | binder type, body |
+| 21 | `EXPR_PI` | | binder type, body |
+| 22 | `EXPR_LET` | | type, value, body |
+| 23 | `EXPR_PROJ` | field index | structure address, term |
+| 24 | `EXPR_NAT` | n, then up to 6 digits | digit blocks |
+| 25 | `EXPR_STR` | n, then up to 6 code points | code point blocks |
+| 26 | `EXPR_SELF` | inductive index i | level list |
+| 32 | `NAME_ANON` | | |
+| 33 | `NAME_STR` | n, then up to 6 code points | prefix name, code point blocks |
+| 34 | `NAME_NUM` | n, then up to 6 digits | prefix name, digit blocks |
+| 48 | `ADDR_AXIOM` | u | type |
+| 49 | `ADDR_DEF` | u | type, value |
+| 50 | `ADDR_THM` | u | type |
+| 51 | `ADDR_OPAQUE` | u | type, value |
+| 52 | `ADDR_BLOCK` | u, numParams, numTypes | one `IND_SPEC` per inductive, in block order |
+| 53 | `IND_SPEC` | numCtors | type, then each constructor type in order (block-relative) |
+| 54 | `ADDR_MEMBER` | role, i, j | block address |
+| 55 | `ADDR_QUOT_PKG` | | address of `Eq` |
+| 56 | `ADDR_QUOT` | kind | quotient package address |
+| 64 | `INFO_AXIOM` | u | type |
+| 65 | `INFO_DEF` | u | type, value |
+| 66 | `INFO_THM` | u | type |
+| 67 | `INFO_OPAQUE` | u | type |
+| 68 | `INFO_IND` | u, numParams, numIndices, numCtors, isRec | type |
+| 69 | `INFO_CTOR` | u, numParams, numFields | type |
+| 70 | `INFO_REC` | u, numParams, numIndices, numMotives, numMinors, k, numRules | type, then each `REC_RULE` |
+| 71 | `REC_RULE` | nfields | constructor address, rhs |
+| 72 | `INFO_QUOT` | u | type |
+| 80 | `AXSET` | n | n axiom addresses, sorted |
+| 81 | `CORE` | | address, info, axiom set |
+| 82 | `LEAF` | stratum | core, name |
+| 83 | `NODE` | | left, right |
+| 84 | `EMPTY` | | |
+| 85 | `EXPORT_NODE` | | left, right |
+| 86 | `EXPORT_EMPTY` | | |
+
+Tags 7 to 15, 27 to 31, 35 to 47, 57 to 63, 73 to 79, and 87 and above are reserved (nested
+blocks and the primitives table will need some).
+
+## 4. Levels, expressions, names
+
+**Levels.** `zero`, `succ l`, `max a b`, `imax a b`, `param i`, with `i` the position of the
+universe parameter in the declaration's parameter list, starting at 0. Levels are hashed as given,
+never normalised. A level list (the universe arguments of a constant) is a `LEVEL_LIST`; the empty
+list is `hash([6, 0, 0, ...]; )`.
+
+**Expressions.** As in the tag table. Binder names, binder info, the `nondep` flag of `let`, and
+metadata nodes are not hashed: an `mdata` node has the digest of the expression it wraps. Free
+variables never occur in hashed terms. `EXPR_CONST` takes the referenced declaration's address
+(section 5) and the digest of its universe arguments. `EXPR_PROJ` takes the address of the
+structure (an inductive type, section 5.2), the field index as exported (starting at 0), and the
+term.
+
+**Nat literals.** The value in base `2^24`, least significant digit first, without trailing zero
+digits; zero has `n = 0` digits. Digits are packed as in section 2. A value below `2^144` therefore
+costs one permutation.
+
+**String literals.** The sequence of Unicode scalar values of the string (what Lean's `String.data`
+holds, and what the kernel's expansion to `String.ofList` uses), one per element, packed as in
+section 2. `n` is the number of scalar values, not of bytes.
+
+**Self-references (block-relative mode).** When hashing the content of an inductive block
+(section 5.2), a constant whose address would be the inductive type at position `i` of that same
+block is hashed as `EXPR_SELF` with index `i` and the constant's level list. Every other node,
+including references to other blocks, is hashed as usual. A term that does not mention the block's
+own types therefore has the same digest in both modes. Outside the block content (in infos, in
+dependents) the same constant is an ordinary `EXPR_CONST` with the member's address.
+
+**Names** (for `name_digest`, which only the link layer and the verifier use). `anonymous` is
+`NAME_ANON`. `str p s` is `NAME_STR` with the code points of `s` packed as in section 2 and the
+digest of `p` as the first payload digest, before the blocks. `num p i` is `NAME_NUM` with `i` in
+base `2^24` digits as for Nat literals, and the digest of `p` first.
+
+## 5. Declarations
+
+`u` is always the number of universe parameters of the declaration.
+
+### 5.1 Simple kinds
+
+| Kind | Address | Info |
+|---|---|---|
+| axiom | `ADDR_AXIOM [u]; type` | `INFO_AXIOM [u]; type` |
+| definition | `ADDR_DEF [u]; type, value` | `INFO_DEF [u]; type, value` |
+| theorem | `ADDR_THM [u]; type` | `INFO_THM [u]; type` |
+| opaque | `ADDR_OPAQUE [u]; type, value` | `INFO_OPAQUE [u]; type` |
+
+Reducibility hints, the `all` lists of mutual definitions, and safety are not hashed. `unsafe` and
+`partial` declarations are dropped before hashing and have no address.
+
+### 5.2 Inductive blocks (non-nested)
+
+A block is a list of inductive types `I0, ..., I(m-1)` in the order Lean exports them (the order of
+the `all` list), with shared `u` and `numParams`. Inductive `Ii` has a type and constructors
+`Ci,0, ..., Ci,(ci-1)` in the order of its `ctors` list.
+
+```
+spec_i  = hash(IND_SPEC [ci]; T(Ii), T(Ci,0), ..., T(Ci,(ci-1)))     T = block-relative digest
+block   = hash(ADDR_BLOCK [u, numParams, m]; spec_0, ..., spec_(m-1))
+```
+
+Members and their addresses, `hash(ADDR_MEMBER [role, i, j]; block)`:
+
+| Member | role | i | j |
+|---|---|---|---|
+| inductive type `Ii` | 0 | i | 0 |
+| constructor `Ci,j` | 1 | i | j (its position, Lean's `cidx`) |
+| recursor `Ii.rec` | 2 | i | 0 |
+
+A block itself is not a leaf. Its members are, and every member carries the axiom set of the whole
+block (`DESIGN.md` section 6.4).
+
+Infos of the members. All terms here are hashed in normal mode, so a reference to a member of the
+block is an `EXPR_CONST` with the member's address.
+
+| Member | Info |
+|---|---|
+| inductive type | `INFO_IND [u, numParams, numIndices, numCtors, isRec]; type` |
+| constructor | `INFO_CTOR [u, numParams, numFields]; type` |
+| recursor | `INFO_REC [u', numParams, numIndices, numMotives, numMinors, k, numRules]; type, rule_0, ..., rule_(numRules-1)` |
+| recursor rule | `REC_RULE [nfields]; constructor address, rhs` |
+
+The fields are the ones Lean's type checker reads when it checks dependents: `isRec`,
+`numIndices`, and the number of constructors decide whether a type is structure-like (eta and
+projections); the recursor fields and rules drive iota reduction and K-like reduction. `u'` is the
+recursor's own number of universe parameters (one more than the block's when it eliminates into
+any universe). Lean's informational fields `isReflexive`, `numNested`, `cidx`, and `all` are not
+hashed; `cidx` and the inductive of a constructor are in its address. Rules are listed in the
+order of Lean's `rules` array, which is constructor order. The canonical info is the one computed
+from Lean's export; the circuit certifies that it is sound (`DESIGN.md` section 8.9).
+
+### 5.3 Quotients
+
+```
+package  = hash(ADDR_QUOT_PKG; address of Eq)
+member   = hash(ADDR_QUOT [kind]; package)        kind: Quot 0, Quot.mk 1, Quot.lift 2, Quot.ind 3
+info     = hash(INFO_QUOT [u]; type)
+```
+
+## 6. Axiom sets
+
+The axiom set of a declaration is the set of axiom addresses defined in `DESIGN.md` section 6.4.
+Its digest is `hash(AXSET [n]; a1, ..., an)` with the addresses sorted in increasing order and
+without duplicates. The order compares two digests element by element, as canonical integers,
+starting at element 0. The empty set is `hash([80, 0, 0, ...]; )`.
+
+## 7. Cores, leaves, trees
+
+```
+core   = hash(CORE; address, info, axiom set)            3 permutations
+leaf   = hash(LEAF [stratum]; core, name)                 2 permutations
+node   = hash(NODE; left, right)                          2 permutations
+EMPTY  = hash(EMPTY; )
+```
+
+`stratum` is a small field. `name` is the name digest of section 4. A tree is `EMPTY`, a leaf, or a
+`NODE` of two trees (`DESIGN.md` section 7.1).
+
+**Canonical shape.** For a list `x1, ..., xn` of items and a node constructor `N`, the canonical
+tree is: `E` (the empty tree) for `n = 0`; `x1` for `n = 1`; otherwise, with `m` the largest power
+of two strictly below `n`, `N(tree(x1..xm), tree(x(m+1)..xn))`. This is the shape of RFC 6962
+(Certificate Transparency) Merkle trees.
+
+**Batch export tree.** The public value `exports` of a kernel proof is the canonical tree over the
+exported cores in export-row order, with `N = EXPORT_NODE` and `E = hash(EXPORT_EMPTY; )`. It uses
+its own tags because its items are cores, not leaves; it is never a subtree of the accumulator.
+
+**Link output.** The subtree a link proof contributes is the canonical tree over the batch's leaves,
+in the same order, with `N = NODE` and `E = EMPTY`.
+
+## 8. Costs
+
+| Object | Permutations |
+|---|---|
+| `bvar`, level `zero`, `param`, `succ` | 1 |
+| `sort`, a level list of length 0 or 1 | 1 |
+| `app`, `lam`, `pi`, `const`, `max`, `imax`, `proj` | 2 |
+| `let` | 3 |
+| Nat literal below `2^144`, string of at most 6 characters | 1 |
+| core | 3 |
+| leaf, tree node | 2 |
+
+## 9. Not covered
+
+- Nested inductive blocks: the auxiliary types, their recursors (`rec_1`, ...), and how
+  self-references through nested occurrences are hashed. Decided by milestone M4. Tags are
+  reserved.
+- The primitives table and its digest (`DESIGN.md` section 8.10). Decided with the literal rules.

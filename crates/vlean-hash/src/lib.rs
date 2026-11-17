@@ -1,0 +1,544 @@
+//! The vlean hashing specification, `docs/hashing.md`, in plain Rust.
+//!
+//! Trusted: the verifier uses this crate to turn an exported Lean statement into an address
+//! (`DESIGN.md` section 5.4). Section numbers below refer to `docs/hashing.md`.
+//!
+//! The functions at the top level hash one object from the digests of its children, as the
+//! circuits do (a Merkle-DAG digest per node). [`term`] adds recursive level and expression types
+//! with block-relative hashing, for tests, vectors, and small tools.
+
+use std::sync::OnceLock;
+
+pub use p3_baby_bear::BabyBear as F;
+use p3_baby_bear::{default_babybear_poseidon2_16, Poseidon2BabyBear};
+use p3_field::{PrimeCharacteristicRing, PrimeField32};
+use p3_symmetric::Permutation;
+
+pub mod term;
+
+/// A digest: 8 field elements.
+pub type Digest = [F; 8];
+
+/// The all-zero digest.
+pub const ZERO: Digest = [F::ZERO; 8];
+
+/// Exclusive upper bound of every small header field (section 2, rule 2).
+pub const SMALL_LIMIT: u32 = 1 << 30;
+
+/// Base of Nat digits (section 4).
+pub const NAT_BASE_BITS: u32 = 24;
+
+/// Number of packed values held inline in a header (section 2).
+pub const INLINE: usize = 6;
+
+/// Tags (section 3).
+pub mod tag {
+    pub const LEVEL_ZERO: u32 = 1;
+    pub const LEVEL_SUCC: u32 = 2;
+    pub const LEVEL_MAX: u32 = 3;
+    pub const LEVEL_IMAX: u32 = 4;
+    pub const LEVEL_PARAM: u32 = 5;
+    pub const LEVEL_LIST: u32 = 6;
+    pub const EXPR_BVAR: u32 = 16;
+    pub const EXPR_SORT: u32 = 17;
+    pub const EXPR_CONST: u32 = 18;
+    pub const EXPR_APP: u32 = 19;
+    pub const EXPR_LAM: u32 = 20;
+    pub const EXPR_PI: u32 = 21;
+    pub const EXPR_LET: u32 = 22;
+    pub const EXPR_PROJ: u32 = 23;
+    pub const EXPR_NAT: u32 = 24;
+    pub const EXPR_STR: u32 = 25;
+    pub const EXPR_SELF: u32 = 26;
+    pub const NAME_ANON: u32 = 32;
+    pub const NAME_STR: u32 = 33;
+    pub const NAME_NUM: u32 = 34;
+    pub const ADDR_AXIOM: u32 = 48;
+    pub const ADDR_DEF: u32 = 49;
+    pub const ADDR_THM: u32 = 50;
+    pub const ADDR_OPAQUE: u32 = 51;
+    pub const ADDR_BLOCK: u32 = 52;
+    pub const IND_SPEC: u32 = 53;
+    pub const ADDR_MEMBER: u32 = 54;
+    pub const ADDR_QUOT_PKG: u32 = 55;
+    pub const ADDR_QUOT: u32 = 56;
+    pub const INFO_AXIOM: u32 = 64;
+    pub const INFO_DEF: u32 = 65;
+    pub const INFO_THM: u32 = 66;
+    pub const INFO_OPAQUE: u32 = 67;
+    pub const INFO_IND: u32 = 68;
+    pub const INFO_CTOR: u32 = 69;
+    pub const INFO_REC: u32 = 70;
+    pub const REC_RULE: u32 = 71;
+    pub const INFO_QUOT: u32 = 72;
+    pub const AXSET: u32 = 80;
+    pub const CORE: u32 = 81;
+    pub const LEAF: u32 = 82;
+    pub const NODE: u32 = 83;
+    pub const EMPTY: u32 = 84;
+    pub const EXPORT_NODE: u32 = 85;
+    pub const EXPORT_EMPTY: u32 = 86;
+}
+
+/// Errors for inputs the specification does not encode.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum HashError {
+    /// A small header field is `2^30` or more.
+    SmallFieldTooLarge(u64),
+    /// A Nat literal string is not a decimal numeral.
+    BadNatLiteral(String),
+}
+
+impl std::fmt::Display for HashError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{self:?}")
+    }
+}
+impl std::error::Error for HashError {}
+
+pub type Result<T> = std::result::Result<T, HashError>;
+
+// ------------------------------------------------------------------------------------------------
+// Section 1: permutation and compression
+// ------------------------------------------------------------------------------------------------
+
+/// The Poseidon2 permutation of section 1.
+pub fn permutation() -> &'static Poseidon2BabyBear<16> {
+    static PERM: OnceLock<Poseidon2BabyBear<16>> = OnceLock::new();
+    PERM.get_or_init(default_babybear_poseidon2_16)
+}
+
+pub fn permute(state: [F; 16]) -> [F; 16] {
+    let mut s = state;
+    permutation().permute_mut(&mut s);
+    s
+}
+
+/// `compress(a, b)`: the first 8 elements of `P(a || b)`.
+pub fn compress(a: &Digest, b: &Digest) -> Digest {
+    let mut s = [F::ZERO; 16];
+    s[..8].copy_from_slice(a);
+    s[8..].copy_from_slice(b);
+    permute(s)[..8].try_into().unwrap()
+}
+
+// ------------------------------------------------------------------------------------------------
+// Section 2: the object hash
+// ------------------------------------------------------------------------------------------------
+
+fn small(x: u64) -> Result<F> {
+    if x >= SMALL_LIMIT as u64 {
+        return Err(HashError::SmallFieldTooLarge(x));
+    }
+    Ok(F::from_u64(x))
+}
+
+/// A header from a tag and small fields. Panics if more than 7 fields are given.
+pub fn header(tag: u32, fields: &[u64]) -> Result<Digest> {
+    assert!(fields.len() <= 7, "a header holds at most 7 small fields");
+    let mut h = ZERO;
+    h[0] = F::from_u32(tag);
+    for (i, &x) in fields.iter().enumerate() {
+        h[1 + i] = small(x)?;
+    }
+    Ok(h)
+}
+
+/// `hash(H; D1, ..., Dk)`.
+pub fn hash(h: &Digest, payload: &[Digest]) -> Digest {
+    match payload {
+        [] => compress(h, &ZERO),
+        [d] => compress(h, d),
+        [d1, d2, rest @ ..] => {
+            let acc = rest
+                .iter()
+                .fold(compress(d1, d2), |acc, d| compress(&acc, d));
+            compress(h, &acc)
+        }
+    }
+}
+
+/// Hash with a header built from a tag and small fields.
+pub fn hash_tagged(tag: u32, fields: &[u64], payload: &[Digest]) -> Result<Digest> {
+    Ok(hash(&header(tag, fields)?, payload))
+}
+
+/// Hash of an object whose header holds `n` and a packed sequence (section 2), with `prefix`
+/// payload digests before the blocks.
+fn hash_packed(tag: u32, values: &[u32], prefix: &[Digest]) -> Result<Digest> {
+    let mut h = header(tag, &[values.len() as u64])?;
+    for (i, &v) in values.iter().take(INLINE).enumerate() {
+        h[2 + i] = small(v as u64)?;
+    }
+    let mut payload = prefix.to_vec();
+    for chunk in values.get(INLINE..).unwrap_or(&[]).chunks(8) {
+        let mut block = ZERO;
+        for (i, &v) in chunk.iter().enumerate() {
+            block[i] = small(v as u64)?;
+        }
+        payload.push(block);
+    }
+    Ok(hash(&h, &payload))
+}
+
+// ------------------------------------------------------------------------------------------------
+// Section 4: levels, expressions, names
+// ------------------------------------------------------------------------------------------------
+
+pub fn level_zero() -> Digest {
+    hash_tagged(tag::LEVEL_ZERO, &[], &[]).unwrap()
+}
+pub fn level_succ(l: &Digest) -> Digest {
+    hash_tagged(tag::LEVEL_SUCC, &[], &[*l]).unwrap()
+}
+pub fn level_max(a: &Digest, b: &Digest) -> Digest {
+    hash_tagged(tag::LEVEL_MAX, &[], &[*a, *b]).unwrap()
+}
+pub fn level_imax(a: &Digest, b: &Digest) -> Digest {
+    hash_tagged(tag::LEVEL_IMAX, &[], &[*a, *b]).unwrap()
+}
+pub fn level_param(i: u64) -> Result<Digest> {
+    hash_tagged(tag::LEVEL_PARAM, &[i], &[])
+}
+pub fn level_list(levels: &[Digest]) -> Result<Digest> {
+    hash_tagged(tag::LEVEL_LIST, &[levels.len() as u64], levels)
+}
+
+pub fn expr_bvar(i: u64) -> Result<Digest> {
+    hash_tagged(tag::EXPR_BVAR, &[i], &[])
+}
+pub fn expr_sort(l: &Digest) -> Digest {
+    hash_tagged(tag::EXPR_SORT, &[], &[*l]).unwrap()
+}
+pub fn expr_const(address: &Digest, levels: &Digest) -> Digest {
+    hash_tagged(tag::EXPR_CONST, &[], &[*address, *levels]).unwrap()
+}
+pub fn expr_app(f: &Digest, a: &Digest) -> Digest {
+    hash_tagged(tag::EXPR_APP, &[], &[*f, *a]).unwrap()
+}
+pub fn expr_lam(ty: &Digest, body: &Digest) -> Digest {
+    hash_tagged(tag::EXPR_LAM, &[], &[*ty, *body]).unwrap()
+}
+pub fn expr_pi(ty: &Digest, body: &Digest) -> Digest {
+    hash_tagged(tag::EXPR_PI, &[], &[*ty, *body]).unwrap()
+}
+pub fn expr_let(ty: &Digest, value: &Digest, body: &Digest) -> Digest {
+    hash_tagged(tag::EXPR_LET, &[], &[*ty, *value, *body]).unwrap()
+}
+pub fn expr_proj(structure: &Digest, idx: u64, e: &Digest) -> Result<Digest> {
+    hash_tagged(tag::EXPR_PROJ, &[idx], &[*structure, *e])
+}
+/// A Nat literal from its base-2^24 digits, least significant first, without trailing zeros.
+pub fn expr_nat_digits(digits: &[u32]) -> Result<Digest> {
+    assert!(digits.last() != Some(&0), "Nat digits must be minimal");
+    assert!(digits.iter().all(|&d| d < 1 << NAT_BASE_BITS));
+    hash_packed(tag::EXPR_NAT, digits, &[])
+}
+/// A Nat literal from Lean's decimal representation.
+pub fn expr_nat(decimal: &str) -> Result<Digest> {
+    expr_nat_digits(&nat_digits(decimal)?)
+}
+pub fn expr_str(s: &str) -> Result<Digest> {
+    hash_packed(tag::EXPR_STR, &code_points(s), &[])
+}
+/// Block-relative self-reference to the inductive at position `i` of the block being hashed.
+pub fn expr_self(i: u64, levels: &Digest) -> Result<Digest> {
+    hash_tagged(tag::EXPR_SELF, &[i], &[*levels])
+}
+
+/// Base-2^24 digits of a decimal numeral, least significant first, without trailing zeros.
+pub fn nat_digits(decimal: &str) -> Result<Vec<u32>> {
+    if decimal.is_empty() || !decimal.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(HashError::BadNatLiteral(decimal.to_string()));
+    }
+    let mut digits: Vec<u32> = vec![];
+    for b in decimal.bytes() {
+        let mut carry = (b - b'0') as u64;
+        for d in digits.iter_mut() {
+            let v = *d as u64 * 10 + carry;
+            *d = (v & ((1 << NAT_BASE_BITS) - 1)) as u32;
+            carry = v >> NAT_BASE_BITS;
+        }
+        if carry > 0 {
+            digits.push(carry as u32);
+        }
+    }
+    Ok(digits)
+}
+
+/// Unicode scalar values of a string.
+pub fn code_points(s: &str) -> Vec<u32> {
+    s.chars().map(|c| c as u32).collect()
+}
+
+/// A Lean name component.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NamePart {
+    Str(String),
+    Num(String),
+}
+
+/// `name_digest` of a name given as its components, outermost prefix first (`Nat.add` is
+/// `[Str("Nat"), Str("add")]`). `Num` holds a decimal numeral.
+pub fn name_digest(parts: &[NamePart]) -> Result<Digest> {
+    let mut d = hash_tagged(tag::NAME_ANON, &[], &[])?;
+    for p in parts {
+        d = match p {
+            NamePart::Str(s) => hash_packed(tag::NAME_STR, &code_points(s), &[d])?,
+            NamePart::Num(n) => hash_packed(tag::NAME_NUM, &nat_digits(n)?, &[d])?,
+        };
+    }
+    Ok(d)
+}
+
+// ------------------------------------------------------------------------------------------------
+// Section 5: declarations
+// ------------------------------------------------------------------------------------------------
+
+/// Address and info digest of a declaration.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AddrInfo {
+    pub address: Digest,
+    pub info: Digest,
+}
+
+pub fn axiom(u: u64, ty: &Digest) -> Result<AddrInfo> {
+    Ok(AddrInfo {
+        address: hash_tagged(tag::ADDR_AXIOM, &[u], &[*ty])?,
+        info: hash_tagged(tag::INFO_AXIOM, &[u], &[*ty])?,
+    })
+}
+pub fn definition(u: u64, ty: &Digest, value: &Digest) -> Result<AddrInfo> {
+    Ok(AddrInfo {
+        address: hash_tagged(tag::ADDR_DEF, &[u], &[*ty, *value])?,
+        info: hash_tagged(tag::INFO_DEF, &[u], &[*ty, *value])?,
+    })
+}
+pub fn theorem(u: u64, ty: &Digest) -> Result<AddrInfo> {
+    Ok(AddrInfo {
+        address: hash_tagged(tag::ADDR_THM, &[u], &[*ty])?,
+        info: hash_tagged(tag::INFO_THM, &[u], &[*ty])?,
+    })
+}
+pub fn opaque(u: u64, ty: &Digest, value: &Digest) -> Result<AddrInfo> {
+    Ok(AddrInfo {
+        address: hash_tagged(tag::ADDR_OPAQUE, &[u], &[*ty, *value])?,
+        info: hash_tagged(tag::INFO_OPAQUE, &[u], &[*ty])?,
+    })
+}
+
+/// Roles of block members (section 5.2).
+pub mod role {
+    pub const INDUCTIVE: u64 = 0;
+    pub const CONSTRUCTOR: u64 = 1;
+    pub const RECURSOR: u64 = 2;
+}
+
+/// One inductive type of a block, with block-relative digests of its type and constructor types.
+#[derive(Clone, Debug)]
+pub struct IndSpec {
+    pub ty: Digest,
+    pub ctors: Vec<Digest>,
+}
+
+pub fn ind_spec(spec: &IndSpec) -> Result<Digest> {
+    let mut payload = vec![spec.ty];
+    payload.extend(&spec.ctors);
+    hash_tagged(tag::IND_SPEC, &[spec.ctors.len() as u64], &payload)
+}
+
+/// The address of a (non-nested) inductive block.
+pub fn block_address(u: u64, num_params: u64, specs: &[IndSpec]) -> Result<Digest> {
+    let payload = specs.iter().map(ind_spec).collect::<Result<Vec<_>>>()?;
+    hash_tagged(
+        tag::ADDR_BLOCK,
+        &[u, num_params, specs.len() as u64],
+        &payload,
+    )
+}
+
+pub fn member_address(block: &Digest, role: u64, i: u64, j: u64) -> Result<Digest> {
+    hash_tagged(tag::ADDR_MEMBER, &[role, i, j], &[*block])
+}
+
+pub fn inductive_info(
+    u: u64,
+    num_params: u64,
+    num_indices: u64,
+    num_ctors: u64,
+    is_rec: bool,
+    ty: &Digest,
+) -> Result<Digest> {
+    hash_tagged(
+        tag::INFO_IND,
+        &[u, num_params, num_indices, num_ctors, is_rec as u64],
+        &[*ty],
+    )
+}
+
+pub fn constructor_info(u: u64, num_params: u64, num_fields: u64, ty: &Digest) -> Result<Digest> {
+    hash_tagged(tag::INFO_CTOR, &[u, num_params, num_fields], &[*ty])
+}
+
+/// A recursor rule: constructor address, number of fields, digest of the right-hand side.
+#[derive(Clone, Copy, Debug)]
+pub struct RecRule {
+    pub ctor: Digest,
+    pub nfields: u64,
+    pub rhs: Digest,
+}
+
+pub fn rec_rule(rule: &RecRule) -> Result<Digest> {
+    hash_tagged(tag::REC_RULE, &[rule.nfields], &[rule.ctor, rule.rhs])
+}
+
+#[derive(Clone, Debug)]
+pub struct RecursorInfo {
+    pub u: u64,
+    pub num_params: u64,
+    pub num_indices: u64,
+    pub num_motives: u64,
+    pub num_minors: u64,
+    pub k: bool,
+    pub ty: Digest,
+    pub rules: Vec<RecRule>,
+}
+
+pub fn recursor_info(r: &RecursorInfo) -> Result<Digest> {
+    let mut payload = vec![r.ty];
+    for rule in &r.rules {
+        payload.push(rec_rule(rule)?);
+    }
+    hash_tagged(
+        tag::INFO_REC,
+        &[
+            r.u,
+            r.num_params,
+            r.num_indices,
+            r.num_motives,
+            r.num_minors,
+            r.k as u64,
+            r.rules.len() as u64,
+        ],
+        &payload,
+    )
+}
+
+/// Quotient kinds (section 5.3).
+pub mod quot_kind {
+    pub const QUOT: u64 = 0;
+    pub const MK: u64 = 1;
+    pub const LIFT: u64 = 2;
+    pub const IND: u64 = 3;
+}
+
+pub fn quot_package(eq_address: &Digest) -> Digest {
+    hash_tagged(tag::ADDR_QUOT_PKG, &[], &[*eq_address]).unwrap()
+}
+pub fn quot_member(package: &Digest, kind: u64, u: u64, ty: &Digest) -> Result<AddrInfo> {
+    Ok(AddrInfo {
+        address: hash_tagged(tag::ADDR_QUOT, &[kind], &[*package])?,
+        info: hash_tagged(tag::INFO_QUOT, &[u], &[*ty])?,
+    })
+}
+
+// ------------------------------------------------------------------------------------------------
+// Sections 6 and 7: axiom sets, cores, leaves, trees
+// ------------------------------------------------------------------------------------------------
+
+/// The order on addresses: element-wise on canonical integers, element 0 first.
+pub fn cmp_digest(a: &Digest, b: &Digest) -> std::cmp::Ordering {
+    let ka = a.map(|x| x.as_canonical_u32());
+    let kb = b.map(|x| x.as_canonical_u32());
+    ka.cmp(&kb)
+}
+
+/// The canonical list of an axiom set: sorted, without duplicates.
+pub fn canonical_axioms(addresses: &[Digest]) -> Vec<Digest> {
+    let mut v = addresses.to_vec();
+    v.sort_by(cmp_digest);
+    v.dedup();
+    v
+}
+
+/// Digest of the axiom set with these members (any order, duplicates allowed).
+pub fn axiom_set(addresses: &[Digest]) -> Result<Digest> {
+    let v = canonical_axioms(addresses);
+    hash_tagged(tag::AXSET, &[v.len() as u64], &v)
+}
+
+pub fn core(address: &Digest, info: &Digest, axioms: &Digest) -> Digest {
+    hash_tagged(tag::CORE, &[], &[*address, *info, *axioms]).unwrap()
+}
+
+pub fn leaf(core: &Digest, name: &Digest, stratum: u64) -> Result<Digest> {
+    hash_tagged(tag::LEAF, &[stratum], &[*core, *name])
+}
+
+pub fn node(left: &Digest, right: &Digest) -> Digest {
+    hash_tagged(tag::NODE, &[], &[*left, *right]).unwrap()
+}
+
+pub fn empty() -> Digest {
+    hash_tagged(tag::EMPTY, &[], &[]).unwrap()
+}
+
+pub fn export_node(left: &Digest, right: &Digest) -> Digest {
+    hash_tagged(tag::EXPORT_NODE, &[], &[*left, *right]).unwrap()
+}
+
+pub fn export_empty() -> Digest {
+    hash_tagged(tag::EXPORT_EMPTY, &[], &[]).unwrap()
+}
+
+/// The canonical tree shape of section 7.
+pub fn canonical_tree(
+    items: &[Digest],
+    node: &impl Fn(&Digest, &Digest) -> Digest,
+    empty: Digest,
+) -> Digest {
+    match items.len() {
+        0 => empty,
+        1 => items[0],
+        n => {
+            let m = largest_power_of_two_below(n);
+            node(
+                &canonical_tree(&items[..m], node, empty),
+                &canonical_tree(&items[m..], node, empty),
+            )
+        }
+    }
+}
+
+/// Largest power of two strictly below `n`, for `n >= 2`.
+pub fn largest_power_of_two_below(n: usize) -> usize {
+    assert!(n >= 2);
+    let mut m = 1;
+    while m * 2 < n {
+        m *= 2;
+    }
+    m
+}
+
+/// The public value `exports` of a kernel proof: the canonical export tree over cores.
+pub fn export_tree(cores: &[Digest]) -> Digest {
+    canonical_tree(cores, &export_node, export_empty())
+}
+
+/// The subtree a link proof contributes: the canonical tree over leaves.
+pub fn leaf_tree(leaves: &[Digest]) -> Digest {
+    canonical_tree(leaves, &node, empty())
+}
+
+/// Digest as canonical integers.
+pub fn to_u32s(d: &Digest) -> [u32; 8] {
+    d.map(|x| x.as_canonical_u32())
+}
+
+/// Digest from canonical integers. Panics on a value `>= p`.
+pub fn from_u32s(v: [u32; 8]) -> Digest {
+    v.map(|x| {
+        assert!(x < F::ORDER_U32);
+        F::from_u32(x)
+    })
+}
