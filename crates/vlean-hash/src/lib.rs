@@ -379,6 +379,23 @@ pub fn member_address(block: &Digest, role: u64, i: u64, j: u64) -> Result<Diges
     hash_tagged(tag::ADDR_MEMBER, &[role, i, j], &[*block])
 }
 
+/// Type and recursor addresses for a single constructor-free type with no parameters.
+pub fn empty_inductive_addresses(u: u64, name: Digest, ty: Digest) -> Result<[Digest; 2]> {
+    let block = block_address(
+        u,
+        0,
+        &[IndSpec {
+            name,
+            ty,
+            ctors: vec![],
+        }],
+    )?;
+    Ok([
+        member_address(&block, 0, 0, 0)?,
+        member_address(&block, 2, 0, 0)?,
+    ])
+}
+
 pub fn inductive_info(
     u: u64,
     num_params: u64,

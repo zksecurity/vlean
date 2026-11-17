@@ -21,6 +21,7 @@ mod equality;
 mod fvars;
 pub use fvars::FreeVariable;
 mod levels;
+mod occurrence;
 mod rollback;
 mod scopes;
 mod structural;

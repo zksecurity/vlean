@@ -49,21 +49,20 @@ impl<'a> Hashes<'a> {
                     })?));
             }
         }
-        for (id, row) in cert.slots.rows.iter().enumerate() {
-            if row.node.role != SlotRole::Imported {
-                roots.push(Node::Address(id as Id));
-            } else {
-                ensure!(
-                    values.contains_key(&Node::Address(id as Id)),
-                    "slot lacks import opening"
-                );
-            }
-        }
+        let mut empty_blocks = Vec::new();
         for rule in &cert.rules {
             let (key, node): (_, fn(Id) -> Node) = match rule.rule.as_str() {
                 "digest" => ("e", Node::Expr),
                 "ldigest" => ("l", Node::Level),
                 "ladigest" => ("us", Node::Levels),
+                "adm-empty" => {
+                    let member = |name: &str| match rule.fields[name] {
+                        Field::Integer(id) => id,
+                        _ => unreachable!("normalized slot field"),
+                    };
+                    empty_blocks.push((member("c"), member("r")));
+                    continue;
+                }
                 _ => continue,
             };
             let Field::Integer(id) = rule.fields[key] else {
@@ -77,6 +76,56 @@ impl<'a> Hashes<'a> {
             chains: FxHashMap::default(),
             declarations: FxHashMap::default(),
         };
+        for &(c, r) in &empty_blocks {
+            let slot = &cert.slots.rows[c as usize].node;
+            let ty = Node::Expr(slot.ty);
+            hashes.compute(ty)?;
+            let [ind, rec] =
+                hash::empty_inductive_addresses(slot.u, digest(slot.name)?, hashes.values[&ty])?;
+            for (id, address) in [(c, ind), (r, rec)] {
+                ensure!(
+                    hashes.values.insert(Node::Address(id), address).is_none(),
+                    "duplicate constructor-free member slot"
+                );
+            }
+        }
+        for (c, r) in empty_blocks {
+            let ind_slot = &cert.slots.rows[c as usize].node;
+            let rec_slot = &cert.slots.rows[r as usize].node;
+            let ind_ty = Node::Expr(ind_slot.ty);
+            let rec_ty = Node::Expr(rec_slot.ty);
+            hashes.compute(rec_ty)?;
+            let ind = hash::inductive_info(ind_slot.u, 0, 0, 0, false, &hashes.values[&ind_ty])?;
+            let rec = hash::recursor_info(&hash::RecursorInfo {
+                u: rec_slot.u,
+                num_params: 0,
+                num_indices: 0,
+                num_motives: 1,
+                num_minors: 0,
+                k: false,
+                ty: hashes.values[&rec_ty],
+                rules: vec![],
+            })?;
+            for (id, info) in [(c, ind), (r, rec)] {
+                hashes.declarations.insert(
+                    id,
+                    AddrInfo {
+                        address: hashes.values[&Node::Address(id)],
+                        info,
+                    },
+                );
+            }
+        }
+        for (id, row) in cert.slots.rows.iter().enumerate() {
+            if row.node.role != SlotRole::Imported {
+                roots.push(Node::Address(id as Id));
+            } else {
+                ensure!(
+                    hashes.values.contains_key(&Node::Address(id as Id)),
+                    "slot lacks import opening"
+                );
+            }
+        }
         for root in roots {
             hashes.compute(root)?;
         }
@@ -173,7 +222,7 @@ impl<'a> Hashes<'a> {
                     SlotKind::Definition => hash::definition(slot.u, &name, ty, val())?,
                     SlotKind::Theorem => hash::theorem(slot.u, &name, ty)?,
                     SlotKind::Opaque => hash::opaque(slot.u, &name, ty, val())?,
-                    _ => return Err(eyre!("admission of an import-only declaration")),
+                    _ => return Err(eyre!("missing inductive admission for slot {id}")),
                 };
                 self.declarations.insert(id, addr);
                 addr.address

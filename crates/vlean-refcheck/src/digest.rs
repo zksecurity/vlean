@@ -14,6 +14,7 @@ enum Node {
 
 pub(crate) struct Digests<'a> {
     imported: &'a FxHashMap<Id, hash::Digest>,
+    empty_members: FxHashMap<Id, hash::Digest>,
     values: FxHashMap<Node, hash::Digest>,
 }
 
@@ -21,6 +22,7 @@ impl<'a> Digests<'a> {
     pub fn new(imported: &'a FxHashMap<Id, hash::Digest>) -> Self {
         Self {
             imported,
+            empty_members: FxHashMap::default(),
             values: FxHashMap::default(),
         }
     }
@@ -40,12 +42,50 @@ impl<'a> Digests<'a> {
     pub fn declaration(&mut self, stores: &Stores<'_>, id: Id) -> Result<hash::AddrInfo> {
         let slot = stores.slots.get(id)?;
         let ty = self.expr(stores, slot.ty)?;
+        if let Some(&address) = self.empty_members.get(&id) {
+            let info = match slot.kind {
+                SlotKind::Inductive => hash::inductive_info(slot.u, 0, 0, 0, false, &ty)?,
+                SlotKind::Recursor => hash::recursor_info(&hash::RecursorInfo {
+                    u: slot.u,
+                    num_params: 0,
+                    num_indices: 0,
+                    num_motives: 1,
+                    num_minors: 0,
+                    k: false,
+                    ty,
+                    rules: vec![],
+                })?,
+                _ => return Err(Error("incorrect constructor-free member kind".into())),
+            };
+            return Ok(hash::AddrInfo { address, info });
+        }
         let value = if matches!(slot.kind, SlotKind::Definition | SlotKind::Opaque) {
             Some(self.expr(stores, slot.value.expect("checked admitted value"))?)
         } else {
             None
         };
         declaration_hash(&slot.kind, slot.u, canonical(slot.name)?, ty, value)
+    }
+
+    /// Addresses depend only on the closed sort and the inductive name. Index
+    /// them before hashing recursor types, which refer to the inductive slot.
+    /// The ranked replay below must still validate every admission row.
+    pub fn empty_block(&mut self, stores: &Stores<'_>, c: Id, r: Id) -> Result<()> {
+        let slot = stores.slots.get(c)?;
+        require(
+            matches!(stores.expressions.get(slot.ty)?.node, ExprNode::Sort { .. }),
+            "constructor-free inductive type must be a sort",
+        )?;
+        let ty = self.expr(stores, slot.ty)?;
+        let [ind, rec] = hash::empty_inductive_addresses(slot.u, canonical(slot.name)?, ty)?;
+        for (id, addr) in [(c, ind), (r, rec)] {
+            require(
+                !self.imported.contains_key(&id) && self.empty_members.insert(id, addr).is_none(),
+                "duplicate constructor-free member slot",
+            )?;
+            self.values.insert(Node::Address(id), addr);
+        }
+        Ok(())
     }
 
     fn compute(&mut self, stores: &Stores<'_>, root: Node) -> Result<hash::Digest> {

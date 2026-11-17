@@ -36,7 +36,7 @@ fn checks_real_recursive_indexed_structure_and_mutual_blocks() {
     }
     let report = check_all(&mut env, decls, OPTS);
     assert!(report.failed.is_empty(), "{:?}", report.failed);
-    assert_eq!(report.checked_blocks, 6);
+    assert_eq!(report.checked_blocks, 8);
     assert_eq!(report.unchecked_blocks, 0);
 }
 
@@ -131,4 +131,31 @@ fn a_recursor_name_collision_preserves_the_previous_declaration() {
     assert_eq!(env.get(old.name), Some(&old));
     assert_eq!(env.consts.len(), 1);
     assert_eq!(env.store.len(), len);
+}
+
+#[test]
+fn records_syntactic_occurrence_by_member_name_and_rolls_back_on_failure() {
+    use vlean_trace::{emission::Recording, tc::TypeChecker};
+
+    let (mut env, decls) = load(FIXTURE).unwrap();
+    let (types, _, _) = block(&env, "Nat", decls);
+    let name = types[0].name;
+    let member = env.store.cnst(name, &[]);
+    let one = env.store.levels.one();
+    let different_levels = env.store.cnst(name, &[one]);
+    let unrelated = env.store.cnst(name + 1, &[]);
+    let var = env.store.mk_fvar(member, None);
+    let sort = env.store.sort(one);
+    let pi = env.store.pi(unrelated, different_levels);
+    let mut r = Recording::new();
+    let tc = TypeChecker::new(&mut env, OPTS);
+    assert!(r.occurs(&tc, pi, &[member]).unwrap());
+    assert!(!r.occurs(&tc, unrelated, &[member]).unwrap());
+    assert!(!r.occurs(&tc, var, &[member]).unwrap());
+    let len = r.rules().len();
+    assert!(r.occurs(&tc, pi, &[member]).unwrap());
+    assert_eq!(r.rules().len(), len);
+    let before = r.clone();
+    assert!(r.occurs(&tc, pi, &[sort]).is_err());
+    assert_eq!(r, before);
 }

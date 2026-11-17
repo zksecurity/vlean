@@ -63,6 +63,9 @@ pub(crate) enum Bus {
     Power,
     ExportTree,
     ExportCore,
+    IndMember,
+    Occurs,
+    LevelParams,
 }
 
 impl Bus {

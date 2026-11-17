@@ -4,7 +4,7 @@ use vlean_hash as hash;
 
 use crate::digest::Digests;
 use crate::structural::{Fact as StructuralFact, LevelShape, Structural};
-use crate::{natural, number, require, Error, Result, Stores};
+use crate::{canonical, natural, number, require, Error, Result, Stores};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum Fact {
@@ -59,6 +59,13 @@ impl Facts {
             replay.reduction()?
         } else if name.starts_with("defeq-") {
             replay.equality()?
+        } else if name == "adm-empty" {
+            for id in replay.empty_admission()? {
+                let slot = stores.slots.get(id)?;
+                self.0.insert((Fact::ConstType(id, slot.u, slot.ty), rank));
+                self.0.insert((Fact::Admitted(id), rank));
+            }
+            return Ok(());
         } else if name.starts_with("adm-") {
             let id = replay.admission()?;
             let slot = stores.slots.get(id)?;
@@ -666,6 +673,60 @@ impl Replay<'_, '_> {
             _ => return Err(Error("unsupported equality rule".into())),
         }
         Ok(DefEq(a, b))
+    }
+
+    fn empty_admission(&self) -> Result<[Id; 2]> {
+        let [c, r] = [self.n("c"), self.n("r")];
+        let ind = self.stores.slots.get(c)?;
+        let rec = self.stores.slots.get(r)?;
+        let expr = |id| self.stores.expressions.get(id).map(|e| &e.node);
+        let empty = hash::axiom_set(&[])?;
+        for (slot, kind, u) in [
+            (ind, SlotKind::Inductive, ind.u),
+            (rec, SlotKind::Recursor, ind.u + 1),
+        ] {
+            require(
+                slot.kind == kind
+                    && slot.u == u
+                    && slot.value.is_none()
+                    && slot.role == SlotRole::Admitted { rank: self.rank }
+                    && canonical(self.stores.axioms.get(slot.ax)?.digest)? == empty,
+                "constructor-free member interface mismatch",
+            )?;
+        }
+        require(
+            canonical(rec.name)? == hash::name_str(&canonical(ind.name)?, "rec")?,
+            "constructor-free recursor name mismatch",
+        )?;
+        let invalid = || Error("constructor-free recursor type mismatch".into());
+        let pi = |id| match *expr(id)? {
+            ExprNode::Pi { domain, body } => Ok((domain, body)),
+            _ => Err(invalid()),
+        };
+        let (motive, result) = pi(rec.ty)?;
+        let (i, sort) = pi(motive)?;
+        let ExprNode::Const { slot, levels } = *expr(i)? else {
+            return Err(invalid());
+        };
+        let ExprNode::Sort { level } = *expr(sort)? else {
+            return Err(invalid());
+        };
+        let (major, app) = pi(result)?;
+        let ExprNode::App { function, argument } = *expr(app)? else {
+            return Err(invalid());
+        };
+        require(
+            slot == c
+                && self.stores.level_arrays.get(levels)?.len == ind.u
+                && self.stores.levels.get(level)?.node == LevelNode::Param { index: 0 }
+                && major == i
+                && *expr(function)? == ExprNode::Bvar { index: 1 }
+                && *expr(argument)? == ExprNode::Bvar { index: 0 },
+            "constructor-free recursor type mismatch",
+        )?;
+        self.structural
+            .premise(StructuralFact::LevelParams(levels, 1))?;
+        Ok([c, r])
     }
 
     fn admission(&self) -> Result<Id> {

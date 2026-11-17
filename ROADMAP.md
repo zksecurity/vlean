@@ -2,7 +2,7 @@
 
 Status: 2026-11-17. Steps 1 to 4 are done. Step 5 (tracer and measurements) is in progress, and
 the kernel port checks `Init` and `Lean`. Phase A is done, including the native CPU proofs and
-measurement baseline in A5. Next is B1, linking a kernel proof to an import context.
+measurement baseline in A5. C1 inductive admission is in progress before Phase B.
 
 `DESIGN.md` is the source of truth for the design. This file says what to build, in what order, and
 how to tell that a step is done. Read `DESIGN.md` first, in particular its "How to read it" notes,
@@ -46,7 +46,8 @@ step 5 tracer (port done) ──> A1 certificate format ──> A2 tracer emissi
                      D  DSL, rule groups, measurements-driven optimization, GPU
 ```
 
-Step 5's measurements run alongside phases A and B; they no longer block them.
+Step 5's measurements run alongside circuit work. The order above shows the original composition
+sequence. C1 admission was started after A5 and can be proved natively without composition.
 
 ## Done
 
@@ -358,6 +359,17 @@ matches `vlean-import`, and every A3 mutation is rejected by the circuit.
       eta, K-like reduction, unit-like types, and the admission stages of `DESIGN.md` section 8.9;
       review as in step 4; tracer emission; circuits. Target: real `Init` declarations that use
       `Nat`, `Eq`, and structures.
+  - [x] **Constructor-free admission.** Check singleton blocks with a sort type, no term
+        parameters or indices, and zero constructors. Derive the type and recursor cores in
+        the AIR, including the universe shift. Replay and prove `Empty`, `PEmpty`, `False`,
+        their recursors, and a definition that uses `Empty.rec` in the same batch.
+  - [x] **Occurrence rules.** Record and verify total syntactic occurrence against an explicit
+        member array. Exercise member and occurrence witness mutations. See `DESIGN.md` section 11.11.
+  - [ ] **Admission with constructors and indices.** Bind the complete block membership and
+        block-relative hashes, check telescope and positivity premises, then construct the
+        recursors and verify their rule payloads. Cover indexed and mutual blocks.
+  - [ ] **Inductive reduction and equality.** Use the checked member infos for iota, projection,
+        structure eta, K-like and unit-like rules.
 - [ ] **C2. Literals and quotients.** Nat and String literals, the accelerated Nat operations,
       the primitives table and its digest, quotient reduction.
 - [ ] **C3. Nested inductive types** (decision 38). Port `elim_nested_inductive_fn`; final hashing

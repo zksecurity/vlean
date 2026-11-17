@@ -851,14 +851,42 @@ pub fn emit_selected(
                 }
             }
             Declaration::Inductive { types, ctors, recs } => {
-                for c in types.into_iter().chain(ctors).chain(recs) {
-                    let name = env.name_string(c.name);
-                    if requested.contains(&name) {
-                        return error(format!(
-                            "{name}: inductive admission is outside the base catalogue"
-                        ));
+                let members = || types.iter().chain(&ctors).chain(&recs);
+                let selected: Vec<_> = members()
+                    .filter_map(|c| {
+                        let name = env.name_string(c.name);
+                        requested.contains(&name).then_some((name, c.name))
+                    })
+                    .collect();
+                if selected.is_empty() {
+                    for c in types.into_iter().chain(ctors).chain(recs) {
+                        env.add(c);
                     }
-                    env.add(c);
+                } else {
+                    let ([ind], [], [rec]) = (types.as_slice(), ctors.as_slice(), recs.as_slice())
+                    else {
+                        return error(format!(
+                            "{}: inductive admission currently requires a single constructor-free type",
+                            selected[0].0
+                        ));
+                    };
+                    for c in members() {
+                        if batch.boundary.get(c.name)?.interface != *c {
+                            return error("inductive block differs from frozen interface");
+                        }
+                    }
+                    batch.recording.admit_empty_inductive(
+                        &mut env,
+                        ind.clone(),
+                        rec.clone(),
+                        Options {
+                            unfold_theorems: false,
+                        },
+                    )?;
+                    for (name, id) in selected {
+                        found.insert(name);
+                        batch.exports.push(id);
+                    }
                 }
             }
         }

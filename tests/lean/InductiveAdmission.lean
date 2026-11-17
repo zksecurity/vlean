@@ -9,3 +9,5 @@ end
 inductive SmallChoice : Prop where
   | left : SmallChoice
   | right : SmallChoice
+
+def eliminateEmpty : (motive : Empty → Sort u) → (x : Empty) → motive x := @Empty.rec

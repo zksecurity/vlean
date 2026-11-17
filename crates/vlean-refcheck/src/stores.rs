@@ -220,7 +220,7 @@ impl<'a> Stores<'a> {
                     return Err(Error(format!("slot {id} admission rank out of range")));
                 }
                 match slot.kind {
-                    SlotKind::Axiom => (),
+                    SlotKind::Axiom | SlotKind::Inductive | SlotKind::Recursor => (),
                     SlotKind::Definition | SlotKind::Theorem | SlotKind::Opaque => {
                         require(slot.value.is_some(), "admitted slot needs a value")?
                     }

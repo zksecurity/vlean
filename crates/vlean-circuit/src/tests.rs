@@ -21,6 +21,7 @@ const PHASE: &str = include_str!("../../../tests/lean/PhaseA.ndjson");
 const INIT: &str = include_str!("../../../tests/lean/InitSelected.ndjson");
 const EXISTS_TRUE_LEFT: &str = include_str!("../../../tests/lean/ExistsTrueLeft.ndjson");
 const ETA_DOMAIN: &str = include_str!("../../../tests/lean/EtaDomain.ndjson");
+const INDUCTIVES: &str = include_str!("../../../tests/lean/InductiveAdmission.ndjson");
 const PHASE_EXPORTS: &[&str] = &[
     "baseP",
     "baseProof",
@@ -53,6 +54,19 @@ const BATCHES: &[(&str, &str, &[&str])] = &[
     ),
     ("ExistsTrueLeft", EXISTS_TRUE_LEFT, &["exists_true_left"]),
     ("EtaDomain", ETA_DOMAIN, &["witness"]),
+    (
+        "Constructor-free inductives",
+        INDUCTIVES,
+        &[
+            "Empty",
+            "Empty.rec",
+            "PEmpty",
+            "PEmpty.rec",
+            "False",
+            "False.rec",
+            "eliminateEmpty",
+        ],
+    ),
 ];
 
 fn emit(source: &str, names: &[&str]) -> Certificate {
@@ -401,4 +415,114 @@ fn check_lambda_rejects_a_local_variable_left_by_abs_keep() {
         &traces,
         "a check-lam result containing its local variable",
     );
+}
+
+#[test]
+fn occurrence_evidence_uses_the_actual_expression_and_block_members() {
+    use vlean_cert::{ArrayNode, ExpressionArray};
+
+    let mut cert = emit(INDUCTIVES, &["Empty.rec"]);
+    let expr = |id: u64| &cert.stores.expressions.rows[id as usize].node.node;
+    let rec_slot = &cert.slots.rows[cert.exports[0] as usize].node;
+    let ExprNode::Pi { domain: motive, .. } = *expr(rec_slot.ty) else {
+        panic!("expected motive binder");
+    };
+    let ExprNode::Pi {
+        domain: ind,
+        body: sort,
+    } = *expr(motive)
+    else {
+        panic!("expected motive");
+    };
+    let ExprNode::Const { slot, .. } = *expr(ind) else {
+        panic!("expected the inductive constant");
+    };
+    let arrays = &mut cert.stores.expression_arrays;
+    let nil = arrays
+        .rows
+        .iter()
+        .find(|row| row.node.node == ArrayNode::Nil)
+        .unwrap();
+    let nil = nil.id(arrays.providers).unwrap();
+    let block = arrays.rows.len() as u64;
+    assert_eq!(arrays.providers, 1);
+    arrays.rows.push(Row {
+        seq: block,
+        tag: 0,
+        node: ExpressionArray {
+            node: ArrayNode::Snoc {
+                prefix: nil,
+                entry: ind,
+            },
+            len: 1,
+            lbr: 0,
+            fvb: 0,
+        },
+    });
+    let row = |rule: &str, fields: &[(&str, u64)]| RuleInstance {
+        rule: rule.to_owned(),
+        fields: fields
+            .iter()
+            .map(|&(k, v)| (k.to_owned(), Field::Integer(v)))
+            .collect(),
+        rank: None,
+    };
+    cert.rules.extend([
+        row("ind-member-nil", &[("block", nil), ("c", slot)]),
+        row(
+            "ind-member-snoc",
+            &[
+                ("block", block),
+                ("p", nil),
+                ("entry", ind),
+                ("c", slot),
+                ("t", slot),
+                ("inner", 0),
+                ("bit", 1),
+            ],
+        ),
+        row(
+            "occurs-const",
+            &[("e", ind), ("block", block), ("c", slot), ("bit", 1)],
+        ),
+        row("occurs-leaf", &[("e", sort), ("block", block)]),
+        row(
+            "occurs-pi",
+            &[
+                ("e", motive),
+                ("block", block),
+                ("a", ind),
+                ("b", sort),
+                ("left", 1),
+                ("right", 0),
+                ("bit", 1),
+            ],
+        ),
+    ]);
+
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+    vlean_refcheck::check(&cert).unwrap();
+    let traces = circuit.traces(&cert, &vk).unwrap();
+    engine.debug(&circuit.airs(), &proving_ctx(&traces));
+
+    for (name, field, number) in [
+        ("ind-member-snoc", "bit", 0),
+        ("ind-member-snoc", "inner", 1),
+        ("occurs-pi", "bit", 0),
+        ("occurs-leaf", "e", ind),
+    ] {
+        let mut changed = cert.clone();
+        changed
+            .rules
+            .iter_mut()
+            .find(|row| row.rule == name)
+            .unwrap()
+            .fields
+            .insert(field.into(), Field::Integer(number));
+        assert!(vlean_refcheck::check(&changed).is_err(), "{name} {field}");
+        let (traces, _) = crate::witness::build(&circuit, &changed, &vk).unwrap();
+        reject_trace(&engine, &circuit, &traces, &format!("{name} {field}"));
+    }
 }

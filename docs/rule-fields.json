@@ -1860,6 +1860,147 @@
           ]
         }
       ]
+    },
+    {
+      "rule": "ind-member-nil",
+      "ranked": false,
+      "fields": {
+        "block": "expression_array",
+        "c": "slot"
+      },
+      "conclusion": "Member(c,block)=0",
+      "premises": []
+    },
+    {
+      "rule": "ind-member-snoc",
+      "ranked": false,
+      "fields": {
+        "bit": "natural",
+        "block": "expression_array",
+        "c": "slot",
+        "entry": "expression",
+        "inner": "natural",
+        "p": "expression_array",
+        "t": "slot"
+      },
+      "conclusion": "Member(c,block)=bit",
+      "premises": []
+    },
+    {
+      "rule": "occurs-app",
+      "ranked": false,
+      "fields": {
+        "a": "expression",
+        "b": "expression",
+        "bit": "natural",
+        "block": "expression_array",
+        "e": "expression",
+        "left": "natural",
+        "right": "natural"
+      },
+      "conclusion": "Occurs(e,block)=bit",
+      "premises": []
+    },
+    {
+      "rule": "occurs-const",
+      "ranked": false,
+      "fields": {
+        "bit": "natural",
+        "block": "expression_array",
+        "c": "slot",
+        "e": "expression"
+      },
+      "conclusion": "Occurs(e,block)=bit",
+      "premises": []
+    },
+    {
+      "rule": "occurs-lam",
+      "ranked": false,
+      "fields": {
+        "a": "expression",
+        "b": "expression",
+        "bit": "natural",
+        "block": "expression_array",
+        "e": "expression",
+        "left": "natural",
+        "right": "natural"
+      },
+      "conclusion": "Occurs(e,block)=bit",
+      "premises": []
+    },
+    {
+      "rule": "occurs-leaf",
+      "ranked": false,
+      "fields": {
+        "block": "expression_array",
+        "e": "expression"
+      },
+      "conclusion": "Occurs(e,block)=0",
+      "premises": []
+    },
+    {
+      "rule": "occurs-let",
+      "ranked": false,
+      "fields": {
+        "a": "expression",
+        "b": "expression",
+        "bit": "natural",
+        "block": "expression_array",
+        "e": "expression",
+        "left": "natural",
+        "right": "natural",
+        "v": "expression",
+        "value": "natural"
+      },
+      "conclusion": "Occurs(e,block)=bit",
+      "premises": []
+    },
+    {
+      "rule": "occurs-pi",
+      "ranked": false,
+      "fields": {
+        "a": "expression",
+        "b": "expression",
+        "bit": "natural",
+        "block": "expression_array",
+        "e": "expression",
+        "left": "natural",
+        "right": "natural"
+      },
+      "conclusion": "Occurs(e,block)=bit",
+      "premises": []
+    },
+    {
+      "rule": "adm-empty",
+      "fields": {
+        "c": "slot",
+        "r": "slot"
+      },
+      "ranked": true,
+      "conclusion": "Admitted(c), Admitted(r), ConstType(c,u), ConstType(r,u+1)",
+      "premises": []
+    },
+    {
+      "rule": "lparams-nil",
+      "fields": {
+        "us": "level_array",
+        "start": "natural"
+      },
+      "ranked": false,
+      "conclusion": "LevelParams(us,start)",
+      "premises": []
+    },
+    {
+      "rule": "lparams-snoc",
+      "fields": {
+        "us": "level_array",
+        "start": "natural",
+        "p": "level_array",
+        "u": "level"
+      },
+      "ranked": false,
+      "conclusion": "LevelParams(us,start)",
+      "premises": []
     }
   ],
   "imports": [

@@ -1,4 +1,4 @@
-//! Selected base-calculus certificate emission, with explicit conditional imports.
+//! Selected certificate emission with explicit conditional imports, and base-calculus coverage scans.
 use std::{
     fs::File,
     io::{BufReader, BufWriter, Write},

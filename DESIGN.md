@@ -8,6 +8,7 @@ is `docs/rules.md`; the tracing kernel port is in `crates/vlean-trace` (step 5 i
 is done: the certificate format and shared codec are in section 11.2 and `crates/vlean-cert`.
 A3 native replay is in section 11.9 and `crates/vlean-refcheck`. The A4 kernel circuit is in
 section 11.10 and `crates/vlean-circuit`. The A5 CPU proof baseline is in section 8.12.
+C1's constructor-free inductive admission is in section 11.11.
 
 This document records the architecture agreed in the initial design session. It is the single
 source of truth for the design and is written to be read without access to that session. The work
@@ -1818,7 +1819,7 @@ unfinished lean4lean environment model for valid inductive imports.
 
 ### 11.10 Naive kernel circuit (A4)
 
-`vlean-circuit` registers 141 AIRs. Each of the 98 wire rule names has its own AIR and static
+At A4, `vlean-circuit` registers 141 AIRs. Each of the 98 wire rule names has its own AIR and static
 interactions. The three digest assertions look up facts from additional per-constructor
 digest AIRs. The shared Rust helpers build polynomial constraints and fixed-position
 interactions. All consumers constrain the lookup count to be Boolean. Each provider has a
@@ -1891,6 +1892,38 @@ total padded row count is 656,840. The A4 key has 10,863 main columns in total. 
 per-AIR maxima are 550 columns, 394 constraints, and 116 interactions. The A4 tests use
 backend test parameters. Phase D tracks fitting a production security parameter budget.
 The measured A5 proving baseline and its parameter assumptions are in section 8.12.
+
+### 11.11 Constructor-free inductive admission (C1)
+
+Selected emission via `vlean-certify --export` supports a singleton inductive with a syntactic
+sort type and zero term parameters, indices, and constructors. Arbitrary scoped universe
+parameters are allowed. The recorder checks the exported block with the port and publishes the
+type and recursor together at one positive rank. Callers choose which member cores to export.
+The transport stays at certificate v1. The reference checker and AIR derive the same member
+addresses, infos and empty axiom sets under the fixed hashing specification. The kernel key
+has 11 additional optional AIRs. The deployed proof parameter budget remains open.
+
+The recursor is derived by verifying its exact binder and application structure against the
+inductive's slot and by requiring the original universes shifted by one position. A closed
+sort establishes the type's well-formedness. Constructor checks are vacuous and an empty
+inductive always supports large elimination. Both members expose typing at their admission
+rank. The existing ranked lookup enforces that any later use has a higher rank. See
+`docs/rules.md` section 9.1 for the rule.
+
+The accompanying membership and occurrence rules compute both Boolean outcomes from store
+edges. These rules are prerequisites for constructor checking. Admission of blocks with
+constructors still needs telescope, positivity, block-relative digest, elimination eligibility,
+and recursor construction rules. Unselected block interfaces remain conditional imports. The
+Phase A coverage scan continues to use its simple declaration predicate.
+
+The pinned Lean fixture `tests/lean/InductiveAdmission.ndjson` checks native port admission
+for recursive, indexed, mutual and structure cases. The circuit fixture checks the three
+constructor-free types from `Init`, their recursors, and `eliminateEmpty` as a closed seven-export
+batch. The native CPU proof uses the backend test parameters and is compared with the importer's
+export commitment. Mutations test recursor-slot binding, the generated name and the level shift.
+Rerunning the full `Init` export through the hardened port checked 604 non-nested blocks and
+57,942 simple declarations with zero failures and no theorem unfolding. One nested block
+was reported unchecked.
 
 ## 12. Security checklist
 
@@ -2032,6 +2065,7 @@ discharged, which yields an honest conditional proof.
 | 43 | Initial materialization | Certificate v1 import-only block-member kinds; strict selected batches plus independent conditional per-declaration coverage scans; caller supplies primitive commitment; root digest facts await A4 expansion (section 11.8) | Draft choice in A2 |
 | 44 | Init target and reconstruction boundary | Define the target by four clauses: (a) the declaration is a kernel candidate (a simple axiom, definition, theorem or opaque accepted by the pure port with theorems opaque and no excluded fragment observations); (b) its own type and value use only the eight base forms; (c) every body the kernel delta-unfolds uses only base forms; (d) its import type interfaces qualify transitively (base forms, existing constants, no quotient interface). Compute this predicate from the pure port independently of recorder errors. Reconstruct admission premises only, with isolated oracle caches/counters, literal-universe congruence and explicit live-row scan budgets. This excludes 639 candidates (386 by unfolded body, 253 by import interface), of which 28 nevertheless emit through alternate base derivations. Three named regressions are enabled; `Std.Rci.size.eq_1` stays an ignored success test, reclassified as a projection representability requirement and not fixed. Coverage is of this predicate, not of every base-derivable declaration. See sections 11.3 and 11.8. | Draft choice awaiting the owner's confirmation |
 | 45 | Naive A4 circuit profile | One AIR per wire rule, 28-bit natural and rank profile over one 16-bit table, axiom prefix membership and inclusion both ways for union, required boundary AIRs (section 11.10) | Draft choice in A4 |
+| 46 | First C1 admission slice | Admit constructor-free singleton sort types and their recursors with one ranked row. Check the canonical recursor syntax against the inductive slot and keep the hashing and certificate transports (section 11.11) | Draft choice in C1 |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
 Rows 19 to 29, 34, 37, 39, 40, 41, 42, 43, 44, and 45 were written into the draft without being put to the user as questions. They are the
@@ -2248,7 +2282,7 @@ assumption elsewhere.
 | Item | Decided in |
 |---|---|
 | Hashing of nested inductive blocks: auxiliary types and their recursors (`docs/hashing.md` section 9); the primitives table digest | milestone M4 (non-nested blocks are fixed by `docs/hashing.md` section 5.2) |
-| The `Tele` relations and every rule involving inductive types, literals, projections, or quotients | milestones M3 and M4 (the base calculus is `docs/rules.md`) |
+| The `Tele` relations, admission for inductives with constructors or indices, inductive reduction and equality, literals, projections, and quotients | milestones M3 and M4 (constructor-free admission and occurrence are specified in `docs/rules.md`) |
 | Bit widths of identifiers, ranks, strata, fv-levels, and universe-parameter indices; maximum Merkle path length | real values after step 5 (the toy used 10 bits throughout, section 10.3 item 9) |
 | The real link and join logic (Merkle path AIR, strata checks, weakening) inside the 8 spare AIRs; arity above two; the depth-tolerant `VerifierPvsAir` variant | milestone M2 (layout, key count, and presets fixed by step 1, section 10.3) |
 | Library batch time/heap/row budgets beyond the explicit A2 coverage-scan cap (section 11.8) | phase D planner measurements |

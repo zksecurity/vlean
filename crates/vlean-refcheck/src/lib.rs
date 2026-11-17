@@ -130,6 +130,13 @@ pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result
                     rank > 0 && rank < rank_limit,
                     "conclusion rank out of range",
                 )?;
+                if row.rule == "adm-empty" {
+                    hashes.empty_block(
+                        &stores,
+                        number(&row.fields, "c"),
+                        number(&row.fields, "r"),
+                    )?;
+                }
                 ranked.push((rank, index, row));
             } else {
                 if let Some(fact) = structural::conclusion(row) {

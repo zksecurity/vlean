@@ -105,6 +105,8 @@ impl Recording {
             ConstKind::Def { value, .. } => (SlotKind::Definition, Some(value)),
             ConstKind::Thm { value } => (SlotKind::Theorem, Some(value)),
             ConstKind::Opaque { value } => (SlotKind::Opaque, Some(value)),
+            ConstKind::Induct { .. } => (SlotKind::Inductive, None),
+            ConstKind::Rec { .. } => (SlotKind::Recursor, None),
             _ => {
                 return Err(KernelError::operational(
                     "admitted constant kind changed".into(),
@@ -122,6 +124,66 @@ impl Recording {
             ));
         }
         Ok(admitted.rank)
+    }
+
+    pub(crate) fn admit_empty_inductive(
+        &mut self,
+        env: &mut Env,
+        ind: ConstInfo,
+        rec: ConstInfo,
+        opts: Options,
+    ) -> R<()> {
+        self.validate_retained_arena(env)?;
+        if !matches!(
+            ind.kind,
+            ConstKind::Induct {
+                num_params: 0,
+                num_indices: 0,
+                num_nested: 0,
+                ..
+            }
+        ) || !matches!(env.store.node(ind.ty), ExprNode::Sort(_))
+        {
+            return Self::unsupported("inductive admission requires a constructor-free sort");
+        }
+        let result = self.atomic(|r| {
+            r.set_scope(rec.lparams.clone());
+            let levels: Vec<_> = rec
+                .lparams
+                .iter()
+                .skip(1)
+                .map(|&p| env.store.levels.param(p))
+                .collect();
+            let mut us = r.level_array(&levels);
+            while let Some((p, u)) = r.level_arrays[us as usize] {
+                r.structural(
+                    "lparams-snoc",
+                    &[("us", us), ("start", 1), ("p", p), ("u", u as u64)],
+                )?;
+                us = p;
+            }
+            r.structural("lparams-nil", &[("us", us), ("start", 1)])?;
+            let rank = r.push_with_floor(
+                "adm-empty",
+                &[("c", ind.name as u64), ("r", rec.name as u64)],
+                &[],
+                true,
+                r.last_admission_rank,
+            )?;
+            crate::inductive::add_inductive(
+                env,
+                opts,
+                vec![ind.clone()],
+                vec![],
+                vec![rec.clone()],
+            )?;
+            r.publish_admission(&ind, SlotKind::Inductive, None, ind.name as u64, rank);
+            r.publish_admission(&rec, SlotKind::Recursor, None, rec.name as u64, rank);
+            Ok(())
+        });
+        // Only our own block check could have rolled back after validation.
+        self.arena_retention = Some(env.store.retention_stamp());
+        result
     }
 
     pub(crate) fn emit_admission(
@@ -178,6 +240,18 @@ impl Recording {
         }
         // Previous admission is an ordering bound, not a fabricated rule premise.
         let rank = self.push_with_floor(name, &fields, &ps, true, self.last_admission_rank)?;
+        self.publish_admission(c, kind, value, axioms, rank);
+        Ok(rank)
+    }
+
+    fn publish_admission(
+        &mut self,
+        c: &ConstInfo,
+        kind: SlotKind,
+        value: Option<E>,
+        axioms: u64,
+        rank: u64,
+    ) {
         self.admission_insert(
             c.name,
             AdmittedDeclaration {
@@ -191,7 +265,6 @@ impl Recording {
         );
         self.set_constant_rank(c.name, rank);
         self.last_admission_rank = rank;
-        Ok(rank)
     }
 }
 

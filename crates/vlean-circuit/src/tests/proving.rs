@@ -29,7 +29,7 @@ use vlean_spike::{
 
 use super::{
     emit, emit_with_importer, engine, number, panic_message, reject_trace, BATCHES, ETA_DOMAIN,
-    EXISTS_TRUE_LEFT, PHASE, PHASE_EXPORTS,
+    EXISTS_TRUE_LEFT, INDUCTIVES, PHASE, PHASE_EXPORTS,
 };
 
 #[test]
@@ -50,8 +50,8 @@ fn native_proofs_match_importer_commitments() {
 
     for &(label, source, names) in BATCHES {
         let (cert, mut importer) = emit_with_importer(source, names);
-        if label == "PhaseA" {
-            assert!(cert.imports.is_empty(), "full Phase A batch must be closed");
+        if matches!(label, "PhaseA" | "Constructor-free inductives") {
+            assert!(cert.imports.is_empty(), "{label} must be closed");
         }
         let reference = vlean_refcheck::check(&cert).unwrap();
         let cores: Vec<_> = names
@@ -171,6 +171,7 @@ fn reject_proving(
                     error,
                     VerifierError::BatchConstraintError(
                         BatchConstraintError::SumClaimMismatch { .. }
+                            | BatchConstraintError::InconsistentClaims
                     )
                 ),
                 "{label}: unexpected verification error: {error:?}"
@@ -215,6 +216,50 @@ fn malformed_witnesses_are_rejected_in_debug_and_cpu_proving() {
             "{label}"
         );
     };
+    let empty = emit(INDUCTIVES, &["Empty.rec", "False.rec"]);
+    let mut wrong_rec_name = empty.clone();
+    let rec = empty.exports[0] as usize;
+    wrong_rec_name.slots.rows[rec].node.name[0] = 0;
+    assert!(vlean_refcheck::check(&wrong_rec_name).is_err());
+    reject(
+        "incorrect generated recursor name",
+        &wrong_rec_name,
+        ConstraintSum,
+    );
+
+    let mut wrong_rec_type = empty;
+    let other = wrong_rec_type.exports[1] as usize;
+    wrong_rec_type.slots.rows[rec].node.ty = wrong_rec_type.slots.rows[other].node.ty;
+    assert!(vlean_refcheck::check(&wrong_rec_type).is_err());
+    reject(
+        "recursor for a different inductive slot",
+        &wrong_rec_type,
+        ConstraintSum,
+    );
+
+    let mut wrong_universe = emit(INDUCTIVES, &["PEmpty.rec"]);
+    let bad = wrong_universe
+        .rules
+        .iter()
+        .find(|row| row.rule == "lparams-snoc")
+        .unwrap();
+    let mut bad = bad.clone();
+    bad.fields.insert("start".into(), Field::Integer(0));
+    let mut nil = wrong_universe
+        .rules
+        .iter()
+        .find(|row| row.rule == "lparams-nil")
+        .unwrap()
+        .clone();
+    nil.fields.insert("start".into(), Field::Integer(0));
+    wrong_universe.rules.extend([nil, bad]);
+    assert!(vlean_refcheck::check(&wrong_universe).is_err());
+    reject(
+        "incorrect recursor universe parameter shift",
+        &wrong_universe,
+        ConstraintSum,
+    );
+
     let honest = emit(PHASE, PHASE_EXPORTS);
     let check_sort = honest
         .rules

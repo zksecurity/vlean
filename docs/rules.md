@@ -1,11 +1,11 @@
-# vlean rule catalog v0: the base calculus
+# vlean rule catalog: base calculus and initial inductive admission
 
 Status: v0, 2026-11-17 (roadmap step 4). The native reference checker (A3) replays this
 catalog. The rule DSL (phase D) will replace it as the source of truth.
 
-Scope: the type theory without inductive types, literals, projections, and quotients. Stores,
-structural relations, the five judgments, admission of axioms, definitions, theorems, and opaque
-constants, and the batch boundary. Section numbers `8.x` refer to `DESIGN.md`.
+The base catalog covers the stores, structural relations, typing judgments, simple declaration
+admission, and batch boundary. The C1 extension covers constructor-free inductive admission.
+Section numbers `8.x` refer to `DESIGN.md`.
 
 Soundness target: the typing judgment `IsDefEq` of lean4lean (`Lean4Lean/Theory/Typing/Basic.lean`,
 revision `67f63b0`), written `Γ ⊢ e ≡ e' : A` below, with `Γ ⊢ e : A` for `Γ ⊢ e ≡ e : A`.
@@ -185,7 +185,7 @@ spine-app      e = app f a    Spine(f) = (h, as)    as' = snoc(as, a)    ==>  Sp
 spine-head     e is not an application (its kind is not app)    as = nil   ==>  Spine(e) = (e, as)
 ```
 
-Total and functional. In v0 it is not needed by any rule; the inductive rules use it.
+Total and functional. Constructor and recursor rules can use it to inspect applications.
 
 ### 3.7 Digests
 
@@ -209,6 +209,23 @@ lp-imax     l = imax a b    LPos(b)                        ==>  LPos(l)
 ```
 
 A `param` is neither; it must be split first (section 5).
+
+### 3.9 Inductive structural relations
+
+`LevelParams(us,start)` recognizes the level array `[param start, …, param (start + len - 1)]`.
+`lparams-nil` proves it for a nil cell. `lparams-snoc` requires the fact for the exact prefix
+and requires the new entry to be `param (start + len(prefix))`.
+
+`Member(c,block)=bit` scans a snoc array of constant expressions for the slot `c`. The nil row
+gives zero. A snoc row proves membership in the exact prefix, reads the appended constant's slot
+and returns the Boolean OR of prefix membership and slot equality. Its universe arguments do
+not affect membership. Future admission rules must bind the supplied array to the actual block.
+
+`Occurs(e,block)=bit` computes the kernel's syntactic occurrence test. Bound variables, free
+variables and sorts return zero. A constant uses `Member` on its slot. Application, lambda, Pi
+and let return the OR of the results on all of their immediate syntactic children. A free
+variable is an atom for this relation. Recursive premises use smaller expression or array ids.
+These relations alone give neither positivity nor admission facts.
 
 ## 4. Judgments
 
@@ -553,6 +570,29 @@ declared universe parameters (`IsType ... [] t`, which is `VConstant.WF`), the v
 (`VDefEq.WF` for the unfolding equation of a definition), and a theorem's type is a proposition.
 These are the conditions under which lean4lean's environment extension is well-formed.
 
+### 9.1 A constructor-free block
+
+`adm-empty(c,r)` admits one inductive `c` with no term parameters, indices, or constructors,
+together with its generated recursor `r`. The inductive slot has type `Sort l` under `u`
+universe parameters. The existing slot checks enforce closure and `lpb ≤ u`, so its type is
+well formed by the sort rule. The recursor has `u+1` universe parameters. Its type is exactly
+`(motive : I → Sort (param 0)) → (major : I) → motive major`. Both occurrences of `I` reference
+the inductive slot `c` at the same level array `us`, with `len(us) = u` and
+`LevelParams(us,1)`. The extra universe is allowed because Lean permits large elimination for
+an inductive with zero constructors at every result sort. There are no computation rules or
+K-like reduction.
+
+Both slots have the row's positive rank and empty axiom-set digest. The inductive's name and
+sort determine the block hash with one specification and zero constructors. The type and
+recursor addresses use member roles 0 and 2 at index 0. The recursor name must be derived by
+appending the string component `rec` to the inductive name. The normal-mode type digests and
+the fixed metadata determine the infos. Both members provide `Admitted` and `ConstType` at
+the row's rank. Either, both, or neither may appear in the batch export tree.
+
+The inductive type uses no block constants. The recursor type refers to the inductive slot
+structurally, and its digest uses that slot's already determined address. This dependency
+cannot justify a cyclic hash because the block address uses only the inductive name and sort.
+
 ## 10. Batch boundary
 
 **Import rows** (section 8.11). Each row looks up `Slot(c, kind, u, t, v)`, holds a core and its
@@ -635,7 +675,7 @@ tracer of step 5 checks this empirically), not on a translation of lean4lean der
 
 The normative machine-readable field inventory is [`rule-fields.json`](rule-fields.json), version
 0. `vlean_cert::schema::catalog()` embeds that exact file so the tracer, reference checker, and
-trace generation use one inventory. The tables below render its complete 98-rule inventory.
+trace generation use one inventory. The tables below render its complete 109-rule inventory.
 This specifies witness transport, not a new rule calculus or an AIR DSL. Sections 2 to 10 still
 define rule validity. Field-shape validation alone does not establish a derivation.
 
@@ -718,6 +758,8 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 |---|---|---|---|
 | `get-last` | EA: `a, p`; E: `e`; N: `i` | `Get(a,i)=e` | — |
 | `get-prev` | EA: `a, p`; E: `e, tail`; N: `i` | `Get(a,i)=e` | — |
+| `ind-member-nil` | EA: `block`; C: `c` | `Member(c,block)=0` | — |
+| `ind-member-snoc` | E: `entry`; EA: `block, p`; N: `bit, inner`; C: `c, t` | `Member(c,block)=bit` | — |
 | `lget-last` | LA: `a, p`; L: `e`; N: `i` | `LGet(a,i)=e` | — |
 | `lget-prev` | LA: `a, p`; L: `e, tail`; N: `i` | `LGet(a,i)=e` | — |
 | `lsub-param-hit` | L: `l, w`; N: `i` | `LSubst(l,i,w)=w` | — |
@@ -754,6 +796,14 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `abs-lam` | E: `e, A, b, A_prime, b_prime, e_prime`; EA: `s`; N: `d, k` | `Abs(e,s,d,k)=e_prime` | — |
 | `abs-pi` | E: `e, A, b, A_prime, b_prime, e_prime`; EA: `s`; N: `d, k` | `Abs(e,s,d,k)=e_prime` | — |
 | `abs-let` | E: `e, A, v, b, A_prime, v_prime, b_prime, e_prime`; EA: `s`; N: `d, k` | `Abs(e,s,d,k)=e_prime` | — |
+| `lparams-nil` | LA: `us`; N: `start` | `LevelParams(us,start)` | — |
+| `lparams-snoc` | L: `u`; LA: `p, us`; N: `start` | `LevelParams(us,start)` | — |
+| `occurs-app` | E: `a, b, e`; EA: `block`; N: `bit, left, right` | `Occurs(e,block)=bit` | — |
+| `occurs-const` | E: `e`; EA: `block`; N: `bit`; C: `c` | `Occurs(e,block)=bit` | — |
+| `occurs-lam` | E: `a, b, e`; EA: `block`; N: `bit, left, right` | `Occurs(e,block)=bit` | — |
+| `occurs-leaf` | E: `e`; EA: `block` | `Occurs(e,block)=0` | — |
+| `occurs-let` | E: `a, b, e, v`; EA: `block`; N: `bit, left, right, value` | `Occurs(e,block)=bit` | — |
+| `occurs-pi` | E: `a, b, e`; EA: `block`; N: `bit, left, right` | `Occurs(e,block)=bit` | — |
 | `spine-app` | E: `e, f, a, h`; EA: `as, as_prime` | `Spine(e)=(h,as_prime)` | — |
 | `spine-head` | E: `e`; EA: `as` | `Spine(e)=(e,as)` | — |
 | `digest` | E: `e`; D: `D` | `Digest(e)=D` | — |
@@ -813,6 +863,7 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `adm-axiom` | C: `c`; N: `u`; E: `t, S, sort_l`; L: `l`; AX: `ax` | `Admitted(c)` @r | 0: `Check(t,S)`; 1: `Red(S,sort_l)` ? (`S=sort_l`) |
 | `adm-def` | C: `c`; N: `u`; E: `t, S, sort_l, v, V`; L: `l`; AX: `ax` | `Admitted(c)` @r | 0: `Check(t,S)`; 1: `Red(S,sort_l)` ? (`S=sort_l`); 2: `Check(v,V)`; 3: `DefEq(V,t)` ? (`V=t`) |
 | `adm-thm` | C: `c`; N: `u`; E: `t, S, sort_l, v, V`; L: `l, zero`; AX: `ax` | `Admitted(c)` @r | 0: `Check(t,S)`; 1: `Red(S,sort_l)` ? (`S=sort_l`); 2: `Check(v,V)`; 3: `DefEq(V,t)` ? (`V=t`); 4: `LvlLeq(l,0,zero,0)` |
+| `adm-empty` | C: `c, r` | `Admitted(c), Admitted(r), ConstType(c,u), ConstType(r,u+1)` @r | — |
 | `adm-opaque` | C: `c`; N: `u`; E: `t, S, sort_l, v, V`; L: `l`; AX: `ax` | `Admitted(c)` @r | 0: `Check(t,S)`; 1: `Red(S,sort_l)` ? (`S=sort_l`); 2: `Check(v,V)`; 3: `DefEq(V,t)` ? (`V=t`) |
 
 ### 14.2 Import info fields

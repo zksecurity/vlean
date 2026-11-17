@@ -229,6 +229,21 @@ impl Rule<'_> {
                 self.give(Bus::LInstA, [src, us, dst]);
             }
             "inst" | "abs" | "linst" => self.expr_substitution(family, form),
+            "ind" => self.inductive_member(form),
+            "occurs" => self.occurs(form),
+            "lparams" => {
+                let (us, start) = (self.n("us"), self.n("start"));
+                if form == "nil" {
+                    let [snoc, ..] = self.la(us.clone());
+                    self.eq(snoc, c(0));
+                } else {
+                    let (p, u) = (self.n("p"), self.n("u"));
+                    let len = self.array(true, us.clone(), p.clone(), u.clone());
+                    self.lev(u, PARAM, &[start.clone() + len - c(1)]);
+                    self.need(Bus::LevelParams, [p, start.clone()]);
+                }
+                self.give(Bus::LevelParams, [us, start]);
+            }
             "spine" => {
                 let (e, array) = (self.n("e"), self.n("as"));
                 if form == "head" {
@@ -279,6 +294,82 @@ impl Rule<'_> {
             }
             _ => unreachable!("unhandled structural rule {rule}"),
         }
+    }
+
+    fn inductive_member(&mut self, form: &str) {
+        let (block, target) = (self.n("block"), self.n("c"));
+        let bit = match form {
+            "member-nil" => {
+                let [snoc, ..] = self.ea(block.clone());
+                self.eq(snoc, c(0));
+                c(0)
+            }
+            "member-snoc" => {
+                let (prefix, entry, slot) = (self.n("p"), self.n("entry"), self.n("t"));
+                self.array(false, block.clone(), prefix.clone(), entry.clone());
+                self.ex(entry, CONST, std::slice::from_ref(&slot));
+                let hit = self.s.is_zero(&self.g, target.clone() - slot);
+                let inner = self.n("inner");
+                self.need(Bus::IndMember, [target.clone(), prefix, inner.clone()]);
+                let out = self.bit_or(hit, inner);
+                self.eq(out, self.n("bit"));
+                self.n("bit")
+            }
+            _ => unreachable!(),
+        };
+        self.give(Bus::IndMember, [target, block, bit]);
+    }
+
+    fn occurs(&mut self, form: &str) {
+        let (e, block) = (self.n("e"), self.n("block"));
+        let bit = match form {
+            "leaf" => {
+                let kind = expression(&mut self.s, &self.g, e.clone()).kind;
+                let is_bvar = self.s.is_zero(&self.g, kind.clone() - c(BVAR));
+                let is_fvar = self.s.is_zero(&self.g, kind.clone() - c(FVAR));
+                let is_sort = self.s.is_zero(&self.g, kind - c(SORT));
+                self.eq(is_bvar + is_fvar + is_sort, c(1));
+                c(0)
+            }
+            "const" => {
+                let (slot, bit) = (self.n("c"), self.n("bit"));
+                self.ex(e.clone(), CONST, std::slice::from_ref(&slot));
+                self.need(Bus::IndMember, [slot, block.clone(), bit.clone()]);
+                bit
+            }
+            "app" | "lam" | "pi" | "let" => {
+                let (a, b) = (self.n("a"), self.n("b"));
+                let shape = match form {
+                    "app" => APP,
+                    "lam" => LAM,
+                    "pi" => PI,
+                    "let" => LET,
+                    _ => unreachable!(),
+                };
+                let left = self.n("left");
+                let right = self.n("right");
+                self.need(Bus::Occurs, [a.clone(), block.clone(), left.clone()]);
+                self.need(Bus::Occurs, [b.clone(), block.clone(), right.clone()]);
+                let mut out = self.bit_or(left, right);
+                if shape == LET {
+                    let value = self.n("v");
+                    let value_bit = self.n("value");
+                    self.ex(e.clone(), LET, &[a, value.clone(), b]);
+                    self.need(Bus::Occurs, [value, block.clone(), value_bit.clone()]);
+                    out = self.bit_or(out, value_bit);
+                } else {
+                    self.ex(e.clone(), shape, &[a, b]);
+                }
+                self.eq(out, self.n("bit"));
+                self.n("bit")
+            }
+            _ => unreachable!(),
+        };
+        self.give(Bus::Occurs, [e, block, bit]);
+    }
+
+    fn bit_or(&mut self, left: E, right: E) -> E {
+        left.clone() + right.clone() - self.s.and(left, right)
     }
 
     fn level_substitution(&mut self, substitute: bool, form: &str) {
@@ -472,6 +563,7 @@ impl Rule<'_> {
             "leq" => self.inequality(form),
             "red" => self.reduction(form),
             "defeq" => self.equality(form),
+            "adm" if form == "empty" => self.empty_admission(),
             "adm" => self.admission(form),
             _ => unreachable!("unhandled ranked rule {rule}"),
         }
@@ -775,6 +867,92 @@ impl Rule<'_> {
             _ => unreachable!(),
         }
         self.conclusion(Bus::DefEq, [a, b]);
+    }
+
+    fn empty_admission(&mut self) {
+        let id = self.n("c");
+        let rec_id = self.n("r");
+        let ind = slot(&mut self.s, &self.g, id.clone());
+        let rec = slot(&mut self.s, &self.g, rec_id.clone());
+        self.eq(ind.kind.clone(), c(IND));
+        self.eq(rec.kind.clone(), c(REC));
+        self.eq(rec.u.clone(), ind.u.clone() + c(1));
+        self.ex(ind.ty.clone(), SORT, &[]);
+
+        // (motive : I → Sort v) → (major : I) → motive major
+        let [motive, result, _] = self.ex(rec.ty.clone(), PI, &[]).fields;
+        let [ind_const, sort, _] = self.ex(motive, PI, &[]).fields;
+        let levels = self
+            .ex(ind_const.clone(), CONST, std::slice::from_ref(&id))
+            .fields[1]
+            .clone();
+        let [_, _, _, len, _] = self.la(levels.clone());
+        self.eq(len, ind.u.clone());
+        self.need(Bus::LevelParams, [levels, c(1)]);
+        let [universe, ..] = self.ex(sort, SORT, &[]).fields;
+        self.lev(universe, PARAM, &[c(0)]);
+        let [_, app, _] = self.ex(result, PI, &[ind_const]).fields;
+        let [m, x, _] = self.ex(app, APP, &[]).fields;
+        self.ex(m, BVAR, &[c(1)]);
+        self.ex(x, BVAR, &[c(0)]);
+
+        let rec_name = self.s.tagged(
+            &self.g,
+            tag::NAME_STR,
+            &[c(3), c('r' as u32), c('e' as u32), c('c' as u32)],
+            std::slice::from_ref(&ind.name),
+        );
+        self.s.digest_eq(&self.g, &rec.name, &rec_name);
+        let ty = self.s.record(Bus::ExprHash, ind.ty.clone(), &self.g);
+        let spec = self.s.tagged(
+            &self.g,
+            tag::IND_SPEC,
+            &[c(0)],
+            &[ind.name.clone(), ty.clone()],
+        );
+        let block = self.s.tagged(
+            &self.g,
+            tag::ADDR_BLOCK,
+            &[ind.u.clone(), c(0), c(1)],
+            &[spec],
+        );
+        let rec_ty = self.s.record(Bus::ExprHash, rec.ty.clone(), &self.g);
+        let ind_info = self.s.tagged(
+            &self.g,
+            tag::INFO_IND,
+            &[ind.u.clone(), c(0), c(0), c(0), c(0)],
+            &[ty],
+        );
+        let rec_info = self.s.tagged(
+            &self.g,
+            tag::INFO_REC,
+            &[rec.u.clone(), c(0), c(0), c(1), c(0), c(0), c(0)],
+            &[rec_ty],
+        );
+        let empty = crate::axiom::empty().map(E::constant);
+        for (id, slot, role, info) in [(id, ind, 0, ind_info), (rec_id, rec, 2, rec_info)] {
+            self.eq(slot.rank, self.rank.clone());
+            self.eq(slot.has_value, c(0));
+            let [_, _, a, b, d, e, f, h, i, j] = self.s.record(Bus::AxiomSet, slot.ax, &self.g);
+            self.s.digest_eq(&self.g, &[a, b, d, e, f, h, i, j], &empty);
+            let address = self.s.tagged(
+                &self.g,
+                tag::ADDR_MEMBER,
+                &[c(role), c(0), c(0)],
+                std::slice::from_ref(&block),
+            );
+            self.s.digest_eq(&self.g, &address, &slot.address);
+            self.give(
+                Bus::Address,
+                std::iter::once(id.clone()).chain(address.clone()),
+            );
+            let core = self
+                .s
+                .tagged(&self.g, tag::CORE, &[], &[address, info, empty.clone()]);
+            self.give(Bus::ExportCore, std::iter::once(id.clone()).chain(core));
+            self.conclusion(Bus::Admitted, [id.clone()]);
+            self.conclusion(Bus::ConstType, [id, slot.u, slot.ty]);
+        }
     }
 
     fn admission(&mut self, form: &str) {

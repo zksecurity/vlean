@@ -15,6 +15,9 @@ pub(crate) enum Fact {
     Inst(Id, Id, u64, Id),
     Abs(Id, Id, u64, u64, Id),
     Spine(Id, Id, Id),
+    Member(Id, Id, u64),
+    Occurs(Id, Id, u64),
+    LevelParams(Id, u64),
     Zero(Id),
     Pos(Id),
 }
@@ -53,6 +56,13 @@ pub(crate) fn conclusion(row: &RuleInstance) -> Option<Fact> {
         }
         "spine-head" => Spine(n("e"), n("e"), n("as")),
         "spine-app" => Spine(n("e"), n("h"), n("as_prime")),
+        "ind-member-nil" => Member(n("c"), n("block"), 0),
+        "ind-member-snoc" => Member(n("c"), n("block"), n("bit")),
+        "occurs-leaf" => Occurs(n("e"), n("block"), 0),
+        "occurs-const" | "occurs-app" | "occurs-lam" | "occurs-pi" | "occurs-let" => {
+            Occurs(n("e"), n("block"), n("bit"))
+        }
+        "lparams-nil" | "lparams-snoc" => LevelParams(n("us"), n("start")),
         "lz-zero" | "lz-max" | "lz-imax" => Zero(n("l")),
         "lp-succ" | "lp-max-l" | "lp-max-r" | "lp-imax" => Pos(n("l")),
         _ => return None,
@@ -67,7 +77,8 @@ impl Structural {
 
     // Every recursive premise decreases the input id. Cross-relation premises
     // flow from expression substitutions to level/array substitutions and from
-    // substitutions to lookup, so the pre-indexed rows cannot justify a cycle.
+    // substitutions to lookup and occurrence to membership, so the
+    // pre-indexed rows cannot justify a cycle.
     pub fn premise(&self, fact: Fact) -> Result<()> {
         if self.facts.contains(&fact) {
             Ok(())
@@ -122,6 +133,91 @@ impl Structural {
         }
         let premise = |fact| self.premise(fact);
         match rule {
+            "lparams-nil" => {
+                require(
+                    *level_array("us")? == ArrayNode::Nil,
+                    "expected an empty level array",
+                )?;
+            }
+            "lparams-snoc" => {
+                let (p, start) = (n("p"), n("start"));
+                let index = start + stores.level_arrays.get(p)?.len;
+                require(
+                    *level_array("us")?
+                        == ArrayNode::Snoc {
+                            prefix: p,
+                            entry: n("u"),
+                        }
+                        && *level("u")? == LevelNode::Param { index },
+                    "level parameter array mismatch",
+                )?;
+                premise(LevelParams(p, start))?;
+            }
+            "ind-member-nil" => {
+                require(
+                    *array("block")? == ArrayNode::Nil,
+                    "expected an empty block list",
+                )?;
+            }
+            "ind-member-snoc" => {
+                require(
+                    *array("block")?
+                        == ArrayNode::Snoc {
+                            prefix: n("p"),
+                            entry: n("entry"),
+                        }
+                        && matches!(expr("entry")?, ExprNode::Const { slot, .. } if *slot == n("t")),
+                    "membership block cell mismatch",
+                )?;
+                premise(Member(n("c"), n("p"), n("inner")))?;
+                require(
+                    n("bit") == u64::from(n("inner") == 1 || n("c") == n("t")),
+                    "incorrect block membership bit",
+                )?;
+            }
+            "occurs-leaf" => {
+                require(
+                    matches!(
+                        expr("e")?,
+                        ExprNode::Bvar { .. } | ExprNode::Fvar { .. } | ExprNode::Sort { .. }
+                    ),
+                    "occurrence leaf shape mismatch",
+                )?;
+            }
+            "occurs-const" => {
+                require(
+                    matches!(expr("e")?, ExprNode::Const { slot, .. } if *slot == n("c")),
+                    "occurrence constant slot mismatch",
+                )?;
+                premise(Member(n("c"), n("block"), n("bit")))?;
+            }
+            "occurs-app" | "occurs-lam" | "occurs-pi" | "occurs-let" => {
+                let a = n("a");
+                let b = n("b");
+                let expected = match rule {
+                    "occurs-app" => ExprNode::App {
+                        function: a,
+                        argument: b,
+                    },
+                    "occurs-lam" => ExprNode::Lam { domain: a, body: b },
+                    "occurs-pi" => ExprNode::Pi { domain: a, body: b },
+                    _ => ExprNode::Let {
+                        ty: a,
+                        value: n("v"),
+                        body: b,
+                    },
+                };
+                require(*expr("e")? == expected, "occurrence input shape mismatch")?;
+                let block = n("block");
+                premise(Occurs(a, block, n("left")))?;
+                premise(Occurs(b, block, n("right")))?;
+                let mut occurs = n("left") == 1 || n("right") == 1;
+                if rule == "occurs-let" {
+                    premise(Occurs(n("v"), block, n("value")))?;
+                    occurs |= n("value") == 1;
+                }
+                require(n("bit") == u64::from(occurs), "incorrect occurrence bit")?;
+            }
             "get-last" | "get-prev" | "lget-last" | "lget-prev" => {
                 let is_level = rule.starts_with('l');
                 let is_last = rule.ends_with("-last");
