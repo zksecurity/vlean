@@ -14,6 +14,8 @@ impl Recording {
     /// Resolve free-variable bounds through explicit mappings and carried types.
     /// Unknown variables are errors, never interpreted as local-context indices.
     pub fn fvb(&self, tc: &TypeChecker<'_>, e: E) -> R<u64> {
+        #[cfg(feature = "recorder-metrics")]
+        super::metrics::update(|m| m.fvb_calls += 1);
         fn visit(
             r: &Recording,
             tc: &TypeChecker<'_>,
@@ -24,6 +26,8 @@ impl Recording {
             if let Some(&d) = memo.get(&e) {
                 return Ok(d);
             }
+            #[cfg(feature = "recorder-metrics")]
+            super::metrics::update(|m| m.fvb_nodes += 1);
             if !active.insert(e) {
                 return Err(KernelError("cyclic free-variable type".into()));
             }

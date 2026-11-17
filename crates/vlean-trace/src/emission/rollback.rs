@@ -22,6 +22,15 @@ pub(crate) struct Checkpoint {
 }
 
 impl Recording {
+    fn push_undo(&mut self, entry: Undo) {
+        self.undo.push(entry);
+        #[cfg(feature = "recorder-metrics")]
+        super::metrics::pushed(
+            self.undo.last().unwrap(),
+            self.undo.len(),
+            self.undo.capacity(),
+        );
+    }
     pub(crate) fn checkpoint(&mut self) -> Checkpoint {
         let cp = Checkpoint {
             rules: self.rules.len(),
@@ -42,6 +51,8 @@ impl Recording {
         // A successful child must keep its undo records for a possible parent
         // rollback. Only the outermost commit can release those records.
         if self.transaction_depth == 0 {
+            #[cfg(feature = "recorder-metrics")]
+            super::metrics::cleared();
             self.undo.clear();
         }
     }
@@ -49,7 +60,10 @@ impl Recording {
     pub(crate) fn rollback(&mut self, cp: Checkpoint) {
         assert_eq!(self.transaction_depth, cp.depth + 1, "transaction order");
         while self.undo.len() > cp.undo {
-            match self.undo.pop().unwrap() {
+            let entry = self.undo.pop().unwrap();
+            #[cfg(feature = "recorder-metrics")]
+            super::metrics::popped(&entry);
+            match entry {
                 Undo::Memo(key, old) => match old {
                     Some(value) => {
                         self.memo.insert(key, value);
@@ -109,7 +123,7 @@ impl Recording {
             self.memo.insert(key, value);
         } else {
             let old = self.memo.insert(key.clone(), value);
-            self.undo.push(Undo::Memo(key, old));
+            self.push_undo(Undo::Memo(key, old));
         }
     }
 
@@ -118,7 +132,7 @@ impl Recording {
             self.memo_arrays.insert(key, value);
         } else {
             let old = self.memo_arrays.insert(key.clone(), value);
-            self.undo.push(Undo::MemoArray(key, old));
+            self.push_undo(Undo::MemoArray(key, old));
         }
     }
 
@@ -127,7 +141,7 @@ impl Recording {
     pub(super) fn set_constant_rank(&mut self, name: N, rank: u64) {
         let old = self.constant_ranks.insert(name, rank);
         if self.transaction_depth != 0 {
-            self.undo.push(Undo::ConstantRank(name, old));
+            self.push_undo(Undo::ConstantRank(name, old));
         }
     }
 
@@ -136,14 +150,14 @@ impl Recording {
             self.admissions.insert(name, value);
         } else {
             let old = self.admissions.insert(name, value);
-            self.undo.push(Undo::Admission(name, old));
+            self.push_undo(Undo::Admission(name, old));
         }
     }
 
     pub(super) fn fvar_insert(&mut self, key: E, value: FreeVariable) {
         let old = self.free_variables.insert(key, value);
         if self.transaction_depth != 0 {
-            self.undo.push(Undo::Fvar(key, old));
+            self.push_undo(Undo::Fvar(key, old));
         }
     }
 

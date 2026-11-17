@@ -11,6 +11,8 @@ impl Recording {
         levels: &[L],
         declared: Option<&[N]>,
     ) -> R<Vec<N>> {
+        #[cfg(feature = "recorder-metrics")]
+        super::metrics::update(|m| m.scope_calls += 1);
         let mut params = BTreeSet::new();
         let mut seen_e = HashSet::new();
         let mut seen_l = HashSet::new();
@@ -40,6 +42,8 @@ impl Recording {
             if !seen.insert(e) {
                 return;
             }
+            #[cfg(feature = "recorder-metrics")]
+            super::metrics::update(|m| m.scope_expression_nodes += 1);
             match tc.env.store.node(e) {
                 ExprNode::Sort(l) => level(tc, l, seen_l, ps),
                 ExprNode::Const(_, ls) => {
@@ -137,6 +141,8 @@ impl Recording {
                     }
                     _ => continue,
                 }
+                #[cfg(feature = "recorder-metrics")]
+                super::metrics::update(|m| m.row_scope_fields += 1);
                 for &e in &es {
                     self.fvb(tc, e)?;
                 }
