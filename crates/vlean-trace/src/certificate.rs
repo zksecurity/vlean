@@ -1,0 +1,952 @@
+//! Untrusted materialization of scoped recorder events into certificate v1.
+use crate::{
+    emission::Recording,
+    env::{ConstInfo, ConstKind, Declaration, Env},
+    expr::{ExprNode as KExpr, E, N},
+    level::{LevelNode as KLevel, L},
+    tc::{KernelError, Options, R},
+};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use vlean_cert::{self as c, schema::FieldType, Field};
+use vlean_hash as h;
+impl From<h::HashError> for KernelError {
+    fn from(e: h::HashError) -> Self {
+        Self(e.to_string())
+    }
+}
+fn error<T>(message: impl Into<String>) -> R<T> {
+    Err(KernelError(message.into()))
+}
+fn store<T>() -> c::Store<T> {
+    c::Store {
+        providers: 1,
+        rows: vec![],
+    }
+}
+fn append<T>(s: &mut c::Store<T>, node: T) -> u64 {
+    let seq = s.rows.len() as u64;
+    s.rows.push(c::Row { seq, tag: 0, node });
+    seq
+}
+#[derive(Clone)]
+struct Addressed {
+    interface: ConstInfo,
+    address: c::Digest,
+    info: c::Digest,
+    name: c::Digest,
+    axioms: Vec<c::Digest>,
+}
+/// Frozen export interfaces. Later Env mutations cannot silently change an import.
+pub struct Boundary {
+    entries: BTreeMap<N, Addressed>,
+}
+impl Boundary {
+    pub fn from_export(
+        env: &Env,
+        decls: &[Declaration],
+        source: &mut vlean_import::Import,
+    ) -> R<Self> {
+        let mut interfaces = env.consts.clone();
+        for d in decls {
+            match d {
+                Declaration::Simple(c) => {
+                    interfaces.insert(c.name, c.clone());
+                }
+                Declaration::Inductive { types, ctors, recs } => {
+                    for c in types.iter().chain(ctors).chain(recs) {
+                        interfaces.insert(c.name, c.clone());
+                    }
+                }
+            }
+        }
+        let mut entries = BTreeMap::new();
+        for d in source.decls.clone() {
+            let Some(interface) = interfaces.remove(&d.name) else {
+                continue;
+            };
+            let name = h::to_u32s(&source.name_digest(d.name));
+            let axioms = source.axiom_sets[d.axioms as usize]
+                .iter()
+                .map(|&i| h::to_u32s(&source.decls[i as usize].address))
+                .collect();
+            entries.insert(
+                d.name,
+                Addressed {
+                    interface,
+                    address: h::to_u32s(&d.address),
+                    info: h::to_u32s(&d.info),
+                    name,
+                    axioms,
+                },
+            );
+        }
+        Ok(Self { entries })
+    }
+    fn get(&self, n: N) -> R<&Addressed> {
+        self.entries
+            .get(&n)
+            .ok_or_else(|| KernelError(format!("no addressed interface for constant {n}")))
+    }
+    pub fn validate(&self, env: &Env) -> R<()> {
+        for (&n, c) in &env.consts {
+            if let Some(old) = self.entries.get(&n) {
+                if &old.interface != c {
+                    return error(format!("frozen interface changed for {n}"));
+                }
+            }
+        }
+        Ok(())
+    }
+}
+/// One selected batch. Imports are the explicitly unselected dependencies.
+pub struct Batch {
+    recording: Recording,
+    boundary: Boundary,
+    exports: Vec<N>,
+}
+impl Batch {
+    pub fn new(boundary: Boundary) -> Self {
+        Self {
+            recording: Recording::new(),
+            boundary,
+            exports: vec![],
+        }
+    }
+    pub fn admit(&mut self, env: &mut Env, c: ConstInfo) -> R<u64> {
+        for event in self.recording.rules() {
+            let schema = c::schema::catalog().rule(&event.instance.rule).unwrap();
+            for (field, ty) in &schema.fields {
+                if *ty == FieldType::Slot {
+                    let Field::Integer(n) = event.instance.fields[field] else {
+                        unreachable!()
+                    };
+                    let old = self.boundary.get(n as N)?;
+                    if env.get(n as N) != Some(&old.interface) {
+                        return error("frozen interface changed");
+                    }
+                }
+            }
+        }
+        if self.boundary.get(c.name)?.interface != c {
+            return error("declaration differs from frozen interface");
+        }
+        // Raw axiom-set handles are translated per slot at materialization.
+        let rank = self.recording.admit_declaration(
+            env,
+            c.clone(),
+            u64::from(c.name),
+            Options {
+                unfold_theorems: false,
+            },
+        )?;
+        self.exports.push(c.name);
+        Ok(rank)
+    }
+    /// `prims` is supplied by the caller's chosen primitive-table commitment.
+    pub fn materialize(&self, env: &Env, prims: c::Digest) -> R<c::Certificate> {
+        Materializer::new(env, &self.recording, &self.boundary, prims).finish(&self.exports)
+    }
+}
+struct Materializer<'a> {
+    env: &'a Env,
+    r: &'a Recording,
+    b: &'a Boundary,
+    cert: c::Certificate,
+    exprs: HashMap<(E, Vec<N>), u64>,
+    levels: HashMap<(L, Vec<N>), u64>,
+    ea: HashMap<(u64, Vec<N>), u64>,
+    la: HashMap<(u64, Vec<N>), u64>,
+    eanodes: HashMap<Option<(u64, u64)>, u64>,
+    lanodes: HashMap<Option<(u64, u64)>, u64>,
+    slots: HashMap<N, u64>,
+    ax: HashMap<Vec<c::Digest>, u64>,
+    digests: HashMap<(E, Vec<N>), h::Digest>,
+    active: HashSet<(E, Vec<N>)>,
+}
+impl<'a> Materializer<'a> {
+    fn new(env: &'a Env, r: &'a Recording, b: &'a Boundary, prims: c::Digest) -> Self {
+        Self {
+            env,
+            r,
+            b,
+            cert: c::Certificate {
+                version: c::VERSION,
+                stores: c::Stores {
+                    expressions: store(),
+                    levels: store(),
+                    expression_arrays: store(),
+                    level_arrays: store(),
+                    axiom_sets: vec![],
+                },
+                slots: store(),
+                imports: vec![],
+                exports: vec![],
+                prims,
+                rules: vec![],
+            },
+            exprs: HashMap::new(),
+            levels: HashMap::new(),
+            ea: HashMap::new(),
+            la: HashMap::new(),
+            eanodes: HashMap::new(),
+            lanodes: HashMap::new(),
+            slots: HashMap::new(),
+            ax: HashMap::new(),
+            digests: HashMap::new(),
+            active: HashSet::new(),
+        }
+    }
+    fn axiom_set(&mut self, addresses: Vec<c::Digest>) -> R<u64> {
+        let hs: Vec<_> = addresses.iter().map(|a| h::from_u32s(*a)).collect();
+        let canonical: Vec<_> = h::canonical_axioms(&hs).iter().map(h::to_u32s).collect();
+        if let Some(&id) = self.ax.get(&canonical) {
+            return Ok(id);
+        }
+        let id = self.cert.stores.axiom_sets.len() as u64;
+        let digest = h::to_u32s(&h::axiom_set(&hs)?);
+        self.cert.stores.axiom_sets.push(c::AxiomSet {
+            id,
+            digest,
+            addresses: Some(canonical.clone()),
+        });
+        self.ax.insert(canonical, id);
+        Ok(id)
+    }
+    fn union(&mut self, ids: &[u64]) -> R<u64> {
+        let mut addresses = vec![];
+        for &id in ids {
+            addresses.extend_from_slice(
+                self.cert.stores.axiom_sets[id as usize]
+                    .addresses
+                    .as_ref()
+                    .unwrap(),
+            );
+        }
+        self.axiom_set(addresses)
+    }
+    fn level(&mut self, l: L, scope: &[N]) -> R<u64> {
+        let scope = if self.env.store.levels.has_param(l) {
+            scope
+        } else {
+            &[]
+        };
+        let key = (l, scope.to_vec());
+        if let Some(&id) = self.levels.get(&key) {
+            return Ok(id);
+        }
+        let (node, lpb) = match self.env.store.levels.node(l) {
+            KLevel::Zero => (c::LevelNode::Zero, 0),
+            KLevel::Param(n) => {
+                let i = scope
+                    .iter()
+                    .position(|x| *x == n)
+                    .ok_or_else(|| KernelError("unbound universe parameter".into()))?
+                    as u64;
+                (c::LevelNode::Param { index: i }, i + 1)
+            }
+            KLevel::Succ(a) => {
+                let a = self.level(a, scope)?;
+                (
+                    c::LevelNode::Succ { level: a },
+                    self.cert.stores.levels.rows[a as usize].node.lpb,
+                )
+            }
+            KLevel::Max(a, b) | KLevel::IMax(a, b) => {
+                let x = self.level(a, scope)?;
+                let y = self.level(b, scope)?;
+                let bound = self.cert.stores.levels.rows[x as usize]
+                    .node
+                    .lpb
+                    .max(self.cert.stores.levels.rows[y as usize].node.lpb);
+                (
+                    if matches!(self.env.store.levels.node(l), KLevel::Max(..)) {
+                        c::LevelNode::Max { left: x, right: y }
+                    } else {
+                        c::LevelNode::Imax { left: x, right: y }
+                    },
+                    bound,
+                )
+            }
+        };
+        let id = append(&mut self.cert.stores.levels, c::Level { node, lpb });
+        self.levels.insert(key, id);
+        Ok(id)
+    }
+    fn level_cell(&mut self, cell: Option<(u64, u64)>) -> u64 {
+        if let Some(&id) = self.lanodes.get(&cell) {
+            return id;
+        }
+        let (node, len, lpb) = if let Some((p, e)) = cell {
+            let old = &self.cert.stores.level_arrays.rows[p as usize].node;
+            (
+                c::ArrayNode::Snoc {
+                    prefix: p,
+                    entry: e,
+                },
+                old.len + 1,
+                old.lpb
+                    .max(self.cert.stores.levels.rows[e as usize].node.lpb),
+            )
+        } else {
+            (c::ArrayNode::Nil, 0, 0)
+        };
+        let id = append(
+            &mut self.cert.stores.level_arrays,
+            c::LevelArray { node, len, lpb },
+        );
+        self.lanodes.insert(cell, id);
+        id
+    }
+    fn expression_cell(&mut self, cell: Option<(u64, u64)>) -> u64 {
+        if let Some(&id) = self.eanodes.get(&cell) {
+            return id;
+        }
+        let (node, len, lbr, fvb) = if let Some((p, e)) = cell {
+            let old = &self.cert.stores.expression_arrays.rows[p as usize].node;
+            let v = &self.cert.stores.expressions.rows[e as usize].node;
+            (
+                c::ArrayNode::Snoc {
+                    prefix: p,
+                    entry: e,
+                },
+                old.len + 1,
+                old.lbr.max(v.lbr),
+                old.fvb.max(v.fvb),
+            )
+        } else {
+            (c::ArrayNode::Nil, 0, 0, 0)
+        };
+        let id = append(
+            &mut self.cert.stores.expression_arrays,
+            c::ExpressionArray {
+                node,
+                len,
+                lbr,
+                fvb,
+            },
+        );
+        self.eanodes.insert(cell, id);
+        id
+    }
+    fn levels_array(&mut self, ls: &[L], scope: &[N]) -> R<u64> {
+        let mut p = self.level_cell(None);
+        for &l in ls {
+            let id = self.level(l, scope)?;
+            p = self.level_cell(Some((p, id)));
+        }
+        Ok(p)
+    }
+    fn expr(&mut self, e: E, scope: &[N]) -> R<u64> {
+        let scope = if self.env.store.has_lparam(e) || self.env.store.has_fvar(e) {
+            scope
+        } else {
+            &[]
+        };
+        let key = (e, scope.to_vec());
+        if let Some(&id) = self.exprs.get(&key) {
+            return Ok(id);
+        }
+        if !self.active.insert(key.clone()) {
+            return error("cyclic expression/carried type");
+        }
+        let mut children = vec![];
+        let mut level_bound = 0;
+        let mut own_ax = None;
+        let node = match self.env.store.node(e) {
+            KExpr::BVar(i) => c::ExprNode::Bvar {
+                index: u64::from(i),
+            },
+            KExpr::FVar(_) => {
+                let f = self
+                    .r
+                    .free_variables()
+                    .get(&e)
+                    .ok_or_else(|| KernelError("unmapped free variable".into()))?;
+                let ty = self.expr(f.ty, scope)?;
+                children.push(ty);
+                c::ExprNode::Fvar { level: f.level, ty }
+            }
+            KExpr::Sort(l) => {
+                let id = self.level(l, scope)?;
+                level_bound = self.cert.stores.levels.rows[id as usize].node.lpb;
+                c::ExprNode::Sort { level: id }
+            }
+            KExpr::Const(n, ll) => {
+                let slot = self.slot(n)?;
+                let ls = self.env.store.llist(ll).to_vec();
+                let levels = self.levels_array(&ls, scope)?;
+                level_bound = self.cert.stores.level_arrays.rows[levels as usize].node.lpb;
+                own_ax = Some(self.axiom_set(self.b.get(n)?.axioms.clone())?);
+                c::ExprNode::Const { slot, levels }
+            }
+            KExpr::App(a, b) | KExpr::Lam(a, b) | KExpr::Pi(a, b) => {
+                let x = self.expr(a, scope)?;
+                let y = self.expr(b, scope)?;
+                children.extend([x, y]);
+                match self.env.store.node(e) {
+                    KExpr::App(..) => c::ExprNode::App {
+                        function: x,
+                        argument: y,
+                    },
+                    KExpr::Lam(..) => c::ExprNode::Lam { domain: x, body: y },
+                    _ => c::ExprNode::Pi { domain: x, body: y },
+                }
+            }
+            KExpr::Let(a, b, d) => {
+                let ty = self.expr(a, scope)?;
+                let value = self.expr(b, scope)?;
+                let body = self.expr(d, scope)?;
+                children.extend([ty, value, body]);
+                c::ExprNode::Let { ty, value, body }
+            }
+            _ => return error("excluded literal/projection node in certificate store"),
+        };
+        let mut fvb = 0;
+        let mut lpb = level_bound;
+        let mut axes = vec![];
+        for &child in &children {
+            let n = &self.cert.stores.expressions.rows[child as usize].node;
+            fvb = fvb.max(n.fvb);
+            lpb = lpb.max(n.lpb);
+            axes.push(n.ax);
+        }
+        if let c::ExprNode::Fvar { level, .. } = node {
+            fvb = fvb.max(
+                level
+                    .checked_add(1)
+                    .ok_or_else(|| KernelError("fvb overflow".into()))?,
+            );
+        }
+        if let Some(ax) = own_ax {
+            axes.push(ax)
+        }
+        let ax = self.union(&axes)?;
+        let id = append(
+            &mut self.cert.stores.expressions,
+            c::Expression {
+                node,
+                lbr: u64::from(self.env.store.lbr(e)),
+                fvb,
+                lpb,
+                ax,
+            },
+        );
+        self.active.remove(&key);
+        self.exprs.insert(key, id);
+        Ok(id)
+    }
+    fn level_hash(&mut self, l: L, scope: &[N]) -> R<h::Digest> {
+        Ok(match self.env.store.levels.node(l) {
+            KLevel::Zero => h::level_zero(),
+            KLevel::Param(n) => h::level_param(
+                scope
+                    .iter()
+                    .position(|x| *x == n)
+                    .ok_or_else(|| KernelError("unbound parameter".into()))? as u64,
+            )?,
+            KLevel::Succ(a) => h::level_succ(&self.level_hash(a, scope)?),
+            KLevel::Max(a, b) => {
+                h::level_max(&self.level_hash(a, scope)?, &self.level_hash(b, scope)?)
+            }
+            KLevel::IMax(a, b) => {
+                h::level_imax(&self.level_hash(a, scope)?, &self.level_hash(b, scope)?)
+            }
+        })
+    }
+    fn digest(&mut self, e: E, scope: &[N]) -> R<h::Digest> {
+        let key = (e, scope.to_vec());
+        if let Some(d) = self.digests.get(&key) {
+            return Ok(*d);
+        }
+        let d = match self.env.store.node(e) {
+            KExpr::BVar(i) => h::expr_bvar(u64::from(i))?,
+            KExpr::FVar(_) => return error("cannot hash open free-variable expression"),
+            KExpr::Sort(l) => h::expr_sort(&self.level_hash(l, scope)?),
+            KExpr::Const(n, ll) => {
+                let mut ds = vec![];
+                for l in self.env.store.llist(ll).to_vec() {
+                    ds.push(self.level_hash(l, scope)?)
+                }
+                h::expr_const(&h::from_u32s(self.b.get(n)?.address), &h::level_list(&ds)?)
+            }
+            KExpr::App(a, b) => h::expr_app(&self.digest(a, scope)?, &self.digest(b, scope)?),
+            KExpr::Lam(a, b) => h::expr_lam(&self.digest(a, scope)?, &self.digest(b, scope)?),
+            KExpr::Pi(a, b) => h::expr_pi(&self.digest(a, scope)?, &self.digest(b, scope)?),
+            KExpr::Let(a, b, d) => h::expr_let(
+                &self.digest(a, scope)?,
+                &self.digest(b, scope)?,
+                &self.digest(d, scope)?,
+            ),
+            KExpr::Proj(n, i, e) => h::expr_proj(
+                &h::from_u32s(self.b.get(n)?.address),
+                u64::from(i),
+                &self.digest(e, scope)?,
+            )?,
+            KExpr::NatLit(i) => h::expr_nat(&self.env.store.nats[i as usize].to_string())?,
+            KExpr::StrLit(i) => h::expr_str(&self.env.store.strs[i as usize])?,
+        };
+        self.digests.insert(key, d);
+        Ok(d)
+    }
+    fn slot(&mut self, n: N) -> R<u64> {
+        if let Some(&id) = self.slots.get(&n) {
+            return Ok(id);
+        }
+        let frozen = self.b.get(n)?.clone();
+        let c = frozen.interface;
+        if self.env.get(n) != Some(&c) {
+            return error(format!("frozen dependency missing/changed for {n}"));
+        }
+        let kind = match c.kind {
+            ConstKind::Axiom => c::SlotKind::Axiom,
+            ConstKind::Def { .. } => c::SlotKind::Definition,
+            ConstKind::Thm { .. } => c::SlotKind::Theorem,
+            ConstKind::Opaque { .. } => c::SlotKind::Opaque,
+            ConstKind::Induct { .. } => c::SlotKind::Inductive,
+            ConstKind::Ctor { .. } => c::SlotKind::Constructor,
+            ConstKind::Rec { .. } => c::SlotKind::Recursor,
+            _ => return error("quotient import not supported by certificate v1"),
+        };
+        let admitted = self.r.admissions().get(&n).cloned();
+        let bind_value = admitted.is_some()
+            || self.r.rules().iter().any(|e| {
+                e.instance.rule == "red-delta"
+                    && e.instance.fields.get("c") == Some(&Field::Integer(u64::from(n)))
+            });
+        let ax = self.axiom_set(frozen.axioms.clone())?;
+        let id =
+            append(
+                &mut self.cert.slots,
+                c::Slot {
+                    kind: kind.clone(),
+                    u: c.lparams.len() as u64,
+                    ty: 0,
+                    value: None,
+                    name: frozen.name,
+                    ax,
+                    role: admitted.as_ref().map_or(c::SlotRole::Imported, |a| {
+                        c::SlotRole::Admitted { rank: a.rank }
+                    }),
+                },
+            );
+        self.slots.insert(n, id);
+        let ty = self.expr(c.ty, &c.lparams)?;
+        let ty_hash = self.digest(c.ty, &c.lparams)?;
+        let raw_value = match c.kind {
+            ConstKind::Def { value, .. }
+            | ConstKind::Thm { value }
+            | ConstKind::Opaque { value } => Some(value),
+            _ => None,
+        };
+        let value = if bind_value {
+            raw_value.map(|e| self.expr(e, &c.lparams)).transpose()?
+        } else {
+            None
+        };
+        let value_hash = raw_value.map(|e| self.digest(e, &c.lparams)).transpose()?;
+        let u = c.lparams.len() as u64;
+        let mut fields = c::Fields::from([
+            ("u".into(), Field::Integer(u)),
+            ("type".into(), Field::Digest(h::to_u32s(&ty_hash))),
+        ]);
+        let mut recursor_rules = vec![];
+        let name = h::from_u32s(frozen.name);
+        let (info, address) = match &c.kind {
+            ConstKind::Axiom => {
+                let x = h::axiom(u, &name, &ty_hash)?;
+                (x.info, Some(x.address))
+            }
+            ConstKind::Def { .. } => {
+                let value = value_hash.unwrap();
+                fields.insert("value".into(), Field::Digest(h::to_u32s(&value)));
+                let x = h::definition(u, &name, &ty_hash, &value)?;
+                (x.info, Some(x.address))
+            }
+            ConstKind::Thm { .. } => {
+                let x = h::theorem(u, &name, &ty_hash)?;
+                (x.info, Some(x.address))
+            }
+            ConstKind::Opaque { .. } => {
+                let x = h::opaque(u, &name, &ty_hash, &value_hash.unwrap())?;
+                (x.info, Some(x.address))
+            }
+            ConstKind::Induct {
+                num_params,
+                num_indices,
+                ctors,
+                is_rec,
+                ..
+            } => {
+                for (k, v) in [
+                    ("num_params", u64::from(*num_params)),
+                    ("num_indices", u64::from(*num_indices)),
+                    ("num_ctors", ctors.len() as u64),
+                    ("is_rec", u64::from(*is_rec)),
+                ] {
+                    fields.insert(k.into(), Field::Integer(v));
+                }
+                (
+                    h::inductive_info(
+                        u,
+                        u64::from(*num_params),
+                        u64::from(*num_indices),
+                        ctors.len() as u64,
+                        *is_rec,
+                        &ty_hash,
+                    )?,
+                    None,
+                )
+            }
+            ConstKind::Ctor {
+                num_params,
+                num_fields,
+                ..
+            } => {
+                fields.insert("num_params".into(), Field::Integer(u64::from(*num_params)));
+                fields.insert("num_fields".into(), Field::Integer(u64::from(*num_fields)));
+                (
+                    h::constructor_info(
+                        u,
+                        u64::from(*num_params),
+                        u64::from(*num_fields),
+                        &ty_hash,
+                    )?,
+                    None,
+                )
+            }
+            ConstKind::Rec {
+                num_params,
+                num_indices,
+                num_motives,
+                num_minors,
+                k,
+                rules,
+                ..
+            } => {
+                let mut rs = vec![];
+                for r in rules {
+                    let rh = h::RecRule {
+                        ctor: h::from_u32s(self.b.get(r.ctor)?.address),
+                        nfields: u64::from(r.nfields),
+                        rhs: self.digest(r.rhs, &c.lparams)?,
+                    };
+                    recursor_rules.push(h::to_u32s(&h::rec_rule(&rh)?));
+                    rs.push(rh);
+                }
+                for (key, v) in [
+                    ("num_params", u64::from(*num_params)),
+                    ("num_indices", u64::from(*num_indices)),
+                    ("num_motives", u64::from(*num_motives)),
+                    ("num_minors", u64::from(*num_minors)),
+                    ("k", u64::from(*k)),
+                    ("num_rules", rules.len() as u64),
+                ] {
+                    fields.insert(key.into(), Field::Integer(v));
+                }
+                (
+                    h::recursor_info(&h::RecursorInfo {
+                        u,
+                        num_params: u64::from(*num_params),
+                        num_indices: u64::from(*num_indices),
+                        num_motives: u64::from(*num_motives),
+                        num_minors: u64::from(*num_minors),
+                        k: *k,
+                        ty: ty_hash,
+                        rules: rs,
+                    })?,
+                    None,
+                )
+            }
+            _ => unreachable!(),
+        };
+        if h::to_u32s(&info) != frozen.info
+            || address.is_some_and(|a| h::to_u32s(&a) != frozen.address)
+        {
+            return error(format!("boundary hash mismatch for {n}"));
+        }
+        if admitted.is_some() {
+            let mut axes = vec![self.cert.stores.expressions.rows[ty as usize].node.ax];
+            if let Some(v) = value {
+                axes.push(self.cert.stores.expressions.rows[v as usize].node.ax)
+            }
+            let expected = if kind == c::SlotKind::Axiom {
+                {
+                    let mut addresses = self.cert.stores.axiom_sets
+                        [self.cert.stores.expressions.rows[ty as usize].node.ax as usize]
+                        .addresses
+                        .clone()
+                        .unwrap();
+                    addresses.push(frozen.address);
+                    self.axiom_set(addresses)?
+                }
+            } else {
+                self.union(&axes)?
+            };
+            if self.cert.stores.axiom_sets[expected as usize].digest
+                != self.cert.stores.axiom_sets[ax as usize].digest
+            {
+                return error(format!(
+                    "admission axiom-set mismatch for {n}: expected {:?}, found {:?}",
+                    self.cert.stores.axiom_sets[expected as usize].addresses,
+                    self.cert.stores.axiom_sets[ax as usize].addresses
+                ));
+            }
+        } else {
+            let import = c::Import {
+                slot: id,
+                address: frozen.address,
+                info: frozen.info,
+                axioms: self.cert.stores.axiom_sets[ax as usize].digest,
+                info_fields: fields,
+                recursor_rules,
+                bind_type: true,
+                bind_value,
+            };
+            c::schema::catalog()
+                .validate_import_shape(&kind, &import)
+                .map_err(|e| KernelError(e.to_string()))?;
+            self.cert.imports.push(import);
+        }
+        self.cert.slots.rows[id as usize].node.ty = ty;
+        self.cert.slots.rows[id as usize].node.value = value;
+        Ok(id)
+    }
+    fn array(&mut self, id: u64, scope: &[N], level: bool) -> R<u64> {
+        let key = (id, scope.to_vec());
+        if let Some(&x) = if level {
+            self.la.get(&key)
+        } else {
+            self.ea.get(&key)
+        } {
+            return Ok(x);
+        }
+        let out = if level {
+            let raw = *self
+                .r
+                .level_arrays()
+                .get(id as usize)
+                .ok_or_else(|| KernelError("bad level-array handle".into()))?;
+            let cell = if let Some((p, l)) = raw {
+                let p = self.array(p, scope, true)?;
+                let l = self.level(l, scope)?;
+                Some((p, l))
+            } else {
+                None
+            };
+            self.level_cell(cell)
+        } else {
+            let raw = *self
+                .r
+                .expression_arrays()
+                .get(id as usize)
+                .ok_or_else(|| KernelError("bad expression-array handle".into()))?;
+            let cell = if let Some((p, e)) = raw {
+                let p = self.array(p, scope, false)?;
+                let e = self.expr(e, scope)?;
+                Some((p, e))
+            } else {
+                None
+            };
+            self.expression_cell(cell)
+        };
+        if level {
+            self.la.insert(key, out);
+        } else {
+            self.ea.insert(key, out);
+        }
+        Ok(out)
+    }
+    fn finish(mut self, exports: &[N]) -> R<c::Certificate> {
+        self.axiom_set(vec![])?;
+        self.array(0, &[], false)?;
+        self.array(0, &[], true)?;
+        for &n in exports {
+            let id = self.slot(n)?;
+            self.cert.exports.push(id);
+        }
+        for event in self.r.rules() {
+            let mut row = event.instance.clone();
+            let schema = c::schema::catalog().rule(&row.rule).unwrap();
+            for (name, ty) in &schema.fields {
+                let scope = event.field_scope(name)?;
+                if let Field::Integer(x) = row.fields[name] {
+                    let id = match ty {
+                        FieldType::Expression => self.expr(x as E, scope)?,
+                        FieldType::Level => self.level(x as L, scope)?,
+                        FieldType::ExpressionArray => self.array(x, scope, false)?,
+                        FieldType::LevelArray => self.array(x, scope, true)?,
+                        FieldType::Slot => self.slot(x as N)?,
+                        FieldType::AxiomSet => {
+                            self.axiom_set(self.b.get(x as N)?.axioms.clone())?
+                        }
+                        _ => continue,
+                    };
+                    row.fields.insert(name.clone(), Field::Integer(id));
+                }
+            }
+            c::schema::catalog()
+                .validate_rule_shape(&row)
+                .map_err(|e| KernelError(e.to_string()))?;
+            self.cert.rules.push(row);
+        }
+        let mut roots = vec![];
+        for slot in &self.cert.slots.rows {
+            roots.push(slot.node.ty);
+            if let Some(v) = slot.node.value {
+                roots.push(v)
+            }
+        }
+        roots.sort_unstable();
+        roots.dedup();
+        for id in roots {
+            let ((e, scope), _) = self.exprs.iter().find(|(_, v)| **v == id).unwrap();
+            let (e, scope) = (*e, scope.clone());
+            let digest = h::to_u32s(&self.digest(e, &scope)?);
+            self.cert.rules.push(c::RuleInstance {
+                rule: "digest".into(),
+                fields: c::Fields::from([
+                    ("e".into(), Field::Integer(id)),
+                    ("D".into(), Field::Digest(digest)),
+                ]),
+                rank: None,
+            });
+        }
+        self.cert.imports.sort_by_key(|i| i.slot);
+        Ok(self.cert)
+    }
+}
+
+/// Check exactly the named declarations; all other addressed declarations are explicit imports.
+/// No fallback silently converts a requested export to an import.
+pub fn emit_selected(
+    mut env: Env,
+    decls: Vec<Declaration>,
+    boundary: Boundary,
+    names: &[String],
+    prims: c::Digest,
+) -> R<c::Certificate> {
+    if names.is_empty() {
+        return error("at least one export must be selected");
+    }
+    let requested: HashSet<_> = names.iter().cloned().collect();
+    if requested.len() != names.len() {
+        return error("duplicate requested export");
+    }
+    let mut found = HashSet::new();
+    let mut batch = Batch::new(boundary);
+    for d in decls {
+        match d {
+            Declaration::Simple(c) => {
+                let name = env.name_string(c.name);
+                if requested.contains(&name) {
+                    batch
+                        .admit(&mut env, c)
+                        .map_err(|e| KernelError(format!("{name}: {e}")))?;
+                    found.insert(name);
+                } else {
+                    env.add(c);
+                }
+            }
+            Declaration::Inductive { types, ctors, recs } => {
+                for c in types.into_iter().chain(ctors).chain(recs) {
+                    let name = env.name_string(c.name);
+                    if requested.contains(&name) {
+                        return error(format!(
+                            "{name}: inductive admission is outside the base catalogue"
+                        ));
+                    }
+                    env.add(c);
+                }
+            }
+        }
+    }
+    if found.len() != requested.len() {
+        return error(format!(
+            "unknown exports: {:?}",
+            requested.difference(&found).collect::<Vec<_>>()
+        ));
+    }
+    batch.materialize(&env, prims)
+}
+
+/// Streaming coverage scan: one independent conditional certificate per supported simple declaration.
+/// Unselected declarations and block members are explicitly imported, never admitted by this API.
+#[derive(Debug, serde::Serialize)]
+pub struct ScanEntry {
+    pub name: String,
+    pub file: Option<String>,
+    pub error: Option<String>,
+    pub imports: usize,
+    pub rules: usize,
+}
+pub fn emit_supported_each(
+    mut env: Env,
+    decls: Vec<Declaration>,
+    boundary: Boundary,
+    prims: c::Digest,
+    mut output: impl FnMut(usize, &c::Certificate) -> R<String>,
+) -> R<Vec<ScanEntry>> {
+    let mut report = vec![];
+    for d in decls {
+        match d {
+            Declaration::Simple(c) => {
+                let name = env.name_string(c.name);
+                let cp = env.store.checkpoint();
+                let result = (|| -> R<c::Certificate> {
+                    let mut r = Recording::new();
+                    if boundary.get(c.name)?.interface != c {
+                        return error("declaration changed from manifest");
+                    }
+                    r.admit_declaration(
+                        &mut env,
+                        c.clone(),
+                        u64::from(c.name),
+                        Options {
+                            unfold_theorems: false,
+                        },
+                    )?;
+                    Materializer::new(&env, &r, &boundary, prims).finish(&[c.name])
+                })();
+                let entry = match result {
+                    Ok(cert) => {
+                        let file = output(report.len(), &cert)?;
+                        ScanEntry {
+                            name,
+                            file: Some(file),
+                            error: None,
+                            imports: cert.imports.len(),
+                            rules: cert.rules.len(),
+                        }
+                    }
+                    Err(e) => ScanEntry {
+                        name,
+                        file: None,
+                        error: Some(e.0),
+                        imports: 0,
+                        rules: 0,
+                    },
+                };
+                // The certificate owns only wire ids. Recorder and kernel scratch may now be discarded.
+                env.store.rollback(cp);
+                env.add(c);
+                report.push(entry);
+            }
+            Declaration::Inductive { types, ctors, recs } => {
+                for c in types.into_iter().chain(ctors).chain(recs) {
+                    report.push(ScanEntry {
+                        name: env.name_string(c.name),
+                        file: None,
+                        error: Some(
+                            "inductive admission outside base catalogue; conditional import only"
+                                .into(),
+                        ),
+                        imports: 0,
+                        rules: 0,
+                    });
+                    env.add(c);
+                }
+            }
+        }
+    }
+    Ok(report)
+}

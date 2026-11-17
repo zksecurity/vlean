@@ -99,25 +99,7 @@ impl Recording {
                 .rule(&event.instance.rule)
                 .unwrap();
             for (name, ty) in &schema.fields {
-                let source = match event.instance.rule.as_str() {
-                    "check-const" | "infer-const" => name == "t",
-                    "red-delta" => matches!(name.as_str(), "t" | "v"),
-                    r if r.starts_with("linsta-") => matches!(name.as_str(), "vs" | "p" | "u"),
-                    r if r.starts_with("linstl-") => matches!(name.as_str(), "l" | "a" | "b"),
-                    r if r.starts_with("linst-") => matches!(
-                        name.as_str(),
-                        "e" | "f" | "a" | "A" | "b" | "v" | "l" | "vs"
-                    ),
-                    _ => false,
-                };
-                let scope = if source {
-                    event
-                        .source_scope
-                        .as_deref()
-                        .ok_or_else(|| KernelError("missing source parameter scope".into()))?
-                } else {
-                    &event.scope
-                };
+                let scope = event.field_scope(name)?;
                 let Field::Integer(id) = event.instance.fields[name] else {
                     continue;
                 };

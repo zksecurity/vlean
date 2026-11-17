@@ -19,6 +19,12 @@ use crate::{
 
 #[derive(Debug, Clone)]
 pub struct KernelError(pub String);
+impl std::fmt::Display for KernelError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+impl std::error::Error for KernelError {}
 
 pub type R<T> = Result<T, KernelError>;
 

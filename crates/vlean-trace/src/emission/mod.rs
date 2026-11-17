@@ -40,6 +40,29 @@ pub struct RecordedRule {
     pub scope: Vec<N>,
     pub source_scope: Option<Vec<N>>,
 }
+impl RecordedRule {
+    /// Universe context for one schema field, shared with wire translation.
+    pub(crate) fn field_scope(&self, name: &str) -> R<&[N]> {
+        let source = match self.instance.rule.as_str() {
+            "check-const" | "infer-const" => name == "t",
+            "red-delta" => matches!(name, "t" | "v"),
+            r if r.starts_with("linsta-") => matches!(name, "vs" | "p" | "u"),
+            r if r.starts_with("linstl-") => matches!(name, "l" | "a" | "b"),
+            r if r.starts_with("linst-") => {
+                matches!(name, "e" | "f" | "a" | "A" | "b" | "v" | "l" | "vs")
+            }
+            _ => false,
+        };
+        if source {
+            self.source_scope
+                .as_deref()
+                .ok_or_else(|| KernelError("missing source parameter scope".into()))
+        } else {
+            Ok(&self.scope)
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Recording {
     rules: Vec<RecordedRule>,

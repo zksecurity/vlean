@@ -326,3 +326,23 @@ fn io_errors_propagate() {
         assert!(fixture().write(Broken, format).is_err());
     }
 }
+
+#[test]
+fn v1_preserves_explicit_member_kinds_and_recursor_payload() {
+    for kind in [
+        SlotKind::Inductive,
+        SlotKind::Constructor,
+        SlotKind::Recursor,
+    ] {
+        let mut cert = fixture();
+        cert.slots.rows[1].node.kind = kind;
+        cert.imports[0].recursor_rules = vec![[17; 8], [19; 8]];
+        for format in [Format::Json, Format::Bincode] {
+            let bytes = encode(&cert, format);
+            assert_eq!(
+                cert,
+                Certificate::read(bytes.as_slice(), format, 100_000).unwrap()
+            );
+        }
+    }
+}

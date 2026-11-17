@@ -47,14 +47,14 @@ pub enum QuotKind {
     Ind,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RecRule {
     pub ctor: N,
     pub nfields: u32,
     pub rhs: E,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ConstKind {
     Axiom,
     Def {
@@ -93,7 +93,7 @@ pub enum ConstKind {
     },
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConstInfo {
     pub name: N,
     pub lparams: Vec<N>,
