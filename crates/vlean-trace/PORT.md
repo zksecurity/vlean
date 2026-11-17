@@ -321,6 +321,11 @@ search branches):
   admission provider, changed admitted interface/kind, duplicate admission,
   non-outermost publication and invalid retained arenas stay operational: they
   violate witness or transaction invariants.
+- Pure checker errors reached through reconstruction oracles stay operational:
+  invalid projections, ill-typed applications/lets/declarations, unsupported loose
+  variables, and recorded type/reduction disagreement indicate failed typing or
+  recorder invariants. Literal size, exponent and shift limits are resource/range
+  failures. A false oracle equality result remains an ordinary search result.
 - Missing constructor/recursor/primitive metadata (including Nat, String and Bool),
   and an exported recursor without its elimination universe stay operational:
   the imported environment is incomplete or inconsistent.
@@ -332,6 +337,18 @@ search branches):
 
 The audit also found invariant checks previously routed through `unsupported`:
 open substitution arguments, malformed abstraction telescopes, free-variable
-terms passed to level substitution, out-of-range substitution variables, and expression/level array indices. These
-are operational; changing representability classification must not hide them.
+terms passed to level substitution, out-of-range substitution variables, and
+expression/level array indices. These are operational; changing representability classification must not hide them.
 No trusted catalogue, hash implementation or wire format changes are involved.
+
+The recorded coverage result is now `target/init-certificates-v9`, with summary
+`docs/reports/init-certificates-v9.json` and manifest SHA-256
+`5af8ed36b563d6771a8015f6e6dff9caac2fa868c49954879c4374c38030bb74`. One full four-shard scan at commit
+`682d3feeda480854af8d07954c2b6d66eb6dbef7` used 1,048,576 live rows for every
+one of 59,979 declarations. It emits 22,758 certificates, including all 22,688
+targets among 23,327 candidates. Classes are 22,758 emitted, 37,221 outside the
+target by predicate, zero resource limits and zero recorder defects. All emitted
+declarations and certificate bytes match v8 entry by entry. The merged v9 output
+passed transport, field-shape and ranked-premise identity/provider/rank auditing;
+semantic replay remains A3. After this audit and comparison, v7/v8 and their logs
+were deleted; v1 and v9 remain. No data under `/root/vlean-ext` was changed.

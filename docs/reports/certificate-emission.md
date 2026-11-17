@@ -368,7 +368,7 @@ the focused iterator cohort (its temporary output was removed after the v8 audit
 whole application before a single head-delta step, matching `whnf`.
 
 Diagnostic v2/v4 outputs, the partial v3 attempt and smaller sample outputs
-were removed after the complete v8 merge and audit. Both v1 and v7 are retained.
+were removed after the complete v8 merge and audit. Those results are historical; the retained scans are now v1 and v9.
 
 ### Boundary and failure-propagation audit
 
@@ -401,52 +401,38 @@ A3/A4 responsibilities.
 
 ### Final Init coverage result
 
-The final output is `target/init-certificates-v8`, alongside retained v1 and v7.
-Every retained v7 certificate has a local hard link in v8, so v8 is self-contained.
-The merged manifest has 59,979 entries and SHA-256
-`f726abb18bb97684eb82f3007c94ff9211d11d4436410205d46a8fc220eab84e`.
-The checked-in structured summary is `docs/reports/init-certificates-v8.json`.
+The recorded result is `target/init-certificates-v9`, produced by a single uniform
+full scan at commit `682d3feeda480854af8d07954c2b6d66eb6dbef7`. All 59,979 declarations
+were attempted with the same explicit 1,048,576-live-row budget; no prior attempt
+was retained or selectively rerun. The merged manifest uses the current
+`outside_target_by_predicate` label directly and has SHA-256
+`5af8ed36b563d6771a8015f6e6dff9caac2fa868c49954879c4374c38030bb74`. The checked-in summary is
+`docs/reports/init-certificates-v9.json`.
+
 There are 22,758 certificates (7,468,327,446 bytes), versus 16,866 in v1.
-All emitted certificates passed transport, field-shape and ranked-premise
-identity/provider/rank auditing.
+All 22,688 targets among 23,327 kernel candidates emit. Classifications are
+22,758 `certificate_emitted`, 37,221 `outside_target_by_predicate`, zero
+`resource_limit`, and zero `recorder_defect`. No target requires DefEq transitivity.
+Every certificate passed transport, field-shape and exact ranked-premise
+identity/provider/rank auditing; this is not semantic derivation replay.
 
-Of 23,327 kernel candidates, all 22,688 targets emit. There are zero remaining
-resource limits, target extension requirements or recorder defects. The other
-37,221 non-emitting entries are outside the target by predicate, including
-inductive admissions and excluded simple declarations such as `Subtype.val`
-(clause a), `Classical.choose_spec` (clause c), and `Quot.liftOn` (clause d). No target
-class requiring DefEq transitivity was identified.
+The entry-by-entry comparison with v8 checked all 59,979 index/name pairs,
+emission outcomes, independent target evidence and classifications (normalizing
+v8's old `extension_requirement` label). The emitted declaration set is identical,
+and direct file-byte comparisons found all 22,758 certificates byte-identical.
+The comparison record is `target/init-certificates-v9/v8-comparison.json`.
+All diagnostic strings also match. These are diagnostics, not classifications of causes.
 
-The v8 review reran every one of v7's 1,239 row-capped entries using
-`--scan-indices`, at an explicit budget of 1,048,576 (2^20) live recorder rows.
-This power of two gives substantial headroom above the sampled ordinary
-certificates and, retrospectively, almost four times the largest emitted rule
-count. The budget includes structural and speculative recorder rows until
-rollback; it bounds neither wire-store bytes nor runtime. All four scan shards
-completed within a few minutes; no per-declaration wall-clock limit was needed.
-Of the rerun entries, 382 emit (all 367 targets, 14 non-candidates and one
-clause-(c) exclusion); 857 fail outside the target by predicate: 807 clause (a), 39 clause
-(c), 11 clause (d). Their reason is the failed predicate clause; their error strings diagnose attempted reconstruction.
-No entry reached the larger budget. If one had, its diagnostic would report the
-live count reached (the budget), and the explicit recorder cap-hit state would
-classify it as resource_limit even outside the target.
+The budget includes structural and speculative recorder rows until rollback;
+it bounds neither wire-store bytes nor runtime. No entry reached the budget.
+Emitted rule rows have nearest-rank median 631, p90 3,166, p99 14,448 and
+maximum 261,853 (`Lean.Grind.Config.mk.injEq`). This distribution measures final
+rows, while the budget bounds live recorder rows.
 
-The other 58,740 entries retain their v7 result and actual 10,000-row budget;
-only local file paths change. An independent merge check compared every retained
-entry and verified all retained certificate paths refer to the same files by
-hard link. The complete v8 output passed transport, field-shape and ranked-premise
-identity/provider/rank auditing, including the new certificates.
-Emitted certificate rule-row counts, using nearest-rank percentiles over all
-22,758 successes: median 631, p90 3,166, p99 14,448, maximum 261,853
-(`Lean.Grind.Config.mk.injEq`). The distribution counts final rule rows; the
-budget bounds live recorder rows, a different quantity.
-
-Before rerunning, `df -h /` showed 20 GB free. Hard links avoided copying the
-5.3 GB retained witnesses. Extrapolating the supplied largest sample (~7.7 MB)
-to 1,239 outputs suggested about 10 GB, leaving more than 5 GB free. The runner
-also stopped if free space fell below 6 GiB to protect that reserve. Actual new
-certificate bytes were 1,944,340,469; 18 GB remained free before cleanup and
-29 GB afterward.
+Before the scan, `df -h /` showed 29 GB free. Large outputs stayed under `target/`.
+After merging, auditing and comparing v9, v7 and v8 and their log files were
+removed. The retained full scans are v1 (historical baseline) and v9. Nothing
+under `/root/vlean-ext` was changed.
 
 The other 639 candidates fail target clause (c) (386) or (d) (253). Examples:
 `Classical.choose_spec` unfolds projection-bearing `Subtype.val`;
@@ -494,14 +480,13 @@ unreachable ranked rows. On the first 300 v7 Init successes, the witness has
 the explicit-premise graph are unranked structural facts. Those facts are
 required by implicit structural premises and are retained deliberately.
 
-Reproduce the final merge, audit and baseline cohort summary with:
+Reproduce the full uniform scan, merge, audit and baseline cohort summary in a new output directory with:
 
 ```
-python3 scripts/scan-init-certificates.py /root/vlean-ext/exports/init.ndjson target/init-certificates-v8 --rerun-capped-from target/init-certificates-v7 --max-rows 1048576 --merge-only --baseline-manifest target/init-certificates-v1/manifest.json --prims 0,0,0,0,0,0,0,0 --summary docs/reports/init-certificates-v8.json
+python3 scripts/scan-init-certificates.py /root/vlean-ext/exports/init.ndjson target/init-certificates-v9 --max-rows 1048576 --baseline-manifest target/init-certificates-v1/manifest.json --prims 0,0,0,0,0,0,0,0 --summary docs/reports/init-certificates-v9.json
 ```
 
-Omit `--merge-only` and use a new output directory to perform a fresh indexed rerun.
-Also omit `--rerun-capped-from` for a complete scan at the specified budget. The
+Use `--merge-only` to repeat the merge and audit on completed shards. The
 script preserves diagnostic strings in the on-disk manifest/audit and summarizes
 coverage by structured classes and independent target predicates.
 
@@ -524,8 +509,7 @@ audit, removed diagnostic directories
 `target/init-certificates-v2`, `-v3`, `-v4`, their `*-run.log` files, and the
 smaller `init-cohort-sample-v2`, `iter-cohort-v4` through `-v7`,
 `six-projection-certificates`, `reachability-before`, `reachability-after`
-directories and their associated sample logs/index files. Kept v1, v7 and the
-complete v8. Nothing under `/root/vlean-ext` was modified.
+directories and their associated sample logs/index files. That historical cleanup kept v1, v7 and v8; after the v9 comparison only v1 and v9 remain. Nothing under `/root/vlean-ext` was modified.
 
 ### Audit corrections and verification
 
@@ -570,7 +554,7 @@ all success/failure outcomes match. Nine failed attempts have different diagnost
 strings (including changed arena handles and an earlier representability failure);
 no certificate differs. This is a sample comparison, not a new full Init scan.
 
-The merge-only command above regenerated the summary and re-inspected every existing
+At that historical stage, the merge-only command regenerated the v8 summary and re-inspected every existing
 v8 file. The manifest is byte-unchanged with SHA-256
 `f726abb18bb97684eb82f3007c94ff9211d11d4436410205d46a8fc220eab84e`;
 all existing numerical measurements remain unchanged. The summary adds nine grouped
@@ -587,5 +571,19 @@ level comparison. The interface-conflict test requires admission to succeed and
 materialization to reject with `frozen dependency missing/changed for 3`.
 Regression witnesses retain their export assertion and additionally check exact
 ranked-premise identities/providers/ranks and all eight base expression forms.
-No full Init reconstruction scan, independent semantic replay, redundancy
-remeasurement, trusted-file change or certificate-format change is part of this repair.
+The subsequent v9 review repair performs the full Init reconstruction scan described
+above. Independent semantic replay and redundancy remeasurement remain outside
+this repair; no trusted file or certificate format changed.
+
+### Representability fallback repair
+
+Unsupported representability steps now allow the next reconstruction alternative
+(or canonical-level representative); returned directly, they keep their diagnostic.
+Resource caps, overflow, scope and invariant failures still end the declaration.
+The detailed error audit is in `crates/vlean-trace/PORT.md`. The new single-selection
+`VectorAttach.ndjson` fixture exports `Vector.attach_mk`: its success test fails
+with the old operational classification at `Proj(191, 0, 5)` and passes after the
+repair. A rollback unit test checks an unsupported branch followed by a successful
+rule. The full v9 comparison also restores `List.attach_toArray`,
+`Vector.toList_attach` and `Vector.unattach_attach`, all byte-identical to v8.
+`rci_size_eq_1` remains an ignored success test.

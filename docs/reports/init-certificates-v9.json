@@ -57,11 +57,10 @@
   },
   "target_defects": [],
   "row_budgets": {
-    "10000": 58740,
-    "1048576": 1239
+    "1048576": 59979
   },
-  "rerun_entries": 1239,
-  "manifest_sha256": "f726abb18bb97684eb82f3007c94ff9211d11d4436410205d46a8fc220eab84e",
+  "rerun_entries": null,
+  "manifest_sha256": "5af8ed36b563d6771a8015f6e6dff9caac2fa868c49954879c4374c38030bb74",
   "emitted_rule_rows_distribution": {
     "method": "nearest rank (ceil(p * n)), over emitted certificates",
     "median": 631,

@@ -270,7 +270,12 @@ clean. Tracer Clippy passes with only the existing `needless_range_loop` and
       extension requirement and not fixed. The measurements show full coverage of that predicate,
       not of every base-derivable declaration.
       All 22,688 targets emit; 22,758 certificates pass transport, field-shape and exact
-      ranked-premise identity/provider/rank auditing. Semantic replay remains A3.
+      ranked-premise identity/provider/rank auditing. The single uniform v9 scan at
+      `682d3feeda480854af8d07954c2b6d66eb6dbef7` uses 1,048,576 live rows per declaration
+      and reproduces all v8 certificates byte for byte. Manifest `target/init-certificates-v9/manifest.json`
+      SHA-256: `5af8ed36b563d6771a8015f6e6dff9caac2fa868c49954879c4374c38030bb74`; summary `docs/reports/init-certificates-v9.json`.
+      Classes: 22,758 emitted, 37,221 outside target, zero resource limits or defects.
+      Semantic replay remains A3.
 
 ### A3. Hand-written reference checker
 

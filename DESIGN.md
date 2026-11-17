@@ -1681,18 +1681,16 @@ opened. Inductive, constructor and recursor interfaces remain eligible condition
 Every scan entry contains target evidence (candidate flag, target flag, failed clause,
 failing subject and unfolded names), one classification, a reason and an explicit row budget.
 New scans use certificate_emitted, outside_target_by_predicate, resource_limit and
-recorder_defect. Historical v8 stores the label extension_requirement for non-target
-failures; its summary relabels these as outside_target_by_predicate without changing
-the manifest. The failed clause is the reason for exclusion, not a failure cause.
+recorder_defect. The recorded v9 manifest uses these current labels directly. The failed
+clause is the reason for exclusion, not a failure cause.
 The `error` strings diagnose attempted reconstruction; outside-target defects cannot
 be ruled out by these labels. The summary groups those strings as diagnostic text,
 not as a classification. Target failures are classified by their actual cause. Classification reads the recorder's
 explicit cap-hit state, which survives witness rollback and resets when a new limit is set;
-diagnostic text does not determine resource classification. The initial 10,000-row scan budget
-and the 1,048,576-row review-rerun budget bound live recorder rule events, including structural
-and speculative events until rollback;
-these budgets do not bound output bytes, wire-store rows or runtime. Normal selected batches have no
-default row cap. Output/manifest failures propagate as process errors, never successes.
+diagnostic text does not determine resource classification. The uniform v9 scan budget of
+1,048,576 rows per declaration bounds live recorder rule events, including structural and
+speculative events until rollback; this budget does not bound output bytes, wire-store rows
+or runtime. Normal selected batches have no default row cap. Output/manifest failures propagate as process errors, never successes.
 
 `compareLex.eq_1`, `OrElse.recOn` and `HAnd.noConfusionType` success regressions are enabled.
 `Std.Rci.size.eq_1` remains an unchanged ignored success assertion with evidenced projection
@@ -1701,9 +1699,10 @@ cannot occur in any expression carried by certificate v1, even if the kernel nev
 The complete rescan and cohort accounting are recorded in `docs/reports/certificate-emission.md`
 and its machine-readable summary. The final scan has 23,327 candidates and a 22,688-declaration
 target set: all 22,688 emitted, with zero remaining resource limits or recorder defects.
-All 1,239 v7 row-capped entries were revisited at 1,048,576 live rows (2^20, providing
-headroom above the observed 261,853-rule maximum); 382 emitted and 857 failed
-outside the target by predicate. The other 58,740 entries retain their original 10,000-row budget.
+The single full v9 scan at commit `682d3feeda480854af8d07954c2b6d66eb6dbef7` used
+1,048,576 live rows (2^20) uniformly for all 59,979 declarations, providing headroom
+above the observed 261,853-rule maximum. Entry-by-entry comparison with v8 found the
+same emitted set and all 22,758 certificates byte-identical.
 The 639 excluded candidates fail unfolded-body representability (386) or import-interface
 representability (253). These conservative exclusions name extension requirements for the
 kernel path; 28 excluded candidates still have alternate base derivations. The full scan emits
@@ -1712,9 +1711,9 @@ are outside the target by predicate (including inductive admissions); their erro
 strings are diagnostics of attempted reconstruction, not established causes. No target transitivity-only
 failure was identified. Emitted rule rows have median 631, 90th percentile 3,166,
 99th percentile 14,448 and maximum 261,853 (nearest-rank percentiles).
-The final output is `target/init-certificates-v8`; its complete 59,979-entry manifest has SHA-256
-`f726abb18bb97684eb82f3007c94ff9211d11d4436410205d46a8fc220eab84e`,
-with summary `docs/reports/init-certificates-v8.json`. These are independent conditional certificates, not a
+The final output is `target/init-certificates-v9`; its complete 59,979-entry manifest has SHA-256
+`5af8ed36b563d6771a8015f6e6dff9caac2fa868c49954879c4374c38030bb74`,
+with summary `docs/reports/init-certificates-v9.json`. These are independent conditional certificates, not a
 closed proof of Init. The certificates pass transport, field-shape and exact ranked-premise
 identity/provider/rank auditing only. The inspector does not replay structural relations,
 recompute store attributes or hashes, or check freshness. Changing `d` from 1 to 0
