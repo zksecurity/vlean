@@ -214,8 +214,14 @@ clean. Tracer Clippy passes with only the existing `needless_range_loop` and
       pass. Opus 5.5 review kept the item closed; follow-up guards reject arena rollback,
       shrinkage and replacement between admissions, including regrowth with reused handles.
       See `DESIGN.md` section 11.5 and `PORT.md`.
-- [ ] Steps outside the catalog (iota, projections, literals, quotients, theorem unfolding) mark
+- [x] Steps outside the catalog (iota, projections, literals, quotients, theorem unfolding) mark
       the declaration unsupported; count them per declaration.
+      Done 2026-11-17: structured kernel-execution observations in `fragment.rs`, opt-in
+      `check_all_with_fragment_report` and `--unsupported-report PATH` JSON output. Kernel
+      rejection and unchecked nested blocks are separate statuses; a candidate is not certified.
+      Selected successful theorem retries supply their counters. All 61 tests pass (32 emission,
+      8 fragment/CLI, 7 tracer unit, 14 cert); formatting and scoped Clippy pass. See
+      `DESIGN.md` section 11.6 and `PORT.md`.
 - [ ] Before `Init` emission, measure recorder time and row growth on shared DAGs and nested
       binders; structural memoisation, indexed snoc interning, and checkpoint-based witness
       rollback are implemented; measure declaration-wide undo-journal peak memory and cloned

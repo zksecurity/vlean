@@ -1383,8 +1383,9 @@ errors cannot leave partial structural witnesses behind. Kernel arenas, local de
 search caches remain live across these failures: rolling them back separately would invalidate
 the port's cached handles. Their existing per-declaration Store rollback is unchanged.
 
-Admission rank recording is implemented in section 11.5. Complete batch materialization,
-unsupported-step counts and full certificates remain separate unchecked A2 items. The event tests check schema shapes, actual
+Admission rank recording is implemented in section 11.5, and unsupported-step reporting in
+section 11.6. Complete batch materialization remains an unchecked A2 item. The event tests check
+schema shapes, actual
 ranked premise identities and order, structural agreement with the port, caller freshness,
 check_simple declaration recording, scope changes, reduction flags, shared-DAG row bounds,
 nested transaction outcomes, cache/index restoration, failed-branch retries, and unchanged
@@ -1485,6 +1486,60 @@ claims or serialize a complete certificate. Tests validate actual ranked premise
 independent and dependent ordering, opacity, polymorphic scopes, mutated environment interfaces,
 failed admissions/retries, overflow, nested rollback of admission metadata, and rejection of
 stale arenas before publishing or consuming another rank.
+
+### 11.6 Unsupported-step observations (A2)
+
+`fragment::UnsupportedStep` defines ordered, serializable categories for iota, projections, Nat
+and String literals, accelerated Nat operations, quotients, theorem unfolding, structure eta,
+unit-like equality, inductive admission, and unchecked nested inductive admission. Successful
+kernel operations increment counters; `Stats::unsupported_steps()` groups those counters by
+category, omitting zero counts. Projection counts include typing and reduction; literal counts
+include typing, constructor expansion and (for Nat) literal offset comparisons. Merely referring
+to an imported inductive type, constructor or ordinary constant contributes no count. Let-bound
+locals are a kernel search representation handled by base-calculus substitution, not an excluded
+calculus extension, and are not counted as unsupported steps.
+
+`check_all_with_fragment_report` runs the same kernel check as `check_all` and attaches a
+`FragmentReport` to `Report.fragment`. `check_all` leaves this field `None`, avoiding a retained
+per-declaration report on large runs. The optional JSON report has version 0 and a declaration
+list in export order (block members in type, constructor, recursor order). Each entry contains
+`name`, `status`, ordered `steps` counts, and an optional `error`:
+
+| Status | Meaning |
+|---|---|
+| `candidate` | Kernel check accepted and no excluded operation was observed; not a certificate or proof of emitter completeness |
+| `unsupported` | Kernel check accepted but observed excluded operations or an excluded admission kind |
+| `rejected` | Kernel check rejected, regardless of observed counters; error message retained |
+| `unchecked` | Nested inductive admission was not checked by the current port |
+
+Counters describe execution of the selected declaration-check attempt, including successful
+operations inside speculative search branches, not minimal-witness requirements or source-node
+occurrences. Caches can avoid executing repeated operations. If the opaque-theorem attempt fails
+and the retry with theorem unfolding succeeds, both the per-declaration observations and aggregate
+simple-declaration Stats use the successful retry, fixing the previous aggregate undercount of
+theorem unfolds. If both attempts fail, the original failure and its observations are retained.
+Diagnostic counts are independent of witness rollback: they do not certify or provide rule facts.
+
+For inductive blocks, the report records one admission marker per exported member. Checked
+non-nested blocks are `unsupported` for the base admission catalogue; nested blocks are
+`unchecked`. A failed block marks its members `rejected` with the block error. Internal block
+checker operations are not attributed to individual members; these markers are not a measurement
+of those internal steps. Quotient declarations similarly contribute one quotient-admission marker.
+
+The CLI option `--unsupported-report PATH` writes this JSON and a compact status count. Reports
+are written even when a declaration is rejected; the existing kernel-failure exit code remains
+1. Unsupported or unchecked fragment status alone does not change kernel acceptance or its exit
+status. The flag may be combined with `--opaque-theorems`. It does not produce certificates,
+change `Recording::admit_declaration` failure semantics, or attempt unsupported proof emission.
+The report is a conservative selection aid for later materialization/A3 work. As in existing
+check_all behavior, rejected declarations are still added for checking dependents: a later entry
+is assessed against that current environment, not a claim that all its imports have been verified.
+
+Tests execute literal typing, projection typing, iota, quotient reduction/admission, Nat operations,
+structure eta, unit-like equality, a checked empty inductive and an unchecked nested block. They
+also cover candidate/rejected separation, no counter leakage, JSON determinism, successful retry
+selection, CLI output and failure exit status. Some operation fixtures use synthetic imported
+metadata to isolate a kernel path; they are not full Lean-environment or certificate proofs.
 
 ## 12. Security checklist
 
@@ -1619,9 +1674,10 @@ discharged, which yields an honest conditional proof.
 | 39 | Certificate transport v0 | One module per naive batch; shared `vlean-cert` model, JSON and fixed-width little-endian bincode, named rule fields; wire integers do not fix circuit widths (section 11.2). A2 field schemas require omission of equal-id optional premises, allow the redundant `linstl-zero`, and represent digest computations by roots checked through recomputation in A3 (`docs/rules.md` section 14) | Draft choice in A1; schema details in A2 |
 | 40 | Initial rule recording | Opt-in declaration-local catalogue reconstruction after the official port accepts inference/equality; scoped arena handles until batch materialization, unsimplified structural level nodes, nested checkpoints with row/array truncation and journalled memo/metadata rollback (`PORT.md`, section 11.3) | Draft choice in A2 |
 | 41 | Honest rank allocation | Judgment depth is one plus the maximum premise rank; admissions additionally exceed the previous admission rank. Sequential in-memory admission checks before publishing rank-bearing constant facts (section 11.5) | Draft choice in A2 |
+| 42 | Unsupported-step observations | Optional per-declaration counts from the selected kernel-check attempt, conservative candidate/unsupported/rejected/unchecked statuses; reports do not assert certificate support (section 11.6) | Draft choice in A2 |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
-Rows 19 to 29, 34, 37, 39, 40, and 41 were written into the draft without being put to the user as questions. They are the
+Rows 19 to 29, 34, 37, 39, 40, 41, and 42 were written into the draft without being put to the user as questions. They are the
 current design, but they can be revisited without the care owed to rows 1 to 18.
 
 ### A.2 Alternatives that were offered and not chosen

@@ -109,19 +109,11 @@ impl DeclarationFragment {
         }
     }
 }
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FragmentReport {
     pub version: u32,
     /// Export order, with block members in type/constructor/recursor order.
     pub declarations: Vec<DeclarationFragment>,
-}
-impl Default for FragmentReport {
-    fn default() -> Self {
-        Self {
-            version: 0,
-            declarations: vec![],
-        }
-    }
 }
 impl FragmentReport {
     pub fn count(&self, status: FragmentStatus) -> usize {

@@ -166,3 +166,25 @@ fails. Ordinary arena growth and no-op rollback remain allowed. This conservativ
 not detect arbitrary edits to public arena contents; callers must still preserve live handles.
 Imported (rank-zero) interfaces are not frozen yet: the boundary-materialization item must bind
 one consistent interface per import across the whole batch, with A3 validating those bindings.
+
+## Unsupported-step reporting (A2)
+
+`fragment.rs` maps successful kernel-operation counters to structured `UnsupportedStep` counts.
+Iota, quotient, theorem unfolding, structure eta, unit-like equality and Nat operations use the
+existing counters. Projection inference and Nat/String literal typing, expansion and literal
+comparison now have explicit counters. Constant/type references by themselves are not exclusions;
+the port's let-local zeta representation is covered by the base catalogue's substitution rules.
+
+`check_all_with_fragment_report` adds per-declaration observations; `check_all` leaves them disabled.
+Each entry is `candidate` (accepted/no excluded steps observed), `unsupported` (accepted/excluded
+steps), `rejected` (kernel failure), or `unchecked` (nested block admission skipped). No status
+claims a certificate. Block members get an admission marker each, not invented counts for their
+internal checking. Counts are executions in the selected checker run, including operations in
+speculative branches and subject to caches, not minimal proof requirements. A successful theorem
+retry supplies its own counters to both the report and aggregate Stats; if both attempts fail,
+the first failure remains authoritative. Witness rollback does not erase these diagnostics.
+
+Use `vlean-trace FILE --opaque-theorems --unsupported-report report.json` to save deterministic
+version-0 JSON. A kernel rejection still writes the report and exits 1; fragment exclusions alone
+do not change the existing exit status. This adds neither a certificate writer nor a fallback
+proof path for excluded operations. Full certificate materialization and A3 remain later items.
