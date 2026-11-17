@@ -143,12 +143,35 @@ impl<'a> TypeChecker<'a> {
         result
     }
 
+    fn record_scoped<T>(
+        &mut self,
+        exprs: &[E],
+        levels: &[L],
+        f: impl FnOnce(&mut crate::emission::Recording, &mut Self) -> R<T>,
+    ) -> R<T> {
+        let scope = crate::emission::Recording::operation_scope(
+            self,
+            exprs,
+            levels,
+            self.lparams.as_deref(),
+        )?;
+        self.record(|r, tc| {
+            r.scope = scope;
+            let start = r.rules.len();
+            let result = f(r, tc)?;
+            r.validate_scopes(tc, start)?;
+            Ok(result)
+        })
+    }
+
     /// The pinned kernel's comparison decides success; successful comparisons also
     /// construct the catalogue's level-order certificate (not a normalization claim).
     pub fn is_level_geq(&mut self, a: L, b: L) -> R<bool> {
         let yes = self.env.store.levels.is_geq(a, b);
         if yes && self.recording.is_some() {
-            self.record(|r, tc| r.level_leq(tc, b, 0, a, 0).map(|_| ()))?;
+            self.record_scoped(&[], &[a, b], |r, tc| {
+                r.level_leq(tc, b, 0, a, 0).map(|_| ())
+            })?;
         }
         Ok(yes)
     }
@@ -156,7 +179,7 @@ impl<'a> TypeChecker<'a> {
     pub fn is_level_equivalent(&mut self, a: L, b: L) -> R<bool> {
         let yes = self.env.store.levels.is_equivalent(a, b);
         if yes && self.recording.is_some() {
-            self.record(|r, tc| {
+            self.record_scoped(&[], &[a, b], |r, tc| {
                 r.level_leq(tc, a, 0, b, 0)?;
                 r.level_leq(tc, b, 0, a, 0)?;
                 Ok(())
@@ -532,18 +555,14 @@ impl<'a> TypeChecker<'a> {
     /// `infer_type_core`
     pub fn infer_type_core(&mut self, e: E, infer_only: bool) -> R<E> {
         if self.recording.is_some() {
-            let scope = self.lparams.clone();
-            return self.record(|r, tc| {
+            return self.record_scoped(&[e], &[], |r, tc| {
                 // Keep the official port authoritative; reconstruct its successful
                 // base-calculus derivation as catalogue-sized rows.
                 let expected = tc.infer_type_core(e, infer_only)?;
                 let (actual, _) = if infer_only {
-                    if let Some(scope) = scope {
-                        r.scope = scope;
-                    }
                     r.infer(tc, e, true)?
                 } else {
-                    r.check(tc, e, scope.as_deref().unwrap_or(&[]))?
+                    r.infer(tc, e, false)?
                 };
                 if !tc.is_def_eq(expected, actual)? {
                     return err("recorded type disagrees with the official kernel port");
@@ -986,7 +1005,14 @@ impl<'a> TypeChecker<'a> {
     /// `whnf_core`
     pub fn whnf_core(&mut self, e: E, cheap_rec: bool, cheap_proj: bool) -> R<E> {
         if self.recording.is_some() {
-            return self.record(|r, tc| r.reduce(tc, e, false).map(|(t, _)| t));
+            return self.record_scoped(&[e], &[], |r, tc| {
+                let expected = tc.whnf_core(e, cheap_rec, cheap_proj)?;
+                let (actual, _) = r.reduce(tc, e, false)?;
+                if !tc.is_def_eq(expected, actual)? {
+                    return err("recorded core reduction disagrees with the official kernel port");
+                }
+                Ok(actual)
+            });
         }
         match self.node(e) {
             ExprNode::BVar(_)
@@ -1267,7 +1293,14 @@ impl<'a> TypeChecker<'a> {
     /// `whnf`
     pub fn whnf(&mut self, e: E) -> R<E> {
         if self.recording.is_some() {
-            return self.record(|r, tc| r.reduce(tc, e, true).map(|(t, _)| t));
+            return self.record_scoped(&[e], &[], |r, tc| {
+                let expected = tc.whnf(e)?;
+                let (actual, _) = r.reduce(tc, e, true)?;
+                if !tc.is_def_eq(expected, actual)? {
+                    return err("recorded reduction disagrees with the official kernel port");
+                }
+                Ok(actual)
+            });
         }
         match self.node(e) {
             ExprNode::BVar(_)
@@ -1707,7 +1740,7 @@ impl<'a> TypeChecker<'a> {
     pub fn is_def_eq_core(&mut self, t: E, s: E) -> R<bool> {
         if self.recording.is_some() {
             // Preserve the official port's decision; then record only its successful case.
-            return self.record(|r, tc| {
+            return self.record_scoped(&[t, s], &[], |r, tc| {
                 if !tc.is_def_eq_core(t, s)? {
                     return Ok(false);
                 }
@@ -1834,6 +1867,13 @@ impl<'a> TypeChecker<'a> {
     /// `add_axiom`, `add_definition` (safe), `add_theorem`, `add_opaque`, and the quotient
     /// constants (whose types the kernel builds itself; here they are checked as axioms are).
     pub fn check_simple(&mut self, c: &ConstInfo) -> R<()> {
+        let saved = self.lparams.replace(c.lparams.clone());
+        let result = self.check_simple_core(c);
+        self.lparams = saved;
+        result
+    }
+
+    fn check_simple_core(&mut self, c: &ConstInfo) -> R<()> {
         if self.env.get(c.name).is_some() {
             return err(format!(
                 "already declared: '{}'",

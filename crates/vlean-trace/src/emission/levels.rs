@@ -1,6 +1,18 @@
 use super::*;
 impl Recording {
     pub(super) fn linst(&mut self, tc: &mut TypeChecker<'_>, l: L, ps: &[N], ls: &[L]) -> R<L> {
+        let args = std::iter::once(l as u64)
+            .chain(ls.iter().map(|&l| l as u64))
+            .collect();
+        let key = self.key("linstl", ps, args);
+        if let Some(&out) = self.memo.get(&key) {
+            return Ok(out as L);
+        }
+        let out = self.linst_uncached(tc, l, ps, ls)?;
+        self.memo.insert(key, out as u64);
+        Ok(out)
+    }
+    fn linst_uncached(&mut self, tc: &mut TypeChecker<'_>, l: L, ps: &[N], ls: &[L]) -> R<L> {
         let us = self.level_array(ls);
         let mut fs = vec![("l", l as u64), ("us", us)];
         let (name, out) = if !tc.env.store.levels.has_param(l) {
@@ -53,6 +65,15 @@ impl Recording {
         Ok(out)
     }
     fn get_level(&mut self, a: u64, i: usize, e: L) -> R<()> {
+        let key = self.key("lget", &[], vec![a, i as u64, e as u64]);
+        if self.memo.contains_key(&key) {
+            return Ok(());
+        }
+        self.get_level_uncached(a, i, e)?;
+        self.memo.insert(key, 0);
+        Ok(())
+    }
+    fn get_level_uncached(&mut self, a: u64, i: usize, e: L) -> R<()> {
         let Some((p, tail)) = self.level_arrays[a as usize] else {
             return Self::unsupported("level array index");
         };
@@ -76,6 +97,23 @@ impl Recording {
         self.structural(if last { "lget-last" } else { "lget-prev" }, &fs)
     }
     pub(super) fn linst_array(
+        &mut self,
+        tc: &mut TypeChecker<'_>,
+        vs: &[L],
+        ps: &[N],
+        ls: &[L],
+    ) -> R<Vec<L>> {
+        let vs_id = self.level_array(vs);
+        let ls_id = self.level_array(ls);
+        let key = self.key("linsta", ps, vec![vs_id, ls_id]);
+        if let Some(out) = self.memo_arrays.get(&key) {
+            return Ok(out.clone());
+        }
+        let out = self.linst_array_uncached(tc, vs, ps, ls)?;
+        self.memo_arrays.insert(key, out.clone());
+        Ok(out)
+    }
+    fn linst_array_uncached(
         &mut self,
         tc: &mut TypeChecker<'_>,
         vs: &[L],
@@ -110,6 +148,23 @@ impl Recording {
         Ok(out)
     }
     fn sign(&mut self, tc: &TypeChecker<'_>, l: L, positive: bool) -> R<bool> {
+        let key = self.key("sign", &[], vec![l as u64, positive as u64]);
+        if self.memo.contains_key(&key) {
+            return Ok(true);
+        }
+        let saved = self.clone();
+        match self.sign_uncached(tc, l, positive) {
+            Ok(true) => {
+                self.memo.insert(key, 0);
+                Ok(true)
+            }
+            other => {
+                *self = saved;
+                other
+            }
+        }
+    }
+    fn sign_uncached(&mut self, tc: &TypeChecker<'_>, l: L, positive: bool) -> R<bool> {
         let mut fs = vec![("l", l as u64)];
         let name = match tc.env.store.levels.node(l) {
             LevelNode::Zero if !positive => "lz-zero",
@@ -188,6 +243,15 @@ impl Recording {
         }
     }
     fn lsub(&mut self, tc: &mut TypeChecker<'_>, l: L, n: N, w: L) -> R<L> {
+        let key = self.key("lsub", &[], vec![l as u64, n as u64, w as u64]);
+        if let Some(&out) = self.memo.get(&key) {
+            return Ok(out as L);
+        }
+        let out = self.lsub_uncached(tc, l, n, w)?;
+        self.memo.insert(key, out as u64);
+        Ok(out)
+    }
+    fn lsub_uncached(&mut self, tc: &mut TypeChecker<'_>, l: L, n: N, w: L) -> R<L> {
         let i = self
             .scope
             .iter()
@@ -239,6 +303,15 @@ impl Recording {
         self.attempt(|s| s.leq(tc, u, ku, v, kv))
     }
     fn leq(&mut self, tc: &mut TypeChecker<'_>, u: L, ku: u64, v: L, kv: u64) -> R<u64> {
+        let key = self.key("leq", &[], vec![u as u64, ku, v as u64, kv]);
+        if let Some(&rank) = self.memo.get(&key) {
+            return Ok(rank);
+        }
+        let rank = self.leq_uncached(tc, u, ku, v, kv)?;
+        self.memo.insert(key, rank);
+        Ok(rank)
+    }
+    fn leq_uncached(&mut self, tc: &mut TypeChecker<'_>, u: L, ku: u64, v: L, kv: u64) -> R<u64> {
         let mut fs = vec![("u", u as u64), ("v", v as u64), ("ku", ku), ("kv", kv)];
         let mut ps = vec![];
         let name = if let Some(n) =

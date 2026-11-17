@@ -15,8 +15,17 @@ use std::collections::HashMap;
 use vlean_cert::{Field, RuleInstance};
 mod equality;
 mod levels;
+mod scopes;
 mod structural;
 mod typing;
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct MemoKey {
+    relation: &'static str,
+    scope: Vec<N>,
+    source_scope: Vec<N>,
+    args: Vec<u64>,
+}
 
 #[derive(Clone, Debug)]
 pub struct RecordedRule {
@@ -34,10 +43,22 @@ pub struct Recording {
     pub fvar_levels: HashMap<E, u64>,
     /// Constant-fact ranks. Absent entries refer to imports at rank zero.
     pub constant_ranks: HashMap<N, u64>,
+    memo: HashMap<MemoKey, u64>,
+    memo_arrays: HashMap<MemoKey, Vec<L>>,
+    expression_array_index: HashMap<(u64, E), u64>,
+    level_array_index: HashMap<(u64, L), u64>,
 }
 impl Recording {
     pub fn new() -> Self {
         Self::default()
+    }
+    fn key(&self, relation: &'static str, source_scope: &[N], args: Vec<u64>) -> MemoKey {
+        MemoKey {
+            relation,
+            scope: self.scope.clone(),
+            source_scope: source_scope.to_vec(),
+            args,
+        }
     }
     fn push(
         &mut self,
@@ -87,41 +108,49 @@ impl Recording {
     pub fn expression_array(&mut self, xs: &[E]) -> u64 {
         let mut p = 0;
         for &x in xs {
-            let cell = Some((p, x));
-            p = match self.expression_arrays.iter().position(|c| *c == cell) {
-                Some(i) => i as u64,
-                None => {
-                    self.expression_arrays.push(cell);
-                    (self.expression_arrays.len() - 1) as u64
-                }
-            };
+            let cell = (p, x);
+            p = *self.expression_array_index.entry(cell).or_insert_with(|| {
+                let id = self.expression_arrays.len() as u64;
+                self.expression_arrays.push(Some(cell));
+                id
+            });
         }
         p
     }
     pub fn level_array(&mut self, xs: &[L]) -> u64 {
         let mut p = 0;
         for &x in xs {
-            let cell = Some((p, x));
-            p = match self.level_arrays.iter().position(|c| *c == cell) {
-                Some(i) => i as u64,
-                None => {
-                    self.level_arrays.push(cell);
-                    (self.level_arrays.len() - 1) as u64
-                }
-            };
+            let cell = (p, x);
+            p = *self.level_array_index.entry(cell).or_insert_with(|| {
+                let id = self.level_arrays.len() as u64;
+                self.level_arrays.push(Some(cell));
+                id
+            });
         }
         p
     }
     pub fn fvb(&self, tc: &TypeChecker<'_>, e: E) -> u64 {
-        match tc.env.store.node(e) {
-            ExprNode::FVar(i) => self.fvar_levels.get(&e).copied().unwrap_or(i as u64) + 1,
-            ExprNode::App(a, b) | ExprNode::Lam(a, b) | ExprNode::Pi(a, b) => {
-                self.fvb(tc, a).max(self.fvb(tc, b))
+        // Memoise within the traversal so DAG sharing is linear without retaining
+        // stale attributes if the caller changes a free-variable mapping.
+        fn visit(r: &Recording, tc: &TypeChecker<'_>, e: E, memo: &mut HashMap<E, u64>) -> u64 {
+            if let Some(&d) = memo.get(&e) {
+                return d;
             }
-            ExprNode::Let(a, b, c) => self.fvb(tc, a).max(self.fvb(tc, b)).max(self.fvb(tc, c)),
-            ExprNode::Proj(_, _, e) => self.fvb(tc, e),
-            _ => 0,
+            let d = match tc.env.store.node(e) {
+                ExprNode::FVar(i) => r.fvar_levels.get(&e).copied().unwrap_or(i as u64) + 1,
+                ExprNode::App(a, b) | ExprNode::Lam(a, b) | ExprNode::Pi(a, b) => {
+                    visit(r, tc, a, memo).max(visit(r, tc, b, memo))
+                }
+                ExprNode::Let(a, b, c) => visit(r, tc, a, memo)
+                    .max(visit(r, tc, b, memo))
+                    .max(visit(r, tc, c, memo)),
+                ExprNode::Proj(_, _, e) => visit(r, tc, e, memo),
+                _ => 0,
+            };
+            memo.insert(e, d);
+            d
         }
+        visit(self, tc, e, &mut HashMap::new())
     }
     fn fresh(&mut self, tc: &mut TypeChecker<'_>, ty: E, d: u64) -> E {
         let e = tc.env.store.mk_fvar(ty, None);
@@ -188,6 +217,10 @@ impl Default for Recording {
             scope: Vec::new(),
             fvar_levels: HashMap::new(),
             constant_ranks: HashMap::new(),
+            memo: HashMap::new(),
+            memo_arrays: HashMap::new(),
+            expression_array_index: HashMap::new(),
+            level_array_index: HashMap::new(),
         }
     }
 }

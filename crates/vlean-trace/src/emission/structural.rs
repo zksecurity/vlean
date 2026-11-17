@@ -1,6 +1,19 @@
 use super::*;
 impl Recording {
     pub fn instantiate(&mut self, tc: &mut TypeChecker<'_>, e: E, xs: &[E], k: u32) -> R<E> {
+        let args = [e as u64, k as u64]
+            .into_iter()
+            .chain(xs.iter().map(|&e| e as u64))
+            .collect();
+        let key = self.key("inst", &[], args);
+        if let Some(&out) = self.memo.get(&key) {
+            return Ok(out as E);
+        }
+        let out = self.instantiate_uncached(tc, e, xs, k)?;
+        self.memo.insert(key, out as u64);
+        Ok(out)
+    }
+    fn instantiate_uncached(&mut self, tc: &mut TypeChecker<'_>, e: E, xs: &[E], k: u32) -> R<E> {
         if xs.iter().any(|&x| tc.env.store.lbr(x) != 0) {
             return Self::unsupported("open substitution");
         }
@@ -66,6 +79,15 @@ impl Recording {
         Ok(out)
     }
     fn get_expr(&mut self, a: u64, i: usize, e: E) -> R<()> {
+        let key = self.key("get", &[], vec![a, i as u64, e as u64]);
+        if self.memo.contains_key(&key) {
+            return Ok(());
+        }
+        self.get_expr_uncached(a, i, e)?;
+        self.memo.insert(key, 0);
+        Ok(())
+    }
+    fn get_expr_uncached(&mut self, a: u64, i: usize, e: E) -> R<()> {
         let Some((p, tail)) = self.expression_arrays[a as usize] else {
             return Self::unsupported("array index");
         };
@@ -89,6 +111,26 @@ impl Recording {
         self.structural(if last { "get-last" } else { "get-prev" }, &fs)
     }
     pub fn abstract_vars(
+        &mut self,
+        tc: &mut TypeChecker<'_>,
+        e: E,
+        xs: &[E],
+        d: u64,
+        k: u32,
+    ) -> R<E> {
+        let args = [e as u64, d, k as u64]
+            .into_iter()
+            .chain(xs.iter().map(|&e| e as u64))
+            .collect();
+        let key = self.key("abs", &[], args);
+        if let Some(&out) = self.memo.get(&key) {
+            return Ok(out as E);
+        }
+        let out = self.abstract_vars_uncached(tc, e, xs, d, k)?;
+        self.memo.insert(key, out as u64);
+        Ok(out)
+    }
+    fn abstract_vars_uncached(
         &mut self,
         tc: &mut TypeChecker<'_>,
         e: E,
@@ -170,6 +212,24 @@ impl Recording {
         Ok(out)
     }
     pub fn instantiate_lparams(
+        &mut self,
+        tc: &mut TypeChecker<'_>,
+        e: E,
+        ps: &[N],
+        ls: &[L],
+    ) -> R<E> {
+        let args = std::iter::once(e as u64)
+            .chain(ls.iter().map(|&l| l as u64))
+            .collect();
+        let key = self.key("linst", ps, args);
+        if let Some(&out) = self.memo.get(&key) {
+            return Ok(out as E);
+        }
+        let out = self.instantiate_lparams_uncached(tc, e, ps, ls)?;
+        self.memo.insert(key, out as u64);
+        Ok(out)
+    }
+    fn instantiate_lparams_uncached(
         &mut self,
         tc: &mut TypeChecker<'_>,
         e: E,
