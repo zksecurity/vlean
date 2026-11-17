@@ -1349,7 +1349,8 @@ history. The import and export vector orders are the hashing orders of `docs/has
 - Each import opening names a slot and carries address, info digest, axiom-set digest, the
   opened info's named scalar/digest fields, and explicit type/value binding flags. This supports
   lazy opening: absent values and false flags provide no corresponding constant fact. Each
-  export names a slot; its hashes are recomputed from admitted content. Version 1 adds explicit import-only inductive, constructor and recursor kinds. They provide
+  export names a slot; its hashes are recomputed from admitted content. A2 added explicit
+  inductive, constructor and recursor kinds to version 1 for imports. They provide
   only ConstType, with scalar fields matching the existing INFO_IND/INFO_CTOR/INFO_REC hashes.
   `Import.recursor_rules` opens the ordered REC_RULE digest payload; its length equals the
   `num_rules` scalar, and all other kinds require an empty vector. These kinds cannot be admitted

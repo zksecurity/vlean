@@ -1,4 +1,4 @@
-//! The naive base-calculus kernel circuit. A proof states that the exported cores
+//! The naive kernel circuit. A proof states that the exported cores
 //! are valid conditional on the imported cores and the configured primitives.
 mod air;
 mod axiom;

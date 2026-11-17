@@ -1,4 +1,4 @@
-//! Native replay of the base-calculus certificate catalog.
+//! Native replay of the kernel certificate catalog.
 //!
 //! Success establishes the conditional batch statement given by the returned
 //! commitments. Callers must authenticate the imports and the primitives digest.

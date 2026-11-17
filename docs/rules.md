@@ -88,10 +88,10 @@ identifier for axioms). Slot identifiers are unique by the store discipline, so 
 one content. Every import row and admission row looks up its slot row; constant facts are keyed by
 the slot.
 
-The v1 certificate transport also has import-only inductive, constructor and recursor kinds.
-They use the same slot fields and can provide only rank-zero ConstType through the openings in
-section 14.2. None is permitted on an admitted slot or as a ConstValue provider. This extends
-conditional base-calculus interfaces without introducing any inductive admission/reduction rule.
+Inductive, constructor, and recursor slots use the same fields. The import openings in section
+14.2 can provide rank-zero `ConstType`. Constructor-free inductive and recursor slots can also
+provide ranked `ConstType` through `adm-empty` (section 9.1). Only definitions provide
+`ConstValue`.
 
 ## 3. Structural relations
 
@@ -674,7 +674,7 @@ tracer of step 5 checks this empirically), not on a translation of lean4lean der
 ## 14. Certificate field schemas (A2 prerequisite)
 
 The normative machine-readable field inventory is [`rule-fields.json`](rule-fields.json), version
-0. `vlean_cert::schema::catalog()` embeds that exact file so the tracer, reference checker, and
+1. `vlean_cert::schema::catalog()` embeds that exact file so the tracer, reference checker, and
 trace generation use one inventory. The tables below render its complete 109-rule inventory.
 This specifies witness transport, not a new rule calculus or an AIR DSL. Sections 2 to 10 still
 define rule validity. Field-shape validation alone does not establish a derivation.
@@ -887,12 +887,11 @@ A3 binds `u` to the slot's universe count and recomputes the kind-tagged info di
 `docs/hashing.md` section 5.1. Type/value binding flags govern which local expression digests
 must agree, and which constant facts become available. Only a definition may bind/provide a
 value; an enabled value binding requires a local value id. These semantic checks are separate
-from the inventory's key/type checks. Certificate v1 adds the three explicit block-member kinds. They are import-only and can provide
-ConstType at rank zero, never ConstValue or an admission fact. Their info hashes follow hashing
+from the inventory's key/type checks. Import openings for the three block-member kinds provide
+only `ConstType` at rank zero. Their info hashes follow hashing
 section 5.2, using the exact fields above; `is_rec` and `k` must be Boolean. Recursor imports also
 carry `Import.recursor_rules`, an ordered vector of canonical REC_RULE digests: its length must
 equal `num_rules`, and INFO_REC hashes the type digest followed by that vector. Other import
-kinds require an empty vector. This opens only the hashed type interface; it does not enable
-recursor reduction or validate inductive admission. A3 must recompute the info hash and type
-binding and reject these kinds on admitted slots. Block-member addresses remain imported
-boundary commitments, with their provenance discharged by later linking/inductive proofs.
+kinds require an empty vector. These openings bind the type interface and the ordered rule
+digests to the imported commitment. The validity of the imported block-member core remains an
+assumption of the batch.
