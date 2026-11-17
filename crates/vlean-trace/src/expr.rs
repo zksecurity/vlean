@@ -1,0 +1,563 @@
+//! Port of `kernel/expr.cpp`, `instantiate.cpp`, `abstract.cpp`, `replace_fn.cpp`, and the free
+//! variable part of `local_ctx.cpp`.
+//!
+//! Expressions are hash-consed into one arena. Binder names, binder info, and metadata are not
+//! represented: the kernel's equality (`expr_eq_fn` without binder-info comparison) ignores them.
+
+use num_bigint::BigUint;
+use rustc_hash::FxHashMap;
+
+use crate::level::{Levels, L};
+
+/// Expression identifier.
+pub type E = u32;
+/// Level-list identifier.
+pub type LL = u32;
+/// Name identifier (export name index).
+pub type N = u32;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ExprNode {
+    BVar(u32),
+    FVar(u32),
+    Sort(L),
+    Const(N, LL),
+    App(E, E),
+    Lam(E, E),
+    Pi(E, E),
+    Let(E, E, E),
+    Proj(N, u32, E),
+    /// Index into `Store::nats`.
+    NatLit(u32),
+    /// Index into `Store::strs`.
+    StrLit(u32),
+}
+
+/// A free variable's local declaration (`local_decl`).
+#[derive(Clone, Copy, Debug)]
+pub struct LocalDecl {
+    pub ty: E,
+    pub value: Option<E>,
+}
+
+#[derive(Default)]
+pub struct Store {
+    pub levels: Levels,
+    nodes: Vec<ExprNode>,
+    lbr: Vec<u32>,
+    has_fvar: Vec<bool>,
+    has_lparam: Vec<bool>,
+    map: FxHashMap<ExprNode, E>,
+    llists: Vec<Box<[L]>>,
+    llist_map: FxHashMap<Box<[L]>, LL>,
+    pub nats: Vec<BigUint>,
+    nat_map: FxHashMap<BigUint, u32>,
+    pub strs: Vec<String>,
+    str_map: FxHashMap<String, u32>,
+    /// Local context: free variable id -> declaration (`local_ctx`). Ids are never reused.
+    pub lctx: Vec<LocalDecl>,
+}
+
+impl Store {
+    pub fn new() -> Self {
+        Self {
+            levels: Levels::new(),
+            ..Default::default()
+        }
+    }
+
+    pub fn node(&self, e: E) -> ExprNode {
+        self.nodes[e as usize]
+    }
+    /// `get_loose_bvar_range`
+    pub fn lbr(&self, e: E) -> u32 {
+        self.lbr[e as usize]
+    }
+    pub fn has_loose_bvars(&self, e: E) -> bool {
+        self.lbr(e) > 0
+    }
+    pub fn has_fvar(&self, e: E) -> bool {
+        self.has_fvar[e as usize]
+    }
+    /// `has_param_univ`
+    pub fn has_lparam(&self, e: E) -> bool {
+        self.has_lparam[e as usize]
+    }
+    pub fn llist(&self, l: LL) -> &[L] {
+        &self.llists[l as usize]
+    }
+    pub fn len(&self) -> usize {
+        self.nodes.len()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.nodes.is_empty()
+    }
+
+    pub fn mk_llist(&mut self, ls: &[L]) -> LL {
+        if let Some(&i) = self.llist_map.get(ls) {
+            return i;
+        }
+        let i = self.llists.len() as LL;
+        self.llists.push(ls.into());
+        self.llist_map.insert(ls.into(), i);
+        i
+    }
+
+    pub fn mk(&mut self, n: ExprNode) -> E {
+        if let Some(&e) = self.map.get(&n) {
+            return e;
+        }
+        let (lbr, fv, lp) = match n {
+            ExprNode::BVar(i) => (i + 1, false, false),
+            ExprNode::FVar(_) => (0, true, false),
+            ExprNode::Sort(l) => (0, false, self.levels.has_param(l)),
+            ExprNode::Const(_, ls) => (
+                0,
+                false,
+                self.llist(ls).iter().any(|&l| self.levels.has_param(l)),
+            ),
+            ExprNode::App(f, a) => (
+                self.lbr(f).max(self.lbr(a)),
+                self.has_fvar(f) || self.has_fvar(a),
+                self.has_lparam(f) || self.has_lparam(a),
+            ),
+            ExprNode::Lam(t, b) | ExprNode::Pi(t, b) => (
+                self.lbr(t).max(self.lbr(b).saturating_sub(1)),
+                self.has_fvar(t) || self.has_fvar(b),
+                self.has_lparam(t) || self.has_lparam(b),
+            ),
+            ExprNode::Let(t, v, b) => (
+                self.lbr(t).max(self.lbr(v)).max(self.lbr(b).saturating_sub(1)),
+                self.has_fvar(t) || self.has_fvar(v) || self.has_fvar(b),
+                self.has_lparam(t) || self.has_lparam(v) || self.has_lparam(b),
+            ),
+            ExprNode::Proj(_, _, e) => (self.lbr(e), self.has_fvar(e), self.has_lparam(e)),
+            ExprNode::NatLit(_) | ExprNode::StrLit(_) => (0, false, false),
+        };
+        let e = self.nodes.len() as E;
+        self.nodes.push(n);
+        self.lbr.push(lbr);
+        self.has_fvar.push(fv);
+        self.has_lparam.push(lp);
+        self.map.insert(n, e);
+        e
+    }
+
+    // ---- constructors ----
+
+    pub fn bvar(&mut self, i: u32) -> E {
+        self.mk(ExprNode::BVar(i))
+    }
+    pub fn sort(&mut self, l: L) -> E {
+        self.mk(ExprNode::Sort(l))
+    }
+    pub fn cnst(&mut self, n: N, ls: &[L]) -> E {
+        let ll = self.mk_llist(ls);
+        self.mk(ExprNode::Const(n, ll))
+    }
+    pub fn app(&mut self, f: E, a: E) -> E {
+        self.mk(ExprNode::App(f, a))
+    }
+    pub fn lam(&mut self, t: E, b: E) -> E {
+        self.mk(ExprNode::Lam(t, b))
+    }
+    pub fn pi(&mut self, t: E, b: E) -> E {
+        self.mk(ExprNode::Pi(t, b))
+    }
+    pub fn nat_lit(&mut self, n: BigUint) -> E {
+        let i = match self.nat_map.get(&n) {
+            Some(&i) => i,
+            None => {
+                let i = self.nats.len() as u32;
+                self.nats.push(n.clone());
+                self.nat_map.insert(n, i);
+                i
+            }
+        };
+        self.mk(ExprNode::NatLit(i))
+    }
+    pub fn str_lit(&mut self, s: String) -> E {
+        let i = match self.str_map.get(&s) {
+            Some(&i) => i,
+            None => {
+                let i = self.strs.len() as u32;
+                self.strs.push(s.clone());
+                self.str_map.insert(s, i);
+                i
+            }
+        };
+        self.mk(ExprNode::StrLit(i))
+    }
+    /// `mk_app(f, args)`
+    pub fn apps(&mut self, mut f: E, args: &[E]) -> E {
+        for &a in args {
+            f = self.app(f, a);
+        }
+        f
+    }
+
+    /// `mk_local_decl`: a fresh free variable with type `ty` (and a value for `let`).
+    pub fn mk_fvar(&mut self, ty: E, value: Option<E>) -> E {
+        let id = self.lctx.len() as u32;
+        self.lctx.push(LocalDecl { ty, value });
+        self.mk(ExprNode::FVar(id))
+    }
+    pub fn local_decl(&self, fvar: E) -> Option<LocalDecl> {
+        match self.node(fvar) {
+            ExprNode::FVar(id) => self.lctx.get(id as usize).copied(),
+            _ => None,
+        }
+    }
+
+    // ---- application spines ----
+
+    /// `get_app_fn`
+    pub fn app_fn(&self, mut e: E) -> E {
+        while let ExprNode::App(f, _) = self.node(e) {
+            e = f;
+        }
+        e
+    }
+    /// `get_app_args`
+    pub fn app_args(&self, mut e: E) -> Vec<E> {
+        let mut args = vec![];
+        while let ExprNode::App(f, a) = self.node(e) {
+            args.push(a);
+            e = f;
+        }
+        args.reverse();
+        args
+    }
+    /// `get_app_num_args`
+    pub fn app_num_args(&self, mut e: E) -> usize {
+        let mut n = 0;
+        while let ExprNode::App(f, _) = self.node(e) {
+            n += 1;
+            e = f;
+        }
+        n
+    }
+
+    // ---- replace (replace_fn with an (expression, offset) cache) ----
+
+    fn replace(
+        &mut self,
+        e: E,
+        offset: u32,
+        f: &mut dyn FnMut(&mut Store, E, u32) -> Option<E>,
+        cache: &mut FxHashMap<(E, u32), E>,
+    ) -> E {
+        if let Some(&r) = cache.get(&(e, offset)) {
+            return r;
+        }
+        let r = if let Some(r) = f(self, e, offset) {
+            r
+        } else {
+            match self.node(e) {
+                ExprNode::App(a, b) => {
+                    let a2 = self.replace(a, offset, f, cache);
+                    let b2 = self.replace(b, offset, f, cache);
+                    self.mk(ExprNode::App(a2, b2))
+                }
+                ExprNode::Lam(t, b) => {
+                    let t2 = self.replace(t, offset, f, cache);
+                    let b2 = self.replace(b, offset + 1, f, cache);
+                    self.mk(ExprNode::Lam(t2, b2))
+                }
+                ExprNode::Pi(t, b) => {
+                    let t2 = self.replace(t, offset, f, cache);
+                    let b2 = self.replace(b, offset + 1, f, cache);
+                    self.mk(ExprNode::Pi(t2, b2))
+                }
+                ExprNode::Let(t, v, b) => {
+                    let t2 = self.replace(t, offset, f, cache);
+                    let v2 = self.replace(v, offset, f, cache);
+                    let b2 = self.replace(b, offset + 1, f, cache);
+                    self.mk(ExprNode::Let(t2, v2, b2))
+                }
+                ExprNode::Proj(s, i, a) => {
+                    let a2 = self.replace(a, offset, f, cache);
+                    self.mk(ExprNode::Proj(s, i, a2))
+                }
+                _ => e,
+            }
+        };
+        cache.insert((e, offset), r);
+        r
+    }
+
+    /// `lift_loose_bvars(e, s, d)`
+    pub fn lift_loose_bvars_from(&mut self, e: E, s: u32, d: u32) -> E {
+        if d == 0 || s >= self.lbr(e) {
+            return e;
+        }
+        let mut cache = FxHashMap::default();
+        self.replace(
+            e,
+            0,
+            &mut |st, m, offset| {
+                let s1 = s + offset;
+                if s1 >= st.lbr(m) {
+                    return Some(m);
+                }
+                if let ExprNode::BVar(i) = st.node(m) {
+                    if i >= s1 {
+                        return Some(st.bvar(i + d));
+                    }
+                }
+                None
+            },
+            &mut cache,
+        )
+    }
+    pub fn lift_loose_bvars(&mut self, e: E, d: u32) -> E {
+        self.lift_loose_bvars_from(e, 0, d)
+    }
+
+    /// `lower_loose_bvars(e, s, d)`
+    pub fn lower_loose_bvars_from(&mut self, e: E, s: u32, d: u32) -> E {
+        if d == 0 || s >= self.lbr(e) {
+            return e;
+        }
+        let mut cache = FxHashMap::default();
+        self.replace(
+            e,
+            0,
+            &mut |st, m, offset| {
+                let s1 = s + offset;
+                if s1 >= st.lbr(m) {
+                    return Some(m);
+                }
+                if let ExprNode::BVar(i) = st.node(m) {
+                    if i >= s1 {
+                        return Some(st.bvar(i - d));
+                    }
+                }
+                None
+            },
+            &mut cache,
+        )
+    }
+    pub fn lower_loose_bvars(&mut self, e: E, d: u32) -> E {
+        self.lower_loose_bvars_from(e, d, d)
+    }
+
+    /// `has_loose_bvar(e, i)`: whether bound variable `i` occurs loose in `e`.
+    pub fn has_loose_bvar(&self, e: E, i: u32) -> bool {
+        if i >= self.lbr(e) {
+            return false;
+        }
+        match self.node(e) {
+            ExprNode::BVar(j) => j == i,
+            ExprNode::App(a, b) => self.has_loose_bvar(a, i) || self.has_loose_bvar(b, i),
+            ExprNode::Lam(t, b) | ExprNode::Pi(t, b) => {
+                self.has_loose_bvar(t, i) || self.has_loose_bvar(b, i + 1)
+            }
+            ExprNode::Let(t, v, b) => {
+                self.has_loose_bvar(t, i) || self.has_loose_bvar(v, i) || self.has_loose_bvar(b, i + 1)
+            }
+            ExprNode::Proj(_, _, a) => self.has_loose_bvar(a, i),
+            _ => false,
+        }
+    }
+
+    /// `instantiate(a, s, n, subst)`: bound variable `s + j` becomes `subst[j]` for `j < n`, higher
+    /// indices are lowered by `n`.
+    pub fn instantiate_from(&mut self, a: E, s: u32, subst: &[E]) -> E {
+        let n = subst.len() as u32;
+        if s >= self.lbr(a) || n == 0 {
+            return a;
+        }
+        let mut cache = FxHashMap::default();
+        self.replace(
+            a,
+            0,
+            &mut |st, m, offset| {
+                let s1 = s + offset;
+                if s1 >= st.lbr(m) {
+                    return Some(m);
+                }
+                if let ExprNode::BVar(i) = st.node(m) {
+                    if i >= s1 {
+                        if i < s1 + n {
+                            let v = subst[(i - s1) as usize];
+                            return Some(st.lift_loose_bvars(v, offset));
+                        } else {
+                            return Some(st.bvar(i - n));
+                        }
+                    }
+                }
+                None
+            },
+            &mut cache,
+        )
+    }
+    /// `instantiate(e, n, s)`
+    pub fn instantiate(&mut self, a: E, subst: &[E]) -> E {
+        self.instantiate_from(a, 0, subst)
+    }
+    /// `instantiate(e, s)` with one value
+    pub fn instantiate1(&mut self, a: E, v: E) -> E {
+        self.instantiate_from(a, 0, &[v])
+    }
+
+    /// `instantiate_rev(a, n, subst)`: bound variable `j` becomes `subst[n - j - 1]`.
+    pub fn instantiate_rev(&mut self, a: E, subst: &[E]) -> E {
+        if !self.has_loose_bvars(a) || subst.is_empty() {
+            return a;
+        }
+        let n = subst.len() as u32;
+        let mut cache = FxHashMap::default();
+        self.replace(
+            a,
+            0,
+            &mut |st, m, offset| {
+                if offset >= st.lbr(m) {
+                    return Some(m);
+                }
+                if let ExprNode::BVar(i) = st.node(m) {
+                    if i >= offset {
+                        if i < offset + n {
+                            let v = subst[(n - (i - offset) - 1) as usize];
+                            return Some(st.lift_loose_bvars(v, offset));
+                        } else {
+                            return Some(st.bvar(i - n));
+                        }
+                    }
+                }
+                None
+            },
+            &mut cache,
+        )
+    }
+
+    /// `abstract(e, n, subst)`: free variable `subst[i]` becomes `bvar(offset + n - i - 1)`.
+    pub fn abstract_fvars(&mut self, e: E, subst: &[E]) -> E {
+        if !self.has_fvar(e) {
+            return e;
+        }
+        let n = subst.len() as u32;
+        let mut cache = FxHashMap::default();
+        self.replace(
+            e,
+            0,
+            &mut |st, m, offset| {
+                if !st.has_fvar(m) {
+                    return Some(m);
+                }
+                if let ExprNode::FVar(_) = st.node(m) {
+                    let mut i = n;
+                    while i > 0 {
+                        i -= 1;
+                        if subst[i as usize] == m {
+                            return Some(st.bvar(offset + n - i - 1));
+                        }
+                    }
+                    return Some(m);
+                }
+                None
+            },
+            &mut cache,
+        )
+    }
+
+    /// `instantiate_lparams(e, lps, ls)`
+    pub fn instantiate_lparams(&mut self, e: E, lps: &[u32], ls: &[L]) -> E {
+        if !self.has_lparam(e) {
+            return e;
+        }
+        let mut cache = FxHashMap::default();
+        self.replace(
+            e,
+            0,
+            &mut |st, m, _| {
+                if !st.has_lparam(m) {
+                    return Some(m);
+                }
+                match st.node(m) {
+                    ExprNode::Const(c, us) => {
+                        let us: Vec<L> = st.llist(us).to_vec();
+                        let new: Vec<L> =
+                            us.iter().map(|&u| st.levels.instantiate(u, lps, ls)).collect();
+                        Some(st.cnst(c, &new))
+                    }
+                    ExprNode::Sort(l) => {
+                        let l2 = st.levels.instantiate(l, lps, ls);
+                        Some(st.sort(l2))
+                    }
+                    _ => None,
+                }
+            },
+            &mut cache,
+        )
+    }
+
+    /// `cheap_beta_reduce`
+    pub fn cheap_beta_reduce(&mut self, e: E) -> E {
+        if !matches!(self.node(e), ExprNode::App(..)) {
+            return e;
+        }
+        let mut f = self.app_fn(e);
+        if !matches!(self.node(f), ExprNode::Lam(..)) {
+            return e;
+        }
+        let args = self.app_args(e);
+        let mut i = 0;
+        while let ExprNode::Lam(_, b) = self.node(f) {
+            if i >= args.len() {
+                break;
+            }
+            i += 1;
+            f = b;
+        }
+        if !self.has_loose_bvars(f) {
+            self.apps(f, &args[i..])
+        } else if let ExprNode::BVar(j) = self.node(f) {
+            let h = args[i - j as usize - 1];
+            self.apps(h, &args[i..])
+        } else {
+            e
+        }
+    }
+
+    /// `apply_beta(f, num_rev_args, rev_args, preserve_data = false, zeta = false)` with the
+    /// arguments in application order.
+    pub fn apply_beta(&mut self, f: E, args: &[E]) -> E {
+        let mut rev: Vec<E> = args.to_vec();
+        rev.reverse();
+        self.apply_beta_rec(f, 0, &rev)
+    }
+
+    fn apply_beta_rec(&mut self, e: E, i: usize, rev: &[E]) -> E {
+        let n = rev.len();
+        if let ExprNode::Lam(_, b) = self.node(e) {
+            if i + 1 < n {
+                return self.apply_beta_rec(b, i + 1, rev);
+            } else {
+                return self.instantiate(b, rev);
+            }
+        }
+        let m = n - i;
+        let body = self.instantiate_from(e, 0, &rev[m..]);
+        let mut args: Vec<E> = rev[..m].to_vec();
+        args.reverse();
+        self.apps(body, &args)
+    }
+
+    /// `is_head_beta`
+    pub fn is_head_beta(&self, e: E) -> bool {
+        matches!(self.node(e), ExprNode::App(..))
+            && matches!(self.node(self.app_fn(e)), ExprNode::Lam(..))
+    }
+
+    /// `head_beta_reduce`
+    pub fn head_beta_reduce(&mut self, e: E) -> E {
+        if !self.is_head_beta(e) {
+            return e;
+        }
+        let f = self.app_fn(e);
+        let args = self.app_args(e);
+        let r = self.apply_beta(f, &args);
+        self.head_beta_reduce(r)
+    }
+}

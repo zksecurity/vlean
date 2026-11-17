@@ -1,0 +1,457 @@
+//! Port of the parts of `kernel/declaration.cpp` and `environment.cpp` that the type checker reads,
+//! and a loader from lean4export NDJSON (via `vlean-import`'s parser).
+
+use std::collections::HashMap;
+
+use num_bigint::BigUint;
+use vlean_import::{parse_line, InductiveDecl, NameNode};
+
+use crate::{
+    expr::{ExprNode, Store, E, N},
+    level::{LevelNode, L},
+};
+
+/// `reducibility_hints`
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hints {
+    Opaque,
+    Abbrev,
+    Regular(u32),
+}
+
+/// `compare(reducibility_hints, reducibility_hints)`: negative means unfold the first.
+pub fn compare_hints(h1: Hints, h2: Hints) -> i32 {
+    match (h1, h2) {
+        (Hints::Regular(a), Hints::Regular(b)) => {
+            if a == b {
+                0
+            } else if a > b {
+                -1
+            } else {
+                1
+            }
+        }
+        (Hints::Opaque, Hints::Opaque) | (Hints::Abbrev, Hints::Abbrev) => 0,
+        (Hints::Opaque, _) => 1,
+        (_, Hints::Opaque) => -1,
+        (Hints::Abbrev, _) => -1,
+        (_, Hints::Abbrev) => 1,
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum QuotKind {
+    Type,
+    Ctor,
+    Lift,
+    Ind,
+}
+
+#[derive(Clone, Debug)]
+pub struct RecRule {
+    pub ctor: N,
+    pub nfields: u32,
+    pub rhs: E,
+}
+
+#[derive(Clone, Debug)]
+pub enum ConstKind {
+    Axiom,
+    Def { value: E, hints: Hints },
+    Thm { value: E },
+    Opaque { value: E },
+    Quot(QuotKind),
+    Induct {
+        num_params: u32,
+        num_indices: u32,
+        all: Vec<N>,
+        ctors: Vec<N>,
+        is_rec: bool,
+        num_nested: u32,
+    },
+    Ctor {
+        induct: N,
+        cidx: u32,
+        num_params: u32,
+        num_fields: u32,
+    },
+    Rec {
+        all: Vec<N>,
+        num_params: u32,
+        num_indices: u32,
+        num_motives: u32,
+        num_minors: u32,
+        rules: Vec<RecRule>,
+        k: bool,
+    },
+}
+
+#[derive(Clone, Debug)]
+pub struct ConstInfo {
+    pub name: N,
+    pub lparams: Vec<N>,
+    pub ty: E,
+    pub kind: ConstKind,
+}
+
+impl ConstInfo {
+    /// `get_hints`: definitions carry hints, everything else is opaque.
+    pub fn hints(&self) -> Hints {
+        match self.kind {
+            ConstKind::Def { hints, .. } => hints,
+            _ => Hints::Opaque,
+        }
+    }
+    /// `has_value()` as `is_delta` uses it: definitions and theorems.
+    pub fn value(&self) -> Option<E> {
+        match self.kind {
+            ConstKind::Def { value, .. } | ConstKind::Thm { value } => Some(value),
+            _ => None,
+        }
+    }
+    /// `recursor_val::get_major_idx`
+    pub fn major_idx(&self) -> Option<u32> {
+        match &self.kind {
+            ConstKind::Rec {
+                num_params,
+                num_indices,
+                num_motives,
+                num_minors,
+                ..
+            } => Some(num_params + num_motives + num_minors + num_indices),
+            _ => None,
+        }
+    }
+}
+
+/// A declaration as it appears in the export, to be checked and added in order.
+#[derive(Clone, Debug)]
+pub enum Declaration {
+    /// Axioms, definitions, theorems, opaque constants, quotient constants.
+    Simple(ConstInfo),
+    /// An inductive block with its generated constructors and recursors.
+    Inductive {
+        types: Vec<ConstInfo>,
+        ctors: Vec<ConstInfo>,
+        recs: Vec<ConstInfo>,
+    },
+}
+
+/// Names the kernel hardcodes.
+#[derive(Clone, Debug, Default)]
+pub struct Prims {
+    pub nat: Option<N>,
+    pub nat_zero: Option<N>,
+    pub nat_succ: Option<N>,
+    /// add, sub, mul, pow, gcd, mod, div, beq, ble, land, lor, xor, shiftLeft, shiftRight
+    pub nat_ops: HashMap<N, &'static str>,
+    pub bool_true: Option<N>,
+    pub bool_false: Option<N>,
+    pub string: Option<N>,
+    pub string_of_list: Option<N>,
+    pub list_cons: Option<N>,
+    pub list_nil: Option<N>,
+    pub char: Option<N>,
+    pub char_of_nat: Option<N>,
+    pub eager_reduce: Option<N>,
+    pub quot: Option<N>,
+    pub quot_mk: Option<N>,
+    pub quot_lift: Option<N>,
+    pub quot_ind: Option<N>,
+}
+
+pub struct Env {
+    pub store: Store,
+    pub consts: HashMap<N, ConstInfo>,
+    pub names: Vec<NameNode>,
+    pub prims: Prims,
+    pub quot_initialized: bool,
+}
+
+impl Env {
+    pub fn get(&self, n: N) -> Option<&ConstInfo> {
+        self.consts.get(&n)
+    }
+    pub fn add(&mut self, c: ConstInfo) {
+        if self.prims.quot == Some(c.name) {
+            self.quot_initialized = true;
+        }
+        self.consts.insert(c.name, c);
+    }
+
+    pub fn name_string(&self, n: N) -> String {
+        match &self.names[n as usize] {
+            NameNode::Anon => String::new(),
+            NameNode::Str(p, s) | NameNode::Num(p, s) => {
+                let pre = self.name_string(*p);
+                if pre.is_empty() {
+                    s.clone()
+                } else {
+                    format!("{pre}.{s}")
+                }
+            }
+        }
+    }
+}
+
+/// Reads an export and returns the environment tables (with no constants added) and the
+/// declarations in export order.
+pub fn load(reader: impl std::io::BufRead) -> Result<(Env, Vec<Declaration>), String> {
+    let mut store = Store::new();
+    let mut names: Vec<NameNode> = vec![NameNode::Anon];
+    // export index -> arena id
+    let mut lv: Vec<L> = vec![crate::level::ZERO];
+    let mut ex: Vec<E> = vec![];
+    let mut decls = vec![];
+    let set = |v: &mut Vec<u32>, i: u32, x: u32| {
+        let i = i as usize;
+        if v.len() <= i {
+            v.resize(i + 1, u32::MAX);
+        }
+        v[i] = x;
+    };
+    for (lineno, line) in reader.lines().enumerate() {
+        let line = line.map_err(|e| e.to_string())?;
+        if line.trim().is_empty() {
+            continue;
+        }
+        let l = parse_line(&line).map_err(|e| format!("line {lineno}: {e}"))?;
+        let ln = |v: &Vec<u32>, i: u32| v[i as usize];
+        if l.meta.is_some() {
+            continue;
+        } else if let Some(i) = l.in_ {
+            let node = if let Some(s) = l.str {
+                NameNode::Str(
+                    s["pre"].as_u64().unwrap() as u32,
+                    s["str"].as_str().unwrap().to_string(),
+                )
+            } else {
+                let n = l.num.unwrap();
+                NameNode::Num(n.pre, n.i.to_string())
+            };
+            let i = i as usize;
+            if names.len() <= i {
+                names.resize(i + 1, NameNode::Anon);
+            }
+            names[i] = node;
+        } else if let Some(i) = l.il {
+            let node = if let Some(x) = l.succ {
+                LevelNode::Succ(ln(&lv, x))
+            } else if let Some([a, b]) = l.max {
+                LevelNode::Max(ln(&lv, a), ln(&lv, b))
+            } else if let Some([a, b]) = l.imax {
+                LevelNode::IMax(ln(&lv, a), ln(&lv, b))
+            } else {
+                LevelNode::Param(l.param.unwrap())
+            };
+            // Export levels are not simplified; hash-cons them as given.
+            let id = store.levels.mk(node);
+            set(&mut lv, i, id);
+        } else if let Some(i) = l.ie {
+            let e = |x: u32| ex[x as usize];
+            let node = if let Some(x) = l.bvar {
+                ExprNode::BVar(x as u32)
+            } else if let Some(x) = l.sort {
+                ExprNode::Sort(ln(&lv, x))
+            } else if let Some(c) = l.const_ {
+                let us: Vec<L> = c.us.iter().map(|&u| ln(&lv, u)).collect();
+                let ll = store.mk_llist(&us);
+                ExprNode::Const(c.name, ll)
+            } else if let Some(a) = l.app {
+                ExprNode::App(e(a.f), e(a.arg))
+            } else if let Some(b) = l.lam {
+                ExprNode::Lam(e(b.ty), e(b.body))
+            } else if let Some(b) = l.forall_e {
+                ExprNode::Pi(e(b.ty), e(b.body))
+            } else if let Some(b) = l.let_e {
+                ExprNode::Let(e(b.ty), e(b.value), e(b.body))
+            } else if let Some(p) = l.proj {
+                ExprNode::Proj(p.type_name, p.idx as u32, e(p.e))
+            } else if let Some(n) = l.nat_val {
+                let v: BigUint = n.parse().map_err(|_| format!("bad Nat literal {n}"))?;
+                let id = store.nat_lit(v);
+                set(&mut ex, i, id);
+                continue;
+            } else if let Some(s) = l.str_val {
+                let id = store.str_lit(s);
+                set(&mut ex, i, id);
+                continue;
+            } else if let Some(m) = l.mdata {
+                let inner = e(m.expr);
+                set(&mut ex, i, inner);
+                continue;
+            } else {
+                return Err(format!("line {lineno}: bad expression"));
+            };
+            let id = store.mk(node);
+            set(&mut ex, i, id);
+        } else {
+            let e = |x: u32| ex[x as usize];
+            if let Some(d) = l.axiom {
+                decls.push(Declaration::Simple(ConstInfo {
+                    name: d.name,
+                    lparams: d.level_params,
+                    ty: e(d.ty),
+                    kind: ConstKind::Axiom,
+                }));
+            } else if let Some(d) = l.def {
+                if d.safety != "safe" {
+                    continue;
+                }
+                let hints = match &d.hints {
+                    serde_json::Value::String(s) if s == "opaque" => Hints::Opaque,
+                    serde_json::Value::String(s) if s == "abbrev" => Hints::Abbrev,
+                    v => Hints::Regular(v["regular"].as_u64().unwrap_or(0) as u32),
+                };
+                decls.push(Declaration::Simple(ConstInfo {
+                    name: d.name,
+                    lparams: d.level_params,
+                    ty: e(d.ty),
+                    kind: ConstKind::Def {
+                        value: e(d.value),
+                        hints,
+                    },
+                }));
+            } else if let Some(d) = l.thm {
+                decls.push(Declaration::Simple(ConstInfo {
+                    name: d.name,
+                    lparams: d.level_params,
+                    ty: e(d.ty),
+                    kind: ConstKind::Thm { value: e(d.value) },
+                }));
+            } else if let Some(d) = l.opaque {
+                decls.push(Declaration::Simple(ConstInfo {
+                    name: d.name,
+                    lparams: d.level_params,
+                    ty: e(d.ty),
+                    kind: ConstKind::Opaque { value: e(d.value) },
+                }));
+            } else if let Some(d) = l.quot {
+                let k = match d.kind.as_str() {
+                    "type" => QuotKind::Type,
+                    "ctor" => QuotKind::Ctor,
+                    "lift" => QuotKind::Lift,
+                    _ => QuotKind::Ind,
+                };
+                decls.push(Declaration::Simple(ConstInfo {
+                    name: d.name,
+                    lparams: d.level_params,
+                    ty: e(d.ty),
+                    kind: ConstKind::Quot(k),
+                }));
+            } else if let Some(d) = l.inductive {
+                decls.push(inductive(d, &ex));
+            }
+        }
+    }
+    let mut env = Env {
+        store,
+        consts: HashMap::new(),
+        names,
+        prims: Prims::default(),
+        quot_initialized: false,
+    };
+    env.prims = prims(&env);
+    Ok((env, decls))
+}
+
+fn inductive(d: InductiveDecl, ex: &[E]) -> Declaration {
+    let e = |x: u32| ex[x as usize];
+    let types = d
+        .types
+        .into_iter()
+        .map(|t| ConstInfo {
+            name: t.name,
+            lparams: t.level_params,
+            ty: e(t.ty),
+            kind: ConstKind::Induct {
+                num_params: t.num_params as u32,
+                num_indices: t.num_indices as u32,
+                all: t.all,
+                ctors: t.ctors,
+                is_rec: t.is_rec,
+                num_nested: t.num_nested as u32,
+            },
+        })
+        .collect::<Vec<_>>();
+    let lparams = types[0].lparams.clone();
+    let ctors = d
+        .ctors
+        .into_iter()
+        .map(|c| ConstInfo {
+            name: c.name,
+            lparams: lparams.clone(),
+            ty: e(c.ty),
+            kind: ConstKind::Ctor {
+                induct: c.induct,
+                cidx: c.cidx as u32,
+                num_params: c.num_params as u32,
+                num_fields: c.num_fields as u32,
+            },
+        })
+        .collect();
+    let recs = d
+        .recs
+        .into_iter()
+        .map(|r| ConstInfo {
+            name: r.name,
+            lparams: r.level_params,
+            ty: e(r.ty),
+            kind: ConstKind::Rec {
+                all: r.all,
+                num_params: r.num_params as u32,
+                num_indices: r.num_indices as u32,
+                num_motives: r.num_motives as u32,
+                num_minors: r.num_minors as u32,
+                rules: r
+                    .rules
+                    .into_iter()
+                    .map(|x| RecRule {
+                        ctor: x.ctor,
+                        nfields: x.nfields as u32,
+                        rhs: e(x.rhs),
+                    })
+                    .collect(),
+                k: r.k,
+            },
+        })
+        .collect();
+    Declaration::Inductive { types, ctors, recs }
+}
+
+fn prims(env: &Env) -> Prims {
+    let mut by_str: HashMap<String, N> = HashMap::new();
+    for i in 0..env.names.len() {
+        let s = env.name_string(i as N);
+        by_str.entry(s).or_insert(i as N);
+    }
+    let g = |s: &str| by_str.get(s).copied();
+    let mut p = Prims {
+        nat: g("Nat"),
+        nat_zero: g("Nat.zero"),
+        nat_succ: g("Nat.succ"),
+        bool_true: g("Bool.true"),
+        bool_false: g("Bool.false"),
+        string: g("String"),
+        string_of_list: g("String.ofList"),
+        list_cons: g("List.cons"),
+        list_nil: g("List.nil"),
+        char: g("Char"),
+        char_of_nat: g("Char.ofNat"),
+        eager_reduce: g("eagerReduce"),
+        quot: g("Quot"),
+        quot_mk: g("Quot.mk"),
+        quot_lift: g("Quot.lift"),
+        quot_ind: g("Quot.ind"),
+        ..Default::default()
+    };
+    for op in [
+        "add", "sub", "mul", "pow", "gcd", "mod", "div", "beq", "ble", "land", "lor", "xor",
+        "shiftLeft", "shiftRight",
+    ] {
+        if let Some(n) = g(&format!("Nat.{op}")) {
+            p.nat_ops.insert(n, op);
+        }
+    }
+    p
+}

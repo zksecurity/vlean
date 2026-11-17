@@ -21,186 +21,193 @@ pub mod report;
 
 #[derive(Deserialize, Default)]
 #[serde(default)]
-struct Line {
+pub struct Line {
     #[serde(rename = "in")]
-    in_: Option<u32>,
-    str: Option<serde_json::Value>,
-    num: Option<NumPart>,
-    il: Option<u32>,
-    succ: Option<u32>,
-    max: Option<[u32; 2]>,
-    imax: Option<[u32; 2]>,
-    param: Option<u32>,
-    ie: Option<u32>,
-    bvar: Option<u64>,
-    sort: Option<u32>,
+    pub in_: Option<u32>,
+    pub str: Option<serde_json::Value>,
+    pub num: Option<NumPart>,
+    pub il: Option<u32>,
+    pub succ: Option<u32>,
+    pub max: Option<[u32; 2]>,
+    pub imax: Option<[u32; 2]>,
+    pub param: Option<u32>,
+    pub ie: Option<u32>,
+    pub bvar: Option<u64>,
+    pub sort: Option<u32>,
     #[serde(rename = "const")]
-    const_: Option<ConstPart>,
-    app: Option<AppPart>,
-    lam: Option<BinderPart>,
+    pub const_: Option<ConstPart>,
+    pub app: Option<AppPart>,
+    pub lam: Option<BinderPart>,
     #[serde(rename = "forallE")]
-    forall_e: Option<BinderPart>,
+    pub forall_e: Option<BinderPart>,
     #[serde(rename = "letE")]
-    let_e: Option<LetPart>,
-    proj: Option<ProjPart>,
+    pub let_e: Option<LetPart>,
+    pub proj: Option<ProjPart>,
     #[serde(rename = "natVal")]
-    nat_val: Option<String>,
+    pub nat_val: Option<String>,
     #[serde(rename = "strVal")]
-    str_val: Option<String>,
-    mdata: Option<MDataPart>,
-    axiom: Option<AxiomDecl>,
-    def: Option<DefDecl>,
-    thm: Option<ThmDecl>,
-    opaque: Option<OpaqueDecl>,
-    quot: Option<QuotDecl>,
-    inductive: Option<InductiveDecl>,
-    meta: Option<serde_json::Value>,
+    pub str_val: Option<String>,
+    pub mdata: Option<MDataPart>,
+    pub axiom: Option<AxiomDecl>,
+    pub def: Option<DefDecl>,
+    pub thm: Option<ThmDecl>,
+    pub opaque: Option<OpaqueDecl>,
+    pub quot: Option<QuotDecl>,
+    pub inductive: Option<InductiveDecl>,
+    pub meta: Option<serde_json::Value>,
 }
 
 #[derive(Deserialize)]
-struct StrPart {
-    pre: u32,
-    str: String,
+pub struct StrPart {
+    pub pre: u32,
+    pub str: String,
 }
 #[derive(Deserialize)]
-struct NumPart {
-    pre: u32,
-    i: serde_json::Number,
+pub struct NumPart {
+    pub pre: u32,
+    pub i: serde_json::Number,
 }
 #[derive(Deserialize)]
-struct ConstPart {
-    name: u32,
-    us: Vec<u32>,
+pub struct ConstPart {
+    pub name: u32,
+    pub us: Vec<u32>,
 }
 #[derive(Deserialize)]
-struct AppPart {
+pub struct AppPart {
     #[serde(rename = "fn")]
-    f: u32,
-    arg: u32,
+    pub f: u32,
+    pub arg: u32,
 }
 #[derive(Deserialize)]
-struct BinderPart {
+pub struct BinderPart {
     #[serde(rename = "type")]
-    ty: u32,
-    body: u32,
+    pub ty: u32,
+    pub body: u32,
 }
 #[derive(Deserialize)]
-struct LetPart {
+pub struct LetPart {
     #[serde(rename = "type")]
-    ty: u32,
-    value: u32,
-    body: u32,
+    pub ty: u32,
+    pub value: u32,
+    pub body: u32,
 }
 #[derive(Deserialize)]
-struct ProjPart {
+pub struct ProjPart {
     #[serde(rename = "typeName")]
-    type_name: u32,
-    idx: u64,
+    pub type_name: u32,
+    pub idx: u64,
     #[serde(rename = "struct")]
-    e: u32,
+    pub e: u32,
 }
 #[derive(Deserialize)]
-struct MDataPart {
-    expr: u32,
-}
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct AxiomDecl {
-    name: u32,
-    level_params: Vec<u32>,
-    #[serde(rename = "type")]
-    ty: u32,
-    is_unsafe: bool,
+pub struct MDataPart {
+    pub expr: u32,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct DefDecl {
-    name: u32,
-    level_params: Vec<u32>,
+pub struct AxiomDecl {
+    pub name: u32,
+    pub level_params: Vec<u32>,
     #[serde(rename = "type")]
-    ty: u32,
-    value: u32,
-    safety: String,
+    pub ty: u32,
+    pub is_unsafe: bool,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct ThmDecl {
-    name: u32,
-    level_params: Vec<u32>,
+pub struct DefDecl {
+    pub name: u32,
+    pub level_params: Vec<u32>,
     #[serde(rename = "type")]
-    ty: u32,
-    value: u32,
+    pub ty: u32,
+    pub value: u32,
+    pub safety: String,
+    pub hints: serde_json::Value,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct OpaqueDecl {
-    name: u32,
-    level_params: Vec<u32>,
+pub struct ThmDecl {
+    pub name: u32,
+    pub level_params: Vec<u32>,
     #[serde(rename = "type")]
-    ty: u32,
-    value: u32,
-    is_unsafe: bool,
+    pub ty: u32,
+    pub value: u32,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct QuotDecl {
-    name: u32,
-    level_params: Vec<u32>,
+pub struct OpaqueDecl {
+    pub name: u32,
+    pub level_params: Vec<u32>,
     #[serde(rename = "type")]
-    ty: u32,
-    kind: String,
-}
-#[derive(Deserialize)]
-struct InductiveDecl {
-    types: Vec<IndVal>,
-    ctors: Vec<CtorVal>,
-    recs: Vec<RecVal>,
+    pub ty: u32,
+    pub value: u32,
+    pub is_unsafe: bool,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct IndVal {
-    name: u32,
-    level_params: Vec<u32>,
+pub struct QuotDecl {
+    pub name: u32,
+    pub level_params: Vec<u32>,
     #[serde(rename = "type")]
-    ty: u32,
-    num_params: u64,
-    num_indices: u64,
-    all: Vec<u32>,
-    ctors: Vec<u32>,
-    num_nested: u64,
-    is_rec: bool,
-    is_unsafe: bool,
+    pub ty: u32,
+    pub kind: String,
+}
+#[derive(Deserialize)]
+pub struct InductiveDecl {
+    pub types: Vec<IndVal>,
+    pub ctors: Vec<CtorVal>,
+    pub recs: Vec<RecVal>,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct CtorVal {
-    name: u32,
+pub struct IndVal {
+    pub name: u32,
+    pub level_params: Vec<u32>,
     #[serde(rename = "type")]
-    ty: u32,
-    induct: u32,
-    cidx: u64,
-    num_params: u64,
-    num_fields: u64,
+    pub ty: u32,
+    pub num_params: u64,
+    pub num_indices: u64,
+    pub all: Vec<u32>,
+    pub ctors: Vec<u32>,
+    pub num_nested: u64,
+    pub is_rec: bool,
+    pub is_unsafe: bool,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct RecVal {
-    name: u32,
-    level_params: Vec<u32>,
+pub struct CtorVal {
+    pub name: u32,
     #[serde(rename = "type")]
-    ty: u32,
-    num_params: u64,
-    num_indices: u64,
-    num_motives: u64,
-    num_minors: u64,
-    rules: Vec<RuleVal>,
-    k: bool,
+    pub ty: u32,
+    pub induct: u32,
+    pub cidx: u64,
+    pub num_params: u64,
+    pub num_fields: u64,
 }
 #[derive(Deserialize)]
-struct RuleVal {
-    ctor: u32,
-    nfields: u64,
-    rhs: u32,
+#[serde(rename_all = "camelCase")]
+pub struct RecVal {
+    pub name: u32,
+    pub level_params: Vec<u32>,
+    #[serde(rename = "type")]
+    pub ty: u32,
+    pub num_params: u64,
+    pub num_indices: u64,
+    pub num_motives: u64,
+    pub num_minors: u64,
+    pub rules: Vec<RuleVal>,
+    pub k: bool,
+    pub all: Vec<u32>,
+}
+#[derive(Deserialize)]
+pub struct RuleVal {
+    pub ctor: u32,
+    pub nfields: u64,
+    pub rhs: u32,
+}
+
+/// Parses one line of a lean4export file.
+pub fn parse_line(text: &str) -> Result<Line, serde_json::Error> {
+    serde_json::from_str(text)
 }
 
 // ------------------------------------------------------------------------------------------------
