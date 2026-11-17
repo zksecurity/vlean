@@ -1,0 +1,51 @@
+//! Open A2 regressions: native acceptance must eventually produce valid witnesses.
+//! Run ignored tests explicitly while fixing the recorder; do not bless current errors.
+use std::io::Cursor;
+use vlean_trace::{
+    certificate::{emit_selected, Boundary},
+    env,
+    tc::Options,
+};
+const INPUT: &str = include_str!("../../../tests/lean/InitRecorderFailures.ndjson");
+#[test]
+fn official_port_accepts_the_recorder_regression_fixture() {
+    let (mut env, ds) = env::load(Cursor::new(INPUT)).unwrap();
+    let report = vlean_trace::check_all(
+        &mut env,
+        ds,
+        Options {
+            unfold_theorems: false,
+        },
+    );
+    assert!(report.failed.is_empty(), "{:?}", report.failed);
+    assert!(report.needs_theorem_unfold.is_empty());
+}
+fn must_emit(name: &str) {
+    let mut source = vlean_import::Import::new();
+    source.read(Cursor::new(INPUT)).unwrap();
+    let (env, ds) = env::load(Cursor::new(INPUT)).unwrap();
+    let boundary = Boundary::from_export(&env, &ds, &mut source).unwrap();
+    let cert = emit_selected(env, ds, boundary, &[name.into()], [0; 8])
+        .unwrap_or_else(|e| panic!("{name}: {e}"));
+    assert_eq!(cert.exports.len(), 1);
+}
+#[test]
+#[ignore = "open A2: recorded/kernel type disagreement in a recursor wrapper"]
+fn or_else_rec_on() {
+    must_emit("OrElse.recOn")
+}
+#[test]
+#[ignore = "open A2: recorded/kernel type disagreement in a noConfusionType wrapper"]
+fn h_and_no_confusion_type() {
+    must_emit("HAnd.noConfusionType")
+}
+#[test]
+#[ignore = "open A2: incorrect level reconstruction on an accepted theorem"]
+fn rci_size_eq_1() {
+    must_emit("Std.Rci.size.eq_1")
+}
+#[test]
+#[ignore = "open A2: incorrect level reconstruction on an accepted theorem"]
+fn compare_lex_eq_1() {
+    must_emit("compareLex.eq_1")
+}

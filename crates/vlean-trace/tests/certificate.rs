@@ -449,3 +449,40 @@ fn row_limit_failure_can_retry_without_stale_admission_or_witness() {
     assert!(r.admissions().contains_key(&c.name));
     assert!(env.get(c.name).is_some());
 }
+
+#[test]
+fn corrupt_block_member_info_is_rejected_against_frozen_hashes() {
+    for name in ["Eq", "Eq.refl", "Eq.rec"] {
+        let mut source = vlean_import::Import::new();
+        source.read(Cursor::new(INIT)).unwrap();
+        let n = *source
+            .by_name
+            .keys()
+            .find(|&&n| source.name_string(n) == name)
+            .unwrap();
+        let index = source.by_name[&n] as usize;
+        source.decls[index].info = vlean_hash::ZERO;
+        let (env, ds) = env::load(Cursor::new(INIT)).unwrap();
+        let boundary = Boundary::from_export(&env, &ds, &mut source).unwrap();
+        let error = emit_selected(env, ds, boundary, &["Eq.symm".into()], [0; 8]).unwrap_err();
+        assert!(
+            error.0.contains("boundary hash mismatch"),
+            "{name}: {error}"
+        );
+    }
+}
+
+#[test]
+fn selected_multi_export_batch_can_bind_an_imported_definition_value() {
+    let c = emit(PHASE, &["throughDelta", "throughLet"]);
+    assert_eq!(c.exports.len(), 2);
+    assert!(c
+        .imports
+        .iter()
+        .any(|i| i.bind_value && c.slots.rows[i.slot as usize].node.kind == SlotKind::Definition));
+    assert!(c.rules.iter().any(|r| r.rule == "red-delta"
+        && number(r, "premise_0_rank") == 0
+        && number(r, "premise_1_rank") == 0));
+    check_stores(&c);
+    check_ranked_premises(&c);
+}

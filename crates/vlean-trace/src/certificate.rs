@@ -87,22 +87,14 @@ impl Boundary {
             .get(&n)
             .ok_or_else(|| KernelError(format!("no addressed interface for constant {n}")))
     }
-    pub fn validate(&self, env: &Env) -> R<()> {
-        for (&n, c) in &env.consts {
-            if let Some(old) = self.entries.get(&n) {
-                if &old.interface != c {
-                    return error(format!("frozen interface changed for {n}"));
-                }
-            }
-        }
-        Ok(())
-    }
 }
 /// One selected batch. Imports are the explicitly unselected dependencies.
 pub struct Batch {
     recording: Recording,
     boundary: Boundary,
     exports: Vec<N>,
+    referenced_slots: std::collections::BTreeSet<N>,
+    indexed_rules: usize,
 }
 impl Batch {
     pub fn new(boundary: Boundary) -> Self {
@@ -110,21 +102,26 @@ impl Batch {
             recording: Recording::new(),
             boundary,
             exports: vec![],
+            referenced_slots: Default::default(),
+            indexed_rules: 0,
         }
     }
     pub fn admit(&mut self, env: &mut Env, c: ConstInfo) -> R<u64> {
-        for event in self.recording.rules() {
+        for event in &self.recording.rules()[self.indexed_rules..] {
             let schema = c::schema::catalog().rule(&event.instance.rule).unwrap();
             for (field, ty) in &schema.fields {
                 if *ty == FieldType::Slot {
                     let Field::Integer(n) = event.instance.fields[field] else {
                         unreachable!()
                     };
-                    let old = self.boundary.get(n as N)?;
-                    if env.get(n as N) != Some(&old.interface) {
-                        return error("frozen interface changed");
-                    }
+                    self.referenced_slots.insert(n as N);
                 }
+            }
+        }
+        self.indexed_rules = self.recording.rules().len();
+        for &n in &self.referenced_slots {
+            if env.get(n) != Some(&self.boundary.get(n)?.interface) {
+                return error("frozen interface changed");
             }
         }
         if self.boundary.get(c.name)?.interface != c {
@@ -799,9 +796,15 @@ impl<'a> Materializer<'a> {
         }
         roots.sort_unstable();
         roots.dedup();
+        let wanted: HashSet<_> = roots.iter().copied().collect();
+        let root_keys: HashMap<_, _> = self
+            .exprs
+            .iter()
+            .filter(|(_, id)| wanted.contains(id))
+            .map(|(key, &id)| (id, key.clone()))
+            .collect();
         for id in roots {
-            let ((e, scope), _) = self.exprs.iter().find(|(_, v)| **v == id).unwrap();
-            let (e, scope) = (*e, scope.clone());
+            let (e, scope) = root_keys[&id].clone();
             let digest = h::to_u32s(&self.digest(e, &scope)?);
             self.cert.rules.push(c::RuleInstance {
                 rule: "digest".into(),
