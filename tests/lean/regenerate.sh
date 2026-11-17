@@ -11,3 +11,6 @@ lean tests/lean/Excluded.lean -o tests/lean/Excluded.olean
 "$exporter" Init -- id Function.comp Function.const Eq.symm Eq.trans > tests/lean/InitSelected.ndjson
 "$exporter" Init -- OrElse.recOn HAnd.noConfusionType Std.Rci.size.eq_1 compareLex.eq_1 > tests/lean/InitRecorderFailures.ndjson
 "$exporter" Init -- Vector.attach_mk > tests/lean/VectorAttach.ndjson
+"$exporter" Init -- exists_true_left > tests/lean/ExistsTrueLeft.ndjson
+lean tests/lean/EtaDomain.lean -o tests/lean/EtaDomain.olean
+"$exporter" EtaDomain -- witness > tests/lean/EtaDomain.ndjson

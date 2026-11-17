@@ -1,0 +1,306 @@
+use std::io::Cursor;
+
+use vlean_cert::{
+    ArrayNode, Certificate, ExpressionArray, Field, Fields, Format, Level, LevelNode, Row,
+    RuleInstance,
+};
+use vlean_hash as hash;
+use vlean_refcheck::{check, check_with_rank_bits, DEFAULT_RANK_BITS};
+use vlean_trace::{
+    certificate::{emit_selected, Boundary},
+    env,
+};
+
+const PHASE: &str = include_str!("../../../tests/lean/PhaseA.ndjson");
+const INIT: &str = include_str!("../../../tests/lean/InitSelected.ndjson");
+const EXISTS_TRUE_LEFT: &str = include_str!("../../../tests/lean/ExistsTrueLeft.ndjson");
+const ETA_DOMAIN: &str = include_str!("../../../tests/lean/EtaDomain.ndjson");
+const PHASE_EXPORTS: &[&str] = &[
+    "baseP",
+    "baseProof",
+    "polyId",
+    "deltaId",
+    "letId",
+    "idProof",
+    "useAxiom",
+    "propAlias",
+    "throughDelta",
+    "throughLet",
+];
+
+fn emit(text: &str, names: &[&str]) -> (Certificate, vlean_import::Import) {
+    let mut source = vlean_import::Import::new();
+    source.read(Cursor::new(text)).unwrap();
+    let (env, ds) = env::load(Cursor::new(text)).unwrap();
+    let boundary = Boundary::from_export(&env, &ds, &mut source).unwrap();
+    let names = names.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    let cert = emit_selected(env, ds, boundary, &names, [0; 8]).unwrap();
+    (cert, source)
+}
+
+fn n(row: &RuleInstance, name: &str) -> u64 {
+    let Field::Integer(value) = row.fields[name] else {
+        panic!("expected integer {name}")
+    };
+    value
+}
+
+fn row_mut<'a>(cert: &'a mut Certificate, rule: &str) -> &'a mut RuleInstance {
+    cert.rules.iter_mut().find(|row| row.rule == rule).unwrap()
+}
+
+fn set(row: &mut RuleInstance, field: &str, value: u64) {
+    *row.fields.get_mut(field).unwrap() = Field::Integer(value);
+}
+
+fn reject(cert: &Certificate, reason: &str) {
+    let error = check(cert).unwrap_err().to_string();
+    assert!(error.contains(reason), "expected {reason:?}, got {error:?}");
+}
+
+#[test]
+fn honest_batches_match_importer_commitments() {
+    for (source, names) in [
+        (PHASE, PHASE_EXPORTS),
+        (
+            INIT,
+            &[
+                "id",
+                "Function.comp",
+                "Function.const",
+                "Eq.symm",
+                "Eq.trans",
+            ][..],
+        ),
+        (PHASE, &["throughDelta", "throughLet"][..]),
+        (EXISTS_TRUE_LEFT, &["exists_true_left"][..]),
+        (ETA_DOMAIN, &["witness"][..]),
+    ] {
+        let (mut cert, mut importer) = emit(source, names);
+        let root = hash::export_tree(
+            &names
+                .iter()
+                .map(|name| {
+                    let index = importer
+                        .decls
+                        .iter()
+                        .position(|d| importer.name_string(d.name) == *name)
+                        .unwrap();
+                    importer.core(index as u32)
+                })
+                .collect::<Vec<_>>(),
+        );
+        // A certificate is a flat inventory. Replay must follow actual dependencies.
+        cert.rules.reverse();
+        let batch = check(&cert).unwrap();
+        assert_eq!(batch.exports.len(), names.len());
+        assert_eq!(batch.export_root, hash::to_u32s(&root));
+        let mut chain = hash::ZERO;
+        for (opened, replayed) in cert.imports.iter().zip(&batch.imports) {
+            let index = importer
+                .decls
+                .iter()
+                .position(|d| hash::to_u32s(&d.address) == opened.address)
+                .unwrap();
+            let imported_core = importer.core(index as u32);
+            chain = hash::compress(&chain, &imported_core);
+            assert_eq!(
+                (opened.address, opened.info, opened.axioms),
+                (replayed.address, replayed.info, replayed.axioms)
+            );
+        }
+        assert_eq!(batch.import_chain, hash::to_u32s(&chain));
+        for format in [Format::Json, Format::Bincode] {
+            let mut bytes = vec![];
+            cert.write(&mut bytes, format).unwrap();
+            let read = Certificate::read(bytes.as_slice(), format, 1 << 24).unwrap();
+            assert_eq!(check(&read).unwrap(), batch);
+        }
+    }
+}
+
+#[test]
+fn rejects_wrong_type_and_missing_ranked_provider() {
+    let (cert, _) = emit(PHASE, PHASE_EXPORTS);
+    let mut wrong_type = cert.clone();
+    let typing = row_mut(&mut wrong_type, "check-sort");
+    set(typing, "T", n(typing, "e"));
+    reject(&wrong_type, "expression T is not Sort");
+
+    let mut missing = cert;
+    let adm = missing
+        .rules
+        .iter()
+        .find(|row| row.rule == "adm-axiom")
+        .unwrap();
+    let (ty, sort, rank) = (n(adm, "t"), n(adm, "S"), n(adm, "premise_0_rank"));
+    let len = missing.rules.len();
+    missing.rules.retain(|row| {
+        !(row.rule == "check-sort"
+            && row.rank == Some(rank)
+            && n(row, "e") == ty
+            && n(row, "T") == sort)
+    });
+    assert!(missing.rules.len() < len);
+    reject(&missing, "missing ranked premise");
+}
+
+#[test]
+fn rejects_rank_cycle_and_out_of_range_rank() {
+    let (cert, _) = emit(PHASE, PHASE_EXPORTS);
+    let mut cyclic = cert.clone();
+    let a = cyclic.slots.rows[0].node.ty;
+    cyclic.rules.push(RuleInstance {
+        rule: "defeq-symm".into(),
+        fields: Fields::from([
+            ("a".into(), Field::Integer(a)),
+            ("b".into(), Field::Integer(a)),
+            ("premise_0_rank".into(), Field::Integer(1)),
+        ]),
+        rank: Some(1),
+    });
+    reject(&cyclic, "premise rank must be strictly smaller");
+
+    let mut out_of_range = cert;
+    let mut unused = row_mut(&mut out_of_range, "check-sort").clone();
+    unused.rank = Some(1 << DEFAULT_RANK_BITS);
+    out_of_range.rules.push(unused);
+    reject(&out_of_range, "conclusion rank out of range");
+    assert!(check_with_rank_bits(&out_of_range, DEFAULT_RANK_BITS + 1).is_err());
+}
+
+#[test]
+fn rejects_exists_true_left_eta_freshness_mutation() {
+    let (mut cert, _) = emit(EXISTS_TRUE_LEFT, &["exists_true_left"]);
+    check(&cert).unwrap();
+    let eta = row_mut(&mut cert, "defeq-eta");
+    assert_eq!(n(eta, "d"), 1);
+    set(eta, "d", 0);
+    vlean_cert::schema::catalog()
+        .validate_rule_shape(eta)
+        .unwrap();
+    reject(&cert, "free-variable level is not fresh");
+}
+
+#[test]
+fn rejects_eta_without_its_domain_equality() {
+    let (mut cert, _) = emit(ETA_DOMAIN, &["witness"]);
+    check(&cert).unwrap();
+    let eta = row_mut(&mut cert, "defeq-eta");
+    assert_ne!(n(eta, "A"), n(eta, "A_prime"));
+    let rank = eta.fields.remove("premise_2_rank").unwrap();
+    assert!(vlean_cert::schema::catalog()
+        .validate_rule_shape(eta)
+        .is_err());
+    reject(&cert, "missing field premise_2_rank");
+    // Keeping the rank key while removing its provider must also fail.
+    eta_restore_without_provider(&mut cert, rank);
+    reject(&cert, "missing ranked premise 2 DefEq");
+}
+
+fn eta_restore_without_provider(cert: &mut Certificate, rank: Field) {
+    let eta = row_mut(cert, "defeq-eta");
+    eta.fields.insert("premise_2_rank".into(), rank);
+    let (a, b, rank) = (n(eta, "A"), n(eta, "A_prime"), n(eta, "premise_2_rank"));
+    let len = cert.rules.len();
+    cert.rules.retain(|row| {
+        !(row.rule.starts_with("defeq-")
+            && row.rank == Some(rank)
+            && n(row, "a") == a
+            && (if row.rule == "defeq-eta" {
+                n(row, "f")
+            } else {
+                n(row, "b")
+            }) == b)
+    });
+    assert!(cert.rules.len() < len);
+}
+
+#[test]
+fn rejects_import_opening_and_binding_mutations() {
+    let (cert, _) = emit(PHASE, &["throughDelta", "throughLet"]);
+    check(&cert).unwrap();
+    let index = cert.imports.iter().position(|i| i.bind_value).unwrap();
+
+    let mut altered = cert.clone();
+    altered.imports[index].info[0] ^= 1;
+    reject(&altered, "import info digest mismatch");
+
+    let mut altered = cert.clone();
+    altered.imports[index].bind_value = false;
+    reject(&altered, "missing ranked premise 0 ConstValue");
+
+    let mut altered = cert;
+    let slot = altered.imports[index].slot as usize;
+    altered.slots.rows[slot].node.value = Some(altered.slots.rows[slot].node.ty);
+    reject(&altered, "import value digest mismatch");
+}
+
+#[test]
+fn rejects_bad_store_attributes_and_open_shortcut_substitution() {
+    let (cert, _) = emit(PHASE, PHASE_EXPORTS);
+    let mut bad_attr = cert.clone();
+    let bvar = bad_attr
+        .stores
+        .expressions
+        .rows
+        .iter_mut()
+        .find(|row| matches!(row.node.node, vlean_cert::ExprNode::Bvar { index: 0 }))
+        .unwrap();
+    bvar.node.lbr = 0;
+    let entry = bvar.seq;
+    reject(&bad_attr, "expression bounds mismatch");
+
+    let mut bad_substitution = cert;
+    let s = bad_substitution.stores.expression_arrays.rows.len() as u64;
+    bad_substitution.stores.expression_arrays.rows.push(Row {
+        seq: s,
+        tag: 0,
+        node: ExpressionArray {
+            node: ArrayNode::Snoc { prefix: 0, entry },
+            len: 1,
+            lbr: 1,
+            fvb: 0,
+        },
+    });
+    bad_substitution.rules.push(RuleInstance {
+        rule: "inst-skip".into(),
+        fields: Fields::from([
+            ("e".into(), Field::Integer(entry)),
+            ("s".into(), Field::Integer(s)),
+            ("k".into(), Field::Integer(1)),
+        ]),
+        rank: None,
+    });
+    reject(
+        &bad_substitution,
+        "instantiation substitution contains loose bound variables",
+    );
+}
+
+#[test]
+fn interleaved_provider_ids_use_store_order_per_tag() {
+    let (mut cert, _) = emit(PHASE, &["baseP"]);
+    assert_eq!(cert.stores.levels.providers, 1);
+    // Append two independent rows without changing any of the existing ids.
+    // Retag that whole level table to preserve ids via seq * N + tag.
+    let store = &mut cert.stores.levels;
+    store.providers = 2;
+    for row in &mut store.rows {
+        row.tag = (row.seq % 2) as u32;
+        row.seq /= 2;
+    }
+    let next = store.rows.len() as u64;
+    let extra = |id| Row {
+        seq: id / 2,
+        tag: (id % 2) as u32,
+        node: Level {
+            node: LevelNode::Zero,
+            lpb: 0,
+        },
+    };
+    store.rows.extend([extra(next + 1), extra(next)]);
+    check(&cert).unwrap();
+    cert.stores.levels.rows.push(extra(next));
+    reject(&cert, "sequence does not increase within provider");
+}

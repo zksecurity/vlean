@@ -91,6 +91,7 @@ pub struct Core {
 pub struct CheckedBatch {
     /// Cores in the certificate's import-chain order.
     pub imports: Vec<Core>,
+    pub import_chain: Digest,
     /// Cores in the certificate's export-tree order.
     pub exports: Vec<Core>,
     pub export_root: Digest,

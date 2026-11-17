@@ -77,15 +77,21 @@ impl Boundary {
                 )?;
             }
         }
-        let imports = cert
-            .imports
-            .iter()
-            .map(|import| Core {
+        let mut import_chain = hash::ZERO;
+        let mut imports = Vec::new();
+        for import in &cert.imports {
+            let core = hash::core(
+                &self.addresses[&import.slot],
+                &canonical(import.info)?,
+                &canonical(import.axioms)?,
+            );
+            import_chain = hash::compress(&import_chain, &core);
+            imports.push(Core {
                 address: import.address,
                 info: import.info,
                 axioms: import.axioms,
-            })
-            .collect();
+            });
+        }
         let mut exports = Vec::new();
         let mut cores = Vec::new();
         for &id in &cert.exports {
@@ -100,6 +106,7 @@ impl Boundary {
         }
         Ok(CheckedBatch {
             imports,
+            import_chain: hash::to_u32s(&import_chain),
             exports,
             export_root: hash::to_u32s(&hash::export_tree(&cores)),
             prims: cert.prims,
