@@ -61,15 +61,10 @@ fn check_all_impl(
         let cp = env.store.checkpoint();
         match d {
             Declaration::Simple(c) => {
-                let mut steps = fragment::UnsupportedCounts::new();
-                let res = {
+                let (res, mut selected_stats) = {
                     let mut tc = TypeChecker::new(env, opts);
                     let r = tc.check_simple(&c);
-                    merge(&mut rep.stats, &tc.stats);
-                    if report_fragment {
-                        steps = tc.stats.unsupported_steps();
-                    }
-                    r
+                    (r, tc.stats)
                 };
                 let res = match res {
                     Err(e) if !opts.unfold_theorems => {
@@ -78,10 +73,8 @@ fn check_all_impl(
                         };
                         let mut tc = TypeChecker::new(env, retry);
                         if tc.check_simple(&c).is_ok() {
-                            if report_fragment {
-                                steps = tc.stats.unsupported_steps();
-                            }
                             rep.needs_theorem_unfold.push(tc.env.name_string(c.name));
+                            selected_stats = tc.stats;
                             Ok(())
                         } else {
                             Err(e)
@@ -89,7 +82,9 @@ fn check_all_impl(
                     }
                     r => r,
                 };
+                merge(&mut rep.stats, &selected_stats);
                 if let Some(report) = &mut rep.fragment {
+                    let steps = selected_stats.unsupported_steps();
                     report.declarations.push(DeclarationFragment::simple(
                         env.name_string(c.name),
                         &c.kind,

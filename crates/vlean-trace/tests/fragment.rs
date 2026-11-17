@@ -1,0 +1,493 @@
+use std::{
+    collections::BTreeMap,
+    io::Write,
+    process::{Command, Stdio},
+};
+use vlean_trace::{
+    check_all, check_all_with_fragment_report,
+    env::{ConstInfo, ConstKind, Declaration, Env, Hints, Prims, QuotKind, RecRule},
+    expr::{ExprNode, Store, E},
+    fragment::{FragmentReport, FragmentStatus as Status, UnsupportedStep as Step},
+    tc::{Options, TypeChecker},
+};
+fn crate_env() -> Env {
+    Env {
+        store: Store::new(),
+        consts: Default::default(),
+        names: (0..64)
+            .map(|i| {
+                if i == 0 {
+                    vlean_import::NameNode::Anon
+                } else {
+                    vlean_import::NameNode::Str(0, format!("c{i}"))
+                }
+            })
+            .collect(),
+        prims: Prims::default(),
+        quot_initialized: false,
+    }
+}
+fn opts() -> Options {
+    Options {
+        unfold_theorems: false,
+    }
+}
+fn ax(env: &mut Env, name: u32, ty: E) {
+    env.add(ConstInfo {
+        name,
+        lparams: vec![],
+        ty,
+        kind: ConstKind::Axiom,
+    });
+}
+fn def(name: u32, ty: E, value: E) -> Declaration {
+    Declaration::Simple(ConstInfo {
+        name,
+        lparams: vec![],
+        ty,
+        kind: ConstKind::Def {
+            value,
+            hints: Hints::Abbrev,
+        },
+    })
+}
+fn literals() -> (Env, Vec<Declaration>) {
+    let mut env = crate_env();
+    let prop = env.store.sort(0);
+    let one = env.store.levels.one();
+    let type_ = env.store.sort(one);
+    ax(&mut env, 1, type_);
+    ax(&mut env, 2, type_);
+    env.prims.nat = Some(1);
+    env.prims.string = Some(2);
+    let nat = env.store.cnst(1, &[]);
+    let string = env.store.cnst(2, &[]);
+    ax(&mut env, 3, nat);
+    let imported = env.store.cnst(3, &[]);
+    let n = env.store.nat_lit(7u32.into());
+    let s = env.store.str_lit("hello".into());
+    let decls = vec![
+        def(10, nat, n),
+        def(11, string, s),
+        Declaration::Simple(ConstInfo {
+            name: 12,
+            lparams: vec![],
+            ty: prop,
+            kind: ConstKind::Axiom,
+        }),
+        def(13, nat, s),
+        def(14, nat, imported),
+    ];
+    (env, decls)
+}
+#[test]
+fn per_declaration_counts_do_not_change_kernel_results_or_bleed_across_declarations() {
+    let (mut env, ds) = literals();
+    let ordinary = check_all(&mut env, ds, opts());
+    assert!(ordinary.fragment.is_none());
+    let (mut env, ds) = literals();
+    let observed = check_all_with_fragment_report(&mut env, ds, opts());
+    assert_eq!(ordinary.checked, observed.checked);
+    assert_eq!(ordinary.failed, observed.failed);
+    assert_eq!(ordinary.stats.counts, observed.stats.counts);
+    let report = observed.fragment.unwrap();
+    assert_eq!(report.version, 0);
+    assert_eq!(report.declarations.len(), 5);
+    assert_eq!(
+        report.declarations[0].steps,
+        BTreeMap::from([(Step::NatLiteral, 1)])
+    );
+    assert_eq!(
+        report.declarations[1].steps,
+        BTreeMap::from([(Step::StringLiteral, 1)])
+    );
+    assert_eq!(report.declarations[2].status, Status::Candidate);
+    assert!(report.declarations[2].steps.is_empty());
+    assert_eq!(report.declarations[3].status, Status::Rejected);
+    assert!(report.declarations[3].error.is_some());
+    assert_eq!(report.declarations[4].status, Status::Candidate);
+    assert!(report.declarations[4].steps.is_empty());
+    assert_eq!(report.count(Status::Unsupported), 2);
+    assert_eq!(report.count(Status::Rejected), 1);
+    let bytes = serde_json::to_vec_pretty(&report).unwrap();
+    let decoded: FragmentReport = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(decoded, report);
+    assert_eq!(serde_json::to_vec_pretty(&decoded).unwrap(), bytes);
+}
+fn structure() -> (Env, E, E, E) {
+    let mut env = crate_env();
+    let prop = env.store.sort(0);
+    let one = env.store.levels.one();
+    let type_ = env.store.sort(one);
+    ax(&mut env, 1, prop);
+    let p = env.store.cnst(1, &[]);
+    ax(&mut env, 2, p);
+    let proof = env.store.cnst(2, &[]);
+    let s = env.store.cnst(3, &[]);
+    let ctor_ty = env.store.pi(prop, s);
+    env.add(ConstInfo {
+        name: 3,
+        lparams: vec![],
+        ty: type_,
+        kind: ConstKind::Induct {
+            num_params: 0,
+            num_indices: 0,
+            all: vec![3],
+            ctors: vec![4],
+            is_rec: false,
+            num_nested: 0,
+        },
+    });
+    env.add(ConstInfo {
+        name: 4,
+        lparams: vec![],
+        ty: ctor_ty,
+        kind: ConstKind::Ctor {
+            induct: 3,
+            cidx: 0,
+            num_params: 0,
+            num_fields: 1,
+        },
+    });
+    let ctor = env.store.cnst(4, &[]);
+    let major = env.store.app(ctor, p);
+    (env, p, proof, major)
+}
+#[test]
+fn projection_typing_and_iota_reduction_are_observed_from_execution() {
+    let (mut env, p, proof, major) = structure();
+    let prop = env.store.sort(0);
+    let projection = env.store.mk(ExprNode::Proj(3, 0, major));
+    // Imported recursor metadata drives the port's reduction; this fixture tests
+    // kernel execution instrumentation, not admission of the imported block.
+    let b0 = env.store.bvar(0);
+    let rhs = env.store.lam(prop, b0);
+    let s = env.store.cnst(3, &[]);
+    let rec_ty = env.store.pi(s, prop);
+    env.add(ConstInfo {
+        name: 5,
+        lparams: vec![],
+        ty: rec_ty,
+        kind: ConstKind::Rec {
+            all: vec![3],
+            num_params: 0,
+            num_indices: 0,
+            num_motives: 0,
+            num_minors: 0,
+            rules: vec![RecRule {
+                ctor: 4,
+                nfields: 1,
+                rhs,
+            }],
+            k: false,
+        },
+    });
+    let rec = env.store.cnst(5, &[]);
+    let rec_app = env.store.app(rec, major);
+    let ds = vec![def(10, prop, projection), def(11, rec_app, proof)];
+    let report = check_all_with_fragment_report(&mut env, ds, opts());
+    assert!(report.failed.is_empty(), "{:?}", report.failed);
+    let ds = &report.fragment.unwrap().declarations;
+    assert_eq!(ds[0].status, Status::Unsupported);
+    assert_eq!(ds[0].steps[&Step::Projection], 1);
+    assert_eq!(ds[1].status, Status::Unsupported);
+    assert_eq!(ds[1].steps[&Step::Iota], 1);
+    assert!(ds.iter().all(|d| d.error.is_none()));
+    let _ = p;
+}
+#[test]
+fn quotient_reduction_and_quotient_admission_have_a_distinct_category() {
+    let mut env = crate_env();
+    let prop = env.store.sort(0);
+    ax(&mut env, 1, prop);
+    let p = env.store.cnst(1, &[]);
+    ax(&mut env, 2, p);
+    let proof = env.store.cnst(2, &[]);
+    let b0 = env.store.bvar(0);
+    let identity = env.store.lam(prop, b0);
+    let fn_ty = env.store.pi(prop, prop);
+    let mut mk_ty = prop;
+    for _ in 0..3 {
+        mk_ty = env.store.pi(prop, mk_ty);
+    }
+    let mut lift_ty = prop;
+    for ty in [prop, prop, fn_ty, prop, prop, prop] {
+        lift_ty = env.store.pi(ty, lift_ty);
+    }
+    env.add(ConstInfo {
+        name: 3,
+        lparams: vec![],
+        ty: mk_ty,
+        kind: ConstKind::Quot(QuotKind::Ctor),
+    });
+    env.add(ConstInfo {
+        name: 4,
+        lparams: vec![],
+        ty: lift_ty,
+        kind: ConstKind::Quot(QuotKind::Lift),
+    });
+    env.prims.quot_mk = Some(3);
+    env.prims.quot_lift = Some(4);
+    env.quot_initialized = true;
+    let mk = env.store.cnst(3, &[]);
+    let mk = env.store.apps(mk, &[p, p, p]);
+    let lift = env.store.cnst(4, &[]);
+    let lifted = env.store.apps(lift, &[p, p, p, identity, p, mk]);
+    let quotient_decl = Declaration::Simple(ConstInfo {
+        name: 11,
+        lparams: vec![],
+        ty: prop,
+        kind: ConstKind::Quot(QuotKind::Type),
+    });
+    let report = check_all_with_fragment_report(
+        &mut env,
+        vec![def(10, lifted, proof), quotient_decl],
+        opts(),
+    );
+    assert!(report.failed.is_empty(), "{:?}", report.failed);
+    let ds = &report.fragment.unwrap().declarations;
+    assert_eq!(ds[0].steps[&Step::Quotient], 1);
+    assert_eq!(ds[1].steps[&Step::Quotient], 1);
+    assert!(ds.iter().all(|d| d.status == Status::Unsupported));
+}
+#[test]
+fn successful_theorem_retry_supplies_the_counts_instead_of_the_failed_opaque_attempt() {
+    let mut env = crate_env();
+    let prop = env.store.sort(0);
+    let one = env.store.levels.one();
+    let type_ = env.store.sort(one);
+    ax(&mut env, 1, prop);
+    let p = env.store.cnst(1, &[]);
+    // Synthetic imported theorem returning a type exercises the retry policy.
+    // Imports are not admitted here; this is not claimed as a valid Lean theorem.
+    env.add(ConstInfo {
+        name: 2,
+        lparams: vec![],
+        ty: type_,
+        kind: ConstKind::Thm { value: prop },
+    });
+    let t = env.store.cnst(2, &[]);
+    let report = check_all_with_fragment_report(&mut env, vec![def(10, t, p)], opts());
+    assert!(report.failed.is_empty());
+    assert_eq!(report.needs_theorem_unfold, vec!["c10"]);
+    let ds = &report.fragment.unwrap().declarations;
+    assert_eq!(ds[0].status, Status::Unsupported);
+    assert!(ds[0].steps[&Step::TheoremUnfolding] > 0);
+    assert_eq!(
+        report.stats.theorem_unfolds,
+        ds[0].steps[&Step::TheoremUnfolding]
+    );
+}
+#[test]
+fn accelerated_nat_operations_are_observed_without_marking_plain_import_use() {
+    let mut env = crate_env();
+    let one = env.store.levels.one();
+    let type_ = env.store.sort(one);
+    ax(&mut env, 1, type_);
+    env.prims.nat = Some(1);
+    let nat = env.store.cnst(1, &[]);
+    let inner = env.store.pi(nat, nat);
+    let ty = env.store.pi(nat, inner);
+    ax(&mut env, 2, ty);
+    env.prims.nat_ops.insert(2, "add");
+    let a = env.store.nat_lit(2u32.into());
+    let b = env.store.nat_lit(3u32.into());
+    let add = env.store.cnst(2, &[]);
+    let sum = env.store.apps(add, &[a, b]);
+    let mut tc = TypeChecker::new(&mut env, opts());
+    let out = tc.whnf(sum).unwrap();
+    let five = tc.env.store.nat_lit(5u32.into());
+    assert_eq!(tc.env.store.node(out), tc.env.store.node(five));
+    assert_eq!(tc.stats.unsupported_steps()[&Step::NatOperation], 1);
+}
+
+#[test]
+fn cli_writes_deterministic_report_and_keeps_kernel_failure_exit_status() {
+    let path = std::env::temp_dir().join(format!("vlean-fragment-{}.json", std::process::id()));
+    let fixture=concat!(
+        "{\"in\":1,\"str\":{\"pre\":0,\"str\":\"P\"}}\n",
+        "{\"in\":2,\"str\":{\"pre\":0,\"str\":\"bad\"}}\n",
+        "{\"il\":1,\"succ\":0}\n",
+        "{\"ie\":0,\"sort\":0}\n",
+        "{\"axiom\":{\"name\":1,\"levelParams\":[],\"type\":0,\"isUnsafe\":false}}\n",
+        "{\"def\":{\"name\":2,\"levelParams\":[],\"type\":0,\"value\":0,\"safety\":\"safe\",\"hints\":\"abbrev\"}}\n");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_vlean-trace"))
+        .args(["-", "--opaque-theorems", "--unsupported-report"])
+        .arg(&path)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(fixture.as_bytes())
+        .unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let bytes = std::fs::read(&path).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    let report: FragmentReport = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(report.declarations[0].name, "P");
+    assert_eq!(report.declarations[0].status, Status::Candidate);
+    assert_eq!(report.declarations[1].status, Status::Rejected);
+    let invalid = Command::new(env!("CARGO_BIN_EXE_vlean-trace"))
+        .args(["--unsupported-report", "--opaque-theorems"])
+        .output()
+        .unwrap();
+    assert_eq!(invalid.status.code(), Some(2));
+}
+
+#[test]
+fn inductive_members_are_unsupported_and_nested_blocks_are_explicitly_unchecked() {
+    let mut env = crate_env();
+    let one = env.store.levels.one();
+    let type_ = env.store.sort(one);
+    env.names[4] = vlean_import::NameNode::Str(3, "rec".into());
+    let empty = env.store.cnst(3, &[]);
+    let u = env.store.levels.param(10);
+    let sort_u = env.store.sort(u);
+    let motive = env.store.pi(empty, sort_u);
+    let b0 = env.store.bvar(0);
+    let b1 = env.store.bvar(1);
+    let app = env.store.app(b1, b0);
+    let major = env.store.pi(empty, app);
+    let rec_ty = env.store.pi(motive, major);
+    let ty = ConstInfo {
+        name: 3,
+        lparams: vec![],
+        ty: type_,
+        kind: ConstKind::Induct {
+            num_params: 0,
+            num_indices: 0,
+            all: vec![3],
+            ctors: vec![],
+            is_rec: false,
+            num_nested: 0,
+        },
+    };
+    let rec = ConstInfo {
+        name: 4,
+        lparams: vec![10],
+        ty: rec_ty,
+        kind: ConstKind::Rec {
+            all: vec![3],
+            num_params: 0,
+            num_indices: 0,
+            num_motives: 1,
+            num_minors: 0,
+            rules: vec![],
+            k: false,
+        },
+    };
+    let mut nested = ty.clone();
+    nested.name = 5;
+    if let ConstKind::Induct {
+        num_nested, all, ..
+    } = &mut nested.kind
+    {
+        *num_nested = 1;
+        *all = vec![5];
+    }
+    let ds = vec![
+        Declaration::Inductive {
+            types: vec![ty],
+            ctors: vec![],
+            recs: vec![rec],
+        },
+        Declaration::Inductive {
+            types: vec![nested],
+            ctors: vec![],
+            recs: vec![],
+        },
+    ];
+    let report = check_all_with_fragment_report(&mut env, ds, opts());
+    assert!(report.failed.is_empty(), "{:?}", report.failed);
+    assert_eq!(report.checked_blocks, 1);
+    assert_eq!(report.unchecked_blocks, 1);
+    let ds = report.fragment.unwrap().declarations;
+    assert_eq!(ds.len(), 3);
+    assert_eq!(ds[0].name, "c3");
+    assert_eq!(ds[1].name, "c3.rec");
+    for d in &ds[..2] {
+        assert_eq!(d.status, Status::Unsupported);
+        assert_eq!(d.steps, BTreeMap::from([(Step::InductiveAdmission, 1)]));
+    }
+    assert_eq!(ds[2].status, Status::Unchecked);
+    assert_eq!(
+        ds[2].steps,
+        BTreeMap::from([(Step::NestedInductiveAdmission, 1)])
+    );
+}
+
+#[test]
+fn structure_eta_and_unit_like_equality_are_reported_from_successful_checks() {
+    let (mut env, _, _, _) = structure();
+    let one = env.store.levels.one();
+    let type_ = env.store.sort(one);
+    let s = env.store.cnst(3, &[]);
+    ax(&mut env, 6, s);
+    let x = env.store.cnst(6, &[]);
+    let field = env.store.mk(ExprNode::Proj(3, 0, x));
+    let mk = env.store.cnst(4, &[]);
+    let eta = env.store.app(mk, field);
+    let family_ty = env.store.pi(s, type_);
+    ax(&mut env, 7, family_ty);
+    let family = env.store.cnst(7, &[]);
+    let left = env.store.app(family, x);
+    let right = env.store.app(family, eta);
+    ax(&mut env, 8, left);
+    let value = env.store.cnst(8, &[]);
+    let report = check_all_with_fragment_report(&mut env, vec![def(10, right, value)], opts());
+    assert!(report.failed.is_empty(), "{:?}", report.failed);
+    assert!(report.fragment.unwrap().declarations[0].steps[&Step::StructureEta] > 0);
+    let mut env = crate_env();
+    let one = env.store.levels.one();
+    let type_ = env.store.sort(one);
+    let unit = env.store.cnst(3, &[]);
+    env.add(ConstInfo {
+        name: 3,
+        lparams: vec![],
+        ty: type_,
+        kind: ConstKind::Induct {
+            num_params: 0,
+            num_indices: 0,
+            all: vec![3],
+            ctors: vec![4],
+            is_rec: false,
+            num_nested: 0,
+        },
+    });
+    env.add(ConstInfo {
+        name: 4,
+        lparams: vec![],
+        ty: unit,
+        kind: ConstKind::Ctor {
+            induct: 3,
+            cidx: 0,
+            num_params: 0,
+            num_fields: 0,
+        },
+    });
+    ax(&mut env, 5, unit);
+    ax(&mut env, 6, unit);
+    let a = env.store.cnst(5, &[]);
+    let b = env.store.cnst(6, &[]);
+    let family_ty = env.store.pi(unit, type_);
+    ax(&mut env, 7, family_ty);
+    let family = env.store.cnst(7, &[]);
+    let left = env.store.app(family, a);
+    let right = env.store.app(family, b);
+    ax(&mut env, 8, left);
+    let value = env.store.cnst(8, &[]);
+    let report = check_all_with_fragment_report(&mut env, vec![def(10, right, value)], opts());
+    assert!(report.failed.is_empty(), "{:?}", report.failed);
+    assert!(report.fragment.unwrap().declarations[0].steps[&Step::UnitLike] > 0);
+}
