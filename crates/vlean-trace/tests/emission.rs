@@ -86,6 +86,10 @@ fn check_premises(r: &Recording) {
                     if f.0.starts_with("Const") && q == 0 {
                         // Imported constant facts are conditional inputs until
                         // the later batch-boundary materialization item.
+                        assert!(
+                            !r.admissions().contains_key(&(f.1[0] as u32)),
+                            "admitted constant used at rank zero"
+                        );
                     } else {
                         assert!(
                             provided.contains(&(f, q)),
@@ -1506,4 +1510,188 @@ fn polymorphic_admissions_preserve_scopes_and_nonzero_constant_ranks() {
     )
     .unwrap();
     check_premises(&r);
+}
+
+#[test]
+fn admission_rejects_arena_rollback_even_after_lengths_have_regrown() {
+    let mut env = env();
+    let prop = env.store.sort(0);
+    let b0 = env.store.bvar(0);
+    let ty = env.store.pi(prop, prop);
+    let value = env.store.lam(prop, b0);
+    let exported = env.store.checkpoint();
+    let mut r = Recording::new();
+    r.admit_declaration(
+        &mut env,
+        ConstInfo {
+            name: 1,
+            lparams: vec![],
+            ty,
+            kind: ConstKind::Def {
+                value,
+                hints: Hints::Abbrev,
+            },
+        },
+        1,
+        opts(),
+    )
+    .unwrap();
+    let (nodes, locals, levels) = (
+        env.store.len(),
+        env.store.lctx.len(),
+        env.store.levels.checkpoint(),
+    );
+    assert!(locals > 0);
+    env.store.rollback(exported);
+    while env.store.lctx.len() < locals {
+        env.store.mk_fvar(prop, None);
+    }
+    let mut i = 100_000;
+    while env.store.len() < nodes {
+        env.store.bvar(i);
+        i += 1;
+    }
+    while env.store.levels.checkpoint() < levels {
+        env.store.levels.param(i);
+        i += 1;
+    }
+    assert!(
+        env.store.len() >= nodes
+            && env.store.lctx.len() >= locals
+            && env.store.levels.checkpoint() >= levels
+    );
+    let before = r.clone();
+    let c = ConstInfo {
+        name: 2,
+        lparams: vec![],
+        ty: prop,
+        kind: ConstKind::Axiom,
+    };
+    assert!(r
+        .admit_declaration(&mut env, c, 2, opts())
+        .unwrap_err()
+        .0
+        .contains("arena"));
+    assert_eq!(r, before);
+    assert!(env.get(2).is_none());
+}
+
+#[test]
+fn admission_rejects_level_arena_rollback_and_replacement() {
+    for replace in [false, true] {
+        let mut env = env();
+        let prop = env.store.sort(0);
+        let original_levels = env.store.levels.checkpoint();
+        let mut r = Recording::new();
+        r.admit_declaration(
+            &mut env,
+            ConstInfo {
+                name: 1,
+                lparams: vec![],
+                ty: prop,
+                kind: ConstKind::Axiom,
+            },
+            1,
+            opts(),
+        )
+        .unwrap();
+        let count = env.store.levels.checkpoint();
+        assert!(count > original_levels);
+        if replace {
+            env.store.levels = vlean_trace::level::Levels::new();
+        } else {
+            env.store.levels.rollback(original_levels);
+        }
+        let mut i = 1000;
+        while env.store.levels.checkpoint() < count {
+            env.store.levels.param(i);
+            i += 1;
+        }
+        let before = r.clone();
+        assert!(r
+            .admit_declaration(
+                &mut env,
+                ConstInfo {
+                    name: 2,
+                    lparams: vec![],
+                    ty: prop,
+                    kind: ConstKind::Axiom
+                },
+                2,
+                opts()
+            )
+            .unwrap_err()
+            .0
+            .contains("arena"));
+        assert_eq!(r, before);
+        assert!(env.get(2).is_none());
+    }
+}
+
+#[test]
+fn admission_retention_allows_growth_and_noop_rollback_but_rejects_store_replacement() {
+    let mut env = env();
+    let prop = env.store.sort(0);
+    let mut r = Recording::new();
+    r.admit_declaration(
+        &mut env,
+        ConstInfo {
+            name: 1,
+            lparams: vec![],
+            ty: prop,
+            kind: ConstKind::Axiom,
+        },
+        1,
+        opts(),
+    )
+    .unwrap();
+    let noop = env.store.checkpoint();
+    env.store.rollback(noop);
+    r.admit_declaration(
+        &mut env,
+        ConstInfo {
+            name: 2,
+            lparams: vec![],
+            ty: prop,
+            kind: ConstKind::Axiom,
+        },
+        2,
+        opts(),
+    )
+    .unwrap();
+    env.store.mk_fvar(prop, None);
+    env.store.levels.param(77);
+    r.admit_declaration(
+        &mut env,
+        ConstInfo {
+            name: 3,
+            lparams: vec![],
+            ty: prop,
+            kind: ConstKind::Axiom,
+        },
+        3,
+        opts(),
+    )
+    .unwrap();
+    check_premises(&r);
+    env.store = Store::new();
+    let prop = env.store.sort(0);
+    let before = r.clone();
+    assert!(r
+        .admit_declaration(
+            &mut env,
+            ConstInfo {
+                name: 4,
+                lparams: vec![],
+                ty: prop,
+                kind: ConstKind::Axiom
+            },
+            4,
+            opts()
+        )
+        .unwrap_err()
+        .0
+        .contains("arena"));
+    assert_eq!(r, before);
+    assert!(env.get(4).is_none());
 }

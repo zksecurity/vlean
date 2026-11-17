@@ -26,7 +26,8 @@ impl Recording {
 
     /// Check and admit one declaration, then add it to the environment on success.
     /// A fresh checker resets search caches for each declaration while recording
-    /// ranks/memos persist. Keep the kernel arena alive until materialization.
+    /// ranks/memos persist. Keep the kernel arena alive until materialization;
+    /// later admissions reject arena rollback, shrinkage, or replacement.
     pub fn admit_declaration(
         &mut self,
         env: &mut Env,
@@ -37,6 +38,15 @@ impl Recording {
         if self.transaction_depth != 0 {
             return Err(KernelError(
                 "admission publishing requires an outermost transaction".into(),
+            ));
+        }
+        if self
+            .arena_retention
+            .as_ref()
+            .is_some_and(|stamp| !env.store.retains(stamp))
+        {
+            return Err(KernelError(
+                "recording arena was rolled back, shrunk, or replaced between admissions".into(),
             ));
         }
         if self.admissions.contains_key(&c.name) || env.get(c.name).is_some() {
@@ -62,6 +72,7 @@ impl Recording {
         };
         if result.is_ok() {
             env.add(c);
+            self.arena_retention = Some(env.store.retention_stamp());
         }
         result
     }

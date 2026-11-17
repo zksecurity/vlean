@@ -6,6 +6,7 @@
 
 use num_bigint::BigUint;
 use rustc_hash::FxHashMap;
+use std::sync::Arc;
 
 use crate::level::{Levels, L};
 
@@ -56,10 +57,12 @@ pub struct Store {
     str_map: FxHashMap<String, u32>,
     /// Local context: free variable id -> declaration (`local_ctx`). Ids are never reused.
     pub lctx: Vec<LocalDecl>,
+    retention_token: Arc<()>,
+    rollback_revision: u64,
 }
 
 /// Sizes of the arenas at a point in time (`Store::checkpoint`).
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Checkpoint {
     levels: usize,
     nodes: usize,
@@ -69,7 +72,52 @@ pub struct Checkpoint {
     lctx: usize,
 }
 
+/// A batch's live arena identity, sizes, and rollback revisions. Keeping identity
+/// tokens alive also prevents a replacement arena from reusing their addresses.
+#[derive(Clone, Debug)]
+pub(crate) struct ArenaRetention {
+    store: Arc<()>,
+    levels: Arc<()>,
+    sizes: Checkpoint,
+    store_revision: u64,
+    level_revision: u64,
+}
+impl PartialEq for ArenaRetention {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.store, &other.store)
+            && Arc::ptr_eq(&self.levels, &other.levels)
+            && self.sizes == other.sizes
+            && self.store_revision == other.store_revision
+            && self.level_revision == other.level_revision
+    }
+}
+impl Eq for ArenaRetention {}
+
 impl Store {
+    pub(crate) fn retention_stamp(&self) -> ArenaRetention {
+        ArenaRetention {
+            store: self.retention_token.clone(),
+            levels: self.levels.retention_token().clone(),
+            sizes: self.checkpoint(),
+            store_revision: self.rollback_revision,
+            level_revision: self.levels.rollback_revision(),
+        }
+    }
+    pub(crate) fn retains(&self, stamp: &ArenaRetention) -> bool {
+        let now = self.checkpoint();
+        let old = stamp.sizes;
+        Arc::ptr_eq(&self.retention_token, &stamp.store)
+            && Arc::ptr_eq(self.levels.retention_token(), &stamp.levels)
+            && self.rollback_revision == stamp.store_revision
+            && self.levels.rollback_revision() == stamp.level_revision
+            && now.nodes >= old.nodes
+            && now.levels >= old.levels
+            && now.lctx >= old.lctx
+            && now.llists >= old.llists
+            && now.nats >= old.nats
+            && now.strs >= old.strs
+    }
+
     pub fn checkpoint(&self) -> Checkpoint {
         Checkpoint {
             levels: self.levels.checkpoint(),
@@ -83,6 +131,17 @@ impl Store {
 
     /// Removes everything created after `cp`. Callers must not keep identifiers created after it.
     pub fn rollback(&mut self, cp: Checkpoint) {
+        if cp.nodes < self.nodes.len()
+            || cp.llists < self.llists.len()
+            || cp.nats < self.nats.len()
+            || cp.strs < self.strs.len()
+            || cp.lctx < self.lctx.len()
+        {
+            self.rollback_revision = self
+                .rollback_revision
+                .checked_add(1)
+                .expect("store rollback revision overflow");
+        }
         for i in cp.nodes..self.nodes.len() {
             self.map.remove(&self.nodes[i]);
         }

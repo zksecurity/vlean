@@ -1,6 +1,7 @@
 //! Port of `kernel/level.cpp`.
 
 use rustc_hash::FxHashMap;
+use std::sync::Arc;
 
 /// Level identifier in the arena.
 pub type L = u32;
@@ -35,6 +36,8 @@ pub struct Levels {
     depth: Vec<u32>,
     has_param: Vec<bool>,
     map: FxHashMap<LevelNode, L>,
+    retention_token: Arc<()>,
+    rollback_revision: u64,
 }
 
 pub const ZERO: L = 0;
@@ -47,11 +50,24 @@ impl Levels {
         s
     }
 
+    pub(crate) fn retention_token(&self) -> &Arc<()> {
+        &self.retention_token
+    }
+    pub(crate) fn rollback_revision(&self) -> u64 {
+        self.rollback_revision
+    }
+
     /// Number of levels; levels created after a checkpoint are removed by `rollback`.
     pub fn checkpoint(&self) -> usize {
         self.nodes.len()
     }
     pub fn rollback(&mut self, n: usize) {
+        if n < self.nodes.len() {
+            self.rollback_revision = self
+                .rollback_revision
+                .checked_add(1)
+                .expect("level rollback revision overflow");
+        }
         for i in n..self.nodes.len() {
             self.map.remove(&self.nodes[i]);
         }
