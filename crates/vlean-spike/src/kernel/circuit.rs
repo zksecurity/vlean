@@ -30,6 +30,8 @@ pub struct KernelCircuit {
     pub num_pad_airs: usize,
     /// `false` builds the deliberately broken `RedStepAir` without rank checks.
     pub check_ranks: bool,
+    /// `false` builds `RedStepAir` without the range check on its own rank.
+    pub check_rank_width: bool,
     pub poseidon2: Arc<Poseidon2SubChip<F, 1>>,
 }
 
@@ -44,6 +46,7 @@ impl KernelCircuit {
         Self {
             num_pad_airs,
             check_ranks: true,
+            check_rank_width: true,
             poseidon2: Arc::new(Poseidon2SubChip::new(Poseidon2Config::default().constants)),
         }
     }
@@ -64,6 +67,7 @@ impl KernelCircuit {
             Arc::new(RedBetaAir),
             Arc::new(RedStepAir {
                 check_ranks: self.check_ranks,
+                check_rank_width: self.check_rank_width,
             }),
         ];
         for i in 0..self.num_pad_airs {

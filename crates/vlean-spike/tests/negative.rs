@@ -194,3 +194,39 @@ fn import_row_left_out_of_chain() {
         });
     }
 }
+
+/// `Red(omega, omega)` at rank 1025, from two copies of the beta fact at rank 1: every rank gap is
+/// in range, but the rank itself is not. The width check is what stops ranks from wrapping around
+/// the field: without it, a cycle of about p / 1024 `red-trans` rows with gaps of at most 1024
+/// summing to p would balance and prove any `Red` fact (found in review; too large to run here).
+fn rank_above_width() -> Builder {
+    let mut b = Builder::new();
+    let Terms { t, .. } = base(&mut b);
+    let (om, refl) = omega(&mut b, t);
+    let high = RedFact {
+        e: om,
+        out: om,
+        rank: 1 << 10 | 1,
+    };
+    b.trans_raw(high, om, refl.rank, refl.rank);
+    b.export(high);
+    b
+}
+
+#[test]
+fn rank_above_range_width() {
+    assert_rejected(
+        "rank above width",
+        &KernelCircuit::new(0),
+        &rank_above_width(),
+        |_| {},
+    );
+    let mut kc = KernelCircuit::new(0);
+    kc.check_rank_width = false;
+    let (debug_ok, outcome) = run(&kc, &rank_above_width(), |_| {});
+    assert!(
+        debug_ok,
+        "without the width check the out-of-range rank is accepted"
+    );
+    assert_eq!(outcome, Outcome::Accepted);
+}

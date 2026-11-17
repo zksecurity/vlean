@@ -630,11 +630,16 @@ pub struct RedStepCols<T> {
 /// * `red-head`: `e = app w1 w2`, `Red(w1, w3) @q1`, `out = app w3 w2` give `Red(e, out) @r`;
 /// * `red-delta`: `e = const w1`, `CONST(w1, out) @q1` give `Red(e, out) @r`.
 ///
-/// Every premise has a strictly smaller rank. `check_ranks = false` is a deliberately broken
+/// Every premise has a strictly smaller rank, and the conclusion's rank is range-checked, so that
+/// every rank on the `Red` bus is a small integer and the gap checks compare integers (section 8.3,
+/// checklist item 6). Without the width check, a cycle of about `p / 2^RANGE_BITS` rows whose rank
+/// gaps sum to `p` would balance. `check_ranks = false` and `check_rank_width = false` are
+/// deliberately broken
 /// variant used only to show that the circularity test exercises the rank check.
 #[derive(Clone, Copy, Debug)]
 pub struct RedStepAir {
     pub check_ranks: bool,
+    pub check_rank_width: bool,
 }
 air_traits!(RedStepAir, RedStepCols, 0);
 
@@ -707,6 +712,9 @@ impl<AB: AirBuilder + InteractionBuilder + AirBuilderWithPublicValues> Air<AB> f
                 l.valid,
             );
             range(builder, l.rank.into() - l.q2.into() - AB::Expr::ONE, st);
+        }
+        if self.check_rank_width {
+            range(builder, l.rank, l.valid);
         }
         provide(
             builder,

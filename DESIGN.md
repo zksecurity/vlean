@@ -525,7 +525,11 @@ smaller nodes; and stores rest on smaller store entries. The admission rank make
 like a kernel adding declarations one at a time: admitting a declaration cannot rely on itself.
 
 Ranks are prover-chosen field elements, range-checked to a fixed bit width, and compared by
-range-checking the difference. They are part of the fact's message. Ranks and admission ranks
+range-checking the difference. Both checks are needed on every provider row: the row that provides
+a judgment fact range-checks the fact's own rank, so that every rank on a judgment bus is a small
+integer. Checking only the gaps to the premises is unsound: a cycle of about p / 2^w rows whose
+gaps, each below 2^w, sum to p balances the bus and proves any fact. The stack spike's first
+version had this bug; an external review found it (section 10.3, item 1). They are part of the fact's message. Ranks and admission ranks
 share one scale. Rank 0 is reserved for imported declarations, so every judgment has rank at
 least 1. The bit width is a parameter (Appendix E).
 
@@ -1037,7 +1041,11 @@ commitments.
    chain (as a valid row that is not absorbed, and as a row marked invalid that still provides).
    All five fail under `engine.debug`. A broken variant of the rule AIR without the rank check
    accepts the circular pair and proves the false fact, which shows the test exercises the rank
-   check.
+   check. A review of the spike found that the first version checked only the rank gaps of
+   `RedStepAir`, not its own rank, which lets a cycle of about 2 million rows wrap around the field
+   (section 8.3). The fix adds the width check, and `rank_above_range_width` tests it with a
+   control circuit that omits it. The full wrap-around cycle is too large to run as a test. The
+   measurements in item 7 were taken before the fix, which adds one interaction to one K AIR.
    With real proofs, the four bus imbalances never reach the verifier: the prover refuses with
    `LogupZerocheck(NonZeroRootSum)` in release builds too. The protocol does not transmit the root
    numerator of the fractional sum; the verifier assumes it is zero, so a proof of an imbalanced
@@ -1181,7 +1189,8 @@ Items a reviewer should verify for every AIR and every rule.
 5. **Unique identifiers.** Within a store AIR the sequence number increases strictly along valid
    rows; across AIRs that provide on the same store bus the tags differ (section 8.4).
 6. **Range before compare.** Every value used in an order comparison is range-checked first, so
-   differences cannot wrap around the field.
+   differences cannot wrap around the field. For ranks this means the providing row checks its own
+   rank; a range-checked difference alone does not bound either side (section 8.3).
 7. **Binders.** Fresh fv-level at every opening; `lbr` zero for every substituted value and every
    judgment subject; the `fvb` check after every abstraction.
 8. **Declarations are closed** and use only declared universe parameters.
