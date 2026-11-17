@@ -1,9 +1,8 @@
 # vlean roadmap
 
-Status: 2026-11-17. Steps 1 to 4 are done. Step 5 (tracer and measurements) is in progress: the
-kernel port checks `Init` and `Lean`. A1 through A4 are done. Next is A5, the CPU proof and
-measurement baseline for Phase A (user decision, 2026-11-17: naive solutions first, optimize
-later).
+Status: 2026-11-17. Steps 1 to 4 are done. Step 5 (tracer and measurements) is in progress, and
+the kernel port checks `Init` and `Lean`. Phase A is done, including the native CPU proofs and
+measurement baseline in A5. Next is B1, linking a kernel proof to an import context.
 
 `DESIGN.md` is the source of truth for the design. This file says what to build, in what order, and
 how to tell that a step is done. Read `DESIGN.md` first, in particular its "How to read it" notes,
@@ -321,11 +320,17 @@ the app preset's documented 100-AIR bound. See `DESIGN.md` section 11.10 and
 
 ### A5. First proof
 
-- [ ] Prove the phase A test files with K on the CPU engine and verify natively.
-- [ ] Check that `exports` equals the export tree that `vlean-import` and `vlean-hash` compute for
+Done 2026-11-17. The full Phase A batch and four smaller or conditional fixture batches have
+verified CPU proofs. The correctness-test parameter profile and per-batch measurements are in
+`DESIGN.md` section 8.12.
+
+- [x] Prove the Phase A test files with K on the CPU engine and verify natively.
+- [x] Check that `exports` equals the export tree that `vlean-import` and `vlean-hash` compute for
       the same declarations.
-- [ ] Circuit-level negative tests: the A3 mutations, under `engine.debug` and with real proofs.
-- [ ] Record rows, columns, interactions, proving time, and proof parameter assumptions per
+- [x] Exercise the A3 semantic mutations under `engine.debug` and in CPU proving. Native
+      verification rejects all 10 malformed-witness proofs emitted by the release prover. The
+      pinned CPU prover rejects the other 13 cases at the LogUp sum check before emitting a proof.
+- [x] Record rows, columns, interactions, proving time, and proof parameter assumptions per
       batch in `DESIGN.md` section 8.12 as the naive baseline.
 
 **Done when** a theorem from a real Lean file is proven by K, verified natively, its export tree

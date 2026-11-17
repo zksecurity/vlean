@@ -7,7 +7,7 @@ step 3 (importer) is done: `crates/vlean-import`, results in section 11.1. The b
 is `docs/rules.md`; the tracing kernel port is in `crates/vlean-trace` (step 5 in progress). A1
 is done: the certificate format and shared codec are in section 11.2 and `crates/vlean-cert`.
 A3 native replay is in section 11.9 and `crates/vlean-refcheck`. The A4 kernel circuit is in
-section 11.10 and `crates/vlean-circuit`.
+section 11.10 and `crates/vlean-circuit`. The A5 CPU proof baseline is in section 8.12.
 
 This document records the architecture agreed in the initial design session. It is the single
 source of truth for the design and is written to be read without access to that session. The work
@@ -926,6 +926,70 @@ rows. At 2 x 10^8 rows per proof that is 5 to 50 proofs before counting store, h
 structural rows, which this estimate leaves out. The working guess is tens to a few hundred
 batches.
 
+#### A5 CPU proving baseline
+
+The CPU engine proved and verified the full `PhaseA.lean` batch, including `idProof`, with no
+declaration imports. It also verified a two-export Phase A batch and three fixture batches from
+`InitSelected`, `ExistsTrueLeft`, and `EtaDomain`. For each verified proof, the public `exports`
+root matched the canonical `vlean-hash` tree over cores computed directly by `vlean-import` from
+the same Lean export in the requested order. The public import chain and primitives digest also
+matched the reference checker. The batches with imports assert the conditional statement of
+section 8.11.
+
+| Batch | Imports | Exports | Active AIRs | Padded rows | Main columns | Main cells | Trace interaction slots | LogUp slots | Stacked columns | Proof bytes |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| PhaseA | 0 | 10 | 67 | 66,300 | 5,454 | 256,644 | 82,668 | 83,604 | 1 | 128,898 |
+| PhaseA with imports | 2 | 2 | 40 | 65,694 | 3,508 | 157,634 | 67,658 | 69,028 | 1 | 96,466 |
+| InitSelected | 4 | 5 | 72 | 69,632 | 5,788 | 706,454 | 229,664 | 230,224 | 2 | 130,850 |
+| ExistsTrueLeft | 5 | 1 | 58 | 66,118 | 4,842 | 223,354 | 86,180 | 87,168 | 1 | 113,826 |
+| EtaDomain | 3 | 1 | 75 | 66,282 | 5,800 | 233,606 | 89,174 | 90,208 | 1 | 129,970 |
+
+Rows, main columns, and main cells sum over active AIRs. Each batch includes 65,536 range-table
+rows. Trace interaction slots sum `height × interactions_per_row` over active AIRs, including
+zero-count slots. The pinned backend uses `max(height, 2^l_skip)` for each AIR when sizing LogUp.
+Stacked column counts come from the backend layout, and proof sizes use the backend binary encoder.
+
+Timings are medians from three serial release runs on an AMD EPYC-Rome virtual machine with
+Rust 1.91.1 and four Rayon threads. Median key generation took 51.5 ms once per run. Trace
+generation starts from an emitted certificate. Proving includes preparing the CPU context and
+transporting the key, and verification uses the resulting in-memory proof.
+
+| Batch | Trace generation (ms) | CPU proving (s) | Native verification (ms) |
+|---|---:|---:|---:|
+| PhaseA | 18.7 | 2.078 | 21.3 |
+| PhaseA with imports | 9.7 | 1.985 | 14.1 |
+| InitSelected | 54.8 | 2.218 | 16.9 |
+| ExistsTrueLeft | 14.9 | 1.972 | 14.8 |
+| EtaDomain | 17.0 | 1.997 | 21.8 |
+
+The baseline uses the pinned CPU engine with BabyBear, the BabyBear degree-four extension, and
+Poseidon2. The backend's `test_system_params_small(2, 17, 3)` sets `l_skip = 2`, `n_stack = 17`,
+`w_stack = 4096`, `log_blowup = 1`, and maximum constraint degree 3. Stacked height is `2^19`.
+LogUp uses an interaction bound of `2^30`, a log message-length bound of 7, and 2 bits of grinding.
+WHIR uses folding arity `2^3`, final polynomial log length 1, and six query rounds with 10, 4, 2,
+2, 1, and 1 queries. Query, folding, and μ grinding use 1, 2, and 3 bits respectively. The proximity
+strategy is `SplitUniqueList` with `m = 3` and `list_start_round = 1`. The pinned soundness
+calculator estimates 5.15 bits for each measured shape using the configured stacked-width bound.
+These are correctness-test parameters. Phase D tracks the production parameter budget for the
+141 registered AIRs.
+
+Reproduce the baseline from the checked-in Lean exports with the following command. The test uses
+`[7; 8]` for the fixture primitives digest.
+
+```sh
+RAYON_NUM_THREADS=4 cargo test --locked --release -p vlean-circuit --lib \
+  native_proofs_match_importer_commitments -- --nocapture
+```
+
+The AIR debugger rejects the A3 semantic mutation cases. The CPU regression tests submit the
+same malformed witness traces to the pinned prover. For balanced traces that violate local
+constraints, the release prover produces proof objects that native verification rejects with
+`SumClaimMismatch`. The CPU prover returns `NonZeroRootSum` for the unbalanced lookup cases before
+it emits a proof. The debugger and CPU prover exercise rejection for those cases. Verifier-side
+rejection with an emitted proof was exercised for the local constraint failures and for a changed
+export root in an otherwise valid proof. Missing rule fields and duplicate wire store sequence
+numbers fail trace generation, and valid interleaved store identifiers preserve the export root.
+
 ## 9. The rule DSL
 
 Rules are written once, as inference rules, in a small Rust DSL. A rule declares its conclusion,
@@ -1826,7 +1890,7 @@ Init certificates also activate more than 100 AIRs, with a maximum of 105. The m
 total padded row count is 656,840. The A4 key has 10,863 main columns in total. The
 per-AIR maxima are 550 columns, 394 constraints, and 116 interactions. The A4 tests use
 backend test parameters. Phase D tracks fitting a production security parameter budget.
-A5 measures the naive proving baseline with its stated parameter assumptions.
+The measured A5 proving baseline and its parameter assumptions are in section 8.12.
 
 ## 12. Security checklist
 
