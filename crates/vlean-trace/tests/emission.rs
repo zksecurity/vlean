@@ -1782,3 +1782,42 @@ fn lazy_equal_heads_preserve_arguments_and_oracle_counters() {
     assert!(row.fields.contains_key("premise_0_rank"));
     check_premises(r);
 }
+
+#[test]
+fn full_reduction_lifts_one_delta_through_the_complete_application() {
+    let mut env = env();
+    let one = env.store.levels.succ(0);
+    let ty = env.store.sort(one);
+    let prop = env.store.sort(0);
+    let b1 = env.store.bvar(1);
+    let inner = env.store.lam(ty, b1);
+    let value = env.store.lam(ty, inner);
+    let result_ty = env.store.pi(ty, ty);
+    let function_ty = env.store.pi(ty, result_ty);
+    env.add(ConstInfo {
+        name: 1,
+        lparams: vec![],
+        ty: function_ty,
+        kind: ConstKind::Def {
+            value,
+            hints: Hints::Regular(1),
+        },
+    });
+    let f = env.store.cnst(1, &[]);
+    let partial = env.store.app(f, prop);
+    let e = env.store.app(partial, prop);
+    let lifted = env.store.app(value, prop);
+    let entire = env.store.app(lifted, prop);
+    let mut tc = TypeChecker::new_recording(&mut env, opts());
+    assert_eq!(tc.whnf(e).unwrap(), prop);
+    let r = tc.recording().unwrap();
+    let event = r
+        .rules()
+        .iter()
+        .find(|r| r.instance.rule == "red-app" && n(&r.instance, "e") == e as u64)
+        .unwrap();
+    assert_eq!(n(&event.instance, "f"), partial as u64);
+    assert_eq!(n(&event.instance, "f_prime"), lifted as u64);
+    assert_eq!(n(&event.instance, "e_prime"), entire as u64);
+    check_premises(r);
+}
