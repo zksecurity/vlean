@@ -49,12 +49,34 @@ fn fact(text: &str, row: &vlean_cert::RuleInstance) -> (String, Vec<u64>) {
 }
 fn check_premises(r: &Recording) {
     let mut provided = HashSet::new();
+    let mut previous_admission = 0;
     for event in r.rules() {
         let row = &event.instance;
         catalog().validate_rule_shape(row).unwrap();
         let schema = catalog().rule(&row.rule).unwrap();
         if let Some(rank) = row.rank {
             assert!(rank >= 1);
+            let max_premise = row
+                .fields
+                .iter()
+                .filter(|(k, _)| k.starts_with("premise_") && k.ends_with("_rank"))
+                .map(|(_, v)| match v {
+                    Field::Integer(q) => *q,
+                    _ => panic!("rank is not an integer"),
+                })
+                .max()
+                .unwrap_or(0);
+            let floor = if row.rule.starts_with("adm-") {
+                previous_admission
+            } else {
+                0
+            };
+            assert_eq!(
+                rank,
+                max_premise.max(floor) + 1,
+                "{} rank assignment",
+                row.rule
+            );
             for (i, premise) in schema.premises.iter().enumerate() {
                 let key = format!("premise_{i}_rank");
                 if row.fields.contains_key(&key) {
@@ -77,7 +99,11 @@ fn check_premises(r: &Recording) {
             }
             provided.insert((fact(&schema.conclusion, row), rank));
             if row.rule.starts_with("adm-") {
+                assert!(rank > previous_admission);
+                previous_admission = rank;
                 let c = n(row, "c");
+                assert_eq!(r.admissions()[&(c as u32)].rank, rank);
+                assert_eq!(r.constant_ranks()[&(c as u32)], rank);
                 provided.insert((
                     ("ConstType".into(), vec![c, n(row, "u"), n(row, "t")]),
                     rank,
@@ -1161,4 +1187,323 @@ fn ambient_registration_is_explicit_and_uses_the_current_parameter_scope() {
     let row = &tc.recording().unwrap().rules().last().unwrap().instance;
     assert_eq!(row.rule, "infer-fvar");
     assert_eq!(n(row, "d"), 0);
+}
+
+#[test]
+fn independent_admissions_increase_even_when_their_premise_depth_is_equal() {
+    let mut env = env();
+    let prop = env.store.sort(0);
+    let mut r = Recording::new();
+    for (name, expected) in [(1, 2), (2, 3), (3, 4)] {
+        let q = r
+            .admit_declaration(
+                &mut env,
+                ConstInfo {
+                    name,
+                    lparams: vec![],
+                    ty: prop,
+                    kind: ConstKind::Axiom,
+                },
+                name as u64,
+                opts(),
+            )
+            .unwrap();
+        assert_eq!(q, expected);
+        assert_eq!(r.last_admission_rank(), q);
+        assert!(env.get(name).is_some());
+        assert_eq!(r.admissions()[&name].axioms, name as u64);
+    }
+    check_premises(&r);
+    assert_eq!(r.admissions().len(), 3);
+    let rows: Vec<_> = r
+        .rules()
+        .iter()
+        .filter(|e| e.instance.rule == "adm-axiom")
+        .collect();
+    assert!(rows.iter().all(|e| n(&e.instance, "premise_0_rank") == 1));
+}
+
+#[test]
+fn admission_dependencies_use_provider_ranks_and_keep_theorems_and_opaque_values_opaque() {
+    use vlean_cert::SlotKind;
+    let mut env = env();
+    let prop = env.store.sort(0);
+    env.add(ConstInfo {
+        name: 1,
+        lparams: vec![],
+        ty: prop,
+        kind: ConstKind::Axiom,
+    });
+    let p = env.store.cnst(1, &[]);
+    env.add(ConstInfo {
+        name: 2,
+        lparams: vec![],
+        ty: p,
+        kind: ConstKind::Axiom,
+    });
+    let proof = env.store.cnst(2, &[]);
+    let mut r = Recording::new();
+    let definition = ConstInfo {
+        name: 3,
+        lparams: vec![],
+        ty: prop,
+        kind: ConstKind::Def {
+            value: p,
+            hints: Hints::Abbrev,
+        },
+    };
+    let q_def = r
+        .admit_declaration(&mut env, definition, 3, opts())
+        .unwrap();
+    let d = env.store.cnst(3, &[]);
+    let q_opaque = r
+        .admit_declaration(
+            &mut env,
+            ConstInfo {
+                name: 4,
+                lparams: vec![],
+                ty: d,
+                kind: ConstKind::Opaque { value: proof },
+            },
+            4,
+            opts(),
+        )
+        .unwrap();
+    let q_thm = r
+        .admit_declaration(
+            &mut env,
+            ConstInfo {
+                name: 5,
+                lparams: vec![],
+                ty: d,
+                kind: ConstKind::Thm { value: proof },
+            },
+            5,
+            opts(),
+        )
+        .unwrap();
+    assert!(q_def < q_opaque && q_opaque < q_thm);
+    for (name, source, rank) in [(6, 4, q_opaque), (7, 5, q_thm)] {
+        let value = env.store.cnst(source, &[]);
+        let start = r.rules().len();
+        let q = r
+            .admit_declaration(
+                &mut env,
+                ConstInfo {
+                    name,
+                    lparams: vec![],
+                    ty: d,
+                    kind: ConstKind::Def {
+                        value,
+                        hints: Hints::Abbrev,
+                    },
+                },
+                name as u64,
+                opts(),
+            )
+            .unwrap();
+        assert!(q > rank);
+        assert!(r.rules()[start..]
+            .iter()
+            .any(|e| e.instance.rule == "check-const"
+                && n(&e.instance, "c") == source as u64
+                && n(&e.instance, "premise_0_rank") == rank));
+    }
+    assert_eq!(r.admissions()[&4].kind, SlotKind::Opaque);
+    assert_eq!(r.admissions()[&5].kind, SlotKind::Theorem);
+    assert!(r.rules().iter().any(|e| e.instance.rule == "red-delta"
+        && n(&e.instance, "c") == 3
+        && n(&e.instance, "premise_0_rank") == q_def
+        && n(&e.instance, "premise_1_rank") == q_def));
+    assert!(!r
+        .rules()
+        .iter()
+        .any(|e| e.instance.rule == "red-delta" && [4, 5].contains(&n(&e.instance, "c"))));
+    assert!(r.rules().iter().any(|e| e.instance.rule == "check-const"
+        && n(&e.instance, "c") == 1
+        && n(&e.instance, "premise_0_rank") == 0));
+    assert!(!r.admissions().contains_key(&1));
+    check_premises(&r);
+}
+
+#[test]
+fn failed_admissions_publish_nothing_and_retry_uses_the_retained_batch_prefix() {
+    let mut env = env();
+    env.names = (0..64).map(|_| vlean_import::NameNode::Anon).collect();
+    let prop = env.store.sort(0);
+    let mut r = Recording::new();
+    let prefix = ConstInfo {
+        name: 1,
+        lparams: vec![],
+        ty: prop,
+        kind: ConstKind::Axiom,
+    };
+    r.admit_declaration(&mut env, prefix.clone(), 1, opts())
+        .unwrap();
+    let before = r.clone();
+    let count = env.consts.len();
+    let self_ref = env.store.cnst(2, &[]);
+    let forward_ref = env.store.cnst(4, &[]);
+    for bad in [
+        ConstInfo {
+            name: 2,
+            lparams: vec![],
+            ty: prop,
+            kind: ConstKind::Def {
+                value: self_ref,
+                hints: Hints::Abbrev,
+            },
+        },
+        ConstInfo {
+            name: 3,
+            lparams: vec![],
+            ty: prop,
+            kind: ConstKind::Def {
+                value: forward_ref,
+                hints: Hints::Abbrev,
+            },
+        },
+        ConstInfo {
+            name: 5,
+            lparams: vec![],
+            ty: prop,
+            kind: ConstKind::Def {
+                value: prop,
+                hints: Hints::Abbrev,
+            },
+        },
+        prefix,
+    ] {
+        let name = bad.name;
+        assert!(r
+            .admit_declaration(&mut env, bad, name as u64, opts())
+            .is_err());
+        assert_eq!(r, before);
+        assert_eq!(env.consts.len(), count);
+        if name != 1 {
+            assert!(env.get(name).is_none());
+        }
+    }
+    r.admit_declaration(
+        &mut env,
+        ConstInfo {
+            name: 4,
+            lparams: vec![],
+            ty: prop,
+            kind: ConstKind::Axiom,
+        },
+        4,
+        opts(),
+    )
+    .unwrap();
+    let q = r
+        .admit_declaration(
+            &mut env,
+            ConstInfo {
+                name: 3,
+                lparams: vec![],
+                ty: prop,
+                kind: ConstKind::Def {
+                    value: forward_ref,
+                    hints: Hints::Abbrev,
+                },
+            },
+            3,
+            opts(),
+        )
+        .unwrap();
+    assert!(q > r.admissions()[&4].rank);
+    check_premises(&r);
+    // A changed environment interface cannot borrow an earlier admission rank.
+    let one = env.store.levels.one();
+    let changed = env.store.sort(one);
+    env.consts.get_mut(&4).unwrap().ty = changed;
+    let before = r.clone();
+    let value = env.store.cnst(4, &[]);
+    let bad = ConstInfo {
+        name: 6,
+        lparams: vec![],
+        ty: changed,
+        kind: ConstKind::Def {
+            value,
+            hints: Hints::Abbrev,
+        },
+    };
+    assert!(r
+        .admit_declaration(&mut env, bad, 6, opts())
+        .unwrap_err()
+        .0
+        .contains("interface changed"));
+    assert_eq!(r, before);
+    assert!(env.get(6).is_none());
+}
+
+#[test]
+fn polymorphic_admissions_preserve_scopes_and_nonzero_constant_ranks() {
+    let mut env = env();
+    let u = env.store.levels.param(10);
+    let v = env.store.levels.param(20);
+    let ty_u = env.store.sort(u);
+    let ty_v = env.store.sort(v);
+    let mut r = Recording::new();
+    let first = r
+        .admit_declaration(
+            &mut env,
+            ConstInfo {
+                name: 1,
+                lparams: vec![10],
+                ty: ty_u,
+                kind: ConstKind::Axiom,
+            },
+            1,
+            opts(),
+        )
+        .unwrap();
+    let value = env.store.cnst(1, &[v]);
+    let second = r
+        .admit_declaration(
+            &mut env,
+            ConstInfo {
+                name: 2,
+                lparams: vec![20],
+                ty: ty_v,
+                kind: ConstKind::Def {
+                    value,
+                    hints: Hints::Abbrev,
+                },
+            },
+            2,
+            opts(),
+        )
+        .unwrap();
+    assert!(second > first);
+    assert_eq!(r.admissions()[&2].lparams, vec![20]);
+    let row = r
+        .rules()
+        .iter()
+        .find(|e| e.instance.rule == "adm-def")
+        .unwrap();
+    assert_eq!(row.scope, vec![20]);
+    assert!(r.rules().iter().any(|e| e.instance.rule == "check-const"
+        && n(&e.instance, "c") == 1
+        && n(&e.instance, "premise_0_rank") == first
+        && e.source_scope == Some(vec![10])));
+    let prop = env.store.sort(0);
+    let value = env.store.cnst(2, &[0]);
+    r.admit_declaration(
+        &mut env,
+        ConstInfo {
+            name: 3,
+            lparams: vec![],
+            ty: prop,
+            kind: ConstKind::Def {
+                value,
+                hints: Hints::Abbrev,
+            },
+        },
+        3,
+        opts(),
+    )
+    .unwrap();
+    check_premises(&r);
 }

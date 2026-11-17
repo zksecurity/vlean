@@ -66,6 +66,33 @@ impl Recording {
         result
     }
 
+    pub(super) fn constant_fact_rank(&self, c: &ConstInfo) -> R<u64> {
+        let Some(admitted) = self.admissions.get(&c.name) else {
+            if self.constant_ranks.contains_key(&c.name) {
+                return Err(KernelError(
+                    "constant rank has no admission provider".into(),
+                ));
+            }
+            return Ok(0);
+        };
+        let (kind, value) = match c.kind {
+            ConstKind::Axiom => (SlotKind::Axiom, None),
+            ConstKind::Def { value, .. } => (SlotKind::Definition, Some(value)),
+            ConstKind::Thm { value } => (SlotKind::Theorem, Some(value)),
+            ConstKind::Opaque { value } => (SlotKind::Opaque, Some(value)),
+            _ => return Err(KernelError("admitted constant kind changed".into())),
+        };
+        if admitted.ty != c.ty
+            || admitted.lparams != c.lparams
+            || admitted.kind != kind
+            || admitted.value != value
+            || self.constant_ranks.get(&c.name) != Some(&admitted.rank)
+        {
+            return Err(KernelError("admitted constant interface changed".into()));
+        }
+        Ok(admitted.rank)
+    }
+
     pub(crate) fn emit_admission(
         &mut self,
         tc: &mut TypeChecker<'_>,
@@ -130,5 +157,95 @@ impl Recording {
         self.set_constant_rank(c.name, rank);
         self.last_admission_rank = rank;
         Ok(rank)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn environment() -> Env {
+        crate::env::load(std::io::Cursor::new("")).unwrap().0
+    }
+    fn opts() -> Options {
+        Options {
+            unfold_theorems: false,
+        }
+    }
+    #[test]
+    fn rank_overflow_is_rejected_without_publishing_or_consuming_a_rank() {
+        let mut env = environment();
+        let prop = env.store.sort(0);
+        let mut r = Recording::new();
+        let before = r.clone();
+        assert!(r
+            .push("infer-check", &[("e", 0), ("T", 0)], &[(0, u64::MAX)], true)
+            .unwrap_err()
+            .0
+            .contains("overflow"));
+        assert_eq!(r, before);
+        r.last_admission_rank = u64::MAX;
+        let before = r.clone();
+        let c = ConstInfo {
+            name: 1,
+            lparams: vec![],
+            ty: prop,
+            kind: ConstKind::Axiom,
+        };
+        assert!(r
+            .admit_declaration(&mut env, c.clone(), 1, opts())
+            .unwrap_err()
+            .0
+            .contains("overflow"));
+        assert_eq!(r, before);
+        assert!(env.get(1).is_none());
+        r.last_admission_rank = 0;
+        assert_eq!(r.admit_declaration(&mut env, c, 1, opts()).unwrap(), 2);
+    }
+    #[test]
+    fn nested_rollback_restores_admission_metadata_and_ordering_bound() {
+        let mut env = environment();
+        let prop = env.store.sort(0);
+        let mut tc = TypeChecker::new(&mut env, opts());
+        let mut r = Recording::new();
+        let before = r.clone();
+        let result: R<()> = r.attempt(|r| {
+            let c = ConstInfo {
+                name: 1,
+                lparams: vec![],
+                ty: prop,
+                kind: ConstKind::Axiom,
+            };
+            assert_eq!(r.emit_admission(&mut tc, &c, 1)?, 2);
+            r.attempt(|r| {
+                let c = ConstInfo {
+                    name: 2,
+                    lparams: vec![],
+                    ty: prop,
+                    kind: ConstKind::Axiom,
+                };
+                assert_eq!(r.emit_admission(&mut tc, &c, 2)?, 3);
+                Ok(())
+            })?;
+            Err(KernelError("discard both admissions".into()))
+        });
+        assert!(result.is_err());
+        assert_eq!(r, before);
+        let result: R<()> = r.attempt(|r| {
+            let c = ConstInfo {
+                name: 1,
+                lparams: vec![],
+                ty: prop,
+                kind: ConstKind::Axiom,
+            };
+            assert!(r
+                .admit_declaration(tc.env, c, 1, opts())
+                .unwrap_err()
+                .0
+                .contains("outermost"));
+            Ok(())
+        });
+        result.unwrap();
+        assert_eq!(r, before);
+        assert!(tc.env.get(1).is_none());
     }
 }

@@ -62,7 +62,7 @@ impl Recording {
                     ("t", info.ty as u64),
                     ("T", ty as u64),
                 ]);
-                ps.push((0, *self.constant_ranks.get(&c).unwrap_or(&0)));
+                ps.push((0, self.constant_fact_rank(&info)?));
                 ("const", ty)
             }
             ExprNode::App(f, a) => {
@@ -236,7 +236,7 @@ impl Recording {
                 }
                 let out = self.instantiate_lparams(tc, value, &info.lparams, &us)?;
                 let us = self.level_array(&us);
-                let q = *self.constant_ranks.get(&c).unwrap_or(&0);
+                let q = self.constant_fact_rank(&info)?;
                 let r = self.push(
                     "red-delta",
                     &[
