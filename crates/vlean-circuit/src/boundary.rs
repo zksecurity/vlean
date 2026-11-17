@@ -59,7 +59,7 @@ pub(crate) fn import_opening(kind: u32) -> Spec {
         OPAQUE => s.tagged(
             &g,
             tag::INFO_OPAQUE,
-            &[u.clone()],
+            std::slice::from_ref(&u),
             std::slice::from_ref(&ty_hash),
         ),
         IND | CTOR | REC => {

@@ -37,7 +37,7 @@ pub(crate) fn set_air() -> Spec {
     let computed = s.tagged(
         &open,
         tag::AXSET,
-        &[len.clone()],
+        std::slice::from_ref(&len),
         std::slice::from_ref(&chain),
     );
     s.digest_eq(&open, &digest, &computed);

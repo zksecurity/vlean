@@ -376,7 +376,7 @@ impl Rule<'_> {
             }
             ("inst", "var") => {
                 let i = self.n("i");
-                self.ex(e.clone(), BVAR, &[i.clone()]);
+                self.ex(e.clone(), BVAR, std::slice::from_ref(&i));
                 self.le(self.n("k"), i.clone());
                 let index = i - self.n("k");
                 let [_, _, _, len, _, _] = self.ea(self.n("s"));
@@ -486,24 +486,24 @@ impl Rule<'_> {
             }
             "param" => {
                 let i = self.n("i");
-                self.lev(u.clone(), PARAM, &[i.clone()]);
+                self.lev(u.clone(), PARAM, std::slice::from_ref(&i));
                 self.lev(v.clone(), PARAM, &[i]);
                 self.le(ku.clone(), kv.clone());
             }
             "succ-l" => {
                 let a = self.n("a");
-                self.lev(u.clone(), SUCC, &[a.clone()]);
+                self.lev(u.clone(), SUCC, std::slice::from_ref(&a));
                 self.premise(0, Bus::Leq, [a, ku.clone() + c(1), v.clone(), kv.clone()]);
             }
             "succ-r" => {
                 let b = self.n("b");
-                self.lev(v.clone(), SUCC, &[b.clone()]);
+                self.lev(v.clone(), SUCC, std::slice::from_ref(&b));
                 self.premise(0, Bus::Leq, [u.clone(), ku.clone(), b, kv.clone() + c(1)]);
             }
             "split" => {
                 let (i, p, w, zero) = (self.n("i"), self.n("p_i"), self.n("w"), self.n("zero"));
                 self.lev(zero.clone(), ZERO, &[]);
-                self.lev(p.clone(), PARAM, &[i.clone()]);
+                self.lev(p.clone(), PARAM, std::slice::from_ref(&i));
                 self.lev(w.clone(), SUCC, &[p]);
                 for (index, (replacement, left, right)) in [(zero, "u0", "v0"), (w, "u1", "v1")]
                     .into_iter()
@@ -741,8 +741,8 @@ impl Rule<'_> {
             }
             "sort" => {
                 let (u, v) = (self.n("u"), self.n("v"));
-                self.ex(a.clone(), SORT, &[u.clone()]);
-                self.ex(b.clone(), SORT, &[v.clone()]);
+                self.ex(a.clone(), SORT, std::slice::from_ref(&u));
+                self.ex(b.clone(), SORT, std::slice::from_ref(&v));
                 self.premise(0, Bus::Leq, [u.clone(), c(0), v.clone(), c(0)]);
                 self.premise(1, Bus::Leq, [v, c(0), u, c(0)]);
             }

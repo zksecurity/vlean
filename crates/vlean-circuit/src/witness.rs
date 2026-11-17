@@ -105,13 +105,13 @@ impl Witness {
         name: &str,
         bus: Bus,
         id: Id,
-        seq: u64,
         fields: &[&str],
         scalars: &[u64],
         digests: &[(&str, Digest)],
     ) -> Result<()> {
         let mut row = valid();
-        field(&mut row, "seq", seq)?;
+        field(&mut row, "seq", if bus == Bus::Expr { id / 4 } else { id })?;
+        assert_eq!(fields.len(), scalars.len());
         let mut payload = Vec::new();
         for (&key, &n) in fields.iter().zip(scalars) {
             let value = integer(n)?;
@@ -144,7 +144,6 @@ impl Witness {
                 &format!("expression-{}", row.tag),
                 Bus::Expr,
                 row.id(4).unwrap(),
-                row.seq,
                 &EXPR_FIELDS,
                 &[
                     expr_kind(&e.node).into(),
@@ -170,7 +169,6 @@ impl Witness {
                 "level-store",
                 Bus::Level,
                 row.seq,
-                row.seq,
                 &LEVEL_FIELDS,
                 &[level_kind(&row.node.node).into(), x, y, row.node.lpb],
                 &[],
@@ -187,7 +185,6 @@ impl Witness {
                 "expression-array-store",
                 Bus::ExprArray,
                 row.seq,
-                row.seq,
                 &EA_FIELDS,
                 &[snoc, prefix, entry, e.len, e.lbr, e.fvb],
                 &[],
@@ -199,7 +196,6 @@ impl Witness {
             self.store(
                 "level-array-store",
                 Bus::LevelArray,
-                row.seq,
                 row.seq,
                 &LA_FIELDS,
                 &[snoc, prefix, entry, e.len, e.lpb],
@@ -215,7 +211,6 @@ impl Witness {
             self.store(
                 "slot-store",
                 Bus::Slot,
-                row.seq,
                 row.seq,
                 &SLOT_FIELDS,
                 &[
@@ -306,7 +301,6 @@ impl Witness {
             self.store(
                 "axiom-set-store",
                 Bus::AxiomSet,
-                id,
                 id,
                 &["len", "open"],
                 &[len, u64::from(set.opening.is_some())],
@@ -656,7 +650,7 @@ pub(crate) fn build(
     circuit: &KernelCircuit,
     certificate: &Certificate,
     vk: &MultiStarkVerifyingKey<SC>,
-) -> Result<Traces> {
+) -> Result<(Traces, interactions::LookupCounts)> {
     let cert = normalize::certificate(certificate.clone())?;
     let hashes = Hashes::build(&cert)?;
     let mut witness = Witness::default();
@@ -686,11 +680,5 @@ pub(crate) fn build(
     traces[0] = Some(range_trace());
     traces[1] = poseidon_trace(circuit, messages(&counts, Bus::Compress));
     interactions::assign_multiplicities(vk, &mut traces, &mut counts);
-    ensure!(
-        counts.is_empty(),
-        "{} lookup messages are missing a provider; first missing bus {:?}",
-        counts.len(),
-        counts.keys().map(|(bus, _)| *bus).min()
-    );
-    Ok(traces)
+    Ok((traces, counts))
 }

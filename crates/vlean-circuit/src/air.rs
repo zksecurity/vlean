@@ -1,4 +1,7 @@
-use std::ops::{Add, Sub};
+use std::{
+    ops::{Add, Sub},
+    sync::Arc,
+};
 
 use openvm_stark_backend::{
     interaction::{BusIndex, InteractionBuilder, LookupBus},
@@ -180,7 +183,7 @@ enum Column {
     High(E),
     Smaller(E, E),
     NextRow(E),
-    Compress(D, D, usize),
+    Compress(Arc<(D, D)>, usize),
     Mult,
 }
 
@@ -431,8 +434,8 @@ impl Spec {
     }
 
     pub fn compress(&mut self, gate: &E, left: D, right: D) -> D {
-        let out =
-            std::array::from_fn(|i| self.push(Column::Compress(left.clone(), right.clone(), i)));
+        let inputs = Arc::new((left.clone(), right.clone()));
+        let out = std::array::from_fn(|i| self.push(Column::Compress(inputs.clone(), i)));
         self.lookup(
             Bus::Compress,
             left.into_iter().chain(right).chain(out.iter().cloned()),
@@ -532,7 +535,8 @@ impl Spec {
                         eval(x)
                     }
                 }
-                Column::Compress(left, right, i) => {
+                Column::Compress(inputs, i) => {
+                    let (left, right) = inputs.as_ref();
                     if *i == 0 {
                         last_hash = Some(vlean_hash::compress(
                             &std::array::from_fn(|i| eval(&left[i])),

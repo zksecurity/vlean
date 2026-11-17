@@ -10,6 +10,9 @@ mod rule;
 mod store;
 mod witness;
 
+#[cfg(test)]
+mod tests;
+
 use std::sync::Arc;
 
 use openvm_poseidon2_air::{Poseidon2Config, Poseidon2SubChip};
@@ -113,7 +116,14 @@ impl KernelCircuit {
         certificate: &vlean_cert::Certificate,
         vk: &MultiStarkVerifyingKey<SC>,
     ) -> eyre::Result<vlean_spike::interactions::Traces> {
-        witness::build(self, certificate, vk)
+        let (traces, missing) = witness::build(self, certificate, vk)?;
+        eyre::ensure!(
+            missing.is_empty(),
+            "{} lookup messages are missing a provider; first missing bus {:?}",
+            missing.len(),
+            missing.keys().map(|(bus, _)| *bus).min(),
+        );
+        Ok(traces)
     }
 
     pub fn keygen(
@@ -131,27 +141,5 @@ impl KernelCircuit {
         let pk = builder.generate_pk().expect("kernel AIR constraints");
         let vk = pk.get_vk();
         (pk, vk)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn every_catalog_row_has_its_own_air() {
-        let circuit = KernelCircuit::new();
-        for rule in &vlean_cert::schema::catalog().rules {
-            assert_eq!(
-                circuit
-                    .specs
-                    .iter()
-                    .filter(|air| air.name == rule.rule)
-                    .count(),
-                1,
-                "{}",
-                rule.rule
-            );
-        }
     }
 }
