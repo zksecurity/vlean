@@ -5,7 +5,8 @@ the kernel port checks `Init` and `Lean`. Phase A is done, including the native 
 measurement baseline in A5. C1 inductive admission is in progress before Phase B. In C3, nested
 inductive admission is checked in the rule catalogue and the circuit (no rule is reference-only;
 the AIR replay accepts all 1,022 blocks of the pinned `Std` scan); the nested block encoding is
-specified and proposed as final, awaiting the owner's confirmation of decision 38.
+specified and proposed as final; the owner left decision 38 open on 2026-11-18 and work proceeds
+on that encoding. The next run is planned in "Next run" below and has not started.
 
 `DESIGN.md` is the source of truth for the design. This file says what to build, in what order, and
 how to tell that a step is done. Read `DESIGN.md` first, in particular its "How to read it" notes,
@@ -17,8 +18,8 @@ the glossary (Appendix C), the stack notes (Appendix D), and the list of things 
 - **Record results in `DESIGN.md`.** When a step settles something listed in Appendix E or in the
   open questions (section 14), write the answer into the design document, remove the item from the
   list, and add a row to the decision log if a real choice was made. Tick the box here.
-- **Do not reopen user decisions.** Rows marked "User" in the decision log (rows 1 to 18, 30 to 33,
-  35, 36, 38, 49, 50, 53, 54, and the revisions of rows 2 and 18) were decided or confirmed by the user. If a step
+- **Do not reopen user decisions.** Rows marked "User" in the decision log (rows 1 to 18, 22, 30 to 33,
+  35, 36, 38, 49, 50, 53 to 56, and the revisions of rows 2 and 18) were decided or confirmed by the user. If a step
   shows one of them is wrong, stop and report; do not work around it.
 - **Pinned stack.** stark-backend tag `v2.1.0` (commit `a6b4761`) and openvm commit `df4e8c5`;
   Lean `v4.36.0`, lean4export `df81913`, Mathlib `7bf7466` (Appendix B); Rust 1.100.0
@@ -28,7 +29,8 @@ the glossary (Appendix C), the stack notes (Appendix D), and the list of things 
   importer, planner, tracer, and prover are not trusted and need to be correct only for
   completeness.
 - **Naive first.** Until phase D, prefer the simplest construction that is sound: one AIR per rule,
-  no shared interaction slots, one batch per module. Write down what is deliberately naive so that
+  no shared interaction slots. Batches are cut by row and memory budget (decision 57; one batch
+  per module does not fit the measured sizes). Write down what is deliberately naive so that
   phase D knows what to optimize.
 - **Words.** "Core" is the hashed triple of section 5.1. Lean's bundled library is called `Init`
   here. "Base calculus" means the type theory without inductive types.
@@ -151,6 +153,88 @@ maps C++ functions to Rust ones and lists the deviations.
 | Mathlib needs theorem unfolding in more than a handful of places | decision 6 (statement-only theorem addresses) is in question. Report to the user with the count and the affected declarations. |
 | Certificates blow up without transitivity | design a restricted transitivity rule (open question 7) |
 | Boundary hashing dominates | larger batches, or the serialised hash (alternative 9) |
+
+## Next run (planned 2026-11-18, not started)
+
+Goal, decided by the user (decision 55): K proves all of `Init` with real proofs aggregated to
+one root, K covers all of Mathlib (every declaration emits a certificate that replays), and the
+recursion and aggregation work of phase B is under way.
+
+**Waiting for the user:** the instruction to start, and the worker and reviewer models.
+
+**How the run works**
+
+- One worker at a time, in the single checkout (user, 2026-11-18). Long scans and proofs run in
+  the background while a worker works on the other track, as long as they fit in 30 GB together.
+- Each step: a self-contained brief (design references, acceptance commands, a regression
+  baseline, the only acceptable stop conditions); the coordinator runs the acceptance commands
+  itself; an independent reviewer reads every change to trusted code at a commit hash; the worker
+  resolves the findings; then commit, and record results in `DESIGN.md` and here.
+- Regression gates for every step: the workspace tests in release mode, the 1,022 blocks of the
+  pinned `Std` scan through both checkers, and the current `Init` certificate corpus.
+- Decisions the coordinator takes during the run go into Appendix A as its own, and are reported
+  to the user. A finding from "Findings that would change the design" stops the run.
+- Disk: 6.3 GB were free at planning time. The user allowed deleting what is no longer needed
+  (caches, `target/debug`, the superseded `target/init-certificates-v1`; `init-certificates-v9`
+  once a current corpus replaces it). Never `cargo clean`: `target/` holds non-cargo data.
+  Nothing outside `/root/vlean` is deleted.
+
+**Defaults, shown to the user in the plan**
+
+- Mathlib declarations that need theorem unfolding are counted, listed, and skipped (decision 6
+  stays).
+- No `DefEq` transitivity rule (decision 16); if certificates need one, report the measurement.
+- Recursion stays at arity two. If the real link does not fit the leaf preset, derive parameters
+  with the backend's soundness calculator and record them.
+- Out of scope: production parameters for 198 AIRs, the rule DSL, GPU proving.
+- The git stash "SWIRL kernel throughput benchmarks and reports" is left untouched.
+
+**Order**
+
+- [ ] **1. Free disk space**, as allowed above.
+- [ ] **2. Coverage harness and baselines** (kernel track). A streaming scan of a whole export:
+      emit, replay with the reference checker, classify each failure by cause (uncovered kernel
+      step by kind, recorder defect, resource limit), keep no certificates, bounded memory on
+      Mathlib. Run on `Init`, then Mathlib; record the count of declarations that need theorem
+      unfolding (step 5, open question 1). **Done when** `docs/reports/` holds a ranked failure
+      list for both exports and every declaration is in exactly one class.
+- [ ] **3. Recursion fit check on the real K** (recursion track). `VerifierSubCircuit` over the
+      198-AIR key at the production presets, as a pass-through node over a real `Init` batch
+      proof. **Done when** heights, columns, time, and peak memory are in `DESIGN.md` section 10
+      and compared with the leaf preset. Early, because a bad result changes the design.
+- [ ] **4. Remove `prims`** (decision 22): the public value, the primitives AIR, the field in
+      certificates and in both checkers, and the mentions in `DESIGN.md` sections 8.10, 8.11,
+      and 10. Before the link specification, since link consumes K's public values.
+- [ ] **5. Nat literals** (C2): the remaining `reduce_bin_nat_op` and `reduce_bin_nat_pred`
+      operations, `reduce_pow`, and `Nat.succ` on literals, with pinned addresses rederived by
+      the importer test.
+- [ ] **6. String literals** (C2): `try_string_lit_expansion` and string literal majors in iota.
+- [ ] **7. Quotients** (C2): admission of the quotient package and `quot_reduce_rec`, with a
+      separate soundness review and adversarial certificates (section 12, item 16).
+- [ ] **8. Remaining `Init` failure classes** from step 2, largest first (this closes "General
+      non-nested admission" in C1). **Done when** the `Init` scan has no failure and the AIR
+      debugger accepts the whole corpus.
+- [ ] **9. Recorder cost.** Reuse derived judgments, remove the per-slot scan of rule rows;
+      measure rows and memory per declaration on Mathlib. Moves earlier if scans are too slow.
+- [ ] **10. Mathlib failure classes**, largest first. **Done when** every Mathlib declaration
+      emits and replays, or is on a list with its cause (theorem unfolding, or too large for one
+      proof with its measured size).
+- [ ] **11. Judgment-leaf proposal** (decision 56, open question 19): written into `DESIGN.md`
+      and independently reviewed. Not implemented.
+- [ ] **12. Link** (B1): specification in `DESIGN.md` section 10 first, then the AIRs.
+- [ ] **13. Join** (B2).
+- [ ] **14. Planner and native verifier** (B3), with batches by budget (decision 57).
+- [ ] **15. Multi-batch root** (B4) on a toy environment; building on a proven set; merging.
+- [ ] **16. Independent soundness review of link and join** against `DESIGN.md` sections 7.4
+      and 12.
+- [ ] **17. `Init` root.** A real CPU proof of every `Init` batch, each export root checked
+      against the importer, linked and joined to one root; a sample theorem checked by the native
+      verifier against pinned key commitments. The root is provisional while decision 38 is open.
+- [ ] **18. Mathlib sample.** AIR debugger and real proofs on a sample and on the largest
+      declarations that fit; the command that proves all of Mathlib is documented, not run.
+
+Steps 12 to 16 need nothing from steps 5 to 11 and may be brought forward while a long scan
+occupies the kernel track.
 
 ## Phase A. One theorem, end to end (naive)
 
@@ -356,7 +440,7 @@ matches `vlean-import`, and every A3 mutation is rejected by the circuit.
       receive all of K's public values.
 - [ ] **B2. Join.** Two children, `EMPTY` for a missing one, optional weakening path per child;
       the depth-tolerant variant of `VerifierPvsAir` (decision 28).
-- [ ] **B3. Planner and verifier.** One batch per module, strata from module order, canonical
+- [ ] **B3. Planner and verifier.** Batches by budget (decision 57; was one batch per module), strata from batch order, canonical
       tree shape (crate `vlean-plan`); native verifier for one theorem given its address, Merkle
       path, stratum, axiom list, and the root (crate `vlean-verify`).
 - [ ] **B4. Multi-batch root.** A valid root for a multi-file toy environment; building on a proven

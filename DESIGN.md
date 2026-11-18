@@ -887,7 +887,10 @@ Open questions 2 and 10 cover what remains to be confirmed here.
   constants, `Eq`. Lean hardcodes their names. vlean holds their addresses in a small table whose
   digest is a public value. The accelerated rules are sound only if those addresses denote the real
   definitions, so the expected digest is fixed per Lean toolchain version and is part of the
-  verifier's configuration. The addresses of `Nat`, `Nat.add`, and `String` that the current
+  verifier's configuration. **Revised by the user on 2026-11-18 (Appendix A, row 22): there is no
+  table. The addresses are constants in K's constraints, so K's verifying key is tied to one
+  Lean toolchain, and the `prims` public value is to be removed** (it is still a placeholder in
+  the code; `ROADMAP.md`, next run, step 4). The addresses of `Nat`, `Nat.add`, and `String` that the current
   rules pin (`vlean_hash::nat_address`, `nat_add_address`, `string_address`) are rederived by a
   test that runs the importer over the pinned v4.36.0 export `tests/lean/LiteralAdmission.ndjson`
   (`crates/vlean-import/tests/pinned_addresses.rs`).
@@ -923,7 +926,7 @@ are registered as required.
 |---|---|---|
 | `imports` | import AIR | chained digest of the imported cores, in row order |
 | `exports` | export tree AIR | Merkle root over the exported cores |
-| `prims` | primitives AIR | digest of the primitives table |
+| `prims` | primitives AIR | digest of the primitives table. To be removed: primitives are constants in the constraints (Appendix A, row 22, revised 2026-11-18) |
 
 The kernel proof thus states: if every core in `imports` is valid, every core under `exports` is
 valid. It mentions no tree root, name, or stratum.
@@ -1319,6 +1322,10 @@ Three circuits, all on BabyBear with Poseidon2.
 | Kernel K | nothing | section 8 | `imports`, `exports`, `prims` |
 | Link | one K proof, with `VerifierSubCircuit` for K's verifying key | rebuilds the import list and export tree from witness cores and checks them against K's public values; for each import, hashes the leaf with its stratum, checks the stratum is below the batch's, and verifies a Merkle path to C; hashes export leaves at the batch's stratum into S | S, C, `prims`, verifying-key commitments |
 | Join | up to two proofs, each a link proof or a join proof; a missing child counts as `EMPTY` | optional weakening path for each child from its context to C; S = H(S1, S2); equal `prims` and commitments | S, C, `prims`, verifying-key commitments, layer flag, recursion depth |
+
+`prims` in this table and in sections 10.2 and 10.3 is to be removed from K and from the link and
+join public values (Appendix A, row 22, revised 2026-11-18). The link layer still receives every
+public value K exposes.
 
 ### 10.1 How OpenVM's layers recognise their children
 
@@ -2598,7 +2605,9 @@ discharged, which yields an honest conditional proof.
 
 1. **Theorem opacity and completeness.** Does any Mathlib declaration need to unfold a theorem?
    One independent checker reportedly accepts Mathlib with opaque theorems. M0 measures this
-   directly.
+   directly. Status 2026-11-18: not measured. The run started on 2026-11-17 loaded 722,128
+   declarations and recorded no result; `Init` and `Lean` need no theorem unfolding. If Mathlib
+   declarations need it, they are counted, listed, and skipped, and decision 6 stays.
 2. **Are true normal forms ever required?** No for the base calculus: `docs/rules.md` section 11
    confirms it rule by rule. Still to be confirmed against the kernel's inductive module, where the
    analysis of 8.7 predicts the same.
@@ -2712,6 +2721,20 @@ discharged, which yields an honest conditional proof.
       certificates through both checkers and ran the nested, simplification, group, and
       adversarial tests.
 
+19. **Declarations too large for one proof** (2026-11-18; decision 56). A declaration is admitted
+    by one batch, so its whole derivation must fit one kernel proof. Measured on the 16-core,
+    30 GB machine at stacked height 2^19: `Lean.Grind.Config.mk.injEq` alone needs 261,853 rule
+    rows, 93 M padded cells, and 13.3 GiB (Lean checks it in 5 ms); the Mathlib theorem
+    `Submodule.exists_linearEquiv_restrict_eq` (14 ms in Lean) exceeded 524,288 live recorder rows
+    and a 180 s budget. An audit of 80 certificates found 82.7% of ranked conclusions repeated,
+    so reuse of derived judgments in the recorder comes first. For what still does not fit, the
+    candidate extension is **judgment leaves**: a batch exports intermediate judgment facts
+    (`Check`, `DefEq`, `Red` over digests of terms with typed free variables) as accumulator
+    leaves, and a later batch of a higher stratum imports them at rank 0. It touches the
+    accumulator, the hashing specification, and the cross-batch argument of section 7.4. The user
+    decided on 2026-11-18 that it is to be written as a reviewed proposal and not implemented
+    before they decide. Not yet written.
+
 ## Appendix A. Decision log
 
 | # | Decision | Chosen | Decided by |
@@ -2737,7 +2760,7 @@ discharged, which yields an honest conditional proof.
 | 19 | Opaque constants | Value is part of the address, not of the info | Draft choice, not individually reviewed |
 | 20 | Inductive blocks | Block address in block-relative mode with self-reference nodes; recursors derived and certified, not hashed into the block | Draft choice, not individually reviewed |
 | 21 | Import opening | Lazy: an expression is bound to its digest only if the batch uses it | Draft choice, not individually reviewed |
-| 22 | Primitives | Table of addresses whose digest is a public value pinned per Lean toolchain | Draft choice, not individually reviewed |
+| 22 | Primitives | Addresses pinned as constants in K's constraints; no primitives table, and the `prims` public value is removed. K's verifying key is therefore tied to one Lean toolchain | User, 2026-11-18 ("constants in the circuit, and prims at this point can probably be removed"); revised from the draft "table of addresses whose digest is a public value pinned per Lean toolchain" |
 | 23 | Identifiers | `seq * N + tag` with strictly increasing `seq` (v0.2; replaces "disjoint id ranges", which contradicted the child order) | Draft choice, not individually reviewed |
 | 24 | Import completeness | Chained hash inside a required import AIR that exposes `imports` itself (v0.2) | Draft choice, not individually reviewed |
 | 25 | Soundness reference | lean4lean's theory as the target; the C++ kernel as behavioural reference (v0.2) | Draft choice, not individually reviewed |
@@ -2766,12 +2789,15 @@ discharged, which yields an honest conditional proof.
 | 49 | Kernel AIR count | Selector groups for cold-path rules: row-local rule AIRs used only for inductive admission become members of a group AIR behind boolean selectors, sharing a column pool, with every member constraint and count scoped by its selector and no shared interaction slots; hot rules stay one AIR per rule (section 8.13). Independently reviewed by a second model on 2026-11-18 with no soundness finding; the hardening that followed (construction-time multiplicity-guard and silent-padding checks, key-level mutation tests, `nat-add-*` in their own group) is listed in section 8.13 | User, 2026-11-18 |
 | 50 | Rust toolchain | Pin the exact stable release 1.100.0 (was 1.91.1, openvm's `rust-version`) in `rust-toolchain.toml` and the workspace `rust-version`. The dependency pins are unchanged (stark-backend `v2.1.0` at `a6b4761`, openvm `df4e8c5`, Plonky3 `=0.4.3`, `Cargo.lock` untouched); they declare older minimum versions and build unchanged with the newer compiler (Appendix D) | User, 2026-11-18 |
 | 51 | Universe simplification in nested specialisation | One local rule per `mk_max`/`mk_imax` case, each a semantic identity (`LInstS`, `LInstLS`, `LMaxS`, `LIMaxS`, `LOffset`; `docs/rules.md` section 3.10); chosen over semantic `LvlLeq` certificates because it reproduces Lean's canonical spelling with local rules. The kernel's unchanged-children case is the plain combination, not a rule of its own; `is_not_zero` is the level store's `positive` attribute | Drafting choice by the orchestrating agent, 2026-11-18; not a user decision |
-| 52 | Nested block encoding | Nested block encoding specified as implemented; proposed as final; awaiting the owner's confirmation of decision 38. The block address is that of section 5.2 of `docs/hashing.md` over the original types and constructor specs only (block-relative, ordinary header); members are the original types, constructors, and recursors at the usual roles and indices, and the auxiliary recursors `I0.rec_k` continue the recursor index after the types; their infos hash the restored recursor types and rules, with the source container constructor's address in each auxiliary rule, `k = false`, and `numMotives`/`numMinors` counting the auxiliary (private) family (`docs/hashing.md` section 9). Known non-canonicity: an equivalent but different universe spelling in a specialized container yields a different recursor info at the same address (sound for any prover, canonical for the honest one; sections 8.9, 11.13) | Draft proposal by the orchestrating agent, 2026-11-18; not a user decision |
+| 52 | Nested block encoding | Nested block encoding specified as implemented; proposed as final; awaiting the owner's confirmation of decision 38. The block address is that of section 5.2 of `docs/hashing.md` over the original types and constructor specs only (block-relative, ordinary header); members are the original types, constructors, and recursors at the usual roles and indices, and the auxiliary recursors `I0.rec_k` continue the recursor index after the types; their infos hash the restored recursor types and rules, with the source container constructor's address in each auxiliary rule, `k = false`, and `numMotives`/`numMinors` counting the auxiliary (private) family (`docs/hashing.md` section 9). Known non-canonicity: an equivalent but different universe spelling in a specialized container yields a different recursor info at the same address (sound for any prover, canonical for the honest one; sections 8.9, 11.13). Put to the user on 2026-11-18, who answered "leave it open, but assume for now it's fine": work proceeds on this encoding, and a root built on it is provisional until the user confirms | Draft proposal by the orchestrating agent, 2026-11-18; left open by the user on 2026-11-18 |
 | 53 | Certificate version | Certificates carry no version. The `version` field of `Certificate`, the `VERSION` constant, the codec, reference-checker, circuit, and tracer version checks, and the `version` key of `docs/rule-fields.json` are removed; a certificate must be replayed with the catalogue it was emitted for. A research prototype needs no format compatibility | User, 2026-11-18 |
 | 54 | Duplicate derivations | A fact on a bus is correct by induction over its providers, whatever derivation provides it and however many rows provide it. Soundness requires only that no rule row can be forged; it does not require a derivation to be unique. The circuit therefore does not reject duplicate rows or duplicate admission chains, and the reference checker's duplicate rejections are not ported. The efficiency requirement is the converse: a judgment is derived once and reused by any number of consumers through the free provider multiplicity (section 8.2) | User, 2026-11-18 |
+| 55 | Target of the Init and Mathlib run | `Init`: a real CPU proof of every batch, aggregated to one root. Mathlib: every declaration emits a certificate that the reference checker replays, with the AIR debugger and real proofs on a sample and on the largest declarations; proving all of Mathlib is left as one command to launch (at the measured rate for easy theorems it takes at least 55 hours on the 16-core, 30 GB machine, before the heavy tail) | User, 2026-11-18 |
+| 56 | Declarations too large for one proof | Reduce the derivation first (reuse of derived judgments in the recorder), measure the tail, then list and skip what still does not fit. Splitting one declaration across proofs (a batch exports intermediate judgment facts as accumulator leaves and a later batch imports them) is written up as a reviewed proposal only; it is not implemented before the user decides (section 14, question 19) | User, 2026-11-18 |
+| 57 | Batch granularity | Batches are cut by row and memory budget, not one per module: one `Init` declaration alone reaches 261,853 rule rows and 13.3 GiB, and 160 to 256 easy theorems fill 15 to 16 GiB (measurements of 2026-11-18, in the stashed throughput report). Strata follow the dependency order of the batches | Drafting choice by the orchestrating agent, shown to the user in the plan of 2026-11-18; not a user decision |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
-Rows 19 to 29, 34, 37, 39, 40, 41, 42, 43, 44, 45, 51, and 52 were written into the draft without being put to the user as questions. They are the
+Rows 19 to 21, 23 to 29, 34, 37, 39, 40, 41, 42, 43, 44, 45, 51, 52, and 57 were written into the draft without being put to the user as questions. They are the
 current design, but they can be revisited without the care owed to rows 1 to 18.
 
 ### A.2 Alternatives that were offered and not chosen
@@ -2989,7 +3015,7 @@ assumption elsewhere.
 
 | Item | Decided in |
 |---|---|
-| Confirmation of the nested block encoding (`docs/hashing.md` section 9, specified as implemented and proposed as final, Appendix A row 52); the primitives table digest (`docs/hashing.md` section 10) | the owner's confirmation of decision 38 (row 52); milestone M4 for the primitives table (non-nested blocks are fixed by `docs/hashing.md` section 5.2) |
+| Confirmation of the nested block encoding (`docs/hashing.md` section 9, specified as implemented and proposed as final, Appendix A row 52); the primitives table digest (`docs/hashing.md` section 10) | the owner's confirmation of decision 38 (row 52; left open on 2026-11-18, assumed meanwhile); the primitives table is dropped (row 22), and with it the item of `docs/hashing.md` section 10 (non-nested blocks are fixed by `docs/hashing.md` section 5.2) |
 | General staged admission and recursor construction, inductive reduction and equality, literals, projections, and quotients | milestones M3 and M4 (current telescope opening and closing, hashing, positivity and admission rules are specified in `docs/rules.md`) |
 | Bit widths of identifiers, ranks, strata, fv-levels, and universe-parameter indices; maximum Merkle path length | real values after step 5 (the toy used 10 bits throughout, section 10.3 item 9) |
 | The real link and join logic (Merkle path AIR, strata checks, weakening) inside the 8 spare AIRs; arity above two; the depth-tolerant `VerifierPvsAir` variant | milestone M2 (layout, key count, and presets fixed by step 1, section 10.3) |
