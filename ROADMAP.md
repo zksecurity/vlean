@@ -445,7 +445,9 @@ matches `vlean-import`, and every A3 mutation is rejected by the circuit.
       checker and the AIRs, and retire the hand-written ones when they agree on real certificates.
 - [ ] Fit a production proof parameter budget for the chosen AIR inventory. Validate its
       security assumptions for registered and active AIR counts, columns, interactions,
-      and trace sizes. A4 registers 141 AIRs against the app preset's 100-AIR assumption.
+      and trace sizes. A4 registered 141 AIRs against the app preset's 100-AIR assumption; since
+      the cold-path rules were grouped behind selectors (`DESIGN.md` section 8.13), K registers
+      192 AIRs, within the recursion verifier's limit of 256.
 - [ ] Planner by budget (rows and interactions per batch) instead of one batch per module. Establish time/heap
       budgets on real supported Init/library batches after materialization; include retained
       kernel arenas, RSS/allocator overhead and safe scope-aware traversal reuse. Measure multi-
