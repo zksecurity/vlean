@@ -47,7 +47,7 @@ impl RecordedRule {
     pub(crate) fn field_scope(&self, name: &str) -> R<&[N]> {
         let source = match self.instance.rule.as_str() {
             "check-const" | "infer-const" => name == "t",
-            "adm-direct" => name == "levels",
+            "adm-direct" | "adm-direct-prop" => name == "levels",
             "red-delta" => matches!(name, "t" | "v"),
             r if r.starts_with("linsta-") => matches!(name, "vs" | "p" | "u"),
             r if r.starts_with("linstl-") => matches!(name, "l" | "a" | "b"),

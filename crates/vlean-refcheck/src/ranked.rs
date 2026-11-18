@@ -66,7 +66,7 @@ impl Facts {
                 self.0.insert((Fact::Admitted(id), rank));
             }
             return Ok(());
-        } else if name == "adm-direct" {
+        } else if matches!(name, "adm-direct" | "adm-direct-prop") {
             let block = &hashes.direct_blocks[&replay.n("c")];
             block.validate(stores, structural, rank)?;
             for (id, _, _) in block.address_roles() {

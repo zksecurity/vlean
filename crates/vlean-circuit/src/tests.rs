@@ -84,6 +84,16 @@ const BATCHES: &[(&str, &str, &[&str])] = &[
             "Chain.left",
             "Chain.right",
             "Chain.rec",
+            "True",
+            "True.intro",
+            "True.rec",
+            "SmallChoice",
+            "SmallChoice.left",
+            "SmallChoice.right",
+            "SmallChoice.rec",
+            "PropCycle",
+            "PropCycle.step",
+            "PropCycle.rec",
         ],
     ),
 ];
@@ -727,6 +737,36 @@ fn direct_admission_checks_constructor_names_and_rule_order() {
         ("duplicate constructor name", duplicate),
         ("swapped recursor rules", swapped),
         ("missing large elimination evidence", missing_positive),
+    ] {
+        assert!(vlean_refcheck::check(&witness).is_err(), "{label}");
+        let (traces, _) = crate::witness::build(&circuit, &witness, &vk).unwrap();
+        reject_trace(&engine, &circuit, &traces, label);
+    }
+}
+
+#[test]
+fn direct_proposition_admission_requires_the_appropriate_elimination() {
+    let mut wrong_mode = emit(INDUCTIVES, &["True.rec"]);
+    let block = wrong_mode
+        .rules
+        .iter_mut()
+        .find(|r| r.rule == "adm-direct-prop")
+        .unwrap();
+    block.rule = "adm-direct".into();
+
+    let mut excessive_elimination = emit(INDUCTIVES, &["SmallChoice.rec"]);
+    let rec = excessive_elimination.exports[0] as usize;
+    excessive_elimination.slots.rows[rec].node.u += 1;
+
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+    for (label, witness) in [
+        ("positive-sort admission for a proposition", wrong_mode),
+        (
+            "large elimination for a proposition with two constructors",
+            excessive_elimination,
+        ),
     ] {
         assert!(vlean_refcheck::check(&witness).is_err(), "{label}");
         let (traces, _) = crate::witness::build(&circuit, &witness, &vk).unwrap();

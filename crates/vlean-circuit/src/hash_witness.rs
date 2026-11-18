@@ -120,7 +120,11 @@ impl<'a> Hashes<'a> {
                 );
             }
         }
-        for row in cert.rules.iter().filter(|row| row.rule == "adm-direct") {
+        for row in cert
+            .rules
+            .iter()
+            .filter(|row| matches!(row.rule.as_str(), "adm-direct" | "adm-direct-prop"))
+        {
             let block = DirectBlock::open(&mut hashes, row)?;
             hashes.direct.push(block);
         }

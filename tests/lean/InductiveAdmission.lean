@@ -16,3 +16,6 @@ inductive Chain : Type u where
   | start : Chain
   | left : Chain → Chain
   | right : Chain → Chain
+
+inductive PropCycle : Prop where
+  | step : PropCycle → PropCycle

@@ -3,7 +3,7 @@ use super::*;
 impl Rule<'_> {
     pub(super) fn empty_admission(&mut self) {
         let (id, rec_id) = (self.n("c"), self.n("r"));
-        let (ind, rec, major, result) = self.inductive_header(&id, &rec_id);
+        let (ind, rec, major, result) = self.inductive_header(&id, &rec_id, c(1));
         self.recursor_result(result, major, c(0));
 
         let ty = self.s.record(Bus::ExprHash, ind.ty.clone(), &self.g);
@@ -14,23 +14,25 @@ impl Rule<'_> {
             &[ind.name.clone(), ty.clone()],
         );
         let rec_ty = self.s.record(Bus::ExprHash, rec.ty.clone(), &self.g);
-        self.publish_inductive((id, ind, ty), (rec_id, rec, rec_ty), spec, c(0), c(0));
+        self.publish_inductive((id, ind, ty), (rec_id, rec, rec_ty), spec, c(0), c(0), c(0));
     }
 
-    // Checks the declarations and the first (motive) binder of a large recursor.
-    fn inductive_header(&mut self, id: &E, rec_id: &E) -> (Slot, Slot, E, E) {
+    // Checks the declarations and the first (motive) binder.
+    fn inductive_header(&mut self, id: &E, rec_id: &E, large: E) -> (Slot, Slot, E, E) {
         let ind = slot(&mut self.s, &self.g, id.clone());
         let rec = slot(&mut self.s, &self.g, rec_id.clone());
         self.eq(ind.kind.clone(), c(IND));
         self.eq(rec.kind.clone(), c(REC));
-        self.eq(rec.u.clone(), ind.u.clone() + c(1));
+        self.eq(rec.u.clone(), ind.u.clone() + large.clone());
         self.ex(ind.ty.clone(), SORT, &[]);
 
         let [motive, result, _] = self.ex(rec.ty.clone(), PI, &[]).fields;
         let [major, sort, _] = self.ex(motive, PI, &[]).fields;
-        self.inductive_const(major.clone(), id, ind.u.clone(), 1);
+        self.inductive_const(major.clone(), id, ind.u.clone(), large.clone());
         let [universe, ..] = self.ex(sort, SORT, &[]).fields;
-        self.lev(universe, PARAM, &[c(0)]);
+        let motive_level = level(&mut self.s, &self.g, universe);
+        self.eq(motive_level.kind, c(ZERO) + large.scale(PARAM - ZERO));
+        self.eq(motive_level.fields[0].clone(), c(0));
         let rec_name = self.s.tagged(
             &self.g,
             tag::NAME_STR,
@@ -41,11 +43,11 @@ impl Rule<'_> {
         (ind, rec, major, result)
     }
 
-    fn inductive_const(&mut self, expr: E, id: &E, u: E, start: u32) -> E {
+    fn inductive_const(&mut self, expr: E, id: &E, u: E, start: E) -> E {
         let levels = self.ex(expr, CONST, std::slice::from_ref(id)).fields[1].clone();
         let [_, _, _, len, _] = self.la(levels.clone());
         self.eq(len, u);
-        self.need(Bus::LevelParams, [levels.clone(), c(start)]);
+        self.need(Bus::LevelParams, [levels.clone(), start]);
         levels
     }
 
@@ -67,6 +69,7 @@ impl Rule<'_> {
         spec: D,
         minors: E,
         recursive: E,
+        k: E,
     ) -> D {
         let block = self.s.tagged(
             &self.g,
@@ -83,15 +86,7 @@ impl Rule<'_> {
         let rec_info = self.s.tagged(
             &self.g,
             tag::INFO_REC,
-            &[
-                rec.u.clone(),
-                c(0),
-                c(0),
-                c(1),
-                minors.clone(),
-                c(0),
-                minors,
-            ],
+            &[rec.u.clone(), c(0), c(0), c(1), minors.clone(), k, minors],
             &[rec_chain],
         );
         self.publish_inductive_member(id, ind, 0, c(0), &block, ind_info);
@@ -134,26 +129,35 @@ impl Rule<'_> {
 }
 
 impl Rule<'_> {
-    pub(super) fn direct_admission(&mut self) {
+    pub(super) fn direct_admission(&mut self, prop: bool) {
         let (id, rec_id) = (self.n("c"), self.n("r"));
-        let (ind, rec, major, _) = self.inductive_header(&id, &rec_id);
-        let [l, ..] = self.ex(ind.ty.clone(), SORT, &[]).fields;
-        self.need(Bus::Pos, [l]);
-        let original = self.n("levels");
-        let [_, _, _, len, _] = self.la(original.clone());
-        self.eq(len, ind.u.clone());
-        self.need(Bus::LevelParams, [original, c(0)]);
-        self.inductive_const(self.n("rec"), &rec_id, rec.u.clone(), 0);
-
         let (ctors, rules) = (self.n("ctors"), self.n("rules"));
         let [_, _, _, n, _, _] = self.ea(ctors.clone());
         let [_, _, _, nrules, _, _] = self.ea(rules.clone());
         self.lt(c(0), n.clone());
         self.eq(n.clone(), nrules);
+        let large = if prop {
+            self.s.is_zero(&self.g, n.clone() - c(1))
+        } else {
+            c(1)
+        };
+        let (ind, rec, major, _) = self.inductive_header(&id, &rec_id, large.clone());
+        let [l, ..] = self.ex(ind.ty.clone(), SORT, &[]).fields;
+        self.need(if prop { Bus::Zero } else { Bus::Pos }, [l]);
+        let original = self.n("levels");
+        let [_, _, _, len, _] = self.la(original.clone());
+        self.eq(len, ind.u.clone());
+        self.need(Bus::LevelParams, [original, c(0)]);
+        self.inductive_const(self.n("rec"), &rec_id, rec.u.clone(), c(0));
         let result = self.s.input("result");
         self.recursor_result(result.clone(), major.clone(), n.clone());
 
         let recursive = self.s.flag(&self.g, "recursive");
+        let k = if prop {
+            self.s.and(large, c(1) - recursive.clone())
+        } else {
+            c(0)
+        };
         let spec_chain = self.s.digest("spec-chain");
         let rule_chain = self.s.digest("rule-chain");
         self.need(
@@ -177,6 +181,7 @@ impl Rule<'_> {
             spec,
             n,
             recursive,
+            k,
         );
         self.give(
             Bus::DirectBlock,

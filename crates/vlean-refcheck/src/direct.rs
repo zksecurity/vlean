@@ -12,6 +12,7 @@ pub(crate) struct Block {
     pub levels: Id,
     ctor_array: Id,
     rec_const: Id,
+    proposition: bool,
     pub constructors: Vec<Constructor>,
 }
 
@@ -85,6 +86,7 @@ impl Block {
             levels,
             ctor_array,
             rec_const: n("rec"),
+            proposition: row.rule == "adm-direct-prop",
             constructors,
         })
     }
@@ -100,10 +102,23 @@ impl Block {
             )
     }
 
+    fn eliminates_large(&self) -> bool {
+        !self.proposition || self.constructors.len() == 1
+    }
+
+    pub fn k(&self) -> bool {
+        self.proposition
+            && matches!(
+                self.constructors.as_slice(),
+                [Constructor { unary: false, .. }]
+            )
+    }
+
     pub fn validate(&self, stores: &Stores<'_>, structural: &Structural, rank: u64) -> Result<()> {
         let ind = stores.slots.get(self.inductive)?;
         let rec = stores.slots.get(self.recursor)?;
         let empty = hash::axiom_set(&[])?;
+        let large = self.eliminates_large();
         for (id, role, _) in self.address_roles() {
             let slot = stores.slots.get(id)?;
             let kind = match role {
@@ -114,7 +129,7 @@ impl Block {
             };
             require(
                 slot.kind == kind
-                    && slot.u == ind.u + u64::from(role == 2)
+                    && slot.u == ind.u + u64::from(role == 2 && large)
                     && slot.value.is_none()
                     && slot.role == SlotRole::Admitted { rank }
                     && canonical(stores.axioms.get(slot.ax)?.digest)? == empty,
@@ -124,7 +139,11 @@ impl Block {
         let ExprNode::Sort { level } = *expr(stores, ind.ty)? else {
             unreachable!("checked direct inductive type");
         };
-        structural.premise(Fact::Pos(level))?;
+        structural.premise(if self.proposition {
+            Fact::Zero(level)
+        } else {
+            Fact::Pos(level)
+        })?;
         universe_array(stores, structural, self.levels, ind.u, 0)?;
         require(
             canonical(rec.name)? == hash::name_str(&canonical(ind.name)?, "rec")?,
@@ -136,12 +155,17 @@ impl Block {
         let (motive, mut rest) = pi(stores, rec.ty)?;
         let (major, elim) = pi(stores, motive)?;
         let shifted = constant(stores, major, self.inductive)?;
-        universe_array(stores, structural, shifted, ind.u, 1)?;
+        universe_array(stores, structural, shifted, ind.u, u64::from(large))?;
         let ExprNode::Sort { level } = *expr(stores, elim)? else {
             return Err(Error("direct motive must return a sort".into()));
         };
         require(
-            stores.levels.get(level)?.node == LevelNode::Param { index: 0 },
+            stores.levels.get(level)?.node
+                == if large {
+                    LevelNode::Param { index: 0 }
+                } else {
+                    LevelNode::Zero
+                },
             "direct motive universe",
         )?;
 

@@ -602,8 +602,8 @@ cannot justify a cyclic hash because the block address uses only the inductive n
 ### 9.2 Direct constructors in a singleton block
 
 `adm-direct(c,r,ctors,rules,levels,rec)` covers one sort-valued inductive with zero term
-parameters and indices and at least one constructor. The sort level has `LPos` evidence, so
-the recursor eliminates into any universe. A constructor must have type `I` or `I → I`
+parameters and indices and at least one constructor. It requires `LPos` evidence for the
+sort level. `adm-direct-prop` covers the same shapes with `LZero` evidence. A constructor must have type `I` or `I → I`
 at the exact identity universe array `levels`. These shapes are well formed and strictly
 positive. Their fields fit the inductive universe. The block and each member have an empty
 axiom set. The constructors are distinct by name, including from the inductive and its recursor.
@@ -621,9 +621,12 @@ verified syntactically:
 
 `LamPrefix` binds the computation lambda domains to the recursor's Pi domains.
 `BvarApp` binds the recursive call to the recursor slot at the identity universe array,
-applied to the motive, each minor, and the recursive field. The level shift and maximal
-elimination flag follow the same mode as section 9.1. The K flag is zero. The recursive
-flag is the OR over unary constructors.
+applied to the motive, each minor, and the recursive field. A positive-sort block eliminates
+into any universe. A proposition with one constructor also eliminates into any universe,
+since all its fields are propositions. A proposition with several constructors eliminates
+into `Prop`; it uses the unshifted levels and a motive returning `Sort 0`. The K flag is
+set exactly for a proposition with one nullary constructor. The recursive flag is the OR
+over unary constructors.
 
 The reference checker traverses the two arrays. The circuit expands the traversal into
 optional prefix AIRs. The initial state holds empty prefixes, the type cursor immediately
@@ -727,7 +730,7 @@ tracer of step 5 checks this empirically), not on a translation of lean4lean der
 
 The normative machine-readable field inventory is [`rule-fields.json`](rule-fields.json), version
 1. `vlean_cert::schema::catalog()` embeds that exact file so the tracer, reference checker, and
-trace generation use one inventory. The tables below render its complete 114-rule inventory.
+trace generation use one inventory. The tables below render its complete 115-rule inventory.
 This specifies witness transport, not a new rule calculus or an AIR DSL. Sections 2 to 10 still
 define rule validity. Field-shape validation alone does not establish a derivation.
 
@@ -922,6 +925,7 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `bvar-app-nil` | E: `head`; N: `index` | `BvarApp(head,head,index,0)` | — |
 | `bvar-app-snoc` | E: `e, f, head`; N: `index, n` | `BvarApp(e,head,index,n)` | — |
 | `adm-direct` | E: `rec`; EA: `ctors, rules`; LA: `levels`; C: `c, r` | `Admitted(c,r,ctors) and ConstType for each member` @r | — |
+| `adm-direct-prop` | E: `rec`; EA: `ctors, rules`; LA: `levels`; C: `c, r` | `Admitted(c,r,ctors) and ConstType for each member` @r | — |
 
 ### 14.2 Import info fields
 

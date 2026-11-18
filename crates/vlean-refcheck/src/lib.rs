@@ -138,7 +138,7 @@ pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result
                         number(&row.fields, "r"),
                     )?;
                 }
-                if row.rule == "adm-direct" {
+                if matches!(row.rule.as_str(), "adm-direct" | "adm-direct-prop") {
                     hashes.direct_block(&stores, row)?;
                 }
                 ranked.push((rank, index, row));

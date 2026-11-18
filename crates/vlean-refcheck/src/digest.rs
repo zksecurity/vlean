@@ -171,7 +171,7 @@ impl<'a> Digests<'a> {
             num_indices: 0,
             num_motives: 1,
             num_minors: count,
-            k: false,
+            k: block.k(),
             ty: self.expr(stores, rec.ty)?,
             rules,
         })?;

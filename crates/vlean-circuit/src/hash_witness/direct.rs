@@ -185,9 +185,10 @@ impl DirectBlock {
         }
 
         let ind_info = hash::inductive_info(ind.u, 0, 0, count, recursive, &ind_hash)?;
+        let k = row.rule == "adm-direct-prop" && count == 1 && !recursive;
         let rec_info = hash::hash_tagged(
             hash::tag::INFO_REC,
-            &[rec_slot.u, 0, 0, 1, count, 0, count],
+            &[rec_slot.u, 0, 0, 1, count, u64::from(k), count],
             &[rule_chain],
         )?;
         for (id, info) in [(id, ind_info), (rec_id, rec_info)] {

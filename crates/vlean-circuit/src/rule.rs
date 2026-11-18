@@ -603,7 +603,9 @@ impl Rule<'_> {
             "red" => self.reduction(form),
             "defeq" => self.equality(form),
             "adm" if form == "empty" => self.empty_admission(),
-            "adm" if form == "direct" => self.direct_admission(),
+            "adm" if matches!(form, "direct" | "direct-prop") => {
+                self.direct_admission(form == "direct-prop")
+            }
             "adm" => self.admission(form),
             _ => unreachable!("unhandled ranked rule {rule}"),
         }

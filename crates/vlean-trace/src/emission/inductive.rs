@@ -47,11 +47,7 @@ impl Recording {
         let ConstKind::Rec { rules, .. } = &rec.kind else {
             return Self::unsupported("missing direct inductive recursor");
         };
-        if ctors.len() != names.len()
-            || rules.len() != ctors.len()
-            || ctors.is_empty()
-            || rec.lparams.len() != ind.lparams.len() + 1
-        {
+        if ctors.len() != names.len() || rules.len() != ctors.len() || ctors.is_empty() {
             return Self::unsupported("direct inductive member counts or universe scopes");
         }
         let result = self.atomic(|r| {
@@ -70,8 +66,18 @@ impl Recording {
                 );
             }
             let tc = TypeChecker::new(env, opts);
-            if !r.sign(&tc, sort, true)? {
-                return Self::unsupported("direct inductive requires a positive result universe");
+            let prop = if r.sign(&tc, sort, true)? {
+                false
+            } else if r.sign(&tc, sort, false)? {
+                true
+            } else {
+                return Self::unsupported(
+                    "direct inductive requires a positive or zero result universe",
+                );
+            };
+            let shift = usize::from(!prop || ctors.len() == 1);
+            if rec.lparams.len() != ind.lparams.len() + shift {
+                return Self::unsupported("direct recursor elimination universe");
             }
             r.set_scope(rec.lparams.clone());
             let rec_levels: Vec<_> = rec
@@ -81,10 +87,10 @@ impl Recording {
                 .collect();
             let rec_const = env.store.cnst(rec.name, &rec_levels);
             r.record_level_params(&rec_levels, 0)?;
-            r.record_level_params(&rec_levels[1..], 1)?;
+            r.record_level_params(&rec_levels[shift..], shift as u64)?;
             let constants: Vec<_> = names
                 .iter()
-                .map(|&n| env.store.cnst(n, &rec_levels[1..]))
+                .map(|&n| env.store.cnst(n, &rec_levels[shift..]))
                 .collect();
             let bodies: Vec<_> = rules.iter().map(|rule| rule.rhs).collect();
             let ctors_id = r.expression_array(&constants);
@@ -104,7 +110,11 @@ impl Recording {
                 }
             }
             let rank = r.push_with_floor(
-                "adm-direct",
+                if prop {
+                    "adm-direct-prop"
+                } else {
+                    "adm-direct"
+                },
                 &[
                     ("c", ind.name as u64),
                     ("r", rec.name as u64),

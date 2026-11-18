@@ -2062,6 +2062,20 @@
       "ranked": true,
       "conclusion": "Admitted(c,r,ctors) and ConstType for each member",
       "premises": []
+    },
+    {
+      "rule": "adm-direct-prop",
+      "fields": {
+        "c": "slot",
+        "r": "slot",
+        "ctors": "expression_array",
+        "rules": "expression_array",
+        "levels": "level_array",
+        "rec": "expression"
+      },
+      "ranked": true,
+      "conclusion": "Admitted(c,r,ctors) and ConstType for each member",
+      "premises": []
     }
   ],
   "imports": [

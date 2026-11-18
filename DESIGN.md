@@ -1932,8 +1932,10 @@ was reported unchecked.
 
 Singleton unindexed sort-valued types with no term parameters now admit ordered nullary
 and unary direct-recursive constructors into the same kernel proof as the type and recursor.
-The result sort must be positive at every universe assignment. All slots share one admission
-rank because the restricted constructor and recursor shapes are established structurally.
+The result sort must be uniformly positive or uniformly zero. The proposition case derives
+small or large elimination from the constructor count and derives the K flag from the
+sole constructor's arity. All slots share one admission rank because the restricted constructor
+and recursor shapes are established structurally.
 General telescope admission still requires the staged facts of section 8.9.
 
 The witness provides parallel constructor and rule arrays. The AIR uses a prefix fold over
@@ -1944,10 +1946,12 @@ standard inductive extension and the pinned Lean kernel's recursor construction
 (`third_party/lean4-kernel/kernel/inductive.cpp`). The corresponding lean4lean
 well-formedness model remains unfinished.
 
-The closed fixture proves all member cores of `Nat`, `Bool`, and the universe-polymorphic
-`Chain` with three constructors. The reference and native circuit commitments are compared
-with the importer. Indexed, mutual, nested, and general constructor fields still require
-their respective admission rules.
+The closed fixture proves all member cores of `Nat`, `Bool`, the universe-polymorphic `Chain`,
+`True`, a proposition with two constructors, and a proposition with a unary recursive
+constructor. The reference and native circuit commitments are compared with the importer.
+Opus 5.5 review found no soundness defect in the positive-sort admission.
+Indexed, mutual, nested, and general constructor fields still require their respective
+admission rules.
 
 ## 12. Security checklist
 

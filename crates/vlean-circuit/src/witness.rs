@@ -359,7 +359,7 @@ impl Witness {
                 "digest" => field(&mut row, "id", read_id(rule, "e"))?,
                 "ldigest" => field(&mut row, "id", read_id(rule, "l"))?,
                 "ladigest" => field(&mut row, "id", read_id(rule, "us"))?,
-                "adm-direct" => {
+                "adm-direct" | "adm-direct-prop" => {
                     let block = blocks.next().expect("opened every direct block");
                     self.direct(&mut row, block, &mut names)?;
                 }
