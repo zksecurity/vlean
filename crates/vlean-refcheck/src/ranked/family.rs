@@ -64,8 +64,6 @@ impl Replay<'_, '_> {
                 "constructor field domain mismatch",
             )?;
             self.expr("sort", ExprNode::Sort { level: field_level })?;
-            self.structural
-                .premise(StructuralFact::Occurs(ty, block, 0))?;
             let prefix = self.n("prefix_erasable");
             self.premise(0, Fact::FamilyFields(block, p, indices, l, prefix))?;
             self.premise(1, Fact::Check(ty, self.n("S")))?;
@@ -193,6 +191,18 @@ impl Replay<'_, '_> {
             self.n("has_k") == u64::from(zero && nullary),
             "incorrect K flag",
         )?;
+        self.expr(
+            "rec_const",
+            ExprNode::Const {
+                slot: rec_id,
+                levels: self.n("rec_levels"),
+            },
+        )?;
+        require(
+            self.stores.level_arrays.get(self.n("rec_levels"))?.len == rec.u,
+            "incorrect recursor universe count",
+        )?;
+        need(LevelParams(self.n("rec_levels"), 0))?;
         self.family_rec_shape(rec.ty)?;
         Ok([id, ctor_id, rec_id])
     }
@@ -259,7 +269,12 @@ impl Replay<'_, '_> {
                 argument: n("constructor"),
             },
         )?;
-        need(ClosePi(n("minor_result"), fields, n("minor_ty")))?;
+        need(Concat(fields, n("hyps"), n("minor_binders")))?;
+        need(ClosePi(
+            n("minor_result"),
+            n("minor_binders"),
+            n("minor_ty"),
+        ))?;
         need(Apps(motive, indices, n("at_major")))?;
         self.expr(
             "conclusion",
@@ -288,8 +303,27 @@ impl Replay<'_, '_> {
         need(Concat(indices, n("major_array"), n("major_args")))?;
         need(ClosePi(n("conclusion"), n("major_args"), n("rec_body")))?;
         need(ClosePi(n("rec_body"), n("prefix"), rec_ty))?;
+        need(Apps(n("rec_const"), n("prefix"), n("rec_applied")))?;
+        let min = array(fields)?.fvb.max(kd + 1);
+        let count = array(indices)?.len;
+        need(LocalsAfter(n("hyps"), min))?;
+        need(FamilyHyps(
+            [
+                n("block"),
+                params,
+                n("ind_const"),
+                motive,
+                n("rec_applied"),
+                count,
+                min,
+            ],
+            fields,
+            n("hyps"),
+            n("calls"),
+        ))?;
         need(Concat(n("prefix"), fields, n("rhs_binders")))?;
         need(Apps(minor, fields, n("rhs_body")))?;
-        need(CloseLam(n("rhs_body"), n("rhs_binders"), n("rhs")))
+        need(Apps(n("rhs_body"), n("calls"), n("rhs_tail")))?;
+        need(CloseLam(n("rhs_tail"), n("rhs_binders"), n("rhs")))
     }
 }

@@ -88,6 +88,7 @@ pub(crate) enum Bus {
     FamilyFields,
     BlockDone,
     Contains,
+    FamilyHyps,
 }
 
 impl Bus {

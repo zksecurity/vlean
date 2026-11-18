@@ -1,3 +1,5 @@
+mod family;
+
 use rustc_hash::FxHashSet;
 use vlean_cert::{ArrayNode, ExprNode, Id, LevelNode, RuleInstance};
 
@@ -28,6 +30,7 @@ pub(crate) enum Fact {
     CloseLam(Id, Id, Id),
     LocalsAfter(Id, u64),
     Contains(Id, Id, u64),
+    FamilyHyps([u64; 7], Id, Id, Id),
     Zero(Id),
     Pos(Id),
 }
@@ -79,6 +82,9 @@ pub(crate) fn conclusion(row: &RuleInstance) -> Option<Fact> {
         "bvar-app-snoc" => BvarApp(n("e"), n("head"), n("index"), n("n")),
         "ind-args-base" => IndArgs(n("params"), n("params"), n("block")),
         "locals-after-nil" | "locals-after-snoc" => LocalsAfter(n("xs"), n("d")),
+        "family-hyps-nil" | "family-hyps-plain" | "family-hyps-rec" => {
+            FamilyHyps(family::hyp_context(row), n("fields"), n("hyps"), n("calls"))
+        }
         "contains-nil" => Contains(n("xs"), n("x"), 0),
         "contains-snoc" => Contains(n("xs"), n("x"), n("bit")),
         "concat-nil" => Concat(n("a"), n("b"), n("a")),
@@ -169,6 +175,9 @@ impl Structural {
         }
         let premise = |fact| self.premise(fact);
         match rule {
+            "family-hyps-nil" | "family-hyps-plain" | "family-hyps-rec" => {
+                self.validate_family_hyps(row, stores)?;
+            }
             "contains-nil" => require(
                 *array("xs")? == ArrayNode::Nil,
                 "expected empty membership array",

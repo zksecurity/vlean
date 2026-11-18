@@ -889,7 +889,6 @@ pub fn emit_selected(
                             opts,
                         )?;
                     } else if ctors.len() == 1
-                        && matches!(ind.kind, ConstKind::Induct { is_rec: false, .. })
                         && (!matches!(
                             ind.kind,
                             ConstKind::Induct {

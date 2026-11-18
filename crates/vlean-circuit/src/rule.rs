@@ -244,6 +244,7 @@ impl Rule<'_> {
             "concat" | "apps" | "close" => self.construction(family, form),
             "locals" => self.ordered_locals(form == "after-nil"),
             "contains" => self.contains_expr(form == "nil"),
+            "family" => self.family_hyps(form),
             "lam" => {
                 let (t, e) = (self.n("t"), self.n("e"));
                 let (n, tail) = if form == "prefix-nil" {

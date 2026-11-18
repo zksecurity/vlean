@@ -225,7 +225,8 @@ impl<'a> Hashes<'a> {
             self.compute(Node::Expr(expr))?;
         }
         let expr = |id| self.values[&Node::Expr(id)];
-        let ind_info = hash::inductive_info(ind.u, params, indices, 1, false, &expr(ind.ty))?;
+        let is_rec = array_len("hyps") > 0;
+        let ind_info = hash::inductive_info(ind.u, params, indices, 1, is_rec, &expr(ind.ty))?;
         let ctor_info = hash::constructor_info(ctor.u, params, fields, &expr(ctor.ty))?;
         let rec_info = hash::recursor_info(&hash::RecursorInfo {
             u: rec.u,

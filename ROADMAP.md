@@ -392,6 +392,9 @@ matches `vlean-import`, and every A3 mutation is rejected by the circuit.
         parameters, indices, and one nonrecursive constructor. Native proofs cover
         all members of `Eq`, `Prod`, `And`, `Exists`, and an indexed proposition whose
         constructor field is visible in its result. Derive elimination mode and K.
+  - [x] **Recursive singleton fields.** Verify block-free argument domains and the
+        exact induction hypotheses and recursive calls for reflexive fields. Prove
+        `Acc` and a constructor with two recursive fields in field order.
   - [ ] **Admission with constructors and indices.** Bind the complete block membership and
         block-relative hashes, check telescope and positivity premises, then construct the
         recursors and verify their rule payloads. Cover indexed and mutual blocks.

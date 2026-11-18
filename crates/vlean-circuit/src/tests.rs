@@ -122,6 +122,18 @@ const BATCHES: &[(&str, &str, &[&str])] = &[
             "IndexedField.rec",
         ],
     ),
+    (
+        "Higher-order recursive fields",
+        INDUCTIVES,
+        &[
+            "Acc",
+            "Acc.intro",
+            "Acc.rec",
+            "BranchPair",
+            "BranchPair.node",
+            "BranchPair.rec",
+        ],
+    ),
 ];
 
 fn emit(source: &str, names: &[&str]) -> Certificate {
@@ -1420,5 +1432,40 @@ fn staged_families_require_completion_and_exact_recursor_construction() {
         assert!(vlean_refcheck::check(&cert).is_err(), "{label}");
         let (traces, _) = crate::witness::build(&circuit, &cert, &vk).unwrap();
         reject_trace(&engine, &circuit, &traces, label);
+    }
+}
+
+#[test]
+fn higher_order_fields_bind_positivity_and_the_recursive_call() {
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+    let honest = emit(INDUCTIVES, &["Acc.rec"]);
+    assert!(honest.imports.is_empty());
+    let expected = vlean_refcheck::check(&honest).unwrap();
+    let mut reordered = honest.clone();
+    reordered.rules.reverse();
+    assert_eq!(vlean_refcheck::check(&reordered).unwrap(), expected);
+    let traces = circuit.traces(&reordered, &vk).unwrap();
+    engine.debug(&circuit.airs(), &proving_ctx(&traces));
+
+    for (field, from) in [
+        ("erased", "erase_sort"),
+        ("call_body", "hyp_body"),
+        ("rec_at_ix", "rec_applied"),
+        ("previous_fields", "fields"),
+    ] {
+        let mut cert = honest.clone();
+        let row = cert
+            .rules
+            .iter_mut()
+            .find(|r| r.rule == "family-hyps-rec")
+            .unwrap();
+        let value = number(row, from);
+        assert_ne!(number(row, field), value);
+        row.fields.insert(field.into(), Field::Integer(value));
+        assert!(vlean_refcheck::check(&cert).is_err(), "{field}");
+        let (traces, _) = crate::witness::build(&circuit, &cert, &vk).unwrap();
+        reject_trace(&engine, &circuit, &traces, field);
     }
 }

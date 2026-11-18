@@ -28,3 +28,6 @@ structure UniverseBox : Type (u + 1) where
 
 inductive IndexedField (A : Type u) : A → Prop where
   | intro (a : A) : IndexedField A a
+
+inductive BranchPair (A : Type u) where
+  | node (tag : A) (left : BranchPair A) (right : A → BranchPair A) : BranchPair A

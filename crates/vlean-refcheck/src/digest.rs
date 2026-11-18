@@ -183,7 +183,8 @@ impl<'a> Digests<'a> {
         let ctor_ty = self.expr(stores, ctor.ty)?;
         let rec_ty = self.expr(stores, rec.ty)?;
         let rhs = self.expr(stores, n("rhs"))?;
-        let ind_info = hash::inductive_info(ind.u, params, indices, 1, false, &ind_ty)?;
+        let is_rec = len("hyps")? > 0;
+        let ind_info = hash::inductive_info(ind.u, params, indices, 1, is_rec, &ind_ty)?;
         let ctor_info = hash::constructor_info(ctor.u, params, fields, &ctor_ty)?;
         let rec_info = hash::recursor_info(&hash::RecursorInfo {
             u: rec.u,

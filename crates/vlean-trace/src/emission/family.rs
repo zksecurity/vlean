@@ -5,6 +5,8 @@ use crate::{
     tc::Options,
 };
 use vlean_cert::SlotKind;
+mod hypotheses;
+use hypotheses::HypothesisContext;
 
 struct Formation {
     inferred: E,
@@ -19,7 +21,7 @@ struct FieldContext<'a> {
 }
 
 impl Recording {
-    /// Record a singleton family with one constructor and nonrecursive fields.
+    /// Record a singleton family with one constructor.
     /// Only the type is available while checking the constructor's formation.
     pub(crate) fn admit_inductive_family(
         &mut self,
@@ -39,11 +41,10 @@ impl Recording {
             num_params,
             num_indices,
             num_nested: 0,
-            is_rec: false,
             ..
         } = ind.kind
         else {
-            return Self::unsupported("expected a nonrecursive singleton inductive family");
+            return Self::unsupported("expected a non-nested singleton inductive family");
         };
         let ConstKind::Ctor { num_fields, .. } = ctor.kind else {
             return Self::unsupported("expected an inductive constructor");
@@ -111,6 +112,13 @@ impl Recording {
                 .map(|&p| tc.env.store.levels.param(p))
                 .collect();
             let shifted = r.record_level_params(&universes, shift as u64)?;
+            let rec_universes: Vec<_> = rec
+                .lparams
+                .iter()
+                .map(|&p| tc.env.store.levels.param(p))
+                .collect();
+            let rec_levels = r.record_level_params(&rec_universes, 0)?;
+            let rec_const = tc.env.store.cnst(rec.name, &rec_universes);
             let ty = r.instantiate_lparams(&mut tc, ind.ty, &ind.lparams, &universes)?;
             let ctor_ty = r.instantiate_lparams(&mut tc, ctor.ty, &ctor.lparams, &universes)?;
             let ind_const = tc.env.store.cnst(ind.name, &universes);
@@ -172,7 +180,24 @@ impl Recording {
             let constructor = r.apps(&mut tc, ctor_const, &field_binders)?;
             let at_result = r.apps(&mut tc, motive, result_indices)?;
             let minor_result = tc.env.store.app(at_result, constructor);
-            let minor_ty = r.close_telescope(&mut tc, minor_result, &fields, true)?;
+            let min_depth = fields
+                .last()
+                .map_or(after_params + 2, |x| r.free_variables[x].level + 1);
+            let hyp_ctx = HypothesisContext {
+                member,
+                params: &params,
+                universes: &universes,
+                ind_const,
+                motive,
+                nidx: indices.len(),
+                min_depth,
+            };
+            let hypotheses = r.build_hypotheses(&mut tc, &hyp_ctx, &fields, &mut serial)?;
+            let hyps: Vec<_> = hypotheses.iter().flatten().map(|hyp| hyp.local).collect();
+            let minor_binders_id = r.concat(&fields, &hyps)?;
+            let mut minor_binders = fields.clone();
+            minor_binders.extend(&hyps);
+            let minor_ty = r.close_telescope(&mut tc, minor_result, &minor_binders, true)?;
             let minor = r.fresh(&mut tc, minor_ty, after_params + 1)?;
             let at_major = r.apps(&mut tc, motive, &indices)?;
             let conclusion = tc.env.store.app(at_major, major);
@@ -186,10 +211,14 @@ impl Recording {
             prefix.push(minor);
             let prefix_id = r.expression_array(&prefix);
             let rec_ty = r.close_telescope(&mut tc, rec_body, &prefix, true)?;
+            let rec_applied = r.apps(&mut tc, rec_const, &prefix)?;
+            let calls =
+                r.record_hypotheses(&mut tc, &hyp_ctx, &fields, &hypotheses, rec_applied)?;
             let rhs_binders = r.concat(&prefix, &fields)?;
             prefix.extend(&fields);
             let rhs_body = r.apps(&mut tc, minor, &fields)?;
-            let rhs = r.close_telescope(&mut tc, rhs_body, &prefix, false)?;
+            let rhs_tail = r.apps(&mut tc, rhs_body, &calls)?;
+            let rhs = r.close_telescope(&mut tc, rhs_tail, &prefix, false)?;
             if rec_ty != rec.ty || rhs != rule.rhs {
                 return Self::unsupported("constructed family recursor differs from the export");
             }
@@ -198,6 +227,7 @@ impl Recording {
                 (field_binders.as_slice(), 0),
                 (indices.as_slice(), after_params + 2),
                 (fields.as_slice(), after_params + 2),
+                (hyps.as_slice(), min_depth),
             ] {
                 r.ordered_locals(locals, minimum)?;
             }
@@ -207,6 +237,8 @@ impl Recording {
             let fields = r.expression_array(&fields);
             let result_indices = r.expression_array(result_indices);
             let major_array = r.expression_array(&[major]);
+            let hyps_id = r.expression_array(&hyps);
+            let calls_id = r.expression_array(&calls);
             let last = r.push_with_floor(
                 "adm-family",
                 &[
@@ -223,6 +255,12 @@ impl Recording {
                     ("result_indices", result_indices),
                     ("full_result_indices", full_result_indices),
                     ("shifted", shifted),
+                    ("rec_levels", rec_levels),
+                    ("rec_const", rec_const as u64),
+                    ("rec_applied", rec_applied as u64),
+                    ("hyps", hyps_id),
+                    ("calls", calls_id),
+                    ("minor_binders", minor_binders_id),
                     ("major_args", major_args),
                     ("major_array", major_array),
                     ("prefix_with_motive", prefix_with_motive),
@@ -251,6 +289,7 @@ impl Recording {
                     ("minor_ty", minor_ty as u64),
                     ("minor", minor as u64),
                     ("rhs_body", rhs_body as u64),
+                    ("rhs_tail", rhs_tail as u64),
                     ("rhs", rhs as u64),
                     ("rec_body", rec_body as u64),
                     ("has_k", u64::from(k)),
@@ -409,9 +448,6 @@ impl Recording {
         )?;
         for &x in fields {
             let domain = self.free_variables[&x].ty;
-            if self.occurs(tc, domain, &[ctx.member])? {
-                return Self::unsupported("recursive family field");
-            }
             let Formation {
                 inferred: s,
                 sort,

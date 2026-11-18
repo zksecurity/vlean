@@ -93,7 +93,6 @@ impl Rule<'_> {
             let [_, carried, _] = self.ex(x.clone(), FVAR, &[]).fields;
             self.eq(carried, ty.clone());
             self.ex(sort.clone(), SORT, std::slice::from_ref(&field_level));
-            self.need(Bus::Occurs, [ty.clone(), block.clone(), c(0)]);
             let prefix_erasable = self.n("prefix_erasable");
             self.premise(
                 0,
@@ -224,6 +223,14 @@ impl Rule<'_> {
         let nullary = self.s.is_zero(&self.g, nfields.clone());
         let expected_k = self.s.and(result_level.zero, nullary);
         self.eq(k.clone(), expected_k);
+        self.ex(
+            self.n("rec_const"),
+            CONST,
+            &[rec_id.clone(), self.n("rec_levels")],
+        );
+        let [_, _, _, rec_u, _] = self.la(self.n("rec_levels"));
+        self.eq(rec_u, rec.u.clone());
+        self.need(Bus::LevelParams, [self.n("rec_levels"), c(0)]);
         self.family_rec_shape(rec.ty.clone(), params_bound, large);
 
         let rec_name = self.s.tagged(
@@ -283,10 +290,18 @@ impl Rule<'_> {
         let ih = self.s.record(Bus::ExprHash, ind.ty.clone(), &self.g);
         let kh = self.s.record(Bus::ExprHash, ctor.ty.clone(), &self.g);
         let rh = self.s.record(Bus::ExprHash, rec.ty.clone(), &self.g);
+        let [_, _, _, nhyps, ..] = self.ea(self.n("hyps"));
+        let is_rec = c(1) - self.s.is_zero(&self.g, nhyps);
         let ii = self.s.tagged(
             &self.g,
             tag::INFO_IND,
-            &[ind.u.clone(), nparams.clone(), nindices.clone(), c(1), c(0)],
+            &[
+                ind.u.clone(),
+                nparams.clone(),
+                nindices.clone(),
+                c(1),
+                is_rec,
+            ],
             &[ih],
         );
         let ki = self.s.tagged(
@@ -397,8 +412,12 @@ impl Rule<'_> {
             &[self.n("at_result"), self.n("constructor")],
         );
         self.need(
+            Bus::Concat,
+            [fields.clone(), self.n("hyps"), self.n("minor_binders")],
+        );
+        self.need(
             Bus::ClosePi,
-            [self.n("minor_result"), fields.clone(), minor_ty],
+            [self.n("minor_result"), self.n("minor_binders"), minor_ty],
         );
 
         self.need(
@@ -424,11 +443,139 @@ impl Rule<'_> {
         self.array(false, motive_prefix.clone(), params, motive);
         self.array(false, prefix.clone(), motive_prefix, minor.clone());
         self.need(Bus::ClosePi, [self.n("rec_body"), prefix.clone(), rec_ty]);
+        self.need(
+            Bus::Apps,
+            [self.n("rec_const"), prefix.clone(), self.n("rec_applied")],
+        );
+        let [_, _, _, nidx, ..] = self.ea(self.n("indices"));
+        let [_, _, _, _, _, field_bound] = self.ea(fields.clone());
+        let min = self.s.maximum(&self.g, field_bound, kd[0].clone() + c(1));
+        let (hyps, calls) = (self.n("hyps"), self.n("calls"));
+        self.need(Bus::LocalsAfter, [hyps.clone(), min.clone()]);
+        self.need(
+            Bus::FamilyHyps,
+            [
+                self.n("block"),
+                self.n("params"),
+                self.n("ind_const"),
+                self.n("motive"),
+                self.n("rec_applied"),
+                nidx,
+                min,
+                fields.clone(),
+                hyps,
+                calls.clone(),
+            ],
+        );
         self.need(Bus::Concat, [prefix, fields.clone(), self.n("rhs_binders")]);
         self.need(Bus::Apps, [minor, fields, self.n("rhs_body")]);
+        self.need(Bus::Apps, [self.n("rhs_body"), calls, self.n("rhs_tail")]);
         self.need(
             Bus::CloseLam,
-            [self.n("rhs_body"), self.n("rhs_binders"), self.n("rhs")],
+            [self.n("rhs_tail"), self.n("rhs_binders"), self.n("rhs")],
         );
+    }
+
+    pub(super) fn family_hyps(&mut self, form: &str) {
+        let (fields, hyps, calls) = (self.n("fields"), self.n("hyps"), self.n("calls"));
+        let key = [
+            "block",
+            "params",
+            "ind_const",
+            "motive",
+            "rec_applied",
+            "nidx",
+            "min_depth",
+        ]
+        .map(|field| self.n(field));
+        if form == "hyps-nil" {
+            for a in [fields.clone(), hyps.clone(), calls.clone()] {
+                let [snoc, ..] = self.ea(a);
+                self.eq(snoc, c(0));
+            }
+        } else {
+            let (previous, x) = (self.n("previous_fields"), self.n("x"));
+            self.array(false, fields.clone(), previous.clone(), x.clone());
+            let [_, ty, _] = self.ex(x, FVAR, &[]).fields;
+            let (prev_hyps, prev_calls) = if form == "hyps-plain" {
+                self.need(Bus::Occurs, [ty, self.n("block"), c(0)]);
+                (hyps.clone(), calls.clone())
+            } else {
+                let (h, call) = (self.n("h"), self.n("recur_call"));
+                let (prev_hyps, prev_calls) = (self.n("previous_hyps"), self.n("previous_calls"));
+                self.array(false, hyps.clone(), prev_hyps.clone(), h.clone());
+                self.array(false, calls.clone(), prev_calls.clone(), call);
+                self.check_family_hyp(ty);
+                (prev_hyps, prev_calls)
+            };
+            self.need(
+                Bus::FamilyHyps,
+                key.clone()
+                    .into_iter()
+                    .chain([previous, prev_hyps, prev_calls]),
+            );
+        }
+        self.give(
+            Bus::FamilyHyps,
+            key.into_iter().chain([fields, hyps, calls]),
+        );
+    }
+
+    fn check_family_hyp(&mut self, ty: E) {
+        self.eq(ty.clone(), self.n("domain"));
+        let (terminal, args) = (self.n("terminal"), self.n("args"));
+        self.need(Bus::LocalsAfter, [args.clone(), self.n("min_depth")]);
+        self.need(Bus::ClosePi, [terminal.clone(), args.clone(), ty]);
+        let [zero, ..] = self.ex(self.n("erase_sort"), SORT, &[]).fields;
+        self.lev(zero, ZERO, &[]);
+        self.need(
+            Bus::ClosePi,
+            [self.n("erase_sort"), args.clone(), self.n("erased")],
+        );
+        self.need(Bus::Occurs, [self.n("erased"), self.n("block"), c(0)]);
+
+        let (ind, params, indices) = (
+            self.n("ind_const"),
+            self.n("params"),
+            self.n("recursive_indices"),
+        );
+        let [_, levels, _] = self.ex(ind.clone(), CONST, &[]).fields;
+        let full = self.n("full_recursive_indices");
+        self.need(Bus::Concat, [params.clone(), indices.clone(), full.clone()]);
+        self.need(Bus::Apps, [ind, full, terminal.clone()]);
+        self.need(
+            Bus::IndApp,
+            [
+                terminal,
+                self.n("block"),
+                c(0),
+                levels,
+                params,
+                self.n("nidx"),
+            ],
+        );
+
+        let argument = self.n("argument");
+        self.need(Bus::Apps, [self.n("x"), args.clone(), argument.clone()]);
+        let (hyp_body, call_body) = (self.n("hyp_body"), self.n("call_body"));
+        self.need(
+            Bus::Apps,
+            [self.n("motive"), indices.clone(), self.n("motive_at_ix")],
+        );
+        self.ex(
+            hyp_body.clone(),
+            APP,
+            &[self.n("motive_at_ix"), argument.clone()],
+        );
+        let [_, carried, _] = self.ex(self.n("h"), FVAR, &[]).fields;
+        self.eq(carried, self.n("hyp_ty"));
+        self.need(Bus::ClosePi, [hyp_body, args.clone(), self.n("hyp_ty")]);
+
+        self.need(
+            Bus::Apps,
+            [self.n("rec_applied"), indices, self.n("rec_at_ix")],
+        );
+        self.ex(call_body.clone(), APP, &[self.n("rec_at_ix"), argument]);
+        self.need(Bus::CloseLam, [call_body, args, self.n("recur_call")]);
     }
 }
