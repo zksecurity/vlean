@@ -78,6 +78,11 @@ pub(crate) enum Bus {
     IndArgs,
     IndApp,
     Positive,
+    AdmissionSpan,
+    Concat,
+    Apps,
+    ClosePi,
+    CloseLam,
 }
 
 impl Bus {
@@ -419,12 +424,18 @@ impl Spec {
     /// Check ordering of bounded identifiers and restrict valid rows to a prefix.
     pub fn sequence(&mut self, seq: E) {
         let valid = self.valid.clone();
+        let has_next = self.next_valid();
+        self.range(&valid, seq.clone());
+        self.lt(&has_next, seq.clone(), seq.next());
+    }
+
+    pub fn next_valid(&mut self) -> E {
+        let valid = self.valid.clone();
         let has_next = self.push(Column::NextRow(valid.next()));
         self.eq_at(Row::Transition, c(1), has_next.clone(), valid.next());
         self.eq_at(Row::Last, c(1), has_next.clone(), c(0));
         self.eq(c(1) - valid.clone(), has_next.clone(), c(0));
-        self.range(&valid, seq.clone());
-        self.lt(&has_next, seq.clone(), seq.next());
+        has_next
     }
 
     pub fn pair_sequence(&mut self, id: E, index: E) {

@@ -384,6 +384,10 @@ matches `vlean-import`, and every A3 mutation is rejected by the circuit.
   - [x] **Field positivity.** Check block-free domains along a function-valued recursive
         field, with fresh opening and a verified inductive target. The native fixture includes
         a function returning a member of a mutual block.
+  - [x] **Admission interval isolation.** Reject concurrent admission intervals with
+        overlapping rank ranges and reserve space for an inductive block to check its fields.
+  - [x] **Recursor term construction primitives.** Check application spines, array
+        concatenation, and dependent Pi and lambda closure over explicit locals.
   - [ ] **Admission with constructors and indices.** Bind the complete block membership and
         block-relative hashes, check telescope and positivity premises, then construct the
         recursors and verify their rule payloads. Cover indexed and mutual blocks.

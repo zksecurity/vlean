@@ -248,6 +248,13 @@ the reduced Pi, and every already opened local. This permits shared parameter lo
 across well-typed telescopes. The relation records opening and substitution. Typing
 and the required final cursor shape are obligations of its caller.
 
+`Concat(a,b)=out` appends the entries of the exact suffix array to the prefix, one snoc
+cell at a time. `Apps(f,xs)=out` builds the left-associated application of `f` to the
+entries of `xs` in order. `ClosePi(e,xs)=out` and `CloseLam(e,xs)=out` abstract one
+local from the right at each step and bind it using its carried type. The abstracted
+body must have no local at or above that binder's level. Closing copies the types
+syntactically and leaves the caller to establish that they are well-typed.
+
 `IndApp(e,block,i,levels,params,nidx)` checks a block-relative constructor result or
 recursive result application. Its spine head is a constant at the supplied universe array.
 The slot equals the slot of the constant at position `i` in the block array.
@@ -575,6 +582,14 @@ remaining injectivity obligations behind the unique-typing and conversion steps.
 
 ## 9. Admission
 
+`AdmissionSpan(owner,first,last)` reserves a rank interval for the ordered type array
+`owner`. A batch's intervals are strictly disjoint, including the implicit point intervals
+at simple and direct admission ranks. Point intervals can serve multiple independent
+admissions at the same rank because no premise can use a fact from that rank. Reserved
+intervals have positive endpoints and `first < last`. The interval alone produces no
+constant or admission fact. A staged admission must require its own span and bind any
+provisional facts to the completed block.
+
 An admission row for slot `c` with `Slot(c, kind, u, t, v)` has an admission rank `q`; all its
 judgment premises have rank below `q`; it provides its constant facts at rank `q`, and
 `Admitted(c, kind)` with the axiom-set identifier of the declaration.
@@ -771,7 +786,7 @@ tracer of step 5 checks this empirically), not on a translation of lean4lean der
 
 The normative machine-readable field inventory is [`rule-fields.json`](rule-fields.json), version
 1. `vlean_cert::schema::catalog()` embeds that exact file so the tracer, reference checker, and
-trace generation use one inventory. The tables below render its complete 125-rule inventory.
+trace generation use one inventory. The tables below render its complete 134-rule inventory.
 This specifies witness transport, not a new rule calculus or an AIR DSL. Sections 2 to 10 still
 define rule validity. Field-shape validation alone does not establish a derivation.
 
@@ -977,6 +992,15 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `positive-plain` | E: `reduced, t`; EA: `block, params`; LA: `levels` | `Positive(t,block,params,levels,0,0,0)` @r | 0: `Red(t,reduced)` ? (`t=reduced`) |
 | `positive-target` | E: `reduced, t`; EA: `block, params`; LA: `levels`; N: `i, nidx` | `Positive(t,block,params,levels,1,i,nidx)` @r | 0: `Red(t,reduced)` ? (`t=reduced`) |
 | `positive-pi` | E: `A, body, opened, reduced, t, x`; EA: `args, block, nil, params`; LA: `levels`; N: `d, i, nidx, recursive` | `Positive(t,block,params,levels,recursive,i,nidx)` @r | 0: `Red(t,reduced)` ? (`t=reduced`); 1: `Positive(opened,block,params,levels,recursive,i,nidx)` |
+| `admission-span` | EA: `owner`; N: `first, last` | `AdmissionSpan(owner,first,last)` | — |
+| `concat-nil` | EA: `a, b` | `Concat(a,b)=a` | — |
+| `concat-snoc` | E: `x`; EA: `a, b, out, p, q` | `Concat(a,b)=out` | — |
+| `apps-nil` | E: `f`; EA: `xs` | `Apps(f,xs)=f` | — |
+| `apps-snoc` | E: `f, g, out, x`; EA: `p, xs` | `Apps(f,xs)=out` | — |
+| `close-pi-nil` | E: `e`; EA: `xs` | `ClosePi(e,xs)=e` | — |
+| `close-pi-snoc` | E: `A, body, e, out, wrapped, x`; EA: `args, nil, p, xs`; N: `d` | `ClosePi(e,xs)=out` | — |
+| `close-lam-nil` | E: `e`; EA: `xs` | `CloseLam(e,xs)=e` | — |
+| `close-lam-snoc` | E: `A, body, e, out, wrapped, x`; EA: `args, nil, p, xs`; N: `d` | `CloseLam(e,xs)=out` | — |
 
 ### 14.2 Import info fields
 

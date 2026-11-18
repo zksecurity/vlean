@@ -1,6 +1,6 @@
 //! Certificate-to-trace translation and lookup multiplicity assignment.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use eyre::{ensure, eyre, Result, WrapErr};
 use openvm_stark_backend::keygen::types::MultiStarkVerifyingKey;
@@ -390,11 +390,23 @@ impl Witness {
     ) -> Result<()> {
         let mut blocks = blocks.iter();
         let mut names = Vec::new();
+        let mut spans = BTreeSet::new();
         for rule in &cert.rules {
+            if rule.rule == "admission-span" {
+                spans.insert((
+                    read_id(rule, "first"),
+                    read_id(rule, "last"),
+                    Some(read_id(rule, "owner")),
+                ));
+                continue;
+            }
             let mut row = valid();
             input_fields(&mut row, &rule.fields).wrap_err_with(|| format!("rule {}", rule.rule))?;
             if let Some(rank) = rule.rank {
                 field(&mut row, "rank", rank)?;
+                if vlean_cert::schema::is_point_admission(&rule.rule) {
+                    spans.insert((rank, rank, None));
+                }
             }
             match rule.rule.as_str() {
                 "adm-axiom" => {
@@ -416,6 +428,14 @@ impl Witness {
                 _ => (),
             }
             self.row(&rule.rule, row);
+        }
+        for (first, last, owner) in spans {
+            let mut row = valid();
+            field(&mut row, "first", first)?;
+            field(&mut row, "last", last)?;
+            field(&mut row, "staged", u64::from(owner.is_some()))?;
+            field(&mut row, "owner", owner.unwrap_or(0))?;
+            self.row("admission-span", row);
         }
         names.sort_unstable_by_key(|(c, name, _)| (*c, *name));
         for (_, _, row) in names {

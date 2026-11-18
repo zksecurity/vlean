@@ -11,7 +11,10 @@ pub(crate) use inductive::admission_airs;
 
 pub(crate) fn build(schema: &RuleSchema) -> Option<Spec> {
     let rule = schema.rule.as_str();
-    if matches!(rule, "digest" | "ldigest" | "ladigest" | "bldigest") {
+    if matches!(
+        rule,
+        "digest" | "ldigest" | "ladigest" | "bldigest" | "admission-span"
+    ) {
         // A4 expands these relations into per-node digest AIRs.
         return None;
     }
@@ -237,6 +240,7 @@ impl Rule<'_> {
                 _ => self.inductive_application(form),
             },
             "occurs" => self.occurs(form),
+            "concat" | "apps" | "close" => self.construction(family, form),
             "lam" => {
                 let (t, e) = (self.n("t"), self.n("e"));
                 let (n, tail) = if form == "prefix-nil" {
@@ -335,6 +339,70 @@ impl Rule<'_> {
                 self.give(bus, [l]);
             }
             _ => unreachable!("unhandled structural rule {rule}"),
+        }
+    }
+
+    fn construction(&mut self, family: &str, form: &str) {
+        match family {
+            "concat" => {
+                let (a, b) = (self.n("a"), self.n("b"));
+                let out = if form == "nil" {
+                    let [snoc, ..] = self.ea(b.clone());
+                    self.eq(snoc, c(0));
+                    a.clone()
+                } else {
+                    let (p, q, x, out) = (self.n("p"), self.n("q"), self.n("x"), self.n("out"));
+                    self.array(false, b.clone(), p.clone(), x.clone());
+                    self.array(false, out.clone(), q.clone(), x);
+                    self.need(Bus::Concat, [a.clone(), p, q]);
+                    out
+                };
+                self.give(Bus::Concat, [a, b, out]);
+            }
+            "apps" => {
+                let (f, xs) = (self.n("f"), self.n("xs"));
+                let out = if form == "nil" {
+                    let [snoc, ..] = self.ea(xs.clone());
+                    self.eq(snoc, c(0));
+                    f.clone()
+                } else {
+                    let (p, x, g, out) = (self.n("p"), self.n("x"), self.n("g"), self.n("out"));
+                    self.array(false, xs.clone(), p.clone(), x.clone());
+                    self.ex(out.clone(), APP, &[g.clone(), x]);
+                    self.need(Bus::Apps, [f.clone(), p, g]);
+                    out
+                };
+                self.give(Bus::Apps, [f, xs, out]);
+            }
+            "close" => {
+                let pi = form.starts_with("pi-");
+                let bus = if pi { Bus::ClosePi } else { Bus::CloseLam };
+                let (e, xs) = (self.n("e"), self.n("xs"));
+                let out = if form.ends_with("-nil") {
+                    let [snoc, ..] = self.ea(xs.clone());
+                    self.eq(snoc, c(0));
+                    e.clone()
+                } else {
+                    let (p, x, ty, body) = (self.n("p"), self.n("x"), self.n("A"), self.n("body"));
+                    self.array(false, xs.clone(), p.clone(), x.clone());
+                    self.ex(x.clone(), FVAR, &[self.n("d"), ty.clone()]);
+                    let args = self.singleton(x);
+                    let d = self.n("d");
+                    let fvb = expression(&mut self.s, &self.g, body.clone()).fvb;
+                    self.le(fvb, d.clone());
+                    self.need(Bus::Abs, [e.clone(), args, d, c(0), body.clone()]);
+                    let (wrapped, out) = (self.n("wrapped"), self.n("out"));
+                    self.ex(wrapped.clone(), if pi { PI } else { LAM }, &[ty, body]);
+                    self.need(bus, [wrapped, p, out.clone()]);
+                    out
+                };
+                for t in [e.clone(), out.clone()] {
+                    let lbr = expression(&mut self.s, &self.g, t).lbr;
+                    self.eq(lbr, c(0));
+                }
+                self.give(bus, [e, xs, out]);
+            }
+            _ => unreachable!(),
         }
     }
 
@@ -1041,6 +1109,7 @@ impl Rule<'_> {
     }
 
     fn admission(&mut self, form: &str) {
+        self.point_admission();
         let kind = match form {
             "axiom" => AXIOM,
             "def" => DEF,
@@ -1112,6 +1181,13 @@ impl Rule<'_> {
             self.conclusion(Bus::ConstValue, [id, slot.value]);
         }
     }
+
+    fn point_admission(&mut self) {
+        self.need(
+            Bus::AdmissionSpan,
+            [c(0), c(0), self.rank.clone(), self.rank.clone()],
+        );
+    }
 }
 
 pub(crate) fn declaration(
@@ -1156,5 +1232,27 @@ pub(crate) fn abstraction_scope_air() -> Spec {
     s.eq(more.clone(), var.fields[0].clone(), d.clone());
     s.lookup(Bus::AbstractionScope, [prefix, d.clone() + c(1)], more);
     s.provide(Bus::AbstractionScope, [id, d], v);
+    s
+}
+
+pub(crate) fn admission_spans() -> Spec {
+    let mut s = Spec::new("admission-span", 0);
+    let g = s.valid.clone();
+    let first = s.input("first");
+    let last = s.input("last");
+    let owner = s.input("owner");
+    let staged = s.flag(&g, "staged");
+    let staged_gate = s.and(g.clone(), staged.clone());
+    let point = g.clone() - staged_gate.clone();
+    let next = s.next_valid();
+    s.range(&g, first.clone());
+    s.range(&g, last.clone());
+    s.lt(&g, c(0), first.clone());
+    s.eq(point.clone(), first.clone(), last.clone());
+    s.eq(point, owner.clone(), c(0));
+    s.lt(&staged_gate, first.clone(), last.clone());
+    s.record::<6>(Bus::ExprArray, owner.clone(), &staged_gate);
+    s.lt(&next, last.clone(), first.next());
+    s.provide(Bus::AdmissionSpan, [staged, owner, first, last], g);
     s
 }

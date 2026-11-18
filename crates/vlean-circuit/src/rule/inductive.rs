@@ -9,6 +9,7 @@ enum ConstructorForm {
 
 impl Rule<'_> {
     pub(super) fn empty_admission(&mut self) {
+        self.point_admission();
         let (id, rec_id) = (self.n("c"), self.n("r"));
         let (ind, rec, major, result) = self.inductive_header(&id, &rec_id, c(1));
         self.recursor_result(result, major, c(0));
@@ -170,6 +171,7 @@ impl Rule<'_> {
 
 impl Rule<'_> {
     pub(super) fn direct_admission(&mut self, prop: bool) {
+        self.point_admission();
         let (id, rec_id) = (self.n("c"), self.n("r"));
         let (ctors, rules) = (self.n("ctors"), self.n("rules"));
         let [_, _, _, n, _, _] = self.ea(ctors.clone());

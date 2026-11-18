@@ -1262,3 +1262,55 @@ fn inductive_application_checks_the_member_prefix_and_index_evidence() {
         "recursive field without positive target",
     );
 }
+
+#[test]
+fn admission_intervals_cannot_interleave() {
+    let mut cert = emit(INDUCTIVES, &["Empty.rec", "Nat.rec", "NatBox.rec"]);
+    let ranks: Vec<_> = cert
+        .rules
+        .iter()
+        .filter(|row| vlean_cert::schema::is_point_admission(&row.rule))
+        .map(|row| row.rank.unwrap())
+        .collect();
+    let last_rank = *ranks.iter().max().unwrap();
+    let owner = number(
+        cert.rules.iter().find(|r| r.rule == "ctor-field").unwrap(),
+        "block",
+    );
+    let row = |first, last| RuleInstance {
+        rule: "admission-span".into(),
+        fields: [
+            ("first".into(), Field::Integer(first)),
+            ("last".into(), Field::Integer(last)),
+            ("owner".into(), Field::Integer(owner)),
+        ]
+        .into_iter()
+        .collect(),
+        rank: None,
+    };
+    cert.rules.push(row(last_rank + 1, last_rank + 8));
+    cert.rules.push(row(last_rank + 9, last_rank + 10));
+
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+    vlean_refcheck::check(&cert).unwrap();
+    let traces = circuit.traces(&cert, &vk).unwrap();
+    engine.debug(&circuit.airs(), &proving_ctx(&traces));
+    for interval in [
+        (last_rank, last_rank + 1),
+        (last_rank + 4, last_rank + 7),
+        (0, 1),
+    ] {
+        let mut changed = cert.clone();
+        changed.rules.push(row(interval.0, interval.1));
+        assert!(vlean_refcheck::check(&changed).is_err());
+        let (traces, _) = crate::witness::build(&circuit, &changed, &vk).unwrap();
+        reject_trace(
+            &engine,
+            &circuit,
+            &traces,
+            "overlapping or invalid admission interval",
+        );
+    }
+}

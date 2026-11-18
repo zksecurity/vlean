@@ -66,6 +66,21 @@ pub fn catalog() -> &'static Catalog {
     })
 }
 
+/// Admissions whose members all become available at a single rank. Their
+/// implicit point intervals are also used by preexisting certificates.
+pub fn is_point_admission(rule: &str) -> bool {
+    matches!(
+        rule,
+        "adm-axiom"
+            | "adm-def"
+            | "adm-thm"
+            | "adm-opaque"
+            | "adm-empty"
+            | "adm-direct"
+            | "adm-direct-prop"
+    )
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SchemaError(pub String);
 impl fmt::Display for SchemaError {

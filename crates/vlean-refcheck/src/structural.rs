@@ -22,6 +22,10 @@ pub(crate) enum Fact {
     BvarApp(Id, Id, u64, u64),
     IndArgs(Id, Id, Id),
     IndApp(Id, Id, u64, Id, Id, u64),
+    Concat(Id, Id, Id),
+    Apps(Id, Id, Id),
+    ClosePi(Id, Id, Id),
+    CloseLam(Id, Id, Id),
     Zero(Id),
     Pos(Id),
 }
@@ -72,6 +76,14 @@ pub(crate) fn conclusion(row: &RuleInstance) -> Option<Fact> {
         "bvar-app-nil" => BvarApp(n("head"), n("head"), n("index"), 0),
         "bvar-app-snoc" => BvarApp(n("e"), n("head"), n("index"), n("n")),
         "ind-args-base" => IndArgs(n("params"), n("params"), n("block")),
+        "concat-nil" => Concat(n("a"), n("b"), n("a")),
+        "concat-snoc" => Concat(n("a"), n("b"), n("out")),
+        "apps-nil" => Apps(n("f"), n("xs"), n("f")),
+        "apps-snoc" => Apps(n("f"), n("xs"), n("out")),
+        "close-pi-nil" => ClosePi(n("e"), n("xs"), n("e")),
+        "close-pi-snoc" => ClosePi(n("e"), n("xs"), n("out")),
+        "close-lam-nil" => CloseLam(n("e"), n("xs"), n("e")),
+        "close-lam-snoc" => CloseLam(n("e"), n("xs"), n("out")),
         "ind-args-snoc" => IndArgs(n("args"), n("params"), n("block")),
         "ind-app" => IndApp(
             n("e"),
@@ -93,7 +105,8 @@ impl Structural {
         self.facts.insert(fact);
     }
 
-    // Every recursive premise decreases the input id. Cross-relation premises
+    // Every recursive premise decreases a designated input id (the binder
+    // array in Close, whose body grows). Cross-relation premises
     // flow from expression substitutions to level/array substitutions and from
     // substitutions to lookup and occurrence to membership, so the
     // pre-indexed rows cannot justify a cycle.
@@ -151,6 +164,101 @@ impl Structural {
         }
         let premise = |fact| self.premise(fact);
         match rule {
+            "concat-nil" => require(
+                *array("b")? == ArrayNode::Nil,
+                "expected empty concatenation suffix",
+            )?,
+            "concat-snoc" => {
+                let (p, q, x) = (n("p"), n("q"), n("x"));
+                require(
+                    *array("b")?
+                        == ArrayNode::Snoc {
+                            prefix: p,
+                            entry: x,
+                        }
+                        && *array("out")?
+                            == ArrayNode::Snoc {
+                                prefix: q,
+                                entry: x,
+                            },
+                    "array concatenation snoc mismatch",
+                )?;
+                premise(Concat(n("a"), p, q))?;
+            }
+            "apps-nil" => require(
+                *array("xs")? == ArrayNode::Nil,
+                "expected empty argument array",
+            )?,
+            "apps-snoc" => {
+                let (p, x, g) = (n("p"), n("x"), n("g"));
+                require(
+                    *array("xs")?
+                        == ArrayNode::Snoc {
+                            prefix: p,
+                            entry: x,
+                        }
+                        && *expr("out")?
+                            == ExprNode::App {
+                                function: g,
+                                argument: x,
+                            },
+                    "application fold mismatch",
+                )?;
+                premise(Apps(n("f"), p, g))?;
+            }
+            "close-pi-nil" | "close-lam-nil" | "close-pi-snoc" | "close-lam-snoc" => {
+                let e = n("e");
+                let out = if rule.ends_with("-nil") {
+                    require(
+                        *array("xs")? == ArrayNode::Nil,
+                        "expected empty binder array",
+                    )?;
+                    e
+                } else {
+                    let (p, x, d, ty, body) = (n("p"), n("x"), n("d"), n("A"), n("body"));
+                    require(
+                        *array("xs")?
+                            == ArrayNode::Snoc {
+                                prefix: p,
+                                entry: x,
+                            }
+                            && *expr("x")? == ExprNode::Fvar { level: d, ty }
+                            && *array("nil")? == ArrayNode::Nil
+                            && *array("args")?
+                                == ArrayNode::Snoc {
+                                    prefix: n("nil"),
+                                    entry: x,
+                                },
+                        "telescope closing local mismatch",
+                    )?;
+                    premise(Abs(e, n("args"), d, 0, body))?;
+                    require(
+                        stores.expressions.get(body)?.fvb <= d,
+                        "telescope closing left a free variable at or above the binder level",
+                    )?;
+                    let (wrapped, out) = (n("wrapped"), n("out"));
+                    let pi = rule == "close-pi-snoc";
+                    require(
+                        *expr("wrapped")?
+                            == if pi {
+                                ExprNode::Pi { domain: ty, body }
+                            } else {
+                                ExprNode::Lam { domain: ty, body }
+                            },
+                        "telescope closing binder mismatch",
+                    )?;
+                    premise(if pi {
+                        ClosePi(wrapped, p, out)
+                    } else {
+                        CloseLam(wrapped, p, out)
+                    })?;
+                    out
+                };
+                require(
+                    stores.expressions.get(e)?.lbr == 0 && stores.expressions.get(out)?.lbr == 0,
+                    "telescope closing has loose bound variables",
+                )?;
+            }
             "ind-args-base" => {}
             "ind-args-snoc" => {
                 let (p, x, params, block) = (n("p"), n("x"), n("params"), n("block"));

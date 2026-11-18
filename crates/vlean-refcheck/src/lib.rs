@@ -9,7 +9,7 @@ mod ranked;
 mod stores;
 mod structural;
 
-use std::fmt;
+use std::{collections::BTreeSet, fmt};
 use vlean_cert::schema::{catalog, FieldType, RuleSchema};
 use vlean_cert::{Certificate, Digest, Field, Fields, RuleInstance, VERSION};
 use vlean_hash as hash;
@@ -122,16 +122,30 @@ pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result
     let mut ranked = Vec::new();
     let mut unranked = Vec::new();
     let mut direct = Vec::new();
+    let mut spans = BTreeSet::new();
     for (index, row) in certificate.rules.iter().enumerate() {
         let checked = (|| {
             catalog().validate_rule_shape(row)?;
             let schema = catalog().rule(&row.rule).expect("checked rule name");
             validate_fields(row, schema, &stores)?;
+            if row.rule == "admission-span" {
+                let first = number(&row.fields, "first");
+                let last = number(&row.fields, "last");
+                require(
+                    first > 0 && first < last && last < rank_limit,
+                    "invalid admission span",
+                )?;
+                spans.insert((first, last, Some(number(&row.fields, "owner"))));
+                return Ok(());
+            }
             if let Some(rank) = row.rank {
                 require(
                     rank > 0 && rank < rank_limit,
                     "conclusion rank out of range",
                 )?;
+                if vlean_cert::schema::is_point_admission(&row.rule) {
+                    spans.insert((rank, rank, None));
+                }
                 if row.rule == "adm-empty" {
                     hashes.empty_block(
                         &stores,
@@ -152,6 +166,11 @@ pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result
             Ok(())
         })();
         checked.map_err(|error| rule_error(index, row, error))?;
+    }
+    let mut previous = 0;
+    for (first, last, _) in spans {
+        require(previous < first, "overlapping admission spans")?;
+        previous = last;
     }
     direct.sort_unstable_by_key(|&(rank, index, _)| (rank, index));
     for (_, index, row) in direct {

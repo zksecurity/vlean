@@ -183,6 +183,20 @@ fn opens_dependent_telescope_with_fresh_and_shared_locals() {
     assert_eq!(recording.free_variables()[x].level, 1);
     assert_eq!(recording.free_variables()[x].ty, *a);
     assert_eq!(recording.rules().last().unwrap().instance.rank, Some(rank));
+    assert_eq!(
+        recording
+            .close_telescope(&mut tc, result, &xs, true)
+            .unwrap(),
+        ty
+    );
+    let lambda = recording.close_telescope(&mut tc, *x, &xs, false).unwrap();
+    let applied = recording.apps(&mut tc, lambda, &xs).unwrap();
+    assert_eq!(tc.env.store.app_args(applied), xs);
+    let combined = recording.concat(&xs[..1], &xs[1..]).unwrap();
+    assert_eq!(
+        recording.expression_arrays()[combined as usize].unwrap().1,
+        *x
+    );
 
     let (ys, shared_result, _) = recording
         .open_pi_telescope(&mut tc, ty, &[Some(*a), None])

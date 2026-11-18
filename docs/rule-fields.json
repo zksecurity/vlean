@@ -2242,6 +2242,123 @@
         { "fact": "Red(t,reduced)", "optional_equal": ["t", "reduced"] },
         { "fact": "Positive(opened,block,params,levels,recursive,i,nidx)", "optional_equal": null }
       ]
+    },
+    {
+      "rule": "admission-span",
+      "fields": {
+        "first": "natural",
+        "last": "natural",
+        "owner": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "AdmissionSpan(owner,first,last)",
+      "premises": []
+    },
+    {
+      "rule": "concat-nil",
+      "fields": {
+        "a": "expression_array",
+        "b": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "Concat(a,b)=a",
+      "premises": []
+    },
+    {
+      "rule": "concat-snoc",
+      "fields": {
+        "a": "expression_array",
+        "b": "expression_array",
+        "p": "expression_array",
+        "out": "expression_array",
+        "q": "expression_array",
+        "x": "expression"
+      },
+      "ranked": false,
+      "conclusion": "Concat(a,b)=out",
+      "premises": []
+    },
+    {
+      "rule": "apps-nil",
+      "fields": {
+        "f": "expression",
+        "xs": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "Apps(f,xs)=f",
+      "premises": []
+    },
+    {
+      "rule": "apps-snoc",
+      "fields": {
+        "f": "expression",
+        "xs": "expression_array",
+        "p": "expression_array",
+        "x": "expression",
+        "g": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "Apps(f,xs)=out",
+      "premises": []
+    },
+    {
+      "rule": "close-pi-nil",
+      "fields": {
+        "e": "expression",
+        "xs": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "ClosePi(e,xs)=e",
+      "premises": []
+    },
+    {
+      "rule": "close-pi-snoc",
+      "fields": {
+        "e": "expression",
+        "xs": "expression_array",
+        "p": "expression_array",
+        "x": "expression",
+        "A": "expression",
+        "d": "natural",
+        "nil": "expression_array",
+        "args": "expression_array",
+        "body": "expression",
+        "wrapped": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "ClosePi(e,xs)=out",
+      "premises": []
+    },
+    {
+      "rule": "close-lam-nil",
+      "fields": {
+        "e": "expression",
+        "xs": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "CloseLam(e,xs)=e",
+      "premises": []
+    },
+    {
+      "rule": "close-lam-snoc",
+      "fields": {
+        "e": "expression",
+        "xs": "expression_array",
+        "p": "expression_array",
+        "x": "expression",
+        "A": "expression",
+        "d": "natural",
+        "nil": "expression_array",
+        "args": "expression_array",
+        "body": "expression",
+        "wrapped": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "CloseLam(e,xs)=out",
+      "premises": []
     }
   ],
   "imports": [

@@ -14,6 +14,7 @@ use crate::{
 use std::collections::HashMap;
 use vlean_cert::{Field, RuleInstance};
 mod admission;
+mod construction;
 #[cfg(feature = "recorder-metrics")]
 pub mod metrics;
 pub use admission::AdmittedDeclaration;

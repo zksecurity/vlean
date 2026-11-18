@@ -812,6 +812,14 @@ One rule group per kind:
 Admission follows the kernel's stages, each providing facts at increasing admission ranks so that
 later stages may use earlier ones and nothing may use itself.
 
+Each staged block reserves a disjoint closed interval of admission ranks. Existing admissions
+occupy point intervals. The exact ordered type-slot array identifies the block within its
+interval. Only provisional type facts may become available inside the interval. A provisional
+fact must require a completed block with the same owner and endpoints. This prevents a definition
+or another block from becoming visible between type publication and constructor validation.
+Otherwise an intervening definition could hide an occurrence of the block from a syntactic
+positivity check. Judgment premises still use the ordinary strict rank ordering.
+
 1. **Types.** Each inductive's type is a telescope of the shared parameters and its indices ending
    in a sort. The types become usable as constants.
 2. **Constructors.** Each constructor type checks; its parameters match the block's; each field's
@@ -2119,6 +2127,7 @@ discharged, which yields an honest conditional proof.
 | 45 | Naive A4 circuit profile | One AIR per wire rule, 28-bit natural and rank profile over one 16-bit table, axiom prefix membership and inclusion both ways for union, required boundary AIRs (section 11.10) | Draft choice in A4 |
 | 46 | First C1 admission slice | Admit constructor-free singleton sort types and their recursors with one ranked row. Check the canonical recursor syntax against the inductive slot and keep the hashing and certificate transports (section 11.11) | Draft choice in C1 |
 | 47 | Direct constructor admission | Fold exact constructor and computation-rule arrays. Publish constructors only with checked block context and exact list membership. Use one rank for block members and earlier typing evidence for closed external fields (section 11.12). | Draft choice in C1 |
+| 48 | Admission intervals | Reserve a disjoint rank interval for each staged inductive block. Its ordered type array identifies the interval. Provisional type facts require completion by the same block, and other admissions use point intervals (section 8.9). | Draft choice in C1 |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
 Rows 19 to 29, 34, 37, 39, 40, 41, 42, 43, 44, and 45 were written into the draft without being put to the user as questions. They are the
@@ -2335,7 +2344,7 @@ assumption elsewhere.
 | Item | Decided in |
 |---|---|
 | Hashing of nested inductive blocks: auxiliary types and their recursors (`docs/hashing.md` section 9); the primitives table digest | milestone M4 (non-nested blocks are fixed by `docs/hashing.md` section 5.2) |
-| Telescope closing, general staged admission and recursor construction, inductive reduction and equality, literals, projections, and quotients | milestones M3 and M4 (current telescope opening, hashing, positivity and admission rules are specified in `docs/rules.md`) |
+| General staged admission and recursor construction, inductive reduction and equality, literals, projections, and quotients | milestones M3 and M4 (current telescope opening and closing, hashing, positivity and admission rules are specified in `docs/rules.md`) |
 | Bit widths of identifiers, ranks, strata, fv-levels, and universe-parameter indices; maximum Merkle path length | real values after step 5 (the toy used 10 bits throughout, section 10.3 item 9) |
 | The real link and join logic (Merkle path AIR, strata checks, weakening) inside the 8 spare AIRs; arity above two; the depth-tolerant `VerifierPvsAir` variant | milestone M2 (layout, key count, and presets fixed by step 1, section 10.3) |
 | Library batch time/heap/row budgets beyond the explicit A2 coverage-scan cap (section 11.8) | phase D planner measurements |
