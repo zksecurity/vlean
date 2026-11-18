@@ -22,11 +22,21 @@ pub struct KernelError(pub String, ErrorKind);
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ErrorKind {
     Operational,
+    QuotientImport,
     NotApplicable,
 }
 impl KernelError {
     pub fn operational(message: String) -> Self {
         Self(message, ErrorKind::Operational)
+    }
+    pub(crate) fn quotient_import() -> Self {
+        Self(
+            "quotient import not supported by certificate v1".into(),
+            ErrorKind::QuotientImport,
+        )
+    }
+    pub fn is_quotient_import(&self) -> bool {
+        self.1 == ErrorKind::QuotientImport
     }
     /// A reconstruction rule does not apply or cannot be represented; try an alternative.
     pub(crate) fn not_applicable(message: impl Into<String>) -> Self {
@@ -967,6 +977,7 @@ impl<'a> TypeChecker<'a> {
             ExprNode::NatLit(_) => major = self.nat_lit_to_constructor(major)?,
             ExprNode::StrLit(_) => {
                 let c = self.string_lit_to_constructor(major)?;
+                crate::fragment::observe_gap("string-iota-major");
                 major = self.whnf(c)?;
             }
             _ => {
@@ -1033,6 +1044,7 @@ impl<'a> TypeChecker<'a> {
         if args.len() > mk_pos + 1 {
             r = self.st().apps(r, &args[mk_pos + 1..]);
         }
+        crate::fragment::observe_gap("quotient-reduction");
         self.stats.bump("quot");
         Ok(Some(r))
     }
@@ -1078,6 +1090,7 @@ impl<'a> TypeChecker<'a> {
     fn reduce_proj_core(&mut self, mut c: E, sname: N, idx: u32) -> R<Option<E>> {
         if matches!(self.node(c), ExprNode::StrLit(_)) {
             let k = self.string_lit_to_constructor(c)?;
+            crate::fragment::observe_gap("string-projection-major");
             c = self.whnf(k)?;
         }
         let args = self.env.store.app_args(c);
@@ -1324,6 +1337,7 @@ impl<'a> TypeChecker<'a> {
                 }
                 let v = self.nat_val(x) + 1u32;
                 self.check_nat_size(&v)?;
+                crate::fragment::observe_gap("Nat.succ");
                 self.stats.bump("nat_op");
                 return Ok(Some(self.st().nat_lit(v)));
             }
@@ -1339,6 +1353,9 @@ impl<'a> TypeChecker<'a> {
                 return Ok(None);
             };
             self.stats.bump("nat_op");
+            if !matches!(op, "add" | "ble") {
+                crate::fragment::observe_gap(op);
+            }
             let r = match op {
                 "add" => x + y,
                 "sub" => {
@@ -1819,6 +1836,7 @@ impl<'a> TypeChecker<'a> {
         if let (ExprNode::StrLit(_), ExprNode::App(f, _)) = (self.node(t), self.node(s)) {
             if self.is_const_named(f, self.env.prims.string_of_list) {
                 let c = self.string_lit_to_constructor(t)?;
+                crate::fragment::observe_gap("string-literal-expansion");
                 let w = self.whnf(c)?;
                 return Ok(lb(self.is_def_eq_core(w, s)?));
             }

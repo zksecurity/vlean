@@ -1,0 +1,217 @@
+#!/usr/bin/env python3
+"""Scan a whole lean4export with the release vlean-coverage worker (Linux, Python 3.14)."""
+import argparse
+from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import resource
+import shlex
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+CLASSES = ("ok", "uncovered", "recorder-defect", "replay-reject", "resource-limit",
+           "kernel-reject", "not-attempted", "air-reject")
+
+
+def shard(value):
+    i, n = map(int, value.split("/"))
+    if not 0 <= i < n:
+        raise ValueError("expected 0 <= index < count")
+    return i, n
+
+
+def positive(value):
+    n = int(value)
+    if n <= 0:
+        raise ValueError("expected positive integer")
+    return n
+
+
+def configure_child():
+    # Match the CLI's deep recursion stack, without starting threads before fork.
+    _, hard = resource.getrlimit(resource.RLIMIT_STACK)
+    resource.setrlimit(resource.RLIMIT_STACK, (min(1 << 30, hard) if hard >= 0 else 1 << 30, hard))
+
+
+@contextmanager
+def server(args, work):
+    path = work / "socket"
+    command = [ROOT / "target/release/vlean-coverage", args.input, path, work / "manifest",
+               str(args.max_rows), args.keep or "-", "air" if args.air else "-"]
+    process = subprocess.Popen(command, stdout=subprocess.PIPE, text=True, start_new_session=True,
+                               preexec_fn=configure_child, env={**os.environ, "RAYON_NUM_THREADS": "1"})
+    done = threading.Event()
+    rss = [0]
+
+    def monitor():
+        while not done.is_set():
+            try:
+                children = Path(f"/proc/{process.pid}/task/{process.pid}/children").read_text().split()
+                pages = 0
+                for pid in [process.pid, os.getpid(), *children]:
+                    try:
+                        pages += int(Path(f"/proc/{pid}/statm").read_text().split()[1])
+                    except (FileNotFoundError, ProcessLookupError, IndexError):
+                        pass
+                rss[0] = max(rss[0], pages * os.sysconf("SC_PAGE_SIZE"))
+            except FileNotFoundError:
+                pass
+            done.wait(.1)
+
+    sampler = threading.Thread(target=monitor)
+    sampler.start()
+    try:
+        if process.stdout.readline().strip() != "ready":
+            raise RuntimeError(f"loader failed ({process.wait()})")
+        yield path, rss
+    finally:
+        done.set()
+        sampler.join()
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        process.wait()
+        process.stdout.close()
+
+
+class Worker(threading.local):
+    sock = None
+
+    def connect(self, path):
+        self.sock = socket.socket(socket.AF_UNIX)
+        self.sock.connect(str(path))
+        self.stream = self.sock.makefile("rb")
+        self.pid = int(self.stream.readline())
+
+    def close(self):
+        self.stream.close()
+        self.sock.close()
+        self.sock = None
+
+    def run(self, unit, path, seconds):
+        if not self.sock:
+            self.connect(path)
+        self.sock.settimeout(None)
+        self.sock.sendall(f"{unit['index']}\n".encode())
+        fields = dict(steps=[], reason=None, rule_rows=None, store_rows=None)
+        phase = "prefix"
+        start = time.monotonic()
+        try:
+            while True:
+                line = self.stream.readline()
+                if not line:
+                    raise EOFError
+                event = json.loads(line)
+                fields.update(event)
+                if "class" in event:
+                    break
+                phase = event["phase"]
+                if phase == "native":
+                    start = time.monotonic()
+                self.sock.settimeout(max(.001, seconds - (time.monotonic() - start)))
+        except TimeoutError:
+            os.kill(self.pid, signal.SIGKILL)
+            self.close()
+            fields.update({"class": "resource-limit", "sub_class": "wall-seconds", "reason": seconds})
+        except (EOFError, ConnectionError):
+            self.close()
+            fields.update({"class": "not-attempted", "sub_class": "worker-exit",
+                           "reason": f"worker exited during {phase}"})
+        return unit | fields | {"wall_seconds": round(time.monotonic()-start, 6)}
+
+
+def distribution(counts):
+    if not counts:
+        return None
+    def quantile(q):
+        threshold = math.ceil(q * sum(counts.values()))
+        n = 0
+        for value, freq in sorted(counts.items()):
+            n += freq
+            if n >= threshold:
+                return value
+    return dict(median=quantile(.5), p99=quantile(.99), maximum=max(counts))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("input", type=Path)
+    parser.add_argument("output", type=Path, help="new directory for units.ndjson and summary.json")
+    parser.add_argument("--jobs", type=positive, default=16)
+    parser.add_argument("--max-rows", type=positive, default=32768)
+    parser.add_argument("--seconds", type=positive, default=60)
+    parser.add_argument("--shard", type=shard, default=(0, 1), metavar="I/N")
+    parser.add_argument("--air", action="store_true", help="debug all replayed units of this selection")
+    parser.add_argument("--indices", type=Path, help="JSON array of selected unit indices")
+    parser.add_argument("--keep", type=Path)
+    args = parser.parse_args()
+    args.output.mkdir(parents=True, exist_ok=False)
+    if args.keep:
+        args.keep.mkdir(parents=True, exist_ok=False)
+    start = time.monotonic()
+    worker = Worker()
+    classes = Counter(dict.fromkeys(CLASSES, 0))
+    units = classes.copy()
+    subclasses = Counter()
+    examples = defaultdict(list)
+    sizes = Counter()
+    stores = Counter()
+    top = []
+    selected = set(json.loads(args.indices.read_text())) if args.indices else None
+    checked = 0
+    unfold = 0
+    with tempfile.TemporaryDirectory(dir=args.output) as temp:
+        work = Path(temp)
+        with server(args, work) as (path, rss), (work / "manifest").open() as manifest, \
+                (args.output / "units.ndjson").open("x") as out, ThreadPoolExecutor(args.jobs) as pool:
+            chosen = (u for line in manifest if (u := json.loads(line))["index"] % args.shard[1] == args.shard[0]
+                      and (selected is None or u["index"] in selected))
+            for row in pool.map(lambda u: worker.run(u, path, args.seconds), chosen, buffersize=2*args.jobs):
+                print(json.dumps(row, separators=(",", ":")), file=out)
+                key = row["class"]
+                sub = row["sub_class"]
+                n = len(row["members"])
+                units[key] += 1
+                classes[key] += n
+                subclasses[sub] += n
+                examples[sub].extend(row["members"][:max(0, 20-len(examples[sub]))])
+                if row.get("phase") in ("emit","replay","air") or sub in ("theorem-unfolding","native-rejection"):
+                    checked += n
+                if sub == "theorem-unfolding":
+                    unfold += n
+                if key == "ok":
+                    r = row["rule_rows"]
+                    s = max(row["store_rows"].values())
+                    sizes[r] += 1
+                    stores[s] += 1
+                    top.append((r, row["name"], s))
+                    top.sort(reverse=True)
+                    del top[50:]
+    with args.input.open("rb") as source:
+        digest = hashlib.file_digest(source, "sha256").hexdigest()
+    result = dict(command=shlex.join(sys.argv), commit=subprocess.check_output(
+        ["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip(), input_sha256=digest,
+        declarations=sum(classes.values()), units=sum(units.values()), classes=classes, unit_classes=units,
+        sub_classes=subclasses, examples=examples, native_checked=checked, needs_theorem_unfolding=unfold,
+        rule_rows=distribution(sizes), largest_store_rows=distribution(stores),
+        largest_units=[dict(name=name,rule_rows=r,largest_store=s) for r,name,s in top],
+        wall_seconds=round(time.monotonic()-start,3), sampled_peak_rss_bytes=rss[0],
+        caps=dict(live_rows=args.max_rows, wall_seconds=args.seconds))
+    (args.output / "summary.json").write_text(json.dumps(result,indent=2)+"\n")
+    print(json.dumps({k:result[k] for k in ("classes","wall_seconds","sampled_peak_rss_bytes")}))
+
+
+if __name__ == "__main__":
+    main()

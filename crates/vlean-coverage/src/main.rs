@@ -1,0 +1,279 @@
+//! Linux copy-on-write worker server for scripts/coverage.py. The parent loads the
+//! two export readers once. Only single-threaded processes fork. Each child receives
+//! increasing unit indices and owns its scratch arena and optional AIR debugger.
+mod air;
+use eyre::{ensure, Result};
+use serde_json::{json, Value};
+use std::{
+    collections::{HashMap, HashSet},
+    fs::File,
+    io::{BufRead, BufReader, BufWriter, Write},
+    os::unix::net::{UnixListener, UnixStream},
+    path::Path,
+};
+use vlean_hash as hash;
+use vlean_trace::{
+    certificate::{emit_unit, Boundary},
+    env::{self, ConstInfo, ConstKind, Declaration, Env},
+    fragment::observed_gaps,
+    inductive,
+    tc::{Options, TypeChecker},
+};
+
+fn members(d: &Declaration) -> Vec<&ConstInfo> {
+    match d {
+        Declaration::Simple(c) => vec![c],
+        Declaration::Inductive { types, ctors, recs } => {
+            types.iter().chain(ctors).chain(recs).collect()
+        }
+    }
+}
+
+fn native(env: &mut Env, d: &Declaration, unfold_theorems: bool) -> vlean_trace::tc::R<()> {
+    let cp = env.store.checkpoint();
+    let opts = Options { unfold_theorems };
+    let result = match d {
+        Declaration::Simple(c) => TypeChecker::new(env, opts).check_simple(c),
+        Declaration::Inductive { types, ctors, recs } => {
+            inductive::add_inductive(env, opts, types.clone(), ctors.clone(), recs.clone())
+                .map(|_| ())
+        }
+    };
+    if matches!(d, Declaration::Inductive { .. }) {
+        for c in members(d) {
+            env.consts.remove(&c.name);
+        }
+    }
+    env.store.rollback(cp);
+    result
+}
+
+fn failure(class: &str, sub: &str, reason: impl ToString) -> Value {
+    json!({"class":class,"sub_class":sub,"reason":reason.to_string()})
+}
+
+struct Scan {
+    env: Env,
+    decls: Vec<Declaration>,
+    boundary: Boundary,
+    expected: HashMap<u32, hash::Digest>,
+    cores: HashSet<[u32; 8]>,
+}
+
+impl Scan {
+    fn load(input: &str, manifest: &Path) -> Result<Self> {
+        let reader = || File::open(input).map(|f| BufReader::with_capacity(1 << 20, f));
+        let mut source = vlean_import::Import::new();
+        source.read(reader()?)?;
+        let expected = (0..source.decls.len())
+            .map(|i| (source.decls[i].name, source.core(i as u32)))
+            .collect::<HashMap<_, _>>();
+        let cores = expected.values().map(hash::to_u32s).collect();
+        // Only the frozen declaration metadata is needed by Boundary::from_export.
+        let mut metadata = vlean_import::Import::new();
+        metadata.names = std::mem::take(&mut source.names);
+        metadata.decls = std::mem::take(&mut source.decls);
+        metadata.axiom_sets = std::mem::take(&mut source.axiom_sets);
+        metadata.blocks = std::mem::take(&mut source.blocks);
+        drop(source);
+        let mut source = metadata;
+        let (env, mut decls) = env::load(reader()?).map_err(eyre::Report::msg)?;
+        decls.retain(|d| members(d).iter().any(|c| expected.contains_key(&c.name)));
+        let boundary = Boundary::from_export(&env, &decls, &mut source)?;
+        let mut seen = HashSet::new();
+        let mut out = BufWriter::new(File::create(manifest)?);
+        for (i, d) in decls.iter().enumerate() {
+            let cs = members(d);
+            let kind = match cs[0].kind {
+                ConstKind::Axiom => "axiom",
+                ConstKind::Def { .. } => "definition",
+                ConstKind::Thm { .. } => "theorem",
+                ConstKind::Quot(_) => "quotient",
+                ConstKind::Opaque { .. } => "opaque",
+                _ => "inductive-block",
+            };
+            for c in &cs {
+                ensure!(
+                    expected.contains_key(&c.name) && seen.insert(c.name),
+                    "mismatched importer member"
+                );
+            }
+            let names: Vec<_> = cs.iter().map(|c| env.name_string(c.name)).collect();
+            writeln!(
+                out,
+                "{}",
+                json!({"index":i,"name":names[0],"kind":kind,"members":names})
+            )?;
+        }
+        ensure!(
+            seen.len() == expected.len(),
+            "importer declarations missing from port"
+        );
+        out.flush()?;
+        Ok(Self {
+            env,
+            decls,
+            boundary,
+            expected,
+            cores,
+        })
+    }
+
+    fn worker(
+        &mut self,
+        mut sock: UnixStream,
+        max_rows: usize,
+        keep: Option<&Path>,
+        air: bool,
+    ) -> Result<()> {
+        writeln!(sock, "{}", std::process::id())?;
+        let mut next = 0;
+        let mut debugger = None;
+        for line in BufReader::new(sock.try_clone()?).lines() {
+            let i: usize = line?.parse()?;
+            ensure!(
+                next <= i && i < self.decls.len(),
+                "worker index out of order"
+            );
+            for d in &self.decls[next..i] {
+                for c in members(d) {
+                    self.env.add(c.clone());
+                }
+            }
+            let d = &self.decls[i];
+            next = i + 1;
+            writeln!(sock, "{}", json!({"phase":"native"}))?;
+            let (accepted, steps) = observed_gaps(|| native(&mut self.env, d, false));
+            let result = if let Err(e) = accepted {
+                if native(&mut self.env, d, true).is_ok() {
+                    failure("uncovered", "theorem-unfolding", e)
+                } else {
+                    failure("kernel-reject", "native-rejection", e)
+                }
+            } else {
+                writeln!(sock, "{}", json!({"phase":"emit","steps":steps}))?;
+                match emit_unit(&mut self.env, &mut self.boundary, d, max_rows) {
+                    Err((e, hit)) => {
+                        if hit {
+                            failure("resource-limit", "live-rows", max_rows)
+                        } else if matches!(d,Declaration::Simple(c) if matches!(c.kind,ConstKind::Quot(_)))
+                        {
+                            failure("uncovered", "quotient-admission", e)
+                        } else if e.is_quotient_import() {
+                            failure("uncovered", "quotient-import", e)
+                        } else if let Some(step) = steps.first() {
+                            failure("uncovered", step, e)
+                        } else {
+                            failure("recorder-defect", "reconstruction", e)
+                        }
+                    }
+                    Ok(cert) => {
+                        let stores = json!({"expressions":cert.stores.expressions.rows.len(),"levels":cert.stores.levels.rows.len(),"expression_arrays":cert.stores.expression_arrays.rows.len(),"level_arrays":cert.stores.level_arrays.rows.len(),"axiom_sets":cert.stores.axiom_sets.len(),"slots":cert.slots.rows.len()});
+                        writeln!(
+                            sock,
+                            "{}",
+                            json!({"phase":"replay","rule_rows":cert.rules.len(),"store_rows":stores})
+                        )?;
+                        let checked = vlean_refcheck::check(&cert);
+                        let expected = members(d)
+                            .iter()
+                            .map(|c| self.expected[&c.name])
+                            .collect::<Vec<_>>();
+                        let mut result = match checked {
+                            Err(e) => failure("replay-reject", "reference-check", e),
+                            Ok(batch)
+                                if batch.export_root
+                                    != hash::to_u32s(&hash::export_tree(&expected))
+                                    || batch.imports.iter().any(|c| {
+                                        !self.cores.contains(&hash::to_u32s(&hash::core(
+                                            &hash::from_u32s(c.address),
+                                            &hash::from_u32s(c.info),
+                                            &hash::from_u32s(c.axioms),
+                                        )))
+                                    }) =>
+                            {
+                                failure(
+                                    "replay-reject",
+                                    "importer-commitment",
+                                    "public boundary differs from importer",
+                                )
+                            }
+                            Ok(batch) if air => {
+                                writeln!(sock, "{}", json!({"phase":"air"}))?;
+                                match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                                    debugger
+                                        .get_or_insert_with(air::Debugger::new)
+                                        .check(&cert, &batch)
+                                })) {
+                                    Ok(Ok(())) => json!({"class":"ok","sub_class":"ok"}),
+                                    Ok(Err(e)) => failure("air-reject", "trace-generation", e),
+                                    Err(p) => failure(
+                                        "air-reject",
+                                        "debugger",
+                                        p.downcast_ref::<String>()
+                                            .map(String::as_str)
+                                            .or_else(|| p.downcast_ref::<&str>().copied())
+                                            .unwrap_or("AIR debugger panic"),
+                                    ),
+                                }
+                            }
+                            Ok(_) => json!({"class":"ok","sub_class":"ok"}),
+                        };
+                        if let Some(dir) = keep {
+                            let mut writer =
+                                BufWriter::new(File::create(dir.join(format!("{i}.bin")))?);
+                            cert.write(&mut writer, vlean_cert::Format::Bincode)?;
+                            writer.flush()?;
+                        }
+                        result["store_rows"] = stores;
+                        result["rule_rows"] = cert.rules.len().into();
+                        result
+                    }
+                }
+            };
+            for c in members(d) {
+                self.env.add(c.clone());
+            }
+            writeln!(sock, "{result}")?;
+        }
+        Ok(())
+    }
+}
+
+fn main() -> Result<()> {
+    let args = std::env::args().skip(1).collect::<Vec<_>>();
+    let [input, socket, manifest, rows, keep, air] = args.as_slice() else {
+        eyre::bail!("invoke via scripts/coverage.py INPUT OUTPUT")
+    };
+    let rows = rows.parse()?;
+    let mut scan = Scan::load(input, Path::new(manifest))?;
+    let listener = UnixListener::bind(socket)?;
+    ensure!(
+        std::fs::read_dir("/proc/self/task")?.count() == 1,
+        "fork requires a single-threaded loader"
+    );
+    // No background threads or inherited userspace locks. Auto-reap worker processes.
+    unsafe {
+        libc::signal(libc::SIGCHLD, libc::SIG_IGN);
+    }
+    println!("ready");
+    for sock in listener.incoming() {
+        let sock = sock?;
+        let pid = unsafe { libc::fork() };
+        ensure!(pid >= 0, "fork failed: {}", std::io::Error::last_os_error());
+        if pid == 0 {
+            drop(listener);
+            let result = scan.worker(
+                sock,
+                rows,
+                (keep != "-").then(|| Path::new(keep)),
+                air == "air",
+            );
+            if let Err(e) = &result {
+                eprintln!("worker: {e:#}");
+            }
+            unsafe { libc::_exit(i32::from(result.is_err())) }
+        }
+    }
+    Ok(())
+}

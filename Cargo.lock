@@ -2338,6 +2338,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "vlean-coverage"
+version = "0.0.0"
+dependencies = [
+ "eyre",
+ "libc",
+ "openvm-stark-backend",
+ "serde_json",
+ "vlean-cert",
+ "vlean-circuit",
+ "vlean-hash",
+ "vlean-import",
+ "vlean-refcheck",
+ "vlean-spike",
+ "vlean-trace",
+]
+
+[[package]]
 name = "vlean-hash"
 version = "0.0.0"
 dependencies = [

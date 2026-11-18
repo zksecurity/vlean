@@ -671,7 +671,7 @@ impl<'a> Materializer<'a> {
             ConstKind::Induct { .. } => c::SlotKind::Inductive,
             ConstKind::Ctor { .. } => c::SlotKind::Constructor,
             ConstKind::Rec { .. } => c::SlotKind::Recursor,
-            _ => return error("quotient import not supported by certificate v1"),
+            _ => return Err(KernelError::quotient_import()),
         };
         let admitted = self.r.admissions().get(&n).cloned();
         let bind_value = admitted.is_some()
@@ -1530,4 +1530,52 @@ mod review_tests {
         assert_eq!(class, "recorder_defect");
         assert_eq!(reason, error.0);
     }
+}
+
+/// Attempt a fresh conditional batch, publishing every member of a selected block.
+pub fn emit_unit(
+    env: &mut Env,
+    boundary: &mut Boundary,
+    d: &Declaration,
+    max_rows: usize,
+) -> Result<c::Certificate, (KernelError, bool)> {
+    let cp = env.store.checkpoint();
+    let names = env.names.len();
+    let mut r = Recording::new();
+    r.set_row_limit(Some(max_rows));
+    let result = (|| {
+        let exports = match d {
+            Declaration::Simple(c) => {
+                if boundary.get(c.name)?.interface != *c {
+                    return error("declaration differs from frozen interface");
+                }
+                r.admit_declaration(
+                    env,
+                    c.clone(),
+                    u64::from(c.name),
+                    Options {
+                        unfold_theorems: false,
+                    },
+                )?;
+                vec![c.name]
+            }
+            Declaration::Inductive { types, ctors, recs } => {
+                record_inductive(&mut r, env, boundary, types, ctors, recs)?;
+                types
+                    .iter()
+                    .chain(ctors)
+                    .chain(recs)
+                    .map(|c| c.name)
+                    .collect()
+            }
+        };
+        Materializer::new(env, &r, boundary, [0; 8]).finish(&exports)
+    })();
+    if env.names.len() != names {
+        env.consts.retain(|&name, _| (name as usize) < names);
+        boundary.entries.retain(|&name, _| (name as usize) < names);
+        env.names.truncate(names);
+    }
+    env.store.rollback(cp);
+    result.map_err(|e| (e, r.row_limit_hit()))
 }

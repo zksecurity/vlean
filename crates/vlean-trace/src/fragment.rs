@@ -126,3 +126,23 @@ impl FragmentReport {
             .count()
     }
 }
+
+// A block creates several short-lived type checkers. Scope observations to the entire
+// native attempt, including those checkers, and never mix in recorder search.
+thread_local! {
+    static GAPS: std::cell::RefCell<Option<std::collections::BTreeSet<&'static str>>> = const { std::cell::RefCell::new(None) };
+}
+
+pub(crate) fn observe_gap(step: &'static str) {
+    GAPS.with_borrow_mut(|gaps| {
+        if let Some(gaps) = gaps {
+            gaps.insert(step);
+        }
+    });
+}
+
+pub fn observed_gaps<T>(f: impl FnOnce() -> T) -> (T, std::collections::BTreeSet<&'static str>) {
+    GAPS.set(Some(Default::default()));
+    let result = f();
+    (result, GAPS.take().unwrap())
+}

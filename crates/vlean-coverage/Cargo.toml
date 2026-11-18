@@ -1,0 +1,19 @@
+[package]
+name = "vlean-coverage"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+vlean-trace = { path = "../vlean-trace" }
+vlean-import = { path = "../vlean-import" }
+vlean-refcheck = { path = "../vlean-refcheck" }
+vlean-cert = { path = "../vlean-cert" }
+vlean-hash = { path = "../vlean-hash" }
+vlean-circuit = { path = "../vlean-circuit" }
+vlean-spike = { path = "../vlean-spike" }
+openvm-stark-backend = { workspace = true, features = ["parallel", "test-utils"] }
+eyre.workspace = true
+serde_json.workspace = true
+libc = "0.2"
