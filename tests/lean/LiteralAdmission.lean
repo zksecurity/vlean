@@ -13,3 +13,6 @@ def computedLiteralIndex : LiteralIndex (Nat.add 16777215 1) := LiteralIndex.car
 
 def literalZeroIndex : LiteralIndex Nat.zero := LiteralIndex.zero
 def literalSuccessorIndex : LiteralIndex (Nat.succ 16777215) := LiteralIndex.carry
+
+theorem literalBleTrue : Nat.ble (Nat.succ 55296) 4294967296 = true := rfl
+theorem literalBleFalse : Nat.ble 16777216 16777215 = false := rfl

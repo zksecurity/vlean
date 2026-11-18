@@ -437,6 +437,26 @@ pub fn string_address() -> Digest {
     ])
 }
 
+/// Primitive addresses from the pinned Lean v4.36.0 Init.
+pub fn nat_ble_address() -> Digest {
+    from_u32s([
+        619357903, 1063246136, 1911902677, 1988358826, 631168926, 540882727, 552912943, 432868492,
+    ])
+}
+
+pub fn bool_constructor_address(value: bool) -> Digest {
+    from_u32s(if value {
+        [
+            800706551, 831079605, 155637091, 2169701, 282556768, 1603371504, 1253029524, 1502047259,
+        ]
+    } else {
+        [
+            1988124371, 114037061, 1756090106, 85558660, 1213847801, 527674986, 577456279,
+            1735100258,
+        ]
+    })
+}
+
 /// Address of Nat.add in the pinned Lean v4.36.0 Init export.
 /// `crates/vlean-import/tests/pinned_addresses.rs` derives it with the importer.
 pub fn nat_add_address() -> Digest {

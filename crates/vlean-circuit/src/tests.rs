@@ -2973,6 +2973,28 @@ fn natural_literal_expansion_binds_the_constructor_and_predecessor() {
 }
 
 #[test]
+fn natural_comparison_checks_the_ordered_difference() {
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+    let cert = emit(LITERALS, &["literalBleTrue", "literalBleFalse"]);
+    vlean_refcheck::check(&cert).unwrap();
+    let traces = circuit.traces(&cert, &vk).unwrap();
+    engine.debug(&circuit.airs(), &proving_ctx(&traces));
+    for rule in ["red-nat-ble-true", "red-nat-ble-false"] {
+        let mut bad = cert.clone();
+        let mut extra = cert.rules.iter().find(|r| r.rule == rule).unwrap().clone();
+        extra
+            .fields
+            .insert("gap".into(), Field::Integer(number(&extra, "A")));
+        bad.rules.push(extra);
+        assert!(vlean_refcheck::check(&bad).is_err(), "{rule}");
+        let (traces, _) = crate::witness::build(&circuit, &bad, &vk).unwrap();
+        reject_trace(&engine, &circuit, &traces, rule);
+    }
+}
+
+#[test]
 fn natural_addition_checks_carry_between_digits() {
     let circuit = KernelCircuit::new();
     let engine = engine();

@@ -392,7 +392,7 @@ impl Recording {
     }
 
     pub(super) fn delta_step(&mut self, tc: &mut TypeChecker<'_>, e: E) -> R<(E, Option<u64>)> {
-        if let Some((out, rank)) = self.try_nat_add(tc, e)? {
+        if let Some((out, rank)) = self.try_nat_operation(tc, e)? {
             return Ok((out, Some(rank)));
         }
         if let ExprNode::App(f, a) = tc.env.store.node(e) {

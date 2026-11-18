@@ -29,5 +29,12 @@ fn pinned_primitive_addresses_match_the_init_export() {
         );
     }
     assert_eq!(address(&importer, "Nat.add"), hash::nat_add_address());
+    assert_eq!(address(&importer, "Nat.ble"), hash::nat_ble_address());
+    for (name, value) in [("Bool.true", true), ("Bool.false", false)] {
+        assert_eq!(
+            address(&importer, name),
+            hash::bool_constructor_address(value)
+        );
+    }
     assert_eq!(address(&importer, "String"), hash::string_address());
 }

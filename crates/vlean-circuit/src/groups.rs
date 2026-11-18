@@ -109,6 +109,15 @@ pub(crate) const GROUPS: &[(&str, &[&str])] = &[
     ),
     // `red-nat-add` consumes `Bus::NatAdd`, so these two serve reductions in any batch; in
     // their own group, a batch that adds natural numbers does not pay for admission helpers.
+    (
+        "group-natural-comparison",
+        &[
+            "red-nat-ble-true",
+            "red-nat-ble-false",
+            "red-nat-zero",
+            "red-nat-succ",
+        ],
+    ),
     ("group-nat-add", &["nat-add-nil", "nat-add-snoc"]),
     // `red-iota*`, the projection rules, and structure and unit eta consume `Bus::Concat`,
     // `Bus::Apps`, and `Bus::CtorOf` on the reduction path, in batches that may admit no

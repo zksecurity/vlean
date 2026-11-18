@@ -954,6 +954,15 @@ nat-add-snoc   kind(a) = kind(b) = kind(sum) = nat    NatAdd(a, b, sum, i, carry
                carry ∈ {0, 1}    next ∈ {0, 1}    da + db + carry = ds + next · 2^24
                                                                                ==>  NatAdd(a, b, sum, i + 1, next)
 
+red-nat-ble-{true,false}
+               e = app (app (const(c, lnil)) a) b    Address(c) = pinned Nat.ble
+               e' = const(result_slot, lnil)    Address(result_slot) = pinned Bool.{true,false}
+               ConstType(c) = (0, t) @<r    ConstType(result_slot) = (0, result_type) @<r
+               a ≟ A    b ≟ B   (optional DefEq premises)    A, B, gap are valid natural literals
+               true:  NatAdd(A, gap, B, max(len(A), len(gap), len(B)), 0)
+               false: NatAdd(B, gap, A, max(len(A), len(gap), len(B)), 0)    len(gap) > 0
+               ==> Red(e, e') @r
+
 red-nat-zero   e = nat([])    e' = const(c, lnil)
                Address(c) = pinned Nat.zero    ConstType(c) = (0, t) @<r
                ==> Red(e, e') @r
@@ -976,6 +985,15 @@ with carry zero and covers every digit of the operands and the result, so `e'` i
 `A + B`. This is the kernel's `reduce_bin_nat_op` for `Nat.add` after `whnf` of both
 arguments; `Red(a, A)` and `Red(b, B)` give `a ≡ A` and `b ≡ B`, and `Nat.add A B ≡ A + B` holds
 for the literal values by the pinned `Nat.add`'s definition (the address authenticates it).
+
+The empty canonical digit sequence denotes zero. For a successor the digit chain proves
+that the predecessor plus one is the literal. Pinning the constructor and its empty universe
+list identifies Lean's `nat_lit_to_constructor` step. The same expansion followed by
+`defeq-red` witnesses literal comparisons in `is_def_eq_offset`.
+
+For `Nat.ble` the chain proves either `A + gap = B` or `B + gap = A` with a positive gap.
+These are the true and false cases of the pinned Boolean comparison on naturals.
+The ranked equality premises transport the result to the actual arguments.
 
 ### 7.2 Iota reduction
 
@@ -2383,8 +2401,10 @@ rule of the theory and vlean needs none.
 | `reduce_recursor` (`inductive_reduce_rec`, `to_cnstr_when_K`, `to_cnstr_when_structure`) | `red-iota`, `red-iota-k`, `red-iota-eta`, section 7.2 |
 | `try_eta_struct`, `is_def_eq_unit_like` | `defeq-struct`, `defeq-unit`, section 8 |
 | `infer_lit` | `check-nat`, `check-string`, `infer-nat`, `infer-string`, section 6.1 |
+| `is_def_eq_offset`, `nat_lit_to_constructor` | `red-nat-zero`, `red-nat-succ`, section 7.1 |
+| `reduce_bin_nat_pred` for `Nat.ble` | `red-nat-ble-{true,false}`, section 7.1 |
 | `reduce_bin_nat_op` for `Nat.add` | `red-nat-add`, section 7.1 |
-| `reduce_nat` (`Nat.succ`), the other `reduce_bin_nat_op` operations, `reduce_pow`, `reduce_bin_nat_pred`, `try_string_lit_expansion`, string literal majors in `inductive_reduce_rec` | not covered (section 13) |
+| `reduce_nat` (`Nat.succ`), the other `reduce_bin_nat_op` operations, `reduce_pow`, other `reduce_bin_nat_pred` cases, `try_string_lit_expansion`, string literal majors in `inductive_reduce_rec` | not covered (section 13) |
 | quotient reduction (`quot_reduce_rec`) | not covered (section 13) |
 | `add_inductive` and `elim_nested_inductive_fn` (`inductive.cpp`) | admission, sections 9.1 to 9.3 |
 | `mdata` | stripped at import |
@@ -2403,7 +2423,7 @@ tracer of step 5 checks this empirically), not on a translation of lean4lean der
 ## 13. Not covered
 
 - Quotients (`Quot`, `Quot.mk`, `Quot.lift`, `Quot.ind` and `quot_reduce_rec`).
-- `Nat` literal operations other than `Nat.add`, `Nat.succ` evaluation on literals, the
+- `Nat` literal operations other than `Nat.add` and `Nat.ble`, `Nat.succ` evaluation on literals, the
   conversion of a `String` literal major premise to a constructor application in iota
   reduction, and `try_string_lit_expansion` (milestone C2).
 - A declaration that needs one of these has no certificate; nothing unsound follows.
@@ -2414,7 +2434,7 @@ tracer of step 5 checks this empirically), not on a translation of lean4lean der
 
 The normative machine-readable field inventory is [`rule-fields.json`](rule-fields.json).
 `vlean_cert::schema::catalog()` embeds that exact file so the tracer, reference checker, and
-trace generation use one inventory. The tables below render its complete 286-rule inventory.
+trace generation use one inventory. The tables below render its complete 288-rule inventory.
 Certificates carry no version; a certificate must be replayed with the catalogue it was emitted
 for. Past inventory changes: the `tele-*` and `positive-*` rules, whose `Tele` and `Positive`
 facts no rule consumed, were removed; the simplifying universe instantiation of section 3.10
@@ -2642,6 +2662,8 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `proj-cursor-proof` | E: `A, S, arg, body, cursor, init, sort, t, x`; L: `l`; EA: `args, one, p`; C: `c`; N: `np, prop` | `ProjCursor(c,x,np,prop,t,args,cursor)` @r | 0: `ProjCursor(c,x,np,prop,t,p,init)`; 1: `Infer(A,S)`; 2: `Red(S,sort)` ? (`S=sort`) |
 | `proj-result-data` | E: `S, T, cursor, family, sort, t, x`; L: `l`; EA: `args`; C: `c`; N: `np` | `ProjResult(c,x,family,t,args,np,T)` @r | 0: `Infer(family,S)`; 1: `Red(S,sort)` ? (`S=sort`); 2: `ProjCursor(c,x,np,0,t,args,cursor)` |
 | `proj-result-proof` | E: `S, S_field, T, cursor, family, sort, sort_field, t, x`; L: `l, l_field`; EA: `args`; C: `c`; N: `np` | `ProjResult(c,x,family,t,args,np,T)` @r | 0: `Infer(family,S)`; 1: `Red(S,sort)` ? (`S=sort`); 2: `ProjCursor(c,x,np,1,t,args,cursor)`; 3: `Infer(T,S_field)`; 4: `Red(S_field,sort_field)` ? (`S_field=sort_field`) |
+| `red-nat-ble-true` | E: `A, B, a, b, e, e_prime, f, gap, op, result_type, t`; C: `c, result_slot` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)`; 3: `ConstType(result_slot)=(0,result_type)` |
+| `red-nat-ble-false` | E: `A, B, a, b, e, e_prime, f, gap, op, result_type, t`; C: `c, result_slot` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)`; 3: `ConstType(result_slot)=(0,result_type)` |
 | `red-nat-zero` | E: `e, e_prime, t`; C: `c` | `Red(e,e_prime)` @r | 0: `ConstType(c)=(0,t)` |
 | `red-nat-succ` | E: `e, e_prime, head, one, pred, t`; C: `c` | `Red(e,e_prime)` @r | 0: `ConstType(c)=(0,t)` |
 | `red-nat-add` | E: `A, B, a, b, e, e_prime, f, op, t`; C: `c` | `Red(e,e_prime)` @r | 0: `Red(a,A)` ? (`a=A`); 1: `Red(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |

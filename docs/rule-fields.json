@@ -2186,6 +2186,94 @@
       ]
     },
     {
+      "rule": "red-nat-ble-true",
+      "fields": {
+        "e": "expression",
+        "e_prime": "expression",
+        "f": "expression",
+        "op": "expression",
+        "a": "expression",
+        "b": "expression",
+        "A": "expression",
+        "B": "expression",
+        "t": "expression",
+        "c": "slot",
+        "gap": "expression",
+        "result_slot": "slot",
+        "result_type": "expression"
+      },
+      "ranked": true,
+      "conclusion": "Red(e,e_prime)",
+      "premises": [
+        {
+          "fact": "DefEq(a,A)",
+          "optional_equal": [
+            "a",
+            "A"
+          ]
+        },
+        {
+          "fact": "DefEq(b,B)",
+          "optional_equal": [
+            "b",
+            "B"
+          ]
+        },
+        {
+          "fact": "ConstType(c)=(0,t)",
+          "optional_equal": null
+        },
+        {
+          "fact": "ConstType(result_slot)=(0,result_type)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "red-nat-ble-false",
+      "fields": {
+        "e": "expression",
+        "e_prime": "expression",
+        "f": "expression",
+        "op": "expression",
+        "a": "expression",
+        "b": "expression",
+        "A": "expression",
+        "B": "expression",
+        "t": "expression",
+        "c": "slot",
+        "gap": "expression",
+        "result_slot": "slot",
+        "result_type": "expression"
+      },
+      "ranked": true,
+      "conclusion": "Red(e,e_prime)",
+      "premises": [
+        {
+          "fact": "DefEq(a,A)",
+          "optional_equal": [
+            "a",
+            "A"
+          ]
+        },
+        {
+          "fact": "DefEq(b,B)",
+          "optional_equal": [
+            "b",
+            "B"
+          ]
+        },
+        {
+          "fact": "ConstType(c)=(0,t)",
+          "optional_equal": null
+        },
+        {
+          "fact": "ConstType(result_slot)=(0,result_type)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
       "rule": "red-nat-add",
       "fields": {
         "e": "expression",

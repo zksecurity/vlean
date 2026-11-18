@@ -63,21 +63,57 @@ impl Replay<'_, '_> {
         let ExprNode::Const { slot, levels } = self.stores.expressions.get(op)?.node else {
             return Err(Error("natural operation must have a constant head".into()));
         };
+        let add = self.row.rule == "red-nat-add";
+        let op_address = if add {
+            hash::nat_add_address()
+        } else {
+            hash::nat_ble_address()
+        };
         require(
             slot == id
                 && self.stores.level_arrays.get(levels)?.node == ArrayNode::Nil
-                && hashes.address(self.stores, id)? == hash::nat_add_address(),
-            "natural reduction needs the pinned Nat.add",
+                && hashes.address(self.stores, id)? == op_address,
+            "natural reduction needs the pinned operation",
         )?;
         self.premise(2, Fact::ConstType(id, 0, t))?;
-        self.optional_red(0, a, left)?;
-        self.optional_red(1, b, right)?;
+        let (left, right, sum) = if add {
+            self.optional_red(0, a, left)?;
+            self.optional_red(1, b, right)?;
+            (left, right, out)
+        } else {
+            let value = self.row.rule == "red-nat-ble-true";
+            let result_slot = self.n("result_slot");
+            self.expr(
+                "e_prime",
+                ExprNode::Const {
+                    slot: result_slot,
+                    levels,
+                },
+            )?;
+            require(
+                hashes.address(self.stores, result_slot)? == hash::bool_constructor_address(value),
+                "expected pinned Bool result",
+            )?;
+            self.premise(3, Fact::ConstType(result_slot, 0, self.n("result_type")))?;
+            self.optional_eq(0, a, left)?;
+            self.optional_eq(1, b, right)?;
+            let gap = self.n("gap");
+            require(
+                value || !nat_digits(self.stores, gap)?.is_empty(),
+                "false comparison requires a positive difference",
+            )?;
+            if value {
+                (left, gap, right)
+            } else {
+                (right, gap, left)
+            }
+        };
         let len = nat_digits(self.stores, left)?
             .len()
             .max(nat_digits(self.stores, right)?.len())
-            .max(nat_digits(self.stores, out)?.len());
+            .max(nat_digits(self.stores, sum)?.len());
         self.structural
-            .premise(StructuralFact::NatAdd(left, right, out, len as u64, 0))?;
+            .premise(StructuralFact::NatAdd(left, right, sum, len as u64, 0))?;
         Ok(out)
     }
 }

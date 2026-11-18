@@ -43,7 +43,11 @@ impl Recording {
         Ok((out, Some(self.push(rule, &fields, &[(0, rank)], true)?)))
     }
 
-    pub(super) fn try_nat_add(&mut self, tc: &mut TypeChecker<'_>, e: E) -> R<Option<(E, u64)>> {
+    pub(super) fn try_nat_operation(
+        &mut self,
+        tc: &mut TypeChecker<'_>,
+        e: E,
+    ) -> R<Option<(E, u64)>> {
         let ExprNode::App(f, b) = tc.env.store.node(e) else {
             return Ok(None);
         };
@@ -53,7 +57,79 @@ impl Recording {
         let ExprNode::Const(id, levels) = tc.env.store.node(op) else {
             return Ok(None);
         };
-        if tc.env.prims.nat_ops.get(&id) != Some(&"add") || !tc.env.store.llist(levels).is_empty() {
+        if !tc.env.store.llist(levels).is_empty() {
+            return Ok(None);
+        }
+        if tc.env.prims.nat_ops.get(&id) == Some(&"ble") {
+            return self.alternative(|r| {
+                let left = tc.whnf(a)?;
+                let right = tc.whnf(b)?;
+                let (ExprNode::NatLit(m), ExprNode::NatLit(n)) =
+                    (tc.env.store.node(left), tc.env.store.node(right))
+                else {
+                    return Self::unsupported("Nat.ble needs literal operands");
+                };
+                let (x, y) = (
+                    &tc.env.store.nats[m as usize],
+                    &tc.env.store.nats[n as usize],
+                );
+                let value = x <= y;
+                let gap = if value { y - x } else { x - y };
+                let gap = tc.env.store.nat_lit(gap);
+                let ExprNode::NatLit(k) = tc.env.store.node(gap) else {
+                    unreachable!()
+                };
+                let (small, large) = if value {
+                    ((left, m), (right, n))
+                } else {
+                    ((right, n), (left, m))
+                };
+                r.record_addition_digits(tc, [small, (gap, k), large])?;
+                let result_slot = (if value {
+                    tc.env.prims.bool_true
+                } else {
+                    tc.env.prims.bool_false
+                })
+                .ok_or_else(|| KernelError::not_applicable("missing Bool constructor"))?;
+                let out = tc.env.store.cnst(result_slot, &[]);
+                let info = tc
+                    .env
+                    .get(id)
+                    .ok_or_else(|| KernelError::not_applicable("missing Nat.ble"))?;
+                let result = tc
+                    .env
+                    .get(result_slot)
+                    .ok_or_else(|| KernelError::not_applicable("missing Bool constructor"))?;
+                let fields = [
+                    ("e", e as u64),
+                    ("e_prime", out as u64),
+                    ("f", f as u64),
+                    ("op", op as u64),
+                    ("c", id as u64),
+                    ("t", info.ty as u64),
+                    ("result_slot", result_slot as u64),
+                    ("result_type", result.ty as u64),
+                    ("a", a as u64),
+                    ("b", b as u64),
+                    ("A", left as u64),
+                    ("B", right as u64),
+                    ("gap", gap as u64),
+                ];
+                let mut premises = vec![
+                    (2, r.constant_fact_rank(info)?),
+                    (3, r.constant_fact_rank(result)?),
+                ];
+                r.optional_eq(tc, a, left, 0, &mut premises)?;
+                r.optional_eq(tc, b, right, 1, &mut premises)?;
+                let rule = if value {
+                    "red-nat-ble-true"
+                } else {
+                    "red-nat-ble-false"
+                };
+                Ok((out, r.push(rule, &fields, &premises, true)?))
+            });
+        }
+        if tc.env.prims.nat_ops.get(&id) != Some(&"add") {
             return Ok(None);
         }
         self.alternative(|r| {

@@ -884,7 +884,9 @@ impl Replay<'_, '_> {
             "red-iota" | "red-iota-k" | "red-iota-eta" => self.iota(hashes)?,
             "red-proj" => self.projection_reduction()?,
             "red-nat-zero" | "red-nat-succ" => self.natural_constructor(hashes)?,
-            "red-nat-add" => self.natural_reduction(hashes)?,
+            "red-nat-add" | "red-nat-ble-true" | "red-nat-ble-false" => {
+                self.natural_reduction(hashes)?
+            }
             "red-app" => {
                 self.expr(
                     "e",

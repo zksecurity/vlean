@@ -78,7 +78,7 @@ impl Rule<'_> {
         out
     }
 
-    pub(super) fn natural_reduction(&mut self) -> E {
+    pub(super) fn natural_reduction(&mut self, form: &str) -> E {
         let [e, out, app, op, a, b, left, right, id, ty] =
             ["e", "e_prime", "f", "op", "a", "b", "A", "B", "c", "t"].map(|name| self.n(name));
         self.ex(e, APP, &[app.clone(), b.clone()]);
@@ -86,14 +86,45 @@ impl Rule<'_> {
         let [_, us, _] = self.ex(op, CONST, std::slice::from_ref(&id)).fields;
         let [seq, ..] = self.la(us);
         self.eq(seq, c(0));
+        let add = form == "nat-add";
+        let address = if add {
+            vlean_hash::nat_add_address()
+        } else {
+            vlean_hash::nat_ble_address()
+        };
         self.need(
             Bus::Address,
-            std::iter::once(id.clone()).chain(vlean_hash::nat_add_address().map(E::constant)),
+            std::iter::once(id.clone()).chain(address.map(E::constant)),
         );
         self.premise(2, Bus::ConstType, [id, c(0), ty]);
-        self.optional(0, Bus::Red, a, left.clone());
-        self.optional(1, Bus::Red, b, right.clone());
-        let ids = [left, right, out.clone()];
+        let bus = if add { Bus::Red } else { Bus::DefEq };
+        self.optional(0, bus, a, left.clone());
+        self.optional(1, bus, b, right.clone());
+        let ids = if add {
+            [left, right, out.clone()]
+        } else {
+            let value = form == "nat-ble-true";
+            let slot = self.n("result_slot");
+            let [_, us, _] = self
+                .ex(out.clone(), CONST, std::slice::from_ref(&slot))
+                .fields;
+            let [seq, ..] = self.la(us);
+            self.eq(seq, c(0));
+            self.need(
+                Bus::Address,
+                std::iter::once(slot.clone())
+                    .chain(vlean_hash::bool_constructor_address(value).map(E::constant)),
+            );
+            self.premise(3, Bus::ConstType, [slot, c(0), self.n("result_type")]);
+            let gap = self.n("gap");
+            if value {
+                [left, gap, right]
+            } else {
+                let len = self.ex(gap.clone(), NAT, &[]).fields[0].clone();
+                self.lt(c(0), len);
+                [right, gap, left]
+            }
+        };
         let counts = ids.clone().map(|id| {
             self.need(Bus::LiteralValid, [id.clone()]);
             self.ex(id, NAT, &[]).fields[0].clone()
