@@ -976,3 +976,56 @@ fn an_unselected_member_counts_nothing() {
         }
     }
 }
+
+/// Groups whose members serve standalone rules outside inductive admission (reduction, typing,
+/// equality), and so may be active in a batch that admits no inductive (DESIGN.md section 8.13,
+/// "Which batches pay"). They must stay narrow.
+const HOT_PATH_GROUPS: &[&str] = &["group-nat-add", "group-reduction-helpers"];
+
+/// A bus that a standalone AIR looks up and that only group members provide activates that group
+/// in every batch using the standalone AIR. Every such bus must be provided by a narrow hot-path
+/// group, so that a reduction does not pay for a wide admission group.
+#[test]
+fn standalone_consumers_activate_only_hot_path_groups() {
+    use std::collections::BTreeSet;
+    let ungrouped = KernelCircuit::with_groups(&[]);
+    let owner: HashMap<&str, &str> = crate::groups::GROUPS
+        .iter()
+        .flat_map(|(group, members)| members.iter().map(move |member| (*member, *group)))
+        .collect();
+    let mut providers: HashMap<Bus, BTreeSet<&str>> = HashMap::new();
+    let mut consumers: HashMap<Bus, BTreeSet<&str>> = HashMap::new();
+    for table in &ungrouped.tables {
+        let Table::Single(spec) = table else {
+            unreachable!("no groups were requested")
+        };
+        for (bus, provides) in spec.bus_roles() {
+            let map = if provides {
+                &mut providers
+            } else {
+                &mut consumers
+            };
+            map.entry(bus).or_default().insert(&spec.name);
+        }
+    }
+    let mut activated = BTreeSet::new();
+    for (bus, users) in &consumers {
+        let Some(sources) = providers.get(bus) else {
+            continue; // the range table and Poseidon2 are not specs
+        };
+        if sources.iter().any(|p| !owner.contains_key(p))
+            || users.iter().all(|u| owner.contains_key(u))
+        {
+            continue;
+        }
+        for source in sources {
+            let group = owner[source];
+            assert!(
+                HOT_PATH_GROUPS.contains(&group),
+                "{bus:?} is consumed by standalone AIRs but provided only by {source} in {group}"
+            );
+            activated.insert(group);
+        }
+    }
+    assert_eq!(activated, HOT_PATH_GROUPS.iter().copied().collect());
+}

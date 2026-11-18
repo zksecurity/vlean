@@ -33,7 +33,6 @@ pub(crate) const GROUPS: &[(&str, &[&str])] = &[
             "direct-nullary",
             "direct-unary",
             "direct-field",
-            "ctor-parent",
             "ctor-field",
         ],
     ),
@@ -50,10 +49,6 @@ pub(crate) const GROUPS: &[(&str, &[&str])] = &[
     (
         "group-structural",
         &[
-            "concat-nil",
-            "concat-snoc",
-            "apps-nil",
-            "apps-snoc",
             "close-pi-nil",
             "close-pi-snoc",
             "close-lam-nil",
@@ -115,6 +110,19 @@ pub(crate) const GROUPS: &[(&str, &[&str])] = &[
     // `red-nat-add` consumes `Bus::NatAdd`, so these two serve reductions in any batch; in
     // their own group, a batch that adds natural numbers does not pay for admission helpers.
     ("group-nat-add", &["nat-add-nil", "nat-add-snoc"]),
+    // `red-iota*`, the projection rules, and structure and unit eta consume `Bus::Concat`,
+    // `Bus::Apps`, and `Bus::CtorOf` on the reduction path, in batches that may admit no
+    // inductive at all; in their own small group they do not pay for the admission helpers.
+    (
+        "group-reduction-helpers",
+        &[
+            "concat-nil",
+            "concat-snoc",
+            "apps-nil",
+            "apps-snoc",
+            "ctor-parent",
+        ],
+    ),
     (
         "group-block-digest",
         &[

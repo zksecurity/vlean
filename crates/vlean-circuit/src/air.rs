@@ -618,6 +618,15 @@ impl Spec {
         self.columns.len()
     }
 
+    /// The buses this AIR provides on (`true`) or looks up on (`false`), one entry per
+    /// interaction. Fixed providers count as providers.
+    #[cfg(test)]
+    pub(crate) fn bus_roles(&self) -> impl Iterator<Item = (Bus, bool)> + '_ {
+        self.interactions
+            .iter()
+            .map(|i| (i.bus, !matches!(i.kind, InteractionKind::Lookup)))
+    }
+
     pub fn witness(
         &self,
         input: &Inputs,

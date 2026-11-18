@@ -86,7 +86,7 @@ Read from `openvm-org/stark-backend` at `a6b4761` (v2.1.0) and `openvm-org/openv
 | The recursive verifier enforces only the second bound on its child, and refuses at construction any child key with a height constraint that the bound does not imply. | Every `count_weight` in K must be 0 or 1 (sections 8.2 and 10). This is sufficient; the exact criterion is in section 10.3, item 5. |
 | The leaf and internal aggregation presets assume at most 50 AIRs, 100 interactions and 1,000 constraints per AIR, 2,000 columns, and heights up to 2^21 (leaf) or 2^19 (internal). | The link and join circuits must fit these or carry their own soundness calculation (section 10). |
 | One proof covers many AIRs with independent power-of-two heights. An AIR can be absent from a proof unless registered with `add_required_air`. | Rule AIRs that a batch does not use cost nothing. Obligations must never live only in an optional AIR (section 12). |
-| App preset assumptions for 100-bit security: at most 100 AIRs, 30,000 columns, 2^24 rows per AIR, 2048 x 2^24 stacked cells. | The kernel inventory (193 AIRs, section 8.13) exceeds the AIR count assumption (section 11.10). Phase D tracks the production parameter budget. |
+| App preset assumptions for 100-bit security: at most 100 AIRs, 30,000 columns, 2^24 rows per AIR, 2048 x 2^24 stacked cells. | The kernel inventory (194 AIRs, section 8.13) exceeds the AIR count assumption (section 11.10). Phase D tracks the production parameter budget. |
 | No zero knowledge anywhere in the backend. | Matches the non-goal. |
 | `openvm-recursion-circuit` provides `VerifierSubCircuit`, a set of 39 AIRs that verifies stark-backend proofs for any child verifying key. Its tests verify non-VM fixture AIRs. | We can verify kernel-circuit proofs recursively without touching the VM. |
 | The aggregation layer around it (`openvm-continuations`, `VmPvsAir`) is VM-specific. | We write our own aggregation AIRs (section 10). |
@@ -984,7 +984,7 @@ WHIR uses folding arity `2^3`, final polynomial log length 1, and six query roun
 strategy is `SplitUniqueList` with `m = 3` and `list_start_round = 1`. The pinned backend's
 `SoundnessCalculator::calculate_from_vk` estimates 5.15 bits using the verifier's shape bounds for
 the entire key. These are correctness-test parameters. Phase D tracks the production parameter
-budget for the registered AIRs: 141 at A5, 193 since the selector groups of section 8.13.
+budget for the registered AIRs: 141 at A5, 194 since the selector groups of section 8.13.
 
 Reproduce the baseline from the checked-in Lean exports with the following command. The test uses
 `[7; 8]` for the fixture primitives digest.
@@ -1144,7 +1144,10 @@ structural helpers, the direct-admission AIRs, and the block-relative digest AIR
 blocks. The natural-number addition helpers `nat-add-nil` and `nat-add-snoc` serve the reduction
 rule `red-nat-add` and form their own two-member group `group-nat-add`, so that a batch that
 reduces an addition does not pay for the admission helpers (until 2026-11-18 they were members of
-`group-inductive-helpers`). The hot base calculus stays one AIR per rule: stores, expression and level digests,
+`group-inductive-helpers`). For the same reason the structural helpers `concat-*` and `apps-*`
+and the constructor-parent opening `ctor-parent`, which the warm reduction, projection, and eta
+rules consume, form `group-reduction-helpers` (until 2026-11-18 they were members of
+`group-structural` and `group-direct`). The hot base calculus stays one AIR per rule: stores, expression and level digests,
 `inst-*`, `abs-*`, `linst*`, `get-*`, `spine-*`, the level rules, `check-*`, `infer-*`, the base
 `red-*` and `defeq-*` rules, and the admission rules of axioms, definitions, theorems, and opaque
 constants. The warm rules `red-iota*`, the projection rules, and the structure eta rules stay
@@ -1155,13 +1158,14 @@ interactions, and messages are the members' own (at most 127 fields).
 |---|---|---:|---:|---:|
 | `group-family-member` | `adm-family`, `family-ctor` | 886 | 336 | 235 |
 | `group-admission` | `adm-empty`, `adm-direct`, `adm-direct-prop`, `adm-family-type`, `adm-family-block`, `direct-start` | 472 | 285 | 315 |
-| `group-direct` | `direct-nullary`, `direct-unary`, `direct-field`, `ctor-parent`, `ctor-field` | 545 | 229 | 464 |
+| `group-direct` | `direct-nullary`, `direct-unary`, `direct-field`, `ctor-field` | 543 | 214 | 458 |
 | `group-family-hyps` | `family-hyps-nil`, `-plain`, `-rec`, `-erased` | 374 | 200 | 86 |
 | `group-telescope` | `open-tele-nil`, `open-tele-snoc` | 266 | 95 | 60 |
-| `group-structural` | `concat-*`, `apps-*`, `close-pi-*`, `close-lam-*`, `locals-after-*`, `contains-*`, `reverse-*`, `array-occurs-*`, `pi-tail-*`, `lam-tail-*` (20) | 185 | 199 | 139 |
+| `group-structural` | `close-pi-*`, `close-lam-*`, `locals-after-*`, `contains-*`, `reverse-*`, `array-occurs-*`, `pi-tail-*`, `lam-tail-*` (16) | 177 | 171 | 117 |
 | `group-occurs` | `occurs-*` (7), `uniform-*` (7), `annotation-leaf`, `-const`, `-step`, `scope-clear` | 306 | 208 | 471 |
 | `group-inductive-helpers` | `ind-member-*`, `lparams-*`, `lam-prefix-*`, `bvar-app-*`, `block-type`, `ind-args-*`, `ind-app` (12) | 136 | 129 | 78 |
 | `group-nat-add` | `nat-add-nil`, `nat-add-snoc` | 94 | 54 | 47 |
+| `group-reduction-helpers` | `concat-nil`, `-snoc`, `apps-nil`, `-snoc`, `ctor-parent` | 134 | 43 | 29 |
 | `group-block-digest` | `bldigest`, `block-digest-*` (11), `block-index-nil`, `block-index-snoc` | 106 | 99 | 60 |
 | `group-family-fields` | `family-fields-*` (3), `nested-ctors-*` (3), `template-absent-*` (2), `nested-template-*` (2) | 196 | 250 | 150 |
 | `group-nested-site` | `nested-copy-type`, `-ctor`, `nested-miss-head`, `-constant`, `nested-site-short`, `-clear`, `-replace` | 176 | 230 | 83 |
@@ -1184,7 +1188,13 @@ constraints (`group-occurs`). `VerifierSubCircuit` accepts the key, and refuses 
 313-AIR key, in the circuit crate's tests, which also bound the inventory at 200 AIRs. Over the
 1,019 non-nested inductive block certificates of the pinned `Std` scan, the sum over active AIRs
 of `max(height, 4) x interactions` grows from 200.4 million to 260.1 million (30%), and main
-cells from 647.6 million to 689.6 million (6.5%).
+cells from 647.6 million to 689.6 million (6.5%). Moving `concat-*`, `apps-*`, and `ctor-parent`
+to `group-reduction-helpers` (below) lowers the same sum over the same 1,019 certificates from
+255.8 million (the grouping as of 2026-11-18 before the move, which includes the later changes
+listed under "Current inventory") to 240.7 million (5.9% less), and main cells from 689.4 million
+to 684.2 million; these are admission batches, which keep paying the admission groups, so the
+larger saving is in batches that reduce recursors or projections without admitting an
+inductive.
 
 **Which batches pay.** A group is active in a batch exactly when the batch's certificate has a
 row of one of its members, and then every row pays the group's full interaction width. Most
@@ -1192,14 +1202,15 @@ groups serve only inductive admission. Four buses consumed by standalone rules o
 are provided only by group members, so the following batches activate a group even when every
 inductive they use is imported:
 
-- `Bus::Concat` (`concat-*`) and `Bus::Apps` (`apps-*`), both in `group-structural`: consumed by
-  `red-iota`, `red-iota-k`, `red-iota-eta`, `infer-proj`, `check-proj`, `defeq-struct`, and
-  `eta-major` (`Apps` by the three `red-iota*` rules only). Every batch with a recursor
-  reduction, a projection, or structure eta activates `group-structural` (199 interactions).
-- `Bus::CtorOf` (`ctor-parent`, in `group-direct`): consumed by `red-iota-k`, `red-proj`,
-  `infer-proj`, `check-proj`, `defeq-struct`, `defeq-unit`, and `eta-major`. Every batch with a
-  K-like reduction, a projection, or structure or unit eta activates `group-direct` (229
-  interactions).
+- `Bus::Concat` (`concat-*`), `Bus::Apps` (`apps-*`), and `Bus::CtorOf` (`ctor-parent`), all in
+  `group-reduction-helpers`: `Concat` is consumed by `red-iota`, `red-iota-k`, `red-iota-eta`,
+  `infer-proj`, `check-proj`, `defeq-struct`, and `eta-major`; `Apps` by the three `red-iota*`
+  rules only; `CtorOf` by `red-iota-k`, `red-proj`, `infer-proj`, `check-proj`, `defeq-struct`,
+  `defeq-unit`, and `eta-major`. Every batch with a recursor reduction, a projection, or
+  structure or unit eta activates `group-reduction-helpers` (43 interactions: 4 for each `-nil`
+  member, 10 for each `-snoc` member, 15 for `ctor-parent`). Until 2026-11-18 a `concat-*` or
+  `apps-*` row paid the width of `group-structural` (199 interactions) and a `ctor-parent` row
+  that of `group-direct` (229 interactions), 4.6 and 5.3 times the current width.
 - `Bus::NatAdd` (`nat-add-*`, in `group-nat-add`): consumed by `red-nat-add`. A batch that reduces
   a natural-number addition activates `group-nat-add` (54 interactions).
 
@@ -1207,11 +1218,15 @@ Every other bus that a standalone rule consumes and a group member provides (`Ad
 `ConstType`, `Admitted`, `ExportCore`, `CtorData`, `IndData`, `RecData`, `RecItem`, `RecK`) also
 has a standalone provider (the import openings, the recursor rule chain, or the admission rules
 of axioms, definitions, theorems, and opaque constants), so it activates a group only in a batch
-that admits an inductive.
+that admits an inductive. The test `standalone_consumers_activate_only_hot_path_groups` in
+`crates/vlean-circuit/src/tests/groups.rs` recomputes this from the AIRs' interactions: every
+bus that a standalone AIR looks up and only group members provide must be provided by
+`group-nat-add` or `group-reduction-helpers`.
 
-**Current inventory** (after the hardening of open question 18 and the move of `nat-add-*` to
-their own group): 193 AIRs (174 standalone, 19 groups with 134 members), 22,829 main columns,
-8,212 interactions, and 7,273 constraints.
+**Current inventory** (after the hardening of open question 18, the move of `nat-add-*` to
+their own group, and the move of `concat-*`, `apps-*`, and `ctor-parent` to
+`group-reduction-helpers`): 194 AIRs (174 standalone, 20 groups with 134 members), 22,953 main
+columns, 8,212 interactions, and 7,274 constraints.
 `red-iota-k` gained one `CtorOf` lookup, the three ranked direct-constructor members of
 `group-direct` gained the range check and positivity constraint of their own rank (section 12,
 item 6), and the five unconsumed `tele-*` and `positive-*` members left `group-telescope`
@@ -1306,7 +1321,7 @@ Known constraints:
   paths, export leaves) and the join-specific AIRs are therefore in the AIR list of both layers,
   and the ones a layer does not use are empty in its proofs. The layer flag is exposed by a
   required AIR, and each piece of layer logic must be pulled from it (section 12, item 3).
-- A child may have at most 256 AIRs. K has 193, after grouping its cold-path rules (section 8.13).
+- A child may have at most 256 AIRs. K has 194, after grouping its cold-path rules (section 8.13).
 - The recursion circuit enforces one bound on its child: the sum over AIRs of interactions per row
   times max(height, 2^l_skip) is below `max_interaction_count`. At construction it panics on any
   child key with a height constraint this bound does not imply. Every per-bus constraint of K is
@@ -2137,7 +2152,7 @@ total padded row count is 656,840. The A4 key has 10,863 main columns in total. 
 per-AIR maxima are 550 columns, 394 constraints, and 116 interactions. The A4 tests use
 backend test parameters. Phase D tracks fitting a production security parameter budget.
 With the inductive rules of milestones C1 and C3 the inventory grew to 313 AIRs, above the
-recursion verifier's limit of 256; selector groups of the cold-path rules bring it to 193
+recursion verifier's limit of 256; selector groups of the cold-path rules bring it to 194
 (section 8.13).
 The measured A5 proving baseline and its parameter assumptions are in section 8.12.
 
