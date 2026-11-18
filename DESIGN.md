@@ -1962,6 +1962,21 @@ Opus 5.5 review found no soundness defect in the positive-sort admission.
 Indexed, mutual, nested, and general constructor fields still require their respective
 admission rules.
 
+A separate `Init` sample emitted and replayed 21 inductive type exports with zero imports.
+The batch still checked every constructor and recursor of the selected blocks. Reference
+replay and AIR debug agreed on export root
+`462b098029f05cc35999451d1a82e98f3880f0c455475b206589020e4cc6c812`.
+The sample is reproducible by selecting the following types in the pinned export and
+passing each name to `vlean-certify --export`.
+
+```text
+Nat Bool False True Ordering IO.TaskState Float.Model.UnpackedFloat.Sign
+Std.Format.FlattenBehavior ByteArray.utf8DecodeChar?.FirstByte Lean.Meta.EtaStructMode
+IO.Process.Stdio Lean.Meta.TransparencyMode Lean.Parser.Category Lean.Meta.ApplyNewGoals
+IO.FS.Mode Empty IO.FS.FileType PEmpty Lean.Loop String.Slice.SplitIterator.PlausibleStep
+Lean.Grind.NodeDef
+```
+
 ## 12. Security checklist
 
 Items a reviewer should verify for every AIR and every rule.
