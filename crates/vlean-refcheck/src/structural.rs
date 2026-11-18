@@ -38,6 +38,7 @@ pub(crate) enum Fact {
     CtorOf(Id, Id, u64),
     NatAdd(Id, Id, Id, u64, u64),
     BlockType(vlean_cert::Digest, [u64; 5]),
+    PiTail(Id, u64, Id),
     Zero(Id),
     Pos(Id),
 }
@@ -96,6 +97,8 @@ pub(crate) fn conclusion(row: &RuleInstance) -> Option<Fact> {
             vlean_hash::to_u32s(&block_type_address(row).ok()?),
             ["u", "params", "count", "i", "c"].map(n),
         ),
+        "pi-tail-nil" => PiTail(n("t"), 0, n("t")),
+        "pi-tail-step" => PiTail(n("t"), n("n"), n("tail")),
         "nat-add-nil" => NatAdd(n("a"), n("b"), n("sum"), 0, 0),
         "nat-add-snoc" => NatAdd(n("a"), n("b"), n("sum"), n("i") + 1, n("next")),
         r if r.starts_with("uniform-") => Uniform(n("e"), n("block"), n("params"), n("levels")),
@@ -268,6 +271,16 @@ impl Structural {
                             )?,
                     "inductive address does not match the opened block member",
                 )?;
+            }
+            "pi-tail-nil" => (),
+            "pi-tail-step" => {
+                let (count, body) = (n("n"), n("body"));
+                require(
+                    count > 0
+                        && matches!(*expr("t")?, ExprNode::Pi { body: rest, .. } if rest == body),
+                    "Pi tail step requires a binder and a positive count",
+                )?;
+                premise(PiTail(body, count - 1, n("tail")))?;
             }
             "annotation-leaf" | "annotation-const" | "annotation-step" => {
                 self.validate_annotation(row, stores)?;

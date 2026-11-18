@@ -9,6 +9,7 @@ use crate::store::*;
 mod family;
 mod inductive;
 mod natural;
+mod nested;
 mod projection;
 mod structure;
 pub(crate) use inductive::admission_airs;
@@ -209,6 +210,7 @@ impl Rule<'_> {
         match family {
             "ctor" if form == "parent" => self.ctor_parent(),
             "block" if form == "type" => self.block_type(),
+            "pi" => self.pi_tail(form == "tail-step"),
             "nat" => self.natural_addition(form == "add-nil"),
             "get" | "lget" => {
                 let level = family == "lget";
@@ -439,32 +441,6 @@ impl Rule<'_> {
             self.need(Bus::Address, std::iter::once(id).chain(address));
         }
         self.give(Bus::CtorOf, [ctor, ind, j]);
-    }
-
-    fn block_type(&mut self) {
-        let [ind, i, count, u, params] = ["c", "i", "count", "u", "params"].map(|key| self.n(key));
-        let chain = self.s.digest("chain");
-        let root = self.s.tagged(
-            &self.g,
-            tag::ADDR_BLOCK,
-            &[u.clone(), params.clone(), count.clone()],
-            &[chain],
-        );
-        self.lt(i.clone(), count.clone());
-        let member = slot(&mut self.s, &self.g, ind.clone());
-        self.eq(member.kind, c(IND));
-        self.eq(member.u, u.clone());
-        let address = self.s.tagged(
-            &self.g,
-            tag::ADDR_MEMBER,
-            &[c(0), i.clone(), c(0)],
-            std::slice::from_ref(&root),
-        );
-        self.need(Bus::Address, std::iter::once(ind.clone()).chain(address));
-        self.give(
-            Bus::BlockType,
-            root.into_iter().chain([u, params, count, i, ind]),
-        );
     }
 
     fn inductive_member(&mut self, form: &str) {
@@ -767,6 +743,7 @@ impl Rule<'_> {
         match family {
             "check" | "infer" => self.typing(family == "check", form),
             "ctor" => self.ctor_field(),
+            "nested" => self.nested_copy(form == "copy-ctor"),
             "proj" if form.starts_with("cursor-") => self.projection_cursor(form),
             "proj" => self.projection_result(form == "result-proof"),
             "eta" if form.starts_with("fields-") => self.eta_fields(form == "fields-nil"),

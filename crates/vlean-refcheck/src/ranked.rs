@@ -5,6 +5,7 @@ use vlean_hash as hash;
 use crate::digest::Digests;
 mod family;
 mod natural;
+mod nested;
 mod projection;
 mod structure;
 use crate::structural::{Fact as StructuralFact, LevelShape, Structural};
@@ -36,6 +37,7 @@ enum Fact {
     Tele(Id, Id, Id),
     OpenTele(Id, Id, Id, u64, Id, Id, Id),
     Positive(Id, Id, Id, Id, u64, u64, u64),
+    NestedCopy([u64; 6]),
 }
 
 #[derive(Default)]
@@ -151,6 +153,8 @@ impl Facts {
             replay.eta_major()?
         } else if name == "eta-data" {
             replay.eta_data()?
+        } else if matches!(name, "nested-copy-type" | "nested-copy-ctor") {
+            replay.nested_copy(name == "nested-copy-ctor")?
         } else if matches!(
             name,
             "tele-nil" | "tele-snoc" | "open-tele-nil" | "open-tele-snoc"

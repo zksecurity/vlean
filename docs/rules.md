@@ -879,6 +879,14 @@ binds the universe count, parameter count, and number of types. The member must 
 an inductive at an in-range position, and its authenticated address must match the
 member hash at that position. The opening applies to imported and admitted slots.
 
+`nested-copy-type` and `nested-copy-ctor` specialize a source slot at its
+authenticated type from an earlier rank. They use exactly the block's universe
+and parameter counts. The constructor form also authenticates its source parent
+and position. After universe instantiation, `PiTail` removes the specified
+number of syntactic Pi binders. One substitution instantiates the remaining
+body with the container's parameter arguments. The result is closed over the
+outer declaration's parameters.
+
 ## 10. Batch boundary
 
 **Import rows** (section 8.11). Each row looks up `Slot(c, kind, u, t, v)`, holds a core and its
@@ -1189,6 +1197,10 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `nat-add-snoc` | E: `a, b, sum`; N: `carry, da, db, ds, i, next` | `NatAdd(a,b,sum,i+1,next)` | — |
 | `ctor-parent` | C: `c, k`; N: `i, j`; D: `root` | `CtorOf(k,c,j)` | — |
 | `block-type` | C: `c`; N: `count, i, params, u`; D: `chain` | `BlockType(root,u,params,count,i,c)` | — |
+| `pi-tail-nil` | E: `t` | `PiTail(t,0,t)` | — |
+| `pi-tail-step` | E: `body, t, tail`; N: `n` | `PiTail(t,n,tail)` | — |
+| `nested-copy-type` | E: `instance, out, shifted, t, tail`; C: `c`; LA: `us`; EA: `args, params`; N: `count, i, np, u`; D: `root` | `NestedCopy(c,c,us,args,params,out)` @r | 0: `ConstType(c)=(u,t)` |
+| `nested-copy-ctor` | E: `instance, out, shifted, t, tail`; C: `c, k`; LA: `us`; EA: `args, params`; N: `count, i, j, np, u`; D: `root` | `NestedCopy(c,k,us,args,params,out)` @r | 0: `ConstType(k)=(u,t)` |
 | `ctor-field` | E: `A, S, self, sort_a`; L: `l_a, l_i`; EA: `block`; C: `c, k` | `CtorField(c,k,A)` @r | 0: `Check(A,S)`; 1: `Red(S,sort_a)` ? (`S=sort_a`); 2: `LvlLeq(l_a,0,l_i,0)` |
 | `tele-nil` | E: `t`; EA: `xs` | `Tele(t,xs,t)` @r | — |
 | `tele-snoc` | E: `A, X, body, cursor, pi, result, t, x`; EA: `args, nil, p, xs`; N: `d` | `Tele(t,xs,result)` @r | 0: `Tele(t,p,cursor)`; 1: `Red(cursor,pi)` ? (`cursor=pi`); 2: `DefEq(A,X)` ? (`A=X`) |

@@ -3019,6 +3019,83 @@
       "premises": []
     },
     {
+      "rule": "pi-tail-nil",
+      "fields": {
+        "t": "expression"
+      },
+      "ranked": false,
+      "conclusion": "PiTail(t,0,t)",
+      "premises": []
+    },
+    {
+      "rule": "pi-tail-step",
+      "fields": {
+        "t": "expression",
+        "body": "expression",
+        "tail": "expression",
+        "n": "natural"
+      },
+      "ranked": false,
+      "conclusion": "PiTail(t,n,tail)",
+      "premises": []
+    },
+    {
+      "rule": "nested-copy-type",
+      "fields": {
+        "c": "slot",
+        "u": "natural",
+        "np": "natural",
+        "count": "natural",
+        "i": "natural",
+        "root": "digest",
+        "t": "expression",
+        "us": "level_array",
+        "args": "expression_array",
+        "params": "expression_array",
+        "shifted": "expression",
+        "tail": "expression",
+        "instance": "expression",
+        "out": "expression"
+      },
+      "ranked": true,
+      "conclusion": "NestedCopy(c,c,us,args,params,out)",
+      "premises": [
+        {
+          "fact": "ConstType(c)=(u,t)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "nested-copy-ctor",
+      "fields": {
+        "c": "slot",
+        "k": "slot",
+        "j": "natural",
+        "u": "natural",
+        "np": "natural",
+        "count": "natural",
+        "i": "natural",
+        "root": "digest",
+        "t": "expression",
+        "us": "level_array",
+        "args": "expression_array",
+        "params": "expression_array",
+        "shifted": "expression",
+        "tail": "expression",
+        "instance": "expression",
+        "out": "expression"
+      },
+      "ranked": true,
+      "conclusion": "NestedCopy(c,k,us,args,params,out)",
+      "premises": [
+        {
+          "fact": "ConstType(k)=(u,t)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
       "rule": "ctor-field",
       "fields": {
         "c": "slot",

@@ -117,6 +117,8 @@ pub(crate) enum Bus {
     NatDigit,
     NatAdd,
     BlockType,
+    PiTail,
+    NestedCopy,
 }
 
 impl Bus {

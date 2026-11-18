@@ -1800,8 +1800,7 @@ fn unit_equality_requires_constructor_membership() {
     );
 }
 
-#[test]
-fn mutual_member_opening_authenticates_its_header_and_position() {
+fn mutual_member_opening() -> (Certificate, vlean_import::BlockStats) {
     let members = ["LeftIndex", "RightIndex"];
     let (mut cert, mut importer) = emit_with_importer(INDUCTIVES, &members);
     let first = importer
@@ -1844,6 +1843,12 @@ fn mutual_member_opening_authenticates_its_header_and_position() {
             rank: None,
         });
     }
+    (cert, block)
+}
+
+#[test]
+fn mutual_member_opening_authenticates_its_header_and_position() {
+    let (cert, _) = mutual_member_opening();
     let circuit = KernelCircuit::new();
     let engine = engine();
     let (_, vk) = circuit.keygen(&engine);
@@ -1851,6 +1856,97 @@ fn mutual_member_opening_authenticates_its_header_and_position() {
     let traces = circuit.traces(&cert, &vk).unwrap();
     engine.debug(&circuit.airs(), &proving_ctx(&traces));
     for (key, value) in [("i", 0), ("count", 3), ("params", 0), ("u", 0)] {
+        let mut bad = cert.clone();
+        let row = bad.rules.last_mut().unwrap();
+        assert_ne!(number(row, key), value);
+        row.fields.insert(key.into(), Field::Integer(value));
+        assert!(vlean_refcheck::check(&bad).is_err());
+        let (traces, _) = crate::witness::build(&circuit, &bad, &vk).unwrap();
+        reject_trace(&engine, &circuit, &traces, key);
+    }
+}
+
+#[test]
+fn nested_specialization_uses_the_source_telescope_and_universes() {
+    let (mut cert, block) = mutual_member_opening();
+    let c = number(cert.rules.last().unwrap(), "c");
+    let source = cert
+        .rules
+        .iter()
+        .find(|r| r.rule == "adm-family" && number(r, "c") == c)
+        .unwrap();
+    let rank = source.rank.unwrap();
+    let ty = cert.slots.rows[c as usize].node.ty;
+    let shifted = number(source, "t_shifted");
+    let universes = number(source, "shifted");
+    let args = number(source, "params");
+    let open = cert
+        .rules
+        .iter()
+        .find(|r| {
+            r.rule == "open-tele-snoc"
+                && number(r, "t") == shifted
+                && number(r, "args") == args
+                && number(r, "pi") == shifted
+        })
+        .unwrap();
+    let tail = number(open, "body");
+    let instance = number(open, "result");
+    let nil = number(open, "nil");
+    let row = |rule: &str, scalars: &[(&str, u64)], rank| RuleInstance {
+        rule: rule.into(),
+        fields: scalars
+            .iter()
+            .map(|&(key, value)| (key.into(), Field::Integer(value)))
+            .collect(),
+        rank,
+    };
+    cert.rules.extend([
+        row("pi-tail-nil", &[("t", tail)], None),
+        row(
+            "pi-tail-step",
+            &[("t", shifted), ("body", tail), ("tail", tail), ("n", 1)],
+            None,
+        ),
+        row("locals-after-nil", &[("xs", nil), ("d", 0)], None),
+        row("close-pi-nil", &[("e", instance), ("xs", nil)], None),
+    ]);
+    let mut copy = row(
+        "nested-copy-type",
+        &[
+            ("c", c),
+            ("u", block.universes),
+            ("np", block.params),
+            ("count", block.types as u64),
+            ("i", 1),
+            ("t", ty),
+            ("us", universes),
+            ("args", args),
+            ("params", nil),
+            ("shifted", shifted),
+            ("tail", tail),
+            ("instance", instance),
+            ("out", instance),
+            ("premise_0_rank", rank),
+        ],
+        Some(rank + 1),
+    );
+    copy.fields
+        .insert("root".into(), Field::Digest(hash::to_u32s(&block.address)));
+    cert.rules.push(copy);
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+    vlean_refcheck::check(&cert).unwrap();
+    let traces = circuit.traces(&cert, &vk).unwrap();
+    engine.debug(&circuit.airs(), &proving_ctx(&traces));
+    for (key, value) in [
+        ("args", nil),
+        ("shifted", ty),
+        ("tail", shifted),
+        ("out", shifted),
+        ("premise_0_rank", rank + 1),
+    ] {
         let mut bad = cert.clone();
         let row = bad.rules.last_mut().unwrap();
         assert_ne!(number(row, key), value);
