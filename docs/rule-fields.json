@@ -1769,6 +1769,43 @@
       ]
     },
     {
+      "rule": "red-nat-add",
+      "fields": {
+        "e": "expression",
+        "e_prime": "expression",
+        "f": "expression",
+        "op": "expression",
+        "a": "expression",
+        "b": "expression",
+        "A": "expression",
+        "B": "expression",
+        "t": "expression",
+        "c": "slot"
+      },
+      "ranked": true,
+      "conclusion": "Red(e,e_prime)",
+      "premises": [
+        {
+          "fact": "Red(a,A)",
+          "optional_equal": [
+            "a",
+            "A"
+          ]
+        },
+        {
+          "fact": "Red(b,B)",
+          "optional_equal": [
+            "b",
+            "B"
+          ]
+        },
+        {
+          "fact": "ConstType(c)=(0,t)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
       "rule": "red-proj",
       "fields": {
         "e": "expression",
@@ -2924,6 +2961,34 @@
       },
       "ranked": true,
       "conclusion": "Admitted(c,r,ctors) and ConstType for each member",
+      "premises": []
+    },
+    {
+      "rule": "nat-add-nil",
+      "fields": {
+        "a": "expression",
+        "b": "expression",
+        "sum": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NatAdd(a,b,sum,0,0)",
+      "premises": []
+    },
+    {
+      "rule": "nat-add-snoc",
+      "fields": {
+        "a": "expression",
+        "b": "expression",
+        "sum": "expression",
+        "i": "natural",
+        "da": "natural",
+        "db": "natural",
+        "ds": "natural",
+        "carry": "natural",
+        "next": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NatAdd(a,b,sum,i+1,next)",
       "premises": []
     },
     {

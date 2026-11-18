@@ -414,6 +414,8 @@ matches `vlean-import`, and every A3 mutation is rejected by the circuit.
         type formation.
   - [x] **Literal formation.** Type and hash Nat and String literals in constructor
         types, indices, and recursor terms.
+  - [x] **Natural addition.** Check the literal addition used in the constructors of
+        `Float32.Model` and `Float.Model`.
   - [x] **Constructor iota.** Authenticate the computation rule and replay reduction at a
         constructor major premise for imported and admitted recursors.
   - [x] **K reduction.** Use the checked K flag, the major type's parameters, and proof

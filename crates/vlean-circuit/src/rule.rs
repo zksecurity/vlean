@@ -8,6 +8,7 @@ use crate::store::*;
 
 mod family;
 mod inductive;
+mod natural;
 mod projection;
 mod structure;
 pub(crate) use inductive::admission_airs;
@@ -207,6 +208,7 @@ impl Rule<'_> {
         let (family, form) = rule.split_once('-').unwrap();
         match family {
             "ctor" if form == "parent" => self.ctor_parent(),
+            "nat" => self.natural_addition(form == "add-nil"),
             "get" | "lget" => {
                 let level = family == "lget";
                 let bus = if level { Bus::LGet } else { Bus::Get };
@@ -1167,6 +1169,7 @@ impl Rule<'_> {
             }
             "iota" | "iota-k" | "iota-eta" => self.iota(form),
             "proj" => self.projection_reduction(),
+            "nat-add" => self.natural_reduction(),
             "app" => {
                 self.ex(e.clone(), APP, &[self.n("f"), self.n("a")]);
                 self.ex(self.n("e_prime"), APP, &[self.n("f_prime"), self.n("a")]);

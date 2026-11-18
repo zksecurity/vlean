@@ -307,19 +307,12 @@ fn unsupported_or_failed_calls_leave_no_rows() {
     let prop = env.store.sort(0);
     let one = env.store.levels.one();
     let ty = env.store.sort(one);
-    env.prims.nat = Some(99);
-    env.add(ConstInfo {
-        name: 99,
-        lparams: vec![],
-        ty,
-        kind: ConstKind::Axiom,
-    });
     let mut tc = TypeChecker::new_recording(&mut env, opts());
     assert!(tc
         .check(nat, &[])
         .unwrap_err()
         .0
-        .contains("unsupported certificate step"));
+        .contains("missing literal type"));
     assert!(tc.recording().unwrap().rules().is_empty());
     assert!(!tc.is_def_eq(prop, ty).unwrap());
     assert!(tc.recording().unwrap().rules().is_empty());

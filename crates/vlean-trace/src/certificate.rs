@@ -410,7 +410,7 @@ impl<'a> Materializer<'a> {
                 }
             }
             KExpr::NatLit(i) => c::ExprNode::Nat {
-                digits: h::nat_digits(&self.env.store.nats[i as usize].to_string())?,
+                digits: self.env.store.nat_digits(i),
             },
             KExpr::StrLit(i) => c::ExprNode::Str {
                 value: self.env.store.strs[i as usize].clone(),
@@ -498,7 +498,7 @@ impl<'a> Materializer<'a> {
                 u64::from(i),
                 &self.digest(e, scope)?,
             )?,
-            KExpr::NatLit(i) => h::expr_nat(&self.env.store.nats[i as usize].to_string())?,
+            KExpr::NatLit(i) => h::expr_nat_digits(&self.env.store.nat_digits(i))?,
             KExpr::StrLit(i) => h::expr_str(&self.env.store.strs[i as usize])?,
         };
         self.digests.insert(key, d);

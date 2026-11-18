@@ -1,0 +1,84 @@
+use super::*;
+
+impl Recording {
+    pub(super) fn try_nat_add(&mut self, tc: &mut TypeChecker<'_>, e: E) -> R<Option<(E, u64)>> {
+        let ExprNode::App(f, b) = tc.env.store.node(e) else {
+            return Ok(None);
+        };
+        let ExprNode::App(op, a) = tc.env.store.node(f) else {
+            return Ok(None);
+        };
+        let ExprNode::Const(id, levels) = tc.env.store.node(op) else {
+            return Ok(None);
+        };
+        if tc.env.prims.nat_ops.get(&id) != Some(&"add") || !tc.env.store.llist(levels).is_empty() {
+            return Ok(None);
+        }
+        self.alternative(|r| {
+            let (left, left_red) = r.reduce(tc, a, true)?;
+            let (right, right_red) = r.reduce(tc, b, true)?;
+            let (ExprNode::NatLit(m), ExprNode::NatLit(n)) =
+                (tc.env.store.node(left), tc.env.store.node(right))
+            else {
+                return Self::unsupported("Nat.add operands are not literals");
+            };
+            let value = &tc.env.store.nats[m as usize] + &tc.env.store.nats[n as usize];
+            let sum = tc.env.store.nat_lit(value);
+            let ExprNode::NatLit(k) = tc.env.store.node(sum) else {
+                unreachable!()
+            };
+            r.record_addition_digits(tc, [(left, m), (right, n), (sum, k)])?;
+            let info = tc
+                .env
+                .get(id)
+                .ok_or_else(|| KernelError::not_applicable("Nat.add is not available"))?;
+            let mut premises = vec![(2, r.constant_fact_rank(info)?)];
+            r.optional_red(a, left, left_red, 0, &mut premises)?;
+            r.optional_red(b, right, right_red, 1, &mut premises)?;
+            let rank = r.push(
+                "red-nat-add",
+                &[
+                    ("e", e as u64),
+                    ("e_prime", sum as u64),
+                    ("f", f as u64),
+                    ("op", op as u64),
+                    ("c", id as u64),
+                    ("t", info.ty as u64),
+                    ("a", a as u64),
+                    ("b", b as u64),
+                    ("A", left as u64),
+                    ("B", right as u64),
+                ],
+                &premises,
+                true,
+            )?;
+            Ok((sum, rank))
+        })
+    }
+
+    fn record_addition_digits(&mut self, tc: &TypeChecker<'_>, literals: [(E, u32); 3]) -> R<()> {
+        let [[left, right, sum], [a, b, result]] =
+            [literals.map(|(e, _)| e), literals.map(|(_, d)| d)];
+        let fields = [("a", left as u64), ("b", right as u64), ("sum", sum as u64)];
+        self.structural("nat-add-nil", &fields)?;
+        let [a, b, result] = [a, b, result].map(|i| tc.env.store.nat_digits(i));
+        let mut carry = 0;
+        for i in 0..a.len().max(b.len()).max(result.len()) {
+            let count = |digits: &[u32]| u64::from(digits.get(i).copied().unwrap_or(0));
+            let (a, b, result) = (count(&a), count(&b), count(&result));
+            let next = (a + b + carry) >> vlean_hash::NAT_BASE_BITS;
+            let mut row = fields.to_vec();
+            row.extend([
+                ("i", i as u64),
+                ("da", a),
+                ("db", b),
+                ("ds", result),
+                ("carry", carry),
+                ("next", next),
+            ]);
+            self.structural("nat-add-snoc", &row)?;
+            carry = next;
+        }
+        Ok(())
+    }
+}

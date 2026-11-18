@@ -284,6 +284,21 @@ impl Store {
         };
         self.mk(ExprNode::NatLit(i))
     }
+    pub(crate) fn nat_digits(&self, i: u32) -> Vec<u32> {
+        let mut digits: Vec<_> = self.nats[i as usize]
+            .to_bytes_le()
+            .chunks(3)
+            .map(|b| {
+                b.iter()
+                    .enumerate()
+                    .fold(0, |word, (i, b)| word | u32::from(*b) << (8 * i))
+            })
+            .collect();
+        if digits.last() == Some(&0) {
+            digits.pop();
+        }
+        digits
+    }
     pub fn str_lit(&mut self, s: String) -> E {
         let i = match self.str_map.get(&s) {
             Some(&i) => i,

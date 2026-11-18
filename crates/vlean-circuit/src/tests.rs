@@ -23,6 +23,7 @@ const INIT: &str = include_str!("../../../tests/lean/InitSelected.ndjson");
 const EXISTS_TRUE_LEFT: &str = include_str!("../../../tests/lean/ExistsTrueLeft.ndjson");
 const ETA_DOMAIN: &str = include_str!("../../../tests/lean/EtaDomain.ndjson");
 const INDUCTIVES: &str = include_str!("../../../tests/lean/InductiveAdmission.ndjson");
+const LITERALS: &str = include_str!("../../../tests/lean/LiteralAdmission.ndjson");
 const PHASE_EXPORTS: &[&str] = &[
     "baseP",
     "baseProof",
@@ -287,16 +288,18 @@ const BATCHES: &[(&str, &str, &[&str])] = &[
     ),
     (
         "Literals in constructor indices",
-        INDUCTIVES,
+        LITERALS,
         &[
             "LiteralIndex",
             "LiteralIndex.zero",
+            "LiteralIndex.carry",
             "LiteralIndex.large",
             "LiteralIndex.rec",
             "StringIndex",
             "StringIndex.empty",
             "StringIndex.international",
             "StringIndex.rec",
+            "computedLiteralIndex",
         ],
     ),
 ];
@@ -1898,7 +1901,7 @@ fn natural_literal_indices_bind_all_their_digits() {
     let circuit = KernelCircuit::new();
     let engine = engine();
     let (_, vk) = circuit.keygen(&engine);
-    let mut cert = emit(INDUCTIVES, &["LiteralIndex.rec"]);
+    let mut cert = emit(LITERALS, &["LiteralIndex.rec"]);
     let traces = circuit.traces(&cert, &vk).unwrap();
     engine.debug(&circuit.airs(), &proving_ctx(&traces));
     let digits = cert
@@ -1919,6 +1922,30 @@ fn natural_literal_indices_bind_all_their_digits() {
         &circuit,
         &traces,
         "changed natural literal payload",
+    );
+}
+
+#[test]
+fn natural_addition_checks_carry_between_digits() {
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+    let mut cert = emit(LITERALS, &["computedLiteralIndex"]);
+    let traces = circuit.traces(&cert, &vk).unwrap();
+    engine.debug(&circuit.airs(), &proving_ctx(&traces));
+    let row = cert
+        .rules
+        .iter_mut()
+        .find(|r| r.rule == "nat-add-snoc" && number(r, "next") == 1)
+        .unwrap();
+    row.fields.insert("next".into(), Field::Integer(0));
+    assert!(vlean_refcheck::check(&cert).is_err());
+    let (traces, _) = crate::witness::build(&circuit, &cert, &vk).unwrap();
+    reject_trace(
+        &engine,
+        &circuit,
+        &traces,
+        "natural addition with missing carry",
     );
 }
 

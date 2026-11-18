@@ -36,6 +36,7 @@ pub(crate) enum Fact {
     Annotation(Id, Id),
     ArrayOccurs(Id, Id, u64),
     CtorOf(Id, Id, u64),
+    NatAdd(Id, Id, Id, u64, u64),
     Zero(Id),
     Pos(Id),
 }
@@ -90,6 +91,8 @@ pub(crate) fn conclusion(row: &RuleInstance) -> Option<Fact> {
         "array-occurs-nil" => ArrayOccurs(n("xs"), n("block"), 0),
         "array-occurs-snoc" => ArrayOccurs(n("xs"), n("block"), n("bit")),
         "ctor-parent" => CtorOf(n("k"), n("c"), n("j")),
+        "nat-add-nil" => NatAdd(n("a"), n("b"), n("sum"), 0, 0),
+        "nat-add-snoc" => NatAdd(n("a"), n("b"), n("sum"), n("i") + 1, n("next")),
         r if r.starts_with("uniform-") => Uniform(n("e"), n("block"), n("params"), n("levels")),
         "contains-nil" => Contains(n("xs"), n("x"), 0),
         "contains-snoc" => Contains(n("xs"), n("x"), n("bit")),
@@ -196,6 +199,25 @@ impl Structural {
         }
         let premise = |fact| self.premise(fact);
         match rule {
+            "nat-add-nil" | "nat-add-snoc" => {
+                let [a, b, sum] = ["a", "b", "sum"].map(n);
+                let digits = [a, b, sum].map(|id| nat_digits(stores, id));
+                let [left, right, result] = digits;
+                let (left, right, result) = (left?, right?, result?);
+                if rule == "nat-add-snoc" {
+                    let (i, carry, next) = (n("i"), n("carry"), n("next"));
+                    let digit = |ds: &[u32]| u64::from(ds.get(i as usize).copied().unwrap_or(0));
+                    let [da, db, ds] = ["da", "db", "ds"].map(n);
+                    require(
+                        (da, db, ds) == (digit(left), digit(right), digit(result))
+                            && carry <= 1
+                            && next <= 1
+                            && da + db + carry == ds + (next << vlean_hash::NAT_BASE_BITS),
+                        "invalid natural addition digit or carry",
+                    )?;
+                    premise(NatAdd(a, b, sum, i, carry))?;
+                }
+            }
             "ctor-parent" => {
                 use vlean_cert::SlotKind;
                 let root = digest_field(&row.fields, "root")?;
@@ -857,6 +879,13 @@ impl Structural {
             _ => return Err(Error("unsupported unranked rule".into())),
         }
         Ok(())
+    }
+}
+
+pub(crate) fn nat_digits<'a>(stores: &'a Stores<'_>, id: Id) -> Result<&'a [u32]> {
+    match &stores.expressions.get(id)?.node {
+        ExprNode::Nat { digits } => Ok(digits),
+        _ => Err(Error("expected a natural-number literal".into())),
     }
 }
 

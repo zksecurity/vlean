@@ -12,7 +12,7 @@ fn literal_kind(s: &mut Spec, g: &E, kind: E) -> (E, E) {
     (nat, string)
 }
 
-fn digits(s: &mut Spec, g: &E, nat: E, start: E, count: E, width: usize) -> Vec<E> {
+fn digits(s: &mut Spec, g: &E, id: &E, nat: E, start: E, count: E, width: usize) -> Vec<E> {
     let mut values = Vec::with_capacity(width);
     for j in 0..width {
         let digit = s.input(&format!("digit{j}"));
@@ -32,10 +32,15 @@ fn digits(s: &mut Spec, g: &E, nat: E, start: E, count: E, width: usize) -> Vec<
         let above = s.and(codepoint.clone(), high);
         s.lt(&(codepoint - above.clone()), digit.clone(), c(0xd800));
         s.le(&above, c(0xe000), digit.clone());
-        let last = s.is_zero(&natural, count.clone() - position - c(1));
-        let final_digit = s.and(natural, last);
+        let last = s.is_zero(&natural, count.clone() - position.clone() - c(1));
+        let final_digit = s.and(natural.clone(), last);
         let leading_zero = s.is_zero(&final_digit, digit.clone());
         s.eq(final_digit, leading_zero, c(0));
+        s.provide(
+            Bus::NatDigit,
+            [id.clone(), position, digit.clone()],
+            natural,
+        );
         values.push(digit);
     }
     values
@@ -51,7 +56,7 @@ pub(crate) fn literal_hash() -> Spec {
     let header_tag = c(tag::EXPR_NAT) + string.scale(tag::EXPR_STR - tag::EXPR_NAT);
     let header: [_; 8] = [header_tag, count.clone()]
         .into_iter()
-        .chain(digits(&mut s, &g, nat, c(0), count.clone(), INLINE))
+        .chain(digits(&mut s, &g, &id, nat, c(0), count.clone(), INLINE))
         .collect::<Vec<_>>()
         .try_into()
         .expect("literal header width");
@@ -101,7 +106,7 @@ pub(crate) fn literal_chunk() -> Spec {
     let last = s.is_zero(&g, end.clone() - count.clone());
     let nonfinal = s.and(g.clone(), c(1) - last);
     s.eq(nonfinal, end.clone(), start.clone() + c(8));
-    let chunk = digits(&mut s, &g, nat, start.clone(), count, 8)
+    let chunk = digits(&mut s, &g, &id, nat, start.clone(), count, 8)
         .try_into()
         .expect("literal chunk width");
     let first = s.is_zero(&g, start.clone() - c(INLINE as u32));

@@ -407,6 +407,14 @@ pub fn string_address() -> Digest {
     ])
 }
 
+/// Address of Nat.add in the pinned Lean v4.36.0 Init export.
+pub fn nat_add_address() -> Digest {
+    from_u32s([
+        0x5c74a3f9, 0x61d98517, 0x750cbab3, 0x5a3ae8ac, 0x2d8cc78b, 0x6b6cdad1, 0x74ce07fc,
+        0x1f530daf,
+    ])
+}
+
 /// Type and recursor addresses for a single constructor-free type with no parameters.
 pub fn empty_inductive_addresses(u: u64, name: Digest, ty: Digest) -> Result<[Digest; 2]> {
     let block = block_address(

@@ -26,6 +26,7 @@ mod inductive;
 mod iota;
 pub use fvars::FreeVariable;
 mod levels;
+mod natural;
 mod occurrence;
 mod projection;
 mod rollback;

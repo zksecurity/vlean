@@ -4,6 +4,7 @@ use vlean_hash as hash;
 
 use crate::digest::Digests;
 mod family;
+mod natural;
 mod projection;
 mod structure;
 use crate::structural::{Fact as StructuralFact, LevelShape, Structural};
@@ -776,6 +777,7 @@ impl Replay<'_, '_> {
             }
             "red-iota" | "red-iota-k" | "red-iota-eta" => self.iota(hashes)?,
             "red-proj" => self.projection_reduction()?,
+            "red-nat-add" => self.natural_reduction(hashes)?,
             "red-app" => {
                 self.expr(
                     "e",

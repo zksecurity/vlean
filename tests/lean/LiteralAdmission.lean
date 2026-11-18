@@ -1,0 +1,12 @@
+set_option genSizeOf false in
+inductive LiteralIndex : Nat → Type where
+  | zero : LiteralIndex 0
+  | carry : LiteralIndex 16777216
+  | large : LiteralIndex 1054321843756729394871090564765412538967380996238473162361022334156671911823450908310108273645553481556657944481829290684475583677994281592141555644828194564059
+
+set_option genSizeOf false in
+inductive StringIndex : String → Type where
+  | empty : StringIndex ""
+  | international : StringIndex "Lean Δ λ 漢字 😀 0123456789"
+
+def computedLiteralIndex : LiteralIndex (Nat.add 16777215 1) := LiteralIndex.carry

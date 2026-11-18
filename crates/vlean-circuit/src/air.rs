@@ -114,6 +114,8 @@ pub(crate) enum Bus {
     LiteralCommit,
     LiteralChunks,
     LiteralValid,
+    NatDigit,
+    NatAdd,
 }
 
 impl Bus {
@@ -442,6 +444,15 @@ impl Spec {
 
     pub fn lt(&mut self, gate: &E, left: E, right: E) {
         self.range(gate, right - left - c(1));
+    }
+
+    pub fn less_than(&mut self, gate: &E, left: E, right: E) -> E {
+        let lt = self.push(Column::Smaller(left.clone(), right.clone()));
+        self.boolean(gate.clone(), lt.clone());
+        let less = self.and(gate.clone(), lt.clone());
+        self.lt(&less, left.clone(), right.clone());
+        self.le(&(gate.clone() - less), right, left);
+        lt
     }
 
     pub fn max(&mut self, gate: &E, a: E, b: E, out: E) {
