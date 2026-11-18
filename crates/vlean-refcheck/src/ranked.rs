@@ -59,12 +59,30 @@ enum Fact {
     NestedRoot([u64; 9], vlean_cert::Digest),
 }
 
+/// The seal that completed an admission interval `(block, last rank)`. Family and nested
+/// seals carry different fields; each consumer requires the kind it reads.
+pub(crate) enum Completion {
+    /// An `adm-family-block` row.
+    Family(RuleInstance),
+    /// An `adm-nested-block` row.
+    Nested(RuleInstance),
+}
+
+impl Completion {
+    /// The interval's first rank, a field of both seals.
+    fn first(&self) -> u64 {
+        match self {
+            Self::Family(row) | Self::Nested(row) => number(&row.fields, "first"),
+        }
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct Facts {
     judgments: FxHashSet<(Fact, u64)>,
     fields: FxHashMap<(Id, Id, Id), u64>,
     spans: FxHashSet<(Id, u64, u64)>,
-    completed: FxHashMap<(Id, u64), RuleInstance>,
+    completed: FxHashMap<(Id, u64), Completion>,
     family_members: FxHashMap<(Id, u64, u64), RuleInstance>,
     family_ctors: FxHashMap<(Id, u64, u64, u64), family::Constructor>,
     rec_items: FxHashSet<(Id, u64, hash::Digest)>,
@@ -81,10 +99,27 @@ impl Facts {
     // Indexed before replay. Every indexed completion still has to pass replay.
     pub fn mark_completion(&mut self, row: &RuleInstance, last: u64) -> Result<()> {
         let owner = number(&row.fields, "block");
+        let completion = match row.rule.as_str() {
+            "adm-family-block" => Completion::Family(row.clone()),
+            "adm-nested-block" => Completion::Nested(row.clone()),
+            _ => return Err(Error("row is not an inductive completion".into())),
+        };
         require(
-            self.completed.insert((owner, last), row.clone()).is_none(),
+            self.completed.insert((owner, last), completion).is_none(),
             "duplicate inductive completion",
         )
+    }
+
+    /// The `adm-family-block` row sealing `(block, last)`. A nested seal does not complete a
+    /// family member or constructor.
+    fn family_seal(&self, block: Id, last: u64) -> Result<&RuleInstance> {
+        match self.completed.get(&(block, last)) {
+            Some(Completion::Family(row)) => Ok(row),
+            Some(Completion::Nested(_)) => Err(Error(
+                "inductive member is sealed by a nested block, not a family block".into(),
+            )),
+            None => Err(Error("missing completion for inductive member".into())),
+        }
     }
 
     pub fn register_family_member(&mut self, row: &RuleInstance, rank: u64) -> Result<()> {

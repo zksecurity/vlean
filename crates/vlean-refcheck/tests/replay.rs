@@ -619,3 +619,60 @@ fn k_reduction_requires_the_recursors_inductive() {
     k_row_with_other_inductive(&mut other);
     reject(&other, "missing structural premise CtorOf");
 }
+
+/// A row of `rule` at `rank` whose fields are all id 0 (or the zero digest), with every
+/// unconditional premise rank present. It passes the schema and the store-range checks.
+fn zero_row(rule: &str, rank: u64) -> RuleInstance {
+    use vlean_cert::schema::{catalog, FieldType};
+    let schema = catalog().rule(rule).unwrap();
+    let mut fields: Fields = schema
+        .fields
+        .iter()
+        .map(|(name, kind)| {
+            let value = match kind {
+                FieldType::Digest => Field::Digest([0; 8]),
+                _ => Field::Integer(0),
+            };
+            (name.clone(), value)
+        })
+        .collect();
+    for (index, premise) in schema.premises.iter().enumerate() {
+        if premise.optional_equal.is_none() {
+            fields.insert(format!("premise_{index}_rank"), Field::Integer(0));
+        }
+    }
+    let row = RuleInstance {
+        rule: rule.into(),
+        fields,
+        rank: Some(rank),
+    };
+    catalog().validate_rule_shape(&row).unwrap();
+    row
+}
+
+#[test]
+fn family_rows_reject_a_nested_seal_without_panicking() {
+    let (honest, _) = emit(NESTED, &["NestedAxiom", "NestedAxiom.rec_1"]);
+    check(&honest).unwrap();
+    let seal = honest
+        .rules
+        .iter()
+        .find(|r| r.rule == "adm-nested-block")
+        .unwrap();
+    let (block, rank) = (n(seal, "block"), seal.rank.unwrap());
+    for rule in ["adm-family", "family-ctor"] {
+        let mut mixed = honest.clone();
+        let mut row = zero_row(rule, rank);
+        set(&mut row, "block", block);
+        mixed.rules.push(row);
+        let result = std::panic::catch_unwind(|| check(&mixed));
+        let error = result
+            .unwrap_or_else(|_| panic!("{rule} next to a nested seal panicked"))
+            .unwrap_err()
+            .to_string();
+        assert!(
+            error.contains("sealed by a nested block"),
+            "{rule}: {error}"
+        );
+    }
+}

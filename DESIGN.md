@@ -2295,9 +2295,11 @@ discharged, which yields an honest conditional proof.
       `mk_max` and `mk_imax`. A circuit needs either a simplifying level-instantiation relation
       with one rule per simplification, or the existing `LvlLeq` certificates.
     - The reference checker reads same-rank state in a fixed phase order (`family-ctor`, then
-      `adm-family`, then `adm-family-block`), keeps recursor rule items without a rank, and keys
-      `completed` by `(block, rank)` for both family and nested seals. The circuit's
-      `BlockDone` lookup must carry the kind of seal.
+      `adm-family`, then `adm-family-block`) and keeps recursor rule items without a rank. The
+      circuit's `BlockDone` lookup must carry the kind of seal. Resolved in the reference
+      checker: `completed` records whether a family or a nested seal closed `(block, rank)`;
+      `adm-family` and `family-ctor` require a family seal and return an error, instead of
+      panicking on a missing field, next to a nested one, while `adm-family-type` accepts either.
     - The reference checker rejects duplicate completion, member, constructor, import, and export
       rows; the circuit proves existence only. The audit found no false fact from a duplicated
       chain, and no test exercises one.

@@ -21,7 +21,7 @@ impl Replay<'_, '_> {
                     .facts
                     .completed
                     .get(&(block, last))
-                    .is_some_and(|row| number(&row.fields, "first") == self.rank),
+                    .is_some_and(|seal| seal.first() == self.rank),
             "unsealed or inconsistent inductive type stage",
         )?;
         self.structural
@@ -245,11 +245,7 @@ impl Replay<'_, '_> {
         let (id, rec_id) = (n("c"), n("r"));
         let (ind, rec) = (self.stores.slots.get(id)?, self.stores.slots.get(rec_id)?);
         let (block, first, last) = (n("block"), n("first"), self.rank);
-        let group = self
-            .facts
-            .completed
-            .get(&(block, last))
-            .ok_or_else(|| Error("missing completion for inductive member".into()))?;
+        let group = self.facts.family_seal(block, last)?;
         for key in [
             "rec_entries",
             "params",
@@ -456,6 +452,7 @@ impl Replay<'_, '_> {
         let n = |key| self.n(key);
         let need = |fact| self.structural.premise(fact);
         let (block, i, j) = (n("block"), n("i"), n("j"));
+        self.facts.family_seal(block, self.rank)?;
         let header = self
             .facts
             .family_members
