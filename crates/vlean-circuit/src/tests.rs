@@ -2935,6 +2935,44 @@ fn natural_literal_indices_bind_all_their_digits() {
 }
 
 #[test]
+fn natural_literal_expansion_binds_the_constructor_and_predecessor() {
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+    let cert = emit(LITERALS, &["literalZeroIndex", "literalSuccessorIndex"]);
+    vlean_refcheck::check(&cert).unwrap();
+    let traces = circuit.traces(&cert, &vk).unwrap();
+    engine.debug(&circuit.airs(), &proving_ctx(&traces));
+    let zero = cert
+        .rules
+        .iter()
+        .find(|r| r.rule == "red-nat-zero")
+        .unwrap();
+    let succ = cert
+        .rules
+        .iter()
+        .find(|r| r.rule == "red-nat-succ")
+        .unwrap();
+    // Mutate an unused copy so downstream equality premises cannot cause rejection.
+    for (row, field, replacement) in [
+        (zero, "e", number(succ, "e")),
+        (succ, "one", number(zero, "e")),
+        (succ, "pred", number(succ, "one")),
+        (succ, "c", number(zero, "c")),
+    ] {
+        let mut bad = cert.clone();
+        let mut extra = row.clone();
+        extra
+            .fields
+            .insert(field.into(), Field::Integer(replacement));
+        bad.rules.push(extra);
+        assert!(vlean_refcheck::check(&bad).is_err(), "{field}");
+        let (traces, _) = crate::witness::build(&circuit, &bad, &vk).unwrap();
+        reject_trace(&engine, &circuit, &traces, field);
+    }
+}
+
+#[test]
 fn natural_addition_checks_carry_between_digits() {
     let circuit = KernelCircuit::new();
     let engine = engine();

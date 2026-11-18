@@ -10804,3 +10804,10 @@
 {"app":{"arg":790,"fn":8604},"ie":8605}
 {"app":{"arg":8605,"fn":84},"ie":8606}
 {"def":{"all":[1877],"hints":{"regular":1},"levelParams":[],"name":1877,"safety":"safe","type":8606,"value":110}}
+{"in":1878,"str":{"pre":0,"str":"literalZeroIndex"}}
+{"app":{"arg":6,"fn":84},"ie":8607}
+{"def":{"all":[1878],"hints":{"regular":1},"levelParams":[],"name":1878,"safety":"safe","type":8607,"value":107}}
+{"in":1879,"str":{"pre":0,"str":"literalSuccessorIndex"}}
+{"app":{"arg":8603,"fn":11},"ie":8608}
+{"app":{"arg":8608,"fn":84},"ie":8609}
+{"def":{"all":[1879],"hints":{"regular":1},"levelParams":[],"name":1879,"safety":"safe","type":8609,"value":110}}

@@ -10,3 +10,6 @@ inductive StringIndex : String → Type where
   | international : StringIndex "Lean Δ λ 漢字 😀 0123456789"
 
 def computedLiteralIndex : LiteralIndex (Nat.add 16777215 1) := LiteralIndex.carry
+
+def literalZeroIndex : LiteralIndex Nat.zero := LiteralIndex.zero
+def literalSuccessorIndex : LiteralIndex (Nat.succ 16777215) := LiteralIndex.carry
