@@ -29,7 +29,8 @@ pub(crate) struct Facts {
     judgments: FxHashSet<(Fact, u64)>,
     fields: FxHashMap<(Id, Id, Id), u64>,
     spans: FxHashSet<(Id, u64, u64)>,
-    completed: FxHashSet<(Id, u64, u64)>,
+    completed: FxHashMap<(Id, u64), RuleInstance>,
+    family_ctors: FxHashMap<(Id, u64, u64), family::Constructor>,
 }
 
 impl Facts {
@@ -38,8 +39,12 @@ impl Facts {
     }
 
     // Indexed before replay. Every indexed completion still has to pass replay.
-    pub fn mark_completion(&mut self, owner: Id, first: u64, last: u64) {
-        self.completed.insert((owner, first, last));
+    pub fn mark_completion(&mut self, row: &RuleInstance, last: u64) -> Result<()> {
+        let owner = number(&row.fields, "block");
+        require(
+            self.completed.insert((owner, last), row.clone()).is_none(),
+            "duplicate inductive completion",
+        )
     }
 
     pub fn import_type(&mut self, id: Id, u: u64, ty: Id) {
@@ -103,6 +108,17 @@ impl Facts {
             self.judgments
                 .insert((Fact::ConstType(id, slot.u, slot.ty), rank));
             fact
+        } else if name == "family-ctor" {
+            let (owner, j, member) = replay.family_constructor()?;
+            let id = member.slot;
+            let slot = stores.slots.get(id)?;
+            require(
+                self.family_ctors.insert((owner, rank, j), member).is_none(),
+                "duplicate inductive constructor proof",
+            )?;
+            self.judgments
+                .insert((Fact::ConstType(id, slot.u, slot.ty), rank));
+            Fact::Admitted(id)
         } else if name == "adm-family" {
             for id in replay.family_admission()? {
                 let slot = stores.slots.get(id)?;

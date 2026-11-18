@@ -2488,83 +2488,110 @@
         }
       ]
     },
-  {
-    "rule": "adm-family",
-    "fields": {
-      "c": "slot",
-      "k": "slot",
-      "r": "slot",
-      "block": "expression_array",
-      "params": "expression_array",
-      "indices": "expression_array",
-      "full_indices": "expression_array",
-      "fields": "expression_array",
-      "full_fields": "expression_array",
-      "result_indices": "expression_array",
-      "full_result_indices": "expression_array",
-      "major_args": "expression_array",
-      "major_array": "expression_array",
-      "prefix_with_motive": "expression_array",
-      "prefix": "expression_array",
-      "rhs_binders": "expression_array",
-      "S": "expression",
-      "sort": "expression",
-      "t_shifted": "expression",
-      "k_shifted": "expression",
-      "result_sort": "expression",
-      "result": "expression",
-      "constructor": "expression",
-      "ctor_const": "expression",
-      "ind_const": "expression",
-      "major_type": "expression",
-      "major": "expression",
-      "motive_sort": "expression",
-      "motive_tail": "expression",
-      "motive_ty": "expression",
-      "motive": "expression",
-      "at_major": "expression",
-      "conclusion": "expression",
-      "at_result": "expression",
-      "minor_result": "expression",
-      "minor_ty": "expression",
-      "minor": "expression",
-      "rhs_body": "expression",
-      "rhs": "expression",
-      "rec_body": "expression",
-      "shifted": "level_array",
-      "l": "level",
-      "first": "natural",
-      "has_k": "natural",
-      "large": "natural",
-      "erasable": "natural",
-      "rec_const": "expression",
-      "rec_applied": "expression",
-      "rhs_tail": "expression",
-      "rec_levels": "level_array",
-      "hyps": "expression_array",
-      "calls": "expression_array",
-      "minor_binders": "expression_array"
+    {
+      "rule": "adm-family",
+      "fields": {
+        "c": "slot",
+        "r": "slot",
+        "block": "expression_array",
+        "params": "expression_array",
+        "indices": "expression_array",
+        "full_indices": "expression_array",
+        "major_args": "expression_array",
+        "major_array": "expression_array",
+        "prefix_with_motive": "expression_array",
+        "prefix": "expression_array",
+        "t_shifted": "expression",
+        "result_sort": "expression",
+        "ind_const": "expression",
+        "major_type": "expression",
+        "major": "expression",
+        "motive_sort": "expression",
+        "motive_tail": "expression",
+        "motive_ty": "expression",
+        "motive": "expression",
+        "at_major": "expression",
+        "conclusion": "expression",
+        "rec_body": "expression",
+        "shifted": "level_array",
+        "l": "level",
+        "first": "natural",
+        "has_k": "natural",
+        "large": "natural",
+        "rec_const": "expression",
+        "rec_applied": "expression",
+        "rec_levels": "level_array",
+        "ctors": "expression_array",
+        "minors": "expression_array",
+        "rhses": "expression_array"
+      },
+      "ranked": true,
+      "conclusion": "BlockDone(block,first), Admitted(c), Admitted(r)",
+      "premises": []
     },
-    "ranked": true,
-    "conclusion": "BlockDone(block,first), Admitted(c), Admitted(k), Admitted(r)",
-    "premises": [
-      {
-        "fact": "Check(k_ty,S)",
-        "optional_equal": null
+    {
+      "rule": "family-ctor",
+      "fields": {
+        "c": "slot",
+        "r": "slot",
+        "block": "expression_array",
+        "params": "expression_array",
+        "ind_const": "expression",
+        "motive": "expression",
+        "rec_applied": "expression",
+        "prefix": "expression_array",
+        "shifted": "level_array",
+        "l": "level",
+        "k": "slot",
+        "S": "expression",
+        "sort": "expression",
+        "k_shifted": "expression",
+        "ctor_const": "expression",
+        "fields": "expression_array",
+        "full_fields": "expression_array",
+        "result": "expression",
+        "result_indices": "expression_array",
+        "full_result_indices": "expression_array",
+        "constructor": "expression",
+        "at_result": "expression",
+        "minor_result": "expression",
+        "minor_ty": "expression",
+        "minor": "expression",
+        "hyps": "expression_array",
+        "calls": "expression_array",
+        "minor_binders": "expression_array",
+        "rhs_binders": "expression_array",
+        "rhs_body": "expression",
+        "rhs_tail": "expression",
+        "rhs": "expression",
+        "erasable": "natural",
+        "ctors": "expression_array",
+        "minors": "expression_array",
+        "rhses": "expression_array",
+        "ctor_entry": "expression",
+        "j": "natural",
+        "nidx": "natural"
       },
-      {
-        "fact": "Red(S,sort)",
-        "optional_equal": [
-          "S",
-          "sort"
-        ]
-      },
-      {
-        "fact": "FamilyFields(block,fields,result_indices,l)=erasable",
-        "optional_equal": null
-      }
-    ]
-  },
+      "ranked": true,
+      "conclusion": "Admitted(k), FamilyChain(block,r,j+1)",
+      "premises": [
+        {
+          "fact": "Check(k_ty,S)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Red(S,sort)",
+          "optional_equal": [
+            "S",
+            "sort"
+          ]
+        },
+        {
+          "fact": "FamilyFields(block,fields,result_indices,l)=erasable",
+          "optional_equal": null
+        }
+      ]
+    },
     {
       "rule": "contains-nil",
       "fields": {

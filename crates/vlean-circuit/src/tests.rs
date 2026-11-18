@@ -134,6 +134,26 @@ const BATCHES: &[(&str, &str, &[&str])] = &[
             "BranchPair.rec",
         ],
     ),
+    (
+        "Parameterized constructor lists",
+        INDUCTIVES,
+        &[
+            "List",
+            "List.nil",
+            "List.cons",
+            "List.rec",
+            "Or",
+            "Or.inl",
+            "Or.inr",
+            "Or.rec",
+            "FamilyEmpty",
+            "FamilyEmpty.rec",
+            "VecLike",
+            "VecLike.nil",
+            "VecLike.cons",
+            "VecLike.rec",
+        ],
+    ),
 ];
 
 fn emit(source: &str, names: &[&str]) -> Certificate {
@@ -1380,7 +1400,7 @@ fn staged_families_require_completion_and_exact_recursor_construction() {
     let header = wrong_rhs
         .rules
         .iter_mut()
-        .find(|row| row.rule == "adm-family")
+        .find(|row| row.rule == "family-ctor")
         .unwrap();
     header.fields.insert("rhs".into(), Field::Integer(rec_ty));
 
@@ -1468,4 +1488,43 @@ fn higher_order_fields_bind_positivity_and_the_recursive_call() {
         let (traces, _) = crate::witness::build(&circuit, &cert, &vk).unwrap();
         reject_trace(&engine, &circuit, &traces, field);
     }
+}
+
+#[test]
+fn constructor_fold_requires_every_bound_position() {
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+    let honest = emit(INDUCTIVES, &["List.rec"]);
+    let mut detached = honest.clone();
+    detached
+        .rules
+        .iter_mut()
+        .find(|r| r.rule == "family-ctor" && number(r, "j") == 1)
+        .unwrap()
+        .fields
+        .insert("rhses".into(), Field::Integer(0));
+    assert!(vlean_refcheck::check(&detached).is_err());
+    let (traces, _) = crate::witness::build(&circuit, &detached, &vk).unwrap();
+    reject_trace(
+        &engine,
+        &circuit,
+        &traces,
+        "constructor with an unrelated rule array",
+    );
+
+    let mut missing = honest.clone();
+    missing
+        .rules
+        .retain(|r| r.rule != "family-ctor" || number(r, "j") != 1);
+    assert!(vlean_refcheck::check(&missing).is_err());
+
+    let mut traces = circuit.traces(&honest, &vk).unwrap();
+    let air = circuit
+        .specs
+        .iter()
+        .position(|s| s.name == "family-ctor")
+        .unwrap();
+    traces[air] = None;
+    reject_trace(&engine, &circuit, &traces, "missing constructor chain");
 }

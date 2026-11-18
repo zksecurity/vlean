@@ -50,7 +50,7 @@ impl RecordedRule {
         let source = match self.instance.rule.as_str() {
             "check-const" | "infer-const" => name == "t",
             "adm-direct" | "adm-direct-prop" => name == "levels",
-            "adm-family" => matches!(name, "S" | "sort"),
+            "family-ctor" => matches!(name, "S" | "sort"),
             "red-delta" => matches!(name, "t" | "v"),
             r if r.starts_with("linsta-") => matches!(name, "vs" | "p" | "u"),
             r if r.starts_with("linstl-") => matches!(name, "l" | "a" | "b"),

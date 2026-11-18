@@ -89,6 +89,8 @@ pub(crate) enum Bus {
     BlockDone,
     Contains,
     FamilyHyps,
+    FamilyContext,
+    FamilyChain,
 }
 
 impl Bus {

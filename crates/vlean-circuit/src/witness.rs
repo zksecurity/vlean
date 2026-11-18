@@ -447,17 +447,45 @@ impl Witness {
                 "digest" => field(&mut row, "id", read_id(rule, "e"))?,
                 "ldigest" => field(&mut row, "id", read_id(rule, "l"))?,
                 "ladigest" => field(&mut row, "id", read_id(rule, "us"))?,
-                "adm-family" => {
+                "adm-family" | "family-ctor" => {
                     let block = read_id(rule, "block");
-                    for (field_name, witness_name) in [("c", "ind-block"), ("k", "ctor-block")] {
-                        let slot = read_id(rule, field_name);
-                        let ty = cert.slots.rows[slot as usize].node.ty;
-                        limbs(
-                            &mut row,
-                            witness_name,
-                            hashes.values[&Node::BlockExpr(block, ty)],
-                        );
+                    let rank = rule.rank.expect("normalized family rank");
+                    let family = hashes
+                        .families
+                        .get(&(block, rank))
+                        .ok_or_else(|| eyre!("missing inductive family context"))?;
+                    let slot = read_id(rule, if rule.rule == "adm-family" { "c" } else { "k" });
+                    let ty = cert.slots.rows[slot as usize].node.ty;
+                    let is_header = rule.rule == "adm-family";
+                    let (state, keys, label) = if is_header {
+                        (
+                            *family.states.last().unwrap(),
+                            ["recursive", "erasable", "nullary"],
+                            "ind-block",
+                        )
+                    } else {
+                        let j = read_id(rule, "j");
+                        let owner = read_id(rule, "c");
+                        let digest = digest(cert.slots.rows[slot as usize].node.name)?;
+                        let mut name = valid();
+                        field(&mut name, "c", owner)?;
+                        field(&mut name, "ctor", slot)?;
+                        field(&mut name, "index", j)?;
+                        limbs(&mut name, "name", digest);
+                        names.push((owner, hash::to_u32s(&digest), name));
+                        limbs(&mut row, "root", family.root);
+                        (
+                            family.states[j as usize],
+                            ["prev-recursive", "prev-erasable", "prev-nullary"],
+                            "ctor-block",
+                        )
+                    };
+                    for (key, flag) in keys.into_iter().zip(state.flags) {
+                        field(&mut row, key, flag.into())?;
                     }
+                    limbs(&mut row, "spec-chain", state.spec);
+                    limbs(&mut row, "rule-chain", state.rules);
+                    limbs(&mut row, label, hashes.values[&Node::BlockExpr(block, ty)]);
                 }
                 "adm-direct" | "adm-direct-prop" => {
                     let block = blocks.next().expect("opened every direct block");

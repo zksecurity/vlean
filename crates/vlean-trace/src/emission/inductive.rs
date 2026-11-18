@@ -24,7 +24,7 @@ impl Recording {
         &mut self,
         env: &mut Env,
         ind: &ConstInfo,
-        ctors: Vec<ConstInfo>,
+        ctors: &[ConstInfo],
         rec: &ConstInfo,
         opts: Options,
     ) -> R<()> {
@@ -60,7 +60,7 @@ impl Recording {
             let levels = r.record_level_params(&original, 0)?;
             let self_ty = env.store.cnst(ind.name, &original);
             let mut fields = HashMap::new();
-            for ctor in &ctors {
+            for ctor in ctors {
                 if ctor.ty == self_ty {
                     continue;
                 }
@@ -87,7 +87,7 @@ impl Recording {
                 );
             };
             let mut rank_floor = r.last_admission_rank;
-            for ctor in &ctors {
+            for ctor in ctors {
                 if let Some(&domain) = fields.get(&ctor.name) {
                     if prop {
                         return Self::unsupported("external fields in proposition-valued blocks");
@@ -118,7 +118,7 @@ impl Recording {
             let ctors_id = r.expression_array(&constants);
             let rules_id = r.expression_array(&bodies);
             let mut tc = TypeChecker::new(env, opts);
-            for ctor in &ctors {
+            for ctor in ctors {
                 if let Some(&domain) = fields.get(&ctor.name) {
                     r.instantiate_lparams(&mut tc, domain, &ind.lparams, &rec_levels[shift..])?;
                 }
@@ -163,11 +163,11 @@ impl Recording {
                 env,
                 opts,
                 vec![ind.clone()],
-                ctors.clone(),
+                ctors.to_vec(),
                 vec![rec.clone()],
             )?;
             r.publish_admission(ind, SlotKind::Inductive, None, ind.name as u64, rank);
-            for ctor in &ctors {
+            for ctor in ctors {
                 r.publish_admission(ctor, SlotKind::Constructor, None, ctor.name as u64, rank);
             }
             r.publish_admission(rec, SlotKind::Recursor, None, rec.name as u64, rank);

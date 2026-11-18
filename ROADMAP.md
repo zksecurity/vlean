@@ -395,6 +395,9 @@ matches `vlean-import`, and every A3 mutation is rejected by the circuit.
   - [x] **Recursive singleton fields.** Verify block-free argument domains and the
         exact induction hypotheses and recursive calls for reflexive fields. Prove
         `Acc` and a constructor with two recursive fields in field order.
+  - [x] **Ordered constructor lists.** Bind constructors, minors, and computation rules in
+        order for a singleton family. Verify `List`, `Or`, and indexed families with
+        zero or multiple constructors.
   - [ ] **Admission with constructors and indices.** Bind the complete block membership and
         block-relative hashes, check telescope and positivity premises, then construct the
         recursors and verify their rule payloads. Cover indexed and mutual blocks.

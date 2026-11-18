@@ -31,3 +31,9 @@ inductive IndexedField (A : Type u) : A → Prop where
 
 inductive BranchPair (A : Type u) where
   | node (tag : A) (left : BranchPair A) (right : A → BranchPair A) : BranchPair A
+
+inductive FamilyEmpty (A : Type u) : A → Type u
+
+inductive VecLike (A : Type u) : Nat → Type u where
+  | nil : VecLike A Nat.zero
+  | cons (n : Nat) : A → VecLike A n → VecLike A (Nat.succ n)

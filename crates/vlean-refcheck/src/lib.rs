@@ -122,6 +122,7 @@ pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result
     let mut ranked = Vec::new();
     let mut unranked = Vec::new();
     let mut blocks = Vec::new();
+    let mut family_ctors = rustc_hash::FxHashMap::<_, Vec<_>>::default();
     let mut facts = ranked::Facts::default();
     let mut spans = BTreeSet::new();
     for (index, row) in certificate.rules.iter().enumerate() {
@@ -156,16 +157,18 @@ pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result
                         number(&row.fields, "r"),
                     )?;
                 }
+                if row.rule == "family-ctor" {
+                    family_ctors
+                        .entry((number(&row.fields, "block"), rank))
+                        .or_default()
+                        .push(row);
+                }
                 if matches!(
                     row.rule.as_str(),
                     "adm-direct" | "adm-direct-prop" | "adm-family"
                 ) {
                     if row.rule == "adm-family" {
-                        facts.mark_completion(
-                            number(&row.fields, "block"),
-                            number(&row.fields, "first"),
-                            rank,
-                        );
+                        facts.mark_completion(row, rank)?;
                     }
                     blocks.push((rank, index, row));
                 }
@@ -186,9 +189,14 @@ pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result
         previous = last;
     }
     blocks.sort_unstable_by_key(|&(rank, index, _)| (rank, index));
-    for (_, index, row) in blocks {
+    for ctors in family_ctors.values_mut() {
+        ctors.sort_unstable_by_key(|row| number(&row.fields, "j"));
+    }
+    for (rank, index, row) in blocks {
         let checked = if row.rule == "adm-family" {
-            hashes.family_block(&stores, row)
+            let key = (number(&row.fields, "block"), rank);
+            let ctors = family_ctors.get(&key).map_or(&[][..], Vec::as_slice);
+            hashes.family_block(&stores, row, ctors)
         } else {
             hashes.direct_block(&stores, row)
         };
@@ -201,7 +209,7 @@ pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result
     }
     boundary.bind_imports(certificate, &stores, &mut hashes, &mut facts)?;
     // Stable order among equal ranks is immaterial: premises must be strictly smaller.
-    ranked.sort_unstable_by_key(|&(rank, index, _)| (rank, index));
+    ranked.sort_unstable_by_key(|&(rank, index, row)| (rank, row.rule == "adm-family", index));
     for (rank, index, row) in ranked {
         facts
             .validate(row, rank, &mut stores, &structural, &mut hashes)

@@ -881,43 +881,31 @@ pub fn emit_selected(
                     let opts = Options {
                         unfold_theorems: false,
                     };
-                    if ctors.is_empty() {
-                        batch.recording.admit_empty_inductive(
-                            &mut env,
-                            ind.clone(),
-                            rec.clone(),
-                            opts,
-                        )?;
-                    } else if ctors.len() == 1
-                        && (!matches!(
-                            ind.kind,
-                            ConstKind::Induct {
-                                num_params: 0,
-                                num_indices: 0,
-                                ..
+                    let direct = matches!(
+                        ind.kind,
+                        ConstKind::Induct {
+                            num_params: 0,
+                            num_indices: 0,
+                            ..
+                        }
+                    ) && matches!(env.store.node(ind.ty), KExpr::Sort(_));
+                    let record = &mut batch.recording;
+                    let result = if direct && ctors.is_empty() {
+                        record.admit_empty_inductive(&mut env, ind.clone(), rec.clone(), opts)
+                    } else if direct {
+                        let checked =
+                            record.admit_direct_inductive(&mut env, ind, &ctors, rec, opts);
+                        match checked {
+                            Err(error) if error.is_not_applicable() => {
+                                record.admit_inductive_family(&mut env, ind, &ctors, rec, opts)
                             }
-                        ) || matches!(
-                            ctors[0].kind,
-                            ConstKind::Ctor {
-                                num_fields: 2..,
-                                ..
-                            }
-                        ))
-                    {
-                        batch
-                            .recording
-                            .admit_inductive_family(&mut env, ind, &ctors[0], rec, opts)
-                            .map_err(|e| {
-                                KernelError::operational(format!("{}: {e}", selected[0].0))
-                            })?;
+                            done => done,
+                        }
                     } else {
-                        batch
-                            .recording
-                            .admit_direct_inductive(&mut env, ind, ctors, rec, opts)
-                            .map_err(|e| {
-                                KernelError::operational(format!("{}: {e}", selected[0].0))
-                            })?;
-                    }
+                        record.admit_inductive_family(&mut env, ind, &ctors, rec, opts)
+                    };
+                    result
+                        .map_err(|e| KernelError::operational(format!("{}: {e}", selected[0].0)))?;
                     for (name, id) in selected {
                         found.insert(name);
                         batch.exports.push(id);

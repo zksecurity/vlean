@@ -710,6 +710,7 @@ impl Rule<'_> {
             "leq" => self.inequality(form),
             "red" => self.reduction(form),
             "defeq" => self.equality(form),
+            "family" if form == "ctor" => self.family_constructor(),
             "family" => self.family_fields(form),
             "adm" if form == "family-type" => self.family_type(),
             "adm" if form == "family" => self.family_admission(),
