@@ -622,3 +622,7 @@ public value is eight zero limbs. The circuit pins the addresses used by the nat
 `Nat.add_comm`, `Sum.getLeft_inl`, and the intermediate `Nat.mul.match_1` verified with zero
 imports from exports containing 52, 54, and 11 declarations respectively. The 1,834-declaration
 `Array.extract_append` export next reached `Quot` and failed quotient admission.
+One dependency path is `Array.extract_append → Classical.byContradiction →
+Classical.propDecidable → Classical.propDecidable._proof_1 → Classical.em → funext → Quot`.
+Quotient admission and reduction are deferred for separate verifier review. The Array
+theorem's zero-import proof remains outstanding.
