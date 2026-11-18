@@ -6,6 +6,7 @@ use vlean_hash::tag;
 use crate::air::{c, Bus, Spec, D, E};
 use crate::store::*;
 
+mod family;
 mod inductive;
 pub(crate) use inductive::admission_airs;
 
@@ -241,6 +242,7 @@ impl Rule<'_> {
             },
             "occurs" => self.occurs(form),
             "concat" | "apps" | "close" => self.construction(family, form),
+            "locals" => self.ordered_locals(form == "after-nil"),
             "lam" => {
                 let (t, e) = (self.n("t"), self.n("e"));
                 let (n, tail) = if form == "prefix-nil" {
@@ -706,6 +708,9 @@ impl Rule<'_> {
             "leq" => self.inequality(form),
             "red" => self.reduction(form),
             "defeq" => self.equality(form),
+            "family" => self.family_fields(form == "fields-nil"),
+            "adm" if form == "family-type" => self.family_type(),
+            "adm" if form == "family" => self.family_admission(),
             "adm" if form == "empty" => self.empty_admission(),
             "adm" if matches!(form, "direct" | "direct-prop") => {
                 self.direct_admission(form == "direct-prop")

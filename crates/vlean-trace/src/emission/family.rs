@@ -1,0 +1,402 @@
+use super::*;
+use crate::{
+    env::{ConstInfo, ConstKind, Env},
+    tc::Options,
+};
+use vlean_cert::SlotKind;
+
+struct Formation {
+    inferred: E,
+    sort: E,
+    premises: Vec<(usize, u64)>,
+}
+
+impl Recording {
+    /// Record a singleton family with one constructor and nonrecursive fields.
+    /// Only the type is available while checking the constructor's formation.
+    pub(crate) fn admit_inductive_family(
+        &mut self,
+        env: &mut Env,
+        ind: &ConstInfo,
+        ctor: &ConstInfo,
+        rec: &ConstInfo,
+        opts: Options,
+    ) -> R<()> {
+        self.validate_retained_arena(env)?;
+        if [ind, ctor, rec].iter().any(|c| env.get(c.name).is_some()) {
+            return Err(KernelError::operational(
+                "inductive member name already present".into(),
+            ));
+        }
+        let ConstKind::Induct {
+            num_params,
+            num_indices,
+            num_nested: 0,
+            is_rec: false,
+            ..
+        } = ind.kind
+        else {
+            return Self::unsupported("expected a nonrecursive singleton inductive family");
+        };
+        let ConstKind::Ctor { num_fields, .. } = ctor.kind else {
+            return Self::unsupported("expected an inductive constructor");
+        };
+        let ConstKind::Rec { k, ref rules, .. } = rec.kind else {
+            return Self::unsupported("expected an inductive recursor");
+        };
+        let [rule] = rules.as_slice() else {
+            return Self::unsupported("expected one constructor rule");
+        };
+        if rec.lparams.len() != ind.lparams.len() + 1 {
+            return Self::unsupported("expected a large-eliminating recursor");
+        }
+        let result = self.atomic(|r| {
+            r.set_scope(ind.lparams.clone());
+            // The block array describes slot identity only, so it stays the same
+            // across the block's universe scope and the shifted recursor scope.
+            let member = env.store.cnst(ind.name, &[]);
+            let block = r.expression_array(&[member]);
+            let mut tc = TypeChecker::new(env, opts);
+            if r.occurs(&tc, ind.ty, &[member])? {
+                return Self::unsupported("an inductive type mentions itself");
+            }
+            let Formation {
+                inferred: s,
+                sort,
+                premises,
+            } = r.formation(&mut tc, ind.ty, 0)?;
+            let stage = r.rules.len();
+            let first = r.push_with_floor(
+                "adm-family-type",
+                &[
+                    ("c", ind.name as u64),
+                    ("block", block),
+                    ("last", 0),
+                    ("S", s as u64),
+                    ("sort", sort as u64),
+                ],
+                &premises,
+                true,
+                r.last_admission_rank,
+            )?;
+            r.publish_admission(ind, SlotKind::Inductive, None, ind.name as u64, first);
+            tc.env.add(ind.clone());
+
+            r.set_scope(ctor.lparams.clone());
+            let Formation {
+                inferred: s,
+                sort,
+                mut premises,
+            } = r.formation(&mut tc, ctor.ty, 0)?;
+            r.set_scope(rec.lparams.clone());
+            let elim = tc.env.store.levels.param(rec.lparams[0]);
+            let universes: Vec<_> = rec.lparams[1..]
+                .iter()
+                .map(|&p| tc.env.store.levels.param(p))
+                .collect();
+            let shifted = r.record_level_params(&universes, 1)?;
+            let ty = r.instantiate_lparams(&mut tc, ind.ty, &ind.lparams, &universes)?;
+            let ctor_ty = r.instantiate_lparams(&mut tc, ctor.ty, &ctor.lparams, &universes)?;
+            let ind_const = tc.env.store.cnst(ind.name, &universes);
+            let ctor_const = tc.env.store.cnst(ctor.name, &universes);
+
+            let mut serial = 0;
+            let (params, index_ty) = r.open_raw(&mut tc, ty, num_params, &mut serial, &[])?;
+            let after_params = serial;
+            serial += 2; // Leave distinct levels for the motive and minor.
+            let (indices, result_sort) =
+                r.open_raw(&mut tc, index_ty, num_indices, &mut serial, &[])?;
+            let ExprNode::Sort(l) = tc.env.store.node(result_sort) else {
+                return Self::unsupported(
+                    "expected a syntactic sort at the end of the family type",
+                );
+            };
+            let (fields, result) =
+                r.open_raw(&mut tc, ctor_ty, num_fields, &mut serial, &params)?;
+            let result_args = tc.env.store.app_args(result);
+            if result_args.len() != params.len() + indices.len()
+                || !result_args.starts_with(&params)
+            {
+                return Self::unsupported(
+                    "constructor result does not apply the shared parameters",
+                );
+            }
+            let result_indices = &result_args[params.len()..];
+            r.inductive_application(&tc, result, &[member], &universes, &params, indices.len())?;
+
+            let positive = r.sign(&tc, l, true)?;
+            premises.push((2, r.family_fields(&mut tc, member, &fields, l, positive)?));
+            if k && !r.sign(&tc, l, false)? {
+                return Self::unsupported("K requires a zero result universe");
+            }
+
+            let mut ix_binders = params.clone();
+            ix_binders.extend(&indices);
+            let mut field_binders = params.clone();
+            field_binders.extend(&fields);
+            let full_indices = r.concat(&params, &indices)?;
+            let full_fields = r.concat(&params, &fields)?;
+            let full_result_indices = r.concat(&params, result_indices)?;
+            let rebuilt = r.apps(&mut tc, ind_const, &result_args)?;
+            if rebuilt != result
+                || r.close_telescope(&mut tc, result_sort, &ix_binders, true)? != ty
+                || r.close_telescope(&mut tc, result, &field_binders, true)? != ctor_ty
+            {
+                return Self::unsupported("family types do not match the shared telescopes");
+            }
+
+            let major_type = r.apps(&mut tc, ind_const, &ix_binders)?;
+            let major = r.fresh(&mut tc, major_type, serial)?;
+            let motive_sort = tc.env.store.sort(elim);
+            let motive_tail = tc.env.store.pi(major_type, motive_sort);
+            let motive_ty = r.close_telescope(&mut tc, motive_tail, &indices, true)?;
+            let motive = r.fresh(&mut tc, motive_ty, after_params)?;
+            let constructor = r.apps(&mut tc, ctor_const, &field_binders)?;
+            let at_result = r.apps(&mut tc, motive, result_indices)?;
+            let minor_result = tc.env.store.app(at_result, constructor);
+            let minor_ty = r.close_telescope(&mut tc, minor_result, &fields, true)?;
+            let minor = r.fresh(&mut tc, minor_ty, after_params + 1)?;
+            let at_major = r.apps(&mut tc, motive, &indices)?;
+            let conclusion = tc.env.store.app(at_major, major);
+            let mut major_binders = indices.clone();
+            major_binders.push(major);
+            let major_args = r.concat(&indices, &[major])?;
+            let rec_body = r.close_telescope(&mut tc, conclusion, &major_binders, true)?;
+            let mut prefix = params.clone();
+            prefix.push(motive);
+            let prefix_with_motive = r.expression_array(&prefix);
+            prefix.push(minor);
+            let prefix_id = r.expression_array(&prefix);
+            let rec_ty = r.close_telescope(&mut tc, rec_body, &prefix, true)?;
+            let rhs_binders = r.concat(&prefix, &fields)?;
+            prefix.extend(&fields);
+            let rhs_body = r.apps(&mut tc, minor, &fields)?;
+            let rhs = r.close_telescope(&mut tc, rhs_body, &prefix, false)?;
+            if rec_ty != rec.ty || rhs != rule.rhs {
+                return Self::unsupported("constructed family recursor differs from the export");
+            }
+            for (locals, minimum) in [
+                (ix_binders.as_slice(), 0),
+                (field_binders.as_slice(), 0),
+                (indices.as_slice(), after_params + 2),
+                (fields.as_slice(), after_params + 2),
+            ] {
+                r.ordered_locals(locals, minimum)?;
+            }
+
+            let params = r.expression_array(&params);
+            let indices = r.expression_array(&indices);
+            let fields = r.expression_array(&fields);
+            let result_indices = r.expression_array(result_indices);
+            let major_array = r.expression_array(&[major]);
+            let last = r.push_with_floor(
+                "adm-family",
+                &[
+                    ("c", ind.name as u64),
+                    ("k", ctor.name as u64),
+                    ("r", rec.name as u64),
+                    ("block", block),
+                    ("first", first),
+                    ("params", params),
+                    ("indices", indices),
+                    ("full_indices", full_indices),
+                    ("fields", fields),
+                    ("full_fields", full_fields),
+                    ("result_indices", result_indices),
+                    ("full_result_indices", full_result_indices),
+                    ("shifted", shifted),
+                    ("major_args", major_args),
+                    ("major_array", major_array),
+                    ("prefix_with_motive", prefix_with_motive),
+                    ("prefix", prefix_id),
+                    ("rhs_binders", rhs_binders),
+                    ("S", s as u64),
+                    ("sort", sort as u64),
+                    ("t_shifted", ty as u64),
+                    ("k_shifted", ctor_ty as u64),
+                    ("result_sort", result_sort as u64),
+                    ("l", l as u64),
+                    ("result", result as u64),
+                    ("ind_const", ind_const as u64),
+                    ("ctor_const", ctor_const as u64),
+                    ("constructor", constructor as u64),
+                    ("major_type", major_type as u64),
+                    ("major", major as u64),
+                    ("motive_sort", motive_sort as u64),
+                    ("motive_tail", motive_tail as u64),
+                    ("motive_ty", motive_ty as u64),
+                    ("motive", motive as u64),
+                    ("at_major", at_major as u64),
+                    ("conclusion", conclusion as u64),
+                    ("at_result", at_result as u64),
+                    ("minor_result", minor_result as u64),
+                    ("minor_ty", minor_ty as u64),
+                    ("minor", minor as u64),
+                    ("rhs_body", rhs_body as u64),
+                    ("rhs", rhs as u64),
+                    ("rec_body", rec_body as u64),
+                    ("has_k", u64::from(k)),
+                    ("positive", u64::from(positive)),
+                ],
+                &premises,
+                true,
+                first,
+            )?;
+            r.rules
+                .last_mut()
+                .expect("final admission event")
+                .source_scope = Some(ctor.lparams.clone());
+            r.rules[stage]
+                .instance
+                .fields
+                .insert("last".into(), Field::Integer(last));
+            r.structural(
+                "admission-span",
+                &[("owner", block), ("first", first), ("last", last)],
+            )?;
+
+            tc.env.consts.remove(&ind.name);
+            crate::inductive::add_inductive(
+                tc.env,
+                opts,
+                vec![ind.clone()],
+                vec![ctor.clone()],
+                vec![rec.clone()],
+            )?;
+            for (c, kind) in [
+                (ind, SlotKind::Inductive),
+                (ctor, SlotKind::Constructor),
+                (rec, SlotKind::Recursor),
+            ] {
+                r.publish_admission(c, kind, None, c.name as u64, last);
+            }
+            Ok(())
+        });
+        if result.is_err() {
+            env.consts.remove(&ind.name);
+        }
+        self.arena_retention = Some(env.store.retention_stamp());
+        result
+    }
+
+    fn open_raw(
+        &mut self,
+        tc: &mut TypeChecker<'_>,
+        mut ty: E,
+        fresh_count: u32,
+        depth: &mut u64,
+        shared: &[E],
+    ) -> R<(Vec<E>, E)> {
+        let mut locals = Vec::with_capacity(fresh_count as usize);
+        for index in 0..shared.len() + fresh_count as usize {
+            let ExprNode::Pi(domain, body) = tc.env.store.node(ty) else {
+                return Self::unsupported("expected a syntactic Pi in the family telescope");
+            };
+            let x = if let Some(&x) = shared.get(index) {
+                if self.free_variables[&x].ty != domain {
+                    return Self::unsupported("constructor and family parameter domains differ");
+                }
+                x
+            } else {
+                let x = self.fresh(tc, domain, *depth)?;
+                *depth += 1;
+                locals.push(x);
+                x
+            };
+            ty = tc.env.store.instantiate1(body, x);
+        }
+        Ok((locals, ty))
+    }
+
+    fn ordered_locals(&mut self, xs: &[E], d: u64) -> R<()> {
+        self.structural("locals-after-nil", &[("xs", 0), ("d", d)])?;
+        let mut p = 0;
+        for &x in xs {
+            let xs = self.expression_snoc(p, x);
+            self.structural(
+                "locals-after-snoc",
+                &[("xs", xs), ("p", p), ("x", x as u64), ("d", d)],
+            )?;
+            p = xs;
+        }
+        Ok(())
+    }
+
+    fn formation(&mut self, tc: &mut TypeChecker<'_>, ty: E, offset: usize) -> R<Formation> {
+        let (s, check) = self.infer(tc, ty, false)?;
+        let (sort, red) = self.reduce(tc, s, true)?;
+        if !matches!(tc.env.store.node(sort), ExprNode::Sort(_)) {
+            return Self::unsupported("expected a sort for declaration formation");
+        }
+        let mut premises = vec![(offset, check)];
+        self.optional_red(s, sort, red, offset + 1, &mut premises)?;
+        Ok(Formation {
+            inferred: s,
+            sort,
+            premises,
+        })
+    }
+
+    fn family_fields(
+        &mut self,
+        tc: &mut TypeChecker<'_>,
+        member: E,
+        fields: &[E],
+        l: L,
+        positive: bool,
+    ) -> R<u64> {
+        let block = self.expression_array(&[member]);
+        let positive_bit = u64::from(positive);
+        let mut p = 0;
+        let mut rank = self.push(
+            "family-fields-nil",
+            &[
+                ("block", block),
+                ("fields", p),
+                ("l", l as u64),
+                ("positive", positive_bit),
+            ],
+            &[],
+            true,
+        )?;
+        for &x in fields {
+            let domain = self.free_variables[&x].ty;
+            if self.occurs(tc, domain, &[member])? {
+                return Self::unsupported("recursive family field");
+            }
+            let Formation {
+                inferred: s,
+                sort,
+                mut premises,
+            } = self.formation(tc, domain, 1)?;
+            let ExprNode::Sort(field_level) = tc.env.store.node(sort) else {
+                unreachable!();
+            };
+            if !positive && !self.sign(tc, field_level, false)? {
+                return Self::unsupported("large elimination requires proposition-valued fields");
+            }
+            premises.push((0, rank));
+            premises.push((3, self.level_leq(tc, field_level, 0, l, 0)?));
+            let next = self.expression_snoc(p, x);
+            rank = self.push(
+                "family-fields-snoc",
+                &[
+                    ("block", block),
+                    ("fields", next),
+                    ("p", p),
+                    ("l", l as u64),
+                    ("positive", positive_bit),
+                    ("x", x as u64),
+                    ("A", domain as u64),
+                    ("S", s as u64),
+                    ("sort", sort as u64),
+                    ("field_level", field_level as u64),
+                ],
+                &premises,
+                true,
+            )?;
+            p = next;
+        }
+        Ok(rank)
+    }
+}

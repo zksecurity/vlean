@@ -2359,6 +2359,136 @@
       "ranked": false,
       "conclusion": "CloseLam(e,xs)=out",
       "premises": []
+    },
+    {
+      "rule": "locals-after-nil",
+      "fields": {
+        "xs": "expression_array",
+        "d": "natural"
+      },
+      "ranked": false,
+      "conclusion": "LocalsAfter(xs,d)",
+      "premises": []
+    },
+    {
+      "rule": "locals-after-snoc",
+      "fields": {
+        "xs": "expression_array",
+        "p": "expression_array",
+        "x": "expression",
+        "d": "natural"
+      },
+      "ranked": false,
+      "conclusion": "LocalsAfter(xs,d)",
+      "premises": []
+    },
+    {
+      "rule": "adm-family-type",
+      "fields": {
+        "c": "slot",
+        "block": "expression_array",
+        "S": "expression",
+        "sort": "expression",
+        "last": "natural"
+      },
+      "ranked": true,
+      "conclusion": "FamilyType(block,c,last), ConstType(c,u,t)",
+      "premises": [
+        {"fact": "Check(t,S)", "optional_equal": null},
+        {"fact": "Red(S,sort)", "optional_equal": ["S", "sort"]}
+      ]
+    },
+    {
+      "rule": "family-fields-nil",
+      "fields": {
+        "block": "expression_array",
+        "fields": "expression_array",
+        "l": "level",
+        "positive": "natural"
+      },
+      "ranked": true,
+      "conclusion": "FamilyFields(block,fields,l,positive)",
+      "premises": []
+    },
+    {
+      "rule": "family-fields-snoc",
+      "fields": {
+        "block": "expression_array",
+        "p": "expression_array",
+        "fields": "expression_array",
+        "x": "expression",
+        "A": "expression",
+        "S": "expression",
+        "sort": "expression",
+        "l": "level",
+        "field_level": "level",
+        "positive": "natural"
+      },
+      "ranked": true,
+      "conclusion": "FamilyFields(block,fields,l,positive)",
+      "premises": [
+        {"fact": "FamilyFields(block,p,l,positive)", "optional_equal": null},
+        {"fact": "Check(A,S)", "optional_equal": null},
+        {"fact": "Red(S,sort)", "optional_equal": ["S", "sort"]},
+        {"fact": "Leq(field_level,0,l,0)", "optional_equal": null}
+      ]
+    },
+    {
+      "rule": "adm-family",
+      "fields": {
+        "c": "slot",
+        "k": "slot",
+        "r": "slot",
+        "block": "expression_array",
+        "params": "expression_array",
+        "indices": "expression_array",
+        "full_indices": "expression_array",
+        "fields": "expression_array",
+        "full_fields": "expression_array",
+        "result_indices": "expression_array",
+        "full_result_indices": "expression_array",
+        "major_args": "expression_array",
+        "major_array": "expression_array",
+        "prefix_with_motive": "expression_array",
+        "prefix": "expression_array",
+        "rhs_binders": "expression_array",
+        "S": "expression",
+        "sort": "expression",
+        "t_shifted": "expression",
+        "k_shifted": "expression",
+        "result_sort": "expression",
+        "result": "expression",
+        "constructor": "expression",
+        "ctor_const": "expression",
+        "ind_const": "expression",
+        "major_type": "expression",
+        "major": "expression",
+        "motive_sort": "expression",
+        "motive_tail": "expression",
+        "motive_ty": "expression",
+        "motive": "expression",
+        "at_major": "expression",
+        "conclusion": "expression",
+        "at_result": "expression",
+        "minor_result": "expression",
+        "minor_ty": "expression",
+        "minor": "expression",
+        "rhs_body": "expression",
+        "rhs": "expression",
+        "rec_body": "expression",
+        "shifted": "level_array",
+        "l": "level",
+        "first": "natural",
+        "has_k": "natural",
+        "positive": "natural"
+      },
+      "ranked": true,
+      "conclusion": "BlockDone(block,first), Admitted(c), Admitted(k), Admitted(r)",
+      "premises": [
+        {"fact": "Check(k_ty,S)", "optional_equal": null},
+        {"fact": "Red(S,sort)", "optional_equal": ["S", "sort"]},
+        {"fact": "FamilyFields(block,fields,l,positive)", "optional_equal": null}
+      ]
     }
   ],
   "imports": [

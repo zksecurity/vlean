@@ -386,9 +386,9 @@ impl Witness {
         &mut self,
         cert: &Certificate,
         singletons: &FxHashMap<Id, Id>,
-        blocks: &[DirectBlock],
+        hashes: &Hashes<'_>,
     ) -> Result<()> {
-        let mut blocks = blocks.iter();
+        let mut blocks = hashes.direct.iter();
         let mut names = Vec::new();
         let mut spans = BTreeSet::new();
         for rule in &cert.rules {
@@ -421,6 +421,18 @@ impl Witness {
                 "digest" => field(&mut row, "id", read_id(rule, "e"))?,
                 "ldigest" => field(&mut row, "id", read_id(rule, "l"))?,
                 "ladigest" => field(&mut row, "id", read_id(rule, "us"))?,
+                "adm-family" => {
+                    let block = read_id(rule, "block");
+                    for (field_name, witness_name) in [("c", "ind-block"), ("k", "ctor-block")] {
+                        let slot = read_id(rule, field_name);
+                        let ty = cert.slots.rows[slot as usize].node.ty;
+                        limbs(
+                            &mut row,
+                            witness_name,
+                            hashes.values[&Node::BlockExpr(block, ty)],
+                        );
+                    }
+                }
                 "adm-direct" | "adm-direct-prop" => {
                     let block = blocks.next().expect("opened every direct block");
                     self.direct(&mut row, block, &mut names)?;
@@ -807,7 +819,7 @@ pub(crate) fn build(
     let mut witness = Witness::default();
     witness.stores(&cert, &hashes)?;
     let singletons = witness.axiom_sets(&cert, &hashes)?;
-    witness.rules(&cert, &singletons, &hashes.direct)?;
+    witness.rules(&cert, &singletons, &hashes)?;
     witness.boundaries(&cert, &hashes)?;
 
     let mut traces = witness.collect(circuit);

@@ -135,7 +135,7 @@ impl Rule<'_> {
         self.conclusion(Bus::CtorField, [id, ctor, domain]);
     }
 
-    fn publish_inductive_member(
+    pub(super) fn publish_inductive_member(
         &mut self,
         id: E,
         slot: Slot,

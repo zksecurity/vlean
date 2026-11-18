@@ -136,7 +136,12 @@ impl<'a> Hashes<'a> {
             .rules
             .iter()
             .enumerate()
-            .filter(|(_, row)| matches!(row.rule.as_str(), "adm-direct" | "adm-direct-prop"))
+            .filter(|(_, row)| {
+                matches!(
+                    row.rule.as_str(),
+                    "adm-direct" | "adm-direct-prop" | "adm-family"
+                )
+            })
             .collect();
         direct_rows.sort_unstable_by_key(|(index, row)| (row.rank, *index));
         let mut blocks = Vec::with_capacity(direct_rows.len());
@@ -153,8 +158,12 @@ impl<'a> Hashes<'a> {
                 .or_insert(rank);
         }
         for (index, row) in direct_rows {
-            let block = DirectBlock::open(&mut hashes, row, &field_ranks)?;
-            blocks.push((index, block));
+            if row.rule == "adm-family" {
+                hashes.family_block(row)?;
+            } else {
+                let block = DirectBlock::open(&mut hashes, row, &field_ranks)?;
+                blocks.push((index, block));
+            }
         }
         blocks.sort_unstable_by_key(|(index, _)| *index);
         hashes.direct = blocks.into_iter().map(|(_, block)| block).collect();
@@ -172,6 +181,76 @@ impl<'a> Hashes<'a> {
             hashes.compute(root)?;
         }
         Ok(hashes)
+    }
+
+    fn family_block(&mut self, row: &vlean_cert::RuleInstance) -> Result<()> {
+        let field = |name: &str| match row.fields[name] {
+            Field::Integer(id) => id,
+            _ => unreachable!("normalized family field"),
+        };
+        let (c, k, r, block) = (field("c"), field("k"), field("r"), field("block"));
+        let slot = |id: Id| self.cert.slots.rows[id as usize].node.clone();
+        let (ind, ctor, rec) = (slot(c), slot(k), slot(r));
+        self.compute(Node::BlockExpr(block, ind.ty))?;
+        self.compute(Node::BlockExpr(block, ctor.ty))?;
+        let ty = self.values[&Node::BlockExpr(block, ind.ty)];
+        let ctor_ty = self.values[&Node::BlockExpr(block, ctor.ty)];
+        let array_len = |key| {
+            self.cert.stores.expression_arrays.rows[field(key) as usize]
+                .node
+                .len
+        };
+        let (params, indices, fields) = (
+            array_len("params"),
+            array_len("indices"),
+            array_len("fields"),
+        );
+        let root = hash::block_address(
+            ind.u,
+            params,
+            &[hash::IndSpec {
+                name: digest(ind.name)?,
+                ty,
+                ctors: vec![(digest(ctor.name)?, ctor_ty)],
+            }],
+        )?;
+        for (id, role) in [(c, 0), (k, 1), (r, 2)] {
+            let address = hash::member_address(&root, role, 0, 0)?;
+            ensure!(
+                self.values.insert(Node::Address(id), address).is_none(),
+                "duplicate inductive member slot"
+            );
+        }
+        for expr in [ind.ty, ctor.ty, rec.ty, field("rhs")] {
+            self.compute(Node::Expr(expr))?;
+        }
+        let expr = |id| self.values[&Node::Expr(id)];
+        let ind_info = hash::inductive_info(ind.u, params, indices, 1, false, &expr(ind.ty))?;
+        let ctor_info = hash::constructor_info(ctor.u, params, fields, &expr(ctor.ty))?;
+        let rec_info = hash::recursor_info(&hash::RecursorInfo {
+            u: rec.u,
+            num_params: params,
+            num_indices: indices,
+            num_motives: 1,
+            num_minors: 1,
+            k: field("has_k") == 1,
+            ty: expr(rec.ty),
+            rules: vec![hash::RecRule {
+                ctor: self.values[&Node::Address(k)],
+                nfields: fields,
+                rhs: expr(field("rhs")),
+            }],
+        })?;
+        for (id, info) in [(c, ind_info), (k, ctor_info), (r, rec_info)] {
+            self.declarations.insert(
+                id,
+                AddrInfo {
+                    address: self.values[&Node::Address(id)],
+                    info,
+                },
+            );
+        }
+        Ok(())
     }
 
     fn expr(&self, id: Id) -> &ExprNode {

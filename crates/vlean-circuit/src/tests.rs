@@ -102,6 +102,11 @@ const BATCHES: &[(&str, &str, &[&str])] = &[
             "UniverseBox.rec",
         ],
     ),
+    (
+        "Indexed inductives and structures",
+        INDUCTIVES,
+        &["Eq", "Eq.refl", "Eq.rec", "Prod", "Prod.mk", "Prod.rec"],
+    ),
 ];
 
 fn emit(source: &str, names: &[&str]) -> Certificate {
@@ -1312,5 +1317,73 @@ fn admission_intervals_cannot_interleave() {
             &traces,
             "overlapping or invalid admission interval",
         );
+    }
+}
+
+#[test]
+fn staged_families_require_completion_and_exact_recursor_construction() {
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+    let eq = emit(INDUCTIVES, &["Eq.rec"]);
+    let prod = emit(INDUCTIVES, &["Prod.rec"]);
+    assert!(eq.imports.is_empty());
+    assert!(prod.imports.is_empty());
+
+    let without_rule = |mut cert: Certificate, rule: &str| {
+        let before = cert.rules.len();
+        cert.rules.retain(|row| row.rule != rule);
+        assert!(cert.rules.len() < before, "{rule}");
+        cert
+    };
+    let mut different_stage = eq.clone();
+    let type_stage = different_stage
+        .rules
+        .iter_mut()
+        .find(|row| row.rule == "adm-family-type")
+        .unwrap();
+    let last = number(type_stage, "last");
+    type_stage
+        .fields
+        .insert("last".into(), Field::Integer(last + 1));
+
+    let mut wrong_rhs = eq.clone();
+    let rec_ty = wrong_rhs.slots.rows[wrong_rhs.exports[0] as usize].node.ty;
+    let header = wrong_rhs
+        .rules
+        .iter_mut()
+        .find(|row| row.rule == "adm-family")
+        .unwrap();
+    header.fields.insert("rhs".into(), Field::Integer(rec_ty));
+
+    let mut invalid_k = prod.clone();
+    invalid_k
+        .rules
+        .iter_mut()
+        .find(|row| row.rule == "adm-family")
+        .unwrap()
+        .fields
+        .insert("has_k".into(), Field::Integer(1));
+
+    for (label, cert) in [
+        (
+            "missing reserved admission interval",
+            without_rule(eq.clone(), "admission-span"),
+        ),
+        (
+            "missing staged type fact",
+            without_rule(eq, "adm-family-type"),
+        ),
+        ("different completion endpoint", different_stage),
+        (
+            "missing constructor field check",
+            without_rule(prod, "family-fields-snoc"),
+        ),
+        ("recursor rule without its binders", wrong_rhs),
+        ("K claimed for a field-bearing type", invalid_k),
+    ] {
+        assert!(vlean_refcheck::check(&cert).is_err(), "{label}");
+        let (traces, _) = crate::witness::build(&circuit, &cert, &vk).unwrap();
+        reject_trace(&engine, &circuit, &traces, label);
     }
 }

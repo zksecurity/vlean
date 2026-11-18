@@ -388,6 +388,9 @@ matches `vlean-import`, and every A3 mutation is rejected by the circuit.
         overlapping rank ranges and reserve space for an inductive block to check its fields.
   - [x] **Recursor term construction primitives.** Check application spines, array
         concatenation, and dependent Pi and lambda closure over explicit locals.
+  - [x] **Dependent singleton families.** Verify staged admission of one type with
+        parameters, indices, and one nonrecursive constructor. Native proofs cover
+        all members of `Eq` and `Prod`.
   - [ ] **Admission with constructors and indices.** Bind the complete block membership and
         block-relative hashes, check telescope and positivity premises, then construct the
         recursors and verify their rule payloads. Cover indexed and mutual blocks.

@@ -888,6 +888,29 @@ pub fn emit_selected(
                             rec.clone(),
                             opts,
                         )?;
+                    } else if ctors.len() == 1
+                        && matches!(ind.kind, ConstKind::Induct { is_rec: false, .. })
+                        && (!matches!(
+                            ind.kind,
+                            ConstKind::Induct {
+                                num_params: 0,
+                                num_indices: 0,
+                                ..
+                            }
+                        ) || matches!(
+                            ctors[0].kind,
+                            ConstKind::Ctor {
+                                num_fields: 2..,
+                                ..
+                            }
+                        ))
+                    {
+                        batch
+                            .recording
+                            .admit_inductive_family(&mut env, ind, &ctors[0], rec, opts)
+                            .map_err(|e| {
+                                KernelError::operational(format!("{}: {e}", selected[0].0))
+                            })?;
                     } else {
                         batch
                             .recording

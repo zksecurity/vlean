@@ -15,7 +15,7 @@ enum Node {
 pub(crate) struct Digests<'a> {
     imported: &'a FxHashMap<Id, hash::Digest>,
     empty_members: FxHashMap<Id, hash::Digest>,
-    direct_members: FxHashMap<Id, hash::AddrInfo>,
+    constructed_members: FxHashMap<Id, hash::AddrInfo>,
     pub direct_blocks: FxHashMap<Id, crate::direct::Block>,
     values: FxHashMap<Node, hash::Digest>,
     block_values: FxHashMap<(Id, Id), hash::Digest>,
@@ -26,7 +26,7 @@ impl<'a> Digests<'a> {
         Self {
             imported,
             empty_members: FxHashMap::default(),
-            direct_members: FxHashMap::default(),
+            constructed_members: FxHashMap::default(),
             direct_blocks: FxHashMap::default(),
             values: FxHashMap::default(),
             block_values: FxHashMap::default(),
@@ -97,7 +97,7 @@ impl<'a> Digests<'a> {
     }
 
     pub fn declaration(&mut self, stores: &Stores<'_>, id: Id) -> Result<hash::AddrInfo> {
-        if let Some(&info) = self.direct_members.get(&id) {
+        if let Some(&info) = self.constructed_members.get(&id) {
             return Ok(info);
         }
         let slot = stores.slots.get(id)?;
@@ -141,11 +141,72 @@ impl<'a> Digests<'a> {
         for (id, addr) in [(c, ind), (r, rec)] {
             require(
                 !self.imported.contains_key(&id)
-                    && !self.direct_members.contains_key(&id)
+                    && !self.constructed_members.contains_key(&id)
                     && self.empty_members.insert(id, addr).is_none(),
                 "duplicate constructor-free member slot",
             )?;
             self.values.insert(Node::Address(id), addr);
+        }
+        Ok(())
+    }
+
+    pub fn family_block(&mut self, stores: &Stores<'_>, row: &RuleInstance) -> Result<()> {
+        let n = |key| crate::number(&row.fields, key);
+        let (c, k, r, block) = (n("c"), n("k"), n("r"), n("block"));
+        let (ind, ctor, rec) = (
+            stores.slots.get(c)?,
+            stores.slots.get(k)?,
+            stores.slots.get(r)?,
+        );
+        let ty = self.block_expr(stores, block, ind.ty)?;
+        let ctor_ty = self.block_expr(stores, block, ctor.ty)?;
+        let len = |key| Ok::<_, Error>(stores.expression_arrays.get(n(key))?.len);
+        let (params, indices, fields) = (len("params")?, len("indices")?, len("fields")?);
+        let root = hash::block_address(
+            ind.u,
+            params,
+            &[hash::IndSpec {
+                name: canonical(ind.name)?,
+                ty,
+                ctors: vec![(canonical(ctor.name)?, ctor_ty)],
+            }],
+        )?;
+        for (id, role) in [(c, 0), (k, 1), (r, 2)] {
+            let address = hash::member_address(&root, role, 0, 0)?;
+            require(
+                !self.imported.contains_key(&id)
+                    && self.values.insert(Node::Address(id), address).is_none(),
+                "duplicate inductive member slot",
+            )?;
+        }
+        let ind_ty = self.expr(stores, ind.ty)?;
+        let ctor_ty = self.expr(stores, ctor.ty)?;
+        let rec_ty = self.expr(stores, rec.ty)?;
+        let rhs = self.expr(stores, n("rhs"))?;
+        let ind_info = hash::inductive_info(ind.u, params, indices, 1, false, &ind_ty)?;
+        let ctor_info = hash::constructor_info(ctor.u, params, fields, &ctor_ty)?;
+        let rec_info = hash::recursor_info(&hash::RecursorInfo {
+            u: rec.u,
+            num_params: params,
+            num_indices: indices,
+            num_motives: 1,
+            num_minors: 1,
+            k: n("has_k") == 1,
+            ty: rec_ty,
+            rules: vec![hash::RecRule {
+                ctor: self.values[&Node::Address(k)],
+                nfields: fields,
+                rhs,
+            }],
+        })?;
+        for (id, info) in [(c, ind_info), (k, ctor_info), (r, rec_info)] {
+            self.constructed_members.insert(
+                id,
+                hash::AddrInfo {
+                    address: self.values[&Node::Address(id)],
+                    info,
+                },
+            );
         }
         Ok(())
     }
@@ -206,7 +267,7 @@ impl<'a> Digests<'a> {
             let nfields = u64::from(ctor.recursive || ctor.field.is_some());
             let info = hash::constructor_info(slot.u, 0, nfields, &ty)?;
             let address = self.values[&Node::Address(ctor.slot)];
-            self.direct_members
+            self.constructed_members
                 .insert(ctor.slot, hash::AddrInfo { address, info });
             rules.push(hash::RecRule {
                 ctor: address,
@@ -226,7 +287,7 @@ impl<'a> Digests<'a> {
             rules,
         })?;
         for (id, info) in [(block.inductive, ind_info), (block.recursor, rec_info)] {
-            self.direct_members.insert(
+            self.constructed_members.insert(
                 id,
                 hash::AddrInfo {
                     address: self.values[&Node::Address(id)],

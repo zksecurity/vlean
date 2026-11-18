@@ -83,6 +83,10 @@ pub(crate) enum Bus {
     Apps,
     ClosePi,
     CloseLam,
+    LocalsAfter,
+    FamilyType,
+    FamilyFields,
+    BlockDone,
 }
 
 impl Bus {

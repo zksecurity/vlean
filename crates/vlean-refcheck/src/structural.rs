@@ -26,6 +26,7 @@ pub(crate) enum Fact {
     Apps(Id, Id, Id),
     ClosePi(Id, Id, Id),
     CloseLam(Id, Id, Id),
+    LocalsAfter(Id, u64),
     Zero(Id),
     Pos(Id),
 }
@@ -76,6 +77,7 @@ pub(crate) fn conclusion(row: &RuleInstance) -> Option<Fact> {
         "bvar-app-nil" => BvarApp(n("head"), n("head"), n("index"), 0),
         "bvar-app-snoc" => BvarApp(n("e"), n("head"), n("index"), n("n")),
         "ind-args-base" => IndArgs(n("params"), n("params"), n("block")),
+        "locals-after-nil" | "locals-after-snoc" => LocalsAfter(n("xs"), n("d")),
         "concat-nil" => Concat(n("a"), n("b"), n("a")),
         "concat-snoc" => Concat(n("a"), n("b"), n("out")),
         "apps-nil" => Apps(n("f"), n("xs"), n("f")),
@@ -164,6 +166,27 @@ impl Structural {
         }
         let premise = |fact| self.premise(fact);
         match rule {
+            "locals-after-nil" => require(
+                *array("xs")? == ArrayNode::Nil,
+                "expected empty local array",
+            )?,
+            "locals-after-snoc" => {
+                let (p, x, d) = (n("p"), n("x"), n("d"));
+                let ExprNode::Fvar { level, .. } = *expr("x")? else {
+                    return Err(Error("expected telescope local".into()));
+                };
+                require(
+                    *array("xs")?
+                        == ArrayNode::Snoc {
+                            prefix: p,
+                            entry: x,
+                        }
+                        && level >= d
+                        && level >= stores.expression_arrays.get(p)?.fvb,
+                    "local levels are out of order",
+                )?;
+                premise(LocalsAfter(p, d))?;
+            }
             "concat-nil" => require(
                 *array("b")? == ArrayNode::Nil,
                 "expected empty concatenation suffix",

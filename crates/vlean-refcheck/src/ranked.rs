@@ -3,6 +3,7 @@ use vlean_cert::{ArrayNode, ExprNode, Id, LevelNode, RuleInstance, SlotKind, Slo
 use vlean_hash as hash;
 
 use crate::digest::Digests;
+mod family;
 use crate::structural::{Fact as StructuralFact, LevelShape, Structural};
 use crate::{canonical, natural, number, require, Error, Result, Stores};
 
@@ -17,6 +18,8 @@ enum Fact {
     ConstType(Id, u64, Id),
     ConstValue(Id, Id),
     Admitted(Id),
+    FamilyType(Id, Id, u64),
+    FamilyFields(Id, Id, Id, u64),
     Tele(Id, Id, Id),
     Positive(Id, Id, Id, Id, u64, u64, u64),
 }
@@ -25,9 +28,20 @@ enum Fact {
 pub(crate) struct Facts {
     judgments: FxHashSet<(Fact, u64)>,
     fields: FxHashMap<(Id, Id, Id), u64>,
+    spans: FxHashSet<(Id, u64, u64)>,
+    completed: FxHashSet<(Id, u64, u64)>,
 }
 
 impl Facts {
+    pub fn reserve_span(&mut self, owner: Id, first: u64, last: u64) {
+        self.spans.insert((owner, first, last));
+    }
+
+    // Indexed before replay. Every indexed completion still has to pass replay.
+    pub fn mark_completion(&mut self, owner: Id, first: u64, last: u64) {
+        self.completed.insert((owner, first, last));
+    }
+
     pub fn import_type(&mut self, id: Id, u: u64, ty: Id) {
         self.judgments.insert((Fact::ConstType(id, u, ty), 0));
     }
@@ -80,6 +94,22 @@ impl Facts {
         } else if name == "ctor-field" {
             let key = replay.check_ctor_field()?;
             self.fields.entry(key).or_insert(rank);
+            return Ok(());
+        } else if name.starts_with("family-fields-") {
+            replay.family_fields(name == "family-fields-nil")?
+        } else if name == "adm-family-type" {
+            let (id, fact) = replay.family_type()?;
+            let slot = stores.slots.get(id)?;
+            self.judgments
+                .insert((Fact::ConstType(id, slot.u, slot.ty), rank));
+            fact
+        } else if name == "adm-family" {
+            for id in replay.family_admission()? {
+                let slot = stores.slots.get(id)?;
+                self.judgments
+                    .insert((Fact::ConstType(id, slot.u, slot.ty), rank));
+                self.judgments.insert((Fact::Admitted(id), rank));
+            }
             return Ok(());
         } else if name == "adm-empty" {
             for id in replay.empty_admission()? {

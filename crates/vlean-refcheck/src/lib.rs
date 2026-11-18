@@ -121,7 +121,8 @@ pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result
     let mut structural = structural::Structural::default();
     let mut ranked = Vec::new();
     let mut unranked = Vec::new();
-    let mut direct = Vec::new();
+    let mut blocks = Vec::new();
+    let mut facts = ranked::Facts::default();
     let mut spans = BTreeSet::new();
     for (index, row) in certificate.rules.iter().enumerate() {
         let checked = (|| {
@@ -135,7 +136,9 @@ pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result
                     first > 0 && first < last && last < rank_limit,
                     "invalid admission span",
                 )?;
-                spans.insert((first, last, Some(number(&row.fields, "owner"))));
+                let owner = number(&row.fields, "owner");
+                spans.insert((first, last, Some(owner)));
+                facts.reserve_span(owner, first, last);
                 return Ok(());
             }
             if let Some(rank) = row.rank {
@@ -153,8 +156,18 @@ pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result
                         number(&row.fields, "r"),
                     )?;
                 }
-                if matches!(row.rule.as_str(), "adm-direct" | "adm-direct-prop") {
-                    direct.push((rank, index, row));
+                if matches!(
+                    row.rule.as_str(),
+                    "adm-direct" | "adm-direct-prop" | "adm-family"
+                ) {
+                    if row.rule == "adm-family" {
+                        facts.mark_completion(
+                            number(&row.fields, "block"),
+                            number(&row.fields, "first"),
+                            rank,
+                        );
+                    }
+                    blocks.push((rank, index, row));
                 }
                 ranked.push((rank, index, row));
             } else {
@@ -172,18 +185,20 @@ pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result
         require(previous < first, "overlapping admission spans")?;
         previous = last;
     }
-    direct.sort_unstable_by_key(|&(rank, index, _)| (rank, index));
-    for (_, index, row) in direct {
-        hashes
-            .direct_block(&stores, row)
-            .map_err(|error| rule_error(index, row, error))?;
+    blocks.sort_unstable_by_key(|&(rank, index, _)| (rank, index));
+    for (_, index, row) in blocks {
+        let checked = if row.rule == "adm-family" {
+            hashes.family_block(&stores, row)
+        } else {
+            hashes.direct_block(&stores, row)
+        };
+        checked.map_err(|error| rule_error(index, row, error))?;
     }
     for (index, row) in unranked {
         structural
             .validate(row, &stores, &mut hashes)
             .map_err(|error| rule_error(index, row, error))?;
     }
-    let mut facts = ranked::Facts::default();
     boundary.bind_imports(certificate, &stores, &mut hashes, &mut facts)?;
     // Stable order among equal ranks is immaterial: premises must be strictly smaller.
     ranked.sort_unstable_by_key(|&(rank, index, _)| (rank, index));

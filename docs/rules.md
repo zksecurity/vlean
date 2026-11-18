@@ -704,6 +704,33 @@ the prefix states, which uses relative constructor types and is independent of t
 addresses and recursor expressions. Normal-mode rule and type digests then use those
 addresses. Every admitted member provides its type and export core at the same rank.
 
+### 9.3 Dependent singleton families
+
+`adm-family-type` checks formation of the inductive type before the first rank of its
+admission interval. The owner is a singleton array containing the inductive slot, encoded
+as a constant with an empty universe array so the owner stays fixed across universe scopes.
+The type must have zero occurrences of that slot. The row looks up the interval and its
+completion and provides only the provisional type fact at the interval's first rank.
+
+`adm-family` completes the interval for a type with one constructor and nonrecursive fields.
+It checks constructor formation and uses `LInst` to shift the type and constructor by one
+universe. The type is a syntactic Pi telescope over the shared parameters and the indices
+ending in a sort. The constructor uses exactly the same parameter locals, followed by its
+own fields, and ends in `IndApp` for the checked block and index count. `LocalsAfter` checks
+that each array contains strictly increasing locals above the supplied lower bound.
+`FamilyFields` checks each field's formation, universe bound, and absence of block constants.
+The recursor eliminates into any universe. For this, either the inductive sort is
+provably positive, or every field has sort zero. K requires zero fields and a zero result sort.
+
+The motive is `Π indices, I params indices → Sort (param 0)`. The minor is
+`Π fields, motive result_indices (constructor params fields)`. The recursor closes the
+conclusion `motive indices major` over the parameters, motive, minor, indices, and major.
+Its computation rule closes `minor fields` as a lambda over parameters, motive, minor,
+and fields. Application and closure facts bind every term in these formulas to the
+actual store nodes. The inductive, constructor, and recursor at the last rank have empty
+axiom sets. Their addresses use the original block-relative types, and their info hashes
+use the normal type and computation rule digests.
+
 ## 10. Batch boundary
 
 **Import rows** (section 8.11). Each row looks up `Slot(c, kind, u, t, v)`, holds a core and its
@@ -786,7 +813,7 @@ tracer of step 5 checks this empirically), not on a translation of lean4lean der
 
 The normative machine-readable field inventory is [`rule-fields.json`](rule-fields.json), version
 1. `vlean_cert::schema::catalog()` embeds that exact file so the tracer, reference checker, and
-trace generation use one inventory. The tables below render its complete 134-rule inventory.
+trace generation use one inventory. The tables below render its complete 140-rule inventory.
 This specifies witness transport, not a new rule calculus or an AIR DSL. Sections 2 to 10 still
 define rule validity. Field-shape validation alone does not establish a derivation.
 
@@ -1001,6 +1028,12 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `close-pi-snoc` | E: `A, body, e, out, wrapped, x`; EA: `args, nil, p, xs`; N: `d` | `ClosePi(e,xs)=out` | — |
 | `close-lam-nil` | E: `e`; EA: `xs` | `CloseLam(e,xs)=e` | — |
 | `close-lam-snoc` | E: `A, body, e, out, wrapped, x`; EA: `args, nil, p, xs`; N: `d` | `CloseLam(e,xs)=out` | — |
+| `locals-after-nil` | EA: `xs`; N: `d` | `LocalsAfter(xs,d)` | — |
+| `locals-after-snoc` | E: `x`; EA: `p, xs`; N: `d` | `LocalsAfter(xs,d)` | — |
+| `adm-family-type` | E: `S, sort`; EA: `block`; C: `c`; N: `last` | `FamilyType(block,c,last), ConstType(c,u,t)` @r | 0: `Check(t,S)`; 1: `Red(S,sort)` ? (`S=sort`) |
+| `family-fields-nil` | L: `l`; EA: `block, fields`; N: `positive` | `FamilyFields(block,fields,l,positive)` @r | — |
+| `family-fields-snoc` | E: `A, S, sort, x`; L: `field_level, l`; EA: `block, fields, p`; N: `positive` | `FamilyFields(block,fields,l,positive)` @r | 0: `FamilyFields(block,p,l,positive)`; 1: `Check(A,S)`; 2: `Red(S,sort)` ? (`S=sort`); 3: `Leq(field_level,0,l,0)` |
+| `adm-family` | E: `S, at_major, at_result, conclusion, constructor, ctor_const, ind_const, k_shifted, major, major_type, minor, minor_result, minor_ty, motive, motive_sort, motive_tail, motive_ty, rec_body, result, result_sort, rhs, rhs_body, sort, t_shifted`; L: `l`; EA: `block, fields, full_fields, full_indices, full_result_indices, indices, major_args, major_array, params, prefix, prefix_with_motive, result_indices, rhs_binders`; LA: `shifted`; C: `c, k, r`; N: `first, has_k, positive` | `BlockDone(block,first), Admitted(c), Admitted(k), Admitted(r)` @r | 0: `Check(k_ty,S)`; 1: `Red(S,sort)` ? (`S=sort`); 2: `FamilyFields(block,fields,l,positive)` |
 
 ### 14.2 Import info fields
 
