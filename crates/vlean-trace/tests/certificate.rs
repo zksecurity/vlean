@@ -221,7 +221,7 @@ fn imports_freeze_and_requested_exports_never_fall_back() {
 fn hidden_literal_is_rejected_during_materialization() {
     let (env, ds, b) = load(include_str!("../../../tests/lean/Excluded.ndjson"));
     let err = emit_selected(env, ds, b, &["hiddenLiteral".into()], [0; 8]).unwrap_err();
-    assert!(err.0.contains("literal/projection"), "{}", err.0);
+    assert!(err.0.contains("excluded literal node"), "{}", err.0);
 }
 #[test]
 fn cli_writes_binary_and_preserves_output_on_failed_selection() {
