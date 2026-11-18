@@ -4,7 +4,7 @@ use std::{
 };
 
 use openvm_stark_backend::{
-    interaction::{BusIndex, InteractionBuilder, LookupBus},
+    interaction::{BusIndex, InteractionBuilder, LookupBus, PermutationCheckBus},
     BaseAirWithPublicValues, PartitionedBaseAir,
 };
 use p3_air::{Air, AirBuilder, AirBuilderWithPublicValues, BaseAir};
@@ -91,6 +91,10 @@ pub(crate) enum Bus {
     FamilyHyps,
     FamilyContext,
     FamilyChain,
+    FamilyGroup,
+    FamilyGroupChain,
+    FamilyTarget,
+    FamilyName,
 }
 
 impl Bus {
@@ -237,7 +241,14 @@ struct Interaction {
     bus: Bus,
     message: Vec<E>,
     count: E,
-    provider: bool,
+    kind: InteractionKind,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum InteractionKind {
+    Lookup,
+    Provider,
+    FixedProvider,
 }
 
 /// One instance per AIR. Each interaction always occupies its own slot.
@@ -351,7 +362,7 @@ impl Spec {
             bus,
             message: message.into_iter().collect(),
             count,
-            provider: false,
+            kind: InteractionKind::Lookup,
         });
     }
 
@@ -362,7 +373,18 @@ impl Spec {
             bus,
             message: message.into_iter().collect(),
             count: mult,
-            provider: true,
+            kind: InteractionKind::Provider,
+        });
+    }
+
+    /// Pair each enabled row with exactly one consuming row on a permutation bus.
+    pub fn provide_once(&mut self, bus: Bus, message: impl IntoIterator<Item = E>, active: E) {
+        self.boolean(c(1), active.clone());
+        self.interactions.push(Interaction {
+            bus,
+            message: message.into_iter().collect(),
+            count: active,
+            kind: InteractionKind::FixedProvider,
         });
     }
 
@@ -634,13 +656,16 @@ impl<AB: AirBuilder<F = F> + InteractionBuilder + AirBuilderWithPublicValues> Ai
             }
         }
         for interaction in &self.interactions {
-            let bus = LookupBus::new(interaction.bus.index());
+            let index = interaction.bus.index();
+            let bus = LookupBus::new(index);
             let message = interaction.message.iter().map(eval);
             let count = eval(&interaction.count);
-            if interaction.provider {
-                bus.add_key_with_lookups(builder, message, count);
-            } else {
-                bus.lookup_key(builder, message, count);
+            match interaction.kind {
+                InteractionKind::Provider => bus.add_key_with_lookups(builder, message, count),
+                InteractionKind::Lookup => bus.lookup_key(builder, message, count),
+                InteractionKind::FixedProvider => {
+                    PermutationCheckBus::new(index).receive(builder, message, count);
+                }
             }
         }
     }

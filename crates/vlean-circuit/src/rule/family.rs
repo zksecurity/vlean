@@ -23,12 +23,7 @@ impl Rule<'_> {
         let ind = slot(&mut self.s, &self.g, id.clone());
         self.eq(ind.kind.clone(), c(IND));
         self.eq(ind.rank.clone(), last.clone());
-        let [snoc, _, entry, len, _, _] = self.ea(block.clone());
-        self.eq(snoc, c(1));
-        self.eq(len, c(1));
-        let [_, levels, _] = self.ex(entry, CONST, std::slice::from_ref(&id)).fields;
-        let [_, _, _, universe_count, _] = self.la(levels);
-        self.eq(universe_count, c(0));
+        self.family_entry("block", "entry", id.clone());
         self.need(
             Bus::AdmissionSpan,
             [c(1), block.clone(), self.rank.clone(), last.clone()],
@@ -41,6 +36,14 @@ impl Rule<'_> {
         self.check_formed_type(ind.ty.clone());
         self.conclusion(Bus::ConstType, [id.clone(), ind.u, ind.ty]);
         self.conclusion(Bus::FamilyType, [block, id, last]);
+    }
+
+    fn family_entry(&mut self, array: &str, field: &str, id: E) {
+        let entry = self.n(field);
+        self.need(Bus::Get, [self.n(array), self.n("i"), entry.clone()]);
+        let [_, levels, _] = self.ex(entry, CONST, &[id]).fields;
+        let [_, _, _, len, _] = self.la(levels);
+        self.eq(len, c(0));
     }
 
     fn check_formed_type(&mut self, ty: E) {
@@ -124,27 +127,135 @@ impl Rule<'_> {
         self.conclusion(Bus::FamilyFields, [block, fields, indices, l, erasable]);
     }
 
-    fn family_context(&self, count: E, root: D) -> Vec<E> {
+    fn family_target_key(&self) -> [E; 6] {
         [
             "block",
-            "c",
-            "r",
-            "ctors",
-            "minors",
-            "rhses",
+            "rec_entries",
             "params",
-            "ind_const",
-            "motive",
-            "rec_applied",
-            "prefix",
             "shifted",
-            "l",
+            "prefix",
+            "motives",
         ]
         .map(|key| self.n(key))
-        .into_iter()
-        .chain([self.rank.clone(), count])
-        .chain(root)
-        .collect()
+    }
+
+    fn family_group_context(&self, root: D) -> Vec<E> {
+        self.family_target_key()
+            .into_iter()
+            .chain([
+                self.n("minors"),
+                self.n("l"),
+                self.n("large"),
+                self.n("first"),
+                self.rank.clone(),
+            ])
+            .chain(root)
+            .collect()
+    }
+
+    fn family_context(&self, count: E, root: D) -> Vec<E> {
+        self.family_target_key()
+            .into_iter()
+            .chain(
+                [
+                    "c",
+                    "r",
+                    "i",
+                    "offset",
+                    "ctors",
+                    "minors",
+                    "rhses",
+                    "ind_const",
+                    "motive",
+                    "rec_applied",
+                    "l",
+                    "large",
+                ]
+                .map(|key| self.n(key)),
+            )
+            .chain([self.rank.clone(), count])
+            .chain(root)
+            .collect()
+    }
+
+    fn family_group_state(context: &[E], i: E, offset: E, flags: [E; 2], spec: D) -> Vec<E> {
+        context
+            .iter()
+            .cloned()
+            .chain([i, offset])
+            .chain(flags)
+            .chain(spec)
+            .collect()
+    }
+
+    pub(super) fn family_block(&mut self) {
+        let (block, first, last) = (self.n("block"), self.n("first"), self.rank.clone());
+        let (params, motives, minors) = (self.n("params"), self.n("motives"), self.n("minors"));
+        self.need(
+            Bus::AdmissionSpan,
+            [c(1), block.clone(), first.clone(), last.clone()],
+        );
+        let [_, _, _, count, ..] = self.ea(block.clone());
+        self.lt(c(0), count.clone());
+        for array in [self.n("rec_entries"), motives.clone()] {
+            let [_, _, _, len, ..] = self.ea(array);
+            self.eq(len, count.clone());
+        }
+        let [_, _, _, nparams, _, params_bound] = self.ea(params.clone());
+        let [_, _, _, nminors, ..] = self.ea(minors.clone());
+        let [_, _, _, u, _] = self.la(self.n("shifted"));
+        let with_motives = self.n("prefix_with_motives");
+        self.need(Bus::Concat, [params, motives.clone(), with_motives.clone()]);
+        self.need(Bus::LocalsAfter, [motives, params_bound]);
+        let [_, _, _, _, _, bound] = self.ea(with_motives.clone());
+        self.need(
+            Bus::Concat,
+            [with_motives, minors.clone(), self.n("prefix")],
+        );
+        self.need(Bus::LocalsAfter, [minors, bound]);
+
+        let chain = self.s.digest("group-spec");
+        let root = self.s.tagged(
+            &self.g,
+            tag::ADDR_BLOCK,
+            &[u, nparams, count.clone()],
+            std::slice::from_ref(&chain),
+        );
+        let context = self.family_group_context(root);
+        let recursive = self.s.flag(&self.g, "group-recursive");
+        let erasable = self.s.flag(&self.g, "group-erasable");
+        self.s.provide_once(
+            Bus::FamilyGroupChain,
+            Self::family_group_state(
+                &context,
+                c(0),
+                c(0),
+                [c(0), c(1)],
+                std::array::from_fn(|_| c(0)),
+            ),
+            self.g.clone(),
+        );
+        self.need(
+            Bus::FamilyGroupChain,
+            Self::family_group_state(
+                &context,
+                count.clone(),
+                nminors.clone(),
+                [recursive.clone(), erasable.clone()],
+                chain,
+            ),
+        );
+        let result_level = self.n("l");
+        let result = level(&mut self.s, &self.g, result_level);
+        let singleton = self.s.is_zero(&self.g, count - c(1));
+        let empty = self.s.is_zero(&self.g, nminors.clone());
+        let one_ctor = self.s.is_zero(&self.g, nminors - c(1));
+        let erasable_case = self.s.and(one_ctor, erasable);
+        let subsingleton = self.s.and(singleton, empty + erasable_case);
+        let large = self.bit_or(result.positive, subsingleton);
+        self.eq(self.n("large"), large);
+        self.give(Bus::FamilyGroup, context.into_iter().chain([recursive]));
+        self.give(Bus::BlockDone, [block, first, last]);
     }
 
     fn family_chain(context: &[E], j: E, flags: [E; 3], spec: D, rules: D) -> Vec<E> {
@@ -170,7 +281,13 @@ impl Rule<'_> {
     fn publish_family_member(&mut self, id: E, member: Slot, role: u32, j: E, root: &D, info: D) {
         let ty = expression(&mut self.s, &self.g, member.ty.clone());
         self.eq(ty.ax, member.ax.clone());
-        self.publish_inductive_member(id, member, role, j, root, info);
+        self.need(
+            Bus::FamilyName,
+            [self.n("block"), id.clone()]
+                .into_iter()
+                .chain(member.name.clone()),
+        );
+        self.publish_inductive_member(id, member, (role, self.n("i"), j), root, info);
     }
 
     pub(super) fn family_admission(&mut self) {
@@ -183,10 +300,9 @@ impl Rule<'_> {
         self.eq(rec.u.clone(), ind.u.clone() + large.clone());
 
         let (block, first, last) = (self.n("block"), self.n("first"), self.rank.clone());
-        self.need(
-            Bus::AdmissionSpan,
-            [c(1), block.clone(), first.clone(), last.clone()],
-        );
+        self.family_entry("block", "ind_entry", id.clone());
+        self.family_entry("rec_entries", "rec_entry", rec_id.clone());
+        self.need(Bus::Get, [self.n("motives"), self.n("i"), self.n("motive")]);
         self.need(
             Bus::FamilyType,
             [block.clone(), id.clone(), last.clone(), first.clone()],
@@ -214,10 +330,10 @@ impl Rule<'_> {
         self.need(Bus::ClosePi, [result_sort, full_indices, t_shifted]);
 
         let [_, _, _, nctors, ..] = self.ea(self.n("ctors"));
-        for array in [self.n("minors"), self.n("rhses")] {
-            let [_, _, _, len, ..] = self.ea(array);
-            self.eq(nctors.clone(), len);
-        }
+        let [_, _, _, nrules, ..] = self.ea(self.n("rhses"));
+        self.eq(nctors.clone(), nrules);
+        let [_, _, _, count, ..] = self.ea(block);
+        let [_, _, _, nminors, ..] = self.ea(self.n("minors"));
 
         let [recursive, erasable, nullary] =
             ["recursive", "erasable", "nullary"].map(|key| self.s.flag(&self.g, key));
@@ -226,14 +342,16 @@ impl Rule<'_> {
             &self.g,
             tag::IND_SPEC,
             std::slice::from_ref(&nctors),
-            &[spec_chain.clone()],
+            std::slice::from_ref(&spec_chain),
         );
-        let root = self.s.tagged(
-            &self.g,
-            tag::ADDR_BLOCK,
-            &[ind.u.clone(), nparams.clone(), c(1)],
-            &[spec],
+        let root = self.s.digest("root");
+        let group = self.family_group_context(root.clone());
+        let global_rec = self.s.flag(&self.g, "group-recursive");
+        self.need(
+            Bus::FamilyGroup,
+            group.iter().cloned().chain([global_rec.clone()]),
         );
+
         let context = self.family_context(nidx.clone(), root.clone());
         self.need(
             Bus::FamilyChain,
@@ -241,18 +359,54 @@ impl Rule<'_> {
                 &context,
                 nctors.clone(),
                 [recursive.clone(), erasable.clone(), nullary.clone()],
-                spec_chain.clone(),
+                spec_chain,
                 rule_chain.clone(),
             ),
         );
+        let i = self.n("i");
+        let prior_spec = self.s.digest("group-spec");
+        let prior_rec = self.s.flag(&self.g, "group-prev-recursive");
+        let prior_erasable = self.s.flag(&self.g, "group-prev-erasable");
+        let offset = self.n("offset");
+        self.need(
+            Bus::FamilyGroupChain,
+            Self::family_group_state(
+                &group,
+                i.clone(),
+                offset.clone(),
+                [prior_rec.clone(), prior_erasable.clone()],
+                prior_spec.clone(),
+            ),
+        );
+        let is_first = self.s.is_zero(&self.g, i.clone());
+        let merged = self.s.compress(&self.g, prior_spec, spec.clone());
+        let next_spec = std::array::from_fn(|limb| {
+            let left = self.s.and(is_first.clone(), spec[limb].clone());
+            let right = self.s.and(c(1) - is_first.clone(), merged[limb].clone());
+            left + right
+        });
+        let flags = [
+            self.bit_or(prior_rec, recursive),
+            self.s.and(prior_erasable, erasable),
+        ];
+        self.s.provide_once(
+            Bus::FamilyGroupChain,
+            Self::family_group_state(
+                &group,
+                i.clone() + c(1),
+                offset + nctors.clone(),
+                flags,
+                next_spec,
+            ),
+            self.g.clone(),
+        );
+
         let result_level = level(&mut self.s, &self.g, l);
-        let no_ctors = self.s.is_zero(&self.g, nctors.clone());
+        let singleton = self.s.is_zero(&self.g, count.clone() - c(1));
         let one_ctor = self.s.is_zero(&self.g, nctors.clone() - c(1));
-        let subsingleton = self.s.and(one_ctor.clone(), erasable);
-        let expected_mode = self.bit_or(result_level.positive, no_ctors + subsingleton);
-        self.eq(large.clone(), expected_mode);
         let k = self.n("has_k");
         let nullary = self.s.and(nullary, one_ctor);
+        let nullary = self.s.and(nullary, singleton);
         let expected_k = self.s.and(result_level.zero, nullary);
         self.eq(k.clone(), expected_k);
 
@@ -297,7 +451,7 @@ impl Rule<'_> {
                 nparams.clone(),
                 nidx.clone(),
                 nctors.clone(),
-                recursive,
+                global_rec,
             ],
             &[ih],
         );
@@ -308,8 +462,8 @@ impl Rule<'_> {
                 rec.u.clone(),
                 nparams,
                 nidx.clone(),
-                c(1),
-                nctors.clone(),
+                count,
+                nminors,
                 k,
                 nctors,
             ],
@@ -318,16 +472,20 @@ impl Rule<'_> {
         self.publish_family_member(id, ind, 0, c(0), &root, ii);
         self.publish_family_member(rec_id, rec, 2, c(0), &root, ri);
         self.give(Bus::FamilyContext, context);
-        self.give(Bus::BlockDone, [block, first, last]);
+        self.give(
+            Bus::FamilyTarget,
+            self.family_target_key().into_iter().chain([
+                i,
+                self.n("ind_const"),
+                self.n("motive"),
+                self.n("rec_applied"),
+                nidx,
+            ]),
+        );
     }
 
     fn family_rec_shape(&mut self, rec_ty: E, params_bound: E, large: E) {
-        let (params, indices, full_indices, minors) = (
-            self.n("params"),
-            self.n("indices"),
-            self.n("full_indices"),
-            self.n("minors"),
-        );
+        let (indices, full_indices) = (self.n("indices"), self.n("full_indices"));
         let (major_type, major, motive, motive_ty, prefix) = (
             self.n("major_type"),
             self.n("major"),
@@ -338,7 +496,6 @@ impl Rule<'_> {
         let md = self.ex(motive.clone(), FVAR, &[]).fields;
         self.eq(md[1].clone(), motive_ty.clone());
         self.le(params_bound, md[0].clone());
-        self.need(Bus::LocalsAfter, [minors.clone(), md[0].clone() + c(1)]);
         let [_, _, _, _, _, prefix_bound] = self.ea(prefix.clone());
         let ad = self.ex(major.clone(), FVAR, &[]).fields;
         self.eq(ad[1].clone(), major_type.clone());
@@ -384,9 +541,6 @@ impl Rule<'_> {
             Bus::ClosePi,
             [self.n("conclusion"), major_args, self.n("rec_body")],
         );
-        let motive_prefix = self.n("prefix_with_motive");
-        self.array(false, motive_prefix.clone(), params, motive);
-        self.need(Bus::Concat, [motive_prefix, minors, prefix.clone()]);
         self.need(Bus::ClosePi, [self.n("rec_body"), prefix.clone(), rec_ty]);
         self.need(
             Bus::Apps,
@@ -395,39 +549,31 @@ impl Rule<'_> {
     }
 
     pub(super) fn family_constructor(&mut self) {
-        let (id, ctor_id, rec_id, j) = (self.n("c"), self.n("k"), self.n("r"), self.n("j"));
+        let (id, ctor_id, j) = (self.n("c"), self.n("k"), self.n("j"));
         let ind = slot(&mut self.s, &self.g, id.clone());
         let ctor = slot(&mut self.s, &self.g, ctor_id.clone());
-        let rec = slot(&mut self.s, &self.g, rec_id);
         self.eq(ctor.kind.clone(), c(CTOR));
         self.eq(ctor.u.clone(), ind.u.clone());
         let root = self.s.digest("root");
         let nidx = self.n("nidx");
         let context = self.family_context(nidx.clone(), root.clone());
         self.need(Bus::FamilyContext, context.clone());
-        for (xs, entry) in [
-            ("ctors", "ctor_entry"),
-            ("minors", "minor"),
-            ("rhses", "rhs"),
-        ] {
+        for (xs, entry) in [("ctors", "ctor_entry"), ("rhses", "rhs")] {
             self.need(Bus::Get, [self.n(xs), j.clone(), self.n(entry)]);
         }
+        self.need(
+            Bus::Get,
+            [
+                self.n("minors"),
+                self.n("offset") + j.clone(),
+                self.n("minor"),
+            ],
+        );
         let [_, levels, _] = self
             .ex(self.n("ctor_entry"), CONST, std::slice::from_ref(&ctor_id))
             .fields;
         let [_, _, _, len, _] = self.la(levels);
         self.eq(len, c(0));
-        self.need(
-            Bus::CtorName,
-            [id, j.clone(), ctor_id.clone()]
-                .into_iter()
-                .chain(ctor.name.clone()),
-        );
-        for other in [&ind.name, &rec.name] {
-            let duplicate = self.s.digest_equal(&self.g, other, &ctor.name);
-            self.eq(duplicate, c(0));
-        }
-
         self.check_formed_type(ctor.ty.clone());
         let (shifted, k_shifted) = (self.n("shifted"), self.n("k_shifted"));
         self.need(
@@ -460,7 +606,7 @@ impl Rule<'_> {
             [
                 result,
                 block.clone(),
-                c(0),
+                self.n("i"),
                 shifted,
                 params.clone(),
                 nidx.clone(),
@@ -473,7 +619,7 @@ impl Rule<'_> {
             [block, fields, self.n("result_indices"), l, erasable.clone()],
         );
 
-        self.family_minor(nidx, field_bound);
+        self.family_minor(field_bound);
 
         let prior = ["prev-recursive", "prev-erasable", "prev-nullary"]
             .map(|key| self.s.flag(&self.g, key));
@@ -494,7 +640,7 @@ impl Rule<'_> {
         let address = self.s.tagged(
             &self.g,
             tag::ADDR_MEMBER,
-            &[c(1), c(0), j.clone()],
+            &[c(1), self.n("i"), j.clone()],
             std::slice::from_ref(&root),
         );
         let rhs = self.s.record(Bus::ExprHash, self.n("rhs"), &self.g);
@@ -529,7 +675,7 @@ impl Rule<'_> {
         self.publish_family_member(ctor_id, ctor, 1, j, &root, info);
     }
 
-    fn family_minor(&mut self, nidx: E, field_bound: E) {
+    fn family_minor(&mut self, field_bound: E) {
         let (params, fields, full_fields, result_indices, full_result_indices) = (
             self.n("params"),
             self.n("fields"),
@@ -581,18 +727,9 @@ impl Rule<'_> {
         self.need(Bus::LocalsAfter, [hyps.clone(), min.clone()]);
         self.need(
             Bus::FamilyHyps,
-            [
-                self.n("block"),
-                self.n("params"),
-                self.n("ind_const"),
-                self.n("motive"),
-                self.n("rec_applied"),
-                nidx,
-                min,
-                fields.clone(),
-                hyps,
-                calls.clone(),
-            ],
+            self.family_target_key()
+                .into_iter()
+                .chain([min, fields.clone(), hyps, calls.clone()]),
         );
         self.need(Bus::Concat, [prefix, fields.clone(), self.n("rhs_binders")]);
         self.need(Bus::Apps, [minor, fields, self.n("rhs_body")]);
@@ -605,16 +742,10 @@ impl Rule<'_> {
 
     pub(super) fn family_hyps(&mut self, form: &str) {
         let (fields, hyps, calls) = (self.n("fields"), self.n("hyps"), self.n("calls"));
-        let key = [
-            "block",
-            "params",
-            "ind_const",
-            "motive",
-            "rec_applied",
-            "nidx",
-            "min_depth",
-        ]
-        .map(|field| self.n(field));
+        let key = self
+            .family_target_key()
+            .into_iter()
+            .chain([self.n("min_depth")]);
         if form == "hyps-nil" {
             for a in [fields.clone(), hyps.clone(), calls.clone()] {
                 let [snoc, ..] = self.ea(a);
@@ -637,15 +768,10 @@ impl Rule<'_> {
             };
             self.need(
                 Bus::FamilyHyps,
-                key.clone()
-                    .into_iter()
-                    .chain([previous, prev_hyps, prev_calls]),
+                key.clone().chain([previous, prev_hyps, prev_calls]),
             );
         }
-        self.give(
-            Bus::FamilyHyps,
-            key.into_iter().chain([fields, hyps, calls]),
-        );
+        self.give(Bus::FamilyHyps, key.chain([fields, hyps, calls]));
     }
 
     fn check_family_hyp(&mut self, ty: E) {
@@ -661,6 +787,17 @@ impl Rule<'_> {
         );
         self.need(Bus::Occurs, [self.n("erased"), self.n("block"), c(0)]);
 
+        let target = self.n("target");
+        self.need(
+            Bus::FamilyTarget,
+            self.family_target_key().into_iter().chain([
+                target.clone(),
+                self.n("ind_const"),
+                self.n("motive"),
+                self.n("rec_applied"),
+                self.n("nidx"),
+            ]),
+        );
         let (ind, params, indices) = (
             self.n("ind_const"),
             self.n("params"),
@@ -675,7 +812,7 @@ impl Rule<'_> {
             [
                 terminal,
                 self.n("block"),
-                c(0),
+                target,
                 levels,
                 params,
                 self.n("nidx"),

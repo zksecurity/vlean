@@ -97,8 +97,8 @@ impl Rule<'_> {
             &[rec.u.clone(), c(0), c(0), c(1), minors.clone(), k, minors],
             &[rec_chain],
         );
-        self.publish_inductive_member(id, ind, 0, c(0), &block, ind_info);
-        self.publish_inductive_member(rec_id, rec, 2, c(0), &block, rec_info);
+        self.publish_inductive_member(id, ind, (0, c(0), c(0)), &block, ind_info);
+        self.publish_inductive_member(rec_id, rec, (2, c(0), c(0)), &block, rec_info);
         block
     }
 
@@ -139,8 +139,7 @@ impl Rule<'_> {
         &mut self,
         id: E,
         slot: Slot,
-        role: u32,
-        index: E,
+        (role, member_index, ctor_index): (u32, E, E),
         block: &D,
         info: D,
     ) {
@@ -152,7 +151,7 @@ impl Rule<'_> {
         let address = self.s.tagged(
             &self.g,
             tag::ADDR_MEMBER,
-            &[c(role), c(0), index],
+            &[c(role), member_index, ctor_index],
             std::slice::from_ref(block),
         );
         self.s.digest_eq(&self.g, &address, &slot.address);
@@ -454,7 +453,7 @@ impl Rule<'_> {
             &[ctor.u.clone(), c(0), nfields],
             &[ty],
         );
-        self.publish_inductive_member(ctor_id, ctor, 1, j, &block, info);
+        self.publish_inductive_member(ctor_id, ctor, (1, c(0), j), &block, info);
     }
 }
 
@@ -505,6 +504,18 @@ pub(crate) fn admission_airs() -> Vec<Spec> {
     let name = s.digest("name");
     s.digest_key_sequence(ind.clone(), &name);
     s.provide(Bus::CtorName, [ind, j, ctor].into_iter().chain(name), valid);
+    specs.push(s);
+    let mut s = Spec::new("family-member-name", 0);
+    let valid = s.valid.clone();
+    let block = s.input("block");
+    let member = s.input("member");
+    let name = s.digest("name");
+    s.digest_key_sequence(block.clone(), &name);
+    s.provide(
+        Bus::FamilyName,
+        [block, member].into_iter().chain(name),
+        valid,
+    );
     specs.push(s);
     specs
 }

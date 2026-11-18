@@ -713,6 +713,7 @@ impl Rule<'_> {
             "family" if form == "ctor" => self.family_constructor(),
             "family" => self.family_fields(form),
             "adm" if form == "family-type" => self.family_type(),
+            "adm" if form == "family-block" => self.family_block(),
             "adm" if form == "family" => self.family_admission(),
             "adm" if form == "empty" => self.empty_admission(),
             "adm" if matches!(form, "direct" | "direct-prop") => {

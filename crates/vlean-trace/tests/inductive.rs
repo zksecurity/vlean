@@ -36,7 +36,7 @@ fn checks_real_recursive_indexed_structure_and_mutual_blocks() {
     }
     let report = check_all(&mut env, decls, OPTS);
     assert!(report.failed.is_empty(), "{:?}", report.failed);
-    assert_eq!(report.checked_blocks, 23);
+    assert_eq!(report.checked_blocks, 25);
     assert_eq!(report.unchecked_blocks, 0);
 }
 

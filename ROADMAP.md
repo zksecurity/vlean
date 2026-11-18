@@ -398,9 +398,11 @@ matches `vlean-import`, and every A3 mutation is rejected by the circuit.
   - [x] **Ordered constructor lists.** Bind constructors, minors, and computation rules in
         order for a singleton family. Verify `List`, `Or`, and indexed families with
         zero or multiple constructors.
-  - [ ] **Admission with constructors and indices.** Bind the complete block membership and
-        block-relative hashes, check telescope and positivity premises, then construct the
-        recursors and verify their rule payloads. Cover indexed and mutual blocks.
+  - [x] **Mutual blocks with exposed telescopes.** Check membership, shared motives and minors,
+        cross-member calls, and each recursor's computation rules. Cover mutual trees,
+        parameterized families with different index counts, and mutual predicates.
+  - [ ] **General non-nested admission.** Cover telescopes exposed by reduction, convertible
+        parameter domains and result universes, binder annotations, and axiom dependencies.
   - [ ] **Inductive reduction and equality.** Use the checked member infos for iota, projection,
         structure eta, K-like and unit-like rules.
 - [ ] **C2. Literals and quotients.** Nat and String literals, the accelerated Nat operations,

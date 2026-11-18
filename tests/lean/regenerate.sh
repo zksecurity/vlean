@@ -15,4 +15,4 @@ lean tests/lean/Excluded.lean -o tests/lean/Excluded.olean
 lean tests/lean/EtaDomain.lean -o tests/lean/EtaDomain.olean
 "$exporter" EtaDomain -- witness > tests/lean/EtaDomain.ndjson
 lean tests/lean/InductiveAdmission.lean -o tests/lean/InductiveAdmission.olean
-"$exporter" InductiveAdmission -- Nat Bool Eq Prod Empty PEmpty False True LeftTree RightTree SmallChoice eliminateEmpty Chain PropCycle NatBox UniverseBox And Exists IndexedField Acc BranchPair List Or FamilyEmpty VecLike > tests/lean/InductiveAdmission.ndjson
+"$exporter" InductiveAdmission -- Nat Bool Eq Prod Empty PEmpty False True LeftTree RightTree SmallChoice eliminateEmpty Chain PropCycle NatBox UniverseBox And Exists IndexedField Acc BranchPair List Or FamilyEmpty VecLike LeftIndex RightIndex LeftProp RightProp > tests/lean/InductiveAdmission.ndjson

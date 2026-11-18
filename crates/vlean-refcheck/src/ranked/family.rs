@@ -10,19 +10,10 @@ impl Replay<'_, '_> {
     pub(super) fn family_type(&self) -> Result<(Id, Fact)> {
         let (id, block, last) = (self.n("c"), self.n("block"), self.n("last"));
         let ind = self.stores.slots.get(id)?;
-        let info = self.stores.expression_arrays.get(block)?;
-        let ArrayNode::Snoc { entry, .. } = info.node else {
-            return Err(Error("expected singleton inductive block".into()));
-        };
-        let ExprNode::Const { slot, levels } = self.stores.expressions.get(entry)?.node else {
-            return Err(Error("expected a slot in the inductive block".into()));
-        };
+        self.family_entry("block", "entry", id)?;
         require(
             ind.kind == SlotKind::Inductive
                 && ind.role == (SlotRole::Admitted { rank: last })
-                && info.len == 1
-                && slot == id
-                && self.stores.level_arrays.get(levels)?.len == 0
                 && self.facts.spans.contains(&(block, self.rank, last))
                 && self
                     .facts
@@ -97,20 +88,133 @@ impl Replay<'_, '_> {
         Ok(Fact::FamilyFields(block, fields, indices, l, erasable))
     }
 
+    pub(super) fn family_block(&self) -> Result<()> {
+        use StructuralFact::*;
+        let n = |key| self.n(key);
+        let (owner, first, last) = (n("block"), n("first"), self.rank);
+        require(
+            self.facts.spans.contains(&(owner, first, last)),
+            "missing family admission interval",
+        )?;
+        let array = |id| self.stores.expression_arrays.get(id);
+        let count = array(owner)?.len;
+        require(
+            count > 0 && array(n("rec_entries"))?.len == count && array(n("motives"))?.len == count,
+            "invalid block member, recursor, or motive count",
+        )?;
+        let (params, motives, with_motives, minors) = (
+            n("params"),
+            n("motives"),
+            n("prefix_with_motives"),
+            n("minors"),
+        );
+        let need = |fact| self.structural.premise(fact);
+        need(Concat(params, motives, with_motives))?;
+        need(LocalsAfter(motives, array(params)?.fvb))?;
+        need(Concat(with_motives, minors, n("prefix")))?;
+        need(LocalsAfter(minors, array(with_motives)?.fvb))?;
+        let mut seen = FxHashSet::default();
+        let mut total = 0;
+        let mut erasable = true;
+        for i in 0..count {
+            let member = self
+                .facts
+                .family_members
+                .get(&(owner, last, i))
+                .ok_or_else(|| Error("missing inductive member proof".into()))?;
+            let field = |key| number(&member.fields, key);
+            require(
+                field("offset") == total,
+                "minor order differs from constructor order",
+            )?;
+            for slot in [field("c"), field("r")] {
+                require(
+                    seen.insert(self.stores.slots.get(slot)?.name),
+                    "duplicate name in inductive block",
+                )?;
+            }
+            let nctors = array(field("ctors"))?.len;
+            for j in 0..nctors {
+                let ctor = self
+                    .facts
+                    .family_ctors
+                    .get(&(owner, last, i, j))
+                    .ok_or_else(|| Error("missing inductive constructor proof".into()))?;
+                require(
+                    seen.insert(self.stores.slots.get(ctor.slot)?.name),
+                    "duplicate name in inductive block",
+                )?;
+                erasable &= ctor.erasable;
+            }
+            total += nctors;
+            require(
+                total <= array(minors)?.len,
+                "constructor count exceeds the complete minor list",
+            )?;
+        }
+        require(
+            total == array(minors)?.len,
+            "minor and constructor counts differ",
+        )?;
+        let (_, positive) = self.stores.level_flags(n("l"))?;
+        let large = positive || (count == 1 && (total == 0 || (total == 1 && erasable)));
+        require(n("large") == u64::from(large), "incorrect elimination mode")
+    }
+
+    fn family_entry(&self, array: &str, field: &str, slot: Id) -> Result<()> {
+        let entry = self.n(field);
+        self.structural
+            .premise(StructuralFact::Get(self.n(array), self.n("i"), entry))?;
+        let ExprNode::Const {
+            slot: actual,
+            levels,
+        } = self.stores.expressions.get(entry)?.node
+        else {
+            return Err(Error("expected a slot in the inductive block".into()));
+        };
+        require(
+            actual == slot && self.stores.level_arrays.get(levels)?.len == 0,
+            "incorrect inductive block member",
+        )
+    }
+
     pub(super) fn family_admission(&self) -> Result<[Id; 2]> {
         use StructuralFact::*;
         let n = |key| self.n(key);
         let (id, rec_id) = (n("c"), n("r"));
         let (ind, rec) = (self.stores.slots.get(id)?, self.stores.slots.get(rec_id)?);
         let (block, first, last) = (n("block"), n("first"), self.rank);
+        let group = self
+            .facts
+            .completed
+            .get(&(block, last))
+            .ok_or_else(|| Error("missing completion for inductive member".into()))?;
+        for key in [
+            "rec_entries",
+            "params",
+            "shifted",
+            "prefix",
+            "motives",
+            "minors",
+            "l",
+            "large",
+            "first",
+        ] {
+            require(
+                n(key) == number(&group.fields, key),
+                "invalid inductive block context",
+            )?;
+        }
         require(
-            self.facts.spans.contains(&(block, first, last))
-                && self
-                    .facts
-                    .judgments
-                    .contains(&(Fact::FamilyType(block, id, last), first)),
+            self.facts
+                .judgments
+                .contains(&(Fact::FamilyType(block, id, last), first)),
             "missing staged inductive type",
         )?;
+        self.family_entry("block", "ind_entry", id)?;
+        self.family_entry("rec_entries", "rec_entry", rec_id)?;
+        self.structural
+            .premise(Get(n("motives"), n("i"), n("motive")))?;
         let large = n("large");
         require(
             large <= 1
@@ -151,32 +255,19 @@ impl Replay<'_, '_> {
         let arrays = &self.stores.expression_arrays;
         let count = arrays.get(n("ctors"))?.len;
         require(
-            arrays.get(n("minors"))?.len == count && arrays.get(n("rhses"))?.len == count,
-            "inductive family arrays have different lengths",
+            arrays.get(n("rhses"))?.len == count,
+            "constructor and rule arrays have different lengths",
         )?;
-        let mut seen = FxHashSet::default();
-        let mut erasable = true;
-        let mut nullary = true;
-        for j in 0..count {
-            let member = self
+        let (zero, _) = self.stores.level_flags(l)?;
+        let k = zero
+            && arrays.get(block)?.len == 1
+            && count == 1
+            && self
                 .facts
                 .family_ctors
-                .get(&(block, last, j))
-                .ok_or_else(|| Error("missing inductive constructor proof".into()))?;
-            let slot = self.stores.slots.get(member.slot)?;
-            require(seen.insert(slot.name), "duplicate constructor name")?;
-            erasable &= member.erasable;
-            nullary &= member.nullary;
-        }
-        let (zero, positive) = self.stores.level_flags(l)?;
-        require(
-            large == u64::from(positive || count == 0 || (count == 1 && erasable)),
-            "incorrect elimination mode",
-        )?;
-        require(
-            n("has_k") == u64::from(zero && count == 1 && nullary),
-            "incorrect K flag",
-        )?;
+                .get(&(block, last, n("i"), 0))
+                .is_some_and(|c| c.nullary);
+        require(n("has_k") == u64::from(k), "incorrect K flag")?;
 
         self.expr(
             "rec_const",
@@ -209,7 +300,7 @@ impl Replay<'_, '_> {
         use StructuralFact::*;
         let need = |fact| self.structural.premise(fact);
         let n = |key| self.n(key);
-        let (params, indices, minors) = (n("params"), n("indices"), n("minors"));
+        let (params, indices) = (n("params"), n("indices"));
         let (motive, major, prefix) = (n("motive"), n("major"), n("prefix"));
         let md = self.local_depth(motive, n("motive_ty"))?;
         let ad = self.local_depth(major, n("major_type"))?;
@@ -219,7 +310,6 @@ impl Replay<'_, '_> {
             array(params)?.fvb <= md && bound <= ad && array(n("full_indices"))?.fvb <= ad,
             "recursor binder levels are out of order",
         )?;
-        need(LocalsAfter(minors, md + 1))?;
         need(LocalsAfter(indices, bound))?;
         need(Apps(n("ind_const"), n("full_indices"), n("major_type")))?;
 
@@ -254,18 +344,11 @@ impl Replay<'_, '_> {
         )?;
         let one = array(n("major_array"))?;
         require(
-            one.len == 1
-                && matches!(one.node, ArrayNode::Snoc { entry, .. } if entry == major)
-                && array(n("prefix_with_motive"))?.node
-                    == (ArrayNode::Snoc {
-                        prefix: params,
-                        entry: motive,
-                    }),
-            "recursor binder array mismatch",
+            one.len == 1 && matches!(one.node, ArrayNode::Snoc { entry, .. } if entry == major),
+            "recursor major array mismatch",
         )?;
         need(Concat(indices, n("major_array"), n("major_args")))?;
         need(ClosePi(n("conclusion"), n("major_args"), n("rec_body")))?;
-        need(Concat(n("prefix_with_motive"), minors, prefix))?;
         need(ClosePi(n("rec_body"), prefix, rec_ty))?;
         need(Apps(n("rec_const"), prefix, n("rec_applied")))
     }
@@ -278,15 +361,15 @@ impl Replay<'_, '_> {
         Ok(level)
     }
 
-    pub(super) fn family_constructor(&self) -> Result<(Id, u64, Constructor)> {
+    pub(super) fn family_constructor(&self) -> Result<(Id, u64, u64, Constructor)> {
         use StructuralFact::*;
         let n = |key| self.n(key);
         let need = |fact| self.structural.premise(fact);
-        let (block, j) = (n("block"), n("j"));
+        let (block, i, j) = (n("block"), n("i"), n("j"));
         let header = self
             .facts
-            .completed
-            .get(&(block, self.rank))
+            .family_members
+            .get(&(block, self.rank, i))
             .ok_or_else(|| Error("missing constructor's inductive context".into()))?;
         for key in [
             "c",
@@ -301,6 +384,10 @@ impl Replay<'_, '_> {
             "prefix",
             "shifted",
             "l",
+            "rec_entries",
+            "motives",
+            "offset",
+            "large",
         ] {
             require(
                 n(key) == number(&header.fields, key),
@@ -310,13 +397,10 @@ impl Replay<'_, '_> {
         let array = |id| self.stores.expression_arrays.get(id);
         let nidx = array(number(&header.fields, "indices"))?.len;
         require(n("nidx") == nidx, "incorrect index count for constructor")?;
-        for (xs, entry) in [
-            ("ctors", "ctor_entry"),
-            ("minors", "minor"),
-            ("rhses", "rhs"),
-        ] {
+        for (xs, entry) in [("ctors", "ctor_entry"), ("rhses", "rhs")] {
             need(Get(n(xs), j, n(entry)))?;
         }
+        need(Get(n("minors"), n("offset") + j, n("minor")))?;
         let slot = n("k");
         let ExprNode::Const {
             slot: entry,
@@ -357,7 +441,7 @@ impl Replay<'_, '_> {
         need(Concat(params, fields, full_fields))?;
         need(LocalsAfter(full_fields, 0))?;
         need(ClosePi(n("result"), full_fields, n("k_shifted")))?;
-        need(IndApp(n("result"), block, 0, shifted, params, nidx))?;
+        need(IndApp(n("result"), block, i, shifted, params, nidx))?;
         let erasable = n("erasable");
         self.premise(
             2,
@@ -366,6 +450,7 @@ impl Replay<'_, '_> {
         self.family_minor()?;
         Ok((
             block,
+            i,
             j,
             Constructor {
                 slot,
@@ -409,11 +494,11 @@ impl Replay<'_, '_> {
         need(FamilyHyps(
             [
                 n("block"),
+                n("rec_entries"),
                 params,
-                n("ind_const"),
-                motive,
-                n("rec_applied"),
-                n("nidx"),
+                n("shifted"),
+                prefix,
+                n("motives"),
                 min,
             ],
             fields,

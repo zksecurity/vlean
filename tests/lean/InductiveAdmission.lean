@@ -37,3 +37,18 @@ inductive FamilyEmpty (A : Type u) : A → Type u
 inductive VecLike (A : Type u) : Nat → Type u where
   | nil : VecLike A Nat.zero
   | cons (n : Nat) : A → VecLike A n → VecLike A (Nat.succ n)
+
+mutual
+  inductive LeftIndex (A : Type u) : A → Type u where
+    | start (a : A) : LeftIndex A a
+    | step (a : A) : RightIndex A → LeftIndex A a
+  inductive RightIndex (A : Type u) : Type u where
+    | step (a : A) : LeftIndex A a → RightIndex A
+end
+
+mutual
+  inductive LeftProp : Prop where
+    | step : RightProp → LeftProp
+  inductive RightProp : Prop where
+    | step : LeftProp → RightProp
+end

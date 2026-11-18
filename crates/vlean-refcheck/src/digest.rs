@@ -154,93 +154,120 @@ impl<'a> Digests<'a> {
         &mut self,
         stores: &Stores<'_>,
         header: &RuleInstance,
-        ctors: &[&RuleInstance],
+        families: &vlean_cert::inductive::Families<'_>,
     ) -> Result<()> {
         let n = |key| crate::number(&header.fields, key);
-        let (c, r, block) = (n("c"), n("r"), n("block"));
-        let (ind, rec) = (stores.slots.get(c)?, stores.slots.get(r)?);
-        let ty = self.block_expr(stores, block, ind.ty)?;
+        let block = n("block");
+        let rank = header.rank.expect("validated block rank");
+        let members = families.members(block, rank);
         let len = |id| Ok::<_, Error>(stores.expression_arrays.get(id)?.len);
-        let (params, indices, count) = (len(n("params"))?, len(n("indices"))?, len(n("ctors"))?);
+        let member_count = len(block)?;
         require(
-            ctors.len() as u64 == count,
-            "incomplete inductive constructor array",
+            member_count > 0 && members.len() as u64 == member_count,
+            "incomplete inductive block",
         )?;
-        let mut specs = Vec::with_capacity(ctors.len());
-        for (j, row) in ctors.iter().enumerate() {
-            require(
-                crate::number(&row.fields, "j") == j as u64,
-                "missing or duplicate constructor position",
-            )?;
-            let ctor = stores.slots.get(crate::number(&row.fields, "k"))?;
-            specs.push((
-                canonical(ctor.name)?,
-                self.block_expr(stores, block, ctor.ty)?,
-            ));
-        }
-        let root = hash::block_address(
-            ind.u,
-            params,
-            &[hash::IndSpec {
-                name: canonical(ind.name)?,
-                ty,
-                ctors: specs,
-            }],
-        )?;
-        for (id, role, j) in [(c, 0, 0), (r, 2, 0)].into_iter().chain(
-            ctors
-                .iter()
-                .enumerate()
-                .map(|(j, row)| (crate::number(&row.fields, "k"), 1, j as u64)),
-        ) {
-            let address = hash::member_address(&root, role, 0, j)?;
-            require(
-                !self.imported.contains_key(&id)
-                    && self.values.insert(Node::Address(id), address).is_none(),
-                "duplicate inductive member slot",
-            )?;
-        }
-        let mut rules = Vec::with_capacity(ctors.len());
+        let (params, minors) = (len(n("params"))?, len(n("minors"))?);
+        let mut specs = Vec::with_capacity(members.len());
         let mut recursive = false;
-        for row in ctors {
-            let field = |key| crate::number(&row.fields, key);
-            let id = field("k");
-            let ctor = stores.slots.get(id)?;
-            let address = self.values[&Node::Address(id)];
-            let fields = len(field("fields"))?;
-            let rhs = self.expr(stores, field("rhs"))?;
-            rules.push(hash::RecRule {
-                ctor: address,
-                nfields: fields,
-                rhs,
+        for (i, member) in members.iter().enumerate() {
+            let field = |key| crate::number(&member.fields, key);
+            require(
+                field("i") == i as u64,
+                "missing or duplicate inductive position",
+            )?;
+            let ind = stores.slots.get(field("c"))?;
+            let rows = families.constructors(block, rank, i as u64);
+            require(
+                rows.len() as u64 == len(field("ctors"))?,
+                "incomplete inductive constructor array",
+            )?;
+            let mut ctors = Vec::with_capacity(rows.len());
+            for (j, ctor) in rows.iter().enumerate() {
+                let ctor_field = |key| crate::number(&ctor.fields, key);
+                require(
+                    ctor_field("j") == j as u64,
+                    "missing or duplicate constructor position",
+                )?;
+                let slot = stores.slots.get(ctor_field("k"))?;
+                recursive |= len(ctor_field("hyps"))? != 0;
+                ctors.push((
+                    canonical(slot.name)?,
+                    self.block_expr(stores, block, slot.ty)?,
+                ));
+            }
+            specs.push(hash::IndSpec {
+                name: canonical(ind.name)?,
+                ty: self.block_expr(stores, block, ind.ty)?,
+                ctors,
             });
-            let ty = self.expr(stores, ctor.ty)?;
-            let info = hash::constructor_info(ctor.u, params, fields, &ty)?;
-            self.constructed_members
-                .insert(id, hash::AddrInfo { address, info });
-            recursive |= len(field("hyps"))? != 0;
         }
-        let ind_ty = self.expr(stores, ind.ty)?;
-        let rec_ty = self.expr(stores, rec.ty)?;
-        let ind_info = hash::inductive_info(ind.u, params, indices, count, recursive, &ind_ty)?;
-        let rec_info = hash::recursor_info(&hash::RecursorInfo {
-            u: rec.u,
-            num_params: params,
-            num_indices: indices,
-            num_motives: 1,
-            num_minors: count,
-            k: n("has_k") == 1,
-            ty: rec_ty,
-            rules,
-        })?;
-        for (id, info) in [(c, ind_info), (r, rec_info)] {
-            self.constructed_members.insert(
-                id,
-                hash::AddrInfo {
-                    address: self.values[&Node::Address(id)],
-                    info,
-                },
-            );
+        let u = stores.level_arrays.get(n("shifted"))?.len;
+        let root = hash::block_address(u, params, &specs)?;
+        // Seed every member address before hashing any computation rule.
+        for (i, member) in members.iter().enumerate() {
+            let field = |key| crate::number(&member.fields, key);
+            for (id, role, j) in [(field("c"), 0, 0), (field("r"), 2, 0)].into_iter().chain(
+                families
+                    .constructors(block, rank, i as u64)
+                    .iter()
+                    .enumerate()
+                    .map(|(j, row)| (crate::number(&row.fields, "k"), 1, j as u64)),
+            ) {
+                let address = hash::member_address(&root, role, i as u64, j)?;
+                require(
+                    !self.imported.contains_key(&id)
+                        && self.values.insert(Node::Address(id), address).is_none(),
+                    "duplicate inductive member slot",
+                )?;
+            }
+        }
+        for (i, member) in members.iter().enumerate() {
+            let field = |key| crate::number(&member.fields, key);
+            let (c, r) = (field("c"), field("r"));
+            let (ind, rec) = (stores.slots.get(c)?, stores.slots.get(r)?);
+            let indices = len(field("indices"))?;
+            let rows = families.constructors(block, rank, i as u64);
+            let count = rows.len() as u64;
+            let mut rules = Vec::with_capacity(rows.len());
+            for row in rows {
+                let field = |key| crate::number(&row.fields, key);
+                let id = field("k");
+                let ctor = stores.slots.get(id)?;
+                let address = self.values[&Node::Address(id)];
+                let fields = len(field("fields"))?;
+                let rhs = self.expr(stores, field("rhs"))?;
+                rules.push(hash::RecRule {
+                    ctor: address,
+                    nfields: fields,
+                    rhs,
+                });
+                let ty = self.expr(stores, ctor.ty)?;
+                let info = hash::constructor_info(ctor.u, params, fields, &ty)?;
+                self.constructed_members
+                    .insert(id, hash::AddrInfo { address, info });
+            }
+            let ind_ty = self.expr(stores, ind.ty)?;
+            let rec_ty = self.expr(stores, rec.ty)?;
+            let ind_info = hash::inductive_info(ind.u, params, indices, count, recursive, &ind_ty)?;
+            let rec_info = hash::recursor_info(&hash::RecursorInfo {
+                u: rec.u,
+                num_params: params,
+                num_indices: indices,
+                num_motives: member_count,
+                num_minors: minors,
+                k: field("has_k") == 1,
+                ty: rec_ty,
+                rules,
+            })?;
+            for (id, info) in [(c, ind_info), (r, rec_info)] {
+                self.constructed_members.insert(
+                    id,
+                    hash::AddrInfo {
+                        address: self.values[&Node::Address(id)],
+                        info,
+                    },
+                );
+            }
         }
         Ok(())
     }

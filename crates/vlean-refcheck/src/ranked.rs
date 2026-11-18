@@ -30,7 +30,8 @@ pub(crate) struct Facts {
     fields: FxHashMap<(Id, Id, Id), u64>,
     spans: FxHashSet<(Id, u64, u64)>,
     completed: FxHashMap<(Id, u64), RuleInstance>,
-    family_ctors: FxHashMap<(Id, u64, u64), family::Constructor>,
+    family_members: FxHashMap<(Id, u64, u64), RuleInstance>,
+    family_ctors: FxHashMap<(Id, u64, u64, u64), family::Constructor>,
 }
 
 impl Facts {
@@ -44,6 +45,16 @@ impl Facts {
         require(
             self.completed.insert((owner, last), row.clone()).is_none(),
             "duplicate inductive completion",
+        )
+    }
+
+    pub fn register_family_member(&mut self, row: &RuleInstance, rank: u64) -> Result<()> {
+        let n = |field| number(&row.fields, field);
+        require(
+            self.family_members
+                .insert((n("block"), rank, n("i")), row.clone())
+                .is_none(),
+            "duplicate inductive member",
         )
     }
 
@@ -109,16 +120,20 @@ impl Facts {
                 .insert((Fact::ConstType(id, slot.u, slot.ty), rank));
             fact
         } else if name == "family-ctor" {
-            let (owner, j, member) = replay.family_constructor()?;
+            let (owner, i, j, member) = replay.family_constructor()?;
             let id = member.slot;
             let slot = stores.slots.get(id)?;
             require(
-                self.family_ctors.insert((owner, rank, j), member).is_none(),
+                self.family_ctors
+                    .insert((owner, rank, i, j), member)
+                    .is_none(),
                 "duplicate inductive constructor proof",
             )?;
             self.judgments
                 .insert((Fact::ConstType(id, slot.u, slot.ty), rank));
             Fact::Admitted(id)
+        } else if name == "adm-family-block" {
+            return replay.family_block();
         } else if name == "adm-family" {
             for id in replay.family_admission()? {
                 let slot = stores.slots.get(id)?;

@@ -2389,13 +2389,24 @@
         "block": "expression_array",
         "S": "expression",
         "sort": "expression",
-        "last": "natural"
+        "last": "natural",
+        "entry": "expression",
+        "i": "natural"
       },
       "ranked": true,
       "conclusion": "FamilyType(block,c,last), ConstType(c,u,t)",
       "premises": [
-        {"fact": "Check(t,S)", "optional_equal": null},
-        {"fact": "Red(S,sort)", "optional_equal": ["S", "sort"]}
+        {
+          "fact": "Check(t,S)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Red(S,sort)",
+          "optional_equal": [
+            "S",
+            "sort"
+          ]
+        }
       ]
     },
     {
@@ -2499,7 +2510,6 @@
         "full_indices": "expression_array",
         "major_args": "expression_array",
         "major_array": "expression_array",
-        "prefix_with_motive": "expression_array",
         "prefix": "expression_array",
         "t_shifted": "expression",
         "result_sort": "expression",
@@ -2523,10 +2533,16 @@
         "rec_levels": "level_array",
         "ctors": "expression_array",
         "minors": "expression_array",
-        "rhses": "expression_array"
+        "rhses": "expression_array",
+        "rec_entries": "expression_array",
+        "motives": "expression_array",
+        "ind_entry": "expression",
+        "rec_entry": "expression",
+        "i": "natural",
+        "offset": "natural"
       },
       "ranked": true,
-      "conclusion": "BlockDone(block,first), Admitted(c), Admitted(r)",
+      "conclusion": "Admitted(c), Admitted(r)",
       "premises": []
     },
     {
@@ -2570,7 +2586,12 @@
         "rhses": "expression_array",
         "ctor_entry": "expression",
         "j": "natural",
-        "nidx": "natural"
+        "nidx": "natural",
+        "rec_entries": "expression_array",
+        "motives": "expression_array",
+        "large": "natural",
+        "i": "natural",
+        "offset": "natural"
       },
       "ranked": true,
       "conclusion": "Admitted(k), FamilyChain(block,r,j+1)",
@@ -2624,14 +2645,14 @@
         "fields": "expression_array",
         "hyps": "expression_array",
         "calls": "expression_array",
-        "ind_const": "expression",
-        "motive": "expression",
-        "rec_applied": "expression",
-        "nidx": "natural",
-        "min_depth": "natural"
+        "min_depth": "natural",
+        "rec_entries": "expression_array",
+        "prefix": "expression_array",
+        "motives": "expression_array",
+        "shifted": "level_array"
       },
       "ranked": false,
-      "conclusion": "FamilyHyps(block,params,ind_const,motive,rec_applied,nidx,min_depth,fields)=hyps,calls",
+      "conclusion": "FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields)=hyps,calls",
       "premises": []
     },
     {
@@ -2642,16 +2663,16 @@
         "fields": "expression_array",
         "hyps": "expression_array",
         "calls": "expression_array",
-        "ind_const": "expression",
-        "motive": "expression",
-        "rec_applied": "expression",
-        "nidx": "natural",
         "min_depth": "natural",
         "previous_fields": "expression_array",
-        "x": "expression"
+        "x": "expression",
+        "rec_entries": "expression_array",
+        "prefix": "expression_array",
+        "motives": "expression_array",
+        "shifted": "level_array"
       },
       "ranked": false,
-      "conclusion": "FamilyHyps(block,params,ind_const,motive,rec_applied,nidx,min_depth,fields)=hyps,calls",
+      "conclusion": "FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields)=hyps,calls",
       "premises": []
     },
     {
@@ -2662,10 +2683,6 @@
         "fields": "expression_array",
         "hyps": "expression_array",
         "calls": "expression_array",
-        "ind_const": "expression",
-        "motive": "expression",
-        "rec_applied": "expression",
-        "nidx": "natural",
         "min_depth": "natural",
         "previous_fields": "expression_array",
         "x": "expression",
@@ -2685,10 +2702,38 @@
         "motive_at_ix": "expression",
         "hyp_body": "expression",
         "rec_at_ix": "expression",
-        "call_body": "expression"
+        "call_body": "expression",
+        "rec_entries": "expression_array",
+        "prefix": "expression_array",
+        "motives": "expression_array",
+        "shifted": "level_array",
+        "ind_const": "expression",
+        "motive": "expression",
+        "rec_applied": "expression",
+        "nidx": "natural",
+        "target": "natural"
       },
       "ranked": false,
-      "conclusion": "FamilyHyps(block,params,ind_const,motive,rec_applied,nidx,min_depth,fields)=hyps,calls",
+      "conclusion": "FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields)=hyps,calls",
+      "premises": []
+    },
+    {
+      "rule": "adm-family-block",
+      "fields": {
+        "block": "expression_array",
+        "rec_entries": "expression_array",
+        "params": "expression_array",
+        "motives": "expression_array",
+        "minors": "expression_array",
+        "prefix": "expression_array",
+        "shifted": "level_array",
+        "l": "level",
+        "large": "natural",
+        "first": "natural",
+        "prefix_with_motives": "expression_array"
+      },
+      "ranked": true,
+      "conclusion": "BlockDone(block,first)",
       "premises": []
     }
   ],

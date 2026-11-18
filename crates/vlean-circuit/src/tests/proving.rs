@@ -28,8 +28,8 @@ use vlean_spike::{
 };
 
 use super::{
-    emit, emit_with_importer, engine, number, panic_message, reject_trace, BATCHES, ETA_DOMAIN,
-    EXISTS_TRUE_LEFT, INDUCTIVES, PHASE, PHASE_EXPORTS,
+    emit, emit_with_importer, engine, expected_exports, number, panic_message, reject_trace,
+    BATCHES, ETA_DOMAIN, EXISTS_TRUE_LEFT, INDUCTIVES, PHASE, PHASE_EXPORTS,
 };
 
 #[test]
@@ -57,16 +57,9 @@ fn native_proofs_match_importer_commitments() {
             assert!(cert.imports.is_empty(), "{label} must be closed");
         }
         let reference = vlean_refcheck::check(&cert).unwrap();
-        let cores: Vec<_> = names
-            .iter()
-            .map(|name| {
-                let index = importer
-                    .decls
-                    .iter()
-                    .position(|d| importer.name_string(d.name) == *name)
-                    .unwrap();
-                importer.core(index as u32)
-            })
+        let cores: Vec<_> = expected_exports(&cert, &mut importer, names)
+            .into_iter()
+            .map(|(_, core)| core)
             .collect();
         let expected_root = hash::export_tree(&cores);
 

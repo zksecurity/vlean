@@ -122,7 +122,6 @@ pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result
     let mut ranked = Vec::new();
     let mut unranked = Vec::new();
     let mut blocks = Vec::new();
-    let mut family_ctors = rustc_hash::FxHashMap::<_, Vec<_>>::default();
     let mut facts = ranked::Facts::default();
     let mut spans = BTreeSet::new();
     for (index, row) in certificate.rules.iter().enumerate() {
@@ -157,20 +156,17 @@ pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result
                         number(&row.fields, "r"),
                     )?;
                 }
-                if row.rule == "family-ctor" {
-                    family_ctors
-                        .entry((number(&row.fields, "block"), rank))
-                        .or_default()
-                        .push(row);
-                }
-                if matches!(
-                    row.rule.as_str(),
-                    "adm-direct" | "adm-direct-prop" | "adm-family"
-                ) {
-                    if row.rule == "adm-family" {
-                        facts.mark_completion(row, rank)?;
+                match row.rule.as_str() {
+                    "adm-family" => {
+                        facts.register_family_member(row, rank)?;
+                        structural.index_family_target(row, &stores)?;
                     }
-                    blocks.push((rank, index, row));
+                    "adm-family-block" => {
+                        facts.mark_completion(row, rank)?;
+                        blocks.push((rank, index, row));
+                    }
+                    "adm-direct" | "adm-direct-prop" => blocks.push((rank, index, row)),
+                    _ => (),
                 }
                 ranked.push((rank, index, row));
             } else {
@@ -189,14 +185,10 @@ pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result
         previous = last;
     }
     blocks.sort_unstable_by_key(|&(rank, index, _)| (rank, index));
-    for ctors in family_ctors.values_mut() {
-        ctors.sort_unstable_by_key(|row| number(&row.fields, "j"));
-    }
-    for (rank, index, row) in blocks {
-        let checked = if row.rule == "adm-family" {
-            let key = (number(&row.fields, "block"), rank);
-            let ctors = family_ctors.get(&key).map_or(&[][..], Vec::as_slice);
-            hashes.family_block(&stores, row, ctors)
+    let families = vlean_cert::inductive::Families::new(&certificate.rules)?;
+    for (_, index, row) in blocks {
+        let checked = if row.rule == "adm-family-block" {
+            hashes.family_block(&stores, row, &families)
         } else {
             hashes.direct_block(&stores, row)
         };
@@ -208,8 +200,16 @@ pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result
             .map_err(|error| rule_error(index, row, error))?;
     }
     boundary.bind_imports(certificate, &stores, &mut hashes, &mut facts)?;
-    // Stable order among equal ranks is immaterial: premises must be strictly smaller.
-    ranked.sort_unstable_by_key(|&(rank, index, row)| (rank, row.rule == "adm-family", index));
+    // Ordinary premises use strict ranks. At the seal, replay constructors,
+    // member recursors, and then the completed block.
+    ranked.sort_unstable_by_key(|&(rank, index, row)| {
+        let phase = match row.rule.as_str() {
+            "adm-family" => 1,
+            "adm-family-block" => 2,
+            _ => 0,
+        };
+        (rank, phase, index)
+    });
     for (rank, index, row) in ranked {
         facts
             .validate(row, rank, &mut stores, &structural, &mut hashes)

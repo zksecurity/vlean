@@ -31,6 +31,7 @@ pub(crate) enum Fact {
     LocalsAfter(Id, u64),
     Contains(Id, Id, u64),
     FamilyHyps([u64; 7], Id, Id, Id),
+    FamilyTarget([u64; 6], u64, Id, Id, Id, u64),
     Zero(Id),
     Pos(Id),
 }
@@ -114,6 +115,21 @@ pub(crate) fn conclusion(row: &RuleInstance) -> Option<Fact> {
 impl Structural {
     pub fn insert(&mut self, fact: Fact) {
         self.facts.insert(fact);
+    }
+
+    pub fn index_family_target(&mut self, row: &RuleInstance, stores: &Stores<'_>) -> Result<()> {
+        let n = |key| number(&row.fields, key);
+        let key = family::target_key(row);
+        let nidx = stores.expression_arrays.get(n("indices"))?.len;
+        self.insert(Fact::FamilyTarget(
+            key,
+            n("i"),
+            n("ind_const"),
+            n("motive"),
+            n("rec_applied"),
+            nidx,
+        ));
+        Ok(())
     }
 
     // Every recursive premise decreases a designated input id (the binder

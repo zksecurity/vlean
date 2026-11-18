@@ -704,19 +704,20 @@ the prefix states, which uses relative constructor types and is independent of t
 addresses and recursor expressions. Normal-mode rule and type digests then use those
 addresses. Every admitted member provides its type and export core at the same rank.
 
-### 9.3 Dependent singleton families
+### 9.3 Staged inductive blocks
 
 `adm-family-type` checks formation of the inductive type before the first rank of its
-admission interval. The owner is a singleton array containing the inductive slot, encoded
-as a constant with an empty universe array so the owner stays fixed across universe scopes.
-The type must have zero occurrences of that slot. The row looks up the interval and its
-completion and provides only the provisional type fact at the interval's first rank.
+admission interval. The owner is the ordered array of type slots. Each entry uses a constant
+with an empty universe array so the owner stays fixed across universe scopes. The type must
+have zero occurrences of the block. The row opens the member at its exact position and looks
+up the interval and its completion. It provides the provisional type fact at the interval's
+first rank.
 
-`adm-family` completes the interval for a singleton block with an ordered list of constructors.
-The header and its `family-ctor` rows use `LInst` to open the type and constructors in the
-recursor's universe scope. The type is a syntactic Pi telescope over the shared parameters and the indices
-ending in a sort. The constructor uses exactly the same parameter locals, followed by its
-own fields, and ends in `IndApp` for the checked block and index count. `LocalsAfter` checks
+`adm-family-block` completes the interval. Each `adm-family` member and its `family-ctor`
+rows use `LInst` to open the type and constructors in the shared recursor universe scope.
+Each type is a syntactic Pi telescope over common parameters and its own indices ending in
+the same syntactic sort. Each constructor uses those parameter locals, followed by its own
+fields, and ends in `IndApp` for its originating member and index count. `LocalsAfter` checks
 that each array contains strictly increasing locals above the supplied lower bound.
 `family-ctor` checks constructor formation and `FamilyFields` checks each field's formation.
 A field's sort
@@ -724,42 +725,51 @@ must fit the result universe unless that universe normalizes to zero.
 
 The level store computes `normalizes_to_zero` and `is_not_zero` as in Lean. The prover
 cannot choose their values. The recursor eliminates into any universe exactly when
-the result universe satisfies `is_not_zero`, when there are no constructors, or when the only
-constructor has fields that are each either a proof or a literal entry in the result index array.
-`Contains` computes membership in that array by expression id. K is set exactly when the block
-has one constructor with zero fields and the result universe normalizes to zero.
+the result universe satisfies `is_not_zero` or the single-member elimination criterion holds.
+That criterion holds for a type with zero constructors, or with one constructor whose fields
+are each either a proof or a literal entry in the result index array. `Contains` computes
+membership by expression id. K is set exactly for a single-member block with one constructor,
+zero fields, and a result universe that normalizes to zero.
 
 The motive is `Π indices, I params indices → Sort elim`. For large elimination, `elim` is
 `param 0` and all original universe parameters shift by one. In the small case, `elim` is
 `0` and the original parameters keep their positions. The minor is
 `Π fields IHs, motive result_indices (constructor params fields)`. The recursor closes the
-conclusion `motive indices major` over the parameters, motive, all minors in constructor
-order, indices, and major.
-Its computation rule closes `minor fields calls` as a lambda over parameters, motive,
-minor, and fields. Application and closure facts bind every term in these formulas to the
+conclusion `motive indices major` over the parameters, all motives in member order, all
+minors in constructor order across the block, and its own indices and major premise.
+Each recursor has computation rules for its own constructors. A rule closes
+`minor fields calls` as a lambda over parameters, all motives, all minors, and fields.
+Application and closure facts bind every term in these formulas to the
 actual store nodes. The inductive, constructor, and recursor at the last rank have empty
 axiom sets. Their addresses use the original block-relative types, and their info hashes
 use the normal type and computation rule digests.
 
 `FamilyHyps` consumes the same field array as `FamilyFields`. A field with zero
 occurrences contributes no hypothesis. Otherwise its domain must be a syntactic Pi
-telescope ending in an application of the family to the shared parameters and exactly
+telescope ending in an application of a block member to the shared parameters and exactly
 the required number of block-free indices. Closing those binders over `Sort 0` and checking
 the result for occurrences ensures that every argument domain is block-free. The
-induction hypothesis has type `Π args, motive target_indices (field args)`. The matching
-recursor call is `λ args, rec params motive minor target_indices (field args)`.
-Both reuse the same locals and recursive indices, and the call uses the full recursor
-universe array. The fold appends hypotheses and calls in field order and derives the
-recursive bit from the hypothesis count. A caller must validate both folds to get
+induction hypothesis has type `Π args, motive_target target_indices (field args)`. The matching
+recursor call is `λ args, rec_target params motives minors target_indices (field args)`.
+The member's `FamilyTarget` binds the target index to its motive, recursor application, and
+index count. Both expressions reuse the same locals and recursive indices, and the call
+uses the full recursor universe array. The fold appends hypotheses and calls in field order.
+A caller must validate both folds to get
 formation and positivity of the fields.
 
-The header binds complete ordered arrays for constructor slots, minors, and computation rules.
-At position `j`, a constructor row must open each of the three arrays at that exact position.
+Each member binds complete ordered arrays for its constructor slots and computation rules.
+At position `j`, a constructor row opens both arrays at that exact position and opens its
+minor at the member's offset plus `j` in the shared array.
 It appends the constructor name and block-relative type digest to the spec chain and the
 computation rule digest to the rule chain. It also folds the recursive, erasability, and
 nullary flags. The two chains use the full block context, including the arrays, so a row
 for a different context cannot contribute to their completion or borrow an address from
-an unrelated constructor list. The header consumes the state at the arrays' common length.
+an unrelated constructor list. The member consumes the state at the arrays' common length.
+The outer chain runs over the exact member, recursor, and motive arrays. Its constructor offset
+starts at zero and advances by the member's constructor count. The final offset equals the
+complete minor count. The chain also folds the member spec digests and the block's recursive
+flag. Both sides of each outer link have fixed multiplicity one, so every member row is on
+a chain that reaches the checked block seal.
 
 **Soundness.** Type formation is proved before the interval starts. Strict ranks and
 disjoint intervals restrict constructor formation to prior admissions and this block's
@@ -852,7 +862,7 @@ tracer of step 5 checks this empirically), not on a translation of lean4lean der
 
 The normative machine-readable field inventory is [`rule-fields.json`](rule-fields.json), version
 1. `vlean_cert::schema::catalog()` embeds that exact file so the tracer, reference checker, and
-trace generation use one inventory. The tables below render its complete 147-rule inventory.
+trace generation use one inventory. The tables below render its complete 148-rule inventory.
 This specifies witness transport, not a new rule calculus or an AIR DSL. Sections 2 to 10 still
 define rule validity. Field-shape validation alone does not establish a derivation.
 
@@ -1069,17 +1079,18 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `close-lam-snoc` | E: `A, body, e, out, wrapped, x`; EA: `args, nil, p, xs`; N: `d` | `CloseLam(e,xs)=out` | — |
 | `locals-after-nil` | EA: `xs`; N: `d` | `LocalsAfter(xs,d)` | — |
 | `locals-after-snoc` | E: `x`; EA: `p, xs`; N: `d` | `LocalsAfter(xs,d)` | — |
-| `adm-family-type` | E: `S, sort`; EA: `block`; C: `c`; N: `last` | `FamilyType(block,c,last), ConstType(c,u,t)` @r | 0: `Check(t,S)`; 1: `Red(S,sort)` ? (`S=sort`) |
+| `adm-family-type` | E: `S, entry, sort`; EA: `block`; C: `c`; N: `i, last` | `FamilyType(block,c,last), ConstType(c,u,t)` @r | 0: `Check(t,S)`; 1: `Red(S,sort)` ? (`S=sort`) |
 | `family-fields-nil` | L: `l`; EA: `block, fields, result_indices` | `FamilyFields(block,fields,result_indices,l)=1` @r | — |
 | `family-fields-prop` | E: `A, S, sort, x`; L: `field_level, l`; EA: `block, fields, p, result_indices`; N: `erasable, prefix_erasable, visible` | `FamilyFields(block,fields,result_indices,l)=erasable` @r | 0: `FamilyFields(block,p,result_indices,l)=prefix_erasable`; 1: `Check(A,S)`; 2: `Red(S,sort)` ? (`S=sort`) |
 | `family-fields-snoc` | E: `A, S, sort, x`; L: `field_level, l`; EA: `block, fields, p, result_indices`; N: `erasable, prefix_erasable, visible` | `FamilyFields(block,fields,result_indices,l)=erasable` @r | 0: `FamilyFields(block,p,result_indices,l)=prefix_erasable`; 1: `Check(A,S)`; 2: `Red(S,sort)` ? (`S=sort`); 3: `Leq(field_level,0,l,0)` |
-| `adm-family` | E: `at_major, conclusion, ind_const, major, major_type, motive, motive_sort, motive_tail, motive_ty, rec_applied, rec_body, rec_const, result_sort, t_shifted`; L: `l`; EA: `block, ctors, full_indices, indices, major_args, major_array, minors, params, prefix, prefix_with_motive, rhses`; LA: `rec_levels, shifted`; C: `c, r`; N: `first, has_k, large` | `BlockDone(block,first), Admitted(c), Admitted(r)` @r | — |
-| `family-ctor` | E: `S, at_result, constructor, ctor_const, ctor_entry, ind_const, k_shifted, minor, minor_result, minor_ty, motive, rec_applied, result, rhs, rhs_body, rhs_tail, sort`; L: `l`; EA: `block, calls, ctors, fields, full_fields, full_result_indices, hyps, minor_binders, minors, params, prefix, result_indices, rhs_binders, rhses`; LA: `shifted`; C: `c, k, r`; N: `erasable, j, nidx` | `Admitted(k), FamilyChain(block,r,j+1)` @r | 0: `Check(k_ty,S)`; 1: `Red(S,sort)` ? (`S=sort`); 2: `FamilyFields(block,fields,result_indices,l)=erasable` |
+| `adm-family` | E: `at_major, conclusion, ind_const, ind_entry, major, major_type, motive, motive_sort, motive_tail, motive_ty, rec_applied, rec_body, rec_const, rec_entry, result_sort, t_shifted`; L: `l`; EA: `block, ctors, full_indices, indices, major_args, major_array, minors, motives, params, prefix, rec_entries, rhses`; LA: `rec_levels, shifted`; C: `c, r`; N: `first, has_k, i, large, offset` | `Admitted(c), Admitted(r)` @r | — |
+| `family-ctor` | E: `S, at_result, constructor, ctor_const, ctor_entry, ind_const, k_shifted, minor, minor_result, minor_ty, motive, rec_applied, result, rhs, rhs_body, rhs_tail, sort`; L: `l`; EA: `block, calls, ctors, fields, full_fields, full_result_indices, hyps, minor_binders, minors, motives, params, prefix, rec_entries, result_indices, rhs_binders, rhses`; LA: `shifted`; C: `c, k, r`; N: `erasable, i, j, large, nidx, offset` | `Admitted(k), FamilyChain(block,r,j+1)` @r | 0: `Check(k_ty,S)`; 1: `Red(S,sort)` ? (`S=sort`); 2: `FamilyFields(block,fields,result_indices,l)=erasable` |
 | `contains-nil` | E: `x`; EA: `xs` | `Contains(xs,x)=0` | — |
 | `contains-snoc` | E: `tail, x`; EA: `p, xs`; N: `bit, inner` | `Contains(xs,x)=bit` | — |
-| `family-hyps-nil` | E: `ind_const, motive, rec_applied`; EA: `block, calls, fields, hyps, params`; N: `min_depth, nidx` | `FamilyHyps(block,params,ind_const,motive,rec_applied,nidx,min_depth,fields)=hyps,calls` | — |
-| `family-hyps-plain` | E: `ind_const, motive, rec_applied, x`; EA: `block, calls, fields, hyps, params, previous_fields`; N: `min_depth, nidx` | `FamilyHyps(block,params,ind_const,motive,rec_applied,nidx,min_depth,fields)=hyps,calls` | — |
-| `family-hyps-rec` | E: `argument, call_body, domain, erase_sort, erased, h, hyp_body, hyp_ty, ind_const, motive, motive_at_ix, rec_applied, rec_at_ix, recur_call, terminal, x`; EA: `args, block, calls, fields, full_recursive_indices, hyps, params, previous_calls, previous_fields, previous_hyps, recursive_indices`; N: `min_depth, nidx` | `FamilyHyps(block,params,ind_const,motive,rec_applied,nidx,min_depth,fields)=hyps,calls` | — |
+| `family-hyps-nil` | EA: `block, calls, fields, hyps, motives, params, prefix, rec_entries`; LA: `shifted`; N: `min_depth` | `FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields)=hyps,calls` | — |
+| `family-hyps-plain` | E: `x`; EA: `block, calls, fields, hyps, motives, params, prefix, previous_fields, rec_entries`; LA: `shifted`; N: `min_depth` | `FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields)=hyps,calls` | — |
+| `family-hyps-rec` | E: `argument, call_body, domain, erase_sort, erased, h, hyp_body, hyp_ty, ind_const, motive, motive_at_ix, rec_applied, rec_at_ix, recur_call, terminal, x`; EA: `args, block, calls, fields, full_recursive_indices, hyps, motives, params, prefix, previous_calls, previous_fields, previous_hyps, rec_entries, recursive_indices`; LA: `shifted`; N: `min_depth, nidx, target` | `FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields)=hyps,calls` | — |
+| `adm-family-block` | L: `l`; EA: `block, minors, motives, params, prefix, prefix_with_motives, rec_entries`; LA: `shifted`; N: `first, large` | `BlockDone(block,first)` @r | — |
 
 ### 14.2 Import info fields
 

@@ -1,16 +1,28 @@
 use super::*;
 
-pub(super) fn hyp_context(row: &RuleInstance) -> [u64; 7] {
+pub(crate) fn target_key(row: &RuleInstance) -> [u64; 6] {
     [
         "block",
+        "rec_entries",
         "params",
-        "ind_const",
-        "motive",
-        "rec_applied",
-        "nidx",
-        "min_depth",
+        "shifted",
+        "prefix",
+        "motives",
     ]
     .map(|key| number(&row.fields, key))
+}
+
+pub(super) fn hyp_context(row: &RuleInstance) -> [u64; 7] {
+    let [block, recs, params, shifted, prefix, motives] = target_key(row);
+    [
+        block,
+        recs,
+        params,
+        shifted,
+        prefix,
+        motives,
+        number(&row.fields, "min_depth"),
+    ]
 }
 
 impl Structural {
@@ -74,6 +86,15 @@ impl Structural {
         need(ClosePi(n("erase_sort"), args, n("erased")))?;
         need(Occurs(n("erased"), n("block"), 0))?;
 
+        let target = n("target");
+        need(FamilyTarget(
+            target_key(row),
+            target,
+            n("ind_const"),
+            n("motive"),
+            n("rec_applied"),
+            n("nidx"),
+        ))?;
         let ExprNode::Const { levels, .. } = *expr("ind_const")? else {
             return Err(Error("recursive field target is not a constant".into()));
         };
@@ -83,7 +104,7 @@ impl Structural {
         need(IndApp(
             terminal,
             n("block"),
-            0,
+            target,
             levels,
             n("params"),
             n("nidx"),

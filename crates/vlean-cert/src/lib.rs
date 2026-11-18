@@ -10,6 +10,7 @@ use std::{
     io::{Read, Write},
 };
 
+pub mod inductive;
 pub mod schema;
 
 pub const VERSION: u32 = 1;

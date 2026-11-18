@@ -2,6 +2,7 @@ mod proving;
 
 use std::{
     any::Any,
+    collections::HashMap,
     io::Cursor,
     panic::{catch_unwind, resume_unwind, AssertUnwindSafe},
 };
@@ -154,6 +155,32 @@ const BATCHES: &[(&str, &str, &[&str])] = &[
             "VecLike.rec",
         ],
     ),
+    (
+        "Mutual inductive definitions",
+        INDUCTIVES,
+        &[
+            "LeftTree",
+            "RightTree",
+            "LeftTree.leaf",
+            "LeftTree.branch",
+            "RightTree.branch",
+            "LeftTree.rec",
+            "RightTree.rec",
+            "LeftIndex",
+            "RightIndex",
+            "LeftIndex.start",
+            "LeftIndex.step",
+            "RightIndex.step",
+            "LeftIndex.rec",
+            "RightIndex.rec",
+            "LeftProp",
+            "RightProp",
+            "LeftProp.step",
+            "RightProp.step",
+            "LeftProp.rec",
+            "RightProp.rec",
+        ],
+    ),
 ];
 
 fn emit(source: &str, names: &[&str]) -> Certificate {
@@ -180,6 +207,33 @@ fn engine() -> Engine {
     Engine::new(test_system_params_small(2, 17, 3))
 }
 
+fn expected_exports<'a>(
+    cert: &Certificate,
+    importer: &mut vlean_import::Import,
+    names: &[&'a str],
+) -> Vec<(&'a str, hash::Digest)> {
+    assert_eq!(cert.exports.len(), names.len());
+    let mut expected = HashMap::new();
+    for &name in names {
+        let index = importer
+            .decls
+            .iter()
+            .position(|d| importer.name_string(d.name) == name)
+            .unwrap();
+        let key = hash::to_u32s(&importer.name_digest(importer.decls[index].name));
+        assert!(expected
+            .insert(key, (name, importer.core(index as u32)))
+            .is_none());
+    }
+    cert.exports
+        .iter()
+        .map(|&slot| {
+            let name = cert.slots.rows[slot as usize].node.name;
+            expected.remove(&name).expect("selected export by name")
+        })
+        .collect()
+}
+
 #[test]
 fn emitted_certificates_match_replay_commitments() {
     let circuit = KernelCircuit::new();
@@ -188,18 +242,18 @@ fn emitted_certificates_match_replay_commitments() {
     for &(_, source, names) in BATCHES {
         let (cert, mut importer) = emit_with_importer(source, names);
         let reference = vlean_refcheck::check(&cert).unwrap();
-        for (export, name) in reference.exports.iter().zip(names) {
-            let index = importer
-                .decls
+        for (export, (name, core)) in
+            reference
+                .exports
                 .iter()
-                .position(|d| importer.name_string(d.name) == *name)
-                .unwrap();
+                .zip(expected_exports(&cert, &mut importer, names))
+        {
             let replayed = hash::core(
                 &hash::from_u32s(export.address),
                 &hash::from_u32s(export.info),
                 &hash::from_u32s(export.axioms),
             );
-            assert_eq!(replayed, importer.core(index as u32), "{name}");
+            assert_eq!(replayed, core, "{name}");
         }
         let traces = circuit
             .traces(&cert, &vk)
@@ -1520,11 +1574,69 @@ fn constructor_fold_requires_every_bound_position() {
     assert!(vlean_refcheck::check(&missing).is_err());
 
     let mut traces = circuit.traces(&honest, &vk).unwrap();
-    let air = circuit
-        .specs
-        .iter()
-        .position(|s| s.name == "family-ctor")
+    let air = (0..circuit.airs().len())
+        .find(|&index| circuit.air_name(index) == Some("family-ctor"))
         .unwrap();
     traces[air] = None;
     reject_trace(&engine, &circuit, &traces, "missing constructor chain");
+}
+
+#[test]
+fn mutual_blocks_require_the_complete_ordered_group_and_exact_targets() {
+    use crate::air::Bus;
+    use vlean_spike::interactions::{assign_multiplicities, collect_lookups};
+
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+    let honest = emit(INDUCTIVES, &["RightIndex.rec"]);
+    let expected = vlean_refcheck::check(&honest).unwrap();
+    let mut reordered = honest.clone();
+    reordered.rules.reverse();
+    assert_eq!(vlean_refcheck::check(&reordered).unwrap(), expected);
+    let traces = circuit.traces(&reordered, &vk).unwrap();
+    engine.debug(&circuit.airs(), &proving_ctx(&traces));
+
+    for (rule, discriminator, field) in [
+        ("adm-family", "i", "offset"),
+        ("family-hyps-rec", "nidx", "target"),
+    ] {
+        let mut cert = honest.clone();
+        let row = cert
+            .rules
+            .iter_mut()
+            .find(|r| r.rule == rule && number(r, discriminator) == 1)
+            .unwrap();
+        let changed = number(row, field) + 1;
+        row.fields.insert(field.into(), Field::Integer(changed));
+        assert!(vlean_refcheck::check(&cert).is_err(), "{field}");
+        let (traces, _) = crate::witness::build(&circuit, &cert, &vk).unwrap();
+        reject_trace(&engine, &circuit, &traces, field);
+    }
+
+    // Duplicate a valid member row and rebalance all ordinary lookups.
+    // The duplicate has no matching predecessor or successor on the group chain.
+    let mut traces = circuit.traces(&honest, &vk).unwrap();
+    let air = (0..traces.len())
+        .find(|&i| circuit.air_name(i) == Some("adm-family"))
+        .unwrap();
+    let matrix = &mut traces[air].as_mut().unwrap().matrix;
+    let width = matrix.width;
+    let duplicate = matrix.values[..width].to_vec();
+    matrix.values.extend(duplicate);
+    let height = (matrix.values.len() / width).next_power_of_two();
+    matrix.values.resize(width * height, F::ZERO);
+    let mut counts = collect_lookups(&vk, &traces);
+    assign_multiplicities(&vk, &mut traces, &mut counts);
+    counts.retain(|_, count| *count != F::ZERO);
+    assert!(!counts.is_empty());
+    assert!(counts
+        .keys()
+        .all(|(bus, _)| *bus == Bus::FamilyGroupChain.index()));
+    reject_trace(
+        &engine,
+        &circuit,
+        &traces,
+        "extra mutual member outside the completed chain",
+    );
 }

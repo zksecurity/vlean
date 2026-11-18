@@ -416,6 +416,7 @@ impl Witness {
     ) -> Result<()> {
         let mut blocks = hashes.direct.iter();
         let mut names = Vec::new();
+        let mut family_names = Vec::new();
         let mut spans = BTreeSet::new();
         for rule in &cert.rules {
             if rule.rule == "admission-span" {
@@ -447,45 +448,65 @@ impl Witness {
                 "digest" => field(&mut row, "id", read_id(rule, "e"))?,
                 "ldigest" => field(&mut row, "id", read_id(rule, "l"))?,
                 "ladigest" => field(&mut row, "id", read_id(rule, "us"))?,
-                "adm-family" | "family-ctor" => {
+                "adm-family-block" | "adm-family" | "family-ctor" => {
                     let block = read_id(rule, "block");
                     let rank = rule.rank.expect("normalized family rank");
                     let family = hashes
                         .families
                         .get(&(block, rank))
-                        .ok_or_else(|| eyre!("missing inductive family context"))?;
-                    let slot = read_id(rule, if rule.rule == "adm-family" { "c" } else { "k" });
-                    let ty = cert.slots.rows[slot as usize].node.ty;
-                    let is_header = rule.rule == "adm-family";
-                    let (state, keys, label) = if is_header {
-                        (
-                            *family.states.last().unwrap(),
-                            ["recursive", "erasable", "nullary"],
-                            "ind-block",
-                        )
+                        .ok_or_else(|| eyre!("missing inductive block context"))?;
+                    let complete = family.group.last().expect("opened block");
+                    if rule.rule == "adm-family-block" {
+                        field(&mut row, "group-recursive", complete.recursive.into())?;
+                        field(&mut row, "group-erasable", complete.erasable.into())?;
+                        limbs(&mut row, "group-spec", complete.spec);
                     } else {
-                        let j = read_id(rule, "j");
-                        let owner = read_id(rule, "c");
-                        let digest = digest(cert.slots.rows[slot as usize].node.name)?;
-                        let mut name = valid();
-                        field(&mut name, "c", owner)?;
-                        field(&mut name, "ctor", slot)?;
-                        field(&mut name, "index", j)?;
-                        limbs(&mut name, "name", digest);
-                        names.push((owner, hash::to_u32s(&digest), name));
+                        let i = read_id(rule, "i") as usize;
+                        let states = family
+                            .members
+                            .get(i)
+                            .ok_or_else(|| eyre!("missing inductive member context"))?;
+                        let is_member = rule.rule == "adm-family";
+                        let slot = read_id(rule, if is_member { "c" } else { "k" });
+                        for id in std::iter::once(slot).chain(is_member.then(|| read_id(rule, "r")))
+                        {
+                            let d = digest(cert.slots.rows[id as usize].node.name)?;
+                            let mut name = valid();
+                            field(&mut name, "block", block)?;
+                            field(&mut name, "member", id)?;
+                            limbs(&mut name, "name", d);
+                            family_names.push((block, hash::to_u32s(&d), name));
+                        }
+                        let (state, keys, label) = if is_member {
+                            let previous = family.group[i];
+                            field(&mut row, "group-recursive", complete.recursive.into())?;
+                            field(&mut row, "group-prev-recursive", previous.recursive.into())?;
+                            field(&mut row, "group-prev-erasable", previous.erasable.into())?;
+                            limbs(&mut row, "group-spec", previous.spec);
+                            (
+                                *states.last().unwrap(),
+                                ["recursive", "erasable", "nullary"],
+                                "ind-block",
+                            )
+                        } else {
+                            let j = read_id(rule, "j") as usize;
+                            (
+                                *states
+                                    .get(j)
+                                    .ok_or_else(|| eyre!("missing constructor position"))?,
+                                ["prev-recursive", "prev-erasable", "prev-nullary"],
+                                "ctor-block",
+                            )
+                        };
+                        let ty = cert.slots.rows[slot as usize].node.ty;
+                        for (key, flag) in keys.into_iter().zip(state.flags) {
+                            field(&mut row, key, flag.into())?;
+                        }
                         limbs(&mut row, "root", family.root);
-                        (
-                            family.states[j as usize],
-                            ["prev-recursive", "prev-erasable", "prev-nullary"],
-                            "ctor-block",
-                        )
-                    };
-                    for (key, flag) in keys.into_iter().zip(state.flags) {
-                        field(&mut row, key, flag.into())?;
+                        limbs(&mut row, "spec-chain", state.spec);
+                        limbs(&mut row, "rule-chain", state.rules);
+                        limbs(&mut row, label, hashes.values[&Node::BlockExpr(block, ty)]);
                     }
-                    limbs(&mut row, "spec-chain", state.spec);
-                    limbs(&mut row, "rule-chain", state.rules);
-                    limbs(&mut row, label, hashes.values[&Node::BlockExpr(block, ty)]);
                 }
                 "adm-direct" | "adm-direct-prop" => {
                     let block = blocks.next().expect("opened every direct block");
@@ -506,6 +527,10 @@ impl Witness {
         names.sort_unstable_by_key(|(c, name, _)| (*c, *name));
         for (_, _, row) in names {
             self.row("direct-ctor-name", row);
+        }
+        family_names.sort_unstable_by_key(|(block, name, _)| (*block, *name));
+        for (_, _, row) in family_names {
+            self.row("family-member-name", row);
         }
         Ok(())
     }
@@ -897,5 +922,6 @@ pub(crate) fn build(
     traces[0] = Some(range_trace());
     traces[1] = poseidon_trace(circuit, messages(&counts, Bus::Compress));
     interactions::assign_multiplicities(vk, &mut traces, &mut counts);
+    counts.retain(|_, count| *count != F::ZERO);
     Ok((traces, counts))
 }

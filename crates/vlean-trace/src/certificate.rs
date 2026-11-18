@@ -863,12 +863,6 @@ pub fn emit_selected(
                         env.add(c);
                     }
                 } else {
-                    let ([ind], [rec]) = (types.as_slice(), recs.as_slice()) else {
-                        return error(format!(
-                            "{}: inductive admission currently requires a singleton block",
-                            selected[0].0
-                        ));
-                    };
                     for c in members() {
                         let frozen = batch.boundary.get(c.name)?;
                         if frozen.interface != *c {
@@ -881,28 +875,38 @@ pub fn emit_selected(
                     let opts = Options {
                         unfold_theorems: false,
                     };
-                    let direct = matches!(
-                        ind.kind,
-                        ConstKind::Induct {
-                            num_params: 0,
-                            num_indices: 0,
-                            ..
-                        }
-                    ) && matches!(env.store.node(ind.ty), KExpr::Sort(_));
                     let record = &mut batch.recording;
-                    let result = if direct && ctors.is_empty() {
-                        record.admit_empty_inductive(&mut env, ind.clone(), rec.clone(), opts)
-                    } else if direct {
-                        let checked =
-                            record.admit_direct_inductive(&mut env, ind, &ctors, rec, opts);
-                        match checked {
-                            Err(error) if error.is_not_applicable() => {
-                                record.admit_inductive_family(&mut env, ind, &ctors, rec, opts)
+                    let result = match (types.as_slice(), recs.as_slice()) {
+                        ([ind], [rec])
+                            if matches!(
+                                ind.kind,
+                                ConstKind::Induct {
+                                    num_params: 0,
+                                    num_indices: 0,
+                                    ..
+                                }
+                            ) && matches!(env.store.node(ind.ty), KExpr::Sort(_)) =>
+                        {
+                            if ctors.is_empty() {
+                                record.admit_empty_inductive(
+                                    &mut env,
+                                    ind.clone(),
+                                    rec.clone(),
+                                    opts,
+                                )
+                            } else {
+                                match record
+                                    .admit_direct_inductive(&mut env, ind, &ctors, rec, opts)
+                                {
+                                    Err(error) if error.is_not_applicable() => record
+                                        .admit_inductive_family(
+                                            &mut env, &types, &ctors, &recs, opts,
+                                        ),
+                                    done => done,
+                                }
                             }
-                            done => done,
                         }
-                    } else {
-                        record.admit_inductive_family(&mut env, ind, &ctors, rec, opts)
+                        _ => record.admit_inductive_family(&mut env, &types, &ctors, &recs, opts),
                     };
                     result
                         .map_err(|e| KernelError::operational(format!("{}: {e}", selected[0].0)))?;
