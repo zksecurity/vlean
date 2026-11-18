@@ -2,6 +2,7 @@ use super::*;
 
 mod expand;
 mod group;
+mod scan;
 
 impl Replay<'_, '_> {
     pub(super) fn nested_copy(&self, ctor: bool) -> Result<Fact> {

@@ -919,6 +919,15 @@ specialized raw type at that position. The seal uses the source inductive's
 constructor count and closes the same container application to the recipe, so
 later traversal can recover its raw constructors and their source slots.
 
+The scan visits the original types first, followed by each discovered auxiliary.
+For each type it visits constructors in order and threads the discovery cursor
+between them. The original constructors come from the public constructor slots.
+Auxiliary constructors come from the checked recipe. The visit opens the
+parameters, checks expansion of the body, and closes it over the same binders.
+The result must match the authenticated private constructor at that position.
+The scan finishes only after consuming all private types, public constructors,
+and discovered templates.
+
 ## 10. Batch boundary
 
 **Import rows** (section 8.11). Each row looks up `Slot(c, kind, u, t, v)`, holds a core and its
@@ -1314,6 +1323,18 @@ for the ranked `NestedExpand` fact over that same context.
 | `nested-ctors-nil` | C: `c`; LA: `us`; EA: `args, ctors, params, raw` | `NestedCtorCopies(c,us,args,params,raw,ctors,0)` @r | — |
 | `nested-ctors-step` | Fields of `nested-ctors-nil`, E: `entry, ty`; C: `k`; N: `j` | `NestedCtorCopies(c,us,args,params,raw,ctors,j+1)` @r | 0: `NestedCtorCopies(c,us,args,params,raw,ctors,j)`; 1: `NestedCopy(c,k,us,args,params,ty)` |
 | `nested-ctors-seal` | Fields of `nested-ctors-nil`, E: `app, head, recipe`; N: `is_rec, nctors, ni, np` | `NestedCtorList(recipe,raw,ctors)` @r | 0: `IndData(c,np,ni,nctors,is_rec)`; 1: `NestedCtorCopies(c,us,args,params,raw,ctors,nctors)` |
+
+The scan and visit rows share EA: `block, shadows, templates, public_ctors`,
+LA: `levels` and N: `np`. The following facts omit those shared keys.
+
+| Rule | Additional fields | Conclusion | Earlier premises |
+|---|---|---|---|
+| `nested-visit-nil` | C: `parent`; EA: `raw`; N: `offset, original, start` | `NestedVisit(parent,raw,start,offset,original,0,start)` @r | — |
+| `nested-visit-step` | Fields of `nested-visit-nil`, E: `body, entry, new_ty, out, ty`; EA: `params`; C: `k, original_ctor`; N: `after, before, j, u` | `NestedVisit(parent,raw,start,offset,original,j+1,after)` @r | 0: `NestedVisit(parent,raw,start,offset,original,j,before)`; 1: `NestedExpand(block,shadows,templates,params,levels,body,out,before,after)`; 2: `ConstType(k)=(u,new_ty)` |
+| `nested-scan-nil` | — | `NestedScan(0,0,0)` @r | — |
+| `nested-scan-original` | E: `entry, original_entry`; EA: `raw`; C: `c, parent`; N: `after, before, count, i, is_rec, ni, offset` | `NestedScan(i+1,after,offset+count)` @r | 0: `NestedScan(i,before,offset)`; 1: `IndData(parent,np,ni,count,is_rec)`; 2: `NestedVisit(parent,raw,before,offset,1,count,after)` |
+| `nested-scan-aux` | E: `entry, recipe`; EA: `ctor_sources, raw`; C: `parent`; N: `after, before, count, i, is_rec, ni, offset` | `NestedScan(i+1,after,offset)` @r | 0: `NestedScan(i,before,offset)`; 1: `IndData(parent,np,ni,count,is_rec)`; 2: `NestedVisit(parent,raw,before,offset,0,count,after)`; 3: `NestedCtorList(recipe,raw,ctor_sources)` |
+| `nested-scan-finish` | — | `NestedCompiled()` @r | 0: `NestedScan(type_count,aux_count,original_ctor_count)` |
 
 ### 14.2 Import info fields
 

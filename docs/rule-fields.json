@@ -3667,6 +3667,184 @@
       ]
     },
     {
+      "rule": "nested-visit-nil",
+      "fields": {
+        "block": "expression_array",
+        "shadows": "expression_array",
+        "templates": "expression_array",
+        "public_ctors": "expression_array",
+        "levels": "level_array",
+        "np": "natural",
+        "parent": "slot",
+        "raw": "expression_array",
+        "start": "natural",
+        "offset": "natural",
+        "original": "natural"
+      },
+      "ranked": true,
+      "conclusion": "NestedVisit(block,shadows,templates,public_ctors,levels,np,parent,raw,start,offset,original,0,start)",
+      "premises": []
+    },
+    {
+      "rule": "nested-visit-step",
+      "fields": {
+        "block": "expression_array",
+        "shadows": "expression_array",
+        "templates": "expression_array",
+        "public_ctors": "expression_array",
+        "levels": "level_array",
+        "np": "natural",
+        "parent": "slot",
+        "raw": "expression_array",
+        "start": "natural",
+        "offset": "natural",
+        "original": "natural",
+        "k": "slot",
+        "original_ctor": "slot",
+        "params": "expression_array",
+        "ty": "expression",
+        "new_ty": "expression",
+        "body": "expression",
+        "out": "expression",
+        "entry": "expression",
+        "j": "natural",
+        "before": "natural",
+        "after": "natural",
+        "u": "natural"
+      },
+      "ranked": true,
+      "conclusion": "NestedVisit(block,shadows,templates,public_ctors,levels,np,parent,raw,start,offset,original,j+1,after)",
+      "premises": [
+        {
+          "fact": "NestedVisit(block,shadows,templates,public_ctors,levels,np,parent,raw,start,offset,original,j,before)",
+          "optional_equal": null
+        },
+        {
+          "fact": "NestedExpand(block,shadows,templates,params,levels,body,out,before,after)",
+          "optional_equal": null
+        },
+        {
+          "fact": "ConstType(k)=(u,new_ty)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "nested-scan-nil",
+      "fields": {
+        "block": "expression_array",
+        "shadows": "expression_array",
+        "templates": "expression_array",
+        "public_ctors": "expression_array",
+        "levels": "level_array",
+        "np": "natural"
+      },
+      "ranked": true,
+      "conclusion": "NestedScan(block,shadows,templates,public_ctors,levels,np,0,0,0)",
+      "premises": []
+    },
+    {
+      "rule": "nested-scan-original",
+      "fields": {
+        "block": "expression_array",
+        "shadows": "expression_array",
+        "templates": "expression_array",
+        "public_ctors": "expression_array",
+        "levels": "level_array",
+        "np": "natural",
+        "parent": "slot",
+        "raw": "expression_array",
+        "entry": "expression",
+        "i": "natural",
+        "before": "natural",
+        "after": "natural",
+        "offset": "natural",
+        "ni": "natural",
+        "count": "natural",
+        "is_rec": "natural",
+        "c": "slot",
+        "original_entry": "expression"
+      },
+      "ranked": true,
+      "conclusion": "NestedScan(block,shadows,templates,public_ctors,levels,np,i+1,after,offset+count)",
+      "premises": [
+        {
+          "fact": "NestedScan(block,shadows,templates,public_ctors,levels,np,i,before,offset)",
+          "optional_equal": null
+        },
+        {
+          "fact": "IndData(parent,np,ni,count,is_rec)",
+          "optional_equal": null
+        },
+        {
+          "fact": "NestedVisit(block,shadows,templates,public_ctors,levels,np,parent,raw,before,offset,1,count,after)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "nested-scan-aux",
+      "fields": {
+        "block": "expression_array",
+        "shadows": "expression_array",
+        "templates": "expression_array",
+        "public_ctors": "expression_array",
+        "levels": "level_array",
+        "np": "natural",
+        "parent": "slot",
+        "raw": "expression_array",
+        "entry": "expression",
+        "i": "natural",
+        "before": "natural",
+        "after": "natural",
+        "offset": "natural",
+        "ni": "natural",
+        "count": "natural",
+        "is_rec": "natural",
+        "recipe": "expression",
+        "ctor_sources": "expression_array"
+      },
+      "ranked": true,
+      "conclusion": "NestedScan(block,shadows,templates,public_ctors,levels,np,i+1,after,offset)",
+      "premises": [
+        {
+          "fact": "NestedScan(block,shadows,templates,public_ctors,levels,np,i,before,offset)",
+          "optional_equal": null
+        },
+        {
+          "fact": "IndData(parent,np,ni,count,is_rec)",
+          "optional_equal": null
+        },
+        {
+          "fact": "NestedVisit(block,shadows,templates,public_ctors,levels,np,parent,raw,before,offset,0,count,after)",
+          "optional_equal": null
+        },
+        {
+          "fact": "NestedCtorList(recipe,raw,ctor_sources)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "nested-scan-finish",
+      "fields": {
+        "block": "expression_array",
+        "shadows": "expression_array",
+        "templates": "expression_array",
+        "public_ctors": "expression_array",
+        "levels": "level_array",
+        "np": "natural"
+      },
+      "ranked": true,
+      "conclusion": "NestedCompiled(block,shadows,templates,public_ctors,levels,np)",
+      "premises": [
+        {
+          "fact": "NestedScan(block,shadows,templates,public_ctors,levels,np,type_count,aux_count,original_ctor_count)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
       "rule": "ctor-field",
       "fields": {
         "c": "slot",

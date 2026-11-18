@@ -127,6 +127,9 @@ pub(crate) enum Bus {
     TemplateAbsent,
     NestedCtorCopies,
     NestedCtorList,
+    NestedVisit,
+    NestedScan,
+    NestedCompiled,
 }
 
 impl Bus {

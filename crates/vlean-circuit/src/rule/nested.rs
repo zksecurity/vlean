@@ -2,6 +2,7 @@ use super::*;
 
 mod expand;
 mod group;
+mod scan;
 
 impl Rule<'_> {
     pub(super) fn block_type(&mut self) {

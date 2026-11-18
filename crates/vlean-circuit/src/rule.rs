@@ -752,6 +752,8 @@ impl Rule<'_> {
             "nested" if form.starts_with("expand-") => self.nested_expand(&form[7..]),
             "nested" if form.starts_with("group-") => self.nested_type_group(form == "group-step"),
             "nested" if form.starts_with("ctors-") => self.nested_ctor_list(&form[6..]),
+            "nested" if form.starts_with("visit-") => self.nested_visit(&form[6..]),
+            "nested" if form.starts_with("scan-") => self.nested_scan(&form[5..]),
             "nested" => self.nested_site(form),
             "proj" if form.starts_with("cursor-") => self.projection_cursor(form),
             "proj" => self.projection_result(form == "result-proof"),
