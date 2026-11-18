@@ -68,7 +68,9 @@ impl Recording {
     ) -> R<Vec<Recursion>> {
         let mut hypotheses = Vec::with_capacity(fields.len());
         for (&x, &domain) in fields.iter().zip(domains) {
-            if !self.occurs(tc, domain, ctx.members)? {
+            if !self.occurs(tc, domain, ctx.members)?
+                || crate::lenient::skip(crate::lenient::Check::ForgePlainField)
+            {
                 hypotheses.push(Recursion::Plain);
                 continue;
             }
@@ -161,7 +163,9 @@ impl Recording {
         let mut premises = vec![(1, telescope.rank)];
         self.optional_red(cursor, terminal, red, 2, &mut premises)?;
         self.ordered_locals(&args, ctx.min_depth)?;
-        if self.array_occurs(tc, &telescope.domains, ctx.members)? {
+        if self.array_occurs(tc, &telescope.domains, ctx.members)?
+            && !crate::lenient::skip(crate::lenient::Check::ForgeArgumentDomains)
+        {
             return Self::unsupported("recursive field has a nonpositive argument domain");
         }
         let fields = vec![

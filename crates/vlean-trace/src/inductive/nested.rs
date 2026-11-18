@@ -194,7 +194,10 @@ pub(super) fn check(
     let expanded = expand_and_check(env, opts, types, ctors, recs, num_params);
     // The transformation is private. Public constants always refer to the original export nodes.
     env.names.truncate(name_count);
-    env.store.rollback(checkpoint);
+    // A test-only capture of the generated members keeps their scratch nodes alive.
+    if !lenient::capturing() {
+        env.store.rollback(checkpoint);
+    }
     env.quot_initialized = quot_initialized;
     if expanded? {
         for member in types.iter().chain(ctors).chain(recs) {
@@ -207,7 +210,7 @@ pub(super) fn check(
 }
 
 fn check_nested_count(types: &[ConstInfo], count: usize) -> R<()> {
-    if types.iter().any(
+    if !lenient::skip(Check::ExportedMembers) && types.iter().any(
         |t| !matches!(t.kind, ConstKind::Induct { num_nested, .. } if num_nested as usize == count),
     ) {
         return err("exported nested type count differs from the generated one");
@@ -257,7 +260,8 @@ fn expand_and_check(
     recs: &[ConstInfo],
     num_params: u32,
 ) -> R<bool> {
-    super::new_admission(env, opts, types, ctors)?.check_uniform_ind_occs()?;
+    let uniform = super::new_admission(env, opts, types, ctors)?.check_uniform_ind_occs();
+    super::checked(Check::UniformOccurrences, uniform)?;
     let ExpandedBlock {
         types: expanded_types,
         ctors: expanded_ctors,
@@ -449,7 +453,9 @@ impl Expansion<'_> {
         {
             return Ok(None);
         }
-        if container_params.iter().any(|&a| store.has_loose_bvars(a)) {
+        if container_params.iter().any(|&a| store.has_loose_bvars(a))
+            && !lenient::skip(Check::NestedLooseBound)
+        {
             return err("nested inductive parameters cannot contain local variables");
         }
         let applied = store.apps(head, container_params);

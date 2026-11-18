@@ -460,9 +460,10 @@ impl Recording {
             };
             let i = member_position(tc, members, name)?;
             let args = store.app_args(e);
-            if store.llist(levels) != universes
+            if (store.llist(levels) != universes
                 || !args.starts_with(params)
-                || args.len().checked_sub(params.len()) != Some(indices)
+                || args.len().checked_sub(params.len()) != Some(indices))
+                && !crate::lenient::skip(crate::lenient::Check::ForgeApplication)
             {
                 return Self::unsupported(
                     "inductive parameters, universes or index count do not match",
@@ -478,8 +479,10 @@ impl Recording {
                 &[("params", parameter_array), ("block", block)],
             )?;
             let mut prefix = parameter_array;
-            for &index in &args[params.len()..] {
-                if r.occurs(tc, index, members)? {
+            for &index in args.get(params.len()..).unwrap_or_default() {
+                if r.occurs(tc, index, members)?
+                    && !crate::lenient::skip(crate::lenient::Check::ForgeIndexOccurrence)
+                {
                     return Self::unsupported("block occurrence in an inductive index");
                 }
                 let xs = r.expression_snoc(prefix, index);
@@ -495,7 +498,9 @@ impl Recording {
                 )?;
                 prefix = xs;
             }
-            debug_assert_eq!(prefix, whole);
+            debug_assert!(
+                prefix == whole || crate::lenient::skip(crate::lenient::Check::ForgeApplication)
+            );
             let levels = r.level_array(universes);
             r.structural(
                 "ind-app",

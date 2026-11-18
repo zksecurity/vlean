@@ -10,12 +10,21 @@ use vlean_import::NameNode;
 use crate::{
     env::{ConstInfo, ConstKind, Env, RecRule},
     expr::{ExprNode, E, N},
+    lenient::{self, Check},
     level::{LevelNode, L, ZERO},
     tc::{KernelError, Options, TypeChecker, R},
 };
 
 fn err<T>(m: impl Into<String>) -> R<T> {
     Err(KernelError::operational(m.into()))
+}
+
+/// The result of an acceptance check, unless a test-only lenient switch skips it.
+fn checked(check: Check, result: R<()>) -> R<()> {
+    match result {
+        Err(_) if lenient::skip(check) => Ok(()),
+        result => result,
+    }
 }
 
 pub enum Outcome {
@@ -124,6 +133,24 @@ impl<'a> Admit<'a> {
     fn is_valid_ind_app(&self, t: E) -> Option<usize> {
         (0..self.names.len()).find(|&i| self.is_valid_ind_app_i(t, i))
     }
+    /// A lenient run's reading of an invalid application of a block member: the member at the
+    /// head, when the application has at least the parameters.
+    fn lenient_ind_app(&self, t: E) -> Option<usize> {
+        let lenient = [
+            Check::ConstructorResult,
+            Check::ForgeApplication,
+            Check::ForgeIndexOccurrence,
+        ];
+        if !lenient.into_iter().any(lenient::skip) || self.env.store.app_num_args(t) < self.nparams
+        {
+            return None;
+        }
+        let head = self.env.store.app_fn(t);
+        let ExprNode::Const(name, _) = self.node(head) else {
+            return None;
+        };
+        self.names.iter().position(|&n| n == name)
+    }
 
     /// `is_rec_argument`
     fn is_rec_argument(&mut self, t: E) -> R<Option<usize>> {
@@ -133,7 +160,13 @@ impl<'a> Admit<'a> {
             let b = self.inst_body(t, l);
             t = self.whnf(b)?;
         }
-        Ok(self.is_valid_ind_app(t))
+        Ok(self.is_valid_ind_app(t).or_else(|| {
+            [Check::ForgeApplication, Check::ForgeIndexOccurrence]
+                .into_iter()
+                .any(lenient::skip)
+                .then(|| self.lenient_ind_app(t))
+                .flatten()
+        }))
     }
 
     /// `check_positivity`
@@ -211,7 +244,8 @@ impl<'a> Admit<'a> {
     fn check_inductive_types(&mut self, types: &[ConstInfo]) -> R<()> {
         for (k, ty) in types.iter().enumerate() {
             let first = k == 0;
-            self.tc().check_constant_val(ty)?;
+            let formation = self.tc().check_constant_val(ty);
+            checked(Check::TypeFormation, formation)?;
             self.nindices.push(0);
             let mut i = 0;
             let mut t = self.whnf(ty.ty)?;
@@ -223,7 +257,7 @@ impl<'a> Admit<'a> {
                         t = self.inst_body(t, p);
                     } else {
                         let pt = self.env.store.local_decl(self.params[i]).unwrap().ty;
-                        if !self.is_def_eq(d, pt)? {
+                        if !self.is_def_eq(d, pt)? && !lenient::skip(Check::TypeParameters) {
                             return err("parameters of all inductive datatypes must match");
                         }
                         let p = self.params[i];
@@ -237,17 +271,25 @@ impl<'a> Admit<'a> {
                 }
                 t = self.whnf(t)?;
             }
-            if i != self.nparams {
+            if i != self.nparams && !lenient::skip(Check::TypeParameters) {
                 return err("number of parameters mismatch in inductive datatype declaration");
             }
-            let s = self.tc().ensure_sort(t)?;
-            let ExprNode::Sort(lvl) = self.node(s) else {
-                unreachable!()
+            let lvl = match self.tc().ensure_sort(t) {
+                Ok(s) => {
+                    let ExprNode::Sort(lvl) = self.node(s) else {
+                        unreachable!()
+                    };
+                    lvl
+                }
+                Err(_) if lenient::skip(Check::TypeFormation) => ZERO,
+                Err(error) => return Err(error),
             };
             if first {
                 self.result_level = lvl;
                 self.is_not_zero = self.env.store.levels.is_not_zero(lvl);
-            } else if !self.env.store.levels.is_equivalent(lvl, self.result_level) {
+            } else if !self.env.store.levels.is_equivalent(lvl, self.result_level)
+                && !lenient::skip(Check::MutualUniverse)
+            {
                 return err("mutually inductive types must live in the same universe");
             }
             let lv = self.levels.clone();
@@ -279,34 +321,42 @@ impl<'a> Admit<'a> {
             for ci in 0..self.ctor_names[idx].len() {
                 let n = self.ctor_names[idx][ci];
                 let mut t = self.ctor_types[&n];
-                self.tc().check_constant_val(ctors[&n])?;
+                let formation = self.tc().check_constant_val(ctors[&n]);
+                checked(Check::ConstructorFormation, formation)?;
                 let mut i = 0;
                 while let ExprNode::Pi(d, _) = self.node(t) {
                     if i < self.nparams {
                         let pt = self.env.store.local_decl(self.params[i]).unwrap().ty;
-                        if !self.is_def_eq(d, pt)? {
+                        if !self.is_def_eq(d, pt)? && !lenient::skip(Check::ConstructorParameters) {
                             return err("constructor argument does not match inductive datatypes parameters");
                         }
                         let p = self.params[i];
                         t = self.inst_body(t, p);
                     } else {
-                        let s = self.tc().ensure_type(d)?;
-                        let ExprNode::Sort(sl) = self.node(s) else {
-                            unreachable!()
+                        let sl = match self.tc().ensure_type(d) {
+                            Ok(s) => {
+                                let ExprNode::Sort(sl) = self.node(s) else {
+                                    unreachable!()
+                                };
+                                sl
+                            }
+                            Err(_) if lenient::skip(Check::ConstructorFormation) => ZERO,
+                            Err(error) => return Err(error),
                         };
                         let rl = self.result_level;
                         let ok = self.env.store.levels.is_geq(rl, sl)
                             || self.tc().normalizes_to_zero(rl);
-                        if !ok {
+                        if !ok && !lenient::skip(Check::FieldUniverse) {
                             return err("constructor argument universe level too big");
                         }
-                        self.check_positivity(d)?;
+                        let positivity = self.check_positivity(d);
+                        checked(Check::Positivity, positivity)?;
                         let l = self.local_for(t);
                         t = self.inst_body(t, l);
                     }
                     i += 1;
                 }
-                if !self.is_valid_ind_app_i(t, idx) {
+                if !self.is_valid_ind_app_i(t, idx) && !lenient::skip(Check::ConstructorResult) {
                     return err("invalid constructor return type");
                 }
             }
@@ -316,7 +366,7 @@ impl<'a> Admit<'a> {
 
     /// `elim_only_at_universe_zero`
     fn elim_only_at_universe_zero(&mut self) -> R<bool> {
-        if self.is_not_zero {
+        if self.is_not_zero || lenient::skip(Check::ElimOnlyAtZero) {
             return Ok(false);
         }
         if self.names.len() > 1 {
@@ -356,6 +406,10 @@ impl<'a> Admit<'a> {
         self.k_target = self.names.len() == 1
             && TypeChecker::new(self.env, self.opts).normalizes_to_zero(rl)
             && self.ctor_names[0].len() == 1;
+        if lenient::skip(Check::KTarget) {
+            self.k_target = true;
+            return;
+        }
         if !self.k_target {
             return;
         }
@@ -373,12 +427,13 @@ impl<'a> Admit<'a> {
     }
 
     /// `get_I_indices`
-    fn get_i_indices(&self, t: E) -> (usize, Vec<E>) {
-        let i = self
-            .is_valid_ind_app(t)
-            .expect("valid inductive application");
+    fn get_i_indices(&self, t: E) -> R<(usize, Vec<E>)> {
         let args = self.env.store.app_args(t);
-        (i, args[self.nparams..].to_vec())
+        // A lenient run carries on with the member at the head, if there is one.
+        let Some(i) = self.is_valid_ind_app(t).or_else(|| self.lenient_ind_app(t)) else {
+            return err("invalid inductive application");
+        };
+        Ok((i, args[self.nparams..].to_vec()))
     }
 
     /// Opens a constructor type: parameters are replaced by `params`, fields by fresh locals.
@@ -457,7 +512,7 @@ impl<'a> Admit<'a> {
             for ci in 0..self.ctor_names[d_idx].len() {
                 let cn = self.ctor_names[d_idx][ci];
                 let (b_u, u, t) = self.open_ctor(cn)?;
-                let (it_idx, it_indices) = self.get_i_indices(t);
+                let (it_idx, it_indices) = self.get_i_indices(t)?;
                 let m = self.rec_infos[it_idx].motive;
                 let c_app = self.apps(m, &it_indices);
                 let lv = self.levels.clone();
@@ -469,7 +524,7 @@ impl<'a> Admit<'a> {
                 let mut v = vec![];
                 for &u_i in &u {
                     let (xs, u_i_ty) = self.open_rec_field(u_i)?;
-                    let (it_idx, it_indices) = self.get_i_indices(u_i_ty);
+                    let (it_idx, it_indices) = self.get_i_indices(u_i_ty)?;
                     let m = self.rec_infos[it_idx].motive;
                     let ca = self.apps(m, &it_indices);
                     let ua = self.apps(u_i, &xs);
@@ -535,7 +590,7 @@ impl<'a> Admit<'a> {
                 let mut v = vec![];
                 for &u_i in &u {
                     let (xs, u_i_ty) = self.open_rec_field(u_i)?;
-                    let (it_idx, it_indices) = self.get_i_indices(u_i_ty);
+                    let (it_idx, it_indices) = self.get_i_indices(u_i_ty)?;
                     let rc = self.env.store.cnst(rec_names[it_idx], &lvls);
                     let a = self.apps(rc, &params);
                     let a = self.apps(a, &cs);
@@ -597,7 +652,7 @@ impl<'a> Admit<'a> {
             for ci in 0..self.ctor_names[d_idx].len() {
                 let cn = self.ctor_names[d_idx][ci];
                 let (b_u, _, t) = self.open_ctor(cn)?;
-                let (_, it_indices) = self.get_i_indices(t);
+                let (_, it_indices) = self.get_i_indices(t)?;
                 let lv = self.levels.clone();
                 let k = self.env.store.cnst(cn, &lv);
                 let k = self.apps(k, &params);
@@ -634,7 +689,8 @@ pub fn add_inductive(
     }
     let mut names = HashSet::new();
     for c in types.iter().chain(&ctors).chain(&recs) {
-        if !names.insert(c.name) || env.get(c.name).is_some() {
+        if (!names.insert(c.name) || env.get(c.name).is_some()) && !lenient::skip(Check::FreshNames)
+        {
             return err(format!("already declared: '{}'", env.name_string(c.name)));
         }
     }
@@ -719,6 +775,10 @@ fn check_block(
     let generated = derive_members(env, opts, types, ctors, &rec_names, elim_param, 0)?;
     for (expected, actual) in types.iter().chain(ctors).chain(ordered_recs).zip(generated) {
         compare_member(&env.names, expected, &actual)?;
+        if lenient::skip(Check::ExportedMembers) {
+            // A lenient run installs the exported member, as the kernel installs the checked one.
+            env.add(expected.clone());
+        }
     }
     Ok(())
 }
@@ -735,7 +795,8 @@ fn order_recursors<'a>(recs: &'a [ConstInfo], names: &[N]) -> R<Vec<&'a ConstInf
 }
 
 fn compare_member(names: &[NameNode], expected: &ConstInfo, actual: &ConstInfo) -> R<()> {
-    if expected != actual {
+    lenient::observe(actual);
+    if expected != actual && !lenient::skip(Check::ExportedMembers) {
         return err(format!(
             "exported member '{}' differs from the generated one",
             crate::env::name_string(names, actual.name)
@@ -758,7 +819,7 @@ fn derive_members(
     let ctor_infos = ctors.iter().map(|c| (c.name, c)).collect();
     let mut a = new_admission(env, opts, types, ctors)?;
     let num_params = a.nparams as u32;
-    a.check_uniform_ind_occs()?;
+    checked(Check::UniformOccurrences, a.check_uniform_ind_occs())?;
     a.check_inductive_types(types)?;
     let is_rec = a.is_rec();
     let mut members = Vec::with_capacity(types.len() + ctors.len() + rec_names.len());
@@ -818,7 +879,8 @@ fn derive_members(
         a.env.add(rec.clone());
         members.push(rec);
     }
-    a.check_recursors(rec_names)?;
+    let rules = a.check_recursors(rec_names);
+    checked(Check::RecursorRules, rules)?;
     Ok(members)
 }
 

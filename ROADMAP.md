@@ -132,7 +132,12 @@ maps C++ functions to Rust ones and lists the deviations.
       that need theorem unfolding in `DESIGN.md` (open question 1, decision 6).
 - [x] Port `elim_nested_inductive_fn` and compare restored constructor and recursor exports.
 - [ ] Differential tests against the official checker on the `lean-kernel-arena` suite, including
-      the proofs that must be rejected.
+      the proofs that must be rejected. Status 2026-11-18: the must-reject part is covered for
+      inductive admission only, by hand-built bad declarations rather than the arena suite
+      (`DESIGN.md` section 11.14): 33 declarations the kernel rejects and one positive control,
+      attempted with test-only lenient port switches, and 26 forged certificates; neither trusted
+      checker accepts a certificate for a rejected declaration. The arena suite itself is not
+      used yet.
 - [ ] Measurements, once A2 emits rule instances, on `Init`, `Std`, and Mathlib, one batch per
       module: rule instances per rule and per module; store rows per store; interactions per row
       and per batch; certificate growth without `DefEq` transitivity (open question 7); share of

@@ -20,7 +20,7 @@ rustc-hash.workspace = true
 
 [dev-dependencies]
 vlean-import = { path = "../vlean-import" }
-vlean-trace = { path = "../vlean-trace" }
+vlean-trace = { path = "../vlean-trace", features = ["lenient-admission"] }
 vlean-refcheck = { path = "../vlean-refcheck" }
 openvm-cpu-backend.workspace = true
 openvm-stark-sdk = { workspace = true, features = ["cpu-backend", "parallel"] }

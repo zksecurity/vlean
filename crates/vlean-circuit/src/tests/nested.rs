@@ -166,21 +166,21 @@ const AXIOM: &[&str] = &[
 ];
 
 /// What makes the AIR debugger reject a mutated trace.
-enum Expect {
+pub(super) enum Expect {
     /// A LogUp imbalance on this bus.
     Bus(crate::air::Bus),
     /// A failing constraint of the AIR with this name.
     Air(&'static str),
 }
 
-struct Mutations {
-    circuit: KernelCircuit,
-    engine: Engine,
-    vk: openvm_stark_backend::keygen::types::MultiStarkVerifyingKey<vlean_spike::SC>,
+pub(super) struct Mutations {
+    pub(super) circuit: KernelCircuit,
+    pub(super) engine: Engine,
+    pub(super) vk: openvm_stark_backend::keygen::types::MultiStarkVerifyingKey<vlean_spike::SC>,
 }
 
 impl Mutations {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let circuit = KernelCircuit::new();
         let engine = engine();
         let (_, vk) = circuit.keygen(&engine);
@@ -192,13 +192,13 @@ impl Mutations {
     }
 
     /// Traces of a certificate, even when some lookup has no provider.
-    fn traces(&self, cert: &Certificate) -> Traces {
+    pub(super) fn traces(&self, cert: &Certificate) -> Traces {
         crate::witness::build(&self.circuit, cert, &self.vk)
             .unwrap()
             .0
     }
 
-    fn honest(&self, cert: &Certificate) -> Traces {
+    pub(super) fn honest(&self, cert: &Certificate) -> Traces {
         let traces = self.circuit.traces(cert, &self.vk).unwrap();
         self.engine
             .debug(&self.circuit.airs(), &proving_ctx(&traces));
@@ -206,7 +206,7 @@ impl Mutations {
     }
 
     /// The buses whose LogUp sum does not vanish: some message's signed counts do not cancel.
-    fn unbalanced_buses(&self, traces: &Traces) -> std::collections::BTreeSet<u16> {
+    pub(super) fn unbalanced_buses(&self, traces: &Traces) -> std::collections::BTreeSet<u16> {
         let mut sums: HashMap<(u16, Vec<F>), F> = HashMap::new();
         self.each_row(traces, |air, values| {
             for interaction in &self.vk.inner.per_air[air].symbolic_constraints.interactions {
@@ -226,7 +226,7 @@ impl Mutations {
     }
 
     /// The AIRs with a constraint that fails on some row.
-    fn failing_airs(&self, traces: &Traces) -> std::collections::BTreeSet<String> {
+    pub(super) fn failing_airs(&self, traces: &Traces) -> std::collections::BTreeSet<String> {
         let mut failing = std::collections::BTreeSet::new();
         self.each_row(traces, |air, values| {
             let constraints = &self.vk.inner.per_air[air].symbolic_constraints.constraints;
@@ -266,7 +266,7 @@ impl Mutations {
         }
     }
 
-    fn reject(&self, traces: &Traces, expect: Expect, label: &str) {
+    pub(super) fn reject(&self, traces: &Traces, expect: Expect, label: &str) {
         reject_trace(&self.engine, &self.circuit, traces, label);
         match expect {
             Expect::Bus(bus) => {

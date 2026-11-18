@@ -296,6 +296,14 @@ impl Recording {
                     for &(_, rank) in &ctor.premises {
                         rank_floor = rank_floor.max(rank);
                     }
+                    let rhs = if rhs != rule.rhs
+                        && source.ctors[j].name == rule.ctor
+                        && crate::lenient::skip(crate::lenient::Check::ForgeRuleRhs)
+                    {
+                        rule.rhs
+                    } else {
+                        rhs
+                    };
                     if rhs != rule.rhs || source.ctors[j].name != rule.ctor {
                         return Self::unsupported(
                             "constructed computation rule differs from the export",
@@ -413,7 +421,9 @@ impl Recording {
         let mut floor = self.last_admission_rank.max(rank_floor);
         for ty in types {
             self.set_scope(ty.lparams.clone());
-            if self.occurs(tc, ty.ty, members)? {
+            if self.occurs(tc, ty.ty, members)?
+                && !crate::lenient::skip(crate::lenient::Check::ForgeTypeOccurrence)
+            {
                 return Self::unsupported("an inductive type mentions its block");
             }
             let formation = self.formation(tc, ty.ty, 0)?;
@@ -477,8 +487,10 @@ impl Recording {
         )?;
         let terminal = telescope.result;
         let (result_sort, red) = self.reduce(tc, terminal, true)?;
-        let ExprNode::Sort(level) = tc.env.store.node(result_sort) else {
-            return Self::unsupported("expected the family telescope to end in a sort");
+        let level = match tc.env.store.node(result_sort) {
+            ExprNode::Sort(level) => level,
+            _ if crate::lenient::skip(crate::lenient::Check::ForgeSort) => ZERO,
+            _ => return Self::unsupported("expected the family telescope to end in a sort"),
         };
         let mut premises = vec![(2, telescope.rank)];
         self.optional_red(terminal, result_sort, red, 3, &mut premises)?;

@@ -287,7 +287,12 @@ impl Recording {
         ps: &mut Vec<(usize, u64)>,
     ) -> R<()> {
         if a != b {
-            ps.push((index, self.defeq(tc, a, b)?));
+            let rank = if crate::lenient::skip(crate::lenient::Check::ForgeDefEq) {
+                self.attempt(|s| s.defeq(tc, a, b)).unwrap_or(1)
+            } else {
+                self.defeq(tc, a, b)?
+            };
+            ps.push((index, rank));
         }
         Ok(())
     }

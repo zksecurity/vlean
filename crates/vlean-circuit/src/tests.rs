@@ -1,3 +1,4 @@
+mod adversarial;
 mod groups;
 mod nested;
 mod proving;

@@ -306,7 +306,15 @@ impl Recording {
     }
     /// Construct the level-order certificate, including case splits for unresolved imax.
     pub fn level_leq(&mut self, tc: &mut TypeChecker<'_>, u: L, ku: u64, v: L, kv: u64) -> R<u64> {
-        self.attempt(|s| s.leq(tc, u, ku, v, kv))
+        match self.attempt(|s| s.leq(tc, u, ku, v, kv)) {
+            Err(error)
+                if error.is_not_applicable()
+                    && crate::lenient::skip(crate::lenient::Check::ForgeLevelLeq) =>
+            {
+                Ok(1)
+            }
+            result => result,
+        }
     }
     fn leq(&mut self, tc: &mut TypeChecker<'_>, u: L, ku: u64, v: L, kv: u64) -> R<u64> {
         let key = self.key("leq", &[], vec![u as u64, ku, v as u64, kv]);

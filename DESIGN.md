@@ -10,7 +10,8 @@ A3 native replay is in section 11.9 and `crates/vlean-refcheck`. The A4 kernel c
 section 11.10 and `crates/vlean-circuit`. The A5 CPU proof baseline is in section 8.12.
 C1's constructor-free and direct inductive admission are in sections 11.11 and 11.12. C3's
 nested inductive admission, checked in the circuit since the nested seal is in rule form, is in
-section 11.13.
+section 11.13. Adversarial certificates for inductive admission (declarations the kernel
+rejects) are in section 11.14.
 
 This document records the architecture agreed in the initial design session. It is the single
 source of truth for the design and is written to be read without access to that session. The work
@@ -2389,6 +2390,144 @@ at most two decimal digits. The nested block encoding is specified as
 implemented in `docs/hashing.md` section 9 and proposed as final; it awaits the
 owner's confirmation of decision 38 (Appendix A, row 52).
 
+### 11.14 Adversarial certificates for inductive admission
+
+Every other test certificate comes from the honest tracer, which emits a certificate only for a
+declaration its port already accepted, or is a single-field mutation of one. A check that the
+port performs but the trusted checkers lack would never be noticed. These tests build
+certificates for inductive declarations **the kernel rejects** and check that the reference
+checker and the circuit reject them too.
+
+**Bad declarations.** lean4export cannot export a declaration Lean rejects, so each case appends
+a hand-built block to the honest fixture `tests/lean/InductiveAdmission.ndjson`
+(`vlean_trace::lenient::export`: a small term syntax written as export records; the block's
+recursors are the ones the lenient port generates). The catalogue is
+`vlean_trace::lenient::cases`.
+
+**Lenient switches.** `vlean_trace::lenient::Check` names the port's acceptance checks for
+inductive admission (type formation, same result universe, parameter telescopes, constructor
+formation and parameters, field universe, strict positivity, constructor result
+`is_valid_ind_app`, uniform occurrences, `elim_only_at_universe_zero`, the K flag, the port's
+recursor-rule check, comparison of the generated members with the exported ones, fresh names,
+closed nested parameters). With a switch on, the port carries on as if that check had passed and
+the recorder attempts the certificate as usual. Further `Forge*` switches make the recorder write
+the rows a malicious prover would write where it would otherwise refuse (a field presented as
+plain, open argument domains, an index or parameter that violates `IndArgs`, rank 1 cited for a
+false `LvlLeq` or `DefEq`, a type that mentions its block or does not end in a sort, the
+exported instead of the constructed rule). The switches exist only with the test-only cargo
+feature `lenient-admission`, which only the trusted checkers' dev-dependencies enable; no binary
+or library entry point enters a lenient scope (`crates/vlean-trace/tests/lenient_unreachable.rs`,
+`PORT.md`). The default behaviour is unchanged: the pinned `Std` scan re-emitted with the
+release binaries is byte-identical to `target/h4-std-scan` (1,022 certificates), and a test
+compares certificates emitted outside and inside an empty lenient scope.
+
+**Classes.** For every case the ordinary port must reject the declaration with the intended
+check (control K; all cases pass it, except the positive control, which the port accepts). Then:
+*P*, even the lenient port cannot carry on (no recursor can be generated); *N*, the recorder
+cannot write the rule rows, because a row needs the violated property (weak evidence, so every N
+case has a forgery below where one could be built); *C*, a certificate is produced and must be
+rejected by both checkers; *H*, a certificate is produced and accepted, but it certifies the
+kernel's member: the checker recomputes the recursor's info from its construction, so the
+exported (changed) recursor's core is not certified and every certified core is the honest
+block's; *A*, a positive control the kernel accepts, certified as exported. **No certificate of
+class C and no forgery is accepted by either checker.**
+
+The reference outcomes are pinned in `crates/vlean-refcheck/tests/adversarial.rs`
+(`bad_inductive_declarations_are_not_certified`,
+`forged_certificates_are_rejected_for_the_forged_property`, `lenient_switches_are_off_by_default`;
+each case is identified by its name), the circuit outcomes in
+`crates/vlean-circuit/src/tests/adversarial.rs`
+(`adversarial_inductive_certificates_fail_in_the_air_debugger`). The circuit replays traces from
+the permissive witness generator, which keeps lookups without a provider, and asserts the
+unbalanced bus or the failing AIR, besides the debugger's rejection. Only certificates are
+replayed in the circuit, so P and N cases have no circuit column.
+
+| Case | Declaration | Violated kernel check | Switches | Class | Reference checker | Circuit |
+|---|---|---|---|---|---|---|
+| `negative_occurrence` | inductive Bad : Type \| mk : (Bad → Nat) → Bad | strict positivity (`check_positivity`) | `Positivity` | N | recorder: nonpositive argument domain | — |
+| `negative_occurrence_two_arrows_deep` | inductive Bad : Type \| mk : ((Bad → Nat) → Nat) → Bad | strict positivity (`check_positivity`) | `Positivity` | N | recorder: nonpositive argument domain | — |
+| `negative_occurrence_under_definition` | def Neg (A : Type) := A → Nat; inductive Bad : Type \| mk : Neg Bad → Bad | strict positivity after head reduction (`check_positivity`, `whnf`) | `Positivity` | N | recorder: nonpositive argument domain | — |
+| `positive_occurrence_under_definition` | def Pos (A : Type) := Nat → A; inductive Good : Type \| mk : Pos Good → Good | none: positive after head reduction (positive control) | none | A | accepts; certified cores = importer cores | accepts; export root = reference root |
+| `occurrence_in_result_index` | inductive Bad : Type → Type \| mk : Bad (Bad Nat) | constructor result `is_valid_ind_app` (block-free indices, `check_constructors`) | `ConstructorResult` | N | recorder: block occurrence in an index | — |
+| `occurrence_in_recursive_field_index` | inductive Bad : Type → Type \| mk : Bad (Bad Nat) → Bad Nat | valid recursive occurrence (`check_positivity`, `is_valid_ind_app`) | `Positivity` | N | recorder: block occurrence in an index | — |
+| `non_uniform_parameter` | inductive Bad (A : Type) : Type \| mk : Bad Nat → Bad A | uniform parameters (`check_uniform_ind_occs`, `check_positivity`) | `UniformOccurrences`, `Positivity` | N | recorder: `IndApp` parameters do not match | — |
+| `constructor_returns_another_type` | inductive Bad : Type \| mk : Nat | constructor result (`check_constructors`, `is_valid_ind_app`) | `ConstructorResult` | P | lenient port: no member at the result head | — |
+| `constructor_result_wrong_parameter` | inductive Bad (A : Type) : Type \| mk : Bad Nat | uniform parameters and constructor result (`check_uniform_ind_occs`, `is_valid_ind_app`) | `ConstructorResult`, `UniformOccurrences`, `RecursorRules` | N | recorder: `IndApp` parameters do not match | — |
+| `constructor_result_too_few_arguments` | inductive Bad (A : Type) : Type \| mk : Bad | constructor formation and result (`check_constructors`) | `ConstructorFormation`, `ConstructorResult`, `UniformOccurrences`, `RecursorRules` | P | lenient port: result shorter than the parameters | — |
+| `field_universe_too_big` | inductive Bad : Type \| mk : Type → Bad | field universe (`check_constructors`, `is_geq`) | `FieldUniverse` | N | recorder: `LvlLeq` is false | — |
+| `field_universe_too_big_polymorphic` | inductive Bad.{u} : Type u \| mk : Type u → Bad | field universe (`check_constructors`, `is_geq`) | `FieldUniverse` | N | recorder: `LvlLeq` is false | — |
+| `mutual_field_universe_in_larger_sort` | mutual inductive A : Type \| a : A; inductive B : Type 1 \| b : Type → B end | same result universe and field universe (`check_inductive_types`, `check_constructors`) | `MutualUniverse`, `FieldUniverse` | N | recorder: `LvlLeq` is false | — |
+| `mutual_different_sorts` | mutual inductive A : Type \| a : B → A; inductive B : Prop \| b : B end | same result universe (`check_inductive_types`) | `MutualUniverse` | N | recorder: `LvlLeq` is false | — |
+| `type_not_a_sort` | inductive Bad : Nat (no constructors) | type formation ends in a sort (`check_inductive_types`, `ensure_sort`) | `TypeFormation`, `RecursorRules` | N | recorder: telescope does not end in a sort | — |
+| `type_reduces_to_non_sort` | def NotSort := Nat → Nat; inductive Bad : NotSort \| mk : Bad Nat.zero | type formation ends in a sort (`check_inductive_types`, `ensure_sort`) | `TypeFormation`, `RecursorRules` | N | recorder: telescope does not end in a sort | — |
+| `mutual_parameters_disagree` | mutual inductive A (n : Nat) : Type \| a : A n; inductive B (b : Bool) : Type \| b : B b end | parameter telescopes agree (`check_inductive_types`) | `TypeParameters`, `ConstructorParameters`, `RecursorRules` | N | recorder: no `DefEq` derivation | — |
+| `constructor_parameters_disagree` | inductive Bad (n : Nat) : Type \| mk : (b : Bool) → Bad b | constructor formation and parameters (`check_constructors`); the type check fails first | `ConstructorParameters`, `ConstructorFormation`, `RecursorRules` | N | recorder: no `DefEq` derivation | — |
+| `duplicate_constructor_names` | inductive Bad : Type \| mk : Bad \| mk : Bad → Bad | fresh member names (`add_inductive`, `environment::check_name`) | `FreshNames` | P | lenient port: block layout keyed by name | — |
+| `prop_two_constructors_large_elimination` | inductive Bad : Prop \| a \| b, with a large-eliminating recursor | elimination universe (`elim_only_at_universe_zero`) | `ElimOnlyAtZero` | C | `adm-family-block`: incorrect elimination mode | AIR `group-admission` |
+| `prop_data_field_large_elimination` | inductive Bad : Prop \| mk : Nat → Bad, with a large-eliminating recursor | elimination universe (`elim_only_at_universe_zero`) | `ElimOnlyAtZero` | C | `adm-family-block`: incorrect elimination mode | AIR `group-admission` |
+| `prop_k_with_field` | inductive Bad : Prop \| mk : True → Bad, with k = true | K target (`init_K_target`) | `KTarget` | C | `adm-family`: incorrect K flag | AIR `group-family-member` |
+| `mutual_prop_k` | mutual inductive A : Prop \| a : A; inductive B : Prop \| b : B end, with k = true | K target (`init_K_target`) | `KTarget` | C | `adm-family`: incorrect K flag | AIR `group-family-member` |
+| `recursor_rule_differs` | inductive Good \| base \| next : Good → Good, rule rhs of `next` replaced by that of `base` | exported recursor equals the generated one (`add_inductive` / `check_rec_rules`) | `ExportedMembers` | N | recorder: constructed rule differs from the export | — |
+| `recursor_num_motives_differs` | inductive Good \| base \| next : Good → Good, numMotives = 2 | exported recursor equals the generated one | `ExportedMembers` | H | accepts; certifies the kernel's `Good.rec` core, not the exported one | accepts; export root = reference root |
+| `recursor_num_minors_differs` | inductive Good \| base \| next : Good → Good, numMinors = 1 | exported recursor equals the generated one | `ExportedMembers` | H | accepts; certifies the kernel's `Good.rec` core, not the exported one | accepts; export root = reference root |
+| `recursor_num_indices_differs` | inductive Good \| base \| next : Good → Good, numIndices = 1 | exported recursor equals the generated one | `ExportedMembers` | H | accepts; certifies the kernel's `Good.rec` core, not the exported one | accepts; export root = reference root |
+| `recursor_k_differs` | inductive Good \| base \| next : Good → Good, k = true | exported recursor equals the generated one (`init_K_target`) | `ExportedMembers` | H | accepts; certifies the kernel's `Good.rec` core, not the exported one | accepts; export root = reference root |
+| `type_mentions_its_block` | inductive Bad : Bad → Type | type formation (`check_inductive_types`, `check_constant_val`) | `TypeFormation`, `RecursorRules` | N | recorder: the type mentions its block | — |
+| `nested_loose_bound_variable` | inductive Bad : Type 1 \| mk : (A : Type) → List.{1} (A → Bad) → Bad | nested parameters closed (`elim_nested_inductive_fn::replace_if_nested`) | `NestedLooseBound` | P | lenient port: nested expansion does not terminate | — |
+| `nested_occurrence_in_container_index` | inductive Bad : Type \| mk : @Eq Type Nat Bad → Bad | strict positivity: an index is not a nested site (`check_positivity`) | `Positivity` | N | recorder: recursive field targets another block | — |
+| `nested_container_is_a_definition` | def MyList := List; inductive Bad : Type \| mk : MyList Bad → Bad | nested container is an inductive (`is_nested_inductive_app`, then `check_positivity`) | `Positivity` | N | recorder: recursive field targets another block | — |
+| `nested_negative_occurrence` | inductive Bad : Type \| mk : (List Bad → Nat) → Bad | strict positivity of the auxiliary block (`check_positivity` after `elim_nested_inductive`) | `Positivity` | N | recorder: nonpositive argument domain | — |
+| `nested_restored_recursor_differs` | inductive Tree : Type \| node : List Tree → Tree, auxiliary recursor rule rhs swapped | restored members equal the export (`add_inductive`, `elim_nested_inductive_result::restore`) | `ExportedMembers` | N | recorder: restored term differs from the export | — |
+
+Forgeries take the case's export and switches, add recorder switches and possibly an edit of
+the produced rows, so that the violated property is the only thing wrong:
+
+| Forgery | Presents | Forged rows | Switches, edit | Reference checker | Circuit |
+|---|---|---|---|---|---|
+| `negative_field_with_open_domains` | `negative_occurrence` | `family-hyps-erased` whose opened argument domains mention the block | `Positivity`, `ForgeArgumentDomains` | `family-hyps-erased`: no `ArrayOccurs = 0` | bus `ArrayOccurs` |
+| `negative_field_as_plain` | `negative_occurrence` | `family-hyps-plain` for a field that mentions the block (honest `Occurs` = 1) | `Positivity`, `ForgePlainField` | `family-hyps-plain`: no `Occurs = 0` | bus `Occurs` |
+| `negative_field_as_plain_with_forged_occurs` | `negative_occurrence` | `family-hyps-plain` with the field's `Occurs` bit forged to 0 | `Positivity`, `ForgePlainField`, edit `forge_occurs_bits` | `occurs-pi`: incorrect occurrence bit | AIR `group-occurs` |
+| `doubly_negative_field_with_open_domains` | `negative_occurrence_two_arrows_deep` | `family-hyps-erased` whose opened argument domains mention the block | `Positivity`, `ForgeArgumentDomains` | `family-hyps-erased`: no `ArrayOccurs = 0` | bus `ArrayOccurs` |
+| `negative_definition_field_with_open_domains` | `negative_occurrence_under_definition` | `family-hyps-erased` after head reduction, argument domains mention the block | `Positivity`, `ForgeArgumentDomains` | `family-hyps-erased`: no `ArrayOccurs = 0` | bus `ArrayOccurs` |
+| `negative_definition_field_as_plain_with_forged_occurs` | `negative_occurrence_under_definition` | `family-hyps-plain` with the field's `Occurs` bit forged to 0 | `Positivity`, `ForgePlainField`, edit `forge_occurs_bits` | `occurs-app`: incorrect occurrence bit | AIR `group-occurs` |
+| `result_index_occurrence` | `occurrence_in_result_index` | `ind-args-snoc` appending an index that mentions the block | `ConstructorResult`, `ForgeIndexOccurrence` | `ind-args-snoc`: no `Occurs = 0` for the index | bus `Occurs` |
+| `recursive_field_index_occurrence` | `occurrence_in_recursive_field_index` | `ind-args-snoc` appending an index that mentions the block | `Positivity`, `ForgeIndexOccurrence` | `ind-args-snoc`: no `Occurs = 0` for the index | bus `Occurs` |
+| `non_uniform_parameter_application` | `non_uniform_parameter` | `uniform-target` / `ind-app` for `Bad Nat` with parameter `Nat` | `UniformOccurrences`, `Positivity`, `ForgeApplication`, `RecursorRules` | `ind-app`: no `IndArgs` from the shared parameters | bus `IndArgs` |
+| `constructor_result_wrong_parameter_application` | `constructor_result_wrong_parameter` | `ind-app` for the constructor result `Bad Nat` with parameter `Nat` | `ForgeApplication` | `ind-app`: no `IndArgs` from the shared parameters | bus `IndArgs` |
+| `mutual_parameters_forged_defeq` | `mutual_parameters_disagree` | `open-tele-snoc` reusing the `Nat` parameter for `Bool`, citing rank 1 for `DefEq` | `ForgeDefEq` | `open-tele-snoc`: no `DefEq` at the cited rank | bus `DefEq` |
+| `constructor_parameters_forged_defeq` | `constructor_parameters_disagree` | `open-tele-snoc` reusing the `Nat` parameter for `Bool`, citing rank 1 for `DefEq` | `ForgeDefEq` | `open-tele-snoc`: no `DefEq` at the cited rank | bus `DefEq` |
+| `field_universe_forged_leq` | `field_universe_too_big` | `family-fields-snoc` citing rank 1 for `LvlLeq(1, 0)` | `FieldUniverse`, `ForgeLevelLeq` | `ctor-field`: no `LvlLeq` at the cited rank | bus `Leq` |
+| `polymorphic_field_universe_forged_leq` | `field_universe_too_big_polymorphic` | `family-fields-snoc` citing rank 1 for `LvlLeq(u+1, u)` | `FieldUniverse`, `ForgeLevelLeq` | `ctor-field`: no `LvlLeq` at the cited rank | bus `Leq` |
+| `mutual_universes_forged_leq` | `mutual_different_sorts` | `adm-family` citing rank 1 for the universe equality of `Type` and `Prop` | `MutualUniverse`, `ForgeLevelLeq` | `adm-family`: no `LvlLeq` at the cited rank | bus `Leq` |
+| `mutual_field_universe_forged_leq` | `mutual_field_universe_in_larger_sort` | rank 1 for the universe equality and for the field bound | `MutualUniverse`, `FieldUniverse`, `ForgeLevelLeq` | `family-fields-snoc`: no `LvlLeq` at the cited rank | bus `Leq` |
+| `type_not_a_sort_at_level_zero` | `type_not_a_sort` | `adm-family` with result sort `Nat` and result level 0 | `TypeFormation`, `RecursorRules`, `ForgeSort` | `adm-family`: `result_sort` is not `Sort 0` | AIR `group-family-member` |
+| `type_mentioning_its_block` | `type_mentions_its_block` | `adm-family-type` for `Bad : Bad → Type` | `TypeFormation`, `RecursorRules`, `ForgeTypeOccurrence` | no certificate: formation of `Bad → Type` needs a type fact for `Bad` below the block's first rank | — |
+| `container_index_field_as_plain_with_forged_occurs` | `nested_occurrence_in_container_index` | `family-hyps-plain` for `Eq Type Nat Bad` with its `Occurs` bit forged to 0 | `Positivity`, `ForgePlainField`, edit `forge_occurs_bits` | `occurs-app`: incorrect occurrence bit | AIR `group-occurs` |
+| `definition_container_field_as_plain_with_forged_occurs` | `nested_container_is_a_definition` | `family-hyps-plain` for `MyList Bad` with its `Occurs` bit forged to 0 | `Positivity`, `ForgePlainField`, edit `forge_occurs_bits` | `occurs-app`: incorrect occurrence bit | AIR `group-occurs` |
+| `nested_negative_field_with_open_domains` | `nested_negative_occurrence` | auxiliary block field `(aux → Nat)` as `family-hyps-erased` with open domains | `Positivity`, `ForgeArgumentDomains` | `family-hyps-erased` (auxiliary block): no `ArrayOccurs = 0` | bus `ArrayOccurs` |
+| `exported_rule_rhs` | `recursor_rule_differs` | `family-ctor` rule right-hand side replaced by the exported one | `ExportedMembers`, `ForgeRuleRhs` | `family-ctor`: the rule array entry is not the constructed rule (`Get`) | bus `Get` |
+| `exported_restored_rule` | `nested_restored_recursor_differs` | `nested-restore-rule` result replaced by the exported rule | `ExportedMembers`, `ForgeRestoredTerm` | `nested-restore-rule`: no `CloseLam` for the claimed result | bus `CloseLam` |
+| `nested_site_as_miss` | `honest_tree` | `nested-site-clear` (a miss) for the site `List Tree`, leaving it unexpanded | edit `site_as_miss` | `nested-site-clear`: no `ArrayOccurs = 0` for the parameters | bus `ArrayOccurs` |
+| `auxiliary_copy_omits_constructor` | `honest_tree` | the auxiliary copy of `List` without its `cons` constructor (`nested-copy-ctor` row dropped) | edit `omit_constructor_copy` | `nested-ctors-step`: no `NestedCopy` for `cons` | bus `NestedCopy` |
+| `duplicate_constructor_name` | `honest_pair` | the slot of `Good.next` renamed to `Good.base` | edit `duplicate_constructor_name` | `digest`: mismatch (weak: the name moves the block address) | AIR `direct-ctor-name`, bus `ExprHash` |
+
+The C++ functions are those of `third_party/lean4-kernel/kernel/inductive.cpp`; the comparison
+of generated with exported members and the recursor-rule check are the port's
+(`crates/vlean-trace/PORT.md`). Not built: a forgery for the nested parameters with a loose bound
+variable (the lenient expansion does not terminate, and no honest certificate has a replacement
+site with a loose variable to relabel), for a container applied to too few parameters (no honest
+certificate classifies a short application that mentions its block), for a constructor whose
+result is another type or too short (no recursor exists to forge), and for a definition admitted
+inside a block's admission interval and used in a constructor field (it needs every typing row of
+the definition re-ranked). The duplicate-name forgery is weak: the name is hashed into the block
+address, so renaming a slot changes every member address and the reference checker stops at the
+first digest that depends on it (the circuit also flags the name table AIR `direct-ctor-name`).
+
+**What this establishes.** The listed checks reject the listed bad declarations and forgeries in
+both trusted checkers, each for the stated reason. It is not a proof that the trusted checks are
+complete: other bad declarations, other forgeries of the same declarations, and kernel checks
+not listed here are untested.
+
 ## 12. Security checklist
 
 Items a reviewer should verify for every AIR and every rule.
@@ -2442,6 +2581,9 @@ Items a reviewer should verify for every AIR and every rule.
     unconstrained and every multiplicity is zero. The test that the key keeps the interaction
     order protects completeness only. The kernel key stays within the recursion verifier's 256
     AIRs; a test bounds it at 200.
+16. **Adversarial coverage.** A new admission check in the port gets a case in section 11.14: a
+    declaration that only this check rejects, the lenient switch that skips it, and the reason
+    each trusted checker gives for rejecting the resulting or forged certificate.
 
 ## 13. Roadmap
 
@@ -2545,6 +2687,12 @@ discharged, which yields an honest conditional proof.
       `Tele` facts and their five rules are removed; section 3.9 now
       states that `FamilyHyps` alone enforces positivity, and their negative tests were ported
       to `OpenTele` and `FamilyHyps`.
+    - Adversarial certificates (2026-11-18, section 11.14): 34 inductive declarations the kernel
+      rejects or that test a boundary (one positive control), attempted with lenient port
+      switches, and 26 forgeries. Neither checker accepts a certificate for a declaration the
+      kernel rejects; four exported recursors with wrong counts or K flag yield accepted
+      certificates that certify the kernel's recursor instead, not the exported one. Open: the
+      forgeries listed there as not built.
 
 ## Appendix A. Decision log
 

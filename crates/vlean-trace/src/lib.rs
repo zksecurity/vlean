@@ -8,6 +8,7 @@ pub mod env;
 pub mod expr;
 pub mod fragment;
 pub mod inductive;
+pub mod lenient;
 pub mod level;
 pub mod tc;
 
