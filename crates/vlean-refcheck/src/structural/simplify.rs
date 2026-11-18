@@ -253,7 +253,6 @@ mod tests {
                 role: SlotRole::Imported,
             };
             Certificate {
-                version: vlean_cert::VERSION,
                 slots: store([slot]),
                 stores: vlean_cert::Stores {
                     expressions: store([vlean_cert::Expression {

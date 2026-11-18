@@ -1,7 +1,8 @@
 //! Untrusted witness transport; see DESIGN.md section 11.2.
 //!
-//! Decoding checks the wire format, size limit, and version only. It does **not**
-//! validate store integrity, digest limbs, rules, or kernel acceptance.
+//! Decoding checks the wire format and size limit only. It does **not**
+//! validate store integrity, digest limbs, rules, or kernel acceptance. Certificates carry no
+//! version; a certificate must be replayed with the catalogue it was emitted for.
 use bincode::Options;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -13,14 +14,6 @@ use std::{
 pub mod inductive;
 pub mod schema;
 
-/// Version 2 removed the unconsumed `tele-*` and `positive-*` rules from the inventory. Version 3
-/// replaced the reference-only `nested-native-copy-*` rules by the simplifying universe
-/// instantiation relations (`linsts-*`, `linstls-*`, `linstas-*`, `loffset-*`, `lmax-*`,
-/// `limax-*`) and made `nested-copy-*` use them. Version 4 replaced the reference-only nested
-/// publication (`adm-nested-block` with `nested-publish-member` and `nested-publish-rule`) by the
-/// chained publication rules `nested-publish-type`, `-aux`, `-ctor`, and `-rule` sealed by
-/// `adm-nested-block`, all with circuit implementations.
-pub const VERSION: u32 = 4;
 pub type Id = u64;
 pub type Digest = [u32; 8];
 pub type Fields = BTreeMap<String, Field>;
@@ -35,7 +28,6 @@ pub enum Field {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Certificate {
-    pub version: u32,
     pub stores: Stores,
     pub slots: Store<Slot>,
     pub imports: Vec<Import>,
@@ -243,7 +235,6 @@ pub enum Error {
     Io(std::io::Error),
     Json(serde_json::Error),
     Bincode(bincode::Error),
-    UnsupportedVersion(u32),
     TooLarge { limit: u64 },
 }
 impl fmt::Display for Error {
@@ -252,7 +243,6 @@ impl fmt::Display for Error {
             Self::Io(e) => write!(f, "certificate I/O: {e}"),
             Self::Json(e) => write!(f, "certificate JSON: {e}"),
             Self::Bincode(e) => write!(f, "certificate bincode: {e}"),
-            Self::UnsupportedVersion(v) => write!(f, "unsupported certificate version {v}"),
             Self::TooLarge { limit } => write!(f, "certificate exceeds {limit} byte limit"),
         }
     }
@@ -274,13 +264,6 @@ fn options() -> impl Options {
         .reject_trailing_bytes()
 }
 impl Certificate {
-    fn check_version(&self) -> Result<(), Error> {
-        if self.version == VERSION {
-            Ok(())
-        } else {
-            Err(Error::UnsupportedVersion(self.version))
-        }
-    }
     /// Read exactly one certificate. Limit counts encoded bytes, including JSON whitespace.
     pub fn read(reader: impl Read, format: Format, limit: u64) -> Result<Self, Error> {
         let mut bytes = Vec::new();
@@ -291,20 +274,17 @@ impl Certificate {
         if bytes.len() as u64 > limit {
             return Err(Error::TooLarge { limit });
         }
-        let cert: Self = match format {
-            Format::Json => serde_json::from_slice(&bytes).map_err(Error::Json)?,
+        match format {
+            Format::Json => serde_json::from_slice(&bytes).map_err(Error::Json),
             Format::Bincode => options()
                 .with_limit(limit)
                 .deserialize(&bytes)
-                .map_err(Error::Bincode)?,
-        };
-        cert.check_version()?;
-        Ok(cert)
+                .map_err(Error::Bincode),
+        }
     }
     /// Write one certificate. For file output, callers should use a `BufWriter`
     /// and explicitly flush it to observe any delayed I/O errors.
     pub fn write(&self, mut writer: impl Write, format: Format) -> Result<(), Error> {
-        self.check_version()?;
         match format {
             Format::Json => serde_json::to_writer_pretty(writer, self).map_err(Error::Json),
             Format::Bincode => {

@@ -167,7 +167,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!(
         "{}",
         serde_json::to_string_pretty(
-            &serde_json::json!({"version":vlean_cert::VERSION,"declarations":manifest.len(),"certificates":files,"bytes":bytes,"expression_rows":expressions,"rule_rows":rules,"import_openings":imports,"explicit_premise_unreachable_rows":unreachable_lower_bound,"unranked_rule_rows":unranked_rows,"ranked_unreachable_rows":ranked_unreachable,"ranked_premise_identities_checked":true,"derivations_checked":false,"errors":errors})
+            &serde_json::json!({"declarations":manifest.len(),"certificates":files,"bytes":bytes,"expression_rows":expressions,"rule_rows":rules,"import_openings":imports,"explicit_premise_unreachable_rows":unreachable_lower_bound,"unranked_rule_rows":unranked_rows,"ranked_unreachable_rows":ranked_unreachable,"ranked_premise_identities_checked":true,"derivations_checked":false,"errors":errors})
         )?
     );
     Ok(())

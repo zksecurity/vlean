@@ -157,8 +157,9 @@ lean4export output.
 ### A1. Certificate format v0
 
 Done 2026-11-17: `DESIGN.md` section 11.2 and `crates/vlean-cert`. Seven codec tests pass;
-`cargo clippy -p vlean-cert --all-targets -- -D warnings` is clean. Codec decoding checks format,
-version, and byte limits; derivation validation remains A3. Opus 5.5 review found no blocker to
+`cargo clippy -p vlean-cert --all-targets -- -D warnings` is clean. Codec decoding checks format
+and byte limits (certificates carry no version since 2026-11-18, `DESIGN.md` Appendix A row 53);
+derivation validation remains A3. Opus 5.5 review found no blocker to
 closing A1; its schema gap was resolved by the first A2 item, with wire semantics clarified in
 section 11.2.
 
@@ -441,7 +442,7 @@ matches `vlean-import`, and every A3 mutation is rejected by the circuit.
   - [ ] **Certificate checking.** Finalize nested block hashing in `docs/hashing.md` and check
         translation to the auxiliary mutual declaration and restoration in the rule catalogue
         and circuit. Status 2026-11-18: translation, restoration, and the public seal are checked
-        in the rule catalogue and the circuit (certificate version 4, `DESIGN.md` section 11.13);
+        in the rule catalogue and the circuit (`DESIGN.md` section 11.13);
         the hashing is specified as implemented and proposed as final (`docs/hashing.md`
         section 9, `DESIGN.md` Appendix A row 52) but awaits the owner's confirmation of
         decision 38, so the box stays open.

@@ -9,8 +9,8 @@ is done: the certificate format and shared codec are in section 11.2 and `crates
 A3 native replay is in section 11.9 and `crates/vlean-refcheck`. The A4 kernel circuit is in
 section 11.10 and `crates/vlean-circuit`. The A5 CPU proof baseline is in section 8.12.
 C1's constructor-free and direct inductive admission are in sections 11.11 and 11.12. C3's
-nested inductive admission, checked in the circuit since certificate version 4, is in section
-11.13.
+nested inductive admission, checked in the circuit since the nested seal is in rule form, is in
+section 11.13.
 
 This document records the architecture agreed in the initial design session. It is the single
 source of truth for the design and is written to be read without access to that session. The work
@@ -1247,7 +1247,7 @@ bus that a standalone AIR looks up and only group members provide must be provid
 **Current inventory** (after the hardening of open question 18, the move of `nat-add-*` to
 their own group, the move of `concat-*`, `apps-*`, and `ctor-parent` to
 `group-reduction-helpers`, the simplifying universe instantiation of nested specialization
-in `group-level-simplify`, and the nested seal in rule form, certificate version 4): 198 AIRs
+in `group-level-simplify`, and the nested seal in rule form): 198 AIRs
 (174 standalone, 24 groups with 175 members), 24,321 main columns, 9,149 interactions, and
 7,790 constraints. That leaves room for two more AIRs below the test's bound of 200. The nested
 specification fold and the seal are three new groups (`group-nested-spec`, `group-nested-seal`,
@@ -1260,8 +1260,7 @@ the fourth widest group) is active only in batches that admit a nested inductive
 three seal groups, whose facts only nested admission consumes.
 `red-iota-k` gained one `CtorOf` lookup, the three ranked direct-constructor members of
 `group-direct` gained the range check and positivity constraint of their own rank (section 12,
-item 6), and the five unconsumed `tele-*` and `positive-*` members left `group-telescope`
-(certificate version 2). The table above shows the current groups.
+item 6), and the five unconsumed `tele-*` and `positive-*` members left `group-telescope`. The table above shows the current groups.
 
 **Review** (2026-11-18). The construction was independently reviewed by a second model, with no
 soundness finding. The hardening that followed: the multiplicity-guard and silent-padding checks
@@ -1611,8 +1610,9 @@ batch is one Lean module, with all declarations it uses from other modules suppl
 A smaller hand-selected batch is allowed for phase A fixtures. The certificate is untrusted
 witness data, not evidence of kernel acceptance; only the A3 checker or K can establish that.
 
-The top-level `Certificate` contains `version = 2`, `stores`, `slots`, ordered `imports` and
-`exports`, the `prims` digest, and a flat `rules` list. There is no stratum or accumulator root:
+The top-level `Certificate` contains `stores`, `slots`, ordered `imports` and `exports`, the
+`prims` digest, and a flat `rules` list. Certificates carry no version; a certificate must be
+replayed with the catalogue it was emitted for (Appendix A, row 53). There is no stratum or accumulator root:
 those belong to linking. There is no compression, deduplication requirement, or failed-search
 history. The import and export vector orders are the hashing orders of `docs/hashing.md`.
 
@@ -1639,14 +1639,12 @@ history. The import and export vector orders are the hashing orders of `docs/has
   opened info's named scalar/digest fields, and explicit type/value binding flags. This supports
   lazy opening: absent values and false flags provide no corresponding constant fact. Each
   export names a slot; its hashes are recomputed from admitted content. A2 added explicit
-  inductive, constructor and recursor kinds to version 1 for imports. They provide
+  inductive, constructor and recursor kinds for imports. They provide
   only ConstType, with scalar fields matching the existing INFO_IND/INFO_CTOR/INFO_REC hashes.
   `Import.recursor_rules` opens the ordered REC_RULE digest payload; its length equals the
   `num_rules` scalar, and all other kinds require an empty vector. These kinds cannot be admitted
   or bind values. The format extension enables base-calculus use of conditional block-member
-  type interfaces, not inductive admission or reduction. Version 0 is rejected by v1 codecs.
-  Version 2 (2026-11-18) only removes the unconsumed `tele-*` and `positive-*` rules from the
-  inventory; codecs and the reference checker reject versions 0 and 1.
+  type interfaces, not inductive admission or reduction.
 - A rule instance is `(rule, fields, rank)`: `rule` is the catalog spelling; `fields` is a sorted
   map of named integers or digests, including all instantiated variables and premise ranks;
   `rank` is `None` for structural/hash/boundary facts and `Some(r)` for judgment/admission facts.
@@ -1664,7 +1662,7 @@ history. The import and export vector orders are the hashing orders of `docs/has
   deliberately does not pretend to validate derivations.
 
 Integers and ids, including universe counts and array lengths, are `u64` on the wire; only
-provider counts, tags, and the version are `u32`. Digests are eight canonical BabyBear `u32`
+provider counts and tags are `u32`. Digests are eight canonical BabyBear `u32`
 limbs. Wire widths do not fix the circuit range-check widths still open in Appendix E. The A3 checker must recompute attributes, validate references, identifier discipline,
 canonical digests, boundary bindings, rule schemas, and all rank bounds and premises.
 
@@ -1673,8 +1671,7 @@ struct fields, unknown struct fields rejected). Bincode is 1.3 with fixed-width 
 integers, the same serde model, and trailing bytes rejected. Field maps accept arbitrary key
 order and duplicate keys in both codecs; the last value wins. Decoded maps and writer output
 are sorted by key. Certificate bytes are therefore not a canonical encoding and must not be
-used as content identities; A3 validates the decoded fields. Both readers and writers check
-`version`; incompatible changes require a version bump. Readers take an explicit byte limit and
+used as content identities; A3 validates the decoded fields. Readers take an explicit byte limit and
 reject oversized input; bincode also applies that limit while decoding. The limits are resource
 controls, not a proof of validity. JSON is for inspection, bincode for size measurements. No
 hashes or acceptance claims are trusted merely because a codec round trip succeeds.
@@ -2212,7 +2209,7 @@ respect to an explicit ordered array of type slots. The inductive application re
 checks shared parameters and block-free indices. Field positivity, block-free
 higher-order recursive domains included, is checked by the `FamilyHyps` fold of staged
 admission (the separate `Positive` and `Tele` relations of C1 were never consumed and were
-removed in certificate version 2). General admission still has to connect these facts to the certified
+removed). General admission still has to connect these facts to the certified
 block metadata and construct the corresponding recursors. Unselected block
 interfaces remain conditional imports. The Phase A coverage scan continues to use its simple
 declaration predicate.
@@ -2288,7 +2285,7 @@ the original block address, and the axiom set, and starts two same-rank
 publication chains with fixed-multiplicity links that publish every public
 type, constructor, recursor, and rule (`docs/rules.md` section 9.3). The
 original type facts used to type the recipes are scoped to the sealed admission
-interval. Since certificate version 4 every one of these rules has an AIR, and
+interval. Every one of these rules has an AIR, and
 the proving entry point accepts nested certificates.
 
 The private family has ordinary admission facts and its own addresses. Reference
@@ -2317,7 +2314,7 @@ row's position (`docs/rules.md` section 9.3). The completion fact `BlockDone`
 carries the kind of seal: `adm-family-type` accepts either, `adm-family` and
 `family-ctor` only a family seal.
 
-**Measured** (2026-11-18, certificate version 4). The fixture
+**Measured** (2026-11-18, nested seal in rule form). The fixture
 `tests/lean/NestedAdmission.lean` now also declares `SiteRose` (application
 sites that are not nested occurrences: a full application with block-free
 parameters, a container applied to too few parameters, a variable head, and a
@@ -2345,13 +2342,16 @@ AIRs with 80,004 padded rows, 13,693 main columns, 2,172,622 main cells, and 936
 interaction slots; the proof has 266,141 bytes. One release run with four Rayon threads took
 196 ms for trace generation, 3.17 s for CPU proving, and 53 ms for native verification.
 
-The pinned `Std` scan was re-emitted with certificate version 4 (1,022 blocks,
-`target/h3-std-scan`). The reference checker accepts all 1,022 with every export
-root identical to version 3. The AIR replay now accepts all 1,022, including the
-three nested blocks `Lean.Syntax`, `Lean.Parser.Tactic.MRefinePat`, and
-`Lean.Parser.Tactic.MCasesPat`, which version 3 could only replay in the
-reference checker; their circuit roots equal the reference checker's, and every
-other root is unchanged.
+The pinned `Std` scan was re-emitted with the nested seal in rule form (1,022
+blocks). The reference checker accepts all 1,022 with every export root
+identical to the previous emission. The AIR replay accepts all 1,022, including
+the three nested blocks `Lean.Syntax`, `Lean.Parser.Tactic.MRefinePat`, and
+`Lean.Parser.Tactic.MCasesPat`, which the previous emission could only replay in
+the reference checker; their circuit roots equal the reference checker's, and
+every other root is unchanged. After the removal of the certificate version
+(Appendix A, row 53) the scan was re-emitted again (`target/h4-std-scan`): 1,022
+certificates, all accepted by the reference checker and the AIR replay, with
+every export root of both identical to the previous emission.
 
 Running the earlier nested AIRs on honest certificates for the first time found
 one defect, in witness generation: the hash witness did not compute the
@@ -2374,13 +2374,13 @@ binds the address, info, and axiom set. The port recognizes unchanged universe
 children (`update_max`) by hash-consed identifier, while the pinned kernel uses
 pointer identity. Where the two differ, the recorder would emit a spelling that
 is valid but differs from Lean's, with a different info hash. The pinned `Init`
-and `Std` scans showed no such case, and the `Std` scans of certificate versions
-3 and 4 reproduced every export root of version 2.
+and `Std` scans showed no such case, and every later `Std` re-emission reproduced
+every export root of the first.
 
-Until certificate version 3, specializations whose universes the kernel
+Before the simplifying instantiation, specializations whose universes the kernel
 simplifies used the reference-only `nested-native-copy-*` rules, which reference
 replay accepted by normalizing `max` and `imax` in both terms with a
-hash-consing normaliser; both are gone. Until version 4 the public
+hash-consing normaliser; both are gone. Before the seal in rule form the public
 specification and publication rules (`nested-spec-*`, `adm-nested-block`,
 `nested-publish-member`, `nested-publish-rule`) were reference-only, and the seal
 replayed every member through global row indexes. An auxiliary recursor index
@@ -2523,7 +2523,7 @@ discharged, which yields an honest conditional proof.
       publication chains in both checkers, without global row indexes (`docs/rules.md` 9.3,
       section 11.13).
     - Resolved: `nested-native-copy-*` compared universes with a hash-consing normaliser that
-      mirrors Lean's `mk_max` and `mk_imax`; they are replaced (certificate version 3) by a
+      mirrors Lean's `mk_max` and `mk_imax`; they are replaced by a
       simplifying universe instantiation with one local rule per `mk_max` and `mk_imax` case,
       each a semantic identity, with AIRs (`docs/rules.md` section 3.10, Appendix A row 51).
     - The reference checker reads same-rank state of the family seal in a fixed phase order
@@ -2542,7 +2542,7 @@ discharged, which yields an honest conditional proof.
       the AIR debugger, which found one witness-generation defect and no constraint defect
       (section 11.13).
     - `docs/rules.md` sections 3.9 and 9.3 are prose. Resolved: the unconsumed `Positive` and
-      `Tele` facts and their five rules are removed (certificate version 2); section 3.9 now
+      `Tele` facts and their five rules are removed; section 3.9 now
       states that `FamilyHyps` alone enforces positivity, and their negative tests were ported
       to `OpenTele` and `FamilyHyps`.
 
@@ -2601,6 +2601,7 @@ discharged, which yields an honest conditional proof.
 | 50 | Rust toolchain | Pin the exact stable release 1.100.0 (was 1.91.1, openvm's `rust-version`) in `rust-toolchain.toml` and the workspace `rust-version`. The dependency pins are unchanged (stark-backend `v2.1.0` at `a6b4761`, openvm `df4e8c5`, Plonky3 `=0.4.3`, `Cargo.lock` untouched); they declare older minimum versions and build unchanged with the newer compiler (Appendix D) | User, 2026-11-18 |
 | 51 | Universe simplification in nested specialisation | One local rule per `mk_max`/`mk_imax` case, each a semantic identity (`LInstS`, `LInstLS`, `LMaxS`, `LIMaxS`, `LOffset`; `docs/rules.md` section 3.10); chosen over semantic `LvlLeq` certificates because it reproduces Lean's canonical spelling with local rules. The kernel's unchanged-children case is the plain combination, not a rule of its own; `is_not_zero` is the level store's `positive` attribute | Drafting choice by the orchestrating agent, 2026-11-18; not a user decision |
 | 52 | Nested block encoding | Nested block encoding specified as implemented; proposed as final; awaiting the owner's confirmation of decision 38. The block address is that of section 5.2 of `docs/hashing.md` over the original types and constructor specs only (block-relative, ordinary header); members are the original types, constructors, and recursors at the usual roles and indices, and the auxiliary recursors `I0.rec_k` continue the recursor index after the types; their infos hash the restored recursor types and rules, with the source container constructor's address in each auxiliary rule, `k = false`, and `numMotives`/`numMinors` counting the auxiliary (private) family (`docs/hashing.md` section 9). Known non-canonicity: an equivalent but different universe spelling in a specialized container yields a different recursor info at the same address (sound for any prover, canonical for the honest one; sections 8.9, 11.13) | Draft proposal by the orchestrating agent, 2026-11-18; not a user decision |
+| 53 | Certificate version | Certificates carry no version. The `version` field of `Certificate`, the `VERSION` constant, the codec, reference-checker, circuit, and tracer version checks, and the `version` key of `docs/rule-fields.json` are removed; a certificate must be replayed with the catalogue it was emitted for. A research prototype needs no format compatibility | User, 2026-11-18 |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
 Rows 19 to 29, 34, 37, 39, 40, 41, 42, 43, 44, 45, 51, and 52 were written into the draft without being put to the user as questions. They are the

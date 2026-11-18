@@ -56,7 +56,6 @@ pub struct ImportSchema {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Catalog {
-    pub version: u32,
     pub rules: Vec<RuleSchema>,
     pub imports: Vec<ImportSchema>,
 }

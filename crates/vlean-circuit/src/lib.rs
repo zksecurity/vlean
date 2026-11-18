@@ -175,8 +175,8 @@ impl KernelCircuit {
         vk: &MultiStarkVerifyingKey<SC>,
     ) -> eyre::Result<vlean_spike::interactions::Traces> {
         // A rule the schema marks `reference_only` has no AIR. The mechanism is kept for rules
-        // that the reference checker replays before their circuit exists; since certificate
-        // version 4 no catalogue rule is reference-only (a test in `vlean-cert` checks this).
+        // that the reference checker replays before their circuit exists; since the nested seal
+        // has AIRs no catalogue rule is reference-only (a test in `vlean-cert` checks this).
         if let Some(row) = certificate.rules.iter().find(|row| {
             vlean_cert::schema::catalog()
                 .rule(&row.rule)

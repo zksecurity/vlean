@@ -1029,8 +1029,8 @@ body with the container's parameter arguments in reverse binder order, so the
 innermost binder is entry zero. The result is closed over the outer declaration's
 parameters.
 
-Until certificate version 3, a specialization whose universes the kernel simplifies
-used the reference-only rules `nested-native-copy-type` and `nested-native-copy-ctor`,
+Before the simplifying instantiation of section 3.10, a specialization whose universes the
+kernel simplifies used the reference-only rules `nested-native-copy-type` and `nested-native-copy-ctor`,
 accepted by a hash-consing normaliser of `max` and `imax` in the reference checker.
 Section 3.10 replaces both.
 
@@ -1405,20 +1405,20 @@ tracer of step 5 checks this empirically), not on a translation of lean4lean der
 
 ## 14. Certificate field schemas (A2 prerequisite)
 
-The normative machine-readable field inventory is [`rule-fields.json`](rule-fields.json), version
-4. `vlean_cert::schema::catalog()` embeds that exact file so the tracer, reference checker, and
+The normative machine-readable field inventory is [`rule-fields.json`](rule-fields.json).
+`vlean_cert::schema::catalog()` embeds that exact file so the tracer, reference checker, and
 trace generation use one inventory. The tables below render its complete 284-rule inventory.
-Version 2 removed the `tele-*` and `positive-*` rules, whose `Tele` and `Positive` facts no
-rule consumed. Version 3 added the simplifying universe instantiation of section 3.10
-(`linsts-*`, `linstls-*`, `linstas-*`, `loffset-*`, `lmax-*`, `limax-*`), which `nested-copy-*`
-now use, and removed the reference-only `nested-native-copy-type` and `nested-native-copy-ctor`
-with their field `raw_shifted`. Version 4 replaced the reference-only nested publication
-(`adm-nested-block` replaying every member through the rows `nested-publish-member` and
-`nested-publish-rule`) by the chained rules `nested-publish-type`, `-aux`, `-ctor`, and `-rule`
-of section 9.3, and made `adm-nested-block` a constant-width seal. No rule of version 4 is
+Certificates carry no version; a certificate must be replayed with the catalogue it was emitted
+for. Past inventory changes: the `tele-*` and `positive-*` rules, whose `Tele` and `Positive`
+facts no rule consumed, were removed; the simplifying universe instantiation of section 3.10
+(`linsts-*`, `linstls-*`, `linstas-*`, `loffset-*`, `lmax-*`, `limax-*`) was added, which
+`nested-copy-*` now use, replacing the reference-only `nested-native-copy-type` and
+`nested-native-copy-ctor` with their field `raw_shifted`; and the reference-only nested
+publication (`adm-nested-block` replaying every member through the rows `nested-publish-member`
+and `nested-publish-rule`) was replaced by the chained rules `nested-publish-type`, `-aux`,
+`-ctor`, and `-rule` of section 9.3, with `adm-nested-block` a constant-width seal. No rule is
 reference-only: the schema flag `reference_only` remains as a mechanism (the proving entry point
-refuses a certificate with such a rule) but marks no rule. Certificates of versions 1 to 3 are
-rejected.
+refuses a certificate with such a rule) but marks no rule.
 This specifies witness transport, not a new rule calculus or an AIR DSL. Sections 2 to 10 still
 define rule validity. Field-shape validation alone does not establish a derivation.
 
@@ -1482,8 +1482,7 @@ All abbreviated families are expanded as follows; each resulting rule is listed 
 - `digest`, `ldigest`, `ladigest` instantiate the three total structural digest computations of
   section 3.7 with the stated inputs/output. They are named function relations, checked by
   recomputation in A3. A4 opens the three relations with per-constructor digest AIRs
-  (`DESIGN.md` section 11.10). Changing the certificate inventory requires a schema version
-  bump. Digest of a free variable is undefined. Their output `D` must match
+  (`DESIGN.md` section 11.10). Digest of a free variable is undefined. Their output `D` must match
   `docs/hashing.md`.
 
 Boundary data is already typed: import rows are `Certificate.imports` and export rows are

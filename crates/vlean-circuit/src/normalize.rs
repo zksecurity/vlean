@@ -112,10 +112,6 @@ pub(crate) fn digest(d: vlean_cert::Digest) -> Result<vlean_hash::Digest> {
 }
 
 pub(crate) fn certificate(mut cert: Certificate) -> Result<Certificate> {
-    ensure!(
-        cert.version == vlean_cert::VERSION,
-        "unsupported certificate version"
-    );
     let ex = pack(&mut cert.stores.expressions, 4, |e| arity(&e.node))?;
     let lv = pack(&mut cert.stores.levels, 1, |_| 0)?;
     let ea = pack(&mut cert.stores.expression_arrays, 1, |_| 0)?;

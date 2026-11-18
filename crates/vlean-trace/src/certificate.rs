@@ -316,7 +316,6 @@ impl<'a> Materializer<'a> {
             r,
             b,
             cert: c::Certificate {
-                version: c::VERSION,
                 stores: c::Stores {
                     expressions: store(),
                     levels: store(),

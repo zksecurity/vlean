@@ -45,7 +45,6 @@ fn fixture() -> Certificate {
     })
     .collect();
     Certificate {
-        version: VERSION,
         stores: Stores {
             expressions: store(expressions),
             levels: store(
@@ -208,52 +207,15 @@ fn encoding_contract() {
     let mut cert = fixture();
     cert.stores.expressions.rows[0].seq = 0x0102030405060708;
     let bytes = encode(&cert, Format::Bincode);
-    // version u32; expression provider count u32; vector length u64; first seq u64.
+    // Expression provider count u32; vector length u64; first seq u64.
     assert_eq!(
-        &bytes[..24],
-        &[4, 0, 0, 0, 1, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0, 8, 7, 6, 5, 4, 3, 2, 1]
+        &bytes[..20],
+        &[1, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0, 8, 7, 6, 5, 4, 3, 2, 1]
     );
     let json = String::from_utf8(encode(&cert, Format::Json)).unwrap();
     assert!(json.contains("\"bvar\""));
     assert!(json.contains("\"imported\""));
     assert!(json.contains("\"integer\""));
-}
-#[test]
-fn unsupported_versions_rejected_by_readers_and_writers() {
-    // Version 1 carried the unconsumed `Tele` and `Positive` rules, version 2 the
-    // reference-only `nested-native-copy-*` rules, and version 3 the reference-only nested
-    // publication rules; their rule inventories differ.
-    for old in [0, 1, 2, 3] {
-        assert_ne!(old, VERSION);
-        for format in [Format::Json, Format::Bincode] {
-            let mut bytes = encode(&fixture(), format);
-            match format {
-                Format::Json => {
-                    bytes = String::from_utf8(bytes)
-                        .unwrap()
-                        .replacen(
-                            &format!("\"version\": {VERSION}"),
-                            &format!("\"version\": {old}"),
-                            1,
-                        )
-                        .into_bytes()
-                }
-                Format::Bincode => bytes[..4].copy_from_slice(&old.to_le_bytes()),
-            }
-            assert!(matches!(
-                Certificate::read(bytes.as_slice(), format, 100_000),
-                Err(Error::UnsupportedVersion(v)) if v == old
-            ));
-            let mut cert = fixture();
-            cert.version = old;
-            let mut out = vec![];
-            assert!(matches!(
-                cert.write(&mut out, format),
-                Err(Error::UnsupportedVersion(v)) if v == old
-            ));
-            assert!(out.is_empty());
-        }
-    }
 }
 #[test]
 fn reject_truncation_trailing_data_and_unknown_json_fields() {

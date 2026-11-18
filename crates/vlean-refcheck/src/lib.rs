@@ -11,7 +11,7 @@ mod structural;
 
 use std::{collections::BTreeSet, fmt};
 use vlean_cert::schema::{catalog, FieldType, RuleSchema};
-use vlean_cert::{Certificate, Digest, Field, Fields, RuleInstance, VERSION};
+use vlean_cert::{Certificate, Digest, Field, Fields, RuleInstance};
 use vlean_hash as hash;
 
 use stores::Stores;
@@ -106,10 +106,6 @@ pub fn check(certificate: &Certificate) -> Result<CheckedBatch> {
 
 /// Replay with ranks in `[0, 2^rank_bits)`. Zero is exclusive to imports.
 pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result<CheckedBatch> {
-    require(
-        certificate.version == VERSION,
-        "unsupported certificate version",
-    )?;
     require(
         (1..=DEFAULT_RANK_BITS).contains(&rank_bits),
         "rank width must be between 1 and 30 bits",
