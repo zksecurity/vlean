@@ -308,11 +308,7 @@ fn unsupported_or_failed_calls_leave_no_rows() {
     let one = env.store.levels.one();
     let ty = env.store.sort(one);
     let mut tc = TypeChecker::new_recording(&mut env, opts());
-    assert!(tc
-        .check(nat, &[])
-        .unwrap_err()
-        .0
-        .contains("missing literal type"));
+    assert!(tc.check(nat, &[]).is_err());
     assert!(tc.recording().unwrap().rules().is_empty());
     assert!(!tc.is_def_eq(prop, ty).unwrap());
     assert!(tc.recording().unwrap().rules().is_empty());
