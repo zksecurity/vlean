@@ -810,7 +810,7 @@ impl<'a> TypeChecker<'a> {
     }
 
     /// `nat_lit_to_constructor`
-    fn nat_lit_to_constructor(&mut self, e: E) -> R<E> {
+    pub(crate) fn nat_lit_to_constructor(&mut self, e: E) -> R<E> {
         let ExprNode::NatLit(i) = self.node(e) else {
             unreachable!()
         };

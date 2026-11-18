@@ -2149,6 +2149,43 @@
       ]
     },
     {
+      "rule": "red-nat-zero",
+      "fields": {
+        "e": "expression",
+        "e_prime": "expression",
+        "t": "expression",
+        "c": "slot"
+      },
+      "ranked": true,
+      "conclusion": "Red(e,e_prime)",
+      "premises": [
+        {
+          "fact": "ConstType(c)=(0,t)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "red-nat-succ",
+      "fields": {
+        "e": "expression",
+        "e_prime": "expression",
+        "t": "expression",
+        "head": "expression",
+        "pred": "expression",
+        "one": "expression",
+        "c": "slot"
+      },
+      "ranked": true,
+      "conclusion": "Red(e,e_prime)",
+      "premises": [
+        {
+          "fact": "ConstType(c)=(0,t)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
       "rule": "red-nat-add",
       "fields": {
         "e": "expression",

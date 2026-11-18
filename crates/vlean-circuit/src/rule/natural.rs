@@ -43,6 +43,41 @@ impl Rule<'_> {
         self.give(Bus::NatAdd, ids.into_iter().chain([end, next]));
     }
 
+    pub(super) fn natural_constructor(&mut self, successor: bool) -> E {
+        let [e, out, id, ty] = ["e", "e_prime", "c", "t"].map(|name| self.n(name));
+        let count = self.ex(e.clone(), NAT, &[]).fields[0].clone();
+        self.need(Bus::LiteralValid, [e.clone()]);
+        let head = if successor {
+            let [head, pred, one] = ["head", "pred", "one"].map(|name| self.n(name));
+            self.ex(out.clone(), APP, &[head.clone(), pred.clone()]);
+            for literal in [pred.clone(), one.clone()] {
+                self.need(Bus::LiteralValid, [literal]);
+            }
+            let pred_count = self.ex(pred.clone(), NAT, &[]).fields[0].clone();
+            self.ex(one.clone(), NAT, &[c(1)]);
+            self.need(Bus::NatDigit, [one.clone(), c(0), c(1)]);
+            let length = self.s.maximum(&self.g, pred_count, count);
+            // A nonempty result covers the unit addend, even when pred is zero.
+            let nonzero = self.s.less_than(&self.g, c(0), length.clone());
+            self.eq(nonzero, c(1));
+            self.need(Bus::NatAdd, [pred, one, e, length, c(0)]);
+            head
+        } else {
+            self.eq(count, c(0));
+            out.clone()
+        };
+        let [_, us, _] = self.ex(head, CONST, std::slice::from_ref(&id)).fields;
+        let [seq, ..] = self.la(us);
+        self.eq(seq, c(0));
+        self.need(
+            Bus::Address,
+            std::iter::once(id.clone())
+                .chain(vlean_hash::nat_constructor_address(successor).map(E::constant)),
+        );
+        self.premise(0, Bus::ConstType, [id, c(0), ty]);
+        out
+    }
+
     pub(super) fn natural_reduction(&mut self) -> E {
         let [e, out, app, op, a, b, left, right, id, ty] =
             ["e", "e_prime", "f", "op", "a", "b", "A", "B", "c", "t"].map(|name| self.n(name));

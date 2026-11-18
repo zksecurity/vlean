@@ -954,6 +954,16 @@ nat-add-snoc   kind(a) = kind(b) = kind(sum) = nat    NatAdd(a, b, sum, i, carry
                carry ∈ {0, 1}    next ∈ {0, 1}    da + db + carry = ds + next · 2^24
                                                                                ==>  NatAdd(a, b, sum, i + 1, next)
 
+red-nat-zero   e = nat([])    e' = const(c, lnil)
+               Address(c) = pinned Nat.zero    ConstType(c) = (0, t) @<r
+               ==> Red(e, e') @r
+
+red-nat-succ   e = nat(ds)    pred = nat(ps)    one = nat([1])
+               head = const(c, lnil)    e' = app head pred
+               Address(c) = pinned Nat.succ    ConstType(c) = (0, t) @<r
+               NatAdd(pred, one, e, max(len(ps), 1, len(ds)), 0)
+               ==> Red(e, e') @r
+
 red-nat-add    e = app f b    f = app op a    op = const(c, lnil)
                Address(c) = the pinned address of Nat.add    ConstType(c) = (0, t) @<r   [2]
                Red(a, A) @<r (optional) [0]    Red(b, B) @<r (optional) [1]
@@ -961,7 +971,7 @@ red-nat-add    e = app f b    f = app op a    op = const(c, lnil)
                NatAdd(A, B, e', n, 0)                                          ==>  Red(e, e') @r
 ```
 
-`NatAdd` is structural; `red-nat-add` is the only rule that uses it. The chain starts and ends
+`NatAdd` is structural. The chain starts and ends
 with carry zero and covers every digit of the operands and the result, so `e'` is the literal of
 `A + B`. This is the kernel's `reduce_bin_nat_op` for `Nat.add` after `whnf` of both
 arguments; `Red(a, A)` and `Red(b, B)` give `a ≡ A` and `b ≡ B`, and `Nat.add A B ≡ A + B` holds
@@ -1025,9 +1035,8 @@ universes, applied to the prefix, to the constructor's last `nfields` arguments,
 arguments after the major premise. The rule item binds the right-hand side and field count to
 `k`'s address at its position, and the admission of `r` validated that rule (the computation rule
 of Lean's construction), so `e ≡ e'` by the recursor's computation equation. Because
-`len(fields)` is in the digest, the field split is the rule's. The kernel also converts a Nat or
-String literal major to a constructor application; no rule does, so such a reduction has no
-certificate.
+`len(fields)` is in the digest, the field split is the rule's. For a natural literal major, the optional reduction premise can end with
+`red-nat-zero` or `red-nat-succ`. String literal expansion remains uncovered.
 
 `red-iota-k` is the kernel's `to_cnstr_when_K`: for a K recursor (one type in `Prop` with one
 constructor without fields), the major premise is replaced by the constructor applied to the
@@ -2375,7 +2384,7 @@ rule of the theory and vlean needs none.
 | `try_eta_struct`, `is_def_eq_unit_like` | `defeq-struct`, `defeq-unit`, section 8 |
 | `infer_lit` | `check-nat`, `check-string`, `infer-nat`, `infer-string`, section 6.1 |
 | `reduce_bin_nat_op` for `Nat.add` | `red-nat-add`, section 7.1 |
-| `reduce_nat` (`Nat.succ`), the other `reduce_bin_nat_op` operations, `reduce_pow`, `reduce_bin_nat_pred`, `is_def_eq_offset`, `try_string_lit_expansion`, literal majors in `inductive_reduce_rec` | not covered (section 13) |
+| `reduce_nat` (`Nat.succ`), the other `reduce_bin_nat_op` operations, `reduce_pow`, `reduce_bin_nat_pred`, `try_string_lit_expansion`, string literal majors in `inductive_reduce_rec` | not covered (section 13) |
 | quotient reduction (`quot_reduce_rec`) | not covered (section 13) |
 | `add_inductive` and `elim_nested_inductive_fn` (`inductive.cpp`) | admission, sections 9.1 to 9.3 |
 | `mdata` | stripped at import |
@@ -2394,8 +2403,8 @@ tracer of step 5 checks this empirically), not on a translation of lean4lean der
 ## 13. Not covered
 
 - Quotients (`Quot`, `Quot.mk`, `Quot.lift`, `Quot.ind` and `quot_reduce_rec`).
-- `Nat` literal operations other than `Nat.add`, `Nat.succ` on literals, `is_def_eq_offset`, the
-  conversion of a `Nat` or `String` literal major premise to a constructor application in iota
+- `Nat` literal operations other than `Nat.add`, `Nat.succ` evaluation on literals, the
+  conversion of a `String` literal major premise to a constructor application in iota
   reduction, and `try_string_lit_expansion` (milestone C2).
 - A declaration that needs one of these has no certificate; nothing unsound follows.
 - Open: whether `Infer` facts are worth keeping separate from `Check` facts or should be derived
@@ -2405,7 +2414,7 @@ tracer of step 5 checks this empirically), not on a translation of lean4lean der
 
 The normative machine-readable field inventory is [`rule-fields.json`](rule-fields.json).
 `vlean_cert::schema::catalog()` embeds that exact file so the tracer, reference checker, and
-trace generation use one inventory. The tables below render its complete 284-rule inventory.
+trace generation use one inventory. The tables below render its complete 286-rule inventory.
 Certificates carry no version; a certificate must be replayed with the catalogue it was emitted
 for. Past inventory changes: the `tele-*` and `positive-*` rules, whose `Tele` and `Positive`
 facts no rule consumed, were removed; the simplifying universe instantiation of section 3.10
@@ -2633,6 +2642,8 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `proj-cursor-proof` | E: `A, S, arg, body, cursor, init, sort, t, x`; L: `l`; EA: `args, one, p`; C: `c`; N: `np, prop` | `ProjCursor(c,x,np,prop,t,args,cursor)` @r | 0: `ProjCursor(c,x,np,prop,t,p,init)`; 1: `Infer(A,S)`; 2: `Red(S,sort)` ? (`S=sort`) |
 | `proj-result-data` | E: `S, T, cursor, family, sort, t, x`; L: `l`; EA: `args`; C: `c`; N: `np` | `ProjResult(c,x,family,t,args,np,T)` @r | 0: `Infer(family,S)`; 1: `Red(S,sort)` ? (`S=sort`); 2: `ProjCursor(c,x,np,0,t,args,cursor)` |
 | `proj-result-proof` | E: `S, S_field, T, cursor, family, sort, sort_field, t, x`; L: `l, l_field`; EA: `args`; C: `c`; N: `np` | `ProjResult(c,x,family,t,args,np,T)` @r | 0: `Infer(family,S)`; 1: `Red(S,sort)` ? (`S=sort`); 2: `ProjCursor(c,x,np,1,t,args,cursor)`; 3: `Infer(T,S_field)`; 4: `Red(S_field,sort_field)` ? (`S_field=sort_field`) |
+| `red-nat-zero` | E: `e, e_prime, t`; C: `c` | `Red(e,e_prime)` @r | 0: `ConstType(c)=(0,t)` |
+| `red-nat-succ` | E: `e, e_prime, head, one, pred, t`; C: `c` | `Red(e,e_prime)` @r | 0: `ConstType(c)=(0,t)` |
 | `red-nat-add` | E: `A, B, a, b, e, e_prime, f, op, t`; C: `c` | `Red(e,e_prime)` @r | 0: `Red(a,A)` ? (`a=A`); 1: `Red(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
 | `red-proj` | E: `e, e_prime, head, major, x`; EA: `args`; C: `c, k`; N: `i, j, nf, np` | `Red(e,e_prime)` @r | 0: `Red(x,major)` ? (`x=major`); 1: `CtorData(k,np,nf)` |
 | `red-beta` | E: `e, f, a, A, b, e_prime`; EA: `args, nil` | `Red(e,e_prime)` @r | — |

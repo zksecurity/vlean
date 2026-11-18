@@ -1,6 +1,48 @@
 use super::*;
 
 impl Recording {
+    pub(super) fn expand_nat_literal(
+        &mut self,
+        tc: &mut TypeChecker<'_>,
+        e: E,
+    ) -> R<(E, Option<u64>)> {
+        let out = tc.nat_lit_to_constructor(e)?;
+        let head = tc.env.store.app_fn(out);
+        let ExprNode::Const(c, _) = tc.env.store.node(head) else {
+            unreachable!()
+        };
+        let info = tc
+            .env
+            .get(c)
+            .ok_or_else(|| KernelError::not_applicable("missing Nat constructor"))?;
+        let rank = self.constant_fact_rank(info)?;
+        let mut fields = vec![
+            ("e", e as u64),
+            ("e_prime", out as u64),
+            ("t", info.ty as u64),
+            ("c", c as u64),
+        ];
+        let rule = if let ExprNode::App(_, pred) = tc.env.store.node(out) {
+            let one = tc.env.store.nat_lit(1u32.into());
+            let literals = [pred, one, e].map(|lit| {
+                let ExprNode::NatLit(digits) = tc.env.store.node(lit) else {
+                    unreachable!()
+                };
+                (lit, digits)
+            });
+            self.record_addition_digits(tc, literals)?;
+            fields.extend([
+                ("head", head as u64),
+                ("pred", pred as u64),
+                ("one", one as u64),
+            ]);
+            "red-nat-succ"
+        } else {
+            "red-nat-zero"
+        };
+        Ok((out, Some(self.push(rule, &fields, &[(0, rank)], true)?)))
+    }
+
     pub(super) fn try_nat_add(&mut self, tc: &mut TypeChecker<'_>, e: E) -> R<Option<(E, u64)>> {
         let ExprNode::App(f, b) = tc.env.store.node(e) else {
             return Ok(None);

@@ -39,6 +39,12 @@ impl Recording {
         } else {
             self.reduce(tc, major, true)?
         };
+        let (eta_target, red) = if matches!(tc.env.store.node(eta_target), ExprNode::NatLit(_)) {
+            let (ctor, step) = self.expand_nat_literal(tc, eta_target)?;
+            (ctor, self.compose(major, eta_target, ctor, red, step)?)
+        } else {
+            (eta_target, red)
+        };
         let reduced = if replace {
             eta_target
         } else {

@@ -220,7 +220,7 @@ impl Recording {
         }
         Ok((ty, rank))
     }
-    fn compose(
+    pub(super) fn compose(
         &mut self,
         e: E,
         mid: E,

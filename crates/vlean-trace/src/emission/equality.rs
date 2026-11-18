@@ -182,6 +182,18 @@ impl Recording {
         if tc.is_prop(ty)? {
             return self.proof_irrelevance(tc, a, b);
         }
+        for (literal, other) in [(a, b), (b, a)] {
+            if matches!(tc.env.store.node(literal), ExprNode::NatLit(_))
+                && matches!(tc.env.store.node(tc.env.store.app_fn(other)), ExprNode::Const(c, _) if Some(c) == tc.env.prims.nat_zero || Some(c) == tc.env.prims.nat_succ)
+            {
+                let ctor = self.expand_nat_literal(tc, literal)?;
+                return if literal == a {
+                    self.reduced_equality(tc, a, b, ctor, (b, None))
+                } else {
+                    self.reduced_equality(tc, a, b, (a, None), ctor)
+                };
+            }
+        }
         let da = tc.is_delta(a);
         let db = tc.is_delta(b);
         if let (Some(x), Some(y)) = (&da, &db) {

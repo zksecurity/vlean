@@ -22,6 +22,12 @@ fn pinned_primitive_addresses_match_the_init_export() {
     let mut importer = vlean_import::Import::new();
     importer.read(Cursor::new(LITERALS)).unwrap();
     assert_eq!(address(&importer, "Nat"), hash::nat_address());
+    for (name, successor) in [("Nat.zero", false), ("Nat.succ", true)] {
+        assert_eq!(
+            address(&importer, name),
+            hash::nat_constructor_address(successor)
+        );
+    }
     assert_eq!(address(&importer, "Nat.add"), hash::nat_add_address());
     assert_eq!(address(&importer, "String"), hash::string_address());
 }

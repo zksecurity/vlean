@@ -394,8 +394,7 @@ pub fn member_address(block: &Digest, role: u64, i: u64, j: u64) -> Result<Diges
     hash_tagged(tag::ADDR_MEMBER, &[role, i, j], &[*block])
 }
 
-/// Address of the inductive used by Lean's natural-number literal typing rule.
-pub fn nat_address() -> Digest {
+fn nat_block_address() -> Digest {
     let name = name_str(&name_anon(), "Nat").unwrap();
     let self_ty = expr_self(0, &level_list(&[]).unwrap()).unwrap();
     let sort = expr_sort(&level_succ(&level_zero()));
@@ -410,8 +409,23 @@ pub fn nat_address() -> Digest {
             ),
         ],
     };
-    let block = block_address(0, 0, &[spec]).unwrap();
-    member_address(&block, role::INDUCTIVE, 0, 0).unwrap()
+    block_address(0, 0, &[spec]).unwrap()
+}
+
+/// Address of the inductive used by Lean's natural-number literal typing rule.
+pub fn nat_address() -> Digest {
+    member_address(&nat_block_address(), role::INDUCTIVE, 0, 0).unwrap()
+}
+
+/// Pinned member used when exposing the constructor of a natural literal.
+pub fn nat_constructor_address(successor: bool) -> Digest {
+    member_address(
+        &nat_block_address(),
+        role::CONSTRUCTOR,
+        0,
+        u64::from(successor),
+    )
+    .unwrap()
 }
 
 /// Address of the String type exported by the pinned Lean v4.36.0 Init.
