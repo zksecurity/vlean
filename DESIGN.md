@@ -1118,7 +1118,7 @@ interactions, and messages are the members' own (at most 127 fields).
 |---|---|---:|---:|---:|
 | `group-family-member` | `adm-family`, `family-ctor` | 886 | 336 | 235 |
 | `group-admission` | `adm-empty`, `adm-direct`, `adm-direct-prop`, `adm-family-type`, `adm-family-block`, `direct-start` | 472 | 285 | 315 |
-| `group-direct` | `direct-nullary`, `direct-unary`, `direct-field`, `ctor-parent`, `ctor-field` | 541 | 211 | 458 |
+| `group-direct` | `direct-nullary`, `direct-unary`, `direct-field`, `ctor-parent`, `ctor-field` | 545 | 229 | 464 |
 | `group-family-hyps` | `family-hyps-nil`, `-plain`, `-rec`, `-erased` | 374 | 200 | 86 |
 | `group-telescope` | `tele-nil`, `tele-snoc`, `open-tele-nil`, `open-tele-snoc`, `positive-plain`, `positive-target`, `positive-pi` | 276 | 265 | 154 |
 | `group-structural` | `concat-*`, `apps-*`, `close-pi-*`, `close-lam-*`, `locals-after-*`, `contains-*`, `reverse-*`, `array-occurs-*`, `pi-tail-*`, `lam-tail-*` (20) | 185 | 199 | 139 |
@@ -1150,8 +1150,9 @@ cells from 647.6 million to 689.6 million (6.5%). Batches without inductive admi
 unaffected.
 
 **Current inventory** (after the hardening of open question 18): 192 AIRs (18 groups),
-22,745 main columns, 8,364 interactions, and 7,360 constraints. `red-iota-k` gained one
-`CtorOf` lookup.
+22,749 main columns, 8,382 interactions, and 7,366 constraints. `red-iota-k` gained one
+`CtorOf` lookup, and the three ranked direct-constructor members of `group-direct` gained the
+range check and positivity constraint of their own rank (section 12, item 6).
 
 ## 9. The rule DSL
 
@@ -2109,6 +2110,9 @@ sole constructor's arity. The positive-sort case supports a closed nonrecursive 
 with an empty axiom set. Its typing and universe bounds are checked at earlier ranks. The
 recursor's field domain is the original domain with shifted universe parameters. All block
 members share one admission rank because the remaining shapes are established structurally.
+The internal ranked AIRs `direct-nullary`, `direct-unary`, and `direct-field` range-check their
+own rank and require it to be positive, like every generic rule AIR (section 12, item 6),
+instead of relying on its equality with the slot's admission rank.
 General telescope admission still requires the staged facts of section 8.9.
 
 The witness provides parallel constructor and rule arrays. The AIR uses a prefix fold over

@@ -550,7 +550,15 @@ fn internal(
         .into_iter()
         .map(|name| (name, s.input(name)))
         .collect();
-    let rank = if ranked { s.input("rank") } else { c(0) };
+    // As in `rule::build`, a ranked row checks its own rank (DESIGN section 12, item 6).
+    let rank = if ranked {
+        let rank = s.input("rank");
+        s.range(&g, rank.clone());
+        s.lt(&g, c(0), rank.clone());
+        rank
+    } else {
+        c(0)
+    };
     Rule {
         s,
         g,
