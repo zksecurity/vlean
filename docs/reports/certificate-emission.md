@@ -594,7 +594,9 @@ rule. The full v9 comparison also restores `List.attach_toArray`,
 |---|---|---|---|
 | `Nat.add_comm` | `_private.Init.Data.Nat.Basic.0.Nat.add_comm.match_1_1` | `is_def_eq_offset` accepts the natural literal zero and `Nat.zero`. | `red-nat-zero` followed by `defeq-red`. |
 | `Array.extract_append` | `Nat.mul.match_1` | The same comparison of literal zero with `Nat.zero`. | The same two rules. |
-| `Sum.getLeft_inl` | `Sum.getLeft.match_1` | During iota, `nat_lit_to_constructor` exposes the literal 1 as `Nat.succ` of literal 0, then exposes literal 0 as `Nat.zero` during the recursive computation. | `red-nat-succ` and `red-nat-zero` supply the major-premise reductions to `red-iota`. |
+| `Sum.getLeft_inl` | `Sum.getLeft.match_1` | In the impossible right branch, the majors of `Nat.rec` are `Bool.ctorIdx Bool.true` and `Bool.ctorIdx Bool.false`. They reduce to literals 1 and 0. Lean exposes these as `Nat.succ` of literal 0 and `Nat.zero` to select the recursor equations. | `red-nat-succ` and `red-nat-zero` supply the major-premise reductions to `red-iota`. |
+
+Both Nat helpers apply `Nat.casesOn x_1` to the base case `h_1 x`, whose type is `motive x 0`. The recursor expects `motive x Nat.zero`.
 
 The original catalogue had no literal-to-constructor rule. Both new rules pin the constructor's
 address. The successor witness uses the existing digit-addition relation to check the predecessor.

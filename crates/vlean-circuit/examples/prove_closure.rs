@@ -41,7 +41,8 @@ fn run() -> Result<()> {
     let expected_root = vlean_hash::export_tree(&[source.core(index as u32)]);
     let (env, decls) = env::load(Cursor::new(&bytes)).map_err(eyre::Report::msg)?;
     let boundary = Boundary::from_export(&env, &decls, &mut source)?;
-    let mut cert = emit_selected(env, decls, boundary, &names, [0; 8])?;
+    let prims = [0; 8];
+    let mut cert = emit_selected(env, decls, boundary, &names, prims)?;
     ensure!(cert.imports.is_empty(), "incomplete dependency closure");
     // Publish just the theorem. All underlying admission rows remain in the batch.
     let name = vlean_hash::to_u32s(&source.name_digest(source.decls[index].name));
@@ -55,7 +56,7 @@ fn run() -> Result<()> {
         .wrap_err("invalid slot id")?;
     ensure!(cert.exports.contains(&slot), "missing theorem admission");
     cert.exports = vec![slot];
-    let checked = vlean_refcheck::check(&cert)?;
+    vlean_refcheck::check(&cert)?;
     let engine = Engine::new(app_params_with_100_bits_security(20));
     let circuit = KernelCircuit::new();
     let (pk, vk) = circuit.keygen(&engine);
@@ -65,8 +66,8 @@ fn run() -> Result<()> {
         .verify(&vk, &proof)
         .map_err(|e| eyre::eyre!("verification failed: {e:?}"))?;
     ensure!(proof.public_values[EXPORTS_AIR] == expected_root);
-    ensure!(proof.public_values[IMPORTS_AIR] == vlean_hash::from_u32s(checked.import_chain));
-    ensure!(proof.public_values[PRIMS_AIR] == vlean_hash::from_u32s(cert.prims));
+    ensure!(proof.public_values[IMPORTS_AIR] == vlean_hash::ZERO);
+    ensure!(proof.public_values[PRIMS_AIR] == vlean_hash::from_u32s(prims));
     proof.encode(&mut File::create(output)?)?;
     println!(
         "{theorem}: verified, 0 imports, {} admissions in closure",
