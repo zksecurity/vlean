@@ -15,6 +15,8 @@ use vlean_hash::F;
 
 mod group;
 pub(crate) use group::Group;
+#[cfg(test)]
+pub(crate) use group::Label;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 #[repr(u16)]

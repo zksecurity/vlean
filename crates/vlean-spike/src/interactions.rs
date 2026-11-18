@@ -31,7 +31,8 @@ pub type Traces = Vec<Option<Trace>>;
 /// Lookup counts keyed by bus and message.
 pub type LookupCounts = HashMap<(BusIndex, Vec<F>), F>;
 
-fn eval_all(
+/// Evaluate every node of a symbolic expression DAG on one row and its successor.
+pub fn eval_all(
     nodes: &[SymbolicExpressionNode<F>],
     local: &[F],
     next: &[F],

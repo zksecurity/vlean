@@ -5,12 +5,19 @@
 //! except provider multiplicity columns, which stay dedicated to their member. The group is built
 //! from the members' `Spec`s, so the members' constraints and interactions are not restated.
 //!
-//! Every member constraint `gate * (left * right - target)` becomes `sel_i * gate' * (left' *
-//! right' - target')`, where `'` replaces `valid` by one and moves columns to the group layout.
-//! When that has degree 4 (a non-constant gate over a genuine product), the product is moved into
-//! an auxiliary column `q`: `sel_i * (left' * right' - q) = 0` and `sel_i * gate' * (q - target')
-//! = 0`, both of degree 3. Product slots are shared between members, because every constraint
-//! that reads a slot is scoped by the selector of the member using it.
+//! Every surviving member constraint `gate * (left * right - target)` becomes
+//! `sel_i * gate' * (left' * right' - target')`, where `'` replaces `valid` by one and moves
+//! columns to the group layout. When that has degree 4 (a non-constant gate over a genuine
+//! product), the product is moved into an auxiliary column `q`: `sel_i * (left' * right' - q) = 0`
+//! and `sel_i * gate' * (q - target') = 0`, both of degree 3. Product slots are shared between
+//! members, because every constraint that reads a slot is scoped by the selector of the member
+//! using it.
+//!
+//! A constraint that vanishes at `valid = 1` is dropped only if it is the multiplicity guard
+//! `(1 - valid) * mult = 0` of one of the member's providers, which `(1 - sel_i) * mult = 0`
+//! replaces; a constraint whose operands are all constant is dropped if it is identically zero.
+//! Every member must have a silent padding row (`check_padding`), so that a standalone trace may
+//! hold silent rows as freely as a group does.
 //!
 //! Invariant (the soundness argument of the construction): on a row with `sel_i = 1` the member's
 //! complete constraint set holds over that row with `valid = 1`, exactly as in the standalone AIR,
@@ -27,10 +34,24 @@ use super::*;
 #[derive(Clone, Debug)]
 struct Scoped {
     member: usize,
+    #[cfg_attr(not(test), allow(dead_code))]
+    kind: Origin,
     gate: E,
     left: E,
     right: E,
     target: E,
+}
+
+/// Where a rewritten constraint comes from. Only tests read it; `eval` treats all alike.
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(not(test), allow(dead_code))]
+enum Origin {
+    /// Member constraint `index`, rewritten in place.
+    Member(usize),
+    /// Member constraint `index`, consuming auxiliary product slot `slot`: `gate * (q - target)`.
+    ProductUse(usize, usize),
+    /// The definition of auxiliary product slot `slot`: `left * right - q`.
+    ProductDefinition(usize),
 }
 
 /// One member interaction with its count `[sel *] count`.
@@ -180,13 +201,115 @@ fn check_row_local(spec: &Spec) {
     }
 }
 
+/// The canonical form of a member-local expression: offset and merged non-zero coefficients.
+fn canonical(e: &E) -> (F, BTreeMap<usize, F>) {
+    let mut terms: BTreeMap<usize, F> = BTreeMap::new();
+    for &(cell, coefficient) in &e.terms {
+        let Cell::Local(k) = cell else {
+            unreachable!("group members are row-local")
+        };
+        *terms.entry(k).or_insert(F::ZERO) += coefficient;
+    }
+    terms.retain(|_, coefficient| *coefficient != F::ZERO);
+    (e.offset, terms)
+}
+
+/// Panic unless constraint `index` of `spec`, whose gate vanishes at `valid = 1`, is the guard
+/// `k * (1 - valid) * mult = 0` (k non-zero) of the bare multiplicity column `mult` of one of
+/// the member's own provider interactions (`Spec::provide`). Such a constraint only keeps the
+/// member's padding rows silent, and the group's `(1 - sel_i) * mult = 0` does that instead.
+/// Any other constraint that vanishes at `valid = 1` would constrain only invalid rows, which a
+/// group cannot reproduce, so it is refused.
+fn check_multiplicity_guard(group: &str, spec: &Spec, index: usize) {
+    let constraint = &spec.constraints[index];
+    let (offset, gate) = canonical(&constraint.gate);
+    let guard_gate = offset != F::ZERO
+        && gate.len() == 1
+        && gate
+            .get(&VALID)
+            .is_some_and(|&coefficient| coefficient == -offset);
+    let (left_offset, left) = canonical(&constraint.left);
+    let left: Vec<(usize, F)> = left.into_iter().collect();
+    let guarded = match left[..] {
+        [(m, coefficient)] if left_offset == F::ZERO && coefficient == F::ONE => Some(m),
+        _ => None,
+    };
+    let is_constant_value = |e: &E, value: F| {
+        let (offset, terms) = canonical(e);
+        terms.is_empty() && offset == value
+    };
+    let provider_count = |m: usize| {
+        matches!(spec.columns[m], Column::Mult)
+            && spec.interactions.iter().any(|interaction| {
+                matches!(interaction.kind, InteractionKind::Provider)
+                    && canonical(&interaction.count) == (F::ZERO, BTreeMap::from([(m, F::ONE)]))
+            })
+    };
+    assert!(
+        guard_gate
+            && guarded.is_some_and(provider_count)
+            && is_constant_value(&constraint.right, F::ONE)
+            && is_constant_value(&constraint.target, F::ZERO),
+        "group {group}: member {} constraint {index} vanishes at valid = 1 but is not the \
+         multiplicity guard of one of its providers: {constraint:?}",
+        spec.name
+    );
+}
+
+/// Panic unless the member's padding row, the witness of an empty input (what a standalone trace
+/// of the member is padded with), has `valid = 0`, satisfies every constraint of the member, and
+/// gives every interaction a zero count.
+///
+/// This is the precondition under which a group is exactly as sound as its standalone members:
+/// a standalone trace may then contain any number of silent rows besides its valid rows, so its
+/// bus contributions are those of a set of valid rows, exactly as for a group (DESIGN.md section
+/// 8.13). It also makes every constraint dropped at `valid = 1` irrelevant: whatever it says
+/// about invalid rows, the padding row satisfies it.
+fn check_padding(group: &str, spec: &Spec) {
+    let empty = Inputs::default();
+    let row = spec.witness(&empty, &empty, &Records::default(), &[], false);
+    let get = |e: &E| {
+        e.eval(|cell| match cell {
+            Cell::Local(k) => row[k],
+            _ => unreachable!("group members are row-local"),
+        })
+    };
+    assert!(
+        row[VALID] == F::ZERO,
+        "group {group}: the padding row of member {} has valid set",
+        spec.name
+    );
+    for (index, constraint) in spec.constraints.iter().enumerate() {
+        let value = get(&constraint.gate)
+            * (get(&constraint.left) * get(&constraint.right) - get(&constraint.target));
+        assert!(
+            value == F::ZERO,
+            "group {group}: the padding row of member {} violates its constraint {index}: \
+             {constraint:?}",
+            spec.name
+        );
+    }
+    for (index, interaction) in spec.interactions.iter().enumerate() {
+        assert!(
+            get(&interaction.count) == F::ZERO,
+            "group {group}: the padding row of member {} has a non-zero count on its \
+             interaction {index} (bus {:?})",
+            spec.name,
+            interaction.bus
+        );
+    }
+}
+
 impl Group {
-    /// Group the given row-local members. Panics on a member that is not row-local.
+    /// Group the given row-local members. Panics on a member that is not row-local, whose padding
+    /// row is not silent (`check_padding`), or with a constraint that vanishes at `valid = 1` and
+    /// is not a provider's multiplicity guard (`check_multiplicity_guard`).
     pub fn new(name: impl Into<String>, members: Vec<Spec>) -> Self {
         let name = name.into();
         assert!(!members.is_empty(), "group {name} has no members");
         for member in &members {
             check_row_local(member);
+            check_padding(&name, member);
         }
         let n = members.len();
         let shared = |spec: &Spec| {
@@ -239,26 +362,30 @@ impl Group {
                 .collect();
             let mut products: Vec<(E, E)> = Vec::new();
             let mut product_slots = BTreeMap::new();
-            for constraint in &member.constraints {
+            for (index, constraint) in member.constraints.iter().enumerate() {
                 let gate = on_member(&constraint.gate, &columns);
                 let left = on_member(&constraint.left, &columns);
                 let right = on_member(&constraint.right, &columns);
                 let target = on_member(&constraint.target, &columns);
                 if is_constant(&gate) && gate.offset == F::ZERO {
-                    // Vacuous on every row with valid = 1, e.g. `(1 - valid) * mult = 0`.
-                    // Off-member rows are covered by the group's own constraints.
+                    // Vacuous on every row with valid = 1. Only the multiplicity guard
+                    // `(1 - valid) * mult = 0` of one of the member's own providers may be
+                    // dropped: the group's `(1 - sel_i) * mult = 0` replaces it.
+                    check_multiplicity_guard(&name, member, index);
                     continue;
                 }
                 if [&gate, &left, &right, &target].into_iter().all(is_constant)
                     && gate.offset * (left.offset * right.offset - target.offset) == F::ZERO
                 {
-                    // Identically zero once valid = 1, e.g. `valid * (valid - 1) = 0`.
+                    // Identically zero once valid = 1, e.g. `valid * (valid - 1) = 0`. It holds
+                    // on the member's padding row too (`check_padding`).
                     continue;
                 }
                 if is_constant(&gate) || is_constant(&left) || is_constant(&right) {
                     // sel * const * (quadratic) or sel * linear * (linear): degree at most 3.
                     constraints.push(Scoped {
                         member: i,
+                        kind: Origin::Member(index),
                         gate,
                         left,
                         right,
@@ -287,6 +414,7 @@ impl Group {
                 let q = E::cell(Cell::Local(aux_base + slot));
                 constraints.push(Scoped {
                     member: i,
+                    kind: Origin::ProductUse(index, slot),
                     gate,
                     left: q,
                     right: c(1),
@@ -296,6 +424,7 @@ impl Group {
             for (slot, (left, right)) in products.iter().enumerate() {
                 constraints.push(Scoped {
                     member: i,
+                    kind: Origin::ProductDefinition(slot),
                     gate: c(1),
                     left: left.clone(),
                     right: right.clone(),
@@ -400,6 +529,41 @@ impl Group {
     }
 }
 
+/// A constraint of a group, in the order in which `eval` asserts them.
+#[cfg(test)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Label {
+    /// `sel_i * (sel_i - 1) = 0`.
+    Selector(usize),
+    /// `S * (S - 1) = 0` with `S` the sum of the selectors.
+    SelectorSum,
+    /// `(1 - sel_member) * column = 0`.
+    Multiplicity { member: usize, column: usize },
+    /// Member constraint `index`, rewritten in place.
+    Member { member: usize, index: usize },
+    /// Member constraint `index`, consuming product slot `slot`: `sel * gate * (q - target)`.
+    ProductUse {
+        member: usize,
+        index: usize,
+        slot: usize,
+    },
+    /// `sel * (left * right - q) = 0` for product slot `slot` of the member.
+    ProductDefinition { member: usize, slot: usize },
+}
+
+#[cfg(test)]
+impl Label {
+    /// The member whose own (rewritten) constraint this is, if any.
+    pub fn member_constraint(&self) -> Option<usize> {
+        match *self {
+            Label::Member { member, .. }
+            | Label::ProductUse { member, .. }
+            | Label::ProductDefinition { member, .. } => Some(member),
+            _ => None,
+        }
+    }
+}
+
 /// Concrete evaluation of a group on one row, for tests: which constraints fail and what each
 /// interaction counts. Mirrors `eval` term by term.
 #[cfg(test)]
@@ -411,37 +575,78 @@ impl Group {
         })
     }
 
-    /// The constraints that fail on `row`: `selector i`, `selector sum`, `multiplicity M of
-    /// member`, or `member constraint` of a named member.
-    pub fn failures(&self, row: &[F]) -> Vec<String> {
-        let mut out = Vec::new();
-        let mut sum = F::ZERO;
-        for (i, member) in self.members.iter().enumerate() {
-            if row[i] * (row[i] - F::ONE) != F::ZERO {
-                out.push(format!("selector {}", member.name));
-            }
-            sum += row[i];
-        }
-        if sum * (sum - F::ONE) != F::ZERO {
-            out.push("selector sum".into());
-        }
-        for &(i, m) in &self.multiplicities {
-            if (F::ONE - row[i]) * row[m] != F::ZERO {
-                out.push(format!("multiplicity {m} of {}", self.members[i].name));
-            }
-        }
-        for c in &self.constraints {
+    /// Every constraint of the group, in the order in which `eval` asserts them.
+    pub fn labels(&self) -> Vec<Label> {
+        let n = self.members.len();
+        (0..n)
+            .map(Label::Selector)
+            .chain([Label::SelectorSum])
+            .chain(
+                self.multiplicities
+                    .iter()
+                    .map(|&(member, column)| Label::Multiplicity { member, column }),
+            )
+            .chain(self.constraints.iter().map(|c| match c.kind {
+                Origin::Member(index) => Label::Member {
+                    member: c.member,
+                    index,
+                },
+                Origin::ProductUse(index, slot) => Label::ProductUse {
+                    member: c.member,
+                    index,
+                    slot,
+                },
+                Origin::ProductDefinition(slot) => Label::ProductDefinition {
+                    member: c.member,
+                    slot,
+                },
+            }))
+            .collect()
+    }
+
+    /// The value of every constraint on `row`, in the order of `labels`.
+    pub fn values(&self, row: &[F]) -> Vec<F> {
+        let n = self.members.len();
+        let sum: F = row[..n].iter().copied().sum();
+        let mut out: Vec<F> = row[..n].iter().map(|&s| s * (s - F::ONE)).collect();
+        out.push(sum * (sum - F::ONE));
+        out.extend(
+            self.multiplicities
+                .iter()
+                .map(|&(i, m)| (F::ONE - row[i]) * row[m]),
+        );
+        out.extend(self.constraints.iter().map(|c| {
             let get = |e| Self::get(row, e);
-            let value =
-                row[c.member] * get(&c.gate) * (get(&c.left) * get(&c.right) - get(&c.target));
-            if value != F::ZERO {
-                out.push(format!(
-                    "member constraint of {}",
-                    self.members[c.member].name
-                ));
-            }
-        }
+            row[c.member] * get(&c.gate) * (get(&c.left) * get(&c.right) - get(&c.target))
+        }));
         out
+    }
+
+    /// The constraints that fail on `row`, in the order of `labels`.
+    pub fn failures(&self, row: &[F]) -> Vec<Label> {
+        self.labels()
+            .into_iter()
+            .zip(self.values(row))
+            .filter(|(_, value)| *value != F::ZERO)
+            .map(|(label, _)| label)
+            .collect()
+    }
+
+    /// The gate and target values on `row` of the constraint labelled `k` (a member constraint
+    /// or a product use).
+    pub fn gate_and_target(&self, k: usize, row: &[F]) -> (F, F) {
+        let n = self.members.len();
+        let c = &self.constraints[k - n - 1 - self.multiplicities.len()];
+        (Self::get(row, &c.gate), Self::get(row, &c.target))
+    }
+
+    /// The group column of product slot `slot`, and its product evaluated on `row` for `member`.
+    pub fn product(&self, member: usize, slot: usize, row: &[F]) -> (usize, F) {
+        let (left, right) = &self.layouts[member].products[slot];
+        (
+            self.aux_base() + slot,
+            Self::get(row, left) * Self::get(row, right),
+        )
     }
 
     /// The member and concrete count of every interaction on `row`, in evaluation order.
@@ -452,6 +657,32 @@ impl Group {
                 let count = Self::get(row, &interaction.count);
                 let scope = interaction.scope.map_or(F::ONE, |i| row[i]);
                 (interaction.member, scope * count)
+            })
+            .collect()
+    }
+
+    /// The bus, concrete message, and concrete count of every interaction on `row`, in
+    /// evaluation order, with the count as the builder states it and the interaction's kind
+    /// (`lookup`, `provider`, or `fixed provider`).
+    pub fn interaction_values(&self, row: &[F]) -> Vec<(u16, Vec<F>, F, &'static str)> {
+        self.interactions
+            .iter()
+            .zip(self.counts(row))
+            .map(|(interaction, (_, count))| {
+                (
+                    interaction.bus.index(),
+                    interaction
+                        .message
+                        .iter()
+                        .map(|e| Self::get(row, e))
+                        .collect(),
+                    count,
+                    match interaction.kind {
+                        InteractionKind::Lookup => "lookup",
+                        InteractionKind::Provider => "provider",
+                        InteractionKind::FixedProvider => "fixed provider",
+                    },
+                )
             })
             .collect()
     }
@@ -470,9 +701,31 @@ impl Group {
             .collect()
     }
 
-    /// The bus of every interaction, in evaluation order.
-    pub fn buses(&self) -> Vec<u16> {
-        self.interactions.iter().map(|i| i.bus.index()).collect()
+    /// The columns of member `i` read out of a group row, with `valid` set to one.
+    pub fn member_values(&self, i: usize, row: &[F]) -> Vec<F> {
+        let mut values: Vec<F> = self.layouts[i].columns.iter().map(|&k| row[k]).collect();
+        values[VALID] = F::ONE;
+        values
+    }
+
+    /// The constraints of member `i`'s standalone `Spec`, not the group's rewriting of them,
+    /// that fail on the member values `values`.
+    pub fn standalone_failures(&self, i: usize, values: &[F]) -> Vec<usize> {
+        let get = |e: &E| {
+            e.eval(|cell| match cell {
+                Cell::Local(k) => values[k],
+                _ => unreachable!(),
+            })
+        };
+        self.members[i]
+            .constraints
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| {
+                get(&c.gate) * (get(&c.left) * get(&c.right) - get(&c.target)) != F::ZERO
+            })
+            .map(|(index, _)| index)
+            .collect()
     }
 }
 
