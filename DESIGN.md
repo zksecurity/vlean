@@ -2674,9 +2674,14 @@ discharged, which yields an honest conditional proof.
       `adm-family-type` reads as a boolean column, and the reference checker's `completed`
       records it; `adm-family` and `family-ctor` accept only a family seal (through
       `FamilyGroup` in the circuit), while `adm-family-type` accepts either.
-    - The reference checker rejects duplicate completion, member, constructor, import, and export
-      rows; the circuit proves existence only. The audit found no false fact from a duplicated
-      chain, and no test exercises one.
+    - Closed by design (user, 2026-11-18, Appendix A row 54): the reference checker rejects
+      duplicate completion, member, constructor, import, and export rows; the circuit proves
+      existence only, so a trace may repeat a whole admission chain row for row (for a nested
+      block: the seal and every publication row; the fixed-multiplicity links balance pairwise
+      and the free provider multiplicities absorb the copies). A copy must be identical to link
+      up, because every link carries the full seal context and each slot's address is pinned by
+      its slot row, so no new fact results. Duplicate derivations are not a soundness property
+      and get no constraint and no test.
     - Resolved: `red-iota-k` now binds the major type's inductive to the replacement constructor
       with `CtorOf(k, family_slot, 0)`, and `docs/rules.md` section 7 records why
       `DefEq(major, replacement)` implies the kernel's type equality.
@@ -2696,6 +2701,16 @@ discharged, which yields an honest conditional proof.
       kernel rejects; four exported recursors with wrong counts or K flag yield accepted
       certificates that certify the kernel's recursor instead, not the exported one. Open: the
       forgeries listed there as not built.
+    - Final independent review (2026-11-18, a second model, commits `a5a61f5` to `4bb9038`): no
+      soundness finding in the selector groups and their later members, the K-reduction
+      argument (no `DefEq` rule relates an indexed proof to a constructor of a different type),
+      the seal kinds, the simplifying universe instantiation (each rule checked in both
+      implementations), the nested seal (publication tied to the seal, member identities,
+      infos, axiom sets, private-slot exclusion, pre-seeded addresses, reference checker
+      against AIR), the lenient switches, and the altered-recursor export case. Its only
+      finding was the duplicated nested chain of the bullet above. It replayed the 1,022 `Std`
+      certificates through both checkers and ran the nested, simplification, group, and
+      adversarial tests.
 
 ## Appendix A. Decision log
 
@@ -2753,6 +2768,7 @@ discharged, which yields an honest conditional proof.
 | 51 | Universe simplification in nested specialisation | One local rule per `mk_max`/`mk_imax` case, each a semantic identity (`LInstS`, `LInstLS`, `LMaxS`, `LIMaxS`, `LOffset`; `docs/rules.md` section 3.10); chosen over semantic `LvlLeq` certificates because it reproduces Lean's canonical spelling with local rules. The kernel's unchanged-children case is the plain combination, not a rule of its own; `is_not_zero` is the level store's `positive` attribute | Drafting choice by the orchestrating agent, 2026-11-18; not a user decision |
 | 52 | Nested block encoding | Nested block encoding specified as implemented; proposed as final; awaiting the owner's confirmation of decision 38. The block address is that of section 5.2 of `docs/hashing.md` over the original types and constructor specs only (block-relative, ordinary header); members are the original types, constructors, and recursors at the usual roles and indices, and the auxiliary recursors `I0.rec_k` continue the recursor index after the types; their infos hash the restored recursor types and rules, with the source container constructor's address in each auxiliary rule, `k = false`, and `numMotives`/`numMinors` counting the auxiliary (private) family (`docs/hashing.md` section 9). Known non-canonicity: an equivalent but different universe spelling in a specialized container yields a different recursor info at the same address (sound for any prover, canonical for the honest one; sections 8.9, 11.13) | Draft proposal by the orchestrating agent, 2026-11-18; not a user decision |
 | 53 | Certificate version | Certificates carry no version. The `version` field of `Certificate`, the `VERSION` constant, the codec, reference-checker, circuit, and tracer version checks, and the `version` key of `docs/rule-fields.json` are removed; a certificate must be replayed with the catalogue it was emitted for. A research prototype needs no format compatibility | User, 2026-11-18 |
+| 54 | Duplicate derivations | A fact on a bus is correct by induction over its providers, whatever derivation provides it and however many rows provide it. Soundness requires only that no rule row can be forged; it does not require a derivation to be unique. The circuit therefore does not reject duplicate rows or duplicate admission chains, and the reference checker's duplicate rejections are not ported. The efficiency requirement is the converse: a judgment is derived once and reused by any number of consumers through the free provider multiplicity (section 8.2) | User, 2026-11-18 |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
 Rows 19 to 29, 34, 37, 39, 40, 41, 42, 43, 44, 45, 51, and 52 were written into the draft without being put to the user as questions. They are the
