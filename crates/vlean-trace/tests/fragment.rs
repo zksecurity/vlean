@@ -573,7 +573,7 @@ fn failed_inductive_block_members_retain_the_block_error() {
 }
 
 #[test]
-fn inductive_members_are_unsupported_and_nested_blocks_are_explicitly_unchecked() {
+fn inductive_members_are_unsupported_and_false_nested_counts_are_rejected() {
     let mut env = crate_env();
     let one = env.store.levels.one();
     let type_ = env.store.sort(one);
@@ -636,9 +636,10 @@ fn inductive_members_are_unsupported_and_nested_blocks_are_explicitly_unchecked(
         },
     ];
     let report = check_all_with_fragment_report(&mut env, ds, opts());
-    assert!(report.failed.is_empty(), "{:?}", report.failed);
+    assert_eq!(report.failed.len(), 1);
+    assert!(report.failed[0].1.contains("nested type count"));
     assert_eq!(report.checked_blocks, 1);
-    assert_eq!(report.unchecked_blocks, 1);
+    assert_eq!(report.unchecked_blocks, 0);
     let ds = report.fragment.unwrap().declarations;
     assert_eq!(ds.len(), 3);
     assert_eq!(ds[0].name, "c3");
@@ -647,11 +648,8 @@ fn inductive_members_are_unsupported_and_nested_blocks_are_explicitly_unchecked(
         assert_eq!(d.status, Status::Unsupported);
         assert_eq!(d.steps, BTreeMap::from([(Step::InductiveAdmission, 1)]));
     }
-    assert_eq!(ds[2].status, Status::Unchecked);
-    assert_eq!(
-        ds[2].steps,
-        BTreeMap::from([(Step::NestedInductiveAdmission, 1)])
-    );
+    assert_eq!(ds[2].status, Status::Rejected);
+    assert_eq!(ds[2].steps, BTreeMap::from([(Step::InductiveAdmission, 1)]));
 }
 
 #[test]

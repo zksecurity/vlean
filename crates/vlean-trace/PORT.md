@@ -13,7 +13,13 @@ listed here.
 | `type_checker.cpp`, `inductive.h` (reduction parts) | `tc.rs` | ported |
 | `quot.h` (`quot_reduce_rec`) | `tc.rs` | ported; quotient constants are checked like axioms (the C++ kernel adds them without checks) |
 | `inductive.cpp`: `check_uniform_ind_occs`, `add_inductive_fn` | `inductive.rs` | ported; generated inductive, constructor, and recursor values are compared with the export |
-| `inductive.cpp`: `elim_nested_inductive_fn` and restoring nested recursors | | not ported: nested blocks are added unchecked and counted |
+| `inductive.cpp`: `elim_nested_inductive_fn` and restoring nested recursors | `inductive/nested.rs` | ported for native checking |
+
+The nested port copies each specialized container's full mutual block and checks the
+result in a temporary environment. It compares the restored public constructor and
+recursor values with the export, then type-checks the container applications and
+restored terms in the public environment. A full pinned `Init` run checked 57,942
+declarations and 605 inductive blocks with no failures and opaque theorems.
 
 ## Results
 
@@ -183,7 +189,7 @@ the port's let-local zeta representation is covered by the base catalogue's subs
 
 `check_all_with_fragment_report` adds per-declaration observations; `check_all` leaves them disabled.
 Each entry is `candidate` (accepted/no excluded steps observed), `unsupported` (accepted/excluded
-steps), `rejected` (kernel failure), or `unchecked` (nested block admission skipped). No status
+steps), or `rejected` (kernel failure). No status
 claims a certificate. Block members get an admission marker each, not invented counts for their
 internal checking. Counts are executions in the selected checker run, including operations in
 speculative branches and subject to caches, not minimal proof requirements. A successful theorem

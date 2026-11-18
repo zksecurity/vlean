@@ -19,9 +19,9 @@ use tc::{Options, Stats, TypeChecker};
 pub struct Report {
     pub checked: u64,
     pub failed: Vec<(String, String)>,
-    /// Inductive blocks admitted by the ported `add_inductive_fn`.
+    /// Inductive blocks admitted by the ported kernel, including nested blocks.
     pub checked_blocks: u64,
-    /// Nested inductive blocks added without admission checks (not ported yet).
+    /// Legacy count from before the nested admission port.
     pub unchecked_blocks: u64,
     /// Declarations that fail with opaque theorems and pass when theorems may be unfolded
     /// (open question 1 of DESIGN.md).
@@ -113,8 +113,8 @@ fn check_all_impl(
                             UnsupportedStep::InductiveAdmission,
                             None,
                         ),
-                        Ok(inductive::Outcome::NestedUnsupported) => (
-                            FragmentStatus::Unchecked,
+                        Ok(inductive::Outcome::NestedChecked) => (
+                            FragmentStatus::Unsupported,
                             UnsupportedStep::NestedInductiveAdmission,
                             None,
                         ),
@@ -134,8 +134,7 @@ fn check_all_impl(
                     }
                 }
                 match result {
-                    Ok(inductive::Outcome::Checked) => rep.checked_blocks += 1,
-                    Ok(inductive::Outcome::NestedUnsupported) => rep.unchecked_blocks += 1,
+                    Ok(_) => rep.checked_blocks += 1,
                     Err(e) => rep.failed.push((name, e.0)),
                 }
                 for c in all {

@@ -125,7 +125,7 @@ maps C++ functions to Rust ones and lists the deviations.
       ported): 164,648 declarations, 0 failures, theorems opaque.
 - [ ] Mathlib with theorems opaque: running (started 2026-11-17); record the count of declarations
       that need theorem unfolding in `DESIGN.md` (open question 1, decision 6).
-- [ ] Port `elim_nested_inductive_fn` (moved to C3).
+- [x] Port `elim_nested_inductive_fn` and compare restored constructor and recursor exports.
 - [ ] Differential tests against the official checker on the `lean-kernel-arena` suite, including
       the proofs that must be rejected.
 - [ ] Measurements, once A2 emits rule instances, on `Init`, `Std`, and Mathlib, one batch per
@@ -416,9 +416,12 @@ matches `vlean-import`, and every A3 mutation is rejected by the circuit.
         structure eta, K-like and unit-like rules.
 - [ ] **C2. Literals and quotients.** Nat and String literals, the accelerated Nat operations,
       the primitives table and its digest, quotient reduction.
-- [ ] **C3. Nested inductive types** (decision 38). Port `elim_nested_inductive_fn`; final hashing
-      of nested blocks in `docs/hashing.md`; catalog rules and circuits for the translation to an
-      auxiliary mutual block.
+- [ ] **C3. Nested inductive types** (decision 38).
+  - [x] **Native checking.** Derive the temporary mutual declaration, check it, and compare
+        the restored members and recursor rules with Lean's export.
+  - [ ] **Certificate checking.** Finalize nested block hashing in `docs/hashing.md` and check
+        translation to the auxiliary mutual declaration and restoration in the rule catalogue
+        and circuit.
 
 ## Phase D. Optimize
 

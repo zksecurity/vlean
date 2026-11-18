@@ -346,7 +346,57 @@ impl Store {
         n
     }
 
+    /// Visit the syntax tree, without reading the types of free variables.
+    pub(crate) fn any_subterm(&self, root: E, mut predicate: impl FnMut(ExprNode) -> bool) -> bool {
+        let mut seen = rustc_hash::FxHashSet::default();
+        let mut pending = vec![root];
+        while let Some(e) = pending.pop() {
+            if !seen.insert(e) {
+                continue;
+            }
+            let node = self.node(e);
+            if predicate(node) {
+                return true;
+            }
+            match node {
+                ExprNode::App(f, a) | ExprNode::Pi(f, a) | ExprNode::Lam(f, a) => {
+                    pending.extend([f, a]);
+                }
+                ExprNode::Let(t, v, b) => pending.extend([t, v, b]),
+                ExprNode::Proj(_, _, a) => pending.push(a),
+                _ => {}
+            }
+        }
+        false
+    }
+
     // ---- replace (replace_fn with an (expression, offset) cache) ----
+
+    pub(crate) fn replace_subterms(
+        &mut self,
+        root: E,
+        mut rewrite: impl FnMut(&mut Store, E) -> crate::tc::R<Option<E>>,
+    ) -> crate::tc::R<E> {
+        let mut error = None;
+        let result = self.replace(
+            root,
+            0,
+            &mut |store, e, _| {
+                if error.is_some() {
+                    return Some(e);
+                }
+                match rewrite(store, e) {
+                    Ok(replacement) => replacement,
+                    Err(err) => {
+                        error = Some(err);
+                        Some(e)
+                    }
+                }
+            },
+            &mut FxHashMap::default(),
+        );
+        error.map_or(Ok(result), Err)
+    }
 
     fn replace(
         &mut self,

@@ -16,3 +16,5 @@ lean tests/lean/EtaDomain.lean -o tests/lean/EtaDomain.olean
 "$exporter" EtaDomain -- witness > tests/lean/EtaDomain.ndjson
 lean tests/lean/InductiveAdmission.lean -o tests/lean/InductiveAdmission.olean
 "$exporter" InductiveAdmission -- Nat Bool Eq Prod Empty PEmpty False True LeftTree RightTree SmallChoice eliminateEmpty Chain PropCycle NatBox UniverseBox And Exists IndexedField Acc BranchPair List Or FamilyEmpty VecLike LeftIndex RightIndex LeftProp RightProp MaxLeft MaxRight ConvLeft ConvRight ReducedShape ReducedField ErasedField AxiomLeft AxiomRight AnnotatedField AnnotatedRec AnnotatedIndex > tests/lean/InductiveAdmission.ndjson
+lean tests/lean/NestedAdmission.lean -o tests/lean/NestedAdmission.olean
+"$exporter" NestedAdmission -- Rose ArrayRose Layers Repeated RankedRose LeftNested RightNested ReflexiveRose NestedProp > tests/lean/NestedAdmission.ndjson

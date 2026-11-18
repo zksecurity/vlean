@@ -207,17 +207,7 @@ impl Env {
     }
 
     pub fn name_string(&self, n: N) -> String {
-        match &self.names[n as usize] {
-            NameNode::Anon => String::new(),
-            NameNode::Str(p, s) | NameNode::Num(p, s) => {
-                let pre = self.name_string(*p);
-                if pre.is_empty() {
-                    s.clone()
-                } else {
-                    format!("{pre}.{s}")
-                }
-            }
-        }
+        name_string(&self.names, n)
     }
 }
 
@@ -509,4 +499,18 @@ fn prims(env: &Env) -> Prims {
         }
     }
     p
+}
+
+pub(crate) fn name_string(names: &[NameNode], n: N) -> String {
+    match &names[n as usize] {
+        NameNode::Anon => String::new(),
+        NameNode::Str(p, s) | NameNode::Num(p, s) => {
+            let pre = name_string(names, *p);
+            if pre.is_empty() {
+                s.clone()
+            } else {
+                format!("{pre}.{s}")
+            }
+        }
+    }
 }

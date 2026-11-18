@@ -6,6 +6,7 @@ use vlean_trace::{
 };
 
 const FIXTURE: &[u8] = include_bytes!("../../../tests/lean/InductiveAdmission.ndjson");
+const NESTED_FIXTURE: &[u8] = include_bytes!("../../../tests/lean/NestedAdmission.ndjson");
 const OPTS: Options = Options {
     unfold_theorems: false,
 };
@@ -38,6 +39,98 @@ fn checks_real_recursive_indexed_structure_and_mutual_blocks() {
     assert!(report.failed.is_empty(), "{:?}", report.failed);
     assert_eq!(report.checked_blocks, 34);
     assert_eq!(report.unchecked_blocks, 0);
+}
+
+#[test]
+fn checks_nested_blocks_through_indexed_and_mutual_containers() {
+    let (mut env, mut decls) = load(NESTED_FIXTURE).unwrap();
+    for decl in &mut decls {
+        if let Declaration::Inductive { recs, .. } = decl {
+            recs.reverse();
+        }
+    }
+    let names = env.names.len();
+    let store = env.store.checkpoint();
+    let report = check_all(&mut env, decls, OPTS);
+    assert!(report.failed.is_empty(), "{:?}", report.failed);
+    assert_eq!(report.checked_blocks, 14);
+    assert_eq!(env.names.len(), names);
+    assert_eq!(env.store.checkpoint(), store);
+}
+
+#[test]
+fn rejects_forged_nested_counts_and_auxiliary_rules() {
+    fn reject(mutate: impl FnOnce(&mut Members), expected: &str) {
+        let (mut env, decls) = load(NESTED_FIXTURE).unwrap();
+        let mut previous = Vec::new();
+        for decl in &decls {
+            if matches!(decl, Declaration::Inductive { types, .. }
+                if env.name_string(types[0].name) == "Rose")
+            {
+                break;
+            }
+            previous.push(decl.clone());
+        }
+        assert!(check_all(&mut env, previous, OPTS).failed.is_empty());
+        let mut original = block(&env, "Rose", decls);
+        original.2.sort_by_key(|c| env.name_string(c.name));
+        assert_eq!(env.name_string(original.2[1].name), "Rose.rec_1");
+        let mut altered = original.clone();
+        mutate(&mut altered);
+        let before = env.consts.clone();
+        let store = env.store.checkpoint();
+        let names = env.names.len();
+        let (types, ctors, recs) = altered;
+        let Err(error) = add_inductive(&mut env, OPTS, types, ctors, recs) else {
+            panic!("malformed nested block was admitted");
+        };
+        assert!(error.0.contains(expected), "unexpected error: {}", error.0);
+        assert_eq!(env.consts, before);
+        assert_eq!(env.names.len(), names);
+        assert_eq!(env.store.checkpoint(), store);
+        let (types, ctors, recs) = original;
+        assert!(matches!(
+            add_inductive(&mut env, OPTS, types, ctors, recs),
+            Ok(Outcome::NestedChecked)
+        ));
+        assert_eq!(env.names.len(), names);
+        assert_eq!(env.store.checkpoint(), store);
+    }
+
+    reject(
+        |(types, _, _)| {
+            let ConstKind::Induct { num_nested, .. } = &mut types[0].kind else {
+                unreachable!()
+            };
+            *num_nested = 0;
+        },
+        "nested type count",
+    );
+    reject(
+        |(_, _, recs)| {
+            recs.pop();
+        },
+        "number of recursors",
+    );
+    reject(
+        |(_, _, recs)| {
+            let ConstKind::Rec { rules, .. } = &mut recs[1].kind else {
+                unreachable!()
+            };
+            let replacement = rules[0].ctor;
+            rules[1].ctor = replacement;
+        },
+        "differs from the generated one",
+    );
+    reject(
+        |(_, _, recs)| {
+            let ConstKind::Rec { rules, .. } = &mut recs[1].kind else {
+                unreachable!()
+            };
+            rules[1].rhs = rules[0].rhs;
+        },
+        "differs from the generated one",
+    );
 }
 
 fn reject_nat(mutate: impl FnOnce(&mut Env, &mut Members), expected: &str) {
