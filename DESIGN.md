@@ -1194,7 +1194,7 @@ interactions, and messages are the members' own (at most 127 fields).
 | `group-nested-restore-b` | `nested-restore-app`, `-lam`, `-pi`, `-let`, `-proj` | 204 | 171 | 71 |
 | `group-nested-recursor` | `nested-recursor-type`, `-rule`, `nested-map-seal` | 523 | 301 | 105 |
 | `group-nested-spec` | `nested-spec-nil`, `-ctor-nil`, `-ctor-step`, `-member`, `-root` | 225 | 182 | 71 |
-| `group-nested-seal` | `adm-nested-block`, `nested-publish-type`, `-aux` | 494 | 296 | 161 |
+| `group-nested-seal` | `adm-nested-block`, `nested-publish-type`, `-aux` | 548 | 305 | 188 |
 | `group-nested-publish` | `nested-publish-ctor`, `-rule` | 431 | 184 | 65 |
 | `group-level-simplify` | `linsts-*` (8), `linstls-*` (5), `linstas-*` (2), `loffset-*` (2), `lmax-*` (8), `limax-*` (6) | 164 | 266 | 191 |
 
@@ -1248,10 +1248,10 @@ bus that a standalone AIR looks up and only group members provide must be provid
 their own group, the move of `concat-*`, `apps-*`, and `ctor-parent` to
 `group-reduction-helpers`, the simplifying universe instantiation of nested specialization
 in `group-level-simplify`, and the nested seal in rule form, certificate version 4): 198 AIRs
-(174 standalone, 24 groups with 175 members), 24,267 main columns, 9,140 interactions, and
-7,763 constraints. That leaves room for two more AIRs below the test's bound of 200. The nested
+(174 standalone, 24 groups with 175 members), 24,321 main columns, 9,149 interactions, and
+7,790 constraints. That leaves room for two more AIRs below the test's bound of 200. The nested
 specification fold and the seal are three new groups (`group-nested-spec`, `group-nested-seal`,
-`group-nested-publish`; 1,150 columns, 662 interactions, and 297 constraints in total), and
+`group-nested-publish`; 1,204 columns, 671 interactions, and 324 constraints in total), and
 `adm-family-type` gained a boolean column for the kind of its completion (one constraint in
 `group-admission`). Every nested rule has an AIR; no rule of the catalogue is reference-only.
 The simplification rules are consumed only by
@@ -2300,7 +2300,9 @@ private references, including projection owners.
 interval, the maps, the root, the recipes, and the axiom set, and looks up the
 last link of the outer chain. `nested-publish-type` (an original type and its
 recursor) and `nested-publish-aux` (an auxiliary recursor) are the outer steps,
-one per public recursor; `nested-publish-ctor` (a rule of an original recursor,
+one per public recursor, which also fold the specification chain that the seal
+checks against the block address, so the published constructor segments are the
+specification's; `nested-publish-ctor` (a rule of an original recursor,
 publishing its constructor) and `nested-publish-rule` (a rule of an auxiliary
 recursor) are the inner steps, one per rule. Each step reads only its own
 fields, premises at smaller ranks, and the chain links. The reference checker
@@ -2339,9 +2341,9 @@ scan reach none of these either. The batch `Rose` with `Rose.isLeaf`,
 `Rose.isBare`, and the two iota theorems is proven natively on the CPU and
 verified, with the export commitment of the importer (`native_proofs_match_importer_commitments`,
 batch "Nested inductive with iota"). The batch has 8 imports and 9 exports and activates 107
-AIRs with 80,004 padded rows, 13,639 main columns, 2,172,406 main cells, and 936,512 trace
-interaction slots; the proof has 265,277 bytes. One release run with four Rayon threads took
-182 ms for trace generation, 3.06 s for CPU proving, and 47 ms for native verification.
+AIRs with 80,004 padded rows, 13,693 main columns, 2,172,622 main cells, and 936,548 trace
+interaction slots; the proof has 266,141 bytes. One release run with four Rayon threads took
+196 ms for trace generation, 3.17 s for CPU proving, and 53 ms for native verification.
 
 The pinned `Std` scan was re-emitted with certificate version 4 (1,022 blocks,
 `target/h3-std-scan`). The reference checker accepts all 1,022 with every export

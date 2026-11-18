@@ -647,6 +647,14 @@ impl Witness {
                         "nested-publish-type" => {
                             publish("c")?;
                             publish("r")?;
+                            let (i, nctors) = (read_id(rule, "i"), read_id(rule, "nctors"));
+                            let ax = self
+                                .nested_axioms
+                                .get(&block)
+                                .and_then(|nested| nested.ctors.get(&(i, nctors)))
+                                .copied()
+                                .unwrap_or(0);
+                            field(&mut row, "ctor-axioms", ax)?;
                         }
                         "nested-publish-aux" => {
                             publish("r")?;

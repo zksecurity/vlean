@@ -694,6 +694,7 @@ impl Nested<'_, '_> {
                     &rel,
                 );
             }
+            self.specs.push((hash::to_u32s(&spec), q));
             let (prior, before, ..) = self.visits[i];
             let (next, after, ..) = self.visits[i + 1];
             let count = names_order.len();
@@ -722,6 +723,7 @@ impl Nested<'_, '_> {
             offset += count;
         }
         let root = self.boundary.block_opening(types[0].name)?;
+        self.spec_chain = root.chain;
         if root.chain != hash::to_u32s(&chain) {
             return Recording::unsupported("nested block specification differs from importer");
         }

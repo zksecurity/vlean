@@ -4962,10 +4962,11 @@
         "private_rank": "natural",
         "first": "natural",
         "root": "digest",
-        "ax": "axiom_set"
+        "ax": "axiom_set",
+        "chain": "digest"
       },
       "ranked": true,
-      "conclusion": "BlockDone(block,first,last,nested), NestedOuter(C,0,0,0)",
+      "conclusion": "BlockDone(block,first,last,nested), NestedOuter(C,0,0,0,zero_digest)",
       "premises": [
         {
           "fact": "NestedMaps(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,shadow_recs,public_recs,u,count,nminors,is_rec,large,private_rank,hidden)",
@@ -5019,13 +5020,19 @@
         "r": "slot",
         "ni": "natural",
         "nctors": "natural",
-        "rules": "digest"
+        "rules": "digest",
+        "spec": "digest",
+        "ctor_spec": "digest"
       },
       "ranked": true,
-      "conclusion": "Admitted(c), Admitted(r), NestedOuter(C,i+1,offset+nctors,total+nctors), NestedInner(C,i,0,offset,type(r))",
+      "conclusion": "Admitted(c), Admitted(r), NestedOuter(C,i+1,offset+nctors,total+nctors,spec+ctor_spec), NestedInner(C,i,0,offset,type(r))",
       "premises": [
         {
           "fact": "NestedRecType(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,shadow_recs,public_recs,u,count,nminors,is_rec,large,private_rank,hidden,i,r,ni,nctors)",
+          "optional_equal": null
+        },
+        {
+          "fact": "NestedCtorSpec(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i,offset,nctors,ctor_spec,ax_member)",
           "optional_equal": null
         }
       ]
@@ -5068,10 +5075,11 @@
         "r": "slot",
         "ni": "natural",
         "nctors": "natural",
-        "rules": "digest"
+        "rules": "digest",
+        "spec": "digest"
       },
       "ranked": true,
-      "conclusion": "Admitted(r), NestedOuter(C,i+1,offset,total+nctors), NestedInner(C,i,0,offset,type(r))",
+      "conclusion": "Admitted(r), NestedOuter(C,i+1,offset,total+nctors,spec), NestedInner(C,i,0,offset,type(r))",
       "premises": [
         {
           "fact": "NestedRecType(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,shadow_recs,public_recs,u,count,nminors,is_rec,large,private_rank,hidden,i,r,ni,nctors)",

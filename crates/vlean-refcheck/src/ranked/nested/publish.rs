@@ -27,9 +27,10 @@ pub(crate) struct Seal {
 /// A same-rank chain link of the nested publication, consumed exactly once.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Link {
-    /// `NestedOuter(C, i, offset, total)`: recursors `0..i` are published, the constructors of
-    /// the published original types end at `offset`, and their rules number `total`.
-    Outer(Seal, [u64; 3]),
+    /// `NestedOuter(C, i, offset, total, spec)`: recursors `0..i` are published, the
+    /// constructors of the published original types end at `offset`, their rules number
+    /// `total`, and `spec` is the specification chain of the published original types.
+    Outer(Seal, [u64; 3], vlean_cert::Digest),
     /// `NestedInner(C, i, j, offset, chain)`: rules `0..j` of recursor `i` are published and
     /// `chain` is the recursor's type digest folded with their rule digests.
     Inner(Seal, [u64; 3], vlean_cert::Digest),
@@ -179,14 +180,14 @@ impl Facts {
     pub fn finish_links(&self) -> Result<()> {
         let mut unbalanced: Vec<_> = self.links.iter().filter(|(_, &n)| n != 0).collect();
         unbalanced.sort_by_key(|(link, _)| match link {
-            Link::Outer(seal, [i, ..]) => (seal.rank, *i, 0, 0),
+            Link::Outer(seal, [i, ..], _) => (seal.rank, *i, 0, 0),
             Link::Inner(seal, [i, j, _], _) => (seal.rank, *i, 1, *j),
         });
         match unbalanced.first() {
             None => Ok(()),
             Some((link, &count)) => {
                 let (chain, position) = match link {
-                    Link::Outer(_, [i, ..]) => ("outer", format!("recursor {i}")),
+                    Link::Outer(_, [i, ..], _) => ("outer", format!("recursor {i}")),
                     Link::Inner(_, [i, j, _], _) => ("inner", format!("recursor {i} rule {j}")),
                 };
                 let side = if count > 0 {
@@ -279,7 +280,7 @@ impl Replay<'_, '_> {
     pub(in crate::ranked) fn nested_seal(&self) -> Result<Publication> {
         let seal = self.nested_seal_context()?;
         let n = |key| self.n(key);
-        let [block, _, templates, public_ctors, ..] = seal.block;
+        let [block, _, templates, public_ctors, levels, np, ..] = seal.block;
         let [private, hidden] = [seal.complete[7], seal.complete[8]];
         let (first, count, nminors) = (seal.first, seal.complete[3], seal.complete[4]);
         require(
@@ -297,11 +298,23 @@ impl Replay<'_, '_> {
                 Error("nested block address without an accumulated axiom set".into())
             })?;
         let ctors = self.stores.expression_arrays.get(public_ctors)?.len;
+        // The publication chain folds the specification chain that the block address hashes.
+        let chain = crate::digest_field(&self.row.fields, "chain")?;
+        let types = self.stores.expression_arrays.get(block)?.len;
+        let u = self.stores.level_arrays.get(levels)?.len;
+        require(
+            hash::block_address_from_chain(u, np, types, &chain)? == hash::from_u32s(seal.root),
+            "nested publication chain does not hash to the block root",
+        )?;
         Ok(Publication {
             block,
             ax: n("ax"),
-            given: vec![Link::Outer(seal, [0, 0, 0])],
-            needed: vec![Link::Outer(seal, [count, ctors, nminors])],
+            given: vec![Link::Outer(seal, [0, 0, 0], hash::to_u32s(&hash::ZERO))],
+            needed: vec![Link::Outer(
+                seal,
+                [count, ctors, nminors],
+                hash::to_u32s(&chain),
+            )],
             members: Vec::new(),
             items: Vec::new(),
             within: Vec::new(),
@@ -357,12 +370,37 @@ impl Replay<'_, '_> {
                     Fact::NestedRecType(context, restore, seal.complete, [i, r, ni, nctors]),
                 )?;
                 let next_offset = if original { offset + nctors } else { offset };
-                publication
-                    .needed
-                    .push(Link::Outer(seal, [i, offset, total]));
-                publication
-                    .given
-                    .push(Link::Outer(seal, [i + 1, next_offset, total + nctors]));
+                let spec = crate::digest_field(&self.row.fields, "spec")?;
+                let next_spec = if original {
+                    // Type `i`'s constructors are the specification's at this offset.
+                    let ctor_spec = crate::digest_field(&self.row.fields, "ctor_spec")?;
+                    self.premise(
+                        1,
+                        Fact::NestedCtorSpec(
+                            seal.block,
+                            [i, offset, nctors],
+                            hash::to_u32s(&ctor_spec),
+                        ),
+                    )?;
+                    let member = hash::hash_tagged(hash::tag::IND_SPEC, &[nctors], &[ctor_spec])?;
+                    if i == 0 {
+                        member
+                    } else {
+                        hash::compress(&spec, &member)
+                    }
+                } else {
+                    spec
+                };
+                publication.needed.push(Link::Outer(
+                    seal,
+                    [i, offset, total],
+                    hash::to_u32s(&spec),
+                ));
+                publication.given.push(Link::Outer(
+                    seal,
+                    [i + 1, next_offset, total + nctors],
+                    hash::to_u32s(&next_spec),
+                ));
                 let rec = self.stores.slots.get(r)?;
                 let rec_ty = hashes.expr(self.stores, rec.ty)?;
                 publication

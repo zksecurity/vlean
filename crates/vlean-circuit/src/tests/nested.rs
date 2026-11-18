@@ -515,6 +515,31 @@ fn nested_publication_order_scope_and_axioms_are_checked_by_the_airs() {
         "constructor moved",
     );
 
+    // A type's constructor segment must be the specification's at the chain's offset, and the
+    // completed publication chain must hash to the authenticated root.
+    let mut cert = emit(NESTED, MUTUAL);
+    let row = indices(&cert, "nested-publish-type")[0];
+    let Field::Digest(spec) = cert.rules[row].fields.get_mut("ctor_spec").unwrap() else {
+        unreachable!()
+    };
+    spec[0] ^= 1;
+    m.reject(
+        &m.traces(&cert),
+        Expect::Bus(Bus::NestedCtorSpec),
+        "constructor specification",
+    );
+    let mut cert = emit(NESTED, MUTUAL);
+    let seal = indices(&cert, "adm-nested-block")[0];
+    let Field::Digest(chain) = cert.rules[seal].fields.get_mut("chain").unwrap() else {
+        unreachable!()
+    };
+    chain[0] ^= 1;
+    m.reject(
+        &m.traces(&cert),
+        Expect::Air("group-nested-seal"),
+        "specification chain",
+    );
+
     // Auxiliary recursors in order.
     let mut cert = emit(NESTED, LAYERS);
     let aux = indices(&cert, "nested-publish-aux");

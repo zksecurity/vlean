@@ -203,6 +203,7 @@ impl Rule<'_> {
         let (context, root) = self.nested_seal_context();
         let maps = self.nested_seal_maps();
         let [block, _, templates, public_ctors, ..] = self.nested_block_context();
+        let root_spec = root.clone();
         let [first, private, hidden, count, nminors] =
             ["first", "private_rank", "hidden", "count", "nminors"].map(|key| self.n(key));
         self.need(
@@ -215,7 +216,7 @@ impl Rule<'_> {
         let block_ax = self.s.input("block-axioms");
         let spec = Self::with(
             &self.nested_block_context(),
-            root.into_iter().chain([block_ax.clone()]),
+            root_spec.into_iter().chain([block_ax.clone()]),
         );
         self.premise(1, Bus::NestedRoot, spec);
         self.premise(2, Bus::NestedTemplatesChecked, [templates, hidden]);
@@ -224,14 +225,28 @@ impl Rule<'_> {
         let (_, _, claimed) = crate::axiom::set(&mut self.s, claimed_set, &self.g);
         self.s.digest_eq(&self.g, &accumulated, &claimed);
         let [_, _, _, ctors, ..] = self.ea(public_ctors);
+        // The publication chain folds the specification chain that the block address hashes.
+        let chain = self.s.digest("chain");
+        let [_, _, _, types, ..] = self.ea(block.clone());
+        let [_, _, _, universes, _] = self.la(self.n("levels"));
+        let address = self.s.tagged(
+            &self.g,
+            tag::ADDR_BLOCK,
+            &[universes, self.n("np"), types],
+            std::slice::from_ref(&chain),
+        );
+        self.s.digest_eq(&self.g, &address, &root);
         self.s.provide_once(
             Bus::NestedOuter,
-            Self::with(&context, [c(0), c(0), c(0)]),
+            Self::with(
+                &context,
+                [c(0), c(0), c(0)].into_iter().chain([0; 8].map(c)),
+            ),
             self.g.clone(),
         );
         self.need(
             Bus::NestedOuter,
-            Self::with(&context, [count, ctors, nminors]),
+            Self::with(&context, [count, ctors, nminors].into_iter().chain(chain)),
         );
         self.give(Bus::BlockDone, [block, first, self.rank.clone(), c(1)]);
     }
@@ -273,20 +288,55 @@ impl Rule<'_> {
                         [i.clone(), rec_id.clone(), ni.clone(), nctors.clone()],
                     ),
                 );
+                let spec = self.s.digest("spec");
                 self.need(
                     Bus::NestedOuter,
-                    Self::with(&context, [i.clone(), offset.clone(), total.clone()]),
+                    Self::with(
+                        &context,
+                        [i.clone(), offset.clone(), total.clone()]
+                            .into_iter()
+                            .chain(spec.clone()),
+                    ),
                 );
-                let next_offset = if original {
-                    offset.clone() + nctors.clone()
+                let (next_offset, next_spec) = if original {
+                    // Type `i`'s constructors are the specification's at this offset.
+                    let ctor_spec = self.s.digest("ctor_spec");
+                    let ctor_ax = self.s.input("ctor-axioms");
+                    self.premise(
+                        1,
+                        Bus::NestedCtorSpec,
+                        Self::with(
+                            &self.nested_block_context(),
+                            [i.clone(), offset.clone(), nctors.clone()]
+                                .into_iter()
+                                .chain(ctor_spec.clone())
+                                .chain([ctor_ax]),
+                        ),
+                    );
+                    let member = self.s.tagged(
+                        &self.g,
+                        tag::IND_SPEC,
+                        std::slice::from_ref(&nctors),
+                        &[ctor_spec],
+                    );
+                    let merged = self.s.compress(&self.g, spec, member.clone());
+                    let is_first = self.s.is_zero(&self.g, i.clone());
+                    let next: D = std::array::from_fn(|limb| {
+                        let left = self.s.and(is_first.clone(), member[limb].clone());
+                        let right = self.s.and(c(1) - is_first.clone(), merged[limb].clone());
+                        left + right
+                    });
+                    (offset.clone() + nctors.clone(), next)
                 } else {
-                    offset.clone()
+                    (offset.clone(), spec)
                 };
                 self.s.provide_once(
                     Bus::NestedOuter,
                     Self::with(
                         &context,
-                        [i.clone() + c(1), next_offset, total + nctors.clone()],
+                        [i.clone() + c(1), next_offset, total + nctors.clone()]
+                            .into_iter()
+                            .chain(next_spec),
                     ),
                     self.g.clone(),
                 );

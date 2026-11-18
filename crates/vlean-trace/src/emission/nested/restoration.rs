@@ -291,7 +291,7 @@ impl Nested<'_, '_> {
         let last = self.emit(
             "adm-nested-block",
             &[("first", first), ("ax", types[0].name as u64)],
-            &[("root", root)],
+            &[("root", root), ("chain", self.spec_chain)],
             &[(0, mapped), (1, root_rank), (2, recipes)],
             floor,
         )?;
@@ -339,6 +339,7 @@ impl Nested<'_, '_> {
         let scope = self.copy.public_recs[0].lparams.clone();
         let mut offset = 0u64;
         let mut total = 0u64;
+        let mut spec = hash::ZERO;
         for p in publications {
             let original = p.i < types.len();
             let (source, entry) = if original {
@@ -386,6 +387,24 @@ impl Nested<'_, '_> {
                 chain = hash::compress(&chain, &digest);
             }
             let nctors = p.rules.len() as u64;
+            let mut digests = vec![("root", root), ("rules", hash::to_u32s(&chain))];
+            digests.push(("spec", hash::to_u32s(&spec)));
+            let mut premises = vec![(0, p.checked)];
+            if original {
+                let (ctor_spec, rank) = self.specs[p.i];
+                digests.push(("ctor_spec", ctor_spec));
+                premises.push((1, rank));
+                let member = hash::hash_tagged(
+                    hash::tag::IND_SPEC,
+                    &[nctors],
+                    &[hash::from_u32s(ctor_spec)],
+                )?;
+                spec = if p.i == 0 {
+                    member
+                } else {
+                    hash::compress(&spec, &member)
+                };
+            }
             self.emit(
                 if original {
                     "nested-publish-type"
@@ -404,8 +423,8 @@ impl Nested<'_, '_> {
                     ("ni", p.ni),
                     ("nctors", nctors),
                 ],
-                &[("root", root), ("rules", hash::to_u32s(&chain))],
-                &[(0, p.checked)],
+                &digests,
+                &premises,
                 last - 1,
             )?;
             self.source_scope();

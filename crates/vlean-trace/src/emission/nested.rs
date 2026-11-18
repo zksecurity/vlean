@@ -32,6 +32,10 @@ struct Nested<'a, 'env> {
     cursor: usize,
     copied_lists: Vec<Option<(u64, u64, u64)>>,
     visits: Vec<(u64, usize, usize, usize)>,
+    /// Each original type's constructor specification chain and the rank of its fact, and the
+    /// block's specification chain.
+    specs: Vec<(vlean_cert::Digest, u64)>,
+    spec_chain: vlean_cert::Digest,
 }
 
 impl Recording {
@@ -142,6 +146,8 @@ impl Recording {
             cursor: 0,
             copied_lists: vec![None; copy.recipes.len()],
             visits: Vec::new(),
+            specs: Vec::new(),
+            spec_chain: [0; 8],
         };
         let compiled = nested.scan()?;
         let (root_rank, root) = nested.specification(types, ctors, compiled)?;

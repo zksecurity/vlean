@@ -110,6 +110,30 @@ fn a_wrong_block_root_is_rejected_at_the_seal() {
 }
 
 #[test]
+fn publication_follows_the_specification_chain_of_the_root() {
+    let honest = emit(MUTUAL);
+    // A type's constructor segment must be the specification's at the chain's offset.
+    let mut cert = honest.clone();
+    let row = rows(&cert, "nested-publish-type")[0];
+    let Field::Digest(spec) = cert.rules[row].fields.get_mut("ctor_spec").unwrap() else {
+        unreachable!()
+    };
+    spec[0] ^= 1;
+    reject(&cert, "missing ranked premise 1 NestedCtorSpec");
+    // The completed publication chain must hash to the authenticated root.
+    let mut cert = honest;
+    let seal = rows(&cert, "adm-nested-block")[0];
+    let Field::Digest(chain) = cert.rules[seal].fields.get_mut("chain").unwrap() else {
+        unreachable!()
+    };
+    chain[0] ^= 1;
+    reject(
+        &cert,
+        "nested publication chain does not hash to the block root",
+    );
+}
+
+#[test]
 fn omitted_publication_rows_break_the_fixed_multiplicity_chains() {
     let honest = emit(ROSE);
     for (rule, reason) in [
