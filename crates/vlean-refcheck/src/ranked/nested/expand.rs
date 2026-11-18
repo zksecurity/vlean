@@ -62,8 +62,8 @@ impl Replay<'_, '_> {
                 }
             }
             "reuse" | "new" => {
-                use StructuralFact::{Abs, Apps, Get, LamTail};
-                let [i, matched, c, us, args, indices, head, app, abstracted, d] = [
+                use StructuralFact::{Apps, CloseLam, Get, LamTail};
+                let [i, matched, c, us, args, indices, head, app, abstracted, probe] = [
                     "i",
                     "matched",
                     "c",
@@ -73,7 +73,7 @@ impl Replay<'_, '_> {
                     "head",
                     "app",
                     "abstracted",
-                    "d",
+                    "probe",
                 ]
                 .map(n);
                 let [entry, target, target_head, applied, recipe] =
@@ -133,7 +133,8 @@ impl Replay<'_, '_> {
                 let originals = self.stores.expression_arrays.get(block)?.len;
                 for premise in [
                     Apps(head, args, app),
-                    Abs(app, params, d, 0, abstracted),
+                    CloseLam(app, params, probe),
+                    LamTail(probe, nparams, abstracted),
                     Get(templates, i, recipe),
                     LamTail(recipe, nparams, matched),
                     Get(shadows, originals + i, entry),

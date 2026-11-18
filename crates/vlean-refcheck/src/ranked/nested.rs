@@ -2,11 +2,15 @@ use super::*;
 
 mod expand;
 mod group;
+mod map;
+mod restore;
 mod scan;
 
 impl Replay<'_, '_> {
     pub(super) fn nested_copy(&self, ctor: bool) -> Result<Fact> {
-        use StructuralFact::{BlockType, ClosePi, CtorOf, Inst, LInst, LocalsAfter, PiTail};
+        use StructuralFact::{
+            ArrayReverse, BlockType, ClosePi, CtorOf, Inst, LInst, LocalsAfter, PiTail,
+        };
         let n = |key| self.n(key);
         let root = hash::to_u32s(&crate::digest_field(&self.row.fields, "root")?);
         let [ind, u, np, count, i, ty, levels, args, params, shifted, tail, instance, out] = [
@@ -29,10 +33,12 @@ impl Replay<'_, '_> {
                 && self.stores.expression_arrays.get(args)?.len == np,
             "nested specialization has the wrong number of levels or arguments",
         )?;
+        let reversed = n("reversed");
         for fact in [
             LInst(ty, levels, shifted),
             PiTail(shifted, np, tail),
-            Inst(tail, args, 0, instance),
+            ArrayReverse(args, reversed),
+            Inst(tail, reversed, 0, instance),
             LocalsAfter(params, 0),
             ClosePi(instance, params, out),
         ] {

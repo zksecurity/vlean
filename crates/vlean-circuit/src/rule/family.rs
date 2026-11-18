@@ -339,7 +339,7 @@ impl Rule<'_> {
         let root = self.s.tagged(
             &self.g,
             tag::ADDR_BLOCK,
-            &[u, nparams, count.clone()],
+            &[u.clone(), nparams.clone(), count.clone()],
             std::slice::from_ref(&chain),
         );
         let context = self.family_group_context(root);
@@ -375,14 +375,30 @@ impl Rule<'_> {
         );
         let result_level = self.n("l");
         let result = level(&mut self.s, &self.g, result_level);
-        let singleton = self.s.is_zero(&self.g, count - c(1));
+        let singleton = self.s.is_zero(&self.g, count.clone() - c(1));
         let empty = self.s.is_zero(&self.g, nminors.clone());
-        let one_ctor = self.s.is_zero(&self.g, nminors - c(1));
+        let one_ctor = self.s.is_zero(&self.g, nminors.clone() - c(1));
         let erasable_case = self.s.and(one_ctor, erasable);
         let subsingleton = self.s.and(singleton, empty + erasable_case);
         let large = self.bit_or(result.positive, subsingleton);
-        self.eq(self.n("large"), large);
-        self.give(Bus::FamilyGroup, context.into_iter().chain([recursive]));
+        self.eq(self.n("large"), large.clone());
+        self.give(
+            Bus::FamilyGroup,
+            context.into_iter().chain([recursive.clone()]),
+        );
+        self.conclusion(
+            Bus::FamilySeal,
+            [
+                block.clone(),
+                self.n("rec_entries"),
+                u,
+                nparams,
+                count,
+                nminors,
+                recursive,
+                large,
+            ],
+        );
         self.give(Bus::BlockDone, [block, first, last]);
     }
 

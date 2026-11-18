@@ -215,6 +215,7 @@ impl Rule<'_> {
                 self.binder_tail(LAM, Bus::LamTail, form == "tail-step")
             }
             "template" => self.template_absent(form == "absent-step"),
+            "reverse" => self.array_reverse(form == "snoc"),
             "nat" => self.natural_addition(form == "add-nil"),
             "get" | "lget" => {
                 let level = family == "lget";
@@ -754,6 +755,11 @@ impl Rule<'_> {
             "nested" if form.starts_with("ctors-") => self.nested_ctor_list(&form[6..]),
             "nested" if form.starts_with("visit-") => self.nested_visit(&form[6..]),
             "nested" if form.starts_with("scan-") => self.nested_scan(&form[5..]),
+            "nested" if form.starts_with("restore-") => self.nested_restore(&form[8..]),
+            "nested" if form == "map-seal" => self.nested_map(),
+            "nested" if form.starts_with("template-") => {
+                self.nested_check_templates(form == "template-snoc")
+            }
             "nested" => self.nested_site(form),
             "proj" if form.starts_with("cursor-") => self.projection_cursor(form),
             "proj" => self.projection_result(form == "result-proof"),

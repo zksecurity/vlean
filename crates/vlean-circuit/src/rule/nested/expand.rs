@@ -39,7 +39,7 @@ impl Rule<'_> {
                 }
             }
             "reuse" | "new" => {
-                let [i, matched, id, us, args, indices, head, app, abstracted, d] = [
+                let [i, matched, id, us, args, indices, head, app, abstracted, probe] = [
                     "i",
                     "matched",
                     "c",
@@ -49,7 +49,7 @@ impl Rule<'_> {
                     "head",
                     "app",
                     "abstracted",
-                    "d",
+                    "probe",
                 ]
                 .map(|key| self.n(key));
                 let [entry, target, target_head, applied, recipe] =
@@ -115,7 +115,8 @@ impl Rule<'_> {
                 }
                 self.ex(head.clone(), CONST, &[id, us]);
                 self.need(Bus::Apps, [head, args, app.clone()]);
-                self.need(Bus::Abs, [app, params.clone(), d, c(0), abstracted.clone()]);
+                self.need(Bus::CloseLam, [app, params.clone(), probe.clone()]);
+                self.need(Bus::LamTail, [probe, nparams.clone(), abstracted.clone()]);
                 self.need(Bus::Get, [templates, i.clone(), recipe.clone()]);
                 self.need(Bus::LamTail, [recipe, nparams, matched.clone()]);
                 for expr in [abstracted, matched] {

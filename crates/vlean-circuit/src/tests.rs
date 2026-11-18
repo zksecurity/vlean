@@ -1893,6 +1893,7 @@ fn nested_specialization_uses_the_source_telescope_and_universes() {
     let tail = number(open, "body");
     let instance = number(open, "result");
     let nil = number(open, "nil");
+    let x = number(open, "x");
     let row = |rule: &str, scalars: &[(&str, u64)], rank| RuleInstance {
         rule: rule.into(),
         fields: scalars
@@ -1910,6 +1911,21 @@ fn nested_specialization_uses_the_source_telescope_and_universes() {
         ),
         row("locals-after-nil", &[("xs", nil), ("d", 0)], None),
         row("close-pi-nil", &[("e", instance), ("xs", nil)], None),
+        row("reverse-nil", &[("xs", nil)], None),
+        row("concat-nil", &[("a", args), ("b", nil)], None),
+        row(
+            "reverse-snoc",
+            &[
+                ("xs", args),
+                ("p", nil),
+                ("x", x),
+                ("prev", nil),
+                ("nil", nil),
+                ("args", args),
+                ("out", args),
+            ],
+            None,
+        ),
     ]);
     let mut copy = row(
         "nested-copy-type",
@@ -1922,6 +1938,7 @@ fn nested_specialization_uses_the_source_telescope_and_universes() {
             ("t", ty),
             ("us", universes),
             ("args", args),
+            ("reversed", args),
             ("params", nil),
             ("shifted", shifted),
             ("tail", tail),
@@ -2155,9 +2172,18 @@ fn nested_site_discovers_and_reuses_its_container_template() {
             &[("a", shadows), ("p", block), ("e", nat), ("i", 1)],
             None,
         ),
+        row("reverse-nil", &[("xs", nil)], None),
         row(
-            "abs-skip",
-            &[("e", e), ("s", nil), ("d", 0), ("k", 0)],
+            "reverse-snoc",
+            &[
+                ("xs", block),
+                ("p", nil),
+                ("x", nat),
+                ("prev", nil),
+                ("nil", nil),
+                ("args", block),
+                ("out", block),
+            ],
             None,
         ),
         row("apps-nil", &[("f", head), ("xs", nil)], None),
@@ -2189,7 +2215,7 @@ fn nested_site_discovers_and_reuses_its_container_template() {
             ("params", nil),
             ("levels", nat_levels),
             ("i", 0),
-            ("d", 0),
+            ("probe", e),
             ("matched", e),
             ("head", head),
             ("app", e),
@@ -2255,6 +2281,7 @@ fn nested_site_discovers_and_reuses_its_container_template() {
             ("us", list_levels),
             ("args", block),
             ("params", nil),
+            ("reversed", block),
             ("shifted", shifted),
             ("tail", tail),
             ("instance", tail),
@@ -2329,6 +2356,49 @@ fn nested_site_discovers_and_reuses_its_container_template() {
     );
     let discovery = cert.rules.len();
     cert.rules.extend([fresh, reuse]);
+    let reuse_index = cert.rules.len() - 1;
+
+    cert.rules.extend([
+        row(
+            "get-last",
+            &[("a", block), ("p", nil), ("e", nat), ("i", 0)],
+            None,
+        ),
+        row("spine-head", &[("e", nat), ("as", nil)], None),
+        row("concat-nil", &[("a", nil), ("b", nil)], None),
+        row("linst-skip", &[("e", e), ("us", nat_levels)], None),
+        row("inst-skip", &[("e", e), ("s", nil), ("k", 0)], None),
+        row("apps-nil", &[("f", e), ("xs", nil)], None),
+        row(
+            "nested-restore-type",
+            &[
+                ("e", nat),
+                ("out", e),
+                ("aliases", nil),
+                ("targets", nil),
+                ("aux_types", block),
+                ("templates", templates),
+                ("aux_ctors", nil),
+                ("ctor_sources", nil),
+                ("ctor_recipes", nil),
+                ("shifted", nat_levels),
+                ("params", nil),
+                ("reversed", nil),
+                ("i", 0),
+                ("aux", nat_slot),
+                ("head", nat),
+                ("entry", nat),
+                ("recipe", e),
+                ("instantiated", e),
+                ("tail", e),
+                ("app", e),
+                ("all", nil),
+                ("leading", nil),
+                ("rest", nil),
+            ],
+            Some(1),
+        ),
+    ]);
 
     let circuit = KernelCircuit::new();
     let engine = engine();
@@ -2353,18 +2423,30 @@ fn nested_site_discovers_and_reuses_its_container_template() {
     assert!(vlean_refcheck::check(&incomplete).is_err());
     let (traces, _) = crate::witness::build(&circuit, &incomplete, &vk).unwrap();
     reject_trace(&engine, &circuit, &traces, "incomplete nested discovery");
+    let mut early = cert.clone();
+    early.rules[reuse_index]
+        .fields
+        .insert("before".into(), Field::Integer(0));
+    assert!(vlean_refcheck::check(&early).is_err());
+    let (traces, _) = crate::witness::build(&circuit, &early, &vk).unwrap();
+    reject_trace(
+        &engine,
+        &circuit,
+        &traces,
+        "reuse before template discovery",
+    );
     cert.rules
         .last_mut()
         .unwrap()
         .fields
-        .insert("before".into(), Field::Integer(0));
+        .insert("out".into(), Field::Integer(nat));
     assert!(vlean_refcheck::check(&cert).is_err());
     let (traces, _) = crate::witness::build(&circuit, &cert, &vk).unwrap();
     reject_trace(
         &engine,
         &circuit,
         &traces,
-        "reuse before template discovery",
+        "restored application differs from template",
     );
 }
 
@@ -2460,6 +2542,7 @@ fn nested_constructor_list_requires_every_source_constructor() {
         row("nested-ctors-nil", &ctx, Some(admission)),
         row("locals-after-nil", &[("xs", nil), ("d", 0)], None),
         row("apps-nil", &[("f", head), ("xs", nil)], None),
+        row("reverse-nil", &[("xs", nil)], None),
         row("close-lam-nil", &[("e", head), ("xs", nil)], None),
     ]);
     let mut previous = admission;
@@ -2494,6 +2577,7 @@ fn nested_constructor_list_requires_every_source_constructor() {
                         ("us", us),
                         ("args", nil),
                         ("params", nil),
+                        ("reversed", nil),
                         ("shifted", ty),
                         ("tail", ty),
                         ("instance", ty),

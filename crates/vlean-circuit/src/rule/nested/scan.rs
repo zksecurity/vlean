@@ -1,7 +1,7 @@
 use super::*;
 
 impl Rule<'_> {
-    fn nested_block_context(&self) -> [E; 6] {
+    pub(super) fn nested_block_context(&self) -> [E; 9] {
         [
             "block",
             "shadows",
@@ -9,16 +9,25 @@ impl Rule<'_> {
             "public_ctors",
             "levels",
             "np",
+            "shadow_ctors",
+            "source_ctors",
+            "ctor_recipes",
         ]
         .map(|key| self.n(key))
     }
 
     pub(in crate::rule) fn nested_visit(&mut self, form: &str) {
         let context = self.nested_block_context();
-        let [block, shadows, templates, public_ctors, levels, np] = context.clone();
+        let [block, shadows, templates, public_ctors, levels, np, shadow_ctors, source_ctors, ctor_recipes] =
+            context.clone();
         let [parent, raw, start, offset] =
             ["parent", "raw", "start", "offset"].map(|key| self.n(key));
         let origin = self.s.flag(&self.g, "original");
+        let shadow_offset = self.n("shadow_offset");
+        let [local_sources, recipe] = ["local_sources", "recipe"].map(|key| self.n(key));
+        let auxiliary = c(1) - origin.clone();
+        let source_key = self.s.and(local_sources.clone(), auxiliary.clone());
+        let recipe_key = self.s.and(recipe.clone(), auxiliary.clone());
         let key = |j, cursor| {
             context.clone().into_iter().chain([
                 parent.clone(),
@@ -26,6 +35,9 @@ impl Rule<'_> {
                 start.clone(),
                 offset.clone(),
                 origin.clone(),
+                shadow_offset.clone(),
+                source_key.clone(),
+                recipe_key.clone(),
                 j,
                 cursor,
             ])
@@ -67,7 +79,17 @@ impl Rule<'_> {
             ],
         );
         self.premise(2, Bus::ConstType, [ctor.clone(), u.clone(), new_ty.clone()]);
-        self.need(Bus::CtorOf, [ctor, parent.clone(), j.clone()]);
+        self.need(Bus::CtorOf, [ctor.clone(), parent.clone(), j.clone()]);
+        let private_entry = self.n("private_entry");
+        self.need(
+            Bus::Get,
+            [
+                shadow_ctors,
+                shadow_offset.clone() + j.clone(),
+                private_entry.clone(),
+            ],
+        );
+        self.ex(private_entry, CONST, &[ctor]);
         self.need(Bus::Get, [raw.clone(), j.clone(), ty.clone()]);
         let [_, _, _, len, _, _] = self.ea(params.clone());
         self.eq(len, np);
@@ -97,25 +119,56 @@ impl Rule<'_> {
         self.s.eq(active.clone(), public.ty, ty);
         self.s
             .lookup(Bus::Uniform, [body, block, params, levels], active);
+        let active = self.s.and(self.g.clone(), auxiliary.clone());
+        let source = self.n("source_entry");
+        self.s.lookup(
+            Bus::Get,
+            [local_sources.clone(), j.clone(), source.clone()],
+            active.clone(),
+        );
+        self.s.le(&active, offset.clone(), shadow_offset.clone());
+        let position = shadow_offset.clone() - offset.clone() + j.clone();
+        self.s.lookup(
+            Bus::Get,
+            [source_ctors, position.clone(), source],
+            active.clone(),
+        );
+        self.s
+            .lookup(Bus::Get, [ctor_recipes, position, recipe.clone()], active);
 
         self.conclusion(Bus::NestedVisit, key(j + c(1), after));
     }
 
     pub(in crate::rule) fn nested_scan(&mut self, form: &str) {
         let context = self.nested_block_context();
-        let [block, shadows, templates, public_ctors, _, np] = context.clone();
-        let state = |i, cursor, offset| context.clone().into_iter().chain([i, cursor, offset]);
+        let [block, shadows, templates, public_ctors, _, np, shadow_ctors, source_ctors, ctor_recipes] =
+            context.clone();
+        let state = |i, cursor, offset, shadow_offset| {
+            context
+                .clone()
+                .into_iter()
+                .chain([i, cursor, offset, shadow_offset])
+        };
         match form {
-            "nil" => self.conclusion(Bus::NestedScan, state(c(0), c(0), c(0))),
+            "nil" => self.conclusion(Bus::NestedScan, state(c(0), c(0), c(0), c(0))),
             "finish" => {
                 let [_, _, _, originals, _, _] = self.ea(block);
                 let [_, _, _, count, _, _] = self.ea(shadows);
                 let [_, _, _, cursor, _, _] = self.ea(templates);
                 let [_, _, _, offset, _, _] = self.ea(public_ctors);
+                let [_, _, _, total_ctors, _, _] = self.ea(shadow_ctors);
+                for arr in [source_ctors, ctor_recipes] {
+                    let [_, _, _, copied, _, _] = self.ea(arr);
+                    self.eq(total_ctors.clone(), offset.clone() + copied);
+                }
                 self.lt(c(0), originals.clone());
                 self.lt(c(0), cursor.clone());
                 self.eq(count.clone(), originals + cursor.clone());
-                self.premise(0, Bus::NestedScan, state(count, cursor, offset));
+                self.premise(
+                    0,
+                    Bus::NestedScan,
+                    state(count, cursor, offset, total_ctors),
+                );
                 self.conclusion(Bus::NestedCompiled, context);
             }
             "original" | "aux" => {
@@ -125,13 +178,24 @@ impl Rule<'_> {
                 ]
                 .map(|key| self.n(key));
                 let original = form == "original";
+                let shadow_offset = self.n("shadow_offset");
                 self.premise(
                     0,
                     Bus::NestedScan,
-                    state(i.clone(), before.clone(), offset.clone()),
+                    state(
+                        i.clone(),
+                        before.clone(),
+                        offset.clone(),
+                        shadow_offset.clone(),
+                    ),
                 );
                 self.need(Bus::Get, [shadows, i.clone(), entry.clone()]);
                 self.ex(entry, CONST, std::slice::from_ref(&parent));
+                let (local_sources, recipe) = if original {
+                    (c(0), c(0))
+                } else {
+                    (self.n("ctor_sources"), self.n("recipe"))
+                };
                 self.premise(
                     1,
                     Bus::IndData,
@@ -148,6 +212,9 @@ impl Rule<'_> {
                         before.clone(),
                         offset.clone(),
                         c(u32::from(original)),
+                        shadow_offset.clone(),
+                        local_sources.clone(),
+                        recipe.clone(),
                         count.clone(),
                         after.clone(),
                     ]),
@@ -161,18 +228,20 @@ impl Rule<'_> {
                     self.eq(output.kind, c(IND));
                     self.eq(output.ty, parent.ty);
                     self.eq(output.u, parent.u);
-                    offset + count
+                    offset + count.clone()
                 } else {
-                    let [recipe, ctor_sources] = ["recipe", "ctor_sources"].map(|key| self.n(key));
                     let [_, _, _, originals, _, _] = self.ea(block);
                     self.le(originals.clone(), i.clone());
                     let auxiliary = i.clone() - originals;
                     self.lt(auxiliary.clone(), before);
                     self.need(Bus::Get, [templates, auxiliary, recipe.clone()]);
-                    self.premise(3, Bus::NestedCtorList, [recipe, raw, ctor_sources]);
+                    self.premise(3, Bus::NestedCtorList, [recipe, raw, local_sources]);
                     offset
                 };
-                self.conclusion(Bus::NestedScan, state(i + c(1), after, next));
+                self.conclusion(
+                    Bus::NestedScan,
+                    state(i + c(1), after, next, shadow_offset + count),
+                );
             }
             _ => unreachable!(),
         }

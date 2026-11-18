@@ -2,6 +2,8 @@ use super::*;
 
 mod expand;
 mod group;
+mod map;
+mod restore;
 mod scan;
 
 impl Rule<'_> {
@@ -46,6 +48,23 @@ impl Rule<'_> {
         self.give(bus, std::iter::once(ty).chain(tail));
     }
 
+    pub(super) fn array_reverse(&mut self, step: bool) {
+        let xs = self.n("xs");
+        let out = if step {
+            let [p, x, prev, result] = ["p", "x", "prev", "out"].map(|key| self.n(key));
+            self.array(false, xs.clone(), p.clone(), x.clone());
+            let one = self.singleton(x);
+            self.need(Bus::ArrayReverse, [p, prev.clone()]);
+            self.need(Bus::Concat, [one, prev, result.clone()]);
+            result
+        } else {
+            let [snoc, ..] = self.ea(xs.clone());
+            self.eq(snoc, c(0));
+            xs.clone()
+        };
+        self.give(Bus::ArrayReverse, [xs, out]);
+    }
+
     pub(super) fn nested_copy(&mut self, ctor: bool) {
         let [ind, u, np, count, i, ty, levels, args, params, shifted, tail, instance, out] = [
             "c", "u", "np", "count", "i", "t", "us", "args", "params", "shifted", "tail",
@@ -72,7 +91,9 @@ impl Rule<'_> {
         self.eq(nargs, np.clone());
         self.need(Bus::LInst, [ty, levels.clone(), shifted.clone()]);
         self.need(Bus::PiTail, [shifted, np, tail.clone()]);
-        self.inst(tail, args.clone(), instance.clone());
+        let reversed = self.n("reversed");
+        self.need(Bus::ArrayReverse, [args.clone(), reversed.clone()]);
+        self.inst(tail, reversed, instance.clone());
         self.need(Bus::LocalsAfter, [params.clone(), c(0)]);
         self.need(Bus::ClosePi, [instance, params.clone(), out.clone()]);
         self.conclusion(Bus::NestedCopy, [ind, source, levels, args, params, out]);

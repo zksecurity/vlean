@@ -884,8 +884,9 @@ authenticated type from an earlier rank. They use exactly the block's universe
 and parameter counts. The constructor form also authenticates its source parent
 and position. After universe instantiation, `PiTail` removes the specified
 number of syntactic Pi binders. One substitution instantiates the remaining
-body with the container's parameter arguments. The result is closed over the
-outer declaration's parameters.
+body with the container's parameter arguments in reverse binder order, so the
+innermost binder is entry zero. The result is closed over the outer declaration's
+parameters.
 
 The nested-site rules classify applications before visiting their children. A
 nonconstant head, an application of one of the block's own types, or a
@@ -901,8 +902,9 @@ types. Ordinary nodes rebuild their processed children in order, and a plain
 application requires a checked miss. A constant in the original block maps to
 the private slot at the same position, preserving its levels. At a replacement
 site with an existing template, the rule abstracts the current parameter
-application and compares its digest to the template body. `LamTail` skips the
-template's outer parameter binders. The replacement uses the auxiliary at that
+application by closing it over the constructor's parameter binders, then compares
+its body digest to the template body. `LamTail` skips the binders of both lambdas.
+The replacement uses the auxiliary at that
 position with the outer block's levels and parameters, followed by the original
 index suffix. The suffix is copied directly.
 
@@ -927,6 +929,26 @@ parameters, checks expansion of the body, and closes it over the same binders.
 The result must match the authenticated private constructor at that position.
 The scan finishes only after consuming all private types, public constructors,
 and discovered templates.
+
+The restoration rules open a generated recursor type or rule over the original
+parameter binders. Ordinary private aliases preserve their universe instances.
+An auxiliary type head restores the specialized container from its recipe.
+An auxiliary constructor head uses the authenticated source constructor at the
+recipe's universe instance and parameters. Both cases replace the leading
+arguments with the recipe applied to the opened parameters, then append the
+original suffix without descending into it. Outside a replacement, restoration
+walks the children and preserves binder domains that contain no private references.
+
+The map seal pairs the completed scan with the same private family admission.
+It uses the original type and constructor prefixes to identify the auxiliary
+suffixes. The scan authenticates the source constructor and recipe at every
+auxiliary position. The ordinary alias arrays pair original types and
+constructors and then all recursors in declaration order. The private family's
+elimination mode determines the universe shift applied to recipes.
+
+The template typing fold checks each closed recipe as a term. These judgments
+check that the restored container applications are well typed in the public
+parameter context.
 
 ## 10. Batch boundary
 
@@ -1242,8 +1264,6 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `pi-tail-step` | E: `body, t, tail`; N: `n` | `PiTail(t,n,tail)` | — |
 | `lam-tail-nil` | E: `t` | `LamTail(t,0,t)` | — |
 | `lam-tail-step` | E: `body, t, tail`; N: `n` | `LamTail(t,n,tail)` | — |
-| `nested-copy-type` | E: `instance, out, shifted, t, tail`; C: `c`; LA: `us`; EA: `args, params`; N: `count, i, np, u`; D: `root` | `NestedCopy(c,c,us,args,params,out)` @r | 0: `ConstType(c)=(u,t)` |
-| `nested-copy-ctor` | E: `instance, out, shifted, t, tail`; C: `c, k`; LA: `us`; EA: `args, params`; N: `count, i, j, np, u`; D: `root` | `NestedCopy(c,k,us,args,params,out)` @r | 0: `ConstType(k)=(u,t)` |
 | `nested-miss-head` | E: `e, head`; EA: `args, block` | `NestedMiss(e,block)` @r | — |
 | `nested-miss-constant` | E: `e, head`; EA: `args, block`; C: `c` | `NestedMiss(e,block)` @r | — |
 | `nested-site-short` | E: `e, head`; EA: `all, block`; C: `c`; N: `is_rec, nctors, ni, np` | `NestedMiss(e,block)` @r | 0: `IndData(c,np,ni,nctors,is_rec)` |
@@ -1298,43 +1318,49 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `array-occurs-nil` | EA: `block, xs` | `ArrayOccurs(xs,block)=0` | — |
 | `array-occurs-snoc` | E: `e`; EA: `block, p, xs`; N: `bit, head, inner` | `ArrayOccurs(xs,block)=bit` | — |
 
-The `nested-expand-*` rows additionally share E: `e, out`, EA: `block, shadows,
-templates, params`, LA: `levels` and N: `before, after`. Write `Expand(x,y,a,b)`
-for the ranked `NestedExpand` fact over that same context.
-
-| Rule | Additional fields | Conclusion | Earlier premises |
-|---|---|---|---|
-| `nested-expand-leaf` | — | `Expand(e,out,before,after)` | — |
-| `nested-expand-const` | C: `c` | `Expand(e,out,before,after)` | — |
-| `nested-expand-shadow` | E: `entry, replacement`; C: `c, target`; N: `i` | `Expand(e,out,before,after)` | — |
-| `nested-expand-app` | E: `x, x_new, y, y_new`; N: `middle` | `Expand(e,out,before,after)` | 0: `NestedMiss(e,block)`; 1: `Expand(x,x_new,before,middle)`; 2: `Expand(y,y_new,middle,after)` |
-| `nested-expand-lam`, `nested-expand-pi` | E: `x, x_new, y, y_new`; N: `middle` | `Expand(e,out,before,after)` | 0: `Expand(x,x_new,before,middle)`; 1: `Expand(y,y_new,middle,after)` |
-| `nested-expand-let` | E: `x, x_new, y, y_new, z, z_new`; N: `middle, next` | `Expand(e,out,before,after)` | 0: `Expand(x,x_new,before,middle)`; 1: `Expand(y,y_new,middle,next)`; 2: `Expand(z,z_new,next,after)` |
-| `nested-expand-proj` | E: `x, x_new`; C: `owner`; N: `i` | `Expand(e,out,before,after)` | 0: `Expand(x,x_new,before,after)` |
-| `nested-expand-reuse` | E: `abstracted, app, applied, entry, head, matched, recipe, target_head`; C: `c, target`; LA: `us`; EA: `args, indices`; N: `d, i`; D: `D` | `Expand(e,out,before,after)` | 0: `NestedSite(e,block,c,us,args,indices)` |
-| `nested-expand-new` | Fields of `nested-expand-reuse`, N: `count, np, position, u`; D: `root` | `Expand(e,out,before,after)` | 0: `NestedSite(e,block,c,us,args,indices)`; 1: `NestedTypeGroup(block,shadows,templates,params,args,us,before,u,np,count,root,count)` |
-
 | Rule | Fields | Conclusion | Earlier premises |
 |---|---|---|---|
+| `nested-copy-type` | E: `instance, out, shifted, t, tail`; EA: `args, params, reversed`; LA: `us`; C: `c`; N: `count, i, np, u`; D: `root` | `NestedCopy(c,c,us,args,params,out)` @r | 0: `ConstType(c)=(u,t)` |
+| `nested-copy-ctor` | E: `instance, out, shifted, t, tail`; EA: `args, params, reversed`; LA: `us`; C: `c, k`; N: `count, i, j, np, u`; D: `root` | `NestedCopy(c,k,us,args,params,out)` @r | 0: `ConstType(k)=(u,t)` |
+| `nested-expand-leaf` | E: `e, out`; EA: `block, params, shadows, templates`; LA: `levels`; N: `after, before` | `NestedExpand(block,shadows,templates,params,levels,e,out,before,after)` @r | — |
+| `nested-expand-const` | E: `e, out`; EA: `block, params, shadows, templates`; LA: `levels`; C: `c`; N: `after, before` | `NestedExpand(block,shadows,templates,params,levels,e,out,before,after)` @r | — |
+| `nested-expand-shadow` | E: `e, entry, out, replacement`; EA: `block, params, shadows, templates`; LA: `levels`; C: `c, target`; N: `after, before, i` | `NestedExpand(block,shadows,templates,params,levels,e,out,before,after)` @r | — |
+| `nested-expand-app` | E: `e, out, x, x_new, y, y_new`; EA: `block, params, shadows, templates`; LA: `levels`; N: `after, before, middle` | `NestedExpand(block,shadows,templates,params,levels,e,out,before,after)` @r | 0: `NestedMiss(e,block)`; 1: `NestedExpand(block,shadows,templates,params,levels,x,x_new,before,middle)`; 2: `NestedExpand(block,shadows,templates,params,levels,y,y_new,middle,after)` |
+| `nested-expand-lam` | E: `e, out, x, x_new, y, y_new`; EA: `block, params, shadows, templates`; LA: `levels`; N: `after, before, middle` | `NestedExpand(block,shadows,templates,params,levels,e,out,before,after)` @r | 0: `NestedExpand(block,shadows,templates,params,levels,x,x_new,before,middle)`; 1: `NestedExpand(block,shadows,templates,params,levels,y,y_new,middle,after)` |
+| `nested-expand-pi` | E: `e, out, x, x_new, y, y_new`; EA: `block, params, shadows, templates`; LA: `levels`; N: `after, before, middle` | `NestedExpand(block,shadows,templates,params,levels,e,out,before,after)` @r | 0: `NestedExpand(block,shadows,templates,params,levels,x,x_new,before,middle)`; 1: `NestedExpand(block,shadows,templates,params,levels,y,y_new,middle,after)` |
+| `nested-expand-let` | E: `e, out, x, x_new, y, y_new, z, z_new`; EA: `block, params, shadows, templates`; LA: `levels`; N: `after, before, middle, next` | `NestedExpand(block,shadows,templates,params,levels,e,out,before,after)` @r | 0: `NestedExpand(block,shadows,templates,params,levels,x,x_new,before,middle)`; 1: `NestedExpand(block,shadows,templates,params,levels,y,y_new,middle,next)`; 2: `NestedExpand(block,shadows,templates,params,levels,z,z_new,next,after)` |
+| `nested-expand-proj` | E: `e, out, x, x_new`; EA: `block, params, shadows, templates`; LA: `levels`; C: `owner`; N: `after, before, i` | `NestedExpand(block,shadows,templates,params,levels,e,out,before,after)` @r | 0: `NestedExpand(block,shadows,templates,params,levels,x,x_new,before,after)` |
+| `nested-expand-reuse` | E: `abstracted, app, applied, e, entry, head, matched, out, probe, recipe, target_head`; EA: `args, block, indices, params, shadows, templates`; LA: `levels, us`; C: `c, target`; N: `after, before, i`; D: `D` | `NestedExpand(block,shadows,templates,params,levels,e,out,before,after)` @r | 0: `NestedSite(e,block,c,us,args,indices)` |
 | `template-absent-nil` | EA: `templates`; N: `nparams`; D: `D` | `TemplateAbsent(templates,nparams,0,D)` | — |
 | `template-absent-step` | E: `entry, tail`; EA: `templates`; N: `i, nparams`; D: `D, entry-digest` | `TemplateAbsent(templates,nparams,i+1,D)` | — |
-| `nested-group-nil` | EA: `args, block, params, shadows, templates`; LA: `us`; N: `count, np, start, u`; D: `root` | `NestedTypeGroup(block,shadows,templates,params,args,us,start,u,np,count,root,0)` | — |
-| `nested-group-step` | Fields of `nested-group-nil`, E: `app, entry, head, out, recipe`; C: `source, target`; N: `i` | `NestedTypeGroup(block,shadows,templates,params,args,us,start,u,np,count,root,i+1)` | 0: `NestedTypeGroup(block,shadows,templates,params,args,us,start,u,np,count,root,i)`; 1: `NestedCopy(source,source,us,args,params,out)` |
-| `nested-ctors-nil` | C: `c`; LA: `us`; EA: `args, ctors, params, raw` | `NestedCtorCopies(c,us,args,params,raw,ctors,0)` @r | — |
-| `nested-ctors-step` | Fields of `nested-ctors-nil`, E: `entry, ty`; C: `k`; N: `j` | `NestedCtorCopies(c,us,args,params,raw,ctors,j+1)` @r | 0: `NestedCtorCopies(c,us,args,params,raw,ctors,j)`; 1: `NestedCopy(c,k,us,args,params,ty)` |
-| `nested-ctors-seal` | Fields of `nested-ctors-nil`, E: `app, head, recipe`; N: `is_rec, nctors, ni, np` | `NestedCtorList(recipe,raw,ctors)` @r | 0: `IndData(c,np,ni,nctors,is_rec)`; 1: `NestedCtorCopies(c,us,args,params,raw,ctors,nctors)` |
-
-The scan and visit rows share EA: `block, shadows, templates, public_ctors`,
-LA: `levels` and N: `np`. The following facts omit those shared keys.
-
-| Rule | Additional fields | Conclusion | Earlier premises |
-|---|---|---|---|
-| `nested-visit-nil` | C: `parent`; EA: `raw`; N: `offset, original, start` | `NestedVisit(parent,raw,start,offset,original,0,start)` @r | — |
-| `nested-visit-step` | Fields of `nested-visit-nil`, E: `body, entry, new_ty, out, ty`; EA: `params`; C: `k, original_ctor`; N: `after, before, j, u` | `NestedVisit(parent,raw,start,offset,original,j+1,after)` @r | 0: `NestedVisit(parent,raw,start,offset,original,j,before)`; 1: `NestedExpand(block,shadows,templates,params,levels,body,out,before,after)`; 2: `ConstType(k)=(u,new_ty)` |
-| `nested-scan-nil` | — | `NestedScan(0,0,0)` @r | — |
-| `nested-scan-original` | E: `entry, original_entry`; EA: `raw`; C: `c, parent`; N: `after, before, count, i, is_rec, ni, offset` | `NestedScan(i+1,after,offset+count)` @r | 0: `NestedScan(i,before,offset)`; 1: `IndData(parent,np,ni,count,is_rec)`; 2: `NestedVisit(parent,raw,before,offset,1,count,after)` |
-| `nested-scan-aux` | E: `entry, recipe`; EA: `ctor_sources, raw`; C: `parent`; N: `after, before, count, i, is_rec, ni, offset` | `NestedScan(i+1,after,offset)` @r | 0: `NestedScan(i,before,offset)`; 1: `IndData(parent,np,ni,count,is_rec)`; 2: `NestedVisit(parent,raw,before,offset,0,count,after)`; 3: `NestedCtorList(recipe,raw,ctor_sources)` |
-| `nested-scan-finish` | — | `NestedCompiled()` @r | 0: `NestedScan(type_count,aux_count,original_ctor_count)` |
+| `nested-group-nil` | EA: `args, block, params, shadows, templates`; LA: `us`; N: `count, np, start, u`; D: `root` | `NestedTypeGroup(block,shadows,templates,params,args,us,start,u,np,count,root,0)` @r | — |
+| `nested-group-step` | E: `app, entry, head, out, recipe`; EA: `args, block, params, shadows, templates`; LA: `us`; C: `source, target`; N: `count, i, np, start, u`; D: `root` | `NestedTypeGroup(block,shadows,templates,params,args,us,start,u,np,count,root,i+1)` @r | 0: `NestedTypeGroup(block,shadows,templates,params,args,us,start,u,np,count,root,i)`; 1: `NestedCopy(source,source,us,args,params,out)` |
+| `nested-expand-new` | E: `abstracted, app, applied, e, entry, head, matched, out, probe, recipe, target_head`; EA: `args, block, indices, params, shadows, templates`; LA: `levels, us`; C: `c, target`; N: `after, before, count, i, np, position, u`; D: `D, root` | `NestedExpand(block,shadows,templates,params,levels,e,out,before,after)` @r | 0: `NestedSite(e,block,c,us,args,indices)`; 1: `NestedTypeGroup(block,shadows,templates,params,args,us,before,u,np,count,root,count)` |
+| `nested-ctors-nil` | EA: `args, ctors, params, raw`; LA: `us`; C: `c` | `NestedCtorCopies(c,us,args,params,raw,ctors,0)` @r | — |
+| `nested-ctors-step` | E: `entry, ty`; EA: `args, ctors, params, raw`; LA: `us`; C: `c, k`; N: `j` | `NestedCtorCopies(c,us,args,params,raw,ctors,j+1)` @r | 0: `NestedCtorCopies(c,us,args,params,raw,ctors,j)`; 1: `NestedCopy(c,k,us,args,params,ty)` |
+| `nested-ctors-seal` | E: `app, head, recipe`; EA: `args, ctors, params, raw`; LA: `us`; C: `c`; N: `is_rec, nctors, ni, np` | `NestedCtorList(recipe,raw,ctors)` @r | 0: `IndData(c,np,ni,nctors,is_rec)`; 1: `NestedCtorCopies(c,us,args,params,raw,ctors,nctors)` |
+| `nested-visit-nil` | E: `recipe`; EA: `block, ctor_recipes, local_sources, public_ctors, raw, shadow_ctors, shadows, source_ctors, templates`; LA: `levels`; C: `parent`; N: `np, offset, original, shadow_offset, start` | `NestedVisit(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,parent,raw,start,offset,original,shadow_offset,local_sources,recipe,0,start)` @r | — |
+| `nested-visit-step` | E: `body, entry, new_ty, out, private_entry, recipe, source_entry, ty`; EA: `block, ctor_recipes, local_sources, params, public_ctors, raw, shadow_ctors, shadows, source_ctors, templates`; LA: `levels`; C: `k, original_ctor, parent`; N: `after, before, j, np, offset, original, shadow_offset, start, u` | `NestedVisit(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,parent,raw,start,offset,original,shadow_offset,local_sources,recipe,j+1,after)` @r | 0: `NestedVisit(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,parent,raw,start,offset,original,shadow_offset,local_sources,recipe,j,before)`; 1: `NestedExpand(block,shadows,templates,params,levels,body,out,before,after)`; 2: `ConstType(k)=(u,new_ty)` |
+| `nested-scan-nil` | EA: `block, ctor_recipes, public_ctors, shadow_ctors, shadows, source_ctors, templates`; LA: `levels`; N: `np` | `NestedScan(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,0,0,0,0)` @r | — |
+| `nested-scan-original` | E: `entry, original_entry`; EA: `block, ctor_recipes, public_ctors, raw, shadow_ctors, shadows, source_ctors, templates`; LA: `levels`; C: `c, parent`; N: `after, before, count, i, is_rec, ni, np, offset, shadow_offset` | `NestedScan(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i+1,after,offset+count,shadow_offset+count)` @r | 0: `NestedScan(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i,before,offset,shadow_offset)`; 1: `IndData(parent,np,ni,count,is_rec)`; 2: `NestedVisit(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,parent,raw,before,offset,1,shadow_offset,0,0,count,after)` |
+| `nested-scan-aux` | E: `entry, recipe`; EA: `block, ctor_recipes, ctor_sources, public_ctors, raw, shadow_ctors, shadows, source_ctors, templates`; LA: `levels`; C: `parent`; N: `after, before, count, i, is_rec, ni, np, offset, shadow_offset` | `NestedScan(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i+1,after,offset,shadow_offset+count)` @r | 0: `NestedScan(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i,before,offset,shadow_offset)`; 1: `IndData(parent,np,ni,count,is_rec)`; 2: `NestedVisit(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,parent,raw,before,offset,0,shadow_offset,ctor_sources,recipe,count,after)`; 3: `NestedCtorList(recipe,raw,ctor_sources)` |
+| `nested-scan-finish` | EA: `block, ctor_recipes, public_ctors, shadow_ctors, shadows, source_ctors, templates`; LA: `levels`; N: `np` | `NestedCompiled(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes)` @r | 0: `NestedScan(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,type_count,aux_count,original_ctor_count,all_ctor_count)` |
+| `nested-restore-plain` | E: `e, out`; EA: `aliases, aux_ctors, aux_types, ctor_recipes, ctor_sources, params, targets, templates`; LA: `shifted` | `NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,e,out)` @r | — |
+| `nested-restore-alias` | E: `e, from, out, to`; EA: `aliases, aux_ctors, aux_types, ctor_recipes, ctor_sources, params, targets, templates`; LA: `shifted`; C: `new, old`; N: `i` | `NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,e,out)` @r | — |
+| `nested-restore-type` | E: `app, e, entry, head, instantiated, out, recipe, tail`; EA: `aliases, all, aux_ctors, aux_types, ctor_recipes, ctor_sources, leading, params, rest, reversed, targets, templates`; LA: `shifted`; C: `aux`; N: `i` | `NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,e,out)` @r | — |
+| `nested-restore-ctor` | E: `app, applied, container, ctor_head, e, entry, head, instantiated, out, recipe, source, tail`; EA: `aliases, all, args, aux_ctors, aux_types, ctor_recipes, ctor_sources, leading, params, rest, reversed, targets, templates`; LA: `shifted`; C: `aux, external`; N: `i` | `NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,e,out)` @r | — |
+| `nested-restore-app` | E: `e, head, out, x, x_new, y, y_new`; EA: `aliases, all, aux_ctors, aux_types, ctor_recipes, ctor_sources, params, targets, templates`; LA: `shifted`; C: `head_slot` | `NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,e,out)` @r | 0: `NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,x,x_new)`; 1: `NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,y,y_new)` |
+| `nested-restore-lam` | E: `e, out, x, x_new, y, y_new`; EA: `aliases, aux_ctors, aux_types, ctor_recipes, ctor_sources, params, targets, templates`; LA: `shifted` | `NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,e,out)` @r | 0: `NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,x,x_new)`; 1: `NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,y,y_new)` |
+| `nested-restore-pi` | E: `e, out, x, x_new, y, y_new`; EA: `aliases, aux_ctors, aux_types, ctor_recipes, ctor_sources, params, targets, templates`; LA: `shifted` | `NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,e,out)` @r | 0: `NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,x,x_new)`; 1: `NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,y,y_new)` |
+| `nested-restore-let` | E: `e, out, x, x_new, y, y_new, z, z_new`; EA: `aliases, aux_ctors, aux_types, ctor_recipes, ctor_sources, params, targets, templates`; LA: `shifted` | `NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,e,out)` @r | 0: `NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,x,x_new)`; 1: `NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,y,y_new)`; 2: `NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,z,z_new)` |
+| `nested-restore-proj` | E: `e, out, x, x_new`; EA: `aliases, aux_ctors, aux_types, ctor_recipes, ctor_sources, params, targets, templates`; LA: `shifted`; C: `owner`; N: `i` | `NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,e,out)` @r | 0: `NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,x,x_new)` |
+| `nested-restore-rec` | E: `body, e, out, restored`; EA: `aliases, aux_ctors, aux_types, ctor_recipes, ctor_sources, params, targets, templates`; LA: `shifted`; N: `np` | `NestedRestored(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,np,e,out)` @r | 0: `NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,body,restored)` |
+| `nested-restore-rule` | E: `body, e, out, restored`; EA: `aliases, aux_ctors, aux_types, ctor_recipes, ctor_sources, params, targets, templates`; LA: `shifted`; N: `np` | `NestedRestored(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,np,e,out)` @r | 0: `NestedRestore(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,params,body,restored)` |
+| `nested-map-seal` | EA: `aliases, aux_ctors, aux_types, block, ctor_recipes, ctor_sources, original_ctors, original_public, original_shadow, original_types, public_ctors, public_recs, shadow_ctors, shadow_recs, shadows, source_ctors, targets, templates`; LA: `levels, shifted`; N: `count, is_rec, large, nminors, np, u` | `NestedMaps(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,shadow_recs,public_recs,u,count,nminors,is_rec,large)` @r | 0: `NestedCompiled(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes)`; 1: `FamilySeal(shadows,shadow_recs,u,np,count,nminors,is_rec,large)` |
+| `nested-template-nil` | EA: `templates` | `NestedTemplatesChecked(templates)` @r | — |
+| `nested-template-snoc` | E: `recipe, ty`; EA: `prefix, templates` | `NestedTemplatesChecked(templates)` @r | 0: `NestedTemplatesChecked(prefix)`; 1: `Check(recipe,ty)` |
+| `reverse-nil` | EA: `xs` | `ArrayReverse(xs,xs)` | — |
+| `reverse-snoc` | E: `x`; EA: `args, nil, out, p, prev, xs` | `ArrayReverse(xs,out)` | — |
 
 ### 14.2 Import info fields
 

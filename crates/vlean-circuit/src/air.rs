@@ -130,6 +130,12 @@ pub(crate) enum Bus {
     NestedVisit,
     NestedScan,
     NestedCompiled,
+    NestedRestore,
+    NestedRestored,
+    FamilySeal,
+    NestedMaps,
+    ArrayReverse,
+    NestedTemplatesChecked,
 }
 
 impl Bus {

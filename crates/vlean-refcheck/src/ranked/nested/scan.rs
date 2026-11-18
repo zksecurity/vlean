@@ -1,7 +1,7 @@
 use super::*;
 
 impl Replay<'_, '_> {
-    fn nested_block_context(&self) -> [u64; 6] {
+    pub(super) fn nested_block_context(&self) -> [u64; 9] {
         [
             "block",
             "shadows",
@@ -9,6 +9,9 @@ impl Replay<'_, '_> {
             "public_ctors",
             "levels",
             "np",
+            "shadow_ctors",
+            "source_ctors",
+            "ctor_recipes",
         ]
         .map(|key| self.n(key))
     }
@@ -17,12 +20,33 @@ impl Replay<'_, '_> {
         use StructuralFact::{ClosePi, CtorOf, Get, LevelParams, LocalsAfter, Uniform};
         let n = |key| self.n(key);
         let context = self.nested_block_context();
-        let [block, shadows, templates, public_ctors, levels, np] = context;
+        let [block, shadows, templates, public_ctors, levels, np, shadow_ctors, source_ctors, ctor_recipes] =
+            context;
         let [parent, raw, start, offset, original] =
             ["parent", "raw", "start", "offset", "original"].map(n);
         require(original <= 1, "nested visit origin must be a bit")?;
+        let shadow_offset = n("shadow_offset");
+        let [local_sources, recipe] = if original == 0 {
+            ["local_sources", "recipe"].map(n)
+        } else {
+            [0, 0]
+        };
         let key = |j, cursor| {
-            Fact::NestedVisit(context, [parent, raw, start, offset, original, j, cursor])
+            Fact::NestedVisit(
+                context,
+                [
+                    parent,
+                    raw,
+                    start,
+                    offset,
+                    original,
+                    shadow_offset,
+                    local_sources,
+                    recipe,
+                    j,
+                    cursor,
+                ],
+            )
         };
         if form == "nil" {
             return Ok(key(0, start));
@@ -43,6 +67,10 @@ impl Replay<'_, '_> {
             ),
         )?;
         self.premise(2, Fact::ConstType(k, u, new_ty))?;
+        let private_entry = n("private_entry");
+        self.structural
+            .premise(Get(shadow_ctors, shadow_offset + j, private_entry))?;
+        self.check_const_entry(private_entry, k)?;
         require(
             self.stores.expression_arrays.get(params)?.len == np
                 && self.stores.level_arrays.get(levels)?.len == u,
@@ -70,6 +98,17 @@ impl Replay<'_, '_> {
             )?;
             self.structural
                 .premise(Uniform(body, block, params, levels))?;
+        } else {
+            let position = shadow_offset
+                .checked_sub(offset)
+                .ok_or_else(|| Error("invalid private constructor offset".into()))?
+                + j;
+            let source = n("source_entry");
+            self.structural.premise(Get(local_sources, j, source))?;
+            self.structural
+                .premise(Get(source_ctors, position, source))?;
+            self.structural
+                .premise(Get(ctor_recipes, position, recipe))?;
         }
         Ok(key(j + 1, after))
     }
@@ -78,18 +117,27 @@ impl Replay<'_, '_> {
         use StructuralFact::Get;
         let n = |key| self.n(key);
         let context = self.nested_block_context();
-        let [block, shadows, templates, public_ctors, _, np] = context;
-        let state = |i, cursor, offset| Fact::NestedScan(context, [i, cursor, offset]);
+        let [block, shadows, templates, public_ctors, _, np, shadow_ctors, source_ctors, ctor_recipes] =
+            context;
+        let state = |i, cursor, offset, shadow_offset| {
+            Fact::NestedScan(context, [i, cursor, offset, shadow_offset])
+        };
         let len = |id| self.stores.expression_arrays.get(id).map(|a| a.len);
         match form {
-            "nil" => Ok(state(0, 0, 0)),
+            "nil" => Ok(state(0, 0, 0, 0)),
             "finish" => {
                 let (originals, aux, total) = (len(block)?, len(templates)?, len(shadows)?);
                 require(
                     originals > 0 && aux > 0 && total == originals + aux,
                     "nested expansion has an incomplete type map",
                 )?;
-                self.premise(0, state(total, aux, len(public_ctors)?))?;
+                let (offset, total_ctors) = (len(public_ctors)?, len(shadow_ctors)?);
+                require(
+                    total_ctors == offset + len(source_ctors)?
+                        && total_ctors == offset + len(ctor_recipes)?,
+                    "nested expansion has an incomplete constructor map",
+                )?;
+                self.premise(0, state(total, aux, offset, total_ctors))?;
                 Ok(Fact::NestedCompiled(context))
             }
             "original" | "aux" => {
@@ -99,7 +147,13 @@ impl Replay<'_, '_> {
                 ]
                 .map(n);
                 let original = form == "original";
-                self.premise(0, state(i, before, offset))?;
+                let shadow_offset = n("shadow_offset");
+                self.premise(0, state(i, before, offset, shadow_offset))?;
+                let [local_sources, recipe] = if original {
+                    [0, 0]
+                } else {
+                    ["ctor_sources", "recipe"].map(n)
+                };
                 self.structural.premise(Get(shadows, i, entry))?;
                 self.check_const_entry(entry, parent)?;
                 self.premise(1, Fact::IndData(parent, [np, ni, count, recursive]))?;
@@ -114,6 +168,9 @@ impl Replay<'_, '_> {
                             before,
                             offset,
                             u64::from(original),
+                            shadow_offset,
+                            local_sources,
+                            recipe,
                             count,
                             after,
                         ],
@@ -133,7 +190,6 @@ impl Replay<'_, '_> {
                     )?;
                     offset + count
                 } else {
-                    let [recipe, ctor_sources] = ["recipe", "ctor_sources"].map(n);
                     let aux = i
                         .checked_sub(len(block)?)
                         .filter(|&aux| aux < before)
@@ -141,16 +197,16 @@ impl Replay<'_, '_> {
                             Error("nested expansion visited an undiscovered auxiliary".into())
                         })?;
                     self.structural.premise(Get(templates, aux, recipe))?;
-                    self.premise(3, Fact::NestedCtorList(recipe, raw, ctor_sources))?;
+                    self.premise(3, Fact::NestedCtorList(recipe, raw, local_sources))?;
                     offset
                 };
-                Ok(state(i + 1, after, next))
+                Ok(state(i + 1, after, next, shadow_offset + count))
             }
             _ => unreachable!(),
         }
     }
 
-    fn check_const_entry(&self, entry: Id, id: Id) -> Result<()> {
+    pub(super) fn check_const_entry(&self, entry: Id, id: Id) -> Result<()> {
         require(
             matches!(self.stores.expressions.get(entry)?.node, ExprNode::Const { slot, .. } if slot == id),
             "nested expansion entry refers to a different slot",

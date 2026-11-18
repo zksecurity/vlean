@@ -44,9 +44,14 @@ enum Fact {
     NestedTypeGroup([u64; 10], vlean_cert::Digest, u64),
     NestedCtorCopies([u64; 6], u64),
     NestedCtorList(Id, Id, Id),
-    NestedVisit([u64; 6], [u64; 7]),
-    NestedScan([u64; 6], [u64; 3]),
-    NestedCompiled([u64; 6]),
+    NestedVisit([u64; 9], [u64; 10]),
+    NestedScan([u64; 9], [u64; 4]),
+    NestedCompiled([u64; 9]),
+    NestedRestore([u64; 8], Id, Id, Id),
+    NestedRestored([u64; 8], u64, Id, Id),
+    FamilySeal([u64; 8]),
+    NestedMaps([u64; 9], [u64; 8], [u64; 7]),
+    NestedTemplatesChecked(Id),
 }
 
 #[derive(Default)]
@@ -176,6 +181,12 @@ impl Facts {
             replay.nested_visit(form)?
         } else if let Some(form) = name.strip_prefix("nested-scan-") {
             replay.nested_scan(form)?
+        } else if let Some(form) = name.strip_prefix("nested-restore-") {
+            replay.nested_restore(form)?
+        } else if name == "nested-map-seal" {
+            replay.nested_map()?
+        } else if name.starts_with("nested-template-") {
+            replay.nested_check_templates(name == "nested-template-snoc")?
         } else if name.starts_with("nested-site-") {
             replay.nested_site(name)?
         } else if matches!(
@@ -234,10 +245,22 @@ impl Facts {
             let mut check = generated;
             check.push(number(&row.fields, "ax"));
             let included = stores.axiom_union(&check, None)?;
-            return require(
+            require(
                 hash::to_u32s(&included) == expected,
                 "recursor uses an axiom outside its block",
-            );
+            )?;
+            let n = |key| number(&row.fields, key);
+            let block = n("block");
+            Fact::FamilySeal([
+                block,
+                n("rec_entries"),
+                stores.level_arrays.get(n("shifted"))?.len,
+                stores.expression_arrays.get(n("params"))?.len,
+                stores.expression_arrays.get(block)?.len,
+                stores.expression_arrays.get(n("minors"))?.len,
+                u64::from(self.recursive_blocks.contains(&(block, rank))),
+                n("large"),
+            ])
         } else if name == "adm-family" {
             let ids = replay.family_admission()?;
             let rec = replay.n("r");

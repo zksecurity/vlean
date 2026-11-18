@@ -40,6 +40,7 @@ pub(crate) enum Fact {
     BlockType(vlean_cert::Digest, [u64; 5]),
     PiTail(Id, u64, Id),
     LamTail(Id, u64, Id),
+    ArrayReverse(Id, Id),
     TemplateAbsent(Id, u64, u64, vlean_cert::Digest),
     Zero(Id),
     Pos(Id),
@@ -103,6 +104,8 @@ pub(crate) fn conclusion(row: &RuleInstance) -> Option<Fact> {
         "pi-tail-step" => PiTail(n("t"), n("n"), n("tail")),
         "lam-tail-nil" => LamTail(n("t"), 0, n("t")),
         "lam-tail-step" => LamTail(n("t"), n("n"), n("tail")),
+        "reverse-nil" => ArrayReverse(n("xs"), n("xs")),
+        "reverse-snoc" => ArrayReverse(n("xs"), n("out")),
         "template-absent-nil" | "template-absent-step" => TemplateAbsent(
             n("templates"),
             n("nparams"),
@@ -287,6 +290,32 @@ impl Structural {
                 )?;
             }
             "pi-tail-nil" | "lam-tail-nil" => (),
+            "reverse-nil" => require(
+                *array("xs")? == ArrayNode::Nil,
+                "expected empty reversal input",
+            )?,
+            "reverse-snoc" => {
+                let [p, x, prev, out] = ["p", "x", "prev", "out"].map(n);
+                require(
+                    *array("xs")?
+                        == (ArrayNode::Snoc {
+                            prefix: p,
+                            entry: x,
+                        }),
+                    "reversal did not take the final entry",
+                )?;
+                require(
+                    *array("nil")? == ArrayNode::Nil
+                        && *array("args")?
+                            == (ArrayNode::Snoc {
+                                prefix: n("nil"),
+                                entry: x,
+                            }),
+                    "reversal requires a singleton array of the final entry",
+                )?;
+                premise(ArrayReverse(p, prev))?;
+                premise(Concat(n("args"), prev, out))?;
+            }
             "template-absent-nil" => (),
             "template-absent-step" => {
                 let [templates, nparams, i, entry, tail] =
