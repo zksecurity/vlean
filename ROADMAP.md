@@ -18,8 +18,8 @@ the glossary (Appendix C), the stack notes (Appendix D), and the list of things 
   35, 36, 38, and the revisions of rows 2 and 18) were decided or confirmed by the user. If a step
   shows one of them is wrong, stop and report; do not work around it.
 - **Pinned stack.** stark-backend tag `v2.1.0` (commit `a6b4761`) and openvm commit `df4e8c5`;
-  Lean `v4.36.0`, lean4export `df81913`, Mathlib `7bf7466` (Appendix B). Do not upgrade without
-  asking.
+  Lean `v4.36.0`, lean4export `df81913`, Mathlib `7bf7466` (Appendix B); Rust 1.100.0
+  (`rust-toolchain.toml`, Appendix A row 50). Do not upgrade without asking.
 - **Trusted and untrusted code.** The rule catalog, the circuits (and later the DSL), `vlean-hash`,
   and the verifier are trusted and are reviewed against the security checklist (section 12). The
   importer, planner, tracer, and prover are not trusted and need to be correct only for

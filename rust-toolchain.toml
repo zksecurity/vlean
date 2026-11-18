@@ -1,4 +1,6 @@
 [toolchain]
-# Matches openvm df4e8c5 (rust-version 1.91.1); stark-backend v2.1.0 pins 1.90.0.
-channel = "1.91.1"
+# Pinned exactly for reproducible builds (decided 2026-11-18, DESIGN.md Appendix A). The pinned
+# dependencies declare older minimum versions (openvm df4e8c5: rust-version 1.91.1;
+# stark-backend v2.1.0: 1.90.0); we build them with this newer compiler.
+channel = "1.100.0"
 components = ["clippy", "rustfmt"]

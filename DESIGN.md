@@ -2457,6 +2457,7 @@ discharged, which yields an honest conditional proof.
 | 47 | Direct constructor admission | Fold exact constructor and computation-rule arrays. Publish constructors only with checked block context and exact list membership. Use one rank for block members and earlier typing evidence for closed external fields (section 11.12). | Draft choice in C1 |
 | 48 | Admission intervals | Reserve a disjoint rank interval for each staged inductive block. Its ordered type array identifies the interval. Provisional type facts require completion by the same block, and other admissions use point intervals (section 8.9). | Draft choice in C1 |
 | 49 | Kernel AIR count | Selector groups for cold-path rules: row-local rule AIRs used only for inductive admission become members of a group AIR behind boolean selectors, sharing a column pool, with every member constraint and count scoped by its selector and no shared interaction slots; hot rules stay one AIR per rule (section 8.13). Independently reviewed by a second model on 2026-11-18 with no soundness finding; the hardening that followed (construction-time multiplicity-guard and silent-padding checks, key-level mutation tests, `nat-add-*` in their own group) is listed in section 8.13 | User, 2026-11-18 |
+| 50 | Rust toolchain | Pin the exact stable release 1.100.0 (was 1.91.1, openvm's `rust-version`) in `rust-toolchain.toml` and the workspace `rust-version`. The dependency pins are unchanged (stark-backend `v2.1.0` at `a6b4761`, openvm `df4e8c5`, Plonky3 `=0.4.3`, `Cargo.lock` untouched); they declare older minimum versions and build unchanged with the newer compiler (Appendix D) | User, 2026-11-18 |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
 Rows 19 to 29, 34, 37, 39, 40, 41, 42, 43, 44, and 45 were written into the draft without being put to the user as questions. They are the
@@ -2505,6 +2506,7 @@ Pins (roadmap step 3, 2026-11-17):
 | Lean toolchain | `leanprover/lean4:v4.36.0` (githash `611c117`) |
 | lean4export | `df81913` (export format 3.1.0), built with its `lean-toolchain` set to `v4.36.0` instead of its own `v4.36.0-rc1` |
 | Mathlib | `leanprover-community/mathlib4` master at `7bf7466`, whose toolchain is `v4.36.0`, with the prebuilt cache |
+| Rust toolchain | `1.100.0` (`rust-toolchain.toml`, workspace `rust-version`; since 2026-11-18, before that 1.91.1) |
 
 Revisions read during the research pass. These are what the facts in this document were read from.
 They are not pins; the pins for the Lean side are made in roadmap step 3.
@@ -2633,7 +2635,11 @@ Aggregation in OpenVM, as the model for section 10
 
 Observed while building the stack spike (step 1)
 
-- Build: the workspace uses Rust 1.91.1 (openvm's `rust-version`). stark-backend must be referenced
+- Build: the workspace pins Rust 1.100.0 in `rust-toolchain.toml` (since 2026-11-18; Appendix A,
+  row 50). The pinned dependencies declare older minimum versions (openvm `df4e8c5`:
+  `rust-version` 1.91.1; stark-backend `v2.1.0`: 1.90.0), and build unchanged with the newer
+  compiler. Until 2026-11-18 the workspace used 1.91.1, openvm's `rust-version`; measurements
+  dated before then (section 8.12) were taken with it. stark-backend must be referenced
   as `tag = "v2.1.0"`, exactly as the openvm workspace does, or Cargo treats it as a second source
   and the types do not unify; `Cargo.lock` pins the commit `a6b4761`. `openvm-recursion-circuit`
   pulls in `openvm-circuit` (the VM crate) as a dependency, though nothing of the VM is used.
