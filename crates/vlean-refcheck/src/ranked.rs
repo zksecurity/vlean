@@ -20,7 +20,9 @@ enum Fact {
     Admitted(Id),
     FamilyType(Id, Id, u64),
     FamilyFields(Id, Id, Id, Id, u64),
+    FamilyHyps([u64; 7], Id, Id, Id, u64),
     Tele(Id, Id, Id),
+    OpenTele(Id, Id, Id, u64, Id, Id),
     Positive(Id, Id, Id, Id, u64, u64, u64),
 }
 
@@ -103,7 +105,10 @@ impl Facts {
             replay.reduction()?
         } else if name.starts_with("defeq-") {
             replay.equality()?
-        } else if matches!(name, "tele-nil" | "tele-snoc") {
+        } else if matches!(
+            name,
+            "tele-nil" | "tele-snoc" | "open-tele-nil" | "open-tele-snoc"
+        ) {
             replay.telescope()?
         } else if name.starts_with("positive-") {
             replay.positivity()?
@@ -111,6 +116,8 @@ impl Facts {
             let key = replay.check_ctor_field()?;
             self.fields.entry(key).or_insert(rank);
             return Ok(());
+        } else if name.starts_with("family-hyps-") {
+            replay.family_hyps()?
         } else if name.starts_with("family-fields-") {
             replay.family_fields()?
         } else if name == "adm-family-type" {
@@ -809,7 +816,21 @@ impl Replay<'_, '_> {
         let n = |f| self.n(f);
         let (t, xs) = (n("t"), n("xs"));
         let array = |id| self.stores.expression_arrays.get(id);
-        let result = if self.row.rule == "tele-nil" {
+        let scoped = self.row.rule.starts_with("open-");
+        let (params, raw) = if scoped {
+            (n("params"), n("raw"))
+        } else {
+            (0, 0)
+        };
+        require(raw <= 1, "telescope raw mode must be Boolean")?;
+        let fact = |xs, cursor| {
+            if scoped {
+                Fact::OpenTele(t, n("block"), params, raw, xs, cursor)
+            } else {
+                Fact::Tele(t, xs, cursor)
+            }
+        };
+        let result = if self.row.rule.ends_with("-nil") {
             require(
                 array(xs)?.node == ArrayNode::Nil,
                 "empty telescope uses a nonempty array",
@@ -819,7 +840,30 @@ impl Replay<'_, '_> {
             let (p, cursor, pi) = (n("p"), n("cursor"), n("pi"));
             let (a, x_type, body) = (n("A"), n("X"), n("body"));
             self.expr("pi", ExprNode::Pi { domain: a, body })?;
-            self.premise(0, Fact::Tele(t, p, cursor))?;
+            self.premise(0, fact(p, cursor))?;
+            if scoped {
+                require(
+                    raw == 0 || cursor == pi,
+                    "raw telescope must open a syntactic Pi",
+                )?;
+                let index = array(p)?.len;
+                let shared = n("shared");
+                require(
+                    shared == u64::from(index < array(params)?.len),
+                    "wrong shared parameter position",
+                )?;
+                if shared == 1 {
+                    self.structural
+                        .premise(StructuralFact::Get(params, index, n("x")))?;
+                    self.structural
+                        .premise(StructuralFact::Occurs(a, n("block"), 0))?;
+                } else {
+                    require(
+                        a == x_type,
+                        "fresh local does not carry the exact binder type",
+                    )?;
+                }
+            }
             self.optional_red(1, cursor, pi)?;
             self.optional_eq(2, a, x_type)?;
             require(
@@ -844,7 +888,7 @@ impl Replay<'_, '_> {
                 "open telescope judgment contains loose bound variables",
             )?;
         }
-        Ok(Fact::Tele(t, xs, result))
+        Ok(fact(xs, result))
     }
 
     fn positivity(&self) -> Result<Fact> {

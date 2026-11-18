@@ -2525,6 +2525,7 @@
         "rec_body": "expression",
         "shifted": "level_array",
         "l": "level",
+        "result_level": "level",
         "first": "natural",
         "has_k": "natural",
         "large": "natural",
@@ -2539,11 +2540,39 @@
         "ind_entry": "expression",
         "rec_entry": "expression",
         "i": "natural",
-        "offset": "natural"
+        "offset": "natural",
+        "shared_params": "expression_array",
+        "terminal": "expression"
       },
       "ranked": true,
       "conclusion": "Admitted(c), Admitted(r)",
-      "premises": []
+      "premises": [
+        {
+          "fact": "LvlLeq(result_level,0,l,0)",
+          "optional_equal": [
+            "result_level",
+            "l"
+          ]
+        },
+        {
+          "fact": "LvlLeq(l,0,result_level,0)",
+          "optional_equal": [
+            "result_level",
+            "l"
+          ]
+        },
+        {
+          "fact": "OpenTele(t_shifted,block,shared_params,0,full_indices,terminal)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Red(terminal,result_sort)",
+          "optional_equal": [
+            "terminal",
+            "result_sort"
+          ]
+        }
+      ]
     },
     {
       "rule": "family-ctor",
@@ -2591,7 +2620,8 @@
         "motives": "expression_array",
         "large": "natural",
         "i": "natural",
-        "offset": "natural"
+        "offset": "natural",
+        "is_rec": "natural"
       },
       "ranked": true,
       "conclusion": "Admitted(k), FamilyChain(block,r,j+1)",
@@ -2609,6 +2639,14 @@
         },
         {
           "fact": "FamilyFields(block,fields,result_indices,l)=erasable",
+          "optional_equal": null
+        },
+        {
+          "fact": "OpenTele(k_shifted,block,params,1,full_fields,result)",
+          "optional_equal": null
+        },
+        {
+          "fact": "FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields,hyps,calls)=is_rec",
           "optional_equal": null
         }
       ]
@@ -2651,8 +2689,8 @@
         "motives": "expression_array",
         "shifted": "level_array"
       },
-      "ranked": false,
-      "conclusion": "FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields)=hyps,calls",
+      "ranked": true,
+      "conclusion": "FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields,hyps,calls)=0",
       "premises": []
     },
     {
@@ -2669,11 +2707,17 @@
         "rec_entries": "expression_array",
         "prefix": "expression_array",
         "motives": "expression_array",
-        "shifted": "level_array"
+        "shifted": "level_array",
+        "prior_rec": "natural"
       },
-      "ranked": false,
-      "conclusion": "FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields)=hyps,calls",
-      "premises": []
+      "ranked": true,
+      "conclusion": "FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields,hyps,calls)=prior_rec",
+      "premises": [
+        {
+          "fact": "FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,previous_fields,hyps,calls)=prior_rec",
+          "optional_equal": null
+        }
+      ]
     },
     {
       "rule": "family-hyps-rec",
@@ -2711,11 +2755,30 @@
         "motive": "expression",
         "rec_applied": "expression",
         "nidx": "natural",
-        "target": "natural"
+        "target": "natural",
+        "prior_rec": "natural",
+        "nil": "expression_array",
+        "cursor": "expression"
       },
-      "ranked": false,
-      "conclusion": "FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields)=hyps,calls",
-      "premises": []
+      "ranked": true,
+      "conclusion": "FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields,hyps,calls)=1",
+      "premises": [
+        {
+          "fact": "FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,previous_fields,previous_hyps,previous_calls)=prior_rec",
+          "optional_equal": null
+        },
+        {
+          "fact": "OpenTele(domain,block,nil,0,args,cursor)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Red(cursor,terminal)",
+          "optional_equal": [
+            "cursor",
+            "terminal"
+          ]
+        }
+      ]
     },
     {
       "rule": "adm-family-block",
@@ -2735,6 +2798,189 @@
       "ranked": true,
       "conclusion": "BlockDone(block,first)",
       "premises": []
+    },
+    {
+      "rule": "open-tele-nil",
+      "fields": {
+        "t": "expression",
+        "xs": "expression_array",
+        "raw": "natural",
+        "block": "expression_array",
+        "params": "expression_array"
+      },
+      "ranked": true,
+      "conclusion": "OpenTele(t,block,params,raw,xs,t)",
+      "premises": []
+    },
+    {
+      "rule": "open-tele-snoc",
+      "fields": {
+        "t": "expression",
+        "p": "expression_array",
+        "xs": "expression_array",
+        "cursor": "expression",
+        "pi": "expression",
+        "A": "expression",
+        "X": "expression",
+        "body": "expression",
+        "x": "expression",
+        "d": "natural",
+        "nil": "expression_array",
+        "args": "expression_array",
+        "result": "expression",
+        "raw": "natural",
+        "block": "expression_array",
+        "params": "expression_array",
+        "shared": "natural"
+      },
+      "ranked": true,
+      "conclusion": "OpenTele(t,block,params,raw,xs,result)",
+      "premises": [
+        {
+          "fact": "OpenTele(t,block,params,raw,p,cursor)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Red(cursor,pi)",
+          "optional_equal": [
+            "cursor",
+            "pi"
+          ]
+        },
+        {
+          "fact": "DefEq(A,X)",
+          "optional_equal": [
+            "A",
+            "X"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "uniform-plain",
+      "fields": {
+        "e": "expression",
+        "block": "expression_array",
+        "params": "expression_array",
+        "levels": "level_array"
+      },
+      "ranked": false,
+      "conclusion": "Uniform(e,block,params,levels)",
+      "premises": []
+    },
+    {
+      "rule": "uniform-target",
+      "fields": {
+        "e": "expression",
+        "block": "expression_array",
+        "params": "expression_array",
+        "levels": "level_array",
+        "i": "natural"
+      },
+      "ranked": false,
+      "conclusion": "Uniform(e,block,params,levels)",
+      "premises": []
+    },
+    {
+      "rule": "uniform-app",
+      "fields": {
+        "e": "expression",
+        "block": "expression_array",
+        "params": "expression_array",
+        "levels": "level_array",
+        "a": "expression",
+        "b": "expression"
+      },
+      "ranked": false,
+      "conclusion": "Uniform(e,block,params,levels)",
+      "premises": []
+    },
+    {
+      "rule": "uniform-lam",
+      "fields": {
+        "e": "expression",
+        "block": "expression_array",
+        "params": "expression_array",
+        "levels": "level_array",
+        "a": "expression",
+        "b": "expression"
+      },
+      "ranked": false,
+      "conclusion": "Uniform(e,block,params,levels)",
+      "premises": []
+    },
+    {
+      "rule": "uniform-pi",
+      "fields": {
+        "e": "expression",
+        "block": "expression_array",
+        "params": "expression_array",
+        "levels": "level_array",
+        "a": "expression",
+        "b": "expression"
+      },
+      "ranked": false,
+      "conclusion": "Uniform(e,block,params,levels)",
+      "premises": []
+    },
+    {
+      "rule": "uniform-let",
+      "fields": {
+        "e": "expression",
+        "block": "expression_array",
+        "params": "expression_array",
+        "levels": "level_array",
+        "a": "expression",
+        "b": "expression",
+        "v": "expression"
+      },
+      "ranked": false,
+      "conclusion": "Uniform(e,block,params,levels)",
+      "premises": []
+    },
+    {
+      "rule": "family-hyps-erased",
+      "fields": {
+        "block": "expression_array",
+        "params": "expression_array",
+        "fields": "expression_array",
+        "hyps": "expression_array",
+        "calls": "expression_array",
+        "min_depth": "natural",
+        "previous_fields": "expression_array",
+        "x": "expression",
+        "rec_entries": "expression_array",
+        "prefix": "expression_array",
+        "motives": "expression_array",
+        "shifted": "level_array",
+        "prior_rec": "natural",
+        "args": "expression_array",
+        "nil": "expression_array",
+        "domain": "expression",
+        "cursor": "expression",
+        "terminal": "expression",
+        "erase_sort": "expression",
+        "erased": "expression"
+      },
+      "ranked": true,
+      "conclusion": "FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields,hyps,calls)=1",
+      "premises": [
+        {
+          "fact": "FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,previous_fields,hyps,calls)=prior_rec",
+          "optional_equal": null
+        },
+        {
+          "fact": "OpenTele(domain,block,nil,0,args,cursor)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Red(cursor,terminal)",
+          "optional_equal": [
+            "cursor",
+            "terminal"
+          ]
+        }
+      ]
     }
   ],
   "imports": [

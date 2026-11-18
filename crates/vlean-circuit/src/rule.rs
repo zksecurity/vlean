@@ -244,7 +244,7 @@ impl Rule<'_> {
             "concat" | "apps" | "close" => self.construction(family, form),
             "locals" => self.ordered_locals(form == "after-nil"),
             "contains" => self.contains_expr(form == "nil"),
-            "family" => self.family_hyps(form),
+            "uniform" => self.uniform_occurrences(form),
             "lam" => {
                 let (t, e) = (self.n("t"), self.n("e"));
                 let (n, tail) = if form == "prefix-nil" {
@@ -689,7 +689,8 @@ impl Rule<'_> {
         match family {
             "check" | "infer" => self.typing(family == "check", form),
             "ctor" => self.ctor_field(),
-            "tele" => self.telescope(form == "nil"),
+            "tele" => self.telescope(form == "nil", false),
+            "open" => self.telescope(form == "tele-nil", true),
             "positive" => self.positivity(form),
             "lvleqa" => {
                 let (us, vs) = (self.n("us"), self.n("vs"));
@@ -711,6 +712,7 @@ impl Rule<'_> {
             "red" => self.reduction(form),
             "defeq" => self.equality(form),
             "family" if form == "ctor" => self.family_constructor(),
+            "family" if form.starts_with("hyps-") => self.family_hyps(form),
             "family" => self.family_fields(form),
             "adm" if form == "family-type" => self.family_type(),
             "adm" if form == "family-block" => self.family_block(),
@@ -821,8 +823,19 @@ impl Rule<'_> {
         (slot, us, n)
     }
 
-    fn telescope(&mut self, nil: bool) {
+    fn telescope(&mut self, nil: bool, scoped: bool) {
         let (t, xs) = (self.n("t"), self.n("xs"));
+        let mut key = vec![t.clone()];
+        let bus = if scoped {
+            key.extend([
+                self.n("block"),
+                self.n("params"),
+                self.s.flag(&self.g, "raw"),
+            ]);
+            Bus::OpenTele
+        } else {
+            Bus::Tele
+        };
         let opened = if nil {
             let [snoc, ..] = self.ea(xs.clone());
             self.eq(snoc, c(0));
@@ -831,10 +844,32 @@ impl Rule<'_> {
             let (prefix, cursor, pi) = (self.n("p"), self.n("cursor"), self.n("pi"));
             let (domain, carried, body) = (self.n("A"), self.n("X"), self.n("body"));
             self.ex(pi.clone(), PI, &[domain.clone(), body.clone()]);
-            self.premise(0, Bus::Tele, [t.clone(), prefix.clone(), cursor.clone()]);
-            self.optional(1, Bus::Red, cursor, pi.clone());
+            self.premise(
+                0,
+                bus,
+                key.iter().cloned().chain([prefix.clone(), cursor.clone()]),
+            );
+            self.optional(1, Bus::Red, cursor.clone(), pi.clone());
             self.optional(2, Bus::DefEq, domain, carried.clone());
-            let [_, _, _, _, _, bound] = self.ea(prefix.clone());
+            let [_, _, _, index, _, bound] = self.ea(prefix.clone());
+            if scoped {
+                let raw = self.s.and(self.g.clone(), self.n("raw"));
+                self.s.eq(raw, cursor, pi.clone());
+                let [_, _, _, len, ..] = self.ea(self.n("params"));
+                let shared = self.s.flag(&self.g, "shared");
+                let shared = self.s.and(self.g.clone(), shared);
+                let fresh_type = self.g.clone() - shared.clone();
+                self.s.lt(&shared, index.clone(), len.clone());
+                self.s.le(&fresh_type, len, index.clone());
+                self.s.lookup(
+                    Bus::Get,
+                    [self.n("params"), index, self.n("x")],
+                    shared.clone(),
+                );
+                self.s
+                    .lookup(Bus::Occurs, [self.n("A"), self.n("block"), c(0)], shared);
+                self.s.eq(fresh_type, self.n("A"), carried.clone());
+            }
             self.le(bound, self.n("d"));
             let args = self.fresh("x", carried, &[t.clone(), pi]);
             self.array(false, xs.clone(), prefix, self.n("x"));
@@ -846,7 +881,7 @@ impl Rule<'_> {
             let bound = expression(&mut self.s, &self.g, expr).lbr;
             self.eq(bound, c(0));
         }
-        self.conclusion(Bus::Tele, [t, xs, opened]);
+        self.conclusion(bus, key.into_iter().chain([xs, opened]));
     }
 
     fn positivity(&mut self, form: &str) {

@@ -95,6 +95,8 @@ pub(crate) enum Bus {
     FamilyGroupChain,
     FamilyTarget,
     FamilyName,
+    OpenTele,
+    Uniform,
 }
 
 impl Bus {

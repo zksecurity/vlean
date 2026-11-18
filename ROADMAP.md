@@ -401,8 +401,12 @@ matches `vlean-import`, and every A3 mutation is rejected by the circuit.
   - [x] **Mutual blocks with exposed telescopes.** Check membership, shared motives and minors,
         cross-member calls, and each recursor's computation rules. Cover mutual trees,
         parameterized families with different index counts, and mutual predicates.
-  - [ ] **General non-nested admission.** Cover telescopes exposed by reduction, convertible
-        parameter domains and result universes, binder annotations, and axiom dependencies.
+  - [x] **Conversion in type and constructor formation.** Reduce the type telescope and
+        check convertible parameter domains and result universes. Keep constructor binder
+        opening syntactic.
+  - [x] **Recursive fields exposed by reduction.** Check uniform syntax before opening
+        the field, and keep its syntactic recursive flag if reduction erases an occurrence.
+  - [ ] **General non-nested admission.** Cover binder annotations and axiom dependencies.
   - [ ] **Inductive reduction and equality.** Use the checked member infos for iota, projection,
         structure eta, K-like and unit-like rules.
 - [ ] **C2. Literals and quotients.** Nat and String literals, the accelerated Nat operations,

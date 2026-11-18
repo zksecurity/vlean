@@ -1,3 +1,4 @@
+use super::inductive::OpenTelescope;
 use super::*;
 use crate::{
     env::{ConstInfo, ConstKind, Env},
@@ -8,7 +9,7 @@ use vlean_cert::SlotKind;
 use vlean_import::NameNode;
 
 mod hypotheses;
-use hypotheses::{Hypothesis, HypothesisContext, HypothesisRow, Target};
+use hypotheses::{HypothesisContext, HypothesisRow, Recursion, Target};
 
 type RowFields = Vec<(&'static str, u64)>;
 
@@ -40,7 +41,7 @@ struct FamilyContext<'a> {
 
 struct PreparedConstructor {
     fields: Vec<E>,
-    hypotheses: Vec<Option<Hypothesis>>,
+    hypotheses: Vec<Recursion>,
     min_depth: u64,
     minor: E,
     entry: E,
@@ -48,14 +49,23 @@ struct PreparedConstructor {
     premises: Vec<(usize, u64)>,
 }
 
+struct Admission {
+    rule: &'static str,
+    row: RowFields,
+    premises: Vec<(usize, u64)>,
+    source_scope: Option<Vec<N>>,
+}
+
 struct Source<'a> {
+    i: usize,
     ind: &'a ConstInfo,
     rec: &'a ConstInfo,
     ctors: Vec<&'a ConstInfo>,
     nidx: u32,
 }
 
-struct RecursorUniverses<'a> {
+struct FamilyOpening<'a> {
+    members: &'a [E],
     full: &'a [L],
     shifted: &'a [L],
     elimination_sort: E,
@@ -67,6 +77,7 @@ struct Recursor {
     indices: Vec<E>,
     major: E,
     row: RowFields,
+    premises: Vec<(usize, u64)>,
 }
 
 impl Recording {
@@ -140,19 +151,22 @@ impl Recording {
             let rec_entries_id = r.expression_array(&rec_entries);
             let ty = r.instantiate_lparams(&mut tc, first.ind.ty, &first.ind.lparams, universes)?;
             let mut serial = 0;
-            let (params, _) = r.open_raw(&mut tc, ty, num_params, &mut serial, &[])?;
+            let (params, _) =
+                r.telescope_locals(&mut tc, ty, num_params, &mut serial, &[], false)?;
             let (params_depth, motives_depth) = (serial, serial + sources.len() as u64);
             let min_depth = motives_depth + ctors.len() as u64;
             serial = min_depth;
-            let scope = RecursorUniverses {
+            let scope = FamilyOpening {
+                members: &members,
                 full: &rec_universes,
                 shifted: universes,
                 elimination_sort: tc.env.store.sort(elim),
             };
             let mut recursors = Vec::with_capacity(sources.len());
             let mut result_level = None;
+            let mut rank_floor = first_rank;
             for (i, source) in sources.iter().enumerate() {
-                let (recursor, level) = r.open_family_member(
+                let (mut recursor, level) = r.open_family_member(
                     &mut tc,
                     source,
                     &params,
@@ -160,13 +174,18 @@ impl Recording {
                     params_depth + i as u64,
                     &mut serial,
                 )?;
-                if result_level
-                    .replace(level)
-                    .is_some_and(|prior| prior != level)
-                {
-                    return Self::unsupported(
-                        "mutual result universes are not syntactically equal",
-                    );
+                let common = *result_level.get_or_insert(level);
+                if level != common {
+                    for (i, (lhs, rhs)) in
+                        [(level, common), (common, level)].into_iter().enumerate()
+                    {
+                        let q = r.level_leq(&mut tc, lhs, 0, rhs, 0)?;
+                        recursor.premises.push((i, q));
+                        rank_floor = rank_floor.max(q);
+                    }
+                }
+                for &(_, rank) in &recursor.premises {
+                    rank_floor = rank_floor.max(rank);
                 }
                 r.ordered_locals(&recursor.indices, min_depth)?;
                 recursors.push(recursor);
@@ -181,7 +200,6 @@ impl Recording {
 
             let mut all_prepared = Vec::with_capacity(sources.len());
             let mut minors = Vec::with_capacity(ctors.len());
-            let mut rank_floor = first_rank;
             let mut contexts = Vec::with_capacity(sources.len());
             for (i, source) in sources.iter().enumerate() {
                 let context = FamilyContext {
@@ -248,6 +266,7 @@ impl Recording {
                 ("motives", motives_id),
             ];
             let mut offset = 0;
+            let mut admissions = Vec::with_capacity(ctors.len() + sources.len());
             for (i, (((source, context), mut shape), constructors)) in sources
                 .iter()
                 .zip(&contexts)
@@ -271,6 +290,9 @@ impl Recording {
                         &rec_apps,
                         &hypothesis_key,
                     )?;
+                    for &(_, rank) in &ctor.premises {
+                        rank_floor = rank_floor.max(rank);
+                    }
                     if rhs != rule.rhs || source.ctors[j].name != rule.ctor {
                         return Self::unsupported(
                             "constructed computation rule differs from the export",
@@ -297,11 +319,12 @@ impl Recording {
                         }),
                     );
                     ctor.row.extend(member_fields);
-                    r.push_with_floor("family-ctor", &ctor.row, &ctor.premises, true, rank_floor)?;
-                    r.rules
-                        .last_mut()
-                        .expect("constructor admission")
-                        .source_scope = Some(source.ctors[j].lparams.clone());
+                    admissions.push(Admission {
+                        rule: "family-ctor",
+                        row: std::mem::take(&mut ctor.row),
+                        premises: std::mem::take(&mut ctor.premises),
+                        source_scope: Some(source.ctors[j].lparams.clone()),
+                    });
                 }
                 shape.row.extend(common);
                 shape.row.extend(member_fields);
@@ -316,8 +339,17 @@ impl Recording {
                     ("rec_body", rec_body as u64),
                     ("has_k", u64::from(k)),
                 ]);
-                r.push_with_floor("adm-family", &shape.row, &[], true, rank_floor)?;
+                admissions.push(Admission {
+                    rule: "adm-family",
+                    row: shape.row,
+                    premises: shape.premises,
+                    source_scope: None,
+                });
                 offset += entries.len();
+            }
+            for row in admissions {
+                r.push_with_floor(row.rule, &row.row, &row.premises, true, rank_floor)?;
+                r.rules.last_mut().expect("staged admission").source_scope = row.source_scope;
             }
             let mut end = common.to_vec();
             end.extend([
@@ -425,23 +457,34 @@ impl Recording {
         tc: &mut TypeChecker<'_>,
         source: &Source<'_>,
         params: &[E],
-        universes: &RecursorUniverses<'_>,
+        universes: &FamilyOpening<'_>,
         depth: u64,
         serial: &mut u64,
     ) -> R<(Recursor, L)> {
         let ty =
             self.instantiate_lparams(tc, source.ind.ty, &source.ind.lparams, universes.shifted)?;
         let ind_const = tc.env.store.cnst(source.ind.name, universes.shifted);
-        let (indices, result_sort) = self.open_raw(tc, ty, source.nidx, serial, params)?;
-        let ExprNode::Sort(level) = tc.env.store.node(result_sort) else {
-            return Self::unsupported("expected a syntactic sort at the end of the family type");
-        };
+        let (indices, _) = self.telescope_locals(tc, ty, source.nidx, serial, params, false)?;
         let mut binders = params.to_vec();
         binders.extend(&indices);
+        let shared = if source.i == 0 { &[][..] } else { params };
+        let (_, terminal, opened) = self.open_telescope(
+            tc,
+            ty,
+            &binders.iter().copied().map(Some).collect::<Vec<_>>(),
+            Some(OpenTelescope {
+                block: universes.members,
+                shared,
+                raw: false,
+            }),
+        )?;
+        let (result_sort, red) = self.reduce(tc, terminal, true)?;
+        let ExprNode::Sort(level) = tc.env.store.node(result_sort) else {
+            return Self::unsupported("expected the family telescope to end in a sort");
+        };
+        let mut premises = vec![(2, opened)];
+        self.optional_red(terminal, result_sort, red, 3, &mut premises)?;
         self.ordered_locals(&binders, 0)?;
-        if self.close_telescope(tc, result_sort, &binders, true)? != ty {
-            return Self::unsupported("inductive type does not match its telescope");
-        }
         let full_indices = self.concat(params, &indices)?;
         let major_type = self.apps(tc, ind_const, &binders)?;
         let major = self.fresh(tc, major_type, *serial)?;
@@ -455,6 +498,9 @@ impl Recording {
             ("full_indices", full_indices),
             ("indices", self.expression_array(&indices)),
             ("result_sort", result_sort as u64),
+            ("result_level", level as u64),
+            ("terminal", terminal as u64),
+            ("shared_params", self.expression_array(shared)),
             ("major_type", major_type as u64),
             ("major", major as u64),
             ("ind_const", ind_const as u64),
@@ -477,6 +523,7 @@ impl Recording {
                 indices,
                 major,
                 row,
+                premises,
             },
             level,
         ))
@@ -530,7 +577,8 @@ impl Recording {
         let ctor_ty =
             self.instantiate_lparams(tc, ctor.ty, &ctor.lparams, ctx.universe_instance)?;
         let ctor_const = tc.env.store.cnst(ctor.name, ctx.universe_instance);
-        let (fields, result) = self.open_raw(tc, ctor_ty, num_fields, serial, ctx.params)?;
+        let (fields, result) =
+            self.telescope_locals(tc, ctor_ty, num_fields, serial, ctx.params, true)?;
         let target = ctx.targets[ctx.i];
         let actual = self.inductive_application(
             tc,
@@ -556,9 +604,18 @@ impl Recording {
         field_binders.extend(&fields);
         let full_fields = self.concat(ctx.params, &fields)?;
         let full_result_indices = self.concat(ctx.params, result_indices)?;
-        if self.apps(tc, target.ind_const, &result_args)? != result
-            || self.close_telescope(tc, result, &field_binders, true)? != ctor_ty
-        {
+        let (_, opened, rank) = self.open_telescope(
+            tc,
+            ctor_ty,
+            &field_binders.iter().copied().map(Some).collect::<Vec<_>>(),
+            Some(OpenTelescope {
+                block: ctx.members,
+                shared: ctx.params,
+                raw: true,
+            }),
+        )?;
+        premises.push((3, rank));
+        if self.apps(tc, target.ind_const, &result_args)? != result || opened != result {
             return Self::unsupported("constructor does not match the shared telescope");
         }
         self.ordered_locals(&field_binders, 0)?;
@@ -578,7 +635,7 @@ impl Recording {
             min_depth,
         };
         let hypotheses = self.build_hypotheses(tc, &hyp_ctx, &fields, serial)?;
-        let hyps: Vec<_> = hypotheses.iter().flatten().map(|hyp| hyp.local).collect();
+        let hyps: Vec<_> = hypotheses.iter().filter_map(Recursion::local).collect();
         self.ordered_locals(&hyps, min_depth)?;
         let minor_binders_id = self.concat(&fields, &hyps)?;
         let mut minor_binders = fields.clone();
@@ -644,7 +701,9 @@ impl Recording {
             rec_apps,
             min_depth: ctor.min_depth,
         };
-        let calls = self.record_hypotheses(tc, &hypothesis, &ctor.fields, &ctor.hypotheses)?;
+        let (calls, is_rec, rank) =
+            self.record_hypotheses(tc, &hypothesis, &ctor.fields, &ctor.hypotheses)?;
+        ctor.premises.push((4, rank));
         let rhs_binders = self.concat(prefix, &ctor.fields)?;
         let mut binders = prefix.to_vec();
         binders.extend(&ctor.fields);
@@ -652,6 +711,7 @@ impl Recording {
         let rhs_tail = self.apps(tc, rhs_body, &calls)?;
         let rhs = self.close_telescope(tc, rhs_tail, &binders, false)?;
         ctor.row.extend([
+            ("is_rec", u64::from(is_rec)),
             ("calls", self.expression_array(&calls)),
             ("rhs_binders", rhs_binders),
             ("rhs_body", rhs_body as u64),
@@ -661,23 +721,24 @@ impl Recording {
         Ok(rhs)
     }
 
-    fn open_raw(
+    fn telescope_locals(
         &mut self,
         tc: &mut TypeChecker<'_>,
         mut ty: E,
         fresh_count: u32,
         depth: &mut u64,
         shared: &[E],
+        raw: bool,
     ) -> R<(Vec<E>, E)> {
         let mut locals = Vec::with_capacity(fresh_count as usize);
         for index in 0..shared.len() + fresh_count as usize {
+            if !raw {
+                ty = self.reduce(tc, ty, true)?.0;
+            }
             let ExprNode::Pi(domain, body) = tc.env.store.node(ty) else {
-                return Self::unsupported("expected a syntactic Pi in the family telescope");
+                return Self::unsupported("expected a Pi in the family telescope");
             };
             let x = if let Some(&x) = shared.get(index) {
-                if self.free_variables[&x].ty != domain {
-                    return Self::unsupported("constructor and family parameter domains differ");
-                }
                 x
             } else {
                 let x = self.fresh(tc, domain, *depth)?;
@@ -831,7 +892,7 @@ impl<'a> Source<'a> {
             .collect();
         let mut total = 0;
         let mut sources = Vec::with_capacity(types.len());
-        for ind in types {
+        for (i, ind) in types.iter().enumerate() {
             let ConstKind::Induct {
                 num_nested: 0,
                 num_indices,
@@ -860,6 +921,7 @@ impl<'a> Source<'a> {
                 .collect::<R<Vec<_>>>()?;
             total += ctors.len();
             sources.push(Self {
+                i,
                 ind,
                 rec,
                 ctors,

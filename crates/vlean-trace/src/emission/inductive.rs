@@ -280,6 +280,12 @@ impl Recording {
     }
 }
 
+pub(super) struct OpenTelescope<'a> {
+    pub block: &'a [E],
+    pub shared: &'a [E],
+    pub raw: bool,
+}
+
 impl Recording {
     /// Open a Pi prefix. Some entries reuse registered locals for shared
     /// parameters. None entries introduce a fresh local of the binder domain.
@@ -288,6 +294,16 @@ impl Recording {
         tc: &mut TypeChecker<'_>,
         ty: E,
         binders: &[Option<E>],
+    ) -> R<(Vec<E>, E, u64)> {
+        self.open_telescope(tc, ty, binders, None)
+    }
+
+    pub(super) fn open_telescope(
+        &mut self,
+        tc: &mut TypeChecker<'_>,
+        ty: E,
+        binders: &[Option<E>],
+        mode: Option<OpenTelescope<'_>>,
     ) -> R<(Vec<E>, E, u64)> {
         self.atomic(|r| {
             Self::operation_scope(tc, &[ty], &[], Some(&r.scope))?;
@@ -298,9 +314,26 @@ impl Recording {
             let mut prefix = 0;
             let mut bound = r.fvb(tc, ty)?;
             let mut cursor = ty;
-            let mut rank = r.push("tele-nil", &[("t", ty as u64), ("xs", 0)], &[], true)?;
-            for &binder in binders {
-                let (pi, red) = r.reduce(tc, cursor, true)?;
+            let mut base = vec![("t", ty as u64), ("xs", 0)];
+            let (base_rule, step_rule, block, params, raw) = if let Some(mode) = &mode {
+                let block = r.expression_array(mode.block);
+                let params = r.expression_array(mode.shared);
+                base.extend([
+                    ("block", block),
+                    ("params", params),
+                    ("raw", u64::from(mode.raw)),
+                ]);
+                ("open-tele-nil", "open-tele-snoc", block, params, mode.raw)
+            } else {
+                ("tele-nil", "tele-snoc", 0, 0, false)
+            };
+            let mut rank = r.push(base_rule, &base, &[], true)?;
+            for (index, &binder) in binders.iter().enumerate() {
+                let (pi, red) = if raw {
+                    (cursor, None)
+                } else {
+                    r.reduce(tc, cursor, true)?
+                };
                 let ExprNode::Pi(domain, body) = tc.env.store.node(pi) else {
                     return Self::unsupported("telescope cursor must reduce to a Pi");
                 };
@@ -323,26 +356,49 @@ impl Recording {
                 let args = r.expression_array(&[local]);
                 let result = r.instantiate(tc, body, &[local], 0)?;
                 let xs = r.expression_snoc(prefix, local);
-                rank = r.push(
-                    "tele-snoc",
-                    &[
-                        ("t", ty as u64),
-                        ("p", prefix),
-                        ("xs", xs),
-                        ("cursor", cursor as u64),
-                        ("pi", pi as u64),
-                        ("A", domain as u64),
-                        ("X", carried as u64),
-                        ("body", body as u64),
-                        ("x", local as u64),
-                        ("d", depth),
-                        ("nil", 0),
-                        ("args", args),
-                        ("result", result as u64),
-                    ],
-                    &premises,
-                    true,
-                )?;
+                let mut fields = vec![
+                    ("t", ty as u64),
+                    ("p", prefix),
+                    ("xs", xs),
+                    ("cursor", cursor as u64),
+                    ("pi", pi as u64),
+                    ("A", domain as u64),
+                    ("X", carried as u64),
+                    ("body", body as u64),
+                    ("x", local as u64),
+                    ("d", depth),
+                    ("nil", 0),
+                    ("args", args),
+                    ("result", result as u64),
+                ];
+                if let Some(mode) = &mode {
+                    let shared = if let Some(&x) = mode.shared.get(index) {
+                        if x != local {
+                            return Self::unsupported(
+                                "telescope does not use the shared parameter",
+                            );
+                        }
+                        r.get_expr(params, index, local)?;
+                        if r.occurs(tc, domain, mode.block)? {
+                            return Self::unsupported("shared parameter domain mentions the block");
+                        }
+                        true
+                    } else {
+                        if carried != domain {
+                            return Self::unsupported(
+                                "fresh telescope local has a different domain",
+                            );
+                        }
+                        false
+                    };
+                    fields.extend([
+                        ("block", block),
+                        ("params", params),
+                        ("raw", u64::from(raw)),
+                        ("shared", u64::from(shared)),
+                    ]);
+                }
+                rank = r.push(step_rule, &fields, &premises, true)?;
                 locals.push(local);
                 prefix = xs;
                 cursor = result;

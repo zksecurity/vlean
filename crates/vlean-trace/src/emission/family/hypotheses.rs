@@ -23,16 +23,34 @@ pub(super) struct HypothesisRow<'a> {
     pub min_depth: u64,
 }
 
-pub(super) struct Hypothesis {
-    pub local: E,
-    domain: E,
-    target: usize,
-    terminal: E,
+pub(super) enum Recursion {
+    Plain,
+    Erased(FieldView),
+    Recursive(FieldView, Hypothesis),
+}
+
+impl Recursion {
+    pub(super) fn local(&self) -> Option<E> {
+        if let Self::Recursive(_, hypothesis) = self {
+            Some(hypothesis.local)
+        } else {
+            None
+        }
+    }
+}
+
+pub(super) struct FieldView {
+    fields: RowFields,
+    premises: Vec<(usize, u64)>,
     args: Vec<E>,
+    terminal: E,
+}
+
+pub(super) struct Hypothesis {
+    local: E,
+    target: usize,
     indices: Vec<E>,
     full_indices: u64,
-    erase_sort: E,
-    erased: E,
     argument: E,
     motive_at_ix: E,
     body: E,
@@ -46,22 +64,20 @@ impl Recording {
         ctx: &HypothesisContext<'_>,
         fields: &[E],
         serial: &mut u64,
-    ) -> R<Vec<Option<Hypothesis>>> {
+    ) -> R<Vec<Recursion>> {
         let mut hypotheses = Vec::with_capacity(fields.len());
-        let erase_sort = tc.env.store.sort(ZERO);
         for &x in fields {
             let domain = self.free_variables[&x].ty;
             if !self.occurs(tc, domain, ctx.members)? {
-                hypotheses.push(None);
+                hypotheses.push(Recursion::Plain);
                 continue;
             }
-            let mut terminal = domain;
-            let mut args = Vec::new();
-            while let ExprNode::Pi(ty, body) = tc.env.store.node(terminal) {
-                let x = self.fresh(tc, ty, *serial)?;
-                *serial += 1;
-                args.push(x);
-                terminal = tc.env.store.instantiate1(body, x);
+            self.uniform_occurrences(tc, domain, ctx)?;
+            let view = self.recursive_field_view(tc, domain, ctx, serial)?;
+            let terminal = view.terminal;
+            if !self.occurs(tc, terminal, ctx.members)? {
+                hypotheses.push(Recursion::Erased(view));
+                continue;
             }
             let head = tc.env.store.app_fn(terminal);
             let ExprNode::Const(name, _) = tc.env.store.node(head) else {
@@ -79,43 +95,149 @@ impl Recording {
                 ctx.params,
                 target_type.nidx,
             )?;
-            self.ordered_locals(&args, ctx.min_depth)?;
-            let erased = self.close_telescope(tc, erase_sort, &args, true)?;
-            if self.occurs(tc, erased, ctx.members)? {
-                return Self::unsupported("recursive field has a nonpositive argument domain");
-            }
-            if self.close_telescope(tc, terminal, &args, true)? != domain {
-                return Self::unsupported("recursive field telescope does not match its domain");
-            }
             let full_args = tc.env.store.app_args(terminal);
             let indices = full_args[ctx.params.len()..].to_vec();
             let full_indices = self.concat(ctx.params, &indices)?;
             if self.apps(tc, target_type.ind_const, &full_args)? != terminal {
                 return Self::unsupported("recursive field has a different result family");
             }
-            let argument = self.apps(tc, x, &args)?;
+            let argument = self.apps(tc, x, &view.args)?;
             let motive_at_ix = self.apps(tc, target_type.motive, &indices)?;
             let body = tc.env.store.app(motive_at_ix, argument);
-            let ty = self.close_telescope(tc, body, &args, true)?;
+            let ty = self.close_telescope(tc, body, &view.args, true)?;
             let local = self.fresh(tc, ty, *serial)?;
             *serial += 1;
-            hypotheses.push(Some(Hypothesis {
-                local,
-                domain,
-                target,
-                terminal,
-                args,
-                indices,
-                full_indices,
-                erase_sort,
-                erased,
-                argument,
-                motive_at_ix,
-                body,
-                ty,
-            }));
+            hypotheses.push(Recursion::Recursive(
+                view,
+                Hypothesis {
+                    local,
+                    target,
+                    indices,
+                    full_indices,
+                    argument,
+                    motive_at_ix,
+                    body,
+                    ty,
+                },
+            ));
         }
         Ok(hypotheses)
+    }
+
+    fn recursive_field_view(
+        &mut self,
+        tc: &mut TypeChecker<'_>,
+        domain: E,
+        ctx: &HypothesisContext<'_>,
+        serial: &mut u64,
+    ) -> R<FieldView> {
+        let mut cursor = domain;
+        let mut args = Vec::new();
+        let (terminal, red) = loop {
+            let (pi, red) = self.reduce(tc, cursor, true)?;
+            let ExprNode::Pi(ty, body) = tc.env.store.node(pi) else {
+                break (pi, red);
+            };
+            let x = self.fresh(tc, ty, *serial)?;
+            *serial += 1;
+            args.push(x);
+            cursor = tc.env.store.instantiate1(body, x);
+        };
+        let binders: Vec<_> = args.iter().copied().map(Some).collect();
+        let (_, opened, q) = self.open_telescope(
+            tc,
+            domain,
+            &binders,
+            Some(OpenTelescope {
+                block: ctx.members,
+                shared: &[],
+                raw: false,
+            }),
+        )?;
+        if opened != cursor {
+            return Self::unsupported("recursive field telescope does not match its domain");
+        }
+        let mut premises = vec![(1, q)];
+        self.optional_red(cursor, terminal, red, 2, &mut premises)?;
+        self.ordered_locals(&args, ctx.min_depth)?;
+        let erase_sort = tc.env.store.sort(ZERO);
+        let erased = self.close_telescope(tc, erase_sort, &args, true)?;
+        if self.occurs(tc, erased, ctx.members)? {
+            return Self::unsupported("recursive field has a nonpositive argument domain");
+        }
+        let fields = vec![
+            ("domain", domain as u64),
+            ("args", self.expression_array(&args)),
+            ("cursor", cursor as u64),
+            ("terminal", terminal as u64),
+            ("nil", 0),
+            ("erase_sort", erase_sort as u64),
+            ("erased", erased as u64),
+        ];
+        Ok(FieldView {
+            fields,
+            premises,
+            args,
+            terminal,
+        })
+    }
+
+    fn uniform_occurrences(
+        &mut self,
+        tc: &TypeChecker<'_>,
+        e: E,
+        context: &HypothesisContext<'_>,
+    ) -> R<()> {
+        let block = self.expression_array(context.members);
+        let params = self.expression_array(context.params);
+        let levels = self.level_array(context.universes);
+        let key = self.key("uniform", &[], vec![e as u64, block, params, levels]);
+        if self.memo.contains_key(&key) {
+            return Ok(());
+        }
+        let mut row = vec![
+            ("e", e as u64),
+            ("block", block),
+            ("params", params),
+            ("levels", levels),
+        ];
+        let store = &tc.env.store;
+        let head = store.app_fn(e);
+        let form = if !self.occurs(tc, e, context.members)? {
+            "uniform-plain"
+        } else if matches!(store.node(head), ExprNode::Const(name, _) if context.targets.iter().any(|t| t.name == name))
+            && store.app_num_args(e) == context.params.len()
+        {
+            let i = self.inductive_application(
+                tc,
+                e,
+                context.members,
+                context.universes,
+                context.params,
+                0,
+            )?;
+            row.push(("i", i as u64));
+            "uniform-target"
+        } else {
+            let (form, a, b, v) = match store.node(e) {
+                ExprNode::App(a, b) => ("uniform-app", a, b, None),
+                ExprNode::Lam(a, b) => ("uniform-lam", a, b, None),
+                ExprNode::Pi(a, b) => ("uniform-pi", a, b, None),
+                ExprNode::Let(a, v, b) => ("uniform-let", a, b, Some(v)),
+                _ => return Self::unsupported("nonuniform occurrence of the inductive block"),
+            };
+            self.uniform_occurrences(tc, a, context)?;
+            self.uniform_occurrences(tc, b, context)?;
+            row.extend([("a", a as u64), ("b", b as u64)]);
+            if let Some(v) = v {
+                self.uniform_occurrences(tc, v, context)?;
+                row.push(("v", v as u64));
+            }
+            form
+        };
+        self.structural(form, &row)?;
+        self.memo_insert(key, 0);
+        Ok(())
     }
 
     pub(super) fn record_hypotheses(
@@ -123,8 +245,8 @@ impl Recording {
         tc: &mut TypeChecker<'_>,
         ctx: &HypothesisRow<'_>,
         fields: &[E],
-        hypotheses: &[Option<Hypothesis>],
-    ) -> R<Vec<E>> {
+        hypotheses: &[Recursion],
+    ) -> R<(Vec<E>, bool, u64)> {
         let mut context = ctx.key.to_vec();
         context.push(("min_depth", ctx.min_depth));
         let (mut field_array, mut hyps, mut call_array) = (0, 0, 0);
@@ -135,7 +257,8 @@ impl Recording {
             ("hyps", hyps),
             ("calls", call_array),
         ]);
-        self.structural("family-hyps-nil", &row)?;
+        let mut rank = self.push("family-hyps-nil", &row, &[], true)?;
+        let mut recursive = false;
         for (&x, hypothesis) in fields.iter().zip(hypotheses) {
             let previous_fields = field_array;
             field_array = self.expression_snoc(previous_fields, x);
@@ -144,51 +267,57 @@ impl Recording {
                 ("x", x as u64),
                 ("previous_fields", previous_fields),
                 ("fields", field_array),
+                ("prior_rec", u64::from(recursive)),
             ]);
-            let form = if let Some(h) = hypothesis {
-                let previous_hyps = hyps;
-                let previous_calls = call_array;
-                let rec_applied = ctx.rec_apps[h.target];
-                let target = ctx.targets[h.target];
-                let rec_at_ix = self.apps(tc, rec_applied, &h.indices)?;
-                let call_body = tc.env.store.app(rec_at_ix, h.argument);
-                let call = self.close_telescope(tc, call_body, &h.args, false)?;
-                let args = self.expression_array(&h.args);
-                let indices = self.expression_array(&h.indices);
-                hyps = self.expression_snoc(hyps, h.local);
-                call_array = self.expression_snoc(call_array, call);
-                calls.push(call);
-                row.extend([
-                    ("target", h.target as u64),
-                    ("ind_const", target.ind_const as u64),
-                    ("motive", target.motive as u64),
-                    ("rec_applied", rec_applied as u64),
-                    ("nidx", target.nidx as u64),
-                    ("previous_hyps", previous_hyps),
-                    ("previous_calls", previous_calls),
-                    ("h", h.local as u64),
-                    ("hyp_ty", h.ty as u64),
-                    ("recur_call", call as u64),
-                    ("domain", h.domain as u64),
-                    ("terminal", h.terminal as u64),
-                    ("args", args),
-                    ("erase_sort", h.erase_sort as u64),
-                    ("erased", h.erased as u64),
-                    ("recursive_indices", indices),
-                    ("full_recursive_indices", h.full_indices),
-                    ("argument", h.argument as u64),
-                    ("motive_at_ix", h.motive_at_ix as u64),
-                    ("hyp_body", h.body as u64),
-                    ("rec_at_ix", rec_at_ix as u64),
-                    ("call_body", call_body as u64),
-                ]);
-                "family-hyps-rec"
-            } else {
-                "family-hyps-plain"
+            let mut premises = vec![(0, rank)];
+            let form = match hypothesis {
+                Recursion::Plain => "family-hyps-plain",
+                Recursion::Erased(view) => {
+                    row.extend(&view.fields);
+                    premises.extend(&view.premises);
+                    recursive = true;
+                    "family-hyps-erased"
+                }
+                Recursion::Recursive(view, h) => {
+                    row.extend(&view.fields);
+                    premises.extend(&view.premises);
+                    recursive = true;
+                    let previous_hyps = hyps;
+                    let previous_calls = call_array;
+                    let rec_applied = ctx.rec_apps[h.target];
+                    let target = ctx.targets[h.target];
+                    let rec_at_ix = self.apps(tc, rec_applied, &h.indices)?;
+                    let call_body = tc.env.store.app(rec_at_ix, h.argument);
+                    let call = self.close_telescope(tc, call_body, &view.args, false)?;
+                    let indices = self.expression_array(&h.indices);
+                    hyps = self.expression_snoc(hyps, h.local);
+                    call_array = self.expression_snoc(call_array, call);
+                    calls.push(call);
+                    row.extend([
+                        ("target", h.target as u64),
+                        ("ind_const", target.ind_const as u64),
+                        ("motive", target.motive as u64),
+                        ("rec_applied", rec_applied as u64),
+                        ("nidx", target.nidx as u64),
+                        ("previous_hyps", previous_hyps),
+                        ("previous_calls", previous_calls),
+                        ("h", h.local as u64),
+                        ("hyp_ty", h.ty as u64),
+                        ("recur_call", call as u64),
+                        ("recursive_indices", indices),
+                        ("full_recursive_indices", h.full_indices),
+                        ("argument", h.argument as u64),
+                        ("motive_at_ix", h.motive_at_ix as u64),
+                        ("hyp_body", h.body as u64),
+                        ("rec_at_ix", rec_at_ix as u64),
+                        ("call_body", call_body as u64),
+                    ]);
+                    "family-hyps-rec"
+                }
             };
             row.extend([("hyps", hyps), ("calls", call_array)]);
-            self.structural(form, &row)?;
+            rank = self.push(form, &row, &premises, true)?;
         }
-        Ok(calls)
+        Ok((calls, recursive, rank))
     }
 }

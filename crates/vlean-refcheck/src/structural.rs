@@ -1,4 +1,5 @@
 mod family;
+pub(crate) use family::target_key;
 
 use rustc_hash::FxHashSet;
 use vlean_cert::{ArrayNode, ExprNode, Id, LevelNode, RuleInstance};
@@ -30,8 +31,8 @@ pub(crate) enum Fact {
     CloseLam(Id, Id, Id),
     LocalsAfter(Id, u64),
     Contains(Id, Id, u64),
-    FamilyHyps([u64; 7], Id, Id, Id),
     FamilyTarget([u64; 6], u64, Id, Id, Id, u64),
+    Uniform(Id, Id, Id, Id),
     Zero(Id),
     Pos(Id),
 }
@@ -83,9 +84,7 @@ pub(crate) fn conclusion(row: &RuleInstance) -> Option<Fact> {
         "bvar-app-snoc" => BvarApp(n("e"), n("head"), n("index"), n("n")),
         "ind-args-base" => IndArgs(n("params"), n("params"), n("block")),
         "locals-after-nil" | "locals-after-snoc" => LocalsAfter(n("xs"), n("d")),
-        "family-hyps-nil" | "family-hyps-plain" | "family-hyps-rec" => {
-            FamilyHyps(family::hyp_context(row), n("fields"), n("hyps"), n("calls"))
-        }
+        r if r.starts_with("uniform-") => Uniform(n("e"), n("block"), n("params"), n("levels")),
         "contains-nil" => Contains(n("xs"), n("x"), 0),
         "contains-snoc" => Contains(n("xs"), n("x"), n("bit")),
         "concat-nil" => Concat(n("a"), n("b"), n("a")),
@@ -191,8 +190,40 @@ impl Structural {
         }
         let premise = |fact| self.premise(fact);
         match rule {
-            "family-hyps-nil" | "family-hyps-plain" | "family-hyps-rec" => {
-                self.validate_family_hyps(row, stores)?;
+            "uniform-plain" => premise(Occurs(n("e"), n("block"), 0))?,
+            "uniform-target" => premise(IndApp(
+                n("e"),
+                n("block"),
+                n("i"),
+                n("levels"),
+                n("params"),
+                0,
+            ))?,
+            "uniform-app" | "uniform-lam" | "uniform-pi" | "uniform-let" => {
+                let (a, b) = (n("a"), n("b"));
+                let expected = match rule {
+                    "uniform-app" => ExprNode::App {
+                        function: a,
+                        argument: b,
+                    },
+                    "uniform-lam" => ExprNode::Lam { domain: a, body: b },
+                    "uniform-pi" => ExprNode::Pi { domain: a, body: b },
+                    _ => ExprNode::Let {
+                        ty: a,
+                        value: n("v"),
+                        body: b,
+                    },
+                };
+                require(
+                    *expr("e")? == expected,
+                    "uniform occurrence expression mismatch",
+                )?;
+                for child in [a, b]
+                    .into_iter()
+                    .chain((rule == "uniform-let").then(|| n("v")))
+                {
+                    premise(Uniform(child, n("block"), n("params"), n("levels")))?;
+                }
             }
             "contains-nil" => require(
                 *array("xs")? == ArrayNode::Nil,

@@ -329,7 +329,7 @@ impl<'a> Hashes<'a> {
                 };
                 chain.spec = hash::compress(&hash::compress(&chain.spec, &name), &relative);
                 chain.rules = hash::compress(&chain.rules, &hash::rec_rule(&rule)?);
-                chain.flags[0] |= array_len(rule_id(ctor, "hyps")) > 0;
+                chain.flags[0] |= rule_id(ctor, "is_rec") == 1;
                 chain.flags[1] &= rule_id(ctor, "erasable") == 1;
                 chain.flags[2] &= fields == 0;
                 states.push(chain);

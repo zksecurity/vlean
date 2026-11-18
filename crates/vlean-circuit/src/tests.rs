@@ -179,6 +179,33 @@ const BATCHES: &[(&str, &str, &[&str])] = &[
             "RightProp.step",
             "LeftProp.rec",
             "RightProp.rec",
+            "MaxLeft",
+            "MaxRight",
+            "MaxLeft.turn",
+            "MaxRight.turn",
+            "MaxLeft.rec",
+            "MaxRight.rec",
+        ],
+    ),
+    (
+        "Converted inductive telescopes",
+        INDUCTIVES,
+        &[
+            "ConvLeft",
+            "ConvRight",
+            "ConvLeft.turn",
+            "ConvRight.turn",
+            "ConvLeft.rec",
+            "ConvRight.rec",
+            "ReducedShape",
+            "ReducedShape.mk",
+            "ReducedShape.rec",
+            "ReducedField",
+            "ReducedField.next",
+            "ReducedField.rec",
+            "ErasedField",
+            "ErasedField.mk",
+            "ErasedField.rec",
         ],
     ),
 ];
@@ -1639,4 +1666,89 @@ fn mutual_blocks_require_the_complete_ordered_group_and_exact_targets() {
         &traces,
         "extra mutual member outside the completed chain",
     );
+}
+
+#[test]
+fn mutual_universe_equivalence_needs_both_earlier_inequalities() {
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+    let mut cert = emit(INDUCTIVES, &["MaxRight.rec"]);
+    let member = cert
+        .rules
+        .iter_mut()
+        .find(|row| row.rule == "adm-family" && number(row, "result_level") != number(row, "l"))
+        .unwrap();
+    let rank = member.rank.unwrap();
+    member
+        .fields
+        .insert("premise_1_rank".into(), Field::Integer(rank));
+    assert!(vlean_refcheck::check(&cert).is_err());
+    let (traces, _) = crate::witness::build(&circuit, &cert, &vk).unwrap();
+    reject_trace(
+        &engine,
+        &circuit,
+        &traces,
+        "mutual universe inequality at the seal rank",
+    );
+}
+
+#[test]
+fn family_telescope_conversion_is_limited_to_shared_parameters_and_head_reduction() {
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+    let mut reduced = emit(INDUCTIVES, &["ReducedShape.rec"]);
+    let step = reduced
+        .rules
+        .iter_mut()
+        .find(|row| row.rule == "open-tele-snoc" && number(row, "cursor") != number(row, "pi"))
+        .unwrap();
+    step.fields.insert("raw".into(), Field::Integer(1));
+    let mut converted = emit(INDUCTIVES, &["ConvRight.rec"]);
+    let step = converted
+        .rules
+        .iter_mut()
+        .find(|row| row.rule == "open-tele-snoc" && number(row, "A") != number(row, "X"))
+        .unwrap();
+    step.fields.insert("shared".into(), Field::Integer(0));
+    for cert in [reduced, converted] {
+        assert!(vlean_refcheck::check(&cert).is_err());
+        let (traces, _) = crate::witness::build(&circuit, &cert, &vk).unwrap();
+        reject_trace(
+            &engine,
+            &circuit,
+            &traces,
+            "incorrect telescope conversion mode",
+        );
+    }
+}
+
+#[test]
+fn recursive_field_checks_preserve_occurrences_erased_by_reduction() {
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+    let mut hidden = emit(INDUCTIVES, &["ReducedField.rec"]);
+    assert!(hidden.rules.iter().any(|r| r.rule == "uniform-target"));
+    hidden.rules.retain(|r| r.rule != "uniform-target");
+    let mut erased = emit(INDUCTIVES, &["ErasedField"]);
+    assert!(erased.rules.iter().any(|r| r.rule == "family-hyps-erased"));
+    let constructor = erased
+        .rules
+        .iter_mut()
+        .find(|r| r.rule == "family-ctor")
+        .unwrap();
+    assert_eq!(number(constructor, "is_rec"), 1);
+    constructor
+        .fields
+        .insert("is_rec".into(), Field::Integer(0));
+    for (label, cert) in [
+        ("missing uniform recursive application", hidden),
+        ("erased occurrence flagged as syntactically absent", erased),
+    ] {
+        assert!(vlean_refcheck::check(&cert).is_err(), "{label}");
+        let (traces, _) = crate::witness::build(&circuit, &cert, &vk).unwrap();
+        reject_trace(&engine, &circuit, &traces, label);
+    }
 }

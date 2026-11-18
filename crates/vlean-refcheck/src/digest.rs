@@ -189,7 +189,7 @@ impl<'a> Digests<'a> {
                     "missing or duplicate constructor position",
                 )?;
                 let slot = stores.slots.get(ctor_field("k"))?;
-                recursive |= len(ctor_field("hyps"))? != 0;
+                recursive |= ctor_field("is_rec") == 1;
                 ctors.push((
                     canonical(slot.name)?,
                     self.block_expr(stores, block, slot.ty)?,

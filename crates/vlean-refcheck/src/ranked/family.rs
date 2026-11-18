@@ -1,4 +1,5 @@
 use super::*;
+mod fields;
 
 pub(super) struct Constructor {
     pub slot: Id,
@@ -249,8 +250,36 @@ impl Replay<'_, '_> {
         need(Concat(params, indices, full_indices))?;
         need(LocalsAfter(full_indices, 0))?;
         let l = n("l");
-        self.expr("result_sort", ExprNode::Sort { level: l })?;
-        need(ClosePi(n("result_sort"), full_indices, n("t_shifted")))?;
+        let result_level = n("result_level");
+        self.expr(
+            "result_sort",
+            ExprNode::Sort {
+                level: result_level,
+            },
+        )?;
+        if l != result_level {
+            self.premise(0, Fact::Leq(result_level, 0, l, 0))?;
+            self.premise(1, Fact::Leq(l, 0, result_level, 0))?;
+        }
+        let shared = n("shared_params");
+        let shared_matches = if n("i") == 0 {
+            self.stores.expression_arrays.get(shared)?.node == ArrayNode::Nil
+        } else {
+            shared == params
+        };
+        require(shared_matches, "wrong shared parameters for member type")?;
+        self.premise(
+            2,
+            Fact::OpenTele(
+                n("t_shifted"),
+                block,
+                shared,
+                0,
+                full_indices,
+                n("terminal"),
+            ),
+        )?;
+        self.optional_red(3, n("terminal"), n("result_sort"))?;
 
         let arrays = &self.stores.expression_arrays;
         let count = arrays.get(n("ctors"))?.len;
@@ -440,7 +469,10 @@ impl Replay<'_, '_> {
         let (params, fields, full_fields) = (n("params"), n("fields"), n("full_fields"));
         need(Concat(params, fields, full_fields))?;
         need(LocalsAfter(full_fields, 0))?;
-        need(ClosePi(n("result"), full_fields, n("k_shifted")))?;
+        self.premise(
+            3,
+            Fact::OpenTele(n("k_shifted"), block, params, 1, full_fields, n("result")),
+        )?;
         need(IndApp(n("result"), block, i, shifted, params, nidx))?;
         let erasable = n("erasable");
         self.premise(
@@ -491,20 +523,24 @@ impl Replay<'_, '_> {
 
         let min = array(fields)?.fvb.max(bound);
         need(LocalsAfter(n("hyps"), min))?;
-        need(FamilyHyps(
-            [
-                n("block"),
-                n("rec_entries"),
-                params,
-                n("shifted"),
-                prefix,
-                n("motives"),
-                min,
-            ],
-            fields,
-            n("hyps"),
-            n("calls"),
-        ))?;
+        self.premise(
+            4,
+            Fact::FamilyHyps(
+                [
+                    n("block"),
+                    n("rec_entries"),
+                    params,
+                    n("shifted"),
+                    prefix,
+                    n("motives"),
+                    min,
+                ],
+                fields,
+                n("hyps"),
+                n("calls"),
+                n("is_rec"),
+            ),
+        )?;
         need(Concat(prefix, fields, n("rhs_binders")))?;
         need(Apps(minor, fields, n("rhs_body")))?;
         need(Apps(n("rhs_body"), n("calls"), n("rhs_tail")))?;

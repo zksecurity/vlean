@@ -52,3 +52,39 @@ mutual
   inductive RightProp : Prop where
     | step : LeftProp → RightProp
 end
+
+mutual
+  inductive MaxLeft (A : Type u) (B : Type v) : Type (max u v) where
+    | turn : MaxRight A B → MaxLeft A B
+  inductive MaxRight (A : Type u) (B : Type v) : Type (max v u) where
+    | turn : MaxLeft A B → MaxRight A B
+end
+
+def UniverseAlias.{v} : Type (v + 1) := Type v
+
+section
+set_option genSizeOf false
+mutual
+  inductive ConvLeft (A : Type u) : Type u where
+    | turn : ConvRight A → ConvLeft A
+  inductive ConvRight (A : UniverseAlias.{u}) : Type u where
+    | turn : ConvLeft A → ConvRight A
+end
+end
+
+def Shape (A : Type u) := A → Type u
+
+inductive ReducedShape (A : Type u) : Shape A where
+  | mk (a : A) : ReducedShape A a
+
+def Returns (A : Type u) (B : Type v) := A → B
+
+set_option genSizeOf false in
+inductive ReducedField (A : Type u) where
+  | next : Returns A (ReducedField A) → ReducedField A
+
+def Ignores (_ : Type u) := Nat
+
+set_option genSizeOf false in
+inductive ErasedField where
+  | mk : Ignores ErasedField → ErasedField

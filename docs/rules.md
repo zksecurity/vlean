@@ -248,6 +248,18 @@ the reduced Pi, and every already opened local. This permits shared parameter lo
 across well-typed telescopes. The relation records opening and substitution. Typing
 and the required final cursor shape are obligations of its caller.
 
+`OpenTele(t,block,params,raw,xs,result)` uses the same opening and substitution.
+In raw mode, each cursor must already be a Pi. Otherwise a head reduction may expose
+the Pi. Entries covered by `params` reuse the exact parameter locals in that array
+and may use definitional equality for their block-free domains. All other entries
+carry the exact binder domain. Both modes check freshness and follow the actual Pi body.
+
+`Uniform(e,block,params,levels)` checks the original syntax of an opened constructor
+field. A block occurrence must apply its constant to the original universe instance and
+the shared parameter locals. The target rule recognizes exactly that application prefix.
+Larger applications and binders recurse into their actual children. The plain rule skips
+block-free subterms by looking up `Occurs`.
+
 `Concat(a,b)=out` appends the entries of the exact suffix array to the prefix, one snoc
 cell at a time. `Apps(f,xs)=out` builds the left-associated application of `f` to the
 entries of `xs` in order. `ClosePi(e,xs)=out` and `CloseLam(e,xs)=out` abstract one
@@ -715,9 +727,13 @@ first rank.
 
 `adm-family-block` completes the interval. Each `adm-family` member and its `family-ctor`
 rows use `LInst` to open the type and constructors in the shared recursor universe scope.
-Each type is a syntactic Pi telescope over common parameters and its own indices ending in
-the same syntactic sort. Each constructor uses those parameter locals, followed by its own
-fields, and ends in `IndApp` for its originating member and index count. `LocalsAfter` checks
+Each type opens by head reduction over the common parameters and its own indices,
+ending in a sort. Two earlier universe inequalities establish equality with the block's
+result universe. The first type fixes the parameter domains. The remaining types
+and each constructor reuse those locals, with earlier definitional equality evidence
+when a parameter domain differs. Constructor opening uses syntactic Pi nodes for the
+parameters and fields, and ends in `IndApp` for its originating member and index count.
+`LocalsAfter` checks
 that each array contains strictly increasing locals above the supplied lower bound.
 `family-ctor` checks constructor formation and `FamilyFields` checks each field's formation.
 A field's sort
@@ -745,15 +761,18 @@ axiom sets. Their addresses use the original block-relative types, and their inf
 use the normal type and computation rule digests.
 
 `FamilyHyps` consumes the same field array as `FamilyFields`. A field with zero
-occurrences contributes no hypothesis. Otherwise its domain must be a syntactic Pi
-telescope ending in an application of a block member to the shared parameters and exactly
-the required number of block-free indices. Closing those binders over `Sort 0` and checking
+occurrences contributes no hypothesis. Otherwise the fold checks `Uniform` on the raw
+domain and opens it with ranked head reductions. The final cursor either has zero block
+occurrences or is an application of a block member to the shared parameters and exactly
+the required number of block-free indices. Closing the opened binders over `Sort 0` and checking
 the result for occurrences ensures that every argument domain is block-free. The
 induction hypothesis has type `Π args, motive_target target_indices (field args)`. The matching
 recursor call is `λ args, rec_target params motives minors target_indices (field args)`.
 The member's `FamilyTarget` binds the target index to its motive, recursor application, and
 index count. Both expressions reuse the same locals and recursive indices, and the call
 uses the full recursor universe array. The fold appends hypotheses and calls in field order.
+The recursive flag records syntactic occurrences in the original fields, even when reduction
+erases an occurrence and no induction hypothesis is generated.
 A caller must validate both folds to get
 formation and positivity of the fields.
 
@@ -776,9 +795,8 @@ disjoint intervals restrict constructor formation to prior admissions and this b
 type. Completion checks the shared binders, constructor result, positivity, universe
 bounds, and elimination before it provides a constructor or recursor type. The provisional
 type fact requires that same completion, so it cannot survive a missing or invalid block.
-The recursive hypothesis and call constructions agree with the pinned kernel for fields
-whose recursive telescope is already exposed. The soundness argument relies on Lean's
-construction of a recursor from strictly positive constructor types.
+The soundness argument relies on Lean's construction of a recursor from strictly positive
+constructor types, including the reduction used to expose recursive field telescopes.
 
 ## 10. Batch boundary
 
@@ -862,7 +880,7 @@ tracer of step 5 checks this empirically), not on a translation of lean4lean der
 
 The normative machine-readable field inventory is [`rule-fields.json`](rule-fields.json), version
 1. `vlean_cert::schema::catalog()` embeds that exact file so the tracer, reference checker, and
-trace generation use one inventory. The tables below render its complete 148-rule inventory.
+trace generation use one inventory. The tables below render its complete 157-rule inventory.
 This specifies witness transport, not a new rule calculus or an AIR DSL. Sections 2 to 10 still
 define rule validity. Field-shape validation alone does not establish a derivation.
 
@@ -1083,14 +1101,23 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `family-fields-nil` | L: `l`; EA: `block, fields, result_indices` | `FamilyFields(block,fields,result_indices,l)=1` @r | — |
 | `family-fields-prop` | E: `A, S, sort, x`; L: `field_level, l`; EA: `block, fields, p, result_indices`; N: `erasable, prefix_erasable, visible` | `FamilyFields(block,fields,result_indices,l)=erasable` @r | 0: `FamilyFields(block,p,result_indices,l)=prefix_erasable`; 1: `Check(A,S)`; 2: `Red(S,sort)` ? (`S=sort`) |
 | `family-fields-snoc` | E: `A, S, sort, x`; L: `field_level, l`; EA: `block, fields, p, result_indices`; N: `erasable, prefix_erasable, visible` | `FamilyFields(block,fields,result_indices,l)=erasable` @r | 0: `FamilyFields(block,p,result_indices,l)=prefix_erasable`; 1: `Check(A,S)`; 2: `Red(S,sort)` ? (`S=sort`); 3: `Leq(field_level,0,l,0)` |
-| `adm-family` | E: `at_major, conclusion, ind_const, ind_entry, major, major_type, motive, motive_sort, motive_tail, motive_ty, rec_applied, rec_body, rec_const, rec_entry, result_sort, t_shifted`; L: `l`; EA: `block, ctors, full_indices, indices, major_args, major_array, minors, motives, params, prefix, rec_entries, rhses`; LA: `rec_levels, shifted`; C: `c, r`; N: `first, has_k, i, large, offset` | `Admitted(c), Admitted(r)` @r | — |
-| `family-ctor` | E: `S, at_result, constructor, ctor_const, ctor_entry, ind_const, k_shifted, minor, minor_result, minor_ty, motive, rec_applied, result, rhs, rhs_body, rhs_tail, sort`; L: `l`; EA: `block, calls, ctors, fields, full_fields, full_result_indices, hyps, minor_binders, minors, motives, params, prefix, rec_entries, result_indices, rhs_binders, rhses`; LA: `shifted`; C: `c, k, r`; N: `erasable, i, j, large, nidx, offset` | `Admitted(k), FamilyChain(block,r,j+1)` @r | 0: `Check(k_ty,S)`; 1: `Red(S,sort)` ? (`S=sort`); 2: `FamilyFields(block,fields,result_indices,l)=erasable` |
+| `adm-family` | E: `at_major, conclusion, ind_const, ind_entry, major, major_type, motive, motive_sort, motive_tail, motive_ty, rec_applied, rec_body, rec_const, rec_entry, result_sort, t_shifted, terminal`; L: `l, result_level`; EA: `block, ctors, full_indices, indices, major_args, major_array, minors, motives, params, prefix, rec_entries, rhses, shared_params`; LA: `rec_levels, shifted`; C: `c, r`; N: `first, has_k, i, large, offset` | `Admitted(c), Admitted(r)` @r | 0: `LvlLeq(result_level,0,l,0)` ? (`result_level=l`); 1: `LvlLeq(l,0,result_level,0)` ? (`result_level=l`); 2: `OpenTele(t_shifted,block,shared_params,0,full_indices,terminal)`; 3: `Red(terminal,result_sort)` ? (`terminal=result_sort`) |
+| `family-ctor` | E: `S, at_result, constructor, ctor_const, ctor_entry, ind_const, k_shifted, minor, minor_result, minor_ty, motive, rec_applied, result, rhs, rhs_body, rhs_tail, sort`; L: `l`; EA: `block, calls, ctors, fields, full_fields, full_result_indices, hyps, minor_binders, minors, motives, params, prefix, rec_entries, result_indices, rhs_binders, rhses`; LA: `shifted`; C: `c, k, r`; N: `erasable, i, is_rec, j, large, nidx, offset` | `Admitted(k), FamilyChain(block,r,j+1)` @r | 0: `Check(k_ty,S)`; 1: `Red(S,sort)` ? (`S=sort`); 2: `FamilyFields(block,fields,result_indices,l)=erasable`; 3: `OpenTele(k_shifted,block,params,1,full_fields,result)`; 4: `FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields,hyps,calls)=is_rec` |
 | `contains-nil` | E: `x`; EA: `xs` | `Contains(xs,x)=0` | — |
 | `contains-snoc` | E: `tail, x`; EA: `p, xs`; N: `bit, inner` | `Contains(xs,x)=bit` | — |
-| `family-hyps-nil` | EA: `block, calls, fields, hyps, motives, params, prefix, rec_entries`; LA: `shifted`; N: `min_depth` | `FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields)=hyps,calls` | — |
-| `family-hyps-plain` | E: `x`; EA: `block, calls, fields, hyps, motives, params, prefix, previous_fields, rec_entries`; LA: `shifted`; N: `min_depth` | `FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields)=hyps,calls` | — |
-| `family-hyps-rec` | E: `argument, call_body, domain, erase_sort, erased, h, hyp_body, hyp_ty, ind_const, motive, motive_at_ix, rec_applied, rec_at_ix, recur_call, terminal, x`; EA: `args, block, calls, fields, full_recursive_indices, hyps, motives, params, prefix, previous_calls, previous_fields, previous_hyps, rec_entries, recursive_indices`; LA: `shifted`; N: `min_depth, nidx, target` | `FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields)=hyps,calls` | — |
+| `family-hyps-nil` | EA: `block, calls, fields, hyps, motives, params, prefix, rec_entries`; LA: `shifted`; N: `min_depth` | `FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields,hyps,calls)=0` @r | — |
+| `family-hyps-plain` | E: `x`; EA: `block, calls, fields, hyps, motives, params, prefix, previous_fields, rec_entries`; LA: `shifted`; N: `min_depth, prior_rec` | `FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields,hyps,calls)=prior_rec` @r | 0: `FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,previous_fields,hyps,calls)=prior_rec` |
+| `family-hyps-rec` | E: `argument, call_body, cursor, domain, erase_sort, erased, h, hyp_body, hyp_ty, ind_const, motive, motive_at_ix, rec_applied, rec_at_ix, recur_call, terminal, x`; EA: `args, block, calls, fields, full_recursive_indices, hyps, motives, nil, params, prefix, previous_calls, previous_fields, previous_hyps, rec_entries, recursive_indices`; LA: `shifted`; N: `min_depth, nidx, prior_rec, target` | `FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields,hyps,calls)=1` @r | 0: `FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,previous_fields,previous_hyps,previous_calls)=prior_rec`; 1: `OpenTele(domain,block,nil,0,args,cursor)`; 2: `Red(cursor,terminal)` ? (`cursor=terminal`) |
 | `adm-family-block` | L: `l`; EA: `block, minors, motives, params, prefix, prefix_with_motives, rec_entries`; LA: `shifted`; N: `first, large` | `BlockDone(block,first)` @r | — |
+| `open-tele-nil` | E: `t`; EA: `block, params, xs`; N: `raw` | `OpenTele(t,block,params,raw,xs,t)` @r | — |
+| `open-tele-snoc` | E: `A, X, body, cursor, pi, result, t, x`; EA: `args, block, nil, p, params, xs`; N: `d, raw, shared` | `OpenTele(t,block,params,raw,xs,result)` @r | 0: `OpenTele(t,block,params,raw,p,cursor)`; 1: `Red(cursor,pi)` ? (`cursor=pi`); 2: `DefEq(A,X)` ? (`A=X`) |
+| `uniform-plain` | E: `e`; EA: `block, params`; LA: `levels` | `Uniform(e,block,params,levels)` | — |
+| `uniform-target` | E: `e`; EA: `block, params`; LA: `levels`; N: `i` | `Uniform(e,block,params,levels)` | — |
+| `uniform-app` | E: `a, b, e`; EA: `block, params`; LA: `levels` | `Uniform(e,block,params,levels)` | — |
+| `uniform-lam` | E: `a, b, e`; EA: `block, params`; LA: `levels` | `Uniform(e,block,params,levels)` | — |
+| `uniform-pi` | E: `a, b, e`; EA: `block, params`; LA: `levels` | `Uniform(e,block,params,levels)` | — |
+| `uniform-let` | E: `a, b, e, v`; EA: `block, params`; LA: `levels` | `Uniform(e,block,params,levels)` | — |
+| `family-hyps-erased` | E: `cursor, domain, erase_sort, erased, terminal, x`; EA: `args, block, calls, fields, hyps, motives, nil, params, prefix, previous_fields, rec_entries`; LA: `shifted`; N: `min_depth, prior_rec` | `FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields,hyps,calls)=1` @r | 0: `FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,previous_fields,hyps,calls)=prior_rec`; 1: `OpenTele(domain,block,nil,0,args,cursor)`; 2: `Red(cursor,terminal)` ? (`cursor=terminal`) |
 
 ### 14.2 Import info fields
 
