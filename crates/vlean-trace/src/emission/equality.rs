@@ -225,6 +225,17 @@ impl Recording {
         if let Some(rank) = self.alternative(|r| r.unit_equality(tc, a, b, ty))? {
             return Ok(rank);
         }
+        if let Some(rank) = self.alternative(|r| r.structure_equality(tc, a, b))? {
+            return Ok(rank);
+        }
+        if let Some(rank) = self.alternative(|r| r.structure_equality(tc, b, a))? {
+            return self.push(
+                "defeq-symm",
+                &[("a", a as u64), ("b", b as u64)],
+                &[(0, rank)],
+                true,
+            );
+        }
         match (tc.env.store.node(a), tc.env.store.node(b)) {
             (ExprNode::Const(c, _), ExprNode::Const(d, _)) if c == d => {
                 return self.congruence(tc, a, b)

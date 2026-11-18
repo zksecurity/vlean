@@ -1,0 +1,104 @@
+use super::*;
+
+impl Replay<'_, '_> {
+    pub(super) fn eta_fields(&self) -> Result<Fact> {
+        let n = |name| self.n(name);
+        let [ind, a, fields, exact] = ["c", "a", "fields", "exact"].map(n);
+        let arrays = &self.stores.expression_arrays;
+        require(exact <= 1, "invalid structure eta field mode")?;
+        if self.row.rule == "eta-fields-nil" {
+            require(
+                arrays.get(fields)?.node == ArrayNode::Nil,
+                "expected empty eta field list",
+            )?;
+        } else {
+            let [p, proj, value] = ["p", "proj", "value"].map(n);
+            require(
+                arrays.get(fields)?.node
+                    == (ArrayNode::Snoc {
+                        prefix: p,
+                        entry: value,
+                    }),
+                "eta field list does not append the selected field",
+            )?;
+            let index = arrays.get(p)?.len;
+            self.expr(
+                "proj",
+                ExprNode::Proj {
+                    structure: ind,
+                    index,
+                    target: a,
+                },
+            )?;
+            self.premise(0, Fact::EtaFields(ind, a, p, exact))?;
+            require(
+                exact == 0 || proj == value,
+                "eta expansion must use the exact projection",
+            )?;
+            self.optional_eq(1, proj, value)?;
+        }
+        Ok(Fact::EtaFields(ind, a, fields, exact))
+    }
+
+    fn structure_constructor(&self, b: Id, premise: usize) -> Result<Id> {
+        use StructuralFact::{Concat, CtorOf, Spine};
+        let [ind, ctor, head, args, params, fields] =
+            ["c", "k", "head", "args", "params", "fields"].map(|name| self.n(name));
+        let ExprNode::Const { slot, levels } = self.stores.expressions.get(head)?.node else {
+            return Err(Error("eta constructor has no constant head".into()));
+        };
+        require(slot == ctor, "eta constructor slot mismatch")?;
+        let arrays = &self.stores.expression_arrays;
+        let np = arrays.get(params)?.len;
+        let nf = arrays.get(fields)?.len;
+        self.structural.premise(Spine(b, head, args))?;
+        self.structural.premise(Concat(params, fields, args))?;
+        self.structural.premise(CtorOf(ctor, ind, 0))?;
+        self.premise(premise, Fact::IndData(ind, [np, 0, 1, 0]))?;
+        self.premise(premise + 1, Fact::CtorData(ctor, np, nf))?;
+        Ok(levels)
+    }
+
+    pub(super) fn structure_equality(&self, a: Id, b: Id) -> Result<()> {
+        let n = |name| self.n(name);
+        self.structure_constructor(b, 3)?;
+        self.premise(0, Fact::Infer(a, n("A")))?;
+        self.premise(1, Fact::Infer(b, n("B")))?;
+        self.optional_eq(2, n("A"), n("B"))?;
+        self.premise(5, Fact::EtaFields(n("c"), a, n("fields"), 0))
+    }
+
+    pub(super) fn eta_major(&self) -> Result<Fact> {
+        let n = |name| self.n(name);
+        let [a, b, ty, family, head, ind, params, fields, levels] = [
+            "a",
+            "b",
+            "A",
+            "family",
+            "family_head",
+            "c",
+            "params",
+            "fields",
+            "us",
+        ]
+        .map(n);
+        require(
+            self.structure_constructor(b, 2)? == levels,
+            "eta expansion universe instance mismatch",
+        )?;
+        self.expr("family_head", ExprNode::Const { slot: ind, levels })?;
+        self.structural
+            .premise(StructuralFact::Spine(family, head, params))?;
+        self.premise(0, Fact::Infer(a, ty))?;
+        self.optional_red(1, ty, family)?;
+        self.premise(4, Fact::EtaFields(ind, a, fields, 1))?;
+        self.premise(5, Fact::EtaData(family))?;
+        Ok(Fact::EtaMajor(a, b))
+    }
+
+    pub(super) fn eta_data(&self) -> Result<Fact> {
+        let family = self.n("family");
+        self.projection_sort(family, ["S", "sort", "l"], 0, false)?;
+        Ok(Fact::EtaData(family))
+    }
+}

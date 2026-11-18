@@ -1,0 +1,179 @@
+use super::*;
+use crate::env::ConstKind;
+
+struct StructureApplication {
+    ind: N,
+    ctor: N,
+    ind_rank: u64,
+    ctor_rank: u64,
+    params: Vec<E>,
+    fields: Vec<E>,
+    args: u64,
+    head: E,
+}
+
+impl StructureApplication {
+    fn row(&self, r: &mut Recording, a: E, b: E, ty: E) -> Vec<(&'static str, u64)> {
+        vec![
+            ("a", a as u64),
+            ("b", b as u64),
+            ("A", ty as u64),
+            ("c", self.ind as u64),
+            ("k", self.ctor as u64),
+            ("head", self.head as u64),
+            ("params", r.expression_array(&self.params)),
+            ("fields", r.expression_array(&self.fields)),
+            ("args", self.args),
+        ]
+    }
+}
+
+impl Recording {
+    fn structure_application(&mut self, tc: &TypeChecker<'_>, expr: E) -> R<StructureApplication> {
+        let head = tc.env.store.app_fn(expr);
+        let ExprNode::Const(ctor, _) = tc.env.store.node(head) else {
+            return Self::unsupported("structure eta requires a constructor application");
+        };
+        let Some(constructor) = tc.env.get(ctor) else {
+            return Self::unsupported("unknown structure constructor");
+        };
+        let ConstKind::Ctor {
+            induct: ind,
+            num_params,
+            num_fields,
+            cidx: 0,
+        } = constructor.kind
+        else {
+            return Self::unsupported("structure eta requires the first constructor");
+        };
+        let Some(info) = tc.env.get(ind) else {
+            return Self::unsupported("unknown structure type");
+        };
+        if !matches!(&info.kind, ConstKind::Induct {
+            num_indices: 0, is_rec: false, ctors, ..
+        } if ctors.as_slice() == [ctor])
+        {
+            return Self::unsupported(
+                "structure eta requires a nonrecursive unindexed type with one constructor",
+            );
+        }
+        let terms = tc.env.store.app_args(expr);
+        let np = num_params as usize;
+        if terms.len() != np + num_fields as usize {
+            return Self::unsupported("structure eta requires a complete constructor application");
+        }
+        let (params, fields) = terms.split_at(np);
+        let (_, args) = self.record_spine(tc, expr)?;
+        self.concat(params, fields)?;
+        Ok(StructureApplication {
+            ind,
+            ctor,
+            ind_rank: self.constant_fact_rank(info)?,
+            ctor_rank: self.constant_fact_rank(constructor)?,
+            params: params.to_vec(),
+            fields: fields.to_vec(),
+            args,
+            head,
+        })
+    }
+
+    fn record_eta_fields(
+        &mut self,
+        tc: &mut TypeChecker<'_>,
+        ind: N,
+        a: E,
+        fields: &[E],
+        exact: bool,
+    ) -> R<u64> {
+        let base = [
+            ("c", ind as u64),
+            ("a", a as u64),
+            ("exact", u64::from(exact)),
+        ];
+        let mut p = 0;
+        let mut rank = self.push(
+            "eta-fields-nil",
+            &[&base[..], &[("fields", 0)]].concat(),
+            &[],
+            true,
+        )?;
+        for (i, &value) in fields.iter().enumerate() {
+            let proj = tc.env.store.mk(ExprNode::Proj(ind, i as u32, a));
+            if exact && proj != value {
+                return Self::unsupported("eta expansion does not use the exact projection");
+            }
+            let xs = self.expression_snoc(p, value);
+            let mut row = base.to_vec();
+            row.extend([
+                ("fields", xs),
+                ("p", p),
+                ("proj", proj as u64),
+                ("value", value as u64),
+            ]);
+            let mut premises = vec![(0, rank)];
+            self.optional_eq(tc, proj, value, 1, &mut premises)?;
+            rank = self.push("eta-fields-snoc", &row, &premises, true)?;
+            p = xs;
+        }
+        Ok(rank)
+    }
+
+    pub(super) fn structure_equality(&mut self, tc: &mut TypeChecker<'_>, a: E, b: E) -> R<u64> {
+        let s = self.structure_application(tc, b)?;
+        let (ty_a, qa) = self.infer(tc, a, true)?;
+        let (ty_b, qb) = self.infer(tc, b, true)?;
+        let mut premises = vec![(0, qa), (1, qb), (3, s.ind_rank), (4, s.ctor_rank)];
+        self.optional_eq(tc, ty_a, ty_b, 2, &mut premises)?;
+        premises.push((5, self.record_eta_fields(tc, s.ind, a, &s.fields, false)?));
+        let mut row = s.row(self, a, b, ty_a);
+        row.push(("B", ty_b as u64));
+        self.push("defeq-struct", &row, &premises, true)
+    }
+
+    pub(super) fn record_eta_major(&mut self, tc: &mut TypeChecker<'_>, a: E, b: E) -> R<u64> {
+        let s = self.structure_application(tc, b)?;
+        let (ty, q) = self.infer(tc, a, true)?;
+        let (family, red) = self.reduce(tc, ty, true)?;
+        let (head, args) = self.record_spine(tc, family)?;
+        let ExprNode::Const(ind, levels) = tc.env.store.node(head) else {
+            return Self::unsupported("structure major has no inductive type head");
+        };
+        let us = tc.env.store.llist(levels).to_vec();
+        if ind != s.ind
+            || args != self.expression_array(&s.params)
+            || !matches!(tc.env.store.node(s.head), ExprNode::Const(_, ls) if ls == levels)
+        {
+            return Self::unsupported("structure major has different parameters or universes");
+        }
+
+        let mut data_fields = vec![("family", family as u64)];
+        let mut data_premises = Vec::new();
+        if self.record_projection_sort(
+            tc,
+            family,
+            ["S", "sort", "l"],
+            0,
+            &mut data_fields,
+            &mut data_premises,
+        )? {
+            return Self::unsupported("recursor eta expansion requires a data type");
+        }
+        let data = self.push("eta-data", &data_fields, &data_premises, true)?;
+        let fields = self.record_eta_fields(tc, s.ind, a, &s.fields, true)?;
+        let mut premises = vec![
+            (0, q),
+            (2, s.ind_rank),
+            (3, s.ctor_rank),
+            (4, fields),
+            (5, data),
+        ];
+        self.optional_red(ty, family, red, 1, &mut premises)?;
+        let mut row = s.row(self, a, b, ty);
+        row.extend([
+            ("family", family as u64),
+            ("family_head", head as u64),
+            ("us", self.level_array(&us)),
+        ]);
+        self.push("eta-major", &row, &premises, true)
+    }
+}

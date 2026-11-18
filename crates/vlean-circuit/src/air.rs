@@ -108,6 +108,9 @@ pub(crate) enum Bus {
     CtorOf,
     ProjCursor,
     ProjResult,
+    EtaFields,
+    EtaMajor,
+    EtaData,
 }
 
 impl Bus {

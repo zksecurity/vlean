@@ -164,3 +164,14 @@ def computedProjection : packagedNat.carrier := Nat.zero
 structure ProofPackage : Prop where
   witness : True
   identity : witness = True.intro
+
+axiom PackageType (p : Package) : Type
+axiom packageWitness (p : Package) : PackageType p
+
+noncomputable def packageEta (p : Package) : PackageType (Package.mk p.carrier p.value) :=
+  packageWitness p
+
+def FromPackage (p : Package) : Type :=
+  Package.rec (motive := fun _ => Type) (fun carrier _ => carrier) p
+
+def computedFromPackage (p : Package) : FromPackage p := p.value

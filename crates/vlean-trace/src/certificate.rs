@@ -837,7 +837,12 @@ impl<'a> Materializer<'a> {
                 .map_err(|e| KernelError::operational(e.to_string()))?;
             if matches!(
                 row.rule.as_str(),
-                "defeq-unit" | "check-proj" | "infer-proj" | "red-proj"
+                "defeq-unit"
+                    | "check-proj"
+                    | "infer-proj"
+                    | "red-proj"
+                    | "defeq-struct"
+                    | "eta-major"
             ) {
                 let [ind, ctor, c, k] = [
                     &event.instance.fields["c"],
@@ -864,7 +869,10 @@ impl<'a> Materializer<'a> {
             }
         }
         for rule in &self.cert.rules {
-            if matches!(rule.rule.as_str(), "red-iota" | "red-iota-k") {
+            if matches!(
+                rule.rule.as_str(),
+                "red-iota" | "red-iota-k" | "red-iota-eta"
+            ) {
                 let Field::Integer(rhs) = rule.fields["rhs"] else {
                     unreachable!("checked rule shape");
                 };

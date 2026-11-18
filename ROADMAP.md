@@ -420,7 +420,7 @@ matches `vlean-import`, and every A3 mutation is rejected by the circuit.
         nullary, nonrecursive structure case.
   - [x] **Projections.** Represent projections in certificates and check dependent fields,
         including the restrictions on projections from propositions.
-  - [ ] **Structure eta.** Check equality against the constructor expansion and use it
+  - [x] **Structure eta.** Check equality against the constructor expansion and use it
         in recursor reduction.
 - [ ] **C2. Literals and quotients.** Nat and String literals, the accelerated Nat operations,
       the primitives table and its digest, quotient reduction.

@@ -139,7 +139,13 @@ impl Replay<'_, '_> {
         Ok(Fact::ProjResult([ind, target, family, t, args, np, result]))
     }
 
-    fn projection_sort(&self, e: Id, names: [&str; 3], premise: usize, proof: bool) -> Result<()> {
+    pub(super) fn projection_sort(
+        &self,
+        e: Id,
+        names: [&str; 3],
+        premise: usize,
+        proof: bool,
+    ) -> Result<()> {
         let [ty, sort, level] = names.map(|name| self.n(name));
         self.premise(premise, Fact::Infer(e, ty))?;
         self.optional_red(premise + 1, ty, sort)?;

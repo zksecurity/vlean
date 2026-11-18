@@ -538,6 +538,14 @@ projection of that field from the original target. If the target type is a propo
 the selected field and every earlier field used by the remaining type must also be proofs.
 `red-proj` reads the constructor argument at the parameter count plus the field index.
 The constructor's authenticated parent and field count bind the selection.
+For a well-typed projection, inversion gives the type of the target. That type identifies
+the same field binder in the only constructor. Substitution with earlier well-typed
+projections gives the dependent result type. The semantic universe-zero test enforces
+the kernel's restriction on extracting data from a proof, including levels equivalent to zero.
+
+`red-iota-eta` first reduces the major premise and certifies its structure expansion.
+The expansion applies the only constructor of a nonrecursive, unindexed data type to the
+parameters from the reduced major type and the exact field projections of the major.
 
 **Soundness.** `red-beta` is lean4lean's `WHRed` beta step, `red-delta` uses the definition's
 unfolding equation at `us`, and `red-app` reduces the head of an application. Zeta is the identity
@@ -612,6 +620,9 @@ with one constructor and zero fields. Both subjects must have definitionally equ
 types, and the inductive application must be saturated with its parameters.
 `CtorOf` ties the constructor at position zero to that inductive by opening both
 member addresses against the same block digest and type position.
+`defeq-struct` uses the same restrictions on the inductive, compares the subjects'
+inferred types, and verifies equality of every constructor field with the corresponding
+projection of the other subject.
 
 **Conditional premises.** All are about sub-terms or reducts of the subjects, or types of them:
 `defeq-lam` opens both bodies with one fresh `z` whose type `A` is a type if `a` is well-typed;
@@ -1122,6 +1133,7 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `red-delta` | E: `e, v, t, e_prime`; C: `c`; LA: `us`; N: `n` | `Red(e,e_prime)` @r | 0: `ConstValue(c)=v`; 1: `ConstType(c)=(n,t)` |
 | `red-iota` | E: `ctor_head, e, e_prime, field_app, head, major, major_reduced, prefix_app, rhs, rhs_shifted`; LA: `us`; EA: `args, before_major, ctor_args, ctor_prefix, fields, indices, prefix, tail, through_major`; C: `k, r`; N: `j` | `Red(e,e_prime)` @r | 0: `RecData(r, prefix_count, index_count)`; 1: `Red(major,major_reduced)` ? (`major=major_reduced`) |
 | `red-iota-k` | E: `ctor_head, e, e_prime, family, family_head, field_app, head, major, major_reduced, major_type, prefix_app, rhs, rhs_shifted`; LA: `us`; EA: `args, before_major, ctor_args, ctor_prefix, family_args, family_indices, fields, indices, prefix, tail, through_major`; C: `family_slot, k, r`; N: `j` | `Red(e,e_prime)` @r | 0: `RecData(r, prefix_count, index_count)`; 1: `RecK(r, parameter_count)`; 2: `Infer(major,major_type)`; 3: `Red(major_type,family)` ? (`major_type=family`); 4: `DefEq(major,major_reduced)` ? (`major=major_reduced`) |
+| `red-iota-eta` | E: `ctor_head, e, e_prime, eta_target, field_app, head, major, major_reduced, prefix_app, rhs, rhs_shifted`; EA: `args, before_major, ctor_args, ctor_prefix, fields, indices, prefix, tail, through_major`; C: `k, r`; LA: `us`; N: `j` | `Red(e,e_prime)` @r | 0: `RecData(r, prefix_count, index_count)`; 1: `Red(major,eta_target)` ? (`major=eta_target`); 2: `EtaMajor(eta_target,major_reduced)` |
 | `red-app` | E: `e, f, a, f_prime, e_prime` | `Red(e,e_prime)` @r | 0: `Red(f,f_prime)` |
 | `red-trans` | E: `e, e1, e2` | `Red(e,e2)` @r | 0: `Red(e,e1)`; 1: `Red(e1,e2)` |
 | `defeq-symm` | E: `a, b` | `DefEq(a,b)` @r | 0: `DefEq(b,a)` |
@@ -1134,6 +1146,11 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `defeq-eta` | E: `a, A, s, f, F, P, A_prime, B, z, y, s_prime`; EA: `args, nil`; N: `d` | `DefEq(a,f)` @r | 0: `Infer(f,F)`; 1: `Red(F,P)` ? (`F=P`); 2: `DefEq(A,A_prime)` ? (`A=A_prime`); 3: `DefEq(s_prime,y)` ? (`s_prime=y`) |
 | `defeq-irrel` | E: `a, b, P, S, sort_l, Q`; L: `l, zero` | `DefEq(a,b)` @r | 0: `Infer(a,P)`; 1: `Infer(P,S)`; 2: `Red(S,sort_l)` ? (`S=sort_l`); 3: `LvlLeq(l,0,zero,0)`; 4: `Infer(b,Q)`; 5: `DefEq(P,Q)` ? (`P=Q`) |
 | `defeq-proj` | E: `a, b, x, y`; C: `c`; N: `i` | `DefEq(a,b)` @r | 0: `DefEq(x,y)` ? (`x=y`) |
+| `eta-fields-nil` | E: `a`; EA: `fields`; C: `c`; N: `exact` | `EtaFields(c,a,fields,exact)` @r | — |
+| `eta-fields-snoc` | E: `a, proj, value`; EA: `fields, p`; C: `c`; N: `exact` | `EtaFields(c,a,fields,exact)` @r | 0: `EtaFields(c,a,p,exact)`; 1: `DefEq(proj,value)` ? (`proj=value`) |
+| `defeq-struct` | E: `A, B, a, b, head`; EA: `args, fields, params`; C: `c, k` | `DefEq(a,b)` @r | 0: `Infer(a,A)`; 1: `Infer(b,B)`; 2: `DefEq(A,B)` ? (`A=B`); 3: `IndData(c, parameter_count, 0, 1, 0)`; 4: `CtorData(k, parameter_count, field_count)`; 5: `EtaFields(c,a,fields,0)` |
+| `eta-major` | E: `A, a, b, family, family_head, head`; EA: `args, fields, params`; C: `c, k`; LA: `us` | `EtaMajor(a,b)` @r | 0: `Infer(a,A)`; 1: `Red(A,family)` ? (`A=family`); 2: `IndData(c, parameter_count, 0, 1, 0)`; 3: `CtorData(k, parameter_count, field_count)`; 4: `EtaFields(c,a,fields,1)`; 5: `EtaData(family)` |
+| `eta-data` | E: `S, family, sort`; L: `l` | `EtaData(family)` @r | 0: `Infer(family,S)`; 1: `Red(S,sort)` ? (`S=sort`) |
 | `defeq-unit` | E: `A, B, T, a, b, head`; EA: `params`; C: `c, k` | `DefEq(a,b)` @r | 0: `Infer(a,A)`; 1: `Red(A,T)` ? (`A=T`); 2: `IndData(c, parameter_count, 0, 1, 0)`; 3: `CtorData(k, parameter_count, 0)`; 4: `Infer(b,B)`; 5: `DefEq(T,B)` ? (`T=B`) |
 | `adm-axiom` | C: `c`; N: `u`; E: `t, S, sort_l`; L: `l`; AX: `ax` | `Admitted(c)` @r | 0: `Check(t,S)`; 1: `Red(S,sort_l)` ? (`S=sort_l`) |
 | `adm-def` | C: `c`; N: `u`; E: `t, S, sort_l, v, V`; L: `l`; AX: `ax` | `Admitted(c)` @r | 0: `Check(t,S)`; 1: `Red(S,sort_l)` ? (`S=sort_l`); 2: `Check(v,V)`; 3: `DefEq(V,t)` ? (`V=t`) |

@@ -1891,6 +1891,54 @@
       ]
     },
     {
+      "rule": "red-iota-eta",
+      "fields": {
+        "e": "expression",
+        "e_prime": "expression",
+        "head": "expression",
+        "major": "expression",
+        "major_reduced": "expression",
+        "ctor_head": "expression",
+        "rhs": "expression",
+        "rhs_shifted": "expression",
+        "prefix_app": "expression",
+        "field_app": "expression",
+        "args": "expression_array",
+        "prefix": "expression_array",
+        "indices": "expression_array",
+        "before_major": "expression_array",
+        "through_major": "expression_array",
+        "tail": "expression_array",
+        "ctor_args": "expression_array",
+        "ctor_prefix": "expression_array",
+        "fields": "expression_array",
+        "r": "slot",
+        "k": "slot",
+        "us": "level_array",
+        "j": "natural",
+        "eta_target": "expression"
+      },
+      "ranked": true,
+      "conclusion": "Red(e,e_prime)",
+      "premises": [
+        {
+          "fact": "RecData(r, prefix_count, index_count)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Red(major,eta_target)",
+          "optional_equal": [
+            "major",
+            "eta_target"
+          ]
+        },
+        {
+          "fact": "EtaMajor(eta_target,major_reduced)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
       "rule": "red-app",
       "fields": {
         "e": "expression",
@@ -2217,6 +2265,163 @@
           "optional_equal": [
             "x",
             "y"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "eta-fields-nil",
+      "fields": {
+        "a": "expression",
+        "c": "slot",
+        "fields": "expression_array",
+        "exact": "natural"
+      },
+      "ranked": true,
+      "conclusion": "EtaFields(c,a,fields,exact)",
+      "premises": []
+    },
+    {
+      "rule": "eta-fields-snoc",
+      "fields": {
+        "a": "expression",
+        "c": "slot",
+        "fields": "expression_array",
+        "exact": "natural",
+        "proj": "expression",
+        "value": "expression",
+        "p": "expression_array"
+      },
+      "ranked": true,
+      "conclusion": "EtaFields(c,a,fields,exact)",
+      "premises": [
+        {
+          "fact": "EtaFields(c,a,p,exact)",
+          "optional_equal": null
+        },
+        {
+          "fact": "DefEq(proj,value)",
+          "optional_equal": [
+            "proj",
+            "value"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "defeq-struct",
+      "fields": {
+        "a": "expression",
+        "b": "expression",
+        "A": "expression",
+        "head": "expression",
+        "c": "slot",
+        "k": "slot",
+        "params": "expression_array",
+        "fields": "expression_array",
+        "args": "expression_array",
+        "B": "expression"
+      },
+      "ranked": true,
+      "conclusion": "DefEq(a,b)",
+      "premises": [
+        {
+          "fact": "Infer(a,A)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Infer(b,B)",
+          "optional_equal": null
+        },
+        {
+          "fact": "DefEq(A,B)",
+          "optional_equal": [
+            "A",
+            "B"
+          ]
+        },
+        {
+          "fact": "IndData(c, parameter_count, 0, 1, 0)",
+          "optional_equal": null
+        },
+        {
+          "fact": "CtorData(k, parameter_count, field_count)",
+          "optional_equal": null
+        },
+        {
+          "fact": "EtaFields(c,a,fields,0)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "eta-major",
+      "fields": {
+        "a": "expression",
+        "b": "expression",
+        "A": "expression",
+        "head": "expression",
+        "c": "slot",
+        "k": "slot",
+        "params": "expression_array",
+        "fields": "expression_array",
+        "args": "expression_array",
+        "family": "expression",
+        "family_head": "expression",
+        "us": "level_array"
+      },
+      "ranked": true,
+      "conclusion": "EtaMajor(a,b)",
+      "premises": [
+        {
+          "fact": "Infer(a,A)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Red(A,family)",
+          "optional_equal": [
+            "A",
+            "family"
+          ]
+        },
+        {
+          "fact": "IndData(c, parameter_count, 0, 1, 0)",
+          "optional_equal": null
+        },
+        {
+          "fact": "CtorData(k, parameter_count, field_count)",
+          "optional_equal": null
+        },
+        {
+          "fact": "EtaFields(c,a,fields,1)",
+          "optional_equal": null
+        },
+        {
+          "fact": "EtaData(family)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "eta-data",
+      "fields": {
+        "family": "expression",
+        "S": "expression",
+        "sort": "expression",
+        "l": "level"
+      },
+      "ranked": true,
+      "conclusion": "EtaData(family)",
+      "premises": [
+        {
+          "fact": "Infer(family,S)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Red(S,sort)",
+          "optional_equal": [
+            "S",
+            "sort"
           ]
         }
       ]

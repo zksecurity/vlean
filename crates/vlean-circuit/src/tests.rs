@@ -280,6 +280,11 @@ const BATCHES: &[(&str, &str, &[&str])] = &[
             "ProofPackage.identity",
         ],
     ),
+    (
+        "Structure eta and recursor reduction",
+        INDUCTIVES,
+        &["Package.rec", "packageEta", "computedFromPackage"],
+    ),
 ];
 
 fn emit(source: &str, names: &[&str]) -> Certificate {
@@ -1807,6 +1812,71 @@ fn projection_checks_the_dependent_prefix_and_the_reduced_field() {
         let (traces, _) = crate::witness::build(&circuit, &cert, &vk).unwrap();
         reject_trace(&engine, &circuit, &traces, rule);
     }
+    let mut bypass = honest;
+    let row = bypass
+        .rules
+        .iter_mut()
+        .find(|r| r.rule == "proj-cursor-proof")
+        .unwrap();
+    row.rule = "proj-cursor-field".into();
+    for field in ["S", "sort", "l", "premise_1_rank", "premise_2_rank"] {
+        row.fields.remove(field);
+    }
+    assert!(vlean_refcheck::check(&bypass).is_err());
+    let (traces, _) = crate::witness::build(&circuit, &bypass, &vk).unwrap();
+    reject_trace(
+        &engine,
+        &circuit,
+        &traces,
+        "dependent projection without proof of its sort",
+    );
+}
+
+#[test]
+fn structure_eta_binds_projections_in_order() {
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+    let honest = emit(INDUCTIVES, &["packageEta", "computedFromPackage"]);
+    assert!(honest.rules.iter().any(|r| r.rule == "defeq-struct"));
+    let traces = circuit.traces(&honest, &vk).unwrap();
+    engine.debug(&circuit.airs(), &proving_ctx(&traces));
+
+    let mut cert = honest.clone();
+    let row = cert
+        .rules
+        .iter_mut()
+        .find(|r| r.rule == "red-iota-eta")
+        .unwrap();
+    row.fields
+        .insert("premise_2_rank".into(), Field::Integer(0));
+    assert!(vlean_refcheck::check(&cert).is_err());
+    let (traces, _) = crate::witness::build(&circuit, &cert, &vk).unwrap();
+    reject_trace(
+        &engine,
+        &circuit,
+        &traces,
+        "missing structure eta expansion",
+    );
+
+    let mut cert = honest;
+    let row = cert
+        .rules
+        .iter_mut()
+        .find(|r| r.rule == "eta-fields-snoc" && number(r, "exact") == 1)
+        .unwrap();
+    row.fields
+        .insert("proj".into(), Field::Integer(number(row, "a")));
+    row.fields
+        .insert("premise_1_rank".into(), Field::Integer(0));
+    assert!(vlean_refcheck::check(&cert).is_err());
+    let (traces, _) = crate::witness::build(&circuit, &cert, &vk).unwrap();
+    reject_trace(
+        &engine,
+        &circuit,
+        &traces,
+        "eta field with a different projection",
+    );
 }
 
 #[test]

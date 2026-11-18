@@ -209,7 +209,7 @@ impl Recording {
         Ok((result, rank))
     }
 
-    fn record_projection_sort(
+    pub(super) fn record_projection_sort(
         &mut self,
         tc: &mut TypeChecker<'_>,
         e: E,

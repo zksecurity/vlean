@@ -34,10 +34,15 @@ impl Recording {
             major
         };
         let replace = candidate != major;
-        let (reduced, red) = if replace {
+        let (eta_target, red) = if replace {
             (candidate, None)
         } else {
             self.reduce(tc, major, true)?
+        };
+        let reduced = if replace {
+            eta_target
+        } else {
+            tc.recursor_eta_major(&info, eta_target)?
         };
         let ctor_head = tc.env.store.app_fn(reduced);
         let ExprNode::Const(ctor, _) = tc.env.store.node(ctor_head) else {
@@ -110,6 +115,11 @@ impl Recording {
                 &mut row,
             )?;
             "red-iota-k"
+        } else if reduced != eta_target {
+            self.optional_red(major, eta_target, red, 1, &mut premises)?;
+            premises.push((2, self.record_eta_major(tc, eta_target, reduced)?));
+            row.push(("eta_target", eta_target as u64));
+            "red-iota-eta"
         } else {
             self.optional_red(major, reduced, red, 1, &mut premises)?;
             "red-iota"

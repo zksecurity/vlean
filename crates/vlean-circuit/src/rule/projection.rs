@@ -125,7 +125,7 @@ impl Rule<'_> {
         );
     }
 
-    fn projection_sort(&mut self, e: E, names: [&str; 3], premise: usize, proof: bool) {
+    pub(super) fn projection_sort(&mut self, e: E, names: [&str; 3], premise: usize, proof: bool) {
         let [ty, sort, l] = names.map(|name| self.n(name));
         self.premise(premise, Bus::Infer, [e, ty.clone()]);
         self.optional(premise + 1, Bus::Red, ty, sort.clone());

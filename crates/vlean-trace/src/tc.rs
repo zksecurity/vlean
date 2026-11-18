@@ -922,6 +922,10 @@ impl<'a> TypeChecker<'a> {
         self.expand_eta_struct(e_type, e)
     }
 
+    pub(crate) fn recursor_eta_major(&mut self, rec: &ConstInfo, major: E) -> R<E> {
+        self.to_cnstr_when_structure(self.major_induct(rec), major)
+    }
+
     /// `inductive_reduce_rec`. `cheap` selects `whnf_core(cheap_rec, cheap_proj)` for the major.
     fn inductive_reduce_rec(&mut self, e: E, cheap: Option<(bool, bool)>) -> R<Option<E>> {
         let rec_fn = self.env.store.app_fn(e);

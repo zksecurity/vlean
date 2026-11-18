@@ -9,6 +9,7 @@ use crate::store::*;
 mod family;
 mod inductive;
 mod projection;
+mod structure;
 pub(crate) use inductive::admission_airs;
 
 pub(crate) fn build(schema: &RuleSchema) -> Option<Spec> {
@@ -737,6 +738,9 @@ impl Rule<'_> {
             "ctor" => self.ctor_field(),
             "proj" if form.starts_with("cursor-") => self.projection_cursor(form),
             "proj" => self.projection_result(form == "result-proof"),
+            "eta" if form.starts_with("fields-") => self.eta_fields(form == "fields-nil"),
+            "eta" if form == "major" => self.eta_major(),
+            "eta" if form == "data" => self.eta_data(),
             "tele" => self.telescope(form == "nil", false),
             "open" => self.telescope(form == "tele-nil", true),
             "positive" => self.positivity(form),
@@ -1140,7 +1144,7 @@ impl Rule<'_> {
                 self.need(Bus::LInst, [self.n("v"), us, self.n("e_prime")]);
                 self.n("e_prime")
             }
-            "iota" | "iota-k" => self.iota(form == "iota-k"),
+            "iota" | "iota-k" | "iota-eta" => self.iota(form),
             "proj" => self.projection_reduction(),
             "app" => {
                 self.ex(e.clone(), APP, &[self.n("f"), self.n("a")]);
@@ -1158,7 +1162,8 @@ impl Rule<'_> {
         self.conclusion(Bus::Red, [e, out]);
     }
 
-    fn iota(&mut self, k_like: bool) -> E {
+    fn iota(&mut self, form: &str) -> E {
+        let k_like = form == "iota-k";
         let [rec, ctor, head, us] = ["r", "k", "head", "us"].map(|name| self.n(name));
         self.ex(head.clone(), CONST, &[rec.clone(), us.clone()]);
         let rec_slot = slot(&mut self.s, &self.g, rec.clone());
@@ -1184,8 +1189,14 @@ impl Rule<'_> {
         self.need(Bus::Concat, [prefix.clone(), indices, before.clone()]);
         self.array(false, through.clone(), before, major.clone());
         self.need(Bus::Concat, [through, tail.clone(), args]);
-        if !k_like {
-            self.optional(1, Bus::Red, major, reduced.clone());
+        match form {
+            "iota-eta" => {
+                let eta = self.n("eta_target");
+                self.optional(1, Bus::Red, major, eta.clone());
+                self.premise(2, Bus::EtaMajor, [eta, reduced.clone()]);
+            }
+            "iota" => self.optional(1, Bus::Red, major, reduced.clone()),
+            _ => (),
         }
 
         let [ctor_head, ctor_args, ctor_prefix, fields, rhs, shifted, prefix_app, field_app, out] =
@@ -1344,6 +1355,7 @@ impl Rule<'_> {
                 self.ex(b.clone(), PROJ, &[id, index, y.clone()]);
                 self.optional(0, Bus::DefEq, x, y);
             }
+            "struct" => self.structure_equality(a.clone(), b.clone()),
             _ => unreachable!(),
         }
         self.conclusion(Bus::DefEq, [a, b]);

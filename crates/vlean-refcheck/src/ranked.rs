@@ -5,6 +5,7 @@ use vlean_hash as hash;
 use crate::digest::Digests;
 mod family;
 mod projection;
+mod structure;
 use crate::structural::{Fact as StructuralFact, LevelShape, Structural};
 use crate::{canonical, natural, number, require, Error, Result, Stores};
 
@@ -24,6 +25,9 @@ enum Fact {
     CtorData(Id, u64, u64),
     ProjCursor([u64; 5], Id, Id),
     ProjResult([u64; 7]),
+    EtaFields(Id, Id, Id, u64),
+    EtaMajor(Id, Id),
+    EtaData(Id),
     Admitted(Id),
     FamilyType(Id, Id, u64),
     FamilyFields(Id, Id, Id, Id, Id, u64),
@@ -140,6 +144,12 @@ impl Facts {
             replay.projection_cursor()?
         } else if name.starts_with("proj-result-") {
             replay.projection_result()?
+        } else if name.starts_with("eta-fields-") {
+            replay.eta_fields()?
+        } else if name == "eta-major" {
+            replay.eta_major()?
+        } else if name == "eta-data" {
+            replay.eta_data()?
         } else if matches!(
             name,
             "tele-nil" | "tele-snoc" | "open-tele-nil" | "open-tele-snoc"
@@ -747,7 +757,7 @@ impl Replay<'_, '_> {
                     .premise(StructuralFact::LInst(n("v"), levels, n("e_prime")))?;
                 n("e_prime")
             }
-            "red-iota" | "red-iota-k" => self.iota(hashes)?,
+            "red-iota" | "red-iota-k" | "red-iota-eta" => self.iota(hashes)?,
             "red-proj" => self.projection_reduction()?,
             "red-app" => {
                 self.expr(
@@ -815,14 +825,19 @@ impl Replay<'_, '_> {
             "iota major must have a constructor head",
         )?;
         let fields = len("fields")?;
-        if self.row.rule == "red-iota-k" {
-            require(
-                fields == 0 && n("j") == 0,
-                "K requires a single nullary constructor",
-            )?;
-            self.iota_k(rec, len("ctor_args")?, levels, len("indices")?)?;
-        } else {
-            self.optional_red(1, n("major"), n("major_reduced"))?;
+        match self.row.rule.as_str() {
+            "red-iota-k" => {
+                require(
+                    fields == 0 && n("j") == 0,
+                    "K requires a single nullary constructor",
+                )?;
+                self.iota_k(rec, len("ctor_args")?, levels, len("indices")?)?;
+            }
+            "red-iota-eta" => {
+                self.optional_red(1, n("major"), n("eta_target"))?;
+                self.premise(2, Fact::EtaMajor(n("eta_target"), n("major_reduced")))?;
+            }
+            _ => self.optional_red(1, n("major"), n("major_reduced"))?,
         }
         let rhs = n("rhs");
         self.stores.declaration_expr(rhs, slot.u)?;
@@ -881,6 +896,7 @@ impl Replay<'_, '_> {
         let rule = self.row.rule.as_str();
         let b = if rule == "defeq-eta" { n("f") } else { n("b") };
         match rule {
+            "defeq-struct" => self.structure_equality(a, b)?,
             "defeq-proj" => {
                 let shape = |target| ExprNode::Proj {
                     structure: n("c"),
