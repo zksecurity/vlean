@@ -584,14 +584,12 @@ impl Nested<'_, '_> {
         params: &[E],
         opening: BlockOpening,
     ) -> R<(E, u64)> {
-        let raw_shifted =
-            self.r
-                .instantiate_lparams(&mut self.tc, member.ty, &member.lparams, levels)?;
-        let shifted = self
-            .tc
-            .env
-            .store
-            .instantiate_lparams(member.ty, &member.lparams, levels);
+        let shifted = self.r.instantiate_lparams_simplifying(
+            &mut self.tc,
+            member.ty,
+            &member.lparams,
+            levels,
+        )?;
         let tail = self.binder_tail(shifted, args.len(), true)?;
         let reverse = self.reverse(args)?;
         let instance = self.r.instantiate(&mut self.tc, tail, &reverse, 0)?;
@@ -614,17 +612,15 @@ impl Nested<'_, '_> {
             ("params", self.r.expression_array(params)),
             ("reversed", self.r.expression_array(&reverse)),
             ("shifted", shifted as u64),
-            ("raw_shifted", raw_shifted as u64),
             ("tail", tail as u64),
             ("instance", instance as u64),
             ("out", out as u64),
         ];
         let q = self.emit(
-            match (j.is_some(), shifted != raw_shifted) {
-                (true, false) => "nested-copy-ctor",
-                (false, false) => "nested-copy-type",
-                (true, true) => "nested-native-copy-ctor",
-                (false, true) => "nested-native-copy-type",
+            if j.is_some() {
+                "nested-copy-ctor"
+            } else {
+                "nested-copy-type"
             },
             &base,
             &[("root", opening.address)],

@@ -2,7 +2,6 @@ use super::*;
 
 mod expand;
 mod group;
-mod levels;
 mod map;
 mod publish;
 mod recursor;
@@ -11,9 +10,9 @@ mod scan;
 mod spec;
 
 impl Replay<'_, '_> {
-    pub(super) fn nested_copy(&self, ctor: bool, simplified: bool) -> Result<Fact> {
+    pub(super) fn nested_copy(&self, ctor: bool) -> Result<Fact> {
         use StructuralFact::{
-            ArrayReverse, BlockType, ClosePi, CtorOf, Inst, LInst, LocalsAfter, PiTail,
+            ArrayReverse, BlockType, ClosePi, CtorOf, Inst, LInstS, LocalsAfter, PiTail,
         };
         let n = |key| self.n(key);
         let root = hash::to_u32s(&crate::digest_field(&self.row.fields, "root")?);
@@ -38,16 +37,10 @@ impl Replay<'_, '_> {
             "nested specialization has the wrong number of levels or arguments",
         )?;
         let reversed = n("reversed");
-        let raw = if simplified {
-            n("raw_shifted")
-        } else {
-            shifted
-        };
-        if simplified {
-            levels::check(self.stores, raw, shifted)?;
-        }
+        // Universe instantiation simplifies `max` and `imax` as Lean's kernel does; every
+        // simplification is a semantic identity (`docs/rules.md` section 3.10).
         for fact in [
-            LInst(ty, levels, raw),
+            LInstS(ty, levels, shifted),
             PiTail(shifted, np, tail),
             ArrayReverse(args, reversed),
             Inst(tail, reversed, 0, instance),

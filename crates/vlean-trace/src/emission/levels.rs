@@ -63,7 +63,7 @@ impl Recording {
         self.rules.last_mut().unwrap().source_scope = Some(ps.to_vec());
         Ok(out)
     }
-    fn get_level(&mut self, a: u64, i: usize, e: L) -> R<()> {
+    pub(super) fn get_level(&mut self, a: u64, i: usize, e: L) -> R<()> {
         let key = self.key("lget", &[], vec![a, i as u64, e as u64]);
         if self.memo.contains_key(&key) {
             return Ok(());

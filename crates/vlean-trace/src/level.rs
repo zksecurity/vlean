@@ -30,6 +30,44 @@ impl LevelNode {
     }
 }
 
+/// A branch of the kernel's `mk_max` (`kernel/level.cpp`), in the kernel's test order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MaxCase {
+    /// Both arguments are numerals `succ^k zero`: the deeper one.
+    Explicit,
+    /// The arguments are the same level.
+    Same,
+    /// The left argument is `zero`: the right one.
+    ZeroLeft,
+    /// The right argument is `zero`: the left one.
+    ZeroRight,
+    /// The right argument is `max x y` with the left one among `x`, `y`: the right one.
+    AbsorbRight,
+    /// The left argument is `max x y` with the right one among `x`, `y`: the left one.
+    AbsorbLeft,
+    /// Both are successors of one base: the one with more successors.
+    Offset,
+    /// No simplification: the node `max l1 l2`.
+    Plain,
+}
+
+/// A branch of the kernel's `mk_imax`, in the kernel's test order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IMaxCase {
+    /// The right argument `is_not_zero`: `mk_max` of the arguments.
+    NotZero,
+    /// The right argument is `zero`: it.
+    ZeroRight,
+    /// The left argument is `zero`: the right one.
+    ZeroLeft,
+    /// The left argument is `succ zero`: the right one.
+    OneLeft,
+    /// The arguments are the same level.
+    Same,
+    /// No simplification: the node `imax l1 l2`.
+    Plain,
+}
+
 #[derive(Default)]
 pub struct Levels {
     nodes: Vec<LevelNode>,
@@ -136,40 +174,58 @@ impl Levels {
         (l, k)
     }
 
-    /// `mk_max`
-    pub fn max(&mut self, l1: L, l2: L) -> L {
+    /// The branch of `mk_max` that `max(l1, l2)` takes, in the kernel's order. The emission of
+    /// simplifying universe instantiation records exactly this branch (`docs/rules.md` 3.10).
+    pub fn max_case(&self, l1: L, l2: L) -> MaxCase {
         if self.is_explicit(l1) && self.is_explicit(l2) {
-            return if self.depth(l1) >= self.depth(l2) {
-                l1
-            } else {
-                l2
-            };
+            return MaxCase::Explicit;
         }
         if l1 == l2 {
-            return l1;
+            return MaxCase::Same;
         }
         if l1 == ZERO {
-            return l2;
+            return MaxCase::ZeroLeft;
         }
         if l2 == ZERO {
-            return l1;
+            return MaxCase::ZeroRight;
         }
         if let LevelNode::Max(a, b) = self.node(l2) {
             if a == l1 || b == l1 {
-                return l2;
+                return MaxCase::AbsorbRight;
             }
         }
         if let LevelNode::Max(a, b) = self.node(l1) {
             if a == l2 || b == l2 {
-                return l1;
+                return MaxCase::AbsorbLeft;
             }
         }
-        let p1 = self.to_offset(l1);
-        let p2 = self.to_offset(l2);
-        if p1.0 == p2.0 {
-            return if p1.1 > p2.1 { l1 } else { l2 };
+        if self.to_offset(l1).0 == self.to_offset(l2).0 {
+            return MaxCase::Offset;
         }
-        self.mk(LevelNode::Max(l1, l2))
+        MaxCase::Plain
+    }
+
+    /// `mk_max`
+    pub fn max(&mut self, l1: L, l2: L) -> L {
+        match self.max_case(l1, l2) {
+            MaxCase::Explicit => {
+                if self.depth(l1) >= self.depth(l2) {
+                    l1
+                } else {
+                    l2
+                }
+            }
+            MaxCase::Same | MaxCase::ZeroRight | MaxCase::AbsorbLeft => l1,
+            MaxCase::ZeroLeft | MaxCase::AbsorbRight => l2,
+            MaxCase::Offset => {
+                if self.to_offset(l1).1 > self.to_offset(l2).1 {
+                    l1
+                } else {
+                    l2
+                }
+            }
+            MaxCase::Plain => self.mk(LevelNode::Max(l1, l2)),
+        }
     }
 
     /// `is_not_zero`
@@ -182,22 +238,36 @@ impl Levels {
         }
     }
 
-    /// `mk_imax`
-    pub fn imax(&mut self, l1: L, l2: L) -> L {
+    /// The branch of `mk_imax` that `imax(l1, l2)` takes, in the kernel's order. Like `imax`, it
+    /// creates the level `1` when it reaches the kernel's `is_one` test.
+    pub fn imax_case(&mut self, l1: L, l2: L) -> IMaxCase {
         if self.is_not_zero(l2) {
-            return self.max(l1, l2);
+            return IMaxCase::NotZero;
         }
         if l2 == ZERO {
-            return l2;
+            return IMaxCase::ZeroRight;
         }
         let one = self.one();
-        if l1 == ZERO || l1 == one {
-            return l2;
+        if l1 == ZERO {
+            return IMaxCase::ZeroLeft;
+        }
+        if l1 == one {
+            return IMaxCase::OneLeft;
         }
         if l1 == l2 {
-            return l1;
+            return IMaxCase::Same;
         }
-        self.mk(LevelNode::IMax(l1, l2))
+        IMaxCase::Plain
+    }
+
+    /// `mk_imax`
+    pub fn imax(&mut self, l1: L, l2: L) -> L {
+        match self.imax_case(l1, l2) {
+            IMaxCase::NotZero => self.max(l1, l2),
+            IMaxCase::ZeroRight | IMaxCase::ZeroLeft | IMaxCase::OneLeft => l2,
+            IMaxCase::Same => l1,
+            IMaxCase::Plain => self.mk(LevelNode::IMax(l1, l2)),
+        }
     }
 
     /// `instantiate(l, ps, ls)`: replace parameter `ps[i]` by `ls[i]`.

@@ -135,6 +135,13 @@ fn nested_batches_match_every_importer_core() {
         "NestedProp",
         "TwoParameters",
         "NestedAxiom",
+        "LevelZero",
+        "LevelSame",
+        "LevelUnit",
+        "LevelAbsorb",
+        "LevelOffset",
+        "LevelZeroMax",
+        "LevelZeroRight",
     ];
     let mut importer = vlean_import::Import::new();
     importer.read(Cursor::new(NESTED)).unwrap();
@@ -156,10 +163,33 @@ fn nested_batches_match_every_importer_core() {
     assert!(members.iter().any(|(_, n)| n == "TwoParameters.rec_1"));
     let names: Vec<_> = members.iter().map(|(_, name)| name.as_str()).collect();
     let (mut cert, _) = emit(NESTED, &names);
-    assert!(cert
+    // Specializing the containers makes the kernel simplify `max` and `imax`; every branch of
+    // `mk_max` and these branches of `mk_imax` occur. The other `mk_imax` branches cannot occur
+    // in a nested specialization that Lean accepts and are covered at the level of the
+    // relations (`tests/simplify.rs`).
+    let cases: std::collections::BTreeSet<_> = cert
         .rules
         .iter()
-        .any(|row| row.rule == "nested-native-copy-type"));
+        .filter(|row| row.rule.starts_with("lmax-") || row.rule.starts_with("limax-"))
+        .map(|row| row.rule.as_str())
+        .collect();
+    assert_eq!(
+        cases,
+        [
+            "lmax-explicit",
+            "lmax-same",
+            "lmax-zero-l",
+            "lmax-zero-r",
+            "lmax-absorb-r",
+            "lmax-absorb-l",
+            "lmax-offset",
+            "lmax-plain",
+            "limax-pos",
+            "limax-zero-r",
+        ]
+        .into_iter()
+        .collect()
+    );
     cert.rules.reverse();
     let replayed = check(&cert).unwrap();
     let expected = members

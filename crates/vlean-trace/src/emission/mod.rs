@@ -32,6 +32,7 @@ mod occurrence;
 mod projection;
 mod rollback;
 mod scopes;
+mod simplify;
 mod structural;
 mod structure;
 mod typing;
@@ -60,9 +61,7 @@ impl RecordedRule {
             "red-delta" => matches!(name, "t" | "v"),
             "red-iota" | "red-iota-k" | "red-iota-eta" => name == "rhs",
             "check-proj" | "infer-proj" => name == "ctor_ty",
-            r if r.starts_with("nested-copy-") || r.starts_with("nested-native-copy-") => {
-                name == "t"
-            }
+            r if r.starts_with("nested-copy-") => name == "t",
             r if r.starts_with("nested-restore-")
                 || r.starts_with("nested-recursor-")
                 || r == "nested-map-seal"
@@ -70,9 +69,13 @@ impl RecordedRule {
             {
                 matches!(name, "levels" | "templates" | "ctor_recipes" | "recipe")
             }
-            r if r.starts_with("linsta-") => matches!(name, "vs" | "p" | "u"),
-            r if r.starts_with("linstl-") => matches!(name, "l" | "a" | "b"),
-            r if r.starts_with("linst-") => {
+            r if r.starts_with("linsta-") || r.starts_with("linstas-") => {
+                matches!(name, "vs" | "p" | "u")
+            }
+            r if r.starts_with("linstl-") || r.starts_with("linstls-") => {
+                matches!(name, "l" | "a" | "b")
+            }
+            r if r.starts_with("linst-") || r.starts_with("linsts-") => {
                 matches!(name, "e" | "f" | "a" | "A" | "b" | "v" | "l" | "vs" | "x")
             }
             _ => false,

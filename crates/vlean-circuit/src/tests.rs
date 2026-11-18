@@ -1,5 +1,6 @@
 mod groups;
 mod proving;
+mod simplify;
 
 use std::{
     any::Any,
@@ -323,6 +324,45 @@ fn emit_with_importer(source: &str, names: &[&str]) -> (Certificate, vlean_impor
     )
     .unwrap();
     (cert, importer)
+}
+
+/// The simplifying instantiation (`docs/rules.md` section 3.10) that mirrors every pure universe
+/// instantiation row of `cert` with its plain combination cases. Hand-built nested specializations
+/// use it to obtain `LInstS` facts from the `LInst` facts an emitted certificate already has.
+fn simplifying_mirror(cert: &Certificate) -> Vec<RuleInstance> {
+    let mut rows = Vec::new();
+    for row in &cert.rules {
+        let Some((family, form)) = row.rule.split_once('-') else {
+            continue;
+        };
+        let family = match family {
+            "linst" => "linsts",
+            "linstl" => "linstls",
+            "linsta" => "linstas",
+            _ => continue,
+        };
+        // `linstl-zero` is an instance of the skip shortcut: zero has no parameters.
+        let form = if form == "zero" { "skip" } else { form };
+        let mut mirrored = row.clone();
+        mirrored.rule = format!("{family}-{form}");
+        rows.push(mirrored);
+        if family == "linstls" && matches!(form, "max" | "imax") {
+            let combine = if form == "max" {
+                "lmax-plain"
+            } else {
+                "limax-plain"
+            };
+            rows.push(RuleInstance {
+                rule: combine.into(),
+                fields: [("a", "a_prime"), ("b", "b_prime"), ("out", "l_prime")]
+                    .into_iter()
+                    .map(|(to, from)| (to.into(), row.fields[from].clone()))
+                    .collect(),
+                rank: None,
+            });
+        }
+    }
+    rows
 }
 
 fn engine() -> Engine {
@@ -2029,6 +2069,8 @@ fn nested_specialization_uses_the_source_telescope_and_universes() {
     );
     copy.fields
         .insert("root".into(), Field::Digest(hash::to_u32s(&block.address)));
+    let mirror = simplifying_mirror(&cert);
+    cert.rules.extend(mirror);
     cert.rules.push(copy);
     let circuit = KernelCircuit::new();
     let engine = engine();
@@ -2348,6 +2390,8 @@ fn nested_site_discovers_and_reuses_its_container_template() {
         Field::Digest(hash::to_u32s(&source_block.spec_chain)),
     );
     cert.rules.push(opening);
+    let mirror = simplifying_mirror(&cert);
+    cert.rules.extend(mirror);
     let mut copy = row(
         "nested-copy-type",
         &[
@@ -2638,7 +2682,7 @@ fn nested_constructor_list_requires_every_source_constructor() {
                 root,
             ),
             row("pi-tail-nil", &[("t", ty)], None),
-            row("linst-skip", &[("e", ty), ("us", us)], None),
+            row("linsts-skip", &[("e", ty), ("us", us)], None),
             row("inst-skip", &[("e", ty), ("s", nil), ("k", 0)], None),
             row("close-pi-nil", &[("e", ty), ("xs", nil)], None),
             with_digest(

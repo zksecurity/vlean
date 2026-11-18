@@ -142,6 +142,12 @@ pub(crate) enum Bus {
     ScopeClear,
     NestedRecType,
     NestedRecRule,
+    LInstS,
+    LInstLS,
+    LInstAS,
+    LOffset,
+    LMaxS,
+    LIMaxS,
 }
 
 impl Bus {
@@ -488,6 +494,19 @@ impl Spec {
         let right = self.and(gate.clone(), c(1) - choose_a);
         self.le(&left, b.clone(), a.clone());
         self.le(&right, a.clone(), b.clone());
+        self.eq(left, out.clone(), a);
+        self.eq(right, out, b);
+    }
+
+    /// `out` is `a` when `ka >= kb` and `b` when `ka < kb`. Both keys must be range-checked
+    /// values (section 12, item 6 of `DESIGN.md`); the choice is a witness bit.
+    pub fn max_by(&mut self, gate: &E, ka: E, kb: E, a: E, b: E, out: E) {
+        let choose_a = self.push(Column::Smaller(kb.clone(), ka.clone() + c(1)));
+        self.boolean(gate.clone(), choose_a.clone());
+        let left = self.and(gate.clone(), choose_a.clone());
+        let right = self.and(gate.clone(), c(1) - choose_a);
+        self.le(&left, kb.clone(), ka.clone());
+        self.lt(&right, ka, kb);
         self.eq(left, out.clone(), a);
         self.eq(right, out, b);
     }

@@ -11,6 +11,7 @@ mod inductive;
 mod natural;
 mod nested;
 mod projection;
+mod simplify;
 mod structure;
 pub(crate) use inductive::admission_airs;
 
@@ -252,7 +253,10 @@ impl Rule<'_> {
                 }
                 self.give(Bus::LInstA, [src, us, dst]);
             }
-            "inst" | "abs" | "linst" => self.expr_substitution(family, form),
+            "inst" | "abs" | "linst" | "linsts" => self.expr_substitution(family, form),
+            "linstls" | "linstas" | "loffset" | "lmax" | "limax" => {
+                self.level_simplification(family, form)
+            }
             "ind" => match form {
                 "member-nil" | "member-snoc" => self.inductive_member(form),
                 _ => self.inductive_application(form),
@@ -634,8 +638,18 @@ impl Rule<'_> {
             _ => {
                 let node = expression(&mut self.s, &self.g, e.clone());
                 self.eq(node.fvb, c(0));
-                Bus::LInst
+                if family == "linsts" {
+                    Bus::LInstS
+                } else {
+                    Bus::LInst
+                }
             }
+        };
+        // `linsts-*` instantiate levels with the simplifying relations of `docs/rules.md` 3.10.
+        let (level_bus, array_bus) = if bus == Bus::LInstS {
+            (Bus::LInstLS, Bus::LInstAS)
+        } else {
+            (Bus::LInstL, Bus::LInstA)
         };
         // The nonrecursive cases and child calls use the same exact message layout.
         let key: Vec<E> = match bus {
@@ -645,7 +659,7 @@ impl Rule<'_> {
         };
         let fact = |input, binder: bool, out| {
             let mut key = key.clone();
-            if binder && bus != Bus::LInst {
+            if binder && matches!(bus, Bus::Inst | Bus::Abs) {
                 let cutoff = key.last_mut().unwrap();
                 *cutoff = cutoff.clone() + c(1);
             }
@@ -683,24 +697,21 @@ impl Rule<'_> {
                     e.clone()
                 }
             }
-            ("linst", "skip") => {
+            ("linst" | "linsts", "skip") => {
                 let node = expression(&mut self.s, &self.g, e.clone());
                 self.eq(node.lpb, c(0));
                 e.clone()
             }
-            ("linst", "sort") => {
+            ("linst" | "linsts", "sort") => {
                 self.ex(e.clone(), SORT, &[self.n("l")]);
                 self.ex(self.n("e_prime"), SORT, &[self.n("l_prime")]);
-                self.need(Bus::LInstL, [self.n("l"), self.n("us"), self.n("l_prime")]);
+                self.need(level_bus, [self.n("l"), self.n("us"), self.n("l_prime")]);
                 self.n("e_prime")
             }
-            ("linst", "const") => {
+            ("linst" | "linsts", "const") => {
                 self.ex(e.clone(), CONST, &[self.n("c"), self.n("vs")]);
                 self.ex(self.n("e_prime"), CONST, &[self.n("c"), self.n("vs_prime")]);
-                self.need(
-                    Bus::LInstA,
-                    [self.n("vs"), self.n("us"), self.n("vs_prime")],
-                );
+                self.need(array_bus, [self.n("vs"), self.n("us"), self.n("vs_prime")]);
                 self.n("e_prime")
             }
             (_, "proj") => {

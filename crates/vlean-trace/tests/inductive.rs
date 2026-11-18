@@ -55,7 +55,7 @@ fn checks_nested_blocks_through_indexed_and_mutual_containers() {
     let store = env.store.checkpoint();
     let report = check_all(&mut env, decls, OPTS);
     assert!(report.failed.is_empty(), "{:?}", report.failed);
-    assert_eq!(report.checked_blocks, 17);
+    assert_eq!(report.checked_blocks, 27);
     assert_eq!(env.names.len(), names);
     assert_eq!(env.store.checkpoint(), store);
 }

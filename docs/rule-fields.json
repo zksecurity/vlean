@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "rules": [
     {
       "rule": "get-last",
@@ -344,6 +344,387 @@
       },
       "ranked": false,
       "conclusion": "LInst(e,us)=e_prime",
+      "premises": []
+    },
+    {
+      "rule": "linsts-skip",
+      "fields": {
+        "e": "expression",
+        "us": "level_array"
+      },
+      "ranked": false,
+      "conclusion": "LInstS(e,us)=e",
+      "premises": []
+    },
+    {
+      "rule": "linsts-sort",
+      "fields": {
+        "e": "expression",
+        "e_prime": "expression",
+        "l": "level",
+        "l_prime": "level",
+        "us": "level_array"
+      },
+      "ranked": false,
+      "conclusion": "LInstS(e,us)=e_prime",
+      "premises": []
+    },
+    {
+      "rule": "linsts-const",
+      "fields": {
+        "e": "expression",
+        "e_prime": "expression",
+        "c": "slot",
+        "vs": "level_array",
+        "vs_prime": "level_array",
+        "us": "level_array"
+      },
+      "ranked": false,
+      "conclusion": "LInstS(e,us)=e_prime",
+      "premises": []
+    },
+    {
+      "rule": "linsts-app",
+      "fields": {
+        "e": "expression",
+        "f": "expression",
+        "a": "expression",
+        "f_prime": "expression",
+        "a_prime": "expression",
+        "e_prime": "expression",
+        "us": "level_array"
+      },
+      "ranked": false,
+      "conclusion": "LInstS(e,us)=e_prime",
+      "premises": []
+    },
+    {
+      "rule": "linsts-lam",
+      "fields": {
+        "e": "expression",
+        "A": "expression",
+        "b": "expression",
+        "A_prime": "expression",
+        "b_prime": "expression",
+        "e_prime": "expression",
+        "us": "level_array"
+      },
+      "ranked": false,
+      "conclusion": "LInstS(e,us)=e_prime",
+      "premises": []
+    },
+    {
+      "rule": "linsts-pi",
+      "fields": {
+        "e": "expression",
+        "A": "expression",
+        "b": "expression",
+        "A_prime": "expression",
+        "b_prime": "expression",
+        "e_prime": "expression",
+        "us": "level_array"
+      },
+      "ranked": false,
+      "conclusion": "LInstS(e,us)=e_prime",
+      "premises": []
+    },
+    {
+      "rule": "linsts-proj",
+      "fields": {
+        "e": "expression",
+        "e_prime": "expression",
+        "us": "level_array",
+        "x": "expression",
+        "x_prime": "expression",
+        "c": "slot",
+        "i": "natural"
+      },
+      "ranked": false,
+      "conclusion": "LInstS(e,us)=e_prime",
+      "premises": []
+    },
+    {
+      "rule": "linsts-let",
+      "fields": {
+        "e": "expression",
+        "A": "expression",
+        "v": "expression",
+        "b": "expression",
+        "A_prime": "expression",
+        "v_prime": "expression",
+        "b_prime": "expression",
+        "e_prime": "expression",
+        "us": "level_array"
+      },
+      "ranked": false,
+      "conclusion": "LInstS(e,us)=e_prime",
+      "premises": []
+    },
+    {
+      "rule": "linstls-skip",
+      "fields": {
+        "l": "level",
+        "us": "level_array"
+      },
+      "ranked": false,
+      "conclusion": "LInstLS(l,us)=l",
+      "premises": []
+    },
+    {
+      "rule": "linstls-param",
+      "fields": {
+        "l": "level",
+        "u": "level",
+        "us": "level_array",
+        "i": "natural"
+      },
+      "ranked": false,
+      "conclusion": "LInstLS(l,us)=u",
+      "premises": []
+    },
+    {
+      "rule": "linstls-succ",
+      "fields": {
+        "l": "level",
+        "a": "level",
+        "a_prime": "level",
+        "l_prime": "level",
+        "us": "level_array"
+      },
+      "ranked": false,
+      "conclusion": "LInstLS(l,us)=l_prime",
+      "premises": []
+    },
+    {
+      "rule": "linstls-max",
+      "fields": {
+        "l": "level",
+        "a": "level",
+        "b": "level",
+        "a_prime": "level",
+        "b_prime": "level",
+        "l_prime": "level",
+        "us": "level_array"
+      },
+      "ranked": false,
+      "conclusion": "LInstLS(l,us)=l_prime",
+      "premises": []
+    },
+    {
+      "rule": "linstls-imax",
+      "fields": {
+        "l": "level",
+        "a": "level",
+        "b": "level",
+        "a_prime": "level",
+        "b_prime": "level",
+        "l_prime": "level",
+        "us": "level_array"
+      },
+      "ranked": false,
+      "conclusion": "LInstLS(l,us)=l_prime",
+      "premises": []
+    },
+    {
+      "rule": "linstas-nil",
+      "fields": {
+        "vs": "level_array",
+        "us": "level_array",
+        "vs_prime": "level_array"
+      },
+      "ranked": false,
+      "conclusion": "LInstAS(vs,us)=vs_prime",
+      "premises": []
+    },
+    {
+      "rule": "linstas-snoc",
+      "fields": {
+        "vs": "level_array",
+        "p": "level_array",
+        "us": "level_array",
+        "p_prime": "level_array",
+        "vs_prime": "level_array",
+        "u": "level",
+        "u_prime": "level"
+      },
+      "ranked": false,
+      "conclusion": "LInstAS(vs,us)=vs_prime",
+      "premises": []
+    },
+    {
+      "rule": "loffset-base",
+      "fields": {
+        "l": "level"
+      },
+      "ranked": false,
+      "conclusion": "LOffset(l)=(l,0)",
+      "premises": []
+    },
+    {
+      "rule": "loffset-succ",
+      "fields": {
+        "l": "level",
+        "a": "level",
+        "base": "level",
+        "k": "natural"
+      },
+      "ranked": false,
+      "conclusion": "LOffset(l)=(base,k+1)",
+      "premises": []
+    },
+    {
+      "rule": "lmax-explicit",
+      "fields": {
+        "a": "level",
+        "b": "level",
+        "out": "level",
+        "base_a": "level",
+        "base_b": "level",
+        "ka": "natural",
+        "kb": "natural"
+      },
+      "ranked": false,
+      "conclusion": "LMaxS(a,b)=out",
+      "premises": []
+    },
+    {
+      "rule": "lmax-same",
+      "fields": {
+        "a": "level"
+      },
+      "ranked": false,
+      "conclusion": "LMaxS(a,a)=a",
+      "premises": []
+    },
+    {
+      "rule": "lmax-zero-l",
+      "fields": {
+        "a": "level",
+        "b": "level"
+      },
+      "ranked": false,
+      "conclusion": "LMaxS(a,b)=b",
+      "premises": []
+    },
+    {
+      "rule": "lmax-zero-r",
+      "fields": {
+        "a": "level",
+        "b": "level"
+      },
+      "ranked": false,
+      "conclusion": "LMaxS(a,b)=a",
+      "premises": []
+    },
+    {
+      "rule": "lmax-absorb-r",
+      "fields": {
+        "a": "level",
+        "b": "level",
+        "x": "level",
+        "y": "level"
+      },
+      "ranked": false,
+      "conclusion": "LMaxS(a,b)=b",
+      "premises": []
+    },
+    {
+      "rule": "lmax-absorb-l",
+      "fields": {
+        "a": "level",
+        "b": "level",
+        "x": "level",
+        "y": "level"
+      },
+      "ranked": false,
+      "conclusion": "LMaxS(a,b)=a",
+      "premises": []
+    },
+    {
+      "rule": "lmax-offset",
+      "fields": {
+        "a": "level",
+        "b": "level",
+        "out": "level",
+        "base": "level",
+        "ka": "natural",
+        "kb": "natural"
+      },
+      "ranked": false,
+      "conclusion": "LMaxS(a,b)=out",
+      "premises": []
+    },
+    {
+      "rule": "lmax-plain",
+      "fields": {
+        "a": "level",
+        "b": "level",
+        "out": "level"
+      },
+      "ranked": false,
+      "conclusion": "LMaxS(a,b)=out",
+      "premises": []
+    },
+    {
+      "rule": "limax-pos",
+      "fields": {
+        "a": "level",
+        "b": "level",
+        "out": "level"
+      },
+      "ranked": false,
+      "conclusion": "LIMaxS(a,b)=out",
+      "premises": []
+    },
+    {
+      "rule": "limax-zero-r",
+      "fields": {
+        "a": "level",
+        "b": "level"
+      },
+      "ranked": false,
+      "conclusion": "LIMaxS(a,b)=b",
+      "premises": []
+    },
+    {
+      "rule": "limax-zero-l",
+      "fields": {
+        "a": "level",
+        "b": "level"
+      },
+      "ranked": false,
+      "conclusion": "LIMaxS(a,b)=b",
+      "premises": []
+    },
+    {
+      "rule": "limax-one-l",
+      "fields": {
+        "a": "level",
+        "b": "level",
+        "z": "level"
+      },
+      "ranked": false,
+      "conclusion": "LIMaxS(a,b)=b",
+      "premises": []
+    },
+    {
+      "rule": "limax-same",
+      "fields": {
+        "a": "level"
+      },
+      "ranked": false,
+      "conclusion": "LIMaxS(a,a)=a",
+      "premises": []
+    },
+    {
+      "rule": "limax-plain",
+      "fields": {
+        "a": "level",
+        "b": "level",
+        "out": "level"
+      },
+      "ranked": false,
+      "conclusion": "LIMaxS(a,b)=out",
       "premises": []
     },
     {
@@ -5599,68 +5980,6 @@
       "ranked": false,
       "conclusion": "ScopeClear(e,hidden)",
       "premises": []
-    },
-    {
-      "rule": "nested-native-copy-type",
-      "fields": {
-        "c": "slot",
-        "u": "natural",
-        "np": "natural",
-        "count": "natural",
-        "i": "natural",
-        "root": "digest",
-        "t": "expression",
-        "us": "level_array",
-        "args": "expression_array",
-        "params": "expression_array",
-        "shifted": "expression",
-        "tail": "expression",
-        "instance": "expression",
-        "out": "expression",
-        "reversed": "expression_array",
-        "raw_shifted": "expression"
-      },
-      "ranked": true,
-      "conclusion": "NestedCopy(c,c,us,args,params,out)",
-      "premises": [
-        {
-          "fact": "ConstType(c)=(u,t)",
-          "optional_equal": null
-        }
-      ],
-      "reference_only": true
-    },
-    {
-      "rule": "nested-native-copy-ctor",
-      "fields": {
-        "c": "slot",
-        "k": "slot",
-        "j": "natural",
-        "u": "natural",
-        "np": "natural",
-        "count": "natural",
-        "i": "natural",
-        "root": "digest",
-        "t": "expression",
-        "us": "level_array",
-        "args": "expression_array",
-        "params": "expression_array",
-        "shifted": "expression",
-        "tail": "expression",
-        "instance": "expression",
-        "out": "expression",
-        "reversed": "expression_array",
-        "raw_shifted": "expression"
-      },
-      "ranked": true,
-      "conclusion": "NestedCopy(c,k,us,args,params,out)",
-      "premises": [
-        {
-          "fact": "ConstType(k)=(u,t)",
-          "optional_equal": null
-        }
-      ],
-      "reference_only": true
     }
   ],
   "imports": [

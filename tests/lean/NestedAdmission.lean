@@ -51,3 +51,30 @@ axiom Element : Type
 
 inductive NestedAxiom where
   | node (children : Prod Element NestedAxiom)
+
+-- Specializing `LevelBox` makes the kernel's `instantiate_lparams` simplify `max` and `imax`
+-- (`docs/rules.md` section 3.10): numerals, equal levels, zero arguments, absorption on both
+-- sides, equal bases with different offsets, and `imax` with a nonzero or zero right argument.
+inductive LevelBox (α : Sort u) (β : Sort v) : Sort (max (max 1 (max u v)) (imax u v)) where
+  | mk (a : α) (b : β)
+
+inductive LevelZero : Type where
+  | node (c : LevelBox True LevelZero)
+
+inductive LevelSame : Type w where
+  | node (c : LevelBox LevelSame LevelSame)
+
+inductive LevelUnit : Type where
+  | node (c : LevelBox LevelUnit True)
+
+inductive LevelAbsorb (γ : Sort w) : Sort (max 1 w) where
+  | node (c : LevelBox γ (LevelAbsorb γ))
+
+inductive LevelOffset : Type (w + 1) where
+  | node (c : LevelBox PUnit.{w + 1} LevelOffset)
+
+inductive LevelZeroMax : Type w where
+  | node (c : LevelBox True LevelZeroMax)
+
+inductive LevelZeroRight : Type w where
+  | node (c : LevelBox LevelZeroRight True)

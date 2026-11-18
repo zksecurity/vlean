@@ -90,7 +90,9 @@ impl Rule<'_> {
         self.eq(nlevels, u);
         let [_, _, _, nargs, _, _] = self.ea(args.clone());
         self.eq(nargs, np.clone());
-        self.need(Bus::LInst, [ty, levels.clone(), shifted.clone()]);
+        // Universe instantiation simplifies `max` and `imax` as Lean's kernel does
+        // (`docs/rules.md` section 3.10).
+        self.need(Bus::LInstS, [ty, levels.clone(), shifted.clone()]);
         self.need(Bus::PiTail, [shifted, np, tail.clone()]);
         let reversed = self.n("reversed");
         self.need(Bus::ArrayReverse, [args.clone(), reversed.clone()]);

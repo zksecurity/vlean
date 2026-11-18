@@ -1007,7 +1007,6 @@ impl<'a> Materializer<'a> {
                     | "defeq-struct"
                     | "eta-major"
                     | "nested-copy-ctor"
-                    | "nested-native-copy-ctor"
                     | "nested-ctors-step"
                     | "nested-visit-step"
                     | "nested-recursor-rule"

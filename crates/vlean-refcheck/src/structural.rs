@@ -1,4 +1,5 @@
 mod family;
+mod simplify;
 pub(crate) use family::target_key;
 
 use rustc_hash::FxHashSet;
@@ -15,6 +16,12 @@ pub(crate) enum Fact {
     LInstL(Id, Id, Id),
     LInstA(Id, Id, Id),
     LInst(Id, Id, Id),
+    LInstS(Id, Id, Id),
+    LInstLS(Id, Id, Id),
+    LInstAS(Id, Id, Id),
+    LOffset(Id, Id, u64),
+    LMaxS(Id, Id, Id),
+    LIMaxS(Id, Id, Id),
     Inst(Id, Id, u64, Id),
     Abs(Id, Id, u64, u64, Id),
     Spine(Id, Id, Id),
@@ -69,6 +76,22 @@ pub(crate) fn conclusion(row: &RuleInstance) -> Option<Fact> {
         "linst-skip" => LInst(n("e"), n("us"), n("e")),
         "linst-sort" | "linst-const" | "linst-app" | "linst-lam" | "linst-pi" | "linst-let"
         | "linst-proj" => LInst(n("e"), n("us"), n("e_prime")),
+        "linsts-skip" => LInstS(n("e"), n("us"), n("e")),
+        "linsts-sort" | "linsts-const" | "linsts-app" | "linsts-lam" | "linsts-pi"
+        | "linsts-let" | "linsts-proj" => LInstS(n("e"), n("us"), n("e_prime")),
+        "linstls-skip" => LInstLS(n("l"), n("us"), n("l")),
+        "linstls-param" => LInstLS(n("l"), n("us"), n("u")),
+        "linstls-succ" | "linstls-max" | "linstls-imax" => LInstLS(n("l"), n("us"), n("l_prime")),
+        "linstas-nil" | "linstas-snoc" => LInstAS(n("vs"), n("us"), n("vs_prime")),
+        "loffset-base" => LOffset(n("l"), n("l"), 0),
+        "loffset-succ" => LOffset(n("l"), n("base"), n("k").checked_add(1)?),
+        "lmax-same" => LMaxS(n("a"), n("a"), n("a")),
+        "lmax-zero-l" | "lmax-absorb-r" => LMaxS(n("a"), n("b"), n("b")),
+        "lmax-zero-r" | "lmax-absorb-l" => LMaxS(n("a"), n("b"), n("a")),
+        "lmax-explicit" | "lmax-offset" | "lmax-plain" => LMaxS(n("a"), n("b"), n("out")),
+        "limax-same" => LIMaxS(n("a"), n("a"), n("a")),
+        "limax-zero-r" | "limax-zero-l" | "limax-one-l" => LIMaxS(n("a"), n("b"), n("b")),
+        "limax-pos" | "limax-plain" => LIMaxS(n("a"), n("b"), n("out")),
         "inst-skip" => Inst(n("e"), n("s"), n("k"), n("e")),
         "inst-var" => Inst(n("e"), n("s"), n("k"), n("x")),
         "inst-app" | "inst-lam" | "inst-pi" | "inst-let" | "inst-proj" => {
@@ -226,11 +249,14 @@ impl Structural {
                 "instantiation substitution contains loose bound variables",
             )?,
             Some(Abs(_, s, d, _, _)) => self.telescope(stores, s, d)?,
-            Some(LInst(e, _, _)) => require(
+            Some(LInst(e, _, _) | LInstS(e, _, _)) => require(
                 stores.expressions.get(e)?.fvb == 0,
                 "universe instantiation input has free variables",
             )?,
             _ => (),
+        }
+        if simplify::is_simplifying(rule) {
+            return self.validate_simplifying(row, stores);
         }
         let premise = |fact| self.premise(fact);
         match rule {
@@ -847,11 +873,11 @@ impl Structural {
                 premise(LInstA(n("p"), n("us"), n("p_prime")))?;
                 premise(LInstL(n("u"), n("us"), n("u_prime")))?;
             }
-            "linst-skip" => require(
+            "linst-skip" | "linsts-skip" => require(
                 stores.expressions.get(n("e"))?.lpb == 0,
                 "expression skip has parameters",
             )?,
-            "linst-sort" => {
+            "linst-sort" | "linsts-sort" => {
                 require(
                     *expr("e")? == ExprNode::Sort { level: n("l") }
                         && *expr("e_prime")?
@@ -860,9 +886,13 @@ impl Structural {
                             },
                     "universe instantiation sort mismatch",
                 )?;
-                premise(LInstL(n("l"), n("us"), n("l_prime")))?;
+                premise(if rule == "linst-sort" {
+                    LInstL(n("l"), n("us"), n("l_prime"))
+                } else {
+                    LInstLS(n("l"), n("us"), n("l_prime"))
+                })?;
             }
-            "linst-const" => {
+            "linst-const" | "linsts-const" => {
                 require(
                     *expr("e")?
                         == ExprNode::Const {
@@ -876,7 +906,11 @@ impl Structural {
                             },
                     "universe instantiation constant mismatch",
                 )?;
-                premise(LInstA(n("vs"), n("us"), n("vs_prime")))?;
+                premise(if rule == "linst-const" {
+                    LInstA(n("vs"), n("us"), n("vs_prime"))
+                } else {
+                    LInstAS(n("vs"), n("us"), n("vs_prime"))
+                })?;
             }
             "inst-skip" => require(
                 stores.expressions.get(n("e"))?.lbr <= n("k"),
@@ -922,13 +956,15 @@ impl Structural {
             }
             "linst-app" | "linst-lam" | "linst-pi" | "linst-let" | "inst-app" | "inst-lam"
             | "inst-pi" | "inst-let" | "abs-app" | "abs-lam" | "abs-pi" | "abs-let"
-            | "inst-proj" | "abs-proj" | "linst-proj" => {
+            | "inst-proj" | "abs-proj" | "linst-proj" | "linsts-app" | "linsts-lam"
+            | "linsts-pi" | "linsts-let" | "linsts-proj" => {
                 let (relation, shape) = rule.split_once('-').expect("compound rule name");
                 let mut recurse = |input, output, binder| {
                     let input = n(input);
                     let output = n(output);
                     let fact = match relation {
                         "linst" => LInst(input, n("us"), output),
+                        "linsts" => LInstS(input, n("us"), output),
                         "inst" => Inst(input, n("s"), natural(n("k") + u64::from(binder))?, output),
                         "abs" => Abs(
                             input,

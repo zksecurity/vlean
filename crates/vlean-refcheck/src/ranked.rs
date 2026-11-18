@@ -207,8 +207,8 @@ impl Facts {
             replay.eta_major()?
         } else if name == "eta-data" {
             replay.eta_data()?
-        } else if name.starts_with("nested-copy-") || name.starts_with("nested-native-copy-") {
-            replay.nested_copy(name.ends_with("-ctor"), name.starts_with("nested-native-"))?
+        } else if name.starts_with("nested-copy-") {
+            replay.nested_copy(name.ends_with("-ctor"))?
         } else if name.starts_with("nested-miss-") {
             replay.nested_miss(name == "nested-miss-constant")?
         } else if let Some(form) = name.strip_prefix("nested-expand-") {

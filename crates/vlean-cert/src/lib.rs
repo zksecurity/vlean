@@ -13,8 +13,11 @@ use std::{
 pub mod inductive;
 pub mod schema;
 
-/// Version 2 removed the unconsumed `tele-*` and `positive-*` rules from the inventory.
-pub const VERSION: u32 = 2;
+/// Version 2 removed the unconsumed `tele-*` and `positive-*` rules from the inventory. Version 3
+/// replaced the reference-only `nested-native-copy-*` rules by the simplifying universe
+/// instantiation relations (`linsts-*`, `linstls-*`, `linstas-*`, `loffset-*`, `lmax-*`,
+/// `limax-*`) and made `nested-copy-*` use them.
+pub const VERSION: u32 = 3;
 pub type Id = u64;
 pub type Digest = [u32; 8];
 pub type Fields = BTreeMap<String, Field>;

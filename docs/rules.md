@@ -36,8 +36,8 @@ rule-name
   lookup of the field's store entry with `lbr = 0`, so individual rule displays do not repeat it.
   For example, `red-beta` cannot provide `Red(app (lam (sort 0) (bvar 0)) (bvar 0), bvar 0)`.
 - **Preconditions of structural relations** are enforced on every row that provides the fact,
-  including shortcut rows: `Inst(e, s, k)` requires `lbr(s) = 0`; `LInst(e, us)` requires
-  `fvb(e) = 0`; `Abs(e, s, d, k)` requires that the entries of `s` are free variables at levels
+  including shortcut rows: `Inst(e, s, k)` requires `lbr(s) = 0`; `LInst(e, us)` and
+  `LInstS(e, us)` require `fvb(e) = 0`; `Abs(e, s, d, k)` requires that the entries of `s` are free variables at levels
   `d + len(s) - 1, ..., d`.
 
 ## 2. Stores and attributes
@@ -52,6 +52,8 @@ Nodes: `zero`, `succ l`, `max a b`, `imax a b`, `param i`.
 | Attribute | Definition |
 |---|---|
 | `lpb(l)` | `0` for `zero`; `i + 1` for `param i`; the maximum over children otherwise |
+| `zero(l)` | the kernel's `normalizes_to_zero`: 1 for `zero`; 0 for `param` and `succ`; both children for `max`; the right child for `imax` |
+| `positive(l)` | the kernel's `is_not_zero`: 1 for `succ`; 0 for `zero` and `param`; either child for `max`; the right child for `imax` |
 
 ### 2.2 Level arrays
 
@@ -152,6 +154,8 @@ linst-lam, linst-pi, linst-let   likewise
 ```
 
 Every row requires `fvb(e) = 0` (section 1), so no fact exists for a term with free variables.
+`LInst` never simplifies. Its simplifying counterpart `LInstS`, which reproduces the kernel's
+`instantiate_lparams` exactly, is section 3.10.
 
 ### 3.4 Instantiation of bound variables
 
@@ -286,6 +290,120 @@ section 9.3 enforces it: a field with no block occurrence (`Occurs`) is plain; a
 must satisfy `Uniform`, open with `OpenTele` and head reductions to a terminal that is either
 block-free or an `IndApp` of a block member, and have block-free argument domains
 (`ArrayOccurs`).
+
+### 3.10 Simplifying universe instantiation
+
+Lean's kernel instantiates universe parameters with `instantiate` (`kernel/level.cpp`), which
+rebuilds a `max` or `imax` node whose children changed with `mk_max` or `mk_imax`, and those
+simplify; a node whose children did not change is returned unchanged (`update_max`). Nested
+specialization (section 9.3) copies a container's types with this instantiation, so the
+auxiliary types carry the kernel's simplified universes and their hashes match Lean's export.
+`LInstS`, `LInstLS`, and `LInstAS` are that instantiation as local rules: the recursion of
+`LInst`, `LInstL`, and `LInstA` (sections 3.2 and 3.3), except that a `max` or `imax` node is
+rebuilt through a combination relation `LMaxS` or `LIMaxS` with one rule per branch of `mk_max`
+and `mk_imax`, plus the plain node. `LOffset` peels successors. Like every structural relation
+they are memoised facts without rank, defined by recursion on store identifiers.
+
+```
+linsts-skip     lpb(e) = 0                                                       ==>  LInstS(e, us) = e
+linsts-sort     e = sort l     LInstLS(l, us) = l'     e' = sort l'                  ==>  LInstS(e, us) = e'
+linsts-const    e = const(c, vs)    LInstAS(vs, us) = vs'    e' = const(c, vs')      ==>  LInstS(e, us) = e'
+linsts-app      e = app f a    LInstS(f, us) = f'    LInstS(a, us) = a'    e' = app f' a'   ==>  LInstS(e, us) = e'
+linsts-lam, linsts-pi, linsts-let, linsts-proj    likewise, as linst-*
+
+linstls-skip    lpb(l) = 0                                                       ==>  LInstLS(l, us) = l
+linstls-param   l = param i    LGet(us, i) = u                                   ==>  LInstLS(l, us) = u
+linstls-succ    l = succ a     LInstLS(a, us) = a'    l' = succ a'               ==>  LInstLS(l, us) = l'
+linstls-max     l = max a b    LInstLS(a, us) = a'    LInstLS(b, us) = b'    LMaxS(a', b') = l'    ==>  LInstLS(l, us) = l'
+linstls-imax    l = imax a b   LInstLS(a, us) = a'    LInstLS(b, us) = b'    LIMaxS(a', b') = l'   ==>  LInstLS(l, us) = l'
+linstas-nil     vs = lnil    vs' = lnil                                          ==>  LInstAS(vs, us) = vs'
+linstas-snoc    vs = lsnoc(p, u)    vs' = lsnoc(p', u')    LInstAS(p, us) = p'    LInstLS(u, us) = u'
+                ==>  LInstAS(vs, us) = vs'
+
+loffset-base    kind(l) != succ                                                  ==>  LOffset(l) = (l, 0)
+loffset-succ    l = succ a     LOffset(a) = (base, k)                            ==>  LOffset(l) = (base, k + 1)
+
+lmax-explicit   LOffset(a) = (za, ka)    LOffset(b) = (zb, kb)    za = zero    zb = zero
+                out = a if ka >= kb, out = b if ka < kb                          ==>  LMaxS(a, b) = out
+lmax-same                                                                        ==>  LMaxS(a, a) = a
+lmax-zero-l     a = zero                                                         ==>  LMaxS(a, b) = b
+lmax-zero-r     b = zero                                                         ==>  LMaxS(a, b) = a
+lmax-absorb-r   b = max x y    a = x or a = y                                    ==>  LMaxS(a, b) = b
+lmax-absorb-l   a = max x y    b = x or b = y                                    ==>  LMaxS(a, b) = a
+lmax-offset     LOffset(a) = (base, ka)    LOffset(b) = (base, kb)
+                out = a if ka >= kb, out = b if ka < kb                          ==>  LMaxS(a, b) = out
+lmax-plain      out = max a b                                                    ==>  LMaxS(a, b) = out
+
+limax-pos       positive(b)    LMaxS(a, b) = out                                 ==>  LIMaxS(a, b) = out
+limax-zero-r    b = zero                                                         ==>  LIMaxS(a, b) = b
+limax-zero-l    a = zero                                                         ==>  LIMaxS(a, b) = b
+limax-one-l     a = succ z     z = zero                                          ==>  LIMaxS(a, b) = b
+limax-same                                                                       ==>  LIMaxS(a, a) = a
+limax-plain     out = imax a b                                                   ==>  LIMaxS(a, b) = out
+```
+
+Side conditions. `x = zero`, `l = succ a`, `out = max a b` are lookups of the store entry, as
+in section 1; `kind(l) != succ` reads the kind of `l`'s entry. `a = x or a = y` compares
+identifiers, as the single constraint `(a - x)(a - y) = 0`. `ka` and `kb` are range-checked
+naturals; the choice of `out` is a witness bit with `kb <= ka` on one side and `ka < kb` on
+the other, both range checks of the difference (section 1), so the result is determined by the
+offsets. `positive(b)` is the level store's `positive` attribute, which the store computes from
+the children (`succ` is positive, `max` if either child is, `imax` if its right child is,
+`zero` and `param` are not) and which the prover cannot choose. It is exactly the kernel's
+`is_not_zero`, and the least predicate closed under the `LPos` rules of section 3.8, so no new
+relation is needed for it and no row is spent on it.
+
+The kernel's order of tests is: `mk_max` takes `explicit` (both arguments are numerals
+`succ^k zero`, then the deeper one), `same`, `zero-l`, `zero-r`, `absorb-r`, `absorb-l`,
+`offset` (equal bases after peeling successors, then the larger offset), and otherwise the plain
+node; `mk_imax` takes `pos`, `zero-r`, `zero-l` or `one-l`, `same`, and otherwise the plain node.
+The rules do not enforce this order; see soundness and canonicity below.
+
+**Soundness principle.** Write `[l]ρ` for the value of a level under an assignment `ρ` of
+natural numbers to its parameters. Every combination rule is a semantic identity: for every
+`ρ`, `[out]ρ = max([a]ρ, [b]ρ)` for `LMaxS(a, b) = out`, and `[out]ρ = imax([a]ρ, [b]ρ)` for
+`LIMaxS(a, b) = out`, where `imax(x, y)` is `0` when `y = 0` and `max(x, y)` otherwise. Case by
+case, given true premises:
+
+| Rule | Identity it relies on |
+|---|---|
+| `loffset-base`, `loffset-succ` | `[l]ρ = [base]ρ + k`, by `[succ a]ρ = [a]ρ + 1` |
+| `lmax-explicit` | `a` and `b` are the numerals `ka` and `kb` (any identifier of `zero` is `0`), and `max(ka, kb)` is the larger |
+| `lmax-same` | `max(x, x) = x` |
+| `lmax-zero-l`, `lmax-zero-r` | `max(0, y) = y`, `max(x, 0) = x` |
+| `lmax-absorb-r` | `max(x, max(x, y)) = max(x, y)` and `max(y, max(x, y)) = max(x, y)` |
+| `lmax-absorb-l` | `max(max(x, y), x) = max(x, y)` and `max(max(x, y), y) = max(x, y)` |
+| `lmax-offset` | `max(n + ka, n + kb) = n + max(ka, kb)`, with `n = [base]ρ` the same for both because the base identifier is the same |
+| `lmax-plain` | definition of `max` |
+| `limax-pos` | `positive(b)` implies `[b]ρ >= 1` for every `ρ` (induction on `b`), so `imax(x, y) = max(x, y)` |
+| `limax-zero-r` | `imax(x, 0) = 0` |
+| `limax-zero-l` | `imax(0, y) = y`: `0` if `y = 0`, else `max(0, y) = y` |
+| `limax-one-l` | `imax(1, y) = y`: `0` if `y = 0`, else `max(1, y) = y` because `y >= 1` |
+| `limax-same` | `imax(x, x) = x`: `0` if `x = 0`, else `max(x, x)` |
+| `limax-plain` | definition of `imax` |
+
+By induction on the derivation, `LInstLS(l, us) = l'` implies `[l']ρ = [l]σ` with
+`σ(i) = [LGet(us, i)]ρ`, i.e. `l'` is equivalent to the pure substitution `LInstL(l, us)`, and
+`LInstS(e, us) = e'` implies that `e'` is the pure substitution `LInst(e, us)` with every level
+replaced by an equivalent level, whichever applicable cases a prover picks. A prover can at most
+choose a different but equivalent spelling. Every condition that two levels are the same is an
+identifier equality, which is sound because equal identifiers are the same term (section 8.4).
+No rule concludes anything from two identifiers being different: a second identifier for `zero`
+or for a parameter only makes a case inapplicable (`lmax-explicit` accepts numerals over
+different identifiers of `zero`, because it tests the kind, not the identifier).
+
+**Canonicity.** The honest tracer records exactly the branch that the port's `mk_max` and
+`mk_imax` take (`Levels::max_case`, `Levels::imax_case` in `crates/vlean-trace/src/level.rs`),
+and refuses to emit if the certified result differs from the port's `instantiate_lparams`, so
+the auxiliary types are Lean's canonical terms and their hashes match the export. Where the
+kernel keeps a node with unchanged children (`update_max`), the tracer records `linstls-max` or
+`linstls-imax` with the plain case, whose result `max a b` is that node in a deduplicated
+store. There is no separate rule for it: the plain case is valid in any case, and a
+`keep` rule would add a row form without adding a fact. The rules do not force the kernel's
+order of tests or its choice among applicable cases. Two certificates can therefore spell a
+specialized container type with different equivalent universes; this was already the case in
+reference replay (`DESIGN.md` section 11.13), and it is the principle "sound for any prover,
+canonical for an honest one" of `DESIGN.md` section 8.9.
 
 ## 4. Judgments
 
@@ -903,18 +1021,18 @@ member hash at that position. The opening applies to imported and admitted slots
 `nested-copy-type` and `nested-copy-ctor` specialize a source slot at its
 authenticated type from an earlier rank. They use exactly the block's universe
 and parameter counts. The constructor form also authenticates its source parent
-and position. After universe instantiation, `PiTail` removes the specified
-number of syntactic Pi binders. One substitution instantiates the remaining
+and position. Universe instantiation is the simplifying `LInstS(t, us) = shifted`
+of section 3.10, which reproduces the kernel's `instantiate_lparams` including its
+simplification of `max` and `imax`. `PiTail` then removes the specified
+number of syntactic Pi binders of `shifted`. One substitution instantiates the remaining
 body with the container's parameter arguments in reverse binder order, so the
 innermost binder is entry zero. The result is closed over the outer declaration's
 parameters.
 
-`nested-native-copy-type` and `nested-native-copy-ctor` use the same authenticated
-substitution. They carry its raw result as `raw_shifted` and the recorder's
-specialized term as `shifted`. Reference replay compares their expression
-structure, constant slots, and projection owners exactly. Corresponding
-universes must agree after simplifying `max` and `imax`. The syntactic binder
-tail and parameter substitution then use `shifted`.
+Until certificate version 3, a specialization whose universes the kernel simplifies
+used the reference-only rules `nested-native-copy-type` and `nested-native-copy-ctor`,
+accepted by a hash-consing normaliser of `max` and `imax` in the reference checker.
+Section 3.10 replaces both.
 
 The nested-site rules classify applications before visiting their children. A
 nonconstant head, an application of one of the block's own types, or a
@@ -1079,10 +1197,13 @@ tracer of step 5 checks this empirically), not on a translation of lean4lean der
 ## 14. Certificate field schemas (A2 prerequisite)
 
 The normative machine-readable field inventory is [`rule-fields.json`](rule-fields.json), version
-2. `vlean_cert::schema::catalog()` embeds that exact file so the tracer, reference checker, and
-trace generation use one inventory. The tables below render its complete 253-rule inventory.
+3. `vlean_cert::schema::catalog()` embeds that exact file so the tracer, reference checker, and
+trace generation use one inventory. The tables below render its complete 282-rule inventory.
 Version 2 removed the `tele-*` and `positive-*` rules, whose `Tele` and `Positive` facts no
-rule consumed; certificates of version 1 are rejected.
+rule consumed. Version 3 added the simplifying universe instantiation of section 3.10
+(`linsts-*`, `linstls-*`, `linstas-*`, `loffset-*`, `lmax-*`, `limax-*`), which `nested-copy-*`
+now use, and removed the reference-only `nested-native-copy-type` and `nested-native-copy-ctor`
+with their field `raw_shifted`. Certificates of versions 1 and 2 are rejected.
 This specifies witness transport, not a new rule calculus or an AIR DSL. Sections 2 to 10 still
 define rule validity. Field-shape validation alone does not establish a derivation.
 
@@ -1191,6 +1312,37 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `linst-pi` | E: `e, A, b, A_prime, b_prime, e_prime`; LA: `us` | `LInst(e,us)=e_prime` | — |
 | `linst-proj` | E: `e, e_prime, x, x_prime`; LA: `us`; C: `c`; N: `i` | `LInst(e,us)=e_prime` | — |
 | `linst-let` | E: `e, A, v, b, A_prime, v_prime, b_prime, e_prime`; LA: `us` | `LInst(e,us)=e_prime` | — |
+| `linsts-skip` | E: `e`; LA: `us` | `LInstS(e,us)=e` | — |
+| `linsts-sort` | E: `e, e_prime`; L: `l, l_prime`; LA: `us` | `LInstS(e,us)=e_prime` | — |
+| `linsts-const` | E: `e, e_prime`; C: `c`; LA: `vs, vs_prime, us` | `LInstS(e,us)=e_prime` | — |
+| `linsts-app` | E: `e, f, a, f_prime, a_prime, e_prime`; LA: `us` | `LInstS(e,us)=e_prime` | — |
+| `linsts-lam` | E: `e, A, b, A_prime, b_prime, e_prime`; LA: `us` | `LInstS(e,us)=e_prime` | — |
+| `linsts-pi` | E: `e, A, b, A_prime, b_prime, e_prime`; LA: `us` | `LInstS(e,us)=e_prime` | — |
+| `linsts-proj` | E: `e, e_prime, x, x_prime`; LA: `us`; C: `c`; N: `i` | `LInstS(e,us)=e_prime` | — |
+| `linsts-let` | E: `e, A, v, b, A_prime, v_prime, b_prime, e_prime`; LA: `us` | `LInstS(e,us)=e_prime` | — |
+| `linstls-skip` | L: `l`; LA: `us` | `LInstLS(l,us)=l` | — |
+| `linstls-param` | L: `l, u`; LA: `us`; N: `i` | `LInstLS(l,us)=u` | — |
+| `linstls-succ` | L: `l, a, a_prime, l_prime`; LA: `us` | `LInstLS(l,us)=l_prime` | — |
+| `linstls-max` | L: `l, a, b, a_prime, b_prime, l_prime`; LA: `us` | `LInstLS(l,us)=l_prime` | — |
+| `linstls-imax` | L: `l, a, b, a_prime, b_prime, l_prime`; LA: `us` | `LInstLS(l,us)=l_prime` | — |
+| `linstas-nil` | LA: `vs, us, vs_prime` | `LInstAS(vs,us)=vs_prime` | — |
+| `linstas-snoc` | LA: `vs, p, us, p_prime, vs_prime`; L: `u, u_prime` | `LInstAS(vs,us)=vs_prime` | — |
+| `loffset-base` | L: `l` | `LOffset(l)=(l,0)` | — |
+| `loffset-succ` | L: `l, a, base`; N: `k` | `LOffset(l)=(base,k+1)` | — |
+| `lmax-explicit` | L: `a, b, out, base_a, base_b`; N: `ka, kb` | `LMaxS(a,b)=out` | — |
+| `lmax-same` | L: `a` | `LMaxS(a,a)=a` | — |
+| `lmax-zero-l` | L: `a, b` | `LMaxS(a,b)=b` | — |
+| `lmax-zero-r` | L: `a, b` | `LMaxS(a,b)=a` | — |
+| `lmax-absorb-r` | L: `a, b, x, y` | `LMaxS(a,b)=b` | — |
+| `lmax-absorb-l` | L: `a, b, x, y` | `LMaxS(a,b)=a` | — |
+| `lmax-offset` | L: `a, b, out, base`; N: `ka, kb` | `LMaxS(a,b)=out` | — |
+| `lmax-plain` | L: `a, b, out` | `LMaxS(a,b)=out` | — |
+| `limax-pos` | L: `a, b, out` | `LIMaxS(a,b)=out` | — |
+| `limax-zero-r` | L: `a, b` | `LIMaxS(a,b)=b` | — |
+| `limax-zero-l` | L: `a, b` | `LIMaxS(a,b)=b` | — |
+| `limax-one-l` | L: `a, b, z` | `LIMaxS(a,b)=b` | — |
+| `limax-same` | L: `a` | `LIMaxS(a,a)=a` | — |
+| `limax-plain` | L: `a, b, out` | `LIMaxS(a,b)=out` | — |
 | `inst-skip` | E: `e`; EA: `s`; N: `k` | `Inst(e,s,k)=e` | — |
 | `inst-var` | E: `e, x`; EA: `s`; N: `k, i` | `Inst(e,s,k)=x` | — |
 | `abs-skip` | E: `e`; EA: `s`; N: `d, k` | `Abs(e,s,d,k)=e` | — |
@@ -1417,8 +1569,6 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `reverse-nil` | EA: `xs` | `ArrayReverse(xs,xs)` | — |
 | `reverse-snoc` | E: `x`; EA: `args, nil, out, p, prev, xs` | `ArrayReverse(xs,out)` | — |
 | `scope-clear` | E: `e`; EA: `hidden` | `ScopeClear(e,hidden)` | — |
-| `nested-native-copy-type` | E: `instance, out, raw_shifted, shifted, t, tail`; EA: `args, params, reversed`; LA: `us`; C: `c`; N: `count, i, np, u`; D: `root` | `NestedCopy(c,c,us,args,params,out)` @r | 0: `ConstType(c)=(u,t)` |
-| `nested-native-copy-ctor` | E: `instance, out, raw_shifted, shifted, t, tail`; EA: `args, params, reversed`; LA: `us`; C: `c, k`; N: `count, i, j, np, u`; D: `root` | `NestedCopy(c,k,us,args,params,out)` @r | 0: `ConstType(k)=(u,t)` |
 
 ### 14.2 Import info fields
 

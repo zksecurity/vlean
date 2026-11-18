@@ -86,7 +86,7 @@ Read from `openvm-org/stark-backend` at `a6b4761` (v2.1.0) and `openvm-org/openv
 | The recursive verifier enforces only the second bound on its child, and refuses at construction any child key with a height constraint that the bound does not imply. | Every `count_weight` in K must be 0 or 1 (sections 8.2 and 10). This is sufficient; the exact criterion is in section 10.3, item 5. |
 | The leaf and internal aggregation presets assume at most 50 AIRs, 100 interactions and 1,000 constraints per AIR, 2,000 columns, and heights up to 2^21 (leaf) or 2^19 (internal). | The link and join circuits must fit these or carry their own soundness calculation (section 10). |
 | One proof covers many AIRs with independent power-of-two heights. An AIR can be absent from a proof unless registered with `add_required_air`. | Rule AIRs that a batch does not use cost nothing. Obligations must never live only in an optional AIR (section 12). |
-| App preset assumptions for 100-bit security: at most 100 AIRs, 30,000 columns, 2^24 rows per AIR, 2048 x 2^24 stacked cells. | The kernel inventory (194 AIRs, section 8.13) exceeds the AIR count assumption (section 11.10). Phase D tracks the production parameter budget. |
+| App preset assumptions for 100-bit security: at most 100 AIRs, 30,000 columns, 2^24 rows per AIR, 2048 x 2^24 stacked cells. | The kernel inventory (195 AIRs, section 8.13) exceeds the AIR count assumption (section 11.10). Phase D tracks the production parameter budget. |
 | No zero knowledge anywhere in the backend. | Matches the non-goal. |
 | `openvm-recursion-circuit` provides `VerifierSubCircuit`, a set of 39 AIRs that verifies stark-backend proofs for any child verifying key. Its tests verify non-VM fixture AIRs. | We can verify kernel-circuit proofs recursively without touching the VM. |
 | The aggregation layer around it (`openvm-continuations`, `VmPvsAir`) is VM-specific. | We write our own aggregation AIRs (section 10). |
@@ -649,6 +649,7 @@ ordered by identifier, so they need no rank.
 | `Inst(e, sigma, k) = e'` | sigma is an array of n expressions, each with `lbr` zero. Bound variable k + j becomes `sigma[j]` for j below n. k grows by one under each binder. There is no rule for a bound variable at k + n or above, so a fact exists only when `lbr(e)` is at most k + n, and no index is ever lowered. |
 | `Abs(e, sigma, d, k) = e'` | the opposite direction. sigma is an array of n free-variable nodes with fv-levels d + n - 1 down to d (innermost binder first). The node `sigma[j]`, matched by identifier, becomes bound variable k + j. k grows by one under each binder. Every other node is unchanged. The caller must check that `fvb(e')` is at most d. |
 | `LInst(e, ls) = e'` | replace universe parameter i by `ls[i]` in every level inside e, without normalising. Defined when `lpb(e)` is at most the length of ls. A companion fact does the same on a single level. |
+| `LInstS(e, ls) = e'` | the same substitution as Lean's `instantiate_lparams` performs it: a `max` or `imax` node whose children changed is rebuilt through one rule per simplification of the kernel's `mk_max` or `mk_imax`, each a semantic identity (`docs/rules.md` section 3.10). Used only by nested specialization. |
 | `Spine(e) = (head, args)` | e is `head` applied to the entries of the array `args` in order, and `head` is not an application. Used in both directions. |
 | `OpenTele` | a relation that opens a Pi telescope prefix against an array of fresh or shared locals, relative to an inductive block (rule catalog section 3.9). Closing is `ClosePi` and `CloseLam`. |
 | `Occurs(e, block) = bit` | 1 if a constant node for one of the block's inductive slots occurs in e, otherwise 0. A total function: both values are certified. |
@@ -984,7 +985,7 @@ WHIR uses folding arity `2^3`, final polynomial log length 1, and six query roun
 strategy is `SplitUniqueList` with `m = 3` and `list_start_round = 1`. The pinned backend's
 `SoundnessCalculator::calculate_from_vk` estimates 5.15 bits using the verifier's shape bounds for
 the entire key. These are correctness-test parameters. Phase D tracks the production parameter
-budget for the registered AIRs: 141 at A5, 194 since the selector groups of section 8.13.
+budget for the registered AIRs: 141 at A5, 195 since the selector groups of section 8.13.
 
 Reproduce the baseline from the checked-in Lean exports with the following command. The test uses
 `[7; 8]` for the fixture primitives digest.
@@ -1176,6 +1177,7 @@ interactions, and messages are the members' own (at most 127 fields).
 | `group-nested-restore-a` | `nested-restore-plain`, `-alias`, `-type`, `-ctor`, `-rec`, `-rule` | 325 | 216 | 60 |
 | `group-nested-restore-b` | `nested-restore-app`, `-lam`, `-pi`, `-let`, `-proj` | 204 | 171 | 71 |
 | `group-nested-recursor` | `nested-recursor-type`, `-rule`, `nested-map-seal` | 523 | 301 | 105 |
+| `group-level-simplify` | `linsts-*` (8), `linstls-*` (5), `linstas-*` (2), `loffset-*` (2), `lmax-*` (8), `limax-*` (6) | 164 | 266 | 191 |
 
 Columns include selectors, multiplicity columns, and product slots. The `inventory` example of
 `vlean-circuit` prints this table from the verifying key.
@@ -1224,9 +1226,13 @@ bus that a standalone AIR looks up and only group members provide must be provid
 `group-nat-add` or `group-reduction-helpers`.
 
 **Current inventory** (after the hardening of open question 18, the move of `nat-add-*` to
-their own group, and the move of `concat-*`, `apps-*`, and `ctor-parent` to
-`group-reduction-helpers`): 194 AIRs (174 standalone, 20 groups with 134 members), 22,953 main
-columns, 8,212 interactions, and 7,274 constraints.
+their own group, the move of `concat-*`, `apps-*`, and `ctor-parent` to
+`group-reduction-helpers`, and the simplifying universe instantiation of nested specialization
+in `group-level-simplify`, certificate version 3): 195 AIRs (174 standalone, 21 groups with 165
+members), 23,117 main columns, 8,478 interactions, and 7,465 constraints. That leaves room for
+five more AIRs below the test's bound of 200. The simplification rules are consumed only by
+`nested-copy-*`, a member of `group-nested-site`, so `group-level-simplify` (266 interactions,
+the fourth widest group) is active only in batches that admit a nested inductive.
 `red-iota-k` gained one `CtorOf` lookup, the three ranked direct-constructor members of
 `group-direct` gained the range check and positivity constraint of their own rank (section 12,
 item 6), and the five unconsumed `tele-*` and `positive-*` members left `group-telescope`
@@ -1321,7 +1327,7 @@ Known constraints:
   paths, export leaves) and the join-specific AIRs are therefore in the AIR list of both layers,
   and the ones a layer does not use are empty in its proofs. The layer flag is exposed by a
   required AIR, and each piece of layer logic must be pulled from it (section 12, item 3).
-- A child may have at most 256 AIRs. K has 194, after grouping its cold-path rules (section 8.13).
+- A child may have at most 256 AIRs. K has 195, after grouping its cold-path rules (section 8.13).
 - The recursion circuit enforces one bound on its child: the sum over AIRs of interactions per row
   times max(height, 2^l_skip) is below `max_interaction_count`. At construction it panics on any
   child key with a height constraint this bound does not imply. Every per-bus constraint of K is
@@ -2152,7 +2158,7 @@ total padded row count is 656,840. The A4 key has 10,863 main columns in total. 
 per-AIR maxima are 550 columns, 394 constraints, and 116 interactions. The A4 tests use
 backend test parameters. Phase D tracks fitting a production security parameter budget.
 With the inductive rules of milestones C1 and C3 the inventory grew to 313 AIRs, above the
-recursion verifier's limit of 256; selector groups of the cold-path rules bring it to 194
+recursion verifier's limit of 256; selector groups of the cold-path rules bring it to 195
 (section 8.13).
 The measured A5 proving baseline and its parameter assumptions are in section 8.12.
 
@@ -2259,17 +2265,27 @@ replay permits a certificate to export those members as independently checked
 declarations. The public nested types, rules, and recipes must be free of
 private references, including projection owners.
 
-The honest recorder reproduces Lean's recursor infos. Reference replay allows
-specialization terms with the same expression structure and equal normalized
-universes. Different equivalent universe expressions can yield distinct
-recursor infos at the same address. Every core binds the address, info, and
-axiom set. The native port recognizes unchanged universe children by
-hash-consed identifier, while the pinned kernel uses pointer identity.
-That difference can reject a valid universe spelling. The pinned `Init`
-and `Std` scans showed no such rejection.
+The honest recorder reproduces Lean's recursor infos. Specialization instantiates
+the container's universes with the simplifying instantiation `LInstS` of
+`docs/rules.md` section 3.10: one local rule per simplification of Lean's
+`mk_max` and `mk_imax`, each a semantic identity, so the specialized universes
+of any certificate are equivalent to the pure substitution. The honest recorder
+records the branches the port takes and so reproduces the kernel's spelling. A
+prover may choose another equivalent spelling. Different equivalent universe
+expressions can yield distinct recursor infos at the same address. Every core
+binds the address, info, and axiom set. The port recognizes unchanged universe
+children (`update_max`) by hash-consed identifier, while the pinned kernel uses
+pointer identity. Where the two differ, the recorder would emit a spelling that
+is valid but differs from Lean's, with a different info hash. The pinned `Init`
+and `Std` scans showed no such case, and the `Std` scan of certificate version
+3 reproduced every export root of version 2.
 
-The normalized specialization, public specification, and publication rules
-are reference-only. The proving entry point reports that boundary when a
+Until certificate version 3, specializations whose universes the kernel
+simplifies used the reference-only `nested-native-copy-*` rules, which reference
+replay accepted by normalizing `max` and `imax` in both terms with a
+hash-consing normaliser; both are gone. The public specification and
+publication rules (`nested-spec-*`, `adm-nested-block`, `nested-publish-*`)
+remain reference-only. The proving entry point reports that boundary when a
 certificate contains one of these rules. The nested address encoding remains
 provisional under decision 38.
 
@@ -2385,7 +2401,8 @@ discharged, which yields an honest conditional proof.
     AIRs (174 standalone, 18 groups of 139 rule and block-digest AIRs), 22,745 main columns,
     8,363 interactions, and 7,360 constraints; the per-AIR maxima are 886 columns, 336
     interactions, and 471 constraints. The recursion verifier accepts the key, and a test bounds
-    the inventory at 200 AIRs, which leaves room for the ten reference-only nested rules. The
+    the inventory at 200 AIRs, which leaves room for the ten reference-only nested rules (eight
+    since the `nested-native-copy-*` rules were replaced, section 11.13). The
     cost is LogUp work on inductive admissions: 30% more interaction slots over the pinned `Std`
     inductive blocks (section 8.13). Splitting K into two kernel keys was not needed.
 18. **Review findings on the inductive rules** (2026-11-18, same commit; open). Three independent
@@ -2398,9 +2415,10 @@ discharged, which yields an honest conditional proof.
     - `adm-nested-block` is not in rule form. It loops over every member and rule through global
       row indexes (`nested_members`, `nested_rules`) and pre-seeds addresses; it needs the fold
       formulation that `adm-family-block` has in the circuit.
-    - `nested-native-copy-*` compare universes with a hash-consing normaliser that mirrors Lean's
-      `mk_max` and `mk_imax`. A circuit needs either a simplifying level-instantiation relation
-      with one rule per simplification, or the existing `LvlLeq` certificates.
+    - Resolved: `nested-native-copy-*` compared universes with a hash-consing normaliser that
+      mirrors Lean's `mk_max` and `mk_imax`; they are replaced (certificate version 3) by a
+      simplifying universe instantiation with one local rule per `mk_max` and `mk_imax` case,
+      each a semantic identity, with AIRs (`docs/rules.md` section 3.10, Appendix A row 51).
     - The reference checker reads same-rank state in a fixed phase order (`family-ctor`, then
       `adm-family`, then `adm-family-block`) and keeps recursor rule items without a rank. The
       circuit's `BlockDone` lookup must carry the kind of seal. Resolved in the reference
@@ -2473,9 +2491,10 @@ discharged, which yields an honest conditional proof.
 | 48 | Admission intervals | Reserve a disjoint rank interval for each staged inductive block. Its ordered type array identifies the interval. Provisional type facts require completion by the same block, and other admissions use point intervals (section 8.9). | Draft choice in C1 |
 | 49 | Kernel AIR count | Selector groups for cold-path rules: row-local rule AIRs used only for inductive admission become members of a group AIR behind boolean selectors, sharing a column pool, with every member constraint and count scoped by its selector and no shared interaction slots; hot rules stay one AIR per rule (section 8.13). Independently reviewed by a second model on 2026-11-18 with no soundness finding; the hardening that followed (construction-time multiplicity-guard and silent-padding checks, key-level mutation tests, `nat-add-*` in their own group) is listed in section 8.13 | User, 2026-11-18 |
 | 50 | Rust toolchain | Pin the exact stable release 1.100.0 (was 1.91.1, openvm's `rust-version`) in `rust-toolchain.toml` and the workspace `rust-version`. The dependency pins are unchanged (stark-backend `v2.1.0` at `a6b4761`, openvm `df4e8c5`, Plonky3 `=0.4.3`, `Cargo.lock` untouched); they declare older minimum versions and build unchanged with the newer compiler (Appendix D) | User, 2026-11-18 |
+| 51 | Universe simplification in nested specialisation | One local rule per `mk_max`/`mk_imax` case, each a semantic identity (`LInstS`, `LInstLS`, `LMaxS`, `LIMaxS`, `LOffset`; `docs/rules.md` section 3.10); chosen over semantic `LvlLeq` certificates because it reproduces Lean's canonical spelling with local rules. The kernel's unchanged-children case is the plain combination, not a rule of its own; `is_not_zero` is the level store's `positive` attribute | Drafting choice by the orchestrating agent, 2026-11-18; not a user decision |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
-Rows 19 to 29, 34, 37, 39, 40, 41, 42, 43, 44, and 45 were written into the draft without being put to the user as questions. They are the
+Rows 19 to 29, 34, 37, 39, 40, 41, 42, 43, 44, 45, and 51 were written into the draft without being put to the user as questions. They are the
 current design, but they can be revisited without the care owed to rows 1 to 18.
 
 ### A.2 Alternatives that were offered and not chosen
