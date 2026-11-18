@@ -87,6 +87,16 @@ pub(crate) fn import_opening(kind: u32) -> Spec {
             }
             if kind == REC {
                 let chain = s.digest("rule-chain");
+                s.provide(
+                    Bus::RecData,
+                    [
+                        id.clone(),
+                        scalars[1].clone() + scalars[3].clone() + scalars[4].clone(),
+                        scalars[2].clone(),
+                        c(0),
+                    ],
+                    g.clone(),
+                );
                 s.lookup(
                     Bus::RecChain,
                     [id.clone(), scalars[6].clone()]
@@ -168,9 +178,15 @@ pub(crate) fn recursor_chain() -> Spec {
             .chain(previous.clone()),
         more.clone(),
     );
-    let hash = s.compress(&more, previous, item);
+    let hash = s.compress(&more, previous, item.clone());
     s.digest_eq(&more, &out, &hash);
     s.provide(
+        Bus::RecItem,
+        [id.clone(), index.clone() - c(1)].into_iter().chain(item),
+        more,
+    );
+    // Every item must occur on a complete chain consumed by an import opening.
+    s.provide_once(
         Bus::RecChain,
         [id, index].into_iter().chain(ty).chain(out),
         g,

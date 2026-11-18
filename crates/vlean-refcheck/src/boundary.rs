@@ -178,6 +178,17 @@ fn check_import(
         }
     };
     require(computed == info, "import info digest mismatch")?;
+    if slot.kind == SlotKind::Recursor {
+        facts.recursor(
+            import.slot,
+            n("num_params") + n("num_motives") + n("num_minors"),
+            n("num_indices"),
+            0,
+        );
+        for (j, &item) in import.recursor_rules.iter().enumerate() {
+            facts.rec_item(import.slot, j as u64, canonical(item)?);
+        }
+    }
     if import.bind_type {
         require(
             hashes.expr(stores, slot.ty)? == ty,

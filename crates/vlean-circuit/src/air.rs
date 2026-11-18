@@ -100,6 +100,8 @@ pub(crate) enum Bus {
     BlockAxioms,
     Annotation,
     ArrayOccurs,
+    RecData,
+    RecItem,
 }
 
 impl Bus {

@@ -113,3 +113,20 @@ def AnnotationShape (A : Type u) (a : A) := optParam A a → Type u
 set_option genSizeOf false in
 inductive AnnotatedIndex (A : Type u) (a : A) : AnnotationShape A a where
   | mk (b : A) : AnnotatedIndex A a b
+
+def ComputedType (b : Bool) : Type :=
+  Bool.rec (motive := fun _ => Type) Nat (Nat → Nat) b
+
+def computedValue : ComputedType (let b := Bool.false; b) := Nat.zero
+
+def ComputedFamily (A : Type u) : Type (u + 1) :=
+  Bool.rec (motive := fun _ => Type (u + 1)) (A → Type u) (A → Type u) Bool.false
+
+set_option genSizeOf false in
+inductive ComputedIndex (A : Type u) : ComputedFamily A where
+  | mk (a : A) : ComputedIndex A a
+
+def ComputedList (xs : List Nat) : Type :=
+  List.rec (motive := fun _ => Nat → Type) (fun _ => Nat) (fun _ _ _ _ => Nat → Nat) xs Nat.zero
+
+def computedListValue : ComputedList (List.cons Nat.zero List.nil) := fun n => n

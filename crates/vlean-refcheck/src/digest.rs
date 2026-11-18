@@ -37,6 +37,10 @@ impl<'a> Digests<'a> {
         self.compute(stores, Node::Expr(id))
     }
 
+    pub fn address(&mut self, stores: &Stores<'_>, id: Id) -> Result<hash::Digest> {
+        self.compute(stores, Node::Address(id))
+    }
+
     pub fn level(&mut self, stores: &Stores<'_>, id: Id) -> Result<hash::Digest> {
         self.compute(stores, Node::Level(id))
     }

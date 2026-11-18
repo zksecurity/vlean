@@ -649,14 +649,18 @@ impl Rule<'_> {
             tag::INFO_REC,
             &[
                 rec.u.clone(),
-                nparams,
+                nparams.clone(),
                 nidx.clone(),
-                count,
-                nminors,
+                count.clone(),
+                nminors.clone(),
                 k,
                 nctors,
             ],
             &[rule_chain],
+        );
+        self.conclusion(
+            Bus::RecData,
+            [rec_id.clone(), nparams + count + nminors, nidx.clone()],
         );
         self.publish_family_member(id, ind, 0, c(0), &root, ii);
         self.publish_family_member(rec_id, rec, 2, c(0), &root, ri);
@@ -869,6 +873,10 @@ impl Rule<'_> {
             tag::REC_RULE,
             std::slice::from_ref(&nfields),
             &[address, rhs],
+        );
+        self.give(
+            Bus::RecItem,
+            [self.n("r"), j.clone()].into_iter().chain(rule.clone()),
         );
         let rule_next = self.s.compress(&self.g, rule_prev, rule);
         let is_rec = self.s.flag(&self.g, "is_rec");

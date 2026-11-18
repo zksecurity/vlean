@@ -17,6 +17,7 @@ enum Fact {
     LevelArraysEqual(Id, Id),
     ConstType(Id, u64, Id),
     ConstValue(Id, Id),
+    RecData(Id, u64, u64),
     Admitted(Id),
     FamilyType(Id, Id, u64),
     FamilyFields(Id, Id, Id, Id, Id, u64),
@@ -34,6 +35,7 @@ pub(crate) struct Facts {
     completed: FxHashMap<(Id, u64), RuleInstance>,
     family_members: FxHashMap<(Id, u64, u64), RuleInstance>,
     family_ctors: FxHashMap<(Id, u64, u64, u64), family::Constructor>,
+    rec_items: FxHashSet<(Id, u64, hash::Digest)>,
 }
 
 impl Facts {
@@ -66,6 +68,15 @@ impl Facts {
 
     pub fn import_value(&mut self, id: Id, value: Id) {
         self.judgments.insert((Fact::ConstValue(id, value), 0));
+    }
+
+    pub fn recursor(&mut self, id: Id, prefix: u64, indices: u64, rank: u64) {
+        self.judgments
+            .insert((Fact::RecData(id, prefix, indices), rank));
+    }
+
+    pub fn rec_item(&mut self, id: Id, index: u64, digest: hash::Digest) {
+        self.rec_items.insert((id, index, digest));
     }
 
     pub fn admitted(&self, id: Id, rank: u64) -> bool {
@@ -102,7 +113,7 @@ impl Facts {
         } else if name.starts_with("check-") || name.starts_with("infer-") {
             replay.typing()?
         } else if name.starts_with("red-") {
-            replay.reduction()?
+            replay.reduction(hashes)?
         } else if name.starts_with("defeq-") {
             replay.equality()?
         } else if matches!(
@@ -129,6 +140,11 @@ impl Facts {
         } else if name == "family-ctor" {
             let (owner, i, j, member) = replay.family_constructor()?;
             let id = member.slot;
+            let rec = replay.n("r");
+            let rhs = replay.n("rhs");
+            let fields = stores.expression_arrays.get(replay.n("fields"))?.len;
+            let item = rec_rule(stores, hashes, id, rhs, fields)?;
+            self.rec_item(rec, j, item);
             let slot = stores.slots.get(id)?;
             require(
                 self.family_ctors
@@ -155,7 +171,12 @@ impl Facts {
                 "recursor uses an axiom outside its block",
             );
         } else if name == "adm-family" {
-            for id in replay.family_admission()? {
+            let ids = replay.family_admission()?;
+            let rec = replay.n("r");
+            let prefix = stores.expression_arrays.get(replay.n("prefix"))?.len;
+            let indices = stores.expression_arrays.get(replay.n("indices"))?.len;
+            self.recursor(rec, prefix, indices, rank);
+            for id in ids {
                 let slot = stores.slots.get(id)?;
                 self.judgments
                     .insert((Fact::ConstType(id, slot.u, slot.ty), rank));
@@ -163,7 +184,9 @@ impl Facts {
             }
             return Ok(());
         } else if name == "adm-empty" {
-            for id in replay.empty_admission()? {
+            let ids = replay.empty_admission()?;
+            self.recursor(replay.n("r"), 1, 0, rank);
+            for id in ids {
                 let slot = stores.slots.get(id)?;
                 self.judgments
                     .insert((Fact::ConstType(id, slot.u, slot.ty), rank));
@@ -178,6 +201,16 @@ impl Facts {
                 self.judgments
                     .insert((Fact::ConstType(id, slot.u, slot.ty), rank));
                 self.judgments.insert((Fact::Admitted(id), rank));
+            }
+            let rec = block.recursor;
+            let rules: Vec<_> = block
+                .constructors
+                .iter()
+                .map(|c| (c.slot, c.rhs, u64::from(c.recursive || c.field.is_some())))
+                .collect();
+            self.recursor(rec, 1 + rules.len() as u64, 0, rank);
+            for (j, (ctor, rhs, fields)) in rules.into_iter().enumerate() {
+                self.rec_item(rec, j as u64, rec_rule(stores, hashes, ctor, rhs, fields)?);
             }
             return Ok(());
         } else if name.starts_with("adm-") {
@@ -229,6 +262,20 @@ struct Replay<'a, 'cert> {
     stores: &'a Stores<'cert>,
     structural: &'a Structural,
     facts: &'a Facts,
+}
+
+fn rec_rule(
+    stores: &Stores<'_>,
+    hashes: &mut Digests<'_>,
+    ctor: Id,
+    rhs: Id,
+    nfields: u64,
+) -> Result<hash::Digest> {
+    Ok(hash::rec_rule(&hash::RecRule {
+        ctor: hashes.address(stores, ctor)?,
+        nfields,
+        rhs: hashes.expr(stores, rhs)?,
+    })?)
 }
 
 const PREMISE_KEYS: [&str; 6] = [
@@ -603,7 +650,7 @@ impl Replay<'_, '_> {
         Ok(typing(e, ty))
     }
 
-    fn reduction(&self) -> Result<Fact> {
+    fn reduction(&self, hashes: &mut Digests<'_>) -> Result<Fact> {
         use Fact::{ConstType, ConstValue, Red};
         let n = |field| self.n(field);
         let e = n("e");
@@ -650,6 +697,7 @@ impl Replay<'_, '_> {
                     .premise(StructuralFact::LInst(n("v"), levels, n("e_prime")))?;
                 n("e_prime")
             }
+            "red-iota" => self.iota(hashes)?,
             "red-app" => {
                 self.expr(
                     "e",
@@ -676,6 +724,62 @@ impl Replay<'_, '_> {
             _ => return Err(Error("unsupported reduction rule".into())),
         };
         Ok(Red(e, result))
+    }
+
+    fn iota(&self, hashes: &mut Digests<'_>) -> Result<Id> {
+        use StructuralFact::{Apps, Concat, LInst, Spine};
+        let n = |field| self.n(field);
+        let (rec, ctor, us) = (n("r"), n("k"), n("us"));
+        self.expr(
+            "head",
+            ExprNode::Const {
+                slot: rec,
+                levels: us,
+            },
+        )?;
+        let slot = self.stores.slots.get(rec)?;
+        require(
+            slot.kind == SlotKind::Recursor && self.stores.level_arrays.get(us)?.len == slot.u,
+            "iota recursor kind or universe count mismatch",
+        )?;
+        let len = |field| Ok::<_, Error>(self.stores.expression_arrays.get(n(field))?.len);
+        self.premise(0, Fact::RecData(rec, len("prefix")?, len("indices")?))?;
+        require(
+            self.stores.expression_arrays.get(n("through_major"))?.node
+                == (ArrayNode::Snoc {
+                    prefix: n("before_major"),
+                    entry: n("major"),
+                }),
+            "iota major premise is at a different position",
+        )?;
+        self.optional_red(1, n("major"), n("major_reduced"))?;
+        require(
+            matches!(self.stores.expressions.get(n("ctor_head"))?.node,
+                ExprNode::Const { slot, .. } if slot == ctor)
+                && self.stores.slots.get(ctor)?.kind == SlotKind::Constructor,
+            "iota major must have a constructor head",
+        )?;
+        let rhs = n("rhs");
+        self.stores.declaration_expr(rhs, slot.u)?;
+        let item = rec_rule(self.stores, hashes, ctor, rhs, len("fields")?)?;
+        require(
+            self.facts.rec_items.contains(&(rec, n("j"), item)),
+            "iota rule does not open the recursor's computation rule",
+        )?;
+        for fact in [
+            Spine(n("e"), n("head"), n("args")),
+            Concat(n("prefix"), n("indices"), n("before_major")),
+            Concat(n("through_major"), n("tail"), n("args")),
+            Spine(n("major_reduced"), n("ctor_head"), n("ctor_args")),
+            Concat(n("ctor_prefix"), n("fields"), n("ctor_args")),
+            LInst(rhs, us, n("rhs_shifted")),
+            Apps(n("rhs_shifted"), n("prefix"), n("prefix_app")),
+            Apps(n("prefix_app"), n("fields"), n("field_app")),
+            Apps(n("field_app"), n("tail"), n("e_prime")),
+        ] {
+            self.structural.premise(fact)?;
+        }
+        Ok(n("e_prime"))
     }
 
     fn equality(&self) -> Result<Fact> {

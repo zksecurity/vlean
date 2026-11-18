@@ -213,6 +213,21 @@ fn malformed_witnesses_are_rejected_in_debug_and_cpu_proving() {
         );
     };
     let empty = emit(INDUCTIVES, &["Empty.rec", "False.rec"]);
+    let mut wrong_iota = emit(INDUCTIVES, &["computedValue"]);
+    wrong_iota
+        .rules
+        .iter_mut()
+        .find(|row| row.rule == "red-iota")
+        .unwrap()
+        .fields
+        .insert("j".into(), Field::Integer(1));
+    assert!(vlean_refcheck::check(&wrong_iota).is_err());
+    reject(
+        "iota with a different computation rule",
+        &wrong_iota,
+        LookupSum,
+    );
+
     let mut wrong_rec_name = empty.clone();
     let rec = empty.exports[0] as usize;
     wrong_rec_name.slots.rows[rec].node.name[0] = 0;

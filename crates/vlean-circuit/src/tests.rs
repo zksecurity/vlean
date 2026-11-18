@@ -236,6 +236,27 @@ const BATCHES: &[(&str, &str, &[&str])] = &[
             "AnnotatedIndex.rec",
         ],
     ),
+    (
+        "Iota through an imported recursor",
+        INDUCTIVES,
+        &[
+            "computedValue",
+            "ComputedIndex",
+            "ComputedIndex.mk",
+            "ComputedIndex.rec",
+        ],
+    ),
+    (
+        "Iota through an admitted recursor",
+        INDUCTIVES,
+        &[
+            "Bool.rec",
+            "List.rec",
+            "computedValue",
+            "ComputedIndex.rec",
+            "computedListValue",
+        ],
+    ),
 ];
 
 fn emit(source: &str, names: &[&str]) -> Certificate {
@@ -1622,6 +1643,65 @@ fn inductive_telescope_requires_the_checked_annotation_payload() {
         &circuit,
         &traces,
         "annotation payload replaces itself",
+    );
+}
+
+#[test]
+fn iota_requires_the_authenticated_rule_at_its_position() {
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+    for declarations in [&["computedValue"][..], &["Bool.rec", "computedValue"][..]] {
+        let mut cert = emit(INDUCTIVES, declarations);
+        let traces = circuit.traces(&cert, &vk).unwrap();
+        engine.debug(&circuit.airs(), &proving_ctx(&traces));
+        let row = cert
+            .rules
+            .iter_mut()
+            .find(|r| r.rule == "red-iota")
+            .unwrap();
+        assert_eq!(number(row, "j"), 0);
+        row.fields.insert("j".into(), Field::Integer(1));
+        assert!(vlean_refcheck::check(&cert).is_err());
+        let (traces, _) = crate::witness::build(&circuit, &cert, &vk).unwrap();
+        reject_trace(
+            &engine,
+            &circuit,
+            &traces,
+            "recursor rule at a different position",
+        );
+    }
+}
+
+#[test]
+fn imported_rule_chain_rejects_an_unused_branch() {
+    use crate::air::Bus;
+    use vlean_spike::interactions::{assign_multiplicities, collect_lookups};
+
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+    let honest = emit(INDUCTIVES, &["computedValue"]);
+    let mut traces = circuit.traces(&honest, &vk).unwrap();
+    let air = (0..traces.len())
+        .find(|&i| circuit.air_name(i) == Some("recursor-rule-chain"))
+        .unwrap();
+    let matrix = &mut traces[air].as_mut().unwrap().matrix;
+    let width = matrix.width;
+    let duplicate = matrix.values[width..2 * width].to_vec();
+    matrix.values.extend(duplicate);
+    let height = (matrix.values.len() / width).next_power_of_two();
+    matrix.values.resize(width * height, F::ZERO);
+    let mut counts = collect_lookups(&vk, &traces);
+    assign_multiplicities(&vk, &mut traces, &mut counts);
+    counts.retain(|_, count| *count != F::ZERO);
+    assert!(!counts.is_empty());
+    assert!(counts.keys().all(|(bus, _)| *bus == Bus::RecChain.index()));
+    reject_trace(
+        &engine,
+        &circuit,
+        &traces,
+        "unused imported recursor rule chain branch",
     );
 }
 

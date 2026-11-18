@@ -94,9 +94,18 @@ impl Rule<'_> {
         let rec_info = self.s.tagged(
             &self.g,
             tag::INFO_REC,
-            &[rec.u.clone(), c(0), c(0), c(1), minors.clone(), k, minors],
+            &[
+                rec.u.clone(),
+                c(0),
+                c(0),
+                c(1),
+                minors.clone(),
+                k,
+                minors.clone(),
+            ],
             &[rec_chain],
         );
+        self.conclusion(Bus::RecData, [rec_id.clone(), minors + c(1), c(0)]);
         self.publish_inductive_member(id, ind, (0, c(0), c(0)), &block, (ind_info, c(0)));
         self.publish_inductive_member(rec_id, rec, (2, c(0), c(0)), &block, (rec_info, c(0)));
         block
@@ -434,6 +443,10 @@ impl Rule<'_> {
             tag::REC_RULE,
             std::slice::from_ref(&nfields),
             &[address, rhs],
+        );
+        self.give(
+            Bus::RecItem,
+            [self.n("r"), j.clone()].into_iter().chain(rec_rule.clone()),
         );
         let rule_chain = self.s.compress(&self.g, rule_chain, rec_rule);
         let recursive = if recursive { c(1) } else { previous_recursive };

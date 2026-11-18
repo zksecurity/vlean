@@ -798,6 +798,14 @@ impl<'a> Materializer<'a> {
                 roots.push(v)
             }
         }
+        for rule in &self.cert.rules {
+            if rule.rule == "red-iota" {
+                let Field::Integer(rhs) = rule.fields["rhs"] else {
+                    unreachable!("checked rule shape");
+                };
+                roots.push(rhs);
+            }
+        }
         roots.sort_unstable();
         roots.dedup();
         let wanted: HashSet<_> = roots.iter().copied().collect();

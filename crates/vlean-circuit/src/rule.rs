@@ -1093,6 +1093,7 @@ impl Rule<'_> {
                 self.need(Bus::LInst, [self.n("v"), us, self.n("e_prime")]);
                 self.n("e_prime")
             }
+            "iota" => self.iota(),
             "app" => {
                 self.ex(e.clone(), APP, &[self.n("f"), self.n("a")]);
                 self.ex(self.n("e_prime"), APP, &[self.n("f_prime"), self.n("a")]);
@@ -1107,6 +1108,70 @@ impl Rule<'_> {
             _ => unreachable!(),
         };
         self.conclusion(Bus::Red, [e, out]);
+    }
+
+    fn iota(&mut self) -> E {
+        let [rec, ctor, head, us] = ["r", "k", "head", "us"].map(|name| self.n(name));
+        self.ex(head.clone(), CONST, &[rec.clone(), us.clone()]);
+        let rec_slot = slot(&mut self.s, &self.g, rec.clone());
+        self.eq(rec_slot.kind, c(REC));
+        let [_, _, _, levels, _] = self.la(us.clone());
+        self.eq(levels, rec_slot.u.clone());
+
+        let [args, prefix, indices, before, through, tail, major, reduced] = [
+            "args",
+            "prefix",
+            "indices",
+            "before_major",
+            "through_major",
+            "tail",
+            "major",
+            "major_reduced",
+        ]
+        .map(|name| self.n(name));
+        self.need(Bus::Spine, [self.n("e"), head, args.clone()]);
+        let [_, _, _, nprefix, ..] = self.ea(prefix.clone());
+        let [_, _, _, nindices, ..] = self.ea(indices.clone());
+        self.premise(0, Bus::RecData, [rec.clone(), nprefix, nindices]);
+        self.need(Bus::Concat, [prefix.clone(), indices, before.clone()]);
+        self.array(false, through.clone(), before, major.clone());
+        self.need(Bus::Concat, [through, tail.clone(), args]);
+        self.optional(1, Bus::Red, major, reduced.clone());
+
+        let [ctor_head, ctor_args, ctor_prefix, fields, rhs, shifted, prefix_app, field_app, out] =
+            [
+                "ctor_head",
+                "ctor_args",
+                "ctor_prefix",
+                "fields",
+                "rhs",
+                "rhs_shifted",
+                "prefix_app",
+                "field_app",
+                "e_prime",
+            ]
+            .map(|name| self.n(name));
+        self.ex(ctor_head.clone(), CONST, std::slice::from_ref(&ctor));
+        let ctor_slot = slot(&mut self.s, &self.g, ctor.clone());
+        self.eq(ctor_slot.kind, c(CTOR));
+        let address = self.s.record(Bus::Address, ctor, &self.g);
+        self.need(Bus::Spine, [reduced, ctor_head, ctor_args.clone()]);
+        self.need(Bus::Concat, [ctor_prefix, fields.clone(), ctor_args]);
+        let [_, _, _, nfields, ..] = self.ea(fields.clone());
+        let node = expression(&mut self.s, &self.g, rhs.clone());
+        self.eq(node.lbr, c(0));
+        self.eq(node.fvb, c(0));
+        self.le(node.lpb, rec_slot.u);
+        let rhs_hash = self.s.record(Bus::ExprHash, rhs.clone(), &self.g);
+        let item = self
+            .s
+            .tagged(&self.g, tag::REC_RULE, &[nfields], &[address, rhs_hash]);
+        self.need(Bus::RecItem, [rec, self.n("j")].into_iter().chain(item));
+        self.need(Bus::LInst, [rhs, us, shifted.clone()]);
+        self.need(Bus::Apps, [shifted, prefix, prefix_app.clone()]);
+        self.need(Bus::Apps, [prefix_app, fields, field_app.clone()]);
+        self.need(Bus::Apps, [field_app, tail, out.clone()]);
+        out
     }
 
     fn equality(&mut self, form: &str) {

@@ -364,6 +364,8 @@ impl Recording {
                         true,
                     )?;
                     (out, Some(r))
+                } else if let Some((out, rank)) = self.alternative(|r| r.record_iota(tc, e))? {
+                    (out, Some(rank))
                 } else {
                     let head = tc.env.store.app_fn(e);
                     if let ExprNode::Const(c, _) = tc.env.store.node(head) {
@@ -372,7 +374,7 @@ impl Recording {
                             Some(ConstKind::Rec { .. } | ConstKind::Quot(_))
                         ) && tc.whnf_core(e, false, true)? != e
                         {
-                            return Self::unsupported("iota or quotient reduction");
+                            return Self::unsupported("non-constructor iota or quotient reduction");
                         }
                     }
                     return Ok((e, None));

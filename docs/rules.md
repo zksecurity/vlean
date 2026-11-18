@@ -505,6 +505,16 @@ red-trans      Red(e, e1) @<r    Red(e1, e2) @<r                               =
 `ConstValue` exists only for definitions: theorems and opaque constants are never unfolded
 (decision 6, section 5.5).
 
+`red-iota` opens the recursor's prefix and index counts at an earlier rank. The
+application spine places the major premise immediately after that prefix and the
+indices. The major premise may reduce to a constructor application. Its final fields,
+the constructor address, and the closed right-hand side open the computation rule at
+its committed position. The result instantiates the right-hand side at the recursor
+universes and applies it to the prefix, constructor fields, and trailing arguments.
+Imported recursors open their ordered rule digests through the complete import chain.
+Each chain link has fixed multiplicity one, so no unused branch can publish a rule.
+For admitted recursors, the metadata and rule digests come from inductive admission.
+
 **Soundness.** `red-beta` is lean4lean's `WHRed` beta step, `red-delta` uses the definition's
 unfolding equation at `us`, and `red-app` reduces the head of an application. Zeta is the identity
 under the let translation. The conditional reading needs every step on a well-typed expression
@@ -513,6 +523,7 @@ The cited results `WHRed.hasType`, `WHRedS.hasType`, and `WHRed.defeq`
 (`Typing/HeadReduction.lean`) assume a well-formed environment (`VEnv.WF`) and a context of types
 (`OnCtx Γ (env.IsType U)`). The argument extends the hypothesized valid import environment
 by induction on admission rank (section 9) and uses the context extension in section 4.
+For constructor iota, soundness also uses the validated inductive computation rule.
 
 **A3 proof audit.** At lean4lean `67f63b0` with Lean `v4.33.0-rc2`, the weak-head reduction
 results above and `ParRed.defeq` all depend on `sorryAx`, alongside `propext` and `Quot.sound`.
@@ -1066,6 +1077,7 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `red-beta` | E: `e, f, a, A, b, e_prime`; EA: `args, nil` | `Red(e,e_prime)` @r | — |
 | `red-zeta` | E: `e, A, v, b, e_prime`; EA: `args, nil` | `Red(e,e_prime)` @r | — |
 | `red-delta` | E: `e, v, t, e_prime`; C: `c`; LA: `us`; N: `n` | `Red(e,e_prime)` @r | 0: `ConstValue(c)=v`; 1: `ConstType(c)=(n,t)` |
+| `red-iota` | E: `ctor_head, e, e_prime, field_app, head, major, major_reduced, prefix_app, rhs, rhs_shifted`; LA: `us`; EA: `args, before_major, ctor_args, ctor_prefix, fields, indices, prefix, tail, through_major`; C: `k, r`; N: `j` | `Red(e,e_prime)` @r | 0: `RecData(r, prefix_count, index_count)`; 1: `Red(major,major_reduced)` ? (`major=major_reduced`) |
 | `red-app` | E: `e, f, a, f_prime, e_prime` | `Red(e,e_prime)` @r | 0: `Red(f,f_prime)` |
 | `red-trans` | E: `e, e1, e2` | `Red(e,e2)` @r | 0: `Red(e,e1)`; 1: `Red(e1,e2)` |
 | `defeq-symm` | E: `a, b` | `DefEq(a,b)` @r | 0: `DefEq(b,a)` |
