@@ -11,7 +11,7 @@ pub(crate) use inductive::admission_airs;
 
 pub(crate) fn build(schema: &RuleSchema) -> Option<Spec> {
     let rule = schema.rule.as_str();
-    if matches!(rule, "digest" | "ldigest" | "ladigest") {
+    if matches!(rule, "digest" | "ldigest" | "ladigest" | "bldigest") {
         // A4 expands these relations into per-node digest AIRs.
         return None;
     }

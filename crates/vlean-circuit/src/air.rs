@@ -73,6 +73,8 @@ pub(crate) enum Bus {
     CtorName,
     CtorField,
     Tele,
+    BlockHash,
+    BlockIndex,
 }
 
 impl Bus {

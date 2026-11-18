@@ -80,6 +80,7 @@ impl KernelCircuit {
         specs.extend((AXIOM..=REC).map(boundary::import_opening));
         specs.extend([BVAR, SORT, CONST, APP, LAM, PI, LET].map(hash_air::expression_hash));
         specs.extend([ZERO, PARAM, SUCC, MAX, IMAX].map(hash_air::level_hash));
+        specs.extend(hash_air::block_hash_airs());
         specs.extend(
             vlean_cert::schema::catalog()
                 .rules

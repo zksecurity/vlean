@@ -928,3 +928,89 @@ fn telescope_opening_binds_the_prefix_and_substituted_result() {
         reject_trace(&engine, &circuit, &traces, field);
     }
 }
+
+#[test]
+fn block_relative_hash_uses_the_first_slot_position_and_preserves_external_addresses() {
+    use vlean_cert::{ArrayNode, ExpressionArray};
+
+    let (mut cert, importer) = emit_with_importer(INDUCTIVES, &["Nat", "NatBox.mk"]);
+    let ctor = &cert.slots.rows[cert.exports[1] as usize].node;
+    let e = ctor.ty;
+    let ExprNode::Pi { domain, body } = cert.stores.expressions.rows[e as usize].node.node else {
+        panic!("expected unary constructor type");
+    };
+    let arrays = &mut cert.stores.expression_arrays;
+    let nil = arrays
+        .rows
+        .iter()
+        .find(|r| r.node.node == ArrayNode::Nil)
+        .unwrap()
+        .seq;
+    assert_eq!(arrays.providers, 1);
+    let mut snoc = |prefix, entry, len| {
+        let id = arrays.rows.len() as u64;
+        arrays.rows.push(Row {
+            seq: id,
+            tag: 0,
+            node: ExpressionArray {
+                node: ArrayNode::Snoc { prefix, entry },
+                len,
+                lbr: 0,
+                fvb: 0,
+            },
+        });
+        id
+    };
+    let singleton = snoc(nil, body, 1);
+    let two_members = snoc(singleton, domain, 2);
+    let repeated = snoc(two_members, domain, 3);
+
+    let levels = hash::level_list(&[]).unwrap();
+    let first = hash::expr_self(0, &levels).unwrap();
+    let second = hash::expr_self(1, &levels).unwrap();
+    let nat_addr = importer
+        .decls
+        .iter()
+        .find(|d| importer.name_string(d.name) == "Nat")
+        .unwrap()
+        .address;
+    let external = hash::expr_const(&nat_addr, &levels);
+    for (block, digest) in [
+        (singleton, hash::expr_pi(&external, &first)),
+        (two_members, hash::expr_pi(&second, &first)),
+        (repeated, hash::expr_pi(&second, &first)),
+    ] {
+        cert.rules.push(RuleInstance {
+            rule: "bldigest".into(),
+            fields: [
+                ("e".into(), Field::Integer(e)),
+                ("block".into(), Field::Integer(block)),
+                ("D".into(), Field::Digest(hash::to_u32s(&digest))),
+            ]
+            .into_iter()
+            .collect(),
+            rank: None,
+        });
+    }
+
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+    vlean_refcheck::check(&cert).unwrap();
+    let traces = circuit.traces(&cert, &vk).unwrap();
+    engine.debug(&circuit.airs(), &proving_ctx(&traces));
+
+    let third = hash::expr_self(2, &levels).unwrap();
+    cert.rules.last_mut().unwrap().fields.insert(
+        "D".into(),
+        Field::Digest(hash::to_u32s(&hash::expr_pi(&third, &first))),
+    );
+    assert!(vlean_refcheck::check(&cert).is_err());
+    let (traces, _) = crate::witness::build(&circuit, &cert, &vk).unwrap();
+    reject_trace(
+        &engine,
+        &circuit,
+        &traces,
+        "later duplicate of a block slot",
+    );
+}

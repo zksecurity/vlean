@@ -18,6 +18,7 @@ pub(crate) struct Digests<'a> {
     direct_members: FxHashMap<Id, hash::AddrInfo>,
     pub direct_blocks: FxHashMap<Id, crate::direct::Block>,
     values: FxHashMap<Node, hash::Digest>,
+    block_values: FxHashMap<(Id, Id), hash::Digest>,
 }
 
 impl<'a> Digests<'a> {
@@ -28,6 +29,7 @@ impl<'a> Digests<'a> {
             direct_members: FxHashMap::default(),
             direct_blocks: FxHashMap::default(),
             values: FxHashMap::default(),
+            block_values: FxHashMap::default(),
         }
     }
 
@@ -41,6 +43,57 @@ impl<'a> Digests<'a> {
 
     pub fn levels(&mut self, stores: &Stores<'_>, id: Id) -> Result<hash::Digest> {
         self.compute(stores, Node::Levels(id))
+    }
+
+    pub fn block_expr(&mut self, stores: &Stores<'_>, block: Id, root: Id) -> Result<hash::Digest> {
+        if let Some(&digest) = self.block_values.get(&(block, root)) {
+            return Ok(digest);
+        }
+        let mut array = block;
+        let mut indices = FxHashMap::default();
+        while let ArrayNode::Snoc { prefix, entry } = stores.expression_arrays.get(array)?.node {
+            if let ExprNode::Const { slot, .. } = stores.expressions.get(entry)?.node {
+                indices.insert(slot, stores.expression_arrays.get(prefix)?.len);
+            }
+            array = prefix;
+        }
+        let mut pending = vec![(root, false)];
+        while let Some((id, expanded)) = pending.pop() {
+            if self.block_values.contains_key(&(block, id)) {
+                continue;
+            }
+            let node = &stores.expressions.get(id)?.node;
+            if !expanded {
+                let children = match *node {
+                    ExprNode::App { function, argument } => vec![function, argument],
+                    ExprNode::Lam { domain, body } | ExprNode::Pi { domain, body } => {
+                        vec![domain, body]
+                    }
+                    ExprNode::Let { ty, value, body } => vec![ty, value, body],
+                    _ => vec![],
+                };
+                pending.push((id, true));
+                pending.extend(children.into_iter().map(|child| (child, false)));
+                continue;
+            }
+            let digest = |child| &self.block_values[&(block, child)];
+            let value = match *node {
+                ExprNode::Const { slot, levels } if indices.contains_key(&slot) => {
+                    hash::expr_self(indices[&slot], &self.levels(stores, levels)?)?
+                }
+                ExprNode::App { function, argument } => {
+                    hash::expr_app(digest(function), digest(argument))
+                }
+                ExprNode::Lam { domain, body } => hash::expr_lam(digest(domain), digest(body)),
+                ExprNode::Pi { domain, body } => hash::expr_pi(digest(domain), digest(body)),
+                ExprNode::Let { ty, value, body } => {
+                    hash::expr_let(digest(ty), digest(value), digest(body))
+                }
+                _ => self.expr(stores, id)?,
+            };
+            self.block_values.insert((block, id), value);
+        }
+        Ok(self.block_values[&(block, root)])
     }
 
     pub fn declaration(&mut self, stores: &Stores<'_>, id: Id) -> Result<hash::AddrInfo> {

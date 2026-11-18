@@ -512,11 +512,12 @@ impl Structural {
                     _ => unreachable!(),
                 }
             }
-            "digest" | "ldigest" | "ladigest" => {
+            "digest" | "ldigest" | "ladigest" | "bldigest" => {
                 let computed = match rule {
                     "digest" => hashes.expr(stores, n("e"))?,
                     "ldigest" => hashes.level(stores, n("l"))?,
                     "ladigest" => hashes.levels(stores, n("us"))?,
+                    "bldigest" => hashes.block_expr(stores, n("block"), n("e"))?,
                     _ => unreachable!(),
                 };
                 require(

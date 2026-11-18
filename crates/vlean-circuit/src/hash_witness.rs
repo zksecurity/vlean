@@ -16,6 +16,7 @@ pub(crate) enum Node {
     Level(Id),
     Levels(Id),
     Address(Id),
+    BlockExpr(Id, Id),
 }
 
 pub(crate) struct Hashes<'a> {
@@ -24,6 +25,7 @@ pub(crate) struct Hashes<'a> {
     pub chains: FxHashMap<Id, Digest>,
     pub declarations: FxHashMap<Id, AddrInfo>,
     pub direct: Vec<DirectBlock>,
+    pub block_indices: FxHashMap<(Id, Id), Option<u64>>,
 }
 
 impl<'a> Hashes<'a> {
@@ -58,6 +60,15 @@ impl<'a> Hashes<'a> {
                 "digest" => ("e", Node::Expr),
                 "ldigest" => ("l", Node::Level),
                 "ladigest" => ("us", Node::Levels),
+                "bldigest" => {
+                    let (Field::Integer(block), Field::Integer(expr)) =
+                        (&rule.fields["block"], &rule.fields["e"])
+                    else {
+                        unreachable!("normalized block digest fields");
+                    };
+                    roots.push(Node::BlockExpr(*block, *expr));
+                    continue;
+                }
                 "adm-empty" => {
                     let member = |name: &str| match rule.fields[name] {
                         Field::Integer(id) => id,
@@ -79,6 +90,7 @@ impl<'a> Hashes<'a> {
             chains: FxHashMap::default(),
             declarations: FxHashMap::default(),
             direct: Vec::new(),
+            block_indices: FxHashMap::default(),
         };
         for &(c, r) in &empty_blocks {
             let slot = &cert.slots.rows[c as usize].node;
@@ -194,7 +206,7 @@ impl<'a> Hashes<'a> {
         Ok(())
     }
 
-    fn children(&self, node: Node) -> Result<Vec<Node>> {
+    fn children(&mut self, node: Node) -> Result<Vec<Node>> {
         Ok(match node {
             Node::Address(id) => {
                 let slot = &self.cert.slots.rows[id as usize].node;
@@ -235,7 +247,54 @@ impl<'a> Hashes<'a> {
                 ArrayNode::Nil => vec![],
                 ArrayNode::Snoc { prefix, entry } => vec![Node::Levels(prefix), Node::Level(entry)],
             },
+            Node::BlockExpr(block, expr) => match *self.expr(expr) {
+                ExprNode::Const { slot, levels } => {
+                    let index = self.block_index(block, slot)?;
+                    vec![if index.is_some() {
+                        Node::Levels(levels)
+                    } else {
+                        Node::Expr(expr)
+                    }]
+                }
+                ExprNode::App { function, argument } => vec![
+                    Node::BlockExpr(block, function),
+                    Node::BlockExpr(block, argument),
+                ],
+                ExprNode::Lam { domain, body } | ExprNode::Pi { domain, body } => {
+                    vec![Node::BlockExpr(block, domain), Node::BlockExpr(block, body)]
+                }
+                ExprNode::Let { ty, value, body } => vec![
+                    Node::BlockExpr(block, ty),
+                    Node::BlockExpr(block, value),
+                    Node::BlockExpr(block, body),
+                ],
+                _ => vec![Node::Expr(expr)],
+            },
         })
+    }
+
+    fn block_index(&mut self, mut block: Id, slot: Id) -> Result<Option<u64>> {
+        let mut pending = Vec::new();
+        let mut index = loop {
+            if let Some(&index) = self.block_indices.get(&(block, slot)) {
+                break index;
+            }
+            let array = &self.cert.stores.expression_arrays.rows[block as usize].node;
+            let ArrayNode::Snoc { prefix, entry } = array.node else {
+                self.block_indices.insert((block, slot), None);
+                break None;
+            };
+            ensure!(prefix < block, "non-earlier block type array prefix");
+            let found =
+                matches!(*self.expr(entry), ExprNode::Const { slot: member, .. } if member == slot);
+            pending.push((block, found, array.len.saturating_sub(1)));
+            block = prefix;
+        };
+        for (cell, found, offset) in pending.into_iter().rev() {
+            index = index.or(found.then_some(offset));
+            self.block_indices.insert((cell, slot), index);
+        }
+        Ok(index)
     }
 
     fn combine(&mut self, node: Node) -> Result<Digest> {
@@ -256,6 +315,27 @@ impl<'a> Hashes<'a> {
                 };
                 self.declarations.insert(id, addr);
                 addr.address
+            }
+            Node::BlockExpr(block, id) => {
+                let digest = |e| &self.values[&Node::BlockExpr(block, e)];
+                match *self.expr(id) {
+                    ExprNode::Const { slot, levels } => {
+                        if let Some(index) = self.block_indices[&(block, slot)] {
+                            hash::expr_self(index, &self.values[&Node::Levels(levels)])?
+                        } else {
+                            *e(id)
+                        }
+                    }
+                    ExprNode::App { function, argument } => {
+                        hash::expr_app(digest(function), digest(argument))
+                    }
+                    ExprNode::Lam { domain, body } => hash::expr_lam(digest(domain), digest(body)),
+                    ExprNode::Pi { domain, body } => hash::expr_pi(digest(domain), digest(body)),
+                    ExprNode::Let { ty, value, body } => {
+                        hash::expr_let(digest(ty), digest(value), digest(body))
+                    }
+                    _ => *e(id),
+                }
             }
             Node::Expr(id) => match *self.expr(id) {
                 ExprNode::Bvar { index } => hash::expr_bvar(index)?,

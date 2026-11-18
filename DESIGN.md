@@ -1913,7 +1913,9 @@ rank. The existing ranked lookup enforces that any later use has a higher rank. 
 
 The accompanying membership and occurrence rules compute both Boolean outcomes from store
 edges. Ranked Pi telescope opening records the prefix, fresh or shared locals, and the
-substituted result. General constructor checking can build on these relations. Unselected block
+substituted result. The block-relative digest relation computes the hash of a term with
+respect to an explicit ordered array of type slots. General constructor checking can
+build on these relations. Unselected block
 interfaces remain conditional imports. The Phase A coverage scan continues to use its simple
 declaration predicate.
 

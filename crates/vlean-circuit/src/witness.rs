@@ -245,6 +245,10 @@ impl Witness {
                         .insert((Bus::Address, integer(id)?), hash.to_vec());
                     continue;
                 }
+                Node::BlockExpr(block, id) => {
+                    self.block_expression(hashes, block, id)?;
+                    continue;
+                }
             };
             self.records.insert((bus, integer(id)?), hash.to_vec());
             let mut row = valid();
@@ -257,6 +261,52 @@ impl Witness {
             }
             self.row(&name, row);
         }
+        for &(block, slot) in hashes.block_indices.keys() {
+            let mut row = valid();
+            field(&mut row, "block", block)?;
+            field(&mut row, "slot", slot)?;
+            match cert.stores.expression_arrays.rows[block as usize].node.node {
+                ArrayNode::Nil => self.row("block-index-nil", row),
+                ArrayNode::Snoc { prefix, .. } => {
+                    let prior = hashes.block_indices[&(prefix, slot)];
+                    field(&mut row, "old-hit", u64::from(prior.is_some()))?;
+                    field(&mut row, "old-index", prior.unwrap_or(0))?;
+                    self.row("block-index-snoc", row);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn block_expression(&mut self, hashes: &Hashes<'_>, block: Id, id: Id) -> Result<()> {
+        let expr = &hashes.cert.stores.expressions.rows[(id / 4) as usize]
+            .node
+            .node;
+        let mut row = valid();
+        field(&mut row, "block", block)?;
+        field(&mut row, "id", id)?;
+        let children = match *expr {
+            ExprNode::Const { slot, .. } => {
+                if let Some(index) = hashes.block_indices[&(block, slot)] {
+                    field(&mut row, "index", index)?;
+                    self.row("block-digest-self", row);
+                    return Ok(());
+                }
+                vec![]
+            }
+            ExprNode::App { function, argument } => vec![function, argument],
+            ExprNode::Lam { domain, body } | ExprNode::Pi { domain, body } => vec![domain, body],
+            ExprNode::Let { ty, value, body } => vec![ty, value, body],
+            _ => vec![],
+        };
+        for (j, child) in children.into_iter().enumerate() {
+            limbs(
+                &mut row,
+                &format!("child{j}"),
+                hashes.values[&Node::BlockExpr(block, child)],
+            );
+        }
+        self.row(&format!("block-digest-{}", expr_kind(expr)), row);
         Ok(())
     }
 

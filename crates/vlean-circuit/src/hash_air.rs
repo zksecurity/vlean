@@ -116,3 +116,115 @@ pub(crate) fn digest_claim(name: &str, bus: Bus) -> Spec {
     s.lookup(bus, std::iter::once(id).chain(digest), g);
     s
 }
+
+pub(crate) fn block_hash_airs() -> Vec<Spec> {
+    let mut claim = Spec::new("bldigest", 0);
+    let valid = claim.valid.clone();
+    let id = claim.input("e");
+    let block = claim.input("block");
+    let digest = claim.digest("D");
+    claim.lookup(Bus::BlockHash, [block, id].into_iter().chain(digest), valid);
+
+    let mut specs = vec![claim, block_index(false), block_index(true)];
+    specs.extend([BVAR, SORT, CONST, APP, LAM, PI, LET].map(|k| block_expression(k, false)));
+    specs.push(block_expression(CONST, true));
+    specs
+}
+
+fn block_index(snoc: bool) -> Spec {
+    let mut s = Spec::new(
+        if snoc {
+            "block-index-snoc"
+        } else {
+            "block-index-nil"
+        },
+        0,
+    );
+    let g = s.valid.clone();
+    let block = s.input("block");
+    let slot = s.input("slot");
+    s.record::<23>(Bus::Slot, slot.clone(), &g);
+    let [kind, prefix, entry, len, ..] = s.record::<6>(Bus::ExprArray, block.clone(), &g);
+    s.eq(g.clone(), kind, c(u32::from(snoc)));
+
+    let (hit, index) = if snoc {
+        let old_hit = s.flag(&g, "old-hit");
+        let old_index = s.input("old-index");
+        s.lookup(
+            Bus::BlockIndex,
+            [prefix, slot.clone(), old_hit.clone(), old_index.clone()],
+            g.clone(),
+        );
+        let entry = expression(&mut s, &g, entry);
+        let is_const = s.is_zero(&g, entry.kind - c(CONST));
+        let equal = s.is_zero(&g, entry.fields[0].clone() - slot.clone());
+        let matches = s.and(is_const, equal);
+        let first = s.and(c(1) - old_hit.clone(), matches);
+        let index = old_index + s.and(first.clone(), len - c(1));
+        (old_hit + first, index)
+    } else {
+        (c(0), c(0))
+    };
+    s.provide(Bus::BlockIndex, [block, slot, hit, index], g);
+    s
+}
+
+fn block_expression(kind: u32, member: bool) -> Spec {
+    let name = if member {
+        "block-digest-self".into()
+    } else {
+        format!("block-digest-{kind}")
+    };
+    let mut s = Spec::new(name, 0);
+    let g = s.valid.clone();
+    let id = s.input("id");
+    let block = s.input("block");
+    let row = expression(&mut s, &g, id.clone());
+    s.eq(g.clone(), row.kind, c(kind));
+    let [x, y, z] = row.fields;
+    let hash = match kind {
+        BVAR | SORT => s.record(Bus::ExprHash, id.clone(), &g),
+        CONST => {
+            let index = if member { s.input("index") } else { c(0) };
+            s.lookup(
+                Bus::BlockIndex,
+                [block.clone(), x, c(u32::from(member)), index.clone()],
+                g.clone(),
+            );
+            if member {
+                let levels = s.record(Bus::LevelsHash, y, &g);
+                s.tagged(&g, tag::EXPR_SELF, &[index], &[levels])
+            } else {
+                s.record(Bus::ExprHash, id.clone(), &g)
+            }
+        }
+        APP | LAM | PI | LET => {
+            let tag = match kind {
+                APP => tag::EXPR_APP,
+                LAM => tag::EXPR_LAM,
+                PI => tag::EXPR_PI,
+                _ => tag::EXPR_LET,
+            };
+            let mut children = Vec::new();
+            for (j, child) in [x, y, z]
+                .into_iter()
+                .take(if kind == LET { 3 } else { 2 })
+                .enumerate()
+            {
+                let digest = s.digest(&format!("child{j}"));
+                s.lookup(
+                    Bus::BlockHash,
+                    [block.clone(), child].into_iter().chain(digest.clone()),
+                    g.clone(),
+                );
+                children.push(digest);
+            }
+            s.tagged(&g, tag, &[], &children)
+        }
+        _ => unreachable!(),
+    };
+    // The context is supplied even for a leaf.
+    s.record::<6>(Bus::ExprArray, block.clone(), &g);
+    s.provide(Bus::BlockHash, [block, id].into_iter().chain(hash), g);
+    s
+}

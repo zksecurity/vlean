@@ -194,6 +194,13 @@ Total and functional. Constructor and recursor rules can use it to inspect appli
 are closed; bound variables do hash). A constant hashes with the address of its slot, which the
 slot's import or export row computes. Only the batch boundary uses digests.
 
+`BlockDigest(e,block)=D` uses the same expression nodes and level digests. A constant
+whose slot occurs in `block` hashes with `EXPR_SELF` and the first matching position.
+The membership AIR threads the first match over the actual array prefixes and ignores
+universe arguments. A constant absent from the context retains its normal address. Other
+nodes recurse on their actual children. The digest relation accepts an expression array
+as context. Admission must establish that it is the ordered array of inductive types.
+
 ### 3.8 Level sign
 
 Positive facts deciding whether a level is zero or positive under every assignment:
@@ -749,7 +756,7 @@ tracer of step 5 checks this empirically), not on a translation of lean4lean der
 
 The normative machine-readable field inventory is [`rule-fields.json`](rule-fields.json), version
 1. `vlean_cert::schema::catalog()` embeds that exact file so the tracer, reference checker, and
-trace generation use one inventory. The tables below render its complete 118-rule inventory.
+trace generation use one inventory. The tables below render its complete 119-rule inventory.
 This specifies witness transport, not a new rule calculus or an AIR DSL. Sections 2 to 10 still
 define rule validity. Field-shape validation alone does not establish a derivation.
 
@@ -948,6 +955,7 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `ctor-field` | E: `A, S, self, sort_a`; L: `l_a, l_i`; EA: `block`; C: `c, k` | `CtorField(c,k,A)` @r | 0: `Check(A,S)`; 1: `Red(S,sort_a)` ? (`S=sort_a`); 2: `LvlLeq(l_a,0,l_i,0)` |
 | `tele-nil` | E: `t`; EA: `xs` | `Tele(t,xs,t)` @r | — |
 | `tele-snoc` | E: `A, X, body, cursor, pi, result, t, x`; EA: `args, nil, p, xs`; N: `d` | `Tele(t,xs,result)` @r | 0: `Tele(t,p,cursor)`; 1: `Red(cursor,pi)` ? (`cursor=pi`); 2: `DefEq(A,X)` ? (`A=X`) |
+| `bldigest` | E: `e`; EA: `block`; D: `D` | `BlockDigest(e,block)=D` | — |
 
 ### 14.2 Import info fields
 

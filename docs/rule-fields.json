@@ -2132,6 +2132,17 @@
         { "fact": "Red(cursor,pi)", "optional_equal": ["cursor", "pi"] },
         { "fact": "DefEq(A,X)", "optional_equal": ["A", "X"] }
       ]
+    },
+    {
+      "rule": "bldigest",
+      "fields": {
+        "e": "expression",
+        "block": "expression_array",
+        "D": "digest"
+      },
+      "ranked": false,
+      "conclusion": "BlockDigest(e,block)=D",
+      "premises": []
     }
   ],
   "imports": [
