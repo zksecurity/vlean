@@ -409,7 +409,12 @@ impl<'a> Materializer<'a> {
                     target,
                 }
             }
-            _ => return error("excluded literal node in certificate store"),
+            KExpr::NatLit(i) => c::ExprNode::Nat {
+                digits: h::nat_digits(&self.env.store.nats[i as usize].to_string())?,
+            },
+            KExpr::StrLit(i) => c::ExprNode::Str {
+                value: self.env.store.strs[i as usize].clone(),
+            },
         };
         let mut fvb = 0;
         let mut lpb = level_bound;
@@ -1040,7 +1045,16 @@ fn base_nodes(env: &Env, roots: &[E], constants: &mut HashSet<N>) -> bool {
                 constants.insert(structure);
                 pending.push(target);
             }
-            KExpr::NatLit(_) | KExpr::StrLit(_) => return false,
+            KExpr::NatLit(_) => {
+                if let Some(nat) = env.prims.nat {
+                    constants.insert(nat);
+                }
+            }
+            KExpr::StrLit(_) => {
+                if let Some(string) = env.prims.string {
+                    constants.insert(string);
+                }
+            }
             _ => (),
         }
     }

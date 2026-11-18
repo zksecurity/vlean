@@ -444,6 +444,7 @@ impl<'a> Digests<'a> {
                     push(Address(structure));
                     push(Expr(target));
                 }
+                ExprNode::Nat { .. } | ExprNode::Str { .. } => (),
             },
             Level(id) => match stores.levels.get(id)?.node {
                 LevelNode::Zero | LevelNode::Param { .. } => (),
@@ -508,6 +509,8 @@ impl<'a> Digests<'a> {
                     index,
                     target,
                 } => hash::expr_proj(addr(structure), index, expr(target))?,
+                ExprNode::Nat { ref digits } => hash::expr_nat_digits(digits)?,
+                ExprNode::Str { ref value } => hash::expr_str(value)?,
             },
             Level(id) => match stores.levels.get(id)?.node {
                 LevelNode::Zero => hash::level_zero(),

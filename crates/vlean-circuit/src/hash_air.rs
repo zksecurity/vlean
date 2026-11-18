@@ -134,7 +134,9 @@ pub(crate) fn block_hash_airs() -> Vec<Spec> {
     claim.lookup(Bus::BlockHash, [block, id].into_iter().chain(digest), valid);
 
     let mut specs = vec![claim, block_index(false), block_index(true)];
-    specs.extend([BVAR, SORT, CONST, APP, LAM, PI, LET, PROJ].map(|k| block_expression(k, false)));
+    specs.extend(
+        [BVAR, SORT, CONST, APP, LAM, PI, LET, PROJ, NAT, STR].map(|k| block_expression(k, false)),
+    );
     specs.push(block_expression(CONST, true));
     specs
 }
@@ -191,7 +193,7 @@ fn block_expression(kind: u32, member: bool) -> Spec {
     s.eq(g.clone(), row.kind, c(kind));
     let [x, y, z] = row.fields;
     let (hash, ax) = match kind {
-        BVAR | SORT => (s.record(Bus::ExprHash, id.clone(), &g), c(0)),
+        BVAR | SORT | NAT | STR => (s.record(Bus::ExprHash, id.clone(), &g), c(0)),
         CONST => {
             let index = if member { s.input("index") } else { c(0) };
             s.lookup(

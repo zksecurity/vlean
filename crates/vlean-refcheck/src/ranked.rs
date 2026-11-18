@@ -135,7 +135,7 @@ impl Facts {
         let conclusion = if name.starts_with("leq-") || name.starts_with("lvleqa-") {
             replay.levels()?
         } else if name.starts_with("check-") || name.starts_with("infer-") {
-            replay.typing()?
+            replay.typing(hashes)?
         } else if name.starts_with("red-") {
             replay.reduction(hashes)?
         } else if name.starts_with("defeq-") {
@@ -561,7 +561,7 @@ impl Replay<'_, '_> {
         Ok(Leq(u, ku, v, kv))
     }
 
-    fn typing(&self) -> Result<Fact> {
+    fn typing(&self, hashes: &mut Digests<'_>) -> Result<Fact> {
         use Fact::{Check, ConstType, Infer};
         let n = |field| self.n(field);
         let (mode, form) = self.row.rule.split_once('-').expect("typing rule name");
@@ -705,6 +705,23 @@ impl Replay<'_, '_> {
                 n("T")
             }
             "proj" => self.projection_type(typing)?,
+            "nat" | "string" => {
+                let slot = n("c");
+                let levels = n("us");
+                let address = match (form, &self.stores.expressions.get(e)?.node) {
+                    ("nat", ExprNode::Nat { .. }) => hash::nat_address(),
+                    ("string", ExprNode::Str { .. }) => hash::string_address(),
+                    _ => return Err(Error("literal kind does not match the typing rule".into())),
+                };
+                require(
+                    self.stores.level_arrays.get(levels)?.node == ArrayNode::Nil
+                        && hashes.address(self.stores, slot)? == address,
+                    "incorrect primitive literal type",
+                )?;
+                self.premise(0, Fact::ConstType(slot, 0, n("t")))?;
+                self.expr("T", ExprNode::Const { slot, levels })?;
+                n("T")
+            }
             _ => return Err(Error("unsupported typing rule".into())),
         };
         Ok(typing(e, ty))

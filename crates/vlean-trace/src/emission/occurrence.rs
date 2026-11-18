@@ -25,7 +25,11 @@ impl Recording {
         let mut fields = vec![("e", e as u64), ("block", block)];
         let node = tc.env.store.node(e);
         let (rule, bit) = match node {
-            ExprNode::BVar(_) | ExprNode::FVar(_) | ExprNode::Sort(_) => ("occurs-leaf", 0),
+            ExprNode::BVar(_)
+            | ExprNode::FVar(_)
+            | ExprNode::Sort(_)
+            | ExprNode::NatLit(_)
+            | ExprNode::StrLit(_) => ("occurs-leaf", 0),
             ExprNode::Const(name, _) => {
                 let bit = self.record_member(tc, name, block)?;
                 fields.extend([("c", name as u64), ("bit", bit)]);
@@ -64,7 +68,6 @@ impl Recording {
                 fields.push(("bit", bit));
                 (rule, bit)
             }
-            _ => return Self::unsupported("occurrence on a node outside certificate v1"),
         };
         self.structural(rule, &fields)?;
         self.memo_insert(key, bit);

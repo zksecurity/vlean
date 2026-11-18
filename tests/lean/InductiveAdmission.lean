@@ -175,3 +175,13 @@ def FromPackage (p : Package) : Type :=
   Package.rec (motive := fun _ => Type) (fun carrier _ => carrier) p
 
 def computedFromPackage (p : Package) : FromPackage p := p.value
+
+set_option genSizeOf false in
+inductive LiteralIndex : Nat → Type where
+  | zero : LiteralIndex 0
+  | large : LiteralIndex 1054321843756729394871090564765412538967380996238473162361022334156671911823450908310108273645553481556657944481829290684475583677994281592141555644828194564059
+
+set_option genSizeOf false in
+inductive StringIndex : String → Type where
+  | empty : StringIndex ""
+  | international : StringIndex "Lean Δ λ 漢字 😀 0123456789"

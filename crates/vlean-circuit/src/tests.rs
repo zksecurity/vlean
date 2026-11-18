@@ -285,6 +285,20 @@ const BATCHES: &[(&str, &str, &[&str])] = &[
         INDUCTIVES,
         &["Package.rec", "packageEta", "computedFromPackage"],
     ),
+    (
+        "Literals in constructor indices",
+        INDUCTIVES,
+        &[
+            "LiteralIndex",
+            "LiteralIndex.zero",
+            "LiteralIndex.large",
+            "LiteralIndex.rec",
+            "StringIndex",
+            "StringIndex.empty",
+            "StringIndex.international",
+            "StringIndex.rec",
+        ],
+    ),
 ];
 
 fn emit(source: &str, names: &[&str]) -> Certificate {
@@ -1876,6 +1890,35 @@ fn structure_eta_binds_projections_in_order() {
         &circuit,
         &traces,
         "eta field with a different projection",
+    );
+}
+
+#[test]
+fn natural_literal_indices_bind_all_their_digits() {
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+    let mut cert = emit(INDUCTIVES, &["LiteralIndex.rec"]);
+    let traces = circuit.traces(&cert, &vk).unwrap();
+    engine.debug(&circuit.airs(), &proving_ctx(&traces));
+    let digits = cert
+        .stores
+        .expressions
+        .rows
+        .iter_mut()
+        .find_map(|r| match &mut r.node.node {
+            ExprNode::Nat { digits } if digits.len() > 14 => Some(digits),
+            _ => None,
+        })
+        .expect("fixture contains more than one literal payload chunk");
+    digits[14] ^= 1;
+    assert!(vlean_refcheck::check(&cert).is_err());
+    let (traces, _) = crate::witness::build(&circuit, &cert, &vk).unwrap();
+    reject_trace(
+        &engine,
+        &circuit,
+        &traces,
+        "changed natural literal payload",
     );
 }
 

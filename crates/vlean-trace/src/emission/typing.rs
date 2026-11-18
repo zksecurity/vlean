@@ -185,7 +185,33 @@ impl Recording {
                 ("let", ty)
             }
             ExprNode::Proj(..) => return self.record_projection(tc, e, infer_only),
-            _ => return Self::unsupported("typing literals"),
+            node @ (ExprNode::NatLit(_) | ExprNode::StrLit(_)) => {
+                let (form, primitive) = if matches!(node, ExprNode::NatLit(_)) {
+                    ("nat", tc.env.prims.nat)
+                } else {
+                    ("string", tc.env.prims.string)
+                };
+                let id =
+                    primitive.ok_or_else(|| KernelError::not_applicable("missing literal type"))?;
+                let info = tc
+                    .env
+                    .get(id)
+                    .ok_or_else(|| KernelError::not_applicable("unknown literal type"))?;
+                if !info.lparams.is_empty() {
+                    return Self::unsupported("primitive literal type has universe parameters");
+                }
+                ps.push((0, self.constant_fact_rank(info)?));
+                let declaration_type = info.ty;
+                let ty = tc.env.store.cnst(id, &[]);
+                fs.extend([
+                    ("c", id as u64),
+                    ("t", declaration_type as u64),
+                    ("us", 0),
+                    ("T", ty as u64),
+                ]);
+                (form, ty)
+            }
+            ExprNode::BVar(_) => unreachable!("typing rejects loose variables"),
         };
         let rank = self.push(&format!("{prefix}-{suffix}"), &fs, &ps, true)?;
         if let ExprNode::Const(c, _) = tc.env.store.node(e) {
@@ -403,9 +429,6 @@ impl Recording {
                 } else {
                     return Ok((e, None));
                 }
-            }
-            ExprNode::NatLit(_) | ExprNode::StrLit(_) => {
-                return Self::unsupported("literal reduction")
             }
             ExprNode::FVar(_)
                 if tc

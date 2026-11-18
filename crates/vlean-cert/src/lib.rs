@@ -123,6 +123,12 @@ pub enum ExprNode {
         index: u64,
         target: Id,
     },
+    Nat {
+        digits: Vec<u32>,
+    },
+    Str {
+        value: String,
+    },
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

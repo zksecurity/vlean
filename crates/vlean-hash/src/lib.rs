@@ -379,6 +379,34 @@ pub fn member_address(block: &Digest, role: u64, i: u64, j: u64) -> Result<Diges
     hash_tagged(tag::ADDR_MEMBER, &[role, i, j], &[*block])
 }
 
+/// Address of the inductive used by Lean's natural-number literal typing rule.
+pub fn nat_address() -> Digest {
+    let name = name_str(&name_anon(), "Nat").unwrap();
+    let self_ty = expr_self(0, &level_list(&[]).unwrap()).unwrap();
+    let sort = expr_sort(&level_succ(&level_zero()));
+    let spec = IndSpec {
+        name,
+        ty: sort,
+        ctors: vec![
+            (name_str(&name, "zero").unwrap(), self_ty),
+            (
+                name_str(&name, "succ").unwrap(),
+                expr_pi(&self_ty, &self_ty),
+            ),
+        ],
+    };
+    let block = block_address(0, 0, &[spec]).unwrap();
+    member_address(&block, role::INDUCTIVE, 0, 0).unwrap()
+}
+
+/// Address of the String type exported by the pinned Lean v4.36.0 Init.
+pub fn string_address() -> Digest {
+    from_u32s([
+        0x73700c1c, 0x0e1a45da, 0x36790fad, 0x52955ac4, 0x263f5f8d, 0x27382de8, 0x37836db7,
+        0x48d6c1da,
+    ])
+}
+
 /// Type and recursor addresses for a single constructor-free type with no parameters.
 pub fn empty_inductive_addresses(u: u64, name: Digest, ty: Digest) -> Result<[Digest; 2]> {
     let block = block_address(

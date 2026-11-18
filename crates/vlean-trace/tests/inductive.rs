@@ -30,14 +30,16 @@ fn block(env: &Env, name: &str, decls: Vec<Declaration>) -> Members {
 #[test]
 fn checks_real_recursive_indexed_structure_and_mutual_blocks() {
     let (mut env, mut decls) = load(FIXTURE).unwrap();
+    let mut expected = 0;
     for decl in &mut decls {
         if let Declaration::Inductive { recs, .. } = decl {
+            expected += 1;
             recs.reverse();
         }
     }
     let report = check_all(&mut env, decls, OPTS);
     assert!(report.failed.is_empty(), "{:?}", report.failed);
-    assert_eq!(report.checked_blocks, 38);
+    assert_eq!(report.checked_blocks, expected);
     assert_eq!(report.unchecked_blocks, 0);
 }
 

@@ -81,6 +81,11 @@ index alongside the target digest. In a block-relative digest the target is hash
 block-relative mode and the owner must be external to the block. Substitution, abstraction,
 universe instantiation, and occurrence checking recurse into the target.
 
+Natural literals carry the minimal little-endian base-`2^24` digit sequence. Strings
+carry Unicode scalar values. The literal rows verify the inline header and every
+subsequent hash chunk. Each expression row binds one packed digest. Its literal has
+zero variable bounds and an empty axiom set.
+
 ### 2.4 Expression arrays
 
 Snoc cells `nil` and `snoc(p, e)`, with `len`, and `lbr`, `fvb` as maxima over entries. Used for
@@ -1105,6 +1110,8 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `lvleqa-nil` | LA: `us, vs` | `LvlEqA(us,vs)` @r | — |
 | `lvleqa-snoc` | LA: `us, vs, p, p_prime`; L: `u, v` | `LvlEqA(us,vs)` @r | 0: `LvlEqA(p,p_prime)`; 1: `LvlLeq(u,0,v,0)`; 2: `LvlLeq(v,0,u,0)` |
 | `check-fvar` | E: `e, A`; N: `d` | `Check(e,A)` @r | — |
+| `check-string` | E: `e, T, t`; C: `c`; LA: `us` | `Check(e,T)` @r | 0: `ConstType(c)=(0,t)` |
+| `check-nat` | E: `e, T, t`; C: `c`; LA: `us` | `Check(e,T)` @r | 0: `ConstType(c)=(0,t)` |
 | `check-sort` | E: `e, T`; L: `l, succ_l` | `Check(e,T)` @r | — |
 | `check-const` | E: `e, t, T`; C: `c`; LA: `us`; N: `n` | `Check(e,T)` @r | 0: `ConstType(c)=(n,t)` |
 | `check-app` | E: `e, f, a, F, P, A, B, A_prime, R`; EA: `args, nil` | `Check(e,R)` @r | 0: `Check(f,F)`; 1: `Red(F,P)` ? (`F=P`); 2: `Check(a,A_prime)`; 3: `DefEq(A_prime,A)` ? (`A_prime=A`) |
@@ -1112,6 +1119,8 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `check-let` | E: `e, A, v, b, S, sort_u, V, b_prime, T`; L: `u`; EA: `args, nil` | `Check(e,T)` @r | 0: `Check(A,S)`; 1: `Red(S,sort_u)` ? (`S=sort_u`); 2: `Check(v,V)`; 3: `DefEq(V,A)` ? (`V=A`); 4: `Check(b_prime,T)` |
 | `check-pi` | E: `e, A, b, S, sort_u, x, b_prime, S_prime, sort_v, T`; L: `u, v, imax_uv`; EA: `args, nil`; N: `d` | `Check(e,T)` @r | 0: `Check(A,S)`; 1: `Red(S,sort_u)` ? (`S=sort_u`); 2: `Check(b_prime,S_prime)`; 3: `Red(S_prime,sort_v)` ? (`S_prime=sort_v`) |
 | `infer-fvar` | E: `e, A`; N: `d` | `Infer(e,A)` @r | — |
+| `infer-string` | E: `e, T, t`; C: `c`; LA: `us` | `Infer(e,T)` @r | 0: `ConstType(c)=(0,t)` |
+| `infer-nat` | E: `e, T, t`; C: `c`; LA: `us` | `Infer(e,T)` @r | 0: `ConstType(c)=(0,t)` |
 | `infer-sort` | E: `e, T`; L: `l, succ_l` | `Infer(e,T)` @r | — |
 | `infer-const` | E: `e, t, T`; C: `c`; LA: `us`; N: `n` | `Infer(e,T)` @r | 0: `ConstType(c)=(n,t)` |
 | `infer-app` | E: `e, f, a, F, P, A, B, R`; EA: `args, nil` | `Infer(e,R)` @r | 0: `Infer(f,F)`; 1: `Red(F,P)` ? (`F=P`) |

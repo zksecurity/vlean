@@ -412,6 +412,8 @@ matches `vlean-import`, and every A3 mutation is rejected by the circuit.
         annotations from the locals used to construct recursors.
   - [ ] **General non-nested admission.** Cover additional kernel reductions used during
         type formation.
+  - [x] **Literal formation.** Type and hash Nat and String literals in constructor
+        types, indices, and recursor terms.
   - [x] **Constructor iota.** Authenticate the computation rule and replay reduction at a
         constructor major premise for imported and admitted recursors.
   - [x] **K reduction.** Use the checked K flag, the major type's parameters, and proof

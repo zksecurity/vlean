@@ -59,6 +59,14 @@ fn rule_id(row: &vlean_cert::RuleInstance, key: &str) -> Id {
 impl<'a> Hashes<'a> {
     pub fn build(cert: &'a Certificate) -> Result<Self> {
         let mut roots = Vec::new();
+        roots.extend(
+            cert.stores
+                .expressions
+                .rows
+                .iter()
+                .filter(|row| matches!(row.node.node, ExprNode::Nat { .. } | ExprNode::Str { .. }))
+                .map(|row| Node::Expr(row.id(4).expect("normalized expression id"))),
+        );
         let mut values = FxHashMap::default();
         for import in &cert.imports {
             let slot = &cert.slots.rows[import.slot as usize].node;
@@ -464,6 +472,7 @@ impl<'a> Hashes<'a> {
                 } => {
                     vec![Node::Address(structure), Node::Expr(target)]
                 }
+                ExprNode::Nat { .. } | ExprNode::Str { .. } => vec![],
             },
             Node::Level(id) => match *self.level(id) {
                 LevelNode::Zero | LevelNode::Param { .. } => vec![],
@@ -601,6 +610,15 @@ impl<'a> Hashes<'a> {
                     index,
                     target,
                 } => hash::expr_proj(&self.values[&Node::Address(structure)], index, e(target))?,
+                ExprNode::Nat { ref digits } => {
+                    ensure!(
+                        digits.last() != Some(&0)
+                            && digits.iter().all(|&d| d < 1 << hash::NAT_BASE_BITS),
+                        "natural literal digits are not canonical"
+                    );
+                    hash::expr_nat_digits(digits)?
+                }
+                ExprNode::Str { ref value } => hash::expr_str(value)?,
             },
             Node::Level(id) => match *self.level(id) {
                 LevelNode::Zero => hash::level_zero(),

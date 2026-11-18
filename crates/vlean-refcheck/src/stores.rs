@@ -336,6 +336,17 @@ impl<'a> Stores<'a> {
                 )?;
                 child(target, false)?;
             }
+            ExprNode::Nat { ref digits } => {
+                natural(digits.len() as u64)?;
+                require(
+                    digits.last() != Some(&0)
+                        && digits.iter().all(|&digit| digit < 1 << hash::NAT_BASE_BITS),
+                    "natural literal digits are not canonical",
+                )?;
+            }
+            ExprNode::Str { ref value } => {
+                natural(value.chars().count() as u64)?;
+            }
         }
         let (lbr, fvb, lpb) = bounds;
         natural(lbr)?;

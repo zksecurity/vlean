@@ -9,6 +9,8 @@ pub(crate) const LAM: u32 = 5;
 pub(crate) const PI: u32 = 6;
 pub(crate) const LET: u32 = 7;
 pub(crate) const PROJ: u32 = 8;
+pub(crate) const NAT: u32 = 9;
+pub(crate) const STR: u32 = 10;
 pub(crate) const ZERO: u32 = 0;
 pub(crate) const PARAM: u32 = 1;
 pub(crate) const SUCC: u32 = 2;
@@ -136,12 +138,13 @@ pub(crate) fn expression_air(arity: usize) -> Spec {
     let [x, y, z] = expr.fields.clone();
     let kinds: &[u32] = match arity {
         0 => &[BVAR],
-        1 => &[SORT],
+        1 => &[SORT, NAT, STR],
         2 => &[FVAR, CONST, APP, LAM, PI],
         3 => &[LET, PROJ],
         _ => unreachable!(),
     };
     let mut recognized = c(0);
+    let mut literal = c(0);
     for &kind in kinds {
         let eq = s.is_zero(&valid, expr.kind.clone() - c(kind));
         let g = s.and(valid.clone(), eq);
@@ -170,6 +173,11 @@ pub(crate) fn expression_air(arity: usize) -> Spec {
             SORT => {
                 let a = level(&mut s, &g, x.clone());
                 attributes(&mut s, &g, &expr, [c(0), c(0), a.lpb, c(0)]);
+            }
+            NAT | STR => {
+                s.range(&g, x.clone());
+                attributes(&mut s, &g, &expr, std::array::from_fn(|_| c(0)));
+                literal = literal + g;
             }
             CONST => {
                 let slot = slot(&mut s, &g, x.clone());
@@ -221,6 +229,14 @@ pub(crate) fn expression_air(arity: usize) -> Spec {
             }
             _ => unreachable!(),
         }
+    }
+    if arity == 1 {
+        let digest = s.digest("literal-hash");
+        s.provide(
+            Bus::LiteralCommit,
+            std::iter::once(id.clone()).chain(digest),
+            literal,
+        );
     }
     s.eq(c(1), recognized, valid.clone());
     s.provide(Bus::Expr, std::iter::once(id).chain(row), valid);

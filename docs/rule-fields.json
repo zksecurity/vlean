@@ -1010,6 +1010,42 @@
       "premises": []
     },
     {
+      "rule": "check-string",
+      "fields": {
+        "e": "expression",
+        "T": "expression",
+        "t": "expression",
+        "c": "slot",
+        "us": "level_array"
+      },
+      "ranked": true,
+      "conclusion": "Check(e,T)",
+      "premises": [
+        {
+          "fact": "ConstType(c)=(0,t)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "check-nat",
+      "fields": {
+        "e": "expression",
+        "T": "expression",
+        "t": "expression",
+        "c": "slot",
+        "us": "level_array"
+      },
+      "ranked": true,
+      "conclusion": "Check(e,T)",
+      "premises": [
+        {
+          "fact": "ConstType(c)=(0,t)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
       "rule": "check-sort",
       "fields": {
         "e": "expression",
@@ -1224,6 +1260,42 @@
       "ranked": true,
       "conclusion": "Infer(e,A)",
       "premises": []
+    },
+    {
+      "rule": "infer-string",
+      "fields": {
+        "e": "expression",
+        "T": "expression",
+        "t": "expression",
+        "c": "slot",
+        "us": "level_array"
+      },
+      "ranked": true,
+      "conclusion": "Infer(e,T)",
+      "premises": [
+        {
+          "fact": "ConstType(c)=(0,t)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "infer-nat",
+      "fields": {
+        "e": "expression",
+        "T": "expression",
+        "t": "expression",
+        "c": "slot",
+        "us": "level_array"
+      },
+      "ranked": true,
+      "conclusion": "Infer(e,T)",
+      "premises": [
+        {
+          "fact": "ConstType(c)=(0,t)",
+          "optional_equal": null
+        }
+      ]
     },
     {
       "rule": "infer-sort",

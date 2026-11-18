@@ -529,7 +529,11 @@ impl Structural {
                 require(
                     matches!(
                         expr("e")?,
-                        ExprNode::Bvar { .. } | ExprNode::Fvar { .. } | ExprNode::Sort { .. }
+                        ExprNode::Bvar { .. }
+                            | ExprNode::Fvar { .. }
+                            | ExprNode::Sort { .. }
+                            | ExprNode::Nat { .. }
+                            | ExprNode::Str { .. }
                     ),
                     "occurrence leaf shape mismatch",
                 )?;

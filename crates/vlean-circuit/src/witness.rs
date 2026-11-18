@@ -135,6 +135,8 @@ impl Witness {
         for row in &cert.stores.expressions.rows {
             use ExprNode::*;
             let e = &row.node;
+            let id = row.id(4).unwrap();
+            let mut digests = Vec::new();
             let [x, y, z] = match e.node {
                 Bvar { index } => [index, 0, 0],
                 Fvar { level, ty } => [level, ty, 0],
@@ -148,11 +150,22 @@ impl Witness {
                     index,
                     target,
                 } => [structure, index, target],
+                Nat { ref digits } => {
+                    digests.push(("literal-hash", hashes.values[&Node::Expr(id)]));
+                    self.packed_literal(id, digits)?;
+                    [digits.len() as u64, 0, 0]
+                }
+                Str { ref value } => {
+                    let scalars: Vec<_> = value.chars().map(u32::from).collect();
+                    digests.push(("literal-hash", hashes.values[&Node::Expr(id)]));
+                    self.packed_literal(id, &scalars)?;
+                    [scalars.len() as u64, 0, 0]
+                }
             };
             self.store(
                 &format!("expression-{}", row.tag),
                 Bus::Expr,
-                row.id(4).unwrap(),
+                id,
                 &EXPR_FIELDS,
                 &[
                     expr_kind(&e.node).into(),
@@ -164,7 +177,7 @@ impl Witness {
                     e.lpb,
                     e.ax,
                 ],
-                &[],
+                &digests,
             )?;
         }
         let mut flags: Vec<[bool; 2]> = Vec::with_capacity(cert.stores.levels.rows.len());
@@ -268,6 +281,11 @@ impl Witness {
                 Node::Expr(id) => {
                     let kind =
                         expr_kind(&cert.stores.expressions.rows[(id / 4) as usize].node.node);
+                    if matches!(kind, crate::store::NAT | crate::store::STR) {
+                        self.records
+                            .insert((Bus::ExprHash, integer(id)?), hash.to_vec());
+                        continue;
+                    }
                     (Bus::ExprHash, id, format!("digest-expression-{kind}"))
                 }
                 Node::Level(id) => {
@@ -310,6 +328,45 @@ impl Witness {
                 }
             }
         }
+        Ok(())
+    }
+
+    fn packed_literal(&mut self, id: Id, digits: &[u32]) -> Result<()> {
+        let pack = |row: &mut Inputs, width: usize, data: &[u32]| -> Result<()> {
+            for i in 0..width {
+                let word = data.get(i).copied().unwrap_or(0);
+                field(row, &format!("used{i}"), u64::from(i < data.len()))?;
+                field(row, &format!("digit{i}"), u64::from(word))?;
+                field(row, &format!("high{i}"), u64::from(word >= 0xe000))?;
+            }
+            Ok(())
+        };
+        let mut main = valid();
+        field(&mut main, "id", id)?;
+        let (head, tail) = digits.split_at(digits.len().min(hash::INLINE));
+        field(&mut main, "has-tail", u64::from(!tail.is_empty()))?;
+        pack(&mut main, hash::INLINE, head)?;
+        let mut start = head.len();
+        let mut chain = hash::ZERO;
+        for chunk in tail.chunks(8) {
+            let mut row = valid();
+            field(&mut row, "id", id)?;
+            field(&mut row, "start", start as u64)?;
+            field(&mut row, "end", (start + chunk.len()) as u64)?;
+            pack(&mut row, 8, chunk)?;
+            limbs(&mut row, "previous", chain);
+            let word = std::array::from_fn(|i| F::from_u32(chunk.get(i).copied().unwrap_or(0)));
+            chain = if start == hash::INLINE {
+                word
+            } else {
+                hash::compress(&chain, &word)
+            };
+            start += chunk.len();
+            limbs(&mut row, "chain", chain);
+            self.row("literal-chunk", row);
+        }
+        limbs(&mut main, "chain", chain);
+        self.row("literal-hash", main);
         Ok(())
     }
 

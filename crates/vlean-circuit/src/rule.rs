@@ -499,8 +499,10 @@ impl Rule<'_> {
                 let kind = expression(&mut self.s, &self.g, e.clone()).kind;
                 let is_bvar = self.s.is_zero(&self.g, kind.clone() - c(BVAR));
                 let is_fvar = self.s.is_zero(&self.g, kind.clone() - c(FVAR));
-                let is_sort = self.s.is_zero(&self.g, kind - c(SORT));
-                self.eq(is_bvar + is_fvar + is_sort, c(1));
+                let is_sort = self.s.is_zero(&self.g, kind.clone() - c(SORT));
+                let is_nat = self.s.is_zero(&self.g, kind.clone() - c(NAT));
+                let is_string = self.s.is_zero(&self.g, kind - c(STR));
+                self.eq(is_bvar + is_fvar + is_sort + is_nat + is_string, c(1));
                 c(0)
             }
             "const" => {
@@ -1115,6 +1117,25 @@ impl Rule<'_> {
                 self.n("T")
             }
             "proj" => self.projection_type(bus),
+            "nat" | "string" => {
+                let [id, us, ty, out] = ["c", "us", "t", "T"].map(|name| self.n(name));
+                let (kind, address) = if form == "nat" {
+                    (NAT, vlean_hash::nat_address())
+                } else {
+                    (STR, vlean_hash::string_address())
+                };
+                self.ex(e.clone(), kind, &[]);
+                self.need(Bus::LiteralValid, [e.clone()]);
+                self.ex(out.clone(), CONST, &[id.clone(), us.clone()]);
+                let [snoc, ..] = self.la(us);
+                self.eq(snoc, c(0));
+                self.need(
+                    Bus::Address,
+                    std::iter::once(id.clone()).chain(address.map(E::constant)),
+                );
+                self.premise(0, Bus::ConstType, [id, c(0), ty]);
+                out
+            }
             _ => unreachable!(),
         };
         self.conclusion(bus, [e, ty]);

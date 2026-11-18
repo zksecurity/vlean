@@ -111,6 +111,9 @@ pub(crate) enum Bus {
     EtaFields,
     EtaMajor,
     EtaData,
+    LiteralCommit,
+    LiteralChunks,
+    LiteralValid,
 }
 
 impl Bus {

@@ -58,6 +58,11 @@ fn check_stores(c: &Certificate) {
                 children.extend([(ty, false), (value, false), (body, true)])
             }
             ExprNode::Proj { target, .. } => children.push((target, false)),
+            ExprNode::Str { .. } => (),
+            ExprNode::Nat { ref digits } => {
+                assert_ne!(digits.last(), Some(&0));
+                assert!(digits.iter().all(|d| *d < 1 << vlean_hash::NAT_BASE_BITS));
+            }
         };
         for (x, binder) in children {
             assert!(x < id);
@@ -218,10 +223,17 @@ fn imports_freeze_and_requested_exports_never_fall_back() {
     assert!(emit_selected(env, ds, b, &["missing".into()], [0; 8]).is_err());
 }
 #[test]
-fn hidden_literal_is_rejected_during_materialization() {
+fn natural_literal_exposed_by_unfolding_is_materialized() {
     let (env, ds, b) = load(include_str!("../../../tests/lean/Excluded.ndjson"));
-    let err = emit_selected(env, ds, b, &["hiddenLiteral".into()], [0; 8]).unwrap_err();
-    assert!(err.0.contains("excluded literal node"), "{}", err.0);
+    let cert = emit_selected(env, ds, b, &["hiddenLiteral".into()], [0; 8]).unwrap();
+    assert!(cert
+        .stores
+        .expressions
+        .rows
+        .iter()
+        .any(|row| matches!(row.node.node, ExprNode::Nat { .. })));
+    check_stores(&cert);
+    check_ranked_premises(&cert);
 }
 #[test]
 fn cli_writes_binary_and_preserves_output_on_failed_selection() {
@@ -523,15 +535,18 @@ fn target_evidence_checks_unfolded_bodies_independently_of_emission() {
         [0; 8],
         Some(10000),
         (None, Some(&selected)),
-        |_, _| panic!("hidden body cannot be materialized"),
+        |i, cert| {
+            check_ranked_premises(cert);
+            Ok(format!("{i}.bin"))
+        },
     )
     .unwrap();
     let e = report[0].target_evidence.as_ref().unwrap();
     assert!(e.candidate);
-    assert!(!e.target);
-    assert_eq!(e.failed_clause.as_deref(), Some("c_unfolded_body"));
+    assert!(e.target);
+    assert_eq!(e.failed_clause, None);
     assert!(e.unfolded_constants.iter().any(|n| n == "wrappedNat"));
-    assert_eq!(report[0].classification, "outside_target_by_predicate");
+    assert_eq!(report[0].classification, "certificate_emitted");
 }
 
 #[test]
