@@ -13,6 +13,15 @@ use vlean_trace::{
 };
 
 fn main() -> Result<()> {
+    // Match the recorder CLI's stack for deeply nested exported expressions.
+    std::thread::Builder::new()
+        .stack_size(1 << 30)
+        .spawn(run)?
+        .join()
+        .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+}
+
+fn run() -> Result<()> {
     let args = std::env::args().skip(1).collect::<Vec<_>>();
     let [input, theorem, output] = args.as_slice() else {
         eyre::bail!("expected EXPORT.ndjson THEOREM OUTPUT.proof")
