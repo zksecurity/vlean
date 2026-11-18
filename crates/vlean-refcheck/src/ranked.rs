@@ -40,6 +40,8 @@ enum Fact {
     NestedCopy([u64; 6]),
     NestedSite([u64; 6]),
     NestedMiss(Id, Id),
+    NestedExpand([u64; 5], Id, Id, u64, u64),
+    NestedTypeGroup([u64; 10], vlean_cert::Digest, u64),
 }
 
 #[derive(Default)]
@@ -159,6 +161,10 @@ impl Facts {
             replay.nested_copy(name == "nested-copy-ctor")?
         } else if name.starts_with("nested-miss-") {
             replay.nested_miss(name == "nested-miss-constant")?
+        } else if let Some(form) = name.strip_prefix("nested-expand-") {
+            replay.nested_expand(form, hashes)?
+        } else if name.starts_with("nested-group-") {
+            replay.nested_type_group(name == "nested-group-step")?
         } else if name.starts_with("nested-site-") {
             replay.nested_site(name)?
         } else if matches!(

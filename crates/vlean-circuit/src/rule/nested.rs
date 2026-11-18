@@ -1,5 +1,8 @@
 use super::*;
 
+mod expand;
+mod group;
+
 impl Rule<'_> {
     pub(super) fn block_type(&mut self) {
         let [ind, i, count, u, params] = ["c", "i", "count", "u", "params"].map(|key| self.n(key));
@@ -27,19 +30,19 @@ impl Rule<'_> {
         );
     }
 
-    pub(super) fn pi_tail(&mut self, step: bool) {
+    pub(super) fn binder_tail(&mut self, tag: u32, bus: Bus, step: bool) {
         let ty = self.n("t");
         let tail = if step {
             let [count, body, tail] = ["n", "body", "tail"].map(|key| self.n(key));
             self.lt(c(0), count.clone());
-            let [_, inner, _] = self.ex(ty.clone(), PI, &[]).fields;
+            let [_, inner, _] = self.ex(ty.clone(), tag, &[]).fields;
             self.eq(inner, body.clone());
-            self.need(Bus::PiTail, [body, count.clone() - c(1), tail.clone()]);
+            self.need(bus, [body, count.clone() - c(1), tail.clone()]);
             [count, tail]
         } else {
             [c(0), ty.clone()]
         };
-        self.give(Bus::PiTail, std::iter::once(ty).chain(tail));
+        self.give(bus, std::iter::once(ty).chain(tail));
     }
 
     pub(super) fn nested_copy(&mut self, ctor: bool) {

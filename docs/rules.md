@@ -895,6 +895,24 @@ or all parameter arguments are free of the block. A replacement site has a
 block occurrence in the parameter prefix and no loose variables there. The
 site fact retains the source slot, levels, parameters, and original suffix.
 
+`NestedExpand` traverses constructor bodies in the kernel's order. Leading
+parameter binders are opened separately. The cursor counts discovered auxiliary
+types. Ordinary nodes rebuild their processed children in order, and a plain
+application requires a checked miss. A constant in the original block maps to
+the private slot at the same position, preserving its levels. At a replacement
+site with an existing template, the rule abstracts the current parameter
+application and compares its digest to the template body. `LamTail` skips the
+template's outer parameter binders. The replacement uses the auxiliary at that
+position with the outer block's levels and parameters, followed by the original
+index suffix. The suffix is copied directly.
+
+For a new template, `TemplateAbsent` checks every body digest in the discovered
+prefix. The `NestedTypeGroup` fold runs over all positions of the authenticated
+source block. Each step specializes the type at its actual levels and arguments,
+binds the result to the auxiliary slot, and commits the recipe with the
+constructor's actual parameter binder types. Discovery advances by the full
+source count and replaces the application with the matching sibling.
+
 ## 10. Batch boundary
 
 **Import rows** (section 8.11). Each row looks up `Slot(c, kind, u, t, v)`, holds a core and its
@@ -1207,6 +1225,8 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `block-type` | C: `c`; N: `count, i, params, u`; D: `chain` | `BlockType(root,u,params,count,i,c)` | — |
 | `pi-tail-nil` | E: `t` | `PiTail(t,0,t)` | — |
 | `pi-tail-step` | E: `body, t, tail`; N: `n` | `PiTail(t,n,tail)` | — |
+| `lam-tail-nil` | E: `t` | `LamTail(t,0,t)` | — |
+| `lam-tail-step` | E: `body, t, tail`; N: `n` | `LamTail(t,n,tail)` | — |
 | `nested-copy-type` | E: `instance, out, shifted, t, tail`; C: `c`; LA: `us`; EA: `args, params`; N: `count, i, np, u`; D: `root` | `NestedCopy(c,c,us,args,params,out)` @r | 0: `ConstType(c)=(u,t)` |
 | `nested-copy-ctor` | E: `instance, out, shifted, t, tail`; C: `c, k`; LA: `us`; EA: `args, params`; N: `count, i, j, np, u`; D: `root` | `NestedCopy(c,k,us,args,params,out)` @r | 0: `ConstType(k)=(u,t)` |
 | `nested-miss-head` | E: `e, head`; EA: `args, block` | `NestedMiss(e,block)` @r | — |
@@ -1262,6 +1282,29 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `annotation-step` | E: `e, h, inner, out`; EA: `args`; C: `c` | `Annotation(e)=out` | — |
 | `array-occurs-nil` | EA: `block, xs` | `ArrayOccurs(xs,block)=0` | — |
 | `array-occurs-snoc` | E: `e`; EA: `block, p, xs`; N: `bit, head, inner` | `ArrayOccurs(xs,block)=bit` | — |
+
+The `nested-expand-*` rows additionally share E: `e, out`, EA: `block, shadows,
+templates, params`, LA: `levels` and N: `before, after`. Write `Expand(x,y,a,b)`
+for the ranked `NestedExpand` fact over that same context.
+
+| Rule | Additional fields | Conclusion | Earlier premises |
+|---|---|---|---|
+| `nested-expand-leaf` | — | `Expand(e,out,before,after)` | — |
+| `nested-expand-const` | C: `c` | `Expand(e,out,before,after)` | — |
+| `nested-expand-shadow` | E: `entry, replacement`; C: `c, target`; N: `i` | `Expand(e,out,before,after)` | — |
+| `nested-expand-app` | E: `x, x_new, y, y_new`; N: `middle` | `Expand(e,out,before,after)` | 0: `NestedMiss(e,block)`; 1: `Expand(x,x_new,before,middle)`; 2: `Expand(y,y_new,middle,after)` |
+| `nested-expand-lam`, `nested-expand-pi` | E: `x, x_new, y, y_new`; N: `middle` | `Expand(e,out,before,after)` | 0: `Expand(x,x_new,before,middle)`; 1: `Expand(y,y_new,middle,after)` |
+| `nested-expand-let` | E: `x, x_new, y, y_new, z, z_new`; N: `middle, next` | `Expand(e,out,before,after)` | 0: `Expand(x,x_new,before,middle)`; 1: `Expand(y,y_new,middle,next)`; 2: `Expand(z,z_new,next,after)` |
+| `nested-expand-proj` | E: `x, x_new`; C: `owner`; N: `i` | `Expand(e,out,before,after)` | 0: `Expand(x,x_new,before,after)` |
+| `nested-expand-reuse` | E: `abstracted, app, applied, entry, head, matched, recipe, target_head`; C: `c, target`; LA: `us`; EA: `args, indices`; N: `d, i`; D: `D` | `Expand(e,out,before,after)` | 0: `NestedSite(e,block,c,us,args,indices)` |
+| `nested-expand-new` | Fields of `nested-expand-reuse`, N: `count, np, position, u`; D: `root` | `Expand(e,out,before,after)` | 0: `NestedSite(e,block,c,us,args,indices)`; 1: `NestedTypeGroup(block,shadows,templates,params,args,us,before,u,np,count,root,count)` |
+
+| Rule | Fields | Conclusion | Earlier premises |
+|---|---|---|---|
+| `template-absent-nil` | EA: `templates`; N: `nparams`; D: `D` | `TemplateAbsent(templates,nparams,0,D)` | — |
+| `template-absent-step` | E: `entry, tail`; EA: `templates`; N: `i, nparams`; D: `D, entry-digest` | `TemplateAbsent(templates,nparams,i+1,D)` | — |
+| `nested-group-nil` | EA: `args, block, params, shadows, templates`; LA: `us`; N: `count, np, start, u`; D: `root` | `NestedTypeGroup(block,shadows,templates,params,args,us,start,u,np,count,root,0)` | — |
+| `nested-group-step` | Fields of `nested-group-nil`, E: `app, entry, head, out, recipe`; C: `source, target`; N: `i` | `NestedTypeGroup(block,shadows,templates,params,args,us,start,u,np,count,root,i+1)` | 0: `NestedTypeGroup(block,shadows,templates,params,args,us,start,u,np,count,root,i)`; 1: `NestedCopy(source,source,us,args,params,out)` |
 
 ### 14.2 Import info fields
 

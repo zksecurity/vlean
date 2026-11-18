@@ -1,5 +1,8 @@
 use super::*;
 
+mod expand;
+mod group;
+
 impl Replay<'_, '_> {
     pub(super) fn nested_copy(&self, ctor: bool) -> Result<Fact> {
         use StructuralFact::{BlockType, ClosePi, CtorOf, Inst, LInst, LocalsAfter, PiTail};

@@ -1958,17 +1958,18 @@ fn nested_specialization_uses_the_source_telescope_and_universes() {
 }
 
 #[test]
-fn nested_site_cannot_skip_a_recursive_container_parameter() {
+fn nested_site_discovers_and_reuses_its_container_template() {
     use vlean_cert::{ArrayNode, ExpressionArray};
 
     let (mut cert, mut importer) = emit_with_importer(INDUCTIVES, &["ComputedList"]);
-    let list_name = importer
+    let list_decl = importer
         .decls
         .iter()
         .find(|d| importer.name_string(d.name) == "List")
-        .unwrap()
-        .name;
-    let name = hash::to_u32s(&importer.name_digest(list_name));
+        .unwrap();
+    let source_block = importer.blocks[list_decl.block.unwrap() as usize].clone();
+    let root = hash::to_u32s(&source_block.address);
+    let name = hash::to_u32s(&importer.name_digest(list_decl.name));
     let list = cert
         .slots
         .rows
@@ -1995,9 +1996,36 @@ fn nested_site_cannot_skip_a_recursive_container_parameter() {
                 .then_some((row.seq, function, argument))
         })
         .unwrap();
-    let ExprNode::Const { slot: nat_slot, .. } = expressions[nat as usize].node.node else {
-        panic!("expected the literal parameter to be Nat")
+    let ExprNode::Const {
+        slot: nat_slot,
+        levels: nat_levels,
+    } = expressions[nat as usize].node.node
+    else {
+        panic!("expected Nat as the container parameter")
     };
+    let ExprNode::Const {
+        levels: list_levels,
+        ..
+    } = expressions[head as usize].node.node
+    else {
+        unreachable!()
+    };
+    let constant_digest = |slot, levels: &[hash::Digest]| {
+        let address = cert
+            .imports
+            .iter()
+            .find(|imp| imp.slot == slot)
+            .unwrap()
+            .address;
+        hash::expr_const(
+            &hash::from_u32s(address),
+            &hash::level_list(levels).unwrap(),
+        )
+    };
+    let template_digest = hash::to_u32s(&hash::expr_app(
+        &constant_digest(list, &[hash::level_zero()]),
+        &constant_digest(nat_slot, &[]),
+    ));
     let arrays = &mut cert.stores.expression_arrays;
     let nil = arrays
         .rows
@@ -2099,21 +2127,244 @@ fn nested_site_cannot_skip_a_recursive_container_parameter() {
         ),
     ]);
 
+    let site_index = cert.rules.len() - 1;
+    let mut append_array = |prefix, entry, len| {
+        let seq = arrays.rows.len() as u64;
+        arrays.rows.push(Row {
+            seq,
+            tag: 0,
+            node: ExpressionArray {
+                node: ArrayNode::Snoc { prefix, entry },
+                len,
+                lbr: 0,
+                fvb: 0,
+            },
+        });
+        seq
+    };
+    let templates = append_array(nil, e, 1);
+    let shadows = append_array(block, nat, 2);
+    cert.rules.extend([
+        row(
+            "get-last",
+            &[("a", templates), ("p", nil), ("e", e), ("i", 0)],
+            None,
+        ),
+        row(
+            "get-last",
+            &[("a", shadows), ("p", block), ("e", nat), ("i", 1)],
+            None,
+        ),
+        row(
+            "abs-skip",
+            &[("e", e), ("s", nil), ("d", 0), ("k", 0)],
+            None,
+        ),
+        row("apps-nil", &[("f", head), ("xs", nil)], None),
+        row("apps-nil", &[("f", nat), ("xs", nil)], None),
+        row(
+            "apps-snoc",
+            &[
+                ("f", head),
+                ("xs", block),
+                ("p", nil),
+                ("x", nat),
+                ("g", head),
+                ("out", e),
+            ],
+            None,
+        ),
+        row("lam-tail-nil", &[("t", e)], None),
+    ]);
+    let mut reuse = row(
+        "nested-expand-reuse",
+        &[
+            ("e", e),
+            ("out", nat),
+            ("before", 1),
+            ("after", 1),
+            ("block", block),
+            ("shadows", shadows),
+            ("templates", templates),
+            ("params", nil),
+            ("levels", nat_levels),
+            ("i", 0),
+            ("d", 0),
+            ("matched", e),
+            ("head", head),
+            ("app", e),
+            ("abstracted", e),
+            ("recipe", e),
+            ("entry", nat),
+            ("target", nat_slot),
+            ("target_head", nat),
+            ("applied", nat),
+            ("c", list),
+            ("us", list_levels),
+            ("args", block),
+            ("indices", nil),
+            ("premise_0_rank", 1),
+        ],
+        Some(2),
+    );
+    reuse
+        .fields
+        .insert("D".into(), Field::Digest(template_digest));
+
+    let shifted = cert
+        .rules
+        .iter()
+        .find(|r| r.rule == "check-const" && number(r, "e") == head)
+        .map(|r| number(r, "T"))
+        .unwrap();
+    let ExprNode::Pi { body: tail, .. } = expressions[shifted as usize].node.node else {
+        panic!("expected List's parameter binder")
+    };
+    assert_eq!(tail, cert.slots.rows[nat_slot as usize].node.ty);
+    cert.rules.extend([
+        row("pi-tail-nil", &[("t", tail)], None),
+        row(
+            "pi-tail-step",
+            &[("t", shifted), ("body", tail), ("tail", tail), ("n", 1)],
+            None,
+        ),
+        row("inst-skip", &[("e", tail), ("s", block), ("k", 0)], None),
+        row("locals-after-nil", &[("xs", nil), ("d", 0)], None),
+        row("close-pi-nil", &[("e", tail), ("xs", nil)], None),
+        row("close-lam-nil", &[("e", e), ("xs", nil)], None),
+    ]);
+    let mut opening = row(
+        "block-type",
+        &[("c", list), ("u", 1), ("params", 1), ("count", 1), ("i", 0)],
+        None,
+    );
+    opening.fields.insert(
+        "chain".into(),
+        Field::Digest(hash::to_u32s(&source_block.spec_chain)),
+    );
+    cert.rules.push(opening);
+    let mut copy = row(
+        "nested-copy-type",
+        &[
+            ("c", list),
+            ("u", 1),
+            ("np", 1),
+            ("count", 1),
+            ("i", 0),
+            ("t", cert.slots.rows[list as usize].node.ty),
+            ("us", list_levels),
+            ("args", block),
+            ("params", nil),
+            ("shifted", shifted),
+            ("tail", tail),
+            ("instance", tail),
+            ("out", tail),
+            ("premise_0_rank", 0),
+        ],
+        Some(1),
+    );
+    copy.fields.insert("root".into(), Field::Digest(root));
+    cert.rules.push(copy);
+
+    let mut group = row(
+        "nested-group-nil",
+        &[
+            ("block", block),
+            ("shadows", shadows),
+            ("templates", templates),
+            ("params", nil),
+            ("args", block),
+            ("us", list_levels),
+            ("start", 0),
+            ("u", 1),
+            ("np", 1),
+            ("count", 1),
+        ],
+        Some(1),
+    );
+    group.fields.insert("root".into(), Field::Digest(root));
+    cert.rules.push(group.clone());
+    group.rule = "nested-group-step".into();
+    group.rank = Some(2);
+    group.fields.extend(
+        [
+            ("i", 0),
+            ("source", list),
+            ("out", tail),
+            ("target", nat_slot),
+            ("entry", nat),
+            ("head", head),
+            ("app", e),
+            ("recipe", e),
+            ("premise_0_rank", 1),
+            ("premise_1_rank", 1),
+        ]
+        .map(|(key, value)| (key.into(), Field::Integer(value))),
+    );
+    cert.rules.push(group);
+
+    let mut absent = row(
+        "template-absent-nil",
+        &[("templates", templates), ("nparams", 0)],
+        None,
+    );
+    absent
+        .fields
+        .insert("D".into(), Field::Digest(template_digest));
+    cert.rules.push(absent);
+    let mut fresh = reuse.clone();
+    fresh.rule = "nested-expand-new".into();
+    fresh.rank = Some(3);
+    fresh.fields.insert("root".into(), Field::Digest(root));
+    fresh.fields.extend(
+        [
+            ("before", 0),
+            ("position", 0),
+            ("count", 1),
+            ("u", 1),
+            ("np", 1),
+            ("premise_1_rank", 2),
+        ]
+        .map(|(key, value)| (key.into(), Field::Integer(value))),
+    );
+    let discovery = cert.rules.len();
+    cert.rules.extend([fresh, reuse]);
+
     let circuit = KernelCircuit::new();
     let engine = engine();
     let (_, vk) = circuit.keygen(&engine);
     vlean_refcheck::check(&cert).unwrap();
     let traces = circuit.traces(&cert, &vk).unwrap();
     engine.debug(&circuit.airs(), &proving_ctx(&traces));
-    let site = cert.rules.last_mut().unwrap();
-    site.rule = "nested-site-clear".into();
+    let mut skipped = cert.clone();
+    skipped.rules[site_index].rule = "nested-site-clear".into();
+    assert!(vlean_refcheck::check(&skipped).is_err());
+    let (traces, _) = crate::witness::build(&circuit, &skipped, &vk).unwrap();
+    reject_trace(
+        &engine,
+        &circuit,
+        &traces,
+        "skipped nested container parameter",
+    );
+    let mut incomplete = cert.clone();
+    incomplete.rules[discovery]
+        .fields
+        .insert("after".into(), Field::Integer(0));
+    assert!(vlean_refcheck::check(&incomplete).is_err());
+    let (traces, _) = crate::witness::build(&circuit, &incomplete, &vk).unwrap();
+    reject_trace(&engine, &circuit, &traces, "incomplete nested discovery");
+    cert.rules
+        .last_mut()
+        .unwrap()
+        .fields
+        .insert("before".into(), Field::Integer(0));
     assert!(vlean_refcheck::check(&cert).is_err());
     let (traces, _) = crate::witness::build(&circuit, &cert, &vk).unwrap();
     reject_trace(
         &engine,
         &circuit,
         &traces,
-        "skipped nested container parameter",
+        "reuse before template discovery",
     );
 }
 

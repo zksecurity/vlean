@@ -3040,6 +3040,27 @@
       "premises": []
     },
     {
+      "rule": "lam-tail-nil",
+      "fields": {
+        "t": "expression"
+      },
+      "ranked": false,
+      "conclusion": "LamTail(t,0,t)",
+      "premises": []
+    },
+    {
+      "rule": "lam-tail-step",
+      "fields": {
+        "t": "expression",
+        "body": "expression",
+        "tail": "expression",
+        "n": "natural"
+      },
+      "ranked": false,
+      "conclusion": "LamTail(t,n,tail)",
+      "premises": []
+    },
+    {
       "rule": "nested-copy-type",
       "fields": {
         "c": "slot",
@@ -3186,6 +3207,390 @@
       "premises": [
         {
           "fact": "IndData(c,np,ni,nctors,is_rec)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "nested-expand-leaf",
+      "fields": {
+        "e": "expression",
+        "out": "expression",
+        "block": "expression_array",
+        "shadows": "expression_array",
+        "templates": "expression_array",
+        "params": "expression_array",
+        "levels": "level_array",
+        "before": "natural",
+        "after": "natural"
+      },
+      "ranked": true,
+      "conclusion": "NestedExpand(block,shadows,templates,params,levels,e,out,before,after)",
+      "premises": []
+    },
+    {
+      "rule": "nested-expand-const",
+      "fields": {
+        "e": "expression",
+        "out": "expression",
+        "block": "expression_array",
+        "shadows": "expression_array",
+        "templates": "expression_array",
+        "params": "expression_array",
+        "levels": "level_array",
+        "before": "natural",
+        "after": "natural",
+        "c": "slot"
+      },
+      "ranked": true,
+      "conclusion": "NestedExpand(block,shadows,templates,params,levels,e,out,before,after)",
+      "premises": []
+    },
+    {
+      "rule": "nested-expand-shadow",
+      "fields": {
+        "e": "expression",
+        "out": "expression",
+        "block": "expression_array",
+        "shadows": "expression_array",
+        "templates": "expression_array",
+        "params": "expression_array",
+        "levels": "level_array",
+        "before": "natural",
+        "after": "natural",
+        "c": "slot",
+        "target": "slot",
+        "i": "natural",
+        "entry": "expression",
+        "replacement": "expression"
+      },
+      "ranked": true,
+      "conclusion": "NestedExpand(block,shadows,templates,params,levels,e,out,before,after)",
+      "premises": []
+    },
+    {
+      "rule": "nested-expand-app",
+      "fields": {
+        "e": "expression",
+        "out": "expression",
+        "block": "expression_array",
+        "shadows": "expression_array",
+        "templates": "expression_array",
+        "params": "expression_array",
+        "levels": "level_array",
+        "before": "natural",
+        "after": "natural",
+        "x": "expression",
+        "x_new": "expression",
+        "y": "expression",
+        "y_new": "expression",
+        "middle": "natural"
+      },
+      "ranked": true,
+      "conclusion": "NestedExpand(block,shadows,templates,params,levels,e,out,before,after)",
+      "premises": [
+        {
+          "fact": "NestedMiss(e,block)",
+          "optional_equal": null
+        },
+        {
+          "fact": "NestedExpand(block,shadows,templates,params,levels,x,x_new,before,middle)",
+          "optional_equal": null
+        },
+        {
+          "fact": "NestedExpand(block,shadows,templates,params,levels,y,y_new,middle,after)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "nested-expand-lam",
+      "fields": {
+        "e": "expression",
+        "out": "expression",
+        "block": "expression_array",
+        "shadows": "expression_array",
+        "templates": "expression_array",
+        "params": "expression_array",
+        "levels": "level_array",
+        "before": "natural",
+        "after": "natural",
+        "x": "expression",
+        "x_new": "expression",
+        "y": "expression",
+        "y_new": "expression",
+        "middle": "natural"
+      },
+      "ranked": true,
+      "conclusion": "NestedExpand(block,shadows,templates,params,levels,e,out,before,after)",
+      "premises": [
+        {
+          "fact": "NestedExpand(block,shadows,templates,params,levels,x,x_new,before,middle)",
+          "optional_equal": null
+        },
+        {
+          "fact": "NestedExpand(block,shadows,templates,params,levels,y,y_new,middle,after)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "nested-expand-pi",
+      "fields": {
+        "e": "expression",
+        "out": "expression",
+        "block": "expression_array",
+        "shadows": "expression_array",
+        "templates": "expression_array",
+        "params": "expression_array",
+        "levels": "level_array",
+        "before": "natural",
+        "after": "natural",
+        "x": "expression",
+        "x_new": "expression",
+        "y": "expression",
+        "y_new": "expression",
+        "middle": "natural"
+      },
+      "ranked": true,
+      "conclusion": "NestedExpand(block,shadows,templates,params,levels,e,out,before,after)",
+      "premises": [
+        {
+          "fact": "NestedExpand(block,shadows,templates,params,levels,x,x_new,before,middle)",
+          "optional_equal": null
+        },
+        {
+          "fact": "NestedExpand(block,shadows,templates,params,levels,y,y_new,middle,after)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "nested-expand-let",
+      "fields": {
+        "e": "expression",
+        "out": "expression",
+        "block": "expression_array",
+        "shadows": "expression_array",
+        "templates": "expression_array",
+        "params": "expression_array",
+        "levels": "level_array",
+        "before": "natural",
+        "after": "natural",
+        "x": "expression",
+        "x_new": "expression",
+        "y": "expression",
+        "y_new": "expression",
+        "z": "expression",
+        "z_new": "expression",
+        "middle": "natural",
+        "next": "natural"
+      },
+      "ranked": true,
+      "conclusion": "NestedExpand(block,shadows,templates,params,levels,e,out,before,after)",
+      "premises": [
+        {
+          "fact": "NestedExpand(block,shadows,templates,params,levels,x,x_new,before,middle)",
+          "optional_equal": null
+        },
+        {
+          "fact": "NestedExpand(block,shadows,templates,params,levels,y,y_new,middle,next)",
+          "optional_equal": null
+        },
+        {
+          "fact": "NestedExpand(block,shadows,templates,params,levels,z,z_new,next,after)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "nested-expand-proj",
+      "fields": {
+        "e": "expression",
+        "out": "expression",
+        "block": "expression_array",
+        "shadows": "expression_array",
+        "templates": "expression_array",
+        "params": "expression_array",
+        "levels": "level_array",
+        "before": "natural",
+        "after": "natural",
+        "x": "expression",
+        "x_new": "expression",
+        "owner": "slot",
+        "i": "natural"
+      },
+      "ranked": true,
+      "conclusion": "NestedExpand(block,shadows,templates,params,levels,e,out,before,after)",
+      "premises": [
+        {
+          "fact": "NestedExpand(block,shadows,templates,params,levels,x,x_new,before,after)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "nested-expand-reuse",
+      "fields": {
+        "e": "expression",
+        "out": "expression",
+        "block": "expression_array",
+        "shadows": "expression_array",
+        "templates": "expression_array",
+        "params": "expression_array",
+        "levels": "level_array",
+        "before": "natural",
+        "after": "natural",
+        "i": "natural",
+        "d": "natural",
+        "matched": "expression",
+        "recipe": "expression",
+        "head": "expression",
+        "app": "expression",
+        "abstracted": "expression",
+        "entry": "expression",
+        "target_head": "expression",
+        "applied": "expression",
+        "c": "slot",
+        "target": "slot",
+        "us": "level_array",
+        "args": "expression_array",
+        "indices": "expression_array",
+        "D": "digest"
+      },
+      "ranked": true,
+      "conclusion": "NestedExpand(block,shadows,templates,params,levels,e,out,before,after)",
+      "premises": [
+        {
+          "fact": "NestedSite(e,block,c,us,args,indices)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "template-absent-nil",
+      "fields": {
+        "templates": "expression_array",
+        "nparams": "natural",
+        "D": "digest"
+      },
+      "ranked": false,
+      "conclusion": "TemplateAbsent(templates,nparams,0,D)",
+      "premises": []
+    },
+    {
+      "rule": "template-absent-step",
+      "fields": {
+        "templates": "expression_array",
+        "nparams": "natural",
+        "i": "natural",
+        "entry": "expression",
+        "tail": "expression",
+        "D": "digest",
+        "entry-digest": "digest"
+      },
+      "ranked": false,
+      "conclusion": "TemplateAbsent(templates,nparams,i+1,D)",
+      "premises": []
+    },
+    {
+      "rule": "nested-group-nil",
+      "fields": {
+        "block": "expression_array",
+        "shadows": "expression_array",
+        "templates": "expression_array",
+        "params": "expression_array",
+        "args": "expression_array",
+        "us": "level_array",
+        "start": "natural",
+        "u": "natural",
+        "np": "natural",
+        "count": "natural",
+        "root": "digest"
+      },
+      "ranked": true,
+      "conclusion": "NestedTypeGroup(block,shadows,templates,params,args,us,start,u,np,count,root,0)",
+      "premises": []
+    },
+    {
+      "rule": "nested-group-step",
+      "fields": {
+        "block": "expression_array",
+        "shadows": "expression_array",
+        "templates": "expression_array",
+        "params": "expression_array",
+        "args": "expression_array",
+        "us": "level_array",
+        "start": "natural",
+        "u": "natural",
+        "np": "natural",
+        "count": "natural",
+        "root": "digest",
+        "i": "natural",
+        "source": "slot",
+        "target": "slot",
+        "out": "expression",
+        "entry": "expression",
+        "head": "expression",
+        "app": "expression",
+        "recipe": "expression"
+      },
+      "ranked": true,
+      "conclusion": "NestedTypeGroup(block,shadows,templates,params,args,us,start,u,np,count,root,i+1)",
+      "premises": [
+        {
+          "fact": "NestedTypeGroup(block,shadows,templates,params,args,us,start,u,np,count,root,i)",
+          "optional_equal": null
+        },
+        {
+          "fact": "NestedCopy(source,source,us,args,params,out)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "nested-expand-new",
+      "fields": {
+        "e": "expression",
+        "out": "expression",
+        "block": "expression_array",
+        "shadows": "expression_array",
+        "templates": "expression_array",
+        "params": "expression_array",
+        "levels": "level_array",
+        "before": "natural",
+        "after": "natural",
+        "i": "natural",
+        "d": "natural",
+        "position": "natural",
+        "count": "natural",
+        "u": "natural",
+        "np": "natural",
+        "matched": "expression",
+        "recipe": "expression",
+        "head": "expression",
+        "app": "expression",
+        "abstracted": "expression",
+        "entry": "expression",
+        "target_head": "expression",
+        "applied": "expression",
+        "c": "slot",
+        "target": "slot",
+        "us": "level_array",
+        "args": "expression_array",
+        "indices": "expression_array",
+        "D": "digest",
+        "root": "digest"
+      },
+      "ranked": true,
+      "conclusion": "NestedExpand(block,shadows,templates,params,levels,e,out,before,after)",
+      "premises": [
+        {
+          "fact": "NestedSite(e,block,c,us,args,indices)",
+          "optional_equal": null
+        },
+        {
+          "fact": "NestedTypeGroup(block,shadows,templates,params,args,us,before,u,np,count,root,count)",
           "optional_equal": null
         }
       ]

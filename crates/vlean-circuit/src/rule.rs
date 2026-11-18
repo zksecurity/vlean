@@ -210,7 +210,11 @@ impl Rule<'_> {
         match family {
             "ctor" if form == "parent" => self.ctor_parent(),
             "block" if form == "type" => self.block_type(),
-            "pi" => self.pi_tail(form == "tail-step"),
+            "pi" => self.binder_tail(PI, Bus::PiTail, form == "tail-step"),
+            "lam" if form.starts_with("tail-") => {
+                self.binder_tail(LAM, Bus::LamTail, form == "tail-step")
+            }
+            "template" => self.template_absent(form == "absent-step"),
             "nat" => self.natural_addition(form == "add-nil"),
             "get" | "lget" => {
                 let level = family == "lget";
@@ -745,6 +749,8 @@ impl Rule<'_> {
             "ctor" => self.ctor_field(),
             "nested" if form.starts_with("copy-") => self.nested_copy(form == "copy-ctor"),
             "nested" if form.starts_with("miss-") => self.nested_miss(form == "miss-constant"),
+            "nested" if form.starts_with("expand-") => self.nested_expand(&form[7..]),
+            "nested" if form.starts_with("group-") => self.nested_type_group(form == "group-step"),
             "nested" => self.nested_site(form),
             "proj" if form.starts_with("cursor-") => self.projection_cursor(form),
             "proj" => self.projection_result(form == "result-proof"),

@@ -39,6 +39,8 @@ pub(crate) enum Fact {
     NatAdd(Id, Id, Id, u64, u64),
     BlockType(vlean_cert::Digest, [u64; 5]),
     PiTail(Id, u64, Id),
+    LamTail(Id, u64, Id),
+    TemplateAbsent(Id, u64, u64, vlean_cert::Digest),
     Zero(Id),
     Pos(Id),
 }
@@ -99,6 +101,18 @@ pub(crate) fn conclusion(row: &RuleInstance) -> Option<Fact> {
         ),
         "pi-tail-nil" => PiTail(n("t"), 0, n("t")),
         "pi-tail-step" => PiTail(n("t"), n("n"), n("tail")),
+        "lam-tail-nil" => LamTail(n("t"), 0, n("t")),
+        "lam-tail-step" => LamTail(n("t"), n("n"), n("tail")),
+        "template-absent-nil" | "template-absent-step" => TemplateAbsent(
+            n("templates"),
+            n("nparams"),
+            if row.rule == "template-absent-step" {
+                n("i") + 1
+            } else {
+                0
+            },
+            vlean_hash::to_u32s(&digest_field(&row.fields, "D").ok()?),
+        ),
         "nat-add-nil" => NatAdd(n("a"), n("b"), n("sum"), 0, 0),
         "nat-add-snoc" => NatAdd(n("a"), n("b"), n("sum"), n("i") + 1, n("next")),
         r if r.starts_with("uniform-") => Uniform(n("e"), n("block"), n("params"), n("levels")),
@@ -272,15 +286,40 @@ impl Structural {
                     "inductive address does not match the opened block member",
                 )?;
             }
-            "pi-tail-nil" => (),
-            "pi-tail-step" => {
-                let (count, body) = (n("n"), n("body"));
+            "pi-tail-nil" | "lam-tail-nil" => (),
+            "template-absent-nil" => (),
+            "template-absent-step" => {
+                let [templates, nparams, i, entry, tail] =
+                    ["templates", "nparams", "i", "entry", "tail"].map(n);
+                let target = digest_field(&row.fields, "D")?;
+                let digest = digest_field(&row.fields, "entry-digest")?;
+                premise(TemplateAbsent(
+                    templates,
+                    nparams,
+                    i,
+                    vlean_hash::to_u32s(&target),
+                ))?;
+                premise(Get(templates, i, entry))?;
+                premise(LamTail(entry, nparams, tail))?;
                 require(
-                    count > 0
-                        && matches!(*expr("t")?, ExprNode::Pi { body: rest, .. } if rest == body),
-                    "Pi tail step requires a binder and a positive count",
+                    hashes.expr(stores, tail)? == digest && target != digest,
+                    "template already occurs in the discovered prefix",
                 )?;
-                premise(PiTail(body, count - 1, n("tail")))?;
+            }
+            "pi-tail-step" | "lam-tail-step" => {
+                let (count, body) = (n("n"), n("body"));
+                let pi = rule == "pi-tail-step";
+                let correct_body = match *expr("t")? {
+                    ExprNode::Pi { body: inner, .. } => pi && inner == body,
+                    ExprNode::Lam { body: inner, .. } => !pi && inner == body,
+                    _ => false,
+                };
+                require(
+                    count > 0 && correct_body,
+                    "binder tail step requires the exact body of a binder and a positive count",
+                )?;
+                let tail = if pi { PiTail } else { LamTail };
+                premise(tail(body, count - 1, n("tail")))?;
             }
             "annotation-leaf" | "annotation-const" | "annotation-step" => {
                 self.validate_annotation(row, stores)?;
