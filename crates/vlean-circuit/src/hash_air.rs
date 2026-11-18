@@ -1,6 +1,6 @@
 use vlean_hash::tag;
 
-use crate::air::{c, zeros, Bus, Spec};
+use crate::air::{c, zeros, Bus, Spec, E};
 use crate::store::*;
 
 pub(crate) fn expression_hash(kind: u32) -> Spec {
@@ -182,8 +182,8 @@ fn block_expression(kind: u32, member: bool) -> Spec {
     let row = expression(&mut s, &g, id.clone());
     s.eq(g.clone(), row.kind, c(kind));
     let [x, y, z] = row.fields;
-    let hash = match kind {
-        BVAR | SORT => s.record(Bus::ExprHash, id.clone(), &g),
+    let (hash, ax) = match kind {
+        BVAR | SORT => (s.record(Bus::ExprHash, id.clone(), &g), c(0)),
         CONST => {
             let index = if member { s.input("index") } else { c(0) };
             s.lookup(
@@ -193,9 +193,9 @@ fn block_expression(kind: u32, member: bool) -> Spec {
             );
             if member {
                 let levels = s.record(Bus::LevelsHash, y, &g);
-                s.tagged(&g, tag::EXPR_SELF, &[index], &[levels])
+                (s.tagged(&g, tag::EXPR_SELF, &[index], &[levels]), c(0))
             } else {
-                s.record(Bus::ExprHash, id.clone(), &g)
+                (s.record(Bus::ExprHash, id.clone(), &g), row.ax)
             }
         }
         APP | LAM | PI | LET => {
@@ -206,12 +206,20 @@ fn block_expression(kind: u32, member: bool) -> Spec {
                 _ => tag::EXPR_LET,
             };
             let mut children = Vec::new();
+            let mut sets: [E; 3] = std::array::from_fn(|_| c(0));
             for (j, child) in [x, y, z]
                 .into_iter()
                 .take(if kind == LET { 3 } else { 2 })
                 .enumerate()
             {
                 let digest = s.digest(&format!("child{j}"));
+                let ax = s.input(&format!("child-ax{j}"));
+                s.lookup(
+                    Bus::BlockAxioms,
+                    [block.clone(), child.clone(), ax.clone()],
+                    g.clone(),
+                );
+                sets[j] = ax;
                 s.lookup(
                     Bus::BlockHash,
                     [block.clone(), child].into_iter().chain(digest.clone()),
@@ -219,12 +227,19 @@ fn block_expression(kind: u32, member: bool) -> Spec {
                 );
                 children.push(digest);
             }
-            s.tagged(&g, tag, &[], &children)
+            let ax = s.input("ax");
+            s.lookup(
+                Bus::AxiomUnion,
+                std::iter::once(ax.clone()).chain(sets),
+                g.clone(),
+            );
+            (s.tagged(&g, tag, &[], &children), ax)
         }
         _ => unreachable!(),
     };
     // The context is supplied even for a leaf.
     s.record::<6>(Bus::ExprArray, block.clone(), &g);
+    s.provide(Bus::BlockAxioms, [block.clone(), id.clone(), ax], g.clone());
     s.provide(Bus::BlockHash, [block, id].into_iter().chain(hash), g);
     s
 }

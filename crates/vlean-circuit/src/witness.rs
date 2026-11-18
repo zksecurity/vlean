@@ -30,6 +30,8 @@ fn integer(n: u64) -> Result<F> {
     Ok(F::from_u64(n))
 }
 
+mod family_axioms;
+
 fn valid() -> Inputs {
     Inputs::from_iter([("valid".into(), F::ONE)])
 }
@@ -93,6 +95,8 @@ struct Witness {
     records: Records,
     public: BTreeMap<String, Vec<F>>,
     sets: FxHashMap<Id, Set>,
+    block_axioms: FxHashMap<(Id, Id), Id>,
+    family_axioms: FxHashMap<(Id, u64), family_axioms::FamilyAxioms>,
 }
 
 impl Witness {
@@ -325,7 +329,15 @@ impl Witness {
             ExprNode::Let { ty, value, body } => vec![ty, value, body],
             _ => vec![],
         };
+        if !children.is_empty() {
+            field(&mut row, "ax", self.block_axioms[&(block, id)])?;
+        }
         for (j, child) in children.into_iter().enumerate() {
+            field(
+                &mut row,
+                &format!("child-ax{j}"),
+                self.block_axioms[&(block, child)],
+            )?;
             limbs(
                 &mut row,
                 &format!("child{j}"),
@@ -348,6 +360,7 @@ impl Witness {
             self.sets
                 .insert(set.id, Set::new(digest(set.digest)?, addresses));
         }
+        self.family_axioms(cert, hashes)?;
         let mut singletons = FxHashMap::default();
         for row in &cert.slots.rows {
             if row.node.role == SlotRole::Imported || row.node.kind != SlotKind::Axiom {
@@ -455,8 +468,10 @@ impl Witness {
                         .families
                         .get(&(block, rank))
                         .ok_or_else(|| eyre!("missing inductive block context"))?;
+                    let ax = &self.family_axioms[&(block, rank)];
                     let complete = family.group.last().expect("opened block");
                     if rule.rule == "adm-family-block" {
+                        field(&mut row, "group-axioms", *ax.group.last().unwrap())?;
                         field(&mut row, "group-recursive", complete.recursive.into())?;
                         field(&mut row, "group-erasable", complete.erasable.into())?;
                         limbs(&mut row, "group-spec", complete.spec);
@@ -479,6 +494,9 @@ impl Witness {
                         }
                         let (state, keys, label) = if is_member {
                             let previous = family.group[i];
+                            field(&mut row, "group-axioms", ax.group[i])?;
+                            field(&mut row, "next-group-axioms", ax.group[i + 1])?;
+                            field(&mut row, "member-axioms", *ax.members[i].last().unwrap())?;
                             field(&mut row, "group-recursive", complete.recursive.into())?;
                             field(&mut row, "group-prev-recursive", previous.recursive.into())?;
                             field(&mut row, "group-prev-erasable", previous.erasable.into())?;
@@ -490,6 +508,22 @@ impl Witness {
                             )
                         } else {
                             let j = read_id(rule, "j") as usize;
+                            field(
+                                &mut row,
+                                "previous-member-axioms",
+                                ax.members[i]
+                                    .get(j)
+                                    .copied()
+                                    .ok_or_else(|| eyre!("missing constructor position"))?,
+                            )?;
+                            field(
+                                &mut row,
+                                "member-axioms",
+                                ax.members[i]
+                                    .get(j + 1)
+                                    .copied()
+                                    .ok_or_else(|| eyre!("missing constructor position"))?,
+                            )?;
                             (
                                 *states
                                     .get(j)
@@ -499,6 +533,7 @@ impl Witness {
                             )
                         };
                         let ty = cert.slots.rows[slot as usize].node.ty;
+                        field(&mut row, "type-axioms", self.block_axioms[&(block, ty)])?;
                         for (key, flag) in keys.into_iter().zip(state.flags) {
                             field(&mut row, key, flag.into())?;
                         }
@@ -896,8 +931,8 @@ pub(crate) fn build(
     let cert = normalize::certificate(certificate.clone())?;
     let hashes = Hashes::build(&cert)?;
     let mut witness = Witness::default();
-    witness.stores(&cert, &hashes)?;
     let singletons = witness.axiom_sets(&cert, &hashes)?;
+    witness.stores(&cert, &hashes)?;
     witness.rules(&cert, &singletons, &hashes)?;
     witness.boundaries(&cert, &hashes)?;
 

@@ -247,6 +247,7 @@ impl Recording {
                 .map(|rc| r.apps(&mut tc, rc.rec_const, &prefix))
                 .collect::<R<Vec<_>>>()?;
             let common = [
+                ("ax", first.ind.name as u64),
                 ("block", block),
                 ("rec_entries", rec_entries_id),
                 ("params", params_id),

@@ -662,31 +662,36 @@ impl<'a> Materializer<'a> {
             return error(format!("boundary hash mismatch for {n}"));
         }
         if admitted.is_some() {
-            let mut axes = vec![self.cert.stores.expressions.rows[ty as usize].node.ax];
-            if let Some(v) = value {
-                axes.push(self.cert.stores.expressions.rows[v as usize].node.ax)
-            }
-            let expected = if kind == c::SlotKind::Axiom {
-                {
-                    let mut addresses = self.cert.stores.axiom_sets
-                        [self.cert.stores.expressions.rows[ty as usize].node.ax as usize]
-                        .addresses
-                        .clone()
-                        .unwrap();
-                    addresses.push(frozen.address);
-                    self.axiom_set(addresses)?
+            if !matches!(
+                kind,
+                c::SlotKind::Inductive | c::SlotKind::Constructor | c::SlotKind::Recursor
+            ) {
+                let mut axes = vec![self.cert.stores.expressions.rows[ty as usize].node.ax];
+                if let Some(v) = value {
+                    axes.push(self.cert.stores.expressions.rows[v as usize].node.ax)
                 }
-            } else {
-                self.union(&axes)?
-            };
-            if self.cert.stores.axiom_sets[expected as usize].digest
-                != self.cert.stores.axiom_sets[ax as usize].digest
-            {
-                return error(format!(
-                    "admission axiom-set mismatch for {n}: expected {:?}, found {:?}",
-                    self.cert.stores.axiom_sets[expected as usize].addresses,
-                    self.cert.stores.axiom_sets[ax as usize].addresses
-                ));
+                let expected = if kind == c::SlotKind::Axiom {
+                    {
+                        let mut addresses = self.cert.stores.axiom_sets
+                            [self.cert.stores.expressions.rows[ty as usize].node.ax as usize]
+                            .addresses
+                            .clone()
+                            .unwrap();
+                        addresses.push(frozen.address);
+                        self.axiom_set(addresses)?
+                    }
+                } else {
+                    self.union(&axes)?
+                };
+                if self.cert.stores.axiom_sets[expected as usize].digest
+                    != self.cert.stores.axiom_sets[ax as usize].digest
+                {
+                    return error(format!(
+                        "admission axiom-set mismatch for {n}: expected {:?}, found {:?}",
+                        self.cert.stores.axiom_sets[expected as usize].addresses,
+                        self.cert.stores.axiom_sets[ax as usize].addresses
+                    ));
+                }
             }
         } else {
             let import = c::Import {
@@ -863,14 +868,13 @@ pub fn emit_selected(
                         env.add(c);
                     }
                 } else {
+                    let mut axiom_free = true;
                     for c in members() {
                         let frozen = batch.boundary.get(c.name)?;
                         if frozen.interface != *c {
                             return error("inductive block differs from frozen interface");
                         }
-                        if !frozen.axioms.is_empty() {
-                            return error(format!("{}: inductive admission with axioms is outside the current fragment", selected[0].0));
-                        }
+                        axiom_free &= frozen.axioms.is_empty();
                     }
                     let opts = Options {
                         unfold_theorems: false,
@@ -878,14 +882,16 @@ pub fn emit_selected(
                     let record = &mut batch.recording;
                     let result = match (types.as_slice(), recs.as_slice()) {
                         ([ind], [rec])
-                            if matches!(
-                                ind.kind,
-                                ConstKind::Induct {
-                                    num_params: 0,
-                                    num_indices: 0,
-                                    ..
-                                }
-                            ) && matches!(env.store.node(ind.ty), KExpr::Sort(_)) =>
+                            if axiom_free
+                                && matches!(
+                                    ind.kind,
+                                    ConstKind::Induct {
+                                        num_params: 0,
+                                        num_indices: 0,
+                                        ..
+                                    }
+                                )
+                                && matches!(env.store.node(ind.ty), KExpr::Sort(_)) =>
                         {
                             if ctors.is_empty() {
                                 record.admit_empty_inductive(

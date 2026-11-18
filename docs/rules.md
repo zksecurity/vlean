@@ -756,9 +756,8 @@ minors in constructor order across the block, and its own indices and major prem
 Each recursor has computation rules for its own constructors. A rule closes
 `minor fields calls` as a lambda over parameters, all motives, all minors, and fields.
 Application and closure facts bind every term in these formulas to the
-actual store nodes. The inductive, constructor, and recursor at the last rank have empty
-axiom sets. Their addresses use the original block-relative types, and their info hashes
-use the normal type and computation rule digests.
+actual store nodes. The member addresses use the original block-relative types, and their
+info hashes use the normal type and computation rule digests.
 
 `FamilyHyps` consumes the same field array as `FamilyFields`. A field with zero
 occurrences contributes no hypothesis. Otherwise the fold checks `Uniform` on the raw
@@ -789,6 +788,16 @@ starts at zero and advances by the member's constructor count. The final offset 
 complete minor count. The chain also folds the member spec digests and the block's recursive
 flag. Both sides of each outer link have fixed multiplicity one, so every member row is on
 a chain that reaches the checked block seal.
+
+The block's axiom set is the union from the original inductive and constructor types.
+Block-relative axiom collection treats each reference to a type in the block as empty
+and takes the ordinary axiom set of every external constant. Both chains carry those
+unions to the seal. All members give the same set, and the constructed recursor types and
+computation rules must have no axiom outside it.
+
+The two universe inequalities establish semantic equality. As with `defeq-sort`, this
+may accept some equivalent levels that the pinned kernel's normalization does not identify.
+The recorder still checks the block against the pinned kernel's construction.
 
 **Soundness.** Type formation is proved before the interval starts. Strict ranks and
 disjoint intervals restrict constructor formation to prior admissions and this block's
@@ -1101,14 +1110,14 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `family-fields-nil` | L: `l`; EA: `block, fields, result_indices` | `FamilyFields(block,fields,result_indices,l)=1` @r | — |
 | `family-fields-prop` | E: `A, S, sort, x`; L: `field_level, l`; EA: `block, fields, p, result_indices`; N: `erasable, prefix_erasable, visible` | `FamilyFields(block,fields,result_indices,l)=erasable` @r | 0: `FamilyFields(block,p,result_indices,l)=prefix_erasable`; 1: `Check(A,S)`; 2: `Red(S,sort)` ? (`S=sort`) |
 | `family-fields-snoc` | E: `A, S, sort, x`; L: `field_level, l`; EA: `block, fields, p, result_indices`; N: `erasable, prefix_erasable, visible` | `FamilyFields(block,fields,result_indices,l)=erasable` @r | 0: `FamilyFields(block,p,result_indices,l)=prefix_erasable`; 1: `Check(A,S)`; 2: `Red(S,sort)` ? (`S=sort`); 3: `Leq(field_level,0,l,0)` |
-| `adm-family` | E: `at_major, conclusion, ind_const, ind_entry, major, major_type, motive, motive_sort, motive_tail, motive_ty, rec_applied, rec_body, rec_const, rec_entry, result_sort, t_shifted, terminal`; L: `l, result_level`; EA: `block, ctors, full_indices, indices, major_args, major_array, minors, motives, params, prefix, rec_entries, rhses, shared_params`; LA: `rec_levels, shifted`; C: `c, r`; N: `first, has_k, i, large, offset` | `Admitted(c), Admitted(r)` @r | 0: `LvlLeq(result_level,0,l,0)` ? (`result_level=l`); 1: `LvlLeq(l,0,result_level,0)` ? (`result_level=l`); 2: `OpenTele(t_shifted,block,shared_params,0,full_indices,terminal)`; 3: `Red(terminal,result_sort)` ? (`terminal=result_sort`) |
-| `family-ctor` | E: `S, at_result, constructor, ctor_const, ctor_entry, ind_const, k_shifted, minor, minor_result, minor_ty, motive, rec_applied, result, rhs, rhs_body, rhs_tail, sort`; L: `l`; EA: `block, calls, ctors, fields, full_fields, full_result_indices, hyps, minor_binders, minors, motives, params, prefix, rec_entries, result_indices, rhs_binders, rhses`; LA: `shifted`; C: `c, k, r`; N: `erasable, i, is_rec, j, large, nidx, offset` | `Admitted(k), FamilyChain(block,r,j+1)` @r | 0: `Check(k_ty,S)`; 1: `Red(S,sort)` ? (`S=sort`); 2: `FamilyFields(block,fields,result_indices,l)=erasable`; 3: `OpenTele(k_shifted,block,params,1,full_fields,result)`; 4: `FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields,hyps,calls)=is_rec` |
+| `adm-family` | E: `at_major, conclusion, ind_const, ind_entry, major, major_type, motive, motive_sort, motive_tail, motive_ty, rec_applied, rec_body, rec_const, rec_entry, result_sort, t_shifted, terminal`; L: `l, result_level`; EA: `block, ctors, full_indices, indices, major_args, major_array, minors, motives, params, prefix, rec_entries, rhses, shared_params`; LA: `rec_levels, shifted`; C: `c, r`; N: `first, has_k, i, large, offset`; AX: `ax` | `Admitted(c), Admitted(r)` @r | 0: `LvlLeq(result_level,0,l,0)` ? (`result_level=l`); 1: `LvlLeq(l,0,result_level,0)` ? (`result_level=l`); 2: `OpenTele(t_shifted,block,shared_params,0,full_indices,terminal)`; 3: `Red(terminal,result_sort)` ? (`terminal=result_sort`) |
+| `family-ctor` | E: `S, at_result, constructor, ctor_const, ctor_entry, ind_const, k_shifted, minor, minor_result, minor_ty, motive, rec_applied, result, rhs, rhs_body, rhs_tail, sort`; L: `l`; EA: `block, calls, ctors, fields, full_fields, full_result_indices, hyps, minor_binders, minors, motives, params, prefix, rec_entries, result_indices, rhs_binders, rhses`; LA: `shifted`; C: `c, k, r`; N: `erasable, i, is_rec, j, large, nidx, offset`; AX: `ax` | `Admitted(k), FamilyChain(block,r,j+1)` @r | 0: `Check(k_ty,S)`; 1: `Red(S,sort)` ? (`S=sort`); 2: `FamilyFields(block,fields,result_indices,l)=erasable`; 3: `OpenTele(k_shifted,block,params,1,full_fields,result)`; 4: `FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields,hyps,calls)=is_rec` |
 | `contains-nil` | E: `x`; EA: `xs` | `Contains(xs,x)=0` | — |
 | `contains-snoc` | E: `tail, x`; EA: `p, xs`; N: `bit, inner` | `Contains(xs,x)=bit` | — |
 | `family-hyps-nil` | EA: `block, calls, fields, hyps, motives, params, prefix, rec_entries`; LA: `shifted`; N: `min_depth` | `FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields,hyps,calls)=0` @r | — |
 | `family-hyps-plain` | E: `x`; EA: `block, calls, fields, hyps, motives, params, prefix, previous_fields, rec_entries`; LA: `shifted`; N: `min_depth, prior_rec` | `FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields,hyps,calls)=prior_rec` @r | 0: `FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,previous_fields,hyps,calls)=prior_rec` |
 | `family-hyps-rec` | E: `argument, call_body, cursor, domain, erase_sort, erased, h, hyp_body, hyp_ty, ind_const, motive, motive_at_ix, rec_applied, rec_at_ix, recur_call, terminal, x`; EA: `args, block, calls, fields, full_recursive_indices, hyps, motives, nil, params, prefix, previous_calls, previous_fields, previous_hyps, rec_entries, recursive_indices`; LA: `shifted`; N: `min_depth, nidx, prior_rec, target` | `FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields,hyps,calls)=1` @r | 0: `FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,previous_fields,previous_hyps,previous_calls)=prior_rec`; 1: `OpenTele(domain,block,nil,0,args,cursor)`; 2: `Red(cursor,terminal)` ? (`cursor=terminal`) |
-| `adm-family-block` | L: `l`; EA: `block, minors, motives, params, prefix, prefix_with_motives, rec_entries`; LA: `shifted`; N: `first, large` | `BlockDone(block,first)` @r | — |
+| `adm-family-block` | L: `l`; EA: `block, minors, motives, params, prefix, prefix_with_motives, rec_entries`; LA: `shifted`; N: `first, large`; AX: `ax` | `BlockDone(block,first)` @r | — |
 | `open-tele-nil` | E: `t`; EA: `block, params, xs`; N: `raw` | `OpenTele(t,block,params,raw,xs,t)` @r | — |
 | `open-tele-snoc` | E: `A, X, body, cursor, pi, result, t, x`; EA: `args, block, nil, p, params, xs`; N: `d, raw, shared` | `OpenTele(t,block,params,raw,xs,result)` @r | 0: `OpenTele(t,block,params,raw,p,cursor)`; 1: `Red(cursor,pi)` ? (`cursor=pi`); 2: `DefEq(A,X)` ? (`A=X`) |
 | `uniform-plain` | E: `e`; EA: `block, params`; LA: `levels` | `Uniform(e,block,params,levels)` | — |

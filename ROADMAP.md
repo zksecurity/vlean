@@ -406,7 +406,10 @@ matches `vlean-import`, and every A3 mutation is rejected by the circuit.
         opening syntactic.
   - [x] **Recursive fields exposed by reduction.** Check uniform syntax before opening
         the field, and keep its syntactic recursive flag if reduction erases an occurrence.
-  - [ ] **General non-nested admission.** Cover binder annotations and axiom dependencies.
+  - [x] **Axiom dependencies.** Derive the full block's axiom set from its external references
+        and bind it to every member's core.
+  - [ ] **General non-nested admission.** Cover binder annotations and additional kernel
+        reductions used during type formation.
   - [ ] **Inductive reduction and equality.** Use the checked member infos for iota, projection,
         structure eta, K-like and unit-like rules.
 - [ ] **C2. Literals and quotients.** Nat and String literals, the accelerated Nat operations,

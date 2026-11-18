@@ -5,6 +5,7 @@ pub(super) struct Constructor {
     pub slot: Id,
     erasable: bool,
     nullary: bool,
+    rhs_axioms: Id,
 }
 
 impl Replay<'_, '_> {
@@ -89,7 +90,7 @@ impl Replay<'_, '_> {
         Ok(Fact::FamilyFields(block, fields, indices, l, erasable))
     }
 
-    pub(super) fn family_block(&self) -> Result<()> {
+    pub(super) fn family_block(&self) -> Result<(Vec<Id>, Vec<Id>)> {
         use StructuralFact::*;
         let n = |key| self.n(key);
         let (owner, first, last) = (n("block"), n("first"), self.rank);
@@ -115,6 +116,9 @@ impl Replay<'_, '_> {
         need(Concat(with_motives, minors, n("prefix")))?;
         need(LocalsAfter(minors, array(with_motives)?.fvb))?;
         let mut seen = FxHashSet::default();
+        let mut own_types = FxHashSet::default();
+        let mut roots = Vec::new();
+        let mut generated = Vec::new();
         let mut total = 0;
         let mut erasable = true;
         for i in 0..count {
@@ -128,6 +132,14 @@ impl Replay<'_, '_> {
                 field("offset") == total,
                 "minor order differs from constructor order",
             )?;
+            own_types.insert(field("c"));
+            roots.push(self.stores.slots.get(field("c"))?.ty);
+            generated.push(
+                self.stores
+                    .expressions
+                    .get(self.stores.slots.get(field("r"))?.ty)?
+                    .ax,
+            );
             for slot in [field("c"), field("r")] {
                 require(
                     seen.insert(self.stores.slots.get(slot)?.name),
@@ -145,6 +157,8 @@ impl Replay<'_, '_> {
                     seen.insert(self.stores.slots.get(ctor.slot)?.name),
                     "duplicate name in inductive block",
                 )?;
+                roots.push(self.stores.slots.get(ctor.slot)?.ty);
+                generated.push(ctor.rhs_axioms);
                 erasable &= ctor.erasable;
             }
             total += nctors;
@@ -159,7 +173,27 @@ impl Replay<'_, '_> {
         )?;
         let (_, positive) = self.stores.level_flags(n("l"))?;
         let large = positive || (count == 1 && (total == 0 || (total == 1 && erasable)));
-        require(n("large") == u64::from(large), "incorrect elimination mode")
+        require(n("large") == u64::from(large), "incorrect elimination mode")?;
+
+        let mut visited = FxHashSet::default();
+        let mut external = FxHashSet::default();
+        while let Some(e) = roots.pop() {
+            if !visited.insert(e) {
+                continue;
+            }
+            match self.stores.expressions.get(e)?.node {
+                ExprNode::Const { slot, .. } if !own_types.contains(&slot) => {
+                    external.insert(self.stores.slots.get(slot)?.ax);
+                }
+                ExprNode::App { function, argument } => roots.extend([function, argument]),
+                ExprNode::Pi { domain, body } | ExprNode::Lam { domain, body } => {
+                    roots.extend([domain, body])
+                }
+                ExprNode::Let { ty, value, body } => roots.extend([ty, value, body]),
+                _ => (),
+            }
+        }
+        Ok((external.into_iter().collect(), generated))
     }
 
     fn family_entry(&self, array: &str, field: &str, slot: Id) -> Result<()> {
@@ -200,6 +234,7 @@ impl Replay<'_, '_> {
             "l",
             "large",
             "first",
+            "ax",
         ] {
             require(
                 n(key) == number(&group.fields, key),
@@ -315,12 +350,11 @@ impl Replay<'_, '_> {
     }
 
     fn family_member(&self, member: &vlean_cert::Slot) -> Result<()> {
+        let expected = self.stores.axioms.get(self.n("ax"))?;
         require(
             member.role == (SlotRole::Admitted { rank: self.rank })
                 && member.value.is_none()
-                && self.stores.expressions.get(member.ty)?.ax == member.ax
-                && self.stores.axioms.get(member.ax)?.digest
-                    == hash::to_u32s(&hash::axiom_set(&[])?),
+                && self.stores.axioms.get(member.ax)?.digest == expected.digest,
             "invalid family member rank, value or axiom set",
         )
     }
@@ -417,6 +451,7 @@ impl Replay<'_, '_> {
             "motives",
             "offset",
             "large",
+            "ax",
         ] {
             require(
                 n(key) == number(&header.fields, key),
@@ -488,6 +523,7 @@ impl Replay<'_, '_> {
                 slot,
                 erasable: erasable == 1,
                 nullary: array(fields)?.len == 0,
+                rhs_axioms: self.stores.expressions.get(n("rhs"))?.ax,
             },
         ))
     }

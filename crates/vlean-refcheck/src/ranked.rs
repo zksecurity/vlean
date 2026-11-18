@@ -140,7 +140,20 @@ impl Facts {
                 .insert((Fact::ConstType(id, slot.u, slot.ty), rank));
             Fact::Admitted(id)
         } else if name == "adm-family-block" {
-            return replay.family_block();
+            let expected = stores.axioms.get(replay.n("ax"))?.digest;
+            let (roots, generated) = replay.family_block()?;
+            let inferred = stores.axiom_union(&roots, None)?;
+            require(
+                hash::to_u32s(&inferred) == expected,
+                "inductive block axiom set mismatch",
+            )?;
+            let mut check = generated;
+            check.push(number(&row.fields, "ax"));
+            let included = stores.axiom_union(&check, None)?;
+            return require(
+                hash::to_u32s(&included) == expected,
+                "recursor uses an axiom outside its block",
+            );
         } else if name == "adm-family" {
             for id in replay.family_admission()? {
                 let slot = stores.slots.get(id)?;

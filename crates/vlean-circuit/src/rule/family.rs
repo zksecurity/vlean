@@ -191,6 +191,7 @@ impl Rule<'_> {
                 self.n("minors"),
                 self.n("l"),
                 self.n("large"),
+                self.n("ax"),
                 self.n("first"),
                 self.rank.clone(),
             ])
@@ -215,6 +216,7 @@ impl Rule<'_> {
                     "rec_applied",
                     "l",
                     "large",
+                    "ax",
                 ]
                 .map(|key| self.n(key)),
             )
@@ -223,11 +225,11 @@ impl Rule<'_> {
             .collect()
     }
 
-    fn family_group_state(context: &[E], i: E, offset: E, flags: [E; 2], spec: D) -> Vec<E> {
+    fn family_group_state(context: &[E], i: E, offset: E, flags: [E; 2], spec: D, ax: E) -> Vec<E> {
         context
             .iter()
             .cloned()
-            .chain([i, offset])
+            .chain([i, offset, ax])
             .chain(flags)
             .chain(spec)
             .collect()
@@ -277,9 +279,15 @@ impl Rule<'_> {
                 c(0),
                 [c(0), c(1)],
                 std::array::from_fn(|_| c(0)),
+                c(0),
             ),
             self.g.clone(),
         );
+        let ax = self.s.input("group-axioms");
+        let (_, _, actual) = crate::axiom::set(&mut self.s, ax.clone(), &self.g);
+        let claimed_set = self.n("ax");
+        let (_, _, claimed) = crate::axiom::set(&mut self.s, claimed_set, &self.g);
+        self.s.digest_eq(&self.g, &actual, &claimed);
         self.need(
             Bus::FamilyGroupChain,
             Self::family_group_state(
@@ -288,6 +296,7 @@ impl Rule<'_> {
                 nminors.clone(),
                 [recursive.clone(), erasable.clone()],
                 chain,
+                ax,
             ),
         );
         let result_level = self.n("l");
@@ -303,11 +312,11 @@ impl Rule<'_> {
         self.give(Bus::BlockDone, [block, first, last]);
     }
 
-    fn family_chain(context: &[E], j: E, flags: [E; 3], spec: D, rules: D) -> Vec<E> {
+    fn family_chain(context: &[E], j: E, flags: [E; 3], spec: D, rules: D, ax: E) -> Vec<E> {
         context
             .iter()
             .cloned()
-            .chain([j])
+            .chain([j, ax])
             .chain(flags)
             .chain(spec)
             .chain(rules)
@@ -323,16 +332,33 @@ impl Rule<'_> {
         digest
     }
 
+    fn block_axioms(&mut self, ty: E) -> E {
+        let ax = self.s.input("type-axioms");
+        self.need(Bus::BlockAxioms, [self.n("block"), ty, ax.clone()]);
+        ax
+    }
+
     fn publish_family_member(&mut self, id: E, member: Slot, role: u32, j: E, root: &D, info: D) {
-        let ty = expression(&mut self.s, &self.g, member.ty.clone());
-        self.eq(ty.ax, member.ax.clone());
+        self.family_expression_axioms(member.ty.clone());
         self.need(
             Bus::FamilyName,
             [self.n("block"), id.clone()]
                 .into_iter()
                 .chain(member.name.clone()),
         );
-        self.publish_inductive_member(id, member, (role, self.n("i"), j), root, info);
+        self.publish_inductive_member(
+            id,
+            member,
+            (role, self.n("i"), j),
+            root,
+            (info, self.n("ax")),
+        );
+    }
+
+    fn family_expression_axioms(&mut self, e: E) {
+        let expression = expression(&mut self.s, &self.g, e);
+        let ax = self.n("ax");
+        self.need(Bus::AxiomUnion, [ax.clone(), ax, expression.ax, c(0)]);
     }
 
     pub(super) fn family_admission(&mut self) {
@@ -437,6 +463,7 @@ impl Rule<'_> {
         );
 
         let context = self.family_context(nidx.clone(), root.clone());
+        let member_ax = self.s.input("member-axioms");
         self.need(
             Bus::FamilyChain,
             Self::family_chain(
@@ -445,6 +472,7 @@ impl Rule<'_> {
                 [recursive.clone(), erasable.clone(), nullary.clone()],
                 spec_chain,
                 rule_chain.clone(),
+                member_ax.clone(),
             ),
         );
         let i = self.n("i");
@@ -452,6 +480,7 @@ impl Rule<'_> {
         let prior_rec = self.s.flag(&self.g, "group-prev-recursive");
         let prior_erasable = self.s.flag(&self.g, "group-prev-erasable");
         let offset = self.n("offset");
+        let prior_ax = self.s.input("group-axioms");
         self.need(
             Bus::FamilyGroupChain,
             Self::family_group_state(
@@ -460,6 +489,7 @@ impl Rule<'_> {
                 offset.clone(),
                 [prior_rec.clone(), prior_erasable.clone()],
                 prior_spec.clone(),
+                prior_ax.clone(),
             ),
         );
         let is_first = self.s.is_zero(&self.g, i.clone());
@@ -473,6 +503,11 @@ impl Rule<'_> {
             self.bit_or(prior_rec, recursive),
             self.s.and(prior_erasable, erasable),
         ];
+        let group_ax = self.s.input("next-group-axioms");
+        self.need(
+            Bus::AxiomUnion,
+            [group_ax.clone(), prior_ax, member_ax, c(0)],
+        );
         self.s.provide_once(
             Bus::FamilyGroupChain,
             Self::family_group_state(
@@ -481,6 +516,7 @@ impl Rule<'_> {
                 offset + nctors.clone(),
                 flags,
                 next_spec,
+                group_ax,
             ),
             self.g.clone(),
         );
@@ -515,6 +551,7 @@ impl Rule<'_> {
         let ind_block = self.relative_type(ind.ty.clone(), "ind-block");
         let initial_spec = self.s.compress(&self.g, ind.name.clone(), ind_block);
         let initial_rules = self.s.record(Bus::ExprHash, rec.ty.clone(), &self.g);
+        let initial_ax = self.block_axioms(ind.ty.clone());
         self.give(
             Bus::FamilyChain,
             Self::family_chain(
@@ -523,6 +560,7 @@ impl Rule<'_> {
                 [c(0), c(1), c(1)],
                 initial_spec,
                 initial_rules,
+                initial_ax,
             ),
         );
 
@@ -719,6 +757,7 @@ impl Rule<'_> {
         let prior = ["prev-recursive", "prev-erasable", "prev-nullary"]
             .map(|key| self.s.flag(&self.g, key));
         let [spec_prev, rule_prev] = ["spec-chain", "rule-chain"].map(|key| self.s.digest(key));
+        let prior_ax = self.s.input("previous-member-axioms");
         self.need(
             Bus::FamilyChain,
             Self::family_chain(
@@ -727,6 +766,7 @@ impl Rule<'_> {
                 prior.clone(),
                 spec_prev.clone(),
                 rule_prev.clone(),
+                prior_ax.clone(),
             ),
         );
         let ctor_ty = self.relative_type(ctor.ty.clone(), "ctor-block");
@@ -739,6 +779,7 @@ impl Rule<'_> {
             std::slice::from_ref(&root),
         );
         let rhs = self.s.record(Bus::ExprHash, self.n("rhs"), &self.g);
+        self.family_expression_axioms(self.n("rhs"));
         let rule = self.s.tagged(
             &self.g,
             tag::REC_RULE,
@@ -754,9 +795,19 @@ impl Rule<'_> {
             self.s.and(erase_prev, erasable),
             self.s.and(nullary_prev, nullary),
         ];
+        let ctor_ax = self.block_axioms(ctor.ty.clone());
+        let next_ax = self.s.input("member-axioms");
+        self.need(Bus::AxiomUnion, [next_ax.clone(), prior_ax, ctor_ax, c(0)]);
         self.give(
             Bus::FamilyChain,
-            Self::family_chain(&context, j.clone() + c(1), flags, spec_next, rule_next),
+            Self::family_chain(
+                &context,
+                j.clone() + c(1),
+                flags,
+                spec_next,
+                rule_next,
+                next_ax,
+            ),
         );
 
         let kh = self.s.record(Bus::ExprHash, ctor.ty.clone(), &self.g);

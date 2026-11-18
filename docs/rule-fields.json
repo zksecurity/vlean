@@ -2504,6 +2504,7 @@
       "fields": {
         "c": "slot",
         "r": "slot",
+        "ax": "axiom_set",
         "block": "expression_array",
         "params": "expression_array",
         "indices": "expression_array",
@@ -2579,6 +2580,7 @@
       "fields": {
         "c": "slot",
         "r": "slot",
+        "ax": "axiom_set",
         "block": "expression_array",
         "params": "expression_array",
         "ind_const": "expression",
@@ -2783,6 +2785,7 @@
     {
       "rule": "adm-family-block",
       "fields": {
+        "ax": "axiom_set",
         "block": "expression_array",
         "rec_entries": "expression_array",
         "params": "expression_array",

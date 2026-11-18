@@ -97,8 +97,8 @@ impl Rule<'_> {
             &[rec.u.clone(), c(0), c(0), c(1), minors.clone(), k, minors],
             &[rec_chain],
         );
-        self.publish_inductive_member(id, ind, (0, c(0), c(0)), &block, ind_info);
-        self.publish_inductive_member(rec_id, rec, (2, c(0), c(0)), &block, rec_info);
+        self.publish_inductive_member(id, ind, (0, c(0), c(0)), &block, (ind_info, c(0)));
+        self.publish_inductive_member(rec_id, rec, (2, c(0), c(0)), &block, (rec_info, c(0)));
         block
     }
 
@@ -141,13 +141,13 @@ impl Rule<'_> {
         slot: Slot,
         (role, member_index, ctor_index): (u32, E, E),
         block: &D,
-        info: D,
+        (info, axioms): (D, E),
     ) {
         self.eq(slot.rank, self.rank.clone());
         self.eq(slot.has_value, c(0));
-        let empty = crate::axiom::empty().map(E::constant);
-        let [_, _, a, b, d, e, f, h, i, j] = self.s.record(Bus::AxiomSet, slot.ax, &self.g);
-        self.s.digest_eq(&self.g, &[a, b, d, e, f, h, i, j], &empty);
+        let (_, _, ax) = crate::axiom::set(&mut self.s, slot.ax, &self.g);
+        let (_, _, expected) = crate::axiom::set(&mut self.s, axioms, &self.g);
+        self.s.digest_eq(&self.g, &ax, &expected);
         let address = self.s.tagged(
             &self.g,
             tag::ADDR_MEMBER,
@@ -159,9 +159,7 @@ impl Rule<'_> {
             Bus::Address,
             std::iter::once(id.clone()).chain(address.clone()),
         );
-        let core = self
-            .s
-            .tagged(&self.g, tag::CORE, &[], &[address, info, empty]);
+        let core = self.s.tagged(&self.g, tag::CORE, &[], &[address, info, ax]);
         self.give(Bus::ExportCore, std::iter::once(id.clone()).chain(core));
         self.conclusion(Bus::Admitted, [id.clone()]);
         self.conclusion(Bus::ConstType, [id, slot.u, slot.ty]);
@@ -453,7 +451,7 @@ impl Rule<'_> {
             &[ctor.u.clone(), c(0), nfields],
             &[ty],
         );
-        self.publish_inductive_member(ctor_id, ctor, (1, c(0), j), &block, info);
+        self.publish_inductive_member(ctor_id, ctor, (1, c(0), j), &block, (info, c(0)));
     }
 }
 

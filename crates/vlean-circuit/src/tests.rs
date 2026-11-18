@@ -208,6 +208,19 @@ const BATCHES: &[(&str, &str, &[&str])] = &[
             "ErasedField.rec",
         ],
     ),
+    (
+        "Inductive axiom dependencies",
+        INDUCTIVES,
+        &[
+            "LeftDependency",
+            "AxiomLeft",
+            "AxiomRight",
+            "AxiomLeft.step",
+            "AxiomRight.step",
+            "AxiomLeft.rec",
+            "AxiomRight.rec",
+        ],
+    ),
 ];
 
 fn emit(source: &str, names: &[&str]) -> Certificate {
@@ -1751,4 +1764,44 @@ fn recursive_field_checks_preserve_occurrences_erased_by_reduction() {
         let (traces, _) = crate::witness::build(&circuit, &cert, &vk).unwrap();
         reject_trace(&engine, &circuit, &traces, label);
     }
+}
+
+#[test]
+fn inductive_axiom_sets_cover_every_member_of_the_block() {
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+    let mut cert = emit(INDUCTIVES, &["AxiomLeft", "AxiomRight.rec"]);
+    let reference = vlean_refcheck::check(&cert).unwrap();
+    assert_eq!(reference.exports[0].axioms, reference.exports[1].axioms);
+    let mut sets: Vec<_> = cert
+        .imports
+        .iter()
+        .filter_map(|import| {
+            cert.stores
+                .axiom_sets
+                .iter()
+                .find(|set| set.digest == import.axioms)
+        })
+        .collect();
+    sets.sort_unstable_by_key(|set| set.id);
+    sets.dedup_by_key(|set| set.id);
+    assert_eq!(sets.len(), 2);
+    assert_ne!(reference.exports[0].axioms, sets[0].digest);
+    assert_ne!(reference.exports[0].axioms, sets[1].digest);
+    let partial = sets[0].id;
+    cert.rules
+        .iter_mut()
+        .find(|r| r.rule == "adm-family-block")
+        .unwrap()
+        .fields
+        .insert("ax".into(), Field::Integer(partial));
+    assert!(vlean_refcheck::check(&cert).is_err());
+    let (traces, _) = crate::witness::build(&circuit, &cert, &vk).unwrap();
+    reject_trace(
+        &engine,
+        &circuit,
+        &traces,
+        "axiom dependency omitted at the block seal",
+    );
 }

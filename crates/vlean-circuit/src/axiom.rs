@@ -10,7 +10,7 @@ fn empty_limbs() -> D {
     empty().map(E::constant)
 }
 
-fn set(s: &mut Spec, id: E, g: &E) -> (E, E, D) {
+pub(crate) fn set(s: &mut Spec, id: E, g: &E) -> (E, E, D) {
     let [len, open, a, b, c, d, e, f, h, i] = s.record(Bus::AxiomSet, id, g);
     (len, open, [a, b, c, d, e, f, h, i])
 }

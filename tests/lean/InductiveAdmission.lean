@@ -88,3 +88,16 @@ def Ignores (_ : Type u) := Nat
 set_option genSizeOf false in
 inductive ErasedField where
   | mk : Ignores ErasedField → ErasedField
+
+axiom LeftDependency : Type
+axiom RightDependency : Type
+
+section
+set_option genSizeOf false
+mutual
+  inductive AxiomLeft where
+    | step : LeftDependency → AxiomRight → AxiomLeft
+  inductive AxiomRight where
+    | step : RightDependency → AxiomLeft → AxiomRight
+end
+end

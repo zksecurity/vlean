@@ -97,6 +97,7 @@ pub(crate) enum Bus {
     FamilyName,
     OpenTele,
     Uniform,
+    BlockAxioms,
 }
 
 impl Bus {
