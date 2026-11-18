@@ -1931,11 +1931,13 @@ was reported unchecked.
 ### 11.12 Direct constructor admission (C1)
 
 Singleton unindexed sort-valued types with no term parameters now admit ordered nullary
-and unary direct-recursive constructors into the same kernel proof as the type and recursor.
+and unary constructors into the same kernel proof as the type and recursor.
 The result sort must be uniformly positive or uniformly zero. The proposition case derives
 small or large elimination from the constructor count and derives the K flag from the
-sole constructor's arity. All slots share one admission rank because the restricted constructor
-and recursor shapes are established structurally.
+sole constructor's arity. The positive-sort case supports a closed nonrecursive unary field
+with an empty axiom set. Its typing and universe bounds are checked at earlier ranks. The
+recursor's field domain is the original domain with shifted universe parameters. All block
+members share one admission rank because the remaining shapes are established structurally.
 General telescope admission still requires the staged facts of section 8.9.
 
 The witness provides parallel constructor and rule arrays. The AIR uses a prefix fold over
@@ -1948,7 +1950,9 @@ well-formedness model remains unfinished.
 
 The closed fixture proves all member cores of `Nat`, `Bool`, the universe-polymorphic `Chain`,
 `True`, a proposition with two constructors, and a proposition with a unary recursive
-constructor. The reference and native circuit commitments are compared with the importer.
+constructor. `NatBox` consumes the checked `Nat` interface from the same batch. The
+universe-polymorphic `UniverseBox` exercises the shift of a nonrecursive field. Reference
+and native circuit commitments are compared with the importer.
 Opus 5.5 review found no soundness defect in the positive-sort admission.
 Indexed, mutual, nested, and general constructor fields still require their respective
 admission rules.

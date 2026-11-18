@@ -71,6 +71,7 @@ pub(crate) enum Bus {
     DirectPrefix,
     DirectBlock,
     CtorName,
+    CtorField,
 }
 
 impl Bus {

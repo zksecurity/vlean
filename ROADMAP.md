@@ -369,6 +369,9 @@ matches `vlean-import`, and every A3 mutation is rejected by the circuit.
         parameters or indices and any ordered list of nullary and unary direct-recursive
         constructors. Verify the recursor type and every computation rule, including
         `Nat`, `Bool`, and `True`.
+  - [x] **Typed unary fields.** Admit a closed nonrecursive field in the positive-sort slice
+        using earlier typing and universe evidence, a block occurrence check, and recursor
+        universe instantiation. Verify the one-field structures `NatBox` and `UniverseBox`.
   - [ ] **Admission with constructors and indices.** Bind the complete block membership and
         block-relative hashes, check telescope and positivity premises, then construct the
         recursors and verify their rule payloads. Cover indexed and mutual blocks.

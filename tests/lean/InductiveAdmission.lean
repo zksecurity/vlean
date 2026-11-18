@@ -19,3 +19,9 @@ inductive Chain : Type u where
 
 inductive PropCycle : Prop where
   | step : PropCycle → PropCycle
+
+structure NatBox where
+  value : Nat
+
+structure UniverseBox : Type (u + 1) where
+  carrier : Type u

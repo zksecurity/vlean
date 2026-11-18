@@ -1,4 +1,4 @@
-use rustc_hash::FxHashSet;
+use rustc_hash::{FxHashMap, FxHashSet};
 use vlean_cert::{ArrayNode, ExprNode, Id, LevelNode, RuleInstance, SlotKind, SlotRole};
 use vlean_hash as hash;
 
@@ -20,19 +20,31 @@ enum Fact {
 }
 
 #[derive(Default)]
-pub(crate) struct Facts(FxHashSet<(Fact, u64)>);
+pub(crate) struct Facts {
+    judgments: FxHashSet<(Fact, u64)>,
+    fields: FxHashMap<(Id, Id, Id), u64>,
+}
 
 impl Facts {
     pub fn import_type(&mut self, id: Id, u: u64, ty: Id) {
-        self.0.insert((Fact::ConstType(id, u, ty), 0));
+        self.judgments.insert((Fact::ConstType(id, u, ty), 0));
     }
 
     pub fn import_value(&mut self, id: Id, value: Id) {
-        self.0.insert((Fact::ConstValue(id, value), 0));
+        self.judgments.insert((Fact::ConstValue(id, value), 0));
     }
 
     pub fn admitted(&self, id: Id, rank: u64) -> bool {
-        self.0.contains(&(Fact::Admitted(id), rank))
+        self.judgments.contains(&(Fact::Admitted(id), rank))
+    }
+
+    pub fn ctor_field(&self, ind: Id, ctor: Id, domain: Id, rank: u64) -> Result<()> {
+        require(
+            self.fields
+                .get(&(ind, ctor, domain))
+                .is_some_and(|&r| r < rank),
+            "missing prior constructor field check",
+        )
     }
 
     pub fn validate(
@@ -59,20 +71,26 @@ impl Facts {
             replay.reduction()?
         } else if name.starts_with("defeq-") {
             replay.equality()?
+        } else if name == "ctor-field" {
+            let key = replay.check_ctor_field()?;
+            self.fields.entry(key).or_insert(rank);
+            return Ok(());
         } else if name == "adm-empty" {
             for id in replay.empty_admission()? {
                 let slot = stores.slots.get(id)?;
-                self.0.insert((Fact::ConstType(id, slot.u, slot.ty), rank));
-                self.0.insert((Fact::Admitted(id), rank));
+                self.judgments
+                    .insert((Fact::ConstType(id, slot.u, slot.ty), rank));
+                self.judgments.insert((Fact::Admitted(id), rank));
             }
             return Ok(());
         } else if matches!(name, "adm-direct" | "adm-direct-prop") {
             let block = &hashes.direct_blocks[&replay.n("c")];
-            block.validate(stores, structural, rank)?;
+            block.validate(stores, structural, self, rank)?;
             for (id, _, _) in block.address_roles() {
                 let slot = stores.slots.get(id)?;
-                self.0.insert((Fact::ConstType(id, slot.u, slot.ty), rank));
-                self.0.insert((Fact::Admitted(id), rank));
+                self.judgments
+                    .insert((Fact::ConstType(id, slot.u, slot.ty), rank));
+                self.judgments.insert((Fact::Admitted(id), rank));
             }
             return Ok(());
         } else if name.starts_with("adm-") {
@@ -92,9 +110,10 @@ impl Facts {
                 hash::to_u32s(&digest) == stores.axioms.get(slot.ax)?.digest,
                 "admission axiom set mismatch",
             )?;
-            self.0.insert((Fact::ConstType(id, slot.u, slot.ty), rank));
+            self.judgments
+                .insert((Fact::ConstType(id, slot.u, slot.ty), rank));
             if slot.kind == SlotKind::Definition {
-                self.0.insert((
+                self.judgments.insert((
                     Fact::ConstValue(id, slot.value.expect("checked definition value")),
                     rank,
                 ));
@@ -112,7 +131,7 @@ impl Facts {
             }
             _ => (),
         }
-        self.0.insert((conclusion, rank));
+        self.judgments.insert((conclusion, rank));
         Ok(())
     }
 }
@@ -146,7 +165,7 @@ impl Replay<'_, '_> {
     fn premise(&self, index: usize, fact: Fact) -> Result<()> {
         let rank = self.premise_rank(index);
         require(rank < self.rank, "premise rank must be strictly smaller")?;
-        if self.facts.0.contains(&(fact, rank)) {
+        if self.facts.judgments.contains(&(fact, rank)) {
             Ok(())
         } else {
             Err(Error(format!(
@@ -682,6 +701,41 @@ impl Replay<'_, '_> {
             _ => return Err(Error("unsupported equality rule".into())),
         }
         Ok(DefEq(a, b))
+    }
+
+    fn check_ctor_field(&self) -> Result<(Id, Id, Id)> {
+        let n = |f| self.n(f);
+        let [ind, ctor, field] = [n("c"), n("k"), n("A")];
+        let slot = self.stores.slots.get(ind)?;
+        require(
+            slot.kind == SlotKind::Inductive
+                && self.stores.expressions.get(slot.ty)?.node == ExprNode::Sort { level: n("l_i") },
+            "incorrect inductive universe in field check",
+        )?;
+        self.structural.premise(StructuralFact::Pos(n("l_i")))?;
+        self.stores.declaration_expr(field, slot.u)?;
+        let ax = self.stores.expressions.get(field)?.ax;
+        require(
+            canonical(self.stores.axioms.get(ax)?.digest)? == hash::axiom_set(&[])?,
+            "constructor field has axioms",
+        )?;
+        require(
+            matches!(self.stores.expressions.get(n("self"))?.node, ExprNode::Const { slot, .. } if slot == ind),
+            "field occurrence check is for another inductive",
+        )?;
+        let block = self.stores.expression_arrays.get(n("block"))?;
+        require(
+            block.len == 1
+                && matches!(block.node, ArrayNode::Snoc { entry, .. } if entry == n("self")),
+            "field occurrence check requires a singleton block",
+        )?;
+        self.structural
+            .premise(StructuralFact::Occurs(field, n("block"), 0))?;
+        self.expr("sort_a", ExprNode::Sort { level: n("l_a") })?;
+        self.premise(0, Fact::Check(field, n("S")))?;
+        self.optional_red(1, n("S"), n("sort_a"))?;
+        self.premise(2, Fact::Leq(n("l_a"), 0, n("l_i"), 0))?;
+        Ok((ind, ctor, field))
     }
 
     fn empty_admission(&self) -> Result<[Id; 2]> {

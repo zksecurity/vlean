@@ -9,6 +9,7 @@ pub(crate) struct DirectBlock {
     pub levels: Id,
     pub rec: Id,
     pub major: Id,
+    pub proposition: bool,
     pub nil: [Id; 2],
     pub members: Vec<DirectMember>,
     pub result: Id,
@@ -24,11 +25,12 @@ pub(crate) struct DirectMember {
     pub rhs: Id,
     pub prefix: [Id; 2],
     pub next: [Id; 2],
-    pub unary: bool,
+    pub recursive_field: bool,
+    pub field: Option<(Id, u64)>,
     pub name: Digest,
     pub cursor: Id,
     pub body: Id,
-    pub recursive: bool,
+    pub recursive_prefix: bool,
     pub spec_chain: Digest,
     pub rule_chain: Digest,
 }
@@ -38,6 +40,14 @@ struct Cell {
     id: Id,
     prefix: Id,
     entry: Id,
+}
+
+struct Constructor {
+    entry: Cell,
+    slot: Id,
+    name: Digest,
+    recursive: bool,
+    domain: Option<Id>,
 }
 
 fn cells(cert: &Certificate, mut id: Id) -> Result<(Id, Vec<Cell>)> {
@@ -54,7 +64,11 @@ fn cells(cert: &Certificate, mut id: Id) -> Result<(Id, Vec<Cell>)> {
 }
 
 impl DirectBlock {
-    pub(super) fn open(hashes: &mut Hashes<'_>, row: &RuleInstance) -> Result<Self> {
+    pub(super) fn open(
+        hashes: &mut Hashes<'_>,
+        row: &RuleInstance,
+        field_ranks: &FxHashMap<(Id, Id, Id), u64>,
+    ) -> Result<Self> {
         let n = |key| match row.fields[key] {
             Field::Integer(n) => n,
             _ => unreachable!("normalized direct admission field"),
@@ -87,9 +101,6 @@ impl DirectBlock {
         let ind_name = digest(ind.name)?;
         let self_hash = hash::expr_self(0, &hashes.values[&levels_node])?;
         let unary_hash = hash::expr_pi(&self_hash, &self_hash);
-        let fields =
-            |s: &vlean_cert::Slot| u64::from(matches!(hashes.expr(s.ty), ExprNode::Pi { .. }));
-
         let constructors = entries
             .into_iter()
             .map(|cell| {
@@ -97,20 +108,37 @@ impl DirectBlock {
                     return Err(eyre!("expected constructor constant in direct admission"));
                 };
                 let ctor_slot = slot(ctor);
-                Ok((cell, ctor, digest(ctor_slot.name)?, fields(ctor_slot) != 0))
+                let (recursive, domain) = match *hashes.expr(ctor_slot.ty) {
+                    ExprNode::Pi { domain, body } if domain == body => (true, None),
+                    ExprNode::Pi { domain, .. } => (false, Some(domain)),
+                    _ => (false, None),
+                };
+                Ok(Constructor {
+                    entry: cell,
+                    slot: ctor,
+                    name: digest(ctor_slot.name)?,
+                    recursive,
+                    domain,
+                })
             })
             .collect::<Result<Vec<_>>>()?;
 
         let mut spec_chain = hash::compress(&ind_name, &ind_hash);
         let mut before = Vec::with_capacity(constructors.len());
         let mut recursive = false;
-        for &(_, _, name, unary) in &constructors {
+        for ctor in &constructors {
             before.push((spec_chain, recursive));
-            spec_chain = hash::compress(
-                &hash::compress(&spec_chain, &name),
-                if unary { &unary_hash } else { &self_hash },
-            );
-            recursive |= unary;
+            let relative = if let Some(domain) = ctor.domain {
+                let domain = Node::Expr(domain);
+                hashes.compute(domain)?;
+                hash::expr_pi(&hashes.values[&domain], &self_hash)
+            } else if ctor.recursive {
+                unary_hash
+            } else {
+                self_hash
+            };
+            spec_chain = hash::compress(&hash::compress(&spec_chain, &ctor.name), &relative);
+            recursive |= ctor.recursive;
         }
         let count = constructors.len() as u64;
         let spec = hash::hash_tagged(hash::tag::IND_SPEC, &[count], &[spec_chain])?;
@@ -126,8 +154,8 @@ impl DirectBlock {
         };
         publish(id, 0, 0)?;
         publish(rec_id, 2, 0)?;
-        for (j, &(_, ctor, _, _)) in constructors.iter().enumerate() {
-            publish(ctor, 1, j as u64)?;
+        for (j, ctor) in constructors.iter().enumerate() {
+            publish(ctor.slot, 1, j as u64)?;
         }
 
         hashes.compute(rec_ty)?;
@@ -135,7 +163,7 @@ impl DirectBlock {
         let [motive, mut cursor] = pi(hashes, rec_slot.ty)?;
         let [major, _] = pi(hashes, motive)?;
         let mut members = Vec::with_capacity(constructors.len());
-        for (((entry, ctor, name, unary), rule), (spec_before, rec_before)) in
+        for ((ctor, rule), (spec_before, rec_before)) in
             constructors.into_iter().zip(rhs).zip(before)
         {
             let mut body = rule.entry;
@@ -145,25 +173,36 @@ impl DirectBlock {
                 };
                 body = next;
             }
+            let [minor, next] = pi(hashes, cursor)?;
+            let field = if let Some(domain) = ctor.domain {
+                let rank = field_ranks
+                    .get(&(id, ctor.slot, domain))
+                    .copied()
+                    .unwrap_or(0);
+                Some((pi(hashes, minor)?[0], rank))
+            } else {
+                None
+            };
             members.push(DirectMember {
-                constructor: ctor,
-                entry: entry.entry,
+                constructor: ctor.slot,
+                entry: ctor.entry.entry,
                 rhs: rule.entry,
-                prefix: [entry.prefix, rule.prefix],
-                next: [entry.id, rule.id],
-                unary,
-                name,
+                prefix: [ctor.entry.prefix, rule.prefix],
+                next: [ctor.entry.id, rule.id],
+                recursive_field: ctor.recursive,
+                field,
+                name: ctor.name,
                 cursor,
                 body,
-                recursive: rec_before,
+                recursive_prefix: rec_before,
                 spec_chain: spec_before,
                 rule_chain,
             });
-            cursor = pi(hashes, cursor)?[1];
+            cursor = next;
             let rhs = Node::Expr(rule.entry);
             hashes.compute(rhs)?;
-            let addr = hashes.values[&Node::Address(ctor)];
-            let nfields = u64::from(unary);
+            let addr = hashes.values[&Node::Address(ctor.slot)];
+            let nfields = u64::from(ctor.recursive || ctor.domain.is_some());
             let digest = hash::rec_rule(&hash::RecRule {
                 ctor: addr,
                 nfields,
@@ -171,12 +210,12 @@ impl DirectBlock {
             })?;
             rule_chain = hash::compress(&rule_chain, &digest);
 
-            let cslot = slot(ctor);
+            let cslot = slot(ctor.slot);
             let ty = Node::Expr(cslot.ty);
             hashes.compute(ty)?;
             let info = hash::constructor_info(cslot.u, 0, nfields, &hashes.values[&ty])?;
             hashes.declarations.insert(
-                ctor,
+                ctor.slot,
                 AddrInfo {
                     address: addr,
                     info,
@@ -208,6 +247,7 @@ impl DirectBlock {
             levels,
             rec,
             major,
+            proposition: row.rule == "adm-direct-prop",
             nil: [cnil, rnil],
             members,
             result: cursor,

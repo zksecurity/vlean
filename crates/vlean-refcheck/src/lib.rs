@@ -121,6 +121,7 @@ pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result
     let mut structural = structural::Structural::default();
     let mut ranked = Vec::new();
     let mut unranked = Vec::new();
+    let mut direct = Vec::new();
     for (index, row) in certificate.rules.iter().enumerate() {
         let checked = (|| {
             catalog().validate_rule_shape(row)?;
@@ -139,7 +140,7 @@ pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result
                     )?;
                 }
                 if matches!(row.rule.as_str(), "adm-direct" | "adm-direct-prop") {
-                    hashes.direct_block(&stores, row)?;
+                    direct.push((rank, index, row));
                 }
                 ranked.push((rank, index, row));
             } else {
@@ -151,6 +152,12 @@ pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result
             Ok(())
         })();
         checked.map_err(|error| rule_error(index, row, error))?;
+    }
+    direct.sort_unstable_by_key(|&(rank, index, _)| (rank, index));
+    for (_, index, row) in direct {
+        hashes
+            .direct_block(&stores, row)
+            .map_err(|error| rule_error(index, row, error))?;
     }
     for (index, row) in unranked {
         structural

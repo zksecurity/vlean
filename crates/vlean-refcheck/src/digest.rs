@@ -103,21 +103,18 @@ impl<'a> Digests<'a> {
         let ind_ty = self.expr(stores, ind.ty)?;
         let self_digest = hash::expr_self(0, &self.levels(stores, block.levels)?)?;
         let unary_digest = hash::expr_pi(&self_digest, &self_digest);
-        let specs = block
-            .constructors
-            .iter()
-            .map(|ctor| {
-                let name = canonical(stores.slots.get(ctor.slot)?.name)?;
-                Ok((
-                    name,
-                    if ctor.unary {
-                        unary_digest
-                    } else {
-                        self_digest
-                    },
-                ))
-            })
-            .collect::<Result<_>>()?;
+        let mut specs = Vec::with_capacity(block.constructors.len());
+        for ctor in &block.constructors {
+            let name = canonical(stores.slots.get(ctor.slot)?.name)?;
+            let ty = if let Some(field) = ctor.field {
+                hash::expr_pi(&self.expr(stores, field)?, &self_digest)
+            } else if ctor.recursive {
+                unary_digest
+            } else {
+                self_digest
+            };
+            specs.push((name, ty));
+        }
         let root = hash::block_address(
             ind.u,
             0,
@@ -146,14 +143,14 @@ impl<'a> Digests<'a> {
             0,
             0,
             count,
-            block.constructors.iter().any(|ctor| ctor.unary),
+            block.constructors.iter().any(|ctor| ctor.recursive),
             &ind_ty,
         )?;
         let mut rules = Vec::with_capacity(block.constructors.len());
         for ctor in &block.constructors {
             let slot = stores.slots.get(ctor.slot)?;
             let ty = self.expr(stores, slot.ty)?;
-            let nfields = u64::from(ctor.unary);
+            let nfields = u64::from(ctor.recursive || ctor.field.is_some());
             let info = hash::constructor_info(slot.u, 0, nfields, &ty)?;
             let address = self.values[&Node::Address(ctor.slot)];
             self.direct_members

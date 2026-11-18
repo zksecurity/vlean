@@ -120,14 +120,32 @@ impl<'a> Hashes<'a> {
                 );
             }
         }
-        for row in cert
+        let mut direct_rows: Vec<_> = cert
             .rules
             .iter()
-            .filter(|row| matches!(row.rule.as_str(), "adm-direct" | "adm-direct-prop"))
-        {
-            let block = DirectBlock::open(&mut hashes, row)?;
-            hashes.direct.push(block);
+            .enumerate()
+            .filter(|(_, row)| matches!(row.rule.as_str(), "adm-direct" | "adm-direct-prop"))
+            .collect();
+        direct_rows.sort_unstable_by_key(|(index, row)| (row.rank, *index));
+        let mut blocks = Vec::with_capacity(direct_rows.len());
+        let mut field_ranks = FxHashMap::default();
+        for row in cert.rules.iter().filter(|row| row.rule == "ctor-field") {
+            let id = |key| match row.fields[key] {
+                Field::Integer(id) => id,
+                _ => unreachable!("normalized field evidence"),
+            };
+            let rank = row.rank.expect("ranked field evidence");
+            field_ranks
+                .entry((id("c"), id("k"), id("A")))
+                .and_modify(|previous: &mut u64| *previous = (*previous).min(rank))
+                .or_insert(rank);
         }
+        for (index, row) in direct_rows {
+            let block = DirectBlock::open(&mut hashes, row, &field_ranks)?;
+            blocks.push((index, block));
+        }
+        blocks.sort_unstable_by_key(|(index, _)| *index);
+        hashes.direct = blocks.into_iter().map(|(_, block)| block).collect();
         for (id, row) in cert.slots.rows.iter().enumerate() {
             if row.node.role != SlotRole::Imported {
                 roots.push(Node::Address(id as Id));

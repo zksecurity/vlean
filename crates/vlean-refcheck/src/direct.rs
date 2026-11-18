@@ -3,6 +3,7 @@ use rustc_hash::FxHashSet;
 use vlean_cert::{ArrayNode, ExprNode, Id, LevelNode, RuleInstance, SlotKind, SlotRole};
 use vlean_hash as hash;
 
+use crate::ranked::Facts;
 use crate::structural::{Fact, Structural};
 use crate::{canonical, number, require, Error, Result, Stores};
 
@@ -19,7 +20,8 @@ pub(crate) struct Block {
 pub(crate) struct Constructor {
     pub slot: Id,
     pub rhs: Id,
-    pub unary: bool,
+    pub recursive: bool,
+    pub field: Option<Id>,
     entry: Id,
 }
 
@@ -62,20 +64,25 @@ impl Block {
                     return Err(Error("direct constructor list requires constants".into()));
                 };
                 let ty = expr(stores, stores.slots.get(slot)?.ty)?;
-                let unary = if let ExprNode::Pi { domain, body } = *ty {
+                let (recursive, field) = if let ExprNode::Pi { domain, body } = *ty {
                     require(
-                        domain == body && *expr(stores, domain)? == self_node,
-                        "incorrect recursive constructor type",
+                        *expr(stores, body)? == self_node,
+                        "incorrect direct constructor result",
                     )?;
-                    true
+                    (domain == body, (domain != body).then_some(domain))
                 } else {
                     require(*ty == self_node, "incorrect nullary constructor type")?;
-                    false
+                    (false, None)
                 };
+                require(
+                    row.rule != "adm-direct-prop" || field.is_none(),
+                    "external fields in proposition-valued blocks",
+                )?;
                 Ok(Constructor {
                     slot,
                     rhs,
-                    unary,
+                    recursive,
+                    field,
                     entry,
                 })
             })
@@ -110,11 +117,21 @@ impl Block {
         self.proposition
             && matches!(
                 self.constructors.as_slice(),
-                [Constructor { unary: false, .. }]
+                [Constructor {
+                    recursive: false,
+                    field: None,
+                    ..
+                }]
             )
     }
 
-    pub fn validate(&self, stores: &Stores<'_>, structural: &Structural, rank: u64) -> Result<()> {
+    pub fn validate(
+        &self,
+        stores: &Stores<'_>,
+        structural: &Structural,
+        facts: &Facts,
+        rank: u64,
+    ) -> Result<()> {
         let ind = stores.slots.get(self.inductive)?;
         let rec = stores.slots.get(self.recursor)?;
         let empty = hash::axiom_set(&[])?;
@@ -185,23 +202,35 @@ impl Block {
 
             let (minor, next) = pi(stores, rest)?;
             rest = next;
-            let result = if ctor.unary {
+            let binder = ctor.recursive || ctor.field.is_some();
+            let (result, domain) = if binder {
                 let (field, body) = pi(stores, minor)?;
-                let (ih, result) = pi(stores, body)?;
-                require(field == major, "direct recursive minor field")?;
-                let (motive, field) = app(stores, ih)?;
-                bvar(stores, motive, j + 1)?;
-                bvar(stores, field, 0)?;
-                result
+                if ctor.recursive {
+                    let (ih, result) = pi(stores, body)?;
+                    require(field == major, "direct recursive minor field")?;
+                    let (motive, field_var) = app(stores, ih)?;
+                    bvar(stores, motive, j + 1)?;
+                    bvar(stores, field_var, 0)?;
+                    (result, field)
+                } else {
+                    let original = ctor.field.expect("nonrecursive constructor field");
+                    facts.ctor_field(self.inductive, ctor.slot, original, rank)?;
+                    structural.premise(Fact::LInst(original, shifted, field))?;
+                    (body, field)
+                }
             } else {
-                minor
+                (minor, major)
             };
             let (motive, result) = app(stores, result)?;
-            bvar(stores, motive, j + if ctor.unary { 2 } else { 0 })?;
-            if ctor.unary {
+            bvar(
+                stores,
+                motive,
+                j + u64::from(binder) + u64::from(ctor.recursive),
+            )?;
+            if binder {
                 let (ctor_const, field) = app(stores, result)?;
                 require(ctor_const == ctor.entry, "direct minor constructor")?;
-                bvar(stores, field, 1)?;
+                bvar(stores, field, u64::from(ctor.recursive))?;
             } else {
                 require(result == ctor.entry, "direct minor constructor")?;
             }
@@ -211,14 +240,19 @@ impl Block {
                 tail = lambda(stores, tail)?.1;
             }
             structural.premise(Fact::LamPrefix(rec.ty, ctor.rhs, n + 1, tail))?;
-            if ctor.unary {
-                let (domain, body) = lambda(stores, tail)?;
-                require(domain == major, "direct recursive rule field domain")?;
-                let (left, call) = app(stores, body)?;
+            if binder {
+                let (binder_domain, body) = lambda(stores, tail)?;
+                require(binder_domain == domain, "direct rule field domain")?;
+                let left = if ctor.recursive {
+                    let (left, call) = app(stores, body)?;
+                    structural.premise(Fact::BvarApp(call, self.rec_const, 0, n + 2))?;
+                    left
+                } else {
+                    body
+                };
                 let (minor, arg) = app(stores, left)?;
                 bvar(stores, minor, n - j)?;
                 bvar(stores, arg, 0)?;
-                structural.premise(Fact::BvarApp(call, self.rec_const, 0, n + 2))?;
             } else {
                 bvar(stores, tail, n - 1 - j)?;
             }

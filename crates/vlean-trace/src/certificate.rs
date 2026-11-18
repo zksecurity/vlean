@@ -870,8 +870,12 @@ pub fn emit_selected(
                         ));
                     };
                     for c in members() {
-                        if batch.boundary.get(c.name)?.interface != *c {
+                        let frozen = batch.boundary.get(c.name)?;
+                        if frozen.interface != *c {
                             return error("inductive block differs from frozen interface");
+                        }
+                        if !frozen.axioms.is_empty() {
+                            return error(format!("{}: inductive admission with axioms is outside the current fragment", selected[0].0));
                         }
                     }
                     let opts = Options {

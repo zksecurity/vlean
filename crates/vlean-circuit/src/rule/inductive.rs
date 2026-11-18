@@ -1,5 +1,12 @@
 use super::*;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ConstructorForm {
+    Nullary,
+    Recursive,
+    Field,
+}
+
 impl Rule<'_> {
     pub(super) fn empty_admission(&mut self) {
         let (id, rec_id) = (self.n("c"), self.n("r"));
@@ -94,6 +101,39 @@ impl Rule<'_> {
         block
     }
 
+    pub(super) fn ctor_field(&mut self) {
+        let (id, ctor, domain) = (self.n("c"), self.n("k"), self.n("A"));
+        let ind = slot(&mut self.s, &self.g, id.clone());
+        self.eq(ind.kind, c(IND));
+        let result = self.n("l_i");
+        self.ex(ind.ty, SORT, std::slice::from_ref(&result));
+        self.need(Bus::Pos, [result.clone()]);
+        let term = expression(&mut self.s, &self.g, domain.clone());
+        declaration_expr(&mut self.s, &self.g, &term, ind.u);
+        let [_, _, a, b, d, e, f, h, i, j] = self.s.record(Bus::AxiomSet, term.ax, &self.g);
+        self.s.digest_eq(
+            &self.g,
+            &[a, b, d, e, f, h, i, j],
+            &crate::axiom::empty().map(E::constant),
+        );
+
+        let self_ty = self.n("self");
+        self.ex(self_ty.clone(), CONST, std::slice::from_ref(&id));
+        let block = self.n("block");
+        let [snoc, _, entry, len, ..] = self.ea(block.clone());
+        self.eq(snoc, c(1));
+        self.eq(entry, self_ty);
+        self.eq(len, c(1));
+        self.need(Bus::Occurs, [domain.clone(), block, c(0)]);
+
+        let (inferred, sort, level) = (self.n("S"), self.n("sort_a"), self.n("l_a"));
+        self.ex(sort.clone(), SORT, std::slice::from_ref(&level));
+        self.premise(0, Bus::Check, [domain.clone(), inferred.clone()]);
+        self.optional(1, Bus::Red, inferred, sort);
+        self.premise(2, Bus::Leq, [level, c(0), result, c(0)]);
+        self.conclusion(Bus::CtorField, [id, ctor, domain]);
+    }
+
     fn publish_inductive_member(
         &mut self,
         id: E,
@@ -162,7 +202,7 @@ impl Rule<'_> {
         let rule_chain = self.s.digest("rule-chain");
         self.need(
             Bus::DirectPrefix,
-            self.direct_key(major.clone())
+            self.direct_key(major.clone(), c(u32::from(prop)))
                 .into_iter()
                 .chain([ctors.clone(), rules, result, recursive.clone()])
                 .chain(spec_chain.clone())
@@ -185,14 +225,14 @@ impl Rule<'_> {
         );
         self.give(
             Bus::DirectBlock,
-            self.direct_key(major)
+            self.direct_key(major, c(u32::from(prop)))
                 .into_iter()
                 .chain([self.rank.clone()])
                 .chain(block),
         );
     }
 
-    fn direct_key(&self, major: E) -> [E; 6] {
+    fn direct_key(&self, major: E, prop: E) -> [E; 7] {
         [
             self.n("c"),
             self.n("r"),
@@ -200,6 +240,7 @@ impl Rule<'_> {
             self.n("levels"),
             self.n("rec"),
             major,
+            prop,
         ]
     }
 
@@ -219,7 +260,7 @@ impl Rule<'_> {
         let rules: D = self.s.record(Bus::ExprHash, rec.ty, &self.g);
         self.give(
             Bus::DirectPrefix,
-            self.direct_key(major)
+            self.direct_key(major, self.n("prop"))
                 .into_iter()
                 .chain([p, p_rules, cursor, c(0)])
                 .chain(specs)
@@ -227,7 +268,9 @@ impl Rule<'_> {
         );
     }
 
-    fn direct_step(&mut self, unary: bool) {
+    fn direct_step(&mut self, form: ConstructorForm) {
+        let unary = form != ConstructorForm::Nullary;
+        let recursive = form == ConstructorForm::Recursive;
         let ind_id = self.n("c");
         let rec_id = self.n("r");
         let rec = slot(&mut self.s, &self.g, rec_id);
@@ -247,15 +290,29 @@ impl Rule<'_> {
             .fields[1]
             .clone();
         let (entry, rhs) = (self.n("entry"), self.n("rhs"));
-        self.ex(entry.clone(), CONST, &[ctor_id.clone(), shifted]);
-        let self_ty = if unary {
+        self.ex(entry.clone(), CONST, &[ctor_id.clone(), shifted.clone()]);
+        let (result, domain) = if unary {
             let [domain, body, _] = self.ex(ctor.ty.clone(), PI, &[]).fields;
-            self.eq(domain.clone(), body);
-            domain
+            (body, domain)
         } else {
-            ctor.ty.clone()
+            (ctor.ty.clone(), c(0))
         };
-        self.ex(self_ty, CONST, &[ind_id.clone(), self.n("levels")]);
+        if recursive {
+            self.eq(domain.clone(), result.clone());
+        }
+        self.ex(result, CONST, &[ind_id.clone(), self.n("levels")]);
+        let field = if form == ConstructorForm::Field {
+            self.premise(
+                0,
+                Bus::CtorField,
+                [ind_id.clone(), ctor_id.clone(), domain.clone()],
+            );
+            let field = self.n("field");
+            self.need(Bus::LInst, [domain.clone(), shifted, field.clone()]);
+            field
+        } else {
+            major.clone()
+        };
 
         let p = self.n("prefix");
         let pr = self.n("prefix_rules");
@@ -277,20 +334,28 @@ impl Rule<'_> {
         let cursor = self.n("cursor");
         let [minor, rest, _] = self.ex(cursor.clone(), PI, &[]).fields;
         let result = if unary {
-            let [_, ih_telescope, _] = self.ex(minor, PI, std::slice::from_ref(&major)).fields;
-            let [ih, result, _] = self.ex(ih_telescope, PI, &[]).fields;
-            self.motive_application(ih, j.clone() + c(1), c(0));
-            result
+            let [_, body, _] = self.ex(minor, PI, std::slice::from_ref(&field)).fields;
+            if recursive {
+                let [ih, result, _] = self.ex(body, PI, &[]).fields;
+                self.motive_application(ih, j.clone() + c(1), c(0));
+                result
+            } else {
+                body
+            }
         } else {
             minor
         };
         let [motive, introduced, _] = self.ex(result, APP, &[]).fields;
-        self.ex(motive, BVAR, &[j.clone() + c(if unary { 2 } else { 0 })]);
+        self.ex(
+            motive,
+            BVAR,
+            &[j.clone() + c(u32::from(unary) + u32::from(recursive))],
+        );
         if unary {
-            let [_, field, _] = self
+            let [_, argument, _] = self
                 .ex(introduced, APP, std::slice::from_ref(&entry))
                 .fields;
-            self.ex(field, BVAR, &[c(1)]);
+            self.ex(argument, BVAR, &[c(u32::from(recursive))]);
         } else {
             self.eq(introduced, entry);
         }
@@ -301,12 +366,17 @@ impl Rule<'_> {
             [rec.ty, rhs.clone(), n.clone() + c(1), body.clone()],
         );
         if unary {
-            let [_, app, _] = self.ex(body, LAM, std::slice::from_ref(&major)).fields;
-            let [minor_applied, call, _] = self.ex(app, APP, &[]).fields;
+            let [_, app, _] = self.ex(body, LAM, std::slice::from_ref(&field)).fields;
+            let minor_applied = if recursive {
+                let [minor_applied, call, _] = self.ex(app, APP, &[]).fields;
+                self.need(Bus::BvarApp, [call, self.n("rec"), c(0), n.clone() + c(2)]);
+                minor_applied
+            } else {
+                app
+            };
             let [minor_head, x, _] = self.ex(minor_applied, APP, &[]).fields;
             self.ex(minor_head, BVAR, &[n.clone() - j.clone()]);
             self.ex(x, BVAR, &[c(0)]);
-            self.need(Bus::BvarApp, [call, self.n("rec"), c(0), n + c(2)]);
         } else {
             self.ex(body, BVAR, &[n - c(1) - j.clone()]);
         }
@@ -314,7 +384,11 @@ impl Rule<'_> {
         let previous_recursive = self.s.flag(&self.g, "recursive");
         let spec_chain = self.s.digest("spec-chain");
         let rule_chain = self.s.digest("rule-chain");
-        let key = self.direct_key(major);
+        let prop = self.n("prop");
+        if form == ConstructorForm::Field {
+            self.eq(prop.clone(), c(0));
+        }
+        let key = self.direct_key(major, prop);
         self.need(
             Bus::DirectPrefix,
             key.clone()
@@ -326,11 +400,17 @@ impl Rule<'_> {
 
         let levels = self.s.record(Bus::LevelsHash, self.n("levels"), &self.g);
         let self_hash = self.s.tagged(&self.g, tag::EXPR_SELF, &[c(0)], &[levels]);
-        let relative = if unary {
-            self.s
-                .tagged(&self.g, tag::EXPR_PI, &[], &[self_hash.clone(), self_hash])
-        } else {
-            self_hash
+        let relative = match form {
+            ConstructorForm::Nullary => self_hash,
+            ConstructorForm::Recursive => {
+                self.s
+                    .tagged(&self.g, tag::EXPR_PI, &[], &[self_hash.clone(), self_hash])
+            }
+            ConstructorForm::Field => {
+                let domain = self.s.record(Bus::ExprHash, domain, &self.g);
+                self.s
+                    .tagged(&self.g, tag::EXPR_PI, &[], &[domain, self_hash])
+            }
         };
         let spec_chain = self.s.compress(&self.g, spec_chain, ctor.name.clone());
         let spec_chain = self.s.compress(&self.g, spec_chain, relative);
@@ -357,7 +437,7 @@ impl Rule<'_> {
             &[address, rhs],
         );
         let rule_chain = self.s.compress(&self.g, rule_chain, rec_rule);
-        let recursive = if unary { c(1) } else { previous_recursive };
+        let recursive = if recursive { c(1) } else { previous_recursive };
         self.give(
             Bus::DirectPrefix,
             key.into_iter()
@@ -377,26 +457,42 @@ impl Rule<'_> {
 }
 
 pub(crate) fn admission_airs() -> Vec<Spec> {
-    let common = ["c", "r", "ctors", "levels", "rec", "prefix", "prefix_rules"];
+    let common = [
+        "c",
+        "r",
+        "ctors",
+        "levels",
+        "rec",
+        "prefix",
+        "prefix_rules",
+        "prop",
+    ];
     let mut start = internal("direct-start", common, false);
     start.direct_start();
     let mut specs = vec![start.s];
-    for (name, unary) in [("direct-nullary", false), ("direct-unary", true)] {
+    for (name, form) in [
+        ("direct-nullary", ConstructorForm::Nullary),
+        ("direct-unary", ConstructorForm::Recursive),
+        ("direct-field", ConstructorForm::Field),
+    ] {
         let mut step = internal(
             name,
-            common.into_iter().chain([
-                "major",
-                "ctor",
-                "entry",
-                "rhs",
-                "next",
-                "next_rules",
-                "cursor",
-                "body",
-            ]),
+            common
+                .into_iter()
+                .chain([
+                    "major",
+                    "ctor",
+                    "entry",
+                    "rhs",
+                    "next",
+                    "next_rules",
+                    "cursor",
+                    "body",
+                ])
+                .chain((form == ConstructorForm::Field).then_some("field")),
             true,
         );
-        step.direct_step(unary);
+        step.direct_step(form);
         specs.push(step.s);
     }
     let mut s = Spec::new("direct-ctor-name", 0);

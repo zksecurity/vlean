@@ -94,6 +94,12 @@ const BATCHES: &[(&str, &str, &[&str])] = &[
             "PropCycle",
             "PropCycle.step",
             "PropCycle.rec",
+            "NatBox",
+            "NatBox.mk",
+            "NatBox.rec",
+            "UniverseBox",
+            "UniverseBox.mk",
+            "UniverseBox.rec",
         ],
     ),
 ];
@@ -128,8 +134,21 @@ fn emitted_certificates_match_replay_commitments() {
     let engine = engine();
     let (_, vk) = circuit.keygen(&engine);
     for &(_, source, names) in BATCHES {
-        let cert = emit(source, names);
+        let (cert, mut importer) = emit_with_importer(source, names);
         let reference = vlean_refcheck::check(&cert).unwrap();
+        for (export, name) in reference.exports.iter().zip(names) {
+            let index = importer
+                .decls
+                .iter()
+                .position(|d| importer.name_string(d.name) == *name)
+                .unwrap();
+            let replayed = hash::core(
+                &hash::from_u32s(export.address),
+                &hash::from_u32s(export.info),
+                &hash::from_u32s(export.axioms),
+            );
+            assert_eq!(replayed, importer.core(index as u32), "{name}");
+        }
         let traces = circuit
             .traces(&cert, &vk)
             .unwrap_or_else(|e| panic!("{names:?}: {e:?}"));
@@ -767,6 +786,54 @@ fn direct_proposition_admission_requires_the_appropriate_elimination() {
             "large elimination for a proposition with two constructors",
             excessive_elimination,
         ),
+    ] {
+        assert!(vlean_refcheck::check(&witness).is_err(), "{label}");
+        let (traces, _) = crate::witness::build(&circuit, &witness, &vk).unwrap();
+        reject_trace(&engine, &circuit, &traces, label);
+    }
+}
+
+#[test]
+fn external_constructor_domains_use_earlier_ranks_and_shifted_universes() {
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+
+    let mut reordered = emit(INDUCTIVES, &["Nat", "NatBox.rec"]);
+    let before = vlean_refcheck::check(&reordered).unwrap();
+    reordered.rules.reverse();
+    assert_eq!(vlean_refcheck::check(&reordered).unwrap(), before);
+    let traces = circuit.traces(&reordered, &vk).unwrap();
+    engine.debug(&circuit.airs(), &proving_ctx(&traces));
+
+    let mut same_rank = reordered;
+    let head = same_rank
+        .rules
+        .iter()
+        .find(|r| r.rule == "ctor-field")
+        .unwrap();
+    let inductive = number(head, "c");
+    let rank = same_rank
+        .rules
+        .iter()
+        .find(|r| r.rule == "adm-direct" && number(r, "c") == inductive)
+        .unwrap()
+        .rank;
+    same_rank
+        .rules
+        .iter_mut()
+        .find(|r| r.rule == "ctor-field")
+        .unwrap()
+        .rank = rank;
+
+    let mut unshifted = emit(INDUCTIVES, &["UniverseBox.rec"]);
+    let old = unshifted.rules.len();
+    unshifted.rules.retain(|r| r.rule != "linst-sort");
+    assert!(unshifted.rules.len() < old);
+
+    for (label, witness) in [
+        ("field check at the block's admission rank", same_rank),
+        ("missing universe shift for external field", unshifted),
     ] {
         assert!(vlean_refcheck::check(&witness).is_err(), "{label}");
         let (traces, _) = crate::witness::build(&circuit, &witness, &vk).unwrap();

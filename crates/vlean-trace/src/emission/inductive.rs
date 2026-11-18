@@ -59,13 +59,24 @@ impl Recording {
                 .collect();
             let levels = r.record_level_params(&original, 0)?;
             let self_ty = env.store.cnst(ind.name, &original);
-            let unary_ty = env.store.pi(self_ty, self_ty);
-            if ctors.iter().any(|c| c.ty != self_ty && c.ty != unary_ty) {
-                return Self::unsupported(
-                    "expected a nullary or unary direct-recursive constructor",
-                );
+            let mut fields = HashMap::new();
+            for ctor in &ctors {
+                if ctor.ty == self_ty {
+                    continue;
+                }
+                let ExprNode::Pi(domain, result) = env.store.node(ctor.ty) else {
+                    return Self::unsupported("expected a nullary or unary constructor");
+                };
+                if result != self_ty {
+                    return Self::unsupported(
+                        "constructor must return the inductive at its declared universes",
+                    );
+                }
+                if domain != self_ty {
+                    fields.insert(ctor.name, domain);
+                }
             }
-            let tc = TypeChecker::new(env, opts);
+            let mut tc = TypeChecker::new(env, opts);
             let prop = if r.sign(&tc, sort, true)? {
                 false
             } else if r.sign(&tc, sort, false)? {
@@ -75,6 +86,17 @@ impl Recording {
                     "direct inductive requires a positive or zero result universe",
                 );
             };
+            let mut rank_floor = r.last_admission_rank;
+            for ctor in &ctors {
+                if let Some(&domain) = fields.get(&ctor.name) {
+                    if prop {
+                        return Self::unsupported("external fields in proposition-valued blocks");
+                    }
+                    let rank =
+                        r.record_field(&mut tc, ind.name, ctor.name, self_ty, domain, sort)?;
+                    rank_floor = rank_floor.max(rank);
+                }
+            }
             let shift = usize::from(!prop || ctors.len() == 1);
             if rec.lparams.len() != ind.lparams.len() + shift {
                 return Self::unsupported("direct recursor elimination universe");
@@ -95,11 +117,16 @@ impl Recording {
             let bodies: Vec<_> = rules.iter().map(|rule| rule.rhs).collect();
             let ctors_id = r.expression_array(&constants);
             let rules_id = r.expression_array(&bodies);
-            let tc = TypeChecker::new(env, opts);
+            let mut tc = TypeChecker::new(env, opts);
+            for ctor in &ctors {
+                if let Some(&domain) = fields.get(&ctor.name) {
+                    r.instantiate_lparams(&mut tc, domain, &ind.lparams, &rec_levels[shift..])?;
+                }
+            }
             for (j, (&entry, rule)) in constants.iter().zip(rules).enumerate() {
                 r.get_expr(ctors_id, j, entry)?;
                 let tail = r.record_lam_prefix(&tc, rec.ty, rule.rhs, ctors.len() as u64 + 1)?;
-                if rule.nfields == 1 {
+                if rule.nfields == 1 && !fields.contains_key(&rule.ctor) {
                     let ExprNode::Lam(_, body) = tc.env.store.node(tail) else {
                         return Self::unsupported("recursive constructor rule field binder");
                     };
@@ -125,7 +152,7 @@ impl Recording {
                 ],
                 &[],
                 true,
-                r.last_admission_rank,
+                rank_floor,
             )?;
             r.rules
                 .last_mut()
@@ -148,6 +175,50 @@ impl Recording {
         });
         self.arena_retention = Some(env.store.retention_stamp());
         result
+    }
+
+    fn record_field(
+        &mut self,
+        tc: &mut TypeChecker<'_>,
+        inductive: N,
+        ctor: N,
+        self_ty: E,
+        field: E,
+        universe: L,
+    ) -> R<u64> {
+        if tc.env.store.has_loose_bvars(field)
+            || tc.env.store.has_fvar(field)
+            || self.occurs(tc, field, &[self_ty])?
+        {
+            return Self::unsupported(
+                "nonrecursive constructor field must be closed and block-free",
+            );
+        }
+        let block = self.expression_array(&[self_ty]);
+        let (inferred, check) = self.infer(tc, field, false)?;
+        let (sort, red) = self.reduce(tc, inferred, true)?;
+        let ExprNode::Sort(level) = tc.env.store.node(sort) else {
+            return Self::unsupported("constructor field is not a type");
+        };
+        let mut premises = vec![(0, check)];
+        self.optional_red(inferred, sort, red, 1, &mut premises)?;
+        premises.push((2, self.level_leq(tc, level, 0, universe, 0)?));
+        self.push(
+            "ctor-field",
+            &[
+                ("c", inductive as u64),
+                ("k", ctor as u64),
+                ("A", field as u64),
+                ("self", self_ty as u64),
+                ("block", block),
+                ("S", inferred as u64),
+                ("sort_a", sort as u64),
+                ("l_a", level as u64),
+                ("l_i", universe as u64),
+            ],
+            &premises,
+            true,
+        )
     }
 
     fn record_lam_prefix(&mut self, tc: &TypeChecker<'_>, mut t: E, mut e: E, n: u64) -> R<E> {

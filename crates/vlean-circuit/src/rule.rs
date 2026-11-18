@@ -583,6 +583,7 @@ impl Rule<'_> {
         let (family, form) = rule.split_once('-').unwrap();
         match family {
             "check" | "infer" => self.typing(family == "check", form),
+            "ctor" => self.ctor_field(),
             "lvleqa" => {
                 let (us, vs) = (self.n("us"), self.n("vs"));
                 if form == "nil" {

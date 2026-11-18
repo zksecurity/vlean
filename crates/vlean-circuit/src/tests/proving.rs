@@ -286,6 +286,11 @@ fn malformed_witnesses_are_rejected_in_debug_and_cpu_proving() {
     assert!(vlean_refcheck::check(&missing_call).is_err());
     reject("unchecked direct recursor call", &missing_call, LookupSum);
 
+    let mut no_field = emit(INDUCTIVES, &["Nat", "NatBox.rec"]);
+    no_field.rules.retain(|r| r.rule != "ctor-field");
+    assert!(vlean_refcheck::check(&no_field).is_err());
+    reject("unchecked external constructor field", &no_field, LookupSum);
+
     let honest = emit(PHASE, PHASE_EXPORTS);
     let check_sort = honest
         .rules

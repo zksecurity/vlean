@@ -392,6 +392,7 @@ impl Witness {
             ("levels", block.levels),
             ("rec", block.rec),
             ("major", block.major),
+            ("prop", u64::from(block.proposition)),
         ] {
             field(&mut common, key, value)?;
         }
@@ -413,20 +414,22 @@ impl Witness {
                 ("next_rules", member.next[1]),
                 ("cursor", member.cursor),
                 ("body", member.body),
-                ("recursive", u64::from(member.recursive)),
+                ("recursive", u64::from(member.recursive_prefix)),
             ] {
                 field(&mut row, key, value)?;
             }
             limbs(&mut row, "spec-chain", member.spec_chain);
             limbs(&mut row, "rule-chain", member.rule_chain);
-            self.row(
-                if member.unary {
-                    "direct-unary"
-                } else {
-                    "direct-nullary"
-                },
-                row,
-            );
+            let air = if let Some((ty, rank)) = member.field {
+                field(&mut row, "field", ty)?;
+                field(&mut row, "premise_0_rank", rank)?;
+                "direct-field"
+            } else if member.recursive_field {
+                "direct-unary"
+            } else {
+                "direct-nullary"
+            };
+            self.row(air, row);
             let mut name = valid();
             field(&mut name, "c", block.id)?;
             field(&mut name, "ctor", member.constructor)?;

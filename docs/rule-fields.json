@@ -2076,6 +2076,27 @@
       "ranked": true,
       "conclusion": "Admitted(c,r,ctors) and ConstType for each member",
       "premises": []
+    },
+    {
+      "rule": "ctor-field",
+      "fields": {
+        "c": "slot",
+        "k": "slot",
+        "A": "expression",
+        "self": "expression",
+        "block": "expression_array",
+        "S": "expression",
+        "sort_a": "expression",
+        "l_a": "level",
+        "l_i": "level"
+      },
+      "ranked": true,
+      "conclusion": "CtorField(c,k,A)",
+      "premises": [
+        { "fact": "Check(A,S)", "optional_equal": null },
+        { "fact": "Red(S,sort_a)", "optional_equal": ["S", "sort_a"] },
+        { "fact": "LvlLeq(l_a,0,l_i,0)", "optional_equal": null }
+      ]
     }
   ],
   "imports": [
