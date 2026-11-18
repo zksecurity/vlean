@@ -106,6 +106,7 @@ impl Recording {
             ConstKind::Thm { value } => (SlotKind::Theorem, Some(value)),
             ConstKind::Opaque { value } => (SlotKind::Opaque, Some(value)),
             ConstKind::Induct { .. } => (SlotKind::Inductive, None),
+            ConstKind::Ctor { .. } => (SlotKind::Constructor, None),
             ConstKind::Rec { .. } => (SlotKind::Recursor, None),
             _ => {
                 return Err(KernelError::operational(
@@ -154,15 +155,7 @@ impl Recording {
                 .skip(1)
                 .map(|&p| env.store.levels.param(p))
                 .collect();
-            let mut us = r.level_array(&levels);
-            while let Some((p, u)) = r.level_arrays[us as usize] {
-                r.structural(
-                    "lparams-snoc",
-                    &[("us", us), ("start", 1), ("p", p), ("u", u as u64)],
-                )?;
-                us = p;
-            }
-            r.structural("lparams-nil", &[("us", us), ("start", 1)])?;
+            r.record_level_params(&levels, 1)?;
             let rank = r.push_with_floor(
                 "adm-empty",
                 &[("c", ind.name as u64), ("r", rec.name as u64)],
@@ -244,7 +237,7 @@ impl Recording {
         Ok(rank)
     }
 
-    fn publish_admission(
+    pub(super) fn publish_admission(
         &mut self,
         c: &ConstInfo,
         kind: SlotKind,

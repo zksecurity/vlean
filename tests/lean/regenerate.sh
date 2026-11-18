@@ -15,4 +15,4 @@ lean tests/lean/Excluded.lean -o tests/lean/Excluded.olean
 lean tests/lean/EtaDomain.lean -o tests/lean/EtaDomain.olean
 "$exporter" EtaDomain -- witness > tests/lean/EtaDomain.ndjson
 lean tests/lean/InductiveAdmission.lean -o tests/lean/InductiveAdmission.olean
-"$exporter" InductiveAdmission -- Nat Eq Prod Empty PEmpty False LeftTree RightTree SmallChoice eliminateEmpty > tests/lean/InductiveAdmission.ndjson
+"$exporter" InductiveAdmission -- Nat Bool Eq Prod Empty PEmpty False LeftTree RightTree SmallChoice eliminateEmpty Chain > tests/lean/InductiveAdmission.ndjson

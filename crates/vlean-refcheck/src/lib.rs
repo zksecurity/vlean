@@ -4,6 +4,7 @@
 //! commitments. Callers must authenticate the imports and the primitives digest.
 mod boundary;
 mod digest;
+mod direct;
 mod ranked;
 mod stores;
 mod structural;
@@ -136,6 +137,9 @@ pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result
                         number(&row.fields, "c"),
                         number(&row.fields, "r"),
                     )?;
+                }
+                if row.rule == "adm-direct" {
+                    hashes.direct_block(&stores, row)?;
                 }
                 ranked.push((rank, index, row));
             } else {

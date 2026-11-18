@@ -132,3 +132,296 @@ impl Rule<'_> {
         self.conclusion(Bus::ConstType, [id, slot.u, slot.ty]);
     }
 }
+
+impl Rule<'_> {
+    pub(super) fn direct_admission(&mut self) {
+        let (id, rec_id) = (self.n("c"), self.n("r"));
+        let (ind, rec, major, _) = self.inductive_header(&id, &rec_id);
+        let [l, ..] = self.ex(ind.ty.clone(), SORT, &[]).fields;
+        self.need(Bus::Pos, [l]);
+        let original = self.n("levels");
+        let [_, _, _, len, _] = self.la(original.clone());
+        self.eq(len, ind.u.clone());
+        self.need(Bus::LevelParams, [original, c(0)]);
+        self.inductive_const(self.n("rec"), &rec_id, rec.u.clone(), 0);
+
+        let (ctors, rules) = (self.n("ctors"), self.n("rules"));
+        let [_, _, _, n, _, _] = self.ea(ctors.clone());
+        let [_, _, _, nrules, _, _] = self.ea(rules.clone());
+        self.lt(c(0), n.clone());
+        self.eq(n.clone(), nrules);
+        let result = self.s.input("result");
+        self.recursor_result(result.clone(), major.clone(), n.clone());
+
+        let recursive = self.s.flag(&self.g, "recursive");
+        let spec_chain = self.s.digest("spec-chain");
+        let rule_chain = self.s.digest("rule-chain");
+        self.need(
+            Bus::DirectPrefix,
+            self.direct_key(major.clone())
+                .into_iter()
+                .chain([ctors.clone(), rules, result, recursive.clone()])
+                .chain(spec_chain.clone())
+                .chain(rule_chain.clone()),
+        );
+        let ty = self.s.record(Bus::ExprHash, ind.ty.clone(), &self.g);
+        let spec = self.s.tagged(
+            &self.g,
+            tag::IND_SPEC,
+            std::slice::from_ref(&n),
+            &[spec_chain],
+        );
+        let block = self.publish_inductive(
+            (id.clone(), ind, ty),
+            (rec_id, rec, rule_chain),
+            spec,
+            n,
+            recursive,
+        );
+        self.give(
+            Bus::DirectBlock,
+            self.direct_key(major)
+                .into_iter()
+                .chain([self.rank.clone()])
+                .chain(block),
+        );
+    }
+
+    fn direct_key(&self, major: E) -> [E; 6] {
+        [
+            self.n("c"),
+            self.n("r"),
+            self.n("ctors"),
+            self.n("levels"),
+            self.n("rec"),
+            major,
+        ]
+    }
+
+    fn direct_start(&mut self) {
+        let (p, p_rules) = (self.n("prefix"), self.n("prefix_rules"));
+        for array in [p.clone(), p_rules.clone()] {
+            let [snoc, ..] = self.ea(array);
+            self.eq(snoc, c(0));
+        }
+        let (ind_id, rec_id) = (self.n("c"), self.n("r"));
+        let ind = slot(&mut self.s, &self.g, ind_id);
+        let rec = slot(&mut self.s, &self.g, rec_id);
+        let [motive, cursor, _] = self.ex(rec.ty.clone(), PI, &[]).fields;
+        let [major, ..] = self.ex(motive, PI, &[]).fields;
+        let ty = self.s.record(Bus::ExprHash, ind.ty, &self.g);
+        let specs = self.s.compress(&self.g, ind.name, ty);
+        let rules: D = self.s.record(Bus::ExprHash, rec.ty, &self.g);
+        self.give(
+            Bus::DirectPrefix,
+            self.direct_key(major)
+                .into_iter()
+                .chain([p, p_rules, cursor, c(0)])
+                .chain(specs)
+                .chain(rules),
+        );
+    }
+
+    fn direct_step(&mut self, unary: bool) {
+        let ind_id = self.n("c");
+        let rec_id = self.n("r");
+        let rec = slot(&mut self.s, &self.g, rec_id);
+        let ind = slot(&mut self.s, &self.g, ind_id.clone());
+        let ctor_id = self.n("ctor");
+        let ctor = slot(&mut self.s, &self.g, ctor_id.clone());
+        self.eq(ctor.kind.clone(), c(CTOR));
+        self.eq(ctor.u.clone(), ind.u.clone());
+        for other in [&ind.name, &rec.name] {
+            let equal = self.s.digest_equal(&self.g, &ctor.name, other);
+            self.eq(equal, c(0));
+        }
+
+        let major = self.n("major");
+        let shifted = self
+            .ex(major.clone(), CONST, std::slice::from_ref(&ind_id))
+            .fields[1]
+            .clone();
+        let (entry, rhs) = (self.n("entry"), self.n("rhs"));
+        self.ex(entry.clone(), CONST, &[ctor_id.clone(), shifted]);
+        let self_ty = if unary {
+            let [domain, body, _] = self.ex(ctor.ty.clone(), PI, &[]).fields;
+            self.eq(domain.clone(), body);
+            domain
+        } else {
+            ctor.ty.clone()
+        };
+        self.ex(self_ty, CONST, &[ind_id.clone(), self.n("levels")]);
+
+        let p = self.n("prefix");
+        let pr = self.n("prefix_rules");
+        let next = self.n("next");
+        let nr = self.n("next_rules");
+        let j = self.array(false, next.clone(), p.clone(), entry.clone()) - c(1);
+        let jr = self.array(false, nr.clone(), pr.clone(), rhs.clone()) - c(1);
+        self.eq(j.clone(), jr);
+        let all = self.n("ctors");
+        self.need(Bus::Get, [all.clone(), j.clone(), entry.clone()]);
+        let [_, _, _, n, _, _] = self.ea(all.clone());
+        self.need(
+            Bus::CtorName,
+            [ind_id.clone(), j.clone(), ctor_id.clone()]
+                .into_iter()
+                .chain(ctor.name.clone()),
+        );
+
+        let cursor = self.n("cursor");
+        let [minor, rest, _] = self.ex(cursor.clone(), PI, &[]).fields;
+        let result = if unary {
+            let [_, ih_telescope, _] = self.ex(minor, PI, std::slice::from_ref(&major)).fields;
+            let [ih, result, _] = self.ex(ih_telescope, PI, &[]).fields;
+            self.motive_application(ih, j.clone() + c(1), c(0));
+            result
+        } else {
+            minor
+        };
+        let [motive, introduced, _] = self.ex(result, APP, &[]).fields;
+        self.ex(motive, BVAR, &[j.clone() + c(if unary { 2 } else { 0 })]);
+        if unary {
+            let [_, field, _] = self
+                .ex(introduced, APP, std::slice::from_ref(&entry))
+                .fields;
+            self.ex(field, BVAR, &[c(1)]);
+        } else {
+            self.eq(introduced, entry);
+        }
+
+        let body = self.n("body");
+        self.need(
+            Bus::LamPrefix,
+            [rec.ty, rhs.clone(), n.clone() + c(1), body.clone()],
+        );
+        if unary {
+            let [_, app, _] = self.ex(body, LAM, std::slice::from_ref(&major)).fields;
+            let [minor_applied, call, _] = self.ex(app, APP, &[]).fields;
+            let [minor_head, x, _] = self.ex(minor_applied, APP, &[]).fields;
+            self.ex(minor_head, BVAR, &[n.clone() - j.clone()]);
+            self.ex(x, BVAR, &[c(0)]);
+            self.need(Bus::BvarApp, [call, self.n("rec"), c(0), n + c(2)]);
+        } else {
+            self.ex(body, BVAR, &[n - c(1) - j.clone()]);
+        }
+
+        let previous_recursive = self.s.flag(&self.g, "recursive");
+        let spec_chain = self.s.digest("spec-chain");
+        let rule_chain = self.s.digest("rule-chain");
+        let key = self.direct_key(major);
+        self.need(
+            Bus::DirectPrefix,
+            key.clone()
+                .into_iter()
+                .chain([p, pr, cursor, previous_recursive.clone()])
+                .chain(spec_chain.clone())
+                .chain(rule_chain.clone()),
+        );
+
+        let levels = self.s.record(Bus::LevelsHash, self.n("levels"), &self.g);
+        let self_hash = self.s.tagged(&self.g, tag::EXPR_SELF, &[c(0)], &[levels]);
+        let relative = if unary {
+            self.s
+                .tagged(&self.g, tag::EXPR_PI, &[], &[self_hash.clone(), self_hash])
+        } else {
+            self_hash
+        };
+        let spec_chain = self.s.compress(&self.g, spec_chain, ctor.name.clone());
+        let spec_chain = self.s.compress(&self.g, spec_chain, relative);
+        let block = self.s.digest("block");
+        self.need(
+            Bus::DirectBlock,
+            key.clone()
+                .into_iter()
+                .chain([self.rank.clone()])
+                .chain(block.clone()),
+        );
+        let address = self.s.tagged(
+            &self.g,
+            tag::ADDR_MEMBER,
+            &[c(1), c(0), j.clone()],
+            std::slice::from_ref(&block),
+        );
+        let nfields = c(u32::from(unary));
+        let rhs = self.s.record(Bus::ExprHash, rhs, &self.g);
+        let rec_rule = self.s.tagged(
+            &self.g,
+            tag::REC_RULE,
+            std::slice::from_ref(&nfields),
+            &[address, rhs],
+        );
+        let rule_chain = self.s.compress(&self.g, rule_chain, rec_rule);
+        let recursive = if unary { c(1) } else { previous_recursive };
+        self.give(
+            Bus::DirectPrefix,
+            key.into_iter()
+                .chain([next, nr, rest, recursive])
+                .chain(spec_chain)
+                .chain(rule_chain),
+        );
+        let ty = self.s.record(Bus::ExprHash, ctor.ty.clone(), &self.g);
+        let info = self.s.tagged(
+            &self.g,
+            tag::INFO_CTOR,
+            &[ctor.u.clone(), c(0), nfields],
+            &[ty],
+        );
+        self.publish_inductive_member(ctor_id, ctor, 1, j, &block, info);
+    }
+}
+
+pub(crate) fn admission_airs() -> Vec<Spec> {
+    let common = ["c", "r", "ctors", "levels", "rec", "prefix", "prefix_rules"];
+    let mut start = internal("direct-start", common, false);
+    start.direct_start();
+    let mut specs = vec![start.s];
+    for (name, unary) in [("direct-nullary", false), ("direct-unary", true)] {
+        let mut step = internal(
+            name,
+            common.into_iter().chain([
+                "major",
+                "ctor",
+                "entry",
+                "rhs",
+                "next",
+                "next_rules",
+                "cursor",
+                "body",
+            ]),
+            true,
+        );
+        step.direct_step(unary);
+        specs.push(step.s);
+    }
+    let mut s = Spec::new("direct-ctor-name", 0);
+    let valid = s.valid.clone();
+    let ind = s.input("c");
+    let ctor = s.input("ctor");
+    let j = s.input("index");
+    let name = s.digest("name");
+    s.digest_key_sequence(ind.clone(), &name);
+    s.provide(Bus::CtorName, [ind, j, ctor].into_iter().chain(name), valid);
+    specs.push(s);
+    specs
+}
+
+fn internal(
+    name: &str,
+    fields: impl IntoIterator<Item = &'static str>,
+    ranked: bool,
+) -> Rule<'static> {
+    let mut s = Spec::new(name, 0);
+    let g = s.valid.clone();
+    let scalars = fields
+        .into_iter()
+        .map(|name| (name, s.input(name)))
+        .collect();
+    let rank = if ranked { s.input("rank") } else { c(0) };
+    Rule {
+        s,
+        g,
+        scalars,
+        rank,
+    }
+}

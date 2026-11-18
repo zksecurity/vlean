@@ -8,6 +8,8 @@ use vlean_hash::{self as hash, AddrInfo, Digest};
 
 use crate::normalize::digest;
 
+mod direct;
+pub(crate) use direct::DirectBlock;
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub(crate) enum Node {
     Expr(Id),
@@ -21,6 +23,7 @@ pub(crate) struct Hashes<'a> {
     pub values: FxHashMap<Node, Digest>,
     pub chains: FxHashMap<Id, Digest>,
     pub declarations: FxHashMap<Id, AddrInfo>,
+    pub direct: Vec<DirectBlock>,
 }
 
 impl<'a> Hashes<'a> {
@@ -75,6 +78,7 @@ impl<'a> Hashes<'a> {
             values,
             chains: FxHashMap::default(),
             declarations: FxHashMap::default(),
+            direct: Vec::new(),
         };
         for &(c, r) in &empty_blocks {
             let slot = &cert.slots.rows[c as usize].node;
@@ -115,6 +119,10 @@ impl<'a> Hashes<'a> {
                     },
                 );
             }
+        }
+        for row in cert.rules.iter().filter(|row| row.rule == "adm-direct") {
+            let block = DirectBlock::open(&mut hashes, row)?;
+            hashes.direct.push(block);
         }
         for (id, row) in cert.slots.rows.iter().enumerate() {
             if row.node.role != SlotRole::Imported {

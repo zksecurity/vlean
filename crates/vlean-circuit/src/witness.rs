@@ -16,7 +16,7 @@ use vlean_spike::{
 
 use crate::{
     air::{Bus, Inputs, Records, Spec},
-    hash_witness::{Hashes, Node},
+    hash_witness::{DirectBlock, Hashes, Node},
     normalize::{self, digest, expr_kind, level_kind, slot_kind},
     store::{EA_FIELDS, EXPR_FIELDS, LA_FIELDS, LEVEL_FIELDS, SLOT_FIELDS},
     KernelCircuit,
@@ -332,7 +332,14 @@ impl Witness {
         Ok(singletons)
     }
 
-    fn rules(&mut self, cert: &Certificate, singletons: &FxHashMap<Id, Id>) -> Result<()> {
+    fn rules(
+        &mut self,
+        cert: &Certificate,
+        singletons: &FxHashMap<Id, Id>,
+        blocks: &[DirectBlock],
+    ) -> Result<()> {
+        let mut blocks = blocks.iter();
+        let mut names = Vec::new();
         for rule in &cert.rules {
             let mut row = valid();
             input_fields(&mut row, &rule.fields).wrap_err_with(|| format!("rule {}", rule.rule))?;
@@ -352,9 +359,80 @@ impl Witness {
                 "digest" => field(&mut row, "id", read_id(rule, "e"))?,
                 "ldigest" => field(&mut row, "id", read_id(rule, "l"))?,
                 "ladigest" => field(&mut row, "id", read_id(rule, "us"))?,
+                "adm-direct" => {
+                    let block = blocks.next().expect("opened every direct block");
+                    self.direct(&mut row, block, &mut names)?;
+                }
                 _ => (),
             }
             self.row(&rule.rule, row);
+        }
+        names.sort_unstable_by_key(|(c, name, _)| (*c, *name));
+        for (_, _, row) in names {
+            self.row("direct-ctor-name", row);
+        }
+        Ok(())
+    }
+
+    fn direct(
+        &mut self,
+        header: &mut Inputs,
+        block: &DirectBlock,
+        names: &mut Vec<(Id, [u32; 8], Inputs)>,
+    ) -> Result<()> {
+        field(header, "result", block.result)?;
+        field(header, "recursive", u64::from(block.recursive))?;
+        limbs(header, "spec-chain", block.spec_chain);
+        limbs(header, "rule-chain", block.rule_chain);
+        let mut common = valid();
+        for (key, value) in [
+            ("c", block.id),
+            ("r", block.rec_id),
+            ("ctors", block.ctors),
+            ("levels", block.levels),
+            ("rec", block.rec),
+            ("major", block.major),
+        ] {
+            field(&mut common, key, value)?;
+        }
+        let mut start = common.clone();
+        field(&mut start, "prefix", block.nil[0])?;
+        field(&mut start, "prefix_rules", block.nil[1])?;
+        self.row("direct-start", start);
+        field(&mut common, "rank", block.rank)?;
+        limbs(&mut common, "block", block.block);
+        for (j, member) in block.members.iter().enumerate() {
+            let mut row = common.clone();
+            for (key, value) in [
+                ("ctor", member.constructor),
+                ("entry", member.entry),
+                ("rhs", member.rhs),
+                ("prefix", member.prefix[0]),
+                ("prefix_rules", member.prefix[1]),
+                ("next", member.next[0]),
+                ("next_rules", member.next[1]),
+                ("cursor", member.cursor),
+                ("body", member.body),
+                ("recursive", u64::from(member.recursive)),
+            ] {
+                field(&mut row, key, value)?;
+            }
+            limbs(&mut row, "spec-chain", member.spec_chain);
+            limbs(&mut row, "rule-chain", member.rule_chain);
+            self.row(
+                if member.unary {
+                    "direct-unary"
+                } else {
+                    "direct-nullary"
+                },
+                row,
+            );
+            let mut name = valid();
+            field(&mut name, "c", block.id)?;
+            field(&mut name, "ctor", member.constructor)?;
+            field(&mut name, "index", j as u64)?;
+            limbs(&mut name, "name", member.name);
+            names.push((block.id, hash::to_u32s(&member.name), name));
         }
         Ok(())
     }
@@ -656,7 +734,7 @@ pub(crate) fn build(
     let mut witness = Witness::default();
     witness.stores(&cert, &hashes)?;
     let singletons = witness.axiom_sets(&cert, &hashes)?;
-    witness.rules(&cert, &singletons)?;
+    witness.rules(&cert, &singletons, &hashes.direct)?;
     witness.boundaries(&cert, &hashes)?;
 
     let mut traces = witness.collect(circuit);

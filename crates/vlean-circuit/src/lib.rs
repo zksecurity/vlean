@@ -86,6 +86,7 @@ impl KernelCircuit {
                 .iter()
                 .filter_map(rule::build),
         );
+        specs.extend(rule::admission_airs());
         Self {
             specs: specs.into_iter().map(Arc::new).collect(),
             poseidon: Poseidon2SubChip::new(Poseidon2Config::default().constants),

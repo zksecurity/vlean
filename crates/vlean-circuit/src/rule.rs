@@ -7,6 +7,7 @@ use crate::air::{c, Bus, Spec, D, E};
 use crate::store::*;
 
 mod inductive;
+pub(crate) use inductive::admission_airs;
 
 pub(crate) fn build(schema: &RuleSchema) -> Option<Spec> {
     let rule = schema.rule.as_str();
@@ -602,6 +603,7 @@ impl Rule<'_> {
             "red" => self.reduction(form),
             "defeq" => self.equality(form),
             "adm" if form == "empty" => self.empty_admission(),
+            "adm" if form == "direct" => self.direct_admission(),
             "adm" => self.admission(form),
             _ => unreachable!("unhandled ranked rule {rule}"),
         }

@@ -365,6 +365,9 @@ matches `vlean-import`, and every A3 mutation is rejected by the circuit.
         their recursors, and a definition that uses `Empty.rec` in the same batch.
   - [x] **Occurrence rules.** Record and verify total syntactic occurrence against an explicit
         member array. Exercise member and occurrence witness mutations. See `DESIGN.md` section 11.11.
+  - [x] **Direct constructors.** Admit singleton positive-sort blocks with no term parameters
+        or indices and any ordered list of nullary and unary direct-recursive constructors.
+        Verify the recursor type and every computation rule, including `Nat` and `Bool`.
   - [ ] **Admission with constructors and indices.** Bind the complete block membership and
         block-relative hashes, check telescope and positivity premises, then construct the
         recursors and verify their rule payloads. Cover indexed and mutual blocks.

@@ -11,3 +11,8 @@ inductive SmallChoice : Prop where
   | right : SmallChoice
 
 def eliminateEmpty : (motive : Empty → Sort u) → (x : Empty) → motive x := @Empty.rec
+
+inductive Chain : Type u where
+  | start : Chain
+  | left : Chain → Chain
+  | right : Chain → Chain

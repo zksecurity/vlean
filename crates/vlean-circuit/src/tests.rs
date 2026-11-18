@@ -67,6 +67,25 @@ const BATCHES: &[(&str, &str, &[&str])] = &[
             "eliminateEmpty",
         ],
     ),
+    (
+        "Direct inductives",
+        INDUCTIVES,
+        &[
+            "Nat",
+            "Nat.zero",
+            "Nat.succ",
+            "Nat.rec",
+            "Bool",
+            "Bool.false",
+            "Bool.true",
+            "Bool.rec",
+            "Chain",
+            "Chain.start",
+            "Chain.left",
+            "Chain.right",
+            "Chain.rec",
+        ],
+    ),
 ];
 
 fn emit(source: &str, names: &[&str]) -> Certificate {
@@ -650,6 +669,64 @@ fn constructor_free_admission_checks_member_metadata() {
             wrong_motive_sort,
         ),
         ("swapped motive and major premise indices", swapped_indices),
+    ] {
+        assert!(vlean_refcheck::check(&witness).is_err(), "{label}");
+        let (traces, _) = crate::witness::build(&circuit, &witness, &vk).unwrap();
+        reject_trace(&engine, &circuit, &traces, label);
+    }
+}
+
+#[test]
+fn direct_admission_checks_constructor_names_and_rule_order() {
+    use vlean_cert::ArrayNode;
+
+    let cert = emit(INDUCTIVES, &["Nat", "Nat.zero", "Nat.succ", "Nat.rec"]);
+    let [_, zero, succ, _] = cert.exports.as_slice() else {
+        panic!("expected Nat and its members");
+    };
+    let block = cert.rules.iter().find(|r| r.rule == "adm-direct").unwrap();
+    let rules = number(block, "rules") as usize;
+
+    let mut duplicate = cert.clone();
+    duplicate.slots.rows[*succ as usize].node.name = duplicate.slots.rows[*zero as usize].node.name;
+    // Allow the altered name to flow into all block and member commitments.
+    duplicate.rules.retain(|r| r.rule != "digest");
+
+    let mut swapped = cert.clone();
+    let arrays = &mut swapped.stores.expression_arrays.rows;
+    let ArrayNode::Snoc {
+        prefix,
+        entry: rhs1,
+    } = arrays[rules].node.node
+    else {
+        panic!("expected two constructor rules");
+    };
+    let ArrayNode::Snoc {
+        prefix: nil,
+        entry: rhs0,
+    } = arrays[prefix as usize].node.node
+    else {
+        panic!("expected a rule prefix");
+    };
+    arrays[rules].node.node = ArrayNode::Snoc {
+        prefix,
+        entry: rhs0,
+    };
+    arrays[prefix as usize].node.node = ArrayNode::Snoc {
+        prefix: nil,
+        entry: rhs1,
+    };
+
+    let mut missing_positive = cert;
+    missing_positive.rules.retain(|r| r.rule != "lp-succ");
+
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+    for (label, witness) in [
+        ("duplicate constructor name", duplicate),
+        ("swapped recursor rules", swapped),
+        ("missing large elimination evidence", missing_positive),
     ] {
         assert!(vlean_refcheck::check(&witness).is_err(), "{label}");
         let (traces, _) = crate::witness::build(&circuit, &witness, &vk).unwrap();

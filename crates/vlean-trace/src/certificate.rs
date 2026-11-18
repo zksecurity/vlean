@@ -863,10 +863,9 @@ pub fn emit_selected(
                         env.add(c);
                     }
                 } else {
-                    let ([ind], [], [rec]) = (types.as_slice(), ctors.as_slice(), recs.as_slice())
-                    else {
+                    let ([ind], [rec]) = (types.as_slice(), recs.as_slice()) else {
                         return error(format!(
-                            "{}: inductive admission currently requires a single constructor-free type",
+                            "{}: inductive admission currently requires a singleton block",
                             selected[0].0
                         ));
                     };
@@ -875,14 +874,24 @@ pub fn emit_selected(
                             return error("inductive block differs from frozen interface");
                         }
                     }
-                    batch.recording.admit_empty_inductive(
-                        &mut env,
-                        ind.clone(),
-                        rec.clone(),
-                        Options {
-                            unfold_theorems: false,
-                        },
-                    )?;
+                    let opts = Options {
+                        unfold_theorems: false,
+                    };
+                    if ctors.is_empty() {
+                        batch.recording.admit_empty_inductive(
+                            &mut env,
+                            ind.clone(),
+                            rec.clone(),
+                            opts,
+                        )?;
+                    } else {
+                        batch
+                            .recording
+                            .admit_direct_inductive(&mut env, ind, ctors, rec, opts)
+                            .map_err(|e| {
+                                KernelError::operational(format!("{}: {e}", selected[0].0))
+                            })?;
+                    }
                     for (name, id) in selected {
                         found.insert(name);
                         batch.exports.push(id);

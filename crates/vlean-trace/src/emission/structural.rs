@@ -94,7 +94,7 @@ impl Recording {
         self.structural(name, &fs)?;
         Ok(out)
     }
-    fn get_expr(&mut self, a: u64, i: usize, e: E) -> R<()> {
+    pub(super) fn get_expr(&mut self, a: u64, i: usize, e: E) -> R<()> {
         let key = self.key("get", &[], vec![a, i as u64, e as u64]);
         if self.memo.contains_key(&key) {
             return Ok(());

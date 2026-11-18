@@ -50,7 +50,10 @@ fn native_proofs_match_importer_commitments() {
 
     for &(label, source, names) in BATCHES {
         let (cert, mut importer) = emit_with_importer(source, names);
-        if matches!(label, "PhaseA" | "Constructor-free inductives") {
+        if matches!(
+            label,
+            "PhaseA" | "Constructor-free inductives" | "Direct inductives"
+        ) {
             assert!(cert.imports.is_empty(), "{label} must be closed");
         }
         let reference = vlean_refcheck::check(&cert).unwrap();
@@ -259,6 +262,29 @@ fn malformed_witnesses_are_rejected_in_debug_and_cpu_proving() {
         &wrong_universe,
         ConstraintSum,
     );
+
+    let direct = emit(INDUCTIVES, &["Nat", "Nat.zero", "Nat.succ", "Nat.rec"]);
+    let mut missing_ctor = direct.clone();
+    let block = missing_ctor
+        .rules
+        .iter()
+        .find(|r| r.rule == "adm-direct")
+        .unwrap();
+    let ctors = number(block, "ctors");
+    missing_ctor
+        .rules
+        .retain(|r| r.rule != "get-last" || number(r, "a") != ctors);
+    assert!(vlean_refcheck::check(&missing_ctor).is_err());
+    reject(
+        "constructor without exact list membership",
+        &missing_ctor,
+        LookupSum,
+    );
+
+    let mut missing_call = direct;
+    missing_call.rules.retain(|row| row.rule != "bvar-app-snoc");
+    assert!(vlean_refcheck::check(&missing_call).is_err());
+    reject("unchecked direct recursor call", &missing_call, LookupSum);
 
     let honest = emit(PHASE, PHASE_EXPORTS);
     let check_sort = honest

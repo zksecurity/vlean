@@ -146,7 +146,7 @@ impl Recording {
         }
         Ok(out)
     }
-    fn sign(&mut self, tc: &TypeChecker<'_>, l: L, positive: bool) -> R<bool> {
+    pub(super) fn sign(&mut self, tc: &TypeChecker<'_>, l: L, positive: bool) -> R<bool> {
         let key = self.key("sign", &[], vec![l as u64, positive as u64]);
         if self.memo.contains_key(&key) {
             return Ok(true);

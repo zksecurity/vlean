@@ -68,6 +68,9 @@ pub(crate) enum Bus {
     LevelParams,
     LamPrefix,
     BvarApp,
+    DirectPrefix,
+    DirectBlock,
+    CtorName,
 }
 
 impl Bus {
@@ -429,6 +432,19 @@ impl Spec {
         let same = self.and(next.clone(), equal);
         self.lt(&same, index.clone(), index.next());
         self.lt(&(next - same), id.clone(), id.next());
+    }
+
+    pub fn digest_key_sequence(&mut self, id: E, name: &D) {
+        let valid = self.valid.clone();
+        let next = self.push(Column::NextRow(valid.next()));
+        self.eq_at(Row::Transition, c(1), next.clone(), valid.next());
+        self.eq_at(Row::Last, c(1), next.clone(), c(0));
+        self.eq(c(1) - valid.clone(), next.clone(), c(0));
+        self.range(&valid, id.clone());
+        let equal = self.is_zero(&next, id.clone() - id.next());
+        let same = self.and(next.clone(), equal);
+        self.lt(&(next - same.clone()), id.clone(), id.next());
+        self.digest_lt(&same, name, &name.each_ref().map(E::next));
     }
 
     pub fn digest_equal(&mut self, gate: &E, left: &D, right: &D) -> E {

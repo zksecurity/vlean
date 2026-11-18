@@ -1,5 +1,5 @@
 use rustc_hash::{FxHashMap, FxHashSet};
-use vlean_cert::{ArrayNode, ExprNode, Id, LevelNode, SlotKind};
+use vlean_cert::{ArrayNode, ExprNode, Id, LevelNode, RuleInstance, SlotKind};
 use vlean_hash as hash;
 
 use crate::{canonical, require, Error, Result, Stores};
@@ -15,6 +15,8 @@ enum Node {
 pub(crate) struct Digests<'a> {
     imported: &'a FxHashMap<Id, hash::Digest>,
     empty_members: FxHashMap<Id, hash::Digest>,
+    direct_members: FxHashMap<Id, hash::AddrInfo>,
+    pub direct_blocks: FxHashMap<Id, crate::direct::Block>,
     values: FxHashMap<Node, hash::Digest>,
 }
 
@@ -23,6 +25,8 @@ impl<'a> Digests<'a> {
         Self {
             imported,
             empty_members: FxHashMap::default(),
+            direct_members: FxHashMap::default(),
+            direct_blocks: FxHashMap::default(),
             values: FxHashMap::default(),
         }
     }
@@ -40,6 +44,9 @@ impl<'a> Digests<'a> {
     }
 
     pub fn declaration(&mut self, stores: &Stores<'_>, id: Id) -> Result<hash::AddrInfo> {
+        if let Some(&info) = self.direct_members.get(&id) {
+            return Ok(info);
+        }
         let slot = stores.slots.get(id)?;
         let ty = self.expr(stores, slot.ty)?;
         if let Some(&address) = self.empty_members.get(&id) {
@@ -80,11 +87,104 @@ impl<'a> Digests<'a> {
         let [ind, rec] = hash::empty_inductive_addresses(slot.u, canonical(slot.name)?, ty)?;
         for (id, addr) in [(c, ind), (r, rec)] {
             require(
-                !self.imported.contains_key(&id) && self.empty_members.insert(id, addr).is_none(),
+                !self.imported.contains_key(&id)
+                    && !self.direct_members.contains_key(&id)
+                    && self.empty_members.insert(id, addr).is_none(),
                 "duplicate constructor-free member slot",
             )?;
             self.values.insert(Node::Address(id), addr);
         }
+        Ok(())
+    }
+
+    pub fn direct_block(&mut self, stores: &Stores<'_>, row: &RuleInstance) -> Result<()> {
+        let block = crate::direct::Block::read(stores, row)?;
+        let ind = stores.slots.get(block.inductive)?;
+        let ind_ty = self.expr(stores, ind.ty)?;
+        let self_digest = hash::expr_self(0, &self.levels(stores, block.levels)?)?;
+        let unary_digest = hash::expr_pi(&self_digest, &self_digest);
+        let specs = block
+            .constructors
+            .iter()
+            .map(|ctor| {
+                let name = canonical(stores.slots.get(ctor.slot)?.name)?;
+                Ok((
+                    name,
+                    if ctor.unary {
+                        unary_digest
+                    } else {
+                        self_digest
+                    },
+                ))
+            })
+            .collect::<Result<_>>()?;
+        let root = hash::block_address(
+            ind.u,
+            0,
+            &[hash::IndSpec {
+                name: canonical(ind.name)?,
+                ty: ind_ty,
+                ctors: specs,
+            }],
+        )?;
+        for (id, role, index) in block.address_roles() {
+            require(
+                !self.imported.contains_key(&id)
+                    && self
+                        .values
+                        .insert(
+                            Node::Address(id),
+                            hash::member_address(&root, role, 0, index)?,
+                        )
+                        .is_none(),
+                "duplicate inductive member slot",
+            )?;
+        }
+        let count = block.constructors.len() as u64;
+        let ind_info = hash::inductive_info(
+            ind.u,
+            0,
+            0,
+            count,
+            block.constructors.iter().any(|ctor| ctor.unary),
+            &ind_ty,
+        )?;
+        let mut rules = Vec::with_capacity(block.constructors.len());
+        for ctor in &block.constructors {
+            let slot = stores.slots.get(ctor.slot)?;
+            let ty = self.expr(stores, slot.ty)?;
+            let nfields = u64::from(ctor.unary);
+            let info = hash::constructor_info(slot.u, 0, nfields, &ty)?;
+            let address = self.values[&Node::Address(ctor.slot)];
+            self.direct_members
+                .insert(ctor.slot, hash::AddrInfo { address, info });
+            rules.push(hash::RecRule {
+                ctor: address,
+                nfields,
+                rhs: self.expr(stores, ctor.rhs)?,
+            });
+        }
+        let rec = stores.slots.get(block.recursor)?;
+        let rec_info = hash::recursor_info(&hash::RecursorInfo {
+            u: rec.u,
+            num_params: 0,
+            num_indices: 0,
+            num_motives: 1,
+            num_minors: count,
+            k: false,
+            ty: self.expr(stores, rec.ty)?,
+            rules,
+        })?;
+        for (id, info) in [(block.inductive, ind_info), (block.recursor, rec_info)] {
+            self.direct_members.insert(
+                id,
+                hash::AddrInfo {
+                    address: self.values[&Node::Address(id)],
+                    info,
+                },
+            );
+        }
+        self.direct_blocks.insert(block.inductive, block);
         Ok(())
     }
 

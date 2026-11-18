@@ -66,6 +66,15 @@ impl Facts {
                 self.0.insert((Fact::Admitted(id), rank));
             }
             return Ok(());
+        } else if name == "adm-direct" {
+            let block = &hashes.direct_blocks[&replay.n("c")];
+            block.validate(stores, structural, rank)?;
+            for (id, _, _) in block.address_roles() {
+                let slot = stores.slots.get(id)?;
+                self.0.insert((Fact::ConstType(id, slot.u, slot.ty), rank));
+                self.0.insert((Fact::Admitted(id), rank));
+            }
+            return Ok(());
         } else if name.starts_with("adm-") {
             let id = replay.admission()?;
             let slot = stores.slots.get(id)?;

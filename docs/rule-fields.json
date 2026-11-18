@@ -2048,6 +2048,20 @@
       "ranked": false,
       "conclusion": "BvarApp(e,head,index,n)",
       "premises": []
+    },
+    {
+      "rule": "adm-direct",
+      "fields": {
+        "c": "slot",
+        "r": "slot",
+        "ctors": "expression_array",
+        "rules": "expression_array",
+        "levels": "level_array",
+        "rec": "expression"
+      },
+      "ranked": true,
+      "conclusion": "Admitted(c,r,ctors) and ConstType for each member",
+      "premises": []
     }
   ],
   "imports": [

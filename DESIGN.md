@@ -8,7 +8,7 @@ is `docs/rules.md`; the tracing kernel port is in `crates/vlean-trace` (step 5 i
 is done: the certificate format and shared codec are in section 11.2 and `crates/vlean-cert`.
 A3 native replay is in section 11.9 and `crates/vlean-refcheck`. The A4 kernel circuit is in
 section 11.10 and `crates/vlean-circuit`. The A5 CPU proof baseline is in section 8.12.
-C1's constructor-free inductive admission is in section 11.11.
+C1's constructor-free and direct inductive admission are in sections 11.11 and 11.12.
 
 This document records the architecture agreed in the initial design session. It is the single
 source of truth for the design and is written to be read without access to that session. The work
@@ -1912,10 +1912,9 @@ rank. The existing ranked lookup enforces that any later use has a higher rank. 
 `docs/rules.md` section 9.1 for the rule.
 
 The accompanying membership and occurrence rules compute both Boolean outcomes from store
-edges. These rules are prerequisites for constructor checking. Admission of blocks with
-constructors still needs telescope, positivity, block-relative digest, elimination eligibility,
-and recursor construction rules. Unselected block interfaces remain conditional imports. The
-Phase A coverage scan continues to use its simple declaration predicate.
+edges. These rules are prerequisites for general constructor checking. Unselected block
+interfaces remain conditional imports. The Phase A coverage scan continues to use its simple
+declaration predicate.
 
 The pinned Lean fixture `tests/lean/InductiveAdmission.ndjson` checks native port admission
 for recursive, indexed, mutual and structure cases. The circuit fixture checks the three
@@ -1928,6 +1927,27 @@ soundness issue in the constructor-free rule.
 Rerunning the full `Init` export through the hardened port checked 604 non-nested blocks and
 57,942 simple declarations with zero failures and no theorem unfolding. One nested block
 was reported unchecked.
+
+### 11.12 Direct constructor admission (C1)
+
+Singleton unindexed sort-valued types with no term parameters now admit ordered nullary
+and unary direct-recursive constructors into the same kernel proof as the type and recursor.
+The result sort must be positive at every universe assignment. All slots share one admission
+rank because the restricted constructor and recursor shapes are established structurally.
+General telescope admission still requires the staged facts of section 8.9.
+
+The witness provides parallel constructor and rule arrays. The AIR uses a prefix fold over
+the two arrays to check the recursor's minor premises and build the spec and rule hash chains.
+Constructor publication uses the completed block's context and exact array membership.
+See `docs/rules.md` section 9.2 for the positional equations. The argument relies on the
+standard inductive extension and the pinned Lean kernel's recursor construction
+(`third_party/lean4-kernel/kernel/inductive.cpp`). The corresponding lean4lean
+well-formedness model remains unfinished.
+
+The closed fixture proves all member cores of `Nat`, `Bool`, and the universe-polymorphic
+`Chain` with three constructors. The reference and native circuit commitments are compared
+with the importer. Indexed, mutual, nested, and general constructor fields still require
+their respective admission rules.
 
 ## 12. Security checklist
 
