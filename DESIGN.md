@@ -2105,6 +2105,41 @@ discharged, which yields an honest conditional proof.
     vlean variant of `VerifierPvsAir` whose depth is one plus the larger child depth. To be built
     and reviewed in milestone M2. Children of different keys (a link proof next to a join proof) still need lifting
     by unary joins.
+17. **Kernel AIR count exceeds the recursion verifier's limit** (review of 2026-11-18, at commit
+    `0f5563e`; open, awaiting a user decision). With one AIR per rule, `KernelCircuit` registers
+    313 AIRs with 34,689 main columns, 8,363 interactions, and 7,128 constraints in total. The
+    widest AIRs are `adm-family` (878 columns, 176 interactions) and `family-ctor` (747 columns,
+    160 interactions, 50-field messages). `VerifierSubCircuit` refuses a child key with more than
+    256 AIRs (section 10.2), so K cannot be linked as it stands, and the ten reference-only
+    nested rules would add more. Options not yet chosen: group cold-path rule families behind a
+    selector (the phase D rule groups, brought forward for the inductive rules), or split K into
+    two kernel keys. No test bounds the inventory.
+18. **Review findings on the inductive rules** (2026-11-18, same commit; open). Three independent
+    read-only audits found no soundness counterexample in non-nested admission, the
+    inductive reduction and equality rules, or the AIRs that implement them. Measured in the same
+    review: the AIR debugger accepts all 1,019 non-nested blocks of the pinned `Std` scan with the
+    reference checker's export roots, and 479 of 600 declarations of a 1% `Init` shard emit,
+    replay, and pass the AIR debugger (the other 121 all use Nat literals or accelerated Nat
+    operations, milestone C2). Items to settle before the nested publication AIRs:
+    - `adm-nested-block` is not in rule form. It loops over every member and rule through global
+      row indexes (`nested_members`, `nested_rules`) and pre-seeds addresses; it needs the fold
+      formulation that `adm-family-block` has in the circuit.
+    - `nested-native-copy-*` compare universes with a hash-consing normaliser that mirrors Lean's
+      `mk_max` and `mk_imax`. A circuit needs either a simplifying level-instantiation relation
+      with one rule per simplification, or the existing `LvlLeq` certificates.
+    - The reference checker reads same-rank state in a fixed phase order (`family-ctor`, then
+      `adm-family`, then `adm-family-block`), keeps recursor rule items without a rank, and keys
+      `completed` by `(block, rank)` for both family and nested seals. The circuit's
+      `BlockDone` lookup must carry the kind of seal.
+    - The reference checker rejects duplicate completion, member, constructor, import, and export
+      rows; the circuit proves existence only. The audit found no false fact from a duplicated
+      chain, and no test exercises one.
+    - `red-iota-k` relies on a global argument (every `DefEq` derivation between an indexed proof
+      and its constructor compares the types) where the kernel checks the type equality locally.
+    - The nested AIRs other than the hand-built fixtures of `tests.rs` have never run on an honest
+      nested certificate, because trace generation stops at the reference-only rules.
+    - `docs/rules.md` sections 3.9 and 9.3 are prose. `Positive` and `Tele` facts are still emitted
+      and replayed but nothing consumes them; positivity is enforced by `FamilyHyps`.
 
 ## Appendix A. Decision log
 
