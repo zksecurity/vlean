@@ -7,8 +7,9 @@ by the user). Implemented by `crates/vlean-hash`. Test vectors are in
 This document fixes every encoding that goes into an address, an info digest, an axiom-set digest,
 a core, a leaf, a tree node, or a batch export tree. It is normative: the circuits, the importer,
 and the verifier must compute exactly these values. `DESIGN.md` section 6 explains why the hashed
-objects contain what they contain; this document says how they are encoded. Nested inductive blocks
-are hashed provisionally (section 9).
+objects contain what they contain; this document says how they are encoded. The encoding of nested
+inductive blocks (section 9) is specified as implemented and proposed as final; it awaits the
+owner's confirmation of decision 38 (`DESIGN.md` Appendix A, row 52).
 
 ## 1. Field and permutation
 
@@ -122,8 +123,8 @@ zero) would be a preimage of Poseidon2, so headers and digests are never confuse
 | 85 | `EXPORT_NODE` | | left, right |
 | 86 | `EXPORT_EMPTY` | | |
 
-Tags 7 to 15, 27 to 31, 35 to 47, 57 to 63, 73 to 79, and 87 and above are reserved (nested
-blocks and the primitives table will need some).
+Tags 7 to 15, 27 to 31, 35 to 47, 57 to 63, 73 to 79, and 87 and above are reserved (the
+primitives table may need some; nested blocks need none, section 9).
 
 ## 4. Levels, expressions, names
 
@@ -281,12 +282,73 @@ in the same order, with `N = NODE` and `E = EMPTY`.
 | leaf | 1 |
 | tree node | 2 |
 
-## 9. Not covered
+## 9. Nested inductive blocks
 
-- Nested inductive blocks use the provisional section 5.2 encoding under
-  decision 38. The importer and reference checker hash the original type and
-  constructor specs. Auxiliary recursors (`I.rec_1`, ...) follow the original
-  types in member index order. Their infos use the restored recursor type and
-  rule right-hand sides, with the source constructor address for each auxiliary
-  rule. The final encoding may change these addresses. Tags remain reserved.
+Status: specified as implemented by `vlean-import`, the reference checker, and the circuit, and
+proposed as final; awaiting the owner's confirmation of decision 38 (`DESIGN.md` Appendix A,
+rows 38 and 52). No tag is added.
+
+A nested block is a declaration of original types `I0, ..., I(m-1)`, in the order of their `all`
+list, with shared `u` and `numParams`, some of whose constructor types mention the block's types
+inside the arguments of another inductive type (a *container*, such as `List` in
+`Rose.node : List (Rose α) → Rose α`). Lean's kernel admits it through an auxiliary mutual block:
+the original types followed by one copy of each container block specialized to each nested
+occurrence. The encoding hashes only the original declaration and Lean's exported members:
+
+- **Block address.** Section 5.2 over the original types and their constructors only: names,
+  block-relative types (a reference to an original type is a self-reference; containers and every
+  other constant are hashed by address), and the ordinary header `ADDR_BLOCK [u, numParams, m]`.
+  The auxiliary block does not enter the address.
+- **Members.** `hash(ADDR_MEMBER [role, i, j]; block)` with:
+
+  | Member | role | i | j |
+  |---|---|---|---|
+  | original type `Ii` | 0 | i | 0 |
+  | constructor `Ci,j` of `Ii` | 1 | i | j (its position in `Ii`'s `ctors` list) |
+  | recursor `Ii.rec` | 2 | i | 0 |
+  | auxiliary recursor `I0.rec_k`, `k = 1, 2, ...` | 2 | m + k - 1 | 0 |
+
+  The auxiliary recursors continue the recursor index after the original types, in the order of
+  `k`, which is the order of the auxiliary types in the auxiliary block. All of them are named
+  after the first original type: `I0` followed by the string component `rec_k`, with `k` in
+  decimal. The auxiliary block's types and constructors are not members of the block and have no
+  address in it.
+- **Infos.** As in section 5.2, all terms in normal mode:
+
+  | Member | Info |
+  |---|---|
+  | original type | `INFO_IND [u, numParams, numIndices, numCtors, isRec]; type`, with the original type's index and constructor counts; `isRec` is Lean's, which the kernel computes on the auxiliary block: true when a binder domain of some constructor type of the auxiliary block mentions one of its types (`is_rec` in `third_party/lean4-kernel/kernel/inductive.cpp`) |
+  | constructor | `INFO_CTOR [u, numParams, numFields]; type`, with the original (nested) constructor type |
+  | recursor, original or auxiliary | `INFO_REC [u', numParams, numIndices, numMotives, numMinors, 0, numRules]; type, rule_0, ..., rule_(numRules-1)` |
+  | recursor rule | `REC_RULE [nfields]; constructor address, rhs` |
+
+  A recursor's type and rule right-hand sides are Lean's exported ones: the auxiliary block's
+  recursor type and rules with every auxiliary type and constructor replaced by the container
+  application it stands for (the restoration that the circuit checks, `docs/rules.md`
+  section 9.3). `u'` is the recursor's own universe count (one more than `u` when it eliminates
+  into any universe). `numIndices` is the recursor's own type's index count (for an auxiliary
+  recursor, the specialized container type's). `numMotives` is the number of types of the
+  auxiliary block (`m` plus the number of auxiliary types) and `numMinors` the number of its
+  constructors. The K flag is always 0: the auxiliary block has at least two types. The rules
+  are in constructor order of the recursor's type in the auxiliary block. The constructor address
+  of an original recursor's rule is the original constructor's member address; that of an
+  auxiliary recursor's rule is the address of the **container's constructor** that the auxiliary
+  constructor specializes (an external constant, for example `List.cons`); `nfields` is the
+  auxiliary constructor's field count.
+- **Axiom set.** The union over the original types and constructors (`DESIGN.md` section 6.4);
+  every member carries it. The restored recursor types and rules add no axiom outside it.
+
+The test vector `rose` in `crates/vlean-hash/vectors/` fixes this layout for a block with one
+original type, two constructors, and one auxiliary recursor whose rules name external
+constructors.
+
+**Known non-canonicity.** The address depends only on the original declaration, but a recursor's
+info hashes its restored type and rules, which contain the specialized container types. The
+circuit accepts any equivalent spelling of the universes that specialization produces
+(`docs/rules.md` section 3.10), so two certificates can publish different recursor infos at one
+address. Every spelling is sound; the honest recorder reproduces the kernel's spelling and hence
+Lean's export (`DESIGN.md` sections 8.9 and 11.13).
+
+## 10. Not covered
+
 - The primitives table and its digest (`DESIGN.md` section 8.10). Decided with the literal rules.

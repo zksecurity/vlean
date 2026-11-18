@@ -51,8 +51,8 @@ pub(in crate::ranked) struct Publication {
     pub members: Vec<(Id, hash::Digest, Interface)>,
     /// Recursor rule items `(recursor, index, rule digest)`.
     pub items: Vec<(Id, u64, hash::Digest)>,
-    /// Restored terms whose axioms must lie within the block's set.
-    pub restored: Vec<Id>,
+    /// Published types and restored terms, whose axioms must lie within the block's set.
+    pub within: Vec<Id>,
     /// At the seal, the specification's accumulated axiom set.
     pub block_axioms: Option<AxiomList>,
 }
@@ -131,7 +131,7 @@ impl Facts {
                 "nested block axiom set mismatch",
             )?;
         }
-        for e in publication.restored {
+        for e in publication.within {
             let ax = stores.expressions.get(e)?.ax;
             let included = stores.axiom_union(&[publication.ax, ax], None)?;
             require(
@@ -304,7 +304,7 @@ impl Replay<'_, '_> {
             needed: vec![Link::Outer(seal, [count, ctors, nminors])],
             members: Vec::new(),
             items: Vec::new(),
-            restored: Vec::new(),
+            within: Vec::new(),
             block_axioms: Some(block_axioms),
         })
     }
@@ -326,7 +326,7 @@ impl Replay<'_, '_> {
             needed: Vec::new(),
             members: Vec::new(),
             items: Vec::new(),
-            restored: Vec::new(),
+            within: Vec::new(),
             block_axioms: None,
         };
         let maps = Self::maps_fact(&seal);
@@ -398,7 +398,7 @@ impl Replay<'_, '_> {
                 publication
                     .members
                     .push((r, info, Interface::Recursor(np + count + nminors, ni)));
-                publication.restored.push(rec.ty);
+                publication.within.push(rec.ty);
 
                 if original {
                     require(
@@ -415,6 +415,7 @@ impl Replay<'_, '_> {
                         .premise(StructuralFact::ScopeClear(source.ty, hidden))?;
                     let _ =
                         self.check_member_address(hashes, &seal, c, [hash::role::INDUCTIVE, i, 0])?;
+                    publication.within.push(source.ty);
                     let ty = hashes.expr(self.stores, source.ty)?;
                     let info = hash::inductive_info(u, np, ni, nctors, is_rec == 1, &ty)?;
                     publication.members.push((
@@ -456,6 +457,7 @@ impl Replay<'_, '_> {
                         k,
                         [hash::role::CONSTRUCTOR, i, j],
                     )?;
+                    publication.within.push(ctor.ty);
                     let ty = hashes.expr(self.stores, ctor.ty)?;
                     publication.members.push((
                         k,
@@ -476,7 +478,7 @@ impl Replay<'_, '_> {
                     rhs: hashes.expr(self.stores, rhs)?,
                 })?;
                 publication.items.push((r, j, rule));
-                publication.restored.push(rhs);
+                publication.within.push(rhs);
                 publication.needed.push(Link::Inner(
                     seal,
                     [i, j, offset],

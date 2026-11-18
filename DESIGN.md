@@ -8,7 +8,9 @@ is `docs/rules.md`; the tracing kernel port is in `crates/vlean-trace` (step 5 i
 is done: the certificate format and shared codec are in section 11.2 and `crates/vlean-cert`.
 A3 native replay is in section 11.9 and `crates/vlean-refcheck`. The A4 kernel circuit is in
 section 11.10 and `crates/vlean-circuit`. The A5 CPU proof baseline is in section 8.12.
-C1's constructor-free and direct inductive admission are in sections 11.11 and 11.12.
+C1's constructor-free and direct inductive admission are in sections 11.11 and 11.12. C3's
+nested inductive admission, checked in the circuit since certificate version 4, is in section
+11.13.
 
 This document records the architecture agreed in the initial design session. It is the single
 source of truth for the design and is written to be read without access to that session. The work
@@ -86,7 +88,7 @@ Read from `openvm-org/stark-backend` at `a6b4761` (v2.1.0) and `openvm-org/openv
 | The recursive verifier enforces only the second bound on its child, and refuses at construction any child key with a height constraint that the bound does not imply. | Every `count_weight` in K must be 0 or 1 (sections 8.2 and 10). This is sufficient; the exact criterion is in section 10.3, item 5. |
 | The leaf and internal aggregation presets assume at most 50 AIRs, 100 interactions and 1,000 constraints per AIR, 2,000 columns, and heights up to 2^21 (leaf) or 2^19 (internal). | The link and join circuits must fit these or carry their own soundness calculation (section 10). |
 | One proof covers many AIRs with independent power-of-two heights. An AIR can be absent from a proof unless registered with `add_required_air`. | Rule AIRs that a batch does not use cost nothing. Obligations must never live only in an optional AIR (section 12). |
-| App preset assumptions for 100-bit security: at most 100 AIRs, 30,000 columns, 2^24 rows per AIR, 2048 x 2^24 stacked cells. | The kernel inventory (195 AIRs, section 8.13) exceeds the AIR count assumption (section 11.10). Phase D tracks the production parameter budget. |
+| App preset assumptions for 100-bit security: at most 100 AIRs, 30,000 columns, 2^24 rows per AIR, 2048 x 2^24 stacked cells. | The kernel inventory (198 AIRs, section 8.13) exceeds the AIR count assumption (section 11.10). Phase D tracks the production parameter budget. |
 | No zero knowledge anywhere in the backend. | Matches the non-goal. |
 | `openvm-recursion-circuit` provides `VerifierSubCircuit`, a set of 39 AIRs that verifies stark-backend proofs for any child verifying key. Its tests verify non-VM fixture AIRs. | We can verify kernel-circuit proofs recursively without touching the VM. |
 | The aggregation layer around it (`openvm-continuations`, `VmPvsAir`) is VM-specific. | We write our own aggregation AIRs (section 10). |
@@ -839,6 +841,19 @@ positivity check. Judgment premises still use the ordinary strict rank ordering.
 Mutual blocks fit this scheme directly. Nested inductives are handled as the kernel does: the
 prover supplies the auxiliary mutual block and the map between nested applications and auxiliary
 types, and the circuit checks the translation in both directions with a term-replacement relation.
+The auxiliary block is admitted as an ordinary private family. A specification fold hashes the
+original types and constructors into the block address and collects the block's axiom set. A
+constant-width seal (`adm-nested-block`) then starts two same-rank publication chains with
+fixed-multiplicity links: one step per public recursor (publishing the original type with its
+recursor, or an auxiliary recursor) and one step per recursor rule (publishing the original
+constructor with its rule). Every published fact therefore lies on a chain that starts and ends
+at a valid seal (`docs/rules.md` section 9.3). The seal's completion fact `BlockDone` carries the
+kind of seal; the provisional type facts accept either kind and the family member rules only a
+family seal. The block's address and member infos are specified in `docs/hashing.md` section 9.
+The address depends only on the original declaration, while a recursor's info hashes its
+restored type and rules: an equivalent but different universe spelling in a specialized container
+yields a different recursor info at the same address, which is sound for any prover and canonical
+for the honest one (section 11.13).
 
 All of this is cold-path: inductive declarations are a small fraction of a library. The rules are
 numerous but each is a small step over the same stores and structural relations as the hot path.
@@ -985,7 +1000,8 @@ WHIR uses folding arity `2^3`, final polynomial log length 1, and six query roun
 strategy is `SplitUniqueList` with `m = 3` and `list_start_round = 1`. The pinned backend's
 `SoundnessCalculator::calculate_from_vk` estimates 5.15 bits using the verifier's shape bounds for
 the entire key. These are correctness-test parameters. Phase D tracks the production parameter
-budget for the registered AIRs: 141 at A5, 195 since the selector groups of section 8.13.
+budget for the registered AIRs: 141 at A5, 195 with the selector groups of section 8.13, 198
+since the nested seal has AIRs (section 11.13).
 
 Reproduce the baseline from the checked-in Lean exports with the following command. The test uses
 `[7; 8]` for the fixture primitives digest.
@@ -1158,7 +1174,7 @@ interactions, and messages are the members' own (at most 127 fields).
 | Group | Members | Columns | Interactions | Constraints |
 |---|---|---:|---:|---:|
 | `group-family-member` | `adm-family`, `family-ctor` | 886 | 336 | 235 |
-| `group-admission` | `adm-empty`, `adm-direct`, `adm-direct-prop`, `adm-family-type`, `adm-family-block`, `direct-start` | 472 | 285 | 315 |
+| `group-admission` | `adm-empty`, `adm-direct`, `adm-direct-prop`, `adm-family-type`, `adm-family-block`, `direct-start` | 472 | 285 | 316 |
 | `group-direct` | `direct-nullary`, `direct-unary`, `direct-field`, `ctor-field` | 543 | 214 | 458 |
 | `group-family-hyps` | `family-hyps-nil`, `-plain`, `-rec`, `-erased` | 374 | 200 | 86 |
 | `group-telescope` | `open-tele-nil`, `open-tele-snoc` | 266 | 95 | 60 |
@@ -1177,6 +1193,9 @@ interactions, and messages are the members' own (at most 127 fields).
 | `group-nested-restore-a` | `nested-restore-plain`, `-alias`, `-type`, `-ctor`, `-rec`, `-rule` | 325 | 216 | 60 |
 | `group-nested-restore-b` | `nested-restore-app`, `-lam`, `-pi`, `-let`, `-proj` | 204 | 171 | 71 |
 | `group-nested-recursor` | `nested-recursor-type`, `-rule`, `nested-map-seal` | 523 | 301 | 105 |
+| `group-nested-spec` | `nested-spec-nil`, `-ctor-nil`, `-ctor-step`, `-member`, `-root` | 225 | 182 | 71 |
+| `group-nested-seal` | `adm-nested-block`, `nested-publish-type`, `-aux` | 494 | 296 | 161 |
+| `group-nested-publish` | `nested-publish-ctor`, `-rule` | 431 | 184 | 65 |
 | `group-level-simplify` | `linsts-*` (8), `linstls-*` (5), `linstas-*` (2), `loffset-*` (2), `lmax-*` (8), `limax-*` (6) | 164 | 266 | 191 |
 
 Columns include selectors, multiplicity columns, and product slots. The `inventory` example of
@@ -1227,12 +1246,18 @@ bus that a standalone AIR looks up and only group members provide must be provid
 
 **Current inventory** (after the hardening of open question 18, the move of `nat-add-*` to
 their own group, the move of `concat-*`, `apps-*`, and `ctor-parent` to
-`group-reduction-helpers`, and the simplifying universe instantiation of nested specialization
-in `group-level-simplify`, certificate version 3): 195 AIRs (174 standalone, 21 groups with 165
-members), 23,117 main columns, 8,478 interactions, and 7,465 constraints. That leaves room for
-five more AIRs below the test's bound of 200. The simplification rules are consumed only by
+`group-reduction-helpers`, the simplifying universe instantiation of nested specialization
+in `group-level-simplify`, and the nested seal in rule form, certificate version 4): 198 AIRs
+(174 standalone, 24 groups with 175 members), 24,267 main columns, 9,140 interactions, and
+7,763 constraints. That leaves room for two more AIRs below the test's bound of 200. The nested
+specification fold and the seal are three new groups (`group-nested-spec`, `group-nested-seal`,
+`group-nested-publish`; 1,150 columns, 662 interactions, and 297 constraints in total), and
+`adm-family-type` gained a boolean column for the kind of its completion (one constraint in
+`group-admission`). Every nested rule has an AIR; no rule of the catalogue is reference-only.
+The simplification rules are consumed only by
 `nested-copy-*`, a member of `group-nested-site`, so `group-level-simplify` (266 interactions,
-the fourth widest group) is active only in batches that admit a nested inductive.
+the fourth widest group) is active only in batches that admit a nested inductive, as are the
+three seal groups, whose facts only nested admission consumes.
 `red-iota-k` gained one `CtorOf` lookup, the three ranked direct-constructor members of
 `group-direct` gained the range check and positivity constraint of their own rank (section 12,
 item 6), and the five unconsumed `tele-*` and `positive-*` members left `group-telescope`
@@ -1327,7 +1352,7 @@ Known constraints:
   paths, export leaves) and the join-specific AIRs are therefore in the AIR list of both layers,
   and the ones a layer does not use are empty in its proofs. The layer flag is exposed by a
   required AIR, and each piece of layer logic must be pulled from it (section 12, item 3).
-- A child may have at most 256 AIRs. K has 195, after grouping its cold-path rules (section 8.13).
+- A child may have at most 256 AIRs. K has 198, after grouping its cold-path rules (section 8.13).
 - The recursion circuit enforces one bound on its child: the sum over AIRs of interactions per row
   times max(height, 2^l_skip) is below `max_interaction_count`. At construction it panics on any
   child key with a height constraint this bound does not imply. Every per-bus constraint of K is
@@ -1564,9 +1589,10 @@ Findings:
 3. **Recursor order.** lean4export lists the recursors of mutual and nested blocks in no fixed
    order (45 blocks in Mathlib). The importer identifies them by name (`docs/hashing.md`
    section 5.2). The `types` of every block follow its `all` list.
-4. **Nested blocks.** 42 blocks, hashed provisionally with the non-nested rules; their
-   auxiliary recursors get indices after the block's types. `docs/hashing.md` section 9 leaves the
-   final encoding to milestone M4.
+4. **Nested blocks.** 42 blocks, hashed with the non-nested rules over the original types and
+   constructors; their auxiliary recursors get indices after the block's types. `docs/hashing.md`
+   section 9 specifies this encoding as implemented and proposes it as final (Appendix A,
+   row 52).
 5. **Nested types reach far.** `Lean.Syntax` (in `Init`) is a nested inductive type and
    `autoParam` mentions it, so everything that has a default-by-tactic argument depends on a nested
    block: 5,964 of 59,979 `Init` declarations and 78,192 of 175,539 `Lean` declarations
@@ -2158,8 +2184,8 @@ total padded row count is 656,840. The A4 key has 10,863 main columns in total. 
 per-AIR maxima are 550 columns, 394 constraints, and 116 interactions. The A4 tests use
 backend test parameters. Phase D tracks fitting a production security parameter budget.
 With the inductive rules of milestones C1 and C3 the inventory grew to 313 AIRs, above the
-recursion verifier's limit of 256; selector groups of the cold-path rules bring it to 195
-(section 8.13).
+recursion verifier's limit of 256; selector groups of the cold-path rules bring it to 195, and
+198 with the AIRs of the nested seal (section 8.13).
 The measured A5 proving baseline and its parameter assumptions are in section 8.12.
 
 ### 11.11 Constructor-free inductive admission (C1)
@@ -2250,20 +2276,89 @@ IO.FS.Mode Empty IO.FS.FileType PEmpty Lean.Loop String.Slice.SplitIterator.Plau
 Lean.Grind.NodeDef
 ```
 
-### 11.13 Nested inductive admission in reference replay (C3)
+### 11.13 Nested inductive admission (C3)
 
 The recorder compiles each nested declaration into an ordinary checked mutual
 family. It records discovery in Lean's traversal order, authenticates complete
 source blocks, and checks specialization before restoring the original
-constructor types and generated recursor types and rules. The public seal
-verifies the typed container recipes, original block address, and axiom set
-before publishing any constructor or recursor facts. The original type facts
-used to type the recipes are scoped to the sealed admission interval.
+constructor types and generated recursor types and rules. A specification fold
+hashes the original types and constructors into the block address and collects
+the block's axiom set. The public seal verifies the typed container recipes,
+the original block address, and the axiom set, and starts two same-rank
+publication chains with fixed-multiplicity links that publish every public
+type, constructor, recursor, and rule (`docs/rules.md` section 9.3). The
+original type facts used to type the recipes are scoped to the sealed admission
+interval. Since certificate version 4 every one of these rules has an AIR, and
+the proving entry point accepts nested certificates.
 
 The private family has ordinary admission facts and its own addresses. Reference
 replay permits a certificate to export those members as independently checked
 declarations. The public nested types, rules, and recipes must be free of
 private references, including projection owners.
+
+**Rule form.** The seal `adm-nested-block` has constant width: it checks the
+interval, the maps, the root, the recipes, and the axiom set, and looks up the
+last link of the outer chain. `nested-publish-type` (an original type and its
+recursor) and `nested-publish-aux` (an auxiliary recursor) are the outer steps,
+one per public recursor; `nested-publish-ctor` (a rule of an original recursor,
+publishing its constructor) and `nested-publish-rule` (a rule of an auxiliary
+recursor) are the inner steps, one per rule. Each step reads only its own
+fields, premises at smaller ranks, and the chain links. The reference checker
+mirrors this: it no longer reads publication rows through global indexes, and
+it requires every same-rank link to be provided and consumed exactly once after
+replay (`Facts::finish_links`). It keeps each specification fact's accumulated
+axiom sets next to the fact. Before replay it seeds the members' addresses from
+the specification root, the constructor segments, and the recursor array of the
+map seal; these are claims, like the circuit's slot address column, which every
+publication row checks against the root authenticated by `NestedRoot` and the
+row's position (`docs/rules.md` section 9.3). The completion fact `BlockDone`
+carries the kind of seal: `adm-family-type` accepts either, `adm-family` and
+`family-ctor` only a family seal.
+
+**Measured** (2026-11-18, certificate version 4). The fixture
+`tests/lean/NestedAdmission.lean` now also declares `SiteRose` (application
+sites that are not nested occurrences: a full application with block-free
+parameters, a container applied to too few parameters, a variable head, and a
+lambda inside a field), `LetRose` (a `let` around a nested occurrence),
+`SpecialRose` (a container whose constructor has a lambda and a `let` that its
+universe instantiation walks), and two theorems that reduce by iota with
+`Rose.rec` and the auxiliary `Rose.rec_1`. One batch of all 20 nested blocks
+with every member (types, constructors, original and auxiliary recursors) and
+the iota theorems replays in the reference checker and passes the AIR debugger
+(all constraints and LogUp balance); every export core equals the importer's,
+and the circuit's export root equals the importer's tree
+(`nested_batches_pass_the_air_debugger_with_every_importer_core` in
+`crates/vlean-circuit/src/tests/nested.rs`). Every nested rule of the catalogue
+has honest rows in that batch that passed the debugger, except `linsts-proj`,
+`nested-expand-proj`, and `nested-restore-proj` (elaborated constructor types
+contain no primitive projection, and neither do the kernel's generated
+recursors) and `limax-zero-l`, `-one-l`, `-same`, `-plain` (specializing a
+container whose universe Lean accepts does not produce these `mk_imax`
+branches; the relation tests cover them); the three nested blocks of the `Std`
+scan reach none of these either. The batch `Rose` with `Rose.isLeaf`,
+`Rose.isBare`, and the two iota theorems is proven natively on the CPU and
+verified, with the export commitment of the importer (`native_proofs_match_importer_commitments`,
+batch "Nested inductive with iota"). The batch has 8 imports and 9 exports and activates 107
+AIRs with 80,004 padded rows, 13,639 main columns, 2,172,406 main cells, and 936,512 trace
+interaction slots; the proof has 265,277 bytes. One release run with four Rayon threads took
+182 ms for trace generation, 3.06 s for CPU proving, and 47 ms for native verification.
+
+The pinned `Std` scan was re-emitted with certificate version 4 (1,022 blocks,
+`target/h3-std-scan`). The reference checker accepts all 1,022 with every export
+root identical to version 3. The AIR replay now accepts all 1,022, including the
+three nested blocks `Lean.Syntax`, `Lean.Parser.Tactic.MRefinePat`, and
+`Lean.Parser.Tactic.MCasesPat`, which version 3 could only replay in the
+reference checker; their circuit roots equal the reference checker's, and every
+other root is unchanged.
+
+Running the earlier nested AIRs on honest certificates for the first time found
+one defect, in witness generation: the hash witness did not compute the
+digests of the template tails and abstracted site bodies that
+`nested-expand-reuse`, `nested-expand-new`, and `template-absent-step` look up
+when those terms are not subterms of another hashed expression (exposed by the
+extended fixture). No constraint of an earlier nested AIR rejected an honest
+row. The negative tests mutate honest nested certificates in both checkers
+(`crates/vlean-refcheck/tests/nested.rs`, `crates/vlean-circuit/src/tests/nested.rs`).
 
 The honest recorder reproduces Lean's recursor infos. Specialization instantiates
 the container's universes with the simplifying instantiation `LInstS` of
@@ -2277,17 +2372,20 @@ binds the address, info, and axiom set. The port recognizes unchanged universe
 children (`update_max`) by hash-consed identifier, while the pinned kernel uses
 pointer identity. Where the two differ, the recorder would emit a spelling that
 is valid but differs from Lean's, with a different info hash. The pinned `Init`
-and `Std` scans showed no such case, and the `Std` scan of certificate version
-3 reproduced every export root of version 2.
+and `Std` scans showed no such case, and the `Std` scans of certificate versions
+3 and 4 reproduced every export root of version 2.
 
 Until certificate version 3, specializations whose universes the kernel
 simplifies used the reference-only `nested-native-copy-*` rules, which reference
 replay accepted by normalizing `max` and `imax` in both terms with a
-hash-consing normaliser; both are gone. The public specification and
-publication rules (`nested-spec-*`, `adm-nested-block`, `nested-publish-*`)
-remain reference-only. The proving entry point reports that boundary when a
-certificate contains one of these rules. The nested address encoding remains
-provisional under decision 38.
+hash-consing normaliser; both are gone. Until version 4 the public
+specification and publication rules (`nested-spec-*`, `adm-nested-block`,
+`nested-publish-member`, `nested-publish-rule`) were reference-only, and the seal
+replayed every member through global row indexes. An auxiliary recursor index
+above 99 is rejected by both checkers, because the circuit spells `rec_k` with
+at most two decimal digits. The nested block encoding is specified as
+implemented in `docs/hashing.md` section 9 and proposed as final; it awaits the
+owner's confirmation of decision 38 (Appendix A, row 52).
 
 ## 12. Security checklist
 
@@ -2320,7 +2418,12 @@ Items a reviewer should verify for every AIR and every rule.
 12. **Primitives.** The table digest is pinned per Lean version.
 13. **Constant facts** come only from import rows and admission rows, at rank 0 and at the
     admission's own rank. Every valid import row is absorbed into `imports`. Every export is
-    admitted.
+    admitted. An admission split over several rows of one rank (the staged family seal, the
+    nested seal and its publication chains) uses same-rank premises only through chain links:
+    either both sides of a link have fixed multiplicity one (`provide_once`), or the providing
+    row looks up the seal's checked context; every row that provides a constant fact thus lies
+    on a chain that reaches a valid seal of the same context and rank (`docs/rules.md`
+    section 9.3).
 14. **Backend limits.** Degree at most 3 including interaction expressions; messages at most 127
     fields; every `count_weight` 0 or 1, so that height constraints are implied by the global
     interaction bound.
@@ -2402,37 +2505,40 @@ discharged, which yields an honest conditional proof.
     8,363 interactions, and 7,360 constraints; the per-AIR maxima are 886 columns, 336
     interactions, and 471 constraints. The recursion verifier accepts the key, and a test bounds
     the inventory at 200 AIRs, which leaves room for the ten reference-only nested rules (eight
-    since the `nested-native-copy-*` rules were replaced, section 11.13). The
+    since the `nested-native-copy-*` rules were replaced, section 11.13); with the nested seal in
+    rule form K has 198 AIRs and no rule is reference-only (section 8.13). The
     cost is LogUp work on inductive admissions: 30% more interaction slots over the pinned `Std`
     inductive blocks (section 8.13). Splitting K into two kernel keys was not needed.
-18. **Review findings on the inductive rules** (2026-11-18, same commit; open). Three independent
+18. **Review findings on the inductive rules** (2026-11-18, same commit; open, three items
+    resolved on 2026-11-18 by the nested seal in rule form). Three independent
     read-only audits found no soundness counterexample in non-nested admission, the
     inductive reduction and equality rules, or the AIRs that implement them. Measured in the same
     review: the AIR debugger accepts all 1,019 non-nested blocks of the pinned `Std` scan with the
     reference checker's export roots, and 479 of 600 declarations of a 1% `Init` shard emit,
     replay, and pass the AIR debugger (the other 121 all use Nat literals or accelerated Nat
     operations, milestone C2). Items to settle before the nested publication AIRs:
-    - `adm-nested-block` is not in rule form. It loops over every member and rule through global
-      row indexes (`nested_members`, `nested_rules`) and pre-seeds addresses; it needs the fold
-      formulation that `adm-family-block` has in the circuit.
+    - Resolved: `adm-nested-block` is a constant-width seal of two fixed-multiplicity
+      publication chains in both checkers, without global row indexes (`docs/rules.md` 9.3,
+      section 11.13).
     - Resolved: `nested-native-copy-*` compared universes with a hash-consing normaliser that
       mirrors Lean's `mk_max` and `mk_imax`; they are replaced (certificate version 3) by a
       simplifying universe instantiation with one local rule per `mk_max` and `mk_imax` case,
       each a semantic identity, with AIRs (`docs/rules.md` section 3.10, Appendix A row 51).
-    - The reference checker reads same-rank state in a fixed phase order (`family-ctor`, then
-      `adm-family`, then `adm-family-block`) and keeps recursor rule items without a rank. The
-      circuit's `BlockDone` lookup must carry the kind of seal. Resolved in the reference
-      checker: `completed` records whether a family or a nested seal closed `(block, rank)`;
-      `adm-family` and `family-ctor` require a family seal and return an error, instead of
-      panicking on a missing field, next to a nested one, while `adm-family-type` accepts either.
+    - The reference checker reads same-rank state of the family seal in a fixed phase order
+      (`family-ctor`, then `adm-family`, then `adm-family-block`) and keeps recursor rule items
+      without a rank. Resolved: the circuit's `BlockDone` carries the kind of seal, which
+      `adm-family-type` reads as a boolean column, and the reference checker's `completed`
+      records it; `adm-family` and `family-ctor` accept only a family seal (through
+      `FamilyGroup` in the circuit), while `adm-family-type` accepts either.
     - The reference checker rejects duplicate completion, member, constructor, import, and export
       rows; the circuit proves existence only. The audit found no false fact from a duplicated
       chain, and no test exercises one.
     - Resolved: `red-iota-k` now binds the major type's inductive to the replacement constructor
       with `CtorOf(k, family_slot, 0)`, and `docs/rules.md` section 7 records why
       `DefEq(major, replacement)` implies the kernel's type equality.
-    - The nested AIRs other than the hand-built fixtures of `tests.rs` have never run on an honest
-      nested certificate, because trace generation stops at the reference-only rules.
+    - Resolved: every nested AIR runs on honest certificates; the fixture and the `Std` scan pass
+      the AIR debugger, which found one witness-generation defect and no constraint defect
+      (section 11.13).
     - `docs/rules.md` sections 3.9 and 9.3 are prose. Resolved: the unconsumed `Positive` and
       `Tele` facts and their five rules are removed (certificate version 2); section 3.9 now
       states that `FamilyHyps` alone enforces positivity, and their negative tests were ported
@@ -2477,7 +2583,7 @@ discharged, which yields an honest conditional proof.
 | 33 | Block-member infos | Only fields the kernel reads when checking dependents; Lean's informational fields (`isReflexive`, `numNested`, `cidx`, `all`) are not hashed | User, 2026-11-17 |
 | 35 | Level order certificates | Case split on a universe parameter (zero / successor), then decomposition with offsets; positive `LZero`/`LPos` facts resolve `imax` (`docs/rules.md` section 5) | User, 2026-11-17 |
 | 36 | Arrays | Snoc cells in a store (prefix sharing); entry lookup by a memoised walk from the end | User, 2026-11-17 |
-| 38 | Nested inductive types | Supported later (milestone M4); until then hashed provisionally by the non-nested rules so that dependents have addresses, and kept as imports in kernel proofs. Dropping them was measured first: `Lean.Syntax` is nested and `autoParam` mentions it, so 10% of `Init` and 46% of `Lean` would lose their addresses | User, 2026-11-17 |
+| 38 | Nested inductive types | Supported later (milestone M4); until then hashed provisionally by the non-nested rules so that dependents have addresses, and kept as imports in kernel proofs. Dropping them was measured first: `Lean.Syntax` is nested and `autoParam` mentions it, so 10% of `Init` and 46% of `Lean` would lose their addresses. (See row 52 for the encoding proposed as final.) | User, 2026-11-17 |
 | 37 | Rule catalog v0 details | Infer forms plus `infer-check`; `Abs` as a relation with `abs-keep` and the caller's `fvb` check; `defeq-eta` with a domain-equality premise; theorem admission via `LvlLeq(l, zero)`; slot rows binding a slot to one content; lazy binding of import types and values through flags (`docs/rules.md`) | Draft choice in step 4, not individually reviewed |
 | 39 | Certificate transport v0 | One module per naive batch; shared `vlean-cert` model, JSON and fixed-width little-endian bincode, named rule fields; wire integers do not fix circuit widths (section 11.2). A2 field schemas require omission of equal-id optional premises, allow the redundant `linstl-zero`, and represent digest computations by roots checked through recomputation in A3 (`docs/rules.md` section 14) | Draft choice in A1; schema details in A2 |
 | 40 | Initial rule recording | Opt-in declaration-local catalogue reconstruction after the official port accepts inference/equality; scoped arena handles until batch materialization, unsimplified structural level nodes, nested checkpoints with row/array truncation and journalled memo/metadata rollback (`PORT.md`, section 11.3) | Draft choice in A2 |
@@ -2492,9 +2598,10 @@ discharged, which yields an honest conditional proof.
 | 49 | Kernel AIR count | Selector groups for cold-path rules: row-local rule AIRs used only for inductive admission become members of a group AIR behind boolean selectors, sharing a column pool, with every member constraint and count scoped by its selector and no shared interaction slots; hot rules stay one AIR per rule (section 8.13). Independently reviewed by a second model on 2026-11-18 with no soundness finding; the hardening that followed (construction-time multiplicity-guard and silent-padding checks, key-level mutation tests, `nat-add-*` in their own group) is listed in section 8.13 | User, 2026-11-18 |
 | 50 | Rust toolchain | Pin the exact stable release 1.100.0 (was 1.91.1, openvm's `rust-version`) in `rust-toolchain.toml` and the workspace `rust-version`. The dependency pins are unchanged (stark-backend `v2.1.0` at `a6b4761`, openvm `df4e8c5`, Plonky3 `=0.4.3`, `Cargo.lock` untouched); they declare older minimum versions and build unchanged with the newer compiler (Appendix D) | User, 2026-11-18 |
 | 51 | Universe simplification in nested specialisation | One local rule per `mk_max`/`mk_imax` case, each a semantic identity (`LInstS`, `LInstLS`, `LMaxS`, `LIMaxS`, `LOffset`; `docs/rules.md` section 3.10); chosen over semantic `LvlLeq` certificates because it reproduces Lean's canonical spelling with local rules. The kernel's unchanged-children case is the plain combination, not a rule of its own; `is_not_zero` is the level store's `positive` attribute | Drafting choice by the orchestrating agent, 2026-11-18; not a user decision |
+| 52 | Nested block encoding | Nested block encoding specified as implemented; proposed as final; awaiting the owner's confirmation of decision 38. The block address is that of section 5.2 of `docs/hashing.md` over the original types and constructor specs only (block-relative, ordinary header); members are the original types, constructors, and recursors at the usual roles and indices, and the auxiliary recursors `I0.rec_k` continue the recursor index after the types; their infos hash the restored recursor types and rules, with the source container constructor's address in each auxiliary rule, `k = false`, and `numMotives`/`numMinors` counting the auxiliary (private) family (`docs/hashing.md` section 9). Known non-canonicity: an equivalent but different universe spelling in a specialized container yields a different recursor info at the same address (sound for any prover, canonical for the honest one; sections 8.9, 11.13) | Draft proposal by the orchestrating agent, 2026-11-18; not a user decision |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
-Rows 19 to 29, 34, 37, 39, 40, 41, 42, 43, 44, 45, and 51 were written into the draft without being put to the user as questions. They are the
+Rows 19 to 29, 34, 37, 39, 40, 41, 42, 43, 44, 45, 51, and 52 were written into the draft without being put to the user as questions. They are the
 current design, but they can be revisited without the care owed to rows 1 to 18.
 
 ### A.2 Alternatives that were offered and not chosen
@@ -2712,7 +2819,7 @@ assumption elsewhere.
 
 | Item | Decided in |
 |---|---|
-| Hashing of nested inductive blocks: auxiliary types and their recursors (`docs/hashing.md` section 9); the primitives table digest | milestone M4 (non-nested blocks are fixed by `docs/hashing.md` section 5.2) |
+| Confirmation of the nested block encoding (`docs/hashing.md` section 9, specified as implemented and proposed as final, Appendix A row 52); the primitives table digest (`docs/hashing.md` section 10) | the owner's confirmation of decision 38 (row 52); milestone M4 for the primitives table (non-nested blocks are fixed by `docs/hashing.md` section 5.2) |
 | General staged admission and recursor construction, inductive reduction and equality, literals, projections, and quotients | milestones M3 and M4 (current telescope opening and closing, hashing, positivity and admission rules are specified in `docs/rules.md`) |
 | Bit widths of identifiers, ranks, strata, fv-levels, and universe-parameter indices; maximum Merkle path length | real values after step 5 (the toy used 10 bits throughout, section 10.3 item 9) |
 | The real link and join logic (Merkle path AIR, strata checks, weakening) inside the 8 spare AIRs; arity above two; the depth-tolerant `VerifierPvsAir` variant | milestone M2 (layout, key count, and presets fixed by step 1, section 10.3) |

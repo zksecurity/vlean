@@ -924,8 +924,8 @@ addresses. Every admitted member provides its type and export core at the same r
 admission interval. The owner is the ordered array of type slots. Each entry uses a constant
 with an empty universe array so the owner stays fixed across universe scopes. The type must
 have zero occurrences of the block. The row opens the member at its exact position and looks
-up the interval and its completion. It provides the provisional type fact at the interval's
-first rank.
+up the interval and its completion `BlockDone`, by a family or a nested seal. It provides the
+provisional type fact at the interval's first rank.
 
 `adm-family-block` completes the interval. Each `adm-family` member and its `family-ctor`
 rows use `LInst` to open the type and constructors in the shared recursor universe scope.
@@ -1103,18 +1103,217 @@ constructor's field count. It publishes the constructor slot at the same
 original position, or the authenticated container constructor for an auxiliary
 recursor. All restored terms must be closed and free of private slots.
 
-The nested specification fold hashes the original types and their original
-constructor types in block-relative mode. The checked scan fixes each member's
-constructor segment. The resulting address uses the original types and
-constructor specs in declaration order, with the same block header as an
-ordinary inductive block.
+#### Nested specification and seal
 
-Reference replay seals the public admission only after checking the expansion,
-the original block address, and the typed recipes. It requires formation of the
-original types within the same admission interval. The seal replays the
-restored recursors and rules in order, derives their names and metadata, and
-recomputes the original block's axiom set. Until these publication rules have
-AIRs, the proving entry point rejects certificates that use them.
+The public admission of a nested block is in rule form: fixed-width rows whose checks are local
+plus lookups of other rows' facts. Write `N` for the expansion context `(block, shadows,
+templates, public_ctors, levels, np, shadow_ctors, source_ctors, ctor_recipes)` of the scan,
+`M` for the message of `NestedMaps` (`N`, the restoration context `(aliases, targets, aux_types,
+templates, aux_ctors, ctor_sources, ctor_recipes, shifted)`, and `shadow_recs, public_recs, u,
+count, nminors, is_rec, large, private_rank, hidden`), and `C = (M, first, ax, root, q)` for the
+checked context of a seal at rank `q`. `block` lists the original types, `public_ctors` their
+constructors in declaration order, `public_recs` the original recursors followed by the
+auxiliary ones, and `hidden` every private slot. `H(e)` is the normal-mode digest of `e`
+(section 3.7), `name(c)`, `type(c)`, `u(c)`, `ax(c)` are a slot's fields, and `A ≡ B` compares
+axiom-set digests. `BlockHash` and `BlockAxioms` are the block-relative digest and axiom
+collection of `block` (section 9.3, first part): a reference to a type of the block is a
+self-reference and contributes no axioms.
+
+**Specification fold.** It hashes the original types and constructors in block-relative mode,
+exactly as an ordinary block (`docs/hashing.md` section 5.2), and accumulates the block's axiom
+set. The constructor segments are the scan's (`NestedScan`), so each original type's constructors
+are exactly the ones the expansion visited.
+
+```
+nested-spec-nil
+  ------------------------------------------------------------------------------
+  NestedBlockSpec(N, 0, 0, 0̄, ∅) @r
+
+nested-spec-ctor-nil
+  Get(block, i) = entry   entry = const parent _   parent = member   member is an inductive
+  BlockHash(block, type(member)) = rel        BlockAxioms(block, type(member)) = A
+  ------------------------------------------------------------------------------
+  NestedCtorSpec(N, i, offset, 0, compress(name(member), rel), A) @r
+
+nested-spec-ctor-step
+  NestedCtorSpec(N, i, offset, j, previous, A) @<r
+  Get(block, i) = entry   entry = const parent _
+  Get(public_ctors, offset + j) = ctor_entry   ctor_entry = const member _   member is a constructor
+  BlockHash(block, type(member)) = rel        BlockAxioms(block, type(member)) = B
+  AxiomUnion(A', A, B)
+  ------------------------------------------------------------------------------
+  NestedCtorSpec(N, i, offset, j+1, compress(compress(previous, name(member)), rel), A') @r
+
+nested-spec-member
+  NestedBlockSpec(N, i, offset, previous, G) @<r          i < len(block)
+  NestedScan(N, i, before, offset, offset) @<r
+  NestedScan(N, i+1, after, offset+n, offset+n) @<r
+  NestedCtorSpec(N, i, offset, n, s, A) @<r               AxiomUnion(G', G, A)
+  spec = hash(IND_SPEC [n]; s)      chain = spec if i = 0, else compress(previous, spec)
+  ------------------------------------------------------------------------------
+  NestedBlockSpec(N, i+1, offset+n, chain, G') @r
+
+nested-spec-root
+  NestedCompiled(N) @<r     NestedBlockSpec(N, len(block), len(public_ctors), chain, G) @<r
+  root = hash(ADDR_BLOCK [len(levels), np, len(block)]; chain)
+  ------------------------------------------------------------------------------
+  NestedRoot(N, root, G) @r
+```
+
+`hash(IND_SPEC [n]; s)` is `compress(header, s)`, and `s` is the chain of the type's name and
+type followed by each constructor's name and type, so `chain` is the spec chain of section 5.2 of
+`docs/hashing.md` and `root` the block address. The accumulated axiom sets are identifiers of the
+axiom-set store in the circuit (witness columns, not certificate fields); the reference checker
+keeps the list of contributing sets next to each fact.
+
+**Seal and publication chains.** All rows below have the seal's rank `q`, the last rank of the
+public interval `[first, q]`. Besides premises at ranks below `q` they use two same-rank chains
+whose links have **fixed multiplicity**: the providing row offers the link exactly once
+(`provide_once`, a boolean count on the bus) and the consuming row looks it up exactly once.
+`NestedOuter(C, i, offset, total)` says that recursors `0 .. i` are published, that the
+constructors of the published original types end at `offset` in `public_ctors`, and that
+`total` rules were published. `NestedInner(C, i, j, offset, chain)` says that rules `0 .. j` of
+recursor `i` are published and `chain` is the digest of its type folded with their rule digests.
+"Publishes `c` with info `I` and role/position `(ρ, i, j)`" abbreviates: `c`'s slot has rank `q`,
+no value, `ax(c) ≡ ax`, slot address `ADDR_MEMBER [ρ, i, j]; root`, and `Name(block, c)` (the
+strictly sorted name table of `family-member-name`); the row provides `ConstType(c) = (u(c),
+type(c)) @q`, `Admitted(c) @q`, `Address(c)`, and the export core `(address, I, digest(ax))`;
+and `AxiomUnion(ax, ax, ax(type(c)))`.
+
+```
+adm-nested-block
+  NestedMaps(M) @p   p < first      private_rank < first      AdmissionSpan(block, first, q)
+  NestedRoot(N, root, G) @<q        NestedTemplatesChecked(templates, hidden) @<q
+  G ≡ ax
+  provides once NestedOuter(C, 0, 0, 0)
+  looks up      NestedOuter(C, count, len(public_ctors), nminors)
+  ------------------------------------------------------------------------------
+  BlockDone(block, first, q, nested)
+
+nested-publish-type
+  looks up      NestedOuter(C, i, offset, total)     NestedInner(C, i, n, offset, rules)
+  NestedRecType(M, i, r, ni, n) @<q                    FamilyType(block, c, q) @first
+  i < len(block)    Get(block, i) = entry    entry = const c []
+  c is an inductive   u(c) = u   ScopeClear(type(c), hidden)
+  name(r) = name(c).rec
+  publishes c, INFO_IND [u, np, ni, n, is_rec]; H(type(c)), as (0, i, 0)
+  publishes r, compress(header INFO_REC [u(r), np, ni, count, nminors, 0, n], rules), as (2, i, 0)
+  ------------------------------------------------------------------------------
+  provides once NestedOuter(C, i+1, offset+n, total+n)     NestedInner(C, i, 0, offset, H(type(r)))
+  IndData(c) = (np, ni, n, is_rec) @q        RecData(r) = (np + count + nminors, ni) @q
+
+nested-publish-aux
+  looks up      NestedOuter(C, i, offset, total)     NestedInner(C, i, n, offset, rules)
+  NestedRecType(M, i, r, ni, n) @<q
+  len(block) <= i    k = i - len(block) + 1 <= 99    Get(block, 0) = entry    entry = const c []
+  name(r) = name(c).rec_k  (k in decimal, without a leading zero)
+  publishes r, compress(header INFO_REC [u(r), np, ni, count, nminors, 0, n], rules), as (2, i, 0)
+  ------------------------------------------------------------------------------
+  provides once NestedOuter(C, i+1, offset, total+n)       NestedInner(C, i, 0, offset, H(type(r)))
+  RecData(r) = (np + count + nminors, ni) @q
+
+nested-publish-ctor
+  looks up      NestedInner(C, i, j, offset, previous)
+  NestedRecRule(M, i, r, j, k, nfields, rhs) @<q
+  i < len(block)    Get(public_ctors, offset + j) = entry    entry = const k []
+  k is a constructor   u(k) = u   ScopeClear(type(k), hidden)
+  rule = hash(REC_RULE [nfields]; ADDR_MEMBER [1, i, j]; root, H(rhs))    AxiomUnion(ax, ax, ax(rhs))
+  publishes k, INFO_CTOR [u, np, nfields]; H(type(k)), as (1, i, j)
+  ------------------------------------------------------------------------------
+  provides once NestedInner(C, i, j+1, offset, compress(previous, rule))
+  CtorData(k) = (np, nfields) @q        RecItem(r, j, rule)
+
+nested-publish-rule
+  looks up      NestedInner(C, i, j, offset, previous)
+  NestedRecRule(M, i, r, j, k, nfields, rhs) @<q
+  len(block) <= i    Address(k) = a
+  rule = hash(REC_RULE [nfields]; a, H(rhs))    AxiomUnion(ax, ax, ax(rhs))
+  ------------------------------------------------------------------------------
+  provides once NestedInner(C, i, j+1, offset, compress(previous, rule))
+  RecItem(r, j, rule)
+```
+
+`NestedRecType` fixes `r` as entry `i` of `public_recs`, its kind and universe count `u + large`,
+its type as the restoration of the private recursor `i`'s type, `ni` and `n` as the private type
+`i`'s index and constructor counts, and `ScopeClear(type(r), hidden)`. `NestedRecRule` fixes rule
+`j < n` of recursor `i`: its right-hand side is the restoration of the private rule, `nfields`
+the private constructor's field count, `ScopeClear(rhs, hidden)`, and `k` the public constructor
+at the scan's position for an original type or the authenticated source constructor of the
+auxiliary constructor (section 9.3 above). The info of a recursor is
+`hash(INFO_REC [..]; H(type(r)), rule_0, ..., rule_(n-1))`, which is the compression of its header
+with the completed inner chain. `K` is false for every member of a nested block, because the
+auxiliary block has at least two types. The auxiliary name check spells `k` with one or two
+decimal digits (witness columns, each range-checked to `0..=9`), so a block with more than 99
+auxiliary recursors is rejected by both checkers; Lean's `I.rec_k` names are decimal numerals.
+
+**Ranks.** The outer chain, the inner chains, and every published fact are at rank `q`; every
+judgment and constant premise is at a smaller rank (`FamilyType` at `first`, the restoration
+facts, `NestedMaps` below `first`, and the private family's facts at `private_rank < first`).
+The only same-rank premises are the fixed-multiplicity links. The interval `[first, q]` is
+reserved for the block (`AdmissionSpan`), so between the provisional type facts at `first` and
+the seal nothing but this block's typing of the recipes becomes available, and the provisional
+type facts need the completion `BlockDone` of this seal.
+
+**Completion kinds.** `BlockDone(block, first, last, kind)` records whether `adm-family-block`
+(`family`) or `adm-nested-block` (`nested`) completed the interval. `adm-family-type` accepts
+either kind (a boolean witness column of the lookup). `adm-family` and `family-ctor` accept only a
+family seal: they consume `FamilyGroup`, which only `adm-family-block` provides, and the
+reference checker rejects them next to a nested completion.
+
+**Soundness of publication.**
+
+1. *Every published fact lies on a chain that ends at a valid seal of the same context.* A
+   publication row consumes a link of its chain and provides the next one, each with fixed
+   multiplicity, and the chain index (`i` for the outer chain, `j` for an inner chain) increases
+   by one at each step. Links `NestedOuter(C, 0, ..)` are provided only by seals and
+   `NestedInner(C, i, 0, ..)` only by outer rows (a step provides index at least one, and indices
+   are range-checked). The number of lookups of a message is below `p` (section 8.2), so balance
+   pairs every provided link with exactly one consumer: following consumers from any publication
+   row reaches the seal's final lookup `NestedOuter(C, count, len(public_ctors), nminors)`, and
+   following providers reaches a seal's first link. Both are valid rows of `adm-nested-block` with
+   context `C`, so all their checks hold. Each recursor index `i < count` and each rule `j < n`
+   occurs exactly once on a path, so every recursor, every rule, and (through the offset, which
+   must end at `len(public_ctors)`) every public constructor is published, each at the position
+   that its address encodes.
+2. *The seal certifies the translation.* `NestedMaps` at a rank below `first` combines the
+   checked expansion (`NestedCompiled`: every private constructor is the expansion of a public
+   constructor or of an authenticated container constructor specialized at a typed recipe), the
+   private family's admission at `private_rank` (`FamilySeal`: an ordinary well-formed mutual
+   block with its recursors), and the alias maps. `NestedTemplatesChecked` types every recipe in
+   the public parameter context and clears it of private slots. This is Lean's construction
+   (`elim_nested_inductive` in `third_party/lean4-kernel/kernel/inductive.cpp`): the nested block
+   is well formed when the auxiliary mutual block is, and its recursors and rules are the
+   auxiliary ones with the auxiliary types and constructors replaced by the container
+   applications. `NestedRecType` and `NestedRecRule` supply exactly these restored terms.
+3. *Types.* An original type's formation is checked before `first` (`FamilyType`); it equals the
+   private copy's type (the scan checks `type(c) = type(shadow)` and `u(c) = u(shadow)`), and its
+   index and constructor counts are the private copy's (`NestedRecType` reads them from
+   `IndData` at `private_rank`). Its constructors are the public constructors whose expansion the
+   private family checked.
+4. *Scope.* No published type, constructor type, recursor type, or rule mentions a private slot,
+   including projection owners and free-variable types (`ScopeClear`), so the private family stays
+   an internal device: its members have their own addresses and can be exported only as
+   independently checked declarations.
+5. *Addresses and axioms.* The block address is the specification fold's, over the original
+   types and constructors only. Each member's slot address is `ADDR_MEMBER [role, i, j]; root` at
+   the position the chains fix. The block's axiom set is exactly the union of the block-relative
+   axiom collections of the original types and constructors, every member carries it, and no
+   restored recursor type or rule adds an axiom outside it.
+
+**Reference replay.** The reference checker validates each row with the same local checks and
+premises. It keeps the accumulated axiom set of each specification fact next to the fact, and
+counts the provided and consumed chain links, requiring every link to balance after replay
+(`Facts::finish_links`). Before replay it seeds each member's address from the specification
+root (`nested-spec-root.chain`), the constructor segments (`nested-spec-member`), and the
+recursor array of `nested-map-seal`. These inputs are unverified at that point, like the
+circuit's slot address column: every publication row checks its slot's address against the root
+that the seal authenticates through `NestedRoot` and against the row's checked position, and a
+member that is never published never reaches a constant fact or an export.
+
+**Non-canonicity.** A specialized container's universes may be spelled by any equivalent
+simplification (section 3.10). Different equivalent spellings yield different restored recursor
+types, hence different recursor infos at the same address. Every spelling is sound; the honest
+recorder reproduces the kernel's (section 3.10, `DESIGN.md` sections 8.9 and 11.13).
 
 ## 10. Batch boundary
 
@@ -1197,13 +1396,19 @@ tracer of step 5 checks this empirically), not on a translation of lean4lean der
 ## 14. Certificate field schemas (A2 prerequisite)
 
 The normative machine-readable field inventory is [`rule-fields.json`](rule-fields.json), version
-3. `vlean_cert::schema::catalog()` embeds that exact file so the tracer, reference checker, and
-trace generation use one inventory. The tables below render its complete 282-rule inventory.
+4. `vlean_cert::schema::catalog()` embeds that exact file so the tracer, reference checker, and
+trace generation use one inventory. The tables below render its complete 284-rule inventory.
 Version 2 removed the `tele-*` and `positive-*` rules, whose `Tele` and `Positive` facts no
 rule consumed. Version 3 added the simplifying universe instantiation of section 3.10
 (`linsts-*`, `linstls-*`, `linstas-*`, `loffset-*`, `lmax-*`, `limax-*`), which `nested-copy-*`
 now use, and removed the reference-only `nested-native-copy-type` and `nested-native-copy-ctor`
-with their field `raw_shifted`. Certificates of versions 1 and 2 are rejected.
+with their field `raw_shifted`. Version 4 replaced the reference-only nested publication
+(`adm-nested-block` replaying every member through the rows `nested-publish-member` and
+`nested-publish-rule`) by the chained rules `nested-publish-type`, `-aux`, `-ctor`, and `-rule`
+of section 9.3, and made `adm-nested-block` a constant-width seal. No rule of version 4 is
+reference-only: the schema flag `reference_only` remains as a mechanism (the proving entry point
+refuses a certificate with such a rule) but marks no rule. Certificates of versions 1 to 3 are
+rejected.
 This specifies witness transport, not a new rule calculus or an AIR DSL. Sections 2 to 10 still
 define rule validity. Field-shape validation alone does not establish a derivation.
 

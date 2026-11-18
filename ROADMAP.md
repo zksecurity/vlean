@@ -1,8 +1,11 @@
 # vlean roadmap
 
-Status: 2026-11-17. Steps 1 to 4 are done. Step 5 (tracer and measurements) is in progress, and
+Status: 2026-11-18. Steps 1 to 4 are done. Step 5 (tracer and measurements) is in progress, and
 the kernel port checks `Init` and `Lean`. Phase A is done, including the native CPU proofs and
-measurement baseline in A5. C1 inductive admission is in progress before Phase B.
+measurement baseline in A5. C1 inductive admission is in progress before Phase B. In C3, nested
+inductive admission is checked in the rule catalogue and the circuit (no rule is reference-only;
+the AIR replay accepts all 1,022 blocks of the pinned `Std` scan); the nested block encoding is
+specified and proposed as final, awaiting the owner's confirmation of decision 38.
 
 `DESIGN.md` is the source of truth for the design. This file says what to build, in what order, and
 how to tell that a step is done. Read `DESIGN.md` first, in particular its "How to read it" notes,
@@ -77,7 +80,9 @@ Done 2026-11-17: `docs/hashing.md` (v2), `crates/vlean-hash`, 73 vectors.
 - [x] v2: Lean names bound into addresses (decision 2 revised by the user); leaves carry no name.
 - [x] Independent Python implementation (`vectors/check.py`) agrees on every vector. It was written
       from the spec by a separate agent for v1 and updated by hand for v2.
-- Open: nested blocks are hashed provisionally until C3 (decision 38).
+- Open: the nested block encoding is specified as implemented and proposed as final
+  (`docs/hashing.md` section 9, `DESIGN.md` Appendix A row 52); it awaits the owner's
+  confirmation of decision 38.
 
 ### Step 3. Importer (`crates/vlean-import`)
 
@@ -435,7 +440,11 @@ matches `vlean-import`, and every A3 mutation is rejected by the circuit.
         the public admission. The pinned `Std` scan emitted and replayed all 1,022 blocks.
   - [ ] **Certificate checking.** Finalize nested block hashing in `docs/hashing.md` and check
         translation to the auxiliary mutual declaration and restoration in the rule catalogue
-        and circuit.
+        and circuit. Status 2026-11-18: translation, restoration, and the public seal are checked
+        in the rule catalogue and the circuit (certificate version 4, `DESIGN.md` section 11.13);
+        the hashing is specified as implemented and proposed as final (`docs/hashing.md`
+        section 9, `DESIGN.md` Appendix A row 52) but awaits the owner's confirmation of
+        decision 38, so the box stays open.
 
 ## Phase D. Optimize
 
@@ -447,7 +456,7 @@ matches `vlean-import`, and every A3 mutation is rejected by the circuit.
       security assumptions for registered and active AIR counts, columns, interactions,
       and trace sizes. A4 registered 141 AIRs against the app preset's 100-AIR assumption; since
       the cold-path rules were grouped behind selectors (`DESIGN.md` section 8.13), K registers
-      195 AIRs, within the recursion verifier's limit of 256.
+      198 AIRs, within the recursion verifier's limit of 256.
 - [ ] Planner by budget (rows and interactions per batch) instead of one batch per module. Establish time/heap
       budgets on real supported Init/library batches after materialization; include retained
       kernel arenas, RSS/allocator overhead and safe scope-aware traversal reuse. Measure multi-
