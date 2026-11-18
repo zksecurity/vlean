@@ -49,6 +49,7 @@ pub struct Store {
     has_fvar: Vec<bool>,
     has_lparam: Vec<bool>,
     map: FxHashMap<ExprNode, E>,
+    input_map: FxHashMap<ExprNode, E>,
     llists: Vec<Box<[L]>>,
     llist_map: FxHashMap<Box<[L]>, LL>,
     pub nats: Vec<BigUint>,
@@ -142,7 +143,11 @@ impl Store {
                 .checked_add(1)
                 .expect("store rollback revision overflow");
         }
-        for i in cp.nodes..self.nodes.len() {
+        let split = self.input_map.len();
+        for i in cp.nodes..split {
+            self.input_map.remove(&self.nodes[i]);
+        }
+        for i in cp.nodes.max(split)..self.nodes.len() {
             self.map.remove(&self.nodes[i]);
         }
         self.nodes.truncate(cp.nodes);
@@ -209,8 +214,17 @@ impl Store {
         i
     }
 
+    /// Keep the loaded export's expression index on shared, read-only pages when
+    /// coverage workers fork. Per-declaration hash insertions then touch a small
+    /// scratch table, even when the input index has millions of buckets.
+    pub fn separate_input_index(&mut self) {
+        if self.input_map.is_empty() {
+            self.input_map = std::mem::take(&mut self.map);
+        }
+    }
+
     pub fn mk(&mut self, n: ExprNode) -> E {
-        if let Some(&e) = self.map.get(&n) {
+        if let Some(&e) = self.map.get(&n).or_else(|| self.input_map.get(&n)) {
             return e;
         }
         let (lbr, fv, lp) = match n {
@@ -736,5 +750,25 @@ impl Store {
         let args = self.app_args(e);
         let r = self.apply_beta(f, &args);
         self.head_beta_reduce(r)
+    }
+}
+
+#[cfg(test)]
+mod coverage_store_tests {
+    use super::*;
+
+    #[test]
+    fn rollback_across_the_forked_index_keeps_interned_ids_valid() {
+        let mut store = Store::new();
+        let first = store.bvar(0);
+        let cp = store.checkpoint();
+        let second = store.bvar(1);
+        store.separate_input_index();
+        assert_eq!(store.bvar(1), second);
+        store.app(first, second);
+        store.rollback(cp);
+        assert_eq!(store.bvar(0), first);
+        assert_eq!(store.sort(crate::level::ZERO), second);
+        assert_ne!(store.bvar(1), second);
     }
 }

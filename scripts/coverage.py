@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Scan a whole lean4export with the release vlean-coverage worker (Linux, Python 3.14)."""
+"""Scan a whole lean4export with the release vlean-coverage worker (Linux, Python 3.11+)."""
 import argparse
 from collections import Counter, defaultdict
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
@@ -48,15 +48,17 @@ def configure_child():
 @contextmanager
 def server(args, work):
     path = work / "socket"
-    command = [ROOT / "target/release/vlean-coverage", args.input, path, work / "manifest",
+    command = [os.environ.get("VLEAN_COVERAGE_BINARY", ROOT / "target/release/vlean-coverage"), "--worker", args.input, path, work / "manifest",
                str(args.max_rows), args.keep or "-", "air" if args.air else "-"]
     process = subprocess.Popen(command, stdout=subprocess.PIPE, text=True, start_new_session=True,
                                preexec_fn=configure_child, env={**os.environ, "RAYON_NUM_THREADS": "1"})
     done = threading.Event()
     rss = [0]
+    memory_exits = {}
 
     def monitor():
         while not done.is_set():
+            children = []
             try:
                 children = Path(f"/proc/{process.pid}/task/{process.pid}/children").read_text().split()
                 pages = 0
@@ -68,6 +70,23 @@ def server(args, work):
                 rss[0] = max(rss[0], pages * os.sysconf("SC_PAGE_SIZE"))
             except FileNotFoundError:
                 pass
+            # RSS counts shared pages in every fork. Charge only private pages to
+            # this cap. Probe large workers and keep the ordinary Init path cheap.
+            if args.private_mib:
+                for child in children:
+                    try:
+                        pid = int(child)
+                        status = Path(f"/proc/{pid}/statm").read_text().split()
+                        if int(status[1]) * os.sysconf("SC_PAGE_SIZE") <= args.private_mib << 20:
+                            continue
+                        rollup = Path(f"/proc/{pid}/smaps_rollup").read_text().splitlines()
+                        private_kib = sum(int(l.split()[1]) for l in rollup
+                                          if l.startswith(("Private_Dirty:", "Private_Clean:")))
+                        if private_kib > args.private_mib * 1024:
+                            memory_exits[pid] = private_kib
+                            os.kill(pid, signal.SIGKILL)
+                    except (FileNotFoundError, ProcessLookupError, IndexError):
+                        pass
             done.wait(.1)
 
     sampler = threading.Thread(target=monitor)
@@ -75,7 +94,7 @@ def server(args, work):
     try:
         if process.stdout.readline().strip() != "ready":
             raise RuntimeError(f"loader failed ({process.wait()})")
-        yield path, rss
+        yield path, rss, memory_exits
     finally:
         done.set()
         sampler.join()
@@ -101,15 +120,15 @@ class Worker(threading.local):
         self.sock.close()
         self.sock = None
 
-    def run(self, unit, path, seconds):
+    def run(self, unit, path, seconds, memory_exits, private_mib):
         if not self.sock:
             self.connect(path)
-        self.sock.settimeout(None)
-        self.sock.sendall(f"{unit['index']}\n".encode())
         fields = dict(steps=[], reason=None, rule_rows=None, store_rows=None)
         phase = "prefix"
         start = time.monotonic()
         try:
+            self.sock.settimeout(seconds)
+            self.sock.sendall(f"{unit['index']}\n".encode())
             while True:
                 line = self.stream.readline()
                 if not line:
@@ -123,13 +142,19 @@ class Worker(threading.local):
                     start = time.monotonic()
                 self.sock.settimeout(max(.001, seconds - (time.monotonic() - start)))
         except TimeoutError:
-            os.kill(self.pid, signal.SIGKILL)
+            try:
+                os.kill(self.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
             self.close()
             fields.update({"class": "resource-limit", "sub_class": "wall-seconds", "reason": seconds})
         except (EOFError, ConnectionError):
             self.close()
             fields.update({"class": "not-attempted", "sub_class": "worker-exit",
                            "reason": f"worker exited during {phase}"})
+        if self.pid in memory_exits:
+            fields.update({"class": "resource-limit", "sub_class": "private-mib", "reason": private_mib,
+                           "observed_private_kib": memory_exits.pop(self.pid)})
         return unit | fields | {"wall_seconds": round(time.monotonic()-start, 6)}
 
 
@@ -152,6 +177,9 @@ def ordered_rows(pool, fn, chosen, work, jobs):
                 for future in done:
                     row = future.result()
                     db.execute("INSERT INTO results VALUES (?,?)", (row["index"], json.dumps(row)))
+                    if db.total_changes % 1000 == 0:
+                        db.commit()
+                        print(f"{db.total_changes} units classified", file=sys.stderr, flush=True)
         for (line,) in db.execute("SELECT row FROM results ORDER BY id"):
             yield json.loads(line)
 
@@ -174,6 +202,8 @@ def main():
     parser.add_argument("input", type=Path)
     parser.add_argument("output", type=Path, help="new directory for units.ndjson and summary.json")
     parser.add_argument("--jobs", type=positive, default=16)
+    parser.add_argument("--private-mib", type=positive, default=768,
+                        help="sampled private resident memory cap per fork, in MiB")
     parser.add_argument("--max-rows", type=positive, default=32768)
     parser.add_argument("--seconds", type=positive, default=12)
     parser.add_argument("--shard", type=shard, default=(0, 1), metavar="I/N")
@@ -185,6 +215,9 @@ def main():
     if args.keep:
         args.keep.mkdir(parents=True, exist_ok=False)
     start = time.monotonic()
+    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    command = ([os.environ["VLEAN_COVERAGE_BINARY"], *sys.argv[1:]]
+               if "VLEAN_COVERAGE_BINARY" in os.environ else ["python3", *sys.argv])
     worker = Worker()
     classes = Counter(dict.fromkeys(CLASSES, 0))
     units = classes.copy()
@@ -198,11 +231,11 @@ def main():
     unfold = 0
     with tempfile.TemporaryDirectory(dir=args.output) as temp:
         work = Path(temp)
-        with server(args, work) as (path, rss), (work / "manifest").open() as manifest, \
+        with server(args, work) as (path, rss, memory_exits), (work / "manifest").open() as manifest, \
                 (args.output / "units.ndjson").open("x") as out, ThreadPoolExecutor(args.jobs) as pool:
             chosen = (u for line in manifest if (u := json.loads(line))["index"] % args.shard[1] == args.shard[0]
                       and (selected is None or u["index"] in selected))
-            for row in ordered_rows(pool, lambda u: worker.run(u, path, args.seconds), chosen, work, args.jobs):
+            for row in ordered_rows(pool, lambda u: worker.run(u, path, args.seconds, memory_exits, args.private_mib), chosen, work, args.jobs):
                 print(json.dumps(row, separators=(",", ":")), file=out)
                 key = row["class"]
                 sub = row["sub_class"]
@@ -225,14 +258,13 @@ def main():
                     del top[50:]
     with args.input.open("rb") as source:
         digest = hashlib.file_digest(source, "sha256").hexdigest()
-    result = dict(command=shlex.join(["python3", *sys.argv]), commit=subprocess.check_output(
-        ["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip(), input_sha256=digest,
+    result = dict(command=shlex.join(command), commit=commit, input_sha256=digest,
         declarations=sum(classes.values()), units=sum(units.values()), classes=classes, unit_classes=units,
         sub_classes=subclasses, examples=examples, native_checked=checked, needs_theorem_unfolding=unfold,
         rule_rows=distribution(sizes), largest_store_rows=distribution(stores),
         largest_units=[dict(name=name,rule_rows=r,largest_store=s) for r,name,s in top],
         wall_seconds=round(time.monotonic()-start,3), sampled_peak_rss_bytes=rss[0],
-        caps=dict(live_rows=args.max_rows, wall_seconds=args.seconds))
+        caps=dict(live_rows=args.max_rows, wall_seconds=args.seconds, private_mib=args.private_mib))
     (args.output / "summary.json").write_text(json.dumps(result,indent=2)+"\n")
     print(json.dumps({k:result[k] for k in ("classes","wall_seconds","sampled_peak_rss_bytes")}))
 

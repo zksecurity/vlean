@@ -8,7 +8,10 @@ use std::{
     collections::{HashMap, HashSet},
     fs::File,
     io::{BufRead, BufReader, BufWriter, Write},
-    os::unix::net::{UnixListener, UnixStream},
+    os::unix::{
+        net::{UnixListener, UnixStream},
+        process::CommandExt,
+    },
     path::Path,
 };
 use vlean_hash as hash;
@@ -77,7 +80,8 @@ impl Scan {
         metadata.blocks = std::mem::take(&mut source.blocks);
         drop(source);
         let mut source = metadata;
-        let (env, mut decls) = env::load(reader()?).map_err(eyre::Report::msg)?;
+        let (mut env, mut decls) = env::load(reader()?).map_err(eyre::Report::msg)?;
+        env.store.separate_input_index();
         decls.retain(|d| members(d).iter().any(|c| expected.contains_key(&c.name)));
         let boundary = Boundary::from_export(&env, &decls, &mut source)?;
         let mut seen = HashSet::new();
@@ -241,7 +245,18 @@ impl Scan {
 }
 
 fn main() -> Result<()> {
-    let args = std::env::args().skip(1).collect::<Vec<_>>();
+    let mut args = std::env::args().skip(1);
+    if std::env::args().nth(1).as_deref() != Some("--worker") {
+        let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/coverage.py");
+        return Err(std::process::Command::new("python3")
+            .arg(script)
+            .args(args)
+            .env("VLEAN_COVERAGE_BINARY", std::env::current_exe()?)
+            .exec()
+            .into());
+    }
+    args.next();
+    let args = args.collect::<Vec<_>>();
     let [input, socket, manifest, rows, keep, air] = args.as_slice() else {
         eyre::bail!("invoke via scripts/coverage.py INPUT OUTPUT")
     };
