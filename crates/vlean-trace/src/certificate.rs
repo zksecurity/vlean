@@ -1518,20 +1518,6 @@ pub(crate) fn recording_failure(
     (class, error.0.clone())
 }
 
-#[cfg(test)]
-mod review_tests {
-    use super::*;
-    #[test]
-    fn diagnostic_text_does_not_imply_resource_limit() {
-        let r = Recording::new();
-        let error =
-            KernelError::operational("unrelated failure containing row limit exceeded".into());
-        let (class, reason) = recording_failure(&r, &error);
-        assert_eq!(class, "recorder_defect");
-        assert_eq!(reason, error.0);
-    }
-}
-
 /// Attempt a fresh conditional batch, publishing every member of a selected block.
 pub fn emit_unit(
     env: &mut Env,
@@ -1578,4 +1564,18 @@ pub fn emit_unit(
     }
     env.store.rollback(cp);
     result.map_err(|e| (e, r.row_limit_hit()))
+}
+
+#[cfg(test)]
+mod review_tests {
+    use super::*;
+    #[test]
+    fn diagnostic_text_does_not_imply_resource_limit() {
+        let r = Recording::new();
+        let error =
+            KernelError::operational("unrelated failure containing row limit exceeded".into());
+        let (class, reason) = recording_failure(&r, &error);
+        assert_eq!(class, "recorder_defect");
+        assert_eq!(reason, error.0);
+    }
 }

@@ -277,3 +277,72 @@ fn main() -> Result<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::net::Shutdown;
+
+    // Send real worker requests over its normal transport. The corpus is small enough
+    // to request selected declarations in one connection without an executor.
+    fn fixture(file: &str, names: &[&str], cap: usize) -> Vec<Value> {
+        let scratch = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../target")
+            .join(format!("coverage-test-{}-{file}-{cap}", std::process::id()));
+        let path = format!(
+            "{}/../../tests/lean/{file}.ndjson",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let mut scan = Scan::load(&path, &scratch).unwrap();
+        let manifest = std::fs::read_to_string(&scratch).unwrap();
+        std::fs::remove_file(scratch).unwrap();
+        let (mut client, sock) = UnixStream::pair().unwrap();
+        let mut selected = 0;
+        for line in manifest.lines() {
+            let row: Value = serde_json::from_str(line).unwrap();
+            if names.contains(&row["name"].as_str().unwrap()) {
+                selected += 1;
+                writeln!(client, "{}", row["index"]).unwrap();
+            }
+        }
+        assert_eq!(selected, names.len());
+        client.shutdown(Shutdown::Write).unwrap();
+        let reader = std::thread::spawn(move || {
+            BufReader::new(client)
+                .lines()
+                .skip(1)
+                .map(|line| serde_json::from_str::<Value>(&line.unwrap()).unwrap())
+                .filter(|row| row.get("class").is_some())
+                .collect()
+        });
+        scan.worker(sock, cap, None, false).unwrap();
+        reader.join().unwrap()
+    }
+
+    #[test]
+    fn positive_and_capped() {
+        assert_eq!(fixture("PhaseA", &["idProof"], 32768)[0]["class"], "ok");
+        let row = fixture("PhaseA", &["idProof"], 1).remove(0);
+        assert_eq!(row["class"], "resource-limit");
+        assert_eq!(row["sub_class"], "live-rows");
+    }
+    #[test]
+    fn blocks_and_quotients() {
+        let rows = fixture(
+            "VectorAttach",
+            &["Nat", "Quot", "Quot.liftOn", "funext"],
+            32768,
+        );
+        assert_eq!(
+            rows.iter()
+                .map(|r| r["sub_class"].as_str().unwrap())
+                .collect::<Vec<_>>(),
+            [
+                "ok",
+                "quotient-admission",
+                "quotient-import",
+                "quotient-reduction"
+            ]
+        );
+    }
+}
