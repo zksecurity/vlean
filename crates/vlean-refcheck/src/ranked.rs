@@ -948,7 +948,7 @@ impl Replay<'_, '_> {
     }
 
     fn iota_k(&self, rec: Id, params: u64, levels: Id, index_count: u64) -> Result<()> {
-        use StructuralFact::{Concat, Spine};
+        use StructuralFact::{Concat, CtorOf, Spine};
         let n = |field| self.n(field);
         self.premise(1, Fact::RecK(rec, params))?;
         require(
@@ -965,6 +965,10 @@ impl Replay<'_, '_> {
                 && self.stores.expression_arrays.get(n("family_indices"))?.len == index_count,
             "K major has a different inductive kind or number of indices",
         )?;
+        // The major's type must be the recursor's own inductive, as in the
+        // kernel's `to_cnstr_when_K`. The rule item already binds `k` to the
+        // recursor; this binds `family_slot` to `k`.
+        self.structural.premise(CtorOf(n("k"), slot, 0))?;
         self.structural
             .premise(Spine(n("family"), n("family_head"), n("family_args")))?;
         self.structural.premise(Concat(

@@ -539,8 +539,35 @@ constructor rows can therefore only repeat an authenticated rule at that positio
 
 `red-iota-k` also requires the recursor's checked K flag at the same rank. It takes
 the replacement constructor's universes and parameter arguments from the inferred
-major type's inductive application. The rule checks equality of the original proof
+major type's inductive application. `CtorOf(k, family_slot, 0)` ties the head of that
+inductive application to the replacement constructor, which the authenticated rule item
+already ties to the recursor, so the major's type is the recursor's own inductive, as in the
+kernel's `to_cnstr_when_K`. The rule checks equality of the original proof
 and the replacement, then computes with the nullary constructor as above.
+
+**Why `red-iota-k` has no type-equality premise.** The kernel's `to_cnstr_when_K` checks
+`is_def_eq(infer_type(major), infer_type(replacement))` and relies on proof irrelevance for the
+rest. The rule instead requires `DefEq(major, replacement)`, and that premise implies the type
+equality for every term the conclusion is about:
+
+- `DefEq` is conditional on both subjects being well typed (section 8). When `e` is well typed
+  so is its major premise, and the replacement is well typed too: its universes and parameters
+  are read from the major's type, whose head is the constructor's own inductive (`CtorOf`), and
+  `k` takes exactly those parameters and no fields.
+- Every `DefEq` rule preserves "equal well-typed terms have equal types". `defeq-irrel`, the rule
+  an honest certificate uses here, requires `DefEq(P, Q)` between the two inferred types.
+  `defeq-unit` and `defeq-struct` apply only to unindexed inductives and compare the inferred
+  types (`DefEq(T, B)` and `DefEq(A, B)`). `defeq-app`, `defeq-lam`, `defeq-pi`, `defeq-proj`,
+  `defeq-const`, and `defeq-sort` relate equal heads and componentwise-equal arguments, so the
+  types agree by induction and unique typing. `defeq-eta` requires `DefEq(A, A')` between the
+  domains (above) and equal bodies. `defeq-symm` is symmetric, and `defeq-red` composes with a
+  `Red` step, which preserves types on well-typed terms. In particular no rule relates a proof of
+  `I ps is` to `k ps` without comparing their types, so a proof of an index instance other than
+  the constructor's indices is never replaced.
+
+Any new `DefEq` rule must preserve "equal well-typed terms have equal types" (the typed reading
+of section 8, where `DefEq(a, b)` on well-typed terms means `a ≡ b : A` for one `A`); otherwise
+`red-iota-k` needs the kernel's explicit type-equality premise.
 
 `check-proj` and `infer-proj` authenticate the owner and its only constructor. They
 instantiate the constructor type at the owner's application levels, substitute its

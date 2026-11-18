@@ -1311,8 +1311,10 @@ impl Rule<'_> {
         self.optional(3, Bus::Red, ty, family.clone());
         self.optional(4, Bus::DefEq, major, self.n("major_reduced"));
         self.ex(head.clone(), CONST, &[family_slot.clone(), levels]);
-        let member = slot(&mut self.s, &self.g, family_slot);
+        let member = slot(&mut self.s, &self.g, family_slot.clone());
         self.eq(member.kind, c(IND));
+        // The major's type is the recursor's own inductive (`to_cnstr_when_K`).
+        self.need(Bus::CtorOf, [self.n("k"), family_slot, c(0)]);
         self.need(Bus::Spine, [family, head, args.clone()]);
         self.need(Bus::Concat, [parameters, indices.clone(), args]);
         let [_, _, _, nindices, ..] = self.ea(indices);

@@ -1835,6 +1835,79 @@ fn k_reduction_requires_proof_equality_at_an_earlier_rank() {
 }
 
 #[test]
+fn k_reduction_requires_the_recursors_inductive() {
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+    let honest = emit(INDUCTIVES, &["Eq.rec", "computedIdentity"]);
+    let row = honest
+        .rules
+        .iter()
+        .find(|r| r.rule == "red-iota-k")
+        .unwrap();
+    let (k, family, head) = (
+        number(row, "k"),
+        number(row, "family_slot"),
+        number(row, "family_head"),
+    );
+    let parent = |r: &RuleInstance| {
+        r.rule == "ctor-parent" && number(r, "k") == k && number(r, "c") == family
+    };
+    assert!(honest.rules.iter().any(parent));
+
+    // Without the constructor's parent row, nothing provides the K row's `CtorOf` lookup.
+    let mut missing = honest.clone();
+    missing.rules.retain(|r| !parent(r));
+    assert!(vlean_refcheck::check(&missing).is_err());
+    let (traces, _) = crate::witness::build(&circuit, &missing, &vk).unwrap();
+    reject_trace(
+        &engine,
+        &circuit,
+        &traces,
+        "K reduction without its parent row",
+    );
+
+    // Name another inductive, with a matching `const` head, as the major type's inductive.
+    let mut other = honest;
+    let slots = other.slots.providers;
+    let substitute = other
+        .slots
+        .rows
+        .iter()
+        .filter(|s| s.node.kind == SlotKind::Inductive)
+        .map(|s| s.id(slots).unwrap())
+        .find(|&id| id != family)
+        .unwrap();
+    let exprs = &mut other.stores.expressions;
+    assert_eq!(exprs.providers, 1);
+    let mut replacement = exprs.rows[head as usize].clone();
+    let ExprNode::Const { slot, .. } = &mut replacement.node.node else {
+        panic!("K family head is not a constant");
+    };
+    *slot = substitute;
+    replacement.seq = exprs.rows.len() as u64;
+    exprs.rows.push(replacement);
+    let new_head = exprs.rows.len() as u64 - 1;
+    let row = other
+        .rules
+        .iter_mut()
+        .find(|r| r.rule == "red-iota-k")
+        .unwrap();
+    row.fields
+        .insert("family_slot".into(), Field::Integer(substitute));
+    row.fields
+        .insert("family_head".into(), Field::Integer(new_head));
+    assert!(vlean_refcheck::check(&other).is_err());
+    let (traces, _) = crate::witness::build(&circuit, &other, &vk).unwrap();
+    reject_trace(
+        &engine,
+        &circuit,
+        &traces,
+        "K reduction on another inductive's proof",
+    );
+}
+
+#[test]
 fn unit_equality_requires_constructor_membership() {
     let circuit = KernelCircuit::new();
     let engine = engine();

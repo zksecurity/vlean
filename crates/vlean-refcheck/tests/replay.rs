@@ -2,7 +2,7 @@ use std::io::Cursor;
 
 use vlean_cert::{
     ArrayNode, Certificate, ExprNode, ExpressionArray, Field, Fields, Format, Level, LevelNode,
-    Row, RuleInstance,
+    Row, RuleInstance, SlotKind,
 };
 use vlean_hash as hash;
 use vlean_refcheck::{check, check_with_rank_bits, DEFAULT_RANK_BITS};
@@ -16,6 +16,7 @@ const INIT: &str = include_str!("../../../tests/lean/InitSelected.ndjson");
 const EXISTS_TRUE_LEFT: &str = include_str!("../../../tests/lean/ExistsTrueLeft.ndjson");
 const ETA_DOMAIN: &str = include_str!("../../../tests/lean/EtaDomain.ndjson");
 const NESTED: &str = include_str!("../../../tests/lean/NestedAdmission.ndjson");
+const INDUCTIVES: &str = include_str!("../../../tests/lean/InductiveAdmission.ndjson");
 const PHASE_EXPORTS: &[&str] = &[
     "baseP",
     "baseProof",
@@ -563,4 +564,58 @@ fn interleaved_provider_ids_use_store_order_per_tag() {
     check(&cert).unwrap();
     cert.stores.levels.rows.push(extra(next));
     reject(&cert, "sequence does not increase within provider");
+}
+
+/// Replace the K row's `family_slot` by another inductive and its `family_head` by a fresh
+/// `const` of that inductive at the same universes. Only the constructor-parent premise and
+/// the family spine then refer to the substituted inductive.
+fn k_row_with_other_inductive(cert: &mut Certificate) {
+    let row = cert.rules.iter().find(|r| r.rule == "red-iota-k").unwrap();
+    let (family, head) = (n(row, "family_slot"), n(row, "family_head"));
+    let slots = cert.slots.providers;
+    let other = cert
+        .slots
+        .rows
+        .iter()
+        .filter(|s| s.node.kind == SlotKind::Inductive)
+        .map(|s| s.id(slots).unwrap())
+        .find(|&id| id != family)
+        .unwrap();
+    let exprs = &mut cert.stores.expressions;
+    assert_eq!(exprs.providers, 1);
+    let mut replacement = exprs.rows[head as usize].clone();
+    let ExprNode::Const { slot, .. } = &mut replacement.node.node else {
+        panic!("K family head is not a constant");
+    };
+    assert_eq!(*slot, family);
+    *slot = other;
+    replacement.seq = exprs.rows.len() as u64;
+    exprs.rows.push(replacement);
+    let id = exprs.rows.len() as u64 - 1;
+    let row = row_mut(cert, "red-iota-k");
+    set(row, "family_slot", other);
+    set(row, "family_head", id);
+}
+
+#[test]
+fn k_reduction_requires_the_recursors_inductive() {
+    let (honest, _) = emit(INDUCTIVES, &["Eq.rec", "computedIdentity"]);
+    check(&honest).unwrap();
+    let row = honest
+        .rules
+        .iter()
+        .find(|r| r.rule == "red-iota-k")
+        .unwrap();
+    let (k, family) = (n(row, "k"), n(row, "family_slot"));
+    let parent =
+        |r: &RuleInstance| r.rule == "ctor-parent" && n(r, "k") == k && n(r, "c") == family;
+    assert!(honest.rules.iter().any(parent));
+
+    let mut missing = honest.clone();
+    missing.rules.retain(|r| !parent(r));
+    reject(&missing, "missing structural premise CtorOf");
+
+    let mut other = honest;
+    k_row_with_other_inductive(&mut other);
+    reject(&other, "missing structural premise CtorOf");
 }

@@ -1011,14 +1011,12 @@ impl<'a> Materializer<'a> {
                     | "nested-ctors-step"
                     | "nested-visit-step"
                     | "nested-recursor-rule"
+                    | "red-iota-k"
             ) {
-                let parent = if matches!(
-                    row.rule.as_str(),
-                    "nested-visit-step" | "nested-recursor-rule"
-                ) {
-                    "parent"
-                } else {
-                    "c"
+                let parent = match row.rule.as_str() {
+                    "nested-visit-step" | "nested-recursor-rule" => "parent",
+                    "red-iota-k" => "family_slot",
+                    _ => "c",
                 };
                 let [ind, ctor, c, k] = [
                     &event.instance.fields[parent],

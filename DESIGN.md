@@ -1149,6 +1149,10 @@ of `max(height, 4) x interactions` grows from 200.4 million to 260.1 million (30
 cells from 647.6 million to 689.6 million (6.5%). Batches without inductive admissions are
 unaffected.
 
+**Current inventory** (after the hardening of open question 18): 192 AIRs (18 groups),
+22,745 main columns, 8,364 interactions, and 7,360 constraints. `red-iota-k` gained one
+`CtorOf` lookup.
+
 ## 9. The rule DSL
 
 Rules are written once, as inference rules, in a small Rust DSL. A rule declares its conclusion,
@@ -2297,8 +2301,9 @@ discharged, which yields an honest conditional proof.
     - The reference checker rejects duplicate completion, member, constructor, import, and export
       rows; the circuit proves existence only. The audit found no false fact from a duplicated
       chain, and no test exercises one.
-    - `red-iota-k` relies on a global argument (every `DefEq` derivation between an indexed proof
-      and its constructor compares the types) where the kernel checks the type equality locally.
+    - Resolved: `red-iota-k` now binds the major type's inductive to the replacement constructor
+      with `CtorOf(k, family_slot, 0)`, and `docs/rules.md` section 7 records why
+      `DefEq(major, replacement)` implies the kernel's type equality.
     - The nested AIRs other than the hand-built fixtures of `tests.rs` have never run on an honest
       nested certificate, because trace generation stops at the reference-only rules.
     - `docs/rules.md` sections 3.9 and 9.3 are prose. `Positive` and `Tele` facts are still emitted
