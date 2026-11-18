@@ -37,6 +37,7 @@ pub(crate) enum Fact {
     ArrayOccurs(Id, Id, u64),
     CtorOf(Id, Id, u64),
     NatAdd(Id, Id, Id, u64, u64),
+    BlockType(vlean_cert::Digest, [u64; 5]),
     Zero(Id),
     Pos(Id),
 }
@@ -91,6 +92,10 @@ pub(crate) fn conclusion(row: &RuleInstance) -> Option<Fact> {
         "array-occurs-nil" => ArrayOccurs(n("xs"), n("block"), 0),
         "array-occurs-snoc" => ArrayOccurs(n("xs"), n("block"), n("bit")),
         "ctor-parent" => CtorOf(n("k"), n("c"), n("j")),
+        "block-type" => BlockType(
+            vlean_hash::to_u32s(&block_type_address(row).ok()?),
+            ["u", "params", "count", "i", "c"].map(n),
+        ),
         "nat-add-nil" => NatAdd(n("a"), n("b"), n("sum"), 0, 0),
         "nat-add-snoc" => NatAdd(n("a"), n("b"), n("sum"), n("i") + 1, n("next")),
         r if r.starts_with("uniform-") => Uniform(n("e"), n("block"), n("params"), n("levels")),
@@ -118,6 +123,14 @@ pub(crate) fn conclusion(row: &RuleInstance) -> Option<Fact> {
         _ => return None,
     };
     Some(fact)
+}
+
+fn block_type_address(row: &RuleInstance) -> Result<vlean_hash::Digest> {
+    let [u, params, count] = ["u", "params", "count"].map(|key| number(&row.fields, key));
+    let chain = digest_field(&row.fields, "chain")?;
+    Ok(vlean_hash::block_address_from_chain(
+        u, params, count, &chain,
+    )?)
 }
 
 impl Structural {
@@ -237,6 +250,24 @@ impl Structural {
                         "member address does not match the constructor's claimed parent",
                     )?;
                 }
+            }
+            "block-type" => {
+                let id = n("c");
+                let slot = stores.slots.get(id)?;
+                let root = block_type_address(row)?;
+                require(
+                    slot.kind == vlean_cert::SlotKind::Inductive
+                        && slot.u == n("u")
+                        && n("i") < n("count")
+                        && hashes.address(stores, id)?
+                            == vlean_hash::member_address(
+                                &root,
+                                vlean_hash::role::INDUCTIVE,
+                                n("i"),
+                                0,
+                            )?,
+                    "inductive address does not match the opened block member",
+                )?;
             }
             "annotation-leaf" | "annotation-const" | "annotation-step" => {
                 self.validate_annotation(row, stores)?;

@@ -365,14 +365,29 @@ pub fn ind_spec(spec: &IndSpec) -> Result<Digest> {
     hash_tagged(tag::IND_SPEC, &[spec.ctors.len() as u64], &payload)
 }
 
+/// The payload committed by an inductive block address.
+pub fn block_spec_chain(specs: &[IndSpec]) -> Result<Digest> {
+    let mut specs = specs.iter().map(ind_spec);
+    let Some(first) = specs.next() else {
+        return Ok(ZERO);
+    };
+    specs.try_fold(first?, |chain, spec| Ok(compress(&chain, &spec?)))
+}
+
+/// Hash an opened block header whose ordered specs have already been folded.
+pub fn block_address_from_chain(
+    u: u64,
+    num_params: u64,
+    num_types: u64,
+    chain: &Digest,
+) -> Result<Digest> {
+    hash_tagged(tag::ADDR_BLOCK, &[u, num_params, num_types], &[*chain])
+}
+
 /// The address of a (non-nested) inductive block.
 pub fn block_address(u: u64, num_params: u64, specs: &[IndSpec]) -> Result<Digest> {
-    let payload = specs.iter().map(ind_spec).collect::<Result<Vec<_>>>()?;
-    hash_tagged(
-        tag::ADDR_BLOCK,
-        &[u, num_params, specs.len() as u64],
-        &payload,
-    )
+    let chain = block_spec_chain(specs)?;
+    block_address_from_chain(u, num_params, specs.len() as u64, &chain)
 }
 
 pub fn member_address(block: &Digest, role: u64, i: u64, j: u64) -> Result<Digest> {

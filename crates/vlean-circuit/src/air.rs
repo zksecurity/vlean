@@ -116,6 +116,7 @@ pub(crate) enum Bus {
     LiteralValid,
     NatDigit,
     NatAdd,
+    BlockType,
 }
 
 impl Bus {

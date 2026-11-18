@@ -1801,6 +1801,67 @@ fn unit_equality_requires_constructor_membership() {
 }
 
 #[test]
+fn mutual_member_opening_authenticates_its_header_and_position() {
+    let members = ["LeftIndex", "RightIndex"];
+    let (mut cert, mut importer) = emit_with_importer(INDUCTIVES, &members);
+    let first = importer
+        .decls
+        .iter()
+        .find(|d| importer.name_string(d.name) == members[0])
+        .unwrap();
+    let block = importer.blocks[first.block.unwrap() as usize].clone();
+    for (i, name) in members.into_iter().enumerate() {
+        let name = importer
+            .decls
+            .iter()
+            .find(|d| importer.name_string(d.name) == name)
+            .unwrap()
+            .name;
+        let digest = hash::to_u32s(&importer.name_digest(name));
+        let slot = cert
+            .slots
+            .rows
+            .iter()
+            .find(|r| r.node.name == digest)
+            .unwrap();
+        let fields = [
+            ("c", slot.seq),
+            ("u", block.universes),
+            ("params", block.params),
+            ("count", block.types as u64),
+            ("i", i as u64),
+        ];
+        cert.rules.push(RuleInstance {
+            rule: "block-type".into(),
+            fields: fields
+                .map(|(key, value)| (key.into(), Field::Integer(value)))
+                .into_iter()
+                .chain([(
+                    "chain".into(),
+                    Field::Digest(hash::to_u32s(&block.spec_chain)),
+                )])
+                .collect(),
+            rank: None,
+        });
+    }
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+    vlean_refcheck::check(&cert).unwrap();
+    let traces = circuit.traces(&cert, &vk).unwrap();
+    engine.debug(&circuit.airs(), &proving_ctx(&traces));
+    for (key, value) in [("i", 0), ("count", 3), ("params", 0), ("u", 0)] {
+        let mut bad = cert.clone();
+        let row = bad.rules.last_mut().unwrap();
+        assert_ne!(number(row, key), value);
+        row.fields.insert(key.into(), Field::Integer(value));
+        assert!(vlean_refcheck::check(&bad).is_err());
+        let (traces, _) = crate::witness::build(&circuit, &bad, &vk).unwrap();
+        reject_trace(&engine, &circuit, &traces, key);
+    }
+}
+
+#[test]
 fn projection_checks_the_dependent_prefix_and_the_reduced_field() {
     let circuit = KernelCircuit::new();
     let engine = engine();

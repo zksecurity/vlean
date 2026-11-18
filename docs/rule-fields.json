@@ -3005,6 +3005,20 @@
       "premises": []
     },
     {
+      "rule": "block-type",
+      "fields": {
+        "c": "slot",
+        "u": "natural",
+        "params": "natural",
+        "count": "natural",
+        "i": "natural",
+        "chain": "digest"
+      },
+      "ranked": false,
+      "conclusion": "BlockType(root,u,params,count,i,c)",
+      "premises": []
+    },
+    {
       "rule": "ctor-field",
       "fields": {
         "c": "slot",

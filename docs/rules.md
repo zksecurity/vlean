@@ -873,6 +873,12 @@ type fact requires that same completion, so it cannot survive a missing or inval
 The soundness argument relies on Lean's construction of a recursor from strictly positive
 constructor types, including the reduction used to expose recursive field telescopes.
 
+`block-type` opens a member of an external block for nested specialization. It
+recomputes the block address from the committed spec chain and header. The header
+binds the universe count, parameter count, and number of types. The member must be
+an inductive at an in-range position, and its authenticated address must match the
+member hash at that position. The opening applies to imported and admitted slots.
+
 ## 10. Batch boundary
 
 **Import rows** (section 8.11). Each row looks up `Slot(c, kind, u, t, v)`, holds a core and its
@@ -1182,6 +1188,7 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `nat-add-nil` | E: `a, b, sum` | `NatAdd(a,b,sum,0,0)` | — |
 | `nat-add-snoc` | E: `a, b, sum`; N: `carry, da, db, ds, i, next` | `NatAdd(a,b,sum,i+1,next)` | — |
 | `ctor-parent` | C: `c, k`; N: `i, j`; D: `root` | `CtorOf(k,c,j)` | — |
+| `block-type` | C: `c`; N: `count, i, params, u`; D: `chain` | `BlockType(root,u,params,count,i,c)` | — |
 | `ctor-field` | E: `A, S, self, sort_a`; L: `l_a, l_i`; EA: `block`; C: `c, k` | `CtorField(c,k,A)` @r | 0: `Check(A,S)`; 1: `Red(S,sort_a)` ? (`S=sort_a`); 2: `LvlLeq(l_a,0,l_i,0)` |
 | `tele-nil` | E: `t`; EA: `xs` | `Tele(t,xs,t)` @r | — |
 | `tele-snoc` | E: `A, X, body, cursor, pi, result, t, x`; EA: `args, nil, p, xs`; N: `d` | `Tele(t,xs,result)` @r | 0: `Tele(t,p,cursor)`; 1: `Red(cursor,pi)` ? (`cursor=pi`); 2: `DefEq(A,X)` ? (`A=X`) |
