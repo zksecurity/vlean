@@ -23,3 +23,6 @@ recorder-metrics = []
 [[example]]
 name = "recorder-profile"
 required-features = ["recorder-metrics"]
+
+[dev-dependencies]
+vlean-refcheck = { path = "../vlean-refcheck" }
