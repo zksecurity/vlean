@@ -9,6 +9,9 @@ mod restore;
 mod scan;
 mod spec;
 
+pub(crate) use publish::{seed as seed_publication, Link, Seeds};
+pub(super) use spec::AxiomList;
+
 impl Replay<'_, '_> {
     pub(super) fn nested_copy(&self, ctor: bool) -> Result<Fact> {
         use StructuralFact::{

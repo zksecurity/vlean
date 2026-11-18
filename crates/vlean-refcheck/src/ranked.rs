@@ -6,6 +6,7 @@ use crate::digest::Digests;
 mod family;
 mod natural;
 mod nested;
+pub(crate) use nested::{seed_publication, Seeds};
 mod projection;
 mod structure;
 use crate::structural::{Fact as StructuralFact, LevelShape, Structural};
@@ -85,8 +86,12 @@ pub(crate) struct Facts {
     family_ctors: FxHashMap<(Id, u64, u64, u64), family::Constructor>,
     rec_items: FxHashSet<(Id, u64, hash::Digest)>,
     recursive_blocks: FxHashSet<(Id, u64)>,
-    nested_members: FxHashMap<(Id, u64, u64), RuleInstance>,
-    nested_rules: FxHashMap<(Id, u64, u64, u64), RuleInstance>,
+    /// The accumulated block axiom set of each nested specification fact.
+    spec_axioms: FxHashMap<Fact, nested::AxiomList>,
+    /// Balance of the same-rank nested publication chain links (`nested::Link`).
+    links: FxHashMap<nested::Link, i64>,
+    /// Names of the published members of each nested block.
+    nested_names: FxHashMap<(Id, vlean_cert::Digest), Id>,
 }
 
 impl Facts {
@@ -230,7 +235,13 @@ impl Facts {
         } else if name.starts_with("nested-recursor-") {
             replay.nested_recursor(name == "nested-recursor-rule", hashes)?
         } else if let Some(form) = name.strip_prefix("nested-spec-") {
-            replay.nested_spec(form, hashes)?
+            let (fact, axioms) = replay.nested_spec(form, hashes)?;
+            let previous = self.spec_axioms.insert(fact, axioms.clone());
+            require(
+                previous.is_none_or(|previous| previous == axioms),
+                "nested specification fact with two different axiom sets",
+            )?;
+            fact
         } else if name.starts_with("nested-site-") {
             replay.nested_site(name)?
         } else if matches!(name, "open-tele-nil" | "open-tele-snoc") {
@@ -363,10 +374,11 @@ impl Facts {
             }
             return Ok(());
         } else if name == "adm-nested-block" {
-            let publication = replay.nested_publication(hashes)?;
-            return self.finish_nested(publication, rank, stores, hashes);
-        } else if matches!(name, "nested-publish-member" | "nested-publish-rule") {
-            return Ok(());
+            let publication = replay.nested_seal()?;
+            return self.finish_publication(publication, rank, stores, hashes);
+        } else if let Some(form) = name.strip_prefix("nested-publish-") {
+            let publication = replay.nested_publish(form, hashes)?;
+            return self.finish_publication(publication, rank, stores, hashes);
         } else if name.starts_with("adm-") {
             let id = replay.admission()?;
             let slot = stores.slots.get(id)?;

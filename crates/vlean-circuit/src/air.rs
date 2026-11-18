@@ -148,6 +148,11 @@ pub(crate) enum Bus {
     LOffset,
     LMaxS,
     LIMaxS,
+    NestedCtorSpec,
+    NestedBlockSpec,
+    NestedRoot,
+    NestedOuter,
+    NestedInner,
 }
 
 impl Bus {

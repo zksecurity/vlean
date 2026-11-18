@@ -3,6 +3,7 @@ use super::*;
 mod expand;
 mod group;
 mod map;
+mod publish;
 mod recursor;
 mod restore;
 mod scan;

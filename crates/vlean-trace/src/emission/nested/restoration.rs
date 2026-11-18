@@ -1,4 +1,23 @@
 use super::*;
+use vlean_hash as hash;
+
+/// A restored recursor and its rules, published after the seal (`docs/rules.md` section 9.3).
+struct Publication {
+    i: usize,
+    rec: N,
+    ni: u64,
+    ty: E,
+    checked: u64,
+    rules: Vec<PublishedRule>,
+}
+
+struct PublishedRule {
+    ctor: N,
+    entry: E,
+    nfields: u64,
+    rhs: E,
+    checked: u64,
+}
 
 struct Names {
     aliases: Vec<E>,
@@ -110,7 +129,7 @@ impl Nested<'_, '_> {
             aux_types,
             aux_ctors,
         };
-        let mut publications: Vec<(&str, Fields, u64)> = Vec::new();
+        let mut publications = Vec::new();
         for i in 0..self.copy.recs.len() {
             let old = &self.copy.recs[i];
             let public = &self.copy.public_recs[i];
@@ -163,7 +182,14 @@ impl Nested<'_, '_> {
                 0,
             )?;
             self.source_scope();
-            publications.push(("nested-publish-member", common.clone(), checked));
+            let mut publication = Publication {
+                i,
+                rec: public.name,
+                ni: u64::from(*num_indices),
+                ty: public.ty,
+                checked,
+                rules: Vec::new(),
+            };
             let (scan, before, offset, position) = self.visits[i];
             for (j, (rule, expected)) in rules.iter().zip(exported).enumerate() {
                 let q = self.restore_root(rule.rhs, expected.rhs, &names, false)?;
@@ -219,8 +245,15 @@ impl Nested<'_, '_> {
                     0,
                 )?;
                 self.source_scope();
-                publications.push(("nested-publish-rule", fields, checked));
+                publication.rules.push(PublishedRule {
+                    ctor: expected.ctor,
+                    entry: source_entry,
+                    nfields: u64::from(rule.nfields),
+                    rhs: expected.rhs,
+                    checked,
+                });
             }
+            publications.push(publication);
         }
         self.r.set_scope(self.outer_scope.clone());
         let block = self.value("block");
@@ -253,7 +286,7 @@ impl Nested<'_, '_> {
         self.r.set_scope(rec_scope);
         let floor = publications
             .iter()
-            .map(|(_, _, q)| *q)
+            .flat_map(|p| std::iter::once(p.checked).chain(p.rules.iter().map(|r| r.checked)))
             .fold(first, u64::max);
         let last = self.emit(
             "adm-nested-block",
@@ -263,9 +296,7 @@ impl Nested<'_, '_> {
             floor,
         )?;
         self.source_scope();
-        for (rule, fields, q) in publications {
-            self.emit(rule, &fields, &[], &[(0, q)], last - 1)?;
-        }
+        self.publish(types, &publications, first, root, last)?;
         for stage in stages {
             self.r.rules[stage]
                 .instance
@@ -292,6 +323,97 @@ impl Nested<'_, '_> {
             }
         }
         self.r.arena_retention = Some(self.tc.env.store.retention_stamp());
+        Ok(())
+    }
+
+    /// The outer chain over the public recursors and the inner chain over each recursor's
+    /// rules, at the seal's rank.
+    fn publish(
+        &mut self,
+        types: &[ConstInfo],
+        publications: &[Publication],
+        first: u64,
+        root: vlean_cert::Digest,
+        last: u64,
+    ) -> R<()> {
+        let scope = self.copy.public_recs[0].lparams.clone();
+        let mut offset = 0u64;
+        let mut total = 0u64;
+        for p in publications {
+            let original = p.i < types.len();
+            let (source, entry) = if original {
+                (types[p.i].name, self.originals[p.i])
+            } else {
+                (types[0].name, self.originals[0])
+            };
+            let mut chain = self
+                .boundary
+                .digest_expression(self.tc.env, p.ty, &scope, &[])?;
+            for (j, rule) in p.rules.iter().enumerate() {
+                let digest = hash::rec_rule(&hash::RecRule {
+                    ctor: self.boundary.address(rule.ctor)?,
+                    nfields: rule.nfields,
+                    rhs: self
+                        .boundary
+                        .digest_expression(self.tc.env, rule.rhs, &scope, &[])?,
+                })?;
+                let mut fields = vec![
+                    ("first", first),
+                    ("ax", types[0].name as u64),
+                    ("i", p.i as u64),
+                    ("offset", offset),
+                    ("j", j as u64),
+                    ("r", p.rec as u64),
+                    ("k", rule.ctor as u64),
+                    ("nfields", rule.nfields),
+                    ("rhs", rule.rhs as u64),
+                ];
+                if original {
+                    fields.push(("entry", rule.entry as u64));
+                }
+                self.emit(
+                    if original {
+                        "nested-publish-ctor"
+                    } else {
+                        "nested-publish-rule"
+                    },
+                    &fields,
+                    &[("root", root), ("previous", hash::to_u32s(&chain))],
+                    &[(0, rule.checked)],
+                    last - 1,
+                )?;
+                self.source_scope();
+                chain = hash::compress(&chain, &digest);
+            }
+            let nctors = p.rules.len() as u64;
+            self.emit(
+                if original {
+                    "nested-publish-type"
+                } else {
+                    "nested-publish-aux"
+                },
+                &[
+                    ("first", first),
+                    ("ax", types[0].name as u64),
+                    ("i", p.i as u64),
+                    ("offset", offset),
+                    ("total", total),
+                    ("c", source as u64),
+                    ("entry", entry as u64),
+                    ("r", p.rec as u64),
+                    ("ni", p.ni),
+                    ("nctors", nctors),
+                ],
+                &[("root", root), ("rules", hash::to_u32s(&chain))],
+                &[(0, p.checked)],
+                last - 1,
+            )?;
+            self.source_scope();
+            if original {
+                offset += nctors;
+            }
+            total += nctors;
+        }
         Ok(())
     }
 

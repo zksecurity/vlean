@@ -122,6 +122,7 @@ pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result
     let mut ranked = Vec::new();
     let mut unranked = Vec::new();
     let mut blocks = Vec::new();
+    let mut nested = std::collections::BTreeMap::new();
     let mut facts = ranked::Facts::default();
     let mut spans = BTreeSet::new();
     for (index, row) in certificate.rules.iter().enumerate() {
@@ -161,12 +162,31 @@ pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result
                         facts.register_family_member(row, rank)?;
                         structural.index_family_target(row, &stores)?;
                     }
-                    "adm-family-block" | "adm-nested-block" => {
+                    "adm-family-block" => {
                         facts.mark_completion(row, rank)?;
                         blocks.push((rank, index, row));
                     }
-                    "nested-publish-member" | "nested-publish-rule" => {
-                        facts.index_nested_publication(row, rank)?;
+                    "adm-nested-block" => facts.mark_completion(row, rank)?,
+                    "nested-spec-member" | "nested-spec-root" | "nested-map-seal" => {
+                        let n = |key| number(&row.fields, key);
+                        let seeds: &mut ranked::Seeds = nested.entry(n("block")).or_default();
+                        match row.rule.as_str() {
+                            "nested-spec-member" => {
+                                seeds.segments.push((n("i"), n("offset"), n("nctors")))
+                            }
+                            "nested-spec-root" => {
+                                let u = stores.level_arrays.get(n("levels"))?.len;
+                                let types = stores.expression_arrays.get(n("block"))?.len;
+                                let chain = digest_field(&row.fields, "chain")?;
+                                seeds.root = Some(hash::block_address_from_chain(
+                                    u,
+                                    n("np"),
+                                    types,
+                                    &chain,
+                                )?);
+                            }
+                            _ => seeds.arrays = Some((n("public_ctors"), n("public_recs"))),
+                        }
                     }
                     "adm-direct" | "adm-direct-prop" => blocks.push((rank, index, row)),
                     _ => (),
@@ -192,10 +212,13 @@ pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result
     for (_, index, row) in blocks {
         let checked = match row.rule.as_str() {
             "adm-family-block" => hashes.family_block(&stores, row, &families),
-            "adm-nested-block" => facts.seed_nested_publication(&stores, &mut hashes, row),
             _ => hashes.direct_block(&stores, row),
         };
         checked.map_err(|error| rule_error(index, row, error))?;
+    }
+    // Nested member addresses are claims checked by their publication rows in replay.
+    for (block, seeds) in &nested {
+        ranked::seed_publication(&stores, &mut hashes, *block, seeds)?;
     }
     for (index, row) in unranked {
         structural
@@ -218,6 +241,7 @@ pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result
             .validate(row, rank, &mut stores, &structural, &mut hashes)
             .map_err(|error| rule_error(index, row, error))?;
     }
+    facts.finish_links()?;
     boundary.finish(certificate, &stores, &mut hashes, &facts)
 }
 

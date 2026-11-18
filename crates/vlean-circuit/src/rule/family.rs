@@ -28,9 +28,12 @@ impl Rule<'_> {
             Bus::AdmissionSpan,
             [c(1), block.clone(), self.rank.clone(), last.clone()],
         );
+        // Either seal completes the interval: `adm-family-block` (kind 0) or `adm-nested-block`
+        // (kind 1). Only a family seal provides the `FamilyGroup` that `adm-family` needs.
+        let seal_kind = self.s.flag(&self.g, "seal-kind");
         self.need(
             Bus::BlockDone,
-            [block.clone(), self.rank.clone(), last.clone()],
+            [block.clone(), self.rank.clone(), last.clone(), seal_kind],
         );
         self.need(Bus::Occurs, [ind.ty.clone(), block.clone(), c(0)]);
         self.check_formed_type(ind.ty.clone());
@@ -399,7 +402,7 @@ impl Rule<'_> {
                 large,
             ],
         );
-        self.give(Bus::BlockDone, [block, first, last]);
+        self.give(Bus::BlockDone, [block, first, last, c(0)]);
     }
 
     fn family_chain(context: &[E], j: E, flags: [E; 3], spec: D, rules: D, ax: E) -> Vec<E> {
@@ -428,7 +431,15 @@ impl Rule<'_> {
         ax
     }
 
-    fn publish_family_member(&mut self, id: E, member: Slot, role: u32, j: E, root: &D, info: D) {
+    pub(in crate::rule) fn publish_family_member(
+        &mut self,
+        id: E,
+        member: Slot,
+        role: u32,
+        j: E,
+        root: &D,
+        info: D,
+    ) {
         self.family_expression_axioms(member.ty.clone());
         self.need(
             Bus::FamilyName,
@@ -445,7 +456,7 @@ impl Rule<'_> {
         );
     }
 
-    fn family_expression_axioms(&mut self, e: E) {
+    pub(in crate::rule) fn family_expression_axioms(&mut self, e: E) {
         let expression = expression(&mut self.s, &self.g, e);
         let ax = self.n("ax");
         self.need(Bus::AxiomUnion, [ax.clone(), ax, expression.ax, c(0)]);

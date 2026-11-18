@@ -114,6 +114,9 @@ impl Boundary {
     pub(crate) fn digest_name(&self, name: N) -> R<h::Digest> {
         Ok(h::from_u32s(self.get(name)?.name))
     }
+    pub(crate) fn address(&self, name: N) -> R<h::Digest> {
+        Ok(h::from_u32s(self.get(name)?.address))
+    }
     pub(crate) fn digest_expression(
         &self,
         env: &Env,

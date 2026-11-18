@@ -142,6 +142,9 @@ fn nested_batches_match_every_importer_core() {
         "LevelOffset",
         "LevelZeroMax",
         "LevelZeroRight",
+        "SiteRose",
+        "LetRose",
+        "SpecialRose",
     ];
     let mut importer = vlean_import::Import::new();
     importer.read(Cursor::new(NESTED)).unwrap();
@@ -161,6 +164,8 @@ fn nested_batches_match_every_importer_core() {
         assert!(members.iter().any(|(_, n)| n == &format!("{root}.rec")));
     }
     assert!(members.iter().any(|(_, n)| n == "TwoParameters.rec_1"));
+    // Iota through `Rose.rec` and the auxiliary `Rose.rec_1` (`Rose.leaf_isLeaf`, `Rose.node_nil_isBare`).
+    assert!(members.iter().any(|(_, n)| n == "Rose.node_nil_isBare"));
     let names: Vec<_> = members.iter().map(|(_, name)| name.as_str()).collect();
     let (mut cert, _) = emit(NESTED, &names);
     // Specializing the containers makes the kernel simplify `max` and `imax`; every branch of
@@ -213,48 +218,7 @@ fn nested_batches_match_every_importer_core() {
     assert_eq!(actual, expected);
 }
 
-#[test]
-fn nested_seal_checks_rules_root_axioms_and_span() {
-    let (honest, _) = emit(NESTED, &["NestedAxiom", "NestedAxiom.rec_1"]);
-    check(&honest).unwrap();
-    let mut missing = honest.clone();
-    let index = missing
-        .rules
-        .iter()
-        .position(|r| r.rule == "nested-publish-rule")
-        .unwrap();
-    missing.rules.remove(index);
-    reject(&missing, "missing restored nested rule publication");
-
-    let mut root = honest.clone();
-    let Field::Digest(digest) = row_mut(&mut root, "adm-nested-block")
-        .fields
-        .get_mut("root")
-        .unwrap()
-    else {
-        unreachable!();
-    };
-    digest[0] ^= 1;
-    assert!(check(&root).is_err());
-
-    let mut axioms = honest.clone();
-    let empty = axioms
-        .stores
-        .axiom_sets
-        .iter()
-        .find(|set| set.addresses.as_deref() == Some(&[]))
-        .unwrap()
-        .id;
-    let row = row_mut(&mut axioms, "adm-nested-block");
-    assert_ne!(n(row, "ax"), empty);
-    set(row, "ax", empty);
-    reject(&axioms, "nested block axiom set mismatch");
-
-    let mut interval = honest;
-    let row = row_mut(&mut interval, "adm-nested-block");
-    set(row, "first", n(row, "first") + 1);
-    assert!(check(&interval).is_err());
-}
+// Mutations of the nested seal and its publication chains are in `tests/nested.rs`.
 
 #[test]
 fn rejects_wrong_type_and_missing_ranked_provider() {

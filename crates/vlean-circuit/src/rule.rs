@@ -769,6 +769,8 @@ impl Rule<'_> {
             "nested" if form.starts_with("scan-") => self.nested_scan(&form[5..]),
             "nested" if form.starts_with("restore-") => self.nested_restore(&form[8..]),
             "nested" if form == "map-seal" => self.nested_map(),
+            "nested" if form.starts_with("spec-") => self.nested_spec(&form[5..]),
+            "nested" if form.starts_with("publish-") => self.nested_publish(&form[8..]),
             "nested" if form.starts_with("template-") => {
                 self.nested_check_templates(form == "template-snoc")
             }
@@ -807,6 +809,7 @@ impl Rule<'_> {
             "adm" if form == "family-type" => self.family_type(),
             "adm" if form == "family-block" => self.family_block(),
             "adm" if form == "family" => self.family_admission(),
+            "adm" if form == "nested-block" => self.nested_seal(),
             "adm" if form == "empty" => self.empty_admission(),
             "adm" if matches!(form, "direct" | "direct-prop") => {
                 self.direct_admission(form == "direct-prop")

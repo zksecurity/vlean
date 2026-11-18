@@ -1,4 +1,5 @@
 mod groups;
+mod nested;
 mod proving;
 mod simplify;
 
@@ -26,6 +27,7 @@ const EXISTS_TRUE_LEFT: &str = include_str!("../../../tests/lean/ExistsTrueLeft.
 const ETA_DOMAIN: &str = include_str!("../../../tests/lean/EtaDomain.ndjson");
 const INDUCTIVES: &str = include_str!("../../../tests/lean/InductiveAdmission.ndjson");
 const LITERALS: &str = include_str!("../../../tests/lean/LiteralAdmission.ndjson");
+const NESTED: &str = nested::NESTED;
 const PHASE_EXPORTS: &[&str] = &[
     "baseP",
     "baseProof",
@@ -287,6 +289,21 @@ const BATCHES: &[(&str, &str, &[&str])] = &[
         "Structure eta and recursor reduction",
         INDUCTIVES,
         &["Package.rec", "packageEta", "computedFromPackage"],
+    ),
+    (
+        "Nested inductive with iota",
+        NESTED,
+        &[
+            "Rose",
+            "Rose.leaf",
+            "Rose.node",
+            "Rose.rec",
+            "Rose.rec_1",
+            "Rose.isLeaf",
+            "Rose.isBare",
+            "Rose.leaf_isLeaf",
+            "Rose.node_nil_isBare",
+        ],
     ),
     (
         "Literals in constructor indices",

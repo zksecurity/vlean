@@ -1,11 +1,39 @@
 use super::*;
 
+/// The sorted, duplicate-free axiom-set identifiers whose union is an accumulated block axiom
+/// set. Each `NestedCtorSpec`, `NestedBlockSpec`, and `NestedRoot` fact carries one
+/// (`docs/rules.md` section 9.3); the reference checker keeps it next to the fact.
+pub(in crate::ranked) type AxiomList = Vec<Id>;
+
+fn merge(left: &[Id], right: &[Id]) -> AxiomList {
+    let mut ids: AxiomList = left.iter().chain(right).copied().collect();
+    ids.sort_unstable();
+    ids.dedup();
+    ids
+}
+
 impl Replay<'_, '_> {
+    /// The block-relative axiom collection of `ty`: the axiom sets of the external constants
+    /// it mentions (references to the block's own types contribute nothing).
+    fn block_axioms(&self, block: Id, ty: Id) -> Result<AxiomList> {
+        let own = super::publish::entries(self.stores, block)?
+            .into_iter()
+            .collect::<FxHashSet<_>>();
+        Ok(merge(&self.block_external_axioms(vec![ty], &own)?, &[]))
+    }
+
+    fn spec_axioms(&self, fact: &Fact) -> Result<&AxiomList> {
+        self.facts
+            .spec_axioms
+            .get(fact)
+            .ok_or_else(|| Error("nested specification fact without an axiom set".into()))
+    }
+
     pub(in crate::ranked) fn nested_spec(
         &self,
         form: &str,
         hashes: &mut Digests<'_>,
-    ) -> Result<Fact> {
+    ) -> Result<(Fact, AxiomList)> {
         let n = |key| self.n(key);
         let context = self.nested_block_context();
         let [block, _, _, public_ctors, levels, np, ..] = context;
@@ -15,7 +43,7 @@ impl Replay<'_, '_> {
         let digest = |key| crate::digest_field(&self.row.fields, key);
         let len = |id| self.stores.expression_arrays.get(id).map(|a| a.len);
         match form {
-            "nil" => Ok(group(0, 0, hash::ZERO)),
+            "nil" => Ok((group(0, 0, hash::ZERO), Vec::new())),
             "ctor-nil" | "ctor-step" => {
                 let [i, offset, parent, entry, member] =
                     ["i", "offset", "parent", "entry", "member"].map(n);
@@ -29,24 +57,24 @@ impl Replay<'_, '_> {
                     "wrong block-relative digest in nested specification",
                 )?;
                 let name = canonical(slot.name)?;
+                let own = self.block_axioms(block, slot.ty)?;
                 if form == "ctor-nil" {
                     require(
                         parent == member && slot.kind == SlotKind::Inductive,
                         "wrong inductive in nested specification",
                     )?;
                     let chain = hash::compress(&name, &relative);
-                    Ok(Fact::NestedCtorSpec(
-                        context,
-                        [i, offset, 0],
-                        hash::to_u32s(&chain),
+                    Ok((
+                        Fact::NestedCtorSpec(context, [i, offset, 0], hash::to_u32s(&chain)),
+                        own,
                     ))
                 } else {
                     let [j, ctor_entry] = ["j", "ctor_entry"].map(n);
                     let previous = digest("previous")?;
-                    self.premise(
-                        0,
-                        Fact::NestedCtorSpec(context, [i, offset, j], hash::to_u32s(&previous)),
-                    )?;
+                    let prior =
+                        Fact::NestedCtorSpec(context, [i, offset, j], hash::to_u32s(&previous));
+                    self.premise(0, prior)?;
+                    let prior = self.spec_axioms(&prior)?;
                     self.structural.premise(StructuralFact::Get(
                         public_ctors,
                         offset + j,
@@ -58,10 +86,9 @@ impl Replay<'_, '_> {
                         "expected a public constructor in nested specification",
                     )?;
                     let chain = hash::compress(&hash::compress(&previous, &name), &relative);
-                    Ok(Fact::NestedCtorSpec(
-                        context,
-                        [i, offset, j + 1],
-                        hash::to_u32s(&chain),
+                    Ok((
+                        Fact::NestedCtorSpec(context, [i, offset, j + 1], hash::to_u32s(&chain)),
+                        merge(prior, &own),
                     ))
                 }
             }
@@ -74,30 +101,35 @@ impl Replay<'_, '_> {
                 )?;
                 let prior = digest("previous")?;
                 let ctor_spec = digest("ctor_spec")?;
-                self.premise(0, group(i, offset, prior))?;
+                let previous = group(i, offset, prior);
+                self.premise(0, previous)?;
                 self.premise(1, Fact::NestedScan(context, [i, before, offset, offset]))?;
                 let next = offset + nctors;
                 self.premise(2, Fact::NestedScan(context, [i + 1, after, next, next]))?;
-                self.premise(
-                    3,
-                    Fact::NestedCtorSpec(context, [i, offset, nctors], hash::to_u32s(&ctor_spec)),
-                )?;
+                let ctors =
+                    Fact::NestedCtorSpec(context, [i, offset, nctors], hash::to_u32s(&ctor_spec));
+                self.premise(3, ctors)?;
                 let member = hash::hash_tagged(hash::tag::IND_SPEC, &[nctors], &[ctor_spec])?;
                 let chain = if i == 0 {
                     member
                 } else {
                     hash::compress(&prior, &member)
                 };
-                Ok(group(i + 1, next, chain))
+                let axioms = merge(self.spec_axioms(&previous)?, self.spec_axioms(&ctors)?);
+                Ok((group(i + 1, next, chain), axioms))
             }
             "root" => {
                 let chain = digest("chain")?;
                 let count = len(block)?;
                 let u = self.stores.level_arrays.get(levels)?.len;
                 self.premise(0, Fact::NestedCompiled(context))?;
-                self.premise(1, group(count, len(public_ctors)?, chain))?;
+                let complete = group(count, len(public_ctors)?, chain);
+                self.premise(1, complete)?;
                 let root = hash::block_address_from_chain(u, np, count, &chain)?;
-                Ok(Fact::NestedRoot(context, hash::to_u32s(&root)))
+                Ok((
+                    Fact::NestedRoot(context, hash::to_u32s(&root)),
+                    self.spec_axioms(&complete)?.clone(),
+                ))
             }
             _ => unreachable!(),
         }

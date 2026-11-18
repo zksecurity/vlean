@@ -78,3 +78,38 @@ inductive LevelZeroMax : Type w where
 
 inductive LevelZeroRight : Type w where
   | node (c : LevelBox LevelZeroRight True)
+
+-- Iota reduction through a nested recursor (`Rose.rec`) and an auxiliary one (`Rose.rec_1`).
+noncomputable def Rose.isLeaf {α : Type u} (r : Rose α) : Bool :=
+  Rose.rec (motive_1 := fun _ => Bool) (motive_2 := fun _ => Bool)
+    (fun _ => true) (fun _ _ => false) true (fun _ _ _ _ => false) r
+
+noncomputable def Rose.isBare {α : Type u} (r : Rose α) : Bool :=
+  Rose.rec (motive_1 := fun _ => Bool) (motive_2 := fun _ => Bool)
+    (fun _ => false) (fun _ ih => ih) true (fun _ _ _ _ => false) r
+
+theorem Rose.leaf_isLeaf {α : Type u} (a : α) : (Rose.leaf a).isLeaf = true := rfl
+
+theorem Rose.node_nil_isBare {α : Type u} : (Rose.node ([] : List (Rose α))).isBare = true := rfl
+
+structure Wrap (F : Type → Type) where
+  val : F Nat
+
+-- Application sites that are not nested occurrences: `Wrap (Prod Nat)` and `List Nat` have
+-- block-free parameters, `Prod Nat` lacks a parameter, and `F Nat` has a variable head. The
+-- `Subtype` predicate is a lambda inside a constructor field.
+inductive SiteRose (F : Type → Type) where
+  | node (w : Wrap (Prod Nat)) (x : F Nat) (tags : List Nat) (children : List (SiteRose F))
+    (p : Subtype (fun n : Nat => n = n))
+
+-- A `let` around a nested occurrence, kept in the recursor's minor premise.
+inductive LetRose where
+  | node (children : let T := List LetRose; T)
+
+-- A container whose constructor has a lambda and a `let` that its universe instantiation
+-- walks when it is specialized.
+inductive SpecialBox (α : Type u) where
+  | mk (val : α) (p : Subtype (fun _ : Nat => PUnit.{u+1} = PUnit.{u+1})) (q : let T := α; T)
+
+inductive SpecialRose where
+  | node (c : SpecialBox SpecialRose)

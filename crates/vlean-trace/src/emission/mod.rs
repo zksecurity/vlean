@@ -65,6 +65,7 @@ impl RecordedRule {
             r if r.starts_with("nested-restore-")
                 || r.starts_with("nested-recursor-")
                 || r == "nested-map-seal"
+                || r.starts_with("nested-publish-")
                 || r == "adm-nested-block" =>
             {
                 matches!(name, "levels" | "templates" | "ctor_recipes" | "recipe")

@@ -274,6 +274,30 @@ pub(crate) const GROUPS: &[(&str, &[&str])] = &[
             "nested-map-seal",
         ],
     ),
+    // The original block's specification, address, and axiom set (`docs/rules.md` section 9.3).
+    (
+        "group-nested-spec",
+        &[
+            "nested-spec-nil",
+            "nested-spec-ctor-nil",
+            "nested-spec-ctor-step",
+            "nested-spec-member",
+            "nested-spec-root",
+        ],
+    ),
+    // The public seal and its two publication chains.
+    (
+        "group-nested-seal",
+        &[
+            "adm-nested-block",
+            "nested-publish-type",
+            "nested-publish-aux",
+        ],
+    ),
+    (
+        "group-nested-publish",
+        &["nested-publish-ctor", "nested-publish-rule"],
+    ),
 ];
 
 /// Compile `groups` out of `specs`. Ungrouped specs keep their order and come first.

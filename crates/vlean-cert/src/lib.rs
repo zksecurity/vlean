@@ -16,8 +16,11 @@ pub mod schema;
 /// Version 2 removed the unconsumed `tele-*` and `positive-*` rules from the inventory. Version 3
 /// replaced the reference-only `nested-native-copy-*` rules by the simplifying universe
 /// instantiation relations (`linsts-*`, `linstls-*`, `linstas-*`, `loffset-*`, `lmax-*`,
-/// `limax-*`) and made `nested-copy-*` use them.
-pub const VERSION: u32 = 3;
+/// `limax-*`) and made `nested-copy-*` use them. Version 4 replaced the reference-only nested
+/// publication (`adm-nested-block` with `nested-publish-member` and `nested-publish-rule`) by the
+/// chained publication rules `nested-publish-type`, `-aux`, `-ctor`, and `-rule` sealed by
+/// `adm-nested-block`, all with circuit implementations.
+pub const VERSION: u32 = 4;
 pub type Id = u64;
 pub type Digest = [u32; 8];
 pub type Fields = BTreeMap<String, Field>;

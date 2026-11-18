@@ -211,7 +211,7 @@ fn encoding_contract() {
     // version u32; expression provider count u32; vector length u64; first seq u64.
     assert_eq!(
         &bytes[..24],
-        &[3, 0, 0, 0, 1, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0, 8, 7, 6, 5, 4, 3, 2, 1]
+        &[4, 0, 0, 0, 1, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0, 8, 7, 6, 5, 4, 3, 2, 1]
     );
     let json = String::from_utf8(encode(&cert, Format::Json)).unwrap();
     assert!(json.contains("\"bvar\""));
@@ -220,9 +220,10 @@ fn encoding_contract() {
 }
 #[test]
 fn unsupported_versions_rejected_by_readers_and_writers() {
-    // Version 1 carried the unconsumed `Tele` and `Positive` rules, and version 2 the
-    // reference-only `nested-native-copy-*` rules; their rule inventories differ.
-    for old in [0, 1, 2] {
+    // Version 1 carried the unconsumed `Tele` and `Positive` rules, version 2 the
+    // reference-only `nested-native-copy-*` rules, and version 3 the reference-only nested
+    // publication rules; their rule inventories differ.
+    for old in [0, 1, 2, 3] {
         assert_ne!(old, VERSION);
         for format in [Format::Json, Format::Bincode] {
             let mut bytes = encode(&fixture(), format);
