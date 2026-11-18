@@ -2,7 +2,7 @@
 """Scan a whole lean4export with the release vlean-coverage worker (Linux, Python 3.14)."""
 import argparse
 from collections import Counter, defaultdict
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from contextlib import contextmanager
 import hashlib
 import json
@@ -13,6 +13,7 @@ import resource
 import shlex
 import signal
 import socket
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -132,6 +133,29 @@ class Worker(threading.local):
         return unit | fields | {"wall_seconds": round(time.monotonic()-start, 6)}
 
 
+def ordered_rows(pool, fn, chosen, work, jobs):
+    # Spool completions while a lower index is still running. The disk-backed
+    # primary key both restores dependency order and rejects duplicate work.
+    with sqlite3.connect(work / "rows.sqlite") as db:
+        db.execute("CREATE TABLE results (id INTEGER PRIMARY KEY, row TEXT NOT NULL)")
+        pending = set()
+        exhausted = False
+        while pending or not exhausted:
+            while len(pending) < 2 * jobs and not exhausted:
+                unit = next(chosen, None)
+                if unit is None:
+                    exhausted = True
+                else:
+                    pending.add(pool.submit(fn, unit))
+            if pending:
+                done, pending = wait(pending, return_when=FIRST_COMPLETED)
+                for future in done:
+                    row = future.result()
+                    db.execute("INSERT INTO results VALUES (?,?)", (row["index"], json.dumps(row)))
+        for (line,) in db.execute("SELECT row FROM results ORDER BY id"):
+            yield json.loads(line)
+
+
 def distribution(counts):
     if not counts:
         return None
@@ -151,7 +175,7 @@ def main():
     parser.add_argument("output", type=Path, help="new directory for units.ndjson and summary.json")
     parser.add_argument("--jobs", type=positive, default=16)
     parser.add_argument("--max-rows", type=positive, default=32768)
-    parser.add_argument("--seconds", type=positive, default=60)
+    parser.add_argument("--seconds", type=positive, default=12)
     parser.add_argument("--shard", type=shard, default=(0, 1), metavar="I/N")
     parser.add_argument("--air", action="store_true", help="debug all replayed units of this selection")
     parser.add_argument("--indices", type=Path, help="JSON array of selected unit indices")
@@ -178,7 +202,7 @@ def main():
                 (args.output / "units.ndjson").open("x") as out, ThreadPoolExecutor(args.jobs) as pool:
             chosen = (u for line in manifest if (u := json.loads(line))["index"] % args.shard[1] == args.shard[0]
                       and (selected is None or u["index"] in selected))
-            for row in pool.map(lambda u: worker.run(u, path, args.seconds), chosen, buffersize=2*args.jobs):
+            for row in ordered_rows(pool, lambda u: worker.run(u, path, args.seconds), chosen, work, args.jobs):
                 print(json.dumps(row, separators=(",", ":")), file=out)
                 key = row["class"]
                 sub = row["sub_class"]
@@ -201,7 +225,7 @@ def main():
                     del top[50:]
     with args.input.open("rb") as source:
         digest = hashlib.file_digest(source, "sha256").hexdigest()
-    result = dict(command=shlex.join(sys.argv), commit=subprocess.check_output(
+    result = dict(command=shlex.join(["python3", *sys.argv]), commit=subprocess.check_output(
         ["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip(), input_sha256=digest,
         declarations=sum(classes.values()), units=sum(units.values()), classes=classes, unit_classes=units,
         sub_classes=subclasses, examples=examples, native_checked=checked, needs_theorem_unfolding=unfold,
