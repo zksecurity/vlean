@@ -242,12 +242,21 @@ fn publication_requires_scope_clearance_of_public_types() {
     let honest = emit(ROSE);
     let seal = &honest.rules[rows(&honest, "adm-nested-block")[0]];
     let hidden = n(seal, "hidden");
-    for member in ["Rose", "Rose.node"] {
+    // The public type and constructor type (checked by the publication rows), the restored
+    // recursor type (`nested-recursor-type`), and a restored rule (`nested-recursor-rule`).
+    let rhs = n(
+        &honest.rules[rows(&honest, "nested-publish-rule")[0]],
+        "rhs",
+    );
+    let terms = ["Rose", "Rose.node", "Rose.rec_1"]
+        .map(|member| honest.slots.rows[slot(&honest, member) as usize].node.ty)
+        .into_iter()
+        .chain([rhs]);
+    for term in terms {
         let mut cert = honest.clone();
-        let ty = cert.slots.rows[slot(&cert, member) as usize].node.ty;
         let len = cert.rules.len();
         cert.rules.retain(|row| {
-            !(row.rule == "scope-clear" && n(row, "e") == ty && n(row, "hidden") == hidden)
+            !(row.rule == "scope-clear" && n(row, "e") == term && n(row, "hidden") == hidden)
         });
         assert_eq!(cert.rules.len(), len - 1);
         reject(&cert, "missing structural premise ScopeClear");

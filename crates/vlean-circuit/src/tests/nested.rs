@@ -531,15 +531,21 @@ fn nested_publication_order_scope_and_axioms_are_checked_by_the_airs() {
     let rose = emit(NESTED, ROSE);
     let seal = &rose.rules[indices(&rose, "adm-nested-block")[0]];
     let (hidden, shadows) = (number(seal, "hidden"), number(seal, "shadows"));
-    for member in ["Rose", "Rose.node"] {
+    // The public type and constructor type (the publication rows), the restored recursor type
+    // (`nested-recursor-type`), and a restored rule (`nested-recursor-rule`).
+    let rhs = number(&rose.rules[indices(&rose, "nested-publish-rule")[0]], "rhs");
+    let terms = ["Rose", "Rose.node", "Rose.rec_1"]
+        .map(|member| rose.slots.rows[slot_named(&rose, member)].node.ty)
+        .into_iter()
+        .chain([rhs]);
+    for term in terms {
         let mut cert = rose.clone();
-        let ty = cert.slots.rows[slot_named(&cert, member)].node.ty;
         cert.rules.retain(|row| {
             !(row.rule == "scope-clear"
-                && number(row, "e") == ty
+                && number(row, "e") == term
                 && number(row, "hidden") == hidden)
         });
-        m.reject(&m.traces(&cert), Expect::Bus(Bus::ScopeClear), member);
+        m.reject(&m.traces(&cert), Expect::Bus(Bus::ScopeClear), "scope");
     }
     let mut cert = rose.clone();
     let entry = cert

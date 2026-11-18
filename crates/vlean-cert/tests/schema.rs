@@ -156,6 +156,19 @@ fn import_info_contract_distinguishes_addresses_from_infos() {
 }
 
 #[test]
+fn no_catalogue_rule_is_reference_only() {
+    // The `reference_only` flag stays as a mechanism (the proving entry point refuses such a
+    // rule); since version 4 every rule has a circuit implementation.
+    let reference_only: Vec<_> = catalog()
+        .rules
+        .iter()
+        .filter(|schema| schema.reference_only)
+        .map(|schema| schema.rule.as_str())
+        .collect();
+    assert!(reference_only.is_empty(), "{reference_only:?}");
+}
+
+#[test]
 fn complete_inventory_is_consistent_and_every_field_shape_is_checked() {
     let c = catalog();
     assert_eq!(c.version, VERSION);
