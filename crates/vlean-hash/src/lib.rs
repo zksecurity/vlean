@@ -437,13 +437,14 @@ pub fn string_address() -> Digest {
     ])
 }
 
-/// Primitive addresses from the pinned Lean v4.36.0 Init.
+/// Address of Nat.ble, checked against Lean v4.36.0 Init in pinned_addresses.rs.
 pub fn nat_ble_address() -> Digest {
     from_u32s([
         619357903, 1063246136, 1911902677, 1988358826, 631168926, 540882727, 552912943, 432868492,
     ])
 }
 
+/// Address of the result constructor of Nat.ble, checked in pinned_addresses.rs.
 pub fn bool_constructor_address(value: bool) -> Digest {
     from_u32s(if value {
         [

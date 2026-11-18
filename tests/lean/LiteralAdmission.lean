@@ -18,3 +18,5 @@ theorem literalBleTrue : Nat.ble (Nat.succ 55296) 4294967296 = true := rfl
 theorem literalBleFalse : Nat.ble 16777216 16777215 = false := rfl
 
 theorem literalPower : Nat.pow 2 32 = 4294967296 := rfl
+
+theorem literalBleEqual : Nat.ble 16777216 16777216 = true := rfl

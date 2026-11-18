@@ -671,7 +671,7 @@ cached flags the C++ kernel uses for the same purpose.
 |---|---|
 | `Check(e, T)` | e is well-typed and has type T |
 | `Infer(e, T)` | if e is well-typed, T is its type. Arguments are not re-checked. Mirrors the kernel's infer-only mode. |
-| `Red(e, e')` | if e is well-typed, e' is well-typed and definitionally equal to e. e' is reached from e by head reduction steps. |
+| `Red(e, e')` | if e is well-typed, e' is well-typed and definitionally equal to e. Head reduction and pinned primitive computation produce this judgment. A primitive rule may certify its operands by definitional equality, as for `Nat.ble`. |
 | `DefEq(a, b)` | if a and b are well-typed, they are definitionally equal |
 | `LvlLeq(u, v)` | u is at most v under every assignment of universe parameters |
 

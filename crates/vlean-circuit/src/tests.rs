@@ -3003,6 +3003,42 @@ fn natural_comparison_checks_the_ordered_difference() {
 }
 
 #[test]
+fn equal_literals_require_the_true_comparison_result() {
+    let cert = emit(LITERALS, &["literalBleEqual", "literalBleFalse"]);
+    let equal = cert
+        .rules
+        .iter()
+        .find(|r| r.rule == "red-nat-ble-true")
+        .unwrap();
+    assert_eq!(number(equal, "A"), number(equal, "B"));
+    let negative = cert
+        .rules
+        .iter()
+        .find(|r| r.rule == "red-nat-ble-false")
+        .unwrap();
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+
+    // Both copies carry the valid addition A + 0 = A. The first claims the
+    // wrong Bool constructor, and the second claims a strict difference of zero.
+    for rule in ["red-nat-ble-true", "red-nat-ble-false"] {
+        let mut extra = equal.clone();
+        extra.rule = rule.into();
+        for key in ["e_prime", "result_slot", "result_type", "premise_3_rank"] {
+            extra
+                .fields
+                .insert(key.into(), negative.fields[key].clone());
+        }
+        let mut bad = cert.clone();
+        bad.rules.push(extra);
+        assert!(vlean_refcheck::check(&bad).is_err(), "{rule}");
+        let (traces, _) = crate::witness::build(&circuit, &bad, &vk).unwrap();
+        reject_trace(&engine, &circuit, &traces, rule);
+    }
+}
+
+#[test]
 fn natural_addition_checks_carry_between_digits() {
     let circuit = KernelCircuit::new();
     let engine = engine();
