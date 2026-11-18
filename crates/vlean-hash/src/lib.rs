@@ -415,6 +415,7 @@ pub fn nat_address() -> Digest {
 }
 
 /// Address of the String type exported by the pinned Lean v4.36.0 Init.
+/// `crates/vlean-import/tests/pinned_addresses.rs` derives it with the importer.
 pub fn string_address() -> Digest {
     from_u32s([
         0x73700c1c, 0x0e1a45da, 0x36790fad, 0x52955ac4, 0x263f5f8d, 0x27382de8, 0x37836db7,
@@ -423,6 +424,7 @@ pub fn string_address() -> Digest {
 }
 
 /// Address of Nat.add in the pinned Lean v4.36.0 Init export.
+/// `crates/vlean-import/tests/pinned_addresses.rs` derives it with the importer.
 pub fn nat_add_address() -> Digest {
     from_u32s([
         0x5c74a3f9, 0x61d98517, 0x750cbab3, 0x5a3ae8ac, 0x2d8cc78b, 0x6b6cdad1, 0x74ce07fc,

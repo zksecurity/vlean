@@ -869,7 +869,10 @@ Open questions 2 and 10 cover what remains to be confirmed here.
   constants, `Eq`. Lean hardcodes their names. vlean holds their addresses in a small table whose
   digest is a public value. The accelerated rules are sound only if those addresses denote the real
   definitions, so the expected digest is fixed per Lean toolchain version and is part of the
-  verifier's configuration.
+  verifier's configuration. The addresses of `Nat`, `Nat.add`, and `String` that the current
+  rules pin (`vlean_hash::nat_address`, `nat_add_address`, `string_address`) are rederived by a
+  test that runs the importer over the pinned v4.36.0 export `tests/lean/LiteralAdmission.ndjson`
+  (`crates/vlean-import/tests/pinned_addresses.rs`).
 
 ### 8.11 Batch boundary and public values
 

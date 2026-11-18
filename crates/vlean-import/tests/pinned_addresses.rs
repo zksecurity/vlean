@@ -1,0 +1,27 @@
+//! The pinned primitive addresses of `vlean_hash` are the importer's addresses of the real `Init`
+//! declarations. `tests/lean/LiteralAdmission.ndjson` is a Lean v4.36.0 export whose dependency
+//! closure contains `Nat`, `Nat.add`, and `String` as defined in `Init`.
+
+use std::io::Cursor;
+
+use vlean_hash as hash;
+
+const LITERALS: &str = include_str!("../../../tests/lean/LiteralAdmission.ndjson");
+
+fn address(importer: &vlean_import::Import, name: &str) -> hash::Digest {
+    importer
+        .decls
+        .iter()
+        .find(|d| importer.name_string(d.name) == name)
+        .unwrap_or_else(|| panic!("{name} is not in the export"))
+        .address
+}
+
+#[test]
+fn pinned_primitive_addresses_match_the_init_export() {
+    let mut importer = vlean_import::Import::new();
+    importer.read(Cursor::new(LITERALS)).unwrap();
+    assert_eq!(address(&importer, "Nat"), hash::nat_address());
+    assert_eq!(address(&importer, "Nat.add"), hash::nat_add_address());
+    assert_eq!(address(&importer, "String"), hash::string_address());
+}
