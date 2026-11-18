@@ -949,54 +949,15 @@ pub fn emit_selected(
                         env.add(c);
                     }
                 } else {
-                    let mut axiom_free = true;
-                    for c in members() {
-                        let frozen = batch.boundary.get(c.name)?;
-                        if frozen.interface != *c {
-                            return error("inductive block differs from frozen interface");
-                        }
-                        axiom_free &= frozen.axioms.is_empty();
-                    }
-                    let opts = Options {
-                        unfold_theorems: false,
-                    };
-                    let record = &mut batch.recording;
-                    let result = match (types.as_slice(), recs.as_slice()) {
-                        ([ind], [rec])
-                            if axiom_free
-                                && matches!(
-                                    ind.kind,
-                                    ConstKind::Induct {
-                                        num_params: 0,
-                                        num_indices: 0,
-                                        ..
-                                    }
-                                )
-                                && matches!(env.store.node(ind.ty), KExpr::Sort(_)) =>
-                        {
-                            if ctors.is_empty() {
-                                record.admit_empty_inductive(
-                                    &mut env,
-                                    ind.clone(),
-                                    rec.clone(),
-                                    opts,
-                                )
-                            } else {
-                                match record
-                                    .admit_direct_inductive(&mut env, ind, &ctors, rec, opts)
-                                {
-                                    Err(error) if error.is_not_applicable() => record
-                                        .admit_inductive_family(
-                                            &mut env, &types, &ctors, &recs, opts,
-                                        ),
-                                    done => done,
-                                }
-                            }
-                        }
-                        _ => record.admit_inductive_family(&mut env, &types, &ctors, &recs, opts),
-                    };
-                    result
-                        .map_err(|e| KernelError::operational(format!("{}: {e}", selected[0].0)))?;
+                    record_inductive(
+                        &mut batch.recording,
+                        &mut env,
+                        &batch.boundary,
+                        &types,
+                        &ctors,
+                        &recs,
+                    )
+                    .map_err(|e| KernelError::operational(format!("{}: {e}", selected[0].0)))?;
                     for (name, id) in selected {
                         found.insert(name);
                         batch.exports.push(id);
@@ -1014,9 +975,54 @@ pub fn emit_selected(
     batch.materialize(&env, prims)
 }
 
-/// Streaming coverage scan: one independent conditional certificate per supported simple declaration.
-/// Unselected declarations and block members are explicitly imported, never admitted by this API.
-/// Syntax and import checks are independent of recorder errors.
+fn record_inductive(
+    r: &mut Recording,
+    env: &mut Env,
+    boundary: &Boundary,
+    types: &[ConstInfo],
+    ctors: &[ConstInfo],
+    recs: &[ConstInfo],
+) -> R<()> {
+    let mut axioms = None;
+    for c in types.iter().chain(ctors).chain(recs) {
+        let frozen = boundary.get(c.name)?;
+        if frozen.interface != *c {
+            return error("inductive block differs from frozen interface");
+        }
+        let first = axioms.get_or_insert(&frozen.axioms);
+        if *first != &frozen.axioms {
+            return error("inductive members have different frozen axiom sets");
+        }
+    }
+    let opts = Options {
+        unfold_theorems: false,
+    };
+    if let ([ind], [rec]) = (types, recs) {
+        let direct = axioms.is_some_and(Vec::is_empty)
+            && matches!(
+                ind.kind,
+                ConstKind::Induct {
+                    num_params: 0,
+                    num_indices: 0,
+                    num_nested: 0,
+                    ..
+                }
+            )
+            && matches!(env.store.node(ind.ty), KExpr::Sort(_));
+        if direct {
+            if ctors.is_empty() {
+                return r.admit_empty_inductive(env, ind.clone(), rec.clone(), opts);
+            }
+            match r.admit_direct_inductive(env, ind, ctors, rec, opts) {
+                Err(error) if error.is_not_applicable() => (),
+                result => return result,
+            }
+        }
+    }
+    r.admit_inductive_family(env, types, ctors, recs, opts)
+}
+
+// Check the syntax needed by the scan's target predicate independently of recording.
 fn base_nodes(env: &Env, roots: &[E], constants: &mut HashSet<N>) -> bool {
     let mut pending = roots.to_vec();
     let mut seen = HashSet::new();
@@ -1120,6 +1126,9 @@ pub struct ScanEntry {
     pub reason: Option<String>,
     pub row_budget: Option<usize>,
 }
+/// Stream an independent conditional certificate for each supported declaration
+/// or inductive member. Checking an inductive member admits its complete block
+/// within that certificate.
 pub fn emit_supported_each(
     env: Env,
     decls: Vec<Declaration>,
@@ -1227,25 +1236,70 @@ pub fn emit_supported_filtered(
                 report.push(entry);
             }
             Declaration::Inductive { types, ctors, recs } => {
-                for c in types.into_iter().chain(ctors).chain(recs) {
-                    let i = index;
-                    index += 1;
-                    if shard.is_none_or(|(part, total)| i % total == part)
-                        && selected.is_none_or(|s| s.contains(&i))
-                    {
-                        report.push(ScanEntry {
-                        index:i,
-                        name: env.name_string(c.name),
-                        file: None,
-                        error: Some(
-                            "inductive admission outside base catalogue; conditional import only"
-                                .into(),
-                        ),
-                        imports: 0,
-                        rules: 0, target_evidence: None,
-                        classification: "outside_target_by_predicate".into(), reason: Some("inductive_admission".into()), row_budget: max_rows,
-                    });
+                let members = || types.iter().chain(&ctors).chain(&recs);
+                let exports: Vec<_> = members()
+                    .enumerate()
+                    .map(|(offset, c)| (index + offset, c))
+                    .filter(|(i, _)| {
+                        shard.is_none_or(|(part, total)| i % total == part)
+                            && selected.is_none_or(|s| s.contains(i))
+                    })
+                    .collect();
+                index += members().count();
+                if !exports.is_empty() {
+                    let cp = env.store.checkpoint();
+                    let mut r = Recording::new();
+                    r.set_row_limit(max_rows);
+                    let admitted =
+                        record_inductive(&mut r, &mut env, &boundary, &types, &ctors, &recs);
+                    for (i, member) in exports {
+                        let name = env.name_string(member.name);
+                        let certificate = match &admitted {
+                            Ok(()) => {
+                                Materializer::new(&env, &r, &boundary, prims).finish(&[member.name])
+                            }
+                            Err(e) => Err(e.clone()),
+                        };
+                        let entry = match certificate {
+                            Ok(cert) => ScanEntry {
+                                index: i,
+                                name,
+                                file: Some(output(i, &cert)?),
+                                error: None,
+                                imports: cert.imports.len(),
+                                rules: cert.rules.len(),
+                                target_evidence: None,
+                                classification: "certificate_emitted".into(),
+                                reason: None,
+                                row_budget: max_rows,
+                            },
+                            Err(e) => {
+                                let (classification, reason) = if !r.row_limit_hit()
+                                    && e.is_not_applicable()
+                                {
+                                    ("outside_target_by_predicate", "inductive_admission".into())
+                                } else {
+                                    recording_failure(&r, &e)
+                                };
+                                ScanEntry {
+                                    index: i,
+                                    name,
+                                    file: None,
+                                    error: Some(e.0),
+                                    imports: 0,
+                                    rules: 0,
+                                    target_evidence: None,
+                                    classification: classification.into(),
+                                    reason: Some(reason),
+                                    row_budget: max_rows,
+                                }
+                            }
+                        };
+                        report.push(entry);
                     }
+                    env.store.rollback(cp);
+                }
+                for c in types.into_iter().chain(ctors).chain(recs) {
                     env.add(c);
                 }
             }

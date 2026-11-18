@@ -30,6 +30,19 @@ pub fn check_ranked_premises(cert: &Certificate) {
         if i.bind_value {
             facts.insert((("ConstValue".into(), vec![i.slot, slot.value.unwrap()]), 0));
         }
+        if slot.kind == SlotKind::Constructor {
+            let arity = |name| match i.info_fields[name] {
+                Field::Integer(n) => n,
+                _ => panic!("constructor count must be an integer"),
+            };
+            facts.insert((
+                (
+                    "CtorData".into(),
+                    vec![i.slot, arity("num_params"), arity("num_fields")],
+                ),
+                0,
+            ));
+        }
     }
     for row in &cert.rules {
         let schema = vlean_cert::schema::catalog().rule(&row.rule).unwrap();

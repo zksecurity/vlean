@@ -290,6 +290,53 @@ fn independent_scan_emits_owned_certificates_before_scratch_rollback() {
 }
 
 #[test]
+fn independent_inductive_scan_admits_the_whole_block_for_each_export() {
+    let (env, ds, boundary) = load(include_str!(
+        "../../../tests/lean/InductiveAdmission.ndjson"
+    ));
+    let mut index = 0;
+    let mut selected = HashSet::new();
+    for decl in &ds {
+        match decl {
+            Declaration::Simple(_) => index += 1,
+            Declaration::Inductive { types, ctors, recs } => {
+                let count = types.len() + ctors.len() + recs.len();
+                if env.name_string(types[0].name) == "Nat" {
+                    selected.extend(index..index + count);
+                }
+                index += count;
+            }
+        }
+    }
+    let report = vlean_trace::certificate::emit_supported_filtered(
+        env,
+        ds,
+        boundary,
+        [0; 8],
+        None,
+        (None, Some(&selected)),
+        |i, cert| {
+            assert_eq!(cert.exports.len(), 1);
+            assert!(cert.imports.is_empty());
+            assert_eq!(cert.slots.rows.len(), 4);
+            assert!(cert.rules.iter().any(|row| row.rule == "adm-direct"));
+            check_stores(cert);
+            for row in &cert.rules {
+                vlean_cert::schema::catalog()
+                    .validate_rule_shape(row)
+                    .unwrap();
+            }
+            Ok(format!("{i}.bin"))
+        },
+    )
+    .unwrap();
+    assert_eq!(report.len(), 4);
+    assert!(report
+        .iter()
+        .all(|entry| entry.error.is_none() && entry.file.is_some()));
+}
+
+#[test]
 fn materialization_rejects_arena_rollback_without_needing_another_admission() {
     let (mut env, ds, b) = load(PHASE);
     let cp = env.store.checkpoint();

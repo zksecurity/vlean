@@ -770,24 +770,22 @@ fn declaration_openings_replay_against_the_original_structural_port() {
 
 #[test]
 fn low_level_errors_truncate_partial_structural_and_reduction_witnesses() {
-    use vlean_trace::expr::ExprNode;
     let mut env = env();
     let ty = env.store.sort(0);
     let x = env.store.mk_fvar(ty, None);
     let b0 = env.store.bvar(0);
     let b2 = env.store.bvar(2);
     let bad_inst = env.store.app(b0, b2);
-    let projection = env.store.mk(ExprNode::Proj(99, 0, x));
-    let bad_abs = env.store.app(x, projection);
+    let bad_abs = env.store.app(x, x);
     let u = env.store.levels.param(10);
     let v = env.store.levels.param(20);
     let source = env.store.cnst(99, &[u]);
-    let sort_u = env.store.sort(u);
-    let projection = env.store.mk(ExprNode::Proj(99, 0, sort_u));
-    let bad_linst = env.store.app(source, projection);
-    let lit = env.store.nat_lit(1u32.into());
-    let f = env.store.lam(ty, lit);
-    let bad_reduce = env.store.app(f, ty);
+    let unknown = env.store.levels.param(30);
+    let unknown_sort = env.store.sort(unknown);
+    let bad_linst = env.store.app(source, unknown_sort);
+    let f = env.store.lam(ty, b0);
+    let inner = env.store.app(f, ty);
+    let bad_reduce = env.store.app(f, inner);
     let bad_infer = env.store.app(ty, ty);
     let mut tc = TypeChecker::new(&mut env, opts());
     let mut r = Recording::new();
@@ -797,13 +795,19 @@ fn low_level_errors_truncate_partial_structural_and_reduction_witnesses() {
     let before = r.clone();
     assert!(r.instantiate(&mut tc, bad_inst, &[x], 0).is_err());
     assert_eq!(r, before);
+    r.set_row_limit(Some(r.rules().len() + 1));
     assert!(r.abstract_vars(&mut tc, bad_abs, &[x], 0, 0).is_err());
+    assert!(r.row_limit_hit());
+    r.set_row_limit(None);
     assert_eq!(r, before);
     assert!(r
         .instantiate_lparams(&mut tc, bad_linst, &[10], &[v])
         .is_err());
     assert_eq!(r, before);
+    r.set_row_limit(Some(r.rules().len() + 1));
     assert!(r.reduce(&mut tc, bad_reduce, true).is_err());
+    assert!(r.row_limit_hit());
+    r.set_row_limit(None);
     assert_eq!(r, before);
     assert!(r.infer(&mut tc, bad_infer, false).is_err());
     assert_eq!(r, before);
