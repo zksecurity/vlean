@@ -10,6 +10,13 @@ struct Auxiliary {
     name: N,
 }
 
+struct ExpandedBlock {
+    types: Vec<ConstInfo>,
+    ctors: Vec<ConstInfo>,
+    auxiliary: Vec<Auxiliary>,
+    params: Vec<E>,
+}
+
 struct Expansion<'a> {
     consts: &'a HashMap<N, ConstInfo>,
     names: &'a mut Vec<NameNode>,
@@ -82,15 +89,13 @@ fn check_nested_count(types: &[ConstInfo], count: usize) -> R<()> {
     Ok(())
 }
 
-fn expand_and_check(
+/// Derive the temporary declaration. The caller owns the scratch store and names.
+fn expand(
     env: &mut Env,
-    opts: Options,
     types: &[ConstInfo],
     ctors: &[ConstInfo],
-    recs: &[ConstInfo],
     num_params: u32,
-) -> R<bool> {
-    super::new_admission(env, opts, types, ctors)?.check_uniform_ind_occs()?;
+) -> R<ExpandedBlock> {
     let nparams = num_params as usize;
     let lparams = types[0].lparams.clone();
     let levels = lparams.iter().map(|&p| env.store.levels.param(p)).collect();
@@ -108,15 +113,34 @@ fn expand_and_check(
         next_suffix: 1,
     };
     expansion.rewrite_constructors(&mut env.store)?;
-    let count = expansion.auxiliary.len();
+    Ok(ExpandedBlock {
+        types: expansion.types,
+        ctors: expansion.ctors,
+        auxiliary: expansion.auxiliary,
+        params: expansion.params,
+    })
+}
+
+fn expand_and_check(
+    env: &mut Env,
+    opts: Options,
+    types: &[ConstInfo],
+    ctors: &[ConstInfo],
+    recs: &[ConstInfo],
+    num_params: u32,
+) -> R<bool> {
+    super::new_admission(env, opts, types, ctors)?.check_uniform_ind_occs()?;
+    let ExpandedBlock {
+        types: expanded_types,
+        ctors: expanded_ctors,
+        auxiliary: nested,
+        params,
+    } = expand(env, types, ctors, num_params)?;
+    let count = nested.len();
     check_nested_count(types, count)?;
     if count == 0 {
         return Ok(false);
     }
-    let nested = expansion.auxiliary;
-    let expanded_types = expansion.types;
-    let expanded_ctors = expansion.ctors;
-    let params = expansion.params;
     let rec_names: Vec<_> = expanded_types
         .iter()
         .map(|t| intern(&mut env.names, NameNode::Str(t.name, "rec".into())))
