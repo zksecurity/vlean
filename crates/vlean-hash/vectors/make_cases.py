@@ -97,6 +97,37 @@ case("pair", "block", u=2, numParams=2, types=[
              "rules": [{"ctor": [0, 0], "nfields": 2, "rhs": lam(bvar(0), lam(bvar(1), app(bvar(2), bvar(1), bvar(0))))}]}},
 ])
 
+# a nested block (docs/hashing.md section 9): Rose.{u} (A : Type u) with leaf : A -> Rose A and
+# node : List (Rose A) -> Rose A, nested in an external List with constructors nil and cons.
+# The block address hashes the original type and constructors only; the auxiliary recursor
+# Rose.rec_1 continues the recursor index after the original types, and its rules name the
+# external constructors by address. Recursor types and right-hand sides are shapes only.
+case("List", "axiom", lean_name=["List"], u=1, type=pi(sort(succ(param(0))), sort(succ(param(0)))))
+case("List_nil", "axiom", lean_name=["List", "nil"], u=1, type=sort(succ(param(0))))
+case("List_cons", "axiom", lean_name=["List", "cons"], u=1, type=sort(succ(param(0))))
+case("name_Rose_rec_1", "name", lean_name=["Rose", "rec_1"])
+TU = sort(succ(param(0)))
+Rose = lambda us=(param(0),): member(0, 0, 0, us)
+ListOf = lambda x, us=(param(0),): app(const(ref("List/address"), us), x)
+rose_rec_ty = pi(sort(succ(param(1))), pi(pi(app(Rose([param(1)]), bvar(0)), sort(param(0))),
+                 pi(pi(ListOf(app(Rose([param(1)]), bvar(1)), [param(1)]), sort(param(0))), sort(param(0)))))
+case("rose", "nested_block", u=1, numParams=1, types=[
+    {"lean_name": ["Rose"], "type": pi(TU, TU), "numIndices": 0, "isRec": True,
+     "ctors": [{"lean_name": ["Rose", "leaf"], "type": pi(TU, pi(bvar(0), app(Rose(), bvar(1)))), "numFields": 1},
+               {"lean_name": ["Rose", "node"], "type": pi(TU, pi(ListOf(app(Rose(), bvar(0))), app(Rose(), bvar(1)))), "numFields": 1}],
+     "rec": {"u": 2, "type": rose_rec_ty, "numIndices": 0, "numMotives": 2, "numMinors": 4, "k": False,
+             "rules": [{"ctor": [0, 0], "nfields": 1, "rhs": lam(TU, lam(bvar(0), app(bvar(4), bvar(0))))},
+                       {"ctor": [0, 1], "nfields": 1, "rhs": lam(TU, lam(ListOf(app(Rose(), bvar(0))),
+                                                                       app(bvar(3), bvar(0), app(member(2, 1, 0, [param(0), param(1)]), bvar(0)))))}]}},
+], auxiliary=[
+    {"u": 2, "type": pi(sort(succ(param(1))), sort(param(0))), "numIndices": 0, "numMotives": 2, "numMinors": 4, "k": False,
+     "rules": [{"ctor": ref("List_nil/address"), "nfields": 0, "rhs": lam(TU, bvar(2))},
+               {"ctor": ref("List_cons/address"), "nfields": 2,
+                "rhs": lam(TU, lam(app(Rose(), bvar(0)), lam(ListOf(app(Rose(), bvar(1))),
+                    app(bvar(4), bvar(1), bvar(0), app(member(2, 0, 0, [param(0), param(1)]), bvar(1)),
+                        app(member(2, 1, 0, [param(0), param(1)]), bvar(0))))))}]},
+])
+
 case("quot", "quot", eq=ref("thm/address"), members=[
     {"kind": 0, "u": 1, "type": pi(sort(param(0)), sort(param(0)))},
     {"kind": 1, "u": 1, "type": sort(param(0))},

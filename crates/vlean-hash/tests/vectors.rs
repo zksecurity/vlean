@@ -161,7 +161,7 @@ impl Ctx {
                 put("address", ai.address);
                 put("info", ai.info);
             }
-            "block" => {
+            "block" | "nested_block" => {
                 let block = self.block(c);
                 put("block", block.address().unwrap());
                 for (i, t) in block.types.iter().enumerate() {
@@ -184,6 +184,52 @@ impl Ctx {
                     };
                     put(&format!("{key}.address"), m.address);
                     put(&format!("{key}.info"), m.info);
+                }
+                // A nested block's auxiliary recursors (docs/hashing.md section 9) continue the
+                // recursor index after the original types; a rule names a constructor of the
+                // block by position or an external constructor by address.
+                let root = block.address().unwrap();
+                let mode = Mode::Normal(&root);
+                let auxiliary = c.get("auxiliary").and_then(Value::as_array);
+                for (k, r) in auxiliary.into_iter().flatten().enumerate() {
+                    let i = (block.types.len() + k) as u64;
+                    let rules = r["rules"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .map(|x| RecRule {
+                            ctor: match x["ctor"].as_array() {
+                                Some(position) => member_address(
+                                    &root,
+                                    role::CONSTRUCTOR,
+                                    position[0].as_u64().unwrap(),
+                                    position[1].as_u64().unwrap(),
+                                )
+                                .unwrap(),
+                                None => self.r(&x["ctor"]),
+                            },
+                            nfields: x["nfields"].as_u64().unwrap(),
+                            rhs: self.expr(&x["rhs"]).digest_in(mode).unwrap(),
+                        })
+                        .collect();
+                    put(
+                        &format!("rec.{i}.address"),
+                        member_address(&root, role::RECURSOR, i, 0).unwrap(),
+                    );
+                    put(
+                        &format!("rec.{i}.info"),
+                        recursor_info(&RecursorInfo {
+                            u: r["u"].as_u64().unwrap(),
+                            num_params: block.num_params,
+                            num_indices: r["numIndices"].as_u64().unwrap(),
+                            num_motives: r["numMotives"].as_u64().unwrap(),
+                            num_minors: r["numMinors"].as_u64().unwrap(),
+                            k: r["k"].as_bool().unwrap(),
+                            ty: self.expr(&r["type"]).digest_in(mode).unwrap(),
+                            rules,
+                        })
+                        .unwrap(),
+                    );
                 }
             }
             "quot" => {

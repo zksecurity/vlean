@@ -86,7 +86,7 @@ def compute(c):
         a,b={'axiom':(48,64),'theorem':(50,66),'def':(49,65),'opaque':(51,67)}[k]
         t=expr(c['type']); v=[expr(c['value'])] if k in ('def','opaque') else []
         return {'address':obj(a,[c['u']],[name(c['lean_name']),t]+v),'info':obj(b,[c['u']],[t]+(v if k=='def' else []))}
-    elif k=='block':
+    elif k in ('block','nested_block'):
         out={}; specs=[]
         for i,t in enumerate(c['types']):
             ds=[name(t['lean_name']),expr(t['type'],relative=True)];out[f'rel.ind.{i}.type']=ds[1]
@@ -102,7 +102,13 @@ def compute(c):
             for j,ct in enumerate(t['ctors']):
                 out[f'ctor.{i}.{j}.address']=obj(54,[1,i,j],[b])
                 out[f'ctor.{i}.{j}.info']=obj(69,[c['u'],c['numParams'],ct['numFields']],[ex(ct['type'])])
-            r=t['rec'];rules=[obj(71,[rr['nfields']],[obj(54,[1]+rr['ctor'],[b]),ex(rr['rhs'])]) for rr in r['rules']]
+        # A nested block's auxiliary recursors continue the recursor index after the original
+        # types; a rule names a constructor of the block by position or an external one by REF.
+        recs=[t['rec'] for t in c['types']]+c.get('auxiliary',[])
+        ex=lambda e:expr(e,b)
+        ctor=lambda x:ref(x) if isinstance(x,dict) else obj(54,[1]+x,[b])
+        for i,r in enumerate(recs):
+            rules=[obj(71,[rr['nfields']],[ctor(rr['ctor']),ex(rr['rhs'])]) for rr in r['rules']]
             out[f'rec.{i}.address']=obj(54,[2,i,0],[b])
             out[f'rec.{i}.info']=obj(70,[r['u'],c['numParams'],r['numIndices'],r['numMotives'],r['numMinors'],r['k'],len(rules)],[ex(r['type'])]+rules)
         return out
