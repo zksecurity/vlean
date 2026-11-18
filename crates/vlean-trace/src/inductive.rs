@@ -689,7 +689,6 @@ fn check_block(
     };
     let names: Vec<_> = types.iter().map(|t| t.name).collect();
     let ctor_infos: HashMap<_, _> = ctors.iter().map(|c| (c.name, c)).collect();
-    let mut ctor_names = Vec::with_capacity(types.len());
     let mut ctor_count = 0;
     for ty in types {
         let ConstKind::Induct {
@@ -716,7 +715,6 @@ fn check_block(
             }
         }
         ctor_count += ctors.len();
-        ctor_names.push(ctors.clone());
     }
     if ctor_count != ctors.len() {
         return err("unexpected constructor in export");
@@ -735,7 +733,48 @@ fn check_block(
         .collect::<Option<_>>()
         .ok_or_else(|| KernelError::operational("missing recursor in export".into()))?;
     let rec_names: Vec<_> = ordered_recs.iter().map(|r| r.name).collect();
-    let levels: Vec<L> = lparams.iter().map(|&p| env.store.levels.param(p)).collect();
+    let elim_param = ordered_recs[0].lparams.first().copied();
+    let generated = derive_members(env, opts, types, ctors, &rec_names, elim_param)?;
+    for (expected, actual) in types.iter().chain(ctors).chain(ordered_recs).zip(generated) {
+        if *expected != actual {
+            return err(format!(
+                "exported member '{}' differs from the generated one",
+                env.name_string(actual.name)
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Run add_inductive_fn on a validated partition of types and constructors.
+/// The shape supplies names and types. Counts, flags, and recursors are derived.
+fn derive_members(
+    env: &mut Env,
+    opts: Options,
+    types: &[ConstInfo],
+    ctors: &[ConstInfo],
+    rec_names: &[N],
+    elim_param: Option<N>,
+) -> R<Vec<ConstInfo>> {
+    let lparams = &types[0].lparams;
+    let ConstKind::Induct {
+        num_params,
+        num_nested,
+        ..
+    } = types[0].kind
+    else {
+        return err("expected an inductive type");
+    };
+    let names: Vec<_> = types.iter().map(|t| t.name).collect();
+    let ctor_names = types
+        .iter()
+        .map(|t| match &t.kind {
+            ConstKind::Induct { ctors, .. } => ctors.clone(),
+            _ => unreachable!("validated inductive type"),
+        })
+        .collect();
+    let ctor_infos = ctors.iter().map(|c| (c.name, c)).collect();
+    let levels = lparams.iter().map(|&p| env.store.levels.param(p)).collect();
     let ctor_types = ctors.iter().map(|c| (c.name, c.ty)).collect();
     let mut a = Admit {
         env,
@@ -758,64 +797,62 @@ fn check_block(
     };
     a.check_uniform_ind_occs()?;
     a.check_inductive_types(types)?;
-    // declare_inductive_types: compare the computed data with the export, then add.
     let is_rec = a.is_rec();
+    let mut members = Vec::with_capacity(types.len() + ctors.len() + rec_names.len());
     for (k, t) in types.iter().enumerate() {
-        let ConstKind::Induct {
-            num_indices,
-            is_rec: r,
-            ..
-        } = t.kind
-        else {
-            unreachable!()
+        let member = ConstInfo {
+            kind: ConstKind::Induct {
+                num_params,
+                num_indices: a.nindices[k] as u32,
+                all: a.names.clone(),
+                ctors: a.ctor_names[k].clone(),
+                is_rec,
+                num_nested,
+            },
+            ..t.clone()
         };
-        if num_indices as usize != a.nindices[k] || r != is_rec {
-            return err("exported inductive value differs from the generated one");
-        }
-        a.env.add(t.clone());
+        a.env.add(member.clone());
+        members.push(member);
     }
     a.check_constructors(&ctor_infos)?;
     for c in ctors {
-        let ConstKind::Ctor { num_fields, .. } = c.kind else {
-            unreachable!()
+        let ConstKind::Ctor { induct, cidx, .. } = c.kind else {
+            unreachable!("validated constructor")
         };
-        let mut arity = 0;
+        let mut arity = 0u32;
         let mut it = c.ty;
         while let ExprNode::Pi(_, b) = a.node(it) {
             it = b;
             arity += 1;
         }
-        if num_fields as usize + a.nparams != arity {
-            return err("exported constructor value differs from the generated one");
-        }
-        a.env.add(c.clone());
+        let num_fields = arity
+            .checked_sub(num_params)
+            .ok_or_else(|| KernelError::operational("constructor is missing parameters".into()))?;
+        let member = ConstInfo {
+            kind: ConstKind::Ctor {
+                induct,
+                cidx,
+                num_params,
+                num_fields,
+            },
+            ..c.clone()
+        };
+        a.env.add(member.clone());
+        members.push(member);
     }
-    // init_elim_level: the elimination universe's name is taken from the exported recursor.
-    if a.elim_only_at_universe_zero()? {
-        a.elim_level = ZERO;
-    } else {
-        let p = ordered_recs
-            .first()
-            .and_then(|r| r.lparams.first().copied())
-            .filter(|p| !lparams.contains(p))
-            .ok_or_else(|| {
-                KernelError::operational("exported recursor lacks the elimination universe".into())
-            })?;
+    if !a.elim_only_at_universe_zero()? {
+        let p = elim_param.filter(|p| !lparams.contains(p)).ok_or_else(|| {
+            KernelError::operational("exported recursor lacks the elimination universe".into())
+        })?;
         a.elim_param = Some(p);
         a.elim_level = a.env.store.levels.param(p);
     }
     a.init_k_target();
     a.mk_rec_infos(types)?;
-    let generated = a.mk_recursors(&rec_names)?;
-    for (exp, g) in ordered_recs.into_iter().zip(generated) {
-        if *exp != g {
-            return err(format!(
-                "exported recursor '{}' differs from the generated one",
-                a.env.name_string(g.name)
-            ));
-        }
-        a.env.add(exp.clone());
+    for rec in a.mk_recursors(rec_names)? {
+        a.env.add(rec.clone());
+        members.push(rec);
     }
-    a.check_recursors(&rec_names)?;
-    Ok(())
+    a.check_recursors(rec_names)?;
+    Ok(members)
 }
