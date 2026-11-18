@@ -2,7 +2,8 @@
 //!
 //! Every row of a group pays the LogUp cost of all its members' interactions, so only cold-path
 //! rules are grouped: inductive admission, nested inductives, and their structural helpers. The
-//! hot base calculus stays one AIR per rule. Members must be row-local (`Group::new` checks this).
+//! hot base calculus stays one AIR per rule. Members must be row-local and have a silent padding
+//! row (`Group::new` checks both).
 
 use std::sync::Arc;
 
@@ -105,14 +106,15 @@ pub(crate) const GROUPS: &[(&str, &[&str])] = &[
             "lam-prefix-step",
             "bvar-app-nil",
             "bvar-app-snoc",
-            "nat-add-nil",
-            "nat-add-snoc",
             "block-type",
             "ind-args-base",
             "ind-args-snoc",
             "ind-app",
         ],
     ),
+    // `red-nat-add` consumes `Bus::NatAdd`, so these two serve reductions in any batch; in
+    // their own group, a batch that adds natural numbers does not pay for admission helpers.
+    ("group-nat-add", &["nat-add-nil", "nat-add-snoc"]),
     (
         "group-block-digest",
         &[

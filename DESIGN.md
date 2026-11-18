@@ -86,7 +86,7 @@ Read from `openvm-org/stark-backend` at `a6b4761` (v2.1.0) and `openvm-org/openv
 | The recursive verifier enforces only the second bound on its child, and refuses at construction any child key with a height constraint that the bound does not imply. | Every `count_weight` in K must be 0 or 1 (sections 8.2 and 10). This is sufficient; the exact criterion is in section 10.3, item 5. |
 | The leaf and internal aggregation presets assume at most 50 AIRs, 100 interactions and 1,000 constraints per AIR, 2,000 columns, and heights up to 2^21 (leaf) or 2^19 (internal). | The link and join circuits must fit these or carry their own soundness calculation (section 10). |
 | One proof covers many AIRs with independent power-of-two heights. An AIR can be absent from a proof unless registered with `add_required_air`. | Rule AIRs that a batch does not use cost nothing. Obligations must never live only in an optional AIR (section 12). |
-| App preset assumptions for 100-bit security: at most 100 AIRs, 30,000 columns, 2^24 rows per AIR, 2048 x 2^24 stacked cells. | The kernel inventory (192 AIRs, section 8.13) exceeds the AIR count assumption (section 11.10). Phase D tracks the production parameter budget. |
+| App preset assumptions for 100-bit security: at most 100 AIRs, 30,000 columns, 2^24 rows per AIR, 2048 x 2^24 stacked cells. | The kernel inventory (193 AIRs, section 8.13) exceeds the AIR count assumption (section 11.10). Phase D tracks the production parameter budget. |
 | No zero knowledge anywhere in the backend. | Matches the non-goal. |
 | `openvm-recursion-circuit` provides `VerifierSubCircuit`, a set of 39 AIRs that verifies stark-backend proofs for any child verifying key. Its tests verify non-VM fixture AIRs. | We can verify kernel-circuit proofs recursively without touching the VM. |
 | The aggregation layer around it (`openvm-continuations`, `VmPvsAir`) is VM-specific. | We write our own aggregation AIRs (section 10). |
@@ -984,7 +984,7 @@ WHIR uses folding arity `2^3`, final polynomial log length 1, and six query roun
 strategy is `SplitUniqueList` with `m = 3` and `list_start_round = 1`. The pinned backend's
 `SoundnessCalculator::calculate_from_vk` estimates 5.15 bits using the verifier's shape bounds for
 the entire key. These are correctness-test parameters. Phase D tracks the production parameter
-budget for the registered AIRs: 141 at A5, 192 since the selector groups of section 8.13.
+budget for the registered AIRs: 141 at A5, 193 since the selector groups of section 8.13.
 
 Reproduce the baseline from the checked-in Lean exports with the following command. The test uses
 `[7; 8]` for the fixture primitives digest.
@@ -1050,9 +1050,17 @@ the operand `x` with `valid` replaced by the constant 1 and every other column m
 group column. Then:
 
 1. If `gate'` is the constant zero the constraint is dropped. It constrains only rows with
-   `valid = 0`; in the grouped rules all 217 such constraints are the providers'
-   `(1 - valid) * mult = 0`, which the group constraint `(1 - sel_i) * mult = 0` replaces. A constraint that becomes identically zero
-   (for example `valid * (valid - 1) = 0`) is dropped too.
+   `valid = 0`, so it is dropped only if it is the multiplicity guard of one of the member's own
+   providers: its gate is `k * (1 - valid)` with `k != 0`, its left operand is the bare
+   multiplicity column that is the count of one of the member's `Provider` interactions, its
+   right operand is the constant 1, and its target the constant 0 (`(1 - valid) * mult = 0`,
+   written by `Spec::provide`). The group constraint `(1 - sel_i) * mult = 0` replaces it.
+   `Group::new` panics on any other constraint whose gate vanishes at `valid = 1`, naming the
+   member and the constraint. In the current groups all 212 such constraints are provider guards.
+   A constraint is also dropped when all four of `gate'`, `left'`, `right'`, `target'` are
+   constants and `gate' * (left' * right' - target')` is zero, i.e. it is identically zero once
+   `valid = 1` (for example `valid * (valid - 1) = 0`); no constraint with a non-constant operand
+   is ever eliminated.
 2. If `gate'`, `left'`, or `right'` is constant, the group asserts
    `sel_i * gate' * (left' * right' - target') = 0`, of degree `1 + 0 + 2` or `1 + 1 + 1`.
 3. Otherwise (a non-constant gate over a genuine product, degree 4 once multiplied by `sel_i`),
@@ -1061,8 +1069,10 @@ group column. Then:
    `(left', right')` of one member share a slot. A product may not read a multiplicity column,
    because the prover fills multiplicities after the products (checked at construction).
 
-Every member constraint is thus multiplied by its member's selector. Product slots can be shared
-between members for that reason: a slot is constrained only on rows of the member using it. (An
+Every surviving member constraint is thus multiplied by its member's selector. The dropped ones
+(case 1 and the identically-zero constraints) hold on every row with `sel_i = 1`, and the
+silent-padding check below makes them irrelevant on the member's other rows. Product slots can be
+shared between members for that reason: a slot is constrained only on rows of the member using it. (An
 earlier plan put the selector into auxiliary *gate* columns `a = sel_i * gate'` shared between
 members and used `a * (left' * right' - target')` without the selector. That form evaluates
 member X's constraint on member Y's rows with Y's gate value in the shared slot, so it rejects
@@ -1084,13 +1094,27 @@ no sharing of interaction slots between members. Messages are `message'` (degree
 All constraints have degree at most 3 and all interaction expressions at most 2; keygen checks
 the limit of 3 (section 12, item 14).
 
+**Silent-padding precondition.** A group is exactly as sound as its standalone members only if
+each member admits a padding row: a row with `valid = 0` that satisfies all the member's
+constraints and gives every one of its interactions a zero count. Then a standalone trace of the
+member may contain any number of silent rows besides its valid rows, just as a group may contain
+rows of other members and unselected rows; without it a standalone AIR could force something (for
+example its row count, or a property of its invalid rows through a dropped constraint) that the
+group does not. `Group::new` checks it for every member (`check_padding` in `group.rs`): the
+member's witness of an empty input, which is exactly what a standalone trace of the member is
+padded with, must have `valid = 0`, satisfy every standalone constraint, and give every
+interaction a zero count. Tests check that a member with a non-guard constraint gated by
+`1 - valid`, a member whose padding row has a non-zero lookup count, and a member whose padding
+row violates a constraint (`valid = 1` forced) are refused.
+
 **Soundness invariant.** On a row with `sel_i = 1`, the other selectors are zero, every
 constraint of member i holds over the row exactly as in the standalone AIR on a row with
 `valid = 1` (case 3 because `q = left' * right'`, case 1 because the dropped constraint vanishes
 at `valid = 1`), and member i's interactions have the messages and counts that the standalone AIR
 has on such a row. Every other member's constraints are multiplied by zero, its counts are zero,
-and its multiplicities are zero. On a row with no selector set, no member constrains anything and
-every count is zero. So the bus contributions of a group trace are exactly those of a set of valid
+and its multiplicities are zero. On a row with no selector set, no member constrains the shared
+pool or the product slots, which are free, but every dedicated provider multiplicity is
+constrained to zero by `(1 - sel_i) * mult = 0`, so every count is zero. So the bus contributions of a group trace are exactly those of a set of valid
 rows of the standalone member AIRs. Because members are row-local, whether a row is a valid row of
 its standalone AIR depends on that row only. Every argument of sections 8.2 and 8.3 about a rule
 AIR is an argument about its valid rows and their bus contributions, so it holds unchanged for
@@ -1099,19 +1123,28 @@ grouped rules. A group grants no freedom the standalone AIRs lack: a standalone 
 
 **Witness.** A member row is built by the member's own witness function and placed into the
 layout; the auxiliary products are computed from it. Padding rows are zero, which satisfies every
-group constraint. A group's height is the sum of its members' row counts rounded up to a power of
-two; a group none of whose members has a row is absent from the proof, like any optional AIR. The
+group constraint. A group's height is `max(n, 2)` rounded up to a power of two, where `n` is the
+sum of its members' row counts, like every trace of K: a group with exactly one witness row has
+height two. A group none of whose members has a row is absent from the proof, like any optional
+AIR. The
 multiplicity filler assigns a looked-up count to a provider of member i only on rows with
 `sel_i = 1` (`assign_multiplicities_where` in `vlean-spike`), because elsewhere the provider's
 message is read from another member's columns and could coincide with a looked-up message. The
-filler identifies the owner of the k-th interaction of a group's key by evaluation order; a test
-checks that the key keeps that order. The filler is untrusted: a mistake costs completeness only.
+filler identifies the owner of the k-th interaction of a group's key by evaluation order. A test
+evaluates every interaction of every group's key on random rows and checks that its bus,
+message, count, and `count_weight` are those of the builder's interaction with the same index,
+so two interactions on one bus cannot trade places unnoticed. That test protects completeness
+only: the filler is untrusted, and a count it put on the wrong row would be refused by the
+group's constraints.
 
 **Which rules are grouped.** A group row carries the interactions of all members, so a group's
 LogUp cost per row is the sum over its members, not the maximum. Grouping is therefore limited
 to the cold path: rules used only for inductive admission (including nested inductives), their
 structural helpers, the direct-admission AIRs, and the block-relative digest AIRs of inductive
-blocks. The hot base calculus stays one AIR per rule: stores, expression and level digests,
+blocks. The natural-number addition helpers `nat-add-nil` and `nat-add-snoc` serve the reduction
+rule `red-nat-add` and form their own two-member group `group-nat-add`, so that a batch that
+reduces an addition does not pay for the admission helpers (until 2026-11-18 they were members of
+`group-inductive-helpers`). The hot base calculus stays one AIR per rule: stores, expression and level digests,
 `inst-*`, `abs-*`, `linst*`, `get-*`, `spine-*`, the level rules, `check-*`, `infer-*`, the base
 `red-*` and `defeq-*` rules, and the admission rules of axioms, definitions, theorems, and opaque
 constants. The warm rules `red-iota*`, the projection rules, and the structure eta rules stay
@@ -1127,7 +1160,8 @@ interactions, and messages are the members' own (at most 127 fields).
 | `group-telescope` | `open-tele-nil`, `open-tele-snoc` | 266 | 95 | 60 |
 | `group-structural` | `concat-*`, `apps-*`, `close-pi-*`, `close-lam-*`, `locals-after-*`, `contains-*`, `reverse-*`, `array-occurs-*`, `pi-tail-*`, `lam-tail-*` (20) | 185 | 199 | 139 |
 | `group-occurs` | `occurs-*` (7), `uniform-*` (7), `annotation-leaf`, `-const`, `-step`, `scope-clear` | 306 | 208 | 471 |
-| `group-inductive-helpers` | `ind-member-*`, `lparams-*`, `lam-prefix-*`, `bvar-app-*`, `nat-add-*`, `block-type`, `ind-args-*`, `ind-app` (14) | 140 | 183 | 124 |
+| `group-inductive-helpers` | `ind-member-*`, `lparams-*`, `lam-prefix-*`, `bvar-app-*`, `block-type`, `ind-args-*`, `ind-app` (12) | 136 | 129 | 78 |
+| `group-nat-add` | `nat-add-nil`, `nat-add-snoc` | 94 | 54 | 47 |
 | `group-block-digest` | `bldigest`, `block-digest-*` (11), `block-index-nil`, `block-index-snoc` | 106 | 99 | 60 |
 | `group-family-fields` | `family-fields-*` (3), `nested-ctors-*` (3), `template-absent-*` (2), `nested-template-*` (2) | 196 | 250 | 150 |
 | `group-nested-site` | `nested-copy-type`, `-ctor`, `nested-miss-head`, `-constant`, `nested-site-short`, `-clear`, `-replace` | 176 | 230 | 83 |
@@ -1150,15 +1184,53 @@ constraints (`group-occurs`). `VerifierSubCircuit` accepts the key, and refuses 
 313-AIR key, in the circuit crate's tests, which also bound the inventory at 200 AIRs. Over the
 1,019 non-nested inductive block certificates of the pinned `Std` scan, the sum over active AIRs
 of `max(height, 4) x interactions` grows from 200.4 million to 260.1 million (30%), and main
-cells from 647.6 million to 689.6 million (6.5%). Batches without inductive admissions are
-unaffected.
+cells from 647.6 million to 689.6 million (6.5%).
 
-**Current inventory** (after the hardening of open question 18): 192 AIRs (174 standalone,
-18 groups with 134 members), 22,739 main columns, 8,212 interactions, and 7,272 constraints.
+**Which batches pay.** A group is active in a batch exactly when the batch's certificate has a
+row of one of its members, and then every row pays the group's full interaction width. Most
+groups serve only inductive admission. Four buses consumed by standalone rules outside admission
+are provided only by group members, so the following batches activate a group even when every
+inductive they use is imported:
+
+- `Bus::Concat` (`concat-*`) and `Bus::Apps` (`apps-*`), both in `group-structural`: consumed by
+  `red-iota`, `red-iota-k`, `red-iota-eta`, `infer-proj`, `check-proj`, `defeq-struct`, and
+  `eta-major` (`Apps` by the three `red-iota*` rules only). Every batch with a recursor
+  reduction, a projection, or structure eta activates `group-structural` (199 interactions).
+- `Bus::CtorOf` (`ctor-parent`, in `group-direct`): consumed by `red-iota-k`, `red-proj`,
+  `infer-proj`, `check-proj`, `defeq-struct`, `defeq-unit`, and `eta-major`. Every batch with a
+  K-like reduction, a projection, or structure or unit eta activates `group-direct` (229
+  interactions).
+- `Bus::NatAdd` (`nat-add-*`, in `group-nat-add`): consumed by `red-nat-add`. A batch that reduces
+  a natural-number addition activates `group-nat-add` (54 interactions).
+
+Every other bus that a standalone rule consumes and a group member provides (`Address`,
+`ConstType`, `Admitted`, `ExportCore`, `CtorData`, `IndData`, `RecData`, `RecItem`, `RecK`) also
+has a standalone provider (the import openings, the recursor rule chain, or the admission rules
+of axioms, definitions, theorems, and opaque constants), so it activates a group only in a batch
+that admits an inductive.
+
+**Current inventory** (after the hardening of open question 18 and the move of `nat-add-*` to
+their own group): 193 AIRs (174 standalone, 19 groups with 134 members), 22,829 main columns,
+8,212 interactions, and 7,273 constraints.
 `red-iota-k` gained one `CtorOf` lookup, the three ranked direct-constructor members of
 `group-direct` gained the range check and positivity constraint of their own rank (section 12,
 item 6), and the five unconsumed `tele-*` and `positive-*` members left `group-telescope`
 (certificate version 2). The table above shows the current groups.
+
+**Review** (2026-11-18). The construction was independently reviewed by a second model, with no
+soundness finding. The hardening that followed: the multiplicity-guard and silent-padding checks
+of `Group::new` (above); tests that pin the failing equation of each mutation by evaluating the
+verifying key's constraints on the mutated row (constraints are named through the group's
+constraint list, re-derived symbolically and matched to the key's nodes) and require the debugger
+to reject the mutated row, including a forged product slot (only its definition fails), a wrong
+target under a correct slot (only the use fails), the same two on a slot shared by two members,
+two selected members whose constraints both hold (only the selector sum fails), and selectors
+`(2, -1)` (only selector booleanity fails); a test that a row of one member claiming another
+member's data fails only the first member's constraints and that no interaction of an unselected
+member counts, on any row, once its multiplicities obey their guards; a cross-check of every honest
+member row against the member's original standalone constraints, and of single-column
+corruptions (standalone fails exactly when the group fails); the interaction-order test above;
+and the move of `nat-add-*` into `group-nat-add`.
 
 ## 9. The rule DSL
 
@@ -1234,7 +1306,7 @@ Known constraints:
   paths, export leaves) and the join-specific AIRs are therefore in the AIR list of both layers,
   and the ones a layer does not use are empty in its proofs. The layer flag is exposed by a
   required AIR, and each piece of layer logic must be pulled from it (section 12, item 3).
-- A child may have at most 256 AIRs. K has 192, after grouping its cold-path rules (section 8.13).
+- A child may have at most 256 AIRs. K has 193, after grouping its cold-path rules (section 8.13).
 - The recursion circuit enforces one bound on its child: the sum over AIRs of interactions per row
   times max(height, 2^l_skip) is below `max_interaction_count`. At construction it panics on any
   child key with a height constraint this bound does not imply. Every per-bus constraint of K is
@@ -2065,7 +2137,7 @@ total padded row count is 656,840. The A4 key has 10,863 main columns in total. 
 per-AIR maxima are 550 columns, 394 constraints, and 116 interactions. The A4 tests use
 backend test parameters. Phase D tracks fitting a production security parameter budget.
 With the inductive rules of milestones C1 and C3 the inventory grew to 313 AIRs, above the
-recursion verifier's limit of 256; selector groups of the cold-path rules bring it to 192
+recursion verifier's limit of 256; selector groups of the cold-path rules bring it to 193
 (section 8.13).
 The measured A5 proving baseline and its parameter assumptions are in section 8.12.
 
@@ -2221,13 +2293,19 @@ Items a reviewer should verify for every AIR and every rule.
 14. **Backend limits.** Degree at most 3 including interaction expressions; messages at most 127
     fields; every `count_weight` 0 or 1, so that height constraints are implied by the global
     interaction bound.
-15. **Selector groups** (section 8.13). Every member is row-local (checked at construction);
-    every selector is boolean and at most one is set per row; every member constraint is
-    multiplied by its member's selector, directly or through an auxiliary product slot defined
-    under the same selector; every lookup and fixed-provider count is the selector times the
-    member's boolean count; every provider count is a dedicated multiplicity column with
-    `(1 - sel_i) * mult = 0`. Items 1 to 14 then hold for each member with `sel_i` as its validity
-    flag. The kernel key stays within the recursion verifier's 256 AIRs; a test bounds it at 200.
+15. **Selector groups** (section 8.13). Every member is row-local and has a silent padding row
+    (`valid = 0`, every constraint satisfied, every interaction count zero), both checked at
+    construction; every selector is boolean and at most one is set per row; every surviving
+    member constraint is multiplied by its member's selector, directly or through an auxiliary
+    product slot defined under the same selector; a constraint is dropped only if it is a
+    provider's multiplicity guard `(1 - valid) * mult = 0` (checked at construction) or all its
+    operands are constant and it is identically zero at `valid = 1`; every lookup and
+    fixed-provider count is the selector times the member's boolean count; every provider count
+    is a dedicated multiplicity column with `(1 - sel_i) * mult = 0`. Items 1 to 14 then hold for
+    each member with `sel_i` as its validity flag. On an unselected row the shared columns are
+    unconstrained and every multiplicity is zero. The test that the key keeps the interaction
+    order protects completeness only. The kernel key stays within the recursion verifier's 256
+    AIRs; a test bounds it at 200.
 
 ## 13. Roadmap
 
@@ -2378,7 +2456,7 @@ discharged, which yields an honest conditional proof.
 | 46 | First C1 admission slice | Admit constructor-free singleton sort types and their recursors with one ranked row. Check the canonical recursor syntax against the inductive slot and keep the hashing and certificate transports (section 11.11) | Draft choice in C1 |
 | 47 | Direct constructor admission | Fold exact constructor and computation-rule arrays. Publish constructors only with checked block context and exact list membership. Use one rank for block members and earlier typing evidence for closed external fields (section 11.12). | Draft choice in C1 |
 | 48 | Admission intervals | Reserve a disjoint rank interval for each staged inductive block. Its ordered type array identifies the interval. Provisional type facts require completion by the same block, and other admissions use point intervals (section 8.9). | Draft choice in C1 |
-| 49 | Kernel AIR count | Selector groups for cold-path rules: row-local rule AIRs used only for inductive admission become members of a group AIR behind boolean selectors, sharing a column pool, with every member constraint and count scoped by its selector and no shared interaction slots; hot rules stay one AIR per rule (section 8.13) | User, 2026-11-18 |
+| 49 | Kernel AIR count | Selector groups for cold-path rules: row-local rule AIRs used only for inductive admission become members of a group AIR behind boolean selectors, sharing a column pool, with every member constraint and count scoped by its selector and no shared interaction slots; hot rules stay one AIR per rule (section 8.13). Independently reviewed by a second model on 2026-11-18 with no soundness finding; the hardening that followed (construction-time multiplicity-guard and silent-padding checks, key-level mutation tests, `nat-add-*` in their own group) is listed in section 8.13 | User, 2026-11-18 |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
 Rows 19 to 29, 34, 37, 39, 40, 41, 42, 43, 44, and 45 were written into the draft without being put to the user as questions. They are the
