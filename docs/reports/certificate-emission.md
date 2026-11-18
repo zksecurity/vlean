@@ -587,3 +587,36 @@ repair. A rollback unit test checks an unsupported branch followed by a successf
 rule. The full v9 comparison also restores `List.attach_toArray`,
 `Vector.toList_attach` and `Vector.unattach_attach`, all byte-identical to v8.
 `rci_size_eq_1` remains an ignored success test.
+
+## Match-helper closure proofs, Lean 4.36.0
+
+| Requested theorem | First failing dependency | Accepted Lean step | Recorded derivation |
+|---|---|---|---|
+| `Nat.add_comm` | `_private.Init.Data.Nat.Basic.0.Nat.add_comm.match_1_1` | `is_def_eq_offset` accepts the natural literal zero and `Nat.zero`. | `red-nat-zero` followed by `defeq-red`. |
+| `Array.extract_append` | `Nat.mul.match_1` | The same comparison of literal zero with `Nat.zero`. | The same two rules. |
+| `Sum.getLeft_inl` | `Sum.getLeft.match_1` | During iota, `nat_lit_to_constructor` exposes the literal 1 as `Nat.succ` of literal 0, then exposes literal 0 as `Nat.zero` during the recursive computation. | `red-nat-succ` and `red-nat-zero` supply the major-premise reductions to `red-iota`. |
+
+The original catalogue had no literal-to-constructor rule. Both new rules pin the constructor's
+address. The successor witness uses the existing digit-addition relation to check the predecessor.
+The Array closure also uses `Nat.ble` in `isValidChar_UInt32` to compare character bounds with
+2³². Its certificate checks the ordered difference using the same relation. Reusing addend
+reduction ranks lets the recorder derive the value of `Nat.pow 2 32` by unfolding and addition.
+
+Run each theorem separately with the pinned exporter in the Lean environment.
+
+```sh
+cargo build --release -p vlean-circuit --example prove_closure
+for name in Nat.add_comm Sum.getLeft_inl Nat.mul.match_1 Array.extract_append; do
+    lean4export Init -- "$name" > "target/$name.ndjson"
+    target/release/examples/prove_closure "target/$name.ndjson" "$name" "target/$name.proof" || exit 1
+done
+```
+
+The prover admits every declaration in the export, requires an empty import list, and publishes
+one theorem core. It replays the certificate and verifies the STARK and its public commitments,
+including the singleton export root computed independently from the Lean input. The primitive
+public value is eight zero limbs. The circuit pins the addresses used by the natural-number rules.
+
+`Nat.add_comm`, `Sum.getLeft_inl`, and the intermediate `Nat.mul.match_1` verified with zero
+imports from exports containing 52, 54, and 11 declarations respectively. The 1,834-declaration
+`Array.extract_append` export next reached `Quot` and failed quotient admission.
