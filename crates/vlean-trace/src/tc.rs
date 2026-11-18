@@ -888,6 +888,8 @@ impl<'a> TypeChecker<'a> {
     }
 
     /// `to_cnstr_when_K`
+    // Named after the Lean kernel's `to_cnstr_when_K`; it converts its argument, not `self`.
+    #[allow(clippy::wrong_self_convention)]
     pub(crate) fn to_cnstr_when_k(&mut self, rec: &ConstInfo, num_params: u32, e: E) -> R<E> {
         let t = self.infer(e)?;
         let app_type = self.whnf(t)?;
@@ -906,6 +908,8 @@ impl<'a> TypeChecker<'a> {
     }
 
     /// `to_cnstr_when_structure`
+    // Named after the Lean kernel's `to_cnstr_when_structure`; it converts its argument.
+    #[allow(clippy::wrong_self_convention)]
     fn to_cnstr_when_structure(&mut self, induct: Option<N>, e: E) -> R<E> {
         let Some(induct) = induct else { return Ok(e) };
         if !self.is_non_rec_structure(induct) || self.is_constructor_app(e) {
@@ -1137,11 +1141,7 @@ impl<'a> TypeChecker<'a> {
             | ExprNode::Lam(..)
             | ExprNode::NatLit(_)
             | ExprNode::StrLit(_) => return Ok(e),
-            ExprNode::FVar(_) => {
-                if !self.is_let_fvar(e) {
-                    return Ok(e);
-                }
-            }
+            ExprNode::FVar(_) if !self.is_let_fvar(e) => return Ok(e),
             _ => {}
         }
         if let Some(&r) = self.whnf_core_cache.get(&e) {
@@ -1427,11 +1427,7 @@ impl<'a> TypeChecker<'a> {
             | ExprNode::Pi(..)
             | ExprNode::NatLit(_)
             | ExprNode::StrLit(_) => return Ok(e),
-            ExprNode::FVar(_) => {
-                if !self.is_let_fvar(e) {
-                    return Ok(e);
-                }
-            }
+            ExprNode::FVar(_) if !self.is_let_fvar(e) => return Ok(e),
             _ => {}
         }
         if let Some(&r) = self.whnf_cache.get(&e) {
@@ -1602,11 +1598,11 @@ impl<'a> TypeChecker<'a> {
             return Ok(false);
         }
         let s_args = self.env.store.app_args(s);
-        for i in num_params as usize..s_args.len() {
+        for (i, &arg) in s_args.iter().enumerate().skip(num_params as usize) {
             let p = self
                 .st()
                 .mk(ExprNode::Proj(induct, (i - num_params as usize) as u32, t));
-            if !self.is_def_eq(p, s_args[i])? {
+            if !self.is_def_eq(p, arg)? {
                 return Ok(false);
             }
         }

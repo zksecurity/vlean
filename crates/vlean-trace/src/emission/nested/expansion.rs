@@ -63,7 +63,7 @@ impl Nested<'_, '_> {
                 let (body, params) = self.raw_open(raw, true)?;
                 if original {
                     self.r.uniform_occurrences(
-                        &mut self.tc,
+                        &self.tc,
                         body,
                         &self.originals,
                         &self.outer_levels,

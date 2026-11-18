@@ -987,7 +987,7 @@ fn height(n: usize) -> usize {
 
 fn range_trace() -> Trace {
     let mut values = F::zero_vec(2 * (1 << 16));
-    for (i, row) in values.chunks_exact_mut(2).enumerate() {
+    for (i, row) in values.as_chunks_mut::<2>().0.iter_mut().enumerate() {
         row[0] = F::from_usize(i);
     }
     Trace {

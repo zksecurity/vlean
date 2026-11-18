@@ -175,13 +175,12 @@ impl<'a> Admit<'a> {
                 let args = st.app_args(t);
                 if args.len() <= self.nparams {
                     let n = self.nparams as u32;
-                    let mut ok = args.len() == self.nparams && offset >= n && st.llist(ls) == lvls;
-                    for i in 0..self.nparams {
-                        if !ok {
-                            break;
-                        }
-                        ok = matches!(st.node(args[i]), ExprNode::BVar(j) if j == offset - 1 - i as u32);
-                    }
+                    let ok = args.len() == self.nparams
+                        && offset >= n
+                        && st.llist(ls) == lvls
+                        && args.iter().enumerate().all(|(i, &arg)| {
+                            matches!(st.node(arg), ExprNode::BVar(j) if j == offset - 1 - i as u32)
+                        });
                     if !ok {
                         return err("invalid occurrence of datatype being declared");
                     }
