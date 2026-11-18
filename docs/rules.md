@@ -248,6 +248,13 @@ the reduced Pi, and every already opened local. This permits shared parameter lo
 across well-typed telescopes. The relation records opening and substitution. Typing
 and the required final cursor shape are obligations of its caller.
 
+`IndApp(e,block,i,levels,params,nidx)` checks a block-relative constructor result or
+recursive result application. Its spine head is a constant at the supplied universe array.
+The slot equals the slot of the constant at position `i` in the block array.
+`IndArgs(args,params,block)` builds the exact argument array from the shared parameter
+prefix by appending only block-free indices. The application also checks that there are
+exactly `nidx` appended entries. The caller supplies the checked member index count.
+
 ## 4. Judgments
 
 | Judgment | Message | Reading |
@@ -756,7 +763,7 @@ tracer of step 5 checks this empirically), not on a translation of lean4lean der
 
 The normative machine-readable field inventory is [`rule-fields.json`](rule-fields.json), version
 1. `vlean_cert::schema::catalog()` embeds that exact file so the tracer, reference checker, and
-trace generation use one inventory. The tables below render its complete 119-rule inventory.
+trace generation use one inventory. The tables below render its complete 122-rule inventory.
 This specifies witness transport, not a new rule calculus or an AIR DSL. Sections 2 to 10 still
 define rule validity. Field-shape validation alone does not establish a derivation.
 
@@ -956,6 +963,9 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `tele-nil` | E: `t`; EA: `xs` | `Tele(t,xs,t)` @r | — |
 | `tele-snoc` | E: `A, X, body, cursor, pi, result, t, x`; EA: `args, nil, p, xs`; N: `d` | `Tele(t,xs,result)` @r | 0: `Tele(t,p,cursor)`; 1: `Red(cursor,pi)` ? (`cursor=pi`); 2: `DefEq(A,X)` ? (`A=X`) |
 | `bldigest` | E: `e`; EA: `block`; D: `D` | `BlockDigest(e,block)=D` | — |
+| `ind-args-base` | EA: `block, params` | `IndArgs(params,params,block)` | — |
+| `ind-args-snoc` | E: `x`; EA: `args, block, p, params` | `IndArgs(args,params,block)` | — |
+| `ind-app` | E: `e, head, member`; EA: `args, block, params`; LA: `levels`; C: `c`; N: `i, nidx` | `IndApp(e,block,i,levels,params,nidx)` | — |
 
 ### 14.2 Import info fields
 

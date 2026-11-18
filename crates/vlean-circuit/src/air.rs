@@ -75,6 +75,8 @@ pub(crate) enum Bus {
     Tele,
     BlockHash,
     BlockIndex,
+    IndArgs,
+    IndApp,
 }
 
 impl Bus {

@@ -1014,3 +1014,125 @@ fn block_relative_hash_uses_the_first_slot_position_and_preserves_external_addre
         "later duplicate of a block slot",
     );
 }
+
+#[test]
+fn inductive_application_checks_the_member_prefix_and_index_evidence() {
+    use vlean_cert::{ArrayNode, ExpressionArray};
+
+    let mut cert = emit(INDUCTIVES, &["Nat", "NatBox.mk"]);
+    let field = cert.rules.iter().find(|r| r.rule == "ctor-field").unwrap();
+    let (head, argument, block) = (
+        number(field, "self"),
+        number(field, "A"),
+        number(field, "block"),
+    );
+    let ExprNode::Const { slot, levels } = cert.stores.expressions.rows[head as usize].node.node
+    else {
+        panic!("expected inductive constant");
+    };
+    let expressions = &mut cert.stores.expressions;
+    let e = expressions.rows.len() as u64;
+    assert_eq!(expressions.providers, 1);
+    let mut application = expressions.rows[head as usize].node.clone();
+    application.node = ExprNode::App {
+        function: head,
+        argument,
+    };
+    expressions.rows.push(Row {
+        seq: e,
+        tag: 0,
+        node: application,
+    });
+
+    let arrays = &mut cert.stores.expression_arrays;
+    let ArrayNode::Snoc { prefix: nil, .. } = arrays.rows[block as usize].node.node else {
+        panic!("expected one-member occurrence context");
+    };
+    let args = arrays.rows.len() as u64;
+    assert_eq!(arrays.providers, 1);
+    arrays.rows.push(Row {
+        seq: args,
+        tag: 0,
+        node: ExpressionArray {
+            node: ArrayNode::Snoc {
+                prefix: nil,
+                entry: argument,
+            },
+            len: 1,
+            lbr: 0,
+            fvb: 0,
+        },
+    });
+    let row = |rule: &str, fields: &[(&str, u64)]| RuleInstance {
+        rule: rule.into(),
+        fields: fields
+            .iter()
+            .map(|&(k, v)| (k.into(), Field::Integer(v)))
+            .collect(),
+        rank: None,
+    };
+    cert.rules.extend([
+        row("spine-head", &[("e", head), ("as", nil)]),
+        row(
+            "spine-app",
+            &[
+                ("e", e),
+                ("f", head),
+                ("h", head),
+                ("a", argument),
+                ("as", nil),
+                ("as_prime", args),
+            ],
+        ),
+        row(
+            "get-last",
+            &[("a", block), ("p", nil), ("i", 0), ("e", head)],
+        ),
+        row("ind-args-base", &[("params", nil), ("block", block)]),
+        row(
+            "ind-args-snoc",
+            &[
+                ("args", args),
+                ("p", nil),
+                ("x", argument),
+                ("params", nil),
+                ("block", block),
+            ],
+        ),
+        row(
+            "ind-app",
+            &[
+                ("e", e),
+                ("head", head),
+                ("args", args),
+                ("params", nil),
+                ("block", block),
+                ("c", slot),
+                ("i", 0),
+                ("member", head),
+                ("levels", levels),
+                ("nidx", 1),
+            ],
+        ),
+    ]);
+
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+    vlean_refcheck::check(&cert).unwrap();
+    let traces = circuit.traces(&cert, &vk).unwrap();
+    engine.debug(&circuit.airs(), &proving_ctx(&traces));
+
+    for (field, value) in [("nidx", 0), ("params", args), ("member", argument)] {
+        let mut changed = cert.clone();
+        changed
+            .rules
+            .last_mut()
+            .unwrap()
+            .fields
+            .insert(field.into(), Field::Integer(value));
+        assert!(vlean_refcheck::check(&changed).is_err(), "{field}");
+        let (traces, _) = crate::witness::build(&circuit, &changed, &vk).unwrap();
+        reject_trace(&engine, &circuit, &traces, field);
+    }
+}

@@ -232,7 +232,10 @@ impl Rule<'_> {
                 self.give(Bus::LInstA, [src, us, dst]);
             }
             "inst" | "abs" | "linst" => self.expr_substitution(family, form),
-            "ind" => self.inductive_member(form),
+            "ind" => match form {
+                "member-nil" | "member-snoc" => self.inductive_member(form),
+                _ => self.inductive_application(form),
+            },
             "occurs" => self.occurs(form),
             "lam" => {
                 let (t, e) = (self.n("t"), self.n("e"));
@@ -357,6 +360,36 @@ impl Rule<'_> {
             _ => unreachable!(),
         };
         self.give(Bus::IndMember, [target, block, bit]);
+    }
+
+    fn inductive_application(&mut self, form: &str) {
+        let (params, block) = (self.n("params"), self.n("block"));
+        match form {
+            "args-base" => self.give(Bus::IndArgs, [params.clone(), params, block]),
+            "args-snoc" => {
+                let (args, p, x) = (self.n("args"), self.n("p"), self.n("x"));
+                self.array(false, args.clone(), p.clone(), x.clone());
+                self.need(Bus::IndArgs, [p, params.clone(), block.clone()]);
+                self.need(Bus::Occurs, [x, block.clone(), c(0)]);
+                self.give(Bus::IndArgs, [args, params, block]);
+            }
+            "app" => {
+                let (e, head, args) = (self.n("e"), self.n("head"), self.n("args"));
+                let (id, levels, i, count) =
+                    (self.n("c"), self.n("levels"), self.n("i"), self.n("nidx"));
+                let member = self.n("member");
+                self.ex(member.clone(), CONST, std::slice::from_ref(&id));
+                self.ex(head.clone(), CONST, &[id, levels.clone()]);
+                self.need(Bus::Spine, [e.clone(), head, args.clone()]);
+                self.need(Bus::Get, [block.clone(), i.clone(), member]);
+                self.need(Bus::IndArgs, [args.clone(), params.clone(), block.clone()]);
+                let [_, _, _, p_len, ..] = self.ea(params.clone());
+                let [_, _, _, len, ..] = self.ea(args);
+                self.eq(len, p_len + count.clone());
+                self.give(Bus::IndApp, [e, block, i, levels, params, count]);
+            }
+            _ => unreachable!(),
+        }
     }
 
     fn occurs(&mut self, form: &str) {

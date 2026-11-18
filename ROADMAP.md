@@ -378,6 +378,9 @@ matches `vlean-import`, and every A3 mutation is rejected by the circuit.
   - [x] **Block-relative expression digests.** Check self-reference positions and
         external constant addresses over ordinary expression DAGs. General admission
         must bind the hash context to the ordered block types.
+  - [x] **Inductive applications.** Check constructor result and recursive argument
+        spines against a block member, the shared universes and parameters, and the
+        expected number of block-free indices.
   - [ ] **Admission with constructors and indices.** Bind the complete block membership and
         block-relative hashes, check telescope and positivity premises, then construct the
         recursors and verify their rule payloads. Cover indexed and mutual blocks.

@@ -196,3 +196,33 @@ fn opens_dependent_telescope_with_fresh_and_shared_locals() {
         .is_err());
     assert_eq!(recording, before);
 }
+
+#[test]
+fn checks_uniform_parameters_and_block_free_indices() {
+    use vlean_trace::{emission::Recording, tc::TypeChecker};
+
+    let (mut env, decls) = load(FIXTURE).unwrap();
+    let (eq, _, _) = block(&env, "Eq", decls.clone());
+    let (nat, ctors, _) = block(&env, "Nat", decls);
+    let one = env.store.levels.one();
+    let eq = env.store.cnst(eq[0].name, &[one]);
+    let nat = env.store.cnst(nat[0].name, &[]);
+    let zero = env.store.cnst(ctors[0].name, &[]);
+    let application = env.store.apps(eq, &[nat, zero, zero]);
+    let bad = env.store.apps(eq, &[nat, zero, eq]);
+    let tc = TypeChecker::new(&mut env, OPTS);
+    let mut r = Recording::new();
+    assert_eq!(
+        r.inductive_application(&tc, application, &[eq], &[one], &[nat, zero], 1)
+            .unwrap(),
+        0
+    );
+    let before = r.clone();
+    assert!(r
+        .inductive_application(&tc, application, &[eq], &[one], &[nat, eq], 1)
+        .is_err());
+    assert!(r
+        .inductive_application(&tc, bad, &[eq], &[one], &[nat, zero], 1)
+        .is_err());
+    assert_eq!(r, before);
+}

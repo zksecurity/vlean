@@ -2143,6 +2143,47 @@
       "ranked": false,
       "conclusion": "BlockDigest(e,block)=D",
       "premises": []
+    },
+    {
+      "rule": "ind-args-base",
+      "fields": {
+        "params": "expression_array",
+        "block": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "IndArgs(params,params,block)",
+      "premises": []
+    },
+    {
+      "rule": "ind-args-snoc",
+      "fields": {
+        "args": "expression_array",
+        "p": "expression_array",
+        "x": "expression",
+        "params": "expression_array",
+        "block": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "IndArgs(args,params,block)",
+      "premises": []
+    },
+    {
+      "rule": "ind-app",
+      "fields": {
+        "e": "expression",
+        "head": "expression",
+        "args": "expression_array",
+        "params": "expression_array",
+        "block": "expression_array",
+        "c": "slot",
+        "i": "natural",
+        "member": "expression",
+        "levels": "level_array",
+        "nidx": "natural"
+      },
+      "ranked": false,
+      "conclusion": "IndApp(e,block,i,levels,params,nidx)",
+      "premises": []
     }
   ],
   "imports": [

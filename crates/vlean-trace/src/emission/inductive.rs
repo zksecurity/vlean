@@ -352,3 +352,116 @@ impl Recording {
         })
     }
 }
+
+impl Recording {
+    /// Check the syntactic conclusion of an opened inductive telescope. Returns
+    /// the target member's position. The caller supplies the group's shared
+    /// parameters, universe instance and the target's index count.
+    pub fn inductive_application(
+        &mut self,
+        tc: &TypeChecker<'_>,
+        e: E,
+        members: &[E],
+        universes: &[L],
+        params: &[E],
+        indices: usize,
+    ) -> R<usize> {
+        self.atomic(|r| {
+            Self::operation_scope(tc, &[e], universes, Some(&r.scope))?;
+            r.fvb(tc, e)?;
+            let store = &tc.env.store;
+            let head = store.app_fn(e);
+            let ExprNode::Const(name, levels) = store.node(head) else {
+                return Self::unsupported("inductive application requires a constant head");
+            };
+            let i = members
+                .iter()
+                .position(
+                    |&member| matches!(store.node(member), ExprNode::Const(n, _) if n == name),
+                )
+                .ok_or_else(|| {
+                    KernelError::not_applicable("application head is outside the block")
+                })?;
+            let args = store.app_args(e);
+            if store.llist(levels) != universes
+                || !args.starts_with(params)
+                || args.len().checked_sub(params.len()) != Some(indices)
+            {
+                return Self::unsupported(
+                    "inductive parameters, universes or index count do not match",
+                );
+            }
+            let block = r.expression_array(members);
+            let parameter_array = r.expression_array(params);
+            r.get_expr(block, i, members[i])?;
+            let (spine_head, whole) = r.record_spine(tc, e)?;
+            debug_assert_eq!(spine_head, head);
+            r.structural(
+                "ind-args-base",
+                &[("params", parameter_array), ("block", block)],
+            )?;
+            let mut prefix = parameter_array;
+            for &index in &args[params.len()..] {
+                if r.occurs(tc, index, members)? {
+                    return Self::unsupported("block occurrence in an inductive index");
+                }
+                let xs = r.expression_snoc(prefix, index);
+                r.structural(
+                    "ind-args-snoc",
+                    &[
+                        ("args", xs),
+                        ("p", prefix),
+                        ("x", index as u64),
+                        ("params", parameter_array),
+                        ("block", block),
+                    ],
+                )?;
+                prefix = xs;
+            }
+            debug_assert_eq!(prefix, whole);
+            let levels = r.level_array(universes);
+            r.structural(
+                "ind-app",
+                &[
+                    ("e", e as u64),
+                    ("head", head as u64),
+                    ("args", whole),
+                    ("params", parameter_array),
+                    ("block", block),
+                    ("c", name as u64),
+                    ("i", i as u64),
+                    ("member", members[i] as u64),
+                    ("levels", levels),
+                    ("nidx", indices as u64),
+                ],
+            )?;
+            Ok(i)
+        })
+    }
+
+    fn record_spine(&mut self, tc: &TypeChecker<'_>, mut e: E) -> R<(E, u64)> {
+        let mut frames = Vec::new();
+        while let ExprNode::App(func, arg) = tc.env.store.node(e) {
+            frames.push((e, func, arg));
+            e = func;
+        }
+        self.structural("spine-head", &[("e", e as u64), ("as", 0)])?;
+        let mut prefix = 0;
+        for (application, func, arg) in frames.into_iter().rev() {
+            let args = self.expression_snoc(prefix, arg);
+            self.structural(
+                "spine-app",
+                &[
+                    ("e", application as u64),
+                    ("f", func as u64),
+                    ("a", arg as u64),
+                    ("h", e as u64),
+                    ("as", prefix),
+                    ("as_prime", args),
+                ],
+            )?;
+            prefix = args;
+        }
+        Ok((e, prefix))
+    }
+}

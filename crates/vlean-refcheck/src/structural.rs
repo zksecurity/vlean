@@ -20,6 +20,8 @@ pub(crate) enum Fact {
     LevelParams(Id, u64),
     LamPrefix(Id, Id, u64, Id),
     BvarApp(Id, Id, u64, u64),
+    IndArgs(Id, Id, Id),
+    IndApp(Id, Id, u64, Id, Id, u64),
     Zero(Id),
     Pos(Id),
 }
@@ -69,6 +71,16 @@ pub(crate) fn conclusion(row: &RuleInstance) -> Option<Fact> {
         "lam-prefix-step" => LamPrefix(n("t"), n("e"), n("n"), n("tail")),
         "bvar-app-nil" => BvarApp(n("head"), n("head"), n("index"), 0),
         "bvar-app-snoc" => BvarApp(n("e"), n("head"), n("index"), n("n")),
+        "ind-args-base" => IndArgs(n("params"), n("params"), n("block")),
+        "ind-args-snoc" => IndArgs(n("args"), n("params"), n("block")),
+        "ind-app" => IndApp(
+            n("e"),
+            n("block"),
+            n("i"),
+            n("levels"),
+            n("params"),
+            n("nidx"),
+        ),
         "lz-zero" | "lz-max" | "lz-imax" => Zero(n("l")),
         "lp-succ" | "lp-max-l" | "lp-max-r" | "lp-imax" => Pos(n("l")),
         _ => return None,
@@ -139,6 +151,38 @@ impl Structural {
         }
         let premise = |fact| self.premise(fact);
         match rule {
+            "ind-args-base" => {}
+            "ind-args-snoc" => {
+                let (p, x, params, block) = (n("p"), n("x"), n("params"), n("block"));
+                require(
+                    *array("args")?
+                        == ArrayNode::Snoc {
+                            prefix: p,
+                            entry: x,
+                        },
+                    "inductive argument prefix mismatch",
+                )?;
+                premise(IndArgs(p, params, block))?;
+                premise(Occurs(x, block, 0))?;
+            }
+            "ind-app" => {
+                let (e, head, args, params, block) =
+                    (n("e"), n("head"), n("args"), n("params"), n("block"));
+                let (slot, levels, i, count) = (n("c"), n("levels"), n("i"), n("nidx"));
+                require(
+                    *expr("head")? == ExprNode::Const { slot, levels }
+                        && matches!(expr("member")?, ExprNode::Const { slot: member, .. } if *member == slot),
+                    "inductive application head or universe mismatch",
+                )?;
+                premise(Spine(e, head, args))?;
+                premise(Get(block, i, n("member")))?;
+                premise(IndArgs(args, params, block))?;
+                require(
+                    stores.expression_arrays.get(args)?.len
+                        == stores.expression_arrays.get(params)?.len + count,
+                    "inductive application index arity mismatch",
+                )?;
+            }
             "lam-prefix-nil" | "bvar-app-nil" => {}
             "lam-prefix-step" => {
                 let ExprNode::Pi { domain, body } = *expr("t")? else {
