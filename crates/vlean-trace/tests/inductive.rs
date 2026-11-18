@@ -338,35 +338,64 @@ fn checks_uniform_parameters_and_block_free_indices() {
 
 #[test]
 fn checks_strict_positivity_of_higher_order_recursive_fields() {
-    use vlean_trace::{emission::Recording, tc::TypeChecker};
+    use std::io::Cursor;
+    use vlean_cert::{ArrayNode, Field};
+    use vlean_trace::certificate::{emit_selected, Boundary};
 
+    // `LeftTree.branch : (Nat → RightTree) → LeftTree`. Emission proves positivity with the
+    // `FamilyHyps` fold: the field opens to a member of the block, and the one argument
+    // domain of its telescope is block-free (`ArrayOccurs` zero).
+    let text = std::str::from_utf8(FIXTURE).unwrap();
+    let mut importer = vlean_import::Import::new();
+    importer.read(Cursor::new(text)).unwrap();
+    let (env, decls) = load(Cursor::new(text)).unwrap();
+    let boundary = Boundary::from_export(&env, &decls, &mut importer).unwrap();
+    let names = ["LeftTree.rec".to_string(), "RightTree.rec".to_string()];
+    let cert = emit_selected(env, decls, boundary, &names, [0; 8]).unwrap();
+    vlean_refcheck::check(&cert).unwrap();
+    let number = |row: &vlean_cert::RuleInstance, key: &str| match row.fields[key] {
+        Field::Integer(value) => value,
+        _ => unreachable!(),
+    };
+    let higher_order = cert
+        .rules
+        .iter()
+        .filter(|row| row.rule == "family-hyps-rec")
+        .find(|row| {
+            cert.stores.expression_arrays.rows[number(row, "argument_domains") as usize]
+                .node
+                .len
+                == 1
+        })
+        .expect("a recursive field with one argument");
+    let domains = number(higher_order, "argument_domains");
+    assert!(cert.rules.iter().any(|row| row.rule == "array-occurs-snoc"
+        && number(row, "xs") == domains
+        && number(row, "bit") == 0));
+    assert!(matches!(
+        cert.stores.expression_arrays.rows[domains as usize]
+            .node
+            .node,
+        ArrayNode::Snoc { .. }
+    ));
+
+    // The same field with the block in its argument domain is not strictly positive.
     let (mut env, decls) = load(FIXTURE).unwrap();
-    let (types, _, _) = block(&env, "LeftTree", decls.clone());
-    let (nat, _, _) = block(&env, "Nat", decls.clone());
-    assert!(check_all(&mut env, decls, OPTS).failed.is_empty());
+    let (types, mut ctors, recs) = block(&env, "LeftTree", decls);
     let left = env.store.cnst(types[0].name, &[]);
     let right = env.store.cnst(types[1].name, &[]);
-    let nat = env.store.cnst(nat[0].name, &[]);
-    let func = env.store.pi(nat, right);
     let negative = env.store.pi(left, right);
-    let mut tc = TypeChecker::new(&mut env, OPTS);
-    let mut r = Recording::new();
-    let context = [left, right];
-    let (i, _) = r
-        .check_positive_field(&mut tc, func, &context, &[0, 0], &[], &[])
+    let branch = ctors
+        .iter_mut()
+        .find(|c| env.name_string(c.name) == "LeftTree.branch")
         .unwrap();
-    assert_eq!(i, Some(1));
-    assert!(r
-        .rules()
-        .iter()
-        .any(|row| row.instance.rule == "positive-pi"));
-    let (i, _) = r
-        .check_positive_field(&mut tc, nat, &context, &[0, 0], &[], &[])
-        .unwrap();
-    assert_eq!(i, None);
-    let before = r.clone();
-    assert!(r
-        .check_positive_field(&mut tc, negative, &context, &[0, 0], &[], &[])
-        .is_err());
-    assert_eq!(r, before);
+    branch.ty = env.store.pi(negative, left);
+    let Err(error) = add_inductive(&mut env, OPTS, types, ctors, recs) else {
+        panic!("a negative higher-order field was admitted");
+    };
+    assert!(
+        error.0.contains("non positive occurrence"),
+        "unexpected error: {}",
+        error.0
+    );
 }

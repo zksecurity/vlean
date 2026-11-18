@@ -211,7 +211,7 @@ fn encoding_contract() {
     // version u32; expression provider count u32; vector length u64; first seq u64.
     assert_eq!(
         &bytes[..24],
-        &[1, 0, 0, 0, 1, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0, 8, 7, 6, 5, 4, 3, 2, 1]
+        &[2, 0, 0, 0, 1, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0, 8, 7, 6, 5, 4, 3, 2, 1]
     );
     let json = String::from_utf8(encode(&cert, Format::Json)).unwrap();
     assert!(json.contains("\"bvar\""));
@@ -220,29 +220,37 @@ fn encoding_contract() {
 }
 #[test]
 fn unsupported_versions_rejected_by_readers_and_writers() {
-    for format in [Format::Json, Format::Bincode] {
-        let mut bytes = encode(&fixture(), format);
-        match format {
-            Format::Json => {
-                bytes = String::from_utf8(bytes)
-                    .unwrap()
-                    .replacen("\"version\": 1", "\"version\": 0", 1)
-                    .into_bytes()
+    // Version 1 carried the unconsumed `Tele` and `Positive` rules; its rule inventory differs.
+    for old in [0, 1] {
+        assert_ne!(old, VERSION);
+        for format in [Format::Json, Format::Bincode] {
+            let mut bytes = encode(&fixture(), format);
+            match format {
+                Format::Json => {
+                    bytes = String::from_utf8(bytes)
+                        .unwrap()
+                        .replacen(
+                            &format!("\"version\": {VERSION}"),
+                            &format!("\"version\": {old}"),
+                            1,
+                        )
+                        .into_bytes()
+                }
+                Format::Bincode => bytes[..4].copy_from_slice(&old.to_le_bytes()),
             }
-            Format::Bincode => bytes[..4].copy_from_slice(&0_u32.to_le_bytes()),
+            assert!(matches!(
+                Certificate::read(bytes.as_slice(), format, 100_000),
+                Err(Error::UnsupportedVersion(v)) if v == old
+            ));
+            let mut cert = fixture();
+            cert.version = old;
+            let mut out = vec![];
+            assert!(matches!(
+                cert.write(&mut out, format),
+                Err(Error::UnsupportedVersion(v)) if v == old
+            ));
+            assert!(out.is_empty());
         }
-        assert!(matches!(
-            Certificate::read(bytes.as_slice(), format, 100_000),
-            Err(Error::UnsupportedVersion(0))
-        ));
-        let mut cert = fixture();
-        cert.version = 0;
-        let mut out = vec![];
-        assert!(matches!(
-            cert.write(&mut out, format),
-            Err(Error::UnsupportedVersion(0))
-        ));
-        assert!(out.is_empty());
     }
 }
 #[test]

@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "rules": [
     {
       "rule": "get-last",
@@ -4679,56 +4679,6 @@
       ]
     },
     {
-      "rule": "tele-nil",
-      "fields": {
-        "t": "expression",
-        "xs": "expression_array"
-      },
-      "ranked": true,
-      "conclusion": "Tele(t,xs,t)",
-      "premises": []
-    },
-    {
-      "rule": "tele-snoc",
-      "fields": {
-        "t": "expression",
-        "p": "expression_array",
-        "xs": "expression_array",
-        "cursor": "expression",
-        "pi": "expression",
-        "A": "expression",
-        "X": "expression",
-        "body": "expression",
-        "x": "expression",
-        "d": "natural",
-        "nil": "expression_array",
-        "args": "expression_array",
-        "result": "expression"
-      },
-      "ranked": true,
-      "conclusion": "Tele(t,xs,result)",
-      "premises": [
-        {
-          "fact": "Tele(t,p,cursor)",
-          "optional_equal": null
-        },
-        {
-          "fact": "Red(cursor,pi)",
-          "optional_equal": [
-            "cursor",
-            "pi"
-          ]
-        },
-        {
-          "fact": "DefEq(A,X)",
-          "optional_equal": [
-            "A",
-            "X"
-          ]
-        }
-      ]
-    },
-    {
       "rule": "bldigest",
       "fields": {
         "e": "expression",
@@ -4779,85 +4729,6 @@
       "ranked": false,
       "conclusion": "IndApp(e,block,i,levels,params,nidx)",
       "premises": []
-    },
-    {
-      "rule": "positive-plain",
-      "fields": {
-        "t": "expression",
-        "reduced": "expression",
-        "block": "expression_array",
-        "params": "expression_array",
-        "levels": "level_array"
-      },
-      "ranked": true,
-      "conclusion": "Positive(t,block,params,levels,0,0,0)",
-      "premises": [
-        {
-          "fact": "Red(t,reduced)",
-          "optional_equal": [
-            "t",
-            "reduced"
-          ]
-        }
-      ]
-    },
-    {
-      "rule": "positive-target",
-      "fields": {
-        "t": "expression",
-        "reduced": "expression",
-        "block": "expression_array",
-        "params": "expression_array",
-        "levels": "level_array",
-        "i": "natural",
-        "nidx": "natural"
-      },
-      "ranked": true,
-      "conclusion": "Positive(t,block,params,levels,1,i,nidx)",
-      "premises": [
-        {
-          "fact": "Red(t,reduced)",
-          "optional_equal": [
-            "t",
-            "reduced"
-          ]
-        }
-      ]
-    },
-    {
-      "rule": "positive-pi",
-      "fields": {
-        "t": "expression",
-        "reduced": "expression",
-        "block": "expression_array",
-        "params": "expression_array",
-        "levels": "level_array",
-        "i": "natural",
-        "nidx": "natural",
-        "recursive": "natural",
-        "A": "expression",
-        "body": "expression",
-        "x": "expression",
-        "d": "natural",
-        "nil": "expression_array",
-        "args": "expression_array",
-        "opened": "expression"
-      },
-      "ranked": true,
-      "conclusion": "Positive(t,block,params,levels,recursive,i,nidx)",
-      "premises": [
-        {
-          "fact": "Red(t,reduced)",
-          "optional_equal": [
-            "t",
-            "reduced"
-          ]
-        },
-        {
-          "fact": "Positive(opened,block,params,levels,recursive,i,nidx)",
-          "optional_equal": null
-        }
-      ]
     },
     {
       "rule": "admission-span",

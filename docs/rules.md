@@ -251,19 +251,15 @@ of the first `n` Pi binders of `t` and return body `tail`. The zero case returns
 descending index order, ending at `index`. Its step peels the last application and
 increments the expected index. Both relations consume actual store children at every step.
 
-`Tele(t,xs,result)` opens a prefix of Pi binders. At the empty array it returns `t`.
-The snoc rule uses the preceding cursor at a lower rank, optionally reduces it to a Pi,
-and instantiates the body at the appended local. The local's type is the binder domain
-or a type related by an earlier `DefEq` fact. Its level is fresh for the original type,
-the reduced Pi, and every already opened local. This permits shared parameter locals
-across well-typed telescopes. The relation records opening and substitution. Typing
-and the required final cursor shape are obligations of its caller.
-
-`OpenTele(t,block,params,raw,xs,result)` uses the same opening and substitution.
-In raw mode, each cursor must already be a Pi. Otherwise a head reduction may expose
-the Pi. Entries covered by `params` reuse the exact parameter locals in that array
-and may use definitional equality for their block-free domains. All other entries
-carry the exact binder domain. Both modes check freshness and follow the actual Pi body.
+`OpenTele(t,block,params,raw,xs,domains,result)` opens a prefix of Pi binders. At the empty
+arrays it returns `t`. The snoc rule uses the preceding cursor at a lower rank and instantiates
+the body at the appended local. In raw mode, each cursor must already be a Pi. Otherwise a head
+reduction may expose the Pi. The local's level is fresh for the original type, the reduced Pi,
+and every already opened local. Entries covered by `params` reuse the exact parameter locals in
+that array and may use definitional equality for their block-free domains. All other entries
+carry the exact binder domain with Lean's binder annotations stripped (`Annotation`), and
+`domains` collects the original domains in order. The relation records opening and
+substitution. Typing and the required final cursor shape are obligations of its caller.
 
 `Uniform(e,block,params,levels)` checks the original syntax of an opened constructor
 field. A block occurrence must apply its constant to the original universe instance and
@@ -285,13 +281,11 @@ The slot equals the slot of the constant at position `i` in the block array.
 prefix by appending only block-free indices. The application also checks that there are
 exactly `nidx` appended entries. The caller supplies the checked member index count.
 
-`Positive(t,block,params,levels,recursive,i,nidx)` checks an opened constructor field.
-Each rule can use an earlier head reduction. The nonrecursive rule requires zero
-occurrences in the result. The target rule requires a valid `IndApp` and reports its
-member and index count. A Pi step requires a block-free binder domain and a positive
-instantiated body at a lower rank. The new local is fresh for the Pi, its subject,
-and the shared parameters. The domain check uses the actual reduced Pi domain before
-substitution. The caller supplies the checked block and types the field.
+Strict positivity of constructor fields has no relation of its own. The `FamilyHyps` fold of
+section 9.3 enforces it: a field with no block occurrence (`Occurs`) is plain; any other field
+must satisfy `Uniform`, open with `OpenTele` and head reductions to a terminal that is either
+block-free or an `IndApp` of a block member, and have block-free argument domains
+(`ArrayOccurs`).
 
 ## 4. Judgments
 
@@ -1085,8 +1079,10 @@ tracer of step 5 checks this empirically), not on a translation of lean4lean der
 ## 14. Certificate field schemas (A2 prerequisite)
 
 The normative machine-readable field inventory is [`rule-fields.json`](rule-fields.json), version
-1. `vlean_cert::schema::catalog()` embeds that exact file so the tracer, reference checker, and
-trace generation use one inventory. The tables below render its complete 162-rule inventory.
+2. `vlean_cert::schema::catalog()` embeds that exact file so the tracer, reference checker, and
+trace generation use one inventory. The tables below render its complete 253-rule inventory.
+Version 2 removed the `tele-*` and `positive-*` rules, whose `Tele` and `Positive` facts no
+rule consumed; certificates of version 1 are rejected.
 This specifies witness transport, not a new rule calculus or an AIR DSL. Sections 2 to 10 still
 define rule validity. Field-shape validation alone does not establish a derivation.
 
@@ -1324,15 +1320,10 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `nested-site-clear` | E: `e, head`; EA: `all, block, indices, params`; C: `c`; N: `is_rec, nctors, ni, np` | `NestedMiss(e,block)` @r | 0: `IndData(c,np,ni,nctors,is_rec)` |
 | `nested-site-replace` | E: `e, head`; EA: `all, block, indices, params`; C: `c`; N: `is_rec, nctors, ni, np` | `NestedSite(e,block,c,levels,params,indices)` @r | 0: `IndData(c,np,ni,nctors,is_rec)` |
 | `ctor-field` | E: `A, S, self, sort_a`; L: `l_a, l_i`; EA: `block`; C: `c, k` | `CtorField(c,k,A)` @r | 0: `Check(A,S)`; 1: `Red(S,sort_a)` ? (`S=sort_a`); 2: `LvlLeq(l_a,0,l_i,0)` |
-| `tele-nil` | E: `t`; EA: `xs` | `Tele(t,xs,t)` @r | — |
-| `tele-snoc` | E: `A, X, body, cursor, pi, result, t, x`; EA: `args, nil, p, xs`; N: `d` | `Tele(t,xs,result)` @r | 0: `Tele(t,p,cursor)`; 1: `Red(cursor,pi)` ? (`cursor=pi`); 2: `DefEq(A,X)` ? (`A=X`) |
 | `bldigest` | E: `e`; EA: `block`; D: `D` | `BlockDigest(e,block)=D` | — |
 | `ind-args-base` | EA: `block, params` | `IndArgs(params,params,block)` | — |
 | `ind-args-snoc` | E: `x`; EA: `args, block, p, params` | `IndArgs(args,params,block)` | — |
 | `ind-app` | E: `e, head, member`; EA: `args, block, params`; LA: `levels`; C: `c`; N: `i, nidx` | `IndApp(e,block,i,levels,params,nidx)` | — |
-| `positive-plain` | E: `reduced, t`; EA: `block, params`; LA: `levels` | `Positive(t,block,params,levels,0,0,0)` @r | 0: `Red(t,reduced)` ? (`t=reduced`) |
-| `positive-target` | E: `reduced, t`; EA: `block, params`; LA: `levels`; N: `i, nidx` | `Positive(t,block,params,levels,1,i,nidx)` @r | 0: `Red(t,reduced)` ? (`t=reduced`) |
-| `positive-pi` | E: `A, body, opened, reduced, t, x`; EA: `args, block, nil, params`; LA: `levels`; N: `d, i, nidx, recursive` | `Positive(t,block,params,levels,recursive,i,nidx)` @r | 0: `Red(t,reduced)` ? (`t=reduced`); 1: `Positive(opened,block,params,levels,recursive,i,nidx)` |
 | `admission-span` | EA: `owner`; N: `first, last` | `AdmissionSpan(owner,first,last)` | — |
 | `concat-nil` | EA: `a, b` | `Concat(a,b)=a` | — |
 | `concat-snoc` | E: `x`; EA: `a, b, out, p, q` | `Concat(a,b)=out` | — |

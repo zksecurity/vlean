@@ -1128,80 +1128,32 @@ fn external_constructor_domains_use_earlier_ranks_and_shifted_universes() {
 
 #[test]
 fn telescope_opening_binds_the_prefix_and_substituted_result() {
-    use vlean_cert::{ArrayNode, ExpressionArray};
-
-    let mut cert = emit(PHASE, &["idProof"]);
-    let t = cert.slots.rows[cert.exports[0] as usize].node.ty;
-    let pi_at = |expr| {
-        cert.rules
-            .iter()
-            .find(|row| row.rule == "check-pi" && number(row, "e") == expr)
-            .expect("Pi checking row")
-            .clone()
-    };
-    let first = pi_at(t);
-    let second = pi_at(number(&first, "b_prime"));
-    let nil = number(&first, "nil");
-    let prefix = number(&first, "args");
-    let array = cert.stores.expression_arrays.rows.len() as u64;
-    let exprs = &cert.stores.expressions.rows;
-    let x1 = number(&first, "x");
-    let x2 = number(&second, "x");
-    assert_eq!(cert.stores.expression_arrays.providers, 1);
-    cert.stores.expression_arrays.rows.push(Row {
-        seq: array,
-        tag: 0,
-        node: ExpressionArray {
-            node: ArrayNode::Snoc { prefix, entry: x2 },
-            len: 2,
-            lbr: 0,
-            fvb: exprs[x1 as usize].node.fvb.max(exprs[x2 as usize].node.fvb),
-        },
-    });
-
-    let row = |rule: &str, rank, fields: &[(&str, u64)]| RuleInstance {
-        rule: rule.into(),
-        fields: fields
-            .iter()
-            .map(|&(k, v)| (k.into(), Field::Integer(v)))
-            .collect(),
-        rank: Some(rank),
-    };
-    cert.rules
-        .push(row("tele-nil", 1, &[("t", t), ("xs", nil)]));
-    for (rank, original, p, xs) in [(2, first, nil, prefix), (3, second, prefix, array)] {
-        let n = |name| number(&original, name);
-        let pi = n("e");
-        cert.rules.push(row(
-            "tele-snoc",
-            rank,
-            &[
-                ("t", t),
-                ("p", p),
-                ("xs", xs),
-                ("cursor", pi),
-                ("pi", pi),
-                ("A", n("A")),
-                ("X", n("A")),
-                ("body", n("b")),
-                ("x", n("x")),
-                ("d", n("d")),
-                ("nil", n("nil")),
-                ("args", n("args")),
-                ("result", n("b_prime")),
-                ("premise_0_rank", rank - 1),
-            ],
-        ));
-    }
+    // A spare copy of an honest `open-tele-snoc` row provides a fact nothing consumes, so a
+    // mutated copy is rejected by the row's own checks alone.
+    let honest = emit(INDUCTIVES, &["Acc.rec"]);
+    let step = honest
+        .rules
+        .iter()
+        .filter(|row| row.rule == "open-tele-snoc")
+        .find(|row| number(row, "result") != number(row, "t"))
+        .expect("a telescope step with a substituted result")
+        .clone();
+    let rank = step.rank.unwrap();
+    let mut spare = honest.clone();
+    spare.rules.push(step.clone());
 
     let circuit = KernelCircuit::new();
     let engine = engine();
     let (_, vk) = circuit.keygen(&engine);
-    vlean_refcheck::check(&cert).unwrap();
-    let traces = circuit.traces(&cert, &vk).unwrap();
+    vlean_refcheck::check(&spare).unwrap();
+    let traces = circuit.traces(&spare, &vk).unwrap();
     engine.debug(&circuit.airs(), &proving_ctx(&traces));
-    for (field, value) in [("result", t), ("xs", prefix), ("premise_0_rank", 3)] {
-        let mut mutated = cert.clone();
+    for (field, value) in [
+        ("result", number(&step, "t")),
+        ("xs", number(&step, "p")),
+        ("premise_0_rank", rank),
+    ] {
+        let mut mutated = spare.clone();
         mutated
             .rules
             .last_mut()
@@ -1475,45 +1427,6 @@ fn inductive_application_checks_the_member_prefix_and_index_evidence() {
         ),
         row("inst-skip", &[("e", head), ("s", local_args), ("k", 0)]),
     ]);
-    for (rule, rank, fields) in [
-        (
-            "positive-plain",
-            1,
-            vec![("t", argument), ("reduced", argument)],
-        ),
-        (
-            "positive-target",
-            1,
-            vec![("t", head), ("reduced", head), ("i", 0), ("nidx", 0)],
-        ),
-        (
-            "positive-pi",
-            2,
-            vec![
-                ("t", ctor_type),
-                ("reduced", ctor_type),
-                ("A", argument),
-                ("body", head),
-                ("x", local_id),
-                ("d", 0),
-                ("nil", nil),
-                ("args", local_args),
-                ("opened", head),
-                ("recursive", 1),
-                ("i", 0),
-                ("nidx", 0),
-                ("premise_1_rank", 1),
-            ],
-        ),
-    ] {
-        let mut proof = row(rule, &fields);
-        proof.rank = Some(rank);
-        for (key, value) in [("block", block), ("params", nil), ("levels", levels)] {
-            proof.fields.insert(key.into(), Field::Integer(value));
-        }
-        cert.rules.push(proof);
-    }
-
     let circuit = KernelCircuit::new();
     let engine = engine();
     let (_, vk) = circuit.keygen(&engine);
@@ -1534,18 +1447,53 @@ fn inductive_application_checks_the_member_prefix_and_index_evidence() {
         let (traces, _) = crate::witness::build(&circuit, &changed, &vk).unwrap();
         reject_trace(&engine, &circuit, &traces, field);
     }
-    let mut missing_positive = cert;
-    missing_positive
+}
+
+#[test]
+fn higher_order_recursive_fields_need_block_free_domains_and_an_inductive_target() {
+    // `LeftTree.branch : (Nat → RightTree) → LeftTree`. `FamilyHyps` is the only check of
+    // strict positivity: the opened field ends in `IndApp` of a block member, and the domains
+    // of its argument telescope have no block occurrence.
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+    let honest = emit(INDUCTIVES, &["LeftTree.rec", "RightTree.rec"]);
+    vlean_refcheck::check(&honest).unwrap();
+    let traces = circuit.traces(&honest, &vk).unwrap();
+    engine.debug(&circuit.airs(), &proving_ctx(&traces));
+    let field = honest
         .rules
-        .retain(|r| r.rule != "positive-target");
-    assert!(vlean_refcheck::check(&missing_positive).is_err());
-    let (traces, _) = crate::witness::build(&circuit, &missing_positive, &vk).unwrap();
-    reject_trace(
-        &engine,
-        &circuit,
-        &traces,
-        "recursive field without positive target",
-    );
+        .iter()
+        .filter(|r| r.rule == "family-hyps-rec")
+        .find(|r| {
+            honest.stores.expression_arrays.rows[number(r, "argument_domains") as usize]
+                .node
+                .len
+                > 0
+        })
+        .expect("a higher-order recursive field");
+    let (terminal, domains) = (number(field, "terminal"), number(field, "argument_domains"));
+    for (label, evidence) in [
+        (
+            "recursive field without an inductive target",
+            Box::new(move |r: &RuleInstance| r.rule == "ind-app" && number(r, "e") == terminal)
+                as Box<dyn Fn(&RuleInstance) -> bool>,
+        ),
+        (
+            "recursive field without block-free argument domains",
+            Box::new(move |r: &RuleInstance| {
+                r.rule == "array-occurs-snoc" && number(r, "xs") == domains
+            }),
+        ),
+    ] {
+        let mut cert = honest.clone();
+        let len = cert.rules.len();
+        cert.rules.retain(|r| !evidence(r));
+        assert!(cert.rules.len() < len, "{label}");
+        assert!(vlean_refcheck::check(&cert).is_err(), "{label}");
+        let (traces, _) = crate::witness::build(&circuit, &cert, &vk).unwrap();
+        reject_trace(&engine, &circuit, &traces, label);
+    }
 }
 
 #[test]

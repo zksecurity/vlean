@@ -469,11 +469,11 @@ impl Recording {
             tc,
             ty,
             &binders.iter().copied().map(Some).collect::<Vec<_>>(),
-            Some(OpenTelescope {
+            OpenTelescope {
                 block: universes.members,
                 shared,
                 raw: false,
-            }),
+            },
         )?;
         let terminal = telescope.result;
         let (result_sort, red) = self.reduce(tc, terminal, true)?;
@@ -605,11 +605,11 @@ impl Recording {
             tc,
             ctor_ty,
             &field_binders.iter().copied().map(Some).collect::<Vec<_>>(),
-            Some(OpenTelescope {
+            OpenTelescope {
                 block: ctx.members,
                 shared: ctx.params,
                 raw: true,
-            }),
+            },
         )?;
         premises.push((3, telescope.rank));
         let mut domains = telescope.domains;

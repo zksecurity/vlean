@@ -45,18 +45,7 @@ pub(crate) const GROUPS: &[(&str, &[&str])] = &[
             "family-hyps-erased",
         ],
     ),
-    (
-        "group-telescope",
-        &[
-            "tele-nil",
-            "tele-snoc",
-            "open-tele-nil",
-            "open-tele-snoc",
-            "positive-plain",
-            "positive-target",
-            "positive-pi",
-        ],
-    ),
+    ("group-telescope", &["open-tele-nil", "open-tele-snoc"]),
     (
         "group-structural",
         &[

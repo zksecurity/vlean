@@ -770,9 +770,7 @@ impl Rule<'_> {
             "eta" if form.starts_with("fields-") => self.eta_fields(form == "fields-nil"),
             "eta" if form == "major" => self.eta_major(),
             "eta" if form == "data" => self.eta_data(),
-            "tele" => self.telescope(form == "nil", false),
-            "open" => self.telescope(form == "tele-nil", true),
-            "positive" => self.positivity(form),
+            "open" => self.telescope(form == "tele-nil"),
             "lvleqa" => {
                 let (us, vs) = (self.n("us"), self.n("vs"));
                 if form == "nil" {
@@ -904,26 +902,19 @@ impl Rule<'_> {
         (slot, us, n)
     }
 
-    fn telescope(&mut self, nil: bool, scoped: bool) {
+    fn telescope(&mut self, nil: bool) {
         let (t, xs) = (self.n("t"), self.n("xs"));
-        let mut key = vec![t.clone()];
-        let bus = if scoped {
-            key.extend([
-                self.n("block"),
-                self.n("params"),
-                self.s.flag(&self.g, "raw"),
-            ]);
-            Bus::OpenTele
-        } else {
-            Bus::Tele
-        };
+        let key = vec![
+            t.clone(),
+            self.n("block"),
+            self.n("params"),
+            self.s.flag(&self.g, "raw"),
+        ];
         let opened = if nil {
             let [snoc, ..] = self.ea(xs.clone());
             self.eq(snoc, c(0));
-            if scoped {
-                let [snoc, ..] = self.ea(self.n("domains"));
-                self.eq(snoc, c(0));
-            }
+            let [snoc, ..] = self.ea(self.n("domains"));
+            self.eq(snoc, c(0));
             t.clone()
         } else {
             let (prefix, cursor, pi) = (self.n("p"), self.n("cursor"), self.n("pi"));
@@ -931,42 +922,40 @@ impl Rule<'_> {
             self.ex(pi.clone(), PI, &[domain.clone(), body.clone()]);
             self.premise(
                 0,
-                bus,
-                key.iter()
-                    .cloned()
-                    .chain([prefix.clone()])
-                    .chain(scoped.then(|| self.n("previous_domains")))
-                    .chain([cursor.clone()]),
+                Bus::OpenTele,
+                key.iter().cloned().chain([
+                    prefix.clone(),
+                    self.n("previous_domains"),
+                    cursor.clone(),
+                ]),
             );
             self.optional(1, Bus::Red, cursor.clone(), pi.clone());
             self.optional(2, Bus::DefEq, domain, carried.clone());
             let [_, _, _, index, _, bound] = self.ea(prefix.clone());
-            if scoped {
-                let raw = self.s.and(self.g.clone(), self.n("raw"));
-                self.s.eq(raw, cursor, pi.clone());
-                let [_, _, _, len, ..] = self.ea(self.n("params"));
-                let shared = self.s.flag(&self.g, "shared");
-                let shared = self.s.and(self.g.clone(), shared);
-                let fresh_type = self.g.clone() - shared.clone();
-                self.s.lt(&shared, index.clone(), len.clone());
-                self.s.le(&fresh_type, len, index.clone());
-                self.s.lookup(
-                    Bus::Get,
-                    [self.n("params"), index, self.n("x")],
-                    shared.clone(),
-                );
-                self.s
-                    .lookup(Bus::Occurs, [self.n("A"), self.n("block"), c(0)], shared);
-                let stripped = self.n("stripped");
-                self.need(Bus::Annotation, [self.n("A"), stripped.clone()]);
-                self.s.eq(fresh_type, stripped, carried.clone());
-                self.array(
-                    false,
-                    self.n("domains"),
-                    self.n("previous_domains"),
-                    self.n("A"),
-                );
-            }
+            let raw = self.s.and(self.g.clone(), self.n("raw"));
+            self.s.eq(raw, cursor, pi.clone());
+            let [_, _, _, len, ..] = self.ea(self.n("params"));
+            let shared = self.s.flag(&self.g, "shared");
+            let shared = self.s.and(self.g.clone(), shared);
+            let fresh_type = self.g.clone() - shared.clone();
+            self.s.lt(&shared, index.clone(), len.clone());
+            self.s.le(&fresh_type, len, index.clone());
+            self.s.lookup(
+                Bus::Get,
+                [self.n("params"), index, self.n("x")],
+                shared.clone(),
+            );
+            self.s
+                .lookup(Bus::Occurs, [self.n("A"), self.n("block"), c(0)], shared);
+            let stripped = self.n("stripped");
+            self.need(Bus::Annotation, [self.n("A"), stripped.clone()]);
+            self.s.eq(fresh_type, stripped, carried.clone());
+            self.array(
+                false,
+                self.n("domains"),
+                self.n("previous_domains"),
+                self.n("A"),
+            );
             self.le(bound, self.n("d"));
             let args = self.fresh("x", carried, &[t.clone(), pi]);
             self.array(false, xs.clone(), prefix, self.n("x"));
@@ -978,75 +967,9 @@ impl Rule<'_> {
             let bound = expression(&mut self.s, &self.g, expr).lbr;
             self.eq(bound, c(0));
         }
-        let domains = scoped.then(|| self.n("domains"));
         self.conclusion(
-            bus,
-            key.into_iter().chain([xs]).chain(domains).chain([opened]),
-        );
-    }
-
-    fn positivity(&mut self, form: &str) {
-        let (t, reduced, block, params, levels) = (
-            self.n("t"),
-            self.n("reduced"),
-            self.n("block"),
-            self.n("params"),
-            self.n("levels"),
-        );
-        self.optional(0, Bus::Red, t.clone(), reduced.clone());
-        for expr in [t.clone(), reduced.clone()] {
-            let term = expression(&mut self.s, &self.g, expr);
-            self.eq(term.lbr, c(0));
-        }
-        self.need(
-            Bus::Occurs,
-            [
-                reduced.clone(),
-                block.clone(),
-                c(u32::from(form != "plain")),
-            ],
-        );
-        let result = match form {
-            "plain" => [c(0), c(0), c(0)],
-            "target" => {
-                let (index, count) = (self.n("i"), self.n("nidx"));
-                self.need(
-                    Bus::IndApp,
-                    [
-                        reduced,
-                        block.clone(),
-                        index.clone(),
-                        levels.clone(),
-                        params.clone(),
-                        count.clone(),
-                    ],
-                );
-                [c(1), index, count]
-            }
-            "pi" => {
-                let (domain, body) = (self.n("A"), self.n("body"));
-                self.ex(reduced.clone(), PI, &[domain.clone(), body.clone()]);
-                self.need(Bus::Occurs, [domain.clone(), block.clone(), c(0)]);
-                let [_, _, _, _, _, bound] = self.ea(params.clone());
-                self.le(bound, self.n("d"));
-                let args = self.fresh("x", domain, &[t.clone(), reduced]);
-                let opened = self.n("opened");
-                self.inst(body, args, opened.clone());
-                let result = [self.n("recursive"), self.n("i"), self.n("nidx")];
-                self.premise(
-                    1,
-                    Bus::Positive,
-                    [opened, block.clone(), params.clone(), levels.clone()]
-                        .into_iter()
-                        .chain(result.clone()),
-                );
-                result
-            }
-            _ => unreachable!(),
-        };
-        self.conclusion(
-            Bus::Positive,
-            [t, block, params, levels].into_iter().chain(result),
+            Bus::OpenTele,
+            key.into_iter().chain([xs, self.n("domains"), opened]),
         );
     }
 

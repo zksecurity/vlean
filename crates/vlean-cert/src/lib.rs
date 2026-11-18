@@ -13,7 +13,8 @@ use std::{
 pub mod inductive;
 pub mod schema;
 
-pub const VERSION: u32 = 1;
+/// Version 2 removed the unconsumed `tele-*` and `positive-*` rules from the inventory.
+pub const VERSION: u32 = 2;
 pub type Id = u64;
 pub type Digest = [u32; 8];
 pub type Fields = BTreeMap<String, Field>;

@@ -149,11 +149,11 @@ impl Recording {
             tc,
             domain,
             &binders,
-            Some(OpenTelescope {
+            OpenTelescope {
                 block: ctx.members,
                 shared: &[],
                 raw: false,
-            }),
+            },
         )?;
         if telescope.result != cursor {
             return Self::unsupported("recursive field telescope does not match its domain");

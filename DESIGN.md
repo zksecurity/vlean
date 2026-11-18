@@ -650,7 +650,7 @@ ordered by identifier, so they need no rank.
 | `Abs(e, sigma, d, k) = e'` | the opposite direction. sigma is an array of n free-variable nodes with fv-levels d + n - 1 down to d (innermost binder first). The node `sigma[j]`, matched by identifier, becomes bound variable k + j. k grows by one under each binder. Every other node is unchanged. The caller must check that `fvb(e')` is at most d. |
 | `LInst(e, ls) = e'` | replace universe parameter i by `ls[i]` in every level inside e, without normalising. Defined when `lpb(e)` is at most the length of ls. A companion fact does the same on a single level. |
 | `Spine(e) = (head, args)` | e is `head` applied to the entries of the array `args` in order, and `head` is not an application. Used in both directions. |
-| `Tele` | a relation that opens a Pi telescope prefix against an array of fresh or shared locals (rule catalog section 3.9). Telescope closing remains in Appendix E. |
+| `OpenTele` | a relation that opens a Pi telescope prefix against an array of fresh or shared locals, relative to an inductive block (rule catalog section 3.9). Closing is `ClosePi` and `CloseLam`. |
 | `Occurs(e, block) = bit` | 1 if a constant node for one of the block's inductive slots occurs in e, otherwise 0. A total function: both values are certified. |
 | `Digest(e) = digest` | the content digest of section 6.2. `DigestIn(e, block) = digest` is the block-relative variant of section 6.3. It equals `Digest(e)` when `Occurs(e, block)` is 0. |
 
@@ -831,7 +831,8 @@ positivity check. Judgment premises still use the ordinary strict rank ordering.
 3. **Elimination data.** Whether the recursor may eliminate into any universe; the K-like flag
    (Lean's "K" for `Eq`-like inductives, unrelated to the circuit name K); the structure-like flag.
 4. **Recursors.** Motives, minor premises, the recursor type, and one reduction rule per
-   constructor are built from the constructor telescopes with the `Tele` and `Spine` relations.
+   constructor are built from the constructor telescopes with the `OpenTele`, `Spine`,
+   `ClosePi`, and `CloseLam` relations.
    The member's interface info is the digest of the result.
 
 Mutual blocks fit this scheme directly. Nested inductives are handled as the kernel does: the
@@ -1123,7 +1124,7 @@ interactions, and messages are the members' own (at most 127 fields).
 | `group-admission` | `adm-empty`, `adm-direct`, `adm-direct-prop`, `adm-family-type`, `adm-family-block`, `direct-start` | 472 | 285 | 315 |
 | `group-direct` | `direct-nullary`, `direct-unary`, `direct-field`, `ctor-parent`, `ctor-field` | 545 | 229 | 464 |
 | `group-family-hyps` | `family-hyps-nil`, `-plain`, `-rec`, `-erased` | 374 | 200 | 86 |
-| `group-telescope` | `tele-nil`, `tele-snoc`, `open-tele-nil`, `open-tele-snoc`, `positive-plain`, `positive-target`, `positive-pi` | 276 | 265 | 154 |
+| `group-telescope` | `open-tele-nil`, `open-tele-snoc` | 266 | 95 | 60 |
 | `group-structural` | `concat-*`, `apps-*`, `close-pi-*`, `close-lam-*`, `locals-after-*`, `contains-*`, `reverse-*`, `array-occurs-*`, `pi-tail-*`, `lam-tail-*` (20) | 185 | 199 | 139 |
 | `group-occurs` | `occurs-*` (7), `uniform-*` (7), `annotation-leaf`, `-const`, `-step`, `scope-clear` | 306 | 208 | 471 |
 | `group-inductive-helpers` | `ind-member-*`, `lparams-*`, `lam-prefix-*`, `bvar-app-*`, `nat-add-*`, `block-type`, `ind-args-*`, `ind-app` (14) | 140 | 183 | 124 |
@@ -1152,10 +1153,12 @@ of `max(height, 4) x interactions` grows from 200.4 million to 260.1 million (30
 cells from 647.6 million to 689.6 million (6.5%). Batches without inductive admissions are
 unaffected.
 
-**Current inventory** (after the hardening of open question 18): 192 AIRs (18 groups),
-22,749 main columns, 8,382 interactions, and 7,366 constraints. `red-iota-k` gained one
-`CtorOf` lookup, and the three ranked direct-constructor members of `group-direct` gained the
-range check and positivity constraint of their own rank (section 12, item 6).
+**Current inventory** (after the hardening of open question 18): 192 AIRs (174 standalone,
+18 groups with 134 members), 22,739 main columns, 8,212 interactions, and 7,272 constraints.
+`red-iota-k` gained one `CtorOf` lookup, the three ranked direct-constructor members of
+`group-direct` gained the range check and positivity constraint of their own rank (section 12,
+item 6), and the five unconsumed `tele-*` and `positive-*` members left `group-telescope`
+(certificate version 2). The table above shows the current groups.
 
 ## 9. The rule DSL
 
@@ -1489,7 +1492,7 @@ batch is one Lean module, with all declarations it uses from other modules suppl
 A smaller hand-selected batch is allowed for phase A fixtures. The certificate is untrusted
 witness data, not evidence of kernel acceptance; only the A3 checker or K can establish that.
 
-The top-level `Certificate` contains `version = 1`, `stores`, `slots`, ordered `imports` and
+The top-level `Certificate` contains `version = 2`, `stores`, `slots`, ordered `imports` and
 `exports`, the `prims` digest, and a flat `rules` list. There is no stratum or accumulator root:
 those belong to linking. There is no compression, deduplication requirement, or failed-search
 history. The import and export vector orders are the hashing orders of `docs/hashing.md`.
@@ -1523,6 +1526,8 @@ history. The import and export vector orders are the hashing orders of `docs/has
   `num_rules` scalar, and all other kinds require an empty vector. These kinds cannot be admitted
   or bind values. The format extension enables base-calculus use of conditional block-member
   type interfaces, not inductive admission or reduction. Version 0 is rejected by v1 codecs.
+  Version 2 (2026-11-18) only removes the unconsumed `tele-*` and `positive-*` rules from the
+  inventory; codecs and the reference checker reject versions 0 and 1.
 - A rule instance is `(rule, fields, rank)`: `rule` is the catalog spelling; `fields` is a sorted
   map of named integers or digests, including all instantiated variables and premise ranks;
   `rank` is `None` for structural/hash/boundary facts and `Some(r)` for judgment/admission facts.
@@ -2084,9 +2089,11 @@ rank. The existing ranked lookup enforces that any later use has a higher rank. 
 The accompanying membership and occurrence rules compute both Boolean outcomes from store
 edges. Ranked Pi telescope opening records the prefix, fresh or shared locals, and the
 substituted result. The block-relative digest relation computes the hash of a term with
-respect to an explicit ordered array of type slots. The inductive application and field
-positivity relations check shared parameters, block-free indices, and higher-order
-recursive domains. General admission still has to connect these facts to the certified
+respect to an explicit ordered array of type slots. The inductive application relation
+checks shared parameters and block-free indices. Field positivity, block-free
+higher-order recursive domains included, is checked by the `FamilyHyps` fold of staged
+admission (the separate `Positive` and `Tele` relations of C1 were never consumed and were
+removed in certificate version 2). General admission still has to connect these facts to the certified
 block metadata and construct the corresponding recursors. Unselected block
 interfaces remain conditional imports. The Phase A coverage scan continues to use its simple
 declaration predicate.
@@ -2315,8 +2322,10 @@ discharged, which yields an honest conditional proof.
       `DefEq(major, replacement)` implies the kernel's type equality.
     - The nested AIRs other than the hand-built fixtures of `tests.rs` have never run on an honest
       nested certificate, because trace generation stops at the reference-only rules.
-    - `docs/rules.md` sections 3.9 and 9.3 are prose. `Positive` and `Tele` facts are still emitted
-      and replayed but nothing consumes them; positivity is enforced by `FamilyHyps`.
+    - `docs/rules.md` sections 3.9 and 9.3 are prose. Resolved: the unconsumed `Positive` and
+      `Tele` facts and their five rules are removed (certificate version 2); section 3.9 now
+      states that `FamilyHyps` alone enforces positivity, and their negative tests were ported
+      to `OpenTele` and `FamilyHyps`.
 
 ## Appendix A. Decision log
 

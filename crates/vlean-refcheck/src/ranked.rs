@@ -34,9 +34,7 @@ enum Fact {
     FamilyType(Id, Id, u64),
     FamilyFields(Id, Id, Id, Id, Id, u64),
     FamilyHyps([u64; 7], Id, Id, Id, Id, u64),
-    Tele(Id, Id, Id),
     OpenTele(Id, Id, Id, u64, Id, Id, Id),
-    Positive(Id, Id, Id, Id, u64, u64, u64),
     NestedCopy([u64; 6]),
     NestedSite([u64; 6]),
     NestedMiss(Id, Id),
@@ -235,13 +233,8 @@ impl Facts {
             replay.nested_spec(form, hashes)?
         } else if name.starts_with("nested-site-") {
             replay.nested_site(name)?
-        } else if matches!(
-            name,
-            "tele-nil" | "tele-snoc" | "open-tele-nil" | "open-tele-snoc"
-        ) {
+        } else if matches!(name, "open-tele-nil" | "open-tele-snoc") {
             replay.telescope()?
-        } else if name.starts_with("positive-") {
-            replay.positivity()?
         } else if name == "ctor-field" {
             let key = replay.check_ctor_field()?;
             self.fields.entry(key).or_insert(rank);
@@ -1201,25 +1194,13 @@ impl Replay<'_, '_> {
         let n = |f| self.n(f);
         let (t, xs) = (n("t"), n("xs"));
         let array = |id| self.stores.expression_arrays.get(id);
-        let scoped = self.row.rule.starts_with("open-");
-        let (params, raw) = if scoped {
-            (n("params"), n("raw"))
-        } else {
-            (0, 0)
-        };
+        let (block, params, raw) = (n("block"), n("params"), n("raw"));
         require(raw <= 1, "telescope raw mode must be Boolean")?;
-        let fact = |xs, domains, cursor| {
-            if scoped {
-                Fact::OpenTele(t, n("block"), params, raw, xs, domains, cursor)
-            } else {
-                Fact::Tele(t, xs, cursor)
-            }
-        };
-        let domains = if scoped { n("domains") } else { 0 };
-        let result = if self.row.rule.ends_with("-nil") {
+        let fact = |xs, domains, cursor| Fact::OpenTele(t, block, params, raw, xs, domains, cursor);
+        let domains = n("domains");
+        let result = if self.row.rule == "open-tele-nil" {
             require(
-                array(xs)?.node == ArrayNode::Nil
-                    && (!scoped || array(domains)?.node == ArrayNode::Nil),
+                array(xs)?.node == ArrayNode::Nil && array(domains)?.node == ArrayNode::Nil,
                 "empty telescope uses a nonempty array",
             )?;
             t
@@ -1227,41 +1208,39 @@ impl Replay<'_, '_> {
             let (p, cursor, pi) = (n("p"), n("cursor"), n("pi"));
             let (a, x_type, body) = (n("A"), n("X"), n("body"));
             self.expr("pi", ExprNode::Pi { domain: a, body })?;
-            let previous_domains = if scoped { n("previous_domains") } else { 0 };
+            let previous_domains = n("previous_domains");
             self.premise(0, fact(p, previous_domains, cursor))?;
-            if scoped {
-                require(
-                    raw == 0 || cursor == pi,
-                    "raw telescope must open a syntactic Pi",
-                )?;
-                let index = array(p)?.len;
-                let shared = n("shared");
-                let stripped = n("stripped");
+            require(
+                raw == 0 || cursor == pi,
+                "raw telescope must open a syntactic Pi",
+            )?;
+            let index = array(p)?.len;
+            let shared = n("shared");
+            let stripped = n("stripped");
+            self.structural
+                .premise(StructuralFact::Annotation(a, stripped))?;
+            require(
+                array(domains)?.node
+                    == (ArrayNode::Snoc {
+                        prefix: previous_domains,
+                        entry: a,
+                    }),
+                "telescope domain array mismatch",
+            )?;
+            require(
+                shared == u64::from(index < array(params)?.len),
+                "wrong shared parameter position",
+            )?;
+            if shared == 1 {
                 self.structural
-                    .premise(StructuralFact::Annotation(a, stripped))?;
+                    .premise(StructuralFact::Get(params, index, n("x")))?;
+                self.structural
+                    .premise(StructuralFact::Occurs(a, block, 0))?;
+            } else {
                 require(
-                    array(domains)?.node
-                        == (ArrayNode::Snoc {
-                            prefix: previous_domains,
-                            entry: a,
-                        }),
-                    "telescope domain array mismatch",
+                    stripped == x_type,
+                    "fresh local does not carry the exact binder type",
                 )?;
-                require(
-                    shared == u64::from(index < array(params)?.len),
-                    "wrong shared parameter position",
-                )?;
-                if shared == 1 {
-                    self.structural
-                        .premise(StructuralFact::Get(params, index, n("x")))?;
-                    self.structural
-                        .premise(StructuralFact::Occurs(a, n("block"), 0))?;
-                } else {
-                    require(
-                        stripped == x_type,
-                        "fresh local does not carry the exact binder type",
-                    )?;
-                }
             }
             self.optional_red(1, cursor, pi)?;
             self.optional_eq(2, a, x_type)?;
@@ -1288,57 +1267,6 @@ impl Replay<'_, '_> {
             )?;
         }
         Ok(fact(xs, domains, result))
-    }
-
-    fn positivity(&self) -> Result<Fact> {
-        let n = |f| self.n(f);
-        let (t, reduced, block, params, levels) =
-            (n("t"), n("reduced"), n("block"), n("params"), n("levels"));
-        self.optional_red(0, t, reduced)?;
-        for expr in [t, reduced] {
-            require(
-                self.stores.expressions.get(expr)?.lbr == 0,
-                "positivity subject has loose bound variables",
-            )?;
-        }
-        let form = self.row.rule.as_str();
-        self.structural.premise(StructuralFact::Occurs(
-            reduced,
-            block,
-            u64::from(form != "positive-plain"),
-        ))?;
-        let (recursive, i, count) = match form {
-            "positive-plain" => (0, 0, 0),
-            "positive-target" => {
-                let (i, count) = (n("i"), n("nidx"));
-                self.structural.premise(StructuralFact::IndApp(
-                    reduced, block, i, levels, params, count,
-                ))?;
-                (1, i, count)
-            }
-            "positive-pi" => {
-                let (domain, body, opened) = (n("A"), n("body"), n("opened"));
-                self.expr("reduced", ExprNode::Pi { domain, body })?;
-                self.structural
-                    .premise(StructuralFact::Occurs(domain, block, 0))?;
-                require(
-                    self.stores.expression_arrays.get(params)?.fvb <= n("d"),
-                    "recursive field local is not fresh for the parameters",
-                )?;
-                let args = self.fresh("x", domain, &[t, reduced])?;
-                self.inst(body, args, opened)?;
-                let (recursive, i, count) = (n("recursive"), n("i"), n("nidx"));
-                self.premise(
-                    1,
-                    Fact::Positive(opened, block, params, levels, recursive, i, count),
-                )?;
-                (recursive, i, count)
-            }
-            _ => return Err(Error("unsupported positivity rule".into())),
-        };
-        Ok(Fact::Positive(
-            t, block, params, levels, recursive, i, count,
-        ))
     }
 
     fn empty_admission(&self) -> Result<[Id; 2]> {
