@@ -728,14 +728,123 @@ check-let      e = let A v b
 `[x]` is the one-entry array `snoc(nil, x)`. Every subject has `lbr = 0` (section 8.7); the rules
 above preserve it, and admission requires it of declarations.
 
-Infer forms: `infer-fvar`, `infer-sort`, `infer-const` as above with `Infer`. `infer-app` drops
-`Check(a, A')` and `DefEq(A', A)` and uses `Infer(f, F)`. `infer-lam` drops `Check(A, S)` and
-`Red(S, sort u)` and uses `Infer(b', B')`. `infer-pi` uses `Infer` for both sort premises. `infer-let`
-keeps only `Inst(b, [v], 0) = b'` and `Infer(b', T)`. Finally
+The `Infer` forms keep the store lookups, structural premises, and freshness conditions of the
+`Check` forms and drop the checks of arguments and binder domains:
 
 ```
+infer-fvar     as check-fvar, concluding Infer(e, A) @r
+infer-sort     as check-sort, concluding Infer(e, T) @r
+infer-const    as check-const, concluding Infer(e, T) @r
+infer-app      e = app f a    Infer(f, F) @<r    Red(F, P) @<r (optional)    P = pi A B
+               Inst(B, [a], 0) = R                                              ==>  Infer(e, R) @r
+infer-lam      e = lam A b    x = fvar(d, A)    d >= fvb(e)    Inst(b, [x], 0) = b'
+               Infer(b', B') @<r    Abs(B', [x], d, 0) = B    fvb(B) <= d    P = pi A B   ==>  Infer(e, P) @r
+infer-pi       as check-pi with Infer(A, S) @<r and Infer(b', S') @<r, keeping both optional Red premises
+infer-let      e = let A v b    Inst(b, [v], 0) = b'    Infer(b', T) @<r          ==>  Infer(e, T) @r
 infer-check    Check(e, T) @<r                                                  ==>  Infer(e, T) @r
 ```
+
+Premise indices: `infer-app` 0 and 1, `infer-lam` 0, `infer-pi` 0 to 3 as `check-pi`,
+`infer-let` 0.
+
+### 6.1 Literals
+
+```
+check-nat      kind(e) = nat    T = const(c, us)    us = lnil
+               Address(c) = the pinned address of Nat    ConstType(c) = (0, t) @<r   ==>  Check(e, T) @r
+check-string   likewise with kind(e) = str and the pinned address of String
+infer-nat      as check-nat, concluding Infer(e, T) @r
+infer-string   as check-string, concluding Infer(e, T) @r
+```
+
+The literal's digits or characters are valid by the literal store (section 2.3). The type
+constant is authenticated by its address (`docs/hashing.md`), so it is the imported `Nat` or
+`String` whatever slot carries it; `ConstType` at a lower rank makes it a constant of the
+environment. This is the kernel's `infer_lit`, `mk_constant(Nat)` or `mk_constant(String)`.
+
+### 6.2 Projections
+
+Write `np = len(params)`, `ni = len(indices)`, and `zero(l)` for the level store's
+`normalizes_to_zero` attribute (section 2.1).
+
+```
+check-proj
+  target and owner
+    e = proj(c, i, x)    head = const(c, us)    u(c) = u    len(us) = u
+    Check(x, S) @<r                                                  [0]
+    Red(S, family) @<r (optional)                                    [1]
+    Spine(family) = (head, type_args)    Concat(params, indices) = type_args
+    IndData(c) = (np, ni, 1, rec) @<r                                [2]
+  constructor
+    CtorOf(k, c, 0)    CtorData(k) = (np, nf) @q    ConstType(k) = (u, ctor_ty) @q    q < r
+                                                                     [3], [4], same rank q
+    i < nf    LInst(ctor_ty, us) = shifted
+  field
+    Concat(params, fields) = args    len(fields) = i
+    ProjResult(c, x, family, shifted, args, np, T) @<r               [5]
+  ------------------------------------------------------------------------------
+  Check(e, T) @r
+
+infer-proj     as check-proj with Infer(x, S) @<r as premise [0], concluding Infer(e, T) @r
+
+proj-cursor-nil
+  args = nil    cursor = t    prop ∈ {0, 1}
+  ------------------------------------------------------------------------------
+  ProjCursor(c, x, np, prop, t, args, cursor) @r
+
+proj-cursor-param
+  args = snoc(p, arg)    init = pi A body    len(p) < np    prop ∈ {0, 1}
+  ProjCursor(c, x, np, prop, t, p, init) @<r                         [0]
+  len(one) = 1    one = snoc(_, arg)    Inst(body, one, 0) = cursor
+  ------------------------------------------------------------------------------
+  ProjCursor(c, x, np, prop, t, args, cursor) @r
+
+proj-cursor-field
+  as proj-cursor-param, with len(p) >= np instead of len(p) < np, and
+  arg = proj(c, len(p) - np, x)    prop = 1 implies lbr(body) = 0
+
+proj-cursor-proof
+  as proj-cursor-field without the lbr condition, and
+  prop = 1    Infer(A, S) @<r [1]    Red(S, sort) @<r (optional) [2]    sort = sort l    zero(l) = 1
+
+proj-result-data
+  Infer(family, S) @<r [0]    Red(S, sort) @<r (optional) [1]    sort = sort l    zero(l) = 0
+  ProjCursor(c, x, np, 0, t, args, cursor) @<r                       [2]
+  cursor = pi T _
+  ------------------------------------------------------------------------------
+  ProjResult(c, x, family, t, args, np, T) @r
+
+proj-result-proof
+  Infer(family, S) @<r [0]    Red(S, sort) @<r (optional) [1]    sort = sort l    zero(l) = 1
+  ProjCursor(c, x, np, 1, t, args, cursor) @<r                       [2]
+  cursor = pi T _
+  Infer(T, S_field) @<r [3]    Red(S_field, sort_field) @<r (optional) [4]
+  sort_field = sort l_field    zero(l_field) = 1
+  ------------------------------------------------------------------------------
+  ProjResult(c, x, family, t, args, np, T) @r
+```
+
+`ProjCursor(c, x, np, prop, t, args, cursor)` walks the constructor type `t` (instantiated at
+the owner's universes): each step needs a syntactic Pi and instantiates its body with the next
+entry of `args`, first the `np` parameter arguments of the target's type, then the projections
+`proj(c, 0, x)`, `proj(c, 1, x)`, … of the earlier fields. `ProjResult` then reads the domain of
+field `i`. `prop` records whether the target's type is a proposition; `proj-result-data` and
+`proj-result-proof` fix it from the target type's sort, so a cursor of the wrong mode does not
+match.
+
+**Soundness.** This is the kernel's `infer_proj` (`type_checker.cpp`): the target's type reduces
+to an application of the owner `c` with `np + ni` arguments; `c` has exactly one constructor (the
+kernel allows indices and recursion, and so does `IndData(c) = (np, ni, 1, rec)`); the
+constructor type, instantiated at the owner's universes and parameters, is walked with the
+earlier fields replaced by projections of `x`. `CtorOf(k, c, 0)` and the constructor facts at one
+admission rank fix the constructor's type and counts. If the target's type is a proposition
+(`zero(l) = 1`, the kernel's `is_prop` up to normalization), the selected field must be a proof
+and every earlier field on which the remaining type depends must be a proof; the rules allow a
+non-proof earlier field only when the body does not depend on it (`lbr(body) = 0`). The kernel
+also whnf-reduces the constructor type before each binder; the rules need syntactic binders,
+which is stricter. For a well-typed projection, inversion gives the target's type, which fixes
+the same binder of the only constructor, and substitution with earlier well-typed projections
+gives the dependent result type.
 
 **Conditional premises.** `check-app`: `F` is the type of the checked `f`, `P` a reduct of `F`, `A`
 a sub-term of `P`, `A'` the type of the checked `a`. `check-lam`, `check-pi`: `S` and `S'` are types
@@ -775,75 +884,6 @@ red-trans      Red(e, e1) @<r    Red(e1, e2) @<r                               =
 
 `ConstValue` exists only for definitions: theorems and opaque constants are never unfolded
 (decision 6, section 5.5).
-
-`red-nat-add` authenticates the pinned `Nat.add` address and its earlier constant
-type. After reducing both operands to literals, `NatAdd` checks their sum from
-least significant digit to most significant digit. Each step reads the committed
-digits, or zero past the literal's end, and computes the next carry bit. The chain
-starts and ends with carry zero and covers all digits of both operands and the result.
-
-`red-iota` opens the recursor's prefix and index counts at an earlier rank. The
-application spine places the major premise immediately after that prefix and the
-indices. The major premise may reduce to a constructor application. Its final fields,
-the constructor address, and the closed right-hand side open the computation rule at
-its committed position. The result instantiates the right-hand side at the recursor
-universes and applies it to the prefix, constructor fields, and trailing arguments.
-Imported recursors open their ordered rule digests through the complete import chain.
-Each chain link has fixed multiplicity one, so no unused branch can publish a rule.
-For admitted recursors, the metadata and rule digests come from inductive admission.
-The direct and family constructor rows bind every published rule to the header's
-constructor at its exact position. The direct rules determine the right-hand side
-from the constructor's type and the recursor spine. The family rules read the
-right-hand side from the header's rule array and verify its construction. Extra
-constructor rows can therefore only repeat an authenticated rule at that position.
-
-`red-iota-k` also requires the recursor's checked K flag at the same rank. It takes
-the replacement constructor's universes and parameter arguments from the inferred
-major type's inductive application. `CtorOf(k, family_slot, 0)` ties the head of that
-inductive application to the replacement constructor, which the authenticated rule item
-already ties to the recursor, so the major's type is the recursor's own inductive, as in the
-kernel's `to_cnstr_when_K`. The rule checks equality of the original proof
-and the replacement, then computes with the nullary constructor as above.
-
-**Why `red-iota-k` has no type-equality premise.** The kernel's `to_cnstr_when_K` checks
-`is_def_eq(infer_type(major), infer_type(replacement))` and relies on proof irrelevance for the
-rest. The rule instead requires `DefEq(major, replacement)`, and that premise implies the type
-equality for every term the conclusion is about:
-
-- `DefEq` is conditional on both subjects being well typed (section 8). When `e` is well typed
-  so is its major premise, and the replacement is well typed too: its universes and parameters
-  are read from the major's type, whose head is the constructor's own inductive (`CtorOf`), and
-  `k` takes exactly those parameters and no fields.
-- Every `DefEq` rule preserves "equal well-typed terms have equal types". `defeq-irrel`, the rule
-  an honest certificate uses here, requires `DefEq(P, Q)` between the two inferred types.
-  `defeq-unit` and `defeq-struct` apply only to unindexed inductives and compare the inferred
-  types (`DefEq(T, B)` and `DefEq(A, B)`). `defeq-app`, `defeq-lam`, `defeq-pi`, `defeq-proj`,
-  `defeq-const`, and `defeq-sort` relate equal heads and componentwise-equal arguments, so the
-  types agree by induction and unique typing. `defeq-eta` requires `DefEq(A, A')` between the
-  domains (above) and equal bodies. `defeq-symm` is symmetric, and `defeq-red` composes with a
-  `Red` step, which preserves types on well-typed terms. In particular no rule relates a proof of
-  `I ps is` to `k ps` without comparing their types, so a proof of an index instance other than
-  the constructor's indices is never replaced.
-
-Any new `DefEq` rule must preserve "equal well-typed terms have equal types" (the typed reading
-of section 8, where `DefEq(a, b)` on well-typed terms means `a ≡ b : A` for one `A`); otherwise
-`red-iota-k` needs the kernel's explicit type-equality premise.
-
-`check-proj` and `infer-proj` authenticate the owner and its only constructor. They
-instantiate the constructor type at the owner's application levels, substitute its
-parameters, then walk its fields in order. Each dependent field substitutes the
-projection of that field from the original target. If the target type is a proposition,
-the selected field and every earlier field used by the remaining type must also be proofs.
-`red-proj` reads the constructor argument at the parameter count plus the field index.
-The constructor's authenticated parent and field count bind the selection.
-For a well-typed projection, inversion gives the type of the target. That type identifies
-the same field binder in the only constructor. Substitution with earlier well-typed
-projections gives the dependent result type. The semantic universe-zero test enforces
-the kernel's restriction on extracting data from a proof, including levels equivalent to zero.
-
-`red-iota-eta` first reduces the major premise and certifies its structure expansion.
-The expansion applies the only constructor of a nonrecursive, unindexed data type to the
-parameters from the reduced major type and the exact field projections of the major.
 
 **Soundness.** `red-beta` is lean4lean's `WHRed` beta step, `red-delta` uses the definition's
 unfolding equation at `us`, and `red-app` reduces the head of an application. Zeta is the identity
@@ -890,6 +930,143 @@ import Lean4Lean.Theory.Typing.HeadReduction
 #print axioms Lean4Lean.VEnv.HasType.weakN
 ```
 
+### 7.1 Natural-number addition
+
+`digit(x, i)` is the `i`-th little-endian base-`2^24` digit of the literal `x`, and `0` at or past
+its length `len(x)` (literal digits are canonical, section 2.3).
+
+```
+nat-add-nil    kind(a) = kind(b) = kind(sum) = nat                             ==>  NatAdd(a, b, sum, 0, 0)
+nat-add-snoc   kind(a) = kind(b) = kind(sum) = nat    NatAdd(a, b, sum, i, carry)
+               da = digit(a, i)    db = digit(b, i)    ds = digit(sum, i)
+               carry ∈ {0, 1}    next ∈ {0, 1}    da + db + carry = ds + next · 2^24
+                                                                               ==>  NatAdd(a, b, sum, i + 1, next)
+
+red-nat-add    e = app f b    f = app op a    op = const(c, lnil)
+               Address(c) = the pinned address of Nat.add    ConstType(c) = (0, t) @<r   [2]
+               Red(a, A) @<r (optional) [0]    Red(b, B) @<r (optional) [1]
+               kind(A) = kind(B) = kind(e') = nat    n = max(len(A), len(B), len(e'))
+               NatAdd(A, B, e', n, 0)                                          ==>  Red(e, e') @r
+```
+
+`NatAdd` is structural; `red-nat-add` is the only rule that uses it. The chain starts and ends
+with carry zero and covers every digit of the operands and the result, so `e'` is the literal of
+`A + B`. This is the kernel's `reduce_bin_nat_op` for `Nat.add` after `whnf` of both
+arguments; `Red(a, A)` and `Red(b, B)` give `a ≡ A` and `b ≡ B`, and `Nat.add A B ≡ A + B` holds
+for the literal values by the pinned `Nat.add`'s definition (the address authenticates it).
+
+### 7.2 Iota reduction
+
+```
+red-iota
+  recursor application
+    head = const(r, us)    kind(r) = recursor    len(us) = u(r)
+    Spine(e) = (head, args)
+    RecData(r) = (len(prefix), len(indices)) @<r                      [0]
+    Concat(prefix, indices) = before_major    through_major = snoc(before_major, major)
+    Concat(through_major, tail) = args
+  major premise
+    Red(major, major_reduced) @<r (optional)                          [1]
+    Spine(major_reduced) = (ctor_head, ctor_args)    ctor_head = const(k, _)    kind(k) = constructor
+    Concat(ctor_prefix, fields) = ctor_args
+  computation rule
+    lbr(rhs) = 0    fvb(rhs) = 0    lpb(rhs) <= u(r)
+    RecItem(r, j, hash(REC_RULE [len(fields)]; Address(k), H(rhs)))
+  result
+    LInst(rhs, us) = rhs_shifted    Apps(rhs_shifted, prefix) = prefix_app
+    Apps(prefix_app, fields) = field_app    Apps(field_app, tail) = e'
+  ------------------------------------------------------------------------------
+  Red(e, e') @r
+
+red-iota-k
+  as red-iota, with the major premise group replaced by
+    Spine(major_reduced) = (ctor_head, ctor_args)    ctor_head = const(k, levels)    kind(k) = constructor
+    Concat(ctor_prefix, fields) = ctor_args    len(fields) = 0    j = 0
+    RecK(r, len(ctor_args)) @q0                                       [1], q0 the rank of [0]
+    Infer(major, major_type) @<r                                      [2]
+    Red(major_type, family) @<r (optional)                            [3]
+    family_head = const(family_slot, levels)    kind(family_slot) = inductive
+    Spine(family) = (family_head, family_args)
+    Concat(ctor_args, family_indices) = family_args    len(family_indices) = len(indices)
+    CtorOf(k, family_slot, 0)
+    DefEq(major, major_reduced) @<r (optional)                        [4]
+
+red-iota-eta
+  as red-iota, with Red(major, major_reduced) [1] replaced by
+    Red(major, eta_target) @<r (optional)                             [1]
+    EtaMajor(eta_target, major_reduced) @<r                           [2]
+```
+
+`RecItem(r, j, d)` is an unranked fact: recursor `r`'s computation rule at position `j` has the
+digest `d`. Import rows provide the rule items of an imported recursor from its opened info: the
+ordered rule digests are absorbed into the complete import chain with fixed multiplicity one, so
+no unused branch can publish a rule. Admission rows provide those of an admitted recursor
+(`adm-direct`, `family-ctor`, `nested-publish-ctor`, `nested-publish-rule`, section 9), each
+bound to the constructor at its exact position. `RecData(r) = (nprefix, nindices)` gives the
+number of parameters, motives, and minors and the number of indices; `RecK(r, np)` exists only
+for a recursor with the K flag.
+
+**Soundness.** `red-iota` is the kernel's `inductive_reduce_rec` (`inductive.h`): the major
+premise sits immediately after the parameters, motives, minors, and indices; after head reduction
+it is an application of a constructor `k`; the rule for `k` is instantiated at the recursor's
+universes, applied to the prefix, to the constructor's last `nfields` arguments, and to the
+arguments after the major premise. The rule item binds the right-hand side and field count to
+`k`'s address at its position, and the admission of `r` validated that rule (the computation rule
+of Lean's construction), so `e ≡ e'` by the recursor's computation equation. Because
+`len(fields)` is in the digest, the field split is the rule's. The kernel also converts a Nat or
+String literal major to a constructor application; no rule does, so such a reduction has no
+certificate.
+
+`red-iota-k` is the kernel's `to_cnstr_when_K`: for a K recursor (one type in `Prop` with one
+constructor without fields), the major premise is replaced by the constructor applied to the
+parameters of the major's type. The replacement's universes and parameter arguments are read
+from the inferred major type's inductive application. `CtorOf(k, family_slot, 0)` ties the head
+of that application to the replacement constructor, which the authenticated rule item already
+ties to the recursor, so the major's type is the recursor's own inductive.
+
+**Why `red-iota-k` has no type-equality premise.** The kernel's `to_cnstr_when_K` checks
+`is_def_eq(infer_type(major), infer_type(replacement))` and relies on proof irrelevance for the
+rest. The rule instead requires `DefEq(major, replacement)`, and that premise implies the type
+equality for every term the conclusion is about:
+
+- `DefEq` is conditional on both subjects being well typed (section 8). When `e` is well typed
+  so is its major premise, and the replacement is well typed too: its universes and parameters
+  are read from the major's type, whose head is the constructor's own inductive (`CtorOf`), and
+  `k` takes exactly those parameters and no fields.
+- Every `DefEq` rule preserves "equal well-typed terms have equal types". `defeq-irrel`, the rule
+  an honest certificate uses here, requires `DefEq(P, Q)` between the two inferred types.
+  `defeq-unit` and `defeq-struct` apply only to unindexed inductives and compare the inferred
+  types (`DefEq(T, B)` and `DefEq(A, B)`). `defeq-app`, `defeq-lam`, `defeq-pi`, `defeq-proj`,
+  `defeq-const`, and `defeq-sort` relate equal heads and componentwise-equal arguments, so the
+  types agree by induction and unique typing. `defeq-eta` requires `DefEq(A, A')` between the
+  domains (section 8) and equal bodies. `defeq-symm` is symmetric, and `defeq-red` composes with a
+  `Red` step, which preserves types on well-typed terms. In particular no rule relates a proof of
+  `I ps is` to `k ps` without comparing their types, so a proof of an index instance other than
+  the constructor's indices is never replaced.
+
+Any new `DefEq` rule must preserve "equal well-typed terms have equal types" (the typed reading
+of section 8, where `DefEq(a, b)` on well-typed terms means `a ≡ b : A` for one `A`); otherwise
+`red-iota-k` needs the kernel's explicit type-equality premise.
+
+`red-iota-eta` is the kernel's `to_cnstr_when_structure`: a major premise of a non-recursive,
+unindexed structure type that is not a proposition is expanded to the constructor applied to the
+parameters and the projections of the major (`EtaMajor`, section 8.1). The rule item's
+constructor `k` is the structure's only constructor, so the structure is the recursor's major
+inductive, as the kernel requires.
+
+### 7.3 Projection reduction
+
+```
+red-proj       e = proj(c, i, x)    Red(x, major) @<r (optional) [0]
+               CtorData(k) = (np, nf) @<r [1]    i < nf    CtorOf(k, c, j)
+               Spine(major) = (head, args)    head = const(k, _)
+               Get(args, np + i) = e'                                           ==>  Red(e, e') @r
+```
+
+This is the kernel's `reduce_proj`: once the target reduces to a constructor application, the
+projection is the argument at the parameter count plus the field index. `CtorOf` binds the
+constructor to the projection's owner, and `CtorData` fixes its parameter and field counts.
+
 ## 8. Definitional equality
 
 ```
@@ -913,15 +1090,6 @@ defeq-irrel    Infer(a, P) @<r     Infer(P, S) @<r     Red(S, sort l) @<r (opt.)
 `defeq-const` requires the same slot. There is no transitivity rule (section 8.7, decision 16);
 equalities chain only through `defeq-red` and `defeq-symm`.
 
-`defeq-unit` uses the unit-like equality of a nonrecursive, unindexed inductive
-with one constructor and zero fields. Both subjects must have definitionally equal
-types, and the inductive application must be saturated with its parameters.
-`CtorOf` ties the constructor at position zero to that inductive by opening both
-member addresses against the same block digest and type position.
-`defeq-struct` uses the same restrictions on the inductive, compares the subjects'
-inferred types, and verifies equality of every constructor field with the corresponding
-projection of the other subject.
-
 **Conditional premises.** All are about sub-terms or reducts of the subjects, or types of them:
 `defeq-lam` opens both bodies with one fresh `z` whose type `A` is a type if `a` is well-typed;
 `defeq-eta` opens `a`'s body with `z : A` and compares it with `app f z`, which is well-typed in
@@ -941,6 +1109,65 @@ the types). `defeq-sort`: `sortDF` with `≈` from `LvlLeq` in both directions. 
 `constDF`. `defeq-eta`: `eta` after aligning `A` and `A'`. `defeq-irrel`: `proofIrrel`, since `P`
 is a proposition (`S ≡ sort 0` because `l ≈ 0`) and `a, b : P` (`Q ≡ P`). Section 7 records the
 remaining injectivity obligations behind the unique-typing and conversion steps.
+
+### 8.1 Projections, structure eta, and unit-like types
+
+`np = len(params)`; `zero(l)` is the level store's `normalizes_to_zero` attribute.
+
+```
+defeq-proj       a = proj(c, i, x)    b = proj(c, i, y)    DefEq(x, y) @<r (optional) [0]
+                                                                                ==>  DefEq(a, b) @r
+
+eta-fields-nil   fields = nil    exact ∈ {0, 1}                                 ==>  EtaFields(c, a, fields, exact) @r
+eta-fields-snoc  fields = snoc(p, value)    proj = proj(c, len(p), a)    exact ∈ {0, 1}
+                 EtaFields(c, a, p, exact) @<r [0]    exact = 1 implies proj = value
+                 DefEq(proj, value) @<r (optional) [1]                          ==>  EtaFields(c, a, fields, exact) @r
+
+defeq-struct
+  Infer(a, A) @<r [0]    Infer(b, B) @<r [1]    DefEq(A, B) @<r (optional) [2]
+  constructor application
+    Spine(b) = (head, args)    head = const(k, _)    Concat(params, fields) = args
+    CtorOf(k, c, 0)    IndData(c) = (np, 0, 1, 0) @<r [3]    CtorData(k) = (np, len(fields)) @<r [4]
+  EtaFields(c, a, fields, 0) @<r                                     [5]
+  ------------------------------------------------------------------------------
+  DefEq(a, b) @r
+
+eta-major
+  Infer(a, A) @<r [0]    Red(A, family) @<r (optional) [1]
+  Spine(family) = (family_head, params)    family_head = const(c, us)
+  constructor application, as defeq-struct, with head = const(k, us) and premises [2], [3]
+  EtaFields(c, a, fields, 1) @<r [4]    EtaData(family) @<r [5]
+  ------------------------------------------------------------------------------
+  EtaMajor(a, b) @r
+
+eta-data         Infer(family, S) @<r [0]    Red(S, sort) @<r (optional) [1]
+                 sort = sort l    zero(l) = 0                                   ==>  EtaData(family) @r
+
+defeq-unit
+  Infer(a, A) @<r [0]    Red(A, T) @<r (optional) [1]
+  Spine(T) = (head, params)    head = const(c, levels)    len(levels) = u(c)
+  CtorOf(k, c, 0)    IndData(c) = (np, 0, 1, 0) @<r [2]    CtorData(k) = (np, 0) @<r [3]
+  Infer(b, B) @<r [4]    DefEq(T, B) @<r (optional) [5]
+  ------------------------------------------------------------------------------
+  DefEq(a, b) @r
+```
+
+`EtaFields(c, a, fields, exact)` says that entry `n` of `fields` equals `proj(c, n, a)`:
+definitionally when `exact = 0`, as the same identifier when `exact = 1`. In `eta-major`, the
+constructor's universe array `us` is the family's, and the family is the structure applied to
+exactly its parameters, so `b` is the kernel's `expand_eta_struct` of `a`; `EtaData` excludes a
+proposition, as `to_cnstr_when_structure` does. `IndData(c) = (np, 0, 1, 0)` says that `c` has no
+indices, one constructor, and is not recursive (the kernel's `is_non_rec_structure`).
+
+**Soundness.** `defeq-proj` is congruence for projections (the kernel's `lazy_delta_proj_reduction`
+compares targets; the projection's typing fixes the owner). `defeq-struct` is the kernel's
+`try_eta_struct_core`: `b` is the constructor applied to `np + nf` arguments, the types of `a` and
+`b` are definitionally equal, and every field of `b` equals the corresponding projection of `a`;
+structure eta then gives `a ≡ k params (proj 0 a) … ≡ b`. `defeq-unit` is the kernel's
+`is_def_eq_unit_like`: the type of `a` reduces to a unit-like structure applied to its parameters
+(one constructor without fields), and `b` has the same type, so both equal `k params` by
+structure eta with zero fields. `eta-major` gives `a ≡ b` by structure eta, and `b` is a
+constructor application, so `red-iota-eta` may compute with it.
 
 ## 9. Admission
 
