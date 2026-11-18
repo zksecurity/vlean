@@ -15,11 +15,11 @@ use vlean_spike::{
 };
 
 use crate::{
-    air::{Bus, Inputs, Records, Spec},
+    air::{Bus, Group, Inputs, Records, Spec},
     hash_witness::{DirectBlock, Hashes, Node},
     normalize::{self, digest, expr_kind, level_kind, slot_kind},
     store::{EA_FIELDS, EXPR_FIELDS, LA_FIELDS, LEVEL_FIELDS, SLOT_FIELDS},
-    KernelCircuit,
+    KernelCircuit, Table,
 };
 
 fn integer(n: u64) -> Result<F> {
@@ -939,10 +939,44 @@ impl Witness {
         })
     }
 
+    /// A group's rows are its members' rows in selector order, each built by the member's own
+    /// witness and placed into the shared layout; padding rows are zero. No rows, no trace.
+    fn group_trace(&self, group: &Group) -> Option<Trace> {
+        let total: usize = group
+            .members()
+            .iter()
+            .map(|member| self.rows.get(&member.name).map_or(0, Vec::len))
+            .sum();
+        if total == 0 {
+            return None;
+        }
+        let h = height(total);
+        let mut values = Vec::with_capacity(group.width() * h);
+        let empty = Inputs::default();
+        for (i, member) in group.members().iter().enumerate() {
+            for row in self.rows.get(&member.name).into_iter().flatten() {
+                let local = member.witness(row, &empty, &self.records, &[], false);
+                values.extend(group.place(i, &local));
+            }
+        }
+        values.resize(group.width() * h, F::ZERO);
+        Some(Trace {
+            matrix: RowMajorMatrix::new(values, group.width()),
+            public_values: vec![],
+        })
+    }
+
+    fn table_trace(&self, table: &Table) -> Option<Trace> {
+        match table {
+            Table::Single(spec) => self.trace(spec),
+            Table::Group(group) => self.group_trace(group),
+        }
+    }
+
     fn collect(&self, circuit: &KernelCircuit) -> Traces {
         [None, None]
             .into_iter()
-            .chain(circuit.specs.iter().map(|spec| self.trace(spec)))
+            .chain(circuit.tables.iter().map(|table| self.table_trace(table)))
             .collect()
     }
 }
@@ -1004,22 +1038,39 @@ pub(crate) fn build(
     let messages = |counts, bus: Bus| interactions::messages_on_bus(counts, bus.index());
     witness.scopes(&cert, messages(&counts, Bus::AbstractionScope))?;
     witness.unions(messages(&counts, Bus::AxiomUnion));
-    for (i, spec) in circuit.specs.iter().enumerate() {
-        if matches!(spec.name.as_str(), "abstraction-scope" | "axiom-union") {
-            traces[i + 2] = witness.trace(spec);
+    for (i, table) in circuit.tables.iter().enumerate() {
+        if matches!(table.name(), "abstraction-scope" | "axiom-union") {
+            traces[i + 2] = witness.table_trace(table);
         }
     }
     let counts = interactions::collect_lookups(vk, &traces);
     witness.subsets(messages(&counts, Bus::AxiomSubset))?;
-    for (i, spec) in circuit.specs.iter().enumerate() {
-        if spec.name == "axiom-subset" {
-            traces[i + 2] = witness.trace(spec);
+    for (i, table) in circuit.tables.iter().enumerate() {
+        if table.name() == "axiom-subset" {
+            traces[i + 2] = witness.table_trace(table);
         }
     }
     let mut counts = interactions::collect_lookups(vk, &traces);
     traces[0] = Some(range_trace());
     traces[1] = poseidon_trace(circuit, messages(&counts, Bus::Compress));
-    interactions::assign_multiplicities(vk, &mut traces, &mut counts);
+    assign_multiplicities(circuit, vk, &mut traces, &mut counts);
     counts.retain(|_, count| *count != F::ZERO);
     Ok((traces, counts))
+}
+
+/// Fill every provider multiplicity. In a selector group, provider `k` of member `i` is eligible
+/// only on rows with `sel_i = 1`: elsewhere its message is read from another member's data, and
+/// a count there would violate `(1 - sel_i) * mult = 0`.
+pub(crate) fn assign_multiplicities(
+    circuit: &KernelCircuit,
+    vk: &MultiStarkVerifyingKey<SC>,
+    traces: &mut Traces,
+    counts: &mut interactions::LookupCounts,
+) {
+    interactions::assign_multiplicities_where(vk, traces, counts, |air, k, row| {
+        match air.checked_sub(2).and_then(|i| circuit.tables.get(i)) {
+            Some(Table::Group(group)) => row[group.interaction_member(k)] == F::ONE,
+            _ => true,
+        }
+    });
 }

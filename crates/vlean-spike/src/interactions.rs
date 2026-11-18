@@ -146,6 +146,18 @@ pub fn assign_multiplicities(
     traces: &mut Traces,
     counts: &mut LookupCounts,
 ) {
+    assign_multiplicities_where(vk, traces, counts, |_, _, _| true);
+}
+
+/// As [`assign_multiplicities`], but a provider interaction `k` of AIR `air` receives a count on a
+/// row only when `eligible(air, k, row)` holds. AIRs whose rows serve several rules (selector
+/// groups) use this to keep a count off rows where the provider's message is not that rule's.
+pub fn assign_multiplicities_where(
+    vk: &MultiStarkVerifyingKey<SC>,
+    traces: &mut Traces,
+    counts: &mut LookupCounts,
+    eligible: impl Fn(usize, usize, &[F]) -> bool,
+) {
     for (air_idx, trace) in traces.iter_mut().enumerate() {
         let Some(trace) = trace else { continue };
         let dag = &vk.inner.per_air[air_idx].symbolic_constraints;
@@ -197,6 +209,9 @@ pub fn assign_multiplicities(
                 i + 1 == h,
             );
             for &(k, col) in &providers {
+                if !eligible(air_idx, k, &row[..w]) {
+                    continue;
+                }
                 let int = &dag.interactions[k];
                 let msg: Vec<F> = int.message.iter().map(|&m| vals[m]).collect();
                 if let Some(c) = counts.remove(&(int.bus_index, msg)) {

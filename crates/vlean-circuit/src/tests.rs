@@ -1,3 +1,4 @@
+mod groups;
 mod proving;
 
 use std::{
@@ -397,18 +398,37 @@ fn emitted_certificates_match_replay_commitments() {
 
 #[test]
 fn every_provable_catalog_row_has_its_own_air() {
+    // Each provable rule is implemented by exactly one standalone AIR or exactly one member of
+    // one selector group; AIR names are unique and no group is named after a rule.
     let circuit = KernelCircuit::new();
-    for rule in &vlean_cert::schema::catalog().rules {
+    let catalog = vlean_cert::schema::catalog();
+    for rule in &catalog.rules {
+        let implementations: usize = circuit
+            .tables
+            .iter()
+            .map(|table| match table {
+                crate::Table::Single(spec) => usize::from(spec.name == rule.rule),
+                crate::Table::Group(group) => group
+                    .members()
+                    .iter()
+                    .filter(|member| member.name == rule.rule)
+                    .count(),
+            })
+            .sum();
         assert_eq!(
-            circuit
-                .specs
-                .iter()
-                .filter(|air| air.name == rule.rule)
-                .count(),
+            implementations,
             usize::from(!rule.reference_only),
             "{}",
             rule.rule
         );
+    }
+    let names: Vec<&str> = circuit.tables.iter().map(crate::Table::name).collect();
+    let unique: std::collections::BTreeSet<&str> = names.iter().copied().collect();
+    assert_eq!(unique.len(), names.len());
+    for table in &circuit.tables {
+        if let crate::Table::Group(group) = table {
+            assert!(catalog.rule(&group.name).is_none(), "{}", group.name);
+        }
     }
 }
 
@@ -425,6 +445,37 @@ fn panic_message(payload: &(dyn Any + Send)) -> &str {
         .map(String::as_str)
         .or_else(|| payload.downcast_ref::<&str>().copied())
         .unwrap_or_default()
+}
+
+/// The AIR implementing `rule` and the rows of `rule` in it: every row of a standalone AIR with
+/// `valid = 1`, or every row of a selector group whose selector for `rule` is set.
+fn rule_rows(circuit: &KernelCircuit, traces: &Traces, rule: &str) -> (usize, Vec<usize>) {
+    let (air, member) = circuit.locate(rule).unwrap();
+    let matrix = &traces[air].as_ref().unwrap().matrix;
+    let column = member.unwrap_or(0);
+    let rows = matrix
+        .values
+        .chunks(matrix.width)
+        .enumerate()
+        .filter(|(_, row)| row[column] == F::ONE)
+        .map(|(i, _)| i)
+        .collect();
+    (air, rows)
+}
+
+/// Remove every row of `rule`: drop a standalone AIR's trace, or zero the member's group rows.
+fn remove_rule_rows(circuit: &KernelCircuit, traces: &mut Traces, rule: &str) {
+    let (air, rows) = rule_rows(circuit, traces, rule);
+    match circuit.locate(rule).unwrap().1 {
+        None => traces[air] = None,
+        Some(_) => {
+            let matrix = &mut traces[air].as_mut().unwrap().matrix;
+            let width = matrix.width;
+            for row in rows {
+                matrix.values[row * width..(row + 1) * width].fill(F::ZERO);
+            }
+        }
+    }
 }
 
 fn reject_trace(engine: &Engine, circuit: &KernelCircuit, traces: &Traces, label: &str) {
@@ -537,10 +588,17 @@ fn boundary_air_checks_lazy_import_bindings() {
     // A wire certificate cannot set this flag for a non-definition. Change
     // the opening trace directly to exercise the AIR's independent guard.
     let (opening, spec) = circuit
-        .specs
+        .tables
         .iter()
         .enumerate()
-        .find(|(_, spec)| spec.name == format!("import-opening-{}", crate::store::AXIOM))
+        .find_map(|(i, table)| match table {
+            crate::Table::Single(spec)
+                if spec.name == format!("import-opening-{}", crate::store::AXIOM) =>
+            {
+                Some((i, spec))
+            }
+            _ => None,
+        })
         .unwrap();
     let column = spec.input_column("bind-value").unwrap();
     traces[opening + 2].as_mut().unwrap().matrix.values[column] = F::ONE;
@@ -1720,8 +1778,8 @@ fn iota_requires_the_authenticated_rule_at_its_position() {
 
 #[test]
 fn imported_rule_chain_rejects_an_unused_branch() {
-    use crate::air::Bus;
-    use vlean_spike::interactions::{assign_multiplicities, collect_lookups};
+    use crate::{air::Bus, witness::assign_multiplicities};
+    use vlean_spike::interactions::collect_lookups;
 
     let circuit = KernelCircuit::new();
     let engine = engine();
@@ -1738,7 +1796,7 @@ fn imported_rule_chain_rejects_an_unused_branch() {
     let height = (matrix.values.len() / width).next_power_of_two();
     matrix.values.resize(width * height, F::ZERO);
     let mut counts = collect_lookups(&vk, &traces);
-    assign_multiplicities(&vk, &mut traces, &mut counts);
+    assign_multiplicities(&circuit, &vk, &mut traces, &mut counts);
     counts.retain(|_, count| *count != F::ZERO);
     assert!(!counts.is_empty());
     assert!(counts.keys().all(|(bus, _)| *bus == Bus::RecChain.index()));
@@ -2847,17 +2905,14 @@ fn constructor_fold_requires_every_bound_position() {
     assert!(vlean_refcheck::check(&missing).is_err());
 
     let mut traces = circuit.traces(&honest, &vk).unwrap();
-    let air = (0..circuit.airs().len())
-        .find(|&index| circuit.air_name(index) == Some("family-ctor"))
-        .unwrap();
-    traces[air] = None;
+    remove_rule_rows(&circuit, &mut traces, "family-ctor");
     reject_trace(&engine, &circuit, &traces, "missing constructor chain");
 }
 
 #[test]
 fn mutual_blocks_require_the_complete_ordered_group_and_exact_targets() {
-    use crate::air::Bus;
-    use vlean_spike::interactions::{assign_multiplicities, collect_lookups};
+    use crate::{air::Bus, witness::assign_multiplicities};
+    use vlean_spike::interactions::collect_lookups;
 
     let circuit = KernelCircuit::new();
     let engine = engine();
@@ -2890,17 +2945,15 @@ fn mutual_blocks_require_the_complete_ordered_group_and_exact_targets() {
     // Duplicate a valid member row and rebalance all ordinary lookups.
     // The duplicate has no matching predecessor or successor on the group chain.
     let mut traces = circuit.traces(&honest, &vk).unwrap();
-    let air = (0..traces.len())
-        .find(|&i| circuit.air_name(i) == Some("adm-family"))
-        .unwrap();
+    let (air, rows) = rule_rows(&circuit, &traces, "adm-family");
     let matrix = &mut traces[air].as_mut().unwrap().matrix;
     let width = matrix.width;
-    let duplicate = matrix.values[..width].to_vec();
+    let duplicate = matrix.values[rows[0] * width..(rows[0] + 1) * width].to_vec();
     matrix.values.extend(duplicate);
     let height = (matrix.values.len() / width).next_power_of_two();
     matrix.values.resize(width * height, F::ZERO);
     let mut counts = collect_lookups(&vk, &traces);
-    assign_multiplicities(&vk, &mut traces, &mut counts);
+    assign_multiplicities(&circuit, &vk, &mut traces, &mut counts);
     counts.retain(|_, count| *count != F::ZERO);
     assert!(!counts.is_empty());
     assert!(counts

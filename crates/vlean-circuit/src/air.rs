@@ -13,6 +13,9 @@ use p3_matrix::Matrix;
 use rustc_hash::FxHashMap;
 use vlean_hash::F;
 
+mod group;
+pub(crate) use group::Group;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 #[repr(u16)]
 pub(crate) enum Bus {

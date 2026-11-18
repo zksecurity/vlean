@@ -3,6 +3,7 @@
 mod air;
 mod axiom;
 mod boundary;
+mod groups;
 mod hash_air;
 mod hash_witness;
 mod literal;
@@ -30,7 +31,7 @@ use vlean_spike::{
     Engine, SC,
 };
 
-use air::{Bus, Spec};
+use air::{Bus, Group, Spec};
 
 /// Index of each required public-value AIR in the verifying key.
 pub const IMPORTS_AIR: usize = 2;
@@ -40,8 +41,31 @@ pub const PRIMS_AIR: usize = 4;
 /// Exclusive bound on IDs, ranks and the natural fields of the native circuit.
 pub const INTEGER_LIMIT: u32 = 1 << 28;
 
+/// One registered AIR: a standalone `Spec`, or a selector group of row-local rule AIRs.
+#[derive(Clone)]
+pub(crate) enum Table {
+    Single(Arc<Spec>),
+    Group(Arc<Group>),
+}
+
+impl Table {
+    pub(crate) fn name(&self) -> &str {
+        match self {
+            Table::Single(spec) => &spec.name,
+            Table::Group(group) => &group.name,
+        }
+    }
+
+    fn air(&self) -> AirRef<SC> {
+        match self {
+            Table::Single(spec) => spec.clone(),
+            Table::Group(group) => group.clone(),
+        }
+    }
+}
+
 pub struct KernelCircuit {
-    specs: Vec<Arc<Spec>>,
+    tables: Vec<Table>,
     poseidon: Poseidon2SubChip<F, 1>,
 }
 
@@ -53,6 +77,11 @@ impl Default for KernelCircuit {
 
 impl KernelCircuit {
     pub fn new() -> Self {
+        Self::with_groups(groups::GROUPS)
+    }
+
+    /// The kernel circuit with the given selector groups (`groups::GROUPS` in production).
+    pub(crate) fn with_groups(groups: &[(&str, &[&str])]) -> Self {
         use store::*;
         let mut specs = vec![
             boundary::imports_air(),
@@ -93,7 +122,7 @@ impl KernelCircuit {
         specs.extend(rule::admission_airs());
         specs.push(rule::admission_spans());
         Self {
-            specs: specs.into_iter().map(Arc::new).collect(),
+            tables: groups::tables(specs, groups),
             poseidon: Poseidon2SubChip::new(Poseidon2Config::default().constants),
         }
     }
@@ -103,7 +132,7 @@ impl KernelCircuit {
             Arc::new(RangeAir { bits: 16 }),
             Arc::new(kernel_poseidon2_air(self.poseidon.air.clone())),
         ];
-        airs.extend(self.specs.iter().cloned().map(|spec| spec as AirRef<SC>));
+        airs.extend(self.tables.iter().map(Table::air));
         airs
     }
 
@@ -111,8 +140,31 @@ impl KernelCircuit {
         match index {
             0 => Some("range16"),
             1 => Some("poseidon2"),
-            index => self.specs.get(index - 2).map(|s| s.name.as_str()),
+            index => self.tables.get(index - 2).map(Table::name),
         }
+    }
+
+    /// The rule AIRs compiled into the selector group at `index`, in selector order.
+    pub fn group_members(&self, index: usize) -> Option<Vec<&str>> {
+        match self.tables.get(index.checked_sub(2)?)? {
+            Table::Single(_) => None,
+            Table::Group(group) => Some(group.members().iter().map(|m| m.name.as_str()).collect()),
+        }
+    }
+
+    /// The AIR index implementing `name`, with the selector index when `name` is a group member.
+    pub fn locate(&self, name: &str) -> Option<(usize, Option<usize>)> {
+        self.tables
+            .iter()
+            .enumerate()
+            .find_map(|(index, table)| match table {
+                Table::Single(spec) => (spec.name == name).then_some((index + 2, None)),
+                Table::Group(group) => group
+                    .members()
+                    .iter()
+                    .position(|m| m.name == name)
+                    .map(|member| (index + 2, Some(member))),
+            })
     }
 
     /// Build proving traces from a certificate and this circuit's verifying key.

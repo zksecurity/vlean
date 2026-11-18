@@ -1,0 +1,266 @@
+//! Which rule AIRs share a selector group (DESIGN.md section 8.13).
+//!
+//! Every row of a group pays the LogUp cost of all its members' interactions, so only cold-path
+//! rules are grouped: inductive admission, nested inductives, and their structural helpers. The
+//! hot base calculus stays one AIR per rule. Members must be row-local (`Group::new` checks this).
+
+use std::sync::Arc;
+
+use crate::{
+    air::{Group, Spec},
+    Table,
+};
+
+/// Group name and member rule AIRs, in selector order.
+pub(crate) const GROUPS: &[(&str, &[&str])] = &[
+    // The two widest admission AIRs: inductive family members and their constructors.
+    ("group-family-member", &["adm-family", "family-ctor"]),
+    (
+        "group-admission",
+        &[
+            "adm-empty",
+            "adm-direct",
+            "adm-direct-prop",
+            "adm-family-type",
+            "adm-family-block",
+            "direct-start",
+        ],
+    ),
+    (
+        "group-direct",
+        &[
+            "direct-nullary",
+            "direct-unary",
+            "direct-field",
+            "ctor-parent",
+            "ctor-field",
+        ],
+    ),
+    (
+        "group-family-hyps",
+        &[
+            "family-hyps-nil",
+            "family-hyps-plain",
+            "family-hyps-rec",
+            "family-hyps-erased",
+        ],
+    ),
+    (
+        "group-telescope",
+        &[
+            "tele-nil",
+            "tele-snoc",
+            "open-tele-nil",
+            "open-tele-snoc",
+            "positive-plain",
+            "positive-target",
+            "positive-pi",
+        ],
+    ),
+    (
+        "group-structural",
+        &[
+            "concat-nil",
+            "concat-snoc",
+            "apps-nil",
+            "apps-snoc",
+            "close-pi-nil",
+            "close-pi-snoc",
+            "close-lam-nil",
+            "close-lam-snoc",
+            "locals-after-nil",
+            "locals-after-snoc",
+            "contains-nil",
+            "contains-snoc",
+            "reverse-nil",
+            "reverse-snoc",
+            "array-occurs-nil",
+            "array-occurs-snoc",
+            "pi-tail-nil",
+            "pi-tail-step",
+            "lam-tail-nil",
+            "lam-tail-step",
+        ],
+    ),
+    (
+        "group-occurs",
+        &[
+            "occurs-app",
+            "occurs-const",
+            "occurs-lam",
+            "occurs-leaf",
+            "occurs-proj",
+            "occurs-let",
+            "occurs-pi",
+            "uniform-plain",
+            "uniform-target",
+            "uniform-app",
+            "uniform-lam",
+            "uniform-pi",
+            "uniform-proj",
+            "uniform-let",
+            "annotation-leaf",
+            "annotation-const",
+            "annotation-step",
+            "scope-clear",
+        ],
+    ),
+    (
+        "group-inductive-helpers",
+        &[
+            "ind-member-nil",
+            "ind-member-snoc",
+            "lparams-nil",
+            "lparams-snoc",
+            "lam-prefix-nil",
+            "lam-prefix-step",
+            "bvar-app-nil",
+            "bvar-app-snoc",
+            "nat-add-nil",
+            "nat-add-snoc",
+            "block-type",
+            "ind-args-base",
+            "ind-args-snoc",
+            "ind-app",
+        ],
+    ),
+    (
+        "group-block-digest",
+        &[
+            "bldigest",
+            "block-digest-0",
+            "block-digest-2",
+            "block-digest-3",
+            "block-digest-4",
+            "block-digest-5",
+            "block-digest-6",
+            "block-digest-7",
+            "block-digest-8",
+            "block-digest-9",
+            "block-digest-10",
+            "block-digest-self",
+            "block-index-nil",
+            "block-index-snoc",
+        ],
+    ),
+    (
+        "group-family-fields",
+        &[
+            "family-fields-nil",
+            "family-fields-prop",
+            "family-fields-snoc",
+            "nested-ctors-nil",
+            "nested-ctors-step",
+            "nested-ctors-seal",
+            "template-absent-nil",
+            "template-absent-step",
+            "nested-template-nil",
+            "nested-template-snoc",
+        ],
+    ),
+    (
+        "group-nested-site",
+        &[
+            "nested-copy-type",
+            "nested-copy-ctor",
+            "nested-miss-head",
+            "nested-miss-constant",
+            "nested-site-short",
+            "nested-site-clear",
+            "nested-site-replace",
+        ],
+    ),
+    (
+        "group-nested-expand-a",
+        &[
+            "nested-expand-leaf",
+            "nested-expand-const",
+            "nested-expand-shadow",
+            "nested-expand-app",
+            "nested-expand-lam",
+            "nested-expand-pi",
+        ],
+    ),
+    (
+        "group-nested-expand-b",
+        &[
+            "nested-expand-let",
+            "nested-expand-proj",
+            "nested-expand-reuse",
+            "nested-expand-new",
+        ],
+    ),
+    (
+        "group-nested-visit",
+        &[
+            "nested-visit-nil",
+            "nested-visit-step",
+            "nested-group-nil",
+            "nested-group-step",
+        ],
+    ),
+    (
+        "group-nested-scan",
+        &[
+            "nested-scan-nil",
+            "nested-scan-original",
+            "nested-scan-aux",
+            "nested-scan-finish",
+        ],
+    ),
+    (
+        "group-nested-restore-a",
+        &[
+            "nested-restore-plain",
+            "nested-restore-alias",
+            "nested-restore-type",
+            "nested-restore-ctor",
+            "nested-restore-rec",
+            "nested-restore-rule",
+        ],
+    ),
+    (
+        "group-nested-restore-b",
+        &[
+            "nested-restore-app",
+            "nested-restore-lam",
+            "nested-restore-pi",
+            "nested-restore-let",
+            "nested-restore-proj",
+        ],
+    ),
+    (
+        "group-nested-recursor",
+        &[
+            "nested-recursor-type",
+            "nested-recursor-rule",
+            "nested-map-seal",
+        ],
+    ),
+];
+
+/// Compile `groups` out of `specs`. Ungrouped specs keep their order and come first.
+pub(crate) fn tables(specs: Vec<Spec>, groups: &[(&str, &[&str])]) -> Vec<Table> {
+    let table = groups;
+    let mut specs: Vec<Option<Spec>> = specs.into_iter().map(Some).collect();
+    let mut groups = Vec::with_capacity(table.len());
+    for &(name, rules) in table {
+        let members = rules
+            .iter()
+            .map(|&rule| {
+                let index = specs
+                    .iter()
+                    .position(|spec| spec.as_ref().is_some_and(|spec| spec.name == rule))
+                    .unwrap_or_else(|| panic!("group {name}: no ungrouped AIR named {rule}"));
+                specs[index].take().unwrap()
+            })
+            .collect();
+        groups.push(Table::Group(Arc::new(Group::new(name, members))));
+    }
+    specs
+        .into_iter()
+        .flatten()
+        .map(|spec| Table::Single(Arc::new(spec)))
+        .chain(groups)
+        .collect()
+}
