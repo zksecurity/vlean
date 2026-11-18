@@ -2369,6 +2369,222 @@ fn nested_site_discovers_and_reuses_its_container_template() {
 }
 
 #[test]
+fn nested_constructor_list_requires_every_source_constructor() {
+    use vlean_cert::{ArrayNode, ExpressionArray};
+
+    let (mut cert, importer) = emit_with_importer(INDUCTIVES, &["Nat", "Nat.zero", "Nat.succ"]);
+    let (c, entries) = (cert.exports[0], [cert.exports[1], cert.exports[2]]);
+    let nat = importer
+        .decls
+        .iter()
+        .find(|d| importer.name_string(d.name) == "Nat")
+        .unwrap();
+    let source = &importer.blocks[nat.block.unwrap() as usize];
+    let root = hash::to_u32s(&source.address);
+    let seq = |slot| {
+        let row = cert
+            .stores
+            .expressions
+            .rows
+            .iter()
+            .find(|e| matches!(e.node.node, ExprNode::Const { slot: id, .. } if id == slot))
+            .unwrap();
+        let ExprNode::Const { levels, .. } = row.node.node else {
+            unreachable!()
+        };
+        (row.seq, levels)
+    };
+    let (head, us) = seq(c);
+    let entries = entries.map(|k| (k, seq(k).0, cert.slots.rows[k as usize].node.ty));
+    let admission = cert
+        .rules
+        .iter()
+        .find(|r| r.rule == "adm-direct")
+        .unwrap()
+        .rank
+        .unwrap();
+    let arrays = &mut cert.stores.expression_arrays.rows;
+    let nil = arrays
+        .iter()
+        .find(|row| row.node.node == ArrayNode::Nil)
+        .unwrap()
+        .seq;
+    let mut snoc = |prefix, entry, len| {
+        let seq = arrays.len() as u64;
+        arrays.push(Row {
+            seq,
+            tag: 0,
+            node: ExpressionArray {
+                node: ArrayNode::Snoc { prefix, entry },
+                len,
+                lbr: 0,
+                fvb: 0,
+            },
+        });
+        seq
+    };
+    let row = |rule: &str, fields: &[(&str, u64)], rank| RuleInstance {
+        rule: rule.into(),
+        fields: fields
+            .iter()
+            .map(|&(key, val)| (key.into(), Field::Integer(val)))
+            .collect(),
+        rank,
+    };
+    let raw_first = snoc(nil, entries[0].2, 1);
+    let ctor_first = snoc(nil, entries[0].1, 1);
+    let raw = snoc(raw_first, entries[1].2, 2);
+    let ctors = snoc(ctor_first, entries[1].1, 2);
+    let with_digest = |mut row: RuleInstance, key: &str, value| {
+        row.fields.insert(key.into(), Field::Digest(value));
+        row
+    };
+    let ctx = [
+        ("c", c),
+        ("us", us),
+        ("args", nil),
+        ("params", nil),
+        ("raw", raw),
+        ("ctors", ctors),
+    ];
+    cert.rules.extend([
+        with_digest(
+            row(
+                "block-type",
+                &[("c", c), ("u", 0), ("i", 0), ("params", 0), ("count", 1)],
+                None,
+            ),
+            "chain",
+            hash::to_u32s(&source.spec_chain),
+        ),
+        row("nested-ctors-nil", &ctx, Some(admission)),
+        row("locals-after-nil", &[("xs", nil), ("d", 0)], None),
+        row("apps-nil", &[("f", head), ("xs", nil)], None),
+        row("close-lam-nil", &[("e", head), ("xs", nil)], None),
+    ]);
+    let mut previous = admission;
+    for (j, (k, entry, ty)) in entries.into_iter().enumerate() {
+        let j = j as u64;
+        cert.rules.extend([
+            with_digest(
+                row(
+                    "ctor-parent",
+                    &[("c", c), ("k", k), ("i", 0), ("j", j)],
+                    None,
+                ),
+                "root",
+                root,
+            ),
+            row("pi-tail-nil", &[("t", ty)], None),
+            row("linst-skip", &[("e", ty), ("us", us)], None),
+            row("inst-skip", &[("e", ty), ("s", nil), ("k", 0)], None),
+            row("close-pi-nil", &[("e", ty), ("xs", nil)], None),
+            with_digest(
+                row(
+                    "nested-copy-ctor",
+                    &[
+                        ("c", c),
+                        ("k", k),
+                        ("j", j),
+                        ("u", 0),
+                        ("np", 0),
+                        ("count", 1),
+                        ("i", 0),
+                        ("t", ty),
+                        ("us", us),
+                        ("args", nil),
+                        ("params", nil),
+                        ("shifted", ty),
+                        ("tail", ty),
+                        ("instance", ty),
+                        ("out", ty),
+                        ("premise_0_rank", admission),
+                    ],
+                    Some(admission + 1),
+                ),
+                "root",
+                root,
+            ),
+        ]);
+        for (array, prefix, e) in [(raw, raw_first, ty), (ctors, ctor_first, entry)] {
+            if j == 0 {
+                cert.rules.push(row(
+                    "get-last",
+                    &[("a", prefix), ("p", nil), ("e", e), ("i", j)],
+                    None,
+                ));
+                cert.rules.push(row(
+                    "get-prev",
+                    &[
+                        ("a", array),
+                        ("p", prefix),
+                        ("e", e),
+                        ("i", j),
+                        (
+                            "tail",
+                            if array == raw {
+                                entries[1].2
+                            } else {
+                                entries[1].1
+                            },
+                        ),
+                    ],
+                    None,
+                ));
+            } else {
+                cert.rules.push(row(
+                    "get-last",
+                    &[("a", array), ("p", prefix), ("e", e), ("i", j)],
+                    None,
+                ));
+            }
+        }
+        let mut fields = ctx.to_vec();
+        fields.extend([
+            ("j", j),
+            ("k", k),
+            ("entry", entry),
+            ("ty", ty),
+            ("premise_0_rank", previous),
+            ("premise_1_rank", admission + 1),
+        ]);
+        previous = admission + 2 + j;
+        cert.rules
+            .push(row("nested-ctors-step", &fields, Some(previous)));
+    }
+    let mut fields = ctx.to_vec();
+    fields.extend([
+        ("recipe", head),
+        ("head", head),
+        ("app", head),
+        ("np", 0),
+        ("ni", 0),
+        ("nctors", 2),
+        ("is_rec", 1),
+        ("premise_0_rank", admission),
+        ("premise_1_rank", previous),
+    ]);
+    cert.rules
+        .push(row("nested-ctors-seal", &fields, Some(previous + 1)));
+
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+    vlean_refcheck::check(&cert).unwrap();
+    let traces = circuit.traces(&cert, &vk).unwrap();
+    engine.debug(&circuit.airs(), &proving_ctx(&traces));
+    cert.rules.remove(cert.rules.len() - 2);
+    assert!(vlean_refcheck::check(&cert).is_err());
+    let (traces, _) = crate::witness::build(&circuit, &cert, &vk).unwrap();
+    reject_trace(
+        &engine,
+        &circuit,
+        &traces,
+        "missing nested constructor copy",
+    );
+}
+
+#[test]
 fn projection_checks_the_dependent_prefix_and_the_reduced_field() {
     let circuit = KernelCircuit::new();
     let engine = engine();

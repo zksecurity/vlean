@@ -913,6 +913,12 @@ binds the result to the auxiliary slot, and commits the recipe with the
 constructor's actual parameter binder types. Discovery advances by the full
 source count and replaces the application with the matching sibling.
 
+Each auxiliary recipe also opens its complete source constructor list. The
+constructor fold authenticates every constructor position and binds the
+specialized raw type at that position. The seal uses the source inductive's
+constructor count and closes the same container application to the recipe, so
+later traversal can recover its raw constructors and their source slots.
+
 ## 10. Batch boundary
 
 **Import rows** (section 8.11). Each row looks up `Slot(c, kind, u, t, v)`, holds a core and its
@@ -1305,6 +1311,9 @@ for the ranked `NestedExpand` fact over that same context.
 | `template-absent-step` | E: `entry, tail`; EA: `templates`; N: `i, nparams`; D: `D, entry-digest` | `TemplateAbsent(templates,nparams,i+1,D)` | — |
 | `nested-group-nil` | EA: `args, block, params, shadows, templates`; LA: `us`; N: `count, np, start, u`; D: `root` | `NestedTypeGroup(block,shadows,templates,params,args,us,start,u,np,count,root,0)` | — |
 | `nested-group-step` | Fields of `nested-group-nil`, E: `app, entry, head, out, recipe`; C: `source, target`; N: `i` | `NestedTypeGroup(block,shadows,templates,params,args,us,start,u,np,count,root,i+1)` | 0: `NestedTypeGroup(block,shadows,templates,params,args,us,start,u,np,count,root,i)`; 1: `NestedCopy(source,source,us,args,params,out)` |
+| `nested-ctors-nil` | C: `c`; LA: `us`; EA: `args, ctors, params, raw` | `NestedCtorCopies(c,us,args,params,raw,ctors,0)` @r | — |
+| `nested-ctors-step` | Fields of `nested-ctors-nil`, E: `entry, ty`; C: `k`; N: `j` | `NestedCtorCopies(c,us,args,params,raw,ctors,j+1)` @r | 0: `NestedCtorCopies(c,us,args,params,raw,ctors,j)`; 1: `NestedCopy(c,k,us,args,params,ty)` |
+| `nested-ctors-seal` | Fields of `nested-ctors-nil`, E: `app, head, recipe`; N: `is_rec, nctors, ni, np` | `NestedCtorList(recipe,raw,ctors)` @r | 0: `IndData(c,np,ni,nctors,is_rec)`; 1: `NestedCtorCopies(c,us,args,params,raw,ctors,nctors)` |
 
 ### 14.2 Import info fields
 

@@ -159,7 +159,7 @@ fn import_info_contract_distinguishes_addresses_from_infos() {
 fn complete_inventory_is_consistent_and_every_field_shape_is_checked() {
     let c = catalog();
     assert_eq!(c.version, VERSION);
-    assert_eq!(c.rules.len(), 220);
+    assert_eq!(c.rules.len(), 223);
     assert_eq!(c.imports.len(), 7);
     assert_eq!(
         c.rules

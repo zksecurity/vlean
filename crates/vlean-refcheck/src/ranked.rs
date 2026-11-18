@@ -42,6 +42,8 @@ enum Fact {
     NestedMiss(Id, Id),
     NestedExpand([u64; 5], Id, Id, u64, u64),
     NestedTypeGroup([u64; 10], vlean_cert::Digest, u64),
+    NestedCtorCopies([u64; 6], u64),
+    NestedCtorList(Id, Id, Id),
 }
 
 #[derive(Default)]
@@ -165,6 +167,8 @@ impl Facts {
             replay.nested_expand(form, hashes)?
         } else if name.starts_with("nested-group-") {
             replay.nested_type_group(name == "nested-group-step")?
+        } else if let Some(form) = name.strip_prefix("nested-ctors-") {
+            replay.nested_ctor_list(form)?
         } else if name.starts_with("nested-site-") {
             replay.nested_site(name)?
         } else if matches!(

@@ -58,4 +58,50 @@ impl Replay<'_, '_> {
         };
         Ok(Fact::NestedTypeGroup(context, root, end))
     }
+
+    pub(in crate::ranked) fn nested_ctor_list(&self, form: &str) -> Result<Fact> {
+        use StructuralFact::{Apps, CloseLam, CtorOf, Get};
+        let n = |key: &str| self.n(key);
+        let context = ["c", "us", "args", "params", "raw", "ctors"].map(n);
+        let [c, us, args, params, raw, ctors] = context;
+        if form == "seal" {
+            let [recipe, head, app, np, ni, nctors, is_rec] =
+                ["recipe", "head", "app", "np", "ni", "nctors", "is_rec"].map(n);
+            self.premise(0, Fact::IndData(c, [np, ni, nctors, is_rec]))?;
+            self.premise(1, Fact::NestedCtorCopies(context, nctors))?;
+            require(
+                self.stores.expression_arrays.get(raw)?.len == nctors
+                    && self.stores.expression_arrays.get(ctors)?.len == nctors
+                    && self.stores.expression_arrays.get(args)?.len == np
+                    && self.stores.level_arrays.get(us)?.len == self.stores.slots.get(c)?.u,
+                "nested specialization has an incomplete constructor list",
+            )?;
+            self.expr(
+                "head",
+                ExprNode::Const {
+                    slot: c,
+                    levels: us,
+                },
+            )?;
+            self.structural.premise(Apps(head, args, app))?;
+            self.structural.premise(CloseLam(app, params, recipe))?;
+            return Ok(Fact::NestedCtorList(recipe, raw, ctors));
+        }
+        let end = if form == "step" {
+            let [j, k, entry, ty] = ["j", "k", "entry", "ty"].map(n);
+            self.premise(0, Fact::NestedCtorCopies(context, j))?;
+            self.premise(1, Fact::NestedCopy([c, k, us, args, params, ty]))?;
+            self.structural.premise(CtorOf(k, c, j))?;
+            self.structural.premise(Get(raw, j, ty))?;
+            self.structural.premise(Get(ctors, j, entry))?;
+            require(
+                matches!(self.stores.expressions.get(entry)?.node, ExprNode::Const { slot, .. } if slot == k),
+                "nested constructor copy uses a different source slot",
+            )?;
+            j + 1
+        } else {
+            0
+        };
+        Ok(Fact::NestedCtorCopies(context, end))
+    }
 }

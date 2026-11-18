@@ -3596,6 +3596,77 @@
       ]
     },
     {
+      "rule": "nested-ctors-nil",
+      "fields": {
+        "c": "slot",
+        "us": "level_array",
+        "args": "expression_array",
+        "params": "expression_array",
+        "raw": "expression_array",
+        "ctors": "expression_array"
+      },
+      "ranked": true,
+      "conclusion": "NestedCtorCopies(c,us,args,params,raw,ctors,0)",
+      "premises": []
+    },
+    {
+      "rule": "nested-ctors-step",
+      "fields": {
+        "c": "slot",
+        "us": "level_array",
+        "args": "expression_array",
+        "params": "expression_array",
+        "raw": "expression_array",
+        "ctors": "expression_array",
+        "k": "slot",
+        "entry": "expression",
+        "ty": "expression",
+        "j": "natural"
+      },
+      "ranked": true,
+      "conclusion": "NestedCtorCopies(c,us,args,params,raw,ctors,j+1)",
+      "premises": [
+        {
+          "fact": "NestedCtorCopies(c,us,args,params,raw,ctors,j)",
+          "optional_equal": null
+        },
+        {
+          "fact": "NestedCopy(c,k,us,args,params,ty)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "nested-ctors-seal",
+      "fields": {
+        "c": "slot",
+        "us": "level_array",
+        "args": "expression_array",
+        "params": "expression_array",
+        "raw": "expression_array",
+        "ctors": "expression_array",
+        "recipe": "expression",
+        "head": "expression",
+        "app": "expression",
+        "np": "natural",
+        "ni": "natural",
+        "nctors": "natural",
+        "is_rec": "natural"
+      },
+      "ranked": true,
+      "conclusion": "NestedCtorList(recipe,raw,ctors)",
+      "premises": [
+        {
+          "fact": "IndData(c,np,ni,nctors,is_rec)",
+          "optional_equal": null
+        },
+        {
+          "fact": "NestedCtorCopies(c,us,args,params,raw,ctors,nctors)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
       "rule": "ctor-field",
       "fields": {
         "c": "slot",
