@@ -2,13 +2,16 @@ use super::*;
 
 mod expand;
 mod group;
+mod levels;
 mod map;
+mod publish;
 mod recursor;
 mod restore;
 mod scan;
+mod spec;
 
 impl Replay<'_, '_> {
-    pub(super) fn nested_copy(&self, ctor: bool) -> Result<Fact> {
+    pub(super) fn nested_copy(&self, ctor: bool, simplified: bool) -> Result<Fact> {
         use StructuralFact::{
             ArrayReverse, BlockType, ClosePi, CtorOf, Inst, LInst, LocalsAfter, PiTail,
         };
@@ -35,8 +38,16 @@ impl Replay<'_, '_> {
             "nested specialization has the wrong number of levels or arguments",
         )?;
         let reversed = n("reversed");
+        let raw = if simplified {
+            n("raw_shifted")
+        } else {
+            shifted
+        };
+        if simplified {
+            levels::check(self.stores, raw, shifted)?;
+        }
         for fact in [
-            LInst(ty, levels, shifted),
+            LInst(ty, levels, raw),
             PiTail(shifted, np, tail),
             ArrayReverse(args, reversed),
             Inst(tail, reversed, 0, instance),

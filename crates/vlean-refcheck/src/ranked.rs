@@ -54,6 +54,9 @@ enum Fact {
     NestedTemplatesChecked(Id, Id),
     NestedRecType([u64; 9], [u64; 8], [u64; 9], [u64; 4]),
     NestedRecRule([u64; 9], [u64; 8], [u64; 9], [u64; 6]),
+    NestedCtorSpec([u64; 9], [u64; 3], vlean_cert::Digest),
+    NestedBlockSpec([u64; 9], [u64; 2], vlean_cert::Digest),
+    NestedRoot([u64; 9], vlean_cert::Digest),
 }
 
 #[derive(Default)]
@@ -66,6 +69,8 @@ pub(crate) struct Facts {
     family_ctors: FxHashMap<(Id, u64, u64, u64), family::Constructor>,
     rec_items: FxHashSet<(Id, u64, hash::Digest)>,
     recursive_blocks: FxHashSet<(Id, u64)>,
+    nested_members: FxHashMap<(Id, u64, u64), RuleInstance>,
+    nested_rules: FxHashMap<(Id, u64, u64, u64), RuleInstance>,
 }
 
 impl Facts {
@@ -169,8 +174,8 @@ impl Facts {
             replay.eta_major()?
         } else if name == "eta-data" {
             replay.eta_data()?
-        } else if matches!(name, "nested-copy-type" | "nested-copy-ctor") {
-            replay.nested_copy(name == "nested-copy-ctor")?
+        } else if name.starts_with("nested-copy-") || name.starts_with("nested-native-copy-") {
+            replay.nested_copy(name.ends_with("-ctor"), name.starts_with("nested-native-"))?
         } else if name.starts_with("nested-miss-") {
             replay.nested_miss(name == "nested-miss-constant")?
         } else if let Some(form) = name.strip_prefix("nested-expand-") {
@@ -191,6 +196,8 @@ impl Facts {
             replay.nested_check_templates(name == "nested-template-snoc")?
         } else if name.starts_with("nested-recursor-") {
             replay.nested_recursor(name == "nested-recursor-rule", hashes)?
+        } else if let Some(form) = name.strip_prefix("nested-spec-") {
+            replay.nested_spec(form, hashes)?
         } else if name.starts_with("nested-site-") {
             replay.nested_site(name)?
         } else if matches!(
@@ -326,6 +333,11 @@ impl Facts {
                 self.rec_item(rec, j as u64, rec_rule(stores, hashes, ctor, rhs, fields)?);
                 self.constructor(ctor, 0, fields, rank);
             }
+            return Ok(());
+        } else if name == "adm-nested-block" {
+            let publication = replay.nested_publication(hashes)?;
+            return self.finish_nested(publication, rank, stores, hashes);
+        } else if matches!(name, "nested-publish-member" | "nested-publish-rule") {
             return Ok(());
         } else if name.starts_with("adm-") {
             let id = replay.admission()?;

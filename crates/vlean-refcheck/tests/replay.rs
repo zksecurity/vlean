@@ -15,6 +15,7 @@ const PHASE: &str = include_str!("../../../tests/lean/PhaseA.ndjson");
 const INIT: &str = include_str!("../../../tests/lean/InitSelected.ndjson");
 const EXISTS_TRUE_LEFT: &str = include_str!("../../../tests/lean/ExistsTrueLeft.ndjson");
 const ETA_DOMAIN: &str = include_str!("../../../tests/lean/EtaDomain.ndjson");
+const NESTED: &str = include_str!("../../../tests/lean/NestedAdmission.ndjson");
 const PHASE_EXPORTS: &[&str] = &[
     "baseP",
     "baseProof",
@@ -117,6 +118,111 @@ fn honest_batches_match_importer_commitments() {
             assert_eq!(check(&read).unwrap(), batch);
         }
     }
+}
+
+#[test]
+fn nested_batches_match_every_importer_core() {
+    let roots = [
+        "Rose",
+        "ArrayRose",
+        "Layers",
+        "Repeated",
+        "RankedRose",
+        "LeftNested",
+        "RightNested",
+        "ReflexiveRose",
+        "NestedProp",
+        "TwoParameters",
+        "NestedAxiom",
+    ];
+    let mut importer = vlean_import::Import::new();
+    importer.read(Cursor::new(NESTED)).unwrap();
+    let members: Vec<_> = importer
+        .decls
+        .iter()
+        .enumerate()
+        .filter_map(|(i, d)| {
+            let name = importer.name_string(d.name);
+            roots
+                .contains(&name.split('.').next().unwrap())
+                .then_some((i, name))
+        })
+        .collect();
+    for root in roots {
+        assert!(members.iter().any(|(_, n)| n == root));
+        assert!(members.iter().any(|(_, n)| n == &format!("{root}.rec")));
+    }
+    assert!(members.iter().any(|(_, n)| n == "TwoParameters.rec_1"));
+    let names: Vec<_> = members.iter().map(|(_, name)| name.as_str()).collect();
+    let (mut cert, _) = emit(NESTED, &names);
+    assert!(cert
+        .rules
+        .iter()
+        .any(|row| row.rule == "nested-native-copy-type"));
+    cert.rules.reverse();
+    let replayed = check(&cert).unwrap();
+    let expected = members
+        .iter()
+        .map(|(i, _)| importer.core(*i as u32))
+        .collect::<Vec<_>>();
+    let mut expected: Vec<_> = expected.iter().map(hash::to_u32s).collect();
+    let mut actual: Vec<_> = replayed
+        .exports
+        .iter()
+        .map(|core| {
+            hash::to_u32s(&hash::core(
+                &hash::from_u32s(core.address),
+                &hash::from_u32s(core.info),
+                &hash::from_u32s(core.axioms),
+            ))
+        })
+        .collect();
+    expected.sort_unstable();
+    actual.sort_unstable();
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn nested_seal_checks_rules_root_axioms_and_span() {
+    let (honest, _) = emit(NESTED, &["NestedAxiom", "NestedAxiom.rec_1"]);
+    check(&honest).unwrap();
+    let mut missing = honest.clone();
+    let index = missing
+        .rules
+        .iter()
+        .position(|r| r.rule == "nested-publish-rule")
+        .unwrap();
+    missing.rules.remove(index);
+    reject(&missing, "missing restored nested rule publication");
+
+    let mut root = honest.clone();
+    let Field::Digest(digest) = row_mut(&mut root, "adm-nested-block")
+        .fields
+        .get_mut("root")
+        .unwrap()
+    else {
+        unreachable!();
+    };
+    digest[0] ^= 1;
+    assert!(check(&root).is_err());
+
+    let mut axioms = honest.clone();
+    let empty = axioms
+        .stores
+        .axiom_sets
+        .iter()
+        .find(|set| set.addresses.as_deref() == Some(&[]))
+        .unwrap()
+        .id;
+    let row = row_mut(&mut axioms, "adm-nested-block");
+    assert_ne!(n(row, "ax"), empty);
+    set(row, "ax", empty);
+    reject(&axioms, "nested block axiom set mismatch");
+
+    let mut interval = honest;
+    let row = row_mut(&mut interval, "adm-nested-block");
+    set(row, "first", n(row, "first") + 1);
+    assert!(check(&interval).is_err());
 }
 
 #[test]

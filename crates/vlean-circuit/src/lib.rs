@@ -87,6 +87,7 @@ impl KernelCircuit {
             vlean_cert::schema::catalog()
                 .rules
                 .iter()
+                .filter(|schema| !schema.reference_only)
                 .filter_map(rule::build),
         );
         specs.extend(rule::admission_airs());
@@ -121,6 +122,16 @@ impl KernelCircuit {
         certificate: &vlean_cert::Certificate,
         vk: &MultiStarkVerifyingKey<SC>,
     ) -> eyre::Result<vlean_spike::interactions::Traces> {
+        if let Some(row) = certificate.rules.iter().find(|row| {
+            vlean_cert::schema::catalog()
+                .rule(&row.rule)
+                .is_some_and(|schema| schema.reference_only)
+        }) {
+            eyre::bail!(
+                "certificate rule {} requires the reference checker",
+                row.rule
+            );
+        }
         let (traces, missing) = witness::build(self, certificate, vk)?;
         eyre::ensure!(
             missing.is_empty(),

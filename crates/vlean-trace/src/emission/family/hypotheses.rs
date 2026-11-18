@@ -72,7 +72,7 @@ impl Recording {
                 hypotheses.push(Recursion::Plain);
                 continue;
             }
-            self.uniform_occurrences(tc, domain, ctx)?;
+            self.uniform_occurrences(tc, domain, ctx.members, ctx.universes, ctx.params)?;
             let view = self.recursive_field_view(tc, domain, ctx, serial)?;
             let terminal = view.terminal;
             if !self.occurs(tc, terminal, ctx.members)? {
@@ -182,15 +182,17 @@ impl Recording {
         })
     }
 
-    fn uniform_occurrences(
+    pub(in crate::emission) fn uniform_occurrences(
         &mut self,
         tc: &TypeChecker<'_>,
         e: E,
-        context: &HypothesisContext<'_>,
+        members: &[E],
+        universes: &[L],
+        arguments: &[E],
     ) -> R<()> {
-        let block = self.expression_array(context.members);
-        let params = self.expression_array(context.params);
-        let levels = self.level_array(context.universes);
+        let block = self.expression_array(members);
+        let params = self.expression_array(arguments);
+        let levels = self.level_array(universes);
         let key = self.key("uniform", &[], vec![e as u64, block, params, levels]);
         if self.memo.contains_key(&key) {
             return Ok(());
@@ -203,23 +205,16 @@ impl Recording {
         ];
         let store = &tc.env.store;
         let head = store.app_fn(e);
-        let form = if !self.occurs(tc, e, context.members)? {
+        let form = if !self.occurs(tc, e, members)? {
             "uniform-plain"
-        } else if matches!(store.node(head), ExprNode::Const(name, _) if context.targets.iter().any(|t| t.name == name))
-            && store.app_num_args(e) == context.params.len()
+        } else if matches!(store.node(head), ExprNode::Const(name, _) if members.iter().any(|&entry| matches!(store.node(entry), ExprNode::Const(target, _) if target == name)))
+            && store.app_num_args(e) == arguments.len()
         {
-            let i = self.inductive_application(
-                tc,
-                e,
-                context.members,
-                context.universes,
-                context.params,
-                0,
-            )?;
+            let i = self.inductive_application(tc, e, members, universes, arguments, 0)?;
             row.push(("i", i as u64));
             "uniform-target"
         } else if let ExprNode::Proj(_, _, x) = store.node(e) {
-            self.uniform_occurrences(tc, x, context)?;
+            self.uniform_occurrences(tc, x, members, universes, arguments)?;
             row.push(("x", x as u64));
             "uniform-proj"
         } else {
@@ -230,11 +225,11 @@ impl Recording {
                 ExprNode::Let(a, v, b) => ("uniform-let", a, b, Some(v)),
                 _ => return Self::unsupported("nonuniform occurrence of the inductive block"),
             };
-            self.uniform_occurrences(tc, a, context)?;
-            self.uniform_occurrences(tc, b, context)?;
+            self.uniform_occurrences(tc, a, members, universes, arguments)?;
+            self.uniform_occurrences(tc, b, members, universes, arguments)?;
             row.extend([("a", a as u64), ("b", b as u64)]);
             if let Some(v) = v {
-                self.uniform_occurrences(tc, v, context)?;
+                self.uniform_occurrences(tc, v, members, universes, arguments)?;
                 row.push(("v", v as u64));
             }
             form

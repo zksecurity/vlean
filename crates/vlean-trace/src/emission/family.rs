@@ -133,7 +133,8 @@ impl Recording {
                 .collect();
             let block = r.expression_array(&members);
             let mut tc = TypeChecker::new(env, opts);
-            let (first_rank, stages) = r.stage_family_types(&mut tc, &sources, &members, block)?;
+            let (first_rank, stages) =
+                r.stage_inductive_types(&mut tc, types, &members, block, 0)?;
 
             let scope = &first.rec.lparams;
             r.set_scope(scope.clone());
@@ -400,17 +401,17 @@ impl Recording {
         result
     }
 
-    fn stage_family_types(
+    pub(super) fn stage_inductive_types(
         &mut self,
         tc: &mut TypeChecker<'_>,
-        sources: &[Source<'_>],
+        types: &[ConstInfo],
         members: &[E],
         block: u64,
+        rank_floor: u64,
     ) -> R<(u64, Vec<usize>)> {
         let mut formed = Vec::with_capacity(members.len());
-        let mut floor = self.last_admission_rank;
-        for source in sources {
-            let ty = source.ind;
+        let mut floor = self.last_admission_rank.max(rank_floor);
+        for ty in types {
             self.set_scope(ty.lparams.clone());
             if self.occurs(tc, ty.ty, members)? {
                 return Self::unsupported("an inductive type mentions its block");
@@ -423,14 +424,14 @@ impl Recording {
         }
         let mut stage = Vec::with_capacity(members.len());
         let mut first = 0;
-        for (i, ((source, proof), &entry)) in sources.iter().zip(formed).zip(members).enumerate() {
-            self.set_scope(source.ind.lparams.clone());
+        for (i, ((ty, proof), &entry)) in types.iter().zip(formed).zip(members).enumerate() {
+            self.set_scope(ty.lparams.clone());
             self.get_expr(block, i, entry)?;
             stage.push(self.rules.len());
             first = self.push_with_floor(
                 "adm-family-type",
                 &[
-                    ("c", source.ind.name as u64),
+                    ("c", ty.name as u64),
                     ("block", block),
                     ("i", i as u64),
                     ("entry", entry as u64),
@@ -442,14 +443,8 @@ impl Recording {
                 true,
                 floor,
             )?;
-            self.publish_admission(
-                source.ind,
-                SlotKind::Inductive,
-                None,
-                source.ind.name as u64,
-                first,
-            );
-            tc.env.add(source.ind.clone());
+            self.publish_admission(ty, SlotKind::Inductive, None, ty.name as u64, first);
+            tc.env.add(ty.clone());
         }
         Ok((first, stage))
     }
@@ -770,7 +765,7 @@ impl Recording {
         Ok((locals, ty))
     }
 
-    fn ordered_locals(&mut self, xs: &[E], d: u64) -> R<()> {
+    pub(super) fn ordered_locals(&mut self, xs: &[E], d: u64) -> R<()> {
         self.structural("locals-after-nil", &[("xs", 0), ("d", d)])?;
         let mut p = 0;
         for &x in xs {

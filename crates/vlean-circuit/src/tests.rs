@@ -396,7 +396,7 @@ fn emitted_certificates_match_replay_commitments() {
 }
 
 #[test]
-fn every_catalog_row_has_its_own_air() {
+fn every_provable_catalog_row_has_its_own_air() {
     let circuit = KernelCircuit::new();
     for rule in &vlean_cert::schema::catalog().rules {
         assert_eq!(
@@ -405,7 +405,7 @@ fn every_catalog_row_has_its_own_air() {
                 .iter()
                 .filter(|air| air.name == rule.rule)
                 .count(),
-            1,
+            usize::from(!rule.reference_only),
             "{}",
             rule.rule
         );

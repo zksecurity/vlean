@@ -27,6 +27,7 @@ mod iota;
 pub use fvars::FreeVariable;
 mod levels;
 mod natural;
+mod nested;
 mod occurrence;
 mod projection;
 mod rollback;
@@ -59,6 +60,16 @@ impl RecordedRule {
             "red-delta" => matches!(name, "t" | "v"),
             "red-iota" | "red-iota-k" | "red-iota-eta" => name == "rhs",
             "check-proj" | "infer-proj" => name == "ctor_ty",
+            r if r.starts_with("nested-copy-") || r.starts_with("nested-native-copy-") => {
+                name == "t"
+            }
+            r if r.starts_with("nested-restore-")
+                || r.starts_with("nested-recursor-")
+                || r == "nested-map-seal"
+                || r == "adm-nested-block" =>
+            {
+                matches!(name, "levels" | "templates" | "ctor_recipes" | "recipe")
+            }
             r if r.starts_with("linsta-") => matches!(name, "vs" | "p" | "u"),
             r if r.starts_with("linstl-") => matches!(name, "l" | "a" | "b"),
             r if r.starts_with("linst-") => {
@@ -164,6 +175,26 @@ impl Recording {
         ranked: bool,
         floor: u64,
     ) -> R<u64> {
+        self.push_fields(
+            name,
+            fields
+                .iter()
+                .map(|(key, value)| (key.to_string(), Field::Integer(*value)))
+                .collect(),
+            premises,
+            ranked,
+            floor,
+        )
+    }
+
+    fn push_fields(
+        &mut self,
+        name: &str,
+        mut fields: vlean_cert::Fields,
+        premises: &[(usize, u64)],
+        ranked: bool,
+        floor: u64,
+    ) -> R<u64> {
         if self
             .row_limit
             .is_some_and(|limit| self.rules.len() >= limit)
@@ -188,16 +219,12 @@ impl Recording {
         } else {
             None
         };
-        let mut map = fields
-            .iter()
-            .map(|(k, v)| (k.to_string(), Field::Integer(*v)))
-            .collect::<std::collections::BTreeMap<_, _>>();
         for &(i, r) in premises {
-            map.insert(format!("premise_{i}_rank"), Field::Integer(r));
+            fields.insert(format!("premise_{i}_rank"), Field::Integer(r));
         }
         let instance = RuleInstance {
             rule: name.into(),
-            fields: map,
+            fields,
             rank,
         };
         vlean_cert::schema::catalog()

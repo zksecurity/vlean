@@ -191,6 +191,15 @@ impl Replay<'_, '_> {
         let large = positive || (count == 1 && (total == 0 || (total == 1 && erasable)));
         require(n("large") == u64::from(large), "incorrect elimination mode")?;
 
+        let external = self.block_external_axioms(roots, &own_types)?;
+        Ok((external, generated))
+    }
+
+    pub(in crate::ranked) fn block_external_axioms(
+        &self,
+        mut roots: Vec<Id>,
+        own_types: &FxHashSet<Id>,
+    ) -> Result<Vec<Id>> {
         let mut visited = FxHashSet::default();
         let mut external = FxHashSet::default();
         while let Some(e) = roots.pop() {
@@ -210,7 +219,7 @@ impl Replay<'_, '_> {
                 _ => (),
             }
         }
-        Ok((external.into_iter().collect(), generated))
+        Ok(external.into_iter().collect())
     }
 
     fn family_entry(&self, array: &str, field: &str, slot: Id) -> Result<()> {

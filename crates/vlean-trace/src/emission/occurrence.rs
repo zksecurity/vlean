@@ -74,7 +74,7 @@ impl Recording {
         Ok(bit)
     }
 
-    fn record_member(&mut self, tc: &TypeChecker<'_>, name: N, block: u64) -> R<u64> {
+    pub(super) fn record_member(&mut self, tc: &TypeChecker<'_>, name: N, block: u64) -> R<u64> {
         let key = self.key("ind-member", &[], vec![name as u64, block]);
         if let Some(&bit) = self.memo.get(&key) {
             return Ok(bit);

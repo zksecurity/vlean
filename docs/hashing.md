@@ -283,8 +283,10 @@ in the same order, with `N = NODE` and `E = EMPTY`.
 
 ## 9. Not covered
 
-- Nested inductive blocks (user decision, 2026-11-17: supported later, in milestone M4). Until
-  then they are hashed provisionally by the rules of section 5.2, with their auxiliary recursors
-  (`I.rec_1`, ...) numbered after the block's types, so that their dependents have addresses. The
-  final encoding may change these addresses. Tags remain reserved.
+- Nested inductive blocks use the provisional section 5.2 encoding under
+  decision 38. The importer and reference checker hash the original type and
+  constructor specs. Auxiliary recursors (`I.rec_1`, ...) follow the original
+  types in member index order. Their infos use the restored recursor type and
+  rule right-hand sides, with the source constructor address for each auxiliary
+  rule. The final encoding may change these addresses. Tags remain reserved.
 - The primitives table and its digest (`DESIGN.md` section 8.10). Decided with the literal rules.

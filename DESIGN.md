@@ -1985,6 +1985,35 @@ IO.FS.Mode Empty IO.FS.FileType PEmpty Lean.Loop String.Slice.SplitIterator.Plau
 Lean.Grind.NodeDef
 ```
 
+### 11.13 Nested inductive admission in reference replay (C3)
+
+The recorder compiles each nested declaration into an ordinary checked mutual
+family. It records discovery in Lean's traversal order, authenticates complete
+source blocks, and checks specialization before restoring the original
+constructor types and generated recursor types and rules. The public seal
+verifies the typed container recipes, original block address, and axiom set
+before publishing any constructor or recursor facts. The original type facts
+used to type the recipes are scoped to the sealed admission interval.
+
+The private family has ordinary admission facts and its own addresses. Reference
+replay permits a certificate to export those members as independently checked
+declarations. The public nested types, rules, and recipes must be free of
+private references, including projection owners.
+
+The honest recorder reproduces Lean's recursor infos. Reference replay allows
+specialization terms with the same expression structure and equal normalized
+universes. Different equivalent universe expressions can yield distinct
+recursor infos at the same address. Every core binds the address, info, and
+axiom set. The native port recognizes unchanged universe children by
+hash-consed identifier, while the pinned kernel uses pointer identity.
+That difference can reject a valid universe spelling. The pinned `Init`
+and `Std` scans showed no such rejection.
+
+The normalized specialization, public specification, and publication rules
+are reference-only. The proving entry point reports that boundary when a
+certificate contains one of these rules. The nested address encoding remains
+provisional under decision 38.
+
 ## 12. Security checklist
 
 Items a reviewer should verify for every AIR and every rule.

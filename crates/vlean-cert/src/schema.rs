@@ -40,6 +40,9 @@ pub struct RuleSchema {
     pub rule: String,
     pub fields: BTreeMap<String, FieldType>,
     pub ranked: bool,
+    /// The reference checker can replay this rule before a circuit implementation exists.
+    #[serde(default)]
+    pub reference_only: bool,
     pub conclusion: String,
     /// Only rank-bearing premises; index fixes the `premise_{index}_rank` key.
     pub premises: Vec<Premise>,

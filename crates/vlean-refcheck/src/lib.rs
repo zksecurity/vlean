@@ -161,9 +161,12 @@ pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result
                         facts.register_family_member(row, rank)?;
                         structural.index_family_target(row, &stores)?;
                     }
-                    "adm-family-block" => {
+                    "adm-family-block" | "adm-nested-block" => {
                         facts.mark_completion(row, rank)?;
                         blocks.push((rank, index, row));
+                    }
+                    "nested-publish-member" | "nested-publish-rule" => {
+                        facts.index_nested_publication(row, rank)?;
                     }
                     "adm-direct" | "adm-direct-prop" => blocks.push((rank, index, row)),
                     _ => (),
@@ -187,10 +190,10 @@ pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result
     blocks.sort_unstable_by_key(|&(rank, index, _)| (rank, index));
     let families = vlean_cert::inductive::Families::new(&certificate.rules)?;
     for (_, index, row) in blocks {
-        let checked = if row.rule == "adm-family-block" {
-            hashes.family_block(&stores, row, &families)
-        } else {
-            hashes.direct_block(&stores, row)
+        let checked = match row.rule.as_str() {
+            "adm-family-block" => hashes.family_block(&stores, row, &families),
+            "adm-nested-block" => facts.seed_nested_publication(&stores, &mut hashes, row),
+            _ => hashes.direct_block(&stores, row),
         };
         checked.map_err(|error| rule_error(index, row, error))?;
     }

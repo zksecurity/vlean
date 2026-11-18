@@ -431,6 +431,8 @@ matches `vlean-import`, and every A3 mutation is rejected by the circuit.
 - [ ] **C3. Nested inductive types** (decision 38).
   - [x] **Native checking.** Derive the temporary mutual declaration, check it, and compare
         the restored members and recursor rules with Lean's export.
+  - [x] **Tracing and reference replay.** Record nested expansion and restoration, then replay
+        the public admission. The pinned `Std` scan emitted and replayed all 1,022 blocks.
   - [ ] **Certificate checking.** Finalize nested block hashing in `docs/hashing.md` and check
         translation to the auxiliary mutual declaration and restoration in the rule catalogue
         and circuit.

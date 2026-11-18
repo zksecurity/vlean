@@ -43,3 +43,11 @@ inductive PropContainer (p : Prop) : Prop where
 
 inductive NestedProp : Prop where
   | intro (proof : PropContainer NestedProp)
+
+inductive TwoParameters (A : Type u) (B : Type v) : Type (max u v) where
+  | node (children : Prod (TwoParameters A B) A) (value : B)
+
+axiom Element : Type
+
+inductive NestedAxiom where
+  | node (children : Prod Element NestedAxiom)

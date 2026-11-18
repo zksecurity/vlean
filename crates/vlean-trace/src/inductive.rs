@@ -1,7 +1,7 @@
 //! Port of `kernel/inductive.cpp`. Check uniform occurrences, eliminate nested occurrences,
 //! and derive the member values. Require those values to agree with the export.
 
-mod nested;
+pub(crate) mod nested;
 
 use std::collections::{HashMap, HashSet};
 
