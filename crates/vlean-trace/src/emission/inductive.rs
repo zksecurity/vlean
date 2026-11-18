@@ -374,14 +374,7 @@ impl Recording {
             let ExprNode::Const(name, levels) = store.node(head) else {
                 return Self::unsupported("inductive application requires a constant head");
             };
-            let i = members
-                .iter()
-                .position(
-                    |&member| matches!(store.node(member), ExprNode::Const(n, _) if n == name),
-                )
-                .ok_or_else(|| {
-                    KernelError::not_applicable("application head is outside the block")
-                })?;
+            let i = member_position(tc, members, name)?;
             let args = store.app_args(e);
             if store.llist(levels) != universes
                 || !args.starts_with(params)
@@ -464,4 +457,114 @@ impl Recording {
         }
         Ok((e, prefix))
     }
+}
+
+impl Recording {
+    /// Check a field using the block's members and their index counts. The
+    /// result identifies the recursive target, if there is one.
+    pub fn check_positive_field(
+        &mut self,
+        tc: &mut TypeChecker<'_>,
+        ty: E,
+        members: &[E],
+        index_counts: &[usize],
+        universes: &[L],
+        params: &[E],
+    ) -> R<(Option<usize>, u64)> {
+        self.atomic(|r| {
+            Self::operation_scope(tc, &[ty], universes, Some(&r.scope))?;
+            if members.len() != index_counts.len() || tc.env.store.lbr(ty) != 0 {
+                return Self::unsupported("positivity field or block context");
+            }
+            let block = r.expression_array(members);
+            let parameter_array = r.expression_array(params);
+            let levels = r.level_array(universes);
+            let param_bound = params
+                .iter()
+                .try_fold(0, |bound, &e| -> R<_> { Ok(bound.max(r.fvb(tc, e)?)) })?;
+            let common = [
+                ("block", block),
+                ("params", parameter_array),
+                ("levels", levels),
+            ];
+
+            struct Opening {
+                fields: Vec<(&'static str, u64)>,
+                premises: Vec<(usize, u64)>,
+            }
+            let mut openings = Vec::new();
+            let mut subject = ty;
+            let (target, nidx, mut rank) = loop {
+                let (reduced, red) = r.reduce(tc, subject, true)?;
+                let mut fields = common.to_vec();
+                fields.extend([("t", subject as u64), ("reduced", reduced as u64)]);
+                let mut premises = Vec::new();
+                r.optional_red(subject, reduced, red, 0, &mut premises)?;
+                if !r.occurs(tc, reduced, members)? {
+                    break (None, 0, r.push("positive-plain", &fields, &premises, true)?);
+                }
+                if let ExprNode::Pi(domain, body) = tc.env.store.node(reduced) {
+                    if r.occurs(tc, domain, members)? {
+                        return Self::unsupported(
+                            "negative occurrence in a recursive field domain",
+                        );
+                    }
+                    let depth = param_bound
+                        .max(r.fvb(tc, subject)?)
+                        .max(r.fvb(tc, reduced)?);
+                    let local = r.fresh(tc, domain, depth)?;
+                    let args = r.expression_array(&[local]);
+                    let opened = r.instantiate(tc, body, &[local], 0)?;
+                    fields.extend([
+                        ("A", domain as u64),
+                        ("body", body as u64),
+                        ("opened", opened as u64),
+                        ("x", local as u64),
+                        ("nil", 0),
+                        ("args", args),
+                        ("d", depth),
+                    ]);
+                    openings.push(Opening { fields, premises });
+                    subject = opened;
+                } else {
+                    let head = tc.env.store.app_fn(reduced);
+                    let ExprNode::Const(name, _) = tc.env.store.node(head) else {
+                        return Self::unsupported(
+                            "recursive field ends in a non-inductive expression",
+                        );
+                    };
+                    let i = member_position(tc, members, name)?;
+                    let nidx = index_counts[i];
+                    r.inductive_application(tc, reduced, members, universes, params, nidx)?;
+                    fields.extend([("i", i as u64), ("nidx", nidx as u64)]);
+                    break (
+                        Some(i),
+                        nidx,
+                        r.push("positive-target", &fields, &premises, true)?,
+                    );
+                }
+            };
+            for Opening {
+                mut fields,
+                mut premises,
+            } in openings.into_iter().rev()
+            {
+                fields.extend([
+                    ("recursive", u64::from(target.is_some())),
+                    ("i", target.unwrap_or(0) as u64),
+                    ("nidx", nidx as u64),
+                ]);
+                premises.push((1, rank));
+                rank = r.push("positive-pi", &fields, &premises, true)?;
+            }
+            Ok((target, rank))
+        })
+    }
+}
+
+fn member_position(tc: &TypeChecker<'_>, members: &[E], name: N) -> R<usize> {
+    members
+        .iter()
+        .position(|&member| matches!(tc.env.store.node(member), ExprNode::Const(n, _) if n == name))
+        .ok_or_else(|| KernelError::not_applicable("application head is outside the block"))
 }

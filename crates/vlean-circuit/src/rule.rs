@@ -618,6 +618,7 @@ impl Rule<'_> {
             "check" | "infer" => self.typing(family == "check", form),
             "ctor" => self.ctor_field(),
             "tele" => self.telescope(form == "nil"),
+            "positive" => self.positivity(form),
             "lvleqa" => {
                 let (us, vs) = (self.n("us"), self.n("vs"));
                 if form == "nil" {
@@ -769,6 +770,71 @@ impl Rule<'_> {
             self.eq(bound, c(0));
         }
         self.conclusion(Bus::Tele, [t, xs, opened]);
+    }
+
+    fn positivity(&mut self, form: &str) {
+        let (t, reduced, block, params, levels) = (
+            self.n("t"),
+            self.n("reduced"),
+            self.n("block"),
+            self.n("params"),
+            self.n("levels"),
+        );
+        self.optional(0, Bus::Red, t.clone(), reduced.clone());
+        for expr in [t.clone(), reduced.clone()] {
+            let term = expression(&mut self.s, &self.g, expr);
+            self.eq(term.lbr, c(0));
+        }
+        self.need(
+            Bus::Occurs,
+            [
+                reduced.clone(),
+                block.clone(),
+                c(u32::from(form != "plain")),
+            ],
+        );
+        let result = match form {
+            "plain" => [c(0), c(0), c(0)],
+            "target" => {
+                let (index, count) = (self.n("i"), self.n("nidx"));
+                self.need(
+                    Bus::IndApp,
+                    [
+                        reduced,
+                        block.clone(),
+                        index.clone(),
+                        levels.clone(),
+                        params.clone(),
+                        count.clone(),
+                    ],
+                );
+                [c(1), index, count]
+            }
+            "pi" => {
+                let (domain, body) = (self.n("A"), self.n("body"));
+                self.ex(reduced.clone(), PI, &[domain.clone(), body.clone()]);
+                self.need(Bus::Occurs, [domain.clone(), block.clone(), c(0)]);
+                let [_, _, _, _, _, bound] = self.ea(params.clone());
+                self.le(bound, self.n("d"));
+                let args = self.fresh("x", domain, &[t.clone(), reduced]);
+                let opened = self.n("opened");
+                self.inst(body, args, opened.clone());
+                let result = [self.n("recursive"), self.n("i"), self.n("nidx")];
+                self.premise(
+                    1,
+                    Bus::Positive,
+                    [opened, block.clone(), params.clone(), levels.clone()]
+                        .into_iter()
+                        .chain(result.clone()),
+                );
+                result
+            }
+            _ => unreachable!(),
+        };
+        self.conclusion(
+            Bus::Positive,
+            [t, block, params, levels].into_iter().chain(result),
+        );
     }
 
     fn typing(&mut self, checking: bool, form: &str) {

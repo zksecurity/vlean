@@ -18,6 +18,7 @@ enum Fact {
     ConstValue(Id, Id),
     Admitted(Id),
     Tele(Id, Id, Id),
+    Positive(Id, Id, Id, Id, u64, u64, u64),
 }
 
 #[derive(Default)]
@@ -74,6 +75,8 @@ impl Facts {
             replay.equality()?
         } else if matches!(name, "tele-nil" | "tele-snoc") {
             replay.telescope()?
+        } else if name.starts_with("positive-") {
+            replay.positivity()?
         } else if name == "ctor-field" {
             let key = replay.check_ctor_field()?;
             self.fields.entry(key).or_insert(rank);
@@ -781,6 +784,57 @@ impl Replay<'_, '_> {
             )?;
         }
         Ok(Fact::Tele(t, xs, result))
+    }
+
+    fn positivity(&self) -> Result<Fact> {
+        let n = |f| self.n(f);
+        let (t, reduced, block, params, levels) =
+            (n("t"), n("reduced"), n("block"), n("params"), n("levels"));
+        self.optional_red(0, t, reduced)?;
+        for expr in [t, reduced] {
+            require(
+                self.stores.expressions.get(expr)?.lbr == 0,
+                "positivity subject has loose bound variables",
+            )?;
+        }
+        let form = self.row.rule.as_str();
+        self.structural.premise(StructuralFact::Occurs(
+            reduced,
+            block,
+            u64::from(form != "positive-plain"),
+        ))?;
+        let (recursive, i, count) = match form {
+            "positive-plain" => (0, 0, 0),
+            "positive-target" => {
+                let (i, count) = (n("i"), n("nidx"));
+                self.structural.premise(StructuralFact::IndApp(
+                    reduced, block, i, levels, params, count,
+                ))?;
+                (1, i, count)
+            }
+            "positive-pi" => {
+                let (domain, body, opened) = (n("A"), n("body"), n("opened"));
+                self.expr("reduced", ExprNode::Pi { domain, body })?;
+                self.structural
+                    .premise(StructuralFact::Occurs(domain, block, 0))?;
+                require(
+                    self.stores.expression_arrays.get(params)?.fvb <= n("d"),
+                    "recursive field local is not fresh for the parameters",
+                )?;
+                let args = self.fresh("x", domain, &[t, reduced])?;
+                self.inst(body, args, opened)?;
+                let (recursive, i, count) = (n("recursive"), n("i"), n("nidx"));
+                self.premise(
+                    1,
+                    Fact::Positive(opened, block, params, levels, recursive, i, count),
+                )?;
+                (recursive, i, count)
+            }
+            _ => return Err(Error("unsupported positivity rule".into())),
+        };
+        Ok(Fact::Positive(
+            t, block, params, levels, recursive, i, count,
+        ))
     }
 
     fn empty_admission(&self) -> Result<[Id; 2]> {

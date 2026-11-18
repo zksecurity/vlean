@@ -1914,8 +1914,10 @@ rank. The existing ranked lookup enforces that any later use has a higher rank. 
 The accompanying membership and occurrence rules compute both Boolean outcomes from store
 edges. Ranked Pi telescope opening records the prefix, fresh or shared locals, and the
 substituted result. The block-relative digest relation computes the hash of a term with
-respect to an explicit ordered array of type slots. General constructor checking can
-build on these relations. Unselected block
+respect to an explicit ordered array of type slots. The inductive application and field
+positivity relations check shared parameters, block-free indices, and higher-order
+recursive domains. General admission still has to connect these facts to the certified
+block metadata and construct the corresponding recursors. Unselected block
 interfaces remain conditional imports. The Phase A coverage scan continues to use its simple
 declaration predicate.
 
@@ -2318,7 +2320,7 @@ assumption elsewhere.
 | Item | Decided in |
 |---|---|
 | Hashing of nested inductive blocks: auxiliary types and their recursors (`docs/hashing.md` section 9); the primitives table digest | milestone M4 (non-nested blocks are fixed by `docs/hashing.md` section 5.2) |
-| The `Tele` relations, admission for inductives with constructors or indices, inductive reduction and equality, literals, projections, and quotients | milestones M3 and M4 (constructor-free admission and occurrence are specified in `docs/rules.md`) |
+| Telescope closing, general staged admission and recursor construction, inductive reduction and equality, literals, projections, and quotients | milestones M3 and M4 (current telescope opening, hashing, positivity and admission rules are specified in `docs/rules.md`) |
 | Bit widths of identifiers, ranks, strata, fv-levels, and universe-parameter indices; maximum Merkle path length | real values after step 5 (the toy used 10 bits throughout, section 10.3 item 9) |
 | The real link and join logic (Merkle path AIR, strata checks, weakening) inside the 8 spare AIRs; arity above two; the depth-tolerant `VerifierPvsAir` variant | milestone M2 (layout, key count, and presets fixed by step 1, section 10.3) |
 | Library batch time/heap/row budgets beyond the explicit A2 coverage-scan cap (section 11.8) | phase D planner measurements |

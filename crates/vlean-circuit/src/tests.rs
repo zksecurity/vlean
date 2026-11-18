@@ -1030,6 +1030,7 @@ fn inductive_application_checks_the_member_prefix_and_index_evidence() {
     else {
         panic!("expected inductive constant");
     };
+    let ctor_type = cert.slots.rows[cert.exports[1] as usize].node.ty;
     let expressions = &mut cert.stores.expressions;
     let e = expressions.rows.len() as u64;
     assert_eq!(expressions.providers, 1);
@@ -1044,6 +1045,18 @@ fn inductive_application_checks_the_member_prefix_and_index_evidence() {
         node: application,
     });
 
+    let local_id = expressions.rows.len() as u64;
+    let mut local = expressions.rows[argument as usize].node.clone();
+    local.node = ExprNode::Fvar {
+        level: 0,
+        ty: argument,
+    };
+    local.fvb = 1;
+    expressions.rows.push(Row {
+        seq: local_id,
+        tag: 0,
+        node: local,
+    });
     let arrays = &mut cert.stores.expression_arrays;
     let ArrayNode::Snoc { prefix: nil, .. } = arrays.rows[block as usize].node.node else {
         panic!("expected one-member occurrence context");
@@ -1061,6 +1074,20 @@ fn inductive_application_checks_the_member_prefix_and_index_evidence() {
             len: 1,
             lbr: 0,
             fvb: 0,
+        },
+    });
+    let local_args = arrays.rows.len() as u64;
+    arrays.rows.push(Row {
+        seq: local_args,
+        tag: 0,
+        node: ExpressionArray {
+            node: ArrayNode::Snoc {
+                prefix: nil,
+                entry: local_id,
+            },
+            len: 1,
+            lbr: 0,
+            fvb: 1,
         },
     });
     let row = |rule: &str, fields: &[(&str, u64)]| RuleInstance {
@@ -1116,6 +1143,92 @@ fn inductive_application_checks_the_member_prefix_and_index_evidence() {
         ),
     ]);
 
+    cert.rules.extend([
+        row("ind-member-nil", &[("block", nil), ("c", slot)]),
+        row(
+            "ind-member-snoc",
+            &[
+                ("block", block),
+                ("p", nil),
+                ("entry", head),
+                ("t", slot),
+                ("c", slot),
+                ("inner", 0),
+                ("bit", 1),
+            ],
+        ),
+        row(
+            "occurs-const",
+            &[("e", head), ("block", block), ("c", slot), ("bit", 1)],
+        ),
+        row(
+            "occurs-pi",
+            &[
+                ("e", ctor_type),
+                ("block", block),
+                ("a", argument),
+                ("b", head),
+                ("left", 0),
+                ("right", 1),
+                ("bit", 1),
+            ],
+        ),
+        row(
+            "ind-app",
+            &[
+                ("e", head),
+                ("head", head),
+                ("args", nil),
+                ("params", nil),
+                ("block", block),
+                ("c", slot),
+                ("i", 0),
+                ("member", head),
+                ("levels", levels),
+                ("nidx", 0),
+            ],
+        ),
+        row("inst-skip", &[("e", head), ("s", local_args), ("k", 0)]),
+    ]);
+    for (rule, rank, fields) in [
+        (
+            "positive-plain",
+            1,
+            vec![("t", argument), ("reduced", argument)],
+        ),
+        (
+            "positive-target",
+            1,
+            vec![("t", head), ("reduced", head), ("i", 0), ("nidx", 0)],
+        ),
+        (
+            "positive-pi",
+            2,
+            vec![
+                ("t", ctor_type),
+                ("reduced", ctor_type),
+                ("A", argument),
+                ("body", head),
+                ("x", local_id),
+                ("d", 0),
+                ("nil", nil),
+                ("args", local_args),
+                ("opened", head),
+                ("recursive", 1),
+                ("i", 0),
+                ("nidx", 0),
+                ("premise_1_rank", 1),
+            ],
+        ),
+    ] {
+        let mut proof = row(rule, &fields);
+        proof.rank = Some(rank);
+        for (key, value) in [("block", block), ("params", nil), ("levels", levels)] {
+            proof.fields.insert(key.into(), Field::Integer(value));
+        }
+        cert.rules.push(proof);
+    }
+
     let circuit = KernelCircuit::new();
     let engine = engine();
     let (_, vk) = circuit.keygen(&engine);
@@ -1127,7 +1240,8 @@ fn inductive_application_checks_the_member_prefix_and_index_evidence() {
         let mut changed = cert.clone();
         changed
             .rules
-            .last_mut()
+            .iter_mut()
+            .find(|r| r.rule == "ind-app" && number(r, "e") == e)
             .unwrap()
             .fields
             .insert(field.into(), Field::Integer(value));
@@ -1135,4 +1249,16 @@ fn inductive_application_checks_the_member_prefix_and_index_evidence() {
         let (traces, _) = crate::witness::build(&circuit, &changed, &vk).unwrap();
         reject_trace(&engine, &circuit, &traces, field);
     }
+    let mut missing_positive = cert;
+    missing_positive
+        .rules
+        .retain(|r| r.rule != "positive-target");
+    assert!(vlean_refcheck::check(&missing_positive).is_err());
+    let (traces, _) = crate::witness::build(&circuit, &missing_positive, &vk).unwrap();
+    reject_trace(
+        &engine,
+        &circuit,
+        &traces,
+        "recursive field without positive target",
+    );
 }

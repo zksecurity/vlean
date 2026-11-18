@@ -255,6 +255,14 @@ The slot equals the slot of the constant at position `i` in the block array.
 prefix by appending only block-free indices. The application also checks that there are
 exactly `nidx` appended entries. The caller supplies the checked member index count.
 
+`Positive(t,block,params,levels,recursive,i,nidx)` checks an opened constructor field.
+Each rule can use an earlier head reduction. The nonrecursive rule requires zero
+occurrences in the result. The target rule requires a valid `IndApp` and reports its
+member and index count. A Pi step requires a block-free binder domain and a positive
+instantiated body at a lower rank. The new local is fresh for the Pi, its subject,
+and the shared parameters. The domain check uses the actual reduced Pi domain before
+substitution. The caller supplies the checked block and types the field.
+
 ## 4. Judgments
 
 | Judgment | Message | Reading |
@@ -763,7 +771,7 @@ tracer of step 5 checks this empirically), not on a translation of lean4lean der
 
 The normative machine-readable field inventory is [`rule-fields.json`](rule-fields.json), version
 1. `vlean_cert::schema::catalog()` embeds that exact file so the tracer, reference checker, and
-trace generation use one inventory. The tables below render its complete 122-rule inventory.
+trace generation use one inventory. The tables below render its complete 125-rule inventory.
 This specifies witness transport, not a new rule calculus or an AIR DSL. Sections 2 to 10 still
 define rule validity. Field-shape validation alone does not establish a derivation.
 
@@ -966,6 +974,9 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `ind-args-base` | EA: `block, params` | `IndArgs(params,params,block)` | — |
 | `ind-args-snoc` | E: `x`; EA: `args, block, p, params` | `IndArgs(args,params,block)` | — |
 | `ind-app` | E: `e, head, member`; EA: `args, block, params`; LA: `levels`; C: `c`; N: `i, nidx` | `IndApp(e,block,i,levels,params,nidx)` | — |
+| `positive-plain` | E: `reduced, t`; EA: `block, params`; LA: `levels` | `Positive(t,block,params,levels,0,0,0)` @r | 0: `Red(t,reduced)` ? (`t=reduced`) |
+| `positive-target` | E: `reduced, t`; EA: `block, params`; LA: `levels`; N: `i, nidx` | `Positive(t,block,params,levels,1,i,nidx)` @r | 0: `Red(t,reduced)` ? (`t=reduced`) |
+| `positive-pi` | E: `A, body, opened, reduced, t, x`; EA: `args, block, nil, params`; LA: `levels`; N: `d, i, nidx, recursive` | `Positive(t,block,params,levels,recursive,i,nidx)` @r | 0: `Red(t,reduced)` ? (`t=reduced`); 1: `Positive(opened,block,params,levels,recursive,i,nidx)` |
 
 ### 14.2 Import info fields
 

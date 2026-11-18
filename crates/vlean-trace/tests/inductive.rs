@@ -226,3 +226,38 @@ fn checks_uniform_parameters_and_block_free_indices() {
         .is_err());
     assert_eq!(r, before);
 }
+
+#[test]
+fn checks_strict_positivity_of_higher_order_recursive_fields() {
+    use vlean_trace::{emission::Recording, tc::TypeChecker};
+
+    let (mut env, decls) = load(FIXTURE).unwrap();
+    let (types, _, _) = block(&env, "LeftTree", decls.clone());
+    let (nat, _, _) = block(&env, "Nat", decls.clone());
+    assert!(check_all(&mut env, decls, OPTS).failed.is_empty());
+    let left = env.store.cnst(types[0].name, &[]);
+    let right = env.store.cnst(types[1].name, &[]);
+    let nat = env.store.cnst(nat[0].name, &[]);
+    let func = env.store.pi(nat, right);
+    let negative = env.store.pi(left, right);
+    let mut tc = TypeChecker::new(&mut env, OPTS);
+    let mut r = Recording::new();
+    let context = [left, right];
+    let (i, _) = r
+        .check_positive_field(&mut tc, func, &context, &[0, 0], &[], &[])
+        .unwrap();
+    assert_eq!(i, Some(1));
+    assert!(r
+        .rules()
+        .iter()
+        .any(|row| row.instance.rule == "positive-pi"));
+    let (i, _) = r
+        .check_positive_field(&mut tc, nat, &context, &[0, 0], &[], &[])
+        .unwrap();
+    assert_eq!(i, None);
+    let before = r.clone();
+    assert!(r
+        .check_positive_field(&mut tc, negative, &context, &[0, 0], &[], &[])
+        .is_err());
+    assert_eq!(r, before);
+}

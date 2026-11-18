@@ -77,6 +77,7 @@ pub(crate) enum Bus {
     BlockIndex,
     IndArgs,
     IndApp,
+    Positive,
 }
 
 impl Bus {
