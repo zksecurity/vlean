@@ -17,6 +17,7 @@ enum Fact {
     ConstType(Id, u64, Id),
     ConstValue(Id, Id),
     Admitted(Id),
+    Tele(Id, Id, Id),
 }
 
 #[derive(Default)]
@@ -71,6 +72,8 @@ impl Facts {
             replay.reduction()?
         } else if name.starts_with("defeq-") {
             replay.equality()?
+        } else if matches!(name, "tele-nil" | "tele-snoc") {
+            replay.telescope()?
         } else if name == "ctor-field" {
             let key = replay.check_ctor_field()?;
             self.fields.entry(key).or_insert(rank);
@@ -736,6 +739,48 @@ impl Replay<'_, '_> {
         self.optional_red(1, n("S"), n("sort_a"))?;
         self.premise(2, Fact::Leq(n("l_a"), 0, n("l_i"), 0))?;
         Ok((ind, ctor, field))
+    }
+
+    fn telescope(&self) -> Result<Fact> {
+        let n = |f| self.n(f);
+        let (t, xs) = (n("t"), n("xs"));
+        let array = |id| self.stores.expression_arrays.get(id);
+        let result = if self.row.rule == "tele-nil" {
+            require(
+                array(xs)?.node == ArrayNode::Nil,
+                "empty telescope uses a nonempty array",
+            )?;
+            t
+        } else {
+            let (p, cursor, pi) = (n("p"), n("cursor"), n("pi"));
+            let (a, x_type, body) = (n("A"), n("X"), n("body"));
+            self.expr("pi", ExprNode::Pi { domain: a, body })?;
+            self.premise(0, Fact::Tele(t, p, cursor))?;
+            self.optional_red(1, cursor, pi)?;
+            self.optional_eq(2, a, x_type)?;
+            require(
+                array(p)?.fvb <= n("d"),
+                "telescope local is not fresh for the prefix",
+            )?;
+            let args = self.fresh("x", x_type, &[t, pi])?;
+            require(
+                array(xs)?.node
+                    == ArrayNode::Snoc {
+                        prefix: p,
+                        entry: n("x"),
+                    },
+                "telescope array does not extend the prefix",
+            )?;
+            self.inst(body, args, n("result"))?;
+            n("result")
+        };
+        for expr in [t, result] {
+            require(
+                self.stores.expressions.get(expr)?.lbr == 0,
+                "open telescope judgment contains loose bound variables",
+            )?;
+        }
+        Ok(Fact::Tele(t, xs, result))
     }
 
     fn empty_admission(&self) -> Result<[Id; 2]> {

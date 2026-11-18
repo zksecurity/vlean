@@ -204,16 +204,15 @@ impl Recording {
         self.push(name, fields, &[], false).map(|_| ())
     }
     pub fn expression_array(&mut self, xs: &[E]) -> u64 {
-        let mut p = 0;
-        for &x in xs {
-            let cell = (p, x);
-            p = *self.expression_array_index.entry(cell).or_insert_with(|| {
-                let id = self.expression_arrays.len() as u64;
-                self.expression_arrays.push(Some(cell));
-                id
-            });
-        }
-        p
+        xs.iter().fold(0, |p, &x| self.expression_snoc(p, x))
+    }
+    fn expression_snoc(&mut self, prefix: u64, entry: E) -> u64 {
+        let cell = (prefix, entry);
+        *self.expression_array_index.entry(cell).or_insert_with(|| {
+            let id = self.expression_arrays.len() as u64;
+            self.expression_arrays.push(Some(cell));
+            id
+        })
     }
     pub fn level_array(&mut self, xs: &[L]) -> u64 {
         let mut p = 0;

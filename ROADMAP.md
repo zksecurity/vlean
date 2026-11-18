@@ -372,6 +372,9 @@ matches `vlean-import`, and every A3 mutation is rejected by the circuit.
   - [x] **Typed unary fields.** Admit a closed nonrecursive field in the positive-sort slice
         using earlier typing and universe evidence, a block occurrence check, and recursor
         universe instantiation. Verify the one-field structures `NatBox` and `UniverseBox`.
+  - [x] **Telescope opening.** Replay ranked Pi-prefix opening with head reduction,
+        shared parameter locals, freshness, and substitution. General admission still
+        needs to bind these facts to block parameters, indices, and constructor fields.
   - [ ] **Admission with constructors and indices.** Bind the complete block membership and
         block-relative hashes, check telescope and positivity premises, then construct the
         recursors and verify their rule payloads. Cover indexed and mutual blocks.

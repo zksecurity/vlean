@@ -584,6 +584,7 @@ impl Rule<'_> {
         match family {
             "check" | "infer" => self.typing(family == "check", form),
             "ctor" => self.ctor_field(),
+            "tele" => self.telescope(form == "nil"),
             "lvleqa" => {
                 let (us, vs) = (self.n("us"), self.n("vs"));
                 if form == "nil" {
@@ -707,6 +708,34 @@ impl Rule<'_> {
         let [_, _, _, len, _] = self.la(us.clone());
         self.eq(len, n.clone());
         (slot, us, n)
+    }
+
+    fn telescope(&mut self, nil: bool) {
+        let (t, xs) = (self.n("t"), self.n("xs"));
+        let opened = if nil {
+            let [snoc, ..] = self.ea(xs.clone());
+            self.eq(snoc, c(0));
+            t.clone()
+        } else {
+            let (prefix, cursor, pi) = (self.n("p"), self.n("cursor"), self.n("pi"));
+            let (domain, carried, body) = (self.n("A"), self.n("X"), self.n("body"));
+            self.ex(pi.clone(), PI, &[domain.clone(), body.clone()]);
+            self.premise(0, Bus::Tele, [t.clone(), prefix.clone(), cursor.clone()]);
+            self.optional(1, Bus::Red, cursor, pi.clone());
+            self.optional(2, Bus::DefEq, domain, carried.clone());
+            let [_, _, _, _, _, bound] = self.ea(prefix.clone());
+            self.le(bound, self.n("d"));
+            let args = self.fresh("x", carried, &[t.clone(), pi]);
+            self.array(false, xs.clone(), prefix, self.n("x"));
+            let result = self.n("result");
+            self.inst(body, args, result.clone());
+            result
+        };
+        for expr in [t.clone(), opened.clone()] {
+            let bound = expression(&mut self.s, &self.g, expr).lbr;
+            self.eq(bound, c(0));
+        }
+        self.conclusion(Bus::Tele, [t, xs, opened]);
     }
 
     fn typing(&mut self, checking: bool, form: &str) {

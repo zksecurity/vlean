@@ -279,3 +279,76 @@ impl Recording {
         self.structural("bvar-app-nil", &[("head", head as u64), ("index", n)])
     }
 }
+
+impl Recording {
+    /// Open a Pi prefix. Some entries reuse registered locals for shared
+    /// parameters. None entries introduce a fresh local of the binder domain.
+    pub fn open_pi_telescope(
+        &mut self,
+        tc: &mut TypeChecker<'_>,
+        ty: E,
+        binders: &[Option<E>],
+    ) -> R<(Vec<E>, E, u64)> {
+        self.atomic(|r| {
+            Self::operation_scope(tc, &[ty], &[], Some(&r.scope))?;
+            if tc.env.store.lbr(ty) != 0 {
+                return Self::unsupported("telescope input has loose bound variables");
+            }
+            let mut locals = Vec::with_capacity(binders.len());
+            let mut prefix = 0;
+            let mut bound = r.fvb(tc, ty)?;
+            let mut cursor = ty;
+            let mut rank = r.push("tele-nil", &[("t", ty as u64), ("xs", 0)], &[], true)?;
+            for &binder in binders {
+                let (pi, red) = r.reduce(tc, cursor, true)?;
+                let ExprNode::Pi(domain, body) = tc.env.store.node(pi) else {
+                    return Self::unsupported("telescope cursor must reduce to a Pi");
+                };
+                let minimum = bound.max(r.fvb(tc, pi)?);
+                let mut premises = vec![(0, rank)];
+                r.optional_red(cursor, pi, red, 1, &mut premises)?;
+                let (local, depth, carried) = if let Some(local) = binder {
+                    let info = *r.free_variables.get(&local).ok_or_else(|| {
+                        KernelError::operational("unregistered telescope local".into())
+                    })?;
+                    if info.level < minimum {
+                        return Self::unsupported("telescope local is not fresh");
+                    }
+                    r.fvb(tc, local)?;
+                    r.optional_eq(tc, domain, info.ty, 2, &mut premises)?;
+                    (local, info.level, info.ty)
+                } else {
+                    (r.fresh(tc, domain, minimum)?, minimum, domain)
+                };
+                let args = r.expression_array(&[local]);
+                let result = r.instantiate(tc, body, &[local], 0)?;
+                let xs = r.expression_snoc(prefix, local);
+                rank = r.push(
+                    "tele-snoc",
+                    &[
+                        ("t", ty as u64),
+                        ("p", prefix),
+                        ("xs", xs),
+                        ("cursor", cursor as u64),
+                        ("pi", pi as u64),
+                        ("A", domain as u64),
+                        ("X", carried as u64),
+                        ("body", body as u64),
+                        ("x", local as u64),
+                        ("d", depth),
+                        ("nil", 0),
+                        ("args", args),
+                        ("result", result as u64),
+                    ],
+                    &premises,
+                    true,
+                )?;
+                locals.push(local);
+                prefix = xs;
+                cursor = result;
+                bound = depth + 1;
+            }
+            Ok((locals, cursor, rank))
+        })
+    }
+}

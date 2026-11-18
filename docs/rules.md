@@ -233,6 +233,14 @@ of the first `n` Pi binders of `t` and return body `tail`. The zero case returns
 descending index order, ending at `index`. Its step peels the last application and
 increments the expected index. Both relations consume actual store children at every step.
 
+`Tele(t,xs,result)` opens a prefix of Pi binders. At the empty array it returns `t`.
+The snoc rule uses the preceding cursor at a lower rank, optionally reduces it to a Pi,
+and instantiates the body at the appended local. The local's type is the binder domain
+or a type related by an earlier `DefEq` fact. Its level is fresh for the original type,
+the reduced Pi, and every already opened local. This permits shared parameter locals
+across well-typed telescopes. The relation records opening and substitution. Typing
+and the required final cursor shape are obligations of its caller.
+
 ## 4. Judgments
 
 | Judgment | Message | Reading |
@@ -741,7 +749,7 @@ tracer of step 5 checks this empirically), not on a translation of lean4lean der
 
 The normative machine-readable field inventory is [`rule-fields.json`](rule-fields.json), version
 1. `vlean_cert::schema::catalog()` embeds that exact file so the tracer, reference checker, and
-trace generation use one inventory. The tables below render its complete 116-rule inventory.
+trace generation use one inventory. The tables below render its complete 118-rule inventory.
 This specifies witness transport, not a new rule calculus or an AIR DSL. Sections 2 to 10 still
 define rule validity. Field-shape validation alone does not establish a derivation.
 
@@ -938,6 +946,8 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `adm-direct` | E: `rec`; EA: `ctors, rules`; LA: `levels`; C: `c, r` | `Admitted(c,r,ctors) and ConstType for each member` @r | — |
 | `adm-direct-prop` | E: `rec`; EA: `ctors, rules`; LA: `levels`; C: `c, r` | `Admitted(c,r,ctors) and ConstType for each member` @r | — |
 | `ctor-field` | E: `A, S, self, sort_a`; L: `l_a, l_i`; EA: `block`; C: `c, k` | `CtorField(c,k,A)` @r | 0: `Check(A,S)`; 1: `Red(S,sort_a)` ? (`S=sort_a`); 2: `LvlLeq(l_a,0,l_i,0)` |
+| `tele-nil` | E: `t`; EA: `xs` | `Tele(t,xs,t)` @r | — |
+| `tele-snoc` | E: `A, X, body, cursor, pi, result, t, x`; EA: `args, nil, p, xs`; N: `d` | `Tele(t,xs,result)` @r | 0: `Tele(t,p,cursor)`; 1: `Red(cursor,pi)` ? (`cursor=pi`); 2: `DefEq(A,X)` ? (`A=X`) |
 
 ### 14.2 Import info fields
 

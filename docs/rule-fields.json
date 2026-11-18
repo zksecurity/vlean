@@ -2097,6 +2097,41 @@
         { "fact": "Red(S,sort_a)", "optional_equal": ["S", "sort_a"] },
         { "fact": "LvlLeq(l_a,0,l_i,0)", "optional_equal": null }
       ]
+    },
+    {
+      "rule": "tele-nil",
+      "fields": {
+        "t": "expression",
+        "xs": "expression_array"
+      },
+      "ranked": true,
+      "conclusion": "Tele(t,xs,t)",
+      "premises": []
+    },
+    {
+      "rule": "tele-snoc",
+      "fields": {
+        "t": "expression",
+        "p": "expression_array",
+        "xs": "expression_array",
+        "cursor": "expression",
+        "pi": "expression",
+        "A": "expression",
+        "X": "expression",
+        "body": "expression",
+        "x": "expression",
+        "d": "natural",
+        "nil": "expression_array",
+        "args": "expression_array",
+        "result": "expression"
+      },
+      "ranked": true,
+      "conclusion": "Tele(t,xs,result)",
+      "premises": [
+        { "fact": "Tele(t,p,cursor)", "optional_equal": null },
+        { "fact": "Red(cursor,pi)", "optional_equal": ["cursor", "pi"] },
+        { "fact": "DefEq(A,X)", "optional_equal": ["A", "X"] }
+      ]
     }
   ],
   "imports": [

@@ -159,3 +159,40 @@ fn records_syntactic_occurrence_by_member_name_and_rolls_back_on_failure() {
     assert!(r.occurs(&tc, pi, &[sort]).is_err());
     assert_eq!(r, before);
 }
+
+#[test]
+fn opens_dependent_telescope_with_fresh_and_shared_locals() {
+    use vlean_trace::{emission::Recording, tc::TypeChecker};
+
+    let (mut env, _) = load(FIXTURE).unwrap();
+    let prop = env.store.sort(0);
+    let outer = env.store.bvar(1);
+    let inner = env.store.bvar(0);
+    let arrow = env.store.pi(inner, outer);
+    let ty = env.store.pi(prop, arrow);
+    let mut tc = TypeChecker::new(&mut env, OPTS);
+    let mut recording = Recording::new();
+    let (xs, result, rank) = recording
+        .open_pi_telescope(&mut tc, ty, &[None, None])
+        .unwrap();
+    let [a, x] = xs.as_slice() else {
+        panic!("expected two locals")
+    };
+    assert_eq!(result, *a);
+    assert_eq!(recording.free_variables()[a].level, 0);
+    assert_eq!(recording.free_variables()[x].level, 1);
+    assert_eq!(recording.free_variables()[x].ty, *a);
+    assert_eq!(recording.rules().last().unwrap().instance.rank, Some(rank));
+
+    let (ys, shared_result, _) = recording
+        .open_pi_telescope(&mut tc, ty, &[Some(*a), None])
+        .unwrap();
+    assert_eq!(ys[0], *a);
+    assert_ne!(ys[1], *x);
+    assert_eq!(shared_result, result);
+    let before = recording.clone();
+    assert!(recording
+        .open_pi_telescope(&mut tc, ty, &[Some(*a), Some(*a)])
+        .is_err());
+    assert_eq!(recording, before);
+}

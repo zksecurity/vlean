@@ -840,3 +840,91 @@ fn external_constructor_domains_use_earlier_ranks_and_shifted_universes() {
         reject_trace(&engine, &circuit, &traces, label);
     }
 }
+
+#[test]
+fn telescope_opening_binds_the_prefix_and_substituted_result() {
+    use vlean_cert::{ArrayNode, ExpressionArray};
+
+    let mut cert = emit(PHASE, &["idProof"]);
+    let t = cert.slots.rows[cert.exports[0] as usize].node.ty;
+    let pi_at = |expr| {
+        cert.rules
+            .iter()
+            .find(|row| row.rule == "check-pi" && number(row, "e") == expr)
+            .expect("Pi checking row")
+            .clone()
+    };
+    let first = pi_at(t);
+    let second = pi_at(number(&first, "b_prime"));
+    let nil = number(&first, "nil");
+    let prefix = number(&first, "args");
+    let array = cert.stores.expression_arrays.rows.len() as u64;
+    let exprs = &cert.stores.expressions.rows;
+    let x1 = number(&first, "x");
+    let x2 = number(&second, "x");
+    assert_eq!(cert.stores.expression_arrays.providers, 1);
+    cert.stores.expression_arrays.rows.push(Row {
+        seq: array,
+        tag: 0,
+        node: ExpressionArray {
+            node: ArrayNode::Snoc { prefix, entry: x2 },
+            len: 2,
+            lbr: 0,
+            fvb: exprs[x1 as usize].node.fvb.max(exprs[x2 as usize].node.fvb),
+        },
+    });
+
+    let row = |rule: &str, rank, fields: &[(&str, u64)]| RuleInstance {
+        rule: rule.into(),
+        fields: fields
+            .iter()
+            .map(|&(k, v)| (k.into(), Field::Integer(v)))
+            .collect(),
+        rank: Some(rank),
+    };
+    cert.rules
+        .push(row("tele-nil", 1, &[("t", t), ("xs", nil)]));
+    for (rank, original, p, xs) in [(2, first, nil, prefix), (3, second, prefix, array)] {
+        let n = |name| number(&original, name);
+        let pi = n("e");
+        cert.rules.push(row(
+            "tele-snoc",
+            rank,
+            &[
+                ("t", t),
+                ("p", p),
+                ("xs", xs),
+                ("cursor", pi),
+                ("pi", pi),
+                ("A", n("A")),
+                ("X", n("A")),
+                ("body", n("b")),
+                ("x", n("x")),
+                ("d", n("d")),
+                ("nil", n("nil")),
+                ("args", n("args")),
+                ("result", n("b_prime")),
+                ("premise_0_rank", rank - 1),
+            ],
+        ));
+    }
+
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+    vlean_refcheck::check(&cert).unwrap();
+    let traces = circuit.traces(&cert, &vk).unwrap();
+    engine.debug(&circuit.airs(), &proving_ctx(&traces));
+    for (field, value) in [("result", t), ("xs", prefix), ("premise_0_rank", 3)] {
+        let mut mutated = cert.clone();
+        mutated
+            .rules
+            .last_mut()
+            .unwrap()
+            .fields
+            .insert(field.into(), Field::Integer(value));
+        assert!(vlean_refcheck::check(&mutated).is_err(), "{field}");
+        let (traces, _) = crate::witness::build(&circuit, &mutated, &vk).unwrap();
+        reject_trace(&engine, &circuit, &traces, field);
+    }
+}
