@@ -60,16 +60,15 @@ pub(crate) fn conclusion(row: &RuleInstance) -> Option<Fact> {
         "linstl-succ" | "linstl-max" | "linstl-imax" => LInstL(n("l"), n("us"), n("l_prime")),
         "linsta-nil" | "linsta-snoc" => LInstA(n("vs"), n("us"), n("vs_prime")),
         "linst-skip" => LInst(n("e"), n("us"), n("e")),
-        "linst-sort" | "linst-const" | "linst-app" | "linst-lam" | "linst-pi" | "linst-let" => {
-            LInst(n("e"), n("us"), n("e_prime"))
-        }
+        "linst-sort" | "linst-const" | "linst-app" | "linst-lam" | "linst-pi" | "linst-let"
+        | "linst-proj" => LInst(n("e"), n("us"), n("e_prime")),
         "inst-skip" => Inst(n("e"), n("s"), n("k"), n("e")),
         "inst-var" => Inst(n("e"), n("s"), n("k"), n("x")),
-        "inst-app" | "inst-lam" | "inst-pi" | "inst-let" => {
+        "inst-app" | "inst-lam" | "inst-pi" | "inst-let" | "inst-proj" => {
             Inst(n("e"), n("s"), n("k"), n("e_prime"))
         }
         "abs-skip" | "abs-keep" => Abs(n("e"), n("s"), n("d"), n("k"), n("e")),
-        "abs-hit" | "abs-app" | "abs-lam" | "abs-pi" | "abs-let" => {
+        "abs-hit" | "abs-app" | "abs-lam" | "abs-pi" | "abs-let" | "abs-proj" => {
             Abs(n("e"), n("s"), n("d"), n("k"), n("e_prime"))
         }
         "spine-head" => Spine(n("e"), n("e"), n("as")),
@@ -77,9 +76,8 @@ pub(crate) fn conclusion(row: &RuleInstance) -> Option<Fact> {
         "ind-member-nil" => Member(n("c"), n("block"), 0),
         "ind-member-snoc" => Member(n("c"), n("block"), n("bit")),
         "occurs-leaf" => Occurs(n("e"), n("block"), 0),
-        "occurs-const" | "occurs-app" | "occurs-lam" | "occurs-pi" | "occurs-let" => {
-            Occurs(n("e"), n("block"), n("bit"))
-        }
+        "occurs-const" | "occurs-app" | "occurs-lam" | "occurs-pi" | "occurs-let"
+        | "occurs-proj" => Occurs(n("e"), n("block"), n("bit")),
         "lparams-nil" | "lparams-snoc" => LevelParams(n("us"), n("start")),
         "lam-prefix-nil" => LamPrefix(n("t"), n("e"), 0, n("e")),
         "lam-prefix-step" => LamPrefix(n("t"), n("e"), n("n"), n("tail")),
@@ -243,6 +241,18 @@ impl Structural {
                 premise(ArrayOccurs(p, block, inner))?;
             }
             "uniform-plain" => premise(Occurs(n("e"), n("block"), 0))?,
+            "uniform-proj" | "occurs-proj" => {
+                let target = n("x");
+                require(
+                    matches!(expr("e")?, ExprNode::Proj { target: x, .. } if *x == target),
+                    "projection occurrence target mismatch",
+                )?;
+                premise(if rule == "uniform-proj" {
+                    Uniform(target, n("block"), n("params"), n("levels"))
+                } else {
+                    Occurs(target, n("block"), n("bit"))
+                })?;
+            }
             "uniform-target" => premise(IndApp(
                 n("e"),
                 n("block"),
@@ -746,7 +756,8 @@ impl Structural {
                 }
             }
             "linst-app" | "linst-lam" | "linst-pi" | "linst-let" | "inst-app" | "inst-lam"
-            | "inst-pi" | "inst-let" | "abs-app" | "abs-lam" | "abs-pi" | "abs-let" => {
+            | "inst-pi" | "inst-let" | "abs-app" | "abs-lam" | "abs-pi" | "abs-let"
+            | "inst-proj" | "abs-proj" | "linst-proj" => {
                 let (relation, shape) = rule.split_once('-').expect("compound rule name");
                 let mut recurse = |input, output, binder| {
                     let input = n(input);
@@ -766,7 +777,17 @@ impl Structural {
                     premise(fact)?;
                     Ok((input, output))
                 };
-                let (input, output) = rebuild(shape, &mut recurse)?;
+                let (input, output) = if shape == "proj" {
+                    let (x, xp) = recurse("x", "x_prime", false)?;
+                    let node = |target| ExprNode::Proj {
+                        structure: n("c"),
+                        index: n("i"),
+                        target,
+                    };
+                    (node(x), node(xp))
+                } else {
+                    rebuild(shape, &mut recurse)?
+                };
                 require(
                     *expr("e")? == input && *expr("e_prime")? == output,
                     "expression recursion input or result shape mismatch",

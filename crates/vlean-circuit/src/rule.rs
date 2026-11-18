@@ -8,6 +8,7 @@ use crate::store::*;
 
 mod family;
 mod inductive;
+mod projection;
 pub(crate) use inductive::admission_airs;
 
 pub(crate) fn build(schema: &RuleSchema) -> Option<Spec> {
@@ -507,6 +508,13 @@ impl Rule<'_> {
                 self.need(Bus::IndMember, [slot, block.clone(), bit.clone()]);
                 bit
             }
+            "proj" => {
+                let [_, _, target] = self.ex(e.clone(), PROJ, &[]).fields;
+                self.eq(target.clone(), self.n("x"));
+                let bit = self.n("bit");
+                self.need(Bus::Occurs, [target, block.clone(), bit.clone()]);
+                bit
+            }
             "app" | "lam" | "pi" | "let" => {
                 let (a, b) = (self.n("a"), self.n("b"));
                 let shape = match form {
@@ -681,6 +689,18 @@ impl Rule<'_> {
                 );
                 self.n("e_prime")
             }
+            (_, "proj") => {
+                let [structure, index, x, xp, out] =
+                    ["c", "i", "x", "x_prime", "e_prime"].map(|name| self.n(name));
+                self.ex(
+                    e.clone(),
+                    PROJ,
+                    &[structure.clone(), index.clone(), x.clone()],
+                );
+                self.ex(out.clone(), PROJ, &[structure, index, xp.clone()]);
+                self.need(bus, fact(x, false, xp));
+                out
+            }
             (_, "app" | "lam" | "pi" | "let") => {
                 let (kind, names): (_, &[(&str, &str, bool)]) = match form {
                     "app" => (APP, &[("f", "f_prime", false), ("a", "a_prime", false)]),
@@ -715,6 +735,8 @@ impl Rule<'_> {
         match family {
             "check" | "infer" => self.typing(family == "check", form),
             "ctor" => self.ctor_field(),
+            "proj" if form.starts_with("cursor-") => self.projection_cursor(form),
+            "proj" => self.projection_result(form == "result-proof"),
             "tele" => self.telescope(form == "nil", false),
             "open" => self.telescope(form == "tele-nil", true),
             "positive" => self.positivity(form),
@@ -1088,6 +1110,7 @@ impl Rule<'_> {
                 self.premise(0, Bus::Check, [e.clone(), self.n("T")]);
                 self.n("T")
             }
+            "proj" => self.projection_type(bus),
             _ => unreachable!(),
         };
         self.conclusion(bus, [e, ty]);
@@ -1118,6 +1141,7 @@ impl Rule<'_> {
                 self.n("e_prime")
             }
             "iota" | "iota-k" => self.iota(form == "iota-k"),
+            "proj" => self.projection_reduction(),
             "app" => {
                 self.ex(e.clone(), APP, &[self.n("f"), self.n("a")]);
                 self.ex(self.n("e_prime"), APP, &[self.n("f_prime"), self.n("a")]);
@@ -1313,6 +1337,12 @@ impl Rule<'_> {
                 self.premise(3, Bus::CtorData, [ctor, np, c(0)]);
                 self.premise(4, Bus::Infer, [b.clone(), other.clone()]);
                 self.optional(5, Bus::DefEq, reduced, other);
+            }
+            "proj" => {
+                let [id, index, x, y] = ["c", "i", "x", "y"].map(|name| self.n(name));
+                self.ex(a.clone(), PROJ, &[id.clone(), index.clone(), x.clone()]);
+                self.ex(b.clone(), PROJ, &[id, index, y.clone()]);
+                self.optional(0, Bus::DefEq, x, y);
             }
             _ => unreachable!(),
         }

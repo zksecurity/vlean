@@ -184,7 +184,8 @@ impl Recording {
                 ]);
                 ("let", ty)
             }
-            _ => return Self::unsupported("typing projections or literals"),
+            ExprNode::Proj(..) => return self.record_projection(tc, e, infer_only),
+            _ => return Self::unsupported("typing literals"),
         };
         let rank = self.push(&format!("{prefix}-{suffix}"), &fs, &ps, true)?;
         if let ExprNode::Const(c, _) = tc.env.store.node(e) {
@@ -280,6 +281,9 @@ impl Recording {
                 )?;
                 Ok((out, Some(rank)))
             }
+            ExprNode::Proj(..) => Ok(self
+                .alternative(|r| r.record_projection_reduction(tc, e, true))?
+                .map_or((e, None), |(out, rank)| (out, Some(rank)))),
             _ => Ok((e, None)),
         }
     }
@@ -305,6 +309,16 @@ impl Recording {
                 let (mid, first) = self.delta_step(tc, e)?;
                 let (out, second) = self.reduce(tc, mid, true)?;
                 return Ok((out, self.compose(e, mid, out, first, second)?));
+            }
+            if matches!(
+                tc.env.store.node(tc.env.store.app_fn(e)),
+                ExprNode::Proj(..)
+            ) {
+                let (mid, first) = self.unfold(tc, e)?;
+                if mid != e {
+                    let (out, second) = self.reduce(tc, mid, true)?;
+                    return Ok((out, self.compose(e, mid, out, first, second)?));
+                }
             }
             return Ok((e, None));
         }
@@ -381,8 +395,17 @@ impl Recording {
                 }
             }
             ExprNode::Const(..) if delta => self.unfold(tc, e)?,
-            ExprNode::Proj(..) | ExprNode::NatLit(_) | ExprNode::StrLit(_) => {
-                return Self::unsupported("projection or literal reduction")
+            ExprNode::Proj(..) => {
+                if let Some((out, rank)) =
+                    self.alternative(|r| r.record_projection_reduction(tc, e, delta))?
+                {
+                    (out, Some(rank))
+                } else {
+                    return Ok((e, None));
+                }
+            }
+            ExprNode::NatLit(_) | ExprNode::StrLit(_) => {
+                return Self::unsupported("literal reduction")
             }
             ExprNode::FVar(_)
                 if tc

@@ -210,12 +210,41 @@ impl Recording {
             };
             return self.reduced_equality(tc, a, b, (an, ar), (bn, br));
         }
+        if [a, b].iter().any(|&e| {
+            matches!(
+                tc.env.store.node(tc.env.store.app_fn(e)),
+                ExprNode::Proj(..)
+            )
+        }) {
+            let (an, ar) = self.reduce(tc, a, true)?;
+            let (bn, br) = self.reduce(tc, b, true)?;
+            if an != a || bn != b {
+                return self.reduced_equality(tc, a, b, (an, ar), (bn, br));
+            }
+        }
         if let Some(rank) = self.alternative(|r| r.unit_equality(tc, a, b, ty))? {
             return Ok(rank);
         }
         match (tc.env.store.node(a), tc.env.store.node(b)) {
             (ExprNode::Const(c, _), ExprNode::Const(d, _)) if c == d => {
                 return self.congruence(tc, a, b)
+            }
+            (ExprNode::Proj(c, i, x), ExprNode::Proj(d, j, y)) if c == d && i == j => {
+                let mut premises = Vec::new();
+                self.optional_eq(tc, x, y, 0, &mut premises)?;
+                return self.push(
+                    "defeq-proj",
+                    &[
+                        ("a", a as u64),
+                        ("b", b as u64),
+                        ("x", x as u64),
+                        ("y", y as u64),
+                        ("c", c as u64),
+                        ("i", i as u64),
+                    ],
+                    &premises,
+                    true,
+                );
             }
             (ExprNode::App(..), ExprNode::App(..)) => {
                 // Preserve the actual failing premise; eta only applies when

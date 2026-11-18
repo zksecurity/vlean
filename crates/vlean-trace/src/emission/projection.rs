@@ -1,0 +1,292 @@
+use super::*;
+use crate::env::ConstKind;
+
+impl Recording {
+    pub(super) fn record_projection(
+        &mut self,
+        tc: &mut TypeChecker<'_>,
+        e: E,
+        infer_only: bool,
+    ) -> R<(E, u64)> {
+        let ExprNode::Proj(ind, index, target) = tc.env.store.node(e) else {
+            unreachable!("projection typing");
+        };
+        let Some(info) = tc.env.get(ind).cloned() else {
+            return Self::unsupported("unknown projection structure");
+        };
+        let ConstKind::Induct {
+            num_params,
+            num_indices,
+            ref ctors,
+            is_rec,
+            ..
+        } = info.kind
+        else {
+            return Self::unsupported("projection structure is not inductive");
+        };
+        let &[ctor] = ctors.as_slice() else {
+            return Self::unsupported("projection requires one constructor");
+        };
+        let Some(k) = tc.env.get(ctor).cloned() else {
+            return Self::unsupported("projection constructor is unavailable");
+        };
+        let ConstKind::Ctor { num_fields, .. } = k.kind else {
+            return Self::unsupported("projection constructor has the wrong kind");
+        };
+        let ind_rank = self.constant_fact_rank(&info)?;
+        let ctor_rank = self.constant_fact_rank(&k)?;
+        let (ty, ty_rank) = self.infer(tc, target, infer_only)?;
+        let (family, red) = self.reduce(tc, ty, true)?;
+        let (head, type_args) = self.record_spine(tc, family)?;
+        let ExprNode::Const(owner, levels) = tc.env.store.node(head) else {
+            return Self::unsupported("projection type has no inductive head");
+        };
+        let us = tc.env.store.llist(levels).to_vec();
+        let np = num_params as usize;
+        let args = tc.env.store.app_args(family);
+        if owner != ind
+            || args.len() != np + num_indices as usize
+            || index >= num_fields
+            || us.len() != k.lparams.len()
+        {
+            return Self::unsupported("projection type has a different head or arity");
+        }
+        let (params, indices) = args.split_at(np);
+        self.concat(params, indices)?;
+        let shifted = self.instantiate_lparams(tc, k.ty, &k.lparams, &us)?;
+
+        let mut result_fields = vec![
+            ("c", ind as u64),
+            ("x", target as u64),
+            ("np", np as u64),
+            ("t", shifted as u64),
+            ("family", family as u64),
+        ];
+        let mut result_premises = Vec::new();
+        let proof = self.record_projection_sort(
+            tc,
+            family,
+            ["S", "sort", "l"],
+            0,
+            &mut result_fields,
+            &mut result_premises,
+        )?;
+        let cursor_fields = [
+            ("c", ind as u64),
+            ("x", target as u64),
+            ("np", np as u64),
+            ("t", shifted as u64),
+            ("prop", u64::from(proof)),
+        ];
+        let fields: Vec<_> = (0..index)
+            .map(|i| tc.env.store.mk(ExprNode::Proj(ind, i, target)))
+            .collect();
+        let mut cursor = shifted;
+        let mut prefix = 0;
+        let mut cursor_rank = self.push(
+            "proj-cursor-nil",
+            &[
+                &cursor_fields[..],
+                &[("args", 0), ("cursor", cursor as u64)],
+            ]
+            .concat(),
+            &[],
+            true,
+        )?;
+        for (i, &arg) in params.iter().chain(&fields).enumerate() {
+            let ExprNode::Pi(domain, body) = tc.env.store.node(cursor) else {
+                return Self::unsupported("projection constructor is missing a binder");
+            };
+            let one = self.expression_array(&[arg]);
+            let out = self.instantiate(tc, body, &[arg], 0)?;
+            let args = self.expression_snoc(prefix, arg);
+            let mut row = cursor_fields.to_vec();
+            row.extend([
+                ("p", prefix),
+                ("args", args),
+                ("init", cursor as u64),
+                ("cursor", out as u64),
+                ("A", domain as u64),
+                ("body", body as u64),
+                ("arg", arg as u64),
+                ("one", one),
+            ]);
+            let mut premises = vec![(0, cursor_rank)];
+            let form = if i < np {
+                "proj-cursor-param"
+            } else if proof && tc.env.store.has_loose_bvars(body) {
+                if !self.record_projection_sort(
+                    tc,
+                    domain,
+                    ["S", "sort", "l"],
+                    1,
+                    &mut row,
+                    &mut premises,
+                )? {
+                    return Self::unsupported("dependent projection expects a proof field");
+                }
+                "proj-cursor-proof"
+            } else {
+                "proj-cursor-field"
+            };
+            cursor_rank = self.push(form, &row, &premises, true)?;
+            cursor = out;
+            prefix = args;
+        }
+        let ExprNode::Pi(result, _) = tc.env.store.node(cursor) else {
+            return Self::unsupported("projection constructor is missing the selected field");
+        };
+        result_fields.extend([
+            ("args", prefix),
+            ("cursor", cursor as u64),
+            ("T", result as u64),
+        ]);
+        result_premises.push((2, cursor_rank));
+        let form = if proof {
+            if !self.record_projection_sort(
+                tc,
+                result,
+                ["S_field", "sort_field", "l_field"],
+                3,
+                &mut result_fields,
+                &mut result_premises,
+            )? {
+                return Self::unsupported("projection from a proposition has a data result");
+            }
+            "proj-result-proof"
+        } else {
+            "proj-result-data"
+        };
+        let result_rank = self.push(form, &result_fields, &result_premises, true)?;
+        self.concat(params, &fields)?;
+        let params = self.expression_array(params);
+        let indices = self.expression_array(indices);
+        let fields = self.expression_array(&fields);
+        let levels = self.level_array(&us);
+        let mut premises = vec![
+            (0, ty_rank),
+            (2, ind_rank),
+            (3, ctor_rank),
+            (4, ctor_rank),
+            (5, result_rank),
+        ];
+        self.optional_red(ty, family, red, 1, &mut premises)?;
+        let rank = self.push(
+            if infer_only {
+                "infer-proj"
+            } else {
+                "check-proj"
+            },
+            &[
+                ("e", e as u64),
+                ("x", target as u64),
+                ("S", ty as u64),
+                ("family", family as u64),
+                ("head", head as u64),
+                ("ctor_ty", k.ty as u64),
+                ("shifted", shifted as u64),
+                ("T", result as u64),
+                ("params", params),
+                ("indices", indices),
+                ("type_args", type_args),
+                ("fields", fields),
+                ("args", prefix),
+                ("c", ind as u64),
+                ("k", ctor as u64),
+                ("us", levels),
+                ("u", us.len() as u64),
+                ("i", index.into()),
+                ("nf", num_fields.into()),
+                ("rec", u64::from(is_rec)),
+            ],
+            &premises,
+            true,
+        )?;
+        self.rules
+            .last_mut()
+            .expect("projection typing")
+            .source_scope = Some(k.lparams);
+        Ok((result, rank))
+    }
+
+    fn record_projection_sort(
+        &mut self,
+        tc: &mut TypeChecker<'_>,
+        e: E,
+        [s, sort, l]: [&'static str; 3],
+        premise: usize,
+        row: &mut Vec<(&'static str, u64)>,
+        premises: &mut Vec<(usize, u64)>,
+    ) -> R<bool> {
+        let (ty, rank) = self.infer(tc, e, true)?;
+        let (sort_e, red) = self.reduce(tc, ty, true)?;
+        let ExprNode::Sort(level) = tc.env.store.node(sort_e) else {
+            return Self::unsupported("projection domain is not a type");
+        };
+        premises.push((premise, rank));
+        self.optional_red(ty, sort_e, red, premise + 1, premises)?;
+        row.extend([(s, ty as u64), (sort, sort_e as u64), (l, level as u64)]);
+        Ok(tc.normalizes_to_zero(level))
+    }
+
+    pub(super) fn record_projection_reduction(
+        &mut self,
+        tc: &mut TypeChecker<'_>,
+        e: E,
+        delta: bool,
+    ) -> R<(E, u64)> {
+        let ExprNode::Proj(ind, i, target) = tc.env.store.node(e) else {
+            unreachable!("projection reduction");
+        };
+        let (major, red) = self.reduce(tc, target, delta)?;
+        let head = tc.env.store.app_fn(major);
+        let ExprNode::Const(ctor, _) = tc.env.store.node(head) else {
+            return Self::unsupported("projection subject has no constructor head");
+        };
+        let Some(k) = tc.env.get(ctor) else {
+            return Self::unsupported("projection constructor is unavailable");
+        };
+        let ConstKind::Ctor {
+            induct,
+            cidx,
+            num_params,
+            num_fields,
+        } = k.kind
+        else {
+            return Self::unsupported("projection subject is not a constructor");
+        };
+        if induct != ind || i >= num_fields {
+            return Self::unsupported(
+                "projection constructor has a different parent or field count",
+            );
+        }
+        let index = num_params as usize + i as usize;
+        let Some(&out) = tc.env.store.app_args(major).get(index) else {
+            return Self::unsupported("projection constructor is missing the selected field");
+        };
+        let mut premises = vec![(1, self.constant_fact_rank(k)?)];
+        self.optional_red(target, major, red, 0, &mut premises)?;
+        let (_, args) = self.record_spine(tc, major)?;
+        self.get_expr(args, index, out)?;
+        let rank = self.push(
+            "red-proj",
+            &[
+                ("e", e as u64),
+                ("x", target as u64),
+                ("major", major as u64),
+                ("head", head as u64),
+                ("e_prime", out as u64),
+                ("args", args),
+                ("c", ind as u64),
+                ("k", ctor as u64),
+                ("i", i.into()),
+                ("j", cidx.into()),
+                ("np", num_params.into()),
+                ("nf", num_fields.into()),
+            ],
+            &premises,
+            true,
+        )?;
+        Ok((out, rank))
+    }
+}

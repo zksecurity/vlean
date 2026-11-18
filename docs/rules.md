@@ -75,6 +75,12 @@ A `fvar(d, A)` row requires `lbr(A) = 0` and `fvb(A) <= d`: a variable's type me
 variables. `ax` is the axiom-set identifier of section 8.4; its list layout and merge AIR are
 milestone M1 work.
 
+A projection stores an inductive slot, a field index, and an earlier target expression.
+Its attributes are the target's attributes. The digest binds the owner address and field
+index alongside the target digest. In a block-relative digest the target is hashed in
+block-relative mode and the owner must be external to the block. Substitution, abstraction,
+universe instantiation, and occurrence checking recurse into the target.
+
 ### 2.4 Expression arrays
 
 Snoc cells `nil` and `snoc(p, e)`, with `len`, and `lbr`, `fvb` as maxima over entries. Used for
@@ -525,6 +531,14 @@ the replacement constructor's universes and parameter arguments from the inferre
 major type's inductive application. The rule checks equality of the original proof
 and the replacement, then computes with the nullary constructor as above.
 
+`check-proj` and `infer-proj` authenticate the owner and its only constructor. They
+instantiate the constructor type at the owner's application levels, substitute its
+parameters, then walk its fields in order. Each dependent field substitutes the
+projection of that field from the original target. If the target type is a proposition,
+the selected field and every earlier field used by the remaining type must also be proofs.
+`red-proj` reads the constructor argument at the parameter count plus the field index.
+The constructor's authenticated parent and field count bind the selection.
+
 **Soundness.** `red-beta` is lean4lean's `WHRed` beta step, `red-delta` uses the definition's
 unfolding equation at `us`, and `red-app` reduces the head of an application. Zeta is the identity
 under the let translation. The conditional reading needs every step on a well-typed expression
@@ -890,7 +904,7 @@ rule of the theory and vlean needs none.
 | `try_eta_expansion` | `defeq-eta` |
 | `Bool.true` eager check | search (`defeq-red` covers it) |
 | failure caches, success cache (union-find) | search; the union-find's transitivity is not available (open question 7) |
-| `infer_proj`, `reduce_proj`, `lazy_delta_proj_reduction`, `try_unfold_proj_app` | projections: with inductives |
+| `infer_proj`, `reduce_proj`, `lazy_delta_proj_reduction`, `try_unfold_proj_app` | `check-proj`, `infer-proj`, `red-proj`, `defeq-proj` |
 | `reduce_recursor`, `try_eta_struct`, `is_def_eq_unit_like` | inductives |
 | `infer_lit`, `reduce_nat`, `reduce_bin_nat_op`, `reduce_pow`, `reduce_bin_nat_pred`, `is_def_eq_offset`, `try_string_lit_expansion` | literals |
 | quotient reduction (`quot_reduce_rec`) | quotients |
@@ -1026,6 +1040,7 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `linst-app` | E: `e, f, a, f_prime, a_prime, e_prime`; LA: `us` | `LInst(e,us)=e_prime` | — |
 | `linst-lam` | E: `e, A, b, A_prime, b_prime, e_prime`; LA: `us` | `LInst(e,us)=e_prime` | — |
 | `linst-pi` | E: `e, A, b, A_prime, b_prime, e_prime`; LA: `us` | `LInst(e,us)=e_prime` | — |
+| `linst-proj` | E: `e, e_prime, x, x_prime`; LA: `us`; C: `c`; N: `i` | `LInst(e,us)=e_prime` | — |
 | `linst-let` | E: `e, A, v, b, A_prime, v_prime, b_prime, e_prime`; LA: `us` | `LInst(e,us)=e_prime` | — |
 | `inst-skip` | E: `e`; EA: `s`; N: `k` | `Inst(e,s,k)=e` | — |
 | `inst-var` | E: `e, x`; EA: `s`; N: `k, i` | `Inst(e,s,k)=x` | — |
@@ -1035,10 +1050,12 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `inst-app` | E: `e, f, a, f_prime, a_prime, e_prime`; EA: `s`; N: `k` | `Inst(e,s,k)=e_prime` | — |
 | `inst-lam` | E: `e, A, b, A_prime, b_prime, e_prime`; EA: `s`; N: `k` | `Inst(e,s,k)=e_prime` | — |
 | `inst-pi` | E: `e, A, b, A_prime, b_prime, e_prime`; EA: `s`; N: `k` | `Inst(e,s,k)=e_prime` | — |
+| `inst-proj` | E: `e, e_prime, x, x_prime`; EA: `s`; C: `c`; N: `i, k` | `Inst(e,s,k)=e_prime` | — |
 | `inst-let` | E: `e, A, v, b, A_prime, v_prime, b_prime, e_prime`; EA: `s`; N: `k` | `Inst(e,s,k)=e_prime` | — |
 | `abs-app` | E: `e, f, a, f_prime, a_prime, e_prime`; EA: `s`; N: `d, k` | `Abs(e,s,d,k)=e_prime` | — |
 | `abs-lam` | E: `e, A, b, A_prime, b_prime, e_prime`; EA: `s`; N: `d, k` | `Abs(e,s,d,k)=e_prime` | — |
 | `abs-pi` | E: `e, A, b, A_prime, b_prime, e_prime`; EA: `s`; N: `d, k` | `Abs(e,s,d,k)=e_prime` | — |
+| `abs-proj` | E: `e, e_prime, x, x_prime`; EA: `s`; C: `c`; N: `d, i, k` | `Abs(e,s,d,k)=e_prime` | — |
 | `abs-let` | E: `e, A, v, b, A_prime, v_prime, b_prime, e_prime`; EA: `s`; N: `d, k` | `Abs(e,s,d,k)=e_prime` | — |
 | `lparams-nil` | LA: `us`; N: `start` | `LevelParams(us,start)` | — |
 | `lparams-snoc` | L: `u`; LA: `p, us`; N: `start` | `LevelParams(us,start)` | — |
@@ -1046,6 +1063,7 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `occurs-const` | E: `e`; EA: `block`; N: `bit`; C: `c` | `Occurs(e,block)=bit` | — |
 | `occurs-lam` | E: `a, b, e`; EA: `block`; N: `bit, left, right` | `Occurs(e,block)=bit` | — |
 | `occurs-leaf` | E: `e`; EA: `block` | `Occurs(e,block)=0` | — |
+| `occurs-proj` | E: `e, x`; EA: `block`; N: `bit` | `Occurs(e,block)=bit` | — |
 | `occurs-let` | E: `a, b, e, v`; EA: `block`; N: `bit, left, right, value` | `Occurs(e,block)=bit` | — |
 | `occurs-pi` | E: `a, b, e`; EA: `block`; N: `bit, left, right` | `Occurs(e,block)=bit` | — |
 | `spine-app` | E: `e, f, a, h`; EA: `as, as_prime` | `Spine(e)=(h,as_prime)` | — |
@@ -1090,6 +1108,15 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `infer-let` | E: `e, A, v, b, b_prime, T`; EA: `args, nil` | `Infer(e,T)` @r | 0: `Infer(b_prime,T)` |
 | `infer-pi` | E: `e, A, b, S, sort_u, x, b_prime, S_prime, sort_v, T`; L: `u, v, imax_uv`; EA: `args, nil`; N: `d` | `Infer(e,T)` @r | 0: `Infer(A,S)`; 1: `Red(S,sort_u)` ? (`S=sort_u`); 2: `Infer(b_prime,S_prime)`; 3: `Red(S_prime,sort_v)` ? (`S_prime=sort_v`) |
 | `infer-check` | E: `e, T` | `Infer(e,T)` @r | 0: `Check(e,T)` |
+| `check-proj` | E: `S, T, ctor_ty, e, family, head, shifted, x`; EA: `args, fields, indices, params, type_args`; C: `c, k`; LA: `us`; N: `i, nf, rec, u` | `Check(e,T)` @r | 0: `Check(x,S)`; 1: `Red(S,family)` ? (`S=family`); 2: `IndData(c, parameter_count, index_count, 1, rec)`; 3: `CtorData(k, parameter_count, nf)`; 4: `ConstType(k)=(u,ctor_ty)`; 5: `ProjResult(c,x,family,shifted,args,parameter_count,T)` |
+| `infer-proj` | E: `S, T, ctor_ty, e, family, head, shifted, x`; EA: `args, fields, indices, params, type_args`; C: `c, k`; LA: `us`; N: `i, nf, rec, u` | `Infer(e,T)` @r | 0: `Infer(x,S)`; 1: `Red(S,family)` ? (`S=family`); 2: `IndData(c, parameter_count, index_count, 1, rec)`; 3: `CtorData(k, parameter_count, nf)`; 4: `ConstType(k)=(u,ctor_ty)`; 5: `ProjResult(c,x,family,shifted,args,parameter_count,T)` |
+| `proj-cursor-nil` | E: `cursor, t, x`; EA: `args`; C: `c`; N: `np, prop` | `ProjCursor(c,x,np,prop,t,args,cursor)` @r | — |
+| `proj-cursor-param` | E: `A, arg, body, cursor, init, t, x`; EA: `args, one, p`; C: `c`; N: `np, prop` | `ProjCursor(c,x,np,prop,t,args,cursor)` @r | 0: `ProjCursor(c,x,np,prop,t,p,init)` |
+| `proj-cursor-field` | E: `A, arg, body, cursor, init, t, x`; EA: `args, one, p`; C: `c`; N: `np, prop` | `ProjCursor(c,x,np,prop,t,args,cursor)` @r | 0: `ProjCursor(c,x,np,prop,t,p,init)` |
+| `proj-cursor-proof` | E: `A, S, arg, body, cursor, init, sort, t, x`; L: `l`; EA: `args, one, p`; C: `c`; N: `np, prop` | `ProjCursor(c,x,np,prop,t,args,cursor)` @r | 0: `ProjCursor(c,x,np,prop,t,p,init)`; 1: `Infer(A,S)`; 2: `Red(S,sort)` ? (`S=sort`) |
+| `proj-result-data` | E: `S, T, cursor, family, sort, t, x`; L: `l`; EA: `args`; C: `c`; N: `np` | `ProjResult(c,x,family,t,args,np,T)` @r | 0: `Infer(family,S)`; 1: `Red(S,sort)` ? (`S=sort`); 2: `ProjCursor(c,x,np,0,t,args,cursor)` |
+| `proj-result-proof` | E: `S, S_field, T, cursor, family, sort, sort_field, t, x`; L: `l, l_field`; EA: `args`; C: `c`; N: `np` | `ProjResult(c,x,family,t,args,np,T)` @r | 0: `Infer(family,S)`; 1: `Red(S,sort)` ? (`S=sort`); 2: `ProjCursor(c,x,np,1,t,args,cursor)`; 3: `Infer(T,S_field)`; 4: `Red(S_field,sort_field)` ? (`S_field=sort_field`) |
+| `red-proj` | E: `e, e_prime, head, major, x`; EA: `args`; C: `c, k`; N: `i, j, nf, np` | `Red(e,e_prime)` @r | 0: `Red(x,major)` ? (`x=major`); 1: `CtorData(k,np,nf)` |
 | `red-beta` | E: `e, f, a, A, b, e_prime`; EA: `args, nil` | `Red(e,e_prime)` @r | — |
 | `red-zeta` | E: `e, A, v, b, e_prime`; EA: `args, nil` | `Red(e,e_prime)` @r | — |
 | `red-delta` | E: `e, v, t, e_prime`; C: `c`; LA: `us`; N: `n` | `Red(e,e_prime)` @r | 0: `ConstValue(c)=v`; 1: `ConstType(c)=(n,t)` |
@@ -1106,6 +1133,7 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `defeq-const` | E: `a, b`; C: `c`; LA: `us, vs` | `DefEq(a,b)` @r | 0: `LvlEqA(us,vs)` |
 | `defeq-eta` | E: `a, A, s, f, F, P, A_prime, B, z, y, s_prime`; EA: `args, nil`; N: `d` | `DefEq(a,f)` @r | 0: `Infer(f,F)`; 1: `Red(F,P)` ? (`F=P`); 2: `DefEq(A,A_prime)` ? (`A=A_prime`); 3: `DefEq(s_prime,y)` ? (`s_prime=y`) |
 | `defeq-irrel` | E: `a, b, P, S, sort_l, Q`; L: `l, zero` | `DefEq(a,b)` @r | 0: `Infer(a,P)`; 1: `Infer(P,S)`; 2: `Red(S,sort_l)` ? (`S=sort_l`); 3: `LvlLeq(l,0,zero,0)`; 4: `Infer(b,Q)`; 5: `DefEq(P,Q)` ? (`P=Q`) |
+| `defeq-proj` | E: `a, b, x, y`; C: `c`; N: `i` | `DefEq(a,b)` @r | 0: `DefEq(x,y)` ? (`x=y`) |
 | `defeq-unit` | E: `A, B, T, a, b, head`; EA: `params`; C: `c, k` | `DefEq(a,b)` @r | 0: `Infer(a,A)`; 1: `Red(A,T)` ? (`A=T`); 2: `IndData(c, parameter_count, 0, 1, 0)`; 3: `CtorData(k, parameter_count, 0)`; 4: `Infer(b,B)`; 5: `DefEq(T,B)` ? (`T=B`) |
 | `adm-axiom` | C: `c`; N: `u`; E: `t, S, sort_l`; L: `l`; AX: `ax` | `Admitted(c)` @r | 0: `Check(t,S)`; 1: `Red(S,sort_l)` ? (`S=sort_l`) |
 | `adm-def` | C: `c`; N: `u`; E: `t, S, sort_l, v, V`; L: `l`; AX: `ax` | `Admitted(c)` @r | 0: `Check(t,S)`; 1: `Red(S,sort_l)` ? (`S=sort_l`); 2: `Check(v,V)`; 3: `DefEq(V,t)` ? (`V=t`) |
@@ -1159,6 +1187,7 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `uniform-app` | E: `a, b, e`; EA: `block, params`; LA: `levels` | `Uniform(e,block,params,levels)` | — |
 | `uniform-lam` | E: `a, b, e`; EA: `block, params`; LA: `levels` | `Uniform(e,block,params,levels)` | — |
 | `uniform-pi` | E: `a, b, e`; EA: `block, params`; LA: `levels` | `Uniform(e,block,params,levels)` | — |
+| `uniform-proj` | E: `e, x`; LA: `levels`; EA: `block, params` | `Uniform(e,block,params,levels)` | — |
 | `uniform-let` | E: `a, b, e, v`; EA: `block, params`; LA: `levels` | `Uniform(e,block,params,levels)` | — |
 | `family-hyps-erased` | E: `cursor, domain, terminal, x`; EA: `args, argument_domains, block, calls, domains, fields, hyps, motives, nil, params, prefix, previous_domains, previous_fields, rec_entries`; LA: `shifted`; N: `min_depth, prior_rec` | `FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields,domains,hyps,calls)=1` @r | 0: `FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,previous_fields,previous_domains,hyps,calls)=prior_rec`; 1: `OpenTele(domain,block,nil,0,args,argument_domains,cursor)`; 2: `Red(cursor,terminal)` ? (`cursor=terminal`) |
 | `annotation-leaf` | E: `e, h`; EA: `args` | `Annotation(e)=e` | — |

@@ -106,6 +106,8 @@ pub(crate) enum Bus {
     IndData,
     CtorData,
     CtorOf,
+    ProjCursor,
+    ProjResult,
 }
 
 impl Bus {

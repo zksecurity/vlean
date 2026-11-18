@@ -399,7 +399,17 @@ impl<'a> Materializer<'a> {
                 children.extend([ty, value, body]);
                 c::ExprNode::Let { ty, value, body }
             }
-            _ => return error("excluded literal/projection node in certificate store"),
+            KExpr::Proj(n, index, value) => {
+                let structure = self.slot(n)?;
+                let target = self.expr(value, scope)?;
+                children.push(target);
+                c::ExprNode::Proj {
+                    structure,
+                    index: index.into(),
+                    target,
+                }
+            }
+            _ => return error("excluded literal node in certificate store"),
         };
         let mut fvb = 0;
         let mut lpb = level_bound;
@@ -825,7 +835,10 @@ impl<'a> Materializer<'a> {
             c::schema::catalog()
                 .validate_rule_shape(&row)
                 .map_err(|e| KernelError::operational(e.to_string()))?;
-            if row.rule == "defeq-unit" {
+            if matches!(
+                row.rule.as_str(),
+                "defeq-unit" | "check-proj" | "infer-proj" | "red-proj"
+            ) {
                 let [ind, ctor, c, k] = [
                     &event.instance.fields["c"],
                     &event.instance.fields["k"],
@@ -1009,7 +1022,11 @@ fn base_nodes(env: &Env, roots: &[E], constants: &mut HashSet<N>) -> bool {
             }
             KExpr::App(a, b) | KExpr::Pi(a, b) | KExpr::Lam(a, b) => pending.extend([a, b]),
             KExpr::Let(a, v, b) => pending.extend([a, v, b]),
-            KExpr::Proj(..) | KExpr::NatLit(_) | KExpr::StrLit(_) => return false,
+            KExpr::Proj(structure, _, target) => {
+                constants.insert(structure);
+                pending.push(target);
+            }
+            KExpr::NatLit(_) | KExpr::StrLit(_) => return false,
             _ => (),
         }
     }

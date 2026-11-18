@@ -206,6 +206,7 @@ impl Replay<'_, '_> {
                     roots.extend([domain, body])
                 }
                 ExprNode::Let { ty, value, body } => roots.extend([ty, value, body]),
+                ExprNode::Proj { target, .. } => roots.push(target),
                 _ => (),
             }
         }

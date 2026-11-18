@@ -27,6 +27,7 @@ mod iota;
 pub use fvars::FreeVariable;
 mod levels;
 mod occurrence;
+mod projection;
 mod rollback;
 mod scopes;
 mod structural;
@@ -55,10 +56,11 @@ impl RecordedRule {
             "family-ctor" => matches!(name, "S" | "sort"),
             "red-delta" => matches!(name, "t" | "v"),
             "red-iota" | "red-iota-k" => name == "rhs",
+            "check-proj" | "infer-proj" => name == "ctor_ty",
             r if r.starts_with("linsta-") => matches!(name, "vs" | "p" | "u"),
             r if r.starts_with("linstl-") => matches!(name, "l" | "a" | "b"),
             r if r.starts_with("linst-") => {
-                matches!(name, "e" | "f" | "a" | "A" | "b" | "v" | "l" | "vs")
+                matches!(name, "e" | "f" | "a" | "A" | "b" | "v" | "l" | "vs" | "x")
             }
             _ => false,
         };

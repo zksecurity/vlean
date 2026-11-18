@@ -57,6 +57,7 @@ fn check_stores(c: &Certificate) {
             ExprNode::Let { ty, value, body } => {
                 children.extend([(ty, false), (value, false), (body, true)])
             }
+            ExprNode::Proj { target, .. } => children.push((target, false)),
         };
         for (x, binder) in children {
             assert!(x < id);

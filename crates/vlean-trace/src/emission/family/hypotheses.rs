@@ -218,6 +218,10 @@ impl Recording {
             )?;
             row.push(("i", i as u64));
             "uniform-target"
+        } else if let ExprNode::Proj(_, _, x) = store.node(e) {
+            self.uniform_occurrences(tc, x, context)?;
+            row.push(("x", x as u64));
+            "uniform-proj"
         } else {
             let (form, a, b, v) = match store.node(e) {
                 ExprNode::App(a, b) => ("uniform-app", a, b, None),

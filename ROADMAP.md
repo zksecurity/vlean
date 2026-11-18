@@ -418,7 +418,10 @@ matches `vlean-import`, and every A3 mutation is rejected by the circuit.
         equality before reducing at a nullary constructor.
   - [x] **Unit-like equality.** Authenticate the constructor's parent and check the
         nullary, nonrecursive structure case.
-  - [ ] **Inductive reduction and equality.** Check projections and structure eta.
+  - [x] **Projections.** Represent projections in certificates and check dependent fields,
+        including the restrictions on projections from propositions.
+  - [ ] **Structure eta.** Check equality against the constructor expansion and use it
+        in recursor reduction.
 - [ ] **C2. Literals and quotients.** Nat and String literals, the accelerated Nat operations,
       the primitives table and its digest, quotient reduction.
 - [ ] **C3. Nested inductive types** (decision 38).

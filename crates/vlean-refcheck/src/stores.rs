@@ -324,6 +324,18 @@ impl<'a> Stores<'a> {
                 child(value, false)?;
                 child(body, true)?;
             }
+            ExprNode::Proj {
+                structure,
+                index,
+                target,
+            } => {
+                natural(index)?;
+                require(
+                    self.slots.get(structure)?.kind == SlotKind::Inductive,
+                    "projection structure is not inductive",
+                )?;
+                child(target, false)?;
+            }
         }
         let (lbr, fvb, lpb) = bounds;
         natural(lbr)?;

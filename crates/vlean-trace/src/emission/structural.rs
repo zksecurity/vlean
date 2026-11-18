@@ -76,6 +76,16 @@ impl Recording {
                     ]);
                     ("inst-let", tc.env.store.mk(ExprNode::Let(ap, vp, bp)))
                 }
+                ExprNode::Proj(c, i, x) => {
+                    let xp = self.instantiate(tc, x, xs, k)?;
+                    fs.extend([
+                        ("c", c as u64),
+                        ("i", i as u64),
+                        ("x", x as u64),
+                        ("x_prime", xp as u64),
+                    ]);
+                    ("inst-proj", tc.env.store.mk(ExprNode::Proj(c, i, xp)))
+                }
                 ExprNode::BVar(_) => {
                     return Err(KernelError::operational(
                         "substitution index out of range".into(),
@@ -228,6 +238,16 @@ impl Recording {
                     ]);
                     ("abs-let", tc.env.store.mk(ExprNode::Let(ap, vp, bp)))
                 }
+                ExprNode::Proj(c, i, x) => {
+                    let xp = self.abstract_vars(tc, x, xs, d, k)?;
+                    fs.extend([
+                        ("c", c as u64),
+                        ("i", i as u64),
+                        ("x", x as u64),
+                        ("x_prime", xp as u64),
+                    ]);
+                    ("abs-proj", tc.env.store.mk(ExprNode::Proj(c, i, xp)))
+                }
                 _ => return Self::unsupported("abs outside base calculus"),
             }
         };
@@ -334,6 +354,16 @@ impl Recording {
                         ("b_prime", bp as u64),
                     ]);
                     ("linst-let", tc.env.store.mk(ExprNode::Let(ap, vp, bp)))
+                }
+                ExprNode::Proj(c, i, x) => {
+                    let xp = self.instantiate_lparams(tc, x, ps, ls)?;
+                    fs.extend([
+                        ("c", c as u64),
+                        ("i", i as u64),
+                        ("x", x as u64),
+                        ("x_prime", xp as u64),
+                    ]);
+                    ("linst-proj", tc.env.store.mk(ExprNode::Proj(c, i, xp)))
                 }
                 _ => return Self::unsupported("LInst outside base calculus"),
             }

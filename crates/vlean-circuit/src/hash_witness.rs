@@ -459,6 +459,11 @@ impl<'a> Hashes<'a> {
                 ExprNode::Let { ty, value, body } => {
                     vec![Node::Expr(ty), Node::Expr(value), Node::Expr(body)]
                 }
+                ExprNode::Proj {
+                    structure, target, ..
+                } => {
+                    vec![Node::Address(structure), Node::Expr(target)]
+                }
             },
             Node::Level(id) => match *self.level(id) {
                 LevelNode::Zero | LevelNode::Param { .. } => vec![],
@@ -492,6 +497,15 @@ impl<'a> Hashes<'a> {
                     Node::BlockExpr(block, value),
                     Node::BlockExpr(block, body),
                 ],
+                ExprNode::Proj {
+                    structure, target, ..
+                } => {
+                    ensure!(
+                        self.block_index(block, structure)?.is_none(),
+                        "projection names a type in its own block"
+                    );
+                    vec![Node::Address(structure), Node::BlockExpr(block, target)]
+                }
                 _ => vec![Node::Expr(expr)],
             },
         })
@@ -558,6 +572,15 @@ impl<'a> Hashes<'a> {
                     ExprNode::Let { ty, value, body } => {
                         hash::expr_let(digest(ty), digest(value), digest(body))
                     }
+                    ExprNode::Proj {
+                        structure,
+                        index,
+                        target,
+                    } => hash::expr_proj(
+                        &self.values[&Node::Address(structure)],
+                        index,
+                        digest(target),
+                    )?,
                     _ => *e(id),
                 }
             }
@@ -573,6 +596,11 @@ impl<'a> Hashes<'a> {
                 ExprNode::Lam { domain, body } => hash::expr_lam(e(domain), e(body)),
                 ExprNode::Pi { domain, body } => hash::expr_pi(e(domain), e(body)),
                 ExprNode::Let { ty, value, body } => hash::expr_let(e(ty), e(value), e(body)),
+                ExprNode::Proj {
+                    structure,
+                    index,
+                    target,
+                } => hash::expr_proj(&self.values[&Node::Address(structure)], index, e(target))?,
             },
             Node::Level(id) => match *self.level(id) {
                 LevelNode::Zero => hash::level_zero(),

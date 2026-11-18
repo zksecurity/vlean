@@ -87,14 +87,42 @@ pub struct Expression {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum ExprNode {
-    Bvar { index: u64 },
-    Fvar { level: u64, ty: Id },
-    Sort { level: Id },
-    Const { slot: Id, levels: Id },
-    App { function: Id, argument: Id },
-    Lam { domain: Id, body: Id },
-    Pi { domain: Id, body: Id },
-    Let { ty: Id, value: Id, body: Id },
+    Bvar {
+        index: u64,
+    },
+    Fvar {
+        level: u64,
+        ty: Id,
+    },
+    Sort {
+        level: Id,
+    },
+    Const {
+        slot: Id,
+        levels: Id,
+    },
+    App {
+        function: Id,
+        argument: Id,
+    },
+    Lam {
+        domain: Id,
+        body: Id,
+    },
+    Pi {
+        domain: Id,
+        body: Id,
+    },
+    Let {
+        ty: Id,
+        value: Id,
+        body: Id,
+    },
+    Proj {
+        structure: Id,
+        index: u64,
+        target: Id,
+    },
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

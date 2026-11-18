@@ -315,6 +315,21 @@
       "premises": []
     },
     {
+      "rule": "linst-proj",
+      "fields": {
+        "e": "expression",
+        "e_prime": "expression",
+        "us": "level_array",
+        "x": "expression",
+        "x_prime": "expression",
+        "c": "slot",
+        "i": "natural"
+      },
+      "ranked": false,
+      "conclusion": "LInst(e,us)=e_prime",
+      "premises": []
+    },
+    {
       "rule": "linst-let",
       "fields": {
         "e": "expression",
@@ -446,6 +461,22 @@
       "premises": []
     },
     {
+      "rule": "inst-proj",
+      "fields": {
+        "e": "expression",
+        "e_prime": "expression",
+        "s": "expression_array",
+        "k": "natural",
+        "x": "expression",
+        "x_prime": "expression",
+        "c": "slot",
+        "i": "natural"
+      },
+      "ranked": false,
+      "conclusion": "Inst(e,s,k)=e_prime",
+      "premises": []
+    },
+    {
       "rule": "inst-let",
       "fields": {
         "e": "expression",
@@ -509,6 +540,23 @@
         "s": "expression_array",
         "d": "natural",
         "k": "natural"
+      },
+      "ranked": false,
+      "conclusion": "Abs(e,s,d,k)=e_prime",
+      "premises": []
+    },
+    {
+      "rule": "abs-proj",
+      "fields": {
+        "e": "expression",
+        "e_prime": "expression",
+        "s": "expression_array",
+        "d": "natural",
+        "k": "natural",
+        "x": "expression",
+        "x_prime": "expression",
+        "c": "slot",
+        "i": "natural"
       },
       "ranked": false,
       "conclusion": "Abs(e,s,d,k)=e_prime",
@@ -1346,6 +1394,341 @@
       ]
     },
     {
+      "rule": "check-proj",
+      "fields": {
+        "e": "expression",
+        "x": "expression",
+        "S": "expression",
+        "family": "expression",
+        "head": "expression",
+        "ctor_ty": "expression",
+        "shifted": "expression",
+        "T": "expression",
+        "params": "expression_array",
+        "indices": "expression_array",
+        "type_args": "expression_array",
+        "fields": "expression_array",
+        "args": "expression_array",
+        "c": "slot",
+        "k": "slot",
+        "us": "level_array",
+        "i": "natural",
+        "nf": "natural",
+        "rec": "natural",
+        "u": "natural"
+      },
+      "ranked": true,
+      "conclusion": "Check(e,T)",
+      "premises": [
+        {
+          "fact": "Check(x,S)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Red(S,family)",
+          "optional_equal": [
+            "S",
+            "family"
+          ]
+        },
+        {
+          "fact": "IndData(c, parameter_count, index_count, 1, rec)",
+          "optional_equal": null
+        },
+        {
+          "fact": "CtorData(k, parameter_count, nf)",
+          "optional_equal": null
+        },
+        {
+          "fact": "ConstType(k)=(u,ctor_ty)",
+          "optional_equal": null
+        },
+        {
+          "fact": "ProjResult(c,x,family,shifted,args,parameter_count,T)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "infer-proj",
+      "fields": {
+        "e": "expression",
+        "x": "expression",
+        "S": "expression",
+        "family": "expression",
+        "head": "expression",
+        "ctor_ty": "expression",
+        "shifted": "expression",
+        "T": "expression",
+        "params": "expression_array",
+        "indices": "expression_array",
+        "type_args": "expression_array",
+        "fields": "expression_array",
+        "args": "expression_array",
+        "c": "slot",
+        "k": "slot",
+        "us": "level_array",
+        "i": "natural",
+        "nf": "natural",
+        "rec": "natural",
+        "u": "natural"
+      },
+      "ranked": true,
+      "conclusion": "Infer(e,T)",
+      "premises": [
+        {
+          "fact": "Infer(x,S)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Red(S,family)",
+          "optional_equal": [
+            "S",
+            "family"
+          ]
+        },
+        {
+          "fact": "IndData(c, parameter_count, index_count, 1, rec)",
+          "optional_equal": null
+        },
+        {
+          "fact": "CtorData(k, parameter_count, nf)",
+          "optional_equal": null
+        },
+        {
+          "fact": "ConstType(k)=(u,ctor_ty)",
+          "optional_equal": null
+        },
+        {
+          "fact": "ProjResult(c,x,family,shifted,args,parameter_count,T)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "proj-cursor-nil",
+      "fields": {
+        "x": "expression",
+        "t": "expression",
+        "cursor": "expression",
+        "args": "expression_array",
+        "c": "slot",
+        "np": "natural",
+        "prop": "natural"
+      },
+      "ranked": true,
+      "conclusion": "ProjCursor(c,x,np,prop,t,args,cursor)",
+      "premises": []
+    },
+    {
+      "rule": "proj-cursor-param",
+      "fields": {
+        "x": "expression",
+        "t": "expression",
+        "cursor": "expression",
+        "args": "expression_array",
+        "c": "slot",
+        "np": "natural",
+        "prop": "natural",
+        "init": "expression",
+        "A": "expression",
+        "body": "expression",
+        "arg": "expression",
+        "p": "expression_array",
+        "one": "expression_array"
+      },
+      "ranked": true,
+      "conclusion": "ProjCursor(c,x,np,prop,t,args,cursor)",
+      "premises": [
+        {
+          "fact": "ProjCursor(c,x,np,prop,t,p,init)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "proj-cursor-field",
+      "fields": {
+        "x": "expression",
+        "t": "expression",
+        "cursor": "expression",
+        "args": "expression_array",
+        "c": "slot",
+        "np": "natural",
+        "prop": "natural",
+        "init": "expression",
+        "A": "expression",
+        "body": "expression",
+        "arg": "expression",
+        "p": "expression_array",
+        "one": "expression_array"
+      },
+      "ranked": true,
+      "conclusion": "ProjCursor(c,x,np,prop,t,args,cursor)",
+      "premises": [
+        {
+          "fact": "ProjCursor(c,x,np,prop,t,p,init)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "proj-cursor-proof",
+      "fields": {
+        "x": "expression",
+        "t": "expression",
+        "cursor": "expression",
+        "args": "expression_array",
+        "c": "slot",
+        "np": "natural",
+        "prop": "natural",
+        "init": "expression",
+        "A": "expression",
+        "body": "expression",
+        "arg": "expression",
+        "p": "expression_array",
+        "one": "expression_array",
+        "S": "expression",
+        "sort": "expression",
+        "l": "level"
+      },
+      "ranked": true,
+      "conclusion": "ProjCursor(c,x,np,prop,t,args,cursor)",
+      "premises": [
+        {
+          "fact": "ProjCursor(c,x,np,prop,t,p,init)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Infer(A,S)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Red(S,sort)",
+          "optional_equal": [
+            "S",
+            "sort"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "proj-result-data",
+      "fields": {
+        "x": "expression",
+        "family": "expression",
+        "t": "expression",
+        "cursor": "expression",
+        "T": "expression",
+        "S": "expression",
+        "sort": "expression",
+        "args": "expression_array",
+        "c": "slot",
+        "l": "level",
+        "np": "natural"
+      },
+      "ranked": true,
+      "conclusion": "ProjResult(c,x,family,t,args,np,T)",
+      "premises": [
+        {
+          "fact": "Infer(family,S)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Red(S,sort)",
+          "optional_equal": [
+            "S",
+            "sort"
+          ]
+        },
+        {
+          "fact": "ProjCursor(c,x,np,0,t,args,cursor)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "proj-result-proof",
+      "fields": {
+        "x": "expression",
+        "family": "expression",
+        "t": "expression",
+        "cursor": "expression",
+        "T": "expression",
+        "S": "expression",
+        "sort": "expression",
+        "args": "expression_array",
+        "c": "slot",
+        "l": "level",
+        "np": "natural",
+        "S_field": "expression",
+        "sort_field": "expression",
+        "l_field": "level"
+      },
+      "ranked": true,
+      "conclusion": "ProjResult(c,x,family,t,args,np,T)",
+      "premises": [
+        {
+          "fact": "Infer(family,S)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Red(S,sort)",
+          "optional_equal": [
+            "S",
+            "sort"
+          ]
+        },
+        {
+          "fact": "ProjCursor(c,x,np,1,t,args,cursor)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Infer(T,S_field)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Red(S_field,sort_field)",
+          "optional_equal": [
+            "S_field",
+            "sort_field"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "red-proj",
+      "fields": {
+        "e": "expression",
+        "x": "expression",
+        "major": "expression",
+        "head": "expression",
+        "e_prime": "expression",
+        "args": "expression_array",
+        "c": "slot",
+        "k": "slot",
+        "i": "natural",
+        "j": "natural",
+        "np": "natural",
+        "nf": "natural"
+      },
+      "ranked": true,
+      "conclusion": "Red(e,e_prime)",
+      "premises": [
+        {
+          "fact": "Red(x,major)",
+          "optional_equal": [
+            "x",
+            "major"
+          ]
+        },
+        {
+          "fact": "CtorData(k,np,nf)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
       "rule": "red-beta",
       "fields": {
         "e": "expression",
@@ -1817,6 +2200,28 @@
       ]
     },
     {
+      "rule": "defeq-proj",
+      "fields": {
+        "a": "expression",
+        "b": "expression",
+        "x": "expression",
+        "y": "expression",
+        "c": "slot",
+        "i": "natural"
+      },
+      "ranked": true,
+      "conclusion": "DefEq(a,b)",
+      "premises": [
+        {
+          "fact": "DefEq(x,y)",
+          "optional_equal": [
+            "x",
+            "y"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "defeq-unit",
       "fields": {
         "a": "expression",
@@ -2091,6 +2496,18 @@
         "e": "expression"
       },
       "conclusion": "Occurs(e,block)=0",
+      "premises": []
+    },
+    {
+      "rule": "occurs-proj",
+      "fields": {
+        "bit": "natural",
+        "block": "expression_array",
+        "e": "expression",
+        "x": "expression"
+      },
+      "ranked": false,
+      "conclusion": "Occurs(e,block)=bit",
       "premises": []
     },
     {
@@ -3107,6 +3524,19 @@
         "levels": "level_array",
         "a": "expression",
         "b": "expression"
+      },
+      "ranked": false,
+      "conclusion": "Uniform(e,block,params,levels)",
+      "premises": []
+    },
+    {
+      "rule": "uniform-proj",
+      "fields": {
+        "e": "expression",
+        "block": "expression_array",
+        "params": "expression_array",
+        "levels": "level_array",
+        "x": "expression"
       },
       "ranked": false,
       "conclusion": "Uniform(e,block,params,levels)",

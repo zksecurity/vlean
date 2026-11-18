@@ -267,6 +267,19 @@ const BATCHES: &[(&str, &str, &[&str])] = &[
         INDUCTIVES,
         &["Ticket.rec", "convertedTicketValue"],
     ),
+    (
+        "Dependent projections and reduction",
+        INDUCTIVES,
+        &[
+            "Package.rec",
+            "Package.carrier",
+            "Package.value",
+            "packageValue",
+            "computedProjection",
+            "ProofPackage.witness",
+            "ProofPackage.identity",
+        ],
+    ),
 ];
 
 fn emit(source: &str, names: &[&str]) -> Certificate {
@@ -1763,6 +1776,37 @@ fn unit_equality_requires_constructor_membership() {
         &traces,
         "unit constructor from a different member position",
     );
+}
+
+#[test]
+fn projection_checks_the_dependent_prefix_and_the_reduced_field() {
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+    let honest = emit(
+        INDUCTIVES,
+        &[
+            "Package.value",
+            "computedProjection",
+            "ProofPackage.identity",
+        ],
+    );
+    assert!(honest.rules.iter().any(|r| r.rule == "proj-cursor-proof"));
+    let traces = circuit.traces(&honest, &vk).unwrap();
+    engine.debug(&circuit.airs(), &proving_ctx(&traces));
+    for (rule, name, from) in [
+        ("proj-cursor-field", "arg", "x"),
+        ("red-proj", "e_prime", "head"),
+    ] {
+        let mut cert = honest.clone();
+        let row = cert.rules.iter_mut().find(|r| r.rule == rule).unwrap();
+        let wrong = number(row, from);
+        assert_ne!(number(row, name), wrong);
+        row.fields.insert(name.into(), Field::Integer(wrong));
+        assert!(vlean_refcheck::check(&cert).is_err(), "{rule}");
+        let (traces, _) = crate::witness::build(&circuit, &cert, &vk).unwrap();
+        reject_trace(&engine, &circuit, &traces, rule);
+    }
 }
 
 #[test]

@@ -46,6 +46,9 @@ impl Witness {
                 ExprNode::Let { ty, value, body } => {
                     child_sets.extend([ty, value, body].map(|id| self.block_axioms[&(block, id)]));
                 }
+                ExprNode::Proj { target, .. } => {
+                    child_sets.push(self.block_axioms[&(block, target)])
+                }
                 _ => (),
             }
             let ax = if matches!(expr(e).node, ExprNode::Const { .. }) {

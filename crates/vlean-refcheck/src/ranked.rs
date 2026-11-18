@@ -4,6 +4,7 @@ use vlean_hash as hash;
 
 use crate::digest::Digests;
 mod family;
+mod projection;
 use crate::structural::{Fact as StructuralFact, LevelShape, Structural};
 use crate::{canonical, natural, number, require, Error, Result, Stores};
 
@@ -21,6 +22,8 @@ enum Fact {
     RecK(Id, u64),
     IndData(Id, [u64; 4]),
     CtorData(Id, u64, u64),
+    ProjCursor([u64; 5], Id, Id),
+    ProjResult([u64; 7]),
     Admitted(Id),
     FamilyType(Id, Id, u64),
     FamilyFields(Id, Id, Id, Id, Id, u64),
@@ -133,6 +136,10 @@ impl Facts {
             replay.reduction(hashes)?
         } else if name.starts_with("defeq-") {
             replay.equality()?
+        } else if name.starts_with("proj-cursor-") {
+            replay.projection_cursor()?
+        } else if name.starts_with("proj-result-") {
+            replay.projection_result()?
         } else if matches!(
             name,
             "tele-nil" | "tele-snoc" | "open-tele-nil" | "open-tele-snoc"
@@ -687,6 +694,7 @@ impl Replay<'_, '_> {
                 self.premise(0, Check(e, n("T")))?;
                 n("T")
             }
+            "proj" => self.projection_type(typing)?,
             _ => return Err(Error("unsupported typing rule".into())),
         };
         Ok(typing(e, ty))
@@ -740,6 +748,7 @@ impl Replay<'_, '_> {
                 n("e_prime")
             }
             "red-iota" | "red-iota-k" => self.iota(hashes)?,
+            "red-proj" => self.projection_reduction()?,
             "red-app" => {
                 self.expr(
                     "e",
@@ -872,6 +881,16 @@ impl Replay<'_, '_> {
         let rule = self.row.rule.as_str();
         let b = if rule == "defeq-eta" { n("f") } else { n("b") };
         match rule {
+            "defeq-proj" => {
+                let shape = |target| ExprNode::Proj {
+                    structure: n("c"),
+                    index: n("i"),
+                    target,
+                };
+                self.expr("a", shape(n("x")))?;
+                self.expr("b", shape(n("y")))?;
+                self.optional_eq(0, n("x"), n("y"))?;
+            }
             "defeq-unit" => {
                 let (ind, ctor, params) = (n("c"), n("k"), n("params"));
                 let slot = self.stores.slots.get(ind)?;

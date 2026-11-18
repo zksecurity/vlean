@@ -143,6 +143,11 @@ impl Witness {
                 App { function, argument } => [function, argument, 0],
                 Lam { domain, body } | Pi { domain, body } => [domain, body, 0],
                 Let { ty, value, body } => [ty, value, body],
+                Proj {
+                    structure,
+                    index,
+                    target,
+                } => [structure, index, target],
             };
             self.store(
                 &format!("expression-{}", row.tag),
@@ -327,6 +332,7 @@ impl Witness {
             ExprNode::App { function, argument } => vec![function, argument],
             ExprNode::Lam { domain, body } | ExprNode::Pi { domain, body } => vec![domain, body],
             ExprNode::Let { ty, value, body } => vec![ty, value, body],
+            ExprNode::Proj { target, .. } => vec![target],
             _ => vec![],
         };
         if !children.is_empty() {

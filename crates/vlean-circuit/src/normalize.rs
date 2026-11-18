@@ -20,6 +20,7 @@ pub(crate) fn expr_kind(node: &ExprNode) -> u32 {
         ExprNode::Lam { .. } => LAM,
         ExprNode::Pi { .. } => PI,
         ExprNode::Let { .. } => LET,
+        ExprNode::Proj { .. } => PROJ,
     }
 }
 
@@ -27,7 +28,7 @@ fn arity(node: &ExprNode) -> u32 {
     match node {
         ExprNode::Bvar { .. } => 0,
         ExprNode::Sort { .. } => 1,
-        ExprNode::Let { .. } => 3,
+        ExprNode::Let { .. } | ExprNode::Proj { .. } => 3,
         _ => 2,
     }
 }
@@ -157,6 +158,15 @@ pub(crate) fn certificate(mut cert: Certificate) -> Result<Certificate> {
                 ty: id(&ex, ty)?,
                 value: id(&ex, value)?,
                 body: id(&ex, body)?,
+            },
+            Proj {
+                structure,
+                index,
+                target,
+            } => Proj {
+                structure: id(&sl, structure)?,
+                index,
+                target: id(&ex, target)?,
             },
         };
         e.ax = id(&ax, e.ax)?;

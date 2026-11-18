@@ -8,6 +8,7 @@ pub(crate) const APP: u32 = 4;
 pub(crate) const LAM: u32 = 5;
 pub(crate) const PI: u32 = 6;
 pub(crate) const LET: u32 = 7;
+pub(crate) const PROJ: u32 = 8;
 pub(crate) const ZERO: u32 = 0;
 pub(crate) const PARAM: u32 = 1;
 pub(crate) const SUCC: u32 = 2;
@@ -137,7 +138,7 @@ pub(crate) fn expression_air(arity: usize) -> Spec {
         0 => &[BVAR],
         1 => &[SORT],
         2 => &[FVAR, CONST, APP, LAM, PI],
-        3 => &[LET],
+        3 => &[LET, PROJ],
         _ => unreachable!(),
     };
     let mut recognized = c(0);
@@ -174,6 +175,19 @@ pub(crate) fn expression_air(arity: usize) -> Spec {
                 let slot = slot(&mut s, &g, x.clone());
                 let [_, _, _, _, lpb] = s.record(Bus::LevelArray, y.clone(), &g);
                 attributes(&mut s, &g, &expr, [c(0), c(0), lpb, slot.ax]);
+            }
+            PROJ => {
+                let owner = slot(&mut s, &g, x.clone());
+                s.eq(g.clone(), owner.kind, c(IND));
+                s.range(&g, y.clone());
+                s.lt(&g, z.clone(), id.clone());
+                let target = expression(&mut s, &g, z.clone());
+                attributes(
+                    &mut s,
+                    &g,
+                    &expr,
+                    [target.lbr, target.fvb, target.lpb, target.ax],
+                );
             }
             APP | LAM | PI | LET => {
                 s.lt(&g, x.clone(), id.clone());

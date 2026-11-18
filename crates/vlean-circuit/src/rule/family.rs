@@ -139,6 +139,14 @@ impl Rule<'_> {
         );
         match form {
             "plain" => self.need(Bus::Occurs, [e.clone(), block.clone(), c(0)]),
+            "proj" => {
+                let [_, _, target] = self.ex(e.clone(), PROJ, &[]).fields;
+                self.eq(target.clone(), self.n("x"));
+                self.need(
+                    Bus::Uniform,
+                    [target, block.clone(), params.clone(), levels.clone()],
+                );
+            }
             "target" => self.need(
                 Bus::IndApp,
                 [

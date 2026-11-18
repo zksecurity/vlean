@@ -74,6 +74,7 @@ impl<'a> Digests<'a> {
                         vec![domain, body]
                     }
                     ExprNode::Let { ty, value, body } => vec![ty, value, body],
+                    ExprNode::Proj { target, .. } => vec![target],
                     _ => vec![],
                 };
                 pending.push((id, true));
@@ -92,6 +93,18 @@ impl<'a> Digests<'a> {
                 ExprNode::Pi { domain, body } => hash::expr_pi(digest(domain), digest(body)),
                 ExprNode::Let { ty, value, body } => {
                     hash::expr_let(digest(ty), digest(value), digest(body))
+                }
+                ExprNode::Proj {
+                    structure,
+                    index,
+                    target,
+                } => {
+                    require(
+                        !indices.contains_key(&structure),
+                        "projection names a type in its own block",
+                    )?;
+                    let target = *digest(target);
+                    hash::expr_proj(&self.address(stores, structure)?, index, &target)?
                 }
                 _ => self.expr(stores, id)?,
             };
@@ -425,6 +438,12 @@ impl<'a> Digests<'a> {
                     push(Expr(value));
                     push(Expr(body));
                 }
+                ExprNode::Proj {
+                    structure, target, ..
+                } => {
+                    push(Address(structure));
+                    push(Expr(target));
+                }
             },
             Level(id) => match stores.levels.get(id)?.node {
                 LevelNode::Zero | LevelNode::Param { .. } => (),
@@ -484,6 +503,11 @@ impl<'a> Digests<'a> {
                 ExprNode::Let { ty, value, body } => {
                     hash::expr_let(expr(ty), expr(value), expr(body))
                 }
+                ExprNode::Proj {
+                    structure,
+                    index,
+                    target,
+                } => hash::expr_proj(addr(structure), index, expr(target))?,
             },
             Level(id) => match stores.levels.get(id)?.node {
                 LevelNode::Zero => hash::level_zero(),

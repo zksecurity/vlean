@@ -149,3 +149,18 @@ axiom TicketType (t : Ticket Nat) : Type
 axiom ticketValue (t : Ticket Nat) : TicketType t
 
 noncomputable def convertedTicketValue (t : Ticket Nat) : TicketType Ticket.issue := ticketValue t
+
+set_option genSizeOf false in
+structure Package where
+  carrier : Type
+  value : carrier
+
+def packageValue (p : Package) : p.carrier := p.value
+
+def packagedNat : Package := Package.mk Nat Nat.zero
+
+def computedProjection : packagedNat.carrier := Nat.zero
+
+structure ProofPackage : Prop where
+  witness : True
+  identity : witness = True.intro

@@ -31,6 +31,11 @@ impl Recording {
                 fields.extend([("c", name as u64), ("bit", bit)]);
                 ("occurs-const", bit)
             }
+            ExprNode::Proj(_, _, target) => {
+                let bit = self.record_occurs(tc, target, block)?;
+                fields.extend([("x", target as u64), ("bit", bit)]);
+                ("occurs-proj", bit)
+            }
             ExprNode::App(a, b)
             | ExprNode::Lam(a, b)
             | ExprNode::Pi(a, b)

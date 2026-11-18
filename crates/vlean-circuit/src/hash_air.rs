@@ -25,6 +25,14 @@ pub(crate) fn expression_hash(kind: u32) -> Spec {
                 s.record(Bus::LevelsHash, y, &g),
             ],
         ),
+        PROJ => (
+            tag::EXPR_PROJ,
+            vec![y],
+            vec![
+                s.record(Bus::Address, x, &g),
+                s.record(Bus::ExprHash, z, &g),
+            ],
+        ),
         APP | LAM | PI | LET => {
             let mut children = vec![
                 s.record(Bus::ExprHash, x, &g),
@@ -126,7 +134,7 @@ pub(crate) fn block_hash_airs() -> Vec<Spec> {
     claim.lookup(Bus::BlockHash, [block, id].into_iter().chain(digest), valid);
 
     let mut specs = vec![claim, block_index(false), block_index(true)];
-    specs.extend([BVAR, SORT, CONST, APP, LAM, PI, LET].map(|k| block_expression(k, false)));
+    specs.extend([BVAR, SORT, CONST, APP, LAM, PI, LET, PROJ].map(|k| block_expression(k, false)));
     specs.push(block_expression(CONST, true));
     specs
 }
@@ -197,6 +205,23 @@ fn block_expression(kind: u32, member: bool) -> Spec {
             } else {
                 (s.record(Bus::ExprHash, id.clone(), &g), row.ax)
             }
+        }
+        PROJ => {
+            s.lookup(
+                Bus::BlockIndex,
+                [block.clone(), x.clone(), c(0), c(0)],
+                g.clone(),
+            );
+            let owner = s.record(Bus::Address, x, &g);
+            let child = s.digest("child0");
+            s.lookup(
+                Bus::BlockHash,
+                [block.clone(), z.clone()].into_iter().chain(child.clone()),
+                g.clone(),
+            );
+            let ax = s.input("child-ax0");
+            s.lookup(Bus::BlockAxioms, [block.clone(), z, ax.clone()], g.clone());
+            (s.tagged(&g, tag::EXPR_PROJ, &[y], &[owner, child]), ax)
         }
         APP | LAM | PI | LET => {
             let tag = match kind {
