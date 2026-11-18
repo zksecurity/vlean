@@ -116,11 +116,12 @@ cases.
 
 ```
 get-last      a = snoc(p, e)       i + 1 = len(a)             ==>  Get(a, i) = e
-get-prev      a = snoc(p, _)       i < len(p)    Get(p, i) = e    ==>  Get(a, i) = e
+get-prev      a = snoc(p, tail)    i < len(p)    Get(p, i) = e    ==>  Get(a, i) = e
+lget-last     a = lsnoc(p, e)      i + 1 = len(a)                ==>  LGet(a, i) = e
+lget-prev     a = lsnoc(p, tail)   i < len(p)    LGet(p, i) = e   ==>  LGet(a, i) = e
 ```
 
-`LGet` is the same on level arrays. A lookup of entry `i` costs `len(a) - i` rows, memoised
-(decision 36).
+A lookup of entry `i` costs `len(a) - i` rows, memoised (decision 36).
 
 ### 3.2 Level substitution and instantiation
 
@@ -135,10 +136,23 @@ lsub-max          l = max a b   LSubst(a, ...) = a'   LSubst(b, ...) = b'   l' =
 lsub-imax         likewise with imax
 ```
 
-`j != i` is shown as `j < i` or `j > i` with a range check. `LInstL(l, us) = l'` replaces every
-`param i` by `LGet(us, i)`; it has the same shape, with `linst-param: l = param i, LGet(us, i) =
-u ==> LInstL(l, us) = u` and a shortcut `lpb(l) = 0 ==> LInstL(l, us) = l`. `LInstA(vs, us) = vs'`
-maps `LInstL` over a level array, cell by cell.
+`j != i` is a nonzero difference (the circuit tests `j - i` with an is-zero gadget).
+`LInstL(l, us) = l'` replaces every `param i` by `LGet(us, i)`, and `LInstA(vs, us) = vs'` maps
+it over a level array, cell by cell:
+
+```
+linstl-skip    lpb(l) = 0                                          ==>  LInstL(l, us) = l
+linstl-zero    l = zero                                            ==>  LInstL(l, us) = l
+linstl-param   l = param i     LGet(us, i) = u                     ==>  LInstL(l, us) = u
+linstl-succ    l = succ a      LInstL(a, us) = a'    l' = succ a'  ==>  LInstL(l, us) = l'
+linstl-max     l = max a b     LInstL(a, us) = a'    LInstL(b, us) = b'    l' = max a' b'   ==>  LInstL(l, us) = l'
+linstl-imax    likewise with imax
+linsta-nil     vs = lnil       vs' = lnil                          ==>  LInstA(vs, us) = vs'
+linsta-snoc    vs = lsnoc(p, u)    vs' = lsnoc(p', u')    LInstA(p, us) = p'    LInstL(u, us) = u'
+               ==>  LInstA(vs, us) = vs'
+```
+
+`linstl-zero` is redundant with `linstl-skip` and allowed.
 
 ### 3.3 Universe instantiation of expressions
 
@@ -151,6 +165,7 @@ linst-sort     e = sort l     LInstL(l, us) = l'     e' = sort l'          ==>  
 linst-const    e = const(c, vs)   LInstA(vs, us) = vs'   e' = const(c, vs')  ==>  LInst(e, us) = e'
 linst-app      e = app f a    LInst(f, us) = f'   LInst(a, us) = a'   e' = app f' a'   ==>  ...
 linst-lam, linst-pi, linst-let   likewise
+linst-proj     e = proj(c, i, x)    LInst(x, us) = x'    e' = proj(c, i, x')         ==>  LInst(e, us) = e'
 ```
 
 Every row requires `fvb(e) = 0` (section 1), so no fact exists for a term with free variables.
@@ -169,9 +184,10 @@ inst-app       e = app f a    Inst(f, s, k) = f'   Inst(a, s, k) = a'   e' = app
 inst-lam       e = lam A b    Inst(A, s, k) = A'   Inst(b, s, k+1) = b'   e' = lam A' b'   ==>  ...
 inst-pi        likewise
 inst-let       e = let A v b  Inst(A, s, k) = A'   Inst(v, s, k) = v'   Inst(b, s, k+1) = b'   ==>  ...
+inst-proj      e = proj(c, i, x)    Inst(x, s, k) = x'    e' = proj(c, i, x')   ==>  Inst(e, s, k) = e'
 ```
 
-`fvar`, `sort`, and `const` have `lbr = 0` and are covered by `inst-skip`. A bound variable at
+`fvar`, `sort`, `const`, and literals have `lbr = 0` and are covered by `inst-skip`. A bound variable at
 `k + len(s)` or above has no rule. Substituted values are closed, so no shifting exists.
 
 ### 3.5 Abstraction of free variables
@@ -185,7 +201,11 @@ abs-skip       fvb(e) <= d                                           ==>  Abs(e,
 abs-hit        e = fvar(_, _)    Get(s, j) = e                         ==>  Abs(e, s, d, k) = bvar(k + j)
 abs-keep       e = fvar(_, _)                                        ==>  Abs(e, s, d, k) = e
 abs-app, abs-lam, abs-pi, abs-let    recursion as for Inst, k + 1 under a binder
+abs-proj       e = proj(c, i, x)    Abs(x, s, d, k) = x'    e' = proj(c, i, x')   ==>  Abs(e, s, d, k) = e'
 ```
+
+In `abs-hit` and `abs-keep` the source is `e = fvar(fv_level, A)`; `abs-hit` needs no bound on
+`j` beyond the `Get` premise.
 
 `abs-keep` makes `Abs` a relation, not a function: a prover may leave any variable in place. Every
 caller therefore checks `fvb(e') <= d` on the result (section 8.5), which fails exactly when a
@@ -204,17 +224,29 @@ Total and functional. Constructor and recursor rules can use it to inspect appli
 
 ### 3.7 Digests
 
-`Digest(e) = D`, `LDigest(l) = D`, and `LADigest(us) = D` (a level list) compute
-`docs/hashing.md` digests by recursion on the store. `Digest` has no rule for `fvar` (declarations
-are closed; bound variables do hash). A constant hashes with the address of its slot, which the
-slot's import or export row computes. Only the batch boundary uses digests.
+```
+digest      D = H(e), the docs/hashing.md digest of e; no fvar occurs in e      ==>  Digest(e) = D
+ldigest     D = the docs/hashing.md digest of the level l                       ==>  LDigest(l) = D
+ladigest    D = the docs/hashing.md digest of the level list us                 ==>  LADigest(us) = D
+bldigest    D = BH(block, e), the block-relative digest of e                    ==>  BlockDigest(e, block) = D
+```
 
-`BlockDigest(e,block)=D` uses the same expression nodes and level digests. A constant
-whose slot occurs in `block` hashes with `EXPR_SELF` and the first matching position.
-The membership AIR threads the first match over the actual array prefixes and ignores
-universe arguments. A constant absent from the context retains its normal address. Other
-nodes recurse on their actual children. The digest relation accepts an expression array
-as context. Admission must establish that it is the ordered array of inductive types.
+Each is a total function computed by recursion on the store; the row's only side condition is
+that `D` equals the recomputed value. The circuit has no rows for these four names: it expands
+each into per-node digest AIRs whose lookups the other rules use directly (`ExprHash`,
+`LevelsHash`, `BlockHash`, and `BlockAxioms` buses). `H` has no case for `fvar` (declarations
+are closed; bound variables do hash). A constant hashes with the address of its slot (`Address`,
+provided by the slot's import or admission row). A projection hashes its owner's address, its
+field index, and its target's digest. Below, `H(e)` always means this normal-mode digest.
+
+`BH(block, e)` uses the same nodes and level digests, except that a constant whose slot occurs
+in `block` hashes as `EXPR_SELF [p]; LADigest(us)` with `p` the first position of that slot in
+`block` (universe arguments do not affect the match). A constant absent from `block` keeps its
+normal address. A projection whose owner occurs in `block` has no block-relative digest; other
+nodes recurse on their children. `BlockAxioms(block, e)` is the axiom set collected over the same
+traversal: the union of `ax(c)` over the constants `c` of `e` that are not in `block`
+(projection owners contribute nothing, as in Lean's `CollectAxioms`). Admission establishes that
+`block` is the ordered array of the block's inductive types.
 
 ### 3.8 Level sign
 
@@ -234,62 +266,178 @@ A `param` is neither; it must be split first (section 5).
 
 ### 3.9 Inductive structural relations
 
-`LevelParams(us,start)` recognizes the level array `[param start, …, param (start + len - 1)]`.
-`lparams-nil` proves it for a nil cell. `lparams-snoc` requires the fact for the exact prefix
-and requires the new entry to be `param (start + len(prefix))`.
+These relations serve inductive reduction (section 7), inductive admission (section 9), and the
+nested translation (section 9.3). Every premise of a rule below is either a store lookup or a
+fact of a structural relation on smaller identifiers, so the relations are memoised functions of
+their inputs except where a rule says otherwise. Notation in addition to section 1:
 
-`Member(c,block)=bit` scans a snoc array of constant expressions for the slot `c`. The nil row
-gives zero. A snoc row proves membership in the exact prefix, reads the appended constant's slot
-and returns the Boolean OR of prefix membership and slot equality. Its universe arguments do
-not affect membership. Future admission rules must bind the supplied array to the actual block.
+- `[x = y]` is the bit `1` if the identifiers are equal and `0` otherwise; `a or b` is the bit
+  `a + b - a·b`. Every bit in a premise is the output of a rule of the same relation, which
+  produces only `0` or `1`, so these expressions stay bits.
+- `kind(e)` reads the node kind of `e`'s entry. `const(c, _)` matches a constant of slot `c` at
+  any universe array, `proj(c, i, x)` a projection with owner slot `c`, field index `i`, and
+  target `x`.
+- `name(c)`, `type(c)`, `u(c)`, `ax(c)`, `kind(c)` are the fields of slot `c`'s row.
 
-`Occurs(e,block)=bit` computes the kernel's syntactic occurrence test. Bound variables, free
-variables and sorts return zero. A constant uses `Member` on its slot. Application, lambda, Pi
-and let return the OR of the results on all of their immediate syntactic children. A free
-variable is an atom for this relation. Recursive premises use smaller expression or array ids.
-These relations alone give neither positivity nor admission facts.
+#### Membership and occurrence
 
-`LamPrefix(t,e,n)=tail` checks that the first `n` lambda binders of `e` copy the domains
-of the first `n` Pi binders of `t` and return body `tail`. The zero case returns `e`.
-`BvarApp(e,head,index,n)` checks that `e` is `head` applied to `n` bound variables in
-descending index order, ending at `index`. Its step peels the last application and
-increments the expected index. Both relations consume actual store children at every step.
+```
+ind-member-nil     block = nil                                                   ==>  Member(c, block) = 0
+ind-member-snoc    block = snoc(p, entry)    entry = const(t, _)    Member(c, p) = inner
+                   bit = inner or [c = t]                                        ==>  Member(c, block) = bit
 
-`OpenTele(t,block,params,raw,xs,domains,result)` opens a prefix of Pi binders. At the empty
-arrays it returns `t`. The snoc rule uses the preceding cursor at a lower rank and instantiates
-the body at the appended local. In raw mode, each cursor must already be a Pi. Otherwise a head
-reduction may expose the Pi. The local's level is fresh for the original type, the reduced Pi,
-and every already opened local. Entries covered by `params` reuse the exact parameter locals in
-that array and may use definitional equality for their block-free domains. All other entries
-carry the exact binder domain with Lean's binder annotations stripped (`Annotation`), and
-`domains` collects the original domains in order. The relation records opening and
-substitution. Typing and the required final cursor shape are obligations of its caller.
+occurs-leaf        kind(e) ∈ {bvar, fvar, sort, nat, str}                        ==>  Occurs(e, block) = 0
+occurs-const       e = const(c, _)    Member(c, block) = bit                     ==>  Occurs(e, block) = bit
+occurs-app         e = app a b    Occurs(a, block) = left    Occurs(b, block) = right
+                   bit = left or right                                           ==>  Occurs(e, block) = bit
+occurs-lam         likewise with e = lam a b
+occurs-pi          likewise with e = pi a b
+occurs-let         e = let a v b    Occurs(a, block) = left    Occurs(v, block) = value
+                   Occurs(b, block) = right    bit = left or value or right      ==>  Occurs(e, block) = bit
+occurs-proj        e = proj(_, _, x)    Occurs(x, block) = bit                   ==>  Occurs(e, block) = bit
 
-`Uniform(e,block,params,levels)` checks the original syntax of an opened constructor
-field. A block occurrence must apply its constant to the original universe instance and
-the shared parameter locals. The target rule recognizes exactly that application prefix.
-Larger applications and binders recurse into their actual children. The plain rule skips
-block-free subterms by looking up `Occurs`.
+array-occurs-nil   xs = nil                                                      ==>  ArrayOccurs(xs, block) = 0
+array-occurs-snoc  xs = snoc(p, e)    Occurs(e, block) = head    ArrayOccurs(p, block) = inner
+                   bit = head or inner                                           ==>  ArrayOccurs(xs, block) = bit
 
-`Concat(a,b)=out` appends the entries of the exact suffix array to the prefix, one snoc
-cell at a time. `Apps(f,xs)=out` builds the left-associated application of `f` to the
-entries of `xs` in order. `ClosePi(e,xs)=out` and `CloseLam(e,xs)=out` abstract one
-local from the right at each step and bind it using its carried type. The abstracted
-body must have no local at or above that binder's level. Closing copies the types
-syntactically and leaves the caller to establish that they are well-typed.
+contains-nil       xs = nil                                                      ==>  Contains(xs, x) = 0
+contains-snoc      xs = snoc(p, tail)    Contains(p, x) = inner    bit = inner or [x = tail]
+                                                                                 ==>  Contains(xs, x) = bit
 
-`IndApp(e,block,i,levels,params,nidx)` checks a block-relative constructor result or
-recursive result application. Its spine head is a constant at the supplied universe array.
-The slot equals the slot of the constant at position `i` in the block array.
-`IndArgs(args,params,block)` builds the exact argument array from the shared parameter
-prefix by appending only block-free indices. The application also checks that there are
-exactly `nidx` appended entries. The caller supplies the checked member index count.
+scope-clear        by the kind of e:
+                     const(c, _):        Member(c, hidden) = 0
+                     proj(c, _, x):      Member(c, hidden) = 0    ScopeClear(x, hidden)
+                     fvar(_, A):         ScopeClear(A, hidden)
+                     app, lam, pi, let:  ScopeClear(y, hidden) for every child y
+                     bvar, sort, nat, str: no premise                           ==>  ScopeClear(e, hidden)
+```
 
-Strict positivity of constructor fields has no relation of its own. The `FamilyHyps` fold of
-section 9.3 enforces it: a field with no block occurrence (`Occurs`) is plain; any other field
-must satisfy `Uniform`, open with `OpenTele` and head reductions to a terminal that is either
-block-free or an `IndApp` of a block member, and have block-free argument domains
-(`ArrayOccurs`).
+`Member` scans an array of constant expressions for a slot; universe arguments do not matter.
+`Occurs` is the kernel's `has_ind_occ` (`inductive.cpp`): a constant subterm whose slot is in the
+array. A projection's owner is not a constant subterm, so `occurs-proj` looks only at the target,
+as the kernel's `find` does; a free variable is an atom, its carried type is not visited.
+`Contains` is membership by expression identifier. `ScopeClear` is stricter than `Occurs`: it also
+rejects a hidden projection owner and visits the carried type of every free variable, so a term
+with `ScopeClear(e, hidden)` mentions no hidden slot anywhere in its transitive support.
+
+#### Arrays, applications, and closing
+
+```
+concat-nil         b = nil                                                       ==>  Concat(a, b) = a
+concat-snoc        b = snoc(p, x)    Concat(a, p) = q    out = snoc(q, x)        ==>  Concat(a, b) = out
+apps-nil           xs = nil                                                      ==>  Apps(f, xs) = f
+apps-snoc          xs = snoc(p, x)    Apps(f, p) = g    out = app g x            ==>  Apps(f, xs) = out
+reverse-nil        xs = nil                                                      ==>  ArrayReverse(xs, xs)
+reverse-snoc       xs = snoc(p, x)    nil = nil    args = snoc(nil, x)
+                   ArrayReverse(p, prev)    Concat(args, prev) = out             ==>  ArrayReverse(xs, out)
+locals-after-nil   xs = nil                                                      ==>  LocalsAfter(xs, d)
+locals-after-snoc  xs = snoc(p, x)    x = fvar(level, _)    level >= d    level >= fvb(p)
+                   LocalsAfter(p, d)                                             ==>  LocalsAfter(xs, d)
+lparams-nil        us = lnil                                                     ==>  LevelParams(us, start)
+lparams-snoc       us = lsnoc(p, u)    u = param (start + len(p))    LevelParams(p, start)
+                                                                                 ==>  LevelParams(us, start)
+
+close-pi-nil       xs = nil    lbr(e) = 0                                        ==>  ClosePi(e, xs) = e
+close-pi-snoc      xs = snoc(p, x)    x = fvar(d, A)    nil = nil    args = snoc(nil, x)
+                   Abs(e, args, d, 0) = body    fvb(body) <= d    wrapped = pi A body
+                   ClosePi(wrapped, p) = out    lbr(e) = 0    lbr(out) = 0       ==>  ClosePi(e, xs) = out
+close-lam-nil      likewise with CloseLam
+close-lam-snoc     likewise with CloseLam and wrapped = lam A body
+```
+
+`Apps(f, xs)` is `f xs_0 … xs_(n-1)`, left-associated. `ArrayReverse(xs, out)` is the reversal
+of `xs`. `LocalsAfter(xs, d)` says that the entries of `xs` are free variables at strictly
+increasing levels, all at least `d`. `LevelParams(us, start)` says that `us` is
+`[param start, …, param (start + len(us) - 1)]`.
+
+`ClosePi(e, xs)` and `CloseLam(e, xs)` abstract the entries of `xs` from the last to the first,
+binding each with the type it carries; the result is `Π (x_0 : A_0) … (x_(n-1) : A_(n-1)), e`
+with the variables replaced by bound variables. The check `fvb(body) <= d` is the caller check of
+section 3.5: no variable at level `d` or above survives, so the abstraction of `x` is complete.
+The carried types are copied syntactically; whether they are types is the caller's obligation.
+
+#### Binder prefixes and bound-variable spines
+
+```
+lam-prefix-nil     no condition                                                  ==>  LamPrefix(t, e, 0) = e
+lam-prefix-step    t = pi A t_body    e = lam A e_body    n > 0
+                   LamPrefix(t_body, e_body, n - 1) = tail                       ==>  LamPrefix(t, e, n) = tail
+bvar-app-nil       no condition                                                  ==>  BvarApp(head, head, index, 0)
+bvar-app-snoc      e = app f a    a = bvar index    n > 0
+                   BvarApp(f, head, index + 1, n - 1)                            ==>  BvarApp(e, head, index, n)
+pi-tail-nil        no condition                                                  ==>  PiTail(t, 0) = t
+pi-tail-step       t = pi _ body    n > 0    PiTail(body, n - 1) = tail          ==>  PiTail(t, n) = tail
+lam-tail-nil       likewise with LamTail
+lam-tail-step      likewise with LamTail and t = lam _ body
+```
+
+`LamPrefix(t, e, n) = tail` says that the first `n` lambda binders of `e` have the same domain
+identifiers as the first `n` Pi binders of `t`, and `tail` is the body under them.
+`BvarApp(e, head, index, n)` says that `e` is `head (bvar (index + n - 1)) … (bvar index)`.
+`PiTail` and `LamTail` drop `n` syntactic binders without instantiating them.
+
+#### Inductive applications, uniform occurrences, and binder annotations
+
+```
+ind-args-base      no condition                                                  ==>  IndArgs(params, params, block)
+ind-args-snoc      args = snoc(p, x)    IndArgs(p, params, block)    Occurs(x, block) = 0
+                                                                                 ==>  IndArgs(args, params, block)
+ind-app            head = const(c, levels)    member = const(c, _)    Spine(e) = (head, args)
+                   Get(block, i) = member    IndArgs(args, params, block)
+                   len(args) = len(params) + nidx                                ==>  IndApp(e, block, i, levels, params, nidx)
+
+uniform-plain      Occurs(e, block) = 0                                          ==>  Uniform(e, block, params, levels)
+uniform-target     IndApp(e, block, i, levels, params, 0)                        ==>  Uniform(e, block, params, levels)
+uniform-app        e = app a b    Uniform(a, …)    Uniform(b, …)                 ==>  Uniform(e, block, params, levels)
+uniform-lam        likewise with e = lam a b
+uniform-pi         likewise with e = pi a b
+uniform-let        e = let a v b    Uniform(a, …)    Uniform(v, …)    Uniform(b, …)
+                                                                                 ==>  Uniform(e, block, params, levels)
+uniform-proj       e = proj(_, _, x)    Uniform(x, …)                            ==>  Uniform(e, block, params, levels)
+
+annotation-leaf    Spine(e) = (h, args)    kind(h) != const                      ==>  Annotation(e) = e
+annotation-const   Spine(e) = (h, args)    h = const(c, _)    (name(c), len(args)) ∉ W
+                                                                                 ==>  Annotation(e) = e
+annotation-step    Spine(e) = (h, args)    h = const(c, _)    (name(c), len(args)) ∈ W
+                   Get(args, 0) = inner    inner < e    Annotation(inner) = out  ==>  Annotation(e) = out
+```
+
+`W = {(optParam, 2), (autoParam, 2), (outParam, 1), (semiOutParam, 1)}`, each name a
+single-component name compared by digest. `Annotation(e)` is the kernel's
+`consume_type_annotations`, which `mk_local_decl_for` applies to a binder domain before it makes
+a local (`inductive.cpp`); the identifier comparison `inner < e` makes the recursion
+well-founded.
+
+`IndArgs(args, params, block)` says that `args` extends `params` by block-free entries.
+`IndApp(e, block, i, levels, params, nidx)` is the kernel's `is_valid_ind_app(e, i)`: the
+application of the `i`-th block member at universe array `levels` to exactly the entries of
+`params` followed by `nidx` block-free indices (the kernel rejects block occurrences in indices,
+lean4#2125). `Uniform(e, …)` checks the original syntax of a constructor field: every block
+occurrence is the head of such an application with zero indices beyond the parameter prefix, at
+the exact universe array; it is stricter than the kernel, which checks occurrences only after
+head reduction (see `FamilyHyps`, section 9.3).
+
+#### Block member addresses
+
+```
+ctor-parent        kind(c) = inductive    kind(k) = constructor
+                   Address(c) = ADDR_MEMBER [0, i, 0]; root
+                   Address(k) = ADDR_MEMBER [1, i, j]; root                      ==>  CtorOf(k, c, j)
+block-type         root = hash(ADDR_BLOCK [u, params, count]; chain)
+                   kind(c) = inductive    u(c) = u    i < count
+                   Address(c) = ADDR_MEMBER [0, i, 0]; root                      ==>  BlockType(root, u, params, count, i, c)
+```
+
+`Address(c)` is the address fact of slot `c`, provided by its import opening or its admission
+row (`docs/hashing.md` section 5). `CtorOf(k, c, j)` says that `k` is constructor `j` of the
+inductive `c`: both addresses are member addresses under one block root at one type position
+`i`. `BlockType` opens member `i` of an authenticated block from its specification chain `chain`
+and header (universe count, parameter count, number of types); `root` is computed, not a free
+field. Both rules apply to imported and admitted slots. By collision resistance of the address
+hash, these facts hold only for the block structure that the addresses commit to.
+
+`TemplateAbsent` (nested translation) and `NatAdd` (literal arithmetic) are structural too; they
+are displayed with their only users in sections 9.3 and 7.1.
 
 ### 3.10 Simplifying universe instantiation
 
