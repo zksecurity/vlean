@@ -1,11 +1,16 @@
-# vlean rule catalog: base calculus and initial inductive admission
+# vlean rule catalog
 
-Status: v0, 2026-11-17 (roadmap step 4). The native reference checker (A3) replays this
-catalog. The rule DSL (phase D) will replace it as the source of truth.
+Status: 2026-11-18. The native reference checker (`crates/vlean-refcheck`) and the circuit
+(`crates/vlean-circuit`) implement this catalog; every rule of the inventory in section 14 has a
+display in sections 3 to 10. The rule DSL (phase D) will replace it as the source of truth.
 
-The base catalog covers the stores, structural relations, typing judgments, simple declaration
-admission, and batch boundary. The C1 extension covers constructor-free inductive admission.
-Section numbers `8.x` refer to `DESIGN.md`.
+The catalog covers the stores, structural relations, typing judgments with literals and
+projections, reduction (beta, zeta, delta, `Nat.add` on literals, iota with K-like and
+structure-eta majors, projections), definitional equality (with structure eta and unit-like
+types), the admission of simple declarations and of inductive blocks (constructor-free, direct,
+staged mutual, and nested), and the batch boundary. Quotients and the other accelerated `Nat`
+operations are not covered (section 13). Section numbers `8.x` refer to `DESIGN.md`; the
+subsection on projections and structure eta in section 8 is unnumbered for that reason.
 
 Soundness target: the typing judgment `IsDefEq` of lean4lean (`Lean4Lean/Theory/Typing/Basic.lean`,
 revision `67f63b0`), written `Γ ⊢ e ≡ e' : A` below, with `Γ ⊢ e : A` for `Γ ⊢ e ≡ e : A`.
@@ -23,7 +28,14 @@ rule-name
   Attributes (`lbr(e)`, `fvb(e)`, `lpb(e)`, `len(a)`) come from the same entry.
 - `J(...) @<r` is a judgment premise whose rank is strictly below the conclusion's rank `r`.
   Every judgment premise is of this form; the DSL adds the comparison.
-- `F(...) @q` with `q < r` is a constant fact (`ConstType`, `ConstValue`) at admission rank `q`.
+- `F(...) @q` with `q < r` is a constant fact (`ConstType`, `ConstValue`, and for inductives
+  `IndData`, `CtorData`, `RecData`, `RecK`) at admission rank `q`. Other ranked facts
+  (`ProjCursor`, `EtaFields`, `OpenTele`, `FamilyHyps`, the nested facts, …) are premises like
+  judgments and are defined with their rules. `[n]` after a premise is its index in the rule's
+  `premises` array (section 14); displays without indices list their premises in index order.
+- Unranked facts besides the structural relations: `Address(c)` (a slot's address, from its
+  import or admission row), `RecItem(r, j, d)` (section 7.2), `FamilyTarget` (section 9.3),
+  `AdmissionSpan` (section 9), and `BlockDone` (section 9.3).
 - Structural relations (section 3) carry no rank.
 - Comparisons of small numbers (`d >= fvb(e)`, `i < len(a)`) are range checks of the difference;
   both sides are range-checked values (section 12, item 6 of `DESIGN.md`).
@@ -63,8 +75,8 @@ Universe argument lists of constants are level arrays.
 
 ### 2.3 Expressions
 
-Nodes in v0: `bvar i`, `fvar(d, A)`, `sort l`, `const(c, us)` (a slot and a level array),
-`app f a`, `lam A b`, `pi A b`, `let A v b`.
+Nodes: `bvar i`, `fvar(d, A)`, `sort l`, `const(c, us)` (a slot and a level array),
+`app f a`, `lam A b`, `pi A b`, `let A v b`, and the projections and literals below.
 
 | Attribute | `bvar i` | `fvar(d, A)` | `sort l` | `const(c, us)` | `app f a` | `lam A b`, `pi A b` | `let A v b` |
 |---|---|---|---|---|---|---|---|
@@ -74,8 +86,8 @@ Nodes in v0: `bvar i`, `fvar(d, A)`, `sort l`, `const(c, us)` (a slot and a leve
 | `ax` | empty | `ax A` | empty | axiom set of slot `c` | union | union | union |
 
 A `fvar(d, A)` row requires `lbr(A) = 0` and `fvb(A) <= d`: a variable's type mentions only lower
-variables. `ax` is the axiom-set identifier of section 8.4; its list layout and merge AIR are
-milestone M1 work.
+variables. `ax` is the axiom-set identifier of section 8.4; the axiom-set store and its union
+AIR are described in `DESIGN.md` section 11.10.
 
 A projection stores an inductive slot, a field index, and an earlier target expression.
 Its attributes are the target's attributes. The digest binds the owner address and field
@@ -101,10 +113,10 @@ identifier for axioms). Slot identifiers are unique by the store discipline, so 
 one content. Every import row and admission row looks up its slot row; constant facts are keyed by
 the slot.
 
-Inductive, constructor, and recursor slots use the same fields. The import openings in section
-14.2 can provide rank-zero `ConstType`. Constructor-free inductive and recursor slots can also
-provide ranked `ConstType` through `adm-empty` (section 9.1). Only definitions provide
-`ConstValue`.
+Inductive, constructor, and recursor slots use the same fields, with no value. The import
+openings in section 14.2 provide their rank-zero `ConstType` and the inductive facts `IndData`,
+`CtorData`, `RecData`, `RecK`, and `RecItem`; the admission rules of sections 9.1 to 9.3 provide
+them at an admission rank. Only definitions provide `ConstValue`.
 
 ## 3. Structural relations
 
@@ -1050,7 +1062,7 @@ of section 8, where `DefEq(a, b)` on well-typed terms means `a ≡ b : A` for on
 
 `red-iota-eta` is the kernel's `to_cnstr_when_structure`: a major premise of a non-recursive,
 unindexed structure type that is not a proposition is expanded to the constructor applied to the
-parameters and the projections of the major (`EtaMajor`, section 8.1). The rule item's
+parameters and the projections of the major (`EtaMajor`, end of section 8). The rule item's
 constructor `k` is the structure's only constructor, so the structure is the recursor's major
 inductive, as the kernel requires.
 
@@ -1110,7 +1122,7 @@ the types). `defeq-sort`: `sortDF` with `≈` from `LvlLeq` in both directions. 
 is a proposition (`S ≡ sort 0` because `l ≈ 0`) and `a, b : P` (`Q ≡ P`). Section 7 records the
 remaining injectivity obligations behind the unique-typing and conversion steps.
 
-### 8.1 Projections, structure eta, and unit-like types
+### Projections, structure eta, and unit-like types
 
 `np = len(params)`; `zero(l)` is the level store's `normalizes_to_zero` attribute.
 
@@ -1685,8 +1697,8 @@ A nested block (an original type has a constructor field such as `List I`, an ap
 an external inductive container whose parameters mention the block) is admitted as Lean's
 `elim_nested_inductive_fn` (`inductive.cpp`) does: a private mutual block is admitted at a rank
 `private_rank < first` with the rules above. It contains a private copy of every original type
-and, for every distinct container application, an auxiliary type whose constructors are the
-container's constructors specialized to the application's parameters. The rules below check that
+and, for every distinct container application `C As`, one auxiliary type per type of `C`'s
+block, whose constructors are that type's constructors specialized to `As`. The rules below check that
 the private block is exactly that translation, then restore its recursors to the public block.
 The seal (next part) publishes the public members.
 
@@ -2092,7 +2104,7 @@ constructors in declaration order, `public_recs` the original recursors followed
 auxiliary ones, and `hidden` every private slot. `H(e)` is the normal-mode digest of `e`
 (section 3.7), `name(c)`, `type(c)`, `u(c)`, `ax(c)` are a slot's fields, and `A ≡ B` compares
 axiom-set digests. `BlockHash` and `BlockAxioms` are the block-relative digest and axiom
-collection of `block` (section 9.3, first part): a reference to a type of the block is a
+collection of `block` (section 3.7): a reference to a type of the block is a
 self-reference and contributes no axioms.
 
 **Specification fold.** It hashes the original types and constructors in block-relative mode,
@@ -2319,12 +2331,16 @@ and opaque constants) and the axiom-set digest, computes address, info, and core
 Import rows provide exactly the facts the imported info states, about expressions whose digests
 match it; export rows hash exactly the admitted content.
 
-## 11. Normal forms (open question 2, for this fragment)
+## 11. Normal forms (open question 2)
 
 No rule needs a term to be in normal form or to be stuck. Every use of `Red` asks for a positive
 head shape: `F` to `pi` (`check-app`, `infer-app`, `defeq-eta`), a type's sort to `sort l`
-(`check-lam`, `check-pi`, `check-let`, admission, `defeq-irrel`), or one side towards the other
-(`defeq-red`). Each shape, once reached, is kept by every further head step, so a prover stops
+(`check-lam`, `check-pi`, `check-let`, admission, `defeq-irrel`, projections, field formation),
+a type to an application of a given head (projections, `red-iota-k`, `eta-major`, `defeq-unit`),
+a major premise or projection target to a constructor application (`red-iota`, `red-proj`), an
+operand to a literal (`red-nat-add`), a telescope cursor to a `pi` or its terminal to a `sort` or
+a block member application (`open-tele-snoc`, `adm-family`, `family-hyps-*`), or one side towards
+the other (`defeq-red`). Each shape, once reached, is kept by every further head step, so a prover stops
 reducing as soon as the shape appears. Definitional equality is certified only when it holds; the
 kernel's failure paths (stuck terms, lazy-delta giving up) never need a certificate. Level
 comparisons are complete without normal forms (section 5).
@@ -2355,29 +2371,35 @@ rule of the theory and vlean needs none.
 | `Bool.true` eager check | search (`defeq-red` covers it) |
 | failure caches, success cache (union-find) | search; the union-find's transitivity is not available (open question 7) |
 | `infer_proj`, `reduce_proj`, `lazy_delta_proj_reduction`, `try_unfold_proj_app` | `check-proj`, `infer-proj`, `red-proj`, `defeq-proj` |
-| `reduce_recursor`, `try_eta_struct`, `is_def_eq_unit_like` | inductives |
-| `infer_lit`, `reduce_nat`, `reduce_bin_nat_op`, `reduce_pow`, `reduce_bin_nat_pred`, `is_def_eq_offset`, `try_string_lit_expansion` | literals |
-| quotient reduction (`quot_reduce_rec`) | quotients |
+| `reduce_recursor` (`inductive_reduce_rec`, `to_cnstr_when_K`, `to_cnstr_when_structure`) | `red-iota`, `red-iota-k`, `red-iota-eta`, section 7.2 |
+| `try_eta_struct`, `is_def_eq_unit_like` | `defeq-struct`, `defeq-unit`, section 8 |
+| `infer_lit` | `check-nat`, `check-string`, `infer-nat`, `infer-string`, section 6.1 |
+| `reduce_bin_nat_op` for `Nat.add` | `red-nat-add`, section 7.1 |
+| `reduce_nat` (`Nat.succ`), the other `reduce_bin_nat_op` operations, `reduce_pow`, `reduce_bin_nat_pred`, `is_def_eq_offset`, `try_string_lit_expansion`, literal majors in `inductive_reduce_rec` | not covered (section 13) |
+| quotient reduction (`quot_reduce_rec`) | not covered (section 13) |
+| `add_inductive` and `elim_nested_inductive_fn` (`inductive.cpp`) | admission, sections 9.1 to 9.3 |
 | `mdata` | stripped at import |
 
-Every kernel step without a rule here is search, or belongs to inductives, literals, or quotients.
+Every kernel step without a rule here is search, or is one of the uncovered steps of section 13.
 lean4lean's `IsDefEq` constructors map as follows: `bvar` to `check-fvar`; `symm` to `defeq-symm`;
 `sortDF`, `constDF`, `appDF`, `lamDF`, `forallEDF`
 to the congruence and typing rules; `defeqDF` to the optional `DefEq` and `Red` premises of typing
-rules; `beta`, `eta`, `proofIrrel` to their rules; `extra` to `red-delta` (and, later, iota and
-quotient rules). Its general `trans` has no counterpart (decision 16): chaining through `Red`
+rules; `beta`, `eta`, `proofIrrel` to their rules; `extra` to `red-delta`, the iota rules, and
+`red-nat-add`. Its general `trans` has no counterpart (decision 16): chaining through `Red`
 covers the transitivity the kernel's algorithm uses, but it does not translate an arbitrary
 lean4lean derivation that uses `trans`. Completeness relative to the kernel therefore rests on the
 kernel's algorithm, which reaches every equality it accepts by reductions and congruences (the
 tracer of step 5 checks this empirically), not on a translation of lean4lean derivations.
 
-## 13. Left to milestone M1
+## 13. Not covered
 
-- Circuit measurements and proving baseline (roadmap A5). The naive bus, hashing, and
-  axiom-set layouts are in `DESIGN.md` section 11.10.
-- Rule groups behind selectors.
-- Whether `Infer` facts are worth keeping separate from `Check` facts or should be derived only
-  through `infer-check` and the `Infer` forms the eta and irrelevance rules need; step 5 measures.
+- Quotients (`Quot`, `Quot.mk`, `Quot.lift`, `Quot.ind` and `quot_reduce_rec`).
+- `Nat` literal operations other than `Nat.add`, `Nat.succ` on literals, `is_def_eq_offset`, the
+  conversion of a `Nat` or `String` literal major premise to a constructor application in iota
+  reduction, and `try_string_lit_expansion` (milestone C2).
+- A declaration that needs one of these has no certificate; nothing unsound follows.
+- Open: whether `Infer` facts are worth keeping separate from `Check` facts or should be derived
+  only through `infer-check` and the `Infer` forms the eta and irrelevance rules need.
 
 ## 14. Certificate field schemas (A2 prerequisite)
 
@@ -2463,8 +2485,8 @@ All abbreviated families are expanded as follows; each resulting rule is listed 
 
 Boundary data is already typed: import rows are `Certificate.imports` and export rows are
 `Certificate.exports`, not duplicate entries in `rules`. Primitive-table data is the top-level
-`prims` digest. There are no `import`, `export`, or `prims` rule names in the v0 rule inventory.
-Store attributes and the deferred axiom-set merge AIR likewise introduce no new v0 rule names.
+`prims` digest. There are no `import`, `export`, or `prims` rule names in the rule inventory.
+Store attributes and the axiom-set merge AIR likewise introduce no rule names.
 
 ### 14.1 Rule inventory
 

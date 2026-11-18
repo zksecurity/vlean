@@ -2686,7 +2686,10 @@ discharged, which yields an honest conditional proof.
     - `docs/rules.md` sections 3.9 and 9.3 are prose. Resolved: the unconsumed `Positive` and
       `Tele` facts and their five rules are removed; section 3.9 now
       states that `FamilyHyps` alone enforces positivity, and their negative tests were ported
-      to `OpenTele` and `FamilyHyps`.
+      to `OpenTele` and `FamilyHyps`. Resolved (2026-11-18): every rule of the inventory now
+      has a formal display in `docs/rules.md` sections 3 to 10, written from the reference
+      checker and cross-read against the AIRs and Lean's kernel; the cross-reading raised no
+      "Note (to verify)" item.
     - Adversarial certificates (2026-11-18, section 11.14): 34 inductive declarations the kernel
       rejects or that test a boundary (one positive control), attempted with lenient port
       switches, and 26 forgeries. Neither checker accepts a certificate for a declaration the
