@@ -6,7 +6,7 @@ measurement baseline in A5. C1 inductive admission is in progress before Phase B
 inductive admission is checked in the rule catalogue and the circuit (no rule is reference-only;
 the AIR replay accepts all 1,022 blocks of the pinned `Std` scan); the nested block encoding is
 specified and proposed as final; the owner left decision 38 open on 2026-11-18 and work proceeds
-on that encoding. The next run is planned in "Next run" below and has not started.
+on that encoding. The next run is planned in "Next run" below and is under way.
 
 `DESIGN.md` is the source of truth for the design. This file says what to build, in what order, and
 how to tell that a step is done. Read `DESIGN.md` first, in particular its "How to read it" notes,
@@ -154,13 +154,13 @@ maps C++ functions to Rust ones and lists the deviations.
 | Certificates blow up without transitivity | design a restricted transitivity rule (open question 7) |
 | Boundary hashing dominates | larger batches, or the serialised hash (alternative 9) |
 
-## Next run (planned 2026-11-18, not started)
+## Next run (started 2026-11-18)
 
 Goal, decided by the user (decision 55): K proves all of `Init` with real proofs aggregated to
 one root, K covers all of Mathlib (every declaration emits a certificate that replays), and the
 recursion and aggregation work of phase B is under way.
 
-**Waiting for the user:** the instruction to start, and the worker and reviewer models.
+The owner started steps 1 and 2 for `Init` on 2026-11-18.
 
 **How the run works**
 
@@ -191,7 +191,7 @@ recursion and aggregation work of phase B is under way.
 
 **Order**
 
-- [ ] **1. Free disk space**, as allowed above.
+- [x] **1. Free disk space.** Removed the debug build, superseded v1 corpus, and unused scratch binaries. Kept the v9 and Std corpora.
 - [ ] **2. Coverage harness and baselines** (kernel track). A streaming scan of a whole export:
       emit, replay with the reference checker, classify each failure by cause (uncovered kernel
       step by kind, recorder defect, resource limit), keep no certificates, bounded memory on
