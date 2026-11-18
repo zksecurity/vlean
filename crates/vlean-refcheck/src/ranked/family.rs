@@ -40,17 +40,17 @@ impl Replay<'_, '_> {
         self.optional_red(1, s, sort)
     }
 
-    pub(super) fn family_fields(&self, nil: bool) -> Result<Fact> {
-        let (block, fields, l, positive) = (
+    pub(super) fn family_fields(&self) -> Result<Fact> {
+        let (block, fields, indices, l) = (
             self.n("block"),
             self.n("fields"),
+            self.n("result_indices"),
             self.n("l"),
-            self.n("positive"),
         );
         let xs = self.stores.expression_arrays.get(fields)?;
-        require(positive <= 1, "positivity indicator must be Boolean")?;
-        if nil {
+        let erasable = if self.row.rule == "family-fields-nil" {
             require(xs.node == ArrayNode::Nil, "expected empty field telescope")?;
+            1
         } else {
             let (p, x, ty, field_level) =
                 (self.n("p"), self.n("x"), self.n("A"), self.n("field_level"));
@@ -66,15 +66,27 @@ impl Replay<'_, '_> {
             self.expr("sort", ExprNode::Sort { level: field_level })?;
             self.structural
                 .premise(StructuralFact::Occurs(ty, block, 0))?;
-            self.premise(0, Fact::FamilyFields(block, p, l, positive))?;
+            let prefix = self.n("prefix_erasable");
+            self.premise(0, Fact::FamilyFields(block, p, indices, l, prefix))?;
             self.premise(1, Fact::Check(ty, self.n("S")))?;
             self.optional_red(2, self.n("S"), self.n("sort"))?;
-            self.premise(3, Fact::Leq(field_level, 0, l, 0))?;
-            if positive == 0 {
-                self.structural.premise(StructuralFact::Zero(field_level))?;
+            if self.row.rule == "family-fields-prop" {
+                self.structural.premise(StructuralFact::Zero(l))?;
+            } else {
+                self.premise(3, Fact::Leq(field_level, 0, l, 0))?;
             }
-        }
-        Ok(Fact::FamilyFields(block, fields, l, positive))
+            let visible = self.n("visible");
+            self.structural
+                .premise(StructuralFact::Contains(indices, x, visible))?;
+            let (zero, _) = self.stores.level_flags(field_level)?;
+            let erasable = self.n("erasable");
+            require(
+                erasable == u64::from(prefix == 1 && (zero || visible == 1)),
+                "incorrect constructor field erasure flag",
+            )?;
+            erasable
+        };
+        Ok(Fact::FamilyFields(block, fields, indices, l, erasable))
     }
 
     pub(super) fn family_admission(&self) -> Result<[Id; 3]> {
@@ -94,12 +106,14 @@ impl Replay<'_, '_> {
                     .contains(&(Fact::FamilyType(block, id, last), first)),
             "missing staged inductive type",
         )?;
+        let large = self.n("large");
         require(
-            ind.kind == SlotKind::Inductive
+            large <= 1
+                && ind.kind == SlotKind::Inductive
                 && ctor.kind == SlotKind::Constructor
                 && rec.kind == SlotKind::Recursor
                 && ctor.u == ind.u
-                && rec.u == ind.u + 1,
+                && rec.u == ind.u + large,
             "invalid family member kind or universes",
         )?;
         for member in [ind, ctor, rec] {
@@ -125,7 +139,7 @@ impl Replay<'_, '_> {
             self.stores.level_arrays.get(shifted)?.len == ind.u,
             "incorrect shifted universe count",
         )?;
-        need(LevelParams(shifted, 1))?;
+        need(LevelParams(shifted, large))?;
         need(LInst(ind.ty, shifted, self.n("t_shifted")))?;
         need(LInst(ctor.ty, shifted, self.n("k_shifted")))?;
         self.expr(
@@ -164,20 +178,21 @@ impl Replay<'_, '_> {
             params,
             self.stores.expression_arrays.get(indices)?.len,
         ))?;
-        let positive = self.n("positive");
-        let k = self.n("has_k");
-        require(k <= 1 && positive <= 1, "expected Boolean family flags")?;
-        if positive == 1 {
-            need(Pos(l))?;
-        }
-        if k == 1 {
-            require(
-                self.stores.expression_arrays.get(fields)?.len == 0,
-                "K requires a nullary constructor",
-            )?;
-            need(Zero(l))?;
-        }
-        self.premise(2, Fact::FamilyFields(block, fields, l, positive))?;
+        let (zero, positive) = self.stores.level_flags(l)?;
+        let erasable = self.n("erasable");
+        self.premise(
+            2,
+            Fact::FamilyFields(block, fields, self.n("result_indices"), l, erasable),
+        )?;
+        require(
+            large == u64::from(positive || erasable == 1),
+            "incorrect elimination mode",
+        )?;
+        let nullary = self.stores.expression_arrays.get(fields)?.len == 0;
+        require(
+            self.n("has_k") == u64::from(zero && nullary),
+            "incorrect K flag",
+        )?;
         self.family_rec_shape(rec.ty)?;
         Ok([id, ctor_id, rec_id])
     }
@@ -220,7 +235,12 @@ impl Replay<'_, '_> {
             return Err(Error("motive does not return a sort".into()));
         };
         require(
-            self.stores.levels.get(level)?.node == (LevelNode::Param { index: 0 }),
+            self.stores.levels.get(level)?.node
+                == if n("large") == 1 {
+                    LevelNode::Param { index: 0 }
+                } else {
+                    LevelNode::Zero
+                },
             "wrong elimination universe",
         )?;
         self.expr(

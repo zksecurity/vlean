@@ -19,7 +19,7 @@ enum Fact {
     ConstValue(Id, Id),
     Admitted(Id),
     FamilyType(Id, Id, u64),
-    FamilyFields(Id, Id, Id, u64),
+    FamilyFields(Id, Id, Id, Id, u64),
     Tele(Id, Id, Id),
     Positive(Id, Id, Id, Id, u64, u64, u64),
 }
@@ -96,7 +96,7 @@ impl Facts {
             self.fields.entry(key).or_insert(rank);
             return Ok(());
         } else if name.starts_with("family-fields-") {
-            replay.family_fields(name == "family-fields-nil")?
+            replay.family_fields()?
         } else if name == "adm-family-type" {
             let (id, fact) = replay.family_type()?;
             let slot = stores.slots.get(id)?;

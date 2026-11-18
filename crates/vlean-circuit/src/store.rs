@@ -22,7 +22,7 @@ pub(crate) const CTOR: u32 = 5;
 pub(crate) const REC: u32 = 6;
 
 pub(crate) const EXPR_FIELDS: [&str; 8] = ["kind", "x", "y", "z", "lbr", "fvb", "lpb", "ax"];
-pub(crate) const LEVEL_FIELDS: [&str; 4] = ["kind", "x", "y", "lpb"];
+pub(crate) const LEVEL_FIELDS: [&str; 6] = ["kind", "x", "y", "lpb", "zero", "positive"];
 pub(crate) const EA_FIELDS: [&str; 6] = ["snoc", "prefix", "entry", "len", "lbr", "fvb"];
 pub(crate) const LA_FIELDS: [&str; 5] = ["snoc", "prefix", "entry", "len", "lpb"];
 pub(crate) const SLOT_FIELDS: [&str; 7] = ["kind", "u", "ty", "value", "has_value", "ax", "rank"];
@@ -55,14 +55,18 @@ pub(crate) struct Level {
     pub kind: E,
     pub fields: [E; 2],
     pub lpb: E,
+    pub zero: E,
+    pub positive: E,
 }
 
-impl From<[E; 4]> for Level {
-    fn from([kind, x, y, lpb]: [E; 4]) -> Self {
+impl From<[E; 6]> for Level {
+    fn from([kind, x, y, lpb, zero, positive]: [E; 6]) -> Self {
         Self {
             kind,
             fields: [x, y],
             lpb,
+            zero,
+            positive,
         }
     }
 }
@@ -228,7 +232,7 @@ pub(crate) fn level_air() -> Spec {
     let id = s.input("seq");
     s.sequence(id.clone());
     let row = LEVEL_FIELDS.map(|name| s.input(name));
-    let [kind, x, y, lpb] = row.clone();
+    let [kind, x, y, lpb, zero, positive] = row.clone();
     s.range(&v, lpb.clone());
     let mut recognized = c(0);
     for k in [ZERO, PARAM, SUCC, MAX, IMAX] {
@@ -238,19 +242,22 @@ pub(crate) fn level_air() -> Spec {
         if k != MAX && k != IMAX {
             s.eq(g.clone(), y.clone(), c(0));
         }
-        match k {
+        let (is_zero, is_positive) = match k {
             ZERO => {
                 s.eq(g.clone(), x.clone(), c(0));
-                s.eq(g, lpb.clone(), c(0));
+                s.eq(g.clone(), lpb.clone(), c(0));
+                (c(1), c(0))
             }
             PARAM => {
                 s.range(&g, x.clone());
-                s.eq(g, lpb.clone(), x.clone() + c(1));
+                s.eq(g.clone(), lpb.clone(), x.clone() + c(1));
+                (c(0), c(0))
             }
             SUCC => {
                 s.lt(&g, x.clone(), id.clone());
                 let a = level(&mut s, &g, x.clone());
-                s.eq(g, lpb.clone(), a.lpb);
+                s.eq(g.clone(), lpb.clone(), a.lpb);
+                (c(0), c(1))
             }
             MAX | IMAX => {
                 s.lt(&g, x.clone(), id.clone());
@@ -258,9 +265,18 @@ pub(crate) fn level_air() -> Spec {
                 let a = level(&mut s, &g, x.clone());
                 let b = level(&mut s, &g, y.clone());
                 s.max(&g, a.lpb, b.lpb, lpb.clone());
+                if k == MAX {
+                    let zero = s.and(a.zero, b.zero);
+                    let both_positive = s.and(a.positive.clone(), b.positive.clone());
+                    (zero, a.positive + b.positive - both_positive)
+                } else {
+                    (b.zero, b.positive)
+                }
             }
             _ => unreachable!(),
-        }
+        };
+        s.eq(g.clone(), zero.clone(), is_zero);
+        s.eq(g, positive.clone(), is_positive);
     }
     s.eq(c(1), recognized, v.clone());
     s.provide(Bus::Level, std::iter::once(id).chain(row), v);

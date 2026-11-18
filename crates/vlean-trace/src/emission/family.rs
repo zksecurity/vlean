@@ -1,6 +1,7 @@
 use super::*;
 use crate::{
     env::{ConstInfo, ConstKind, Env},
+    level::ZERO,
     tc::Options,
 };
 use vlean_cert::SlotKind;
@@ -9,6 +10,12 @@ struct Formation {
     inferred: E,
     sort: E,
     premises: Vec<(usize, u64)>,
+}
+
+struct FieldContext<'a> {
+    member: E,
+    indices: &'a [E],
+    level: L,
 }
 
 impl Recording {
@@ -47,9 +54,14 @@ impl Recording {
         let [rule] = rules.as_slice() else {
             return Self::unsupported("expected one constructor rule");
         };
-        if rec.lparams.len() != ind.lparams.len() + 1 {
-            return Self::unsupported("expected a large-eliminating recursor");
-        }
+        let shift = rec
+            .lparams
+            .len()
+            .checked_sub(ind.lparams.len())
+            .filter(|&n| n <= 1)
+            .ok_or_else(|| {
+                KernelError::operational("invalid family recursor universe count".into())
+            })?;
         let result = self.atomic(|r| {
             r.set_scope(ind.lparams.clone());
             // The block array describes slot identity only, so it stays the same
@@ -89,12 +101,16 @@ impl Recording {
                 mut premises,
             } = r.formation(&mut tc, ctor.ty, 0)?;
             r.set_scope(rec.lparams.clone());
-            let elim = tc.env.store.levels.param(rec.lparams[0]);
-            let universes: Vec<_> = rec.lparams[1..]
+            let elim = if shift == 1 {
+                tc.env.store.levels.param(rec.lparams[0])
+            } else {
+                ZERO
+            };
+            let universes: Vec<_> = rec.lparams[shift..]
                 .iter()
                 .map(|&p| tc.env.store.levels.param(p))
                 .collect();
-            let shifted = r.record_level_params(&universes, 1)?;
+            let shifted = r.record_level_params(&universes, shift as u64)?;
             let ty = r.instantiate_lparams(&mut tc, ind.ty, &ind.lparams, &universes)?;
             let ctor_ty = r.instantiate_lparams(&mut tc, ctor.ty, &ctor.lparams, &universes)?;
             let ind_const = tc.env.store.cnst(ind.name, &universes);
@@ -124,11 +140,13 @@ impl Recording {
             let result_indices = &result_args[params.len()..];
             r.inductive_application(&tc, result, &[member], &universes, &params, indices.len())?;
 
-            let positive = r.sign(&tc, l, true)?;
-            premises.push((2, r.family_fields(&mut tc, member, &fields, l, positive)?));
-            if k && !r.sign(&tc, l, false)? {
-                return Self::unsupported("K requires a zero result universe");
-            }
+            let field_context = FieldContext {
+                member,
+                indices: result_indices,
+                level: l,
+            };
+            let (erasable, field_rank) = r.family_fields(&mut tc, &fields, &field_context)?;
+            premises.push((2, field_rank));
 
             let mut ix_binders = params.clone();
             ix_binders.extend(&indices);
@@ -236,7 +254,8 @@ impl Recording {
                     ("rhs", rhs as u64),
                     ("rec_body", rec_body as u64),
                     ("has_k", u64::from(k)),
-                    ("positive", u64::from(positive)),
+                    ("erasable", u64::from(erasable)),
+                    ("large", shift as u64),
                 ],
                 &premises,
                 true,
@@ -337,31 +356,60 @@ impl Recording {
         })
     }
 
+    fn array_contains(&mut self, x: E, entries: &[E]) -> R<bool> {
+        let mut p = 0;
+        let mut found = false;
+        self.structural("contains-nil", &[("xs", p), ("x", x as u64)])?;
+        for &tail in entries {
+            let xs = self.expression_snoc(p, tail);
+            let bit = found || x == tail;
+            self.structural(
+                "contains-snoc",
+                &[
+                    ("xs", xs),
+                    ("p", p),
+                    ("x", x as u64),
+                    ("tail", tail as u64),
+                    ("inner", u64::from(found)),
+                    ("bit", u64::from(bit)),
+                ],
+            )?;
+            found = bit;
+            p = xs;
+        }
+        Ok(found)
+    }
+
     fn family_fields(
         &mut self,
         tc: &mut TypeChecker<'_>,
-        member: E,
         fields: &[E],
-        l: L,
-        positive: bool,
-    ) -> R<u64> {
-        let block = self.expression_array(&[member]);
-        let positive_bit = u64::from(positive);
+        ctx: &FieldContext<'_>,
+    ) -> R<(bool, u64)> {
+        let block = self.expression_array(&[ctx.member]);
+        let indices = self.expression_array(ctx.indices);
+        let prop = self.sign(tc, ctx.level, false)?;
+        let form = if prop {
+            "family-fields-prop"
+        } else {
+            "family-fields-snoc"
+        };
         let mut p = 0;
+        let mut erasable = true;
         let mut rank = self.push(
             "family-fields-nil",
             &[
                 ("block", block),
+                ("result_indices", indices),
+                ("l", ctx.level as u64),
                 ("fields", p),
-                ("l", l as u64),
-                ("positive", positive_bit),
             ],
             &[],
             true,
         )?;
         for &x in fields {
             let domain = self.free_variables[&x].ty;
-            if self.occurs(tc, domain, &[member])? {
+            if self.occurs(tc, domain, &[ctx.member])? {
                 return Self::unsupported("recursive family field");
             }
             let Formation {
@@ -370,33 +418,38 @@ impl Recording {
                 mut premises,
             } = self.formation(tc, domain, 1)?;
             let ExprNode::Sort(field_level) = tc.env.store.node(sort) else {
-                unreachable!();
+                unreachable!()
             };
-            if !positive && !self.sign(tc, field_level, false)? {
-                return Self::unsupported("large elimination requires proposition-valued fields");
-            }
+            let visible = self.array_contains(x, ctx.indices)?;
+            let next_erasable = erasable && (visible || tc.normalizes_to_zero(field_level));
             premises.push((0, rank));
-            premises.push((3, self.level_leq(tc, field_level, 0, l, 0)?));
+            if !prop {
+                premises.push((3, self.level_leq(tc, field_level, 0, ctx.level, 0)?));
+            }
             let next = self.expression_snoc(p, x);
             rank = self.push(
-                "family-fields-snoc",
+                form,
                 &[
                     ("block", block),
+                    ("result_indices", indices),
+                    ("l", ctx.level as u64),
                     ("fields", next),
                     ("p", p),
-                    ("l", l as u64),
-                    ("positive", positive_bit),
                     ("x", x as u64),
                     ("A", domain as u64),
                     ("S", s as u64),
                     ("sort", sort as u64),
                     ("field_level", field_level as u64),
+                    ("visible", u64::from(visible)),
+                    ("prefix_erasable", u64::from(erasable)),
+                    ("erasable", u64::from(next_erasable)),
                 ],
                 &premises,
                 true,
             )?;
             p = next;
+            erasable = next_erasable;
         }
-        Ok(rank)
+        Ok((erasable, rank))
     }
 }

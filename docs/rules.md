@@ -713,16 +713,23 @@ The type must have zero occurrences of that slot. The row looks up the interval 
 completion and provides only the provisional type fact at the interval's first rank.
 
 `adm-family` completes the interval for a type with one constructor and nonrecursive fields.
-It checks constructor formation and uses `LInst` to shift the type and constructor by one
-universe. The type is a syntactic Pi telescope over the shared parameters and the indices
+It checks constructor formation and uses `LInst` to open the type and constructor in the
+recursor's universe scope. The type is a syntactic Pi telescope over the shared parameters and the indices
 ending in a sort. The constructor uses exactly the same parameter locals, followed by its
 own fields, and ends in `IndApp` for the checked block and index count. `LocalsAfter` checks
 that each array contains strictly increasing locals above the supplied lower bound.
-`FamilyFields` checks each field's formation, universe bound, and absence of block constants.
-The recursor eliminates into any universe. For this, either the inductive sort is
-provably positive, or every field has sort zero. K requires zero fields and a zero result sort.
+`FamilyFields` checks each field's formation and absence of block constants. A field's sort
+must fit the result universe unless that universe normalizes to zero.
 
-The motive is `Π indices, I params indices → Sort (param 0)`. The minor is
+The level store computes `normalizes_to_zero` and `is_not_zero` as in Lean. The prover
+cannot choose their values. The recursor eliminates into any universe exactly when
+the result universe satisfies `is_not_zero` or every field is either a proof or a literal
+entry in the result index array. `Contains` computes membership in that array by expression id.
+K is set exactly when the constructor has zero fields and the result universe normalizes to zero.
+
+The motive is `Π indices, I params indices → Sort elim`. For large elimination, `elim` is
+`param 0` and all original universe parameters shift by one. In the small case, `elim` is
+`0` and the original parameters keep their positions. The minor is
 `Π fields, motive result_indices (constructor params fields)`. The recursor closes the
 conclusion `motive indices major` over the parameters, motive, minor, indices, and major.
 Its computation rule closes `minor fields` as a lambda over parameters, motive, minor,
@@ -730,6 +737,12 @@ and fields. Application and closure facts bind every term in these formulas to t
 actual store nodes. The inductive, constructor, and recursor at the last rank have empty
 axiom sets. Their addresses use the original block-relative types, and their info hashes
 use the normal type and computation rule digests.
+
+**Soundness.** Type formation is proved before the interval starts. Strict ranks and
+disjoint intervals restrict constructor formation to prior admissions and this block's
+type. Completion checks the shared binders, constructor result, positivity, universe
+bounds, and elimination before it provides a constructor or recursor type. The provisional
+type fact requires that same completion, so it cannot survive a missing or invalid block.
 
 ## 10. Batch boundary
 
@@ -813,7 +826,7 @@ tracer of step 5 checks this empirically), not on a translation of lean4lean der
 
 The normative machine-readable field inventory is [`rule-fields.json`](rule-fields.json), version
 1. `vlean_cert::schema::catalog()` embeds that exact file so the tracer, reference checker, and
-trace generation use one inventory. The tables below render its complete 140-rule inventory.
+trace generation use one inventory. The tables below render its complete 143-rule inventory.
 This specifies witness transport, not a new rule calculus or an AIR DSL. Sections 2 to 10 still
 define rule validity. Field-shape validation alone does not establish a derivation.
 
@@ -1031,9 +1044,12 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `locals-after-nil` | EA: `xs`; N: `d` | `LocalsAfter(xs,d)` | — |
 | `locals-after-snoc` | E: `x`; EA: `p, xs`; N: `d` | `LocalsAfter(xs,d)` | — |
 | `adm-family-type` | E: `S, sort`; EA: `block`; C: `c`; N: `last` | `FamilyType(block,c,last), ConstType(c,u,t)` @r | 0: `Check(t,S)`; 1: `Red(S,sort)` ? (`S=sort`) |
-| `family-fields-nil` | L: `l`; EA: `block, fields`; N: `positive` | `FamilyFields(block,fields,l,positive)` @r | — |
-| `family-fields-snoc` | E: `A, S, sort, x`; L: `field_level, l`; EA: `block, fields, p`; N: `positive` | `FamilyFields(block,fields,l,positive)` @r | 0: `FamilyFields(block,p,l,positive)`; 1: `Check(A,S)`; 2: `Red(S,sort)` ? (`S=sort`); 3: `Leq(field_level,0,l,0)` |
-| `adm-family` | E: `S, at_major, at_result, conclusion, constructor, ctor_const, ind_const, k_shifted, major, major_type, minor, minor_result, minor_ty, motive, motive_sort, motive_tail, motive_ty, rec_body, result, result_sort, rhs, rhs_body, sort, t_shifted`; L: `l`; EA: `block, fields, full_fields, full_indices, full_result_indices, indices, major_args, major_array, params, prefix, prefix_with_motive, result_indices, rhs_binders`; LA: `shifted`; C: `c, k, r`; N: `first, has_k, positive` | `BlockDone(block,first), Admitted(c), Admitted(k), Admitted(r)` @r | 0: `Check(k_ty,S)`; 1: `Red(S,sort)` ? (`S=sort`); 2: `FamilyFields(block,fields,l,positive)` |
+| `family-fields-nil` | L: `l`; EA: `block, fields, result_indices` | `FamilyFields(block,fields,result_indices,l)=1` @r | — |
+| `family-fields-prop` | E: `A, S, sort, x`; L: `field_level, l`; EA: `block, fields, p, result_indices`; N: `erasable, prefix_erasable, visible` | `FamilyFields(block,fields,result_indices,l)=erasable` @r | 0: `FamilyFields(block,p,result_indices,l)=prefix_erasable`; 1: `Check(A,S)`; 2: `Red(S,sort)` ? (`S=sort`) |
+| `family-fields-snoc` | E: `A, S, sort, x`; L: `field_level, l`; EA: `block, fields, p, result_indices`; N: `erasable, prefix_erasable, visible` | `FamilyFields(block,fields,result_indices,l)=erasable` @r | 0: `FamilyFields(block,p,result_indices,l)=prefix_erasable`; 1: `Check(A,S)`; 2: `Red(S,sort)` ? (`S=sort`); 3: `Leq(field_level,0,l,0)` |
+| `adm-family` | E: `S, at_major, at_result, conclusion, constructor, ctor_const, ind_const, k_shifted, major, major_type, minor, minor_result, minor_ty, motive, motive_sort, motive_tail, motive_ty, rec_body, result, result_sort, rhs, rhs_body, sort, t_shifted`; L: `l`; EA: `block, fields, full_fields, full_indices, full_result_indices, indices, major_args, major_array, params, prefix, prefix_with_motive, result_indices, rhs_binders`; LA: `shifted`; C: `c, k, r`; N: `erasable, first, has_k, large` | `BlockDone(block,first), Admitted(c), Admitted(k), Admitted(r)` @r | 0: `Check(k_ty,S)`; 1: `Red(S,sort)` ? (`S=sort`); 2: `FamilyFields(block,fields,result_indices,l)=erasable` |
+| `contains-nil` | E: `x`; EA: `xs` | `Contains(xs,x)=0` | — |
+| `contains-snoc` | E: `tail, x`; EA: `p, xs`; N: `bit, inner` | `Contains(xs,x)=bit` | — |
 
 ### 14.2 Import info fields
 

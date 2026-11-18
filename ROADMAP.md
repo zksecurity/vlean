@@ -390,7 +390,8 @@ matches `vlean-import`, and every A3 mutation is rejected by the circuit.
         concatenation, and dependent Pi and lambda closure over explicit locals.
   - [x] **Dependent singleton families.** Verify staged admission of one type with
         parameters, indices, and one nonrecursive constructor. Native proofs cover
-        all members of `Eq` and `Prod`.
+        all members of `Eq`, `Prod`, `And`, `Exists`, and an indexed proposition whose
+        constructor field is visible in its result. Derive elimination mode and K.
   - [ ] **Admission with constructors and indices.** Bind the complete block membership and
         block-relative hashes, check telescope and positivity premises, then construct the
         recursors and verify their rule payloads. Cover indexed and mutual blocks.

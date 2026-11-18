@@ -107,6 +107,21 @@ const BATCHES: &[(&str, &str, &[&str])] = &[
         INDUCTIVES,
         &["Eq", "Eq.refl", "Eq.rec", "Prod", "Prod.mk", "Prod.rec"],
     ),
+    (
+        "Proposition elimination",
+        INDUCTIVES,
+        &[
+            "And",
+            "And.intro",
+            "And.rec",
+            "Exists",
+            "Exists.intro",
+            "Exists.rec",
+            "IndexedField",
+            "IndexedField.intro",
+            "IndexedField.rec",
+        ],
+    ),
 ];
 
 fn emit(source: &str, names: &[&str]) -> Certificate {
@@ -1327,6 +1342,7 @@ fn staged_families_require_completion_and_exact_recursor_construction() {
     let (_, vk) = circuit.keygen(&engine);
     let eq = emit(INDUCTIVES, &["Eq.rec"]);
     let prod = emit(INDUCTIVES, &["Prod.rec"]);
+    let exists = emit(INDUCTIVES, &["Exists.rec"]);
     assert!(eq.imports.is_empty());
     assert!(prod.imports.is_empty());
 
@@ -1365,6 +1381,23 @@ fn staged_families_require_completion_and_exact_recursor_construction() {
         .fields
         .insert("has_k".into(), Field::Integer(1));
 
+    let mut omitted_k = eq.clone();
+    omitted_k
+        .rules
+        .iter_mut()
+        .find(|r| r.rule == "adm-family")
+        .unwrap()
+        .fields
+        .insert("has_k".into(), Field::Integer(0));
+    let mut fake_erasure = exists.clone();
+    fake_erasure
+        .rules
+        .iter_mut()
+        .find(|r| r.rule == "family-fields-prop")
+        .unwrap()
+        .fields
+        .insert("visible".into(), Field::Integer(1));
+
     for (label, cert) in [
         (
             "missing reserved admission interval",
@@ -1381,6 +1414,8 @@ fn staged_families_require_completion_and_exact_recursor_construction() {
         ),
         ("recursor rule without its binders", wrong_rhs),
         ("K claimed for a field-bearing type", invalid_k),
+        ("K omitted for equality", omitted_k),
+        ("a hidden witness claimed as a result index", fake_erasure),
     ] {
         assert!(vlean_refcheck::check(&cert).is_err(), "{label}");
         let (traces, _) = crate::witness::build(&circuit, &cert, &vk).unwrap();

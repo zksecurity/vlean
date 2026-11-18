@@ -50,17 +50,36 @@ impl Rule<'_> {
         self.optional(1, Bus::Red, s, sort);
     }
 
-    pub(super) fn family_fields(&mut self, nil: bool) {
-        let (block, fields, l, positive) = (
+    pub(super) fn contains_expr(&mut self, nil: bool) {
+        let (xs, x) = (self.n("xs"), self.n("x"));
+        let bit = if nil {
+            let [snoc, ..] = self.ea(xs.clone());
+            self.eq(snoc, c(0));
+            c(0)
+        } else {
+            let (p, tail, inner, bit) =
+                (self.n("p"), self.n("tail"), self.n("inner"), self.n("bit"));
+            self.array(false, xs.clone(), p.clone(), tail.clone());
+            self.need(Bus::Contains, [p, x.clone(), inner.clone()]);
+            let hit = self.s.is_zero(&self.g, x.clone() - tail);
+            let result = self.bit_or(hit, inner);
+            self.eq(result, bit.clone());
+            bit
+        };
+        self.give(Bus::Contains, [xs, x, bit]);
+    }
+
+    pub(super) fn family_fields(&mut self, form: &str) {
+        let (block, fields, indices, l) = (
             self.n("block"),
             self.n("fields"),
+            self.n("result_indices"),
             self.n("l"),
-            self.n("positive"),
         );
-        self.s.boolean(self.g.clone(), positive.clone());
-        if nil {
+        let erasable = if form == "fields-nil" {
             let [snoc, ..] = self.ea(fields.clone());
             self.eq(snoc, c(0));
+            c(1)
         } else {
             let (p, x, ty, inferred, sort, field_level) = (
                 self.n("p"),
@@ -71,22 +90,39 @@ impl Rule<'_> {
                 self.n("field_level"),
             );
             self.array(false, fields.clone(), p.clone(), x.clone());
-            let [_, carried, _] = self.ex(x, FVAR, &[]).fields;
+            let [_, carried, _] = self.ex(x.clone(), FVAR, &[]).fields;
             self.eq(carried, ty.clone());
             self.ex(sort.clone(), SORT, std::slice::from_ref(&field_level));
             self.need(Bus::Occurs, [ty.clone(), block.clone(), c(0)]);
+            let prefix_erasable = self.n("prefix_erasable");
             self.premise(
                 0,
                 Bus::FamilyFields,
-                [block.clone(), p, l.clone(), positive.clone()],
+                [
+                    block.clone(),
+                    p,
+                    indices.clone(),
+                    l.clone(),
+                    prefix_erasable.clone(),
+                ],
             );
             self.premise(1, Bus::Check, [ty, inferred.clone()]);
             self.optional(2, Bus::Red, inferred, sort);
-            self.premise(3, Bus::Leq, [field_level.clone(), c(0), l.clone(), c(0)]);
-            let restricted = self.s.and(self.g.clone(), c(1) - positive.clone());
-            self.s.lookup(Bus::Zero, [field_level], restricted);
-        }
-        self.conclusion(Bus::FamilyFields, [block, fields, l, positive]);
+            if form == "fields-prop" {
+                self.need(Bus::Zero, [l.clone()]);
+            } else {
+                self.premise(3, Bus::Leq, [field_level.clone(), c(0), l.clone(), c(0)]);
+            }
+            let visible = self.n("visible");
+            self.need(Bus::Contains, [indices.clone(), x, visible.clone()]);
+            let field = level(&mut self.s, &self.g, field_level);
+            let erased_field = self.bit_or(field.zero, visible);
+            let all = self.s.and(prefix_erasable, erased_field);
+            let erasable = self.n("erasable");
+            self.eq(erasable.clone(), all);
+            erasable
+        };
+        self.conclusion(Bus::FamilyFields, [block, fields, indices, l, erasable]);
     }
 
     pub(super) fn family_admission(&mut self) {
@@ -98,7 +134,8 @@ impl Rule<'_> {
         self.eq(ctor.kind.clone(), c(CTOR));
         self.eq(rec.kind.clone(), c(REC));
         self.eq(ctor.u.clone(), ind.u.clone());
-        self.eq(rec.u.clone(), ind.u.clone() + c(1));
+        let large = self.s.flag(&self.g, "large");
+        self.eq(rec.u.clone(), ind.u.clone() + large.clone());
 
         let (block, first) = (self.n("block"), self.n("first"));
         let last = self.rank.clone();
@@ -115,7 +152,7 @@ impl Rule<'_> {
         let shifted = self.n("shifted");
         let [_, _, _, u, _] = self.la(shifted.clone());
         self.eq(u, ind.u.clone());
-        self.need(Bus::LevelParams, [shifted.clone(), c(1)]);
+        self.need(Bus::LevelParams, [shifted.clone(), large.clone()]);
         let (t_shifted, k_shifted) = (self.n("t_shifted"), self.n("k_shifted"));
         self.need(
             Bus::LInst,
@@ -168,21 +205,26 @@ impl Rule<'_> {
             ],
         );
 
-        let positive = self.n("positive");
-        self.s.boolean(self.g.clone(), positive.clone());
-        let positive_gate = self.s.and(self.g.clone(), positive.clone());
-        self.s.lookup(Bus::Pos, [l.clone()], positive_gate);
+        let result_level = level(&mut self.s, &self.g, l.clone());
+        let erasable = self.n("erasable");
         self.premise(
             2,
             Bus::FamilyFields,
-            [block.clone(), fields, l.clone(), positive],
+            [
+                block.clone(),
+                fields,
+                self.n("result_indices"),
+                l,
+                erasable.clone(),
+            ],
         );
+        let expected_mode = self.bit_or(result_level.positive, erasable);
+        self.eq(large.clone(), expected_mode);
         let k = self.n("has_k");
-        self.s.boolean(self.g.clone(), k.clone());
-        let k_gate = self.s.and(self.g.clone(), k.clone());
-        self.s.lookup(Bus::Zero, [l], k_gate.clone());
-        self.s.eq(k_gate, nfields.clone(), c(0));
-        self.family_rec_shape(rec.ty.clone(), params_bound);
+        let nullary = self.s.is_zero(&self.g, nfields.clone());
+        let expected_k = self.s.and(result_level.zero, nullary);
+        self.eq(k.clone(), expected_k);
+        self.family_rec_shape(rec.ty.clone(), params_bound, large);
 
         let rec_name = self.s.tagged(
             &self.g,
@@ -271,7 +313,7 @@ impl Rule<'_> {
         self.give(Bus::BlockDone, [block, first, last]);
     }
 
-    fn family_rec_shape(&mut self, rec_ty: E, params_bound: E) {
+    fn family_rec_shape(&mut self, rec_ty: E, params_bound: E, large: E) {
         let (
             params,
             indices,
@@ -333,7 +375,9 @@ impl Rule<'_> {
         );
 
         let [elim, ..] = self.ex(self.n("motive_sort"), SORT, &[]).fields;
-        self.lev(elim, PARAM, &[c(0)]);
+        let level = level(&mut self.s, &self.g, elim);
+        self.eq(level.kind, c(ZERO) + large.scale(PARAM - ZERO));
+        self.eq(level.fields[0].clone(), c(0));
         self.ex(
             self.n("motive_tail"),
             PI,

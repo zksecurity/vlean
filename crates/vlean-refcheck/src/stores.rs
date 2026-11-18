@@ -64,6 +64,7 @@ pub(crate) struct Stores<'a> {
     pub level_arrays: Table<'a, LevelArray>,
     pub slots: Table<'a, Slot>,
     pub axioms: Table<'a, AxiomSet>,
+    level_flags: FxHashMap<Id, (bool, bool)>,
     empty_axioms: hash::Digest,
     unions: FxHashMap<Vec<Id>, hash::Digest>,
 }
@@ -104,11 +105,19 @@ impl<'a> Stores<'a> {
             level_arrays: Table::new("level array", &cert.stores.level_arrays)?,
             slots: Table::new("slot", &cert.slots)?,
             axioms,
+            level_flags: FxHashMap::default(),
             empty_axioms: hash::axiom_set(&[])?,
             unions: FxHashMap::default(),
         };
         stores.validate(rank_limit)?;
         Ok(stores)
+    }
+
+    pub fn level_flags(&self, id: Id) -> Result<(bool, bool)> {
+        self.level_flags
+            .get(&id)
+            .copied()
+            .ok_or_else(|| Error(format!("missing level {id}")))
     }
 
     pub fn declaration_expr(&self, id: Id, universes: u64) -> Result<()> {
@@ -169,7 +178,9 @@ impl<'a> Stores<'a> {
     }
 
     fn validate(&mut self, rank_limit: u64) -> Result<()> {
-        for (id, level) in self.levels.iter() {
+        let mut levels: Vec<_> = self.levels.iter().collect();
+        levels.sort_unstable_by_key(|(id, _)| *id);
+        for (id, level) in levels {
             let lpb = match level.node {
                 LevelNode::Zero => 0,
                 LevelNode::Param { index } => natural(index)? + 1,
@@ -180,6 +191,18 @@ impl<'a> Stores<'a> {
                     .lpb
                     .max(self.levels.child(id, right)?.lpb),
             };
+            let flags = match level.node {
+                LevelNode::Zero => (true, false),
+                LevelNode::Param { .. } => (false, false),
+                LevelNode::Succ { .. } => (false, true),
+                LevelNode::Max { left, right } => {
+                    let (lz, lp) = self.level_flags(left)?;
+                    let (rz, rp) = self.level_flags(right)?;
+                    (lz && rz, lp || rp)
+                }
+                LevelNode::Imax { right, .. } => self.level_flags(right)?,
+            };
+            self.level_flags.insert(id, flags);
             natural(level.lpb)?;
             require(level.lpb == lpb, "level lpb mismatch")?;
         }

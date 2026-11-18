@@ -158,19 +158,45 @@ impl Witness {
                 &[],
             )?;
         }
+        let mut flags: Vec<[bool; 2]> = Vec::with_capacity(cert.stores.levels.rows.len());
         for row in &cert.stores.levels.rows {
-            let [x, y] = match row.node.node {
-                LevelNode::Zero => [0, 0],
-                LevelNode::Param { index } => [index, 0],
-                LevelNode::Succ { level } => [level, 0],
-                LevelNode::Max { left, right } | LevelNode::Imax { left, right } => [left, right],
+            let ([x, y], [zero, positive]) = match row.node.node {
+                LevelNode::Zero => ([0, 0], [true, false]),
+                LevelNode::Param { index } => ([index, 0], [false, false]),
+                LevelNode::Succ { level } => ([level, 0], [false, true]),
+                LevelNode::Max { left, right } => {
+                    let [lz, lp] = flags
+                        .get(left as usize)
+                        .copied()
+                        .ok_or_else(|| eyre!("level child is out of order"))?;
+                    let [rz, rp] = flags
+                        .get(right as usize)
+                        .copied()
+                        .ok_or_else(|| eyre!("level child is out of order"))?;
+                    ([left, right], [lz && rz, lp || rp])
+                }
+                LevelNode::Imax { left, right } => (
+                    [left, right],
+                    flags
+                        .get(right as usize)
+                        .copied()
+                        .ok_or_else(|| eyre!("level child is out of order"))?,
+                ),
             };
+            flags.push([zero, positive]);
             self.store(
                 "level-store",
                 Bus::Level,
                 row.seq,
                 &LEVEL_FIELDS,
-                &[level_kind(&row.node.node).into(), x, y, row.node.lpb],
+                &[
+                    level_kind(&row.node.node).into(),
+                    x,
+                    y,
+                    row.node.lpb,
+                    zero.into(),
+                    positive.into(),
+                ],
                 &[],
             )?;
         }

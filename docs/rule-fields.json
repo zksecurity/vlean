@@ -2404,11 +2404,48 @@
         "block": "expression_array",
         "fields": "expression_array",
         "l": "level",
-        "positive": "natural"
+        "result_indices": "expression_array"
       },
       "ranked": true,
-      "conclusion": "FamilyFields(block,fields,l,positive)",
+      "conclusion": "FamilyFields(block,fields,result_indices,l)=1",
       "premises": []
+    },
+    {
+      "rule": "family-fields-prop",
+      "fields": {
+        "block": "expression_array",
+        "p": "expression_array",
+        "fields": "expression_array",
+        "x": "expression",
+        "A": "expression",
+        "S": "expression",
+        "sort": "expression",
+        "l": "level",
+        "field_level": "level",
+        "result_indices": "expression_array",
+        "visible": "natural",
+        "erasable": "natural",
+        "prefix_erasable": "natural"
+      },
+      "ranked": true,
+      "conclusion": "FamilyFields(block,fields,result_indices,l)=erasable",
+      "premises": [
+        {
+          "fact": "FamilyFields(block,p,result_indices,l)=prefix_erasable",
+          "optional_equal": null
+        },
+        {
+          "fact": "Check(A,S)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Red(S,sort)",
+          "optional_equal": [
+            "S",
+            "sort"
+          ]
+        }
+      ]
     },
     {
       "rule": "family-fields-snoc",
@@ -2422,15 +2459,33 @@
         "sort": "expression",
         "l": "level",
         "field_level": "level",
-        "positive": "natural"
+        "result_indices": "expression_array",
+        "visible": "natural",
+        "erasable": "natural",
+        "prefix_erasable": "natural"
       },
       "ranked": true,
-      "conclusion": "FamilyFields(block,fields,l,positive)",
+      "conclusion": "FamilyFields(block,fields,result_indices,l)=erasable",
       "premises": [
-        {"fact": "FamilyFields(block,p,l,positive)", "optional_equal": null},
-        {"fact": "Check(A,S)", "optional_equal": null},
-        {"fact": "Red(S,sort)", "optional_equal": ["S", "sort"]},
-        {"fact": "Leq(field_level,0,l,0)", "optional_equal": null}
+        {
+          "fact": "FamilyFields(block,p,result_indices,l)=prefix_erasable",
+          "optional_equal": null
+        },
+        {
+          "fact": "Check(A,S)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Red(S,sort)",
+          "optional_equal": [
+            "S",
+            "sort"
+          ]
+        },
+        {
+          "fact": "Leq(field_level,0,l,0)",
+          "optional_equal": null
+        }
       ]
     },
     {
@@ -2480,15 +2535,52 @@
         "l": "level",
         "first": "natural",
         "has_k": "natural",
-        "positive": "natural"
+        "large": "natural",
+        "erasable": "natural"
       },
       "ranked": true,
       "conclusion": "BlockDone(block,first), Admitted(c), Admitted(k), Admitted(r)",
       "premises": [
-        {"fact": "Check(k_ty,S)", "optional_equal": null},
-        {"fact": "Red(S,sort)", "optional_equal": ["S", "sort"]},
-        {"fact": "FamilyFields(block,fields,l,positive)", "optional_equal": null}
+        {
+          "fact": "Check(k_ty,S)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Red(S,sort)",
+          "optional_equal": [
+            "S",
+            "sort"
+          ]
+        },
+        {
+          "fact": "FamilyFields(block,fields,result_indices,l)=erasable",
+          "optional_equal": null
+        }
       ]
+    },
+    {
+      "rule": "contains-nil",
+      "fields": {
+        "x": "expression",
+        "xs": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "Contains(xs,x)=0",
+      "premises": []
+    },
+    {
+      "rule": "contains-snoc",
+      "fields": {
+        "x": "expression",
+        "xs": "expression_array",
+        "p": "expression_array",
+        "tail": "expression",
+        "inner": "natural",
+        "bit": "natural"
+      },
+      "ranked": false,
+      "conclusion": "Contains(xs,x)=bit",
+      "premises": []
     }
   ],
   "imports": [

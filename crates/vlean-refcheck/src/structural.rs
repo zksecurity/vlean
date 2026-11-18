@@ -27,6 +27,7 @@ pub(crate) enum Fact {
     ClosePi(Id, Id, Id),
     CloseLam(Id, Id, Id),
     LocalsAfter(Id, u64),
+    Contains(Id, Id, u64),
     Zero(Id),
     Pos(Id),
 }
@@ -78,6 +79,8 @@ pub(crate) fn conclusion(row: &RuleInstance) -> Option<Fact> {
         "bvar-app-snoc" => BvarApp(n("e"), n("head"), n("index"), n("n")),
         "ind-args-base" => IndArgs(n("params"), n("params"), n("block")),
         "locals-after-nil" | "locals-after-snoc" => LocalsAfter(n("xs"), n("d")),
+        "contains-nil" => Contains(n("xs"), n("x"), 0),
+        "contains-snoc" => Contains(n("xs"), n("x"), n("bit")),
         "concat-nil" => Concat(n("a"), n("b"), n("a")),
         "concat-snoc" => Concat(n("a"), n("b"), n("out")),
         "apps-nil" => Apps(n("f"), n("xs"), n("f")),
@@ -166,6 +169,24 @@ impl Structural {
         }
         let premise = |fact| self.premise(fact);
         match rule {
+            "contains-nil" => require(
+                *array("xs")? == ArrayNode::Nil,
+                "expected empty membership array",
+            )?,
+            "contains-snoc" => {
+                let (p, x, tail, inner) = (n("p"), n("x"), n("tail"), n("inner"));
+                require(
+                    *array("xs")?
+                        == ArrayNode::Snoc {
+                            prefix: p,
+                            entry: tail,
+                        }
+                        && inner <= 1
+                        && n("bit") == u64::from(x == tail || inner == 1),
+                    "expression membership mismatch",
+                )?;
+                premise(Contains(p, x, inner))?;
+            }
             "locals-after-nil" => require(
                 *array("xs")? == ArrayNode::Nil,
                 "expected empty local array",
