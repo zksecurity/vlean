@@ -50,8 +50,10 @@ enum Fact {
     NestedRestore([u64; 8], Id, Id, Id),
     NestedRestored([u64; 8], u64, Id, Id),
     FamilySeal([u64; 8]),
-    NestedMaps([u64; 9], [u64; 8], [u64; 7]),
-    NestedTemplatesChecked(Id),
+    NestedMaps([u64; 9], [u64; 8], [u64; 7], u64, Id),
+    NestedTemplatesChecked(Id, Id),
+    NestedRecType([u64; 9], [u64; 8], [u64; 9], [u64; 4]),
+    NestedRecRule([u64; 9], [u64; 8], [u64; 9], [u64; 6]),
 }
 
 #[derive(Default)]
@@ -187,6 +189,8 @@ impl Facts {
             replay.nested_map()?
         } else if name.starts_with("nested-template-") {
             replay.nested_check_templates(name == "nested-template-snoc")?
+        } else if name.starts_with("nested-recursor-") {
+            replay.nested_recursor(name == "nested-recursor-rule", hashes)?
         } else if name.starts_with("nested-site-") {
             replay.nested_site(name)?
         } else if matches!(

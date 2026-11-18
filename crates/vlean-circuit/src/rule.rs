@@ -216,6 +216,7 @@ impl Rule<'_> {
             }
             "template" => self.template_absent(form == "absent-step"),
             "reverse" => self.array_reverse(form == "snoc"),
+            "scope" => self.scope_clear(),
             "nat" => self.natural_addition(form == "add-nil"),
             "get" | "lget" => {
                 let level = family == "lget";
@@ -759,6 +760,9 @@ impl Rule<'_> {
             "nested" if form == "map-seal" => self.nested_map(),
             "nested" if form.starts_with("template-") => {
                 self.nested_check_templates(form == "template-snoc")
+            }
+            "nested" if form.starts_with("recursor-") => {
+                self.nested_recursor(form == "recursor-rule")
             }
             "nested" => self.nested_site(form),
             "proj" if form.starts_with("cursor-") => self.projection_cursor(form),

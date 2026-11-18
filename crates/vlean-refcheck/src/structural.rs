@@ -41,6 +41,7 @@ pub(crate) enum Fact {
     PiTail(Id, u64, Id),
     LamTail(Id, u64, Id),
     ArrayReverse(Id, Id),
+    ScopeClear(Id, Id),
     TemplateAbsent(Id, u64, u64, vlean_cert::Digest),
     Zero(Id),
     Pos(Id),
@@ -106,6 +107,7 @@ pub(crate) fn conclusion(row: &RuleInstance) -> Option<Fact> {
         "lam-tail-step" => LamTail(n("t"), n("n"), n("tail")),
         "reverse-nil" => ArrayReverse(n("xs"), n("xs")),
         "reverse-snoc" => ArrayReverse(n("xs"), n("out")),
+        "scope-clear" => ScopeClear(n("e"), n("hidden")),
         "template-absent-nil" | "template-absent-step" => TemplateAbsent(
             n("templates"),
             n("nparams"),
@@ -232,6 +234,31 @@ impl Structural {
         }
         let premise = |fact| self.premise(fact);
         match rule {
+            "scope-clear" => {
+                let hidden = n("hidden");
+                let children = match *expr("e")? {
+                    ExprNode::Fvar { ty, .. } => vec![ty],
+                    ExprNode::Const { slot, .. } => {
+                        premise(Member(slot, hidden, 0))?;
+                        vec![]
+                    }
+                    ExprNode::Proj {
+                        structure, target, ..
+                    } => {
+                        premise(Member(structure, hidden, 0))?;
+                        vec![target]
+                    }
+                    ExprNode::App { function, argument } => vec![function, argument],
+                    ExprNode::Pi { domain, body } | ExprNode::Lam { domain, body } => {
+                        vec![domain, body]
+                    }
+                    ExprNode::Let { ty, value, body } => vec![ty, value, body],
+                    _ => vec![],
+                };
+                for child in children {
+                    premise(ScopeClear(child, hidden))?;
+                }
+            }
             "nat-add-nil" | "nat-add-snoc" => {
                 let [a, b, sum] = ["a", "b", "sum"].map(n);
                 let digits = [a, b, sum].map(|id| nat_digits(stores, id));

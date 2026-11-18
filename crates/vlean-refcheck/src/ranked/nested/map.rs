@@ -2,7 +2,7 @@ use super::*;
 
 impl Replay<'_, '_> {
     pub(in crate::ranked) fn nested_check_templates(&self, step: bool) -> Result<Fact> {
-        let templates = self.n("templates");
+        let (templates, hidden) = (self.n("templates"), self.n("hidden"));
         let array = &self.stores.expression_arrays.get(templates)?.node;
         if step {
             let [prefix, recipe, ty] = ["prefix", "recipe", "ty"].map(|key| self.n(key));
@@ -14,7 +14,9 @@ impl Replay<'_, '_> {
                     }),
                 "template checking must visit the next recipe",
             )?;
-            self.premise(0, Fact::NestedTemplatesChecked(prefix))?;
+            self.premise(0, Fact::NestedTemplatesChecked(prefix, hidden))?;
+            self.structural
+                .premise(StructuralFact::ScopeClear(recipe, hidden))?;
             self.premise(1, Fact::Check(recipe, ty))?;
         } else {
             require(
@@ -22,7 +24,7 @@ impl Replay<'_, '_> {
                 "template checking must start at nil",
             )?;
         }
-        Ok(Fact::NestedTemplatesChecked(templates))
+        Ok(Fact::NestedTemplatesChecked(templates, hidden))
     }
 
     pub(in crate::ranked) fn nested_map(&self) -> Result<Fact> {
@@ -66,6 +68,7 @@ impl Replay<'_, '_> {
                 && self.stores.level_arrays.get(levels)?.len == u,
             "nested restoration maps do not match the complete private family",
         )?;
+        let [aux_names, hidden] = ["aux_names", "hidden"].map(n);
         for fact in [
             Concat(original_types, aux_types, shadows),
             Concat(original_ctors, aux_ctors, shadow_ctors),
@@ -75,9 +78,17 @@ impl Replay<'_, '_> {
             Concat(original_public, public_recs, targets),
             LevelParams(shifted, large),
             LevelParams(levels, 0),
+            Concat(aux_types, aux_ctors, aux_names),
+            Concat(aliases, aux_names, hidden),
         ] {
             self.structural.premise(fact)?;
         }
-        Ok(Fact::NestedMaps(context, restore, counts))
+        Ok(Fact::NestedMaps(
+            context,
+            restore,
+            counts,
+            self.premise_rank(1),
+            hidden,
+        ))
     }
 }

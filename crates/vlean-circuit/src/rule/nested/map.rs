@@ -1,18 +1,51 @@
 use super::*;
 
 impl Rule<'_> {
+    pub(in crate::rule) fn scope_clear(&mut self) {
+        let [e, hidden] = ["e", "hidden"].map(|key| self.n(key));
+        let node = expression(&mut self.s, &self.g, e.clone());
+        for (tag, children) in [
+            (FVAR, &[1][..]),
+            (CONST, &[][..]),
+            (APP, &[0, 1][..]),
+            (LAM, &[0, 1][..]),
+            (PI, &[0, 1][..]),
+            (LET, &[0, 1, 2][..]),
+            (PROJ, &[2][..]),
+        ] {
+            let same = self.s.is_zero(&self.g, node.kind.clone() - c(tag));
+            let active = self.s.and(self.g.clone(), same);
+            if matches!(tag, CONST | PROJ) {
+                self.s.lookup(
+                    Bus::IndMember,
+                    [node.fields[0].clone(), hidden.clone(), c(0)],
+                    active.clone(),
+                );
+            }
+            for &child in children {
+                self.s.lookup(
+                    Bus::ScopeClear,
+                    [node.fields[child].clone(), hidden.clone()],
+                    active.clone(),
+                );
+            }
+        }
+        self.give(Bus::ScopeClear, [e, hidden]);
+    }
+
     pub(in crate::rule) fn nested_check_templates(&mut self, step: bool) {
-        let templates = self.n("templates");
+        let [templates, hidden] = ["templates", "hidden"].map(|key| self.n(key));
         if step {
             let [prefix, recipe, ty] = ["prefix", "recipe", "ty"].map(|key| self.n(key));
             self.array(false, templates.clone(), prefix.clone(), recipe.clone());
-            self.premise(0, Bus::NestedTemplatesChecked, [prefix]);
+            self.premise(0, Bus::NestedTemplatesChecked, [prefix, hidden.clone()]);
+            self.need(Bus::ScopeClear, [recipe.clone(), hidden.clone()]);
             self.premise(1, Bus::Check, [recipe, ty]);
         } else {
             let [snoc, ..] = self.ea(templates.clone());
             self.eq(snoc, c(0));
         }
-        self.conclusion(Bus::NestedTemplatesChecked, [templates]);
+        self.conclusion(Bus::NestedTemplatesChecked, [templates, hidden]);
     }
 
     pub(in crate::rule) fn nested_map(&mut self) {
@@ -40,7 +73,7 @@ impl Rule<'_> {
         ]
         .map(|key| self.n(key));
         self.premise(0, Bus::NestedCompiled, context.clone());
-        self.premise(
+        let private_rank = self.premise(
             1,
             Bus::FamilySeal,
             [
@@ -84,9 +117,19 @@ impl Rule<'_> {
         self.eq(len, u);
         self.need(Bus::LevelParams, [levels, c(0)]);
         self.need(Bus::LevelParams, [shifted, large]);
+        let [aux_names, hidden] = ["aux_names", "hidden"].map(|key| self.n(key));
+        self.need(
+            Bus::Concat,
+            [self.n("aux_types"), self.n("aux_ctors"), aux_names.clone()],
+        );
+        self.need(Bus::Concat, [self.n("aliases"), aux_names, hidden.clone()]);
         self.conclusion(
             Bus::NestedMaps,
-            context.into_iter().chain(restore).chain(counts),
+            context
+                .into_iter()
+                .chain(restore)
+                .chain(counts)
+                .chain([private_rank, hidden]),
         );
     }
 }

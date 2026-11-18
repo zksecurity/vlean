@@ -136,6 +136,9 @@ pub(crate) enum Bus {
     NestedMaps,
     ArrayReverse,
     NestedTemplatesChecked,
+    ScopeClear,
+    NestedRecType,
+    NestedRecRule,
 }
 
 impl Bus {
