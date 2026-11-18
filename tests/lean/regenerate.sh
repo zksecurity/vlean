@@ -19,4 +19,4 @@ lean tests/lean/InductiveAdmission.lean -o tests/lean/InductiveAdmission.olean
 lean tests/lean/NestedAdmission.lean -o tests/lean/NestedAdmission.olean
 "$exporter" NestedAdmission -- Rose ArrayRose Layers Repeated RankedRose LeftNested RightNested ReflexiveRose NestedProp TwoParameters NestedAxiom LevelZero LevelSame LevelUnit LevelAbsorb LevelOffset LevelZeroMax LevelZeroRight Rose.leaf_isLeaf Rose.node_nil_isBare SiteRose LetRose SpecialRose > tests/lean/NestedAdmission.ndjson
 lean tests/lean/LiteralAdmission.lean -o tests/lean/LiteralAdmission.olean
-"$exporter" LiteralAdmission -- LiteralIndex StringIndex computedLiteralIndex literalZeroIndex literalSuccessorIndex literalBleTrue literalBleFalse > tests/lean/LiteralAdmission.ndjson
+"$exporter" LiteralAdmission -- LiteralIndex StringIndex computedLiteralIndex literalZeroIndex literalSuccessorIndex literalBleTrue literalBleFalse literalPower > tests/lean/LiteralAdmission.ndjson

@@ -10826,3 +10826,10 @@
 {"app":{"arg":1810,"fn":8618},"ie":8619}
 {"app":{"arg":8617,"fn":3721},"ie":8620}
 {"thm":{"all":[1881],"levelParams":[],"name":1881,"type":8619,"value":8620}}
+{"in":1882,"str":{"pre":0,"str":"literalPower"}}
+{"app":{"arg":834,"fn":816},"ie":8621}
+{"app":{"arg":898,"fn":8621},"ie":8622}
+{"app":{"arg":8622,"fn":2386},"ie":8623}
+{"app":{"arg":8112,"fn":8623},"ie":8624}
+{"app":{"arg":8622,"fn":5178},"ie":8625}
+{"thm":{"all":[1882],"levelParams":[],"name":1882,"type":8624,"value":8625}}

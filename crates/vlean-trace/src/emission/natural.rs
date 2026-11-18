@@ -133,8 +133,8 @@ impl Recording {
             return Ok(None);
         }
         self.alternative(|r| {
-            let (left, left_red) = r.reduce(tc, a, true)?;
-            let (right, right_red) = r.reduce(tc, b, true)?;
+            let (left, left_red) = r.reduce_addend(tc, a)?;
+            let (right, right_red) = r.reduce_addend(tc, b)?;
             let (ExprNode::NatLit(m), ExprNode::NatLit(n)) =
                 (tc.env.store.node(left), tc.env.store.node(right))
             else {
@@ -172,6 +172,29 @@ impl Recording {
             )?;
             Ok((sum, rank))
         })
+    }
+
+    fn reduce_addend(&mut self, tc: &mut TypeChecker<'_>, e: E) -> R<(E, Option<u64>)> {
+        // The oracle supplies a cache key. Only a recorded reduction to that
+        // exact literal supplies a rank, including after a speculative rollback.
+        let literal = tc.whnf(e)?;
+        if !matches!(tc.env.store.node(literal), ExprNode::NatLit(_)) {
+            return Self::unsupported("Nat.add operand does not normalize to a literal");
+        }
+        if literal == e {
+            return Ok((literal, None));
+        }
+        let key = self.key("nat-addend", &[], vec![u64::from(e), u64::from(literal)]);
+        if let Some(&rank) = self.memo.get(&key) {
+            return Ok((literal, Some(rank)));
+        }
+        let (out, rank) = self.reduce(tc, e, true)?;
+        if out == literal {
+            if let Some(rank) = rank {
+                self.memo_insert(key, rank);
+            }
+        }
+        Ok((out, rank))
     }
 
     fn record_addition_digits(&mut self, tc: &TypeChecker<'_>, literals: [(E, u32); 3]) -> R<()> {

@@ -2973,6 +2973,14 @@ fn natural_literal_expansion_binds_the_constructor_and_predecessor() {
 }
 
 #[test]
+fn power_of_two_reuses_certified_doublings() {
+    let cert = emit(LITERALS, &["literalPower"]);
+    // A row bound catches re-expansion of the same addend at each doubling.
+    assert!(cert.rules.len() < 50_000);
+    vlean_refcheck::check(&cert).unwrap();
+}
+
+#[test]
 fn natural_comparison_checks_the_ordered_difference() {
     let circuit = KernelCircuit::new();
     let engine = engine();
