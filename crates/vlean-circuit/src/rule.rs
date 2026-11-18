@@ -245,6 +245,8 @@ impl Rule<'_> {
             "locals" => self.ordered_locals(form == "after-nil"),
             "contains" => self.contains_expr(form == "nil"),
             "uniform" => self.uniform_occurrences(form),
+            "annotation" => self.annotation(form),
+            "array" => self.array_occurrences(form == "occurs-nil"),
             "lam" => {
                 let (t, e) = (self.n("t"), self.n("e"));
                 let (n, tail) = if form == "prefix-nil" {
@@ -839,6 +841,10 @@ impl Rule<'_> {
         let opened = if nil {
             let [snoc, ..] = self.ea(xs.clone());
             self.eq(snoc, c(0));
+            if scoped {
+                let [snoc, ..] = self.ea(self.n("domains"));
+                self.eq(snoc, c(0));
+            }
             t.clone()
         } else {
             let (prefix, cursor, pi) = (self.n("p"), self.n("cursor"), self.n("pi"));
@@ -847,7 +853,11 @@ impl Rule<'_> {
             self.premise(
                 0,
                 bus,
-                key.iter().cloned().chain([prefix.clone(), cursor.clone()]),
+                key.iter()
+                    .cloned()
+                    .chain([prefix.clone()])
+                    .chain(scoped.then(|| self.n("previous_domains")))
+                    .chain([cursor.clone()]),
             );
             self.optional(1, Bus::Red, cursor.clone(), pi.clone());
             self.optional(2, Bus::DefEq, domain, carried.clone());
@@ -868,7 +878,15 @@ impl Rule<'_> {
                 );
                 self.s
                     .lookup(Bus::Occurs, [self.n("A"), self.n("block"), c(0)], shared);
-                self.s.eq(fresh_type, self.n("A"), carried.clone());
+                let stripped = self.n("stripped");
+                self.need(Bus::Annotation, [self.n("A"), stripped.clone()]);
+                self.s.eq(fresh_type, stripped, carried.clone());
+                self.array(
+                    false,
+                    self.n("domains"),
+                    self.n("previous_domains"),
+                    self.n("A"),
+                );
             }
             self.le(bound, self.n("d"));
             let args = self.fresh("x", carried, &[t.clone(), pi]);
@@ -881,7 +899,11 @@ impl Rule<'_> {
             let bound = expression(&mut self.s, &self.g, expr).lbr;
             self.eq(bound, c(0));
         }
-        self.conclusion(bus, key.into_iter().chain([xs, opened]));
+        let domains = scoped.then(|| self.n("domains"));
+        self.conclusion(
+            bus,
+            key.into_iter().chain([xs]).chain(domains).chain([opened]),
+        );
     }
 
     fn positivity(&mut self, form: &str) {

@@ -280,6 +280,13 @@ impl Recording {
     }
 }
 
+pub(super) struct OpenedTelescope {
+    pub locals: Vec<E>,
+    pub domains: Vec<E>,
+    pub result: E,
+    pub rank: u64,
+}
+
 pub(super) struct OpenTelescope<'a> {
     pub block: &'a [E],
     pub shared: &'a [E],
@@ -295,7 +302,8 @@ impl Recording {
         ty: E,
         binders: &[Option<E>],
     ) -> R<(Vec<E>, E, u64)> {
-        self.open_telescope(tc, ty, binders, None)
+        let opened = self.open_telescope(tc, ty, binders, None)?;
+        Ok((opened.locals, opened.result, opened.rank))
     }
 
     pub(super) fn open_telescope(
@@ -304,13 +312,15 @@ impl Recording {
         ty: E,
         binders: &[Option<E>],
         mode: Option<OpenTelescope<'_>>,
-    ) -> R<(Vec<E>, E, u64)> {
+    ) -> R<OpenedTelescope> {
         self.atomic(|r| {
             Self::operation_scope(tc, &[ty], &[], Some(&r.scope))?;
             if tc.env.store.lbr(ty) != 0 {
                 return Self::unsupported("telescope input has loose bound variables");
             }
             let mut locals = Vec::with_capacity(binders.len());
+            let mut domains = Vec::new();
+            let mut domain_array = 0;
             let mut prefix = 0;
             let mut bound = r.fvb(tc, ty)?;
             let mut cursor = ty;
@@ -320,6 +330,7 @@ impl Recording {
                 let params = r.expression_array(mode.shared);
                 base.extend([
                     ("block", block),
+                    ("domains", 0),
                     ("params", params),
                     ("raw", u64::from(mode.raw)),
                 ]);
@@ -340,6 +351,11 @@ impl Recording {
                 let minimum = bound.max(r.fvb(tc, pi)?);
                 let mut premises = vec![(0, rank)];
                 r.optional_red(cursor, pi, red, 1, &mut premises)?;
+                let stripped = if mode.is_some() {
+                    r.strip_annotations(tc, domain)?
+                } else {
+                    domain
+                };
                 let (local, depth, carried) = if let Some(local) = binder {
                     let info = *r.free_variables.get(&local).ok_or_else(|| {
                         KernelError::operational("unregistered telescope local".into())
@@ -351,7 +367,8 @@ impl Recording {
                     r.optional_eq(tc, domain, info.ty, 2, &mut premises)?;
                     (local, info.level, info.ty)
                 } else {
-                    (r.fresh(tc, domain, minimum)?, minimum, domain)
+                    r.optional_eq(tc, domain, stripped, 2, &mut premises)?;
+                    (r.fresh(tc, stripped, minimum)?, minimum, stripped)
                 };
                 let args = r.expression_array(&[local]);
                 let result = r.instantiate(tc, body, &[local], 0)?;
@@ -384,15 +401,21 @@ impl Recording {
                         }
                         true
                     } else {
-                        if carried != domain {
+                        if carried != stripped {
                             return Self::unsupported(
                                 "fresh telescope local has a different domain",
                             );
                         }
                         false
                     };
+                    let previous_domains = domain_array;
+                    domain_array = r.expression_snoc(domain_array, domain);
+                    domains.push(domain);
                     fields.extend([
                         ("block", block),
+                        ("domains", domain_array),
+                        ("previous_domains", previous_domains),
+                        ("stripped", stripped as u64),
                         ("params", params),
                         ("raw", u64::from(raw)),
                         ("shared", u64::from(shared)),
@@ -404,7 +427,12 @@ impl Recording {
                 cursor = result;
                 bound = depth + 1;
             }
-            Ok((locals, cursor, rank))
+            Ok(OpenedTelescope {
+                locals,
+                domains,
+                result: cursor,
+                rank,
+            })
         })
     }
 }
@@ -488,7 +516,7 @@ impl Recording {
         })
     }
 
-    fn record_spine(&mut self, tc: &TypeChecker<'_>, mut e: E) -> R<(E, u64)> {
+    pub(super) fn record_spine(&mut self, tc: &TypeChecker<'_>, mut e: E) -> R<(E, u64)> {
         let mut frames = Vec::new();
         while let ExprNode::App(func, arg) = tc.env.store.node(e) {
             frames.push((e, func, arg));

@@ -51,24 +51,38 @@ impl Replay<'_, '_> {
             self.n("l"),
         );
         let xs = self.stores.expression_arrays.get(fields)?;
+        let domains = self.n("domains");
+        let ds = self.stores.expression_arrays.get(domains)?;
         let erasable = if self.row.rule == "family-fields-nil" {
-            require(xs.node == ArrayNode::Nil, "expected empty field telescope")?;
+            require(
+                xs.node == ArrayNode::Nil && ds.node == ArrayNode::Nil,
+                "expected empty field telescope",
+            )?;
             1
         } else {
             let (p, x, ty, field_level) =
                 (self.n("p"), self.n("x"), self.n("A"), self.n("field_level"));
+            let previous_domains = self.n("previous_domains");
             require(
                 xs.node
                     == (ArrayNode::Snoc {
                         prefix: p,
                         entry: x,
                     })
-                    && matches!(self.stores.expressions.get(x)?.node, ExprNode::Fvar { ty: carried, .. } if carried == ty),
+                    && ds.node
+                        == (ArrayNode::Snoc {
+                            prefix: previous_domains,
+                            entry: ty,
+                        })
+                    && matches!(self.stores.expressions.get(x)?.node, ExprNode::Fvar { .. }),
                 "constructor field domain mismatch",
             )?;
             self.expr("sort", ExprNode::Sort { level: field_level })?;
             let prefix = self.n("prefix_erasable");
-            self.premise(0, Fact::FamilyFields(block, p, indices, l, prefix))?;
+            self.premise(
+                0,
+                Fact::FamilyFields(block, p, previous_domains, indices, l, prefix),
+            )?;
             self.premise(1, Fact::Check(ty, self.n("S")))?;
             self.optional_red(2, self.n("S"), self.n("sort"))?;
             if self.row.rule == "family-fields-prop" {
@@ -87,7 +101,9 @@ impl Replay<'_, '_> {
             )?;
             erasable
         };
-        Ok(Fact::FamilyFields(block, fields, indices, l, erasable))
+        Ok(Fact::FamilyFields(
+            block, fields, domains, indices, l, erasable,
+        ))
     }
 
     pub(super) fn family_block(&self) -> Result<(Vec<Id>, Vec<Id>)> {
@@ -311,6 +327,7 @@ impl Replay<'_, '_> {
                 shared,
                 0,
                 full_indices,
+                n("domains"),
                 n("terminal"),
             ),
         )?;
@@ -504,15 +521,36 @@ impl Replay<'_, '_> {
         let (params, fields, full_fields) = (n("params"), n("fields"), n("full_fields"));
         need(Concat(params, fields, full_fields))?;
         need(LocalsAfter(full_fields, 0))?;
+        let (params_ty, domain_ty, full_ty) = (n("param_domains"), n("domains"), n("full_domains"));
+        require(
+            array(params_ty)?.len == array(params)?.len,
+            "wrong constructor parameter domain count",
+        )?;
+        need(Concat(params_ty, domain_ty, full_ty))?;
         self.premise(
             3,
-            Fact::OpenTele(n("k_shifted"), block, params, 1, full_fields, n("result")),
+            Fact::OpenTele(
+                n("k_shifted"),
+                block,
+                params,
+                1,
+                full_fields,
+                full_ty,
+                n("result"),
+            ),
         )?;
         need(IndApp(n("result"), block, i, shifted, params, nidx))?;
         let erasable = n("erasable");
         self.premise(
             2,
-            Fact::FamilyFields(block, fields, n("result_indices"), n("l"), erasable),
+            Fact::FamilyFields(
+                block,
+                fields,
+                domain_ty,
+                n("result_indices"),
+                n("l"),
+                erasable,
+            ),
         )?;
         self.family_minor()?;
         Ok((
@@ -572,6 +610,7 @@ impl Replay<'_, '_> {
                     min,
                 ],
                 fields,
+                n("domains"),
                 n("hyps"),
                 n("calls"),
                 n("is_rec"),

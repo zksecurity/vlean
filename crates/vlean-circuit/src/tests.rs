@@ -221,6 +221,21 @@ const BATCHES: &[(&str, &str, &[&str])] = &[
             "AxiomRight.rec",
         ],
     ),
+    (
+        "Inductive binder annotations",
+        INDUCTIVES,
+        &[
+            "AnnotatedField",
+            "AnnotatedField.mk",
+            "AnnotatedField.rec",
+            "AnnotatedRec",
+            "AnnotatedRec.step",
+            "AnnotatedRec.rec",
+            "AnnotatedIndex",
+            "AnnotatedIndex.mk",
+            "AnnotatedIndex.rec",
+        ],
+    ),
 ];
 
 fn emit(source: &str, names: &[&str]) -> Certificate {
@@ -1564,7 +1579,7 @@ fn higher_order_fields_bind_positivity_and_the_recursive_call() {
     engine.debug(&circuit.airs(), &proving_ctx(&traces));
 
     for (field, from) in [
-        ("erased", "erase_sort"),
+        ("argument_domains", "args"),
         ("call_body", "hyp_body"),
         ("rec_at_ix", "rec_applied"),
         ("previous_fields", "fields"),
@@ -1582,6 +1597,32 @@ fn higher_order_fields_bind_positivity_and_the_recursive_call() {
         let (traces, _) = crate::witness::build(&circuit, &cert, &vk).unwrap();
         reject_trace(&engine, &circuit, &traces, field);
     }
+}
+
+#[test]
+fn inductive_telescope_requires_the_checked_annotation_payload() {
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+    let mut cert = emit(INDUCTIVES, &["AnnotatedField.rec"]);
+    let traces = circuit.traces(&cert, &vk).unwrap();
+    engine.debug(&circuit.airs(), &proving_ctx(&traces));
+
+    let row = cert
+        .rules
+        .iter_mut()
+        .find(|row| row.rule == "annotation-step")
+        .unwrap();
+    row.fields
+        .insert("out".into(), Field::Integer(number(row, "e")));
+    assert!(vlean_refcheck::check(&cert).is_err());
+    let (traces, _) = crate::witness::build(&circuit, &cert, &vk).unwrap();
+    reject_trace(
+        &engine,
+        &circuit,
+        &traces,
+        "annotation payload replaces itself",
+    );
 }
 
 #[test]

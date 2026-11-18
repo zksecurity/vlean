@@ -98,6 +98,8 @@ pub(crate) enum Bus {
     OpenTele,
     Uniform,
     BlockAxioms,
+    Annotation,
+    ArrayOccurs,
 }
 
 impl Bus {

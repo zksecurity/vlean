@@ -2415,10 +2415,11 @@
         "block": "expression_array",
         "fields": "expression_array",
         "l": "level",
-        "result_indices": "expression_array"
+        "result_indices": "expression_array",
+        "domains": "expression_array"
       },
       "ranked": true,
-      "conclusion": "FamilyFields(block,fields,result_indices,l)=1",
+      "conclusion": "FamilyFields(block,fields,domains,result_indices,l)=1",
       "premises": []
     },
     {
@@ -2436,13 +2437,15 @@
         "result_indices": "expression_array",
         "visible": "natural",
         "erasable": "natural",
-        "prefix_erasable": "natural"
+        "prefix_erasable": "natural",
+        "domains": "expression_array",
+        "previous_domains": "expression_array"
       },
       "ranked": true,
-      "conclusion": "FamilyFields(block,fields,result_indices,l)=erasable",
+      "conclusion": "FamilyFields(block,fields,domains,result_indices,l)=erasable",
       "premises": [
         {
-          "fact": "FamilyFields(block,p,result_indices,l)=prefix_erasable",
+          "fact": "FamilyFields(block,p,previous_domains,result_indices,l)=prefix_erasable",
           "optional_equal": null
         },
         {
@@ -2473,13 +2476,15 @@
         "result_indices": "expression_array",
         "visible": "natural",
         "erasable": "natural",
-        "prefix_erasable": "natural"
+        "prefix_erasable": "natural",
+        "domains": "expression_array",
+        "previous_domains": "expression_array"
       },
       "ranked": true,
-      "conclusion": "FamilyFields(block,fields,result_indices,l)=erasable",
+      "conclusion": "FamilyFields(block,fields,domains,result_indices,l)=erasable",
       "premises": [
         {
-          "fact": "FamilyFields(block,p,result_indices,l)=prefix_erasable",
+          "fact": "FamilyFields(block,p,previous_domains,result_indices,l)=prefix_erasable",
           "optional_equal": null
         },
         {
@@ -2543,7 +2548,8 @@
         "i": "natural",
         "offset": "natural",
         "shared_params": "expression_array",
-        "terminal": "expression"
+        "terminal": "expression",
+        "domains": "expression_array"
       },
       "ranked": true,
       "conclusion": "Admitted(c), Admitted(r)",
@@ -2563,7 +2569,7 @@
           ]
         },
         {
-          "fact": "OpenTele(t_shifted,block,shared_params,0,full_indices,terminal)",
+          "fact": "OpenTele(t_shifted,block,shared_params,0,full_indices,domains,terminal)",
           "optional_equal": null
         },
         {
@@ -2623,7 +2629,10 @@
         "large": "natural",
         "i": "natural",
         "offset": "natural",
-        "is_rec": "natural"
+        "is_rec": "natural",
+        "param_domains": "expression_array",
+        "domains": "expression_array",
+        "full_domains": "expression_array"
       },
       "ranked": true,
       "conclusion": "Admitted(k), FamilyChain(block,r,j+1)",
@@ -2640,15 +2649,15 @@
           ]
         },
         {
-          "fact": "FamilyFields(block,fields,result_indices,l)=erasable",
+          "fact": "FamilyFields(block,fields,domains,result_indices,l)=erasable",
           "optional_equal": null
         },
         {
-          "fact": "OpenTele(k_shifted,block,params,1,full_fields,result)",
+          "fact": "OpenTele(k_shifted,block,params,1,full_fields,full_domains,result)",
           "optional_equal": null
         },
         {
-          "fact": "FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields,hyps,calls)=is_rec",
+          "fact": "FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields,domains,hyps,calls)=is_rec",
           "optional_equal": null
         }
       ]
@@ -2689,10 +2698,11 @@
         "rec_entries": "expression_array",
         "prefix": "expression_array",
         "motives": "expression_array",
-        "shifted": "level_array"
+        "shifted": "level_array",
+        "domains": "expression_array"
       },
       "ranked": true,
-      "conclusion": "FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields,hyps,calls)=0",
+      "conclusion": "FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields,domains,hyps,calls)=0",
       "premises": []
     },
     {
@@ -2710,13 +2720,16 @@
         "prefix": "expression_array",
         "motives": "expression_array",
         "shifted": "level_array",
-        "prior_rec": "natural"
+        "prior_rec": "natural",
+        "domains": "expression_array",
+        "previous_domains": "expression_array",
+        "domain": "expression"
       },
       "ranked": true,
-      "conclusion": "FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields,hyps,calls)=prior_rec",
+      "conclusion": "FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields,domains,hyps,calls)=prior_rec",
       "premises": [
         {
-          "fact": "FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,previous_fields,hyps,calls)=prior_rec",
+          "fact": "FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,previous_fields,previous_domains,hyps,calls)=prior_rec",
           "optional_equal": null
         }
       ]
@@ -2742,8 +2755,6 @@
         "recur_call": "expression",
         "domain": "expression",
         "terminal": "expression",
-        "erased": "expression",
-        "erase_sort": "expression",
         "argument": "expression",
         "motive_at_ix": "expression",
         "hyp_body": "expression",
@@ -2760,17 +2771,20 @@
         "target": "natural",
         "prior_rec": "natural",
         "nil": "expression_array",
-        "cursor": "expression"
+        "cursor": "expression",
+        "domains": "expression_array",
+        "previous_domains": "expression_array",
+        "argument_domains": "expression_array"
       },
       "ranked": true,
-      "conclusion": "FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields,hyps,calls)=1",
+      "conclusion": "FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields,domains,hyps,calls)=1",
       "premises": [
         {
-          "fact": "FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,previous_fields,previous_hyps,previous_calls)=prior_rec",
+          "fact": "FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,previous_fields,previous_domains,previous_hyps,previous_calls)=prior_rec",
           "optional_equal": null
         },
         {
-          "fact": "OpenTele(domain,block,nil,0,args,cursor)",
+          "fact": "OpenTele(domain,block,nil,0,args,argument_domains,cursor)",
           "optional_equal": null
         },
         {
@@ -2809,10 +2823,11 @@
         "xs": "expression_array",
         "raw": "natural",
         "block": "expression_array",
-        "params": "expression_array"
+        "params": "expression_array",
+        "domains": "expression_array"
       },
       "ranked": true,
-      "conclusion": "OpenTele(t,block,params,raw,xs,t)",
+      "conclusion": "OpenTele(t,block,params,raw,xs,domains,t)",
       "premises": []
     },
     {
@@ -2834,13 +2849,16 @@
         "raw": "natural",
         "block": "expression_array",
         "params": "expression_array",
-        "shared": "natural"
+        "shared": "natural",
+        "domains": "expression_array",
+        "previous_domains": "expression_array",
+        "stripped": "expression"
       },
       "ranked": true,
-      "conclusion": "OpenTele(t,block,params,raw,xs,result)",
+      "conclusion": "OpenTele(t,block,params,raw,xs,domains,result)",
       "premises": [
         {
-          "fact": "OpenTele(t,block,params,raw,p,cursor)",
+          "fact": "OpenTele(t,block,params,raw,p,previous_domains,cursor)",
           "optional_equal": null
         },
         {
@@ -2962,18 +2980,19 @@
         "domain": "expression",
         "cursor": "expression",
         "terminal": "expression",
-        "erase_sort": "expression",
-        "erased": "expression"
+        "domains": "expression_array",
+        "previous_domains": "expression_array",
+        "argument_domains": "expression_array"
       },
       "ranked": true,
-      "conclusion": "FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields,hyps,calls)=1",
+      "conclusion": "FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,fields,domains,hyps,calls)=1",
       "premises": [
         {
-          "fact": "FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,previous_fields,hyps,calls)=prior_rec",
+          "fact": "FamilyHyps(block,rec_entries,params,shifted,prefix,motives,min_depth,previous_fields,previous_domains,hyps,calls)=prior_rec",
           "optional_equal": null
         },
         {
-          "fact": "OpenTele(domain,block,nil,0,args,cursor)",
+          "fact": "OpenTele(domain,block,nil,0,args,argument_domains,cursor)",
           "optional_equal": null
         },
         {
@@ -2984,6 +3003,68 @@
           ]
         }
       ]
+    },
+    {
+      "rule": "annotation-leaf",
+      "fields": {
+        "e": "expression",
+        "h": "expression",
+        "args": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "Annotation(e)=e",
+      "premises": []
+    },
+    {
+      "rule": "annotation-const",
+      "fields": {
+        "e": "expression",
+        "h": "expression",
+        "args": "expression_array",
+        "c": "slot"
+      },
+      "ranked": false,
+      "conclusion": "Annotation(e)=e",
+      "premises": []
+    },
+    {
+      "rule": "annotation-step",
+      "fields": {
+        "e": "expression",
+        "h": "expression",
+        "args": "expression_array",
+        "c": "slot",
+        "inner": "expression",
+        "out": "expression"
+      },
+      "ranked": false,
+      "conclusion": "Annotation(e)=out",
+      "premises": []
+    },
+    {
+      "rule": "array-occurs-nil",
+      "fields": {
+        "xs": "expression_array",
+        "block": "expression_array"
+      },
+      "ranked": false,
+      "conclusion": "ArrayOccurs(xs,block)=0",
+      "premises": []
+    },
+    {
+      "rule": "array-occurs-snoc",
+      "fields": {
+        "xs": "expression_array",
+        "block": "expression_array",
+        "p": "expression_array",
+        "e": "expression",
+        "head": "natural",
+        "inner": "natural",
+        "bit": "natural"
+      },
+      "ranked": false,
+      "conclusion": "ArrayOccurs(xs,block)=bit",
+      "premises": []
     }
   ],
   "imports": [

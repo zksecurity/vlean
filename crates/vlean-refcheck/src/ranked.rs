@@ -19,10 +19,10 @@ enum Fact {
     ConstValue(Id, Id),
     Admitted(Id),
     FamilyType(Id, Id, u64),
-    FamilyFields(Id, Id, Id, Id, u64),
-    FamilyHyps([u64; 7], Id, Id, Id, u64),
+    FamilyFields(Id, Id, Id, Id, Id, u64),
+    FamilyHyps([u64; 7], Id, Id, Id, Id, u64),
     Tele(Id, Id, Id),
-    OpenTele(Id, Id, Id, u64, Id, Id),
+    OpenTele(Id, Id, Id, u64, Id, Id, Id),
     Positive(Id, Id, Id, Id, u64, u64, u64),
 }
 
@@ -836,16 +836,18 @@ impl Replay<'_, '_> {
             (0, 0)
         };
         require(raw <= 1, "telescope raw mode must be Boolean")?;
-        let fact = |xs, cursor| {
+        let fact = |xs, domains, cursor| {
             if scoped {
-                Fact::OpenTele(t, n("block"), params, raw, xs, cursor)
+                Fact::OpenTele(t, n("block"), params, raw, xs, domains, cursor)
             } else {
                 Fact::Tele(t, xs, cursor)
             }
         };
+        let domains = if scoped { n("domains") } else { 0 };
         let result = if self.row.rule.ends_with("-nil") {
             require(
-                array(xs)?.node == ArrayNode::Nil,
+                array(xs)?.node == ArrayNode::Nil
+                    && (!scoped || array(domains)?.node == ArrayNode::Nil),
                 "empty telescope uses a nonempty array",
             )?;
             t
@@ -853,7 +855,8 @@ impl Replay<'_, '_> {
             let (p, cursor, pi) = (n("p"), n("cursor"), n("pi"));
             let (a, x_type, body) = (n("A"), n("X"), n("body"));
             self.expr("pi", ExprNode::Pi { domain: a, body })?;
-            self.premise(0, fact(p, cursor))?;
+            let previous_domains = if scoped { n("previous_domains") } else { 0 };
+            self.premise(0, fact(p, previous_domains, cursor))?;
             if scoped {
                 require(
                     raw == 0 || cursor == pi,
@@ -861,6 +864,17 @@ impl Replay<'_, '_> {
                 )?;
                 let index = array(p)?.len;
                 let shared = n("shared");
+                let stripped = n("stripped");
+                self.structural
+                    .premise(StructuralFact::Annotation(a, stripped))?;
+                require(
+                    array(domains)?.node
+                        == (ArrayNode::Snoc {
+                            prefix: previous_domains,
+                            entry: a,
+                        }),
+                    "telescope domain array mismatch",
+                )?;
                 require(
                     shared == u64::from(index < array(params)?.len),
                     "wrong shared parameter position",
@@ -872,7 +886,7 @@ impl Replay<'_, '_> {
                         .premise(StructuralFact::Occurs(a, n("block"), 0))?;
                 } else {
                     require(
-                        a == x_type,
+                        stripped == x_type,
                         "fresh local does not carry the exact binder type",
                     )?;
                 }
@@ -901,7 +915,7 @@ impl Replay<'_, '_> {
                 "open telescope judgment contains loose bound variables",
             )?;
         }
-        Ok(fact(xs, result))
+        Ok(fact(xs, domains, result))
     }
 
     fn positivity(&self) -> Result<Fact> {

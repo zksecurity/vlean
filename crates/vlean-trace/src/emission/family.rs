@@ -41,6 +41,7 @@ struct FamilyContext<'a> {
 
 struct PreparedConstructor {
     fields: Vec<E>,
+    domains: Vec<E>,
     hypotheses: Vec<Recursion>,
     min_depth: u64,
     minor: E,
@@ -469,7 +470,7 @@ impl Recording {
         let mut binders = params.to_vec();
         binders.extend(&indices);
         let shared = if source.i == 0 { &[][..] } else { params };
-        let (_, terminal, opened) = self.open_telescope(
+        let telescope = self.open_telescope(
             tc,
             ty,
             &binders.iter().copied().map(Some).collect::<Vec<_>>(),
@@ -479,11 +480,12 @@ impl Recording {
                 raw: false,
             }),
         )?;
+        let terminal = telescope.result;
         let (result_sort, red) = self.reduce(tc, terminal, true)?;
         let ExprNode::Sort(level) = tc.env.store.node(result_sort) else {
             return Self::unsupported("expected the family telescope to end in a sort");
         };
-        let mut premises = vec![(2, opened)];
+        let mut premises = vec![(2, telescope.rank)];
         self.optional_red(terminal, result_sort, red, 3, &mut premises)?;
         self.ordered_locals(&binders, 0)?;
         let full_indices = self.concat(params, &indices)?;
@@ -497,6 +499,7 @@ impl Recording {
         let row = vec![
             ("t_shifted", ty as u64),
             ("full_indices", full_indices),
+            ("domains", self.expression_array(&telescope.domains)),
             ("indices", self.expression_array(&indices)),
             ("result_sort", result_sort as u64),
             ("result_level", level as u64),
@@ -599,13 +602,11 @@ impl Recording {
             indices: result_indices,
             level: ctx.level,
         };
-        let (erasable, field_rank) = self.family_fields(tc, &fields, &field_context)?;
-        premises.push((2, field_rank));
         let mut field_binders = ctx.params.to_vec();
         field_binders.extend(&fields);
         let full_fields = self.concat(ctx.params, &fields)?;
         let full_result_indices = self.concat(ctx.params, result_indices)?;
-        let (_, opened, rank) = self.open_telescope(
+        let telescope = self.open_telescope(
             tc,
             ctor_ty,
             &field_binders.iter().copied().map(Some).collect::<Vec<_>>(),
@@ -615,8 +616,15 @@ impl Recording {
                 raw: true,
             }),
         )?;
-        premises.push((3, rank));
-        if self.apps(tc, target.ind_const, &result_args)? != result || opened != result {
+        premises.push((3, telescope.rank));
+        let mut domains = telescope.domains;
+        let domain_suffix = domains.split_off(ctx.params.len());
+        let full_domains = self.concat(&domains, &domain_suffix)?;
+        let params_domains = self.expression_array(&domains);
+        let (erasable, field_rank) =
+            self.family_fields(tc, &fields, &domain_suffix, &field_context)?;
+        premises.push((2, field_rank));
+        if self.apps(tc, target.ind_const, &result_args)? != result || telescope.result != result {
             return Self::unsupported("constructor does not match the shared telescope");
         }
         self.ordered_locals(&field_binders, 0)?;
@@ -635,7 +643,7 @@ impl Recording {
             targets: ctx.targets,
             min_depth,
         };
-        let hypotheses = self.build_hypotheses(tc, &hyp_ctx, &fields, serial)?;
+        let hypotheses = self.build_hypotheses(tc, &hyp_ctx, &fields, &domain_suffix, serial)?;
         let hyps: Vec<_> = hypotheses.iter().filter_map(Recursion::local).collect();
         self.ordered_locals(&hyps, min_depth)?;
         let minor_binders_id = self.concat(&fields, &hyps)?;
@@ -655,6 +663,9 @@ impl Recording {
             ("params", self.expression_array(ctx.params)),
             ("fields", self.expression_array(&fields)),
             ("full_fields", full_fields),
+            ("param_domains", params_domains),
+            ("domains", self.expression_array(&domain_suffix)),
+            ("full_domains", full_domains),
             ("result_indices", self.expression_array(result_indices)),
             ("full_result_indices", full_result_indices),
             ("shifted", ctx.shifted),
@@ -678,6 +689,7 @@ impl Recording {
         ];
         Ok(PreparedConstructor {
             fields,
+            domains: domain_suffix,
             hypotheses,
             min_depth,
             minor,
@@ -702,8 +714,13 @@ impl Recording {
             rec_apps,
             min_depth: ctor.min_depth,
         };
-        let (calls, is_rec, rank) =
-            self.record_hypotheses(tc, &hypothesis, &ctor.fields, &ctor.hypotheses)?;
+        let (calls, is_rec, rank) = self.record_hypotheses(
+            tc,
+            &hypothesis,
+            &ctor.fields,
+            &ctor.domains,
+            &ctor.hypotheses,
+        )?;
         ctor.premises.push((4, rank));
         let rhs_binders = self.concat(prefix, &ctor.fields)?;
         let mut binders = prefix.to_vec();
@@ -742,6 +759,7 @@ impl Recording {
             let x = if let Some(&x) = shared.get(index) {
                 x
             } else {
+                let domain = self.strip_annotations(tc, domain)?;
                 let x = self.fresh(tc, domain, *depth)?;
                 *depth += 1;
                 locals.push(x);
@@ -809,6 +827,7 @@ impl Recording {
         &mut self,
         tc: &mut TypeChecker<'_>,
         fields: &[E],
+        domains: &[E],
         ctx: &FieldContext<'_>,
     ) -> R<(bool, u64)> {
         let block = ctx.block;
@@ -820,6 +839,7 @@ impl Recording {
             "family-fields-snoc"
         };
         let mut p = 0;
+        let mut previous_domains = 0;
         let mut erasable = true;
         let mut rank = self.push(
             "family-fields-nil",
@@ -828,12 +848,12 @@ impl Recording {
                 ("result_indices", indices),
                 ("l", ctx.level as u64),
                 ("fields", p),
+                ("domains", previous_domains),
             ],
             &[],
             true,
         )?;
-        for &x in fields {
-            let domain = self.free_variables[&x].ty;
+        for (&x, &domain) in fields.iter().zip(domains) {
             let Formation {
                 inferred: s,
                 sort,
@@ -849,6 +869,7 @@ impl Recording {
                 premises.push((3, self.level_leq(tc, field_level, 0, ctx.level, 0)?));
             }
             let next = self.expression_snoc(p, x);
+            let domains = self.expression_snoc(previous_domains, domain);
             rank = self.push(
                 form,
                 &[
@@ -856,6 +877,8 @@ impl Recording {
                     ("result_indices", indices),
                     ("l", ctx.level as u64),
                     ("fields", next),
+                    ("domains", domains),
+                    ("previous_domains", previous_domains),
                     ("p", p),
                     ("x", x as u64),
                     ("A", domain as u64),
@@ -870,6 +893,7 @@ impl Recording {
                 true,
             )?;
             p = next;
+            previous_domains = domains;
             erasable = next_erasable;
         }
         Ok((erasable, rank))

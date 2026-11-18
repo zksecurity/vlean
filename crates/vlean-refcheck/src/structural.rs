@@ -33,6 +33,8 @@ pub(crate) enum Fact {
     Contains(Id, Id, u64),
     FamilyTarget([u64; 6], u64, Id, Id, Id, u64),
     Uniform(Id, Id, Id, Id),
+    Annotation(Id, Id),
+    ArrayOccurs(Id, Id, u64),
     Zero(Id),
     Pos(Id),
 }
@@ -84,6 +86,10 @@ pub(crate) fn conclusion(row: &RuleInstance) -> Option<Fact> {
         "bvar-app-snoc" => BvarApp(n("e"), n("head"), n("index"), n("n")),
         "ind-args-base" => IndArgs(n("params"), n("params"), n("block")),
         "locals-after-nil" | "locals-after-snoc" => LocalsAfter(n("xs"), n("d")),
+        "annotation-leaf" | "annotation-const" => Annotation(n("e"), n("e")),
+        "annotation-step" => Annotation(n("e"), n("out")),
+        "array-occurs-nil" => ArrayOccurs(n("xs"), n("block"), 0),
+        "array-occurs-snoc" => ArrayOccurs(n("xs"), n("block"), n("bit")),
         r if r.starts_with("uniform-") => Uniform(n("e"), n("block"), n("params"), n("levels")),
         "contains-nil" => Contains(n("xs"), n("x"), 0),
         "contains-snoc" => Contains(n("xs"), n("x"), n("bit")),
@@ -190,6 +196,30 @@ impl Structural {
         }
         let premise = |fact| self.premise(fact);
         match rule {
+            "annotation-leaf" | "annotation-const" | "annotation-step" => {
+                self.validate_annotation(row, stores)?;
+            }
+            "array-occurs-nil" => require(
+                *array("xs")? == ArrayNode::Nil,
+                "expected empty occurrence array",
+            )?,
+            "array-occurs-snoc" => {
+                let (p, e, block, head, inner) =
+                    (n("p"), n("e"), n("block"), n("head"), n("inner"));
+                require(
+                    *array("xs")?
+                        == (ArrayNode::Snoc {
+                            prefix: p,
+                            entry: e,
+                        })
+                        && head <= 1
+                        && inner <= 1
+                        && n("bit") == u64::from(head == 1 || inner == 1),
+                    "occurrence array mismatch",
+                )?;
+                premise(Occurs(e, block, head))?;
+                premise(ArrayOccurs(p, block, inner))?;
+            }
             "uniform-plain" => premise(Occurs(n("e"), n("block"), 0))?,
             "uniform-target" => premise(IndApp(
                 n("e"),

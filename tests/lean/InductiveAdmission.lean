@@ -101,3 +101,15 @@ mutual
     | step : RightDependency → AxiomLeft → AxiomRight
 end
 end
+set_option genSizeOf false in
+inductive AnnotatedField (A : Type u) where
+  | mk (a : A) (b : A := a) : AnnotatedField A
+
+set_option genSizeOf false in
+inductive AnnotatedRec (A : Type u) where
+  | step (a : A) (f : optParam A a → AnnotatedRec A) : AnnotatedRec A
+
+def AnnotationShape (A : Type u) (a : A) := optParam A a → Type u
+set_option genSizeOf false in
+inductive AnnotatedIndex (A : Type u) (a : A) : AnnotationShape A a where
+  | mk (b : A) : AnnotatedIndex A a b

@@ -408,8 +408,10 @@ matches `vlean-import`, and every A3 mutation is rejected by the circuit.
         the field, and keep its syntactic recursive flag if reduction erases an occurrence.
   - [x] **Axiom dependencies.** Derive the full block's axiom set from its external references
         and bind it to every member's core.
-  - [ ] **General non-nested admission.** Cover binder annotations and additional kernel
-        reductions used during type formation.
+  - [x] **Binder annotations.** Keep original domains for formation and hashing, and strip
+        annotations from the locals used to construct recursors.
+  - [ ] **General non-nested admission.** Cover additional kernel reductions used during
+        type formation.
   - [ ] **Inductive reduction and equality.** Use the checked member infos for iota, projection,
         structure eta, K-like and unit-like rules.
 - [ ] **C2. Literals and quotients.** Nat and String literals, the accelerated Nat operations,

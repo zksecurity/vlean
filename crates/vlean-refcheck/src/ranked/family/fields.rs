@@ -16,7 +16,7 @@ impl Replay<'_, '_> {
             motives,
             n("min_depth"),
         ];
-        let (fields, hyps, calls) = (n("fields"), n("hyps"), n("calls"));
+        let (fields, domains, hyps, calls) = (n("fields"), n("domains"), n("hyps"), n("calls"));
         let is_nil = |a| Ok::<_, Error>(stores.expression_arrays.get(a)?.node == ArrayNode::Nil);
         let snoc = |array, prefix, entry| {
             require(
@@ -26,16 +26,19 @@ impl Replay<'_, '_> {
         };
         let recur = if row.rule == "family-hyps-nil" {
             require(
-                is_nil(fields)? && is_nil(hyps)? && is_nil(calls)?,
+                is_nil(fields)? && is_nil(domains)? && is_nil(hyps)? && is_nil(calls)?,
                 "expected empty induction hypothesis fold",
             )?;
             0
         } else {
             let (previous, x, prior) = (n("previous_fields"), n("x"), n("prior_rec"));
             snoc(fields, previous, x)?;
-            let ExprNode::Fvar { ty, .. } = stores.expressions.get(x)?.node else {
-                return Err(Error("constructor field is not a local".into()));
-            };
+            require(
+                matches!(stores.expressions.get(x)?.node, ExprNode::Fvar { .. }),
+                "constructor field is not a local",
+            )?;
+            let (ty, previous_domains) = (n("domain"), n("previous_domains"));
+            snoc(domains, previous_domains, ty)?;
             let (prev_hyps, prev_calls, recur) = match row.rule.as_str() {
                 "family-hyps-plain" => {
                     self.structural
@@ -43,13 +46,13 @@ impl Replay<'_, '_> {
                     (hyps, calls, prior)
                 }
                 "family-hyps-erased" => {
-                    self.check_field_view(ty)?;
+                    self.check_field_view()?;
                     self.structural
                         .premise(StructuralFact::Occurs(n("terminal"), block, 0))?;
                     (hyps, calls, 1)
                 }
                 "family-hyps-rec" => {
-                    self.check_field_view(ty)?;
+                    self.check_field_view()?;
                     let (prev_hyps, prev_calls) = (n("previous_hyps"), n("previous_calls"));
                     snoc(hyps, prev_hyps, n("h"))?;
                     snoc(calls, prev_calls, n("recur_call"))?;
@@ -60,37 +63,39 @@ impl Replay<'_, '_> {
             };
             self.premise(
                 0,
-                Fact::FamilyHyps(key, previous, prev_hyps, prev_calls, prior),
+                Fact::FamilyHyps(
+                    key,
+                    previous,
+                    previous_domains,
+                    prev_hyps,
+                    prev_calls,
+                    prior,
+                ),
             )?;
             recur
         };
-        Ok(Fact::FamilyHyps(key, fields, hyps, calls, recur))
+        Ok(Fact::FamilyHyps(key, fields, domains, hyps, calls, recur))
     }
 
-    fn check_field_view(&self, ty: Id) -> Result<()> {
+    fn check_field_view(&self) -> Result<()> {
         use StructuralFact::*;
         let n = |key| self.n(key);
         let need = |fact| self.structural.premise(fact);
         let (block, args, cursor, terminal) = (n("block"), n("args"), n("cursor"), n("terminal"));
-        require(ty == n("domain"), "recursive field domain mismatch")?;
+        let ty = n("domain");
         need(Occurs(ty, block, 1))?;
         need(Uniform(ty, block, n("params"), n("shifted")))?;
         require(
             self.stores.expression_arrays.get(n("nil"))?.node == ArrayNode::Nil,
             "recursive field telescope must start empty",
         )?;
-        self.premise(1, Fact::OpenTele(ty, block, n("nil"), 0, args, cursor))?;
+        self.premise(
+            1,
+            Fact::OpenTele(ty, block, n("nil"), 0, args, n("argument_domains"), cursor),
+        )?;
         self.optional_red(2, cursor, terminal)?;
         need(LocalsAfter(args, n("min_depth")))?;
-        let ExprNode::Sort { level } = self.stores.expressions.get(n("erase_sort"))?.node else {
-            return Err(Error("argument domain check must end in a sort".into()));
-        };
-        require(
-            self.stores.levels.get(level)?.node == LevelNode::Zero,
-            "argument domain check must end in Prop",
-        )?;
-        need(ClosePi(n("erase_sort"), args, n("erased")))?;
-        need(Occurs(n("erased"), block, 0))
+        need(ArrayOccurs(n("argument_domains"), block, 0))
     }
 
     fn validate_family_hyp(&self) -> Result<()> {

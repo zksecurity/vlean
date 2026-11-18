@@ -59,3 +59,11 @@ fn integer(row: &RuleInstance, field: &str) -> Result<u64, SchemaError> {
         _ => Err(SchemaError(format!("invalid inductive field {field}"))),
     }
 }
+
+/// Lean's binder annotation constants and their exact application arities.
+pub const BINDER_ANNOTATIONS: [(&str, u64); 4] = [
+    ("optParam", 2),
+    ("autoParam", 2),
+    ("outParam", 1),
+    ("semiOutParam", 1),
+];

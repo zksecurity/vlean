@@ -64,31 +64,10 @@ impl<'a> Admit<'a> {
 
     /// `consume_type_annotations`
     fn consume_type_annotations(&self, mut e: E) -> E {
-        loop {
-            let st = &self.env.store;
-            let f = st.app_fn(e);
-            let n = st.app_num_args(e);
-            let ExprNode::Const(c, _) = st.node(f) else {
-                return e;
-            };
-            let p = &self.env.prims;
-            if (Some(c) == p.opt_param || Some(c) == p.auto_param) && n == 2 {
-                let ExprNode::App(g, _) = st.node(e) else {
-                    unreachable!()
-                };
-                let ExprNode::App(_, a) = st.node(g) else {
-                    unreachable!()
-                };
-                e = a;
-            } else if (Some(c) == p.out_param || Some(c) == p.semi_out_param) && n == 1 {
-                let ExprNode::App(_, a) = st.node(e) else {
-                    unreachable!()
-                };
-                e = a;
-            } else {
-                return e;
-            }
+        while let Some(inner) = self.env.type_annotation(e) {
+            e = inner;
         }
+        e
     }
 
     /// `mk_local_decl_for`

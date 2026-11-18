@@ -184,6 +184,21 @@ impl Env {
     pub fn get(&self, n: N) -> Option<&ConstInfo> {
         self.consts.get(&n)
     }
+    pub(crate) fn type_annotation(&self, expr: E) -> Option<E> {
+        let store = &self.store;
+        let ExprNode::Const(name, _) = store.node(store.app_fn(expr)) else {
+            return None;
+        };
+        let count = store.app_num_args(expr);
+        let prims = &self.prims;
+        let one = count == 1 && [prims.out_param, prims.semi_out_param].contains(&Some(name));
+        let two = count == 2 && [prims.opt_param, prims.auto_param].contains(&Some(name));
+        if one || two {
+            Some(store.app_args(expr)[0])
+        } else {
+            None
+        }
+    }
     pub fn add(&mut self, c: ConstInfo) {
         if self.prims.quot == Some(c.name) {
             self.quot_initialized = true;

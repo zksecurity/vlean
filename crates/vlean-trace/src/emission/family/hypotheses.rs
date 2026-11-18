@@ -63,11 +63,11 @@ impl Recording {
         tc: &mut TypeChecker<'_>,
         ctx: &HypothesisContext<'_>,
         fields: &[E],
+        domains: &[E],
         serial: &mut u64,
     ) -> R<Vec<Recursion>> {
         let mut hypotheses = Vec::with_capacity(fields.len());
-        for &x in fields {
-            let domain = self.free_variables[&x].ty;
+        for (&x, &domain) in fields.iter().zip(domains) {
             if !self.occurs(tc, domain, ctx.members)? {
                 hypotheses.push(Recursion::Plain);
                 continue;
@@ -138,13 +138,14 @@ impl Recording {
             let ExprNode::Pi(ty, body) = tc.env.store.node(pi) else {
                 break (pi, red);
             };
-            let x = self.fresh(tc, ty, *serial)?;
+            let stripped = self.strip_annotations(tc, ty)?;
+            let x = self.fresh(tc, stripped, *serial)?;
             *serial += 1;
             args.push(x);
             cursor = tc.env.store.instantiate1(body, x);
         };
         let binders: Vec<_> = args.iter().copied().map(Some).collect();
-        let (_, opened, q) = self.open_telescope(
+        let telescope = self.open_telescope(
             tc,
             domain,
             &binders,
@@ -154,25 +155,24 @@ impl Recording {
                 raw: false,
             }),
         )?;
-        if opened != cursor {
+        if telescope.result != cursor {
             return Self::unsupported("recursive field telescope does not match its domain");
         }
-        let mut premises = vec![(1, q)];
+        let mut premises = vec![(1, telescope.rank)];
         self.optional_red(cursor, terminal, red, 2, &mut premises)?;
         self.ordered_locals(&args, ctx.min_depth)?;
-        let erase_sort = tc.env.store.sort(ZERO);
-        let erased = self.close_telescope(tc, erase_sort, &args, true)?;
-        if self.occurs(tc, erased, ctx.members)? {
+        if self.array_occurs(tc, &telescope.domains, ctx.members)? {
             return Self::unsupported("recursive field has a nonpositive argument domain");
         }
         let fields = vec![
-            ("domain", domain as u64),
             ("args", self.expression_array(&args)),
+            (
+                "argument_domains",
+                self.expression_array(&telescope.domains),
+            ),
             ("cursor", cursor as u64),
             ("terminal", terminal as u64),
             ("nil", 0),
-            ("erase_sort", erase_sort as u64),
-            ("erased", erased as u64),
         ];
         Ok(FieldView {
             fields,
@@ -245,21 +245,26 @@ impl Recording {
         tc: &mut TypeChecker<'_>,
         ctx: &HypothesisRow<'_>,
         fields: &[E],
+        domains: &[E],
         hypotheses: &[Recursion],
     ) -> R<(Vec<E>, bool, u64)> {
         let mut context = ctx.key.to_vec();
         context.push(("min_depth", ctx.min_depth));
         let (mut field_array, mut hyps, mut call_array) = (0, 0, 0);
         let mut calls = Vec::new();
+        let mut domain_array = 0;
         let mut row = context.to_vec();
         row.extend([
             ("fields", field_array),
+            ("domains", domain_array),
             ("hyps", hyps),
             ("calls", call_array),
         ]);
         let mut rank = self.push("family-hyps-nil", &row, &[], true)?;
         let mut recursive = false;
-        for (&x, hypothesis) in fields.iter().zip(hypotheses) {
+        for ((&x, &domain), hypothesis) in fields.iter().zip(domains).zip(hypotheses) {
+            let previous_domains = domain_array;
+            domain_array = self.expression_snoc(domain_array, domain);
             let previous_fields = field_array;
             field_array = self.expression_snoc(previous_fields, x);
             let mut row = context.to_vec();
@@ -268,6 +273,9 @@ impl Recording {
                 ("previous_fields", previous_fields),
                 ("fields", field_array),
                 ("prior_rec", u64::from(recursive)),
+                ("domain", domain as u64),
+                ("domains", domain_array),
+                ("previous_domains", previous_domains),
             ]);
             let mut premises = vec![(0, rank)];
             let form = match hypothesis {

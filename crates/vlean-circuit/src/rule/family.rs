@@ -72,6 +72,64 @@ impl Rule<'_> {
         self.give(Bus::Contains, [xs, x, bit]);
     }
 
+    pub(super) fn annotation(&mut self, form: &str) {
+        use vlean_hash as hash;
+        let (e, h, args) = (self.n("e"), self.n("h"), self.n("args"));
+        self.need(Bus::Spine, [e.clone(), h.clone(), args.clone()]);
+        let out = if form == "leaf" {
+            let head = expression(&mut self.s, &self.g, h);
+            let is_const = self.s.is_zero(&self.g, head.kind - c(CONST));
+            self.eq(is_const, c(0));
+            e.clone()
+        } else {
+            let id = self.n("c");
+            self.ex(h, CONST, std::slice::from_ref(&id));
+            let constant = slot(&mut self.s, &self.g, id);
+            let [_, _, _, arity, ..] = self.ea(args.clone());
+            let mut matches = c(0);
+            for (name, count) in vlean_cert::inductive::BINDER_ANNOTATIONS {
+                let digest =
+                    hash::name_str(&hash::name_anon(), name).expect("binder annotation name");
+                let name_matches =
+                    self.s
+                        .digest_equal(&self.g, &constant.name, &digest.map(E::constant));
+                let exact_arity = self.s.is_zero(&self.g, arity.clone() - c(count as u32));
+                matches = matches + self.s.and(name_matches, exact_arity);
+            }
+            let strip = form == "step";
+            self.eq(matches, c(u32::from(strip)));
+            if strip {
+                let (inner, out) = (self.n("inner"), self.n("out"));
+                self.need(Bus::Get, [args, c(0), inner.clone()]);
+                self.lt(inner.clone(), e.clone());
+                self.need(Bus::Annotation, [inner, out.clone()]);
+                out
+            } else {
+                e.clone()
+            }
+        };
+        self.give(Bus::Annotation, [e, out]);
+    }
+
+    pub(super) fn array_occurrences(&mut self, nil: bool) {
+        let (xs, block) = (self.n("xs"), self.n("block"));
+        let bit = if nil {
+            let [snoc, ..] = self.ea(xs.clone());
+            self.eq(snoc, c(0));
+            c(0)
+        } else {
+            let (p, e, head, inner) = (self.n("p"), self.n("e"), self.n("head"), self.n("inner"));
+            self.array(false, xs.clone(), p.clone(), e.clone());
+            self.need(Bus::Occurs, [e, block.clone(), head.clone()]);
+            self.need(Bus::ArrayOccurs, [p, block.clone(), inner.clone()]);
+            let bit = self.n("bit");
+            let result = self.bit_or(head, inner);
+            self.eq(result, bit.clone());
+            bit
+        };
+        self.give(Bus::ArrayOccurs, [xs, block, bit]);
+    }
+
     pub(super) fn uniform_occurrences(&mut self, form: &str) {
         let (e, block, params, levels) = (
             self.n("e"),
@@ -124,9 +182,12 @@ impl Rule<'_> {
             self.n("result_indices"),
             self.n("l"),
         );
+        let domains = self.n("domains");
         let erasable = if form == "fields-nil" {
-            let [snoc, ..] = self.ea(fields.clone());
-            self.eq(snoc, c(0));
+            for a in [fields.clone(), domains.clone()] {
+                let [snoc, ..] = self.ea(a);
+                self.eq(snoc, c(0));
+            }
             c(1)
         } else {
             let (p, x, ty, inferred, sort, field_level) = (
@@ -138,8 +199,9 @@ impl Rule<'_> {
                 self.n("field_level"),
             );
             self.array(false, fields.clone(), p.clone(), x.clone());
-            let [_, carried, _] = self.ex(x.clone(), FVAR, &[]).fields;
-            self.eq(carried, ty.clone());
+            self.ex(x.clone(), FVAR, &[]);
+            let previous_domains = self.n("previous_domains");
+            self.array(false, domains.clone(), previous_domains.clone(), ty.clone());
             self.ex(sort.clone(), SORT, std::slice::from_ref(&field_level));
             let prefix_erasable = self.n("prefix_erasable");
             self.premise(
@@ -148,6 +210,7 @@ impl Rule<'_> {
                 [
                     block.clone(),
                     p,
+                    previous_domains,
                     indices.clone(),
                     l.clone(),
                     prefix_erasable.clone(),
@@ -169,7 +232,10 @@ impl Rule<'_> {
             self.eq(erasable.clone(), all);
             erasable
         };
-        self.conclusion(Bus::FamilyFields, [block, fields, indices, l, erasable]);
+        self.conclusion(
+            Bus::FamilyFields,
+            [block, fields, domains, indices, l, erasable],
+        );
     }
 
     fn family_target_key(&self) -> [E; 6] {
@@ -434,6 +500,7 @@ impl Rule<'_> {
                 shared,
                 c(0),
                 full_indices,
+                self.n("domains"),
                 terminal.clone(),
             ],
         );
@@ -722,6 +789,15 @@ impl Rule<'_> {
             [params.clone(), fields.clone(), full_fields.clone()],
         );
         self.need(Bus::LocalsAfter, [full_fields.clone(), c(0)]);
+        let param_domains = self.n("param_domains");
+        let full_domains = self.n("full_domains");
+        let domains = self.n("domains");
+        let [_, _, _, len, ..] = self.ea(param_domains.clone());
+        self.eq(len, nparams.clone());
+        self.need(
+            Bus::Concat,
+            [param_domains, domains.clone(), full_domains.clone()],
+        );
         self.premise(
             3,
             Bus::OpenTele,
@@ -731,6 +807,7 @@ impl Rule<'_> {
                 params.clone(),
                 c(1),
                 full_fields,
+                full_domains,
                 result.clone(),
             ],
         );
@@ -749,7 +826,14 @@ impl Rule<'_> {
         self.premise(
             2,
             Bus::FamilyFields,
-            [block, fields, self.n("result_indices"), l, erasable.clone()],
+            [
+                block,
+                fields,
+                self.n("domains"),
+                self.n("result_indices"),
+                l,
+                erasable.clone(),
+            ],
         );
 
         self.family_minor(field_bound);
@@ -876,6 +960,7 @@ impl Rule<'_> {
             self.family_target_key().into_iter().chain([
                 min,
                 fields.clone(),
+                self.n("domains"),
                 hyps,
                 calls.clone(),
                 self.n("is_rec"),
@@ -892,12 +977,13 @@ impl Rule<'_> {
 
     pub(super) fn family_hyps(&mut self, form: &str) {
         let (fields, hyps, calls) = (self.n("fields"), self.n("hyps"), self.n("calls"));
+        let domains = self.n("domains");
         let key = self
             .family_target_key()
             .into_iter()
             .chain([self.n("min_depth")]);
         let recursive = if form == "hyps-nil" {
-            for a in [fields.clone(), hyps.clone(), calls.clone()] {
+            for a in [fields.clone(), domains.clone(), hyps.clone(), calls.clone()] {
                 let [snoc, ..] = self.ea(a);
                 self.eq(snoc, c(0));
             }
@@ -905,7 +991,10 @@ impl Rule<'_> {
         } else {
             let (previous, x) = (self.n("previous_fields"), self.n("x"));
             self.array(false, fields.clone(), previous.clone(), x.clone());
-            let [_, ty, _] = self.ex(x, FVAR, &[]).fields;
+            self.ex(x, FVAR, &[]);
+            let ty = self.n("domain");
+            let previous_domains = self.n("previous_domains");
+            self.array(false, domains.clone(), previous_domains.clone(), ty.clone());
             let prior = self.s.flag(&self.g, "prior_rec");
             let block = self.n("block");
             let (prev_hyps, prev_calls, recursive) = match form {
@@ -914,12 +1003,12 @@ impl Rule<'_> {
                     (hyps.clone(), calls.clone(), prior.clone())
                 }
                 "hyps-erased" => {
-                    self.check_rec_field_view(ty);
+                    self.check_rec_field_view();
                     self.need(Bus::Occurs, [self.n("terminal"), block, c(0)]);
                     (hyps.clone(), calls.clone(), c(1))
                 }
                 "hyps-rec" => {
-                    self.check_rec_field_view(ty);
+                    self.check_rec_field_view();
                     let (h, call) = (self.n("h"), self.n("recur_call"));
                     let (prev_hyps, prev_calls) =
                         (self.n("previous_hyps"), self.n("previous_calls"));
@@ -933,15 +1022,19 @@ impl Rule<'_> {
             self.premise(
                 0,
                 Bus::FamilyHyps,
-                key.clone().chain([previous, prev_hyps, prev_calls, prior]),
+                key.clone()
+                    .chain([previous, previous_domains, prev_hyps, prev_calls, prior]),
             );
             recursive
         };
-        self.conclusion(Bus::FamilyHyps, key.chain([fields, hyps, calls, recursive]));
+        self.conclusion(
+            Bus::FamilyHyps,
+            key.chain([fields, domains, hyps, calls, recursive]),
+        );
     }
 
-    fn check_rec_field_view(&mut self, ty: E) {
-        self.eq(ty.clone(), self.n("domain"));
+    fn check_rec_field_view(&mut self) {
+        let ty = self.n("domain");
         let (block, terminal, args, cursor, nil) = (
             self.n("block"),
             self.n("terminal"),
@@ -965,13 +1058,18 @@ impl Rule<'_> {
         self.premise(
             1,
             Bus::OpenTele,
-            [ty, block.clone(), nil, c(0), args.clone(), cursor.clone()],
+            [
+                ty,
+                block.clone(),
+                nil,
+                c(0),
+                args,
+                self.n("argument_domains"),
+                cursor.clone(),
+            ],
         );
         self.optional(2, Bus::Red, cursor, terminal);
-        let [zero, ..] = self.ex(self.n("erase_sort"), SORT, &[]).fields;
-        self.lev(zero, ZERO, &[]);
-        self.need(Bus::ClosePi, [self.n("erase_sort"), args, self.n("erased")]);
-        self.need(Bus::Occurs, [self.n("erased"), block, c(0)]);
+        self.need(Bus::ArrayOccurs, [self.n("argument_domains"), block, c(0)]);
     }
 
     fn check_family_hyp(&mut self) {
