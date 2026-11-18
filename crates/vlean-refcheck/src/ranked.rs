@@ -19,6 +19,8 @@ enum Fact {
     ConstValue(Id, Id),
     RecData(Id, u64, u64),
     RecK(Id, u64),
+    IndData(Id, [u64; 4]),
+    CtorData(Id, u64, u64),
     Admitted(Id),
     FamilyType(Id, Id, u64),
     FamilyFields(Id, Id, Id, Id, Id, u64),
@@ -37,6 +39,7 @@ pub(crate) struct Facts {
     family_members: FxHashMap<(Id, u64, u64), RuleInstance>,
     family_ctors: FxHashMap<(Id, u64, u64, u64), family::Constructor>,
     rec_items: FxHashSet<(Id, u64, hash::Digest)>,
+    recursive_blocks: FxHashSet<(Id, u64)>,
 }
 
 impl Facts {
@@ -82,6 +85,15 @@ impl Facts {
 
     pub fn rec_k(&mut self, id: Id, params: u64, rank: u64) {
         self.judgments.insert((Fact::RecK(id, params), rank));
+    }
+
+    pub fn inductive(&mut self, id: Id, data: [u64; 4], rank: u64) {
+        self.judgments.insert((Fact::IndData(id, data), rank));
+    }
+
+    pub fn constructor(&mut self, id: Id, params: u64, fields: u64, rank: u64) {
+        self.judgments
+            .insert((Fact::CtorData(id, params, fields), rank));
     }
 
     pub fn admitted(&self, id: Id, rank: u64) -> bool {
@@ -148,8 +160,14 @@ impl Facts {
             let rec = replay.n("r");
             let rhs = replay.n("rhs");
             let fields = stores.expression_arrays.get(replay.n("fields"))?.len;
+            let params = stores.expression_arrays.get(replay.n("params"))?.len;
+            let recursive = replay.n("is_rec") == 1;
             let item = rec_rule(stores, hashes, id, rhs, fields)?;
             self.rec_item(rec, j, item);
+            self.constructor(id, params, fields, rank);
+            if recursive {
+                self.recursive_blocks.insert((owner, rank));
+            }
             let slot = stores.slots.get(id)?;
             require(
                 self.family_ctors
@@ -181,7 +199,10 @@ impl Facts {
             let prefix = stores.expression_arrays.get(replay.n("prefix"))?.len;
             let indices = stores.expression_arrays.get(replay.n("indices"))?.len;
             let params = stores.expression_arrays.get(replay.n("params"))?.len;
+            let ctors = stores.expression_arrays.get(replay.n("ctors"))?.len;
+            let recursive = u64::from(self.recursive_blocks.contains(&(replay.n("block"), rank)));
             let k = replay.n("has_k");
+            self.inductive(ids[0], [params, indices, ctors, recursive], rank);
             self.recursor(rec, prefix, indices, rank);
             if k == 1 {
                 self.rec_k(rec, params, rank);
@@ -195,7 +216,8 @@ impl Facts {
             return Ok(());
         } else if name == "adm-empty" {
             let ids = replay.empty_admission()?;
-            self.recursor(replay.n("r"), 1, 0, rank);
+            self.inductive(ids[0], [0; 4], rank);
+            self.recursor(ids[1], 1, 0, rank);
             for id in ids {
                 let slot = stores.slots.get(id)?;
                 self.judgments
@@ -213,6 +235,12 @@ impl Facts {
                 self.judgments.insert((Fact::Admitted(id), rank));
             }
             let rec = block.recursor;
+            let recursive = u64::from(block.constructors.iter().any(|c| c.recursive));
+            self.inductive(
+                block.inductive,
+                [0, 0, block.constructors.len() as u64, recursive],
+                rank,
+            );
             if block.k() {
                 self.rec_k(rec, 0, rank);
             }
@@ -224,6 +252,7 @@ impl Facts {
             self.recursor(rec, 1 + rules.len() as u64, 0, rank);
             for (j, (ctor, rhs, fields)) in rules.into_iter().enumerate() {
                 self.rec_item(rec, j as u64, rec_rule(stores, hashes, ctor, rhs, fields)?);
+                self.constructor(ctor, 0, fields, rank);
             }
             return Ok(());
         } else if name.starts_with("adm-") {
@@ -843,6 +872,32 @@ impl Replay<'_, '_> {
         let rule = self.row.rule.as_str();
         let b = if rule == "defeq-eta" { n("f") } else { n("b") };
         match rule {
+            "defeq-unit" => {
+                let (ind, ctor, params) = (n("c"), n("k"), n("params"));
+                let slot = self.stores.slots.get(ind)?;
+                let ExprNode::Const {
+                    slot: actual,
+                    levels,
+                } = self.stores.expressions.get(n("head"))?.node
+                else {
+                    return Err(Error("unit-like type has no constant head".into()));
+                };
+                require(
+                    actual == ind && self.stores.level_arrays.get(levels)?.len == slot.u,
+                    "unit-like type has the wrong head or universe count",
+                )?;
+                let np = self.stores.expression_arrays.get(params)?.len;
+                self.structural
+                    .premise(StructuralFact::Spine(n("T"), n("head"), params))?;
+                self.structural
+                    .premise(StructuralFact::CtorOf(ctor, ind, 0))?;
+                self.premise(0, Infer(a, n("A")))?;
+                self.optional_red(1, n("A"), n("T"))?;
+                self.premise(2, Fact::IndData(ind, [np, 0, 1, 0]))?;
+                self.premise(3, Fact::CtorData(ctor, np, 0))?;
+                self.premise(4, Infer(b, n("B")))?;
+                self.optional_eq(5, n("T"), n("B"))?;
+            }
             "defeq-symm" => self.premise(0, DefEq(b, a))?,
             "defeq-red" => {
                 self.premise(0, Red(a, n("a_prime")))?;

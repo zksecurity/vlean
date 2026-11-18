@@ -140,3 +140,12 @@ def IdentityType (n : Nat) (h : n = n) : Type :=
   @Eq.rec Nat n (fun _ _ => Type) Nat n h
 
 def computedIdentity (n : Nat) (h : n = n) : IdentityType n h := Nat.zero
+
+set_option genSizeOf false in
+inductive Ticket (A : Type u) where
+  | issue : Ticket A
+
+axiom TicketType (t : Ticket Nat) : Type
+axiom ticketValue (t : Ticket Nat) : TicketType t
+
+noncomputable def convertedTicketValue (t : Ticket Nat) : TicketType Ticket.issue := ticketValue t

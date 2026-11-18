@@ -178,6 +178,22 @@ fn check_import(
         }
     };
     require(computed == info, "import info digest mismatch")?;
+    match slot.kind {
+        SlotKind::Inductive => facts.inductive(
+            import.slot,
+            [
+                n("num_params"),
+                n("num_indices"),
+                n("num_ctors"),
+                n("is_rec"),
+            ],
+            0,
+        ),
+        SlotKind::Constructor => {
+            facts.constructor(import.slot, n("num_params"), n("num_fields"), 0)
+        }
+        _ => (),
+    }
     if slot.kind == SlotKind::Recursor {
         facts.recursor(
             import.slot,

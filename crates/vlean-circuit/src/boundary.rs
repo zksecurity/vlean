@@ -109,6 +109,18 @@ pub(crate) fn import_opening(kind: u32) -> Spec {
                 );
                 s.tagged(&g, tag::INFO_REC, &scalars, &[chain])
             } else {
+                let bus = if kind == IND {
+                    Bus::IndData
+                } else {
+                    Bus::CtorData
+                };
+                s.provide(
+                    bus,
+                    std::iter::once(id.clone())
+                        .chain(scalars[1..].iter().cloned())
+                        .chain([c(0)]),
+                    g.clone(),
+                );
                 s.tagged(
                     &g,
                     if kind == IND {

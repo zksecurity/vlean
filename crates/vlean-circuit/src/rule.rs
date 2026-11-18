@@ -23,6 +23,9 @@ pub(crate) fn build(schema: &RuleSchema) -> Option<Spec> {
     let g = s.valid.clone();
     let mut scalars = BTreeMap::new();
     for (name, kind) in &schema.fields {
+        if *kind == FieldType::Digest {
+            continue;
+        }
         let field = s.input(name);
         match kind {
             FieldType::Expression => {
@@ -44,7 +47,7 @@ pub(crate) fn build(schema: &RuleSchema) -> Option<Spec> {
                 s.record::<10>(Bus::AxiomSet, field.clone(), &g);
             }
             FieldType::Natural => s.range(&g, field.clone()),
-            FieldType::Digest => unreachable!("wire digest rules have dedicated AIRs"),
+            FieldType::Digest => unreachable!(),
         }
         scalars.insert(name.as_str(), field);
     }
@@ -201,6 +204,7 @@ impl Rule<'_> {
     fn structural(&mut self, rule: &str) {
         let (family, form) = rule.split_once('-').unwrap();
         match family {
+            "ctor" if form == "parent" => self.ctor_parent(),
             "get" | "lget" => {
                 let level = family == "lget";
                 let bus = if level { Bus::LGet } else { Bus::Get };
@@ -410,6 +414,26 @@ impl Rule<'_> {
             }
             _ => unreachable!(),
         }
+    }
+
+    fn ctor_parent(&mut self) {
+        let [ind, ctor, i, j] = ["c", "k", "i", "j"].map(|name| self.n(name));
+        let root = self.s.digest("root");
+        for (id, kind, role, position) in [
+            (ind.clone(), IND, c(0), c(0)),
+            (ctor.clone(), CTOR, c(1), j.clone()),
+        ] {
+            let member = slot(&mut self.s, &self.g, id.clone());
+            self.eq(member.kind, c(kind));
+            let address = self.s.tagged(
+                &self.g,
+                tag::ADDR_MEMBER,
+                &[role, i.clone(), position],
+                std::slice::from_ref(&root),
+            );
+            self.need(Bus::Address, std::iter::once(id).chain(address));
+        }
+        self.give(Bus::CtorOf, [ctor, ind, j]);
     }
 
     fn inductive_member(&mut self, form: &str) {
@@ -1270,6 +1294,25 @@ impl Rule<'_> {
                 self.premise(3, Bus::Leq, [self.n("l"), c(0), self.n("zero"), c(0)]);
                 self.premise(4, Bus::Infer, [b.clone(), self.n("Q")]);
                 self.optional(5, Bus::DefEq, self.n("P"), self.n("Q"));
+            }
+            "unit" => {
+                let [ind, ctor, head, params, ty, reduced, other] =
+                    ["c", "k", "head", "params", "A", "T", "B"].map(|name| self.n(name));
+                let [_, levels, _] = self
+                    .ex(head.clone(), CONST, std::slice::from_ref(&ind))
+                    .fields;
+                let s = slot(&mut self.s, &self.g, ind.clone());
+                let [_, _, _, nlevels, _] = self.la(levels);
+                self.eq(s.u, nlevels);
+                self.need(Bus::Spine, [reduced.clone(), head, params.clone()]);
+                self.need(Bus::CtorOf, [ctor.clone(), ind.clone(), c(0)]);
+                let [_, _, _, np, ..] = self.ea(params);
+                self.premise(0, Bus::Infer, [a.clone(), ty.clone()]);
+                self.optional(1, Bus::Red, ty, reduced.clone());
+                self.premise(2, Bus::IndData, [ind, np.clone(), c(0), c(1), c(0)]);
+                self.premise(3, Bus::CtorData, [ctor, np, c(0)]);
+                self.premise(4, Bus::Infer, [b.clone(), other.clone()]);
+                self.optional(5, Bus::DefEq, reduced, other);
             }
             _ => unreachable!(),
         }

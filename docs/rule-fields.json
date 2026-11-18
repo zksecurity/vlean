@@ -1817,6 +1817,54 @@
       ]
     },
     {
+      "rule": "defeq-unit",
+      "fields": {
+        "a": "expression",
+        "b": "expression",
+        "A": "expression",
+        "B": "expression",
+        "T": "expression",
+        "head": "expression",
+        "params": "expression_array",
+        "c": "slot",
+        "k": "slot"
+      },
+      "ranked": true,
+      "conclusion": "DefEq(a,b)",
+      "premises": [
+        {
+          "fact": "Infer(a,A)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Red(A,T)",
+          "optional_equal": [
+            "A",
+            "T"
+          ]
+        },
+        {
+          "fact": "IndData(c, parameter_count, 0, 1, 0)",
+          "optional_equal": null
+        },
+        {
+          "fact": "CtorData(k, parameter_count, 0)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Infer(b,B)",
+          "optional_equal": null
+        },
+        {
+          "fact": "DefEq(T,B)",
+          "optional_equal": [
+            "T",
+            "B"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "adm-axiom",
       "fields": {
         "c": "slot",
@@ -2182,6 +2230,19 @@
       },
       "ranked": true,
       "conclusion": "Admitted(c,r,ctors) and ConstType for each member",
+      "premises": []
+    },
+    {
+      "rule": "ctor-parent",
+      "fields": {
+        "c": "slot",
+        "k": "slot",
+        "i": "natural",
+        "j": "natural",
+        "root": "digest"
+      },
+      "ranked": false,
+      "conclusion": "CtorOf(k,c,j)",
       "premises": []
     },
     {

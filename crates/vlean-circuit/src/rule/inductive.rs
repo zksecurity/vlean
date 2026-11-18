@@ -88,8 +88,12 @@ impl Rule<'_> {
         let ind_info = self.s.tagged(
             &self.g,
             tag::INFO_IND,
-            &[ind.u.clone(), c(0), c(0), minors.clone(), recursive],
+            &[ind.u.clone(), c(0), c(0), minors.clone(), recursive.clone()],
             &[ty],
+        );
+        self.conclusion(
+            Bus::IndData,
+            [id.clone(), c(0), c(0), minors.clone(), recursive],
         );
         let rec_info = self.s.tagged(
             &self.g,
@@ -464,9 +468,10 @@ impl Rule<'_> {
         let info = self.s.tagged(
             &self.g,
             tag::INFO_CTOR,
-            &[ctor.u.clone(), c(0), nfields],
+            &[ctor.u.clone(), c(0), nfields.clone()],
             &[ty],
         );
+        self.conclusion(Bus::CtorData, [ctor_id.clone(), c(0), nfields]);
         self.publish_inductive_member(ctor_id, ctor, (1, c(0), j), &block, (info, c(0)));
     }
 }

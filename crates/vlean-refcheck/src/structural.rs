@@ -35,6 +35,7 @@ pub(crate) enum Fact {
     Uniform(Id, Id, Id, Id),
     Annotation(Id, Id),
     ArrayOccurs(Id, Id, u64),
+    CtorOf(Id, Id, u64),
     Zero(Id),
     Pos(Id),
 }
@@ -90,6 +91,7 @@ pub(crate) fn conclusion(row: &RuleInstance) -> Option<Fact> {
         "annotation-step" => Annotation(n("e"), n("out")),
         "array-occurs-nil" => ArrayOccurs(n("xs"), n("block"), 0),
         "array-occurs-snoc" => ArrayOccurs(n("xs"), n("block"), n("bit")),
+        "ctor-parent" => CtorOf(n("k"), n("c"), n("j")),
         r if r.starts_with("uniform-") => Uniform(n("e"), n("block"), n("params"), n("levels")),
         "contains-nil" => Contains(n("xs"), n("x"), 0),
         "contains-snoc" => Contains(n("xs"), n("x"), n("bit")),
@@ -196,6 +198,26 @@ impl Structural {
         }
         let premise = |fact| self.premise(fact);
         match rule {
+            "ctor-parent" => {
+                use vlean_cert::SlotKind;
+                let root = digest_field(&row.fields, "root")?;
+                for (id, kind, role, j) in [
+                    (n("c"), SlotKind::Inductive, vlean_hash::role::INDUCTIVE, 0),
+                    (
+                        n("k"),
+                        SlotKind::Constructor,
+                        vlean_hash::role::CONSTRUCTOR,
+                        n("j"),
+                    ),
+                ] {
+                    require(stores.slots.get(id)?.kind == kind, "wrong member slot kind")?;
+                    require(
+                        hashes.address(stores, id)?
+                            == vlean_hash::member_address(&root, role, n("i"), j)?,
+                        "member address does not match the constructor's claimed parent",
+                    )?;
+                }
+            }
             "annotation-leaf" | "annotation-const" | "annotation-step" => {
                 self.validate_annotation(row, stores)?;
             }

@@ -262,6 +262,11 @@ const BATCHES: &[(&str, &str, &[&str])] = &[
         INDUCTIVES,
         &["computedTruth", "Eq.rec", "computedIdentity"],
     ),
+    (
+        "Equality of unit-like structures",
+        INDUCTIVES,
+        &["Ticket.rec", "convertedTicketValue"],
+    ),
 ];
 
 fn emit(source: &str, names: &[&str]) -> Certificate {
@@ -1733,6 +1738,30 @@ fn k_reduction_requires_proof_equality_at_an_earlier_rank() {
         &circuit,
         &traces,
         "K reduction without checked proof equality",
+    );
+}
+
+#[test]
+fn unit_equality_requires_constructor_membership() {
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+    let mut cert = emit(INDUCTIVES, &["convertedTicketValue"]);
+    let traces = circuit.traces(&cert, &vk).unwrap();
+    engine.debug(&circuit.airs(), &proving_ctx(&traces));
+    let row = cert
+        .rules
+        .iter_mut()
+        .find(|r| r.rule == "ctor-parent")
+        .unwrap();
+    row.fields.insert("i".into(), Field::Integer(1));
+    assert!(vlean_refcheck::check(&cert).is_err());
+    let (traces, _) = crate::witness::build(&circuit, &cert, &vk).unwrap();
+    reject_trace(
+        &engine,
+        &circuit,
+        &traces,
+        "unit constructor from a different member position",
     );
 }
 

@@ -210,6 +210,9 @@ impl Recording {
             };
             return self.reduced_equality(tc, a, b, (an, ar), (bn, br));
         }
+        if let Some(rank) = self.alternative(|r| r.unit_equality(tc, a, b, ty))? {
+            return Ok(rank);
+        }
         match (tc.env.store.node(a), tc.env.store.node(b)) {
             (ExprNode::Const(c, _), ExprNode::Const(d, _)) if c == d => {
                 return self.congruence(tc, a, b)
@@ -234,6 +237,64 @@ impl Recording {
         Err(KernelError::not_applicable(
             "no base equality rule for kernel equality (possible transitivity or extension)",
         ))
+    }
+
+    fn unit_equality(&mut self, tc: &mut TypeChecker<'_>, a: E, b: E, ty: E) -> R<u64> {
+        use crate::env::ConstKind;
+        let normal = tc.whnf(ty)?;
+        let ExprNode::Const(ind, _) = tc.env.store.node(tc.env.store.app_fn(normal)) else {
+            return Self::unsupported("unit-like type has no constant head");
+        };
+        let Some(info) = tc.env.get(ind).cloned() else {
+            return Self::unsupported("unknown unit-like type");
+        };
+        let ConstKind::Induct {
+            num_indices: 0,
+            is_rec: false,
+            ref ctors,
+            ..
+        } = info.kind
+        else {
+            return Self::unsupported("unit-like type must be nonrecursive and unindexed");
+        };
+        let [ctor] = ctors.as_slice() else {
+            return Self::unsupported("unit-like type must have one constructor");
+        };
+        let ctor = *ctor;
+        let Some(constructor) = tc.env.get(ctor) else {
+            return Self::unsupported("unit-like constructor is unavailable");
+        };
+        if !matches!(constructor.kind, ConstKind::Ctor { num_fields: 0, .. }) {
+            return Self::unsupported("unit-like constructor has fields");
+        }
+        let ind_rank = self.constant_fact_rank(&info)?;
+        let ctor_rank = self.constant_fact_rank(constructor)?;
+        let (ty, a_rank) = self.infer(tc, a, true)?;
+        let (reduced, red) = self.reduce(tc, ty, true)?;
+        let (head, params) = self.record_spine(tc, reduced)?;
+        if !matches!(tc.env.store.node(head), ExprNode::Const(c, _) if c == ind) {
+            return Self::unsupported("recorded unit-like type has a different head");
+        }
+        let (other, b_rank) = self.infer(tc, b, true)?;
+        let mut premises = vec![(0, a_rank), (2, ind_rank), (3, ctor_rank), (4, b_rank)];
+        self.optional_red(ty, reduced, red, 1, &mut premises)?;
+        self.optional_eq(tc, reduced, other, 5, &mut premises)?;
+        self.push(
+            "defeq-unit",
+            &[
+                ("a", a as u64),
+                ("b", b as u64),
+                ("A", ty as u64),
+                ("T", reduced as u64),
+                ("B", other as u64),
+                ("head", head as u64),
+                ("params", params),
+                ("c", ind as u64),
+                ("k", ctor as u64),
+            ],
+            &premises,
+            true,
+        )
     }
 
     fn reduced_equality(

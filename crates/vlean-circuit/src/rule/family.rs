@@ -640,7 +640,7 @@ impl Rule<'_> {
                 nparams.clone(),
                 nidx.clone(),
                 nctors.clone(),
-                global_rec,
+                global_rec.clone(),
             ],
             &[ih],
         );
@@ -654,7 +654,7 @@ impl Rule<'_> {
                 count.clone(),
                 nminors.clone(),
                 k.clone(),
-                nctors,
+                nctors.clone(),
             ],
             &[rule_chain],
         );
@@ -667,6 +667,16 @@ impl Rule<'_> {
             ],
         );
         let has_k = self.s.and(self.g.clone(), k);
+        self.conclusion(
+            Bus::IndData,
+            [
+                id.clone(),
+                nparams.clone(),
+                nidx.clone(),
+                nctors.clone(),
+                global_rec,
+            ],
+        );
         self.s.provide(
             Bus::RecK,
             [rec_id.clone(), nparams, self.rank.clone()],
@@ -916,9 +926,10 @@ impl Rule<'_> {
         let info = self.s.tagged(
             &self.g,
             tag::INFO_CTOR,
-            &[ctor.u.clone(), nparams, nfields],
+            &[ctor.u.clone(), nparams.clone(), nfields.clone()],
             &[kh],
         );
+        self.conclusion(Bus::CtorData, [ctor_id.clone(), nparams, nfields]);
         self.publish_family_member(ctor_id, ctor, 1, j, &root, info);
     }
 

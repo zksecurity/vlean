@@ -103,6 +103,9 @@ pub(crate) enum Bus {
     RecData,
     RecItem,
     RecK,
+    IndData,
+    CtorData,
+    CtorOf,
 }
 
 impl Bus {

@@ -291,6 +291,7 @@ pub struct Decl {
 
 #[derive(Clone, Debug)]
 pub struct BlockStats {
+    pub address: Digest,
     pub types: usize,
     pub ctors: usize,
     pub recs: usize,
@@ -1116,6 +1117,7 @@ impl Import {
         let (mut block_deps, size) = self.deps_and_size(&roots);
         let block_idx = self.blocks.len() as u32;
         self.blocks.push(BlockStats {
+            address: block,
             types: d.types.len(),
             ctors: d.ctors.len(),
             recs: d.recs.len(),

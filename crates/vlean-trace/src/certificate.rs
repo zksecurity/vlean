@@ -32,6 +32,7 @@ fn append<T>(s: &mut c::Store<T>, node: T) -> u64 {
 struct Addressed {
     interface: ConstInfo,
     address: c::Digest,
+    block: Option<c::Digest>,
     info: c::Digest,
     name: c::Digest,
     axioms: Vec<c::Digest>,
@@ -74,6 +75,9 @@ impl Boundary {
                 Addressed {
                     interface,
                     address: h::to_u32s(&d.address),
+                    block: d
+                        .block
+                        .map(|i| h::to_u32s(&source.blocks[i as usize].address)),
                     info: h::to_u32s(&d.info),
                     name,
                     axioms,
@@ -757,6 +761,37 @@ impl<'a> Materializer<'a> {
         }
         Ok(out)
     }
+    fn ctor_parent(&self, ind: N, ctor: N, ind_slot: u64, ctor_slot: u64) -> R<c::RuleInstance> {
+        let parent = self.b.get(ind)?;
+        let constructor = self.b.get(ctor)?;
+        let ConstKind::Induct { all, .. } = &parent.interface.kind else {
+            return error("constructor parent has a non-inductive interface");
+        };
+        let ConstKind::Ctor { induct, cidx, .. } = constructor.interface.kind else {
+            return error("constructor parent requested for a non-constructor");
+        };
+        let Some(root) = parent.block.filter(|&d| constructor.block == Some(d)) else {
+            return error("constructor does not belong to the parent's block");
+        };
+        let Some(i) = all.iter().position(|&n| n == ind) else {
+            return error("inductive is missing from its block");
+        };
+        if induct != ind {
+            return error("constructor belongs to a different parent");
+        }
+        Ok(c::RuleInstance {
+            rule: "ctor-parent".into(),
+            fields: c::Fields::from([
+                ("c".into(), Field::Integer(ind_slot)),
+                ("k".into(), Field::Integer(ctor_slot)),
+                ("i".into(), Field::Integer(i as u64)),
+                ("j".into(), Field::Integer(cidx.into())),
+                ("root".into(), Field::Digest(root)),
+            ]),
+            rank: None,
+        })
+    }
+
     fn finish(mut self, exports: &[N]) -> R<c::Certificate> {
         self.r.validate_retained_arena(self.env)?;
         self.axiom_set(vec![])?;
@@ -766,6 +801,7 @@ impl<'a> Materializer<'a> {
             let id = self.slot(n)?;
             self.cert.exports.push(id);
         }
+        let mut parents = HashSet::new();
         for event in self.r.rules() {
             let mut row = event.instance.clone();
             let schema = c::schema::catalog().rule(&row.rule).unwrap();
@@ -789,6 +825,22 @@ impl<'a> Materializer<'a> {
             c::schema::catalog()
                 .validate_rule_shape(&row)
                 .map_err(|e| KernelError::operational(e.to_string()))?;
+            if row.rule == "defeq-unit" {
+                let [ind, ctor, c, k] = [
+                    &event.instance.fields["c"],
+                    &event.instance.fields["k"],
+                    &row.fields["c"],
+                    &row.fields["k"],
+                ]
+                .map(|field| match *field {
+                    Field::Integer(n) => n,
+                    _ => unreachable!("checked slot field"),
+                });
+                if parents.insert((c, k)) {
+                    let opening = self.ctor_parent(ind as N, ctor as N, c, k)?;
+                    self.cert.rules.push(opening);
+                }
+            }
             self.cert.rules.push(row);
         }
         let mut roots = vec![];
