@@ -1958,6 +1958,166 @@ fn nested_specialization_uses_the_source_telescope_and_universes() {
 }
 
 #[test]
+fn nested_site_cannot_skip_a_recursive_container_parameter() {
+    use vlean_cert::{ArrayNode, ExpressionArray};
+
+    let (mut cert, mut importer) = emit_with_importer(INDUCTIVES, &["ComputedList"]);
+    let list_name = importer
+        .decls
+        .iter()
+        .find(|d| importer.name_string(d.name) == "List")
+        .unwrap()
+        .name;
+    let name = hash::to_u32s(&importer.name_digest(list_name));
+    let list = cert
+        .slots
+        .rows
+        .iter()
+        .find(|s| s.node.name == name)
+        .unwrap()
+        .seq;
+    let imp = cert.imports.iter().find(|imp| imp.slot == list).unwrap();
+    let meta = ["num_params", "num_indices", "num_ctors", "is_rec"].map(|key| {
+        let Field::Integer(value) = imp.info_fields[key] else {
+            panic!("expected an inductive scalar")
+        };
+        value
+    });
+    let [np, ni, nctors, is_rec] = meta;
+    let expressions = &cert.stores.expressions.rows;
+    let (e, head, nat) = expressions
+        .iter()
+        .find_map(|row| {
+            let ExprNode::App { function, argument } = row.node.node else {
+                return None;
+            };
+            matches!(expressions[function as usize].node.node, ExprNode::Const { slot, .. } if slot == list)
+                .then_some((row.seq, function, argument))
+        })
+        .unwrap();
+    let ExprNode::Const { slot: nat_slot, .. } = expressions[nat as usize].node.node else {
+        panic!("expected the literal parameter to be Nat")
+    };
+    let arrays = &mut cert.stores.expression_arrays;
+    let nil = arrays
+        .rows
+        .iter()
+        .find(|row| row.node.node == ArrayNode::Nil)
+        .unwrap()
+        .seq;
+    let block = arrays.rows.len() as u64;
+    arrays.rows.push(Row {
+        seq: block,
+        tag: 0,
+        node: ExpressionArray {
+            node: ArrayNode::Snoc {
+                prefix: nil,
+                entry: nat,
+            },
+            len: 1,
+            lbr: 0,
+            fvb: 0,
+        },
+    });
+    let row = |rule: &str, fields: &[(&str, u64)], rank| RuleInstance {
+        rule: rule.into(),
+        fields: fields
+            .iter()
+            .map(|&(key, value)| (key.into(), Field::Integer(value)))
+            .collect(),
+        rank,
+    };
+    cert.rules
+        .push(row("spine-head", &[("e", head), ("as", nil)], None));
+    cert.rules.push(row(
+        "spine-app",
+        &[
+            ("e", e),
+            ("f", head),
+            ("a", nat),
+            ("h", head),
+            ("as", nil),
+            ("as_prime", block),
+        ],
+        None,
+    ));
+    for (slot, bit) in [(nat_slot, 1), (list, 0)] {
+        cert.rules
+            .push(row("ind-member-nil", &[("c", slot), ("block", nil)], None));
+        cert.rules.push(row(
+            "ind-member-snoc",
+            &[
+                ("c", slot),
+                ("block", block),
+                ("p", nil),
+                ("entry", nat),
+                ("t", nat_slot),
+                ("inner", 0),
+                ("bit", bit),
+            ],
+            None,
+        ));
+    }
+    cert.rules.extend([
+        row(
+            "occurs-const",
+            &[("c", nat_slot), ("block", block), ("e", nat), ("bit", 1)],
+            None,
+        ),
+        row("array-occurs-nil", &[("xs", nil), ("block", block)], None),
+        row(
+            "array-occurs-snoc",
+            &[
+                ("xs", block),
+                ("block", block),
+                ("p", nil),
+                ("e", nat),
+                ("head", 1),
+                ("inner", 0),
+                ("bit", 1),
+            ],
+            None,
+        ),
+        row("concat-nil", &[("a", block), ("b", nil)], None),
+        row(
+            "nested-site-replace",
+            &[
+                ("e", e),
+                ("head", head),
+                ("all", block),
+                ("block", block),
+                ("c", list),
+                ("np", np),
+                ("ni", ni),
+                ("nctors", nctors),
+                ("is_rec", is_rec),
+                ("params", block),
+                ("indices", nil),
+                ("premise_0_rank", 0),
+            ],
+            Some(1),
+        ),
+    ]);
+
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+    vlean_refcheck::check(&cert).unwrap();
+    let traces = circuit.traces(&cert, &vk).unwrap();
+    engine.debug(&circuit.airs(), &proving_ctx(&traces));
+    let site = cert.rules.last_mut().unwrap();
+    site.rule = "nested-site-clear".into();
+    assert!(vlean_refcheck::check(&cert).is_err());
+    let (traces, _) = crate::witness::build(&circuit, &cert, &vk).unwrap();
+    reject_trace(
+        &engine,
+        &circuit,
+        &traces,
+        "skipped nested container parameter",
+    );
+}
+
+#[test]
 fn projection_checks_the_dependent_prefix_and_the_reduced_field() {
     let circuit = KernelCircuit::new();
     let engine = engine();

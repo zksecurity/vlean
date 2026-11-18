@@ -119,6 +119,8 @@ pub(crate) enum Bus {
     BlockType,
     PiTail,
     NestedCopy,
+    NestedSite,
+    NestedMiss,
 }
 
 impl Bus {

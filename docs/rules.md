@@ -887,6 +887,14 @@ number of syntactic Pi binders. One substitution instantiates the remaining
 body with the container's parameter arguments. The result is closed over the
 outer declaration's parameters.
 
+The nested-site rules classify applications before visiting their children. A
+nonconstant head, an application of one of the block's own types, or a
+non-inductive constant is skipped. An external inductive uses its authenticated
+parameter count. The outer application is skipped when the spine is too short
+or all parameter arguments are free of the block. A replacement site has a
+block occurrence in the parameter prefix and no loose variables there. The
+site fact retains the source slot, levels, parameters, and original suffix.
+
 ## 10. Batch boundary
 
 **Import rows** (section 8.11). Each row looks up `Slot(c, kind, u, t, v)`, holds a core and its
@@ -1201,6 +1209,11 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `pi-tail-step` | E: `body, t, tail`; N: `n` | `PiTail(t,n,tail)` | — |
 | `nested-copy-type` | E: `instance, out, shifted, t, tail`; C: `c`; LA: `us`; EA: `args, params`; N: `count, i, np, u`; D: `root` | `NestedCopy(c,c,us,args,params,out)` @r | 0: `ConstType(c)=(u,t)` |
 | `nested-copy-ctor` | E: `instance, out, shifted, t, tail`; C: `c, k`; LA: `us`; EA: `args, params`; N: `count, i, j, np, u`; D: `root` | `NestedCopy(c,k,us,args,params,out)` @r | 0: `ConstType(k)=(u,t)` |
+| `nested-miss-head` | E: `e, head`; EA: `args, block` | `NestedMiss(e,block)` @r | — |
+| `nested-miss-constant` | E: `e, head`; EA: `args, block`; C: `c` | `NestedMiss(e,block)` @r | — |
+| `nested-site-short` | E: `e, head`; EA: `all, block`; C: `c`; N: `is_rec, nctors, ni, np` | `NestedMiss(e,block)` @r | 0: `IndData(c,np,ni,nctors,is_rec)` |
+| `nested-site-clear` | E: `e, head`; EA: `all, block, indices, params`; C: `c`; N: `is_rec, nctors, ni, np` | `NestedMiss(e,block)` @r | 0: `IndData(c,np,ni,nctors,is_rec)` |
+| `nested-site-replace` | E: `e, head`; EA: `all, block, indices, params`; C: `c`; N: `is_rec, nctors, ni, np` | `NestedSite(e,block,c,levels,params,indices)` @r | 0: `IndData(c,np,ni,nctors,is_rec)` |
 | `ctor-field` | E: `A, S, self, sort_a`; L: `l_a, l_i`; EA: `block`; C: `c, k` | `CtorField(c,k,A)` @r | 0: `Check(A,S)`; 1: `Red(S,sort_a)` ? (`S=sort_a`); 2: `LvlLeq(l_a,0,l_i,0)` |
 | `tele-nil` | E: `t`; EA: `xs` | `Tele(t,xs,t)` @r | — |
 | `tele-snoc` | E: `A, X, body, cursor, pi, result, t, x`; EA: `args, nil, p, xs`; N: `d` | `Tele(t,xs,result)` @r | 0: `Tele(t,p,cursor)`; 1: `Red(cursor,pi)` ? (`cursor=pi`); 2: `DefEq(A,X)` ? (`A=X`) |

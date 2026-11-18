@@ -73,4 +73,66 @@ impl Rule<'_> {
         self.need(Bus::ClosePi, [instance, params.clone(), out.clone()]);
         self.conclusion(Bus::NestedCopy, [ind, source, levels, args, params, out]);
     }
+
+    pub(super) fn nested_miss(&mut self, constant: bool) {
+        let [e, head, args, block] = ["e", "head", "args", "block"].map(|key| self.n(key));
+        self.ex(e.clone(), APP, &[]);
+        self.need(Bus::Spine, [e.clone(), head.clone(), args]);
+        if constant {
+            let c_slot = self.n("c");
+            self.ex(head, CONST, std::slice::from_ref(&c_slot));
+            let decl = slot(&mut self.s, &self.g, c_slot.clone());
+            let ind = self.s.is_zero(&self.g, decl.kind - c(IND));
+            let active = self.s.and(self.g.clone(), ind);
+            self.s
+                .lookup(Bus::IndMember, [c_slot, block.clone(), c(1)], active);
+        } else {
+            let kind = expression(&mut self.s, &self.g, head).kind;
+            let is_const = self.s.is_zero(&self.g, kind - c(CONST));
+            self.eq(is_const, c(0));
+        }
+        self.conclusion(Bus::NestedMiss, [e, block]);
+    }
+
+    pub(super) fn nested_site(&mut self, form: &str) {
+        let [e, head, all, block, container, np, ni, nctors, is_rec] = [
+            "e", "head", "all", "block", "c", "np", "ni", "nctors", "is_rec",
+        ]
+        .map(|key| self.n(key));
+        self.ex(e.clone(), APP, &[]);
+        let [_, levels, _] = self
+            .ex(head.clone(), CONST, std::slice::from_ref(&container))
+            .fields;
+        self.need(Bus::Spine, [e.clone(), head, all.clone()]);
+        self.need(Bus::IndMember, [container.clone(), block.clone(), c(0)]);
+        self.premise(
+            0,
+            Bus::IndData,
+            [container.clone(), np.clone(), ni, nctors, is_rec],
+        );
+        if form == "site-short" {
+            let [_, _, _, nargs, _, _] = self.ea(all);
+            self.lt(nargs, np);
+            self.conclusion(Bus::NestedMiss, [e, block]);
+            return;
+        }
+        let [parameters, indices] = ["params", "indices"].map(|key| self.n(key));
+        let [_, _, _, count, lbr, _] = self.ea(parameters.clone());
+        self.eq(count, np);
+        self.need(Bus::Concat, [parameters.clone(), indices.clone(), all]);
+        let hit = form == "site-replace";
+        self.need(
+            Bus::ArrayOccurs,
+            [parameters.clone(), block.clone(), c(u32::from(hit))],
+        );
+        if hit {
+            self.eq(lbr, c(0));
+            self.conclusion(
+                Bus::NestedSite,
+                [e, block, container, levels, parameters, indices],
+            );
+        } else {
+            self.conclusion(Bus::NestedMiss, [e, block]);
+        }
+    }
 }

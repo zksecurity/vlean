@@ -743,7 +743,9 @@ impl Rule<'_> {
         match family {
             "check" | "infer" => self.typing(family == "check", form),
             "ctor" => self.ctor_field(),
-            "nested" => self.nested_copy(form == "copy-ctor"),
+            "nested" if form.starts_with("copy-") => self.nested_copy(form == "copy-ctor"),
+            "nested" if form.starts_with("miss-") => self.nested_miss(form == "miss-constant"),
+            "nested" => self.nested_site(form),
             "proj" if form.starts_with("cursor-") => self.projection_cursor(form),
             "proj" => self.projection_result(form == "result-proof"),
             "eta" if form.starts_with("fields-") => self.eta_fields(form == "fields-nil"),

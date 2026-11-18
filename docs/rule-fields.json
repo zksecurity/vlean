@@ -3096,6 +3096,101 @@
       ]
     },
     {
+      "rule": "nested-miss-head",
+      "fields": {
+        "e": "expression",
+        "head": "expression",
+        "block": "expression_array",
+        "args": "expression_array"
+      },
+      "ranked": true,
+      "conclusion": "NestedMiss(e,block)",
+      "premises": []
+    },
+    {
+      "rule": "nested-miss-constant",
+      "fields": {
+        "e": "expression",
+        "head": "expression",
+        "block": "expression_array",
+        "args": "expression_array",
+        "c": "slot"
+      },
+      "ranked": true,
+      "conclusion": "NestedMiss(e,block)",
+      "premises": []
+    },
+    {
+      "rule": "nested-site-short",
+      "fields": {
+        "e": "expression",
+        "head": "expression",
+        "block": "expression_array",
+        "all": "expression_array",
+        "c": "slot",
+        "np": "natural",
+        "ni": "natural",
+        "nctors": "natural",
+        "is_rec": "natural"
+      },
+      "ranked": true,
+      "conclusion": "NestedMiss(e,block)",
+      "premises": [
+        {
+          "fact": "IndData(c,np,ni,nctors,is_rec)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "nested-site-clear",
+      "fields": {
+        "e": "expression",
+        "head": "expression",
+        "block": "expression_array",
+        "all": "expression_array",
+        "c": "slot",
+        "np": "natural",
+        "ni": "natural",
+        "nctors": "natural",
+        "is_rec": "natural",
+        "params": "expression_array",
+        "indices": "expression_array"
+      },
+      "ranked": true,
+      "conclusion": "NestedMiss(e,block)",
+      "premises": [
+        {
+          "fact": "IndData(c,np,ni,nctors,is_rec)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "nested-site-replace",
+      "fields": {
+        "e": "expression",
+        "head": "expression",
+        "block": "expression_array",
+        "all": "expression_array",
+        "c": "slot",
+        "np": "natural",
+        "ni": "natural",
+        "nctors": "natural",
+        "is_rec": "natural",
+        "params": "expression_array",
+        "indices": "expression_array"
+      },
+      "ranked": true,
+      "conclusion": "NestedSite(e,block,c,levels,params,indices)",
+      "premises": [
+        {
+          "fact": "IndData(c,np,ni,nctors,is_rec)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
       "rule": "ctor-field",
       "fields": {
         "c": "slot",

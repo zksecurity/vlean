@@ -36,4 +36,76 @@ impl Replay<'_, '_> {
         }
         Ok(Fact::NestedCopy([ind, source, levels, args, params, out]))
     }
+
+    pub(super) fn nested_miss(&self, constant: bool) -> Result<Fact> {
+        let [e, head, args, block] = ["e", "head", "args", "block"].map(|key| self.n(key));
+        self.nested_spine(e, head, args)?;
+        match self.stores.expressions.get(head)?.node {
+            ExprNode::Const { slot, .. } if constant => {
+                require(slot == self.n("c"), "wrong nested application head slot")?;
+                if self.stores.slots.get(slot)?.kind == SlotKind::Inductive {
+                    self.structural
+                        .premise(StructuralFact::Member(slot, block, 1))?;
+                }
+            }
+            ExprNode::Const { .. } => return Err(Error("expected a nonconstant head".into())),
+            _ => require(!constant, "expected a constant head")?,
+        }
+        Ok(Fact::NestedMiss(e, block))
+    }
+
+    pub(super) fn nested_site(&self, rule: &str) -> Result<Fact> {
+        let [e, head, all, block, container, np, ni, nctors, is_rec] = [
+            "e", "head", "all", "block", "c", "np", "ni", "nctors", "is_rec",
+        ]
+        .map(|key| self.n(key));
+        self.nested_spine(e, head, all)?;
+        let ExprNode::Const { slot, levels } = self.stores.expressions.get(head)?.node else {
+            return Err(Error(
+                "expected a nested application with a constant head".into(),
+            ));
+        };
+        require(slot == container, "wrong nested container slot")?;
+        self.structural
+            .premise(StructuralFact::Member(container, block, 0))?;
+        self.premise(0, Fact::IndData(container, [np, ni, nctors, is_rec]))?;
+        if rule == "nested-site-short" {
+            require(
+                self.stores.expression_arrays.get(all)?.len < np,
+                "nested application is supplied with all parameters",
+            )?;
+            return Ok(Fact::NestedMiss(e, block));
+        }
+        let (params, indices) = (self.n("params"), self.n("indices"));
+        let parameters = self.stores.expression_arrays.get(params)?;
+        require(
+            parameters.len == np,
+            "wrong nested application parameter count",
+        )?;
+        self.structural
+            .premise(StructuralFact::Concat(params, indices, all))?;
+        let hit = rule == "nested-site-replace";
+        self.structural
+            .premise(StructuralFact::ArrayOccurs(params, block, u64::from(hit)))?;
+        if hit {
+            require(
+                parameters.lbr == 0,
+                "nested parameters contain loose bound variables",
+            )?;
+            Ok(Fact::NestedSite([
+                e, block, container, levels, params, indices,
+            ]))
+        } else {
+            Ok(Fact::NestedMiss(e, block))
+        }
+    }
+
+    fn nested_spine(&self, e: Id, head: Id, args: Id) -> Result<()> {
+        require(
+            matches!(self.stores.expressions.get(e)?.node, ExprNode::App { .. }),
+            "nested site must be an application",
+        )?;
+        self.structural
+            .premise(StructuralFact::Spine(e, head, args))
+    }
 }

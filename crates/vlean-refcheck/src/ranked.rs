@@ -38,6 +38,8 @@ enum Fact {
     OpenTele(Id, Id, Id, u64, Id, Id, Id),
     Positive(Id, Id, Id, Id, u64, u64, u64),
     NestedCopy([u64; 6]),
+    NestedSite([u64; 6]),
+    NestedMiss(Id, Id),
 }
 
 #[derive(Default)]
@@ -155,6 +157,10 @@ impl Facts {
             replay.eta_data()?
         } else if matches!(name, "nested-copy-type" | "nested-copy-ctor") {
             replay.nested_copy(name == "nested-copy-ctor")?
+        } else if name.starts_with("nested-miss-") {
+            replay.nested_miss(name == "nested-miss-constant")?
+        } else if name.starts_with("nested-site-") {
+            replay.nested_site(name)?
         } else if matches!(
             name,
             "tele-nil" | "tele-snoc" | "open-tele-nil" | "open-tele-snoc"
