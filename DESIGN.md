@@ -650,7 +650,7 @@ ordered by identifier, so they need no rank.
 | `Abs(e, sigma, d, k) = e'` | the opposite direction. sigma is an array of n free-variable nodes with fv-levels d + n - 1 down to d (innermost binder first). The node `sigma[j]`, matched by identifier, becomes bound variable k + j. k grows by one under each binder. Every other node is unchanged. The caller must check that `fvb(e')` is at most d. |
 | `LInst(e, ls) = e'` | replace universe parameter i by `ls[i]` in every level inside e, without normalising. Defined when `lpb(e)` is at most the length of ls. A companion fact does the same on a single level. |
 | `Spine(e) = (head, args)` | e is `head` applied to the entries of the array `args` in order, and `head` is not an application. Used in both directions. |
-| `Tele` | a family of relations that open or close a whole telescope of binders against an array of fresh variables. Needed for inductive types (section 8.9). Not designed yet (Appendix E). |
+| `Tele` | a relation that opens a Pi telescope prefix against an array of fresh or shared locals (rule catalog section 3.9). Telescope closing remains in Appendix E. |
 | `Occurs(e, block) = bit` | 1 if a constant node for one of the block's inductive slots occurs in e, otherwise 0. A total function: both values are certified. |
 | `Digest(e) = digest` | the content digest of section 6.2. `DigestIn(e, block) = digest` is the block-relative variant of section 6.3. It equals `Digest(e)` when `Occurs(e, block)` is 0. |
 
@@ -1715,10 +1715,10 @@ the batch; used constant facts are checked before subsequent admission, and ever
 slot is checked against the original interface. The recorder's arena-retention stamp is also
 checked before translation. Slot-root digest rows are emitted; per-node hash AIR expansion is A4.
 
-Version 1 extends only imported interfaces: inductive and constructor scalar fields follow the
+A2 extended the imported interfaces: inductive and constructor scalar fields follow the
 existing info hashes; recursors carry their scalar fields and ordered REC_RULE digest payload.
 They provide only ConstType. Only definitions may bind an imported value, and values are opened
-when a recorded delta step uses them. Quotient interfaces and inductive admission remain outside
+when a recorded delta step uses them. Quotient interfaces and inductive admission were outside
 this version. All reachable local nodes, including bound imported bodies, must use the eight
 base forms. A source theorem with a hidden literal is rejected during materialization even if
 execution counters observed no excluded operation.
