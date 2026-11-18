@@ -888,7 +888,7 @@ impl<'a> TypeChecker<'a> {
     }
 
     /// `to_cnstr_when_K`
-    fn to_cnstr_when_k(&mut self, rec: &ConstInfo, num_params: u32, e: E) -> R<E> {
+    pub(crate) fn to_cnstr_when_k(&mut self, rec: &ConstInfo, num_params: u32, e: E) -> R<E> {
         let t = self.infer(e)?;
         let app_type = self.whnf(t)?;
         let i = self.env.store.app_fn(app_type);

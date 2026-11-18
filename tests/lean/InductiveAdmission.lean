@@ -130,3 +130,13 @@ def ComputedList (xs : List Nat) : Type :=
   List.rec (motive := fun _ => Nat → Type) (fun _ => Nat) (fun _ _ _ _ => Nat → Nat) xs Nat.zero
 
 def computedListValue : ComputedList (List.cons Nat.zero List.nil) := fun n => n
+
+def TruthType (h : True) : Type :=
+  True.rec (motive := fun _ => Type) Nat h
+
+def computedTruth (h : True) : TruthType h := Nat.zero
+
+def IdentityType (n : Nat) (h : n = n) : Type :=
+  @Eq.rec Nat n (fun _ _ => Type) Nat n h
+
+def computedIdentity (n : Nat) (h : n = n) : IdentityType n h := Nat.zero

@@ -54,7 +54,7 @@ impl RecordedRule {
             "adm-direct" | "adm-direct-prop" => name == "levels",
             "family-ctor" => matches!(name, "S" | "sort"),
             "red-delta" => matches!(name, "t" | "v"),
-            "red-iota" => name == "rhs",
+            "red-iota" | "red-iota-k" => name == "rhs",
             r if r.starts_with("linsta-") => matches!(name, "vs" | "p" | "u"),
             r if r.starts_with("linstl-") => matches!(name, "l" | "a" | "b"),
             r if r.starts_with("linst-") => {

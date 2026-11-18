@@ -100,12 +100,15 @@ impl Rule<'_> {
                 c(0),
                 c(1),
                 minors.clone(),
-                k,
+                k.clone(),
                 minors.clone(),
             ],
             &[rec_chain],
         );
         self.conclusion(Bus::RecData, [rec_id.clone(), minors + c(1), c(0)]);
+        let has_k = self.s.and(self.g.clone(), k);
+        self.s
+            .provide(Bus::RecK, [rec_id.clone(), c(0), self.rank.clone()], has_k);
         self.publish_inductive_member(id, ind, (0, c(0), c(0)), &block, (ind_info, c(0)));
         self.publish_inductive_member(rec_id, rec, (2, c(0), c(0)), &block, (rec_info, c(0)));
         block

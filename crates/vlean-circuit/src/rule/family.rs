@@ -653,14 +653,24 @@ impl Rule<'_> {
                 nidx.clone(),
                 count.clone(),
                 nminors.clone(),
-                k,
+                k.clone(),
                 nctors,
             ],
             &[rule_chain],
         );
         self.conclusion(
             Bus::RecData,
-            [rec_id.clone(), nparams + count + nminors, nidx.clone()],
+            [
+                rec_id.clone(),
+                nparams.clone() + count + nminors,
+                nidx.clone(),
+            ],
+        );
+        let has_k = self.s.and(self.g.clone(), k);
+        self.s.provide(
+            Bus::RecK,
+            [rec_id.clone(), nparams, self.rank.clone()],
+            has_k,
         );
         self.publish_family_member(id, ind, 0, c(0), &root, ii);
         self.publish_family_member(rec_id, rec, 2, c(0), &root, ri);

@@ -185,6 +185,9 @@ fn check_import(
             n("num_indices"),
             0,
         );
+        if n("k") == 1 {
+            facts.rec_k(import.slot, n("num_params"), 0);
+        }
         for (j, &item) in import.recursor_rules.iter().enumerate() {
             facts.rec_item(import.slot, j as u64, canonical(item)?);
         }

@@ -414,8 +414,10 @@ matches `vlean-import`, and every A3 mutation is rejected by the circuit.
         type formation.
   - [x] **Constructor iota.** Authenticate the computation rule and replay reduction at a
         constructor major premise for imported and admitted recursors.
-  - [ ] **Inductive reduction and equality.** Check projections, structure eta, K-like and
-        unit-like rules.
+  - [x] **K reduction.** Use the checked K flag, the major type's parameters, and proof
+        equality before reducing at a nullary constructor.
+  - [ ] **Inductive reduction and equality.** Check projections, structure eta, and unit-like
+        rules.
 - [ ] **C2. Literals and quotients.** Nat and String literals, the accelerated Nat operations,
       the primitives table and its digest, quotient reduction.
 - [ ] **C3. Nested inductive types** (decision 38).

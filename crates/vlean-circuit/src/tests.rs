@@ -257,6 +257,11 @@ const BATCHES: &[(&str, &str, &[&str])] = &[
             "computedListValue",
         ],
     ),
+    (
+        "K reduction at a proof variable",
+        INDUCTIVES,
+        &["computedTruth", "Eq.rec", "computedIdentity"],
+    ),
 ];
 
 fn emit(source: &str, names: &[&str]) -> Certificate {
@@ -1702,6 +1707,32 @@ fn imported_rule_chain_rejects_an_unused_branch() {
         &circuit,
         &traces,
         "unused imported recursor rule chain branch",
+    );
+}
+
+#[test]
+fn k_reduction_requires_proof_equality_at_an_earlier_rank() {
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+    let mut cert = emit(INDUCTIVES, &["Eq.rec", "computedIdentity"]);
+    let traces = circuit.traces(&cert, &vk).unwrap();
+    engine.debug(&circuit.airs(), &proving_ctx(&traces));
+    let row = cert
+        .rules
+        .iter_mut()
+        .find(|r| r.rule == "red-iota-k")
+        .unwrap();
+    assert_ne!(number(row, "major"), number(row, "major_reduced"));
+    row.fields
+        .insert("premise_4_rank".into(), Field::Integer(0));
+    assert!(vlean_refcheck::check(&cert).is_err());
+    let (traces, _) = crate::witness::build(&circuit, &cert, &vk).unwrap();
+    reject_trace(
+        &engine,
+        &circuit,
+        &traces,
+        "K reduction without checked proof equality",
     );
 }
 

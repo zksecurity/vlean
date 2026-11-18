@@ -18,6 +18,7 @@ enum Fact {
     ConstType(Id, u64, Id),
     ConstValue(Id, Id),
     RecData(Id, u64, u64),
+    RecK(Id, u64),
     Admitted(Id),
     FamilyType(Id, Id, u64),
     FamilyFields(Id, Id, Id, Id, Id, u64),
@@ -77,6 +78,10 @@ impl Facts {
 
     pub fn rec_item(&mut self, id: Id, index: u64, digest: hash::Digest) {
         self.rec_items.insert((id, index, digest));
+    }
+
+    pub fn rec_k(&mut self, id: Id, params: u64, rank: u64) {
+        self.judgments.insert((Fact::RecK(id, params), rank));
     }
 
     pub fn admitted(&self, id: Id, rank: u64) -> bool {
@@ -175,7 +180,12 @@ impl Facts {
             let rec = replay.n("r");
             let prefix = stores.expression_arrays.get(replay.n("prefix"))?.len;
             let indices = stores.expression_arrays.get(replay.n("indices"))?.len;
+            let params = stores.expression_arrays.get(replay.n("params"))?.len;
+            let k = replay.n("has_k");
             self.recursor(rec, prefix, indices, rank);
+            if k == 1 {
+                self.rec_k(rec, params, rank);
+            }
             for id in ids {
                 let slot = stores.slots.get(id)?;
                 self.judgments
@@ -203,6 +213,9 @@ impl Facts {
                 self.judgments.insert((Fact::Admitted(id), rank));
             }
             let rec = block.recursor;
+            if block.k() {
+                self.rec_k(rec, 0, rank);
+            }
             let rules: Vec<_> = block
                 .constructors
                 .iter()
@@ -697,7 +710,7 @@ impl Replay<'_, '_> {
                     .premise(StructuralFact::LInst(n("v"), levels, n("e_prime")))?;
                 n("e_prime")
             }
-            "red-iota" => self.iota(hashes)?,
+            "red-iota" | "red-iota-k" => self.iota(hashes)?,
             "red-app" => {
                 self.expr(
                     "e",
@@ -752,16 +765,30 @@ impl Replay<'_, '_> {
                 }),
             "iota major premise is at a different position",
         )?;
-        self.optional_red(1, n("major"), n("major_reduced"))?;
+        let ExprNode::Const {
+            slot: actual,
+            levels,
+        } = self.stores.expressions.get(n("ctor_head"))?.node
+        else {
+            return Err(Error("iota major must have a constructor head".into()));
+        };
         require(
-            matches!(self.stores.expressions.get(n("ctor_head"))?.node,
-                ExprNode::Const { slot, .. } if slot == ctor)
-                && self.stores.slots.get(ctor)?.kind == SlotKind::Constructor,
+            actual == ctor && self.stores.slots.get(ctor)?.kind == SlotKind::Constructor,
             "iota major must have a constructor head",
         )?;
+        let fields = len("fields")?;
+        if self.row.rule == "red-iota-k" {
+            require(
+                fields == 0 && n("j") == 0,
+                "K requires a single nullary constructor",
+            )?;
+            self.iota_k(rec, len("ctor_args")?, levels, len("indices")?)?;
+        } else {
+            self.optional_red(1, n("major"), n("major_reduced"))?;
+        }
         let rhs = n("rhs");
         self.stores.declaration_expr(rhs, slot.u)?;
-        let item = rec_rule(self.stores, hashes, ctor, rhs, len("fields")?)?;
+        let item = rec_rule(self.stores, hashes, ctor, rhs, fields)?;
         require(
             self.facts.rec_items.contains(&(rec, n("j"), item)),
             "iota rule does not open the recursor's computation rule",
@@ -780,6 +807,33 @@ impl Replay<'_, '_> {
             self.structural.premise(fact)?;
         }
         Ok(n("e_prime"))
+    }
+
+    fn iota_k(&self, rec: Id, params: u64, levels: Id, index_count: u64) -> Result<()> {
+        use StructuralFact::{Concat, Spine};
+        let n = |field| self.n(field);
+        self.premise(1, Fact::RecK(rec, params))?;
+        require(
+            self.premise_rank(0) == self.premise_rank(1),
+            "K admission ranks disagree",
+        )?;
+        self.premise(2, Fact::Infer(n("major"), n("major_type")))?;
+        self.optional_red(3, n("major_type"), n("family"))?;
+        self.optional_eq(4, n("major"), n("major_reduced"))?;
+        let slot = n("family_slot");
+        self.expr("family_head", ExprNode::Const { slot, levels })?;
+        require(
+            self.stores.slots.get(slot)?.kind == SlotKind::Inductive
+                && self.stores.expression_arrays.get(n("family_indices"))?.len == index_count,
+            "K major has a different inductive kind or number of indices",
+        )?;
+        self.structural
+            .premise(Spine(n("family"), n("family_head"), n("family_args")))?;
+        self.structural.premise(Concat(
+            n("ctor_args"),
+            n("family_indices"),
+            n("family_args"),
+        ))
     }
 
     fn equality(&self) -> Result<Fact> {

@@ -16,7 +16,8 @@ impl Recording {
             num_minors,
             num_indices,
             ref rules,
-            ..
+            k,
+            all: _,
         } = info.kind
         else {
             return Self::unsupported("head is not a recursor");
@@ -27,7 +28,17 @@ impl Recording {
         let Some(&major) = args.get(major_pos) else {
             return Self::unsupported("recursor is missing its major premise");
         };
-        let (reduced, red) = self.reduce(tc, major, true)?;
+        let candidate = if k {
+            tc.to_cnstr_when_k(&info, num_params, major)?
+        } else {
+            major
+        };
+        let replace = candidate != major;
+        let (reduced, red) = if replace {
+            (candidate, None)
+        } else {
+            self.reduce(tc, major, true)?
+        };
         let ctor_head = tc.env.store.app_fn(reduced);
         let ExprNode::Const(ctor, _) = tc.env.store.node(ctor_head) else {
             return Self::unsupported("major premise has no constructor head");
@@ -54,8 +65,8 @@ impl Recording {
         let prefix_app = self.apps(tc, rhs, prefix)?;
         let field_app = self.apps(tc, prefix_app, fields)?;
         let out = self.apps(tc, field_app, tail)?;
-        let mut premises = vec![(0, self.constant_fact_rank(&info)?)];
-        self.optional_red(major, reduced, red, 1, &mut premises)?;
+        let fact_rank = self.constant_fact_rank(&info)?;
+        let mut premises = vec![(0, fact_rank)];
 
         let levels = self.level_array(&levels);
         let prefix = self.expression_array(prefix);
@@ -63,37 +74,83 @@ impl Recording {
         let tail = self.expression_array(tail);
         let ctor_prefix = self.expression_array(ctor_prefix);
         let fields = self.expression_array(fields);
-        let rank = self.push(
-            "red-iota",
-            &[
-                ("e", e as u64),
-                ("e_prime", out as u64),
-                ("head", head as u64),
-                ("major", major as u64),
-                ("major_reduced", reduced as u64),
-                ("ctor_head", ctor_head as u64),
-                ("rhs", rule.rhs as u64),
-                ("rhs_shifted", rhs as u64),
-                ("prefix_app", prefix_app as u64),
-                ("field_app", field_app as u64),
-                ("args", args_id),
-                ("prefix", prefix),
-                ("indices", indices),
-                ("before_major", before),
-                ("through_major", through),
-                ("tail", tail),
-                ("ctor_args", ctor_args_id),
-                ("ctor_prefix", ctor_prefix),
-                ("fields", fields),
-                ("r", rec as u64),
-                ("k", ctor as u64),
-                ("us", levels),
-                ("j", index as u64),
-            ],
-            &premises,
-            true,
-        )?;
+        let mut row = vec![
+            ("e", e as u64),
+            ("e_prime", out as u64),
+            ("head", head as u64),
+            ("major", major as u64),
+            ("major_reduced", reduced as u64),
+            ("ctor_head", ctor_head as u64),
+            ("rhs", rule.rhs as u64),
+            ("rhs_shifted", rhs as u64),
+            ("prefix_app", prefix_app as u64),
+            ("field_app", field_app as u64),
+            ("args", args_id),
+            ("prefix", prefix),
+            ("indices", indices),
+            ("before_major", before),
+            ("through_major", through),
+            ("tail", tail),
+            ("ctor_args", ctor_args_id),
+            ("ctor_prefix", ctor_prefix),
+            ("fields", fields),
+            ("r", rec as u64),
+            ("k", ctor as u64),
+            ("us", levels),
+            ("j", index as u64),
+        ];
+        let name = if replace {
+            premises.push((1, fact_rank));
+            self.record_iota_k(
+                tc,
+                major,
+                reduced,
+                num_params as usize,
+                &mut premises,
+                &mut row,
+            )?;
+            "red-iota-k"
+        } else {
+            self.optional_red(major, reduced, red, 1, &mut premises)?;
+            "red-iota"
+        };
+        let rank = self.push(name, &row, &premises, true)?;
         self.rules.last_mut().expect("iota reduction").source_scope = Some(info.lparams);
         Ok((out, rank))
+    }
+
+    fn record_iota_k(
+        &mut self,
+        tc: &mut TypeChecker<'_>,
+        major: E,
+        replacement: E,
+        params: usize,
+        premises: &mut Vec<(usize, u64)>,
+        row: &mut Vec<(&'static str, u64)>,
+    ) -> R<()> {
+        let (ty, infer) = self.infer(tc, major, true)?;
+        let (family, red) = self.reduce(tc, ty, true)?;
+        let (head, args) = self.record_spine(tc, family)?;
+        let ExprNode::Const(slot, _) = tc.env.store.node(head) else {
+            return Self::unsupported("K major type has no inductive head");
+        };
+        let all = tc.env.store.app_args(family);
+        let Some((parameters, indices)) = all.split_at_checked(params) else {
+            return Self::unsupported("K major type is missing parameters");
+        };
+        self.concat(parameters, indices)?;
+        let indices = self.expression_array(indices);
+        premises.push((2, infer));
+        self.optional_red(ty, family, red, 3, premises)?;
+        self.optional_eq(tc, major, replacement, 4, premises)?;
+        row.extend([
+            ("major_type", ty as u64),
+            ("family", family as u64),
+            ("family_head", head as u64),
+            ("family_slot", slot as u64),
+            ("family_args", args),
+            ("family_indices", indices),
+        ]);
+        Ok(())
     }
 }

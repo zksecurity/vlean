@@ -102,6 +102,7 @@ pub(crate) enum Bus {
     ArrayOccurs,
     RecData,
     RecItem,
+    RecK,
 }
 
 impl Bus {

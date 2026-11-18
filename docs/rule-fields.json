@@ -1444,6 +1444,70 @@
       ]
     },
     {
+      "rule": "red-iota-k",
+      "fields": {
+        "e": "expression",
+        "e_prime": "expression",
+        "head": "expression",
+        "major": "expression",
+        "major_reduced": "expression",
+        "ctor_head": "expression",
+        "rhs": "expression",
+        "rhs_shifted": "expression",
+        "prefix_app": "expression",
+        "field_app": "expression",
+        "args": "expression_array",
+        "prefix": "expression_array",
+        "indices": "expression_array",
+        "before_major": "expression_array",
+        "through_major": "expression_array",
+        "tail": "expression_array",
+        "ctor_args": "expression_array",
+        "ctor_prefix": "expression_array",
+        "fields": "expression_array",
+        "r": "slot",
+        "k": "slot",
+        "us": "level_array",
+        "j": "natural",
+        "major_type": "expression",
+        "family": "expression",
+        "family_head": "expression",
+        "family_args": "expression_array",
+        "family_indices": "expression_array",
+        "family_slot": "slot"
+      },
+      "ranked": true,
+      "conclusion": "Red(e,e_prime)",
+      "premises": [
+        {
+          "fact": "RecData(r, prefix_count, index_count)",
+          "optional_equal": null
+        },
+        {
+          "fact": "RecK(r, parameter_count)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Infer(major,major_type)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Red(major_type,family)",
+          "optional_equal": [
+            "major_type",
+            "family"
+          ]
+        },
+        {
+          "fact": "DefEq(major,major_reduced)",
+          "optional_equal": [
+            "major",
+            "major_reduced"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "red-app",
       "fields": {
         "e": "expression",

@@ -97,6 +97,8 @@ pub(crate) fn import_opening(kind: u32) -> Spec {
                     ],
                     g.clone(),
                 );
+                let has_k = s.and(g.clone(), scalars[5].clone());
+                s.provide(Bus::RecK, [id.clone(), scalars[1].clone(), c(0)], has_k);
                 s.lookup(
                     Bus::RecChain,
                     [id.clone(), scalars[6].clone()]

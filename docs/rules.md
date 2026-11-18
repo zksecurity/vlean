@@ -514,6 +514,16 @@ universes and applies it to the prefix, constructor fields, and trailing argumen
 Imported recursors open their ordered rule digests through the complete import chain.
 Each chain link has fixed multiplicity one, so no unused branch can publish a rule.
 For admitted recursors, the metadata and rule digests come from inductive admission.
+The direct and family constructor rows bind every published rule to the header's
+constructor at its exact position. The direct rules determine the right-hand side
+from the constructor's type and the recursor spine. The family rules read the
+right-hand side from the header's rule array and verify its construction. Extra
+constructor rows can therefore only repeat an authenticated rule at that position.
+
+`red-iota-k` also requires the recursor's checked K flag at the same rank. It takes
+the replacement constructor's universes and parameter arguments from the inferred
+major type's inductive application. The rule checks equality of the original proof
+and the replacement, then computes with the nullary constructor as above.
 
 **Soundness.** `red-beta` is lean4lean's `WHRed` beta step, `red-delta` uses the definition's
 unfolding equation at `us`, and `red-app` reduces the head of an application. Zeta is the identity
@@ -1078,6 +1088,7 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `red-zeta` | E: `e, A, v, b, e_prime`; EA: `args, nil` | `Red(e,e_prime)` @r | — |
 | `red-delta` | E: `e, v, t, e_prime`; C: `c`; LA: `us`; N: `n` | `Red(e,e_prime)` @r | 0: `ConstValue(c)=v`; 1: `ConstType(c)=(n,t)` |
 | `red-iota` | E: `ctor_head, e, e_prime, field_app, head, major, major_reduced, prefix_app, rhs, rhs_shifted`; LA: `us`; EA: `args, before_major, ctor_args, ctor_prefix, fields, indices, prefix, tail, through_major`; C: `k, r`; N: `j` | `Red(e,e_prime)` @r | 0: `RecData(r, prefix_count, index_count)`; 1: `Red(major,major_reduced)` ? (`major=major_reduced`) |
+| `red-iota-k` | E: `ctor_head, e, e_prime, family, family_head, field_app, head, major, major_reduced, major_type, prefix_app, rhs, rhs_shifted`; LA: `us`; EA: `args, before_major, ctor_args, ctor_prefix, family_args, family_indices, fields, indices, prefix, tail, through_major`; C: `family_slot, k, r`; N: `j` | `Red(e,e_prime)` @r | 0: `RecData(r, prefix_count, index_count)`; 1: `RecK(r, parameter_count)`; 2: `Infer(major,major_type)`; 3: `Red(major_type,family)` ? (`major_type=family`); 4: `DefEq(major,major_reduced)` ? (`major=major_reduced`) |
 | `red-app` | E: `e, f, a, f_prime, e_prime` | `Red(e,e_prime)` @r | 0: `Red(f,f_prime)` |
 | `red-trans` | E: `e, e1, e2` | `Red(e,e2)` @r | 0: `Red(e,e1)`; 1: `Red(e1,e2)` |
 | `defeq-symm` | E: `a, b` | `DefEq(a,b)` @r | 0: `DefEq(b,a)` |

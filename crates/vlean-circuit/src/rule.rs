@@ -1093,7 +1093,7 @@ impl Rule<'_> {
                 self.need(Bus::LInst, [self.n("v"), us, self.n("e_prime")]);
                 self.n("e_prime")
             }
-            "iota" => self.iota(),
+            "iota" | "iota-k" => self.iota(form == "iota-k"),
             "app" => {
                 self.ex(e.clone(), APP, &[self.n("f"), self.n("a")]);
                 self.ex(self.n("e_prime"), APP, &[self.n("f_prime"), self.n("a")]);
@@ -1110,7 +1110,7 @@ impl Rule<'_> {
         self.conclusion(Bus::Red, [e, out]);
     }
 
-    fn iota(&mut self) -> E {
+    fn iota(&mut self, k_like: bool) -> E {
         let [rec, ctor, head, us] = ["r", "k", "head", "us"].map(|name| self.n(name));
         self.ex(head.clone(), CONST, &[rec.clone(), us.clone()]);
         let rec_slot = slot(&mut self.s, &self.g, rec.clone());
@@ -1132,11 +1132,13 @@ impl Rule<'_> {
         self.need(Bus::Spine, [self.n("e"), head, args.clone()]);
         let [_, _, _, nprefix, ..] = self.ea(prefix.clone());
         let [_, _, _, nindices, ..] = self.ea(indices.clone());
-        self.premise(0, Bus::RecData, [rec.clone(), nprefix, nindices]);
+        let rank = self.premise(0, Bus::RecData, [rec.clone(), nprefix, nindices.clone()]);
         self.need(Bus::Concat, [prefix.clone(), indices, before.clone()]);
         self.array(false, through.clone(), before, major.clone());
         self.need(Bus::Concat, [through, tail.clone(), args]);
-        self.optional(1, Bus::Red, major, reduced.clone());
+        if !k_like {
+            self.optional(1, Bus::Red, major, reduced.clone());
+        }
 
         let [ctor_head, ctor_args, ctor_prefix, fields, rhs, shifted, prefix_app, field_app, out] =
             [
@@ -1151,13 +1153,21 @@ impl Rule<'_> {
                 "e_prime",
             ]
             .map(|name| self.n(name));
-        self.ex(ctor_head.clone(), CONST, std::slice::from_ref(&ctor));
+        let [_, ctor_levels, _] = self
+            .ex(ctor_head.clone(), CONST, std::slice::from_ref(&ctor))
+            .fields;
         let ctor_slot = slot(&mut self.s, &self.g, ctor.clone());
         self.eq(ctor_slot.kind, c(CTOR));
         let address = self.s.record(Bus::Address, ctor, &self.g);
         self.need(Bus::Spine, [reduced, ctor_head, ctor_args.clone()]);
+        if k_like {
+            self.iota_k(rank, rec.clone(), ctor_args.clone(), ctor_levels, nindices);
+        }
         self.need(Bus::Concat, [ctor_prefix, fields.clone(), ctor_args]);
         let [_, _, _, nfields, ..] = self.ea(fields.clone());
+        if k_like {
+            self.eq(nfields.clone(), c(0));
+        }
         let node = expression(&mut self.s, &self.g, rhs.clone());
         self.eq(node.lbr, c(0));
         self.eq(node.fvb, c(0));
@@ -1172,6 +1182,33 @@ impl Rule<'_> {
         self.need(Bus::Apps, [prefix_app, fields, field_app.clone()]);
         self.need(Bus::Apps, [field_app, tail, out.clone()]);
         out
+    }
+
+    fn iota_k(&mut self, rec_rank: E, rec: E, parameters: E, levels: E, index_count: E) {
+        let [_, _, _, nparams, ..] = self.ea(parameters.clone());
+        let rank = self.premise(1, Bus::RecK, [rec, nparams]);
+        self.eq(rank, rec_rank);
+        self.eq(self.n("j"), c(0));
+        let [major, ty, family, head, family_slot, args, indices] = [
+            "major",
+            "major_type",
+            "family",
+            "family_head",
+            "family_slot",
+            "family_args",
+            "family_indices",
+        ]
+        .map(|name| self.n(name));
+        self.premise(2, Bus::Infer, [major.clone(), ty.clone()]);
+        self.optional(3, Bus::Red, ty, family.clone());
+        self.optional(4, Bus::DefEq, major, self.n("major_reduced"));
+        self.ex(head.clone(), CONST, &[family_slot.clone(), levels]);
+        let member = slot(&mut self.s, &self.g, family_slot);
+        self.eq(member.kind, c(IND));
+        self.need(Bus::Spine, [family, head, args.clone()]);
+        self.need(Bus::Concat, [parameters, indices.clone(), args]);
+        let [_, _, _, nindices, ..] = self.ea(indices);
+        self.eq(nindices, index_count);
     }
 
     fn equality(&mut self, form: &str) {

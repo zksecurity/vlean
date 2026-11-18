@@ -799,7 +799,7 @@ impl<'a> Materializer<'a> {
             }
         }
         for rule in &self.cert.rules {
-            if rule.rule == "red-iota" {
+            if matches!(rule.rule.as_str(), "red-iota" | "red-iota-k") {
                 let Field::Integer(rhs) = rule.fields["rhs"] else {
                     unreachable!("checked rule shape");
                 };
