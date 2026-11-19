@@ -6,6 +6,7 @@ import hashlib
 import json
 from pathlib import Path
 import random
+import shlex
 
 from coverage import CLASSES, distribution
 
@@ -20,8 +21,18 @@ def summary(run):
     return json.loads((run / "summary.json").read_text())
 
 
+def run_mode(data):
+    argv = shlex.split(data["command"])
+    if "--native-only" in argv:
+        return "native"
+    return "air" if "--air" in argv else "emission"
+
+
 def combine(base, raised, native=False):
     first, second = summary(base), summary(raised)
+    mode = "native" if native else "emission"
+    if run_mode(first) != mode or run_mode(second) != mode:
+        raise ValueError(f"expected two {mode} runs")
     if first["input_sha256"] != second["input_sha256"]:
         raise ValueError("export digests differ")
     follow = iter(rows(raised))
@@ -86,6 +97,8 @@ def combine(base, raised, native=False):
     for data, failures in [(first, base_failures), (report["combined"], combined_failures)]:
         data["ranked_failures"] = [{"class": key, "sub_class": sub, "declarations": count}
                                    for (key, sub), count in failures.most_common()]
+    report["provenance"] = dict(mode=mode, same_commit=first["commit"] == second["commit"],
+                                both_clean=not (first["dirty"] or second["dirty"]))
     if native:
         report["combined"].update(theorem_unfold_names=unfolded, native_rejections=rejected)
     if first.get("shard_count", 1) > 1:
@@ -124,7 +137,7 @@ def main():
             ok = [r["index"] for r in rows(args.base) if r["class"] == "ok"]
             selected = sorted(random.Random(55).sample(ok, 200))
             debugged = list(rows(args.air))
-            if ([r["index"] for r in debugged] != selected
+            if (run_mode(summary(args.air)) != "air" or [r["index"] for r in debugged] != selected
                     or any(r["class"] != "ok" or r["phase"] != "air" for r in debugged)
                     or summary(args.air)["input_sha256"] != result["default"]["input_sha256"]):
                 raise ValueError("AIR sample differs or did not pass")
