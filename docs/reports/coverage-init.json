@@ -670,6 +670,104 @@
       }
     ]
   },
+  "uncovered_evidence_groups": [
+    {
+      "evidence": "direct",
+      "steps": [
+        "quotient-import"
+      ],
+      "recorder_reason": "quotient import not supported by certificate v1",
+      "declarations": 77
+    },
+    {
+      "evidence": "native observations",
+      "steps": [
+        "quotient-reduction"
+      ],
+      "recorder_reason": "unsupported certificate step: non-constructor iota or quotient reduction",
+      "declarations": 31
+    },
+    {
+      "evidence": "native observations",
+      "steps": [
+        "string-projection-major"
+      ],
+      "recorder_reason": "no base equality rule for kernel equality (possible transitivity or extension)",
+      "declarations": 13
+    },
+    {
+      "evidence": "direct",
+      "steps": [
+        "quotient-admission"
+      ],
+      "recorder_reason": "unsupported certificate step: admission outside the base calculus",
+      "declarations": 4
+    },
+    {
+      "evidence": "native observations",
+      "steps": [
+        "Nat.succ",
+        "beq"
+      ],
+      "recorder_reason": "unsupported certificate step: non-constructor iota or quotient reduction",
+      "declarations": 3
+    },
+    {
+      "evidence": "native observations",
+      "steps": [
+        "Nat.succ",
+        "string-projection-major"
+      ],
+      "recorder_reason": "no base equality rule for kernel equality (possible transitivity or extension)",
+      "declarations": 3
+    },
+    {
+      "evidence": "native observations",
+      "steps": [
+        "Nat.succ"
+      ],
+      "recorder_reason": "unsupported certificate step: non-constructor iota or quotient reduction",
+      "declarations": 1
+    },
+    {
+      "evidence": "native observations",
+      "steps": [
+        "Nat.succ",
+        "beq",
+        "quotient-reduction"
+      ],
+      "recorder_reason": "unsupported certificate step: non-constructor iota or quotient reduction",
+      "declarations": 1
+    },
+    {
+      "evidence": "native observations",
+      "steps": [
+        "Nat.succ",
+        "quotient-reduction",
+        "sub"
+      ],
+      "recorder_reason": "unsupported certificate step: non-constructor iota or quotient reduction",
+      "declarations": 1
+    },
+    {
+      "evidence": "native observations",
+      "steps": [
+        "beq",
+        "string-projection-major",
+        "sub"
+      ],
+      "recorder_reason": "no base equality rule for kernel equality (possible transitivity or extension)",
+      "declarations": 1
+    },
+    {
+      "evidence": "native observations",
+      "steps": [
+        "quotient-reduction"
+      ],
+      "recorder_reason": "no base equality rule for kernel equality (possible transitivity or extension)",
+      "declarations": 1
+    }
+  ],
   "native_step_observations_by_outcome": {
     "Nat.succ": {
       "ok": 2012,
@@ -772,7 +870,7 @@
       "not-attempted": 0,
       "air-reject": 0
     },
-    "selection": "All 60 formerly emitting v9 names hitting a cap in the full scan. The other 22,698 replayed in the baseline.",
+    "selection": "All formerly emitting v9 names that did not replay in the full scan.",
     "indices": [
       3778,
       3953,
@@ -837,7 +935,6 @@
     ]
   },
   "shard_reproducibility": {
-    "all_non_timing_fields_match": true,
     "first": {
       "command": "/root/vlean/target/release/vlean-coverage /root/vlean-ext/exports/init.ndjson target/coverage-shard-a --shard 0/100 --seconds 60 --jobs 4",
       "commit": "9b49dc130c12a6cee7af1ab7dad39f6ea323664e",
@@ -904,6 +1001,7 @@
         "air-reject": 0
       }
     },
+    "all_non_timing_fields_match": true,
     "different_records": 0,
     "compared_fields": [
       "index",

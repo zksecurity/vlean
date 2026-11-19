@@ -2553,7 +2553,7 @@ each record by its member count.
 | Class | Evidence |
 |---|---|
 | `ok` | Emission and reference replay succeeded. The export root matches the ordered importer cores, and every import core occurs in the importer. |
-| `uncovered` | Quotient admission, a typed quotient-import failure, a successful theorem-unfolding retry, or failed emission after the native checker executed a section 13 operation. |
+| `uncovered` | Quotient admission, a typed quotient-import failure, a successful theorem-unfolding retry, or failed emission after the native checker executed an operation in `docs/rules.md` section 13. |
 | `recorder-defect` | The opaque native check accepted, reconstruction failed and no uncovered step was identified. The record includes the recorder diagnostic. |
 | `replay-reject` | Reference replay failed or a public commitment disagreed with the importer. |
 | `resource-limit` | The recorder hit its live-row guard or the supervisor stopped the unit at its wall-time or private-memory cap. |
@@ -2582,13 +2582,16 @@ and digest tables before building the tracer arena. Long-lived Linux workers for
 arena, install only the preceding constants and roll back scratch after each unit. The input
 expression index occupies shared pages. Workers intern scratch expressions separately.
 SQLite spools out-of-order completions on disk while the supervisor continues dispatching.
+The current driver streams the available ordered prefix to NDJSON. An interrupted run leaves
+that prefix and the committed rows in `rows.sqlite` in the output directory.
 The RSS sampler sums resident pages of the driver, loader and live workers every 100 ms,
 counting shared pages in each resident process.
 
 The shared arena grows with distinct expressions, names and levels. Frozen interfaces and
 worker prefixes grow with declaration count. Output disk grows with completed units. The
-current driver limits requested concurrency by the loader's resident size and worker private
-caps against a 16 GiB working-set estimate. Mathlib's earlier port run loaded 107,075,511
+current driver sizes concurrency from available memory, loader RSS and the private worker
+caps (`--working-set-mib` defaults to 16,384). Private-resident checks read `smaps_rollup`
+when worker RSS exceeds the private cap. The cost of those checks may grow with input size. Mathlib's earlier port run loaded 107,075,511
 expressions and recorded no checking result. Its importer alone peaked at 7,773,596 KiB.
 The whole-export Mathlib measurement is pending.
 
@@ -2599,11 +2602,27 @@ hit a cap (6,176 live rows, 603 wall time, six private memory), 136 were uncover
 21 had recorder defects. All native opaque checks accepted. There were zero reference
 rejections, public commitment mismatches or unexpected worker exits.
 
-The 136 uncovered declarations, ranked by their primary observation, were quotient imports
-(77), quotient reduction (32), String literal projection majors (13), `Nat.succ` on a
-literal (9), quotient admission (4), and `Nat.beq` (1). The `Nat.beq` case also executed
-`Nat.sub` and a String projection. All 21 recorder defects reported “non-constructor iota
-or quotient reduction” with no uncovered step in the accepted native path.
+The 136 uncovered declarations group as follows. Direct evidence identifies a quotient import
+or admission. For the other groups, the names describe the full set of uncovered operations
+observed during native search. The JSON report also groups each set by the recorder diagnostic.
+
+| Typed failure or set of observed steps | Declarations |
+|---|---:|
+| Quotient import | 77 |
+| Quotient reduction only | 32 |
+| String literal projection major only | 13 |
+| Quotient admission | 4 |
+| `Nat.succ` and a String literal projection major | 3 |
+| `Nat.succ` and `Nat.beq` | 3 |
+| `Nat.succ` only | 1 |
+| `Nat.succ`, `Nat.beq` and quotient reduction | 1 |
+| `Nat.succ`, quotient reduction and `Nat.sub` | 1 |
+| `Nat.beq`, a String literal projection major and `Nat.sub` | 1 |
+
+For example, `Nat.succ` evaluation also occurred in 2,012 successful declarations.
+The nine multi-step cases have no unique causal attribution from this scan. All 21 recorder
+defects reported “non-constructor iota or quotient reduction” with no uncovered step in the
+accepted native path.
 
 Over the 51,605 replayed certificates, rule rows at the median, 99th percentile and maximum
 were 1,146, 26,962 and 32,964. Largest-store sizes at those points were 543, 9,166 and
@@ -2620,7 +2639,11 @@ reconstructed all 60 v9 successes that hit the baseline row cap, including
 accounts for all 22,758 historical emitting names. A bincode sample from each old v9 shard
 failed current decoding after the certificate version removal (`8d5ba51`). The corpus was
 retained. All 1,022 retained `h4` Std block certificates passed both checkers. Commands,
-examples, the complete sample and all 50 size leaders accompany the baseline.
+examples, the complete sample and all 50 size leaders accompany the baseline. Rebuild the
+archived report with `python3 -B scripts/report-coverage-init.py`. Its `--selections` mode
+recreates the index files for the follow-ups from the full run, first reference shard and v9
+manifest. Run `python3 -B scripts/test-coverage.py` after building the release binary to test
+the Linux supervisor.
 [Whole-export Init measurements](docs/reports/coverage-init.json)
 
 ## 12. Security checklist
