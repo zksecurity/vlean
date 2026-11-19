@@ -3111,6 +3111,11 @@ maximum-length suffix fixture. The keys example emits the four pin pairs and
 per-key calculator terms. The JSON records SHA-256 hashes of the measured
 proofs. [Measurement driver](crates/vlean-join/examples/measure.rs)
 
+**Workspace acceptance.** The release workspace run passed 341 tests with
+zero failures. Cargo skipped the data-dependent link measurement by default.
+The two explicit runs of that measurement produced the unit 4650 link proofs
+used above. The workspace format check and release Clippy check passed.
+
 ## 11. Witness generation
 
 ```

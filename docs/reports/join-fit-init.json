@@ -4712,5 +4712,13 @@
       1814996503
     ]
   },
-  "source_base": "1ae7e3d"
+  "source_base": "1ae7e3d",
+  "workspace_acceptance": {
+    "release_tests_passed": 341,
+    "release_tests_failed": 0,
+    "release_tests_ignored": 1,
+    "ignored_link_measurement_explicit_runs": 2,
+    "format_check_passed": true,
+    "release_clippy_passed": true
+  }
 }
