@@ -265,7 +265,7 @@ impl Ctx {
                     &self.r(&c["axset"]),
                 ),
             ),
-            "leaf" => put("digest", leaf(&self.r(&c["core"]), u("stratum")).unwrap()),
+            "leaf" => put("digest", leaf(&self.r(&c["core"]))),
             "node" => put("digest", node(&self.r(&c["left"]), &self.r(&c["right"]))),
             "empty" => put("digest", empty()),
             "export_empty" => put("digest", export_empty()),

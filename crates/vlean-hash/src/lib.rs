@@ -742,12 +742,13 @@ pub fn core(address: &Digest, info: &Digest, axioms: &Digest) -> Digest {
     hash_tagged(tag::CORE, &[], &[*address, *info, *axioms]).unwrap()
 }
 
-pub fn leaf(core: &Digest, stratum: u64) -> Result<Digest> {
-    hash_tagged(tag::LEAF, &[stratum], &[*core])
+pub fn leaf(core: &Digest) -> Digest {
+    compress(&header(tag::LEAF, &[]).unwrap(), core)
 }
 
 pub fn node(left: &Digest, right: &Digest) -> Digest {
-    hash_tagged(tag::NODE, &[], &[*left, *right]).unwrap()
+    let inner = compress(&header(tag::NODE, &[]).unwrap(), left);
+    compress(&inner, right)
 }
 
 pub fn empty() -> Digest {

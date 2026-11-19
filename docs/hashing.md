@@ -71,7 +71,7 @@ have the same kind, the same small fields, and the same `k`; then their chains h
 and walking the chain backwards either finds a collision of `compress` or shows that the payloads
 are equal. In this encoding the final compression has the header on the left. An inner
 chain step can have a digest there. Binding and separation for the actual typed inputs are computational assumptions
-(`DESIGN.md` section 7.4 and question 20). In the pending phase B change, the accumulator
+(`DESIGN.md` section 7.4 and question 20). The accumulator
 node is an exception to this header-last argument: it absorbs its left child at H(83)
 and its right child at the resulting digest (section 7 below).
 
@@ -119,8 +119,8 @@ and its right child at the resulting digest (section 7 below).
 | 72 | `INFO_QUOT` | u | type |
 | 80 | `AXSET` | n | n axiom addresses, sorted |
 | 81 | `CORE` | | address, info, axiom set |
-| 82 | `LEAF` | stratum | core |
-| 83 | `NODE` | | left, right |
+| 82 | `LEAF` | | core |
+| 83 | `NODE` | | absorb left, then right (section 7) |
 | 84 | `EMPTY` | | |
 | 85 | `EXPORT_NODE` | | left, right |
 | 86 | `EXPORT_EMPTY` | | |
@@ -246,19 +246,13 @@ starting at element 0. The empty set is `hash([80, 0, 0, ...]; )`.
 
 ```
 core   = hash(CORE; address, info, axiom set)            3 permutations
-leaf   = hash(LEAF [stratum]; core)                       1 permutation
-node   = hash(NODE; left, right)                          2 permutations
+leaf   = hash(LEAF; core)                       1 permutation
+node   = compress(compress(H(83), left), right)                          2 permutations
 EMPTY  = hash(EMPTY; )
 ```
 
-**Pending change (`DESIGN.md` section 7.1, 2026-11-19).** The accumulator no longer has strata:
-the leaf becomes `hash(LEAF; core)` with a zero packed field. The accumulator node becomes
-`compress(compress(H(83), left), right)`, with the tag header as the initial chaining value.
-This node is the exception to the header-last argument in section 2. The formulas above,
-the tag table and `vlean-hash` describe the current implementation and change together in phase B.
-
-In the current implementation, `stratum` is a small field. The name is inside the address, so the leaf has no name field. A tree is `EMPTY`, a leaf, or a
-`NODE` of two trees (`DESIGN.md` section 7.1).
+H(83) is the eight-limb header with tag 83 and seven zeros. The name is inside
+the address. A tree is `EMPTY`, a leaf, or a `NODE` of two trees (DESIGN.md section 7.1).
 
 **Canonical shape.** For a list `x1, ..., xn` of items and a node constructor `N`, the canonical
 tree is: `E` (the empty tree) for `n = 0`; `x1` for `n = 1`; otherwise, with `m` the largest power

@@ -69,11 +69,13 @@ def name(parts):
     d=obj(32)
     for x in parts: d=packed(33,list(map(ord,x)),[d]) if isinstance(x,str) else packed(34,digits(x['num']),[d])
     return d
+def node(left,right): return compress(compress([83]+[0]*7,left),right)
 def tree(xs,export):
     if not xs:return obj(86 if export else 84)
     if len(xs)==1:return xs[0]
     m=1<<((len(xs)-1).bit_length()-1)
-    return obj(85 if export else 83,payload=[tree(xs[:m],export),tree(xs[m:],export)])
+    children=[tree(xs[:m],export),tree(xs[m:],export)]
+    return obj(85,payload=children) if export else node(*children)
 def compute(c):
     k=c['kind']; d=None
     if k=='permutation':return {'output':permutation(c['input'])}
@@ -120,8 +122,8 @@ def compute(c):
     elif k=='axset':
         xs=sorted(set(tuple(ref(x)) for x in c['addrs']));d=obj(80,[len(xs)],xs)
     elif k=='core':d=obj(81,payload=[ref(c[x]) for x in ('address','info','axset')])
-    elif k=='leaf':d=obj(82,[c['stratum']],[ref(c['core'])])
-    elif k=='node':d=obj(83,payload=[ref(c['left']),ref(c['right'])])
+    elif k=='leaf':d=obj(82,payload=[ref(c['core'])])
+    elif k=='node':d=node(ref(c['left']),ref(c['right']))
     elif k in ('empty','export_empty'):d=obj(84 if k=='empty' else 86)
     elif k=='tree':d=tree([ref(x) for x in c['items']],c['tree']=='export')
     else:raise ValueError(k)

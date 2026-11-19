@@ -41,7 +41,7 @@
 | `quot` | `eq`: REF, `members`: list of `{kind, u, type}` | `package`, `quot.kind.address`, `quot.kind.info` |
 | `axset` | `addrs`: list of REF, any order, duplicates allowed | `digest` |
 | `core` | `address`, `info`, `axset`: REF | `digest` |
-| `leaf` | `core`: REF, `lean_name`, `stratum` | `digest` |
+| `leaf` | `core`: REF | `digest` |
 | `node` | `left`, `right`: REF | `digest` |
 | `empty`, `export_empty` | | `digest` |
 | `tree` | `tree`: `"leaf"` (NODE, EMPTY) or `"export"` (EXPORT_NODE, EXPORT_EMPTY); `items`: list of REF | `digest`, the canonical tree |

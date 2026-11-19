@@ -138,16 +138,18 @@ case("axset_empty", "axset", addrs=[])
 case("axset_one", "axset", addrs=[ref("N/address")])
 case("axset_unsorted_dup", "axset", addrs=[ref("S/address"), ref("N/address"), ref("Z/address"), ref("N/address")])
 case("core_thm", "core", address=ref("thm/address"), info=ref("thm/info"), axset=ref("axset_unsorted_dup/digest"))
-case("leaf_thm", "leaf", core=ref("core_thm/digest"), stratum=7)
+case("leaf_thm", "leaf", core=ref("core_thm/digest"))
 case("core_even", "core", address=ref("evenodd/ind.0.address"), info=ref("evenodd/ind.0.info"), axset=ref("axset_empty/digest"))
-case("leaf_even", "leaf", core=ref("core_even/digest"), stratum=0)
+case("leaf_even", "leaf", core=ref("core_even/digest"))
 case("node", "node", left=ref("leaf_thm/digest"), right=ref("leaf_even/digest"))
 case("empty", "empty")
 case("export_empty", "export_empty")
 items = [ref(f"{c}/digest") for c in ["leaf_thm", "leaf_even", "core_thm", "core_even", "expr_app"]]
+# Keep the historical K export-tree inputs fixed across accumulator revisions.
+export_items = [{"digest": [776539403, 1697342315, 1408158829, 1400831059, 1060844741, 348799525, 1927534542, 1442415982]}] + items[1:]
 for n in range(6):
     case(f"leaf_tree_{n}", "tree", tree="leaf", items=items[:n])
-    case(f"export_tree_{n}", "tree", tree="export", items=items[:n])
+    case(f"export_tree_{n}", "tree", tree="export", items=export_items[:n])
 json.dump({"format": "vlean-hash test vectors v2; see docs/hashing.md and crates/vlean-hash/vectors/README.md",
            "cases": C}, open(sys.argv[1], "w"), indent=1, ensure_ascii=False)
 print(len(C), "cases")
