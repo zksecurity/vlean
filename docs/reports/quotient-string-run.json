@@ -2764,7 +2764,8 @@
       "previous_binary_sha256": "bc435a1d7a848779f14e94f970d242fb4b66ad187682309d668cb57ef6a216db",
       "matching_unit_classes": 157,
       "matching_successful_export_roots": 151,
-      "changed_cap_reasons": []
+      "changed_cap_reasons": [],
+      "matching_tracked_indexed_records": 157
     }
   },
   "raised_quotient_reducers": {
@@ -3303,7 +3304,11 @@
         "input_sha256": "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba",
         "cgroup_limit_bytes": "6442450944"
       },
-      "changed_results": []
+      "changed_results": [],
+      "shared_refusal": {
+        "units": 17,
+        "reason": "no base equality rule for kernel equality (possible transitivity or extension)"
+      }
     },
     "byte_identical_certificates": 543,
     "reviewer_native_mathlib": {
@@ -3372,7 +3377,9 @@
           "before": "wall-seconds",
           "after": "live-rows"
         }
-      ]
+      ],
+      "matching_step9_successful_roots": 11858,
+      "matching_post_quotient_successful_roots": 12433
     }
   },
   "mathlib_root_comparisons": {
@@ -4750,18 +4757,19 @@
     "clippy_exit": 0,
     "test_command": "cargo test --workspace --release",
     "test_exit": 0,
-    "passed": 367,
+    "passed": 371,
     "failed": 0,
     "ignored": 1,
     "scope_limit_bytes": 10737418240,
-    "scope_peak_bytes": 7865962496,
+    "scope_peak_bytes": 10737418240,
     "ignored_reasons": [
       "test tests::measure_link ... ignored, requires an emitted Init certificate and its real_fit K proof"
     ],
     "workspace_includes": [
       "vlean-join closed_init_tree",
       "vlean-link real proof integration tests"
-    ]
+    ],
+    "tested_code_commit": "6d2a601"
   },
   "temporary_files": {
     "groups": {
@@ -4793,5 +4801,10 @@
     "measured_allocated_bytes": 2121973760,
     "estimated_reclaimable_bytes": 1801654272,
     "note": "Coverage workers, certificates, filtered exports, logs and diagnostics from this run can be removed together after review. Shared hard links keep some blocks allocated. The original identifier regression fixture is tracked. The accounting excludes the protected benchmark and step 9 directories, the Cargo build directory and other workers\u2019 files."
+  },
+  "review_scratch_allocated_bytes": {
+    "target/review-resolution": 168587264,
+    "target/review-step7": 315392,
+    "target/release/build/vlean-circuit/528dd4c821996c8a": 198115328
   }
 }

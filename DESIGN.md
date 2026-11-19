@@ -5055,12 +5055,13 @@ to live rows. A unit can contain several declarations in an inductive block. The
 report gives both denominators and each comparison by unit index.
 
 Release acceptance on main passed the formatting check and workspace Clippy
-with warnings denied. The release workspace tests had 367 passes, zero failures
+with warnings denied. The release workspace tests after the deletion review had 371 passes, zero failures
 and 1 ignored measurement requiring a saved K proof. The recursive join
 and link proof tests passed within the 10 GiB memory scope, whose measured
-peak was 7,865,962,496 bytes. The JSON report contains the full table inventory,
+peak was 10,737,418,240 bytes. The JSON report contains the full table inventory,
 all 157 indexed outcomes, review resolutions and scratch sizes. The allocated
-footprint of this run's temporary files at acceptance was 2,121,973,760 bytes.
+footprint of the earlier step 6–8 run was 2,121,973,760 bytes. The JSON
+report lists the deletion review and rerun scratch separately.
 
 ## 12. Security checklist
 
