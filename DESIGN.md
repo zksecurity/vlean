@@ -4316,6 +4316,17 @@ at `1d42a3a` recomputes the expected after root from the three exported
 Init cores for Eq, Eq.refl and Eq.rec. The report records the SHA-256 of
 each input and output proof and the number of verified lifts per segment.
 
+All 257 consecutive recursive lifts verified at depth two. Each row below
+starts from the preceding proof. Seconds cover the prove-and-verify loop.
+The systemd scope peak includes key generation. All scopes had zero swap.
+
+| Cumulative lifts | Lifts in scope | Seconds | Peak bytes | Output proof bytes |
+|---:|---:|---:|---:|---:|
+| 65 | 65 | 1,194.77 | 1,482,067,968 | 267,354 |
+| 129 | 64 | 1,000.23 | 1,274,904,576 | 267,354 |
+| 193 | 64 | 1,036.43 | 1,291,534,336 | 267,354 |
+| 257 | 64 | 788.41 | 1,276,563,456 | 267,354 |
+
 ## 11. Witness generation
 
 ```
