@@ -61,6 +61,42 @@ fn branch(leaves: &[Digest], idx: usize) -> Vec<Level> {
     });
     path
 }
+fn check_native_pin_slots(
+    first: &vlean_join::JoinKey,
+    recursive: &vlean_join::JoinKey,
+    proof: &Proof<SC>,
+    pins: &ExpectedKeys,
+    depth: usize,
+) {
+    let expected = proof.public_values[1][8..].try_into().unwrap();
+    let mut changed = proof.clone();
+    for (offset, set) in [(1, true), (17, true), (33, depth >= 1), (50, depth >= 2)] {
+        let message = if set {
+            format!("root key pair at {offset}")
+        } else {
+            format!("unused root key at {offset}")
+        };
+        for limb in offset..offset + 16 {
+            changed.public_values[0][limb] += F::ONE;
+            assert_eq!(
+                vlean_join::verify_root(first, recursive, &changed, pins, Before::Empty, expected)
+                    .unwrap_err()
+                    .to_string(),
+                message
+            );
+            changed.public_values[0][limb] -= F::ONE;
+        }
+    }
+    let actual = &mut changed.trace_vdata[3].as_mut().unwrap().cached_commitments;
+    actual[0][7] += F::ONE;
+    assert_eq!(
+        vlean_join::verify_root(first, recursive, &changed, pins, Before::Empty, expected)
+            .unwrap_err()
+            .to_string(),
+        "root cached commitment or layout"
+    );
+}
+
 #[test]
 fn closed_init_tree() -> Result<()> {
     let names: [&[&str]; 4] = [
@@ -197,6 +233,8 @@ fn closed_init_tree() -> Result<()> {
         vlean_join::verify_root(&first, &recursive, p, pins, Before::Empty, root)
     };
     close(&final_proof, &pins, root)?;
+    check_native_pin_slots(&first, &recursive, &left, &pins, 0);
+    check_native_pin_slots(&first, &recursive, &final_proof, &pins, 1);
     // Eq.trans is the rightmost singleton batch. Use its kernel-level type
     // digest, its name and the accepted empty axiom list at the verified root.
     let last = &certs[3];
@@ -488,6 +526,7 @@ fn closed_init_tree() -> Result<()> {
         deep = recursive.prove(&[deep], plain)?;
         assert_eq!(deep.public_values[0][49], F::TWO);
     }
+    check_native_pin_slots(&first, &recursive, &deep, &pins, 2);
     for children in [[shallow.clone(), deep.clone()], [deep, shallow]] {
         let mixed = recursive.prove(&children, plain)?;
         vlean_join::verify_root(
