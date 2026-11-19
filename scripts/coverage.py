@@ -355,12 +355,15 @@ def main():
                     del top[50:]
     with args.input.open("rb") as source:
         digest = hashlib.file_digest(source, "sha256").hexdigest()
-    result = dict(command=shlex.join(command), commit=commit, dirty=dirty, load_start=start_load, load_end=os.getloadavg(), input_sha256=digest,
+    result = dict(schema=2, shard_index=args.shard[0], shard_count=args.shard[1],
+        working_set_mib=args.working_set_mib,
+        cgroup_limit_bytes=(group / "memory.max").read_text().strip() if group else None,
+        command=shlex.join(command), commit=commit, dirty=dirty, load_start=start_load, load_end=os.getloadavg(), input_sha256=digest,
         declarations=sum(classes.values()), units=sum(units.values()), classes=classes, unit_classes=units,
         sub_classes=subclasses, refused_steps=refused, observed_steps=observations, theorem_unfold_names=unfold_names, examples=examples, native_checked=checked, needs_theorem_unfolding=unfold, workers=jobs,
         rule_rows=distribution(sizes), largest_store_rows=distribution(stores),
         largest_units=[dict(name=name,rule_rows=r,largest_store=s) for r,name,s in top],
-        wall_seconds=round(time.monotonic()-start,3), load_seconds=round(load_seconds,3), peak_memory_bytes=rss[0],
+        wall_seconds=round(time.monotonic()-start,3), load_seconds=round(load_seconds,3), peak_memory_bytes=int((group / "memory.peak").read_text()) if group else rss[0],
         memory_method="cgroup memory.peak including charged cache and kernel memory" if group else "sampled sum of PSS",
         caps=dict(live_rows=args.max_rows, wall_seconds=args.seconds, private_mib=args.private_mib))
     (args.output / "summary.json").write_text(json.dumps(result,indent=2)+"\n")
