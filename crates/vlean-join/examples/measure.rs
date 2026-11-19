@@ -18,7 +18,9 @@ fn main() -> Result<()> {
         args.next()
             .ok_or_else(|| eyre::eyre!("missing output prefix"))?,
     );
-    let children = args
+    let paths: Vec<_> = args.map(PathBuf::from).collect();
+    let children = paths
+        .iter()
         .map(|p| Ok(Proof::<SC>::decode_from_bytes(&fs::read(p)?)?))
         .collect::<Result<Vec<_>>>()?;
     ensure!((1..=2).contains(&children.len()));
@@ -35,7 +37,20 @@ fn main() -> Result<()> {
         let mut proof = children.into_iter().next().unwrap();
         let link = vlean_link::LinkProver::new(vk)?;
         let pins = vlean_join::expected_keys(&link, &first, &recursive)?;
-        let after = proof.public_values[1][8..].try_into()?;
+        let mut source = vlean_import::Import::new();
+        source.read(std::io::Cursor::new(include_str!(
+            "../../../tests/lean/InitSelected.ndjson"
+        )))?;
+        let mut leaves = Vec::new();
+        for name in ["Eq", "Eq.refl", "Eq.rec"] {
+            let index = source
+                .decls
+                .iter()
+                .position(|d| source.name_string(d.name) == name)
+                .ok_or_else(|| eyre::eyre!("missing Init declaration {name}"))?;
+            leaves.push(vlean_hash::leaf(&source.core(index as u32)));
+        }
+        let after = vlean_hash::leaf_tree(&leaves);
         let check = |p: &Proof<SC>| {
             vlean_join::verify_root(
                 &first,
@@ -61,7 +76,15 @@ fn main() -> Result<()> {
                 start.elapsed().as_secs_f64()
             );
         }
-        fs::write(out.with_extension("proof"), proof.encode_to_vec()?)?;
+        let bytes = proof.encode_to_vec()?;
+        let report = json!({"lifts":count,"seconds":start.elapsed().as_secs_f64(),"scope_peak_bytes":scope_peak_bytes()?,
+            "input":paths[0],"output":out.with_extension("proof"),"proof_bytes":bytes.len(),
+            "before":vlean_hash::to_u32s(&vlean_hash::empty()),"after":vlean_hash::to_u32s(&after)});
+        fs::write(out.with_extension("proof"), bytes)?;
+        fs::write(
+            out.with_extension("json"),
+            serde_json::to_vec_pretty(&report)?,
+        )?;
         return Ok(());
     }
     let flag = children[0].public_values[0][0].as_canonical_u32();
@@ -192,19 +215,22 @@ fn main() -> Result<()> {
         .collect::<Vec<_>>());
     let bytes = proof.encode_to_vec()?;
     report["proof_bytes"] = bytes.len().into();
-    let cg = fs::read_to_string("/proc/self/cgroup")?;
-    report["scope_peak_bytes"] = fs::read_to_string(
-        PathBuf::from("/sys/fs/cgroup")
-            .join(cg.trim().trim_start_matches("0::/"))
-            .join("memory.peak"),
-    )?
-    .trim()
-    .parse::<u64>()?
-    .into();
+    report["scope_peak_bytes"] = scope_peak_bytes()?.into();
     fs::write(out.with_extension("proof"), bytes)?;
     fs::write(
         out.with_extension("json"),
         serde_json::to_vec_pretty(&report)?,
     )?;
     Ok(())
+}
+
+fn scope_peak_bytes() -> Result<u64> {
+    let cg = fs::read_to_string("/proc/self/cgroup")?;
+    Ok(fs::read_to_string(
+        PathBuf::from("/sys/fs/cgroup")
+            .join(cg.trim().trim_start_matches("0::/"))
+            .join("memory.peak"),
+    )?
+    .trim()
+    .parse::<u64>()?)
 }
