@@ -197,13 +197,28 @@ def estimate_init(base, prefix_dir, sample_dir):
     if ([r["index"] for r in sample] != indices
             or any(r["members"] != original[r["index"]] for r in sample)):
         raise ValueError("sample differs from seeded remainder selection")
-    full = measured_summary(base, list(rows(base)))
+    default_rows = list(rows(base))
+    full = measured_summary(base, default_rows)
     early = measured_summary(prefix_dir, prefix)
     survey = measured_summary(sample_dir, sample)
     if (any(run_mode(d) != "emission" or d["input_sha256"] != full["input_sha256"]
             for d in [full, early, survey]) or early["caps"] != survey["caps"]):
         raise ValueError("incompatible scans")
     population, draws = len(remaining), len(sample)
+    # Integer multiples of the inverse inclusion probabilities yield the same
+    # weighted distribution without rounding fractional certificate counts.
+    rule_sizes, store_sizes = Counter(), Counter()
+    for records, weight in ((default_rows, draws), (prefix, draws), (sample, population)):
+        for row in records:
+            if row["class"] == "ok":
+                rule_sizes[row["rule_rows"]] += weight
+                store_sizes[max(row["store_rows"].values())] += weight
+
+    def size_estimate(sizes):
+        quantiles = distribution(sizes)
+        return dict(median_estimate=quantiles["median"], p99_estimate=quantiles["p99"],
+                    maximum_observed=quantiles["maximum"])
+
     known = Counter(full["classes"])
     known["resource-limit"] = 0
     groups = dict(replayed=["ok"], stayed_capped=["resource-limit"],
@@ -240,6 +255,11 @@ def estimate_init(base, prefix_dir, sample_dir):
                            "invert equal-tailed exact hypergeometric tests for population counts, "
                            "conditional on the measured prefix and outcomes at these caps. "
                            "Intervals give marginal coverage for each outcome and exclude run-to-run timing variation.",
+                    rule_rows=size_estimate(rule_sizes), largest_store_rows=size_estimate(store_sizes),
+                    size_method="Weighted empirical quantiles among replayed certificates; default "
+                                "successes and measured prefix successes have weight one, sampled "
+                                "successes have weight remainder_units / sample_units. The maximum "
+                                "is the largest observed certificate.",
                     outcomes={k: totals(v) for k, v in groups.items()},
                     classes={k: totals([k]) for k in CLASSES}))
 
