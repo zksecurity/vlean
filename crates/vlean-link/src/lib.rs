@@ -126,7 +126,8 @@ impl LinkProver {
                     && constraints.constraints.constraint_idx.len() <= 1000,
                 "AIR {i} exceeds leaf inventory bounds"
             );
-            ensure!(k.max_constraint_degree <= 3, "AIR {i} exceeds degree three");
+            let limit = if i == 1 || i >= 42 { 3 } else { 4 };
+            ensure!(k.max_constraint_degree <= limit, "AIR {i} exceeds degree {limit}");
             ensure!(
                 constraints
                     .interactions

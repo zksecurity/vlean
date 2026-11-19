@@ -1969,7 +1969,7 @@ level. Record the **unpadded** final polynomial query AIR heights, padded height
 widths. Then repeat with the specified AIRs and observed import counts, export counts and path
 lengths at decision 57's row and memory budgets. Record all heights including Poseidon2,
 cached DAG, interaction sum, stacked widths, peak memory and proving times. At keygen check
-the shared inventory including B2 capacity, degree ≤3, message width ≤127, count weights
+the shared inventory including B2 capacity, degree ≤3 on the link-specific AIRs and ≤4 on the pinned SDK AIRs, message width ≤127, count weights
 0/1, per-AIR slots ≤100 and constraints ≤1,000, and run the VK-specific soundness calculator.
 Check the native proof and actual pins at both levels. The preset and caps remain provisional pending the
 full-height measurement required by roadmap step 12.

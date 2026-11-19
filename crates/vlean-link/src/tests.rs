@@ -5,7 +5,7 @@ use openvm_stark_backend::{
 use openvm_stark_sdk::config::app_params_with_100_bits_security;
 use p3_field::PrimeCharacteristicRing;
 use std::{fs, io::Cursor, time::Instant};
-use vlean_hash::{self as hash, Digest, ZERO};
+use vlean_hash::{self as hash, Digest};
 use vlean_trace::{
     certificate::{emit_selected, Boundary as KernelBoundary},
     env,
@@ -57,6 +57,7 @@ fn check_batch(names: &[&str], empty_exports: bool, sizing: bool) -> Result<()> 
         cert.exports.clear();
     }
     let checked = vlean_refcheck::check(&cert)?;
+    if names == ["id"] { assert!(cert.imports.is_empty()); assert_eq!(cert.exports.len(),1); }
     // K permits repeated import occurrences, including unused ones. Repeat actual
     // openings to exercise a large committed boundary on the small Init fixture.
     if sizing {
