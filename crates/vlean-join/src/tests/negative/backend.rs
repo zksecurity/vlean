@@ -45,6 +45,9 @@ impl Fixture {
         let mut airs: Vec<AirRef<SC>> = Vec::new();
         let mut ctx = Vec::new();
         for id in [1, 42, 43, 44] {
+            if !self.rows.iter().any(|(t, _)| *t == id) {
+                continue;
+            }
             airs.push(all[id].clone());
             let rows = self
                 .rows
@@ -101,6 +104,11 @@ impl Fixture {
                 }
             }
         }
+        let mut item = vec![];
+        for (fields, n) in &self.item_boundary {
+            item.push(*n);
+            item.extend_from_slice(fields);
+        }
         let mut permutations = vec![];
         for (input, count) in hashes {
             let input = input.map(F::from_u32);
@@ -112,6 +120,7 @@ impl Fixture {
             (PV, 5, 1, pvs),
             (key.sub.next_bus_idx(), 4, 0, presence),
             (HASH, 25, 0, permutations),
+            (key.sub.next_bus_idx() + 5, 19, 1, item),
         ] {
             airs.push(Arc::new(BoundaryBus { bus, width, weight }));
             ctx.push(table(rows, width, vec![]));

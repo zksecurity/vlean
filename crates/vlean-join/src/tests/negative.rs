@@ -9,6 +9,7 @@ use vlean_hash::{self as hash, Digest};
 struct Fixture {
     rows: Vec<(usize, Window)>,
     children: Vec<[Digest; 2]>,
+    item_boundary: Vec<(Vec<F>, F)>,
 }
 
 const PV: u16 = 15;
@@ -33,6 +34,7 @@ impl Fixture {
         Self {
             rows: vec![(1, w)],
             children,
+            item_boundary: vec![],
         }
     }
     fn row(&mut self, table: usize, data: Vec<F>) {
@@ -56,6 +58,13 @@ impl Fixture {
                     F::ONE,
                 );
             }
+        }
+        for (fields, n) in &self.item_boundary {
+            add(
+                key.sub.next_bus_idx() + 5,
+                fields.iter().map(PrimeField32::as_canonical_u32).collect(),
+                *n,
+            );
         }
         for (table, window) in &self.rows {
             if failures(key, *table, window) != 0 {
@@ -220,19 +229,31 @@ fn item_occurrences_require_a_root_and_positive_splits() {
     let mut bad = replace(false, &[]);
     bad.rows.extend_from_slice(&honest.rows[1..]);
     bad.check(std::slice::from_ref(&item));
-    for high in [false, true] {
-        let mut bad = honest.clone();
-        // A field encoding of a zero-size child (or wrapped byte split).
-        // Check the production branch's range demand independently of its
-        // neighbours, whose interval indices also depend on the split.
-        bad.rows[1].1.row[if high { 7 } else { 5 }] = -F::ONE;
-        let branch = &bad.rows[1].1;
-        assert_eq!(failures(&keys().0, 44, branch), 0);
-        let invalid: Vec<_> = messages(&keys().0, 44, branch, RANGE)
-            .into_iter()
-            .filter(|m| m.3[0] >= 256)
-            .collect();
-        assert_eq!(invalid.len(), 1);
+    // Isolate the branch with fixed messages for both neighbours. Test zero
+    // and a field-wrapped sum, supplying the exact implied child intervals so
+    // that only the byte domain can reject. The positive split uses the same
+    // boundary construction and a real proof.
+    for (m, q) in [(F::ONE, F::ONE), (F::ZERO, F::ONE), (-F::ONE, F::TWO)] {
+        let mut branch = honest.rows[1].clone();
+        branch.1.row[5] = m - F::ONE;
+        branch.1.row[8] = q - F::ONE;
+        let r = &branch.1.row;
+        let msg = |i, n, x: &[F]| [&[i, n][..], x, &r[19..27]].concat();
+        let item_boundary = vec![
+            (msg(F::ZERO, m + q, &r[11..19]), F::ONE),
+            (msg(F::ZERO, m, &r[27..35]), -F::ONE),
+            (msg(m, q, &r[35..43]), -F::ONE),
+        ];
+        Fixture {
+            rows: vec![branch],
+            children: vec![],
+            item_boundary,
+        }
+        .check(if m == F::ONE {
+            &[]
+        } else {
+            &[Failure::Bus(RANGE)]
+        });
     }
 }
 
