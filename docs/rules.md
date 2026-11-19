@@ -762,9 +762,10 @@ Premise indices: `infer-app` 0 and 1, `infer-lam` 0, `infer-pi` 0 to 3 as `check
 ### 6.1 Literals
 
 ```
-check-nat      kind(e) = nat    T = const(c, us)    us = lnil
+check-nat      kind(e) = nat    W(e) ≤ 2^24    T = const(c, us)    us = lnil
                Address(c) = the pinned address of Nat    ConstType(c) = (0, t) @<r   ==>  Check(e, T) @r
-check-string   likewise with kind(e) = str and the pinned address of String
+check-string   kind(e) = str    T = const(c, lnil)    Address(c) = pinned String
+               ConstType(c) = (0, t) @<r  ==>  Check(e, T) @r
 infer-nat      as check-nat, concluding Infer(e, T) @r
 infer-string   as check-string, concluding Infer(e, T) @r
 ```
@@ -1011,13 +1012,22 @@ with carry zero and covers every digit of the operands and the result, so `e'` i
 arguments; `Red(a, A)` and `Red(b, B)` give `a ≡ A` and `b ≡ B`, and `Nat.add A B ≡ A + B` holds
 for the literal values by the pinned `Nat.add`'s definition (the address authenticates it).
 
+For every binary primitive below, the semantic premise is its closed-literal
+equation in the pinned kernel's `reduce_nat` implementation. Its address
+fixes the declaration and the operand equalities transport that equation to
+the application by congruence. Division and modulus use the kernel's
+Euclidean operations, including their zero-divisor cases. This argument
+uses the pinned primitive semantics directly. The unary branch accelerates
+only `Nat.succ`. The equation `Nat.log2 0 = 0` follows by ordinary reduction
+of the exported definition.
+
 The empty canonical digit sequence denotes zero. For a successor the digit chain proves
 that the predecessor plus one is the literal. Pinning the constructor and its empty universe
 list identifies Lean's `nat_lit_to_constructor` step. The same expansion followed by
 `defeq-red` witnesses literal comparisons in `is_def_eq_offset`.
 
 Every natural field of an arithmetic rule is constrained to [0,2^28).
-This lower bound applies to every split digit, carry, index and offset.
+In particular all split digits, carries, indices and offsets are nonnegative.
 The pinned 64-bit runtime charges one 8-byte word for a scalar and eight
 bytes per used GMP limb for a large natural. For a canonical value X, let
 W(X)=max(1,ceil(bit_length(X)/64)). Successor evaluation, addition,

@@ -140,3 +140,63 @@ fn every_primitive_rule_accepts_the_pinned_lean_declaration() {
         }
     }
 }
+
+#[test]
+fn literal_typing_enforces_the_kernel_word_limit_in_both_modes() {
+    let mut cert = fixture::arithmetic(
+        include_str!("../../../tests/lean/NatArithmetic.ndjson"),
+        &["pinDiv"],
+    );
+    let mut typing = cert
+        .rules
+        .iter()
+        .find(|r| r.rule == "check-nat" || r.rule == "infer-nat")
+        .unwrap()
+        .clone();
+    let store = &mut cert.stores.expressions;
+    let mut literal = store
+        .rows
+        .iter()
+        .find(|r| matches!(r.node.node, ExprNode::Nat { .. }))
+        .unwrap()
+        .clone();
+    literal.seq = 1 + store
+        .rows
+        .iter()
+        .filter(|r| r.tag == literal.tag)
+        .map(|r| r.seq)
+        .max()
+        .unwrap();
+    typing.fields.insert(
+        "e".into(),
+        Field::Integer(literal.id(store.providers).unwrap()),
+    );
+    // This detached literal exercises typing without hashing a 128 MiB value into an export.
+    let bits = u64::from(vlean_hash::NAT_MAX_WORDS) * 64;
+    let mut digits = vec![0; bits.div_ceil(24) as usize];
+    let top = 1 << ((bits - 1) % 24);
+    *digits.last_mut().unwrap() = top;
+    literal.node.node = ExprNode::Nat { digits };
+    store.rows.push(literal);
+    cert.rules.push(typing);
+    for mode in ["check-nat", "infer-nat"] {
+        cert.rules.last_mut().unwrap().rule = mode.into();
+        for (digit, allowed) in [(top, true), (top * 2, false)] {
+            let ExprNode::Nat { digits } =
+                &mut cert.stores.expressions.rows.last_mut().unwrap().node.node
+            else {
+                unreachable!()
+            };
+            *digits.last_mut().unwrap() = digit;
+            let result = check(&cert);
+            if allowed {
+                result.unwrap();
+            } else {
+                assert!(result
+                    .unwrap_err()
+                    .to_string()
+                    .contains(&format!("({mode}): Nat literal too large")));
+            }
+        }
+    }
+}
