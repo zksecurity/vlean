@@ -1280,13 +1280,14 @@ item 6), and the five unconsumed `tele-*` and `positive-*` members left `group-t
 of interaction slots times effective height must be below the BabyBear order
 p = 2,013,265,921 (sections 8.12 and 12.1). Thus an AIR with n interactions
 has at most floor((p−1)/n) rows even before accounting for other tables.
-Measured at 948 slots, `group-natural-product` can reach padded height 2^21.
+At its measured width of 948 slots, `group-natural-product` has a maximum
+power-of-two height of 2^21 under this bound.
 For the two largest standalone tables by interaction count, `literal-chunk`
 (198) and `literal-hash` (177), the corresponding height is 2^23. For
 `expression-2` (116) it is 2^24. The first three bounds are below the leaf
 preset's 2^24 height ceiling. Other active tables share the same budget.
 The backend includes the global and per-bus bounds in its key and checks the
-height inequalities in the verifier (`stark-backend/src/keygen/mod.rs` and
+height inequalities in the verifier as described in section 10.2 (`stark-backend/src/keygen/mod.rs` and
 `stark-backend/src/verifier/mod.rs`).
 
 **Review** (2026-11-18). The construction was independently reviewed by a second model, with no
@@ -1378,7 +1379,7 @@ Known constraints:
   paths, export leaves) and the join-specific AIRs are therefore in the AIR list of both layers,
   and the ones a layer does not use are empty in its proofs. The layer flag is exposed by a
   required AIR, and each piece of layer logic must be pulled from it (section 12, item 3).
-- A child may have at most 256 AIRs. K has 198, after grouping its cold-path rules (section 8.13).
+- A child may have at most 256 AIRs. K has 201, after grouping its cold-path rules (section 8.13).
 - The recursion circuit enforces one bound on its child: the sum over AIRs of interactions per row
   times max(height, 2^l_skip) is below `max_interaction_count`. At construction it panics on any
   child key with a height constraint this bound does not imply. Every per-bus constraint of K is
@@ -3809,7 +3810,7 @@ discharged, which yields an honest conditional proof.
 | 59 | Full Mathlib emission | Defer it until accelerated Nat and quotients have rules. The shard implies about 4.5 hours at default caps and 195 hours at raised caps. Cap hits and quotient refusals dominated the shard failures, and 4,541 default-capped Init declarations observed accelerated Nat operations beyond succ and beq. | Coordinator, 2026-11-19 |
 | 60 | Raised-cap `Init` estimate | Measure the early export-order prefix and sample 400 remaining capped units because the full retry had about 15 hours left and the planned Nat rules will change the capped population. The sorted sample was subsequently stopped early, limiting the estimate to its covered index range. | Coordinator, 2026-11-19 |
 | 61 | Recorder cost priority | Run step 9 before steps 6 to 8. After step 5, 498 of 600 sampled Init units still hit a default cap. The full raised-cap Mathlib scan was estimated at 195 hours. | Coordinator, 2026-11-19 |
-| 62 | Accelerated Nat selector groups | Extend decision 49 beyond inductive admission to the accelerated Nat reductions and their digit helpers. Keep `nat-add-nil` and `nat-add-snoc` together in their own group. Measured in the section 11.17 diagnostic sample, all `red-nat-*` rows plus the addition, product, power, shift and logic helpers accounted for 21,071 of 5,742,632 rows (0.367%) across 29 Init certificates and 177 of 1,998,956 rows (0.0089%) across eight Mathlib certificates. These shares include the constructor reductions and standalone addition. | Coordinator, 2026-11-19, pending user confirmation |
+| 62 | Accelerated Nat selector groups | Extend decision 49 beyond inductive admission to the accelerated Nat reductions and their digit helpers. Keep `nat-add-nil` and `nat-add-snoc` together in their own group. Measured in the section 11.17 diagnostic sample, all `red-nat-*` rows plus the addition, product, power, shift and logic helpers accounted for 21,071 of 5,742,632 rows (0.367%) across 29 Init certificates and 177 of 1,998,956 rows (0.0089%) across eight Mathlib certificates. These shares include the constructor reductions and standalone addition. Source: the per-unit `rules` histograms in `docs/reports/recorder-cost.json` at `3dfa1ec`. | Coordinator, 2026-11-19, pending user confirmation |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
 Rows 19 to 21, 23 to 29, 34, 37, 39, 40, 41, 42, 43, 44, 45, 51, 52, and 57 were written into the draft without being put to the user as questions. They are the
