@@ -409,9 +409,9 @@ fn layer_flag_and_unused_slots() {
     for (flag, d, key, start) in [(0, 0, first, 33), (1, 0, rec, 50), (2, 1, rec, 50)] {
         let mut t = key_window(flag, d);
         assert_eq!(failures(key, 0, &t), 0);
-        t.row[14] += F::ONE;
+        t.row[14] = F::from_bool(flag == 0);
         assert_eq!(failures(key, 0, &t), 1);
-        t.row[14] -= F::ONE;
+        t.row[14] = F::from_u8(flag);
         for k in 0..16 {
             if flag == 2 {
                 t.row[14 + start + k] = F::ONE;
@@ -524,6 +524,17 @@ fn missing_or_unproved_subject_and_unary_substitution() {
         assert_eq!(invalid_compressions(&messages(key, 1, &t, 2)), 1);
     }
     let mut unary = statement(false);
+    let original: [F; 8] = unary.pv[..8].try_into().unwrap();
+    let spurious_parent = vlean_hash::node(&original, &vlean_hash::empty());
+    unary.pv[..8].copy_from_slice(&spurious_parent);
+    let changed = original
+        .iter()
+        .zip(spurious_parent)
+        .filter(|(x, y)| **x != *y)
+        .count();
+    assert!(changed > 0);
+    assert_eq!(failures(key, 1, &unary), changed);
+    unary.pv[..8].copy_from_slice(&original);
     assert!(messages(key, 1, &unary, 2).is_empty());
     for k in 0..8 {
         unary.pv[k] += F::ONE;

@@ -3096,6 +3096,21 @@ sample. The native boundary test supplies depths 255 and 256 on an otherwise
 closed deep profile and reaches STARK rejection of the altered public values.
 Depth 257 fails the native profile check.
 
+**Reproduction.** Use the section 10.6 unit-4650 certificate and real_fit
+kernel command. Use a fresh 10 GiB scope with swap disabled for each stage
+below, check available memory before entering it, and set eight Rayon threads
+and at most eight Cargo jobs. Use release mode with debug information
+disabled. Run the ignored link measurement twice with VLEAN_LINK_STRATUM set
+to 1 and 2 and VLEAN_LINK_PROOF pointing to distinct output files. Give both
+runs the same K proof and certificate. The measure example takes an output
+prefix followed by one or two child proof files. Pass the two link files to
+produce j0. Pass the first link alone to produce lift0 and pass lift0 alone
+to produce lift1. Use (j0, lift0) for j1, (j1, lift1) for j2, then (j1, j2)
+and (j2, j1) for the two mixed orders. VLEAN_WEAKEN_LEVELS=256 selects the
+maximum-length suffix fixture. The keys example emits the four pin pairs and
+per-key calculator terms. The JSON records SHA-256 hashes of the measured
+proofs. [Measurement driver](crates/vlean-join/examples/measure.rs)
+
 ## 11. Witness generation
 
 ```
