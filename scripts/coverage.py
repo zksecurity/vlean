@@ -54,7 +54,10 @@ def server(args, work):
                                preexec_fn=configure_child, env={**os.environ, "RAYON_NUM_THREADS": "1"})
     done = threading.Event()
     rss = [0]
-    memory_exits = {}
+    # A pidfd stays attached to its original process even if Linux recycles the
+    # numeric PID. Associate cap observations with the currently dispatched unit.
+    active = {}
+    active_lock = threading.Lock()
 
     def monitor():
         while not done.is_set():
@@ -76,6 +79,10 @@ def server(args, work):
                 for child in children:
                     try:
                         pid = int(child)
+                        with active_lock:
+                            attempt = active.get(pid)
+                        if attempt is None:
+                            continue
                         status = Path(f"/proc/{pid}/statm").read_text().split()
                         if int(status[1]) * os.sysconf("SC_PAGE_SIZE") <= args.private_mib << 20:
                             continue
@@ -83,8 +90,10 @@ def server(args, work):
                         private_kib = sum(int(l.split()[1]) for l in rollup
                                           if l.startswith(("Private_Dirty:", "Private_Clean:")))
                         if private_kib > args.private_mib * 1024:
-                            memory_exits[pid] = private_kib
-                            os.kill(pid, signal.SIGKILL)
+                            with active_lock:
+                                if active.get(pid) is attempt:
+                                    attempt["private_kib"] = private_kib
+                                    signal.pidfd_send_signal(attempt["pidfd"], signal.SIGKILL)
                     except (FileNotFoundError, ProcessLookupError, IndexError):
                         pass
             done.wait(.1)
@@ -94,7 +103,11 @@ def server(args, work):
     try:
         if process.stdout.readline().strip() != "ready":
             raise RuntimeError(f"loader failed ({process.wait()})")
-        yield path, rss, memory_exits
+        # This is a physical working-set estimate. The loader is shared and
+        # every additional worker may grow to its private cap.
+        loader_bytes = int(Path(f"/proc/{process.pid}/statm").read_text().split()[1]) * os.sysconf("SC_PAGE_SIZE")
+        jobs = min(args.jobs, max(1, (16 * 1024 - math.ceil(loader_bytes / 2**20)) // args.private_mib))
+        yield path, rss, (active, active_lock), jobs
     finally:
         done.set()
         sampler.join()
@@ -120,9 +133,21 @@ class Worker(threading.local):
         self.sock.close()
         self.sock = None
 
-    def run(self, unit, path, seconds, memory_exits, private_mib):
+    def run(self, unit, path, seconds, registry, private_mib):
         if not self.sock:
             self.connect(path)
+        active, lock = registry
+        try:
+            pidfd = os.pidfd_open(self.pid)
+        except ProcessLookupError:
+            # The previous response may already have reached the socket when
+            # that worker died. No request for this unit has been sent yet.
+            self.close()
+            self.connect(path)
+            pidfd = os.pidfd_open(self.pid)
+        attempt = {"pidfd": pidfd}
+        with lock:
+            active[self.pid] = attempt
         fields = dict(steps=[], reason=None, rule_rows=None, store_rows=None)
         phase = "prefix"
         start = time.monotonic()
@@ -131,19 +156,17 @@ class Worker(threading.local):
             self.sock.sendall(f"{unit['index']}\n".encode())
             while True:
                 line = self.stream.readline()
-                if not line:
+                if not line.endswith(b"\n"):
                     raise EOFError
                 event = json.loads(line)
                 fields.update(event)
                 if "class" in event:
                     break
                 phase = event["phase"]
-                if phase == "native":
-                    start = time.monotonic()
                 self.sock.settimeout(max(.001, seconds - (time.monotonic() - start)))
         except TimeoutError:
             try:
-                os.kill(self.pid, signal.SIGKILL)
+                signal.pidfd_send_signal(attempt["pidfd"], signal.SIGKILL)
             except ProcessLookupError:
                 pass
             self.close()
@@ -152,9 +175,15 @@ class Worker(threading.local):
             self.close()
             fields.update({"class": "not-attempted", "sub_class": "worker-exit",
                            "reason": f"worker exited during {phase}"})
-        if self.pid in memory_exits:
+        finally:
+            with lock:
+                active.pop(self.pid)
+            os.close(attempt["pidfd"])
+        if "private_kib" in attempt:
+            if self.sock:
+                self.close()
             fields.update({"class": "resource-limit", "sub_class": "private-mib", "reason": private_mib,
-                           "observed_private_kib": memory_exits.pop(self.pid)})
+                           "observed_private_kib": attempt["private_kib"]})
         return unit | fields | {"wall_seconds": round(time.monotonic()-start, 6)}
 
 
@@ -231,11 +260,11 @@ def main():
     unfold = 0
     with tempfile.TemporaryDirectory(dir=args.output) as temp:
         work = Path(temp)
-        with server(args, work) as (path, rss, memory_exits), (work / "manifest").open() as manifest, \
-                (args.output / "units.ndjson").open("x") as out, ThreadPoolExecutor(args.jobs) as pool:
+        with server(args, work) as (path, rss, registry, jobs), (work / "manifest").open() as manifest, \
+                (args.output / "units.ndjson").open("x") as out, ThreadPoolExecutor(jobs) as pool:
             chosen = (u for line in manifest if (u := json.loads(line))["index"] % args.shard[1] == args.shard[0]
                       and (selected is None or u["index"] in selected))
-            for row in ordered_rows(pool, lambda u: worker.run(u, path, args.seconds, memory_exits, args.private_mib), chosen, work, args.jobs):
+            for row in ordered_rows(pool, lambda u: worker.run(u, path, args.seconds, registry, args.private_mib), chosen, work, jobs):
                 print(json.dumps(row, separators=(",", ":")), file=out)
                 key = row["class"]
                 sub = row["sub_class"]
@@ -260,7 +289,7 @@ def main():
         digest = hashlib.file_digest(source, "sha256").hexdigest()
     result = dict(command=shlex.join(command), commit=commit, input_sha256=digest,
         declarations=sum(classes.values()), units=sum(units.values()), classes=classes, unit_classes=units,
-        sub_classes=subclasses, examples=examples, native_checked=checked, needs_theorem_unfolding=unfold,
+        sub_classes=subclasses, examples=examples, native_checked=checked, needs_theorem_unfolding=unfold, workers=jobs,
         rule_rows=distribution(sizes), largest_store_rows=distribution(stores),
         largest_units=[dict(name=name,rule_rows=r,largest_store=s) for r,name,s in top],
         wall_seconds=round(time.monotonic()-start,3), sampled_peak_rss_bytes=rss[0],
