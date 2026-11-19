@@ -100,6 +100,7 @@ impl Rule<'_> {
         let address = match form {
             "nat-div" | "nat-div-zero" => vlean_hash::nat_div_address(),
             "nat-mod" | "nat-mod-zero" => vlean_hash::nat_mod_address(),
+            "nat-gcd-left" | "nat-gcd-right" => vlean_hash::nat_gcd_address(),
             "nat-mul" => vlean_hash::nat_mul_address(),
             "nat-add" => vlean_hash::nat_add_address(),
             "nat-sub" | "nat-sub-trunc" => vlean_hash::nat_sub_address(),
@@ -134,6 +135,23 @@ impl Rule<'_> {
             self.complete_nat_sum([product, rem.clone(), left]);
             self.complete_nat_sum([rem.clone(), gap, right]);
             self.eq(out.clone(), if form == "nat-div" { q } else { rem });
+            return out;
+        }
+        if matches!(form, "nat-gcd-left" | "nat-gcd-right") {
+            let [x, y, u, v, ua, vb] = ["x", "y", "u", "v", "ua", "vb"].map(|s| self.n(s));
+            for ids in [
+                [out.clone(), x, left.clone()],
+                [out.clone(), y, right.clone()],
+                [u, left, ua.clone()],
+                [v, right, vb.clone()],
+            ] {
+                self.need(Bus::NatProduct, ids);
+            }
+            self.complete_nat_sum(if form == "nat-gcd-left" {
+                [vb, out.clone(), ua]
+            } else {
+                [ua, out.clone(), vb]
+            });
             return out;
         }
         if form == "nat-mul" {

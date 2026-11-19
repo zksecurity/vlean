@@ -137,6 +137,8 @@ pub(crate) const GROUPS: &[(&str, &[&str])] = &[
             "nat-product-small",
             "nat-product-complete",
             "red-nat-mul",
+            "red-nat-gcd-left",
+            "red-nat-gcd-right",
             "red-nat-div",
             "red-nat-mod",
             "red-nat-div-zero",

@@ -498,6 +498,14 @@ pub fn nat_mod_address() -> Digest {
     ])
 }
 
+/// Pinned Lean v4.36.0 address of Nat.gcd.
+pub fn nat_gcd_address() -> Digest {
+    from_u32s([
+        0x604fec98, 0x649854e4, 0x6ce7eddd, 0x07b409a4, 0x5112a5a5, 0x2886db97, 0x17b9597e,
+        0x29e84d87,
+    ])
+}
+
 /// Address of Nat.add in the pinned Lean v4.36.0 Init export.
 /// `crates/vlean-import/tests/pinned_addresses.rs` derives it with the importer.
 pub fn nat_add_address() -> Digest {

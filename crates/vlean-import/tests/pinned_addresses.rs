@@ -52,5 +52,6 @@ fn natural_arithmetic_addresses_match_the_init_export() {
     assert_eq!(address(&importer, "Nat.mul"), hash::nat_mul_address());
     assert_eq!(address(&importer, "Nat.div"), hash::nat_div_address());
     assert_eq!(address(&importer, "Nat.mod"), hash::nat_mod_address());
+    assert_eq!(address(&importer, "Nat.gcd"), hash::nat_gcd_address());
     assert_eq!(address(&importer, "Nat.sub"), hash::nat_sub_address());
 }

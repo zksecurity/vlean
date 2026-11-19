@@ -148,7 +148,7 @@ impl Recording {
             return Ok(None);
         }
         let operation = tc.env.prims.nat_ops.get(&id).copied();
-        if let Some(name @ ("mul" | "div" | "mod")) = operation {
+        if let Some(name @ ("mul" | "div" | "mod" | "gcd")) = operation {
             return self.alternative(|r| {
                 let (left, m) = Self::literal_operand(tc, a)?;
                 let (right, n) = Self::literal_operand(tc, b)?;
@@ -160,6 +160,52 @@ impl Recording {
                 let rule = if name == "mul" {
                     r.record_product(tc, left, right, out)?;
                     "red-nat-mul"
+                } else if name == "gcd" {
+                    use num_bigint::{BigInt, BigUint};
+                    use num_integer::Integer;
+                    let a = &tc.env.store.nats[m as usize];
+                    let b = &tc.env.store.nats[n as usize];
+                    let bezout = BigInt::from(a.clone()).extended_gcd(&BigInt::from(b.clone()));
+                    let g = bezout.gcd.magnitude();
+                    let (x, y) = if g.bits() == 0 {
+                        (BigUint::default(), BigUint::default())
+                    } else {
+                        (a / g, b / g)
+                    };
+                    let (u, v) = (bezout.x.magnitude(), bezout.y.magnitude());
+                    let (ua, vb) = (a * u, b * v);
+                    let positive = ua >= vb;
+                    let [x, y, u, v, ua, vb] =
+                        [x, y, u.clone(), v.clone(), ua, vb].map(|n| tc.env.store.nat_lit(n));
+                    for (a, b, p) in [
+                        (out, x, left),
+                        (out, y, right),
+                        (u, left, ua),
+                        (v, right, vb),
+                    ] {
+                        r.record_product(tc, a, b, p)?;
+                    }
+                    r.record_nat_sum(
+                        tc,
+                        if positive {
+                            [vb, out, ua]
+                        } else {
+                            [ua, out, vb]
+                        },
+                    )?;
+                    aux.extend([
+                        ("x", x as u64),
+                        ("y", y as u64),
+                        ("u", u as u64),
+                        ("v", v as u64),
+                        ("ua", ua as u64),
+                        ("vb", vb as u64),
+                    ]);
+                    if positive {
+                        "red-nat-gcd-left"
+                    } else {
+                        "red-nat-gcd-right"
+                    }
                 } else if tc.env.store.nats[n as usize].bits() == 0 {
                     if name == "div" {
                         "red-nat-div-zero"

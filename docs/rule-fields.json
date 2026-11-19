@@ -2797,6 +2797,92 @@
       ]
     },
     {
+      "rule": "red-nat-gcd-left",
+      "fields": {
+        "e": "expression",
+        "e_prime": "expression",
+        "f": "expression",
+        "op": "expression",
+        "a": "expression",
+        "b": "expression",
+        "A": "expression",
+        "B": "expression",
+        "t": "expression",
+        "x": "expression",
+        "y": "expression",
+        "u": "expression",
+        "v": "expression",
+        "ua": "expression",
+        "vb": "expression",
+        "c": "slot"
+      },
+      "ranked": true,
+      "conclusion": "Red(e,e_prime)",
+      "premises": [
+        {
+          "fact": "DefEq(a,A)",
+          "optional_equal": [
+            "a",
+            "A"
+          ]
+        },
+        {
+          "fact": "DefEq(b,B)",
+          "optional_equal": [
+            "b",
+            "B"
+          ]
+        },
+        {
+          "fact": "ConstType(c)=(0,t)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "red-nat-gcd-right",
+      "fields": {
+        "e": "expression",
+        "e_prime": "expression",
+        "f": "expression",
+        "op": "expression",
+        "a": "expression",
+        "b": "expression",
+        "A": "expression",
+        "B": "expression",
+        "t": "expression",
+        "x": "expression",
+        "y": "expression",
+        "u": "expression",
+        "v": "expression",
+        "ua": "expression",
+        "vb": "expression",
+        "c": "slot"
+      },
+      "ranked": true,
+      "conclusion": "Red(e,e_prime)",
+      "premises": [
+        {
+          "fact": "DefEq(a,A)",
+          "optional_equal": [
+            "a",
+            "A"
+          ]
+        },
+        {
+          "fact": "DefEq(b,B)",
+          "optional_equal": [
+            "b",
+            "B"
+          ]
+        },
+        {
+          "fact": "ConstType(c)=(0,t)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
       "rule": "red-nat-add",
       "fields": {
         "e": "expression",

@@ -78,6 +78,7 @@ impl Replay<'_, '_> {
         let op_address = match rule {
             "red-nat-div" | "red-nat-div-zero" => hash::nat_div_address(),
             "red-nat-mod" | "red-nat-mod-zero" => hash::nat_mod_address(),
+            "red-nat-gcd-left" | "red-nat-gcd-right" => hash::nat_gcd_address(),
             "red-nat-mul" => hash::nat_mul_address(),
             "red-nat-add" => hash::nat_add_address(),
             "red-nat-sub" | "red-nat-sub-trunc" => hash::nat_sub_address(),
@@ -130,6 +131,24 @@ impl Replay<'_, '_> {
                     out == if rule == "red-nat-div" { q } else { rem },
                     "incorrect division result",
                 )?;
+                return Ok(out);
+            }
+            if matches!(rule, "red-nat-gcd-left" | "red-nat-gcd-right") {
+                let [x, y, u, v, ua, vb] = ["x", "y", "u", "v", "ua", "vb"].map(|s| self.n(s));
+                for (a, b, r) in [
+                    (out, x, left),
+                    (out, y, right),
+                    (u, left, ua),
+                    (v, right, vb),
+                ] {
+                    self.structural
+                        .premise(StructuralFact::NatProduct(a, b, r))?;
+                }
+                if rule == "red-nat-gcd-left" {
+                    self.complete_nat_sum(vb, out, ua)?;
+                } else {
+                    self.complete_nat_sum(ua, out, vb)?;
+                }
                 return Ok(out);
             }
             if rule == "red-nat-mul" {

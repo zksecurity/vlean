@@ -3231,6 +3231,70 @@ fn euclidean_division_matches_big_integers() {
     }
 }
 
+fn arithmetic_fixture(terms: &[(u64, &num_bigint::BigUint)]) -> String {
+    // Replace original export tokens once. A generated number may itself equal a placeholder.
+    NAT_ARITHMETIC
+        .lines()
+        .map(|line| {
+            if let Some((head, tail)) = line.split_once("\"natVal\":\"") {
+                if let Some((_, value)) = terms.iter().find(|(token, _)| {
+                    tail.strip_suffix("\"}").and_then(|s| s.parse::<u64>().ok()) == Some(*token)
+                }) {
+                    return format!("{head}\"natVal\":\"{value}\"}}\n");
+                }
+            }
+            format!("{line}\n")
+        })
+        .collect()
+}
+
+#[test]
+fn bezout_certificates_determine_the_gcd() {
+    use num_bigint::BigUint;
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+    let cases = natural_operands();
+    for (i, a) in cases.iter().enumerate() {
+        let b = if i == 0 || i == 3 {
+            BigUint::default()
+        } else if i == 1 {
+            cases[0].clone()
+        } else {
+            &cases[i - 1] + 3u32
+        };
+        let (mut g, mut rem) = (a.clone(), b.clone());
+        while rem.bits() != 0 {
+            (g, rem) = (rem.clone(), &g % &rem);
+        }
+        let cert = emit(
+            &arithmetic_fixture(&[(1800018, a), (2700027, &b), (900009, &g)]),
+            &["literalGcd"],
+        );
+        let row = cert
+            .rules
+            .iter()
+            .find(|r| r.rule.starts_with("red-nat-gcd-"))
+            .unwrap();
+        vlean_refcheck::check(&cert).unwrap();
+        engine.debug(
+            &circuit.airs(),
+            &proving_ctx(&circuit.traces(&cert, &vk).unwrap()),
+        );
+        if i == 5 {
+            for (key, src) in [("u", "A"), ("e_prime", "B")] {
+                let mut extra = row.clone();
+                extra.fields.insert(key.into(), row.fields[src].clone());
+                let mut bad = cert.clone();
+                bad.rules.push(extra);
+                assert!(vlean_refcheck::check(&bad).is_err());
+                let (traces, _) = crate::witness::build(&circuit, &bad, &vk).unwrap();
+                reject_trace(&engine, &circuit, &traces, key);
+            }
+        }
+    }
+}
+
 #[test]
 fn power_of_two_reuses_certified_doublings() {
     let cert = emit(LITERALS, &["literalPower"]);

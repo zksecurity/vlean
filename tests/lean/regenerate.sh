@@ -21,4 +21,4 @@ lean tests/lean/NestedAdmission.lean -o tests/lean/NestedAdmission.olean
 lean tests/lean/LiteralAdmission.lean -o tests/lean/LiteralAdmission.olean
 "$exporter" LiteralAdmission -- LiteralIndex StringIndex computedLiteralIndex literalZeroIndex literalSuccessorIndex literalBleTrue literalBleFalse literalPower literalBleEqual > tests/lean/LiteralAdmission.ndjson
 lean tests/lean/NatArithmetic.lean -o tests/lean/NatArithmetic.olean
-"$exporter" NatArithmetic -- literalBeqTrue literalBeqFalse literalSub literalSubTrunc literalMul literalDiv literalMod > tests/lean/NatArithmetic.ndjson
+"$exporter" NatArithmetic -- literalBeqTrue literalBeqFalse literalSub literalSubTrunc literalMul literalDiv literalMod literalGcd > tests/lean/NatArithmetic.ndjson
