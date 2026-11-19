@@ -13,6 +13,10 @@ nested inductive admission, checked in the circuit since the nested seal is in r
 section 11.13. Adversarial certificates for inductive admission (declarations the kernel
 rejects) are in section 11.14.
 
+The section 7 link is implemented in `crates/vlean-link`. Section 10.12 records the B1
+measurements. The join still implements the earlier draft pending B2. Decision 77 was
+confirmed by the user on 2026-11-19.
+
 This document records the architecture agreed in the initial design session. It is the single
 source of truth for the design and is written to be read without access to that session. The work
 plan and its status are in `ROADMAP.md`.
@@ -3996,6 +4000,89 @@ edge, mixed-depth children, mode arity and per-key totals. At B2, measure the in
 for the 47-AIR L child and compare the resulting J0 and J frames. With two leaf-preset
 children the measured 295,448 final-query rows already pad to the 2^19 ceiling.
 
+### 10.12 Link implementation and measurements (B1)
+
+**Witness.** The planner supplies a `vlean_link::Boundary` alongside one K proof.
+Its `before` and `anchor` fields are eight-limb digests. `anchor_path` is a slice of
+`Level` records in order from the anchor to the before root. Each carries one sibling
+digest and a `current_on_right` bit. `append` selects node(anchor, X) when true and
+X when false. The link computes the after root. `imports` lists one `Opening` per
+K occurrence, in fold order, with its core digest and its own leaf-to-before path.
+`export_payloads` lists the eight-limb CORE payload chains in K export order.
+The prover recomputes both K boundary digests and compares the indexed public values.
+A zero-level opening contributes one terminal row. The single-path table can
+also be registered by a join using the same bus offset and layout.
+
+**Generated key.** The leaf preset met its original limits. The generated
+inventory agreed with every row of the section 10.10 estimate. The test
+compares each AIR's total width including cache, registered slots and scalar
+equations with those estimates. It checks required and optional indices,
+public-value counts, message widths, count weights and degree limits.
+The longest custom private message has 33 fields. The largest stock AIRs have
+78 slots and 282 equations respectively. The backend VK-specific calculator
+returned **100.011720 bits** against the 100-bit target.
+
+| AIR indices | Columns | Registered slots | Scalar equations |
+|---|---:|---:|---:|
+| 0 | 71 | 70 | 218 |
+| 1 | 56 | 25 | 42 |
+| 2–41 | 1,563 | 503 | 2,236 |
+| 42 | 44 | 4 | 56 |
+| 43 | 45 | 5 | 38 |
+| 44 | 26 | 3 | 1 |
+| 45 | 77 | 18 | 3 |
+| 46 | 76 | 7 | 62 |
+| Total (47 of 50 AIRs) | 1,958 of 2,000 | 635 | 2,656 |
+
+**CPU measurement.** Init unit 25,900 (`List.findFinIdx?_eq_none_iff`) used the
+retained certificate from section 11.16. The saved historical K proof failed the
+independently regenerated pin check. We regenerated K under app(24) and proved
+and verified its link. The link had 51 imports and one export. The fixture placed
+every import at depth 20 and filled the root using an empty anchor path. AIR 42
+used 52 live rows, AIR 43 used 1,071 (1,020 steps and 51 terminals), AIR 44 one,
+AIR 45 zero and AIR 46 one. Padded heights for AIRs 42–46 were 64, 2,048, 1, 1
+and 1. The maximum was the cached expression table at 262,144 rows.
+The measured link had 30,102,604 padded cells and stacked width 13 common,
+15 total. [Per-AIR inventory and trace heights](docs/reports/b1-link.json)
+
+| Stage | Proving seconds | Scope peak bytes | Encoded proof bytes |
+|---|---:|---:|---:|
+| K | 36.19 | 2,477,096,960 | 513,034 |
+| L | 26.54 | 3,987,374,080 | 474,162 |
+
+The link AIRs and trace construction were committed at `25884ee`. This run
+included the height and stacked-width checks committed in `d0006ae`. The two
+timings cover the CPU prove call. Peaks cover each whole command, including key
+and trace generation and native verification. These are single runs on a shared
+machine. Planner-selected paths, larger batches, GPU proving and the new join
+keys are unmeasured.
+
+```sh
+export CARGO_TARGET_DIR="$PWD/target" CARGO_BUILD_JOBS=8 RAYON_NUM_THREADS=8
+scope() {
+    free -h
+    timeout 15m systemd-run --user --scope -p MemoryMax=10G -p MemorySwapMax=0 "$@"
+}
+cert="$PWD/target/step5-fit-certs/25900.bin"
+scope cargo run --release -p vlean-spike --example real_fit -- kernel "$cert" target/b1-k
+scope env VLEAN_LINK_CHILD="$PWD/target/b1-k" VLEAN_LINK_CERT="$cert" \
+    VLEAN_LINK_PROOF="$PWD/target/b1-link.proof" VLEAN_LINK_REPORT="$PWD/target/b1-link.json" \
+    cargo test --release -p vlean-link tests::measure_link -- --ignored --exact
+```
+
+**K pin.** The `vlean-join` example `keys` at `507786b` printed this cache commitment
+and pre-hash in canonical BabyBear limbs, in order.
+
+```text
+cache    [275264102, 488625363, 39642526, 1383566871, 1366253783, 1834163934, 1926291706, 355694493]
+pre-hash [759949816, 127543777, 131902169, 1238353988, 1065106210, 1355980177, 279683713, 1495869908]
+```
+
+**Deviations from 10.10.** The implementation uses the specified equations, bus
+offsets, layouts and preset. The B1 clarifications in sections 10.9 and 10.10
+identify the fixed bus offsets, the live-row gates, the witness representation and
+the authoritative estimates.
+
 ## 11. Witness generation
 
 ```
@@ -6526,7 +6613,7 @@ assumption elsewhere.
 | Confirmation of the nested block encoding (`docs/hashing.md` section 9, specified as implemented and proposed as final, Appendix A row 52) | the owner's confirmation of decision 38 (row 52; left open on 2026-11-18, assumed meanwhile) (non-nested blocks are fixed by `docs/hashing.md` section 5.2) |
 | General staged admission and recursor construction, inductive reduction and equality, literals, projections, and quotients | milestones M3 and M4 (current telescope opening and closing, hashing, positivity and admission rules are specified in `docs/rules.md`) |
 | Bit widths of identifiers, ranks, strata, fv-levels, and universe-parameter indices; maximum Merkle path length | real values after step 5 (the toy used 10 bits throughout, section 10.3 item 9). Strata no longer exist, and circuit paths have 0 to 256 levels (section 7.1). Section 10.5 proposed 24-bit strata and 0–256 path levels pending full-height sizing. |
-| Implementation and measured fit of the section 7 link and join | Sections 10.10 and 10.11 specify the column-level layout, buses and key estimates. B1 and B2 implement them and check the generated keys, common frame, recursive fixed point and trace heights |
+| Implementation and measured fit of the section 7 join | B2 implements section 10.11 and checks both generated keys, the common frame, the recursive fixed point and trace heights against the 47-AIR B1 link child (section 10.12) |
 | Manifest format of a published library; a convention for the before root of a library with several dependencies | phase B planner (section 7.6; drafting choice in row 73) |
 | Kernel key sets for libraries checked under different kernel keys | the user (section 14, question 11) |
 | Library batch time/heap/row budgets beyond the explicit A2 coverage-scan cap (section 11.8) | phase D planner measurements |

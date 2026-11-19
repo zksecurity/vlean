@@ -1,0 +1,487 @@
+{
+  "airs": [
+    {
+      "columns": 71,
+      "constraints": 218,
+      "degree": 4,
+      "enabled_rows": null,
+      "height": 1,
+      "id": 0,
+      "interactions": 70,
+      "name": "VerifierPvsAir"
+    },
+    {
+      "columns": 56,
+      "constraints": 42,
+      "degree": 3,
+      "enabled_rows": null,
+      "height": 1,
+      "id": 1,
+      "interactions": 25,
+      "name": "StatementAir"
+    },
+    {
+      "columns": 2,
+      "constraints": 2,
+      "degree": 2,
+      "enabled_rows": null,
+      "height": 1,
+      "id": 2,
+      "interactions": 1,
+      "name": "UnsetPvsAir"
+    },
+    {
+      "columns": 36,
+      "constraints": 16,
+      "degree": 4,
+      "enabled_rows": null,
+      "height": 262144,
+      "id": 3,
+      "interactions": 26,
+      "name": "SymbolicExpressionAir<BabyBearParameters>"
+    },
+    {
+      "columns": 29,
+      "constraints": 41,
+      "degree": 4,
+      "enabled_rows": null,
+      "height": 128,
+      "id": 4,
+      "interactions": 17,
+      "name": "FractionsFolderAir"
+    },
+    {
+      "columns": 24,
+      "constraints": 46,
+      "degree": 4,
+      "enabled_rows": null,
+      "height": 64,
+      "id": 5,
+      "interactions": 14,
+      "name": "UnivariateSumcheckAir"
+    },
+    {
+      "columns": 33,
+      "constraints": 60,
+      "degree": 4,
+      "enabled_rows": null,
+      "height": 64,
+      "id": 6,
+      "interactions": 14,
+      "name": "MultilinearSumcheckAir"
+    },
+    {
+      "columns": 41,
+      "constraints": 65,
+      "degree": 4,
+      "enabled_rows": null,
+      "height": 32,
+      "id": 7,
+      "interactions": 10,
+      "name": "EqNsAir"
+    },
+    {
+      "columns": 25,
+      "constraints": 65,
+      "degree": 4,
+      "enabled_rows": null,
+      "height": 32768,
+      "id": 8,
+      "interactions": 3,
+      "name": "Eq3bAir"
+    },
+    {
+      "columns": 17,
+      "constraints": 48,
+      "degree": 4,
+      "enabled_rows": null,
+      "height": 16,
+      "id": 9,
+      "interactions": 5,
+      "name": "EqSharpUniAir"
+    },
+    {
+      "columns": 17,
+      "constraints": 25,
+      "degree": 4,
+      "enabled_rows": null,
+      "height": 16,
+      "id": 10,
+      "interactions": 3,
+      "name": "EqSharpUniReceiverAir"
+    },
+    {
+      "columns": 16,
+      "constraints": 31,
+      "degree": 4,
+      "enabled_rows": null,
+      "height": 8,
+      "id": 11,
+      "interactions": 3,
+      "name": "EqUniAir"
+    },
+    {
+      "columns": 32,
+      "constraints": 68,
+      "degree": 4,
+      "enabled_rows": null,
+      "height": 512,
+      "id": 12,
+      "interactions": 7,
+      "name": "ExpressionClaimAir"
+    },
+    {
+      "columns": 37,
+      "constraints": 94,
+      "degree": 4,
+      "enabled_rows": null,
+      "height": 16384,
+      "id": 13,
+      "interactions": 13,
+      "name": "InteractionsFoldingAir"
+    },
+    {
+      "columns": 25,
+      "constraints": 42,
+      "degree": 4,
+      "enabled_rows": null,
+      "height": 4096,
+      "id": 14,
+      "interactions": 10,
+      "name": "ConstraintsFoldingAir"
+    },
+    {
+      "columns": 40,
+      "constraints": 83,
+      "degree": 4,
+      "enabled_rows": null,
+      "height": 16,
+      "id": 15,
+      "interactions": 8,
+      "name": "EqNegAir"
+    },
+    {
+      "columns": 44,
+      "constraints": 84,
+      "degree": 4,
+      "enabled_rows": null,
+      "height": 16384,
+      "id": 16,
+      "interactions": 17,
+      "name": "TranscriptAir"
+    },
+    {
+      "columns": 301,
+      "constraints": 282,
+      "degree": 3,
+      "enabled_rows": 29240,
+      "height": 32768,
+      "id": 17,
+      "interactions": 2,
+      "name": "Poseidon2Air<BabyBearParameters>, 1>"
+    },
+    {
+      "columns": 38,
+      "constraints": 22,
+      "degree": 3,
+      "enabled_rows": null,
+      "height": 16384,
+      "id": 18,
+      "interactions": 6,
+      "name": "MerkleVerifyAir"
+    },
+    {
+      "columns": 56,
+      "constraints": 99,
+      "degree": 4,
+      "enabled_rows": null,
+      "height": 256,
+      "id": 19,
+      "interactions": 78,
+      "name": "ProofShapeAir<4, 8>"
+    },
+    {
+      "columns": 8,
+      "constraints": 18,
+      "degree": 4,
+      "enabled_rows": null,
+      "height": 16,
+      "id": 20,
+      "interactions": 4,
+      "name": "PublicValuesAir"
+    },
+    {
+      "columns": 2,
+      "constraints": 3,
+      "degree": 2,
+      "enabled_rows": null,
+      "height": 256,
+      "id": 21,
+      "interactions": 1,
+      "name": "RangeCheckerAir<8>"
+    },
+    {
+      "columns": 26,
+      "constraints": 19,
+      "degree": 4,
+      "enabled_rows": null,
+      "height": 1,
+      "id": 22,
+      "interactions": 19,
+      "name": "GkrInputAir"
+    },
+    {
+      "columns": 46,
+      "constraints": 38,
+      "degree": 4,
+      "enabled_rows": null,
+      "height": 32,
+      "id": 23,
+      "interactions": 30,
+      "name": "GkrLayerAir"
+    },
+    {
+      "columns": 45,
+      "constraints": 59,
+      "degree": 4,
+      "enabled_rows": null,
+      "height": 256,
+      "id": 24,
+      "interactions": 21,
+      "name": "GkrLayerSumcheckAir"
+    },
+    {
+      "columns": 10,
+      "constraints": 17,
+      "degree": 4,
+      "enabled_rows": null,
+      "height": 1,
+      "id": 25,
+      "interactions": 7,
+      "name": "GkrXiSamplerAir"
+    },
+    {
+      "columns": 63,
+      "constraints": 98,
+      "degree": 4,
+      "enabled_rows": null,
+      "height": 8192,
+      "id": 26,
+      "interactions": 22,
+      "name": "OpeningClaimsAir"
+    },
+    {
+      "columns": 27,
+      "constraints": 54,
+      "degree": 4,
+      "enabled_rows": null,
+      "height": 32,
+      "id": 27,
+      "interactions": 13,
+      "name": "UnivariateRoundAir"
+    },
+    {
+      "columns": 57,
+      "constraints": 69,
+      "degree": 4,
+      "enabled_rows": null,
+      "height": 32,
+      "id": 28,
+      "interactions": 21,
+      "name": "SumcheckRoundsAir"
+    },
+    {
+      "columns": 35,
+      "constraints": 57,
+      "degree": 4,
+      "enabled_rows": null,
+      "height": 2048,
+      "id": 29,
+      "interactions": 17,
+      "name": "StackingClaimsAir"
+    },
+    {
+      "columns": 51,
+      "constraints": 89,
+      "degree": 4,
+      "enabled_rows": null,
+      "height": 8,
+      "id": 30,
+      "interactions": 8,
+      "name": "EqBaseAir"
+    },
+    {
+      "columns": 16,
+      "constraints": 24,
+      "degree": 4,
+      "enabled_rows": null,
+      "height": 16384,
+      "id": 31,
+      "interactions": 5,
+      "name": "EqBitsAir"
+    },
+    {
+      "columns": 47,
+      "constraints": 30,
+      "degree": 4,
+      "enabled_rows": null,
+      "height": 4,
+      "id": 32,
+      "interactions": 31,
+      "name": "WhirRoundAir"
+    },
+    {
+      "columns": 38,
+      "constraints": 47,
+      "degree": 4,
+      "enabled_rows": null,
+      "height": 16,
+      "id": 33,
+      "interactions": 19,
+      "name": "SumcheckAir"
+    },
+    {
+      "columns": 32,
+      "constraints": 51,
+      "degree": 4,
+      "enabled_rows": null,
+      "height": 512,
+      "id": 34,
+      "interactions": 5,
+      "name": "WhirQueryAir"
+    },
+    {
+      "columns": 89,
+      "constraints": 145,
+      "degree": 4,
+      "enabled_rows": null,
+      "height": 4096,
+      "id": 35,
+      "interactions": 13,
+      "name": "InitialOpenedValuesAir"
+    },
+    {
+      "columns": 28,
+      "constraints": 42,
+      "degree": 4,
+      "enabled_rows": null,
+      "height": 4096,
+      "id": 36,
+      "interactions": 4,
+      "name": "NonInitialOpenedValuesAir"
+    },
+    {
+      "columns": 31,
+      "constraints": 15,
+      "degree": 3,
+      "enabled_rows": null,
+      "height": 8192,
+      "id": 37,
+      "interactions": 4,
+      "name": "WhirFoldingAir"
+    },
+    {
+      "columns": 34,
+      "constraints": 19,
+      "degree": 4,
+      "enabled_rows": null,
+      "height": 512,
+      "id": 38,
+      "interactions": 13,
+      "name": "FinalPolyMleEvalAir"
+    },
+    {
+      "columns": 45,
+      "constraints": 120,
+      "degree": 4,
+      "enabled_rows": 117800,
+      "height": 131072,
+      "id": 39,
+      "interactions": 5,
+      "name": "FinalPolyQueryEvalAir"
+    },
+    {
+      "columns": 4,
+      "constraints": 5,
+      "degree": 2,
+      "enabled_rows": null,
+      "height": 32,
+      "id": 40,
+      "interactions": 2,
+      "name": "PowerCheckerAir<2, 32>"
+    },
+    {
+      "columns": 16,
+      "constraints": 44,
+      "degree": 3,
+      "enabled_rows": null,
+      "height": 16384,
+      "id": 41,
+      "interactions": 2,
+      "name": "ExpBitsLenAir"
+    },
+    {
+      "columns": 44,
+      "constraints": 56,
+      "degree": 3,
+      "enabled_rows": null,
+      "height": 64,
+      "id": 42,
+      "interactions": 4,
+      "name": "ImportAir"
+    },
+    {
+      "columns": 45,
+      "constraints": 38,
+      "degree": 3,
+      "enabled_rows": null,
+      "height": 2048,
+      "id": 43,
+      "interactions": 5,
+      "name": "PathAir"
+    },
+    {
+      "columns": 26,
+      "constraints": 1,
+      "degree": 2,
+      "enabled_rows": null,
+      "height": 1,
+      "id": 44,
+      "interactions": 3,
+      "name": "LeafAir"
+    },
+    {
+      "columns": 77,
+      "constraints": 3,
+      "degree": 2,
+      "enabled_rows": null,
+      "height": 1,
+      "id": 45,
+      "interactions": 18,
+      "name": "BranchAir"
+    },
+    {
+      "columns": 76,
+      "constraints": 62,
+      "degree": 3,
+      "enabled_rows": null,
+      "height": 1,
+      "id": 46,
+      "interactions": 7,
+      "name": "DoubleAir"
+    }
+  ],
+  "cached_dag_rows_from_vk": 146849,
+  "common_stacked_width": 13,
+  "depth": 20,
+  "exports": 1,
+  "imports": 51,
+  "load_before_prove": "10.16 4.69 2.06 9/617 4026342",
+  "load_end": "12.62 5.69 2.46 9/633 4026691",
+  "proof_bytes": 474162,
+  "prove_s": 26.536801633,
+  "stacked_width": 15,
+  "test_scope_peak_bytes": 3987374080,
+  "trace_s": 0.114618085,
+  "vk_soundness_bits": 100.01172019013156
+}
