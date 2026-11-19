@@ -3544,7 +3544,9 @@ for repeated cores.
 sibling. The two flags partition the rows. Receive Path(i,r,A,T) on live. On done
 require r=0 and A=T, and zero unused dir,G,M,O. On step check byte(r−1), constrain
 dir boolean, and set expressions L=A+dir·(G−A), R=A+G−L. Look up M=P(H(83),L)
-and O=P(M,R). Send Path(i,r−1,O,T) on step. The first matched provider can have
+and O=P(M,R). The direction bit selects the ordered children *before* absorption.
+The output limbs M of the first lookup are the input limbs of the second, so the
+intermediate digest is constrained even when the sibling is a free digest. Send Path(i,r−1,O,T) on step. The first matched provider can have
 only r=0 or r=1…256; all later ranks decrease by one with no field wrap. The terminal
 row performs the equality even for an opening with no levels.
 
@@ -3566,7 +3568,8 @@ The two flags partition the rows. Receive Double(r,A,B,T,S) on live. On done
 require r=0,A=T,B=S and zero unused dir,G,M0,M1,O0,O1. On step check byte(r−1)
 and constrain dir boolean. For (X,M,O) in [(A,M0,O0),(B,M1,O1)] use exactly
 the single-path L,R expressions with X in place of A and the *same columns* dir,G.
-Look up M=P(H(83),L), O=P(M,R) for both. Send Double(r−1,O0,O1,T,S) on step.
+In each fold first look up
+M=P(H(83),L), then use that same constrained M in O=P(M,R). Send Double(r−1,O0,O1,T,S) on step.
 Neither path table needs a physical row ordering. Each starting demand consumes one
 matching provision and generates at most one successor demand of strictly smaller
 bounded rank. Induction from the maximum rules out detached provisions and forks.
@@ -3647,7 +3650,17 @@ rows in this estimate use the measured section 10.6 inventory (link-fit-init.jso
 | 46 | Double path | 76 | 7 | 62 |
 | **Total** | **47 AIRs** | **1958** | **635** | **2656** |
 
-Against 50 AIRs and 2,000 columns, this leaves three AIRs and 42 columns.
+The estimate leaves three of 50 AIRs and **42 of 2,000 columns (2.1%)**. It assumes
+the measured K-dependent verifier widths and the listed layouts, with the direction
+multiplexers in message expressions. A changed child frame or extra auxiliary columns
+in the implementation can consume that margin. Count all generated VK widths,
+including cached columns and registered optional AIRs. If L exceeds 2,000, identify
+the excess by AIR and either reduce width (for example, stage the two folds on separate
+rows with a constrained shared sibling and direction) or derive leaf parameters for
+the actual key with the backend soundness calculator. Recheck constraints and buses
+after any layout change, the ≥100-bit target, padded heights and stacked widths, and
+regenerate and recheck the consuming join keys and pins. Smaller batches alone cannot
+reduce the registered column total.
 The largest stock AIR uses 78 slots and the largest constraint count is 282.
 At key generation check every AIR against 100 slots and 1,000 constraints,
 message widths ≤127, weights in {0,1}, custom degree ≤3 and stock degree ≤4.
@@ -3743,15 +3756,17 @@ Strict decrease and the unit-weight balances anchor the entire tree at W and
 carry the same verified B0 through every row. Empty and opened items are disjoint
 row kinds even if an opened X happens to be E.
 
-**Replace soundness.** The shared Double row binds the same sibling and direction
-at each rank. Opening A to D makes any evidence under A evidence under D.
-The replacement premise then supplies validity under B. The fold lemma traces
-any conflicting opening at W to B or an unchanged sibling under D.
+**Replace soundness.** Both folds use the same direction bit to order the running
+digest and common sibling before absorption. Each first lookup constrains its own
+intermediate digest and the second consumes those same eight limbs. The fold lemma
+traces a conflicting opening at W to B or an unchanged sibling under D. Route the
+former through the replacement child and the A-to-D opening, then apply the other
+child if present (section 7.4).
 
 **Rearrange soundness.** Descend the committed shape to an item as in section 7.4.
-The E case excludes an opening under the hash assumptions, and at an open item
-the path to the authenticated child's after root extends the opening. The
-child premise supplies validity from V.
+An opening at an E item gives a constructor collision. At an open item extend
+the challenged opening to the authenticated child's after root, then trace it through
+that child to V. Each branch's first lookup binds M before its right child is absorbed.
 
 **Estimated J0 and J inventory (each key).** The rows shared with the existing
 stock verifier use the measured section 10.8 counts (join-fit-init.json).
@@ -6024,8 +6039,9 @@ Measured in the pinned Init export, the longest literal has 230 scalars
 21. **Open points of the accumulator of section 7** (2026-11-19; decisions 66, 69 and 71 to
     73). The statement, the single plain tree, the three rules and arbitrary before roots
     are settled by the user. Open:
-    - Sections 10.10 and 10.11 specify the column-level layout. Its implementation,
-      generated-key inventory and measured fit remain open.
+    - The B0 layout and bus balances are specified in sections 10.10 and 10.11.
+      Implementation, generated-key inventories, the recursive fixed point and measured
+      fit remain open in B1 and B2.
     - The drafting choices of row 73, which the user has not reviewed one by one.
     - Whether object hashes and K's boundary also move to sponge mode.
     - Whether one join may combine Rearrange and Replace.
@@ -6370,7 +6386,7 @@ assumption elsewhere.
 | Confirmation of the nested block encoding (`docs/hashing.md` section 9, specified as implemented and proposed as final, Appendix A row 52) | the owner's confirmation of decision 38 (row 52; left open on 2026-11-18, assumed meanwhile) (non-nested blocks are fixed by `docs/hashing.md` section 5.2) |
 | General staged admission and recursor construction, inductive reduction and equality, literals, projections, and quotients | milestones M3 and M4 (current telescope opening and closing, hashing, positivity and admission rules are specified in `docs/rules.md`) |
 | Bit widths of identifiers, ranks, strata, fv-levels, and universe-parameter indices; maximum Merkle path length | real values after step 5 (the toy used 10 bits throughout, section 10.3 item 9). Strata no longer exist, and circuit paths have 0 to 256 levels (section 7.1). Section 10.5 proposed 24-bit strata and 0–256 path levels pending full-height sizing. |
-| Implementation and measured fit of the section 7 link and join | B0 specifies the column-level layout, buses and estimates in sections 10.10 and 10.11. B1 and B2 check the generated keys, common frame and trace heights |
+| Implementation and measured fit of the section 7 link and join | Sections 10.10 and 10.11 specify the column-level layout, buses and key estimates. B1 and B2 implement them and check the generated keys, common frame, recursive fixed point and trace heights |
 | Manifest format of a published library; a convention for the before root of a library with several dependencies | phase B planner (section 7.6; drafting choice in row 73) |
 | Kernel key sets for libraries checked under different kernel keys | the user (section 14, question 11) |
 | Library batch time/heap/row budgets beyond the explicit A2 coverage-scan cap (section 11.8) | phase D planner measurements |
