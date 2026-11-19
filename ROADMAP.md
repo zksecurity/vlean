@@ -219,6 +219,9 @@ The owner started steps 1 and 2 for `Init` on 2026-11-18.
       The B1 specification is written in `DESIGN.md` section 10.5. Its sizing assumptions are provisional pending the measurement below. AIR implementation is pending.
       Before fixing the link specification, measure the pass-through for a full-height leaf batch near the app(24) limit and record the unpadded second-level query AIR height.
 - [ ] **13. Join** (B2).
+      B2 precondition 1 of `DESIGN.md` section 10.5 applies to each verified link child.
+      Receive its actual AIR 3, cache 0 commitment on CachedCommitBus, equate it to that
+      child's advertised K cached digest, and propagate the pair for root pinning.
 - [ ] **14. Planner and native verifier** (B3), with batches by budget (decision 57).
 - [ ] **15. Multi-batch root** (B4) on a toy environment; building on a proven set; merging.
 - [ ] **16. Independent soundness review of link and join** against `DESIGN.md` sections 7.4

@@ -1624,7 +1624,8 @@ comparisons pass without a hash collision. Require one outer `CORE` compression 
 **every** link export singleton. Its witness is the payload chain of the core. This change is
 local to link and preserves K's two public digests and all importer roots. It also blocks
 substitution *inside* a branch. Given its inner digest, inverting the permutation on that
-digest and a chosen suffix produces two arbitrary child digests with the same inner hash.
+digest and a chosen suffix produces a pseudorandom pair of child digests with the same inner
+hash. The inverter chooses the suffix and gets the pair it yields.
 Each replacement singleton would still have to supply its CORE opening.
 
 **Specified statement.** One link verifies exactly one K proof. Write its boundary as two ordered
@@ -1670,16 +1671,34 @@ empty sequence. Link uses the same split for both trees at each node. The CORE o
 only the outer tag because K already checked the core contents. See the [K boundary](crates/vlean-circuit/src/boundary.rs),
 [reference fold](crates/vlean-refcheck/src/boundary.rs) and [tree constructors](crates/vlean-hash/src/lib.rs).
 
-Hash binding here concerns openings with the constructors and reachable states above.
-P truncates a public permutation. Collision resistance for *arbitrary* pairs of 8-limb
-inputs cannot be assumed. Inverting two distinct full output states with the same first half
-gives a collision. Such a free pair does not by itself supply two typed tree openings or two
-chains from Z. Section 5.3 needs binding for these structured openings, including a path
-with one opened child and one freely chosen sibling at each level. This qualifies the
-collision argument in section 5.3 and in section 2 of `docs/hashing.md`. In permutation
-terms the assumption concerns constrained inputs and outputs (CICO). The usual birthday
-estimate for an eight-limb digest describes forward evaluations of reachable encodings.
-It does not prove the cost of an attack on these constructions.
+**Hash assumption.** Assume it is hard to produce incompatible typed derivations of the
+same committed output using the constructors above. In a forward derivation each compression
+half is a prescribed header, an allowed base value (including Z and encoded payload blocks),
+or a reachable forward hash output. A Merkle opening may supply a free sibling at each level.
+For a CORE opening link supplies q and must match the tagged result to K's tree. Binding
+must hold against a competing opening with precisely those witness freedoms. It includes
+finding a nonempty fold from Z back to Z. The stack's Merkle commitments and K's boundary
+already depend on structured binding of this truncated permutation. It has no feed-forward
+as in the Poseidon2 paper's compression mode. A break of the shared binding assumption
+compromises the system's soundness argument beyond link.
+
+Tagged compressions fix the first half of the permutation input to the constructor header.
+At a fold, inner node P(l,r) or payload-chain step where this half is a computed digest,
+separation from the tagged call relies on the computational difficulty of producing a reachable
+hash output equal to a usable header vector. Raw inputs need separate treatment. A path
+sibling or a packed payload block can literally equal a header vector. In particular,
+`hash_packed` can supply an all-zero first payload block followed by another block, so
+object hashing can compute P(Z,x), the same call as a first import step. Sharing an
+intermediate result is harmless. The object's final header and the import AIR's fixed
+public-value position and complete fold still authenticate their respective derivations.
+No constraint treats a digest match alone as permission to switch roles.
+
+For unrestricted inputs, inverting two full output states with equal first halves immediately
+gives a collision of P. The structured input/output assumption above is the qualification to
+the collision argument in section 5.3 and section 2 of `docs/hashing.md`. An attacker may
+choose K's import cores subject to K's opening checks and seek a competing fold.
+The generic forward collision bound is therefore the birthday scale, roughly 2^124 evaluations
+for eight BabyBear limbs. This estimate supplies no lower bound for a concrete attack.
 
 The import fold is **untagged**. Giving it an import tag in link would reject honest proofs.
 Its type comes from the fixed (proof index, AIR index, limb index) at which it is received.
@@ -1707,28 +1726,35 @@ Setting the right pair in the trace generator alone enforces nothing.
   from the pinned AIR, deferrals disabled. Use its boolean prefix, numbering from zero, depth
   and flag constraints and layer-specific key checks. The three future key pairs are zero
   in an accepted link. The stock parent constrains the unset pairs on a flag-0 child.
-  A standalone verifier checks all three directly. Use the stock AIR for B1. It checks
+  The standalone test checks all three directly. Use the stock AIR for B1. It checks
   the key **pre-hash** by receiving one PreHashBus message per valid proof from ProofShape.
   Its one depth range lookup per valid row and one consistency provision per valid row stay.
   These five scalars and 66 child limbs occupy 71 columns. Its 66 child-key-PV receives
   and one child CachedCommitBus receive have count
   `valid * has_verifier_pvs`, hence zero for K. These are 70 interaction slots.
-* The advertised K cached commitment is an assertion about **this link proof's** committed
-  verifier trace. AIR 0 cannot read its own PCS commitment. The parent verifies the link proof
-  and receives its actual cached commitment from the parent's ProofShape on CachedCommitBus,
-  constrained to the advertised app pair's first digest (child AIR 3, cached index 0, global index 0). It propagates that pair
-  to the root. The verifier compares it to the expected K pair. To accept a standalone link,
-  verify the STARK under the trusted link VK, compare both app limb groups with the expected
-  K pair **and** compare the proof's actual `trace_vdata[3].cached_commitments[0]` with its
-  first digest. Check the entire PV layout above. A missing cache entry rejects. Coverage under
-  the expected K applies after these checks. A different same-shape DAG with the right public
-  pre-hash fails the actual-commit comparison.
-* **1, statement AIR.** Use `VerifierSubCircuit<2>` with continuations enabled. In leaf mode
+
+**B2 precondition 1 (authenticate each link child).** AIR 0 cannot read its own PCS
+commitment. For every verified link child at proof index i, the join must receive from its
+ProofShape on CachedCommitBus, with count one, that child's actual cached commitment at
+(child AIR 3, cached index 0, global cached index 0). Constrain all eight limbs to equal
+the cached digest of that same child's `app_vk_commit`. Propagate the authenticated pair
+to the root for comparison with the trusted K pin. A substituted same-shape DAG can carry
+the expected public pre-hash and still fail this comparison.
+
+Standalone link acceptance is a **test only**. Verify the STARK under the trusted link VK,
+check the full PV layout above, compare both app digests with the expected K pair, and require
+the proof's actual `trace_vdata[3].cached_commitments[0]` to equal the expected cached digest.
+A missing entry rejects. Section 7.3 requires a join for every final proof.
+
+* **1, statement AIR.** In leaf mode
   exactly the first statement row is live. Constrain boolean `v` to one on the first row and
   every transition's next v to zero. It looks up (proof_idx=0, deferral_flag=0,
   has_verifier_pvs=0) on PvsAirConsistencyBus with count v. AIR 0 supplies exactly one copy per valid row.
-  Thus only child 0 can be present. ProofShape sends the continuation copy of every child public
-  limb. Receive (0,2,j,I[j]) and (0,3,j,X[j]) for j = 0,…,7, count v each. Key generation must
+  Thus only child 0 can be present. ProofShape sends the continuation copy of each child limb
+  on `PublicValuesBus`. Its flat message is `(proof_idx, air_idx, pv_idx, value)`.
+  For each j = 0,…,7 call the bus's `receive(builder, 0, PublicValuesBusMessage {
+  air_idx: 2, pv_idx: j, value: I[j] }, v)` for the import limb and the same receive with
+  `air_idx: 3, value: X[j]` for the export limb. Both have count v. Key generation must
   check the two required eight-limb child PVs against `IMPORTS_AIR` and `EXPORTS_AIR` in
   vlean-circuit, zero PVs elsewhere, and zero cached main traces on every K AIR. Otherwise
   ProofShape would emit additional continuation messages with no receiver. This last check is
@@ -1744,8 +1770,9 @@ Setting the right pair in the trace generator alone enforces nothing.
   The B1 link row consumes only the authenticated K-child case above. B2 must retain
   the indices, public layout and a compatible shared AIR inventory. These counts cover B1.
 * **2, UnsetPvsAir.** Retain the spike's two columns, proof_idx and is_valid, no PVs.
-  num_pvs=0 forces is_valid=0. Its sole consistency lookup has zero count. Indices 3–41 are
-  the 39 stack verifier AIRs. Reserve the following four indices in every aggregation key.
+  num_pvs=0 forces is_valid=0. Its sole consistency lookup has zero count.
+* **3–41, verifier sub-circuit.** Use the 39 AIRs of `VerifierSubCircuit<2>` with
+  continuations enabled. Reserve indices 42–45 in every aggregation key.
 
 #### Link AIRs and bus balances
 
@@ -1754,8 +1781,24 @@ flag is boolean. Multi-kind rows also constrain their sum boolean. The all-zero 
 Each listed interaction has count one on its named kind and zero elsewhere. Every live-row P
 equation is a lookup on Poseidon2CompressBus (16 input and 8 output limbs). Every byte check looks
 up (value,8) on RangeCheckerBus. The verifier sub-circuit supplies both tables and the power
-table below. Include the requests in its external trace inputs. These stack tables accumulate
-lookup multiplicities. The three private buses ImportEnd, Path and Tree use fresh
+table below.
+
+**Trace generation (pinned OpenVM `df4e8c5`, CPU).** In the spike's
+`trace_gen(&self.circuit.sub).generate_proving_ctxs(...)` call, pass the extended
+`&mut VerifierExternalData` to `VerifierTraceGen::generate_proving_ctxs`. Preserve the
+existing verifier requests and append one entry per enabled link lookup, including repeats:
+
+| External input field | Entry per request | CPU trace generator |
+|---|---|---|
+| `poseidon2_compress_inputs` | The full 16-limb input x ‖ y | `TranscriptModule::dedup_poseidon_inputs` sorts compression and permutation requests together by all 16 input limbs. Each distinct state gets one live row with separate compression and permutation counts. |
+| `range_check_inputs` | The byte value as `usize` | ProofShape calls `RangeCheckerCpuTraceGenerator::<8>::add_count(value)`. |
+| `power_check_inputs` | The exponent e as `usize` for the requested (e,2^e) | The verifier calls `PowerCheckerCpuTraceGenerator::<2, POW_CHECKER_HEIGHT>::add_pow(e)`. |
+
+Repeated compressions can add zero live rows. A new distinct input adds one before power-of-two
+padding. See the [spike caller](crates/vlean-spike/src/agg/mod.rs), [external data and dispatch](https://github.com/openvm-org/openvm/blob/df4e8c5cce33b31e103be78856a6cc66ed08e410/crates/recursion/src/system/mod.rs#L81),
+[Poseidon2 trace](https://github.com/openvm-org/openvm/blob/df4e8c5cce33b31e103be78856a6cc66ed08e410/crates/recursion/src/transcript/mod.rs#L220) and [range trace](https://github.com/openvm-org/openvm/blob/df4e8c5cce33b31e103be78856a6cc66ed08e410/crates/recursion/src/proof_shape/mod.rs#L330).
+
+The three private buses ImportEnd, Path and Tree use fresh
 distinct indices after the stack and consistency buses, with **fixed** unit counts on both
 sides. Use `PermutationCheckBus::send` for a demand and `PermutationCheckBus::receive` for
 a provision with `count_weight=1` in both directions, as in K's `provide_once`. Thus the height bound
@@ -1787,6 +1830,13 @@ demands and keep them disjoint from link occurrences.
   On each live row constrain dir boolean and compute inner=P(left,right),
   out=P(H(83),inner). For dir=0 take (current,sibling), for dir=1 swap them, using
   left=current+dir*(sibling−current), right=current+sibling−left limbwise.
+  Each selected input limb has degree 2. In stark-backend v2.1.0 keygen takes the maximum
+  degree over row constraints, each message field and each count separately. The SDK's leaf
+  and internal presets set `RECURSION_MAX_CONSTRAINT_DEGREE=4`. Degree 2 fits both that cap
+  and vlean's degree-3 limit, with the mux in the message and 45 trace columns.
+  [Degree calculation](https://github.com/openvm-org/stark-backend/blob/a6b4761ad9a098f3a166740d22ad60b96400cd65/crates/stark-backend/src/air_builders/symbolic/mod.rs#L45),
+  [keygen check](https://github.com/openvm-org/stark-backend/blob/a6b4761ad9a098f3a166740d22ad60b96400cd65/crates/stark-backend/src/keygen/mod.rs#L270),
+  [SDK limit](https://github.com/openvm-org/stark-backend/blob/a6b4761ad9a098f3a166740d22ad60b96400cd65/crates/stark-sdk/src/config/mod.rs#L42).
   On last require out=C. This costs 5 slots (2 path, 1 byte, 2 compression).
   Paths of different lengths can interleave in one AIR. Each occurrence index starts one
   chain of exactly d steps with r decreasing to one. Every provision needs a demand at the same
@@ -1798,9 +1848,10 @@ demands and keep them disjoint from link occurrences.
 * **44, export leaves.** Columns `v,i,s,q[8],Kroot[8],Sroot[8]` (27). On v compute
   Kroot=P(H(81),q) and Sroot=P(H(82,s),Kroot). Provide Tree(i,1,s,Kroot,Sroot) once.
   Three slots. The fixed CORE header is essential even when n=1.
-* **45, export branches.** Columns `v,i,s,e,m`, three three-byte arrays for n, n−m−1
-  and 2m−n, and eight digests `KL,KR,SL,SR,Kinner,Sinner,Kroot,Sroot` (78).
-  On v check all nine bytes, reconstruct the three integers by U, look up (e,m) on the
+* **45, export branches.** Columns `v,i,s,e,m`, three byte arrays `b1[3],b2[3],b3[3]`,
+  and eight digests `KL,KR,SL,SR,Kinner,Sinner,Kroot,Sroot` (78). On v check all nine bytes,
+  define `n := U(b1)`, and enforce `U(b2) = n − m − 1` and `U(b3) = 2m − n`.
+  With count v look up (e,m) on the
   stack's PowerCheckerBus (table (e,2^e), e=0,…,31), and check byte(23−e). This bounds
   m to a positive ordinary power of two with m < n ≤ 2m. Provide Tree(i,n,s,Kroot,Sroot)
   and demand Tree(i,m,s,KL,SL) and Tree(i+m,n−m,s,KR,SR) once each. Compute
@@ -1822,7 +1873,7 @@ The paired Tree messages force the same s on every export. Starting at X, the ou
 distinguishes CORE, EXPORT_NODE and EXPORT_EMPTY. Inductively the branch commits to its
 ordered children, and each singleton fixes the same core used to form the accumulator leaf.
 Dropping, duplicating or reordering an item relative to K would change a typed opening, except
-for swapping equal items, which preserves the sequence. This proves both clauses of section 7.3
+for swapping equal items, which preserves the sequence. This proves both clauses of section 7.2
 under the hash assumptions above. The kernel's own admissibility and axiom checks are inherited
 through its verified implication. The induction on strictly increasing batch strata becomes
 available only at a closed root.
@@ -1893,8 +1944,7 @@ exceed the link row budget), paths of 0–256 levels inclusive, occurrence-index
 and one outer CORE witness per export. B3 must check its planned tree against the path cap,
 which limits completeness on very skewed trees. Omit s, both counts, the indices and path
 lengths from the public-value layout.
-Use the parent or standalone acceptance checks for the actual cache and the three zero key
-pairs. The cryptographic assessment of the structured openings and the full-height measurements
+Apply B2 precondition 1 to the actual cache and check the three zero key pairs in the parent. The cryptographic assessment of the structured openings and the full-height measurements
 remain open.
 
 **Review result.** The outline review checked the K boundary and the cached-key pin. The
@@ -3326,7 +3376,7 @@ Items a reviewer should verify for every AIR and every rule.
     including the zero-IV fold and paths with free sibling digests.
 11. **Pinned keys.** The verifier checks the kernel, link, and join verifying-key commitments.
     For link, the parent compares the child's actual cached DAG commitment with the propagated
-    K pair. A native verifier performs that comparison itself on a standalone link. Check the
+    K pair. A standalone link test performs that comparison itself. Check the
     actual cache at the final proof and compare the applicable pairs to trusted pins.
 12. **Primitives.** The rule constraints pin primitive addresses for the Lean version (section 8.10).
 13. **Constant facts** come only from import rows and admission rows, at rank 0 and at the
@@ -3361,7 +3411,10 @@ Items a reviewer should verify for every AIR and every rule.
     the private permutation buses, the required statement's fold and paired root, the bounded
     strata and path ranks, the CORE opening, all 16 K limbs and the actual cached commitment.
     Exercise the empty-root-as-singleton witness, zero-level path, mismatched strata, duplicate
-    path and substituted cached DAG. Items 7–9, 12, 13 and the kernel rule groups are inherited
+    path and substituted cached DAG. **B2 precondition 1** requires that for each verified link child the
+    parent receives its actual AIR 3, cache 0 commitment on CachedCommitBus (global cache 0),
+    equates it to that child's advertised K cached digest, and propagates the pair for root
+    pinning. Standalone link acceptance is for tests only. Items 7–9, 12, 13 and the kernel rule groups are inherited
     under the pinned K key.
 
 ## 13. Roadmap
