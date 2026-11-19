@@ -98,7 +98,7 @@ fn message(bus: u16, weight: u32, count: F, fields: &[F]) -> Message {
         fields.iter().map(PrimeField32::as_canonical_u32).collect(),
     )
 }
-fn expected_messages(table: usize, t: &Window, base: u16) -> Vec<Message> {
+fn key_messages(t: &Window, base: u16) -> Vec<Message> {
     let r = &t.row;
     let p = &t.pv;
     let mut msgs = vec![];
@@ -106,29 +106,24 @@ fn expected_messages(table: usize, t: &Window, base: u16) -> Vec<Message> {
     let one = F::ONE;
 
     let mut add = |bus, weight, count, data: &[F]| msgs.push(message(bus, weight, count, data));
-    match table {
-        0 => {
-            let (i, v, l, j, u) = (r[0], r[1], r[2], r[3], r[4]);
-            let h = v - l - j - u;
-            let c = &r[5..];
-            for (idx, &x) in c.iter().enumerate() {
-                add(15, 1, -v, &[i, z, F::from_usize(idx), x]);
-            }
 
-            let actual: [F; 8] =
-                from_fn(|k| l * c[1 + k] + j * c[17 + k] + u * c[33 + k] + h * c[50 + k]);
-            add(
-                35,
-                1,
-                -v,
-                &[&[i, F::from_u8(3), z, z][..], &actual].concat(),
-            );
-            let pre: [F; 8] = from_fn(|k| l * p[25 + k] + j * p[41 + k] + (u + h) * p[58 + k]);
-            add(36, 1, -v, &[&[i][..], &pre].concat());
-            add(base, 0, -v, &[i, z, one]);
-        }
-        _ => unreachable!(),
+    let (i, v, l, j, u) = (r[0], r[1], r[2], r[3], r[4]);
+    let h = v - l - j - u;
+    let c = &r[5..];
+    for (idx, &x) in c.iter().enumerate() {
+        add(15, 1, -v, &[i, z, F::from_usize(idx), x]);
     }
+
+    let actual: [F; 8] = from_fn(|k| l * c[1 + k] + j * c[17 + k] + u * c[33 + k] + h * c[50 + k]);
+    add(
+        35,
+        1,
+        -v,
+        &[&[i, F::from_u8(3), z, z][..], &actual].concat(),
+    );
+    let pre: [F; 8] = from_fn(|k| l * p[25 + k] + j * p[41 + k] + (u + h) * p[58 + k]);
+    add(36, 1, -v, &[&[i][..], &pre].concat());
+    add(base, 0, -v, &[i, z, one]);
     msgs
 }
 fn registered_messages(dag: &SymbolicConstraintsDag<F>, values: &[F]) -> Vec<Message> {
@@ -238,7 +233,7 @@ fn table_oracle(table: usize, t: &Window, base: u16) -> (Vec<F>, Vec<Message>) {
             let idx = 2 + usize::from(single);
             let rank = r[idx];
             let dir = r[idx + 1];
-            let ds = r[idx + 2..].chunks_exact(8).collect::<Vec<_>>();
+            let ds = r[idx + 2..].as_chunks::<8>().0;
             eq.extend([
                 step.bool_check(),
                 done.bool_check(),
@@ -249,15 +244,22 @@ fn table_oracle(table: usize, t: &Window, base: u16) -> (Vec<F>, Vec<Message>) {
             ]);
             send(17, step, &[&[rank - one, F::from_u8(8)]]);
             let (sib, folds) = if single {
-                send(base + 2, -live, &[&[r[2], rank], ds[1], ds[0]]);
-                send(base + 2, step, &[&[r[2], rank - one], ds[4], ds[0]]);
-                (ds[2], vec![(ds[1], ds[0], ds[3], ds[4])])
+                send(base + 2, -live, &[&[r[2], rank], &ds[1], &ds[0]]);
+                send(base + 2, step, &[&[r[2], rank - one], &ds[4], &ds[0]]);
+                (&ds[2], vec![(&ds[1], &ds[0], &ds[3], &ds[4])])
             } else {
-                send(base + 4, -live, &[&[rank], ds[2], ds[3], ds[0], ds[1]]);
-                send(base + 4, step, &[&[rank - one], ds[7], ds[8], ds[0], ds[1]]);
+                send(base + 4, -live, &[&[rank], &ds[2], &ds[3], &ds[0], &ds[1]]);
+                send(
+                    base + 4,
+                    step,
+                    &[&[rank - one], &ds[7], &ds[8], &ds[0], &ds[1]],
+                );
                 (
-                    ds[4],
-                    vec![(ds[2], ds[0], ds[5], ds[7]), (ds[3], ds[1], ds[6], ds[8])],
+                    &ds[4],
+                    vec![
+                        (&ds[2], &ds[0], &ds[5], &ds[7]),
+                        (&ds[3], &ds[1], &ds[6], &ds[8]),
+                    ],
                 )
             };
             eq.extend(sib.iter().map(|&x| done * x));
@@ -299,7 +301,7 @@ fn single_deletion_audit() {
                 let vals = t.values(dag);
                 let base = key.sub.next_bus_idx();
                 let (independent, oracle_messages) = if table == 0 {
-                    (key_equations(&t, key.flag), expected_messages(0, &t, base))
+                    (key_equations(&t, key.flag), key_messages(&t, base))
                 } else {
                     table_oracle(table, &t, base)
                 };

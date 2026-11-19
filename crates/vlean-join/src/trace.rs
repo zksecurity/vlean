@@ -164,10 +164,10 @@ impl JoinKey {
         let mut keys = F::zero_vec(KeyRow::<u8>::width() * children.len());
         for (i, (child, row)) in children
             .iter()
-            .zip(keys.chunks_exact_mut(KeyRow::<u8>::width()))
+            .zip(keys.as_chunks_mut::<{ KeyRow::<u8>::width() }>().0)
             .enumerate()
         {
-            let k: &mut KeyRow<F> = row.borrow_mut();
+            let k: &mut KeyRow<F> = row.as_mut_slice().borrow_mut();
             let depth = child.public_values[0][49].as_canonical_u32();
             ensure!(
                 matches!((flag, depth), (0 | 1, 0) | (2, 1 | 2)),
