@@ -1693,7 +1693,7 @@ soundness finding. The hardening that followed: the multiplicity-guard and silen
 of `Group::new` (above); tests that pin the failing equation of each mutation by evaluating the
 verifying key's constraints on the mutated row (constraints are named through the group's
 constraint list, re-derived symbolically and matched to the key's nodes) and require the debugger
-to reject the mutated row, including a forged product slot (only its definition fails), a wrong
+to reject the mutated row, including an altered product slot (only its definition fails), a wrong
 target under a correct slot (only the use fails), the same two on a slot shared by two members,
 two selected members whose constraints both hold (only the selector sum fails), and selectors
 `(2, -1)` (only selector booleanity fails); a test that a row of one member claiming another
@@ -2122,10 +2122,10 @@ No constraint treats a digest match alone as permission to switch roles.
 
 For unrestricted inputs, inverting two full output states with equal first halves immediately
 gives a collision of P. The structured input/output assumption above is the qualification to
-the collision argument in section 5.3 and section 2 of `docs/hashing.md`. An attacker may
+the collision argument in section 5.3 and section 2 of `docs/hashing.md`. A prover may
 choose K's import cores subject to K's opening checks and seek a competing fold.
 The generic forward collision bound is therefore the birthday scale, roughly 2^124 evaluations
-for eight BabyBear limbs. This estimate supplies no lower bound for a concrete attack.
+for eight BabyBear limbs. This estimate supplies no lower bound for a concrete search.
 
 The import fold is **untagged**. Giving it an import tag in link would reject honest proofs.
 Its type comes from the fixed (proof index, AIR index, limb index) at which it is received.
@@ -2422,7 +2422,7 @@ The cryptographic assessment of the structured openings and the full-height meas
 remain open.
 
 **Review result.** The outline review checked the K boundary and the cached-key pin. The
-adversarial review found no false-coverage witness under the stated structured hash assumptions.
+independent negative review found no false-coverage witness under the stated structured hash assumptions.
 It independently checked the PV offsets, interval split, row ranks and size arithmetic.
 
 ### 10.6 Link implementation and Init measurements
@@ -2581,7 +2581,7 @@ The boundary fixtures supply fixed K limbs and recompute each requested compress
 independently. Fixtures using `bad_bus` or `bad_row` also require rejection by the
 small-parameter CPU prover or native verifier. The distinct-K-key debugger test uses two
 real key generations and isolates the stock pre-hash receive.
-[Positive proofs](crates/vlean-link/src/tests.rs) · [Attack tests](crates/vlean-link/src/tests/attacks.rs)
+[Positive proofs](crates/vlean-link/src/tests.rs) · [Negative tests](crates/vlean-link/src/tests/negative.rs)
 
 | Mutation | Rejection checked |
 |---|---|
@@ -2673,7 +2673,7 @@ from other tables.
 | Branch | Tree receive for parent, sends for left and right children | **signed** |
 | Branch | Left/right compression and EXPORT_NODE tag for K, left/right compression and NODE tag for S | **signed** |
 
-[Local AIR tests](crates/vlean-link/src/tests/attacks/local.rs)
+[Local AIR tests](crates/vlean-link/src/tests/negative/local.rs)
 
 **Regression checks.** In the pre-rebase run corresponding to `1572b07`, `cargo fmt --check` and
 `cargo clippy --workspace --release --all-targets -- -D warnings -A clippy::needless_range_loop -A clippy::wrong_self_convention`
@@ -2744,7 +2744,7 @@ the subject tree is independent of those lifts.
 **Finding on the meaning of weakening.** Section 7.3 speaks of trees.
 For arbitrary digest inputs, a path starting from an unconstrained child
 context can satisfy the NODE equations without identifying a subtree of the
-honest parent. The example under “Attack cases” uses a zero-import link.
+honest parent. The example under “Negative cases” uses a zero-import link.
 The smallest correction is to state the circuit invariant on concrete import
 paths and compose them through weakening. This suffices for the section 5.2
 claim with the existing hash constructors. An unconditional attestation that
@@ -3132,7 +3132,7 @@ rows. Re-run `check_param_compatibility`, the full shape census and
 This fallback is conditional on height being the exceeded limit.
 [Soundness calculator](https://github.com/openvm-org/stark-backend/blob/a6b4761ad9a098f3a166740d22ad60b96400cd65/crates/stark-backend/src/soundness/calculator.rs)
 
-#### Attack cases and external interfaces
+#### Negative cases and external interfaces
 
 **Argued soundness under section 10.5's structured binding assumption and
 recursive STARK soundness.** Interpret coverage against any well-formed context
@@ -3240,7 +3240,7 @@ AIRs 0–1 and native root checks implement these conditions. Its workflow
 objection led to decision 65. Section 7.5 now counts the unary proofs and
 preserves the existing subjects through each lift.
 
-The adversarial review of the earlier binary-hash layout found no accepted
+The independent negative review of the earlier binary-hash layout found no accepted
 false coverage statement under the assumptions above. It requested details
 on workflows and root profiles, fixed-point rejection, padding, Path indices,
 split receives and strict descent in child depth. The present layout gates
@@ -3982,7 +3982,7 @@ roots and asymmetric paths when swapping values or changing a mode, so the mutat
 breaks the selected statement. Exercise B1's changed-node regression on both path AIRs
 and item branches. Reject mismatched middle roots at zero levels, inconsistent
 siblings or directions, a missing, extra or swapped child for a fixed statement,
-forged before or after at either child index, an open item with a missing or
+altered before or after at either child index, an open item with a missing or
 duplicate path, a false empty, a path to another child's root, a detached subtree,
 a zero-size child or wrapped split, and an omitted root demand. Mutate each mode
 bit, terminal equality, authenticated limb, initialized or unset pair, layer flag,

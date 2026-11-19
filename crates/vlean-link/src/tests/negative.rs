@@ -111,7 +111,7 @@ impl Fixture {
             export_payloads: qs,
         })
         .unwrap();
-        // A malicious witness keeps the authenticated K limbs while changing the openings.
+        // An invalid witness keeps the authenticated K limbs while changing the openings.
         let row: &mut Statement<F> = stmt.common_main.values.as_mut_slice().borrow_mut();
         row.imports = fixed_imports;
         row.exports = kernel_exports;
