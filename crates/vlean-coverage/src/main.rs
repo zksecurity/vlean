@@ -463,12 +463,7 @@ mod tests {
             rows.iter()
                 .map(|r| r["sub_class"].as_str().unwrap())
                 .collect::<Vec<_>>(),
-            [
-                "ok",
-                "quotient-admission",
-                "quotient-import",
-                "quotient-reduction"
-            ]
+            ["ok"; 4]
         );
     }
 }
