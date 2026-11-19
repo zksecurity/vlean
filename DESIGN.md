@@ -425,7 +425,6 @@ The accumulator constructors `leaf`, `node` and `E` use an overwrite sponge on s
 - To exhibit an entry c **under** T is to supply c and a typed opening of `leaf(c)` to T.
   A challenge also supplies the triple whose core is c. Validity in section 5.1 is a
   property of that triple. An opening under `E` exhibits a leaf/empty or node/empty collision.
-
 - Write fold(x, π) for the root obtained by folding x along a path π.
 
 The leaf has no stratum. Drafting choice: the `LEAF` tag keeps its value and the small field
@@ -1515,7 +1514,6 @@ even when another constraint implies the removed one.
 | Each of the four quotient admissions | 71 | 30 | `quotient_member_constraint_and_interaction_inventory`, `quotient_admission_requires_eq_and_its_member_template`, `quotient_use_requires_an_admission_provider`, `quotient_admission_requires_empty_member_and_template_axiom_sets` |
 | Lift reduction | 118 | 77 | inventory, `quotient_lift_requires_its_sixth_argument`, `quotient_lift_reduces_its_major_and_reapplies_the_tail_in_order`, `real_quotient_exports_and_axioms` |
 | Ind reduction | 116 | 76 | inventory, `quotient_reduction_checks_the_whole_spine`, `quotient_parameters_require_certified_conversion`, `quotient_reduction_requires_the_eliminator_constructor_and_function` |
-| 77 | Computational accumulator claim | Interpret P → Q by reduction of exhibited invalid triples and typed openings (sections 5.2 and 7.2). Assume efficient recursive knowledge extraction at arbitrary composition depth and structured binding of declaration encodings as well as accumulator and K-boundary binding. A conditional verifier authenticates its complete assumption tree (section 7.6). | Coordinator, 2026-11-19, pending user confirmation |
 | Each of the four import openings | 76 | 11 | inventory, `quotient_imports_pin_the_core_and_the_slot` |
 | All ten selectors, their polynomial rewrites and provider guards | 556 distinct constraints in group | 317 in group | `quotient_members_select_the_standalone_rule_on_real_rows`, `an_unselected_member_counts_nothing`, group key/standalone tests and group inventory |
 
@@ -3546,7 +3544,8 @@ require r=0 and A=T, and zero unused dir,G,M,O. On step check byte(r−1), const
 dir boolean, and set expressions L=A+dir·(G−A), R=A+G−L. Look up M=P(H(83),L)
 and O=P(M,R). The direction bit selects the ordered children *before* absorption.
 The output limbs M of the first lookup are the input limbs of the second, so the
-intermediate digest is constrained even when the sibling is a free digest. Send Path(i,r−1,O,T) on step. The first matched provider can have
+intermediate digest is constrained even when the sibling is a free digest. Send
+Path(i,r−1,O,T) on step. The first matched provider can have
 only r=0 or r=1…256; all later ranks decrease by one with no field wrap. The terminal
 row performs the equality even for an opening with no levels.
 
@@ -6038,7 +6037,8 @@ Measured in the pinned Init export, the longest literal has 230 scalars
 
 21. **Open points of the accumulator of section 7** (2026-11-19; decisions 66, 69 and 71 to
     73). The statement, the single plain tree, the three rules and arbitrary before roots
-    are settled by the user. Open:
+    are settled by the user. Row 77 records the computational interpretation pending user
+    confirmation. Open:
     - The B0 layout and bus balances are specified in sections 10.10 and 10.11.
       Implementation, generated-key inventories, the recursive fixed point and measured
       fit remain open in B1 and B2.
@@ -6155,6 +6155,7 @@ Measured in the pinned Init export, the longest literal has 230 scalars
 | 74 | No recursion depth counter | Composition is unbounded proof-carrying data: no proof is rejected for the number of joins below it. The depth public value inherited from OpenVM saturates at 2 instead of counting (the encoding is the drafting agent's, section 10.9) | User, 2026-11-19 ("no depth counter, this is unbounded pcd") |
 | 75 | Accumulator node in sponge form | P(P(H(83), left), right); K retains its existing boundary | User, 2026-11-19 ("Use Poseidon in sponge mode for hashing"; remedy A of question 22) |
 | 76 | B0 circuit layout | Sections 10.10 and 10.11 fix all row layouts, zeroing and selector equations, bus indices and messages, uniform rank-zero terminal rows for both path tables, a single row for each statement with three join mode selectors, the indexed 24-bit Rearrange root size and positive free split, optional positions 42/43/44 in joins and 46 in L, and direct child/output profile equalities in AIR 0. Retain the measured presets subject to key and trace checks | Drafting choice by the B0 worker, 2026-11-19; not reviewed by the user |
+| 77 | Computational accumulator claim | Interpret P → Q by reduction of exhibited invalid triples and typed openings (sections 5.2 and 7.2). Assume efficient recursive knowledge extraction at arbitrary composition depth and structured binding of declaration encodings as well as accumulator and K-boundary binding. A conditional verifier authenticates its complete assumption tree (section 7.6). | Coordinator, 2026-11-19, pending user confirmation |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
 Rows 19 to 21, 23 to 29, 34, 37, 39, 40, 41, 42, 43, 44, 45, 51, 52, 57, and 73 were written into the draft without being put to the user as questions. They are the

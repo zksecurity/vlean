@@ -252,7 +252,8 @@ EMPTY  = hash(EMPTY; )
 ```
 
 **Pending change (`DESIGN.md` section 7.1, 2026-11-19).** The accumulator no longer has strata:
-the leaf becomes `hash(LEAF; core)` with a zero packed field. The accumulator node becomes `compress(compress(H(83), left), right)`, with the tag header as the initial chaining value. This section, the tag table and
+the leaf becomes `hash(LEAF; core)` with a zero packed field. The accumulator node becomes `compress(compress(H(83), left), right)`, with the tag header as the initial chaining value. This node is the exception to the
+header-last argument in section 2. This section, the tag table and
 `vlean-hash` still describe the leaf with a stratum and change together with the implementation
 of phase B.
 
