@@ -91,6 +91,7 @@ fn closed_init_tree() -> Result<()> {
     let mut history = Vec::new();
     let mut links = vec![];
     let mut imports = 0;
+    let mut rfl_proof = None;
     for (i, c) in checked.iter().enumerate() {
         let mut openings = vec![];
         // Locate each import in the accumulated exports of earlier batches.
@@ -180,6 +181,9 @@ fn closed_init_tree() -> Result<()> {
         if let Ok(prefix) = std::env::var("VLEAN_JOIN_FIXTURE_PREFIX") {
             use openvm_stark_backend::codec::Encode;
             std::fs::write(format!("{prefix}-{i}.proof"), p.encode_to_vec()?)?;
+        }
+        if i == 1 {
+            rfl_proof = Some(proof);
         }
         links.push(p);
     }
@@ -312,6 +316,67 @@ fn closed_init_tree() -> Result<()> {
             .to_string(),
         "before or after root"
     );
+
+    // Group the Eq block with Eq.symm. This batch imports rfl, whose own
+    // batch imports the Eq block. Both conditional transitions verify.
+    let mutual_cert = batch(&["Eq", "Eq.refl", "Eq.rec", "Eq.symm"])?;
+    let mutual = vlean_refcheck::check(&mutual_cert)?;
+    assert!(mutual
+        .imports
+        .iter()
+        .any(|c| checked[1].exports.contains(c)));
+    let mutual_proof =
+        vlean_spike::kernel::circuit::prove(&engine, &pk, &k.traces(&mutual_cert, &vk)?)?;
+    let conditional = |child: &Proof<SC>,
+                       batch: &vlean_refcheck::CheckedBatch,
+                       source: &vlean_refcheck::CheckedBatch|
+     -> Result<_> {
+        let leaves: Vec<_> = source
+            .exports
+            .iter()
+            .map(|c| hash::leaf(&core(c)))
+            .collect();
+        let before = hash::leaf_tree(&leaves);
+        let openings = batch
+            .imports
+            .iter()
+            .map(|c| {
+                let index = source
+                    .exports
+                    .iter()
+                    .position(|x| x == c)
+                    .ok_or_else(|| eyre::eyre!("missing export in mutual batch"))?;
+                Ok(Opening {
+                    core: core(c),
+                    path: branch(&leaves, index),
+                })
+            })
+            .collect::<Result<Vec<_>>>()?;
+        link.prove(
+            child,
+            &Boundary {
+                before,
+                anchor: before,
+                anchor_path: &[],
+                append: false,
+                imports: &openings,
+                export_payloads: &batch.exports.iter().map(payload).collect::<Vec<_>>(),
+            },
+        )
+    };
+    let forward = conditional(&mutual_proof, &mutual, &checked[1])?;
+    let backward = conditional(&rfl_proof.unwrap(), &checked[1], &mutual)?;
+    for pair in [[forward.clone(), backward.clone()], [backward, forward]] {
+        let expected = pair[0].public_values[1][..8].try_into()?;
+        let cycle = first.prove(&pair, plain)?;
+        assert_eq!(cycle.public_values[1], [expected, expected].concat());
+        // Native before-root equality rejects both orders of the cycle. The
+        // proof and the requested after root are correct.
+        assert_eq!(
+            close(&cycle, &pins, expected).unwrap_err().to_string(),
+            "before or after root"
+        );
+    }
 
     // Both modes authenticate the indexed child PVs. These library links start at M.
     let m = subjects[0];
