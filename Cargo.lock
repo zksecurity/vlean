@@ -2376,6 +2376,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "vlean-join"
+version = "0.0.0"
+dependencies = [
+ "bincode",
+ "eyre",
+ "openvm-continuations",
+ "openvm-cpu-backend",
+ "openvm-recursion-circuit",
+ "openvm-recursion-circuit-derive",
+ "openvm-stark-backend",
+ "openvm-stark-sdk",
+ "openvm-verify-stark-host",
+ "p3-air",
+ "p3-field",
+ "p3-matrix",
+ "serde_json",
+ "vlean-cert",
+ "vlean-circuit",
+ "vlean-hash",
+ "vlean-import",
+ "vlean-link",
+ "vlean-refcheck",
+ "vlean-spike",
+ "vlean-trace",
+]
+
+[[package]]
 name = "vlean-link"
 version = "0.0.0"
 dependencies = [

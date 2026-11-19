@@ -49,11 +49,10 @@ pub struct LinkProver {
     cache: CommittedTraceData<PB>,
 }
 
-fn airs(circuit: &AggCircuit) -> Vec<AirRef<SC>> {
-    let sub = &circuit.sub;
+fn buses(sub: &SubCircuit) -> Buses {
     let inventory = sub.bus_inventory();
     let base = sub.next_bus_idx();
-    let buses = Buses {
+    Buses {
         consistency: PvsAirConsistencyBus::new(base),
         pv: inventory.public_values_bus,
         range: inventory.range_checker_bus,
@@ -62,7 +61,16 @@ fn airs(circuit: &AggCircuit) -> Vec<AirRef<SC>> {
         end: PermutationCheckBus::new(base + 1),
         path: PermutationCheckBus::new(base + 2),
         tree: PermutationCheckBus::new(base + 3),
-    };
+    }
+}
+
+/// Weakening table with the Path bus at next_bus_idx() + 2.
+pub fn path_air(sub: &SubCircuit) -> AirRef<SC> {
+    Arc::new(PathAir(buses(sub)))
+}
+
+fn airs(circuit: &AggCircuit) -> Vec<AirRef<SC>> {
+    let buses = buses(&circuit.sub);
     let mut airs = circuit.airs();
     airs[1] = Arc::new(StatementAir(buses));
     let boundary: [AirRef<SC>; 4] = [

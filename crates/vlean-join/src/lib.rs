@@ -1,0 +1,173 @@
+//! Recursive verification of one or two accumulator nodes.
+mod air;
+use air::{KeyAir, StatementAir, ZeroAir};
+use eyre::{ensure, Result};
+use openvm_continuations::circuit::inner::{bus::PvsAirConsistencyBus, VerifierCircuitType};
+use openvm_recursion_circuit::system::{
+    check_param_compatibility, AggregationSubCircuit, VerifierConfig,
+};
+use openvm_stark_backend::{
+    interaction::PermutationCheckBus,
+    keygen::{
+        types::{MultiStarkProvingKey, MultiStarkVerifyingKey},
+        MultiStarkKeygenBuilder,
+    },
+    StarkEngine, SystemParams,
+};
+use openvm_stark_sdk::config::internal_params_with_100_bits_security;
+use std::sync::Arc;
+use vlean_link::LinkProver;
+use vlean_spike::{
+    agg::{AggCircuit, SubCircuit},
+    Engine, SC,
+};
+pub type Vk = MultiStarkVerifyingKey<SC>;
+pub struct JoinKey {
+    pub pk: MultiStarkProvingKey<SC>,
+    pub soundness_bits: f64,
+}
+fn build(child: Arc<Vk>, flag: u8, params: SystemParams) -> Result<JoinKey> {
+    let sub = Arc::new(SubCircuit::new_with_options(
+        child,
+        VerifierConfig {
+            continuations_enabled: true,
+            ..Default::default()
+        },
+    ));
+    let circuit = AggCircuit {
+        sub: sub.clone(),
+        verifier_type: if flag == 1 {
+            VerifierCircuitType::InternalForLeaf
+        } else {
+            VerifierCircuitType::InternalRecursive
+        },
+    };
+    let mut airs = circuit.airs();
+    let stock = sub.bus_inventory();
+    let consistency = PvsAirConsistencyBus::new(sub.next_bus_idx());
+    airs[0] = Arc::new(KeyAir {
+        stock: stock.clone(),
+        consistency,
+        flag,
+    });
+    airs[1] = Arc::new(StatementAir {
+        stock: stock.clone(),
+        consistency,
+        path: PermutationCheckBus::new(sub.next_bus_idx() + 2),
+    });
+    airs.extend([
+        Arc::new(ZeroAir) as _,
+        vlean_link::path_air(&sub),
+        Arc::new(ZeroAir),
+    ]);
+    ensure!(airs.len() == 45, "expected 45 join AIRs");
+    let engine = Engine::new(params);
+    let mut kb = MultiStarkKeygenBuilder::new(engine.config().clone());
+    for (i, a) in airs.into_iter().enumerate() {
+        if i < 42 {
+            kb.add_required_air(a);
+        } else {
+            kb.add_air(a);
+        }
+    }
+    let pk = kb.generate_pk()?;
+    let mut columns = 0;
+    for (i, a) in pk.per_air.iter().enumerate() {
+        let v = &a.vk;
+        columns += v.params.width.total_width();
+        ensure!(
+            v.params.num_public_values
+                == match i {
+                    0 => 66,
+                    1 => 16,
+                    _ => 0,
+                }
+                && v.is_required == (i < 42),
+            "AIR {i} PV or presence layout"
+        );
+        ensure!(
+            v.params.width.cached_mains.len() == usize::from(i == 3)
+                && v.params.width.preprocessed.is_none(),
+            "AIR {i} commitment layout"
+        );
+        ensure!(
+            v.max_constraint_degree <= if i < 2 || i >= 42 { 3 } else { 4 },
+            "AIR {i} degree {}",
+            v.max_constraint_degree
+        );
+        ensure!(
+            v.num_interactions() <= 100
+                && v.symbolic_constraints.constraints.constraint_idx.len() <= 1000,
+            "AIR {i} exceeds preset counts"
+        );
+        ensure!(
+            v.symbolic_constraints
+                .interactions
+                .iter()
+                .all(|x| x.message.len() <= 127 && x.count_weight <= 1),
+            "AIR {i} interaction bounds"
+        );
+    }
+    ensure!(columns <= 2000, "join column budget");
+    let soundness_bits =
+        openvm_stark_backend::soundness::SoundnessCalculator::calculate_from_vk(&pk.get_vk())
+            .total_bits;
+    ensure!(soundness_bits >= 100.0, "join soundness {soundness_bits}");
+    Ok(JoinKey { pk, soundness_bits })
+}
+
+/// Generate both join keys from the trusted kernel. Reject incompatible frames
+/// before any prover can use the recursive key to verify its own layer.
+pub fn generate_keys(kernel: Arc<Vk>) -> Result<(JoinKey, JoinKey)> {
+    let link = LinkProver::new(kernel.clone())?.pk.get_vk();
+    let params = internal_params_with_100_bits_security();
+    check_param_compatibility(&kernel.inner.params, &link.inner.params, &params);
+    let first = build(Arc::new(link.clone()), 1, params.clone())?;
+    let recursive = build(Arc::new(first.pk.get_vk()), 2, params.clone())?;
+    let rebuilt = build(Arc::new(recursive.pk.get_vk()), 2, params)?;
+    let first_vk = first.pk.get_vk();
+    let rec_vk = recursive.pk.get_vk();
+    ensure!(
+        bincode::serialize(&rec_vk)? == bincode::serialize(&rebuilt.pk.get_vk())?,
+        "recursive VK fixed point failed"
+    );
+    let hashes = [
+        kernel.pre_hash,
+        link.pre_hash,
+        first_vk.pre_hash,
+        rec_vk.pre_hash,
+    ];
+    for (i, h) in hashes.iter().enumerate() {
+        ensure!(!hashes[..i].contains(h), "layer pre-hash collision");
+    }
+    ensure!(
+        bincode::serialize(&first_vk.inner.params)? == bincode::serialize(&rec_vk.inner.params)?
+            && first_vk.inner.trace_height_constraints == rec_vk.inner.trace_height_constraints,
+        "join system or height bounds differ"
+    );
+    for (i, (a, b)) in first
+        .pk
+        .per_air
+        .iter()
+        .zip(&recursive.pk.per_air)
+        .enumerate()
+    {
+        let fields = |p: &openvm_stark_backend::keygen::types::StarkProvingKey<SC>| {
+            let v = &p.vk;
+            bincode::serialize(&(
+                &p.air_name,
+                &v.params,
+                &v.preprocessed_data,
+                v.is_required,
+                v.max_constraint_degree,
+                v.num_interactions(),
+                v.symbolic_constraints.constraints.constraint_idx.len(),
+            ))
+        };
+        ensure!(
+            fields(a)? == fields(b)?,
+            "join verifier frame differs at AIR {i}"
+        );
+    }
+    Ok((first, recursive))
+}
