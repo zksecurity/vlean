@@ -20,16 +20,18 @@ def summary(run):
     return json.loads((run / "summary.json").read_text())
 
 
-def combine(base, raised):
+def combine(base, raised, native=False):
     first, second = summary(base), summary(raised)
     if first["input_sha256"] != second["input_sha256"]:
         raise ValueError("export digests differ")
     follow = iter(rows(raised))
-    counts = Counter(dict.fromkeys(CLASSES, 0))
+    counts = Counter(dict.fromkeys(("native-ok", *CLASSES) if native else CLASSES, 0))
     unit_counts, blocks = counts.copy(), Counter()
     sizes, stores = Counter(), Counter()
     ok_worker_seconds = 0
     expected_retries = 0
+    unfolded = []
+    rejected = {}
     default_defects = defaultdict(list)
     previous_index = -1
     observations, refused, defects = defaultdict(Counter), defaultdict(Counter), defaultdict(list)
@@ -52,6 +54,10 @@ def combine(base, raised):
         unit_counts[key] += 1
         if row["kind"] == "inductive-block":
             blocks[key] += 1
+        if row["sub_class"] == "theorem-unfolding":
+            unfolded.extend(row["members"])
+        if key == "kernel-reject":
+            rejected.update(dict.fromkeys(row["members"], row["reason"]))
         if key in ("uncovered", "recorder-defect"):
             refused[key][row["sub_class"]] += n
         if key == "recorder-defect":
@@ -72,6 +78,8 @@ def combine(base, raised):
                 inductive_blocks=blocks, observed_steps=observations,
                 refused_steps=refused, recorder_defects=defects, rule_rows=distribution(sizes),
                 largest_store_rows=distribution(stores)))
+    if native:
+        report["combined"].update(theorem_unfold_names=unfolded, native_rejections=rejected)
     if first.get("shard_count", 1) > 1:
         factor = first["shard_count"]
         run = first["wall_seconds"] - first["load_seconds"]
@@ -95,11 +103,14 @@ def main():
     parser.add_argument("base", type=Path)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--raised", type=Path)
+    mode.add_argument("--native-retry", type=Path, help="combine a native-only survey with its cap retries")
     mode.add_argument("--select", choices=("capped", "air200"))
     parser.add_argument("--air", type=Path, help="include the AIR run over the seeded 200 default successes")
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
-    if args.raised:
+    if args.native_retry:
+        result = combine(args.base, args.native_retry, native=True)
+    elif args.raised:
         result = combine(args.base, args.raised)
         if args.air:
             ok = [r["index"] for r in rows(args.base) if r["class"] == "ok"]
