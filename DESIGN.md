@@ -4351,7 +4351,7 @@ pass-through used 13. This is the same single-unit shape used in section
 Mathlib shard. The diagnostic caps were 1,048,576 live rule rows, 120 s and 4 GiB
 private memory. Counts below are pooled over the 29 Init units that replayed.
 Three units hit the row cap, seven timed out, and one reached the existing
-structure-eta refusal. Their missing certificates have no final row counts.
+structure-eta major mismatch (index 47847, class `recorder-defect`). Their missing certificates have no final row counts.
 
 | Cause ranked by exact duplicate rows | Duplicate rows | Share of 5,742,632 rows |
 |---|---:|---:|
@@ -4385,7 +4385,9 @@ regions include instrumentation overhead. A rule family has no independently
 measured time share. There were 90,496,175 attempted row pushes, including
 rollbacks, against 72,095 native `Stats::bump` events in these 29 declarations.
 Their ratio is 1,255.2. The kernel counter covers selected checking and reduction
-events. The two event types have different costs.
+events. The 72,095 native events were counted during the standalone native check.
+Including kernel calls during witness generation gave 358,705 events. The two
+event types have different costs.
 
 Across all 40 Init units a separate native-only run measured 52,636 infer-cache
 hits, 17,216 core and 9,765 full weak-head-normal-form hits, 3,986 equality hits
@@ -4452,7 +4454,9 @@ with `cargo build --release -p vlean-coverage --features recorder-metrics`.
 Run `cargo run --release -p vlean-coverage --example recorder-census -- CERT.bin`
 on saved certificates to reproduce the per-rule census. The JSON records
 the selection seeds, indices, binary hashes and per-unit results. The runs used the same
-raised per-unit limits. Worker concurrency and concurrent machine load varied.
+raised per-unit limits. Mathlib used one worker throughout. Init used three
+workers before fixes, then three, two, one and three in the four successive builds.
+The missing validation-only index also used one worker. Concurrent load varied.
 
 | Change | Paired units | Rule rows before → after | Emission seconds before → after |
 |---|---:|---:|---:|
@@ -4460,6 +4464,14 @@ raised per-unit limits. Worker concurrency and concurrent machine load varied.
 | Memoised Spine, Apps and Concat rows | 42 | 3,176,193 → 2,986,380 | 650.1 → 657.8 |
 | Closed-subtree pruning and per-pass field validation | 42 | 2,986,380 → 2,986,380 | 657.8 → 240.2 |
 | One value-opening index per materialization | 45 | 3,400,889 → 3,400,889 | 432.4 → 500.4 |
+
+On matched units, the pruning change reduced the free-variable walk from 396.8 to
+56.7 s and the scope walk from 55.4 to 3.2 s. The slot change reduced the indexed
+region from 3.991 to 0.057 s. The one-worker slot control below isolates that
+change from the differences in worker count. On the 37 first-to-final pairs,
+attempted pushes fell from 94.14 to 43.43 million (53.9%). The final recorder attempted 17.9 pushes per retained certificate row. The
+difference is about 94% of attempts. Materialization adds some rows, so the
+difference gives only an approximate count of discarded pushes.
 
 The judgment memo lives for one kernel reconstruction hook. Its key includes the
 ordered universe scope, kernel handles and operation mode. A checkpoint records
@@ -4507,6 +4519,12 @@ shard has 14,443 admission units containing 14,783 declarations. Replays
 increased from 11,405 to 12,181 declarations. Cap hits fell from 2,709 to
 1,723. Quotient refusals increased from 669 to 879 as 210 formerly capped
 declarations reached that step. Every prior passing unit still replayed.
+The historical Mathlib run used the dirty step 5 milestone at `b2aefe7`, before
+`089d2dd` added a reference typing bound and changed refusal classification
+(section 11.16). Both runs observed the same two uncovered subclasses. On
+the 11,082 common Mathlib successes total rule rows fell from 57,317,641 to
+41,585,740 (27.4%). The 524 common default Init successes fell from 1,577,963
+to 1,032,095 rows (34.6%).
 The elapsed rates were 19.35 and 17.29 admission units/s including loading,
 or 39.12 and 31.98 units/s after loading. The earlier run had 13 workers and
 a 20 GiB scope, the later run had 10 workers and a 14 GiB scope. Elapsed
@@ -4533,7 +4551,16 @@ opening and digest rows after the live recorder limit.
 | Init | 1.04 (4) | 13.7 (3) |
 | Mathlib | 6.38 (10) | 359.3 (1) |
 
-At three raised-cap workers the Mathlib estimate is 119.8 hours. The 195-hour historical estimate assumed three workers. One raised-cap Mathlib worker fit the present budget after loading.
+These hours estimate classification at the stated thresholds. Work stops at a cap.
+At three raised-cap workers the Mathlib estimate is 119.8 hours. One worker fit
+the present 14 GiB scope after loading. The published 195-hour estimate used a
+different estimator. Applying the present formula to all 2,754 historical
+raised retries gives 205.8 hours at three workers (mean retry 14.34 s).
+The fall in default caps from 2,754 to 1,708 contributes more than the change
+in mean retry time. The new mean depends heavily on two of 17 observations:
+index 302250 timed out at 120.1 s and contributed 55% of worker time, while
+index 110150 took 75.5 s including its prefix. Different samples or worker
+loads can materially change this estimate.
 
 **What remains.** In the 45 final diagnostic certificates, 23,812 of
 3,400,889 rows (0.7%) are still exact repeats. The scoped memo expires between
@@ -4545,13 +4572,23 @@ those skips in consuming rules would lower the distinct row count by
 23.3% (factor 1.30). The
 consumer-side checks described above would require a rule change. The recorder uses
 the existing catalogue. The final equality graph has 597 two-edge
-opportunities among 44,636 distinct pairs.
+opportunities among 44,636 distinct pairs (1.34%). Before the fixes the pooled
+count was 366 among 56,074 (0.65%), and closed skips accounted for 23.4%
+of distinct rows. Restricting the final numbers to the same 37 certificates gives
+348 among 31,142 pairs (1.12%) and a 23.3% distinct skip share.
+In the 11 final Mathlib replays the two-edge rate was 398/11,239 (3.54%). These
+are candidate paths before midpoint typing or the cost of proving symmetry.
 
 The raised-cap sample replayed 161/200 (80.5%). Of the 35 remaining cap
 hits, 34 reached the deadline and
 1 reached the live-row cap. Applying the observed
 17.5% to the 381-unit sampling population gives an estimated
-67 still capped at the higher limits. The names, phases, refusal classes,
+67 still capped at the higher limits. A normal approximation with the
+without-replacement finite-population correction gives about 53–81 units at
+95%. The 35 capped observations supplied 67.9% of all raised worker time.
+These eight batches had two or three workers under variable load. Index 7269,
+formerly capped in the eight-worker sample, completed in 11.20 s with 12,189
+rows. Deadline outcomes depend on load. The names, phases, refusal classes,
 row counts on completion and scope peaks are in the JSON. On the default Mathlib
 shard, 1,647 of 1,708 capped units reached the live-row cap, 60 timed out in
 emission and one timed out in replay. No final row count exists for an interrupted
@@ -4582,7 +4619,28 @@ recursive verification were outside this measurement.
 During this work, the coordinator merged six step 5 review commits onto main. K now has 201 AIRs and a new verifying key. The four-worker Init
 AIR gate on this key reproduced all 541 passing indices and roots. All 1,022 Std
 reference roots also matched this AIR run, as did the extra raised-cap diagnostic
-certificates listed in the JSON.
+certificates listed in the JSON (five of 45). The default Mathlib shard ran the
+reference checker only. The root comparisons verify exported commitments.
+Row equality and store lengths are separately reported on matched stages.
+The JSON maps binary hashes to source stages: several binaries were built
+from working changes before their commits, and the summary commit identifies
+the checkout at execution. The rebuilt `bb102ba` plain release reproduced all
+541 final Init shard rule counts, store lengths and export roots.
+
+The initial Opus review identified uncached structural facts, the substitution
+floor, instrumentation overhead and the missing observations for timeouts.
+The final review checked rank and rollback handling, refusal paths, multiplicities,
+the two checks of exported commitments, and independently recomputed the
+sample results. These measurements leave 29% of baseline time unattributed
+within reconstruction, allocation, validation and rollback.
+
+Release acceptance on the workspace including the link crate passed
+`cargo fmt --check`, the workspace all-targets Clippy gate, and
+`cargo test --workspace --release` in a 10 GiB scope. There were 331
+passes and zero failures. The separate link measurement that requires a saved
+K proof was marked ignored. Step 9 ran bounded selections from each export.
+The scratch binaries, saved certificates, raw logs and acceptance transcript
+under `target/step9/` occupy 4.7 GiB and can be removed after review.
 
 ## 12. Security checklist
 

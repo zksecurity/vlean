@@ -34346,7 +34346,9 @@
     "load_seconds": 16.489,
     "peak_memory_bytes": 2073366528
    }
-  ]
+  ],
+  "capped_worker_time_share": 0.6787750202363569,
+  "finite_population_approx_95_interval_units": [53,81]
  },
  "mathlib_shard": {
   "before": {
@@ -48888,7 +48890,9 @@
    "live-rows": 1647,
    "wall-seconds": 61
   },
-  "memory_sampling": "Worker anonymous charges polled every 100 ms. A worker serves successive units. Sampling can miss short units and include retained pages."
+  "memory_sampling": "Worker anonymous charges polled every 100 ms. A worker serves successive units. Sampling can miss short units and include retained pages.",
+  "historical_baseline_note": "Dirty step 5 b2aefe7 run before the 089d2dd typing guard and refusal reclassification. Every prior passing index still replayed, and the observed uncovered subclasses are the two quotient classes.",
+  "paired_rule_totals": [57317641,41585740]
  },
  "estimates": {
   "init": {
@@ -48913,7 +48917,18 @@
    "calibrated_utilization": 0.944452629551061,
    "default_cap_units_in_shard": 1708
   },
-  "method": "One load plus measured shard post-load seconds times the shard modulus. For raised limits, replace default-capped worker seconds with sampled mean raised time; use default worker utilization at raised concurrency. Worker time includes prefix installation. Source samples are conditional on default caps."
+  "method": "One load plus measured shard post-load seconds times the shard modulus. For raised limits, replace default-capped worker seconds with sampled mean raised time; use default worker utilization at raised concurrency. Worker time includes prefix installation. Source samples are conditional on default caps.",
+  "step2_mathlib_same_method": {
+   "default_seconds": 16383.939000000002,
+   "default_workers": 13,
+   "raised_seconds": 740988.4868000821,
+   "raised_workers": 3,
+   "raised_seconds_at_three_workers": 740988.4868000821,
+   "tail_units": 2754,
+   "mean_raised_worker_seconds_per_tail_unit": 14.342633571895425,
+   "calibrated_utilization": 0.9448023551856404,
+   "default_cap_units_in_shard": 2754
+  }
  },
  "binary_sha256": {
   "plain-before": "aaedc8e9406f05b60bd279764ee3712546b724a9a3daf14a9bccdf3e99f56fa8",
@@ -49456,5 +49471,82 @@
   "earlier_two_edge_paths": 597,
   "distinct_equality_pairs": 44636
  },
- "trusted_code_note": "Recorder commits contain untrusted recorder, coverage and document changes only. The coordinator independently fast-forwarded main from 7635f9c through bb102ba during this measurement. The six coordinator commits include regrouping the Nat AIRs from 200 to 201, which changes the verifying key."
+ "trusted_code_note": "Recorder commits contain untrusted recorder, coverage and document changes only. The coordinator independently fast-forwarded main from 7635f9c through bb102ba during this measurement. The six coordinator commits include regrouping the Nat AIRs from 200 to 201, which changes the verifying key.",
+ "binary_source": {
+  "provenance": "Recorded commit/dirty in a coverage summary refers to the checkout at execution. These are source correspondences for archived binaries compiled between commits, not assertions of reproducible executable bytes. SHA-256 is in binary_sha256.",
+  "plain-before": "9bbff0b recorder, plain release; early coverage timing instrumentation",
+  "profile-before": "9bbff0b recorder with initial 539d56b profiling, before the native-cache-hit and private-peak additions",
+  "profile-counts": "539d56b instrumented recorder including native cache-hit counters",
+  "profile-reuse": "6d86e21 scoped judgment changes, built from the working tree",
+  "profile-structural": "6873e83 plus no later recorder changes, built from the working tree",
+  "profile-validation": "35618a8 validator changes, built from the working tree",
+  "profile-final": "ccd6c41 slot-index changes, built from the working tree",
+  "plain-final": "Same recorder as ccd6c41, plain release, before Nat AIR regrouping",
+  "plain-201": "bb102ba plain release after Nat AIR regrouping, verified against plain-final on 541 successes for store lengths, rule counts and export roots"
+ },
+ "rule_change_cohorts": {
+  "before": {
+   "all_replays": {
+    "certificates": 37,
+    "distinct_skip": 710683,
+    "distinct_rows": 3036249,
+    "two_edge": 366,
+    "distinct_unordered_pairs": 56074
+   },
+   "paired_replays": {
+    "certificates": 37,
+    "distinct_skip": 710683,
+    "distinct_rows": 3036249,
+    "two_edge": 366,
+    "distinct_unordered_pairs": 56074
+   },
+   "mathlib_replays": {
+    "certificates": 8,
+    "distinct_skip": 190043,
+    "distinct_rows": 858178,
+    "two_edge": 180,
+    "distinct_unordered_pairs": 28894
+   }
+  },
+  "after": {
+   "all_replays": {
+    "certificates": 45,
+    "distinct_skip": 785253,
+    "distinct_rows": 3377077,
+    "two_edge": 597,
+    "distinct_unordered_pairs": 44636
+   },
+   "paired_replays": {
+    "certificates": 37,
+    "distinct_skip": 562407,
+    "distinct_rows": 2413006,
+    "two_edge": 348,
+    "distinct_unordered_pairs": 31142
+   },
+   "mathlib_replays": {
+    "certificates": 11,
+    "distinct_skip": 131014,
+    "distinct_rows": 572907,
+    "two_edge": 398,
+    "distinct_unordered_pairs": 11239
+   }
+  }
+ },
+ "pair_review": {
+  "diagnosis": "The reviewer noted missing structural reuse, the distinct substitution floor, incomplete accounting for failed paths, survivor bias, instrumentation overhead and missing binary provenance. We measured both exports, added native cache counts, plain/profile calibration, binary hashes and a small censored-unit probe. Residual time remains unattributed.",
+  "final": "Opus 5.5 checked scoped ranks, rollback, refusals, multiplicities, validation and slot indexing, and independently recomputed the paired tables, roots, tail, trace sizes and extrapolations. No blocking defect. The report now gives the capped populations, historical commits, worker counts, focused phase counters, finite-population interval, estimate sensitivity and binary provenance. Optional additional tests were not required for an observed regression."
+ },
+ "acceptance": {
+  "workspace_code": "dbea2b2 (later join specification commits through 1ae7e3d are document-only)",
+  "format": "cargo fmt --check",
+  "clippy": "cargo clippy --workspace --release --all-targets -- -D warnings -A clippy::needless_range_loop -A clippy::wrong_self_convention",
+  "tests": "cargo test --workspace --release",
+  "test_memory_max_bytes": 10737418240,
+  "passed": 331,
+  "failed": 0,
+  "ignored": 1,
+  "ignored_test": "vlean-link tests::measure_link, requires a saved real_fit proof",
+  "transcript": "target/step9/acceptance.txt",
+  "scratch_removable": "target/step9/ (4.7 GiB after the runs)"
+ }
 }
