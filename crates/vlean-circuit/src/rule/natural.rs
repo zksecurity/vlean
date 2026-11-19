@@ -1,6 +1,48 @@
 use super::*;
 
 impl Rule<'_> {
+    pub(super) fn natural_logic(&mut self, nil: bool) {
+        let ids = ["a", "b", "v"].map(|s| self.n(s));
+        let lens = ids.clone().map(|id| self.literal_length(id));
+        let kind = self.n("kind");
+        self.lt(kind.clone(), c(3));
+        let end = if nil {
+            c(0)
+        } else {
+            let i = self.n("i");
+            self.need(
+                Bus::NatLogic,
+                ids.clone().into_iter().chain([kind.clone(), i.clone()]),
+            );
+            let digits = ["da", "db", "dv"].map(|s| self.n(s));
+            for ((id, len), d) in ids.clone().into_iter().zip(lens).zip(digits.clone()) {
+                self.product_digit(self.g.clone(), id, len, i.clone(), d);
+            }
+            let [a, b, v] = digits;
+            let xs = self.s.bits::<24>(&self.g, a.clone());
+            let ys = self.s.bits::<24>(&self.g, b.clone());
+            let both = xs
+                .into_iter()
+                .zip(ys)
+                .enumerate()
+                .fold(c(0), |z, (i, (x, y))| z + self.s.and(x, y).scale(1 << i));
+            for (op, expected) in [
+                both.clone(),
+                a.clone() + b.clone() - both.clone(),
+                a + b - both.scale(2),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let active = self.s.is_zero(&self.g, kind.clone() - c(op as u32));
+                let gate = self.s.and(self.g.clone(), active);
+                self.s.eq(gate, v.clone(), expected);
+            }
+            i + c(1)
+        };
+        self.give(Bus::NatLogic, ids.into_iter().chain([kind, end]));
+    }
+
     pub(super) fn natural_addition(&mut self, nil: bool) {
         let ids = ["a", "b", "sum"].map(|name| self.n(name));
         let counts = ids
@@ -101,6 +143,9 @@ impl Rule<'_> {
             "nat-div" | "nat-div-zero" => vlean_hash::nat_div_address(),
             "nat-mod" | "nat-mod-zero" => vlean_hash::nat_mod_address(),
             "nat-gcd-left" | "nat-gcd-right" => vlean_hash::nat_gcd_address(),
+            "nat-land" => vlean_hash::nat_land_address(),
+            "nat-lor" => vlean_hash::nat_lor_address(),
+            "nat-xor" => vlean_hash::nat_xor_address(),
             "nat-mul" => vlean_hash::nat_mul_address(),
             "nat-add" => vlean_hash::nat_add_address(),
             "nat-sub" | "nat-sub-trunc" => vlean_hash::nat_sub_address(),
@@ -152,6 +197,17 @@ impl Rule<'_> {
             } else {
                 [ua, out.clone(), vb]
             });
+            return out;
+        }
+        if let Some(kind) = ["nat-land", "nat-lor", "nat-xor"]
+            .iter()
+            .position(|&op| op == form)
+        {
+            let ids = [left, right, out.clone()];
+            let [a, b, v] = ids.clone().map(|id| self.literal_length(id));
+            let len = self.s.maximum(&self.g, a, b);
+            let len = self.s.maximum(&self.g, len, v);
+            self.need(Bus::NatLogic, ids.into_iter().chain([c(kind as u32), len]));
             return out;
         }
         if form == "nat-mul" {

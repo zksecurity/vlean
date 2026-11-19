@@ -888,6 +888,9 @@ impl Replay<'_, '_> {
             }
             "red-nat-gcd-left"
             | "red-nat-gcd-right"
+            | "red-nat-land"
+            | "red-nat-lor"
+            | "red-nat-xor"
             | "red-nat-div"
             | "red-nat-mod"
             | "red-nat-div-zero"

@@ -506,6 +506,30 @@ pub fn nat_gcd_address() -> Digest {
     ])
 }
 
+/// Pinned Lean v4.36.0 address of Nat.land.
+pub fn nat_land_address() -> Digest {
+    from_u32s([
+        0x35c4e178, 0x14cc28d2, 0x6317e6f0, 0x3bd20d03, 0x1e2d0037, 0x29506123, 0x62f77aad,
+        0x0c85f542,
+    ])
+}
+
+/// Pinned Lean v4.36.0 address of Nat.lor.
+pub fn nat_lor_address() -> Digest {
+    from_u32s([
+        0x51cb2135, 0x2143fffd, 0x3bfaea2e, 0x0a727936, 0x262debba, 0x15dc4e26, 0x3d1eadcc,
+        0x4da7dc73,
+    ])
+}
+
+/// Pinned Lean v4.36.0 address of Nat.xor.
+pub fn nat_xor_address() -> Digest {
+    from_u32s([
+        0x400f95c5, 0x22c38d12, 0x27f5ef45, 0x198de2a1, 0x6ea5032a, 0x2e45a79f, 0x470c1d9e,
+        0x211428ca,
+    ])
+}
+
 /// Address of Nat.add in the pinned Lean v4.36.0 Init export.
 /// `crates/vlean-import/tests/pinned_addresses.rs` derives it with the importer.
 pub fn nat_add_address() -> Digest {

@@ -79,6 +79,9 @@ impl Replay<'_, '_> {
             "red-nat-div" | "red-nat-div-zero" => hash::nat_div_address(),
             "red-nat-mod" | "red-nat-mod-zero" => hash::nat_mod_address(),
             "red-nat-gcd-left" | "red-nat-gcd-right" => hash::nat_gcd_address(),
+            "red-nat-land" => hash::nat_land_address(),
+            "red-nat-lor" => hash::nat_lor_address(),
+            "red-nat-xor" => hash::nat_xor_address(),
             "red-nat-mul" => hash::nat_mul_address(),
             "red-nat-add" => hash::nat_add_address(),
             "red-nat-sub" | "red-nat-sub-trunc" => hash::nat_sub_address(),
@@ -149,6 +152,21 @@ impl Replay<'_, '_> {
                 } else {
                     self.complete_nat_sum(ua, out, vb)?;
                 }
+                return Ok(out);
+            }
+            if let Some(kind) = ["red-nat-land", "red-nat-lor", "red-nat-xor"]
+                .iter()
+                .position(|&op| op == rule)
+            {
+                let [a, b, v] = [left, right, out].map(|id| nat_digits(self.stores, id));
+                let len = a?.len().max(b?.len()).max(v?.len());
+                self.structural.premise(StructuralFact::NatLogic(
+                    left,
+                    right,
+                    out,
+                    kind as u64,
+                    len as u64,
+                ))?;
                 return Ok(out);
             }
             if rule == "red-nat-mul" {

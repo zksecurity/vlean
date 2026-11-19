@@ -6,3 +6,6 @@ theorem literalDiv : Nat.div 560002100002 700001 = 800001 := rfl
 theorem literalMod : Nat.mod 560002100002 700001 = 600001 := rfl
 theorem literalSubTrunc : Nat.sub 420001 900003 = 0 := rfl
 theorem literalGcd : Nat.gcd 1800018 2700027 = 900009 := rfl
+theorem literalLand : Nat.land 880007 919991 = 788871 := rfl
+theorem literalLor : Nat.lor 880007 919991 = 1011127 := rfl
+theorem literalXor : Nat.xor 880007 919991 = 222256 := rfl

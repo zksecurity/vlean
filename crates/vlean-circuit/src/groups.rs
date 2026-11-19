@@ -124,6 +124,9 @@ pub(crate) const GROUPS: &[(&str, &[&str])] = &[
             "red-nat-sub-trunc",
             "red-nat-beq-true",
             "red-nat-beq-less",
+            "red-nat-land",
+            "red-nat-lor",
+            "red-nat-xor",
             "red-nat-beq-greater",
         ],
     ),
@@ -146,7 +149,15 @@ pub(crate) const GROUPS: &[(&str, &[&str])] = &[
         ],
     ),
     // Digit chains serve addition, literal expansion, and comparison.
-    ("group-nat-add", &["nat-add-nil", "nat-add-snoc"]),
+    (
+        "group-nat-add",
+        &[
+            "nat-add-nil",
+            "nat-add-snoc",
+            "nat-logic-nil",
+            "nat-logic-step",
+        ],
+    ),
     // `red-iota*`, the projection rules, and structure and unit eta consume `Bus::Concat`,
     // `Bus::Apps`, and `Bus::CtorOf` on the reduction path, in batches that may admit no
     // inductive at all; in their own small group they do not pay for the admission helpers.

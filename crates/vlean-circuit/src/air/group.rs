@@ -184,6 +184,7 @@ fn check_row_local(spec: &Spec) {
             Column::Record(_, e, _)
             | Column::Zero(e)
             | Column::Inverse(e)
+            | Column::Bit(e, _)
             | Column::Low(e)
             | Column::High(e) => vec![e],
             Column::Product(x, y) | Column::Smaller(x, y) => vec![x, y],

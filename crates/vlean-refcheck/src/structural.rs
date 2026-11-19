@@ -44,6 +44,7 @@ pub(crate) enum Fact {
     Annotation(Id, Id),
     ArrayOccurs(Id, Id, u64),
     CtorOf(Id, Id, u64),
+    NatLogic(Id, Id, Id, u64, u64),
     NatProduct(Id, Id, Id),
     NatProductPrefix(Id, Id, u64, Id),
     NatProductInner(Id, Id, Id, u64, u64, u64),
@@ -153,6 +154,17 @@ pub(crate) fn conclusion(row: &RuleInstance) -> Option<Fact> {
         "nat-product-inner-step" => {
             NatProductInner(n("b"), n("u"), n("v"), n("da"), n("j") + 1, n("next"))
         }
+        "nat-logic-nil" | "nat-logic-step" => NatLogic(
+            n("a"),
+            n("b"),
+            n("v"),
+            n("kind"),
+            if row.rule == "nat-logic-nil" {
+                0
+            } else {
+                n("i") + 1
+            },
+        ),
         "nat-add-nil" => NatAdd(n("a"), n("b"), n("sum"), 0, 0),
         "nat-add-snoc" => NatAdd(n("a"), n("b"), n("sum"), n("i") + 1, n("next")),
         r if r.starts_with("uniform-") => Uniform(n("e"), n("block"), n("params"), n("levels")),
@@ -298,6 +310,27 @@ impl Structural {
                 }
             }
             name if name.starts_with("nat-product-") => self.product(row, stores)?,
+            "nat-logic-nil" | "nat-logic-step" => {
+                let ids = ["a", "b", "v"].map(n);
+                let [a, b, v] = ids.map(|id| nat_digits(stores, id));
+                let ds = [a?, b?, v?];
+                let kind = n("kind");
+                require(kind <= 2, "unknown bitwise primitive")?;
+                if rule == "nat-logic-step" {
+                    let i = n("i");
+                    let [a, b, v] = ds.map(|d| u64::from(d.get(i as usize).copied().unwrap_or(0)));
+                    require(
+                        [a, b, v] == ["da", "db", "dv"].map(n)
+                            && v == match kind {
+                                0 => a & b,
+                                1 => a | b,
+                                _ => a ^ b,
+                            },
+                        "incorrect bitwise digit",
+                    )?;
+                    premise(NatLogic(ids[0], ids[1], ids[2], kind, i))?;
+                }
+            }
             "nat-add-nil" | "nat-add-snoc" => {
                 let [a, b, sum] = ["a", "b", "sum"].map(n);
                 let digits = [a, b, sum].map(|id| nat_digits(stores, id));

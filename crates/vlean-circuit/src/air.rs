@@ -120,6 +120,7 @@ pub(crate) enum Bus {
     NatDigit,
     NatAdd,
     NatProduct,
+    NatLogic,
     NatProductPrefix,
     NatProductInner,
     BlockType,
@@ -272,6 +273,7 @@ enum Column {
     Product(E, E),
     Zero(E),
     Inverse(E),
+    Bit(E, u8),
     Low(E),
     High(E),
     Smaller(E, E),
@@ -460,6 +462,23 @@ impl Spec {
     }
 
     // One 16-bit table is shared by all 28-bit integer checks.
+    pub fn bits<const N: usize>(&mut self, gate: &E, value: E) -> [E; N] {
+        assert!(N <= 28);
+        let bits = std::array::from_fn(|i| {
+            let bit = self.push(Column::Bit(value.clone(), i as u8));
+            self.boolean(gate.clone(), bit.clone());
+            bit
+        });
+        self.eq(
+            gate.clone(),
+            value,
+            bits.iter()
+                .enumerate()
+                .fold(c(0), |acc, (i, b)| acc + b.clone().scale(1 << i)),
+        );
+        bits
+    }
+
     pub fn range(&mut self, gate: &E, value: E) {
         let (lo, hi) = self.split(gate, value);
         self.lookup(Bus::Range, [lo], gate.clone());
@@ -686,6 +705,7 @@ impl Spec {
                 Column::Product(x, y) => eval(x) * eval(y),
                 Column::Zero(x) => F::from_bool(eval(x) == F::ZERO),
                 Column::Inverse(x) => eval(x).try_inverse().unwrap_or(F::ZERO),
+                Column::Bit(x, i) => F::from_u32((eval(x).as_canonical_u32() >> i) & 1),
                 Column::Low(x) => F::from_u32(eval(x).as_canonical_u32() & 0xffff),
                 Column::High(x) => F::from_u32(eval(x).as_canonical_u32() >> 16),
                 Column::Smaller(x, y) => {

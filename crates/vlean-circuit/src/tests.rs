@@ -3296,6 +3296,47 @@ fn bezout_certificates_determine_the_gcd() {
 }
 
 #[test]
+fn bitwise_relations_match_big_integers() {
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+    let cases = natural_operands();
+    for (i, a) in cases.iter().enumerate() {
+        let b = &cases[if i == 0 { 0 } else { i - 1 }];
+        let fixture = arithmetic_fixture(&[
+            (880007, a),
+            (919991, b),
+            (788871, &(a & b)),
+            (1011127, &(a | b)),
+            (222256, &(a ^ b)),
+        ]);
+        let cert = emit(&fixture, &["literalLand", "literalLor", "literalXor"]);
+        vlean_refcheck::check(&cert).unwrap();
+        engine.debug(
+            &circuit.airs(),
+            &proving_ctx(&circuit.traces(&cert, &vk).unwrap()),
+        );
+        for (kind, op) in ["land", "lor", "xor"].into_iter().enumerate() {
+            let rule = format!("red-nat-{op}");
+            assert!(cert.rules.iter().any(|r| r.rule == rule));
+            if i == 5 {
+                let mut bad = cert.clone();
+                let row = bad
+                    .rules
+                    .iter_mut()
+                    .find(|r| r.rule == "nat-logic-step" && number(r, "kind") == kind as u64)
+                    .unwrap();
+                row.fields
+                    .insert("dv".into(), Field::Integer(number(row, "dv") ^ 1));
+                assert!(vlean_refcheck::check(&bad).is_err());
+                let (traces, _) = crate::witness::build(&circuit, &bad, &vk).unwrap();
+                reject_trace(&engine, &circuit, &traces, &rule);
+            }
+        }
+    }
+}
+
+#[test]
 fn power_of_two_reuses_certified_doublings() {
     let cert = emit(LITERALS, &["literalPower"]);
     // A row bound catches re-expansion of the same addend at each doubling.

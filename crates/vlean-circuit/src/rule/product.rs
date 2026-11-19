@@ -10,7 +10,7 @@ impl Rule<'_> {
     }
 
     // Both index and length are bounded on enabled rows.
-    fn product_digit(&mut self, gate: E, id: E, len: E, index: E, digit: E) {
+    pub(super) fn product_digit(&mut self, gate: E, id: E, len: E, index: E, digit: E) {
         let present = self.s.less_than(&gate, index.clone(), len);
         let read = self.s.and(gate.clone(), present);
         self.s
