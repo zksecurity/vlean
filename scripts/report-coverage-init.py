@@ -119,13 +119,31 @@ def combine(base, raised, native=False):
     return report
 
 
+SAMPLE_SEED = 20261119
+SAMPLE_SIZE = 400
+
+
+def init_strata(base, prefix):
+    capped = [r for r in rows(base) if r["class"] == "resource-limit"]
+    measured = list(rows(prefix))
+    if any(len(r["members"]) != 1 for r in capped):
+        raise ValueError("Init count estimator requires one declaration per capped unit")
+    for original, completed in zip(capped[:len(measured)], measured, strict=True):
+        if (original["index"], original["members"]) != (completed["index"], completed["members"]):
+            raise ValueError("raised prefix must match the capped list in export order")
+    remaining = capped[len(measured):]
+    chosen = sorted(random.Random(SAMPLE_SEED).sample([r["index"] for r in remaining], SAMPLE_SIZE))
+    return measured, remaining, chosen
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("base", type=Path)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--raised", type=Path)
     mode.add_argument("--native-retry", type=Path, help="combine a native-only survey with its cap retries")
-    mode.add_argument("--select", choices=("capped", "air200"))
+    mode.add_argument("--select", choices=("capped", "air200", "remaining400"))
+    parser.add_argument("--prefix", type=Path, help="completed export-order raised-cap prefix")
     parser.add_argument("--air", type=Path, help="include the AIR run over the seeded 200 default successes")
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
@@ -142,6 +160,10 @@ def main():
                     or summary(args.air)["input_sha256"] != result["default"]["input_sha256"]):
                 raise ValueError("AIR sample differs or did not pass")
             result["air"] = summary(args.air)
+    elif args.select == "remaining400":
+        if not args.prefix:
+            parser.error("--select remaining400 requires --prefix")
+        result = init_strata(args.base, args.prefix)[2]
     else:
         key = "ok" if args.select == "air200" else "resource-limit"
         result = [r["index"] for r in rows(args.base) if r["class"] == key]
