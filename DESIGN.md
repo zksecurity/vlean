@@ -3389,6 +3389,82 @@ pass-through used 13. This is the same single-unit shape used in section
 10.4. The full-height and second-level measurements are scheduled in step 12.
 [Measurements, sample indices and review resolutions](docs/reports/nat-accelerations.json)
 
+### 11.17 Recorder cost
+
+**Measured before recorder changes.** A fixed draw with Python seed 2026111909 selected
+40 of the 498 remaining caps in the step 5 Init sample and 20 caps in the original
+Mathlib shard. The diagnostic caps were 1,048,576 live rule rows, 120 s and 4 GiB
+private memory. Counts below are pooled over the 29 Init units that replayed.
+Three units hit the row cap, seven timed out, and one reached the existing
+structure-eta refusal. Their missing certificates have no final row counts.
+
+| Cause ranked by exact duplicate rows | Duplicate rows | Share of 5,742,632 rows |
+|---|---:|---:|
+| Repeating a reduction, including lifting a step through an application and composing steps | 2,271,161 | 39.5% |
+| Rebuilding application spines, applying argument arrays and concatenating arrays | 686,065 | 11.9% |
+| Rechecking or inferring a type already derived in the same certificate | 529,244 | 9.2% |
+| Repeating an oriented equality derivation | 62,467 | 1.1% |
+| All other exact duplicates | 15,624 | 0.3% |
+
+An exact match includes rule, output rank, every field and all premise ranks.
+Another 3,740 nonidentical rows reached the same base judgment, ignoring its
+rank. For example, in `Nat.min_assoc._f` the reduction on wire expression 3471
+to 3544 occurred 984 times. The equality on expressions 7693 and 7704 occurred
+126 times, with at least 298 rows in its expanded ranked premise tree. These
+subtrees overlap. Expanding a shared premise once per use counts more work than
+replaying the actual certificate. Section 8.2 permits one provider for any number
+of identical ranked lookups. Reuse requires returning the provider's actual rank.
+
+| Timed region ranked by worker seconds | Seconds | Share of 698.0 emission seconds |
+|---|---:|---:|
+| Free-variable bound traversal (`fvb`) | 371.4 | 53.2% |
+| Remaining work, including reconstruction, allocation, validation and rollback | 217.6 | 31.2% |
+| Universe-scope traversal in `operation_scope` | 82.1 | 11.8% |
+| Materialization outside the slot scan | 16.2 | 2.3% |
+| Looking for a value-opening row for each slot | 10.7 | 1.5% |
+
+The release profile counts calls and nodes in thread-local counters. Three plain
+release emissions took 11.05, 4.45 and 4.34 s against 14.98, 6.77 and 4.94 s
+with counters, respectively (Init indices 3376, 4241 and 11233). The timed
+regions include instrumentation overhead. A rule family has no independently
+measured time share. There were 90,496,175 attempted row pushes, including
+rollbacks, against 72,095 native `Stats::bump` events in these 29 declarations.
+Their ratio is 1,255.2. The kernel counter covers selected checking and reduction
+events. The two event types have different costs.
+
+Across all 40 Init units a separate native-only run measured 52,636 infer-cache
+hits, 17,216 core and 9,765 full weak-head-normal-form hits, 3,986 equality hits
+and zero equal-head failure-cache hits. The inference caches distinguish modes.
+The port uses unordered pairs for equality success and failed regular-head
+argument comparisons. A witness cache must respect the direction of the
+judgment, universe scope, and rollback of its provider.
+
+The historical stack-overflow case `Int32.minValue_le` already replayed with the
+step 5 rules before this work. It took 0.504 s to emit 17,067 rows under the
+existing 1 GiB coverage-worker stack limit. Store row identifiers are assigned
+from the length of an append-only vector. The measured linear search was the
+`red-delta` scan over rule rows for each slot.
+
+**Size left by exact-row reuse.** The 29 Init certificates have 2,178,071
+distinct rule instances. Of these, 1,311,280 (60.2%) are `Inst` instances.
+The substitution array and cutoff are part of each lookup. Even the closed
+subterm case needs its own `inst-skip` provider for each distinct lookup.
+There are 520,640 of those providers. On the same derivations, removing all
+skip rows would reduce the distinct count by 23.9% (a factor of 1.31).
+A rule design that could achieve this would let a consumer discharge an
+`Inst(e,s,k)=out` lookup by checking `out=e` and `lbr(e)<=k` directly.
+The consumer still needs its array and other side conditions. Additional
+columns, lookups and range checks in consumers would need separate costing.
+These counts describe the existing derivations. A different recorder search
+can avoid creating some of the substitution requests in the first place.
+Nine of the 29 certificates have at most 32,768 distinct rows.
+
+Of 27,180 distinct unordered equality pairs, only 186 (0.68%) had an
+earlier two-edge path through an intermediate expression when first emitted.
+This counts graph opportunities, with no charge for typing the intermediate
+expression, reversing an edge or sharing premises. It gives no measured
+certificate saving for a transitivity rule. Decision 16 stays in effect.
+
 ## 12. Security checklist
 
 Items a reviewer should verify for every AIR and every rule.

@@ -53,6 +53,9 @@ fn main() -> Result<()> {
         let mut seen = HashSet::new();
         let mut judgments = HashMap::new();
         let mut sizes = HashMap::new();
+        let mut neighbors: HashMap<u64, HashSet<u64>> = HashMap::new();
+        let mut distinct_equalities = 0;
+        let mut two_edge_paths = 0;
         let mut rules = BTreeMap::new();
         let mut duplicates = BTreeMap::new();
         let mut alternatives = BTreeMap::new();
@@ -75,6 +78,19 @@ fn main() -> Result<()> {
                     }
                 }
                 let key = instantiate(conclusion, row);
+                // Count first-seen unordered pairs that already have a two-edge proof path.
+                // This ignores midpoint typing, symmetry costs and shared subtrees.
+                if key.0 == "DefEq" {
+                    let (a, b) = (key.1[0], key.1[1]);
+                    if !neighbors.get(&a).is_some_and(|ns| ns.contains(&b)) {
+                        distinct_equalities += 1;
+                        if let (Some(left), Some(right)) = (neighbors.get(&a), neighbors.get(&b)) {
+                            two_edge_paths += u64::from(!left.is_disjoint(right));
+                        }
+                        neighbors.entry(a).or_default().insert(b);
+                        neighbors.entry(b).or_default().insert(a);
+                    }
+                }
                 sizes.insert((key.clone(), row.rank.unwrap()), size);
                 let (count, min_size) = judgments.entry(key).or_insert((0u64, size));
                 if *count > 0 && !exact {
@@ -102,7 +118,7 @@ fn main() -> Result<()> {
         top.truncate(10);
         println!(
             "{}",
-            json!({"file":file,"rules":rules,"exact":duplicates,"alternate_judgment":alternatives,"most_repeated":most_repeated,"largest_repeated_ranked_subtrees":top})
+            json!({"file":file,"rules":rules,"exact":duplicates,"alternate_judgment":alternatives,"most_repeated":most_repeated,"largest_repeated_ranked_subtrees":top,"distinct_equality_pairs":distinct_equalities,"earlier_two_edge_paths":two_edge_paths})
         );
     }
     Ok(())
