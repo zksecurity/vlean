@@ -228,6 +228,22 @@ fn measure_link() -> Result<()> {
     let kproof = Proof::decode_from_bytes(&fs::read(prefix.with_extension("proof"))?)?;
     let vk = bincode::deserialize(&fs::read(prefix.with_extension("vk"))?)?;
     let link = LinkProver::new(Arc::new(vk))?;
+    // The cached expression trace reserves every child DAG node, plus one row
+    // per multiplicity, message component and bus index of each interaction.
+    let dag_rows: usize = link
+        .kernel
+        .inner
+        .per_air
+        .iter()
+        .map(|a| {
+            a.symbolic_constraints.constraints.nodes.len()
+                + a.symbolic_constraints
+                    .interactions
+                    .iter()
+                    .map(|i| i.message.len() + 2)
+                    .sum::<usize>()
+        })
+        .sum();
     let pin = trusted_pin();
     let subject = hash::leaf_tree(
         &checked
@@ -254,6 +270,7 @@ fn measure_link() -> Result<()> {
     };
     let start = Instant::now();
     let ctx = link.proving_ctx(&kproof, &boundary)?;
+    let load_before = fs::read_to_string("/proc/loadavg")?;
     let setup = start.elapsed().as_secs_f64();
     let mut dimensions = vec![];
     let tables: Vec<_> = ctx
@@ -312,6 +329,7 @@ fn measure_link() -> Result<()> {
         "test_scope_peak_bytes":peak.trim().parse::<u64>()?,"airs":tables,
         "common_stacked_width":common,
         "stacked_width":proof.stacking_proof.stacking_openings.iter().map(Vec::len).sum::<usize>(),
+        "cached_dag_rows_from_vk":dag_rows, "load_before_prove":load_before.trim(),
         "load_end":fs::read_to_string("/proc/loadavg")?.trim(),
         "vk_soundness_bits":SoundnessCalculator::calculate_from_vk(&link.pk.get_vk()).total_bits,
     });
