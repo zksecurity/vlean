@@ -26,3 +26,8 @@ eyre = { workspace = true }
 
 [dev-dependencies]
 vlean-hash = { path = "../vlean-hash" }
+vlean-circuit = { path = "../vlean-circuit" }
+vlean-cert = { path = "../vlean-cert" }
+vlean-refcheck = { path = "../vlean-refcheck" }
+serde_json.workspace = true
+bincode = "=1.3.3"

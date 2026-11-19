@@ -2390,6 +2390,7 @@ dependencies = [
 name = "vlean-spike"
 version = "0.0.0"
 dependencies = [
+ "bincode",
  "eyre",
  "itertools 0.14.0",
  "openvm-circuit-primitives",
@@ -2405,8 +2406,12 @@ dependencies = [
  "p3-baby-bear",
  "p3-field",
  "p3-matrix",
+ "serde_json",
  "tracing",
+ "vlean-cert",
+ "vlean-circuit",
  "vlean-hash",
+ "vlean-refcheck",
 ]
 
 [[package]]

@@ -53,6 +53,7 @@ pub struct VleanPvsCols<T> {
 
 #[derive(Clone, Copy, Debug)]
 pub struct VleanPvsAir {
+    pub zero_digest_air: Option<usize>,
     pub public_values_bus: PublicValuesBus,
     pub poseidon2_compress_bus: Poseidon2CompressBus,
     pub pvs_air_consistency_bus: PvsAirConsistencyBus,
@@ -138,6 +139,21 @@ impl<AB: AirBuilder + InteractionBuilder + AirBuilderWithPublicValues> Air<AB> f
                 },
                 l.is_valid,
             );
+        }
+
+        if let Some(air_idx) = self.zero_digest_air {
+            for pv_idx in 0..DIGEST {
+                self.public_values_bus.receive(
+                    builder,
+                    l.proof_idx,
+                    PublicValuesBusMessage {
+                        air_idx: AB::Expr::from_usize(air_idx),
+                        pv_idx: AB::Expr::from_usize(pv_idx),
+                        value: AB::Expr::ZERO,
+                    },
+                    l.is_valid,
+                );
+            }
         }
 
         // All children share one context.
