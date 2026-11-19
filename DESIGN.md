@@ -1622,7 +1622,10 @@ If link accepts an arbitrary digest as a core, a witness can take K's entire non
 root (or its tagged empty root) as one core and export a singleton at any stratum. Both root
 comparisons pass without a hash collision. Require one outer `CORE` compression lookup on
 **every** link export singleton. Its witness is the payload chain of the core. This change is
-local to link and preserves K's two public digests and all importer roots.
+local to link and preserves K's two public digests and all importer roots. It also blocks
+substitution *inside* a branch. Given its inner digest, inverting the permutation on that
+digest and a chosen suffix produces two arbitrary child digests with the same inner hash.
+Each replacement singleton would still have to supply its CORE opening.
 
 **Specified statement.** One link verifies exactly one K proof. Write its boundary as two ordered
 sequences of core occurrences, imports `a[0..u)` and exports `b[0..n)`, committed as below.
@@ -1672,18 +1675,22 @@ P truncates a public permutation. Collision resistance for *arbitrary* pairs of 
 inputs cannot be assumed. Inverting two distinct full output states with the same first half
 gives a collision. Such a free pair does not by itself supply two typed tree openings or two
 chains from Z. Section 5.3 needs binding for these structured openings, including a path
-with one opened child and one freely chosen sibling at each level.
+with one opened child and one freely chosen sibling at each level. This qualifies the
+collision argument in section 5.3 and in section 2 of `docs/hashing.md`. In permutation
+terms the assumption concerns constrained inputs and outputs (CICO). The usual birthday
+estimate for an eight-limb digest describes forward evaluations of reachable encodings.
+It does not prove the cost of an attack on these constructions.
 
 The import fold is **untagged**. Giving it an import tag in link would reject honest proofs.
 Its type comes from the fixed (proof index, AIR index, limb index) at which it is received.
 It never serves directly as an accumulator root or leaf. Even if two public digests happen to
 have equal limbs the corresponding constraints must both hold. For lists of equal length,
-peeling a common final digest backwards either gives identical inputs at each step or violates
-hash binding. For unequal lengths this argument reaches a nonempty prefix with digest Z.
-The current boundary therefore also needs infeasibility of a reachable nonempty fold back to
-its IV. This is a fixed-target assumption on the chain, beyond a collision-only argument for
-tagged objects. To remove that assumption, the smallest coordinated change would forbid a zero
-digest after any live fold step in both K and link. B1 specifies the existing K boundary.
+compare the two final transitions, then their predecessors while their inputs agree. A first
+disagreement gives distinct *reachable* input pairs with equal output. If all matched inputs
+agree but the lengths differ, the longer sequence has a nonempty prefix returning to Z.
+This is the fixed-output case of the structured binding assumption. The K side uses K-opened
+cores. The link side must start at Z and open each claimed import at C. B1 keeps the current
+K boundary and records both cases for the cryptographic review in section 14, question 20.
 
 #### Key authentication and the two required AIRs
 
@@ -1698,8 +1705,9 @@ Setting the right pair in the trace generator alone enforces nothing.
 * **0, VerifierPvsAir.** Keep the 66 public limbs and the five scalar columns
   `proof_idx,is_valid,has_verifier_pvs,recursion_flag,depth_inv` plus 66 child-PV columns
   from the pinned AIR, deferrals disabled. Use its boolean prefix, numbering from zero, depth
-  and flag constraints and layer-specific key checks. In the link branch require the three
-  future *output* key pairs to be zero (explicit equalities in AIR 0). The stock AIR checks
+  and flag constraints and layer-specific key checks. The three future key pairs are zero
+  in an accepted link. The stock parent constrains the unset pairs on a flag-0 child.
+  A standalone verifier checks all three directly. Use the stock AIR for B1. It checks
   the key **pre-hash** by receiving one PreHashBus message per valid proof from ProofShape.
   Its one depth range lookup per valid row and one consistency provision per valid row stay.
   These five scalars and 66 child limbs occupy 71 columns. Its 66 child-key-PV receives
@@ -1708,8 +1716,7 @@ Setting the right pair in the trace generator alone enforces nothing.
 * The advertised K cached commitment is an assertion about **this link proof's** committed
   verifier trace. AIR 0 cannot read its own PCS commitment. The parent verifies the link proof
   and receives its actual cached commitment from the parent's ProofShape on CachedCommitBus,
-  constrained to the advertised
-  app pair's first digest (child AIR 3, cached index 0, global index 0). It propagates that pair
+  constrained to the advertised app pair's first digest (child AIR 3, cached index 0, global index 0). It propagates that pair
   to the root. The verifier compares it to the expected K pair. To accept a standalone link,
   verify the STARK under the trusted link VK, compare both app limb groups with the expected
   K pair **and** compare the proof's actual `trace_vdata[3].cached_commitments[0]` with its
@@ -1722,8 +1729,11 @@ Setting the right pair in the trace generator alone enforces nothing.
   has_verifier_pvs=0) on PvsAirConsistencyBus with count v. AIR 0 supplies exactly one copy per valid row.
   Thus only child 0 can be present. ProofShape sends the continuation copy of every child public
   limb. Receive (0,2,j,I[j]) and (0,3,j,X[j]) for j = 0,…,7, count v each. Key generation must
-  check the child PV schema against `IMPORTS_AIR` and `EXPORTS_AIR` in vlean-circuit. There
-  is no third K value. An omitted, repeated or readdressed limb cannot balance.
+  check the two required eight-limb child PVs against `IMPORTS_AIR` and `EXPORTS_AIR` in
+  vlean-circuit, zero PVs elsewhere, and zero cached main traces on every K AIR. Otherwise
+  ProofShape would emit additional continuation messages with no receiver. This last check is
+  about the K proof. The link proof itself carries the cached DAG described above. An omitted,
+  repeated or readdressed public limb cannot balance.
 * The columns of AIR 1 in link mode are `v,b,n_inv,I[8],X[8],s_bytes[3],n_bytes[3]`.
   Write U(x) = x[0]+256 x[1]+65536 x[2]. On v request all six byte checks, deriving
   s = U(s_bytes) and n = U(n_bytes). Constrain b boolean, b ≤ v by b(1−v)=0,
@@ -1751,19 +1761,19 @@ sides. Use `PermutationCheckBus::send` for a demand and `PermutationCheckBus::re
 a provision with `count_weight=1` in both directions, as in K's `provide_once`. Thus the height bound
 covers both integer counts before they are compared in the field. A missing table cannot balance
 an outstanding demand.
-An optional table with no work can be absent. In a shared join trace these link tables have
-no live rows. Only the required statement AIR can initiate their work.
+An optional table with no work can be absent. In link mode the required statement row is
+the only source of root demands. A join issues no B1 import or export demands. If B2 reuses
+the level AIR for weakening, its own required statement must anchor those separate path
+demands and keep them disjoint from link occurrences.
 
 * **42, import leaves.** Columns are flags `short,long,end`, scalars `i,s,d`, byte arrays
   `t_bytes[3],gap_bytes[3]`, and five digests `C,A,core,B,L` (52 columns). Write item =
-  short+long and live = item+end. When this AIR is present in a link, the first row is live
-  with i=0 and A=Z. To use one set of constraints in all layers, leave first.live
-  boolean and impose the initial values when first.live=1. The required ImportEnd demand
-  forces first.live=1 in link. On transitions next.live=item. On the last row item=0.
+  short+long and live = item+end. On the first row impose live*i=0 and
+  live*A[j]=0 for all eight limbs. The ImportEnd demand forces a live end, hence a live
+  first row under the transition below. With no demand the table can be absent or all padding. On transitions next.live=item. On the last row item=0.
   On item rows require next.i=i+1, next.A=B, next.s=s, next.C=C on transitions. Thus there is a single
-  end row even with no imports. It provides ImportEnd(s,C,A) once. In a join, omit the AIR
-  or use an all-padding trace. Every live end needs the statement demand. The counter cannot
-  wrap within the preset height.
+  end row even with no imports. It provides ImportEnd(s,C,A) once. The occurrence counter
+  cannot wrap within the preset height.
   On item check the six bytes and enforce s = U(t_bytes)+1+U(gap_bytes).
   The statement bounds s to 24 bits, both summands are bounded and their sum is below the
   BabyBear modulus 2,013,265,921. This enforces ordinary strict order before hashing
@@ -1837,7 +1847,10 @@ Adding at most one new row per compression would put it at or below 65,536 rows,
 other verifier work held fixed. The four new tables fit the preset in this example. Overall leaf fit
 looks plausible for this shape, conditional on the full-height verifier and shared Poseidon2 traces.
 Four AIR slots and an estimated 139 columns remain for shared B2 logic and key variation.
-The measurements do not establish fit for the planner's largest batch.
+The two-child join-for-link must verify proofs with the four additional AIRs and about
+207 additional key columns. Its final polynomial query trace already pads to 2^19 with the
+pass-through. Measure the new unpadded trace against 524,288 rows. A leaf that fits can
+still produce children too large for this internal preset. Neither full-height fit is measured.
 
 **First measurement.** Run the existing pass-through on a real
 full-height K batch near the app(24) limit, then two such pass-through children at the second
@@ -1880,8 +1893,13 @@ exceed the link row budget), paths of 0–256 levels inclusive, occurrence-index
 and one outer CORE witness per export. B3 must check its planned tree against the path cap,
 which limits completeness on very skewed trees. Omit s, both counts, the indices and path
 lengths from the public-value layout.
-Authenticate the cache at the parent or standalone verifier and explicitly constrain future
-key slots to zero on link. The IV assumption and full-height measurement above are open.
+Use the parent or standalone acceptance checks for the actual cache and the three zero key
+pairs. The cryptographic assessment of the structured openings and the full-height measurements
+remain open.
+
+**Review result.** The outline review checked the K boundary and the cached-key pin. The
+adversarial review found no false-coverage witness under the stated structured hash assumptions.
+It independently checked the PV offsets, interval split, row ranks and size arithmetic.
 
 ## 11. Witness generation
 
@@ -3283,7 +3301,8 @@ Items a reviewer should verify for every AIR and every rule.
 
 1. **Field multiplicities.** Lookup counts are boolean and weighted, so keygen's per-bus height
    constraint bounds lookups below p. Provider multiplicities are free but forced to zero on
-   invalid rows (section 8.2).
+   invalid rows (section 8.2). For link's private permutation buses both counts are boolean
+   with weight one. This bounds provisions as well as demands (section 10.5).
 2. **Booleans.** The backend does not constrain `enabled` flags. Every selector and flag is
    constrained boolean in the AIR.
 3. **Optional AIRs.** Every obligation is a lookup by the beneficiary. Every AIR that exposes
@@ -3301,10 +3320,14 @@ Items a reviewer should verify for every AIR and every rule.
 9. **Conditional judgments.** `Infer`, `Red`, and `DefEq` are conditional on well-typedness. A rule
    concluding `Check` may use them only under the criterion of section 8.7. No general
    transitivity.
-10. **Hashing.** Tags make encodings injective. Digests are 8 elements, about 124 bits of collision
-    resistance.
+10. **Hashing.** Tags distinguish the typed constructor inputs. The generic birthday estimate
+    for forward hashing to eight BabyBear limbs is about 124 bits. Soundness requires binding
+    of the structured openings used by each circuit. Section 10.5 states the cases for link,
+    including the zero-IV fold and paths with free sibling digests.
 11. **Pinned keys.** The verifier checks the kernel, link, and join verifying-key commitments.
-    Cached commitments are compared by our AIRs.
+    For link, the parent compares the child's actual cached DAG commitment with the propagated
+    K pair. A native verifier performs that comparison itself on a standalone link. Check the
+    actual cache at the final proof and compare the applicable pairs to trusted pins.
 12. **Primitives.** The rule constraints pin primitive addresses for the Lean version (section 8.10).
 13. **Constant facts** come only from import rows and admission rows, at rank 0 and at the
     admission's own rank. Every valid import row is absorbed into `imports`. Every export is
@@ -3334,11 +3357,11 @@ Items a reviewer should verify for every AIR and every rule.
     declaration that only this check rejects, the lenient switch that skips it, and the reason
     each trusted checker gives for rejecting the resulting or forged certificate.
 
-17. **Link (B1).** Apply items 1–6, 10, 11, 13 and 14 to section 10.5. Check both weights on
+17. **Link (B1).** Apply items 1–6, 10, 11 and 14 to section 10.5. Check both weights on
     the private permutation buses, the required statement's fold and paired root, the bounded
     strata and path ranks, the CORE opening, all 16 K limbs and the actual cached commitment.
     Exercise the empty-root-as-singleton witness, zero-level path, mismatched strata, duplicate
-    path and substituted cached DAG. Items 7–9, 12 and the kernel rule groups are inherited
+    path and substituted cached DAG. Items 7–9, 12, 13 and the kernel rule groups are inherited
     under the pinned K key.
 
 ## 13. Roadmap
@@ -3487,9 +3510,10 @@ discharged, which yields an honest conditional proof.
     decided on 2026-11-18 that it is to be written as a reviewed proposal and not implemented
     before they decide. Not yet written.
 
-20. **Binding the current import fold.** Section 10.5 records the reachable-zero-IV assumption
-    for unequal-length openings. Decide whether to retain it or exclude a live zero accumulator
-    in both K and link. The latter changes the K key and requires regenerating its pins.
+20. **Security of structured Poseidon2 openings.** B1 retains the existing K key and zero-IV
+    import fold. Assess the work to produce two distinct reachable fold openings, including a
+    nonempty prefix returning to the IV, or a false typed Merkle opening with free siblings.
+    The eight-limb birthday estimate alone gives no reduction for these cases (section 10.5).
 
 ## Appendix A. Decision log
 
