@@ -172,6 +172,7 @@ fn check_batch(names: &[&str], empty_exports: bool) -> Result<()> {
     .to_string()
     .contains("actual K DAG"));
     if names == ["id"] {
+        attacks::check_proof_count(&link, &kproof, &boundary);
         for path in [
             vec![],
             vec![Level {

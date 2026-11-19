@@ -528,20 +528,29 @@ fn second_end_after_fold() {
 
 mod local;
 
-#[test]
-fn proof_count_matches_the_single_statement_demand() {
-    // The stock consistency table supplies one indexed tuple per verified proof.
-    for supplied in [0, 2] {
-        let mut f = Fixture::standard();
-        let trace = &mut f.traces[7].common_main;
-        assert_eq!(trace.width, 4);
-        if supplied == 0 {
-            trace.values[0] = F::ZERO;
-        } else {
-            trace.values.extend([-F::ONE, F::ONE, F::ZERO, F::ZERO]);
-        }
-        f.bad_bus(0);
-    }
+pub(super) fn check_proof_count(link: &LinkProver, child: &Proof<SC>, boundary: &Boundary<'_>) {
+    let tables = airs(&link.circuit);
+    let stock = |proofs: &[Proof<SC>]| {
+        verifier::generate_proving_ctx(proofs, ProofsType::Vm, true, link.kernel_pin(), false)
+            .air_proving_ctx
+    };
+    let (stmt, _, _) = trace::traces(boundary).unwrap();
+    let mut f = Fixture {
+        airs: tables[..2].to_vec(),
+        traces: vec![stock(std::slice::from_ref(child)), stmt],
+    };
+    let bus = link.circuit.sub.next_bus_idx();
+    f.balances(Some(bus));
+    // A locally valid two-child prefix supplies an unrequested index 1.
+    f.traces[0] = stock(&[child.clone(), child.clone()]);
+    f.check_row(0);
+    rejected(
+        || f.balances(Some(bus)),
+        "LogUp multiset equality check failed",
+    );
+    // An all-padding verifier table violates the required first live row.
+    f.traces[0].common_main.values.fill(F::ZERO);
+    rejected(|| f.check_row(0), "VerifierPvsAir");
 }
 #[test]
 fn each_import_has_one_path_to_before() {

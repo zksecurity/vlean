@@ -265,26 +265,28 @@ fn every_registered_constraint_and_interaction_has_a_deletion_probe() {
                 v
             };
             let expected_msg = active(expected.messages);
-            let msgs: Vec<_> = dag
-                .interactions
-                .iter()
-                .map(|x| {
-                    (
-                        x.bus_index,
-                        x.count_weight,
-                        values[x.count].as_canonical_u32(),
-                        x.message
-                            .iter()
-                            .map(|&i| values[i].as_canonical_u32())
-                            .collect(),
-                    )
-                })
-                .collect();
-            assert_eq!(active(msgs.clone()), expected_msg, "AIR {id} messages");
-            for j in 0..msgs.len() {
-                let mut mutant = msgs.clone();
-                mutant.remove(j);
-                detected[indices.len() + j] |= active(mutant) != expected_msg;
+            let registered =
+                |d: &openvm_stark_backend::air_builders::symbolic::SymbolicConstraintsDag<F>| {
+                    d.interactions
+                        .iter()
+                        .map(|x| {
+                            (
+                                x.bus_index,
+                                x.count_weight,
+                                values[x.count].as_canonical_u32(),
+                                x.message
+                                    .iter()
+                                    .map(|&i| values[i].as_canonical_u32())
+                                    .collect(),
+                            )
+                        })
+                        .collect()
+                };
+            assert_eq!(active(registered(dag)), expected_msg, "AIR {id} messages");
+            for j in 0..dag.interactions.len() {
+                let mut mutant = dag.clone();
+                mutant.interactions.remove(j);
+                detected[indices.len() + j] |= active(registered(&mutant)) != expected_msg;
             }
         }
         assert!(detected.iter().all(|d| *d), "missed deletion at AIR {id}");
