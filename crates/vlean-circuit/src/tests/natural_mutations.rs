@@ -166,3 +166,83 @@ fn both_literal_typing_airs_consume_the_bounded_natural_fact() {
         );
     }
 }
+
+/// Exercise the producer with an actual typing lookup. Only the header is needed
+/// here: the length and top digit determine the word count without materializing
+/// the 128 MiB tail. All header constraints and active range lookups are checked.
+#[test]
+fn literal_typing_at_the_word_boundary() {
+    use crate::air::{Bus, Inputs, Records};
+    use p3_matrix::dense::RowMajorMatrix;
+    use vlean_spike::interactions::{assign_multiplicities, collect_lookups, eval_all, Trace};
+    let m = nested::Mutations::new();
+    let mut cert = emit(NAT_ARITHMETIC, &["pinDiv"]);
+    let typing = cert
+        .rules
+        .iter()
+        .find(|r| matches!(r.rule.as_str(), "infer-nat" | "check-nat"))
+        .unwrap()
+        .clone();
+    let (air, _) = m.circuit.locate("literal-hash").unwrap();
+    let crate::Table::Single(header) = &m.circuit.tables[air - 2] else {
+        unreachable!()
+    };
+    let bits = u64::from(hash::NAT_MAX_WORDS) * 64;
+    cert.rules.push(typing);
+    for mode in ["check-nat", "infer-nat"] {
+        cert.rules.last_mut().unwrap().rule = mode.into();
+        let normalized = crate::normalize::certificate(cert.clone()).unwrap();
+        let id = F::from_u64(number(normalized.rules.last().unwrap(), "e"));
+        let (consumer, _) = m.circuit.locate(mode).unwrap();
+        let mut honest = m.traces(&cert);
+        let mut traces = vec![None; honest.len()];
+        traces[consumer] = honest[consumer].take();
+        let key = (Bus::NatBounded.index(), vec![id]);
+        let demand = collect_lookups(&m.vk, &traces)[&key];
+        assert_ne!(demand, F::ZERO);
+        for extra in [0, 1] {
+            let length = (bits + extra).div_ceil(24);
+            let top = 1 << ((bits + extra - 1) % 24);
+            let mut inputs = Inputs::from_iter([
+                ("valid".into(), F::ONE),
+                ("id".into(), id),
+                ("has-tail".into(), F::ONE),
+                ("nat-top".into(), F::from_u64(top)),
+                (
+                    "nat-words".into(),
+                    F::from_u64(u64::from(hash::NAT_MAX_WORDS) + extra),
+                ),
+            ]);
+            for i in 0..hash::INLINE {
+                inputs.insert(format!("used{i}"), F::ONE);
+            }
+            let mut expr = vec![F::ZERO; 8];
+            expr[0] = F::from_u32(crate::store::NAT);
+            expr[1] = F::from_u64(length);
+            let records = Records::from_iter([((Bus::Expr, id), expr)]);
+            let row = header.witness(&inputs, &inputs, &records, &[], true);
+            traces[air] = Some(Trace {
+                matrix: RowMajorMatrix::new(row, header.width()),
+                public_values: vec![],
+            });
+            let mut counts = HashMap::from([(key.clone(), demand)]);
+            assign_multiplicities(&m.vk, &mut traces, &mut counts);
+            assert!(counts.is_empty());
+            let row = &traces[air].as_ref().unwrap().matrix.values;
+            let dag = &m.vk.inner.per_air[air].symbolic_constraints;
+            let values = eval_all(&dag.constraints.nodes, row, row, &[], true, true);
+            let failed = dag
+                .constraints
+                .constraint_idx
+                .iter()
+                .filter(|&&i| values[i] != F::ZERO)
+                .count();
+            assert_eq!(failed, extra as usize, "{mode}, {length} digits, top {top}");
+            for lookup in &dag.interactions {
+                if lookup.bus_index == Bus::Range.index() && values[lookup.count] != F::ZERO {
+                    assert!(values[lookup.message[0]].as_canonical_u32() < 1 << 16);
+                }
+            }
+        }
+    }
+}
