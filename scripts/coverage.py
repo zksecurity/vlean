@@ -226,20 +226,6 @@ def ordered_rows(pool, fn, chosen, spool, jobs):
             db.commit()
 
 
-def uncovered_evidence(row):
-    sub = row["sub_class"]
-    if sub in {"quotient-import", "quotient-admission", "theorem-unfolding"}:
-        return ("direct", (sub,), row["reason"])
-    return ("native observations", tuple(row["steps"]), row["reason"])
-
-
-def evidence_groups(counts):
-    return [
-        {"evidence": kind, "steps": steps, "recorder_reason": reason, "declarations": n}
-        for (kind, steps, reason), n in sorted(counts.items(), key=lambda item: (-item[1], item[0]))
-    ]
-
-
 def distribution(counts):
     if not counts:
         return None
@@ -273,6 +259,8 @@ def main():
     if args.keep:
         args.keep.mkdir(parents=True, exist_ok=False)
     start = time.monotonic()
+    start_load = os.getloadavg()
+    dirty = bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT))
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     command = ([os.environ["VLEAN_COVERAGE_BINARY"], *sys.argv[1:]]
                if "VLEAN_COVERAGE_BINARY" in os.environ else ["python3", *sys.argv])
@@ -280,7 +268,9 @@ def main():
     classes = Counter(dict.fromkeys(CLASSES, 0))
     units = classes.copy()
     subclasses = Counter()
-    uncovered = Counter()
+    refused = defaultdict(Counter)
+    observations = defaultdict(Counter)
+    unfold_names = []
     examples = defaultdict(list)
     sizes = Counter()
     stores = Counter()
@@ -303,8 +293,10 @@ def main():
                 units[key] += 1
                 classes[key] += n
                 subclasses[sub] += n
-                if key == "uncovered":
-                    uncovered[uncovered_evidence(row)] += n
+                if key in ("uncovered", "recorder-defect"):
+                    refused[key][sub] += n
+                for step in row["steps"]:
+                    observations[key][step] += n
                 if args.keep:
                     (args.keep / f".{row['index']}.partial").unlink(missing_ok=True)
                 examples[sub].extend(row["members"][:max(0, 20-len(examples[sub]))])
@@ -312,6 +304,7 @@ def main():
                     checked += n
                 if sub == "theorem-unfolding":
                     unfold += n
+                    unfold_names.extend(row["members"])
                 if key == "ok":
                     r = row["rule_rows"]
                     s = max(row["store_rows"].values())
@@ -322,9 +315,9 @@ def main():
                     del top[50:]
     with args.input.open("rb") as source:
         digest = hashlib.file_digest(source, "sha256").hexdigest()
-    result = dict(command=shlex.join(command), commit=commit, input_sha256=digest,
+    result = dict(command=shlex.join(command), commit=commit, dirty=dirty, load_start=start_load, load_end=os.getloadavg(), input_sha256=digest,
         declarations=sum(classes.values()), units=sum(units.values()), classes=classes, unit_classes=units,
-        sub_classes=subclasses, uncovered_evidence_groups=evidence_groups(uncovered), examples=examples, native_checked=checked, needs_theorem_unfolding=unfold, workers=jobs,
+        sub_classes=subclasses, refused_steps=refused, observed_steps=observations, theorem_unfold_names=unfold_names, examples=examples, native_checked=checked, needs_theorem_unfolding=unfold, workers=jobs,
         rule_rows=distribution(sizes), largest_store_rows=distribution(stores),
         largest_units=[dict(name=name,rule_rows=r,largest_store=s) for r,name,s in top],
         wall_seconds=round(time.monotonic()-start,3), sampled_peak_rss_bytes=rss[0],
