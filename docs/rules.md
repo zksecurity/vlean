@@ -1026,8 +1026,9 @@ that the predecessor plus one is the literal. Pinning the constructor and its em
 list identifies Lean's `nat_lit_to_constructor` step. The same expansion followed by
 `defeq-red` witnesses literal comparisons in `is_def_eq_offset`.
 
-Every natural field of an arithmetic rule is constrained to [0,2^28).
-In particular all split digits, carries, indices and offsets are nonnegative.
+The circuit constrains every natural field to [0,2^28). The reference checker
+uses its 30-bit natural field profile and evaluates integer arithmetic directly.
+In both checkers split digits, carries, indices and offsets are nonnegative.
 The pinned 64-bit runtime charges one 8-byte word for a scalar and eight
 bytes per used GMP limb for a large natural. For a canonical value X, let
 W(X)=max(1,ceil(bit_length(X)/64)). Successor evaluation, addition,
