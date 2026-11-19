@@ -69,8 +69,8 @@ whose payload is the `n` digests in order.
 different inputs, that is a collision of `compress`. Otherwise their headers are equal, so they
 have the same kind, the same small fields, and the same `k`; then their chains have equal outputs,
 and walking the chain backwards either finds a collision of `compress` or shows that the payloads
-are equal. In this header-last encoding the final compression of every object has a header on the left; a chain step and a tree
-node have digests there. Binding and separation for the actual typed inputs are computational assumptions
+are equal. In this encoding the final compression has the header on the left. An inner
+chain step can have a digest there. Binding and separation for the actual typed inputs are computational assumptions
 (`DESIGN.md` section 7.4 and question 20). In the pending phase B change, the accumulator
 node is an exception to this header-last argument: it absorbs its left child at H(83)
 and its right child at the resulting digest (section 7 below).
@@ -252,10 +252,10 @@ EMPTY  = hash(EMPTY; )
 ```
 
 **Pending change (`DESIGN.md` section 7.1, 2026-11-19).** The accumulator no longer has strata:
-the leaf becomes `hash(LEAF; core)` with a zero packed field. The accumulator node becomes `compress(compress(H(83), left), right)`, with the tag header as the initial chaining value. This node is the exception to the
-header-last argument in section 2. This section, the tag table and
-`vlean-hash` still describe the leaf with a stratum and change together with the implementation
-of phase B.
+the leaf becomes `hash(LEAF; core)` with a zero packed field. The accumulator node becomes
+`compress(compress(H(83), left), right)`, with the tag header as the initial chaining value.
+This node is the exception to the header-last argument in section 2. The formulas above,
+the tag table and `vlean-hash` describe the current implementation and change together in phase B.
 
 `stratum` is a small field. The name is inside the address, so the leaf has no name field. A tree is `EMPTY`, a leaf, or a
 `NODE` of two trees (`DESIGN.md` section 7.1).

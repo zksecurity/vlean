@@ -203,12 +203,29 @@ Components and proposed crates:
 
 ### 5.2 What the final proof asserts
 
-Under the four pinned key commitments, no efficient party can exhibit an accepted proof
+Under the computational interpretation of decision 77 (pending user confirmation) and the
+four pinned key commitments, no efficient party can exhibit an accepted proof
 of `E` → R, a declaration triple (address, interface info, axiom set) failing section 5.1,
 and a typed opening of its leaf to R, except with negligible probability under the
 assumptions below. For an arbitrary before root P, such evidence at the after root
 reduces to an invalid triple opened at P or a violation of an assumption (section 7.2).
 Section 7.6 binds the user's theorem and axiom list to the opened leaf.
+
+Read “the declaration at that address” in section 5.1 in a concrete kernel environment.
+Keep one interpretation of the dependencies throughout a derivation. Its objects are
+the addressed declarations and their referenced terms, interfaces and axiom lists,
+closed under the references used in checking. Use the verifier's exhibited objects for
+the challenge and for assumptions it discharges. Extend these with the export data
+of the reached admissions. At a common digest compare the encoded fields wherever
+both sides open them. Conflicting openings give section 7.4(c) evidence. A theorem's
+proof may come from its admission even when its statement comes from the verifier.
+
+At an arbitrary P the premises are interface assertions about the supplied addresses
+in that environment. The reduction returns the address, interface record and axiom set
+and the opening for each candidate. K's import witness supplies the address as a digest
+and opens the interface fields as in section 8.11. It need not supply the declaration
+behind an assumed address. Until the verifier interprets the before-root assumptions,
+the conclusion is conditional.
 
 ### 5.3 Soundness argument in three layers
 
@@ -216,15 +233,20 @@ Section 7.6 binds the user's theorem and axiom list to the opened leaf.
    party producing an accepted final proof one can efficiently extract the tree of verified
    child proofs and their public values, and the private witnesses of every link and join
    (occurrences, openings, paths and items). Use knowledge soundness of K for its batch
-   witnesses, including import triples and export admissions. This is the usual knowledge
+   witnesses, including the import interfaces and the encoded export preimages
+   and derivations held by the admission and store rows. This is the usual knowledge
    assumption for recursive STARK composition. It rests on knowledge soundness of the
    underlying STARK with its commitments and Fiat–Shamir transcript, correct in-circuit
    verification under authenticated keys, and efficient composition of the extractors
    with controlled knowledge error over the whole tree. For unbounded depth the composition
-   property is assumed, not proved here (decision 74, question 23).
+   property is assumed, not proved here (decision 74, question 23). Instantiating the
+   transcript with concrete Poseidon2 is heuristic. An extraction bound polynomial in
+   the producing party's resources must cover the size of its output.
 2. **Inside a batch.** Sound kernel rules and the well-founded premise relation of section
-   8.3 give the batch implication by induction. If an exported triple fails section 5.1,
-   at least one imported triple must fail it.
+   8.3 give the batch implication in the same environment by induction: given the
+   imported interface assertions, extend the environment by the witnessed admissions.
+   The resulting exported triples satisfy section 5.1. This includes imports used only
+   in a theorem proof. They are authenticated through the import rows.
 3. **Across batches.** The extracted witnesses and the binding assumptions of section 7.4
    let one trace an invalid triple opened at the after root back to the before root
    through Link, Replace and Rearrange. At `E` such evidence gives a constructor collision.
@@ -237,7 +259,8 @@ into an address.
 
 The trusted base includes the knowledge and composition assumptions of layer 1 at unbounded
 depth and the constructor, cross-construction, K-boundary and declaration-binding
-assumptions of section 7.4.
+assumptions of section 7.4. Extraction and semantic correctness of K's rules are
+premises of the reduction. Constructor and encoding conflicts are outcomes it can exhibit.
 
 A user also trusts Lean's elaborator and lean4export to the extent that the exported kernel-level
 statement means what they intended. Every external kernel checker shares this.
@@ -433,13 +456,18 @@ and change with the implementation.
 
 ### 7.2 Statement
 
-Write **P → Q** for the following computational statement under the pinned keys. From any
+Write **P → Q** for the following computational statement under the pinned keys
+(decision 77, pending user confirmation), using the environment of section 5.2. From any
 efficient party that outputs an accepted proof with public roots (P,Q), a declaration
 triple failing section 5.1, and a typed opening of its leaf to Q, one can efficiently
 obtain either a triple failing section 5.1 with a typed opening of its leaf to P, or a
-violation of a stated assumption. Non-negligible success must give non-negligible
+violation of a stated assumption. Conditional on extraction and rule soundness, the
+latter output is a pair of conflicting hash derivations under section 7.4(a–c).
+Non-negligible success must give non-negligible
 success in the reduction. For P = `E` the first outcome itself violates constructor
 binding. For other before roots the verifier checks its assumptions as in section 7.6.
+The summary phrase “if every entry under P is valid, so is every entry under Q”
+denotes this reduction on exhibited triples and openings.
 
 A kernel proof states "if every imported core is valid, every exported core is valid"
 (section 8.11). It mentions no root and no position, so it can be linked anywhere.
@@ -495,6 +523,18 @@ match a first-step digest against the left half of an inverse evaluated on the t
 and a free output suffix. This gives no lower bound for the concrete node or for
 separation from variable object headers.
 
+For the separation check, an accumulator opening uses the fixed headers of section
+7.1, an arbitrary core digest at a leaf, and arbitrary child digests at a node. Compare
+a completed constructor with a completed derivation in its authenticated role: the
+zero-IV fold of K-opened cores, the canonical K tree of section 10.9, or a typed object
+with the tag, arity, packed fields and digest children specified in `docs/hashing.md`.
+For example `node(l,r)` computes exactly the payload chain on (H(83),l,r), and its
+second call has the form of an import-fold step. A free sibling or raw packed input
+can equal a header. The assumption concerns an exhibited reinterpretation of a completed
+value that the checks use, including attempts to supply a *derived* address equal to
+H(83) or a chaining digest equal to a variable object header. Shared intermediate
+calls and K's intentional use of the core itself as a singleton are compatible.
+
 (b) Assume it is infeasible to exhibit incompatible occurrence sequences for the two
 authenticated K digests under the boundary checks of section 10.9. This includes a
 nonempty import prefix returning to Z and competing export shapes with a checked outer
@@ -505,8 +545,11 @@ section 10.5. Question 20 records the outstanding assessment.
 info and axiom-set encodings of `docs/hashing.md`, including their recursively hashed
 fields. At an export the accumulator establishes equality of eight-limb cores. Connecting
 the user's hashed triple to K's checked triple requires that incompatible typed openings
-of these same object digests are infeasible (up to the intentional identifications of
-section 5.1). These objects retain the header-last form. Question 20 applies even when
+of these same object digests are infeasible. Two openings conflict if they
+disagree on a field in the normative encoding. Data absent from the encoding do not
+distinguish openings: for example, binder names, reducibility hints and the proof of
+a theorem are omitted (sections 6.2–6.3). K must still check a proof within the
+claimed axiom bound. These objects retain the header-last form. Question 20 applies even when
 the compared objects belong to the same construction.
 
 **Lemma (openings through a fold).** Given a path π with T = fold(x, π) and a witnessed
@@ -527,7 +570,8 @@ level from y and the lower levels, then use the unchanged upper levels.
   the path gives a node/leaf collision. Stopping gives the same exported core by leaf
   binding. At an empty tree either path length violates (a). By (b) these are K's exact
   occurrences, and by (c) the exhibited triple agrees in the fields checked by K.
-  Thus its invalidity requires an invalid K import, unless kernel soundness fails.
+  In the common environment, correctness of the batch rules therefore transfers any
+  failure of section 5.1 to at least one import.
   For each candidate import the extracted batch supplies its triple and the link supplies
   the opening for exactly that core to P.
 - *Replace.* Apply the lemma at F. A sibling opening extends to D. An opening through B
@@ -535,19 +579,23 @@ level from y and the lower levels, then use the unchanged upper levels.
   path to D. For a unary join D is the before root. For a binary join continue through
   the other child from D to C.
 - *Rearrange.* Descend the witnessed item tree from Q, comparing each exposed pair as
-  above. A leaf opening reaching an empty item violates (a). At an opened item extend
+  above. Stopping at an inner node equates a leaf with a node. A leaf opening
+  reaching an empty item violates (a). At an opened item extend
   the remaining opening by the item's path to P, then trace through the child to C.
 
 Tracing can enumerate candidates without deciding kernel invalidity. Route the challenged
 opening backwards through the extracted tree to a before-root opening, a conflicting
 derivation or a K export. At a reached batch route every import candidate, processing
-each batch occurrence's import list only once. The tree is finite and premises precede
+each batch occurrence's import list only once: subsequent routes from that occurrence
+use the same before root and enclosing proof context. The tree is finite and premises precede
 their uses. Between batch boundaries routing one opening traverses at most the extracted
 tree, extending or shortening its path by witnessed levels. Thus the work and the list
 of before-root candidates are polynomial in the extracted data and the challenge. If all
-candidates were valid, induction using K's conditional result would validate the
-challenge, absent a violation. Sampling the list loses at most its polynomial size in
-success probability. At an initial `E` any candidate gives a collision.
+candidates satisfied section 5.1 in the common environment, induction using K's
+conditional result would validate the challenge, absent a binding violation. The list
+has at most one entry for the initial challenge plus the sum of import counts over
+link occurrences. Returning the list retains all candidates; choosing one uniformly
+gives the single-triple reduction of section 7.2 with at most that factor of loss. At an initial `E` any candidate gives a collision.
 
 **No order between batches is needed.** Suppose one batch imports y and exports x
 and the other imports x and exports y. K can prove both batch implications. To start
@@ -558,6 +606,15 @@ no stratum in the leaf (compare Appendix F.4).
 **Why placement does not matter.** Under (c), an exhibited import triple binds the same
 declaration and interface wherever its leaf is opened. Any witnessed occurrence can
 therefore discharge the corresponding import.
+
+**Review result.** R1 accepted the fold lemma and rule cases as a computational
+argument. It found that the existential root semantics claimed more, that induction
+needed the private witnesses throughout the recursion, and that equality of exported
+cores alone did not bind the user's declaration. Sections 5.2–5.4, 7.1–7.2 and 7.6
+now state the exhibited-opening reduction, its knowledge assumption and the complete
+before-root check. Assumption (c) covers declaration binding. The targeted work estimate
+above and question 20 delimit the hash claim. Sections 10.10 and 10.11 specify the
+ordered node lookups and shared path columns at circuit level.
 
 ### 7.5 Workflows
 
@@ -644,11 +701,14 @@ and a path. The user
    which case one more join yields an unconditional proof. A root that the user can neither
    recompute nor trace to `E` is not accepted.
 
-For a recomputed P_0, the verifier knows the complete tree it hashed. Compare any
+For a recomputed P_0, the verifier retains the complete list of accepted triples,
+their declaration interpretations and the tree it hashed. Use this same environment
+for all imports, including dependencies of proofs absent from theorem addresses. Compare any
 exhibited leaf opening with this tree from the root down as in section 7.4. Unless
 binding fails, the path reaches a listed entry with the same core, and the triple
 agrees with the accepted assumption under (c). Any invalidity traced to P_0 is thus
-among the assumptions the verifier explicitly accepted.
+among the assumptions the verifier explicitly accepted. This holds for the entire
+candidate list, without sampling.
 
 A published library consists of the proof, its before and after roots, and a manifest: the
 entries in leaf order per batch, the shape of the library's subtree, and the shape of the
@@ -3666,6 +3726,13 @@ in a message field; the backend checks message, count and gated row-equation
 degrees separately. Check the actual VK calculator (≥100 bits), interaction-height
 limits, leaf padded heights and stacked widths as in section 10.6. Counts here
 do not measure proof height or VK-specific security.
+
+**Standalone L verification (B1 test).** Verify with the trusted L VK and check its
+pre-hash against the L pin. Require 47 PV vectors and 47 trace metadata entries,
+the section 10.5 flag-0, depth-0 profile at AIR 0 (66 limbs, both K digests pinned,
+all three future pairs zero), both expected roots at AIR 1 (16 limbs in V,W order),
+and zero PV limbs elsewhere. Require exactly one actual cache, at AIR 3 index 0,
+equal to the trusted K cache. Section 7.6 uses a join as the final proof.
 
 **B1 negative tests.** Invalid witnesses the verifier must reject include a missing or
 second K proof, a changed indexed K limb or cache, a nonzero initial A, an unabsorbed
