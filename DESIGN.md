@@ -897,10 +897,12 @@ Open questions 2 and 10 cover what remains to be confirmed here.
   The verifying key binds these identities by construction (decision 22).
   The importer rederives them from the pinned Lean v4.36.0 exports in
   `crates/vlean-import/tests/pinned_addresses.rs`. The reference-checker test
-  `primitive_addresses` exercises each primitive rule. Both checkers reject
-  the division slot in a modulus rule for 3 and 2, for which both results
-  and all arithmetic witnesses agree. The AIR debugger isolates the imbalance
-  to the address bus.
+  `primitive_addresses` exercises each primitive rule. The circuit crate's `primitive_pins` tests exercise
+  both checkers on all 20 substituted addresses. For each binary rule the
+  two operations agree on the selected operands. For literal types and
+  constructors the tests substitute the other type or constructor and
+  supply its genuine constant-type premise. Each certificate fails replay
+  at the pin and leaves only the address bus unbalanced in K.
 
 ### 8.11 Batch boundary and public values
 

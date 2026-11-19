@@ -1,0 +1,263 @@
+//! Retain each arithmetic witness and rebuild the application with the other
+//! primitive's real head, slot, type, and lower-rank constant premise.
+use super::*;
+use nested::Mutations;
+use std::collections::BTreeSet;
+
+fn rule(cert: &Certificate, name: &str) -> RuleInstance {
+    cert.rules
+        .iter()
+        .find(|r| r.rule == name)
+        .unwrap_or_else(|| panic!("missing {name}"))
+        .clone()
+}
+
+fn transplant(target: &mut RuleInstance, donor: &RuleInstance, keys: &[&str]) {
+    for &key in keys {
+        if let Some(value) = donor.fields.get(key) {
+            target.fields.insert(key.into(), value.clone());
+        } else {
+            target.fields.remove(key);
+        }
+    }
+    target.rank = target.rank.max(donor.rank);
+}
+
+fn redirect(
+    cert: &mut Certificate,
+    r: &mut RuleInstance,
+    app: &str,
+    function: &str,
+    argument: &str,
+) {
+    let store = &mut cert.stores.expressions;
+    let mut copy = store
+        .rows
+        .iter()
+        .find(|e| e.id(store.providers) == Some(number(r, app)))
+        .unwrap()
+        .clone();
+    copy.seq = 1 + store
+        .rows
+        .iter()
+        .filter(|e| e.tag == copy.tag)
+        .map(|e| e.seq)
+        .max()
+        .unwrap();
+    // Each new argument is a literal with the empty axiom set.
+    copy.node.ax = store
+        .rows
+        .iter()
+        .find(|e| e.id(store.providers) == Some(number(r, function)))
+        .unwrap()
+        .node
+        .ax;
+    copy.node.node = ExprNode::App {
+        function: number(r, function),
+        argument: number(r, argument),
+    };
+    r.fields.insert(
+        app.into(),
+        Field::Integer(copy.id(store.providers).unwrap()),
+    );
+    store.rows.push(copy);
+}
+
+fn binary_cases(mut check: impl FnMut(&Certificate, &str, &str)) {
+    // Theorem literals below make each listed pair agree on the target operands.
+    let terms = [
+        (880007, 3),
+        (919991, 3),
+        (788871, 3),
+        (1011127, 3),
+        (222256, 0),
+        (810991, 3),
+        (821311, 3),
+        (11, 0),
+        (9, 0),
+        (1660909568, 3),
+        (1604, 3),
+        (900003, 3),
+        (420001, 2),
+        (900001, 2),
+        (480002, 1),
+        (810003600003, 6),
+        (560002100002, 3),
+        (700001, 2),
+        (800001, 1),
+        (600001, 1),
+        (211, 3),
+        (7, 1),
+        (18619893262512571, 3),
+    ]
+    .map(|(a, b): (u64, u32)| (a, b.into()));
+    let source = arithmetic_fixture(&terms.iter().map(|(a, b)| (*a, b)).collect::<Vec<_>>());
+    for (target, form, donor, other) in [
+        ("literalLand", "land", "literalLor", "lor"),
+        ("literalLor", "lor", "literalLand", "land"),
+        ("literalXor", "xor", "literalSub", "sub"), // 3 xor 3 = 3 - 3
+        ("literalSub", "sub", "pinDiv", "div"),     // 3 - 2 = 3 / 2
+        ("literalDiv", "div", "literalMod", "mod"),
+        ("literalMod", "mod", "literalDiv", "div"),
+        (
+            "literalShiftL",
+            "shift-left",
+            "literalShiftR",
+            "shift-right",
+        ),
+        (
+            "literalShiftR",
+            "shift-right",
+            "literalShiftL",
+            "shift-left",
+        ),
+        ("pinGcdLeft", "gcd-left", "literalShiftL", "shift-left"), // gcd(3,0) = 3 << 0
+        ("literalPow", "pow", "literalMul", "mul"),                // 3^1 = 3*1
+        ("literalMul", "mul", "literalPow", "pow"),                // 2 * 2 = 2 ^ 2
+        ("literalXor", "add", "literalLor", "lor"),
+        ("pinBeqGreater", "ble-false", "literalBeqTrue", "beq-true"),
+        ("literalBeqTrue", "beq-true", "pinBeqGreater", "ble-false"),
+    ] {
+        let mut source = source.clone();
+        if form == "mul" {
+            // 2 * 2 = 2 ^ 2.
+            source = arithmetic_fixture(&[
+                (900003, &2u32.into()),
+                (900001, &2u32.into()),
+                (810003600003, &4u32.into()),
+            ]);
+        }
+        if form == "add" {
+            // Use the exported Nat.add constant in the XOR theorem's application.
+            // Disjoint operands make the same result literal valid for addition and OR.
+            source = arithmetic_fixture(&[
+                (880007, &1u32.into()),
+                (919991, &2u32.into()),
+                (222256, &3u32.into()),
+                (1011127, &3u32.into()),
+            ])
+            .replace(r#""fn":12227},"ie":12228"#, r#""fn":569},"ie":12228"#);
+        }
+        if form.starts_with("ble") || other.starts_with("ble") {
+            // Both predicates are false on (3,2) and true on equal operands.
+            source = source.replace(r#""fn":396},"ie":12467"#, r#""fn":1166},"ie":12467"#);
+        }
+        let mut cert = emit(&source, &[target, donor]);
+        let label = format!("red-nat-{form}");
+        let mut r = rule(&cert, &label);
+        let alt = rule(&cert, &format!("red-nat-{other}"));
+        assert_ne!(number(&r, "c"), number(&alt, "c"));
+        transplant(&mut r, &alt, &["op", "c", "t", "premise_2_rank"]);
+        for (operand, literal, rank) in [("a", "A", "premise_0_rank"), ("b", "B", "premise_1_rank")]
+        {
+            r.fields.insert(operand.into(), r.fields[literal].clone());
+            r.fields.remove(rank);
+        }
+        redirect(&mut cert, &mut r, "f", "op", "a");
+        redirect(&mut cert, &mut r, "e", "f", "b");
+        cert.rules.push(r);
+        check(
+            &cert,
+            &label,
+            "natural reduction needs the pinned operation",
+        );
+    }
+}
+
+fn other_cases(mut check: impl FnMut(&Certificate, &str, &str)) {
+    let cert = emit(
+        LITERALS,
+        &[
+            "literalZeroIndex",
+            "literalSuccessorIndex",
+            "literalBleFalse",
+            "literalBleTrue",
+            "StringIndex",
+            "StringIndex.empty",
+            "StringIndex.international",
+            "StringIndex.rec",
+        ],
+    );
+    for (target, donor) in [("nat", "string"), ("string", "nat")] {
+        let typing = |form: &str| {
+            cert.rules
+                .iter()
+                .find(|r| r.rule == format!("check-{form}") || r.rule == format!("infer-{form}"))
+                .unwrap()
+        };
+        let mut r = typing(target).clone();
+        transplant(
+            &mut r,
+            typing(donor),
+            &["c", "t", "us", "T", "premise_0_rank"],
+        );
+        let label = r.rule.clone();
+        let mut bad = cert.clone();
+        bad.rules.push(r);
+        check(&bad, &label, "incorrect primitive literal type");
+    }
+    for (target, donor) in [
+        ("zero", "succ-lit"),
+        ("succ-lit", "zero"),
+        ("ble-true", "ble-false"),
+        ("ble-false", "ble-true"),
+    ] {
+        let mut bad = cert.clone();
+        let label = format!("red-nat-{target}");
+        let mut r = rule(&cert, &label);
+        let alt = rule(&cert, &format!("red-nat-{donor}"));
+        let reason = if target.starts_with("ble") {
+            transplant(
+                &mut r,
+                &alt,
+                &["e_prime", "result_slot", "result_type", "premise_3_rank"],
+            );
+            "expected pinned Bool result"
+        } else {
+            transplant(&mut r, &alt, &["c", "t", "premise_0_rank"]);
+            if target == "zero" {
+                r.fields
+                    .insert("e_prime".into(), alt.fields["head"].clone());
+            } else {
+                r.fields
+                    .insert("head".into(), alt.fields["e_prime"].clone());
+                r.fields.insert("a".into(), r.fields["pred"].clone());
+                r.fields.remove("premise_1_rank");
+                redirect(&mut bad, &mut r, "e", "head", "a");
+            }
+            "expected pinned Nat constructor"
+        };
+        bad.rules.push(r);
+        check(&bad, &label, reason);
+    }
+}
+
+#[test]
+fn reference_checks_each_pinned_address() {
+    let check = |cert: &Certificate, label: &str, reason: &str| {
+        let err = vlean_refcheck::check(cert).unwrap_err().to_string();
+        assert!(
+            err.contains(&format!("({label}): {reason}")),
+            "{label}: {err}"
+        );
+    };
+    binary_cases(check);
+    other_cases(check);
+}
+
+#[test]
+fn circuit_checks_each_pinned_address() {
+    let m = Mutations::new();
+    let check = |cert: &Certificate, label: &str, _: &str| {
+        let traces = m.traces(cert);
+        assert!(m.failing_airs(&traces).is_empty(), "{label}");
+        assert_eq!(
+            m.unbalanced_buses(&traces),
+            BTreeSet::from([crate::air::Bus::Address.index()]),
+            "{label}"
+        );
+        reject_trace(&m.engine, &m.circuit, &traces, label);
+    };
+    binary_cases(check);
+    other_cases(check);
+}

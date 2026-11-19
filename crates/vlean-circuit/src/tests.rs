@@ -2,6 +2,7 @@ mod adversarial;
 mod groups;
 mod natural_mutations;
 mod nested;
+mod primitive_pins;
 mod proving;
 mod simplify;
 
