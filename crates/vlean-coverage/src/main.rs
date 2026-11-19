@@ -259,6 +259,19 @@ impl Scan {
     }
 }
 
+// Fork clears the Linux parent-death signal. Install it at both edges of the
+// supervisor/loader/worker tree, then close the race with an already-dead parent.
+fn stop_with_parent(parent: libc::pid_t) -> Result<()> {
+    if unsafe { libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) } == -1 {
+        return Err(std::io::Error::last_os_error().into());
+    }
+    ensure!(
+        unsafe { libc::getppid() } == parent,
+        "coverage parent exited"
+    );
+    Ok(())
+}
+
 fn main() -> Result<()> {
     let mut args = std::env::args().skip(1);
     if std::env::args().nth(1).as_deref() != Some("--worker") {
@@ -275,6 +288,8 @@ fn main() -> Result<()> {
     let [input, socket, manifest, rows, keep, air] = args.as_slice() else {
         eyre::bail!("invoke via scripts/coverage.py INPUT OUTPUT")
     };
+    stop_with_parent(std::env::var("VLEAN_COVERAGE_PARENT")?.parse()?)?;
+    let loader = unsafe { libc::getpid() };
     let rows = rows.parse()?;
     let mut scan = Scan::load(input, Path::new(manifest))?;
     let listener = UnixListener::bind(socket)?;
@@ -293,6 +308,7 @@ fn main() -> Result<()> {
         ensure!(pid >= 0, "fork failed: {}", std::io::Error::last_os_error());
         if pid == 0 {
             drop(listener);
+            stop_with_parent(loader)?;
             let result = scan.worker(
                 sock,
                 rows,

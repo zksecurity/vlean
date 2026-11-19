@@ -51,7 +51,8 @@ def server(args, work):
     command = [os.environ.get("VLEAN_COVERAGE_BINARY", ROOT / "target/release/vlean-coverage"), "--worker", args.input, path, work / "manifest",
                str(args.max_rows), args.keep or "-", "air" if args.air else "-"]
     process = subprocess.Popen(command, stdout=subprocess.PIPE, text=True, start_new_session=True,
-                               preexec_fn=configure_child, env={**os.environ, "RAYON_NUM_THREADS": "1"})
+                               preexec_fn=configure_child, env={**os.environ, "RAYON_NUM_THREADS": "1",
+                               "VLEAN_COVERAGE_PARENT": str(os.getpid())})
     done = threading.Event()
     rss = [0]
     # A pidfd stays attached to its original process even if Linux recycles the
