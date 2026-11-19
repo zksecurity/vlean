@@ -179,6 +179,15 @@ impl Recording {
         let Some(&major) = args.get(position) else {
             return Self::unsupported("quotient eliminator missing its major");
         };
+        // A stuck quotient application has no rule. Check its kernel
+        // weak-head form before spending the row budget on a derivation.
+        let native = tc.whnf(major)?;
+        let head = tc.env.store.app_fn(native);
+        if !matches!(tc.env.store.node(head),ExprNode::Const(k,_) if Some(k)==tc.env.prims.quot_mk)
+            || tc.env.store.app_num_args(native) != 3
+        {
+            return Self::unsupported("quotient major does not expose Quot.mk");
+        }
         let (mk, red) = self.reduce(tc, major, true)?;
         let ctor = tc.env.store.app_fn(mk);
         let ExprNode::Const(k, mk_levels) = tc.env.store.node(ctor) else {
