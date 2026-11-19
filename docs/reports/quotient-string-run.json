@@ -3582,7 +3582,27 @@
       "nonconstant or overapplied opposing head; general Red claimed from expansion; missing premise in each consumer"
     ]
   },
-  "single_deletion_coverage": "DESIGN.md 8.13 gives the raw assertion and interaction counts per selector, post-group totals and each test. The count tests detect single deletions, including implied assertions. They complement semantic certificate and row mutations. Each of the fourteen new scalar-provider interactions was also deleted individually from the symbolic key on honest traces.",
+  "single_deletion_coverage": {
+    "test": "quotient_and_string_single_deletions_change_the_rule_equations_or_messages",
+    "method": "Two deterministic field probes per group. Delete one equation root or signed interaction at a time from the key, compare nonzero residuals or exact message balance with the row oracle, and restore.",
+    "group-quotient": {
+      "equations_detected": 556,
+      "interactions_detected": 317
+    },
+    "group-string": {
+      "equations_detected": 139,
+      "interactions_detected": 280
+    },
+    "undetected_key_deletions": 0,
+    "source_deletions": {
+      "Q1": "Removing the ctor_args position-2 Get in K or replay makes quotient_element_is_the_third_constructor_argument fail. The negative fixtures use both earlier positions for both reductions.",
+      "S1": "Removing the position-zero StringList premise in K or replay makes string_expand_needs_the_whole_list_and_literal_check fail on the position-one suffix.",
+      "S2": "Removing the Unicode maximum, low-branch upper bound or high-branch lower bound separately in K makes literal_hash_checks_unicode_scalar_boundaries fail. Rust String enforces scalar validity in replay. There is no scalar-range branch to delete there.",
+      "S3": "Removing the literal Check premise in K or replay makes string_expand_needs_the_whole_list_and_literal_check fail on the wrong-rank premise."
+    },
+    "implied": "DESIGN.md 8.13 gives the arguments for the eliminator and constructor Address lookups and the Eq inductive-kind test. The field oracle also detects all three deletions.",
+    "literal_providers": "The existing literal-boundary fixtures delete all six inline and all eight overflow StringScalar provider slots on honest traces."
+  },
   "scope": {
     "skipped": [
       "full Init and Mathlib scans",

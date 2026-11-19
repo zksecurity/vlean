@@ -1401,6 +1401,39 @@ column changes. The following tests check the meaning of the entries.
 | `literal-hash`, six scalar providers | 216 distinct in table | 183 in table | `string_lists_cross_the_inline_and_chunk_boundaries` deletes each provider separately and observes the missing scalar message |
 | `literal-chunk`, eight scalar providers | 252 distinct in table | 206 in table | The same test includes the last scalar in a full chunk and the first in the next |
 
+**Measured single deletions.** The field test
+`quotient_and_string_single_deletions_change_the_rule_equations_or_messages`
+in `crates/vlean-circuit/src/tests/groups/quotient_string.rs` computes
+expected residuals and signed bus messages directly from the member row
+layout, schema field types and pinned digests. It evaluates two deterministic
+malformed field rows per group. For each probe it removes one equation root
+or one interaction from the generated key, compares against the same
+expectation and restores the entry. Each removed root loses an expected
+nonzero residual. Each removed interaction changes the balance for its
+bus, weight and payload. The three expansion consumers are included in
+the six String members.
+
+| Compiled group | Equation deletions detected | Interaction deletions detected | Semantic field test |
+|---|---:|---:|---|
+| Quotient | 556 / 556 | 317 / 317 | Single-deletion field test above, including admissions, reductions, imports and selector guards |
+| String | 139 / 139 | 280 / 280 | Same test, including list construction, expansion, equality, projection and iota |
+
+The raw assertion totals in the preceding tables include repeated lookup
+gate booleans. Grouping substitutes one for a selected member's validity
+flag, replaces off-member multiplicity guards with dedicated selector
+guards and discards identically zero equations. Key generation interns
+repeated polynomials. The deletion totals count the resulting distinct
+assertions and every registered interaction once.
+
+| Condition | Certificate or row test | Isolated failure or implication |
+|---|---|---|
+| Third constructor argument, lift and ind | `quotient_element_is_the_third_constructor_argument` | Substituting either the carrier or relation and rebuilding the output leaves only Get unbalanced. Replay reports the missing structural Get. |
+| Whole list at position zero | `string_expand_needs_the_whole_list_and_literal_check` | Wrapping the genuine suffix at position one leaves only StringList unbalanced. Replay reports missing premise 0. |
+| Literal scalar bounds | `literal_hash_checks_unicode_scalar_boundaries` | The three invalid digits fail a literal-hash Range lookup with recomputed limbs or a literal-hash equation with bounded limbs. D7FF, E000 and 10FFFF pass with the correct flag. Replay reads a Rust String, whose characters already exclude surrogates and values above 10FFFF. |
+| Typed literal | `string_expand_needs_the_whole_list_and_literal_check` | Claiming the Check at rank zero leaves only Check unbalanced. Replay reports missing premise 2. |
+| Eliminator and constructor address lookups | Field test and `quotient_reduction_requires_the_eliminator_constructor_and_function` | Argued implication for each lookup. The required ConstType comes from an admission or import for this slot. Both bind a slot of the checked quotient kind to its unique package address, Q₂ or Q₃ for the eliminator and Q₁ for the constructor. |
+| Inductive kind of Eq at quotient admission | Field test and `quotient_admission_requires_eq_and_its_member_template` | Argued implication. The pinned Eq address authenticates the inductive member of the fixed block, including its role and index, under the address-binding assumption. |
+
 **Interaction capacity.** With the app(24) key, the total across active AIRs
 of interaction slots times effective height must be below the BabyBear order
 p = 2,013,265,921 (sections 8.12 and 12.1). Thus an AIR with n interactions

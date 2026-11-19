@@ -207,9 +207,9 @@ The owner started steps 1 and 2 for `Init` on 2026-11-18.
 The coordinator moved step 9 ahead of steps 6 to 8 after the step 5 cap retries (decision 64).
 
 - [x] **6. String literals** (C2). The equality, iota and projection rules authenticate the character list.
-      All 17 previously refused Init units replay and pass AIR at default caps (section 11.20).
+      Measured at `d26a534`, all 17 previously refused Init units replay and pass AIR at default caps (section 11.20).
 - [x] **7. Quotients** (C2): admission of the quotient package and `quot_reduce_rec`, with a
-      separate soundness review and adversarial certificates (section 12, item 16).
+      separate soundness review and adversarial certificates. Section 8.13 records the single-deletion tests for both groups.
 - [ ] **8. Remaining `Init` failure classes** from step 2, largest first (this closes "General
       non-nested admission" in C1). **Done when** the `Init` scan has no failure and the AIR
       debugger accepts the whole corpus.
