@@ -4235,6 +4235,34 @@ multiset changes on any window. Both generated keys detect every deletion,
 transcription against the oracle. The real-key proofs exercise composition
 with the stock verifier and lookup tables.
 
+**Proof tests.** The four-batch tree checks closure from E against independently
+computed roots and opens Eq.trans at that root. A proof of the right half also
+verifies against the complete left assumption tree or a prior proof from E.
+Grouping the Eq block with Eq.symm makes it mutually dependent with the rfl
+batch. Conditional links can chain in either order, and the native before-root
+comparison rejects closure from E in both orders. Independent rfl and id links
+from the same base M compose by editing the occurrence of M in node(M,A).
+The result contains one M. Real proofs cover asymmetric paths, duplicate
+items, regrouping with E, pruning, both lifts, six consecutive saturated joins
+and mixed depths in both orders.
+
+**Review.** At `b9b1294` Claude Opus 5.5 traced the three modes, selected
+caches and pre-hashes, indexed child roots, item intervals, path ranks and
+native closure. It identified missing must-reject fixtures, a redundant
+cache comparison in a test, the distinction between profile windows and a
+proof chain, and native tests that accepted any error. The join fixtures
+exercise the production AIRs with a fixed child boundary, regenerate the
+stock lookup provisions and check which AIRs or buses reject before proving.
+The cache test changes the receiver inputs against a fixed sender. A real
+link advertising a changed K cache still verifies under L and fails the
+J0 LogUp sum. The native tests check specific rejection reasons and both
+parts of every initialized pin. The review also noted the split between
+root authentication and theorem opening. These are separate public operations
+for transition and theorem claims. The Eq.trans test calls both on the same
+root. Rotation was already in the serialized AIR parameters. The frame
+check now compares the registered bus indices, message lengths and weights
+as well, and must-reject fixtures exercise rotation and rebuild mismatches.
+
 ## 11. Witness generation
 
 ```
