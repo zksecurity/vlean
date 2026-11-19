@@ -45,8 +45,22 @@ def configure_child():
     resource.setrlimit(resource.RLIMIT_STACK, (min(1 << 30, hard) if hard >= 0 else 1 << 30, hard))
 
 
+def memory_tree():
+    # Invoked only inside a dedicated systemd scope with Delegate=memory.
+    rel = Path("/proc/self/cgroup").read_text().strip().removeprefix("0::/")
+    root = Path("/sys/fs/cgroup") / rel
+    if (root / "cgroup.procs").read_text().split() != [str(os.getpid())]:
+        raise RuntimeError("--delegated-memory requires a dedicated cgroup")
+    base = root / "loader"
+    base.mkdir()
+    (base / "cgroup.procs").write_text(str(os.getpid()))
+    (root / "cgroup.subtree_control").write_text("+memory")
+    return root
+
+
 @contextmanager
 def server(args, work):
+    group = memory_tree() if args.delegated_memory else None
     path = work / "socket"
     command = [os.environ.get("VLEAN_COVERAGE_BINARY", ROOT / "target/release/vlean-coverage"), "--worker", args.input, path, work / "manifest",
                str(args.max_rows), args.keep or "-", "air" if args.air else "native" if args.native_only else "-"]
@@ -62,32 +76,40 @@ def server(args, work):
 
     def monitor():
         while not done.is_set():
-            children = []
-            try:
-                children = Path(f"/proc/{process.pid}/task/{process.pid}/children").read_text().split()
-                pages = 0
-                for pid in [process.pid, os.getpid(), *children]:
-                    try:
-                        pages += int(Path(f"/proc/{pid}/statm").read_text().split()[1])
-                    except (FileNotFoundError, ProcessLookupError, IndexError):
-                        pass
-                rss[0] = max(rss[0], pages * os.sysconf("SC_PAGE_SIZE"))
-            except FileNotFoundError:
-                pass
-            # RSS counts shared pages in every fork. Charge only private pages to
-            # this cap. Probe large workers and keep the ordinary Init path cheap.
+            if group:
+                rss[0] = max(rss[0], int((group / "memory.peak").read_text()))
+            else:
+                try:
+                    children = Path(f"/proc/{process.pid}/task/{process.pid}/children").read_text().split()
+                    total = 0
+                    for pid in [process.pid, os.getpid(), *children]:
+                        try:
+                            smaps = Path(f"/proc/{pid}/smaps_rollup").read_text().splitlines()
+                            total += next(int(l.split()[1]) for l in smaps if l.startswith("Pss:"))
+                        except (FileNotFoundError, ProcessLookupError, StopIteration):
+                            pass
+                    rss[0] = max(rss[0], total * 1024)
+                except FileNotFoundError:
+                    pass
             if args.private_mib:
                 with active_lock:
                     attempts = list(active.values())
                 for attempt in attempts:
                     try:
                         pid = attempt["pid"]
-                        status = Path(f"/proc/{pid}/statm").read_text().split()
-                        if int(status[1]) * os.sysconf("SC_PAGE_SIZE") <= args.private_mib << 20:
-                            continue
-                        rollup = Path(f"/proc/{pid}/smaps_rollup").read_text().splitlines()
-                        private_kib = sum(int(l.split()[1]) for l in rollup
-                                          if l.startswith(("Private_Dirty:", "Private_Clean:")))
+                        if group:
+                            # Anonymous pages faulted or copied by this worker
+                            # after placement. Inherited loader pages keep their
+                            # original charge; file cache and page tables excluded.
+                            stats = (attempt["group"] / "memory.stat").read_text().splitlines()
+                            private_kib = next(int(l.split()[1]) for l in stats if l.startswith("anon ")) // 1024
+                        else:
+                            status = Path(f"/proc/{pid}/statm").read_text().split()
+                            if int(status[1]) * os.sysconf("SC_PAGE_SIZE") <= args.private_mib << 20:
+                                continue
+                            rollup = Path(f"/proc/{pid}/smaps_rollup").read_text().splitlines()
+                            private_kib = sum(int(l.split()[1]) for l in rollup
+                                              if l.startswith(("Private_Dirty:", "Private_Clean:")))
                         if private_kib > args.private_mib * 1024:
                             with active_lock:
                                 if id(attempt) in active:
@@ -112,8 +134,10 @@ def server(args, work):
         if jobs < 1:
             raise RuntimeError(f"loader left {room} MiB in the working-set budget; "
                                f"one worker requests {args.private_mib} MiB (--working-set-mib, --private-mib)")
-        yield path, rss, (active, active_lock), jobs
+        yield path, rss, (active, active_lock), jobs, group
     finally:
+        if group:
+            rss[0] = int((group / "memory.peak").read_text())
         done.set()
         sampler.join()
         try:
@@ -142,11 +166,17 @@ class Worker(threading.local):
         self.sock.close()
         self.sock = None
 
-    def run(self, unit, path, seconds, registry, private_mib):
+    def run(self, unit, path, seconds, registry, private_mib, group=None):
         if not self.sock:
             self.connect(path)
+            if group:
+                self.group = group / f"worker-{self.pid}"
+                self.group.mkdir(exist_ok=True)
+                (self.group / "cgroup.procs").write_text(str(self.pid))
         active, lock = registry
         attempt = {"pid": self.pid, "pidfd": self.handle.fileno()}
+        if group:
+            attempt["group"] = self.group
         with lock:
             active[id(attempt)] = attempt
         lost = False
@@ -165,6 +195,12 @@ class Worker(threading.local):
                 if "class" in event:
                     break
                 phase = event["phase"]
+                if phase == "prefix":
+                    self.sock.settimeout(300)
+                    continue
+                if phase == "native":
+                    fields["prefix_seconds"] = round(time.monotonic() - start, 6)
+                    start = time.monotonic()
                 self.sock.settimeout(max(.001, seconds - (time.monotonic() - start)))
         except TimeoutError:
             try:
@@ -243,6 +279,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", type=Path)
     parser.add_argument("output", type=Path, help="new directory for units.ndjson and summary.json")
+    parser.add_argument("--delegated-memory", action="store_true", help="charge workers in a dedicated cgroup v2 scope")
     parser.add_argument("--jobs", type=positive, default=16)
     parser.add_argument("--private-mib", type=positive, default=768,
                         help="sampled private resident memory cap per fork, in MiB")
@@ -283,11 +320,12 @@ def main():
     spool = args.output / "rows.sqlite"
     with tempfile.TemporaryDirectory(dir=args.output) as temp:
         work = Path(temp)
-        with server(args, work) as (path, rss, registry, jobs), (work / "manifest").open() as manifest, \
+        with server(args, work) as (path, rss, registry, jobs, group), (work / "manifest").open() as manifest, \
                 (args.output / "units.ndjson").open("x", buffering=1) as out, ThreadPoolExecutor(jobs) as pool:
+            load_seconds = time.monotonic() - start
             chosen = (u for line in manifest if (u := json.loads(line))["index"] % args.shard[1] == args.shard[0]
                       and (selected is None or u["index"] in selected))
-            for row in ordered_rows(pool, lambda u: worker.run(u, path, args.seconds, registry, args.private_mib), chosen, spool, jobs):
+            for row in ordered_rows(pool, lambda u: worker.run(u, path, args.seconds, registry, args.private_mib, group), chosen, spool, jobs):
                 print(json.dumps(row, separators=(",", ":")), file=out)
                 key = row["class"]
                 sub = row["sub_class"]
@@ -322,11 +360,12 @@ def main():
         sub_classes=subclasses, refused_steps=refused, observed_steps=observations, theorem_unfold_names=unfold_names, examples=examples, native_checked=checked, needs_theorem_unfolding=unfold, workers=jobs,
         rule_rows=distribution(sizes), largest_store_rows=distribution(stores),
         largest_units=[dict(name=name,rule_rows=r,largest_store=s) for r,name,s in top],
-        wall_seconds=round(time.monotonic()-start,3), sampled_peak_rss_bytes=rss[0],
+        wall_seconds=round(time.monotonic()-start,3), load_seconds=round(load_seconds,3), peak_memory_bytes=rss[0],
+        memory_method="cgroup memory.peak including charged cache and kernel memory" if group else "sampled sum of PSS",
         caps=dict(live_rows=args.max_rows, wall_seconds=args.seconds, private_mib=args.private_mib))
     (args.output / "summary.json").write_text(json.dumps(result,indent=2)+"\n")
     spool.unlink()
-    print(json.dumps({k:result[k] for k in ("classes","wall_seconds","sampled_peak_rss_bytes")}))
+    print(json.dumps({k:result[k] for k in ("classes","wall_seconds","peak_memory_bytes")}))
 
 
 if __name__ == "__main__":

@@ -160,6 +160,7 @@ impl Scan {
                 next <= i && i < self.decls.len(),
                 "worker index out of order"
             );
+            writeln!(sock, "{}", json!({"phase":"prefix"}))?;
             for d in &self.decls[next..i] {
                 for c in members(d) {
                     self.env.add(c.clone());
