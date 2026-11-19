@@ -527,11 +527,11 @@ impl Recording {
             frames.push((e, func, arg));
             e = func;
         }
-        self.structural("spine-head", &[("e", e as u64), ("as", 0)])?;
+        self.structural_once("spine-head", &[("e", e as u64), ("as", 0)])?;
         let mut prefix = 0;
         for (application, func, arg) in frames.into_iter().rev() {
             let args = self.expression_snoc(prefix, arg);
-            self.structural(
+            self.structural_once(
                 "spine-app",
                 &[
                     ("e", application as u64),

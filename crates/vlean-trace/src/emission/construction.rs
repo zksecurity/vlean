@@ -7,12 +7,12 @@ impl Recording {
             let a = r.expression_array(left);
             let mut b = 0;
             let mut out = a;
-            r.structural("concat-nil", &[("a", a), ("b", b)])?;
+            r.structural_once("concat-nil", &[("a", a), ("b", b)])?;
             for &x in right {
                 let (p, q) = (b, out);
                 b = r.expression_snoc(p, x);
                 out = r.expression_snoc(q, x);
-                r.structural(
+                r.structural_once(
                     "concat-snoc",
                     &[
                         ("a", a),
@@ -33,12 +33,12 @@ impl Recording {
         self.atomic(|r| {
             let mut xs = 0;
             let mut out = head;
-            r.structural("apps-nil", &[("f", head as u64), ("xs", 0)])?;
+            r.structural_once("apps-nil", &[("f", head as u64), ("xs", 0)])?;
             for &x in args {
                 let (p, g) = (xs, out);
                 xs = r.expression_snoc(p, x);
                 out = tc.env.store.app(g, x);
-                r.structural(
+                r.structural_once(
                     "apps-snoc",
                     &[
                         ("f", head as u64),

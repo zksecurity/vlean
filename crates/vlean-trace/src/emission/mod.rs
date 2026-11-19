@@ -251,6 +251,16 @@ impl Recording {
     fn structural(&mut self, name: &str, fields: &[(&str, u64)]) -> R<()> {
         self.push(name, fields, &[], false).map(|_| ())
     }
+    /// Each of these deterministic structural rows provides an ordinary lookup fact.
+    /// Include all fields and the universe scope in the transaction's memo key.
+    fn structural_once(&mut self, name: &'static str, fields: &[(&str, u64)]) -> R<()> {
+        let key = self.key(name, &[], fields.iter().map(|(_, value)| *value).collect());
+        if !self.memo.contains_key(&key) {
+            self.structural(name, fields)?;
+            self.memo_insert(key, 0);
+        }
+        Ok(())
+    }
     pub fn expression_array(&mut self, xs: &[E]) -> u64 {
         xs.iter().fold(0, |p, &x| self.expression_snoc(p, x))
     }
