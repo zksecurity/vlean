@@ -1,0 +1,420 @@
+//! Debug individual balances in the five production AIRs. For the external
+//! buses the fixture supplies fixed K PVs and independently evaluates each
+//! requested compression. Each attack checks the particular AIR or bus.
+use super::*;
+use crate::trace::Requests;
+use hash::{tag, ZERO};
+use openvm_recursion_circuit::{
+    bus::{Poseidon2CompressBus, PublicValuesBus},
+    primitives::bus::{PowerCheckerBus, RangeCheckerBus},
+};
+use openvm_stark_backend::{
+    air_builders::{
+        debug::{check_constraints, check_logup},
+        symbolic::get_symbolic_builder,
+    },
+    interaction::{BusIndex, InteractionBuilder},
+    keygen::types::TraceWidth,
+    prover::AirProvingContext,
+    BaseAirWithPublicValues, PartitionedBaseAir,
+};
+use p3_air::{Air, BaseAir};
+use p3_matrix::{dense::RowMajorMatrix, Matrix};
+use std::{
+    borrow::BorrowMut,
+    panic::{catch_unwind, AssertUnwindSafe},
+};
+
+const END: BusIndex = 5;
+const PATH: BusIndex = 6;
+const TREE: BusIndex = 7;
+const HASH: BusIndex = 4;
+const PV: BusIndex = 1;
+fn tables() -> Vec<AirRef<SC>> {
+    let b = Buses {
+        consistency: PvsAirConsistencyBus::new(0),
+        pv: PublicValuesBus::new(PV),
+        range: RangeCheckerBus::new(2),
+        power: PowerCheckerBus::new(3),
+        compress: Poseidon2CompressBus::new(HASH),
+        end: PermutationCheckBus::new(END),
+        path: PermutationCheckBus::new(PATH),
+        tree: PermutationCheckBus::new(TREE),
+    };
+    vec![
+        Arc::new(StatementAir(b)),
+        Arc::new(ImportAir(b)),
+        Arc::new(PathAir(b)),
+        Arc::new(LeafAir(b)),
+        Arc::new(BranchAir(b)),
+    ]
+}
+type Ctx = AirProvingContext<PB>;
+
+#[derive(Debug)]
+struct Provider {
+    width: usize,
+    bus: BusIndex,
+}
+impl BaseAir<F> for Provider {
+    fn width(&self) -> usize {
+        self.width
+    }
+}
+impl BaseAirWithPublicValues<F> for Provider {}
+impl PartitionedBaseAir<F> for Provider {}
+impl<AB: InteractionBuilder<F = F>> Air<AB> for Provider {
+    fn eval(&self, b: &mut AB) {
+        let main = b.main();
+        let row = main.row_slice(0).unwrap();
+        b.push_interaction(self.bus, row[1..].iter().copied(), row[0], 1);
+    }
+}
+struct Fixture {
+    airs: Vec<AirRef<SC>>,
+    traces: Vec<Ctx>,
+}
+impl Fixture {
+    fn new(import_count: usize, qs: &[Digest], kernel_exports: Digest) -> Self {
+        let core = hash::core(&ZERO, &ZERO, &ZERO);
+        let levels = vec![
+            Level {
+                sibling: hash::empty(),
+                current_on_right: true,
+            },
+            Level {
+                sibling: hash::empty(),
+                current_on_right: false,
+            },
+        ];
+        let context = hash::node(
+            &hash::node(&hash::empty(), &hash::leaf(&core, 0).unwrap()),
+            &hash::empty(),
+        );
+        let imports = vec![
+            Opening {
+                core,
+                stratum: 0,
+                path: levels
+            };
+            import_count
+        ];
+        let fixed_imports = hash::compress(&hash::compress(&ZERO, &core), &core);
+        let (stmt, tables_ctx, req) = trace::traces(
+            &Boundary {
+                context,
+                stratum: 2,
+                imports: &imports,
+                export_payloads: qs,
+            },
+            fixed_imports,
+            kernel_exports,
+        )
+        .unwrap();
+        let mut f = Self {
+            airs: tables(),
+            traces: std::iter::once(stmt).chain(tables_ctx).collect(),
+        };
+        f.external(req, fixed_imports, kernel_exports);
+        f
+    }
+    fn standard() -> Self {
+        Self::new(2, &payloads(), export_root())
+    }
+    fn external(&mut self, req: Requests, i: Digest, x: Digest) {
+        let mut pv = vec![];
+        for (id, d) in [
+            (vlean_circuit::IMPORTS_AIR, i),
+            (vlean_circuit::EXPORTS_AIR, x),
+        ] {
+            for (j, value) in d.into_iter().enumerate() {
+                pv.push(vec![F::ZERO, F::from_usize(id), F::from_usize(j), value]);
+            }
+        }
+        self.provider(PV, 4, F::ONE, pv);
+        self.provider(0, 3, -F::ONE, vec![vec![F::ZERO; 3]]);
+        self.provider(
+            2,
+            2,
+            -F::ONE,
+            req.bytes
+                .into_iter()
+                .map(|x| {
+                    assert!(x < 256);
+                    vec![F::from_usize(x), F::from_u32(8)]
+                })
+                .collect(),
+        );
+        self.provider(
+            3,
+            2,
+            -F::ONE,
+            req.powers
+                .into_iter()
+                .map(|e| vec![F::from_usize(e), F::from_usize(1 << e)])
+                .collect(),
+        );
+        self.provider(
+            HASH,
+            24,
+            -F::ONE,
+            req.compress
+                .into_iter()
+                .map(|input| {
+                    input
+                        .into_iter()
+                        .chain(hash::permute(input)[..8].iter().copied())
+                        .collect()
+                })
+                .collect(),
+        );
+    }
+    fn provider(&mut self, bus: BusIndex, fields: usize, sign: F, messages: Vec<Vec<F>>) {
+        let width = fields + 1;
+        let height = messages.len().next_power_of_two();
+        let mut data = vec![];
+        for m in messages {
+            assert_eq!(m.len(), fields);
+            data.push(sign);
+            data.extend(m);
+        }
+        data.resize(height * width, F::ZERO);
+        self.airs.push(Arc::new(Provider { width, bus }));
+        self.traces.push(AirProvingContext::simple(
+            RowMajorMatrix::new(data, width),
+            vec![],
+        ));
+    }
+    fn row<T>(&mut self, t: usize, r: usize) -> &mut T
+    where
+        [F]: BorrowMut<T>,
+    {
+        let m = &mut self.traces[t].common_main;
+        m.values[r * m.width..(r + 1) * m.width].borrow_mut()
+    }
+    fn check_row(&self, i: usize) {
+        let t = &self.traces[i];
+        check_constraints::<_, SC>(
+            &*self.airs[i],
+            &self.airs[i].name(),
+            &None,
+            &[t.common_main.as_view()],
+            &t.public_values,
+        );
+    }
+    fn balances(&self, bus: Option<BusIndex>) {
+        let names = self.airs.iter().map(|a| a.name()).collect::<Vec<_>>();
+        let sym = self
+            .airs
+            .iter()
+            .map(|a| {
+                let b = get_symbolic_builder(
+                    &**a,
+                    &TraceWidth {
+                        preprocessed: None,
+                        cached_mains: vec![],
+                        common_main: BaseAir::<F>::width(&**a),
+                    },
+                );
+                b.all_interactions()
+                    .iter()
+                    .filter(|x| bus.is_none_or(|i| x.bus_index == i))
+                    .cloned()
+                    .collect()
+            })
+            .collect::<Vec<_>>();
+        let main = self
+            .traces
+            .iter()
+            .map(|t| vec![t.common_main.as_view()])
+            .collect::<Vec<_>>();
+        let pv = self
+            .traces
+            .iter()
+            .map(|t| t.public_values.clone())
+            .collect::<Vec<_>>();
+        check_logup(&names, &sym, &vec![None; main.len()], &main, &pv);
+    }
+    fn prove_and_verify(self) -> bool {
+        let engine = Engine::new(openvm_stark_backend::test_utils::default_test_params_small());
+        let (pk, vk) = engine.keygen(&self.airs);
+        let device = engine.device().transport_pk_to_device(&pk);
+        let ctx = ProvingContext::new(self.traces.into_iter().enumerate().collect());
+        engine
+            .prove(&device, ctx)
+            .is_ok_and(|proof| engine.verify(&vk, &proof).is_ok())
+    }
+    fn bad_bus(self, bus: BusIndex) {
+        rejected(
+            || self.balances(Some(bus)),
+            "LogUp multiset equality check failed",
+        );
+        assert!(!self.prove_and_verify());
+    }
+    fn bad_row(self, i: usize) {
+        rejected(|| self.check_row(i), &self.airs[i].name());
+        assert!(!self.prove_and_verify());
+    }
+}
+fn rejected(f: impl FnOnce(), expected: &str) {
+    let err = catch_unwind(AssertUnwindSafe(f)).expect_err("attack passed");
+    let msg = err
+        .downcast_ref::<String>()
+        .map(String::as_str)
+        .or_else(|| err.downcast_ref::<&str>().copied())
+        .unwrap();
+    assert!(msg.contains(expected), "{msg}");
+}
+fn payloads() -> [Digest; 3] {
+    [ZERO, [F::ONE; 8], [F::TWO; 8]]
+}
+fn export_root() -> Digest {
+    hash::export_tree(&payloads().map(|q| hash::compress(&header(tag::CORE, F::ZERO), &q)))
+}
+#[test]
+fn honest_balances() {
+    let f = Fixture::standard();
+    for i in 0..5 {
+        f.check_row(i);
+    }
+    f.balances(None);
+    assert!(f.prove_and_verify());
+}
+#[test]
+fn same_stratum() {
+    let mut f = Fixture::standard();
+    f.row::<ImportRow<F>>(1, 0).t[0] = F::TWO;
+    f.bad_row(1);
+}
+#[test]
+fn later_stratum() {
+    let mut f = Fixture::standard();
+    f.row::<ImportRow<F>>(1, 0).t[0] = F::from_u32(3);
+    f.bad_row(1);
+}
+#[test]
+fn wrong_context() {
+    let mut f = Fixture::standard();
+    f.row::<PathRow<F>>(2, 1).context = ZERO;
+    f.bad_row(2);
+}
+#[test]
+fn path_one_level_short() {
+    let mut f = Fixture::standard();
+    f.row::<ImportRow<F>>(1, 0).d = F::ONE;
+    f.bad_bus(PATH);
+}
+#[test]
+fn path_one_level_long() {
+    let mut f = Fixture::standard();
+    f.row::<ImportRow<F>>(1, 0).d = F::from_u32(3);
+    f.bad_bus(PATH);
+}
+#[test]
+fn reused_path() {
+    let mut f = Fixture::standard();
+    for j in 2..4 {
+        f.row::<PathRow<F>>(2, j).i = F::ZERO;
+    }
+    f.bad_bus(PATH);
+}
+#[test]
+fn missing_opening() {
+    Fixture::new(1, &payloads(), export_root()).bad_bus(END);
+}
+#[test]
+fn extra_opening() {
+    Fixture::new(3, &payloads(), export_root()).bad_bus(END);
+}
+#[test]
+fn dropped_export() {
+    Fixture::new(2, &payloads()[..2], export_root()).bad_bus(TREE);
+}
+#[test]
+fn duplicated_export() {
+    let mut q = payloads();
+    q[2] = q[1];
+    Fixture::new(2, &q, export_root()).bad_bus(TREE);
+}
+#[test]
+fn reordered_exports() {
+    let mut q = payloads();
+    q.swap(0, 1);
+    Fixture::new(2, &q, export_root()).bad_bus(TREE);
+}
+#[test]
+fn wrong_export_stratum() {
+    let mut f = Fixture::standard();
+    f.row::<LeafRow<F>>(3, 1).s += F::ONE;
+    f.bad_bus(TREE);
+}
+#[test]
+fn changed_kernel_pv() {
+    let mut f = Fixture::standard();
+    f.row::<Statement<F>>(0, 0).imports[3] += F::ONE;
+    f.bad_bus(PV);
+}
+#[test]
+fn singleton_substitution() {
+    let root = export_root();
+    let mut f = Fixture::new(2, &[ZERO], root);
+    let leaf = f.row::<LeafRow<F>>(3, 0);
+    leaf.k = root;
+    leaf.subject = hash::leaf(&root, 2).unwrap();
+    let sub = leaf.subject;
+    f.traces[0].public_values[..8].copy_from_slice(&sub);
+    f.balances(Some(TREE));
+    f.bad_bus(HASH);
+}
+#[test]
+fn live_padding_interaction() {
+    let mut f = Fixture::standard();
+    f.row::<LeafRow<F>>(3, 3).v = F::ONE;
+    f.bad_bus(TREE);
+}
+
+/// Isolate the stock VerifierPvsAir receive from the child-key pre-hash bus.
+/// Both candidate pre-hashes come from key generation for the real K circuit.
+#[test]
+fn different_kernel_key() {
+    use openvm_recursion_circuit::bus::{CachedCommitBus, PreHashBus};
+    let kernel = vlean_circuit::KernelCircuit::new();
+    let prehash = |height| {
+        let engine = Engine::new(app_params_with_100_bits_security(height));
+        kernel.keygen(&engine).1.pre_hash
+    };
+    let trusted = prehash(24);
+    let other = prehash(23);
+    assert_ne!(trusted, other);
+    let verifier = verifier::VerifierPvsAir {
+        public_values_bus: PublicValuesBus::new(1),
+        cached_commit_bus: CachedCommitBus::new(2),
+        pre_hash_bus: PreHashBus::new(3),
+        range_bus: RangeCheckerBus::new(4),
+        pvs_air_consistency_bus: PvsAirConsistencyBus::new(5),
+        deferral_config: verifier::VerifierDeferralConfig::Disabled,
+        verifier_type: VerifierCircuitType::Leaf,
+    };
+    let mut meta = vec![F::ZERO; 66];
+    meta[9..17].copy_from_slice(&trusted);
+    let mut row = vec![F::ZERO; 71];
+    row[1] = F::ONE;
+    let ctx = AirProvingContext::simple(RowMajorMatrix::new(row, 71), meta);
+    let mut f = Fixture {
+        airs: vec![Arc::new(verifier)],
+        traces: vec![ctx],
+    };
+    f.provider(
+        3,
+        9,
+        F::ONE,
+        vec![std::iter::once(F::ZERO).chain(trusted).collect()],
+    );
+    f.check_row(0);
+    f.balances(Some(3));
+    f.traces[1].common_main.values[2..].copy_from_slice(&other);
+    rejected(
+        || f.balances(Some(3)),
+        "LogUp multiset equality check failed",
+    );
+}

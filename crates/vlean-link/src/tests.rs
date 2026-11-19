@@ -57,7 +57,10 @@ fn check_batch(names: &[&str], empty_exports: bool, sizing: bool) -> Result<()> 
         cert.exports.clear();
     }
     let checked = vlean_refcheck::check(&cert)?;
-    if names == ["id"] { assert!(cert.imports.is_empty()); assert_eq!(cert.exports.len(),1); }
+    if names == ["id"] {
+        assert!(cert.imports.is_empty());
+        assert_eq!(cert.exports.len(), 1);
+    }
     // K permits repeated import occurrences, including unused ones. Repeat actual
     // openings to exercise a large committed boundary on the small Init fixture.
     if sizing {
@@ -148,11 +151,21 @@ fn check_batch(names: &[&str], empty_exports: bool, sizing: bool) -> Result<()> 
     let ctx = link.proving_ctx(&kproof, &boundary)?;
     let setup = start.elapsed().as_secs_f64();
     let mut dimensions = vec![];
-    let tables:Vec<_>=ctx.per_trace.iter().map(|(i,t)|{
- let air=&link.pk.per_air[*i];let a=&air.vk;
- dimensions.push((a.params.width.common_main,t.height().ilog2() as usize));
- serde_json::json!({"id":i,"name":air.air_name,"height":t.height(),"columns":a.params.width.total_width(),"constraints":a.symbolic_constraints.constraints.constraint_idx.len(),"interactions":a.num_interactions(),"degree":a.max_constraint_degree})
- }).collect();
+    let tables: Vec<_> = ctx
+        .per_trace
+        .iter()
+        .map(|(i, t)| {
+            let air = &link.pk.per_air[*i];
+            let a = &air.vk;
+            dimensions.push((a.params.width.common_main, t.height().ilog2() as usize));
+            serde_json::json!({
+                "id":i, "name":air.air_name, "height":t.height(),
+                "columns":a.params.width.total_width(),
+                "constraints":a.symbolic_constraints.constraints.constraint_idx.len(),
+                "interactions":a.num_interactions(), "degree":a.max_constraint_degree,
+            })
+        })
+        .collect();
     dimensions.sort_by_key(|(_, h)| std::cmp::Reverse(*h));
     let params = &link.pk.params;
     let common =
@@ -207,3 +220,5 @@ fn singleton_export_without_imports() {
 fn empty_exports() {
     check_batch(&["Eq.symm"], true, false).unwrap();
 }
+
+mod attacks;

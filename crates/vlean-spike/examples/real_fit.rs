@@ -48,11 +48,18 @@ fn measure(
     let mut report = json!({"airs":airs,"cells":cells,"vk_soundness_bits":SoundnessCalculator::calculate_from_vk(&vk).total_bits,
         "load_before_prove":fs::read_to_string("/proc/loadavg")?.trim(),"setup_s":start.elapsed().as_secs_f64()});
     // Column zero is is_enabled in the pinned FinalPolyQueryEvalCols.
-    if let Some((_, air)) = ctx.per_trace.iter().find(|(i, _)| names[*i].contains("FinalPolyQueryEvalAir")) {
-        report["final_poly_query_live_rows"] = air.common_main.values
+    if let Some((_, air)) = ctx
+        .per_trace
+        .iter()
+        .find(|(i, _)| names[*i].contains("FinalPolyQueryEvalAir"))
+    {
+        report["final_poly_query_live_rows"] = air
+            .common_main
+            .values
             .chunks_exact(air.common_main.width)
             .filter(|row| row[0] == vlean_spike::F::ONE)
-            .count().into();
+            .count()
+            .into();
     }
     let mut dims = ctx
         .per_trace
