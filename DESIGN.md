@@ -4895,8 +4895,12 @@ digest on funext.
 Measured on Mathlib shard 0/50, 12,756 declarations replayed, 2,022
 were capped and five failed reference replay out of 14,783 declarations.
 No declaration stopped at an uncovered quotient or String operation.
-All five failures lacked the structural concatenation demanded by
-`red-iota-k`. Section 11.18 gives the intake profile. The phase-A
+Both checkers rejected each of the five emitted certificates. K reported
+a missing provider on the Concat bus. The nullary constructor for K reduction
+used native parameter representatives, while the certified family used
+convertible representatives. Building the constructor from the certified
+family fixed the missing `red-iota-k` premise. All five passed an indexed
+replay and AIR rerun at default caps. Section 11.18 gives the intake profile. The phase-A
 candidate predicate of decision 44 continues to describe the historical
 base fragment. The current coverage harness executes the quotient rules
 independently of that predicate. Commands, resource limits and the five

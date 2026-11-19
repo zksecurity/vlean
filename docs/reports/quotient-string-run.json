@@ -405,5 +405,78 @@
         33042
       ]
     }
-  }
+  },
+  "quotient_mathlib_replay_recheck": {
+    "27600": {
+      "name": "Multiset.find?_eq_some_iff",
+      "class": "ok",
+      "export_root": [
+        1348731689,
+        1538196290,
+        704172649,
+        443859815,
+        686613130,
+        971491070,
+        244599962,
+        475402439
+      ]
+    },
+    "77150": {
+      "name": "Polynomial.reflect_zero",
+      "class": "ok",
+      "export_root": [
+        1062610867,
+        1491358710,
+        1280476133,
+        798733784,
+        1800248191,
+        1795324055,
+        779608423,
+        1907875979
+      ]
+    },
+    "283550": {
+      "name": "Equiv.Perm.mem_support_of_mem_noncommProd_support",
+      "class": "ok",
+      "export_root": [
+        385964932,
+        1752552821,
+        317272239,
+        1909662161,
+        603646684,
+        1982357505,
+        584204883,
+        323875533
+      ]
+    },
+    "318800": {
+      "name": "Cycle.formPerm_subsingleton",
+      "class": "ok",
+      "export_root": [
+        791737308,
+        1926887468,
+        1938125649,
+        780806453,
+        109111502,
+        1614525210,
+        1558956058,
+        110299104
+      ]
+    },
+    "700900": {
+      "name": "Set.piCongrLeft_comp_domRestrict",
+      "class": "ok",
+      "export_root": [
+        1727802424,
+        572459607,
+        1160274724,
+        606499004,
+        50252878,
+        64632423,
+        1982534333,
+        1535313750
+      ]
+    }
+  },
+  "quotient_mathlib_replay_cause": "All five original certificates also failed circuit intake with a missing Concat provider (bus 61). The native K constructor and the independently inferred family used convertible parameter representatives. The recorder now selects the constructor from the recorded family, giving the exact concatenation required by red-iota-k."
 }

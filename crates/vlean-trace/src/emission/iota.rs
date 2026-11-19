@@ -39,7 +39,15 @@ impl Recording {
         let replace = candidate != major;
         let mut stuck = Refusal::Other;
         let (eta_target, red) = if replace {
-            (candidate, None)
+            // red-iota-k splits the recorded family arguments at num_params.
+            // Native inference can use convertible parameters with different
+            // expression ids. Use the parameters of the certified family.
+            let (ty, _) = self.infer(tc, major, true)?;
+            let (family, _) = self.reduce(tc, ty, true)?;
+            let ctor = tc
+                .mk_nullary_cnstr(family, num_params)
+                .ok_or_else(|| KernelError::not_applicable("K major type has no constructor"))?;
+            (ctor, None)
         } else {
             self.reduce_explained(tc, major, true, &mut stuck)?
         };

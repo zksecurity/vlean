@@ -819,7 +819,7 @@ impl<'a> TypeChecker<'a> {
     }
 
     /// `mk_nullary_cnstr`
-    fn mk_nullary_cnstr(&mut self, ty: E, num_params: u32) -> Option<E> {
+    pub(crate) fn mk_nullary_cnstr(&mut self, ty: E, num_params: u32) -> Option<E> {
         let mut args = self.env.store.app_args(ty);
         let d = self.env.store.app_fn(ty);
         let ExprNode::Const(dn, ls) = self.node(d) else {
