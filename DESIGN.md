@@ -2535,6 +2535,62 @@ both trusted checkers, each for the stated reason. It is not a proof that the tr
 complete: other bad declarations, other forgeries of the same declarations, and kernel checks
 not listed here are untested.
 
+### 11.15 Coverage harness
+
+Build the untrusted driver with `cargo build --release -p vlean-coverage`. The baseline command is
+
+```sh
+target/release/vlean-coverage /root/vlean-ext/exports/init.ndjson target/coverage-final
+```
+
+The driver writes `units.ndjson` in dependency order and `summary.json` in a new directory.
+Each batch checks one ordinary declaration or exports every member of one inductive block.
+Later declarations may import an earlier declaration regardless of its result. Each record
+lists its members. Size quantiles weight each certificate once. Declaration counts weight
+each record by its member count.
+
+| Class | Evidence |
+|---|---|
+| `ok` | Emission and reference replay succeeded. The export root matches the ordered importer cores, and every import core occurs in the importer. |
+| `uncovered` | Quotient admission, a typed quotient-import failure, a successful theorem-unfolding retry, or failed emission after the native checker executed a section 13 operation. |
+| `recorder-defect` | The opaque native check accepted, reconstruction failed and no uncovered step was identified. The record includes the recorder diagnostic. |
+| `replay-reject` | Reference replay failed or a public commitment disagreed with the importer. |
+| `resource-limit` | The recorder hit its live-row guard or the supervisor stopped the unit at its wall-time or private-memory cap. |
+| `kernel-reject` | Both native attempts failed. |
+| `not-attempted` | A worker exited unexpectedly. Its last reported phase is recorded. |
+| `air-reject` | Trace generation, AIR debugging or the comparison of the three AIR public values failed. |
+
+The native opaque check runs first, including on blocks. An opaque rejection triggers a retry
+with theorem unfolding. On opaque acceptance, the worker attempts recording even when the
+native path used a missing step. Successful reconstruction can find a different path. For
+failed attempts the live-row guard takes precedence, followed by quotient admission, quotient
+import, then the lexicographically first observed missing step. The record preserves all
+observations. As in section 11.6, they include speculative native search and measure the
+executed path without proving that an operation is indispensable.
+
+`--shard I/N` selects unit indices modulo N. `--air` also generates traces, runs the AIR
+debugger and compares the public values with reference replay. The primitive commitment is
+eight zero limbs. Certificates are dropped after replay unless `--keep DIR` is given.
+The defaults of 32,768 live recorder rows and 768 MiB of sampled private memory per worker
+allow 16 moderately sized units to run concurrently. The 12-second deadline bounds repeated
+search and rollback even with few live rows. Wall-limit outcomes depend on machine load.
+Materialization adds rows after recording. The reported rule counts include those rows.
+
+The importer and tracer read the file line by line. The loader releases importer expression
+and digest tables before building the tracer arena. Long-lived Linux workers fork from that
+arena, install only the preceding constants and roll back scratch after each unit. The input
+expression index occupies shared pages. Workers intern scratch expressions separately.
+SQLite spools out-of-order completions on disk while the supervisor continues dispatching.
+The RSS sampler sums resident pages of the driver, loader and live workers every 100 ms,
+counting shared pages in each resident process.
+
+The shared arena grows with distinct expressions, names and levels. Frozen interfaces and
+worker prefixes grow with declaration count. Output disk grows with completed units. The
+current driver limits requested concurrency by the loader's resident size and worker private
+caps against a 16 GiB working-set estimate. Mathlib's earlier port run loaded 107,075,511
+expressions and recorded no checking result. Its importer alone peaked at 7,773,596 KiB.
+The whole-export Mathlib measurement is pending.
+
 ## 12. Security checklist
 
 Items a reviewer should verify for every AIR and every rule.
