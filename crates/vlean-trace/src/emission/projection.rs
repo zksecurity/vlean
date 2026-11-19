@@ -238,10 +238,15 @@ impl Recording {
         let ExprNode::Proj(ind, i, target) = tc.env.store.node(e) else {
             unreachable!("projection reduction");
         };
-        let (major, red) = self.reduce(tc, target, delta)?;
+        let mut stuck = Refusal::Other;
+        let (major, red) = self.reduce_explained(tc, target, delta, &mut stuck)?;
+        if matches!(tc.env.store.node(major), ExprNode::StrLit(_)) {
+            stuck = Refusal::StringLiteralMajor;
+        }
         let head = tc.env.store.app_fn(major);
         let ExprNode::Const(ctor, _) = tc.env.store.node(head) else {
-            return Self::unsupported("projection subject has no constructor head");
+            return Self::unsupported("projection subject has no constructor head")
+                .map_err(|e| e.with_refusal(stuck));
         };
         let Some(k) = tc.env.get(ctor) else {
             return Self::unsupported("projection constructor is unavailable");
@@ -253,7 +258,8 @@ impl Recording {
             num_fields,
         } = k.kind
         else {
-            return Self::unsupported("projection subject is not a constructor");
+            return Self::unsupported("projection subject is not a constructor")
+                .map_err(|e| e.with_refusal(stuck));
         };
         if induct != ind || i >= num_fields {
             return Self::unsupported(

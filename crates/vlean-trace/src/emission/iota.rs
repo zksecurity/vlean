@@ -45,10 +45,11 @@ impl Recording {
             major
         };
         let replace = candidate != major;
+        let mut stuck = Refusal::Other;
         let (eta_target, red) = if replace {
             (candidate, None)
         } else {
-            self.reduce(tc, major, true)?
+            self.reduce_explained(tc, major, true, &mut stuck)?
         };
         let (eta_target, red) = if matches!(tc.env.store.node(eta_target), ExprNode::NatLit(_)) {
             let (ctor, step) = self.expand_nat_literal(tc, eta_target)?;
@@ -68,13 +69,14 @@ impl Recording {
                     if matches!(tc.env.store.node(reduced), ExprNode::StrLit(_)) {
                         Refusal::StringLiteralMajor
                     } else {
-                        Refusal::Other
+                        stuck
                     },
                 )
             });
         };
         let Some((index, rule)) = rules.iter().enumerate().find(|(_, r)| r.ctor == ctor) else {
-            return Self::unsupported("major premise has no computation rule");
+            return Self::unsupported("major premise has no computation rule")
+                .map_err(|e| e.with_refusal(stuck));
         };
         let major_args = tc.env.store.app_args(reduced);
         let Some(field_start) = major_args.len().checked_sub(rule.nfields as usize) else {

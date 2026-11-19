@@ -246,9 +246,14 @@ impl Recording {
         }
     }
     pub fn unfold(&mut self, tc: &mut TypeChecker<'_>, e: E) -> R<(E, Option<u64>)> {
-        self.atomic(|r| r.unfold_recorded(tc, e))
+        self.atomic(|r| r.unfold_recorded(tc, e, &mut Refusal::Other))
     }
-    fn unfold_recorded(&mut self, tc: &mut TypeChecker<'_>, e: E) -> R<(E, Option<u64>)> {
+    fn unfold_recorded(
+        &mut self,
+        tc: &mut TypeChecker<'_>,
+        e: E,
+        stuck: &mut Refusal,
+    ) -> R<(E, Option<u64>)> {
         match tc.env.store.node(e) {
             ExprNode::Const(c, ll) => {
                 let info = tc
@@ -289,7 +294,7 @@ impl Recording {
                 Ok((out, Some(r)))
             }
             ExprNode::App(f, a) => {
-                let (fp, r) = self.unfold(tc, f)?;
+                let (fp, r) = self.unfold_recorded(tc, f, stuck)?;
                 if f == fp {
                     return Ok((e, None));
                 }
@@ -308,42 +313,67 @@ impl Recording {
                 )?;
                 Ok((out, Some(rank)))
             }
-            ExprNode::Proj(..) => Ok(self
-                .alternative(|r| r.record_projection_reduction(tc, e, true))?
-                .map_or((e, None), |(out, rank)| (out, Some(rank)))),
+            ExprNode::Proj(..) => self.try_projection(tc, e, true, stuck),
             _ => Ok((e, None)),
         }
     }
+    fn try_projection(
+        &mut self,
+        tc: &mut TypeChecker<'_>,
+        e: E,
+        delta: bool,
+        stuck: &mut Refusal,
+    ) -> R<(E, Option<u64>)> {
+        match self.attempt(|r| r.record_projection_reduction(tc, e, delta)) {
+            Ok((out, rank)) => Ok((out, Some(rank))),
+            Err(err) if err.is_not_applicable() => {
+                *stuck = err.refusal();
+                Ok((e, None))
+            }
+            Err(err) => Err(err),
+        }
+    }
     pub fn reduce(&mut self, tc: &mut TypeChecker<'_>, e: E, delta: bool) -> R<(E, Option<u64>)> {
-        self.atomic(|r| r.reduce_recorded(tc, e, delta))
+        self.reduce_explained(tc, e, delta, &mut Refusal::Other)
+    }
+    pub(super) fn reduce_explained(
+        &mut self,
+        tc: &mut TypeChecker<'_>,
+        e: E,
+        delta: bool,
+        stuck: &mut Refusal,
+    ) -> R<(E, Option<u64>)> {
+        *stuck = Refusal::Other;
+        self.atomic(|r| r.reduce_recorded(tc, e, delta, stuck))
     }
     fn reduce_recorded(
         &mut self,
         tc: &mut TypeChecker<'_>,
         e: E,
         delta: bool,
+        stuck: &mut Refusal,
     ) -> R<(E, Option<u64>)> {
         if delta {
             // whnf performs cheap reduction on the complete application before
             // taking one head-delta step. Normalizing the partial function
             // first can expose bodies the kernel never unfolds.
-            let (mid, first) = self.reduce(tc, e, false)?;
+            let (mid, first) = self.reduce_explained(tc, e, false, stuck)?;
             if mid != e {
-                let (out, second) = self.reduce(tc, mid, true)?;
+                let (out, second) = self.reduce_explained(tc, mid, true, stuck)?;
                 return Ok((out, self.compose(e, mid, out, first, second)?));
             }
             if tc.is_delta(e).is_some() {
                 let (mid, first) = self.delta_step(tc, e)?;
-                let (out, second) = self.reduce(tc, mid, true)?;
+                let (out, second) = self.reduce_explained(tc, mid, true, stuck)?;
                 return Ok((out, self.compose(e, mid, out, first, second)?));
             }
             if matches!(
                 tc.env.store.node(tc.env.store.app_fn(e)),
                 ExprNode::Proj(..)
             ) {
-                let (mid, first) = self.unfold(tc, e)?;
+                let (mid, first) = self.unfold_recorded(tc, e, stuck)?;
                 if mid != e {
-                    let (out, second) = self.reduce(tc, mid, true)?;
+                    let (out, second) = self.reduce_explained(tc, mid, true, stuck)?;
                     return Ok((out, self.compose(e, mid, out, first, second)?));
                 }
             }
@@ -370,7 +400,7 @@ impl Recording {
                 (out, Some(r))
             }
             ExprNode::App(f, a) => {
-                let (fp, fr) = self.reduce(tc, f, delta)?;
+                let (fp, fr) = self.reduce_explained(tc, f, delta, stuck)?;
                 if fp != f {
                     let out = tc.env.store.app(fp, a);
                     let r = self.push(
@@ -419,22 +449,20 @@ impl Recording {
                                     return Err(error);
                                 }
                             }
+                            if !matches!(
+                                error.refusal(),
+                                Refusal::QuotientReduction | Refusal::Other
+                            ) {
+                                *stuck = error.refusal();
+                            }
                             return Ok((e, None));
                         }
                         Err(error) => return Err(error),
                     }
                 }
             }
-            ExprNode::Const(..) if delta => self.unfold(tc, e)?,
-            ExprNode::Proj(..) => {
-                if let Some((out, rank)) =
-                    self.alternative(|r| r.record_projection_reduction(tc, e, delta))?
-                {
-                    (out, Some(rank))
-                } else {
-                    return Ok((e, None));
-                }
-            }
+            ExprNode::Const(..) if delta => self.unfold_recorded(tc, e, stuck)?,
+            ExprNode::Proj(..) => self.try_projection(tc, e, delta, stuck)?,
             ExprNode::FVar(_)
                 if tc
                     .env
@@ -449,7 +477,7 @@ impl Recording {
         if mid == e {
             return Ok((e, None));
         }
-        let (out, second) = self.reduce(tc, mid, delta)?;
+        let (out, second) = self.reduce_explained(tc, mid, delta, stuck)?;
         let r = self.compose(e, mid, out, first, second)?;
         Ok((out, r))
     }

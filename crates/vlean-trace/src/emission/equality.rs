@@ -168,8 +168,10 @@ impl Recording {
         }
         // Cheap beta/zeta normalization on both sides precedes proof
         // irrelevance and height-directed delta unfolding.
-        let (an, ar) = self.reduce(tc, a, false)?;
-        let (bn, br) = self.reduce(tc, b, false)?;
+        let mut left = Refusal::Other;
+        let mut right = Refusal::Other;
+        let (an, ar) = self.reduce_explained(tc, a, false, &mut left)?;
+        let (bn, br) = self.reduce_explained(tc, b, false, &mut right)?;
         if an != a || bn != b {
             return self.reduced_equality(tc, a, b, (an, ar), (bn, br));
         }
@@ -228,8 +230,8 @@ impl Recording {
                 ExprNode::Proj(..)
             )
         }) {
-            let (an, ar) = self.reduce(tc, a, true)?;
-            let (bn, br) = self.reduce(tc, b, true)?;
+            let (an, ar) = self.reduce_explained(tc, a, true, &mut left)?;
+            let (bn, br) = self.reduce_explained(tc, b, true, &mut right)?;
             if an != a || bn != b {
                 return self.reduced_equality(tc, a, b, (an, ar), (bn, br));
             }
@@ -289,7 +291,7 @@ impl Recording {
         // Inspect the two stuck subjects at the final refusal. Speculative
         // conversions elsewhere in the declaration cannot explain this error.
         let store = &tc.env.store;
-        let mut cause = Refusal::Other;
+        let mut cause = if left == Refusal::Other { right } else { left };
         for (subject, other) in [(a, b), (b, a)] {
             let head = store.node(store.app_fn(subject));
             if let ExprNode::Proj(_, _, major) = head {
@@ -302,8 +304,8 @@ impl Recording {
                 continue;
             };
             let args = store.app_args(subject);
-            if Some(c) == tc.env.prims.string_of_list
-                && args.len() == 1
+            if ((Some(c) == tc.env.prims.string_of_list && args.len() == 1)
+                || matches!(tc.env.get(c).map(|c| &c.kind), Some(crate::env::ConstKind::Ctor {induct, ..}) if Some(*induct) == tc.env.prims.string))
                 && matches!(store.node(other), ExprNode::StrLit(_))
             {
                 cause = Refusal::StringLiteralExpansion;
