@@ -200,7 +200,8 @@ The owner started steps 1 and 2 for `Init` on 2026-11-18.
 - [x] **4. Remove `prims`.** K exposes the import chain and export root. Eight primitive addresses are pinned in its constraints (decision 22, section 8.10).
 - [x] **5. Nat literals** (C2). All 15 pinned kernel accelerations have certificate rules,
       including 13 additions. The importer rederives all 20 primitive addresses. The Init
-      control recovered nine units and Mathlib shard 0/50 recovered 60 declarations.
+      replay and AIR control recovered nine units. Before the final typing guard, the replay-only
+      Mathlib shard 0/50 recovered 60 declarations relative to `331e1aa`.
       Section 11.16 records the rule costs, seeded sample and recursion fit.
 The coordinator moved step 9 ahead of steps 6 to 8 after the step 5 cap retries (decision 61).
 

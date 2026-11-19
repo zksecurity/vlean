@@ -3305,6 +3305,20 @@ On the pinned executable, reduction of `Nat.pow 2 16777217` reaches the
 kernel's size error. Literal typing and accelerated results and guards now
 use the pinned size measure in the places specified in rules sections 6.1 and 7.1.
 
+Two certificate conditions are stricter than kernel evaluation. The general
+`red-nat-pow` rule charges the word budget even for base zero or one. The
+separate `red-nat-pow-base` rule covers these bases. For forward successor,
+`red-nat-succ-lit` requires a zero-endpoint carry chain of exactly
+`max(len(pred), 1, len(result))` steps. The kernel computes the successor directly.
+
+**Argued.** The new operand premises use identical expression identifiers or a
+lower-rank `DefEq` proof to identify the operand with its literal. The kernel
+calls `whnf` on each operand. Congruence of definitional equality permits
+substitution of each certified equal literal in the primitive application.
+The arithmetic relation on those literals therefore gives a definitionally
+equal result for the original application. The older addition rule accepts
+lower-rank reduction premises, which also imply definitional equality.
+
 **Rule-row costs.** The formulas count the ranked reduction plus arithmetic
 helpers for one call, before reuse. Expression-store, hashing, constant
 premises and proofs that arguments equal literals have separate costs.
@@ -3342,7 +3356,7 @@ the default-cap commands are recorded in the JSON report.
 
 | Version | Shard ok, replay and AIR | Shard capped | Shard uncovered | Sample ok | Sample capped |
 |---|---:|---:|---:|---:|---:|
-| d80892e | 515 | 68 | 3 | 0 | 600 |
+| Shard at `d80892e`, sample at `331e1aa` | 515 | 68 | 3 | 0 | 600 |
 | Milestone 1 | 523 | 60 | 3 | 90 | 510 |
 | Milestone 2 | 524 | 59 | 3 | 103 | 497 |
 
@@ -3361,7 +3375,7 @@ certified equalities in the same recording scope restored that unit.
 In the fixed sample (seed 20261119), 475 and then 462 units reached the row
 limit. Both milestones had 35 timeouts. The harness reports completed row
 counts for successful units. Recovered units had median/maximum rule counts
-20,500/32,637 after milestone 1 and 6,787/32,420 after milestone 2.
+20,628.5/32,637 (90 observations, lower median 20,500) after milestone 1 and 6,787/32,420 after milestone 2.
 Among the remaining caps, 393 and then 382 units had observed steps. The
 most frequent were succ (373/367), beq (322/321), sub (315/309), gcd
 (288/288) and mul (280/276). These overlapping observations record kernel
@@ -3371,14 +3385,18 @@ two replayed at 62,276 and 86,222 rows, five reached 131,072 live rows, and
 one reached the 45-second limit. Question 9 remains open for large products.
 
 Mathlib shard 0/50 at default caps replayed 11,405 of 14,783 declarations,
-up from 11,345. Cap hits fell from 2,769 to 2,709. The 669 uncovered
+up from 11,345 at `331e1aa`. Cap hits fell from 2,769 to 2,709. The 669 uncovered
 declarations comprised 430 quotient reductions and 239 quotient imports.
 All 60 changed units went from capped to replayed. The scan took 746.2 s
 and peaked at 11.63 GiB in its 20 GiB memory scope. It used the milestone 2
-binary at `b2aefe7`, before the final literal-typing guard at `089d2dd`.
+binary from a dirty checkout at `b2aefe7`, before the final literal-typing guard
+at `089d2dd`. This scan ran replay only. The final Init runs recorded a dirty
+checkout at `22ccbb3`. Its committed Rust changes since `089d2dd` are confined
+to tests, alongside edits to `docs/rules.md`. The run metadata does not identify
+the uncommitted differences.
 The independent final-key regression checks included the 1,022 pinned
 Std blocks. Every reference and AIR export root matched the prior corpus.
-The sorted name/root list for the original 515 Init successes also retained
+The sorted `index.bin root` list for the original 515 Init successes also retained
 its step 4 SHA-256 (`d5892e58…17843567`).
 
 The final app(24) key verified Init unit 25900 with 32,083 rule rows,
