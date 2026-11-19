@@ -301,9 +301,22 @@ mod tests {
     // Send real worker requests over its normal transport. The corpus is small enough
     // to request selected declarations in one connection without an executor.
     fn fixture(file: &str, names: &[&str], cap: usize) -> Vec<Value> {
+        fixture_with(file, names, cap, |_, _| {})
+    }
+
+    fn fixture_with(
+        file: &str,
+        names: &[&str],
+        cap: usize,
+        change: impl FnOnce(&mut Scan, usize),
+    ) -> Vec<Value> {
         let scratch = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../target")
-            .join(format!("coverage-test-{}-{file}-{cap}", std::process::id()));
+            .join(format!(
+                "coverage-test-{}-{file}-{cap}-{:?}",
+                std::process::id(),
+                std::thread::current().id()
+            ));
         let path = format!(
             "{}/../../tests/lean/{file}.ndjson",
             env!("CARGO_MANIFEST_DIR")
@@ -312,15 +325,16 @@ mod tests {
         let manifest = std::fs::read_to_string(&scratch).unwrap();
         std::fs::remove_file(scratch).unwrap();
         let (mut client, sock) = UnixStream::pair().unwrap();
-        let mut selected = 0;
+        let mut selected = Vec::new();
         for line in manifest.lines() {
             let row: Value = serde_json::from_str(line).unwrap();
             if names.contains(&row["name"].as_str().unwrap()) {
-                selected += 1;
+                selected.push(row["index"].as_u64().unwrap() as usize);
                 writeln!(client, "{}", row["index"]).unwrap();
             }
         }
-        assert_eq!(selected, names.len());
+        assert_eq!(selected.len(), names.len());
+        change(&mut scan, selected[0]);
         client.shutdown(Shutdown::Write).unwrap();
         let reader = std::thread::spawn(move || {
             BufReader::new(client)
@@ -341,6 +355,34 @@ mod tests {
         assert_eq!(row["class"], "resource-limit");
         assert_eq!(row["sub_class"], "live-rows");
     }
+    // Faults at different boundaries of the same real theorem must remain distinct.
+    #[test]
+    fn distinguish_kernel_recorder_and_public_commitment_failures() {
+        let run = |change: fn(&mut Scan, usize)| {
+            fixture_with("PhaseA", &["idProof"], 32768, change).remove(0)
+        };
+        let bad_proof = run(|scan, i| {
+            let Declaration::Simple(c) = &mut scan.decls[i] else {
+                unreachable!()
+            };
+            c.kind = ConstKind::Thm { value: c.ty };
+        });
+        assert_eq!(bad_proof["class"], "kernel-reject");
+        let changed_interface = run(|scan, i| {
+            let Declaration::Simple(c) = &mut scan.decls[i] else {
+                unreachable!()
+            };
+            c.kind = ConstKind::Axiom;
+        });
+        assert_eq!(changed_interface["class"], "recorder-defect");
+        let wrong_commitment = run(|scan, i| {
+            let name = members(&scan.decls[i])[0].name;
+            scan.expected.insert(name, hash::ZERO);
+        });
+        assert_eq!(wrong_commitment["class"], "replay-reject");
+        assert_eq!(wrong_commitment["sub_class"], "importer-commitment");
+    }
+
     #[test]
     fn blocks_and_quotients() {
         let rows = fixture(
