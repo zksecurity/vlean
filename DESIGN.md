@@ -2400,7 +2400,7 @@ scope env VLEAN_LINK_CHILD="$PWD/$d/kernel-4650" VLEAN_LINK_CERT="$PWD/$d/certs/
 
 ### 10.7 Join specification
 
-**Specified unary rule (decision 63, pending user confirmation).** A lift
+**Specified unary rule (decision 65, pending user confirmation).** A lift
 preserves the subject. The binary hash requires two present children.
 J0 denotes join-over-links and J denotes recursive join. A
 parent uses one cached child DAG, so unlike keys require lifts even though
@@ -2904,7 +2904,7 @@ It called for a production fixed-point check, one actual-cache receive per
 child, per-row handling of shallow and deep J pairs, an exact maximum over
 present children, and an anchored two-slot statement. The profile table,
 AIRs 0–1 and native root checks implement these conditions. Its workflow
-objection led to decision 63. Section 7.5 now counts the unary proofs and
+objection led to decision 65. Section 7.5 now counts the unary proofs and
 preserves the existing subjects through each lift.
 
 The adversarial review of the earlier binary-hash layout found no accepted
@@ -2920,9 +2920,9 @@ cached-height assumptions in the size estimates.
 The final review checked the free-context example and import-path invariant,
 and independently reproduced the fallback bounds of 99.98371 and 100.52238
 bits and its two-child query heights from the pinned reference formulas. These
-reviews predate decision 63 and the 45-AIR join inventory.
+reviews predate decision 65 and the 45-AIR join inventory.
 
-The Opus 5.5 review of decision 63 found no accepted tree that adds or loses
+The Opus 5.5 review of decision 65 found no accepted tree that adds or loses
 a subject leaf through a unary lift. It checked the proof-indexed receives,
 complementary copy and hash gates, present empty batches, context suffixes,
 proof counts, 45-AIR encoder threshold and revised fit arithmetic. Its two
@@ -4737,7 +4737,7 @@ discharged, which yields an honest conditional proof.
     vlean variant of `VerifierPvsAir` whose depth is one plus the larger child depth. To be built
     and reviewed in milestone M2. Children of different keys (a link proof next to a join proof) still need lifting
     by unary joins.
-    Section 10.7 specifies the depth and cache checks. Under decision 63 each
+    Section 10.7 specifies the depth and cache checks. Under decision 65 each
     unary lift preserves the subject and theorem path.
 17. **Kernel AIR count exceeds the recursion verifier's limit** (review of 2026-11-18, at commit
     `0f5563e`; closed on 2026-11-18). With one AIR per rule, `KernelCircuit` registered 313 AIRs
