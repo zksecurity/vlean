@@ -409,10 +409,13 @@ fn zero_and_maximum_length_paths() {
             .fold(hash::leaf(&core), |x, l| hash::node(&x, &l.sibling));
         let (stmt, t, req) = trace::traces(&Boundary {
             before: context,
-            anchor: context,
-            anchor_path: &[],
+            anchor: hash::leaf(&core),
+            anchor_path: &path,
             append: false,
-            imports: &[Opening { core, path }],
+            imports: &[Opening {
+                core,
+                path: path.clone(),
+            }],
             export_payloads: &[],
         })
         .unwrap();
