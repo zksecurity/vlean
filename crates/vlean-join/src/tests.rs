@@ -542,3 +542,5 @@ fn inventories_match_section_10_11() {
         assert!(key.soundness_bits >= 100.0);
     }
 }
+
+mod negative;
