@@ -198,9 +198,10 @@ The owner started steps 1 and 2 for `Init` on 2026-11-18.
       Full Mathlib emission is deferred until accelerated Nat operations and quotients have rules.
 - [x] **3. Recursion fit check.** The 199-AIR K fit the leaf preset on two Init batches (2.03 GiB peak), and the two-child second level fit at the internal height limit (section 10.4).
 - [x] **4. Remove `prims`.** K exposes the import chain and export root. Eight primitive addresses are pinned in its constraints (decision 22, section 8.10).
-- [ ] **5. Nat literals** (C2): the remaining `reduce_bin_nat_op` and `reduce_bin_nat_pred`
-      operations, `reduce_pow`, and `Nat.succ` on literals, with pinned addresses rederived by
-      the importer test.
+- [x] **5. Nat literals** (C2). All 15 pinned kernel accelerations have certificate rules,
+      including 13 additions. The importer rederives all 20 primitive addresses. The Init
+      control recovered nine units and Mathlib shard 0/50 recovered 60 declarations.
+      Section 11.16 records the rule costs, seeded sample and recursion fit.
 - [ ] **6. String literals** (C2): `try_string_lit_expansion` and string literal majors in iota.
 - [ ] **7. Quotients** (C2): admission of the quotient package and `quot_reduce_rec`, with a
       separate soundness review and adversarial certificates (section 12, item 16).

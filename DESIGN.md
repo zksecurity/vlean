@@ -89,7 +89,7 @@ Read from `openvm-org/stark-backend` at `a6b4761` (v2.1.0) and `openvm-org/openv
 | The recursive verifier enforces only the second bound on its child, and refuses at construction any child key with a height constraint that the bound does not imply. | Every `count_weight` in K must be 0 or 1 (sections 8.2 and 10). This is sufficient; the exact criterion is in section 10.3, item 5. |
 | The leaf and internal aggregation presets assume at most 50 AIRs, 100 interactions and 1,000 constraints per AIR, 2,000 columns, and heights up to 2^21 (leaf) or 2^19 (internal). | The link and join circuits must fit these or carry their own soundness calculation (section 10). |
 | One proof covers many AIRs with independent power-of-two heights. An AIR can be absent from a proof unless registered with `add_required_air`. | Rule AIRs that a batch does not use cost nothing. Obligations must never live only in an optional AIR (section 12). |
-| App preset assumptions for 100-bit security: at most 100 AIRs, 30,000 columns, 2^24 rows per AIR, 2048 x 2^24 stacked cells. | The kernel inventory (198 AIRs, section 8.13) exceeds the AIR count assumption (section 11.10). Phase D tracks the production parameter budget. |
+| App preset assumptions for 100-bit security: at most 100 AIRs, 30,000 columns, 2^24 rows per AIR, 2048 x 2^24 stacked cells. | The kernel inventory (200 AIRs, section 8.13) exceeds the AIR count assumption (section 11.10). Phase D tracks the production parameter budget. |
 | No zero knowledge anywhere in the backend. | Matches the non-goal. |
 | `openvm-recursion-circuit` provides `VerifierSubCircuit`, a set of 39 AIRs that verifies stark-backend proofs for any child verifying key. Its tests verify non-VM fixture AIRs. | We can verify kernel-circuit proofs recursively without touching the VM. |
 | The aggregation layer around it (`openvm-continuations`, `VmPvsAir`) is VM-specific. | We write our own aggregation AIRs (section 10). |
@@ -875,10 +875,15 @@ Open questions 2 and 10 cover what remains to be confirmed here.
 
 ### 8.10 Literals and primitives
 
-- **Nat literals.** Operations are certificate relations over limb arrays: addition and subtraction
-  with carries, schoolbook multiplication, division with a supplied quotient and remainder, gcd
-  with supplied Bezout coefficients, power by square-and-multiply, shifts and bitwise operations by
-  limb decomposition. Small operands take a one-row fast path.
+- **Nat literals.** Arithmetic uses canonical base-2^24 digits. A complete
+  addition chain also checks subtraction by solving for the difference.
+  Schoolbook products split a digit into two 12-bit halves to bound all field
+  equations. Division and modulus certify a quotient and a strictly bounded
+  remainder. Gcd checks divisibility and a signed Bezout identity. Power uses
+  square-and-multiply. Bitwise operations authenticate all 24 bits and shifts
+  authenticate adjacent digits split at the given bit offset. One-digit products
+  use one helper row. Section 11.16 gives rule-row costs and section 7.1 of
+  `docs/rules.md` gives each relation and its uniqueness argument.
 - The pinned v4.36.0 kernel accelerates one unary natural operation, `Nat.succ`.
   Applications of `Nat.log2` reduce through the exported definition.
 - **String literals.** Expanded to `String.ofList` of characters on demand, at the three places the
@@ -1077,7 +1082,7 @@ group column. Then:
    right operand is the constant 1, and its target the constant 0 (`(1 - valid) * mult = 0`,
    written by `Spec::provide`). The group constraint `(1 - sel_i) * mult = 0` replaces it.
    `Group::new` panics on any other constraint whose gate vanishes at `valid = 1`, naming the
-   member and the constraint. In the current groups all 212 such constraints are provider guards.
+   member and the constraint. The 2026-11-18 inventory had 212 such provider guards. The key-level test checks every member of every current group.
    A constraint is also dropped when all four of `gate'`, `left'`, `right'`, `target'` are
    constants and `gate' * (left' * right' - target')` is zero, i.e. it is identically zero once
    `valid = 1` (for example `valid * (valid - 1) = 0`); no constraint with a non-constant operand
@@ -1159,21 +1164,18 @@ only: the filler is untrusted, and a count it put on the wrong row would be refu
 group's constraints.
 
 **Which rules are grouped.** A group row carries the interactions of all members, so a group's
-LogUp cost per row is the sum over its members, not the maximum. Grouping is therefore limited
-to the cold path: rules used only for inductive admission (including nested inductives), their
-structural helpers, the direct-admission AIRs, and the block-relative digest AIRs of inductive
-blocks. The natural-number addition helpers `nat-add-nil` and `nat-add-snoc` serve the reduction
-rule `red-nat-add` and form their own two-member group `group-nat-add`, so that a batch that
-reduces an addition does not pay for the admission helpers (until 2026-11-18 they were members of
-`group-inductive-helpers`). For the same reason the structural helpers `concat-*` and `apps-*`
-and the constructor-parent opening `ctor-parent`, which the warm reduction, projection, and eta
+LogUp cost per row is the sum over its members, not the maximum. The first groups covered
+inductive admission (including nested inductives), its structural helpers, the direct-admission
+AIRs, and the block-relative digest AIRs of inductive blocks. Arithmetic also uses selector groups. The carry, logic and shift digit chains share
+`group-nat-add`. Comparisons, differences and products use three additional arithmetic groups.
+Their selectors and interactions are independent of inductive admission. The structural helpers
+`concat-*` and `apps-*` and the constructor-parent opening `ctor-parent`, which the warm reduction, projection, and eta
 rules consume, form `group-reduction-helpers` (until 2026-11-18 they were members of
 `group-structural` and `group-direct`). The hot base calculus stays one AIR per rule: stores, expression and level digests,
 `inst-*`, `abs-*`, `linst*`, `get-*`, `spine-*`, the level rules, `check-*`, `infer-*`, the base
 `red-*` and `defeq-*` rules, and the admission rules of axioms, definitions, theorems, and opaque
 constants. The warm rules `red-iota*`, the projection rules, and the structure eta rules stay
-standalone too. Related rules of similar width share a group; every group stays below 340
-interactions, and messages are the members' own (at most 127 fields).
+standalone too. The largest arithmetic group has 948 interactions. Each group preserves its members' messages.
 
 | Group | Members | Columns | Interactions | Constraints |
 |---|---|---:|---:|---:|
@@ -1185,8 +1187,10 @@ interactions, and messages are the members' own (at most 127 fields).
 | `group-structural` | `close-pi-*`, `close-lam-*`, `locals-after-*`, `contains-*`, `reverse-*`, `array-occurs-*`, `pi-tail-*`, `lam-tail-*` (16) | 177 | 171 | 117 |
 | `group-occurs` | `occurs-*` (7), `uniform-*` (7), `annotation-leaf`, `-const`, `-step`, `scope-clear` | 306 | 208 | 471 |
 | `group-inductive-helpers` | `ind-member-*`, `lparams-*`, `lam-prefix-*`, `bvar-app-*`, `block-type`, `ind-args-*`, `ind-app` (12) | 136 | 129 | 78 |
-| `group-natural-comparison` | `red-nat-ble-true`, `red-nat-ble-false`, `red-nat-zero`, `red-nat-succ` | 284 | 200 | 140 |
-| `group-nat-add` | `nat-add-nil`, `nat-add-snoc` | 94 | 54 | 47 |
+| `group-natural-comparison` | `red-nat-ble-*`, `red-nat-zero`, `red-nat-succ`, `red-nat-succ-lit` | 286 | 250 | 176 |
+| `group-natural-difference` | ranked sub, beq, shifts and bitwise operations (12) | 310 | 805 | 675 |
+| `group-natural-product` | schoolbook product, division, modulus, gcd, square-and-multiply (18) | 329 | 948 | 696 |
+| `group-nat-add` | `nat-add-*`, `nat-logic-*`, `nat-shift-*` (7) | 186 | 302 | 406 |
 | `group-reduction-helpers` | `concat-nil`, `-snoc`, `apps-nil`, `-snoc`, `ctor-parent` | 134 | 43 | 29 |
 | `group-block-digest` | `bldigest`, `block-digest-*` (11), `block-index-nil`, `block-index-snoc` | 106 | 99 | 60 |
 | `group-family-fields` | `family-fields-*` (3), `nested-ctors-*` (3), `template-absent-*` (2), `nested-template-*` (2) | 196 | 250 | 150 |
@@ -1238,7 +1242,7 @@ inductive they use is imported:
   `apps-*` row paid the width of `group-structural` (199 interactions) and a `ctor-parent` row
   that of `group-direct` (229 interactions), 4.6 and 5.3 times the current width.
 - `Bus::NatAdd` (`nat-add-*`, in `group-nat-add`): consumed by `red-nat-add`. A batch that reduces
-  a natural-number addition activates `group-nat-add` (54 interactions).
+  a natural-number addition activates `group-nat-add` (302 interactions).
 
 Every other bus that a standalone rule consumes and a group member provides (`Address`,
 `ConstType`, `Admitted`, `ExportCore`, `CtorData`, `IndData`, `RecData`, `RecItem`, `RecK`) also
@@ -1249,16 +1253,21 @@ that admits an inductive. The test `standalone_consumers_activate_only_hot_path_
 bus that a standalone AIR looks up and only group members provide must be provided by
 `group-nat-add` or `group-reduction-helpers`.
 
-**Current inventory.** After adding the natural-comparison group and removing the
-placeholder boundary AIR, K has 198 AIRs (173 standalone, 25 groups with 179 members),
-24,596 main columns, 9,349 interactions, and 7,920 constraints. That leaves room for two more AIRs below the test's bound of 200. The nested
+**Current inventory, measured with app(24).** K has 200 AIRs (173 standalone,
+27 groups with 215 members), 25,364 main columns, 11,434 interactions and
+9,718 constraints. The maxima per AIR are 886 columns, 948 interactions and
+696 constraints. At `d80892e` K had 198 AIRs, 25 groups, 24,596 columns,
+9,349 interactions and 7,920 constraints, with maxima of 886, 336 and 471.
+K meets the local 200-AIR test bound. The key-specific calculation at a
+stacked height of 2^24 gives 100.089831 bits. Section 11.16 records the
+measured leaf shape. The nested
 specification fold and the seal are three new groups (`group-nested-spec`, `group-nested-seal`,
 `group-nested-publish`; 1,204 columns, 671 interactions, and 324 constraints in total), and
 `adm-family-type` gained a boolean column for the kind of its completion (one constraint in
 `group-admission`). Every nested rule has an AIR; no rule of the catalogue is reference-only.
 The simplification rules are consumed only by
-`nested-copy-*`, a member of `group-nested-site`, so `group-level-simplify` (266 interactions,
-the fourth widest group) is active only in batches that admit a nested inductive, as are the
+`nested-copy-*`, a member of `group-nested-site`, so `group-level-simplify` (266 interactions
+per row) is active only in batches that admit a nested inductive, as are the
 three seal groups, whose facts only nested admission consumes.
 `red-iota-k` gained one `CtorOf` lookup, the three ranked direct-constructor members of
 `group-direct` gained the range check and positivity constraint of their own rank (section 12,
@@ -2898,6 +2907,99 @@ native retry reached 0.545 s. Prefix construction was kept outside the checking 
 The release worker verified against the live shard process had SHA-256
 `9560bbbef5e341e79babe1f02aeac36e17d2a73bbe1d98da3d92a5b9b88b80b8`.
 [Mathlib shard measurements](docs/reports/coverage-mathlib-shard.json)
+
+### 11.16 Literal Nat reductions
+
+Lean v4.36.0 accelerates one unary and fourteen binary natural operations.
+The recorder now covers all fifteen. The 13 additions include the forward
+evaluation of `Nat.succ`. The inverse constructor rule serves a different
+kernel step. `Nat.log2` reduces by its definition, including at zero.
+The default numeral limit is 128 MiB. The pinned runtime charges a minimum of
+one 64-bit machine word and rounds large values up to whole GMP limbs.
+In the pinned x86-64 release (commit 611c117b), disassembly of
+`lean_nat_size_in_bytes` in `libleanshared.so` shows an immediate return of
+8 on the scalar branch. On the other branch `lean::mpz::size_in_bytes()`
+loads the signed GMP limb count, takes its absolute value and shifts left
+by three. The port previously divided bit length by eight and rounded down.
+On the pinned executable, reduction of `Nat.pow 2 16777217` reaches the
+kernel's size error. Literal typing and accelerated results and guards now
+use the pinned size measure in the places specified in rules sections 6.1 and 7.1.
+
+**Rule-row costs.** The formulas count the ranked reduction plus arithmetic
+helpers for one call, before reuse. Expression-store, hashing, constant
+premises and proofs that arguments equal literals have separate costs.
+Write `n(X)` for a literal's digit count and `C` for one complete sum
+(1 plus the maximum of its three digit counts). Write `P` for one complete
+product. It costs one helper row when both operands and the result fit in one
+digit. Otherwise, for the shorter operand's m digits, it costs
+`2 + Σ(2 + max(n(U)+1, n(B), n(V)))`, where B is the inner operand and
+U and V are consecutive accumulators. This is O(mn+1) for m by n digits.
+Each C or P in a sum is evaluated on its own operands. For shifts,
+`q = floor(B/24)`. For power, `h` is the exponent's bit length.
+
+| Nat operation | Ranked rule after `red-nat-` | Helper rows and selector groups | Rule rows | Why the result is unique |
+|---|---|---|---|---|
+| succ | `succ-lit` | NatAdd in `group-nat-add`, root in `group-natural-comparison` | 1+C | The carry chain authenticates R=A+1. |
+| beq | `beq-{true,less,greater}` | NatAdd in `group-nat-add`, root in `group-natural-difference` | 1 if equal, otherwise 1+C | Equal IDs authenticate equal literals and a positive difference proves unequal values. |
+| sub | `sub`, `sub-trunc` | Same carry and difference groups as beq | 1+C | Either B+R=A, or a positive gap proves A<B and R is zero. |
+| mul | `mul` | `nat-product-*` in `group-natural-product` | 1+P | Exact digit products with zero endpoint carries fix every accumulator. |
+| div | `div`, `div-zero` | NatProduct and NatAdd in the product and add groups | 1 for divisor zero, otherwise 1+P+2C | A=BQ+T and T<B fix Q, and division by zero gives zero. |
+| mod | `mod`, `mod-zero` | Same helpers and groups as div | 1 for divisor zero, otherwise 1+P+2C | Euclidean division fixes T, and modulus by zero gives A. |
+| gcd | `gcd-{left,right}` | NatProduct and NatAdd in the product and add groups | 1+4P+C | G divides both inputs and its signed Bezout identity makes every common divisor divide G. |
+| pow | `pow`, `pow-base` | `nat-power-*` and NatProduct in the product group | 1 for base 0 or 1, otherwise 2+h+ΣP | Each authenticated exponent bit fixes the square and optional multiplication from the preceding prefix. |
+| shiftLeft | `shift-left`, `shift-left-zero` | `nat-shift-*` in the add group, root in the difference group | 1 for zero input, otherwise 2+n(A)+q+1 | Adjacent bounded digit splits determine every output digit after the offset. |
+| shiftRight | `shift-right`, `shift-right-zero` | Same shift helpers and groups | 1 when q≥n(A), otherwise 2+n(A)−q | The same splits recover all retained bits and exhaustion forces zero. |
+| land | `land` | `nat-logic-*` in the add group, root in the difference group | 2+max(n(A),n(B),n(R)) | Each output bit equals the conjunction of authenticated input bits. |
+| lor | `lor` | Same logic helpers and groups | 2+max(n(A),n(B),n(R)) | Each output bit equals the disjunction of the corresponding input bits. |
+| xor | `xor` | Same logic helpers and groups | 2+max(n(A),n(B),n(R)) | Each output bit equals the exclusive or of the corresponding input bits. |
+
+**Measured coverage.** Every control used the 32,768 live-row, 12-second
+and 768 MiB private-memory caps. Each AIR control used four workers. Counts
+in the first three columns are admission units on Init shard 0/100. A mutual
+block is one admission unit. The other columns refer to a fixed sample of
+600 of the full Init baseline's 6,763 capped units. Its sorted index list and
+the default-cap commands are recorded in the JSON report.
+
+| Version | Shard ok, replay and AIR | Shard capped | Shard uncovered | Sample ok | Sample capped |
+|---|---:|---:|---:|---:|---:|
+| d80892e | 515 | 68 | 3 | 0 | 600 |
+| Milestone 1 | 523 | 60 | 3 | 90 | 510 |
+| Milestone 2 | 524 | 59 | 3 | 103 | 497 |
+
+The replay and AIR index sets agreed in all three runs. Every previously
+passing unit remained in the passing set. Milestone 1 initially expanded
+the same operand equalities repeatedly on `UInt64.zero_xor`. Reusing
+certified equalities in the same recording scope restored that unit.
+In the fixed sample (seed 20261119), 475 and then 462 units reached the row
+limit. Both milestones had 35 timeouts. The harness reports completed row
+counts for successful units. Recovered units had median/maximum rule counts
+20,500/32,637 after milestone 1 and 6,787/32,420 after milestone 2.
+Among the remaining caps, 393 and then 382 units had observed steps. The
+most frequent were succ (373/367), beq (322/321), sub (315/309), gcd
+(288/288) and mul (280/276). These overlapping observations record kernel
+activity. They do not measure how many certificate rows each operation used.
+In a follow-up sample of eight milestone 2 live-row failures (seed 20261120),
+two replayed at 62,276 and 86,222 rows, five reached 131,072 live rows, and
+one reached the 45-second limit. Question 9 remains open for large products.
+
+Mathlib shard 0/50 at default caps replayed 11,405 of 14,783 declarations,
+up from 11,345. Cap hits fell from 2,769 to 2,709. The 669 uncovered
+declarations comprised 430 quotient reductions and 239 quotient imports.
+All 60 changed units went from capped to replayed. The scan took 746.2 s
+and peaked at 11.63 GiB in its 20 GiB memory scope. It used the milestone 2
+binary at `b2aefe7`, before the final literal-typing guard at `089d2dd`.
+The independent final-key regression checks included the 1,022 pinned
+Std blocks. Every reference and AIR export root matched the prior corpus.
+The sorted name/root list for the original 515 Init successes also retained
+its step 4 SHA-256 (`d5892e58…17843567`).
+
+The final app(24) key verified Init unit 25900 with 32,083 rule rows,
+7,005,464 padded cells, maximum height 65,536 and one stacked column.
+The measured pass-through had 30,007,433 padded cells, maximum height
+262,144, and 15 of the leaf preset's 2,048 stacked columns. The earlier
+pass-through used 13. This is the same single-unit shape used in section
+10.4. The full-height and second-level measurements are scheduled in step 12.
+[Measurements, sample indices and review resolutions](docs/reports/nat-accelerations.json)
 
 ## 12. Security checklist
 

@@ -3,14 +3,19 @@
 //!
 //! `cargo run --release -p vlean-circuit --example inventory`
 
-use openvm_stark_backend::{test_utils::test_system_params_small, StarkEngine};
+use openvm_stark_backend::{soundness::SoundnessCalculator, StarkEngine};
+use openvm_stark_sdk::config::app_params_with_100_bits_security;
 use vlean_circuit::KernelCircuit;
 use vlean_spike::Engine;
 
 fn main() {
-    let engine = Engine::new(test_system_params_small(2, 17, 3));
+    let engine = Engine::new(app_params_with_100_bits_security(24));
     let circuit = KernelCircuit::new();
     let (_, vk) = circuit.keygen(&engine);
+    println!(
+        "app(24) key-specific soundness: {:.6} bits",
+        SoundnessCalculator::calculate_from_vk(&vk).total_bits
+    );
     let per_air = &vk.inner.per_air;
     let stats = |i: usize| {
         let air = &per_air[i];
