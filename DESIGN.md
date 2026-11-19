@@ -1626,11 +1626,11 @@ local to link and preserves K's two public digests and all importer roots.
 
 **Specified statement.** One link verifies exactly one K proof. Write its boundary as two ordered
 sequences of core occurrences, imports `a[0..u)` and exports `b[0..n)`, committed as below.
-There exists one batch stratum `s`. For every import occurrence there is a stratum `t[i] < s`
-and a tagged Merkle opening of `LEAF(t[i],a[i])` to C. S is the canonical tree on
+There exists one batch stratum `0 ≤ s < 2^24`. For every import occurrence there is a
+stratum `0 ≤ t[i] < s` and a tagged Merkle opening of `LEAF(t[i],a[i])` to C. S is the canonical tree on
 `LEAF(s,b[j])` in increasing j. Thus for any context tree with root C this batch witnesses
-`Cov(S,C)` of section 7.2. A membership opening authenticates the branch; siblings are digests.
-A link in isolation need not exhibit trees for opaque siblings, or exhibit C at all when u = 0.
+`Cov(S,C)` of section 7.2. A membership opening authenticates the branch using sibling digests.
+Link exposes C even for u = 0. The witness need only open the requested branches.
 At closure C = S, the subject construction supplies the tree. K can commit unused imports or
 repeat an import or export. Exactness here is occurrence-for-occurrence equality with that
 proof's boundary, independent of how many times a kernel rule used each imported fact.
@@ -1660,11 +1660,19 @@ Poseidon2 permutation on x || y. Write H(k) for the eight-limb header (k,0,…,0
 | Accumulator | empty P(H(84),Z), leaf P(H(82,s),core), branch P(H(83),P(left,right)) |
 
 Both export trees split a sequence of length n > 1 after the largest power of two strictly
-below n. The importer supplies declaration address, info and axiom-set digest via
-`vlean_import::Import::core`; the reference boundary takes the selected cores in certificate
+below n. The planner can compute q from the same address, info and axiom-set digest used by
+`vlean_import::Import::core`. The reference boundary takes the selected cores in certificate
 order and calls `vlean_hash::export_tree`. K certifies its selected sequence, including the
 empty sequence. Link uses the same split for both trees at each node. The CORE opening checks
-only the outer tag; K already checked the core contents.
+only the outer tag because K already checked the core contents. See the [K boundary](crates/vlean-circuit/src/boundary.rs),
+[reference fold](crates/vlean-refcheck/src/boundary.rs) and [tree constructors](crates/vlean-hash/src/lib.rs).
+
+Hash binding here concerns openings with the constructors and reachable states above.
+P truncates a public permutation. Collision resistance for *arbitrary* pairs of 8-limb
+inputs cannot be assumed. Inverting two distinct full output states with the same first half
+gives a collision. Such a free pair does not by itself supply two typed tree openings or two
+chains from Z. Section 5.3 needs binding for these structured openings, including a path
+with one opened child and one freely chosen sibling at each level.
 
 The import fold is **untagged**. Giving it an import tag in link would reject honest proofs.
 Its type comes from the fixed (proof index, AIR index, limb index) at which it is received.
@@ -1680,7 +1688,8 @@ digest after any live fold step in both K and link. B1 specifies the existing K 
 #### Key authentication and the two required AIRs
 
 **Specified acceptance.** Generate the expected key pairs from trusted circuit definitions at
-the pinned toolchain and presets. For a child VK V the pair is
+the pinned toolchain and presets, including K's toolchain-specific primitive constants
+(decision 22). For a child VK V the pair is
 `(commit_child_vk(parent_engine,V).commitment, V.pre_hash)`, using the stack's cached trace
 commitment and VK serialization/transcript. These are stack commitments, never vlean object hashes.
 The native verifier holds these constants and the trusted VK for the proof layer.
@@ -1693,11 +1702,13 @@ Setting the right pair in the trace generator alone enforces nothing.
   future *output* key pairs to be zero (explicit equalities in AIR 0). The stock AIR checks
   the key **pre-hash** by receiving one PreHashBus message per valid proof from ProofShape.
   Its one depth range lookup per valid row and one consistency provision per valid row stay.
-  Its 66 child-key-PV receives and one child CachedCommitBus receive have count
+  These five scalars and 66 child limbs occupy 71 columns. Its 66 child-key-PV receives
+  and one child CachedCommitBus receive have count
   `valid * has_verifier_pvs`, hence zero for K. These are 70 interaction slots.
 * The advertised K cached commitment is an assertion about **this link proof's** committed
   verifier trace. AIR 0 cannot read its own PCS commitment. The parent verifies the link proof
-  and receives its actual cached commitment on CachedCommitBus, constrained to the advertised
+  and receives its actual cached commitment from the parent's ProofShape on CachedCommitBus,
+  constrained to the advertised
   app pair's first digest (child AIR 3, cached index 0, global index 0). It propagates that pair
   to the root. The verifier compares it to the expected K pair. To accept a standalone link,
   verify the STARK under the trusted link VK, compare both app limb groups with the expected
@@ -1708,7 +1719,7 @@ Setting the right pair in the trace generator alone enforces nothing.
 * **1, statement AIR.** Use `VerifierSubCircuit<2>` with continuations enabled. In leaf mode
   exactly the first statement row is live. Constrain boolean `v` to one on the first row and
   every transition's next v to zero. It looks up (proof_idx=0, deferral_flag=0,
-  has_verifier_pvs=0) on PvsAirConsistencyBus. AIR 0 supplies exactly one copy per valid row.
+  has_verifier_pvs=0) on PvsAirConsistencyBus with count v. AIR 0 supplies exactly one copy per valid row.
   Thus only child 0 can be present. ProofShape sends the continuation copy of every child public
   limb. Receive (0,2,j,I[j]) and (0,3,j,X[j]) for j = 0,…,7, count v each. Key generation must
   check the child PV schema against `IMPORTS_AIR` and `EXPORTS_AIR` in vlean-circuit. There
@@ -1720,7 +1731,7 @@ Setting the right pair in the trace generator alone enforces nothing.
   On v−b require X = P(H(86),Z) and S = P(H(84),Z), precomputed constants.
   On b demand one Tree(0,n,s,X,S). S and C here are the AIR's own public limbs.
   This gives 25 columns and 25 interaction slots (1 consistency, 16 PV, 6 byte, 2 private).
-  Join mode is selected by the authenticated child metadata of section 10.3; B2 must retain
+  The B1 link row consumes only the authenticated K-child case above. B2 must retain
   the indices, public layout and a compatible shared AIR inventory. These counts cover B1.
 * **2, UnsetPvsAir.** Retain the spike's two columns, proof_idx and is_valid, no PVs.
   num_pvs=0 forces is_valid=0. Its sole consistency lookup has zero count. Indices 3–41 are
@@ -1730,33 +1741,36 @@ Setting the right pair in the trace generator alone enforces nothing.
 
 **Specified conventions.** All lengths below count occurrences or levels. Every named row-kind
 flag is boolean. Multi-kind rows also constrain their sum boolean. The all-zero kind is padding.
-Each listed interaction has count one on its named kind and zero elsewhere. Every P equation
-is a lookup on Poseidon2CompressBus (16 input and 8 output limbs). Every byte check looks
+Each listed interaction has count one on its named kind and zero elsewhere. Every live-row P
+equation is a lookup on Poseidon2CompressBus (16 input and 8 output limbs). Every byte check looks
 up (value,8) on RangeCheckerBus. The verifier sub-circuit supplies both tables and the power
-table below. Include the requests in its external trace inputs. Only these stack tables use
-lookup-provider multiplicities. The three private buses ImportEnd, Path and Tree use fresh
+table below. Include the requests in its external trace inputs. These stack tables accumulate
+lookup multiplicities. The three private buses ImportEnd, Path and Tree use fresh
 distinct indices after the stack and consistency buses, with **fixed** unit counts on both
-sides. Below, a demand sends a lookup and a provision receives the matching tuple. Use
-weighted boolean demands and weight-zero provisions as in section 8.2. This enforces equality
-of multisets under the backend interaction bound, including when a table is omitted.
+sides. Use `PermutationCheckBus::send` for a demand and `PermutationCheckBus::receive` for
+a provision with `count_weight=1` in both directions, as in K's `provide_once`. Thus the height bound covers
+both integer counts before they are compared in the field. A missing table cannot balance
+an outstanding demand.
 An optional table with no work can be absent. In a shared join trace these link tables have
 no live rows. Only the required statement AIR can initiate their work.
 
 * **42, import leaves.** Columns are flags `short,long,end`, scalars `i,s,d`, byte arrays
   `t_bytes[3],gap_bytes[3]`, and five digests `C,A,core,B,L` (52 columns). Write item =
   short+long and live = item+end. When this AIR is present in a link, the first row is live
-  with i=0 and A=Z. On transitions next.live=item. On the last row item=0. On item rows
+  with i=0 and A=Z. To use one set of constraints in all layers, leave first.live
+  boolean and impose the initial values when first.live=1. The required ImportEnd demand
+  forces first.live=1 in link. On transitions next.live=item. On the last row item=0. On item rows
   require next.i=i+1, next.A=B, next.s=s, next.C=C on transitions. Thus there is a single
   end row even with no imports. It provides ImportEnd(s,C,A) once. In a join, omit the AIR
-  or allow a wholly inactive trace by deriving first.live from its activity; a live end
-  always requires the statement demand. The counter cannot wrap within the preset height.
+  or use an all-padding trace. Every live end needs the statement demand. The counter cannot
+  wrap within the preset height.
   On item check the six bytes and enforce s = U(t_bytes)+1+U(gap_bytes).
   The statement bounds s to 24 bits, both summands are bounded and their sum is below the
   BabyBear modulus 2,013,265,921. This enforces ordinary strict order before hashing
   L = P(H(82,U(t_bytes)),core). On the very same item compute B=P(A,core). On short require
   d=0 and L=C. On long check byte(d−1) and demand Path(i,d,L,C). There are 11 slots
   (7 range, 2 compression, 1 path, 1 end). K padding may pass A through between valid
-  occurrences; link's compact enumeration preserves their order.
+  occurrences. Link numbers just the valid occurrences in their original order.
 * **43, path levels.** Columns are flags `more,last`, `i,r,dir` and digests
   `C,current,sibling,inner,out` (45 columns). Provide Path(i,r,current,C) on more+last.
   On last require r=1. On more check byte(r−2) and demand Path(i,r−1,out,C).
@@ -1765,12 +1779,12 @@ no live rows. Only the required statement AIR can initiate their work.
   left=current+dir*(sibling−current), right=current+sibling−left limbwise.
   On last require out=C. This costs 5 slots (2 path, 1 byte, 2 compression).
   Paths of different lengths can interleave in one AIR. Each occurrence index starts one
-  chain of exactly d steps; r decreases to one. Every provision needs a demand at the same
-  index and rank; induction from the maximum rank rules out disconnected chains and a second
-  path discharged against a single demand. An early stop fails r=1 or out=C; extending
+  chain of exactly d steps with r decreasing to one. Every provision needs a demand at the same
+  index and rank. Induction from the maximum rank rules out disconnected chains and a second
+  path discharged against a single demand. An early stop fails r=1 or out=C. Extending
   requires a further tagged opening to C. In a positionless tree two genuine occurrences can
-  have distinct valid paths, even of different lengths. Either one witnesses membership;
-  a private length is meaningful only as the number of checked levels.
+  have distinct valid paths, even of different lengths. Either one witnesses membership. The private
+  length counts the checked levels of the chosen opening.
 * **44, export leaves.** Columns `v,i,s,q[8],Kroot[8],Sroot[8]` (27). On v compute
   Kroot=P(H(81),q) and Sroot=P(H(82,s),Kroot). Provide Tree(i,1,s,Kroot,Sroot) once.
   Three slots. The fixed CORE header is essential even when n=1.
@@ -1805,32 +1819,35 @@ available only at a closed root.
 
 #### Budget and downstream interface
 
-**Measured** in section 10.4: 42 registered AIRs, 1,654 columns and maximum height 2^17 for
+Section 10.4 **measured** 42 registered AIRs, 1,654 columns and maximum height 2^17 for
 the unary pass-through over the two K samples. The leaf preset allows 50 AIRs, 2,000 columns
 and height 2^21. The two-child internal pass-through already reached its 2^19 padded ceiling.
 
-**Estimated** link inventory: replace the 20-column spike statement with 25 columns and append
+The **estimated** link inventory replaces the 20-column spike statement with 25 and adds
 52+45+27+78, giving 46 AIRs and 1,861 columns at the measured base. With u imports, total path
 length D and n exports, live rows at indices 42–45 are respectively u+1, D, n and max(n−1,0).
-Extra compression requests are 2u+2D+2n+4 max(n−1,0). Round each active trace height up to
-a power of two; also account for stack padding and stacking separately. For a budget example
+The new AIRs request 2u+2D+2n+4 max(n−1,0) compressions. This replaces the single
+spike subject compression. Round each active trace height up to
+a power of two and account for stack padding and stacking separately. For a budget example
 take 256 one-export declarations (decision 57), 512 committed import occurrences and
-paths of 20 levels. The latter two numbers are sizing assumptions; the row/memory budget
-does not determine them. Heights would be 1,024, 16,384, 256 and 256 rows, with 23,036 added
-compressions. The four new tables fit the preset in this example. Overall leaf fit looks
+paths of 20 levels. The latter two numbers are sizing assumptions independent of the row/memory
+budget. Heights would be 1,024, 16,384, 256 and 256 rows, with 23,036 added compressions. At the measured child shape the Poseidon2 trace had 32,768 padded rows.
+Adding at most one new row per compression would put it at or below 65,536 rows, with
+other verifier work held fixed. The four new tables fit the preset in this example. Overall leaf fit looks
 plausible for this shape, conditional on the full-height verifier and shared Poseidon2 traces.
-The measurements do not establish it for the planner's largest batch.
+Four AIR slots and an estimated 139 columns remain for shared B2 logic and key variation.
+The measurements do not establish fit for the planner's largest batch.
 
-**Measure first, before fixing preset or caps:** run the existing pass-through on a real
+**First measurement.** Run the existing pass-through on a real
 full-height K batch near the app(24) limit, then two such pass-through children at the second
-level; record the **unpadded** final polynomial query AIR heights, padded heights and stacked
+level. Record the **unpadded** final polynomial query AIR heights, padded heights and stacked
 widths. Then repeat with the specified AIRs and observed import counts, export counts and path
 lengths at decision 57's row and memory budgets. Record all heights including Poseidon2,
 cached DAG, interaction sum, stacked widths, peak memory and proving times. At keygen check
 the shared inventory including B2 capacity, degree ≤3, message width ≤127, count weights
 0/1, per-AIR slots ≤100 and constraints ≤1,000, and run the VK-specific soundness calculator.
-Check the native proof and actual pins at both levels. This specification fixes the relations;
-the full-height measurement required by roadmap step 12 remains outstanding.
+Check the native proof and actual pins at both levels. The preset and caps remain provisional pending the
+full-height measurement required by roadmap step 12.
 
 **Specified interfaces.** B3 supplies the K proof, its ordered boundary occurrences, the export
 CORE payload chains, one s and for each import its smaller t, sibling digests and directions
@@ -1846,14 +1863,18 @@ chain (unset slots zero), its own actual cached DAG commitment, allowed flag and
 and S=C=expected R. For a join directly above links this means the join-for-link VK,
 flag 1, depth 0, K and link pairs set, its actual DAG commitment equal to the expected
 link DAG commitment. For a recursive join use the depth-dependent cache and unset-slot
-checks of `verify_root` in the spike. Then perform section 5.2's theorem address, info,
-acceptable axiom-list, core, stratum and tagged path checks. Decision 38 stays open under
-the row 52 encoding; a root using it is provisional.
+checks of `verify_root` in the spike. The proposed shallow-root check implements the one-join
+closure of section 7.3. It extends the spike, which requires flag 2 under the recursive join VK.
+Select the trusted VK for each allowed case and verify the corresponding flag, depth and pin profile. For the target theorem recompute
+the address and info from the exported statement, hash the accepted axiom list and form its
+core. Check its stratum and fold its tagged leaf along the supplied path to R (section 5.2). Decision 38 stays open under
+the row 52 encoding. A root using it is provisional.
 
 **Proposals of this specification.** Use 24-bit strata and export counts (larger counts already
 exceed the link row budget), paths of 0–256 levels inclusive, occurrence-indexed unit buses,
-and one outer CORE witness per export. The path cap affects completeness on very skew trees;
-B3 must check it on its planned tree. Keep s, both counts, all indices and lengths private.
+and one outer CORE witness per export. B3 must check its planned tree against the path cap,
+which limits completeness on very skewed trees. Omit s, both counts, the indices and path
+lengths from the public-value layout.
 Authenticate the cache at the parent or standalone verifier and explicitly constrain future
 key slots to zero on link. The IV assumption and full-height measurement above are open.
 
@@ -3304,15 +3325,16 @@ Items a reviewer should verify for every AIR and every rule.
     unconstrained and every multiplicity is zero. The test that the key keeps the interaction
     order protects completeness only. The kernel key stays within the recursion verifier's 256
     AIRs; a test bounds it at 200.
-   For B1, section 10.5's AIR definitions apply items 1–6, 10, 11, 13 and 14 to each link:
-   audit unit-count private buses, the required statement's two root demands, endpoint and
-   integer bounds, the CORE opening, all 16 child limbs and the actual cached commitment.
-   Include the empty-root-as-singleton witness, zero-level path, wrong shared stratum, a
-   duplicated path, and a mismatched cached trace with the expected public pair in B1 tests.
-   Items 7–9, 12 and the kernel selector groups are inherited under the pinned K key.
 16. **Adversarial coverage.** A new admission check in the port gets a case in section 11.14: a
     declaration that only this check rejects, the lenient switch that skips it, and the reason
     each trusted checker gives for rejecting the resulting or forged certificate.
+
+17. **Link (B1).** Apply items 1–6, 10, 11, 13 and 14 to section 10.5. Check both weights on
+    the private permutation buses, the required statement's fold and paired root, the bounded
+    strata and path ranks, the CORE opening, all 16 K limbs and the actual cached commitment.
+    Exercise the empty-root-as-singleton witness, zero-level path, mismatched strata, duplicate
+    path and substituted cached DAG. Items 7–9, 12 and the kernel rule groups are inherited
+    under the pinned K key.
 
 ## 13. Roadmap
 
@@ -3749,9 +3771,8 @@ assumption elsewhere.
 |---|---|
 | Confirmation of the nested block encoding (`docs/hashing.md` section 9, specified as implemented and proposed as final, Appendix A row 52) | the owner's confirmation of decision 38 (row 52; left open on 2026-11-18, assumed meanwhile) (non-nested blocks are fixed by `docs/hashing.md` section 5.2) |
 | General staged admission and recursor construction, inductive reduction and equality, literals, projections, and quotients | milestones M3 and M4 (current telescope opening and closing, hashing, positivity and admission rules are specified in `docs/rules.md`) |
-| Bit widths of identifiers, ranks, strata, fv-levels, and universe-parameter indices; maximum Merkle path length | real values after step 5 (the toy used 10 bits throughout, section 10.3 item 9) |
-| The real link and join logic (Merkle path AIR, strata checks, weakening) inside the 8 spare AIRs; arity above two; the depth-tolerant `VerifierPvsAir` variant | milestone M2 (layout, key count, and presets fixed by step 1, section 10.3) |
-| B1 status of the preceding two entries | Section 10.5 specifies the link relations and proposes 24-bit strata and 0–256 path levels. Full-height fit and the shared inventory with B2 remain to be measured. Weakening and the depth-tolerant join remain B2 work. |
+| Bit widths of identifiers, ranks, strata, fv-levels, and universe-parameter indices; maximum Merkle path length | real values after step 5 (the toy used 10 bits throughout, section 10.3 item 9). Section 10.5 proposes 24-bit strata and 0–256 path levels pending full-height sizing. |
+| The real link and join logic (Merkle path AIR, strata checks, weakening) inside the 8 spare AIRs; arity above two; the depth-tolerant `VerifierPvsAir` variant | milestone M2 (layout, key count, and presets fixed by step 1, section 10.3). B1 relations specified in section 10.5. Full-height fit, B2 weakening and the depth-tolerant join remain open. B1/B2 use arity two. |
 | Library batch time/heap/row budgets beyond the explicit A2 coverage-scan cap (section 11.8) | phase D planner measurements |
 | DSL syntax | roadmap phase D |
 | Licence, CI, and repository conventions | the user |
