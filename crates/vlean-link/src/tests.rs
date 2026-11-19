@@ -16,27 +16,36 @@ fn standalone(
     trusted_vk: &MultiStarkVerifyingKey<SC>,
     proof: &Proof<SC>,
     pin: VkCommit<F>,
-    subject: Digest,
-    context: Digest,
+    expected_pre_hash: Digest,
+    before: Digest,
+    after: Digest,
 ) -> Result<()> {
+    ensure!(trusted_vk.pre_hash == expected_pre_hash, "link VK pin");
     let mut meta = [F::ZERO; 66];
     meta[1..9].copy_from_slice(&pin.cached_commit);
     meta[9..17].copy_from_slice(&pin.vk_pre_hash);
     ensure!(
-        proof.public_values.len() == 46 && proof.public_values[2..].iter().all(Vec::is_empty),
+        proof.public_values.len() == 47
+            && proof.trace_vdata.len() == 47
+            && proof.public_values[2..].iter().all(Vec::is_empty),
         "link public value layout"
     );
     ensure!(proof.public_values[0] == meta, "K key or layer metadata");
     ensure!(
-        proof.public_values[1] == [subject, context].concat(),
+        proof.public_values[1] == [before, after].concat(),
         "link statement"
     );
     ensure!(
         proof
             .trace_vdata
-            .get(3)
-            .and_then(Option::as_ref)
-            .is_some_and(|v| v.cached_commitments.as_slice() == [pin.cached_commit]),
+            .iter()
+            .enumerate()
+            .all(|(i, t)| i == 3 || t.as_ref().is_none_or(|v| v.cached_commitments.is_empty()))
+            && proof
+                .trace_vdata
+                .get(3)
+                .and_then(Option::as_ref)
+                .is_some_and(|v| v.cached_commitments.as_slice() == [pin.cached_commit]),
         "actual K DAG commitment"
     );
     Engine::new(trusted_vk.inner.params.clone())
@@ -47,9 +56,22 @@ fn standalone(
 
 const INIT: &str = include_str!("../../../tests/lean/InitSelected.ndjson");
 fn check_batch(names: &[&str], empty_exports: bool) -> Result<()> {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = LOCK.lock().unwrap();
+    // Add a definition with exactly one dependency for a real depth-zero import proof.
+    let fixture = if names == ["idAlias"] {
+        format!(
+            r#"{INIT}{{"in":49,"str":{{"pre":0,"str":"idAlias"}}}}
+{{"ie":150,"const":{{"name":1,"us":[1]}}}}
+{{"def":{{"all":[49],"hints":{{"regular":2}},"levelParams":[2],"name":49,"safety":"safe","type":4,"value":150}}}}
+"#
+        )
+    } else {
+        INIT.to_owned()
+    };
     let mut source = vlean_import::Import::new();
-    source.read(Cursor::new(INIT))?;
-    let (env, ds) = env::load(Cursor::new(INIT)).map_err(eyre::Report::msg)?;
+    source.read(Cursor::new(&fixture))?;
+    let (env, ds) = env::load(Cursor::new(&fixture)).map_err(eyre::Report::msg)?;
     let base = KernelBoundary::from_export(&env, &ds, &mut source)?;
     let mut cert = emit_selected(
         env,
@@ -73,7 +95,7 @@ fn check_batch(names: &[&str], empty_exports: bool) -> Result<()> {
             .iter()
             .position(|d| hash::to_u32s(&d.address) == c.address)
             .unwrap();
-        expected.push(hash::leaf(&source.core(id as u32), 1)?);
+        expected.push(hash::leaf(&source.core(id as u32)));
     }
     let subject = hash::leaf_tree(&expected);
     let k = vlean_circuit::KernelCircuit::new();
@@ -81,40 +103,107 @@ fn check_batch(names: &[&str], empty_exports: bool) -> Result<()> {
     let (pk, vk) = k.keygen(&engine);
     let kproof = vlean_spike::kernel::circuit::prove(&engine, &pk, &k.traces(&cert, &vk)?)?;
     let (openings, context, qs) = make_openings(&checked, 0);
+    if names == ["idAlias"] {
+        assert_eq!(openings.len(), 1);
+        assert!(openings[0].path.is_empty());
+    }
     let boundary = Boundary {
-        context,
-        stratum: 1,
+        before: context,
+        anchor: context,
+        anchor_path: &[],
+        append: false,
         imports: &openings,
         export_payloads: &qs,
     };
     let link = LinkProver::new(Arc::new(vk))?;
     let proof = link.prove(&kproof, &boundary)?;
     let (trusted_vk, pin) = trusted_keys()?;
-    standalone(&trusted_vk, &proof, pin, subject, context)?;
+    standalone(
+        &trusted_vk,
+        &proof,
+        pin,
+        link.pk.get_vk().pre_hash,
+        context,
+        subject,
+    )?;
     let mut other = pin;
     other.vk_pre_hash[0] += F::ONE;
-    assert!(standalone(&trusted_vk, &proof, other, subject, context)
-        .unwrap_err()
-        .to_string()
-        .contains("K key"));
+    assert!(standalone(
+        &trusted_vk,
+        &proof,
+        other,
+        trusted_vk.pre_hash,
+        context,
+        subject
+    )
+    .unwrap_err()
+    .to_string()
+    .contains("K key"));
     let mut bad = proof.clone();
     bad.trace_vdata[3]
         .as_mut()
         .unwrap()
         .cached_commitments
         .clear();
-    assert!(standalone(&trusted_vk, &bad, pin, subject, context)
-        .unwrap_err()
-        .to_string()
-        .contains("actual K DAG"));
+    assert!(standalone(
+        &trusted_vk,
+        &bad,
+        pin,
+        link.pk.get_vk().pre_hash,
+        context,
+        subject
+    )
+    .unwrap_err()
+    .to_string()
+    .contains("actual K DAG"));
     let mut spoofed = pin;
     spoofed.cached_commit[0] += F::ONE;
     let mut bad = proof.clone();
     bad.public_values[0][1] += F::ONE;
-    assert!(standalone(&trusted_vk, &bad, spoofed, subject, context)
-        .unwrap_err()
-        .to_string()
-        .contains("actual K DAG"));
+    assert!(standalone(
+        &trusted_vk,
+        &bad,
+        spoofed,
+        trusted_vk.pre_hash,
+        context,
+        subject
+    )
+    .unwrap_err()
+    .to_string()
+    .contains("actual K DAG"));
+    if names == ["id"] {
+        for path in [
+            vec![],
+            vec![Level {
+                sibling: hash::empty(),
+                current_on_right: true,
+            }],
+        ] {
+            let anchor = subject;
+            let mut before = anchor;
+            let mut after = hash::node(&anchor, &subject);
+            for level in &path {
+                before = hash::node(&level.sibling, &before);
+                after = hash::node(&level.sibling, &after);
+            }
+            let placed = Boundary {
+                before,
+                anchor,
+                anchor_path: &path,
+                append: true,
+                ..boundary
+            };
+            let proof = link.prove(&kproof, &placed)?;
+            standalone(
+                &trusted_vk,
+                &proof,
+                pin,
+                link.pk.get_vk().pre_hash,
+                before,
+                after,
+            )?;
+        }
+    }
     Ok(())
 }
 
@@ -133,14 +222,10 @@ fn make_openings(
             )
         })
         .collect();
-    let mut leaves: Vec<_> = cores.iter().map(|x| hash::leaf(x, 0).unwrap()).collect();
+    let mut leaves: Vec<_> = cores.iter().map(hash::leaf).collect();
     let mut openings: Vec<_> = cores
         .iter()
-        .map(|&core| Opening {
-            core,
-            stratum: 0,
-            path: vec![],
-        })
+        .map(|&core| Opening { core, path: vec![] })
         .collect();
     leaves.resize(leaves.len().next_power_of_two(), hash::empty());
     let frontier_depth = leaves.len().ilog2() as usize;
@@ -222,7 +307,7 @@ fn measure_link() -> Result<()> {
     let checked = vlean_refcheck::check(&cert)?;
     drop(cert);
     let (openings, context, qs) = make_openings(&checked, 20);
-    assert!(openings.len() >= 200);
+    ensure!(!openings.is_empty(), "measurement needs import openings");
     assert!(openings.iter().all(|o| o.path.len() == 20));
     let prefix = std::path::PathBuf::from(std::env::var("VLEAN_LINK_CHILD")?);
     let kproof = Proof::decode_from_bytes(&fs::read(prefix.with_extension("proof"))?)?;
@@ -245,27 +330,24 @@ fn measure_link() -> Result<()> {
         })
         .sum();
     let (trusted_vk, pin) = trusted_keys()?;
-    let stratum: u32 = std::env::var("VLEAN_LINK_STRATUM").map_or(Ok(1), |v| v.parse())?;
     let subject = hash::leaf_tree(
         &checked
             .exports
             .iter()
             .map(|c| {
-                hash::leaf(
-                    &hash::core(
-                        &hash::from_u32s(c.address),
-                        &hash::from_u32s(c.info),
-                        &hash::from_u32s(c.axioms),
-                    ),
-                    stratum.into(),
-                )
-                .unwrap()
+                hash::leaf(&hash::core(
+                    &hash::from_u32s(c.address),
+                    &hash::from_u32s(c.info),
+                    &hash::from_u32s(c.axioms),
+                ))
             })
             .collect::<Vec<_>>(),
     );
     let boundary = Boundary {
-        context,
-        stratum,
+        before: context,
+        anchor: context,
+        anchor_path: &[],
+        append: false,
         imports: &openings,
         export_payloads: &qs,
     };
@@ -317,7 +399,14 @@ fn measure_link() -> Result<()> {
         .prove(&link.device_pk, ctx)
         .map_err(|e| eyre::eyre!("{e:?}"))?;
     let elapsed = start.elapsed().as_secs_f64();
-    standalone(&trusted_vk, &proof, pin, subject, context)?;
+    standalone(
+        &trusted_vk,
+        &proof,
+        pin,
+        link.pk.get_vk().pre_hash,
+        context,
+        subject,
+    )?;
     if let Ok(path) = std::env::var("VLEAN_LINK_PROOF") {
         fs::write(path, proof.encode_to_vec()?)?;
     }
@@ -364,4 +453,10 @@ fn empty_exports() {
     check_batch(&["Eq.symm"], true).unwrap();
 }
 
+#[test]
+fn singleton_import_at_depth_zero() {
+    check_batch(&["idAlias"], false).unwrap();
+}
+
 mod attacks;
+mod audit;

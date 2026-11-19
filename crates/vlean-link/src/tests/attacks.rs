@@ -1,4 +1,4 @@
-//! Debug individual balances in the five production AIRs. For the external
+//! Debug individual balances in the six production AIRs. For the external
 //! buses the fixture supplies fixed K PVs and independently evaluates each
 //! requested compression. Each attack checks the particular AIR or bus.
 use super::*;
@@ -25,12 +25,13 @@ use std::{
     panic::{catch_unwind, AssertUnwindSafe},
 };
 
+const DOUBLE: BusIndex = 8;
 const END: BusIndex = 5;
 const PATH: BusIndex = 6;
 const TREE: BusIndex = 7;
 const HASH: BusIndex = 4;
 const PV: BusIndex = 1;
-fn tables() -> Vec<AirRef<SC>> {
+pub(super) fn tables() -> Vec<AirRef<SC>> {
     let b = Buses {
         consistency: PvsAirConsistencyBus::new(0),
         pv: PublicValuesBus::new(PV),
@@ -40,6 +41,7 @@ fn tables() -> Vec<AirRef<SC>> {
         end: PermutationCheckBus::new(END),
         path: PermutationCheckBus::new(PATH),
         tree: PermutationCheckBus::new(TREE),
+        double: PermutationCheckBus::new(DOUBLE),
     };
     vec![
         Arc::new(StatementAir(b)),
@@ -47,6 +49,7 @@ fn tables() -> Vec<AirRef<SC>> {
         Arc::new(PathAir(b)),
         Arc::new(LeafAir(b)),
         Arc::new(BranchAir(b)),
+        Arc::new(DoubleAir(b)),
     ]
 }
 type Ctx = AirProvingContext<PB>;
@@ -88,21 +91,22 @@ impl Fixture {
             },
         ];
         let context = hash::node(
-            &hash::node(&hash::empty(), &hash::leaf(&core, 0).unwrap()),
+            &hash::node(&hash::empty(), &hash::leaf(&core)),
             &hash::empty(),
         );
         let imports = vec![
             Opening {
                 core,
-                stratum: 0,
-                path: levels
+                path: levels.clone()
             };
             import_count
         ];
         let fixed_imports = hash::compress(&hash::compress(&ZERO, &core), &core);
         let (mut stmt, tables_ctx, req) = trace::traces(&Boundary {
-            context,
-            stratum: 2,
+            before: context,
+            anchor: hash::leaf(&core),
+            anchor_path: &levels,
+            append: true,
             imports: &imports,
             export_payloads: qs,
         })
@@ -274,77 +278,17 @@ fn export_root() -> Digest {
 #[test]
 fn honest_balances() {
     let f = Fixture::standard();
-    for i in 0..5 {
+    for i in 0..6 {
         f.check_row(i);
     }
     f.balances(None);
     assert!(f.prove_and_verify());
 }
-fn reject_stratum(t: F) {
+#[test]
+fn wrong_before_root() {
     let mut f = Fixture::standard();
-    let row = f.row::<ImportRow<F>>(1, 0);
-    row.t[0] = t;
-    row.gap[0] = row.s - t - F::ONE;
-    // Keep the field equation true. The attempted negative gap has no
-    // integer byte opening, even with the provider counts adjusted.
-    let range = &mut f.traces[7].common_main;
-    let old_t = range
-        .values
-        .chunks_exact_mut(range.width)
-        .find(|r| r[1] == F::ZERO)
-        .unwrap();
-    old_t[1] = t;
-    let old_gap = range
-        .values
-        .chunks_exact_mut(range.width)
-        .find(|r| r[1] == F::ONE)
-        .unwrap();
-    old_gap[0] = F::ZERO;
-    f.check_row(1);
-    f.bad_bus(2);
-}
-#[test]
-fn same_stratum() {
-    reject_stratum(F::TWO);
-}
-#[test]
-fn later_stratum() {
-    reject_stratum(F::from_u32(3));
-}
-
-#[test]
-fn wrong_context() {
-    let mut f = Fixture::standard();
-    let last = f.row::<PathRow<F>>(2, 1);
-    let old_inner = last.inner;
-    let old_sibling = last.sibling;
-    let current = last.current;
-    last.sibling = ZERO;
-    last.inner = hash::compress(&current, &ZERO);
-    let inner = last.inner;
-    let node = header(tag::NODE, F::ZERO);
-    last.out = hash::compress(&node, &inner);
-    let context = last.out;
-    last.context = context;
-    f.row::<PathRow<F>>(2, 0).context = context;
-    // Change the two Poseidon2 provisions as well. The self-consistent path
-    // now opens to a different root from the one demanded by the import.
-    let hashes = &mut f.traces.last_mut().unwrap().common_main;
-    for (x, old_y, y, out) in [
-        (current, old_sibling, ZERO, inner),
-        (node, old_inner, inner, context),
-    ] {
-        let row = hashes
-            .values
-            .chunks_exact_mut(hashes.width)
-            .find(|r| r[1..9] == x && r[9..17] == old_y)
-            .unwrap();
-        row[9..17].copy_from_slice(&y);
-        row[17..].copy_from_slice(&out);
-    }
-    f.check_row(2);
-    f.balances(Some(HASH));
-    f.bad_bus(PATH);
+    f.traces[0].public_values[0] += F::ONE;
+    f.bad_bus(END);
 }
 #[test]
 fn path_one_level_short() {
@@ -361,7 +305,7 @@ fn path_one_level_long() {
 #[test]
 fn reused_path() {
     let mut f = Fixture::standard();
-    for j in 2..4 {
+    for j in 3..6 {
         f.row::<PathRow<F>>(2, j).i = F::ZERO;
     }
     f.bad_bus(PATH);
@@ -391,9 +335,9 @@ fn reordered_exports() {
     Fixture::new(2, &q, export_root()).bad_bus(TREE);
 }
 #[test]
-fn wrong_export_stratum() {
+fn inconsistent_child_interval() {
     let mut f = Fixture::standard();
-    f.row::<LeafRow<F>>(3, 1).s += F::ONE;
+    f.row::<LeafRow<F>>(3, 1).i += F::ONE;
     f.bad_bus(TREE);
 }
 #[test]
@@ -404,25 +348,26 @@ fn changed_kernel_pv() {
 }
 fn reject_root_as_core(root: Digest) {
     let mut f = Fixture::new(2, &[ZERO], root);
+    let original = f.row::<LeafRow<F>>(3, 0).k;
+    let sub = hash::leaf(&root);
     let leaf = f.row::<LeafRow<F>>(3, 0);
     leaf.k = root;
-    leaf.subject = hash::leaf(&root, 2).unwrap();
-    let sub = leaf.subject;
-    f.traces[0].public_values[..8].copy_from_slice(&sub);
-    // Supply the correct tagged subject hash on the substituted core. This
-    // isolates the failed outer CORE lookup even though the tree itself balances.
-    let h = header(tag::LEAF, F::TWO);
+    leaf.subject = sub;
+    f.row::<Statement<F>>(0, 0).subtree = sub;
+    // Recompute the leaf provision on the substituted core. Inspect HASH on
+    // the singleton alone: exactly the outer CORE result must be incorrect.
+    let row = f.row::<LeafRow<F>>(3, 0);
+    assert_ne!(original, root);
+    assert_ne!(hash::compress(&header(tag::CORE, F::ZERO), &row.q), row.k);
     let hashes = &mut f.traces.last_mut().unwrap().common_main;
-    let row = hashes
+    let h = header(tag::LEAF, F::ZERO);
+    let provider = hashes
         .values
         .chunks_exact_mut(hashes.width)
-        .find(|r| r[1..9] == h)
+        .find(|r| r[1..9] == h && r[9..17] == original)
         .unwrap();
-    row[9..17].copy_from_slice(&root);
-    row[17..].copy_from_slice(&sub);
-    for i in 0..5 {
-        f.check_row(i);
-    }
+    provider[9..17].copy_from_slice(&root);
+    provider[17..].copy_from_slice(&sub);
     f.balances(Some(TREE));
     f.bad_bus(HASH);
 }
@@ -446,17 +391,15 @@ fn zero_and_maximum_length_paths() {
             };
             d
         ];
-        let context = path.iter().fold(hash::leaf(&core, 0).unwrap(), |x, l| {
-            hash::node(&x, &l.sibling)
-        });
+        let context = path
+            .iter()
+            .fold(hash::leaf(&core), |x, l| hash::node(&x, &l.sibling));
         let (stmt, t, req) = trace::traces(&Boundary {
-            context,
-            stratum: 1,
-            imports: &[Opening {
-                core,
-                stratum: 0,
-                path,
-            }],
+            before: context,
+            anchor: context,
+            anchor_path: &[],
+            append: false,
+            imports: &[Opening { core, path }],
             export_payloads: &[],
         })
         .unwrap();
@@ -465,7 +408,7 @@ fn zero_and_maximum_length_paths() {
             traces: std::iter::once(stmt).chain(t).collect(),
         };
         f.external(req, hash::compress(&ZERO, &core), hash::export_empty());
-        for i in 0..5 {
+        for i in 0..6 {
             f.check_row(i);
         }
         f.balances(None);
@@ -527,8 +470,8 @@ fn different_kernel_key() {
 #[test]
 fn path_length_257() {
     let mut f = Fixture::standard();
-    f.row::<ImportRow<F>>(1, 0).d = F::from_usize(257);
-    f.check_row(1);
+    f.row::<PathRow<F>>(2, 0).r = F::from_usize(257);
+    f.check_row(2);
     f.bad_bus(2);
 }
 #[test]
@@ -571,3 +514,205 @@ fn second_end_after_fold() {
 }
 
 mod local;
+
+#[test]
+fn proof_count_matches_the_single_statement_demand() {
+    // The stock consistency table supplies one indexed tuple per verified proof.
+    for supplied in [0, 2] {
+        let mut f = Fixture::standard();
+        let trace = &mut f.traces[7].common_main;
+        assert_eq!(trace.width, 4);
+        if supplied == 0 {
+            trace.values[0] = F::ZERO;
+        } else {
+            trace.values.extend([-F::ONE, F::ONE, F::ZERO, F::ZERO]);
+        }
+        f.bad_bus(0);
+    }
+}
+#[test]
+fn each_import_has_one_path_to_before() {
+    for duplicate in [false, true] {
+        let mut f = Fixture::standard();
+        let matrix = &mut f.traces[2].common_main;
+        let w = matrix.width;
+        if duplicate {
+            matrix.values.extend_from_within(..3 * w);
+            matrix.values.resize(16 * w, F::ZERO);
+        } else {
+            matrix.values[..3 * w].fill(F::ZERO);
+        }
+        f.check_row(2);
+        f.bad_bus(PATH);
+    }
+}
+#[test]
+fn detached_terminal_has_no_start() {
+    let mut f = Fixture::standard();
+    let terminal = *f.row::<PathRow<F>>(2, 2);
+    *f.row::<PathRow<F>>(2, 6) = terminal;
+    f.check_row(2);
+    f.bad_bus(PATH);
+}
+#[test]
+fn opening_requires_the_core_in_the_import_fold() {
+    let mut f = Fixture::standard();
+    let row = f.row::<ImportRow<F>>(1, 0);
+    row.leaf = hash::leaf(&hash::empty());
+    f.check_row(1);
+    // The leaf compression still takes the very same core column as the fold.
+    f.bad_bus(HASH);
+}
+#[test]
+fn wrapped_path_rank_and_anchor_depth_257_require_nonbytes() {
+    for double in [false, true] {
+        let mut f = Fixture::standard();
+        if double {
+            f.row::<DoubleRow<F>>(5, 0).r = F::from_u32(257);
+        } else {
+            f.row::<PathRow<F>>(2, 0).r = F::ZERO;
+        }
+        f.bad_bus(2);
+    }
+}
+#[test]
+fn anchor_folds_use_identical_siblings_and_directions() {
+    for change_sibling in [true, false] {
+        let mut f = Fixture::standard();
+        let row = f.row::<DoubleRow<F>>(5, 0);
+        let (left, right) = if change_sibling {
+            (ZERO, row.b)
+        } else {
+            (row.b, row.sibling)
+        };
+        let mut h = header(tag::NODE, F::ZERO);
+        let original = (row.m1, row.o1);
+        row.m1 = hash::compress(&h, &left);
+        row.o1 = hash::compress(&row.m1, &right);
+        // Replace the two stock provisions by valid hash calls for the claimed
+        // second fold. Its requests still read the shared direction and sibling.
+        let calls = [(left, row.m1, original.0), (right, row.o1, original.1)];
+        let m = &mut f.traces.last_mut().unwrap().common_main;
+        for (right, out, old) in calls {
+            let r = m
+                .values
+                .chunks_exact_mut(m.width)
+                .find(|r| r[17..] == old)
+                .unwrap();
+            r[1..9].copy_from_slice(&h);
+            r[9..17].copy_from_slice(&right);
+            r[17..].copy_from_slice(&out);
+            h = out;
+        }
+        f.check_row(5);
+        f.bad_bus(HASH);
+    }
+}
+#[test]
+fn anchor_has_one_rank_for_both_running_digests() {
+    let mut f = Fixture::standard();
+    // Take fold B's endpoint one level early. Fold A and the shared countdown continue.
+    let early = f.row::<DoubleRow<F>>(5, 0).b;
+    f.row::<DoubleRow<F>>(5, 1).b = early;
+    f.check_row(5);
+    f.bad_bus(DOUBLE);
+}
+#[test]
+fn swapped_roots_change_the_anchor_demand() {
+    let mut f = Fixture::standard();
+    f.traces[0].public_values.rotate_left(8);
+    f.bad_bus(DOUBLE);
+}
+#[test]
+fn false_append_result_rejects_on_compression() {
+    let mut f = Fixture::standard();
+    f.row::<Statement<F>>(0, 0).replacement = ZERO;
+    f.check_row(0);
+    f.bad_bus(HASH);
+}
+#[test]
+fn self_import_and_both_orders_of_mutual_import_need_an_opening_at_empty() {
+    let qs = payloads();
+    let cores = qs.map(|q| hash::compress(&header(tag::CORE, F::ZERO), &q));
+    for (import, export) in [(0, 0), (0, 1), (1, 0)] {
+        let leaf = hash::leaf(&cores[import]);
+        let (s, t, req) = trace::traces(&Boundary {
+            before: leaf,
+            anchor: leaf,
+            anchor_path: &[],
+            append: false,
+            imports: &[Opening {
+                core: cores[import],
+                path: vec![],
+            }],
+            export_payloads: &qs[export..=export],
+        })
+        .unwrap();
+        let mut f = Fixture {
+            airs: tables(),
+            traces: std::iter::once(s).chain(t).collect(),
+        };
+        f.external(req, hash::compress(&ZERO, &cores[import]), cores[export]);
+        f.balances(None);
+        // Change the before root, import end and anchor together. Closing from
+        // E requires the terminal import leaf itself to equal E.
+        let empty = hash::empty();
+        f.traces[0].public_values[..8].copy_from_slice(&empty);
+        f.row::<Statement<F>>(0, 0).anchor = empty;
+        for j in 0..2 {
+            f.row::<ImportRow<F>>(1, j).context = empty;
+        }
+        let anchor = f.row::<DoubleRow<F>>(5, 0);
+        anchor.a = empty;
+        anchor.before = empty;
+        f.row::<PathRow<F>>(2, 0).context = empty;
+        f.balances(None);
+        f.bad_row(2);
+    }
+}
+#[test]
+fn old_alternate_children_do_not_open_the_fixed_node() {
+    let e = hash::empty();
+    // Fixed inverse image of permute(E || E) with its final limb incremented.
+    let a = hash::from_u32s([
+        1629995124, 1120604224, 705501914, 514223362, 639568149, 1050435869, 434738081, 205496909,
+    ]);
+    let b = hash::from_u32s([
+        853955587, 1909980850, 754997894, 52534326, 1573947224, 1158638738, 1513305811, 54240979,
+    ]);
+    assert_ne!(a, e);
+    assert_eq!(hash::compress(&e, &e), hash::compress(&a, &b));
+    let root = hash::node(&e, &e);
+    assert_eq!(
+        hash::to_u32s(&root),
+        [
+            494513728, 1834522087, 602675367, 1214529440, 366941217, 839966697, 646489692,
+            1572374452
+        ]
+    );
+    let (p, req) = weakening_trace(
+        &[(
+            a,
+            &[Level {
+                sibling: b,
+                current_on_right: false,
+            }],
+        )],
+        hash::node(&a, &b),
+    )
+    .unwrap();
+    let mut f = Fixture::standard();
+    f.traces[2] = p;
+    assert_eq!(req.compress.len(), 2);
+    f.row::<PathRow<F>>(2, 0).context = root;
+    f.row::<PathRow<F>>(2, 1).context = root;
+    // The done row compares the actual sponge result with the fixed root.
+    rejected(|| f.check_row(2), "PathAir");
+}
+
+#[test]
+fn additional_export_does_not_match_k_root() {
+    let mut qs = payloads().to_vec();
+    qs.push(ZERO);
+    Fixture::new(2, &qs, export_root()).bad_bus(TREE);
+}

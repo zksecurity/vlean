@@ -146,7 +146,9 @@ impl LinkProver {
                 constraints
                     .interactions
                     .iter()
-                    .all(|x| x.message.len() <= 127 && x.count_weight <= 1),
+                    .all(|x| x.message.len() <= 127
+                        && x.count_weight <= 1
+                        && (limit != 3 || x.count_weight == 1)),
                 "AIR {i} exceeds interaction bounds"
             );
         }
@@ -233,6 +235,45 @@ impl LinkProver {
         for (i, t) in &ctx.per_trace {
             ensure!(t.height() <= 1 << 21, "AIR {i} exceeds leaf height limit");
         }
+        for constraint in &self.pk.trace_height_constraints {
+            let sum: u64 = ctx
+                .per_trace
+                .iter()
+                .map(|(i, t)| u64::from(constraint.coefficients[*i]) * t.height() as u64)
+                .sum();
+            ensure!(
+                sum < u64::from(constraint.threshold),
+                "link interaction-height limit"
+            );
+        }
+        let params = &self.pk.params;
+        let mut common: Vec<_> = ctx
+            .per_trace
+            .iter()
+            .map(|(i, t)| {
+                (
+                    self.pk.per_air[*i].vk.params.width.common_main,
+                    t.height().ilog2() as usize,
+                )
+            })
+            .collect();
+        common.sort_by_key(|(_, h)| std::cmp::Reverse(*h));
+        let width = |dims| {
+            openvm_stark_backend::prover::stacked_pcs::StackedLayout::new(
+                params.l_skip,
+                params.log_stacked_height(),
+                dims,
+            )
+            .map(|l| l.width())
+        };
+        let cached = width(vec![(
+            self.cache.trace.width,
+            self.cache.height().ilog2() as usize,
+        )])?;
+        ensure!(
+            width(common)? + cached <= params.w_stack,
+            "link stacked width"
+        );
         Ok(ctx)
     }
     pub fn prove(&self, proof: &Proof<SC>, boundary: &Boundary<'_>) -> Result<Proof<SC>> {
