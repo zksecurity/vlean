@@ -3563,7 +3563,9 @@
     "mathlib_and_indexed_release_sha256": "45addda879c532c011d715bf51198b7f5e805feb810ce4dd480bcc21b46812ce",
     "available_before_mathlib_gib": 21,
     "earlier_1345_utc_binary_sha256": "bc435a1d7a848779f14e94f970d242fb4b66ad187682309d668cb57ef6a216db",
-    "note": "Original step6-final-worker Mathlib, indexed and raised-cap measurements predate trusted String checking at 2452629 (14:01 UTC). Final Mathlib and default-cap indexed summaries report the reruns. Entries naming earlier workers, including raised-cap timing and memory, retain their original provenance. Both reruns used a 14 GiB memory scope with swap disabled."
+    "note": "Original step6-final-worker Mathlib, indexed and raised-cap measurements predate trusted String checking at 2452629 (14:01 UTC). Final Mathlib and default-cap indexed summaries report the reruns. Entries naming earlier workers, including raised-cap timing and memory, retain their original provenance. Both reruns used a 14 GiB memory scope with swap disabled.",
+    "binary_verification": "After the reruns, forced release recompilation of the reference checker, circuit and coverage worker produced a byte-for-byte match with the executable used for both measurements. All production sources match d26a534.",
+    "earlier_1345_utc_runs": "Original step6-final-worker summaries include step6-mathlib-final, step6-complete-classes and the raised-cap runs step6-quotient-raised-final and step6-last-quotient. Their commands identify the historical values elsewhere in this report."
   },
   "negative_cases": {
     "quotient": [
@@ -3707,7 +3709,7 @@
       ],
       [
         18387,
-        "Lean.Grind.Ring.OfSemiring.Q.liftOn₂",
+        "Lean.Grind.Ring.OfSemiring.Q.liftOn\u2082",
         "ok",
         1818,
         "524663fa5ddbe18a03fa5d51683ed3b2226695962f9edcce055e729c6fa55dac"
@@ -3728,7 +3730,7 @@
       ],
       [
         19748,
-        "Lean.Grind.IntModule.OfNatModule.Q.liftOn₂",
+        "Lean.Grind.IntModule.OfNatModule.Q.liftOn\u2082",
         "ok",
         1818,
         "23fdb7fd4bcea62348ee5c006dedc06c0b9c31dc6b0c702360d2620d0670181a"
@@ -3889,14 +3891,14 @@
       ],
       [
         23794,
-        "Quotient.recOnSubsingleton₂._proof_1",
+        "Quotient.recOnSubsingleton\u2082._proof_1",
         "ok",
         2015,
         "3e8f2ba1597292e522d49054405af413591755024caf8c040c1a0c7b389515c4"
       ],
       [
         23795,
-        "Quotient.recOnSubsingleton₂",
+        "Quotient.recOnSubsingleton\u2082",
         "ok",
         2533,
         "4d9434cb6082c72e3e0699503bba6b6b59f1f5d025bfbcb6591c13e8612f06a9"
@@ -4099,7 +4101,7 @@
       ],
       [
         42041,
-        "Lean.Grind.Ring.OfSemiring.Q.liftOn₂.eq_1",
+        "Lean.Grind.Ring.OfSemiring.Q.liftOn\u2082.eq_1",
         "ok",
         2818,
         "76f9d88a2905f561395c8a4604c995f25d85d98e618ebe271e324bc92c9907d8"
@@ -4199,14 +4201,14 @@
       ],
       [
         18386,
-        "Lean.Grind.Ring.OfSemiring.Q.liftOn₂._proof_2",
+        "Lean.Grind.Ring.OfSemiring.Q.liftOn\u2082._proof_2",
         "ok",
         3900,
         "2dd9c41e37a708d91ca186c62e34b9311c3b2bb404cb70b904de97e834d322e3"
       ],
       [
         19747,
-        "_private.Init.Grind.Module.Envelope.0.Lean.Grind.IntModule.OfNatModule.Q.liftOn₂._proof_2",
+        "_private.Init.Grind.Module.Envelope.0.Lean.Grind.IntModule.OfNatModule.Q.liftOn\u2082._proof_2",
         "ok",
         3900,
         "0668ce5373b66af122595dd534a8f59d1e6abf2b5ce820d231efe08537971cde"
@@ -4325,7 +4327,7 @@
       ],
       [
         23803,
-        "Quotient.lift₂._proof_2",
+        "Quotient.lift\u2082._proof_2",
         "ok",
         4744,
         "3b8d3c652af375f04f28d8b14b3d672b119326fe373a570609afac0673a65283"
@@ -4735,9 +4737,9 @@
     "quotient_origin": "The fixed Eq address commits the one-constructor block, its names and both types. ConstType(eq,1,type(eq)) and Check(member_type,S) are strictly earlier. A reference in a template reaches a lower-ranked constant provider even with duplicate local slots. The ordinary import assumption applies to the batch.",
     "quotient_identity_and_axioms": "The kind and member index select the template and arity. The name, universe count and type are fixed on admission and import. Tests substitute every address, isolate a different Eq block, and change both the admission axiom-set inputs independently.",
     "quotient_integration": "Removed obsolete refusal paths. Retained the decision 44 historical base-fragment predicate, documented separately from current coverage. The quotient coverage fixture expects four successful declarations. Added targeted import, conversion, arity, tail, universe, and missing-provider cases.",
-    "intake_limits": "The shared limits cover definitions and references in all six ID spaces and the effective circuit rank and numeric payload range. Boundary tests include the largest accepted sparse ID, a 28-bit reference/natural discriminator, and the preserved malformed Eq ID. Updated the reference-checker rank profile and DESIGN 11.9.",
+    "intake_limits": "The shared limits cover definitions and references in all six ID spaces and the effective circuit rank and numeric payload range. Boundary tests include the largest accepted sparse ID, a 28-bit reference/natural discriminator, and the preserved malformed Eq ID. Updated the reference-checker rank profile and DESIGN 11.9. The shared vlean_cert::width intake can be bypassed by a prover. Soundness uses the store sequence, ID and field ranges, rank ranges and checked rank differences in the circuit (DESIGN 8.3, 8.4 and 11.18).",
     "string_authentication": "Added the five importer-rederived pins, the per-position scalar provider and authenticated length. Nil, cons and the wrapper consume independent lower-ranked types. The final tests replace every head and use a separately stored right-hand constant.",
-    "string_port": "Both identified C++/Rust differences were fixed. A native regression directly exercises the malformed universe list and cheap-mode behavior. Paired native/shard/byte measurements are recorded above.",
+    "string_port": "Argued: inference rejects a nonempty universe list on String.ofList before declaration equality, and the cheap-recursion normalization branch is unreachable from declaration checking. The regression reaches it directly. The unchanged native comparisons are expected.",
     "string_certificates_and_deletion": "Added certificates for all three uses, both equality orientations, lengths 0/1/6/7/14/15, NUL, repeated and supplementary characters. The tests include wrong nonzero digits, out-of-scope use, wrong arity and universes, a definitionally equal opposing alias with a different address, and fourteen individual scalar-provider deletions.",
     "string_integration": "Added formal displays and consistent schema entries, updated old coverage descriptions and dropped terminal String refusal labels. The new group follows the existing selector groups. The recorder preserves the opposing head during its search. The guarded rule still proves the kernel equality. The K repair and the four quotient coverage expectations have independent evidence and commits."
   },
@@ -4790,6 +4792,6 @@
     },
     "measured_allocated_bytes": 2121973760,
     "estimated_reclaimable_bytes": 1801654272,
-    "note": "Coverage workers, certificates, filtered exports, logs and diagnostics from this run can be removed together after review. Shared hard links keep some blocks allocated. The original identifier regression fixture is tracked. The accounting excludes the protected benchmark and step 9 directories, the Cargo build directory and other workers’ files."
+    "note": "Coverage workers, certificates, filtered exports, logs and diagnostics from this run can be removed together after review. Shared hard links keep some blocks allocated. The original identifier regression fixture is tracked. The accounting excludes the protected benchmark and step 9 directories, the Cargo build directory and other workers\u2019 files."
   }
 }
