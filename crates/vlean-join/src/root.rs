@@ -21,6 +21,8 @@ pub enum Before<'a> {
     Closed(&'a Proof<SC>),
 }
 
+/// Authenticate a transition ending at `expected`. For a theorem claim, pass
+/// that same digest and the accepted axiom list to [`verify_theorem`].
 pub fn verify_root(
     j0: &JoinKey,
     j: &JoinKey,

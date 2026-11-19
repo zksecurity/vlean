@@ -193,6 +193,38 @@ fn closed_init_tree() -> Result<()> {
         vlean_join::verify_root(&first, &recursive, p, pins, Before::Empty, root)
     };
     close(&final_proof, &pins, root)?;
+    // Eq.trans is the rightmost singleton batch. Use its kernel-level type
+    // digest, its name and the accepted empty axiom list at the verified root.
+    let last = &certs[3];
+    let slot = &last
+        .slots
+        .rows
+        .iter()
+        .find(|row| row.id(last.slots.providers) == Some(last.exports[0]))
+        .unwrap()
+        .node;
+    assert_eq!(slot.kind, vlean_cert::SlotKind::Theorem);
+    let type_rule = last
+        .rules
+        .iter()
+        .find(|r| r.rule == "digest" && r.fields["e"] == vlean_cert::Field::Integer(slot.ty))
+        .unwrap();
+    let vlean_cert::Field::Digest(type_digest) = type_rule.fields["D"] else {
+        eyre::bail!("expected theorem type digest");
+    };
+    let ty = hash::from_u32s(type_digest);
+    let name = hash::from_u32s(slot.name);
+    let path = [Level {
+        sibling: history[3],
+        current_on_right: true,
+    }];
+    vlean_join::verify_theorem(root, slot.u, name, ty, &[], &path)?;
+    assert_eq!(
+        vlean_join::verify_theorem(root, slot.u, name, ty, &[], &[])
+            .unwrap_err()
+            .to_string(),
+        "theorem opening"
+    );
     assert_eq!(
         close(&right, &pins, root).unwrap_err().to_string(),
         "before or after root"
@@ -203,6 +235,29 @@ fn closed_init_tree() -> Result<()> {
         &right,
         &pins,
         Before::Closed(&left),
+        root,
+    )?;
+    let entry = |c: &vlean_refcheck::Core| vlean_join::Assumption::Entry {
+        address: hash::from_u32s(c.address),
+        info: hash::from_u32s(c.info),
+        axiom_set: hash::from_u32s(c.axioms),
+    };
+    let eq = &checked[0].exports;
+    let assumptions = [
+        entry(&eq[0]),
+        entry(&eq[1]),
+        vlean_join::Assumption::Branch,
+        entry(&eq[2]),
+        vlean_join::Assumption::Branch,
+        entry(&checked[1].exports[0]),
+        vlean_join::Assumption::Branch,
+    ];
+    vlean_join::verify_root(
+        &first,
+        &recursive,
+        &right,
+        &pins,
+        Before::Assumptions(&assumptions),
         root,
     )?;
     assert_eq!(

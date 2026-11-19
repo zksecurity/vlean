@@ -124,7 +124,7 @@ fn replace(binary: bool, levels: &[vlean_link::Level]) -> Fixture {
         Fixture::statement(vec![[a, b]], 1, d, f)
     };
     x.rows[0].1.row[3] = F::from_usize(levels.len());
-    for row in path.common_main.values.chunks_exact(76) {
+    for row in path.common_main.values.as_chunks::<76>().0 {
         x.row(42, row.to_vec());
     }
     x
@@ -308,7 +308,7 @@ fn changed_node_children_in_paths_and_item_branch() {
     let (double, _, _) = vlean_link::double_path_trace(a, a, &levels, &mut req).unwrap();
     let mut f = Fixture::statement(vec![[a, a]], 1, target, actual);
     f.rows[0].1.row[3] = F::ONE;
-    for row in double.common_main.values.chunks_exact(76) {
+    for row in double.common_main.values.as_chunks::<76>().0 {
         let mut r = row.to_vec();
         r[4..12].copy_from_slice(&target);
         f.row(42, r);
@@ -324,7 +324,7 @@ fn changed_node_children_in_paths_and_item_branch() {
     open[11..19].copy_from_slice(&a);
     open[19..27].copy_from_slice(&target);
     f.row(44, open);
-    for row in single.common_main.values.chunks_exact(45) {
+    for row in single.common_main.values.as_chunks::<45>().0 {
         let mut r = row.to_vec();
         r[5..13].copy_from_slice(&target);
         f.row(43, r);
@@ -338,11 +338,13 @@ fn changed_node_children_in_paths_and_item_branch() {
     parent[2] = F::ONE;
     let mut header = hash::ZERO;
     header[0] = F::from_u8(83);
-    for (chunk, value) in
-        parent[11..]
-            .chunks_exact_mut(8)
-            .zip([target, actual, a, b, hash::compress(&header, &a)])
-    {
+    for (chunk, value) in parent[11..].as_chunks_mut::<8>().0.iter_mut().zip([
+        target,
+        actual,
+        a,
+        b,
+        hash::compress(&header, &a),
+    ]) {
         chunk.copy_from_slice(&value);
     }
     f.row(44, parent);
@@ -359,7 +361,7 @@ fn changed_node_children_in_paths_and_item_branch() {
             current_on_right: i == 1,
         }];
         let path = vlean_link::item_paths([(i, leaf, &levels[..])], actual, &mut req).unwrap();
-        for row in path.common_main.values.chunks_exact(45) {
+        for row in path.common_main.values.as_chunks::<45>().0 {
             f.row(43, row.to_vec());
         }
     }
