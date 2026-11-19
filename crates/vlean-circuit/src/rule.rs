@@ -1132,7 +1132,8 @@ impl Rule<'_> {
             "iota" | "iota-k" | "iota-eta" => self.iota(form),
             "proj" => self.projection_reduction(),
             "nat-zero" | "nat-succ" | "nat-succ-lit" => self.natural_constructor(form),
-            "nat-add" | "nat-ble-true" | "nat-ble-false" => self.natural_reduction(form),
+            "nat-sub" | "nat-sub-trunc" | "nat-beq-true" | "nat-beq-less" | "nat-beq-greater"
+            | "nat-add" | "nat-ble-true" | "nat-ble-false" => self.natural_reduction(form),
             "app" => {
                 self.ex(e.clone(), APP, &[self.n("f"), self.n("a")]);
                 self.ex(self.n("e_prime"), APP, &[self.n("f_prime"), self.n("a")]);

@@ -886,9 +886,14 @@ impl Replay<'_, '_> {
             "red-nat-zero" | "red-nat-succ" | "red-nat-succ-lit" => {
                 self.natural_constructor(hashes)?
             }
-            "red-nat-add" | "red-nat-ble-true" | "red-nat-ble-false" => {
-                self.natural_reduction(hashes)?
-            }
+            "red-nat-sub"
+            | "red-nat-sub-trunc"
+            | "red-nat-beq-true"
+            | "red-nat-beq-less"
+            | "red-nat-beq-greater"
+            | "red-nat-add"
+            | "red-nat-ble-true"
+            | "red-nat-ble-false" => self.natural_reduction(hashes)?,
             "red-app" => {
                 self.expr(
                     "e",

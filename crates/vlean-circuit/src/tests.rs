@@ -3011,12 +3011,10 @@ fn natural_literal_successor_binds_both_reduction_directions() {
     }
 }
 
-#[test]
-fn literal_successor_matches_big_integer_addition() {
+const NAT_ARITHMETIC: &str = include_str!("../../../tests/lean/NatArithmetic.ndjson");
+
+fn natural_operands() -> Vec<num_bigint::BigUint> {
     use num_bigint::BigUint;
-    let circuit = KernelCircuit::new();
-    let engine = engine();
-    let (_, vk) = circuit.keygen(&engine);
     let base = BigUint::from(1u32 << 24);
     let mut cases = vec![
         0u32.into(),
@@ -3038,7 +3036,16 @@ fn literal_successor_matches_big_integer_addition() {
             .collect();
         cases.push(BigUint::from_bytes_le(&bytes));
     }
-    for pred in cases {
+    cases
+}
+
+#[test]
+fn literal_successor_matches_big_integer_addition() {
+    use num_bigint::BigUint;
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+    for pred in natural_operands() {
         let expected = &pred + 1u32;
         let fixture = LITERALS
             .replace(
@@ -3069,6 +3076,60 @@ fn literal_successor_matches_big_integer_addition() {
         vlean_refcheck::check(&cert).unwrap();
         let traces = circuit.traces(&cert, &vk).unwrap();
         engine.debug(&circuit.airs(), &proving_ctx(&traces));
+    }
+}
+
+#[test]
+fn equality_and_truncated_subtraction_match_big_integers() {
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+    for (i, x) in natural_operands().into_iter().enumerate() {
+        let y = &x + (if i % 2 == 0 { 1 } else { 0x1000000u32 });
+        let gap = &y - &x;
+        let fixture = NAT_ARITHMETIC
+            .replace(r#""natVal":"900001""#, &format!(r#""natVal":"{x}""#))
+            .replace(r#""natVal":"420001""#, &format!(r#""natVal":"{x}""#))
+            .replace(r#""natVal":"900003""#, &format!(r#""natVal":"{y}""#))
+            .replace(r#""natVal":"480002""#, &format!(r#""natVal":"{gap}""#));
+        let cert = emit(
+            &fixture,
+            &[
+                "literalBeqTrue",
+                "literalBeqFalse",
+                "literalSub",
+                "literalSubTrunc",
+            ],
+        );
+        for rule in [
+            "red-nat-sub",
+            "red-nat-sub-trunc",
+            "red-nat-beq-true",
+            "red-nat-beq-less",
+        ] {
+            assert!(cert.rules.iter().any(|r| r.rule == rule), "{rule}");
+        }
+        vlean_refcheck::check(&cert).unwrap();
+        let traces = circuit.traces(&cert, &vk).unwrap();
+        engine.debug(&circuit.airs(), &proving_ctx(&traces));
+        if i == 3 {
+            for (rule, field, replacement) in [
+                ("red-nat-sub", "e_prime", "A"),
+                ("red-nat-sub-trunc", "e_prime", "B"),
+                ("red-nat-beq-true", "c", "result_slot"),
+                ("red-nat-beq-less", "gap", "B"),
+            ] {
+                let mut bad = cert.clone();
+                let mut extra = cert.rules.iter().find(|r| r.rule == rule).unwrap().clone();
+                extra
+                    .fields
+                    .insert(field.into(), extra.fields[replacement].clone());
+                bad.rules.push(extra);
+                assert!(vlean_refcheck::check(&bad).is_err(), "{rule}");
+                let (traces, _) = crate::witness::build(&circuit, &bad, &vk).unwrap();
+                reject_trace(&engine, &circuit, &traces, rule);
+            }
+        }
     }
 }
 

@@ -117,6 +117,16 @@ pub(crate) const GROUPS: &[(&str, &[&str])] = &[
             "red-nat-succ-lit",
         ],
     ),
+    (
+        "group-natural-difference",
+        &[
+            "red-nat-sub",
+            "red-nat-sub-trunc",
+            "red-nat-beq-true",
+            "red-nat-beq-less",
+            "red-nat-beq-greater",
+        ],
+    ),
     // Digit chains serve addition, literal expansion, and comparison.
     ("group-nat-add", &["nat-add-nil", "nat-add-snoc"]),
     // `red-iota*`, the projection rules, and structure and unit eta consume `Bus::Concat`,

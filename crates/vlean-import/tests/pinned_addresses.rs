@@ -39,3 +39,15 @@ fn pinned_primitive_addresses_match_the_init_export() {
     }
     assert_eq!(address(&importer, "String"), hash::string_address());
 }
+
+#[test]
+fn natural_arithmetic_addresses_match_the_init_export() {
+    let mut importer = vlean_import::Import::new();
+    importer
+        .read(Cursor::new(include_str!(
+            "../../../tests/lean/NatArithmetic.ndjson"
+        )))
+        .unwrap();
+    assert_eq!(address(&importer, "Nat.beq"), hash::nat_beq_address());
+    assert_eq!(address(&importer, "Nat.sub"), hash::nat_sub_address());
+}

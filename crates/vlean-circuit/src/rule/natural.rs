@@ -97,10 +97,11 @@ impl Rule<'_> {
         let [seq, ..] = self.la(us);
         self.eq(seq, c(0));
         let add = form == "nat-add";
-        let address = if add {
-            vlean_hash::nat_add_address()
-        } else {
-            vlean_hash::nat_ble_address()
+        let address = match form {
+            "nat-add" => vlean_hash::nat_add_address(),
+            "nat-sub" | "nat-sub-trunc" => vlean_hash::nat_sub_address(),
+            "nat-beq-true" | "nat-beq-less" | "nat-beq-greater" => vlean_hash::nat_beq_address(),
+            _ => vlean_hash::nat_ble_address(),
         };
         self.need(
             Bus::Address,
@@ -112,8 +113,17 @@ impl Rule<'_> {
         self.optional(1, bus, b, right.clone());
         let ids = if add {
             [left, right, out.clone()]
+        } else if form == "nat-sub" {
+            [right, out.clone(), left]
+        } else if form == "nat-sub-trunc" {
+            self.ex(out.clone(), NAT, &[c(0)]);
+            self.need(Bus::LiteralValid, [out.clone()]);
+            let gap = self.n("gap");
+            let len = self.ex(gap.clone(), NAT, &[]).fields[0].clone();
+            self.lt(c(0), len);
+            [left, gap, right]
         } else {
-            let value = form == "nat-ble-true";
+            let value = matches!(form, "nat-ble-true" | "nat-beq-true");
             let slot = self.n("result_slot");
             let [_, us, _] = self
                 .ex(out.clone(), CONST, std::slice::from_ref(&slot))
@@ -126,8 +136,18 @@ impl Rule<'_> {
                     .chain(vlean_hash::bool_constructor_address(value).map(E::constant)),
             );
             self.premise(3, Bus::ConstType, [slot, c(0), self.n("result_type")]);
+            if form == "nat-beq-true" {
+                self.eq(left.clone(), right);
+                self.ex(left.clone(), NAT, &[]);
+                self.need(Bus::LiteralValid, [left]);
+                return out;
+            }
             let gap = self.n("gap");
-            if value {
+            if form == "nat-beq-less" {
+                let len = self.ex(gap.clone(), NAT, &[]).fields[0].clone();
+                self.lt(c(0), len);
+                [left, gap, right]
+            } else if value {
                 [left, gap, right]
             } else {
                 let len = self.ex(gap.clone(), NAT, &[]).fields[0].clone();

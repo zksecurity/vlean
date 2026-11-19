@@ -973,6 +973,22 @@ red-nat-succ   e = nat(ds)    pred = nat(ps)    one = nat([1])
                NatAdd(pred, one, e, max(len(ps), 1, len(ds)), 0)
                ==> Red(e, e') @r
 
+red-nat-beq-true, red-nat-beq-less, red-nat-beq-greater
+               as for ble with pinned Nat.beq. True requires the same canonical literal A = B.
+               Both other cases return Bool.false. A positive literal gap satisfies
+               A + gap = B (less) or B + gap = A (greater).
+
+red-nat-sub, red-nat-sub-trunc
+               e = app (app (const(c, lnil)) a) b    Address(c) = pinned Nat.sub
+               ConstType(c) = (0,t) @<r    optional DefEq(a,A), DefEq(b,B) @<r
+               ordinary: B + e' = A    truncated: A + gap = B, gap > 0, e' = nat([])
+
+Every sum in these rules uses NatAdd over all three literal lengths, with zero
+initial and final carries. In B + e' = A, each carry is the borrow in A - B
+at the next limb. The equation determines the ordinary difference. A positive
+gap proves strict order, which determines truncated subtraction and the false
+equality result. Identical canonical operands give the true equality result.
+
 red-nat-succ-lit
                e = app head a    head = const(c, lnil)
                Address(c) = pinned Nat.succ    ConstType(c) = (0, t) @<r
@@ -2677,6 +2693,11 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `red-nat-zero` | E: `e, e_prime, t`; C: `c` | `Red(e,e_prime)` @r | 0: `ConstType(c)=(0,t)` |
 | `red-nat-succ` | E: `e, e_prime, head, one, pred, t`; C: `c` | `Red(e,e_prime)` @r | 0: `ConstType(c)=(0,t)` |
 | `red-nat-succ-lit` | E: `a, e, e_prime, head, one, pred, t`; C: `c` | `Red(e,e_prime)` @r | 0: `ConstType(c)=(0,t)`; 1: `DefEq(a,pred)` ? (`a=pred`) |
+| `red-nat-beq-true` | E: `A, B, a, b, e, e_prime, f, op, result_type, t`; C: `c, result_slot` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)`; 3: `ConstType(result_slot)=(0,result_type)` |
+| `red-nat-beq-less` | E: `A, B, a, b, e, e_prime, f, gap, op, result_type, t`; C: `c, result_slot` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)`; 3: `ConstType(result_slot)=(0,result_type)` |
+| `red-nat-beq-greater` | E: `A, B, a, b, e, e_prime, f, gap, op, result_type, t`; C: `c, result_slot` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)`; 3: `ConstType(result_slot)=(0,result_type)` |
+| `red-nat-sub` | E: `A, B, a, b, e, e_prime, f, op, t`; C: `c` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
+| `red-nat-sub-trunc` | E: `A, B, a, b, e, e_prime, f, gap, op, t`; C: `c` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
 | `red-nat-add` | E: `A, B, a, b, e, e_prime, f, op, t`; C: `c` | `Red(e,e_prime)` @r | 0: `Red(a,A)` ? (`a=A`); 1: `Red(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
 | `red-proj` | E: `e, e_prime, head, major, x`; EA: `args`; C: `c, k`; N: `i, j, nf, np` | `Red(e,e_prime)` @r | 0: `Red(x,major)` ? (`x=major`); 1: `CtorData(k,np,nf)` |
 | `red-beta` | E: `e, f, a, A, b, e_prime`; EA: `args, nil` | `Red(e,e_prime)` @r | — |

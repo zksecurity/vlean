@@ -458,6 +458,22 @@ pub fn bool_constructor_address(value: bool) -> Digest {
     })
 }
 
+/// Pinned Lean v4.36.0 address of Nat.beq.
+pub fn nat_beq_address() -> Digest {
+    from_u32s([
+        0x6ea58908, 0x2665bf11, 0x65de0c42, 0x165f9efc, 0x0161439f, 0x366c3c3e, 0x2c20cb81,
+        0x0825042b,
+    ])
+}
+
+/// Pinned Lean v4.36.0 address of Nat.sub.
+pub fn nat_sub_address() -> Digest {
+    from_u32s([
+        0x6572c4ce, 0x5fb4488c, 0x0fbb9eaa, 0x28b45f73, 0x733d7ff8, 0x49b86285, 0x35cffabc,
+        0x109af128,
+    ])
+}
+
 /// Address of Nat.add in the pinned Lean v4.36.0 Init export.
 /// `crates/vlean-import/tests/pinned_addresses.rs` derives it with the importer.
 pub fn nat_add_address() -> Digest {

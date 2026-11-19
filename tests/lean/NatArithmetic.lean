@@ -1,0 +1,7 @@
+theorem literalBeqTrue : Nat.beq 900001 900001 = true := rfl
+theorem literalBeqFalse : Nat.beq 900001 900003 = false := rfl
+theorem literalSub : Nat.sub 900003 420001 = 480002 := rfl
+theorem literalMul : Nat.mul 900003 900001 = 810003600003 := rfl
+theorem literalDiv : Nat.div 900003 900001 = 1 := rfl
+theorem literalMod : Nat.mod 900003 900001 = 2 := rfl
+theorem literalSubTrunc : Nat.sub 420001 900003 = 0 := rfl

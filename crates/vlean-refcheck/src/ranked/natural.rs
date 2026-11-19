@@ -74,10 +74,14 @@ impl Replay<'_, '_> {
             return Err(Error("natural operation must have a constant head".into()));
         };
         let add = self.row.rule == "red-nat-add";
-        let op_address = if add {
-            hash::nat_add_address()
-        } else {
-            hash::nat_ble_address()
+        let rule = self.row.rule.as_str();
+        let op_address = match rule {
+            "red-nat-add" => hash::nat_add_address(),
+            "red-nat-sub" | "red-nat-sub-trunc" => hash::nat_sub_address(),
+            "red-nat-beq-true" | "red-nat-beq-less" | "red-nat-beq-greater" => {
+                hash::nat_beq_address()
+            }
+            _ => hash::nat_ble_address(),
         };
         require(
             slot == id
@@ -91,31 +95,52 @@ impl Replay<'_, '_> {
             self.optional_red(1, b, right)?;
             (left, right, out)
         } else {
-            let value = self.row.rule == "red-nat-ble-true";
-            let result_slot = self.n("result_slot");
-            self.expr(
-                "e_prime",
-                ExprNode::Const {
-                    slot: result_slot,
-                    levels,
-                },
-            )?;
-            require(
-                hashes.address(self.stores, result_slot)? == hash::bool_constructor_address(value),
-                "expected pinned Bool result",
-            )?;
-            self.premise(3, Fact::ConstType(result_slot, 0, self.n("result_type")))?;
             self.optional_eq(0, a, left)?;
             self.optional_eq(1, b, right)?;
-            let gap = self.n("gap");
-            require(
-                value || !nat_digits(self.stores, gap)?.is_empty(),
-                "false comparison requires a positive difference",
-            )?;
-            if value {
+            if rule == "red-nat-sub" {
+                (right, out, left)
+            } else if rule == "red-nat-sub-trunc" {
+                require(
+                    nat_digits(self.stores, out)?.is_empty(),
+                    "expected truncated zero",
+                )?;
+                let gap = self.n("gap");
+                require(
+                    !nat_digits(self.stores, gap)?.is_empty(),
+                    "positive difference required",
+                )?;
                 (left, gap, right)
             } else {
-                (right, gap, left)
+                let value = matches!(rule, "red-nat-ble-true" | "red-nat-beq-true");
+                let result_slot = self.n("result_slot");
+                self.expr(
+                    "e_prime",
+                    ExprNode::Const {
+                        slot: result_slot,
+                        levels,
+                    },
+                )?;
+                require(
+                    hashes.address(self.stores, result_slot)?
+                        == hash::bool_constructor_address(value),
+                    "expected pinned Bool result",
+                )?;
+                self.premise(3, Fact::ConstType(result_slot, 0, self.n("result_type")))?;
+                if rule == "red-nat-beq-true" {
+                    nat_digits(self.stores, left)?;
+                    require(left == right, "expected identical equality operands")?;
+                    return Ok(out);
+                }
+                let gap = self.n("gap");
+                require(
+                    value || !nat_digits(self.stores, gap)?.is_empty(),
+                    "false comparison requires a positive difference",
+                )?;
+                if value || rule == "red-nat-beq-less" {
+                    (left, gap, right)
+                } else {
+                    (right, gap, left)
+                }
             }
         };
         let len = nat_digits(self.stores, left)?

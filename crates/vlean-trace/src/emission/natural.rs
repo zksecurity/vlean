@@ -43,6 +43,23 @@ impl Recording {
         Ok((out, Some(self.push(rule, &fields, &[(0, rank)], true)?)))
     }
 
+    fn literal_operand(tc: &mut TypeChecker<'_>, argument: E) -> R<(E, u32)> {
+        let reduced = tc.whnf(argument)?;
+        let lit = match tc.env.store.node(reduced) {
+            ExprNode::NatLit(i) => return Ok((reduced, i)),
+            ExprNode::Const(c, us)
+                if Some(c) == tc.env.prims.nat_zero && tc.env.store.llist(us).is_empty() =>
+            {
+                tc.env.store.nat_lit(0u32.into())
+            }
+            _ => return Self::unsupported("natural operation needs literal operands"),
+        };
+        let ExprNode::NatLit(i) = tc.env.store.node(lit) else {
+            unreachable!()
+        };
+        Ok((lit, i))
+    }
+
     pub(super) fn try_literal_successor(
         &mut self,
         tc: &mut TypeChecker<'_>,
@@ -58,16 +75,7 @@ impl Recording {
             return Ok(None);
         }
         self.alternative(|r| {
-            let pred = tc.whnf(a)?;
-            let pred = match tc.env.store.node(pred) {
-                ExprNode::NatLit(_) => pred,
-                ExprNode::Const(z, us)
-                    if Some(z) == tc.env.prims.nat_zero && tc.env.store.llist(us).is_empty() =>
-                {
-                    tc.env.store.nat_lit(0u32.into())
-                }
-                _ => return Self::unsupported("successor needs a literal operand"),
-            };
+            let (pred, _) = Self::literal_operand(tc, a)?;
             let out = tc.whnf(e)?;
             let one = tc.env.store.nat_lit(1u32.into());
             let literals = [pred, one, out].map(|lit| match tc.env.store.node(lit) {
@@ -113,72 +121,81 @@ impl Recording {
         if !tc.env.store.llist(levels).is_empty() {
             return Ok(None);
         }
-        if tc.env.prims.nat_ops.get(&id) == Some(&"ble") {
+        let operation = tc.env.prims.nat_ops.get(&id).copied();
+        if let Some(name @ ("ble" | "beq" | "sub")) = operation {
             return self.alternative(|r| {
-                let left = tc.whnf(a)?;
-                let right = tc.whnf(b)?;
-                let (ExprNode::NatLit(m), ExprNode::NatLit(n)) =
-                    (tc.env.store.node(left), tc.env.store.node(right))
-                else {
-                    return Self::unsupported("Nat.ble needs literal operands");
-                };
-                let (x, y) = (
-                    &tc.env.store.nats[m as usize],
-                    &tc.env.store.nats[n as usize],
-                );
-                let value = x <= y;
-                let gap = if value { y - x } else { x - y };
+                let (left, m) = Self::literal_operand(tc, a)?;
+                let (right, n) = Self::literal_operand(tc, b)?;
+                let x = &tc.env.store.nats[m as usize];
+                let y = &tc.env.store.nats[n as usize];
+                let order = x.cmp(y);
+                let gap = if x < y { y - x } else { x - y };
                 let gap = tc.env.store.nat_lit(gap);
                 let ExprNode::NatLit(k) = tc.env.store.node(gap) else {
                     unreachable!()
                 };
-                let (small, large) = if value {
-                    ((left, m), (right, n))
-                } else {
-                    ((right, n), (left, m))
-                };
-                r.record_addition_digits(tc, [small, (gap, k), large])?;
-                let result_slot = (if value {
-                    tc.env.prims.bool_true
-                } else {
-                    tc.env.prims.bool_false
-                })
-                .ok_or_else(|| KernelError::not_applicable("missing Bool constructor"))?;
-                let out = tc.env.store.cnst(result_slot, &[]);
                 let info = tc
                     .env
                     .get(id)
-                    .ok_or_else(|| KernelError::not_applicable("missing Nat.ble"))?;
-                let result = tc
-                    .env
-                    .get(result_slot)
-                    .ok_or_else(|| KernelError::not_applicable("missing Bool constructor"))?;
-                let fields = [
+                    .ok_or_else(|| KernelError::not_applicable("missing natural operation"))?;
+                let mut fields = vec![
                     ("e", e as u64),
-                    ("e_prime", out as u64),
                     ("f", f as u64),
                     ("op", op as u64),
                     ("c", id as u64),
                     ("t", info.ty as u64),
-                    ("result_slot", result_slot as u64),
-                    ("result_type", result.ty as u64),
                     ("a", a as u64),
                     ("b", b as u64),
                     ("A", left as u64),
                     ("B", right as u64),
-                    ("gap", gap as u64),
                 ];
-                let mut premises = vec![
-                    (2, r.constant_fact_rank(info)?),
-                    (3, r.constant_fact_rank(result)?),
-                ];
+                let mut premises = vec![(2, r.constant_fact_rank(info)?)];
+                let (rule, out) = if name == "sub" {
+                    if order.is_lt() {
+                        ("red-nat-sub-trunc", tc.env.store.nat_lit(0u32.into()))
+                    } else {
+                        ("red-nat-sub", gap)
+                    }
+                } else {
+                    let (rule, value) = match (name, order) {
+                        ("beq", std::cmp::Ordering::Equal) => ("red-nat-beq-true", true),
+                        ("beq", std::cmp::Ordering::Less) => ("red-nat-beq-less", false),
+                        ("beq", std::cmp::Ordering::Greater) => ("red-nat-beq-greater", false),
+                        (_, std::cmp::Ordering::Greater) => ("red-nat-ble-false", false),
+                        _ => ("red-nat-ble-true", true),
+                    };
+                    let slot = (if value {
+                        tc.env.prims.bool_true
+                    } else {
+                        tc.env.prims.bool_false
+                    })
+                    .ok_or_else(|| KernelError::not_applicable("missing Bool constructor"))?;
+                    let result = tc
+                        .env
+                        .get(slot)
+                        .ok_or_else(|| KernelError::not_applicable("missing Bool constructor"))?;
+                    premises.push((3, r.constant_fact_rank(result)?));
+                    fields.extend([
+                        ("result_slot", slot as u64),
+                        ("result_type", result.ty as u64),
+                    ]);
+                    (rule, tc.env.store.cnst(slot, &[]))
+                };
+                if rule != "red-nat-beq-true" {
+                    let forward = order.is_lt() || (order.is_eq() && name == "ble");
+                    let (small, large) = if forward {
+                        ((left, m), (right, n))
+                    } else {
+                        ((right, n), (left, m))
+                    };
+                    r.record_addition_digits(tc, [small, (gap, k), large])?;
+                    if rule != "red-nat-sub" {
+                        fields.push(("gap", gap as u64));
+                    }
+                }
+                fields.push(("e_prime", out as u64));
                 r.optional_eq(tc, a, left, 0, &mut premises)?;
                 r.optional_eq(tc, b, right, 1, &mut premises)?;
-                let rule = if value {
-                    "red-nat-ble-true"
-                } else {
-                    "red-nat-ble-false"
-                };
                 Ok((out, r.push(rule, &fields, &premises, true)?))
             });
         }
