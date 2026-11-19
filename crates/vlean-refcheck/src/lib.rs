@@ -78,8 +78,8 @@ fn natural(value: u64) -> Result<u64> {
     Ok(value)
 }
 
-/// Default replay rank width. Circuit widths are a separate design parameter.
-pub const DEFAULT_RANK_BITS: u32 = 30;
+/// Widest rank accepted by the shared certificate intake.
+pub const DEFAULT_RANK_BITS: u32 = vlean_cert::width::INTEGER_LIMIT.ilog2();
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Core {
@@ -107,8 +107,9 @@ pub fn check(certificate: &Certificate) -> Result<CheckedBatch> {
 pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result<CheckedBatch> {
     require(
         (1..=DEFAULT_RANK_BITS).contains(&rank_bits),
-        "rank width must be between 1 and 30 bits",
+        "rank width must be between 1 and 28 bits",
     )?;
+    certificate.validate_widths()?;
     let rank_limit = 1 << rank_bits;
     let mut stores = Stores::new(certificate, rank_limit)?;
     let boundary = boundary::Boundary::new(certificate, &stores)?;

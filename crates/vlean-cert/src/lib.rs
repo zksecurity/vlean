@@ -13,6 +13,7 @@ use std::{
 
 pub mod inductive;
 pub mod schema;
+pub mod width;
 
 pub type Id = u64;
 pub type Digest = [u32; 8];

@@ -3506,7 +3506,7 @@ on input ids. The checker validates ranked rules in increasing rank, with exact 
 at each selected premise rank. Each admitted slot needs its own admission fact. Only an
 import with the corresponding digest binding provides a rank-zero constant fact.
 
-The replay profile uses 30-bit store ids and natural fields. Rank width defaults to 30 bits
+The shared intake profile uses 30-bit wire store ids and 28-bit natural fields (section 11.18). Rank width defaults to 28 bits
 and can be narrowed with `check_with_rank_bits` or `--rank-bits`. Rank zero belongs to imports.
 Circuit widths remain in Appendix E. The native digest walk detects cycles across admitted
 slots and expressions. With valid import bindings it returns the ordered import and export
@@ -4660,6 +4660,18 @@ kernel judgment. The certificate and measurement report are in
 `docs/reports/eq-axiom-set-id-certificate.json` and
 `docs/reports/quotient-string-preflight.json`. Implementation stopped
 before any rule was added.
+
+Both public checkers now call the certificate crate's width validator before
+replay or repacking. The wire limit is 30 bits for identifiers in all six
+stores and references to them. This covers sparse expression, level,
+expression-array, level-array, slot and axiom-set identifiers. K previously
+checked only their dense replacements. The reverse difference affected ranks
+and numeric payloads that K carries unchanged. Intake now bounds these to
+28 bits, including slot, conclusion and premise ranks, universe indices,
+store bounds and lengths, and integer fields in import openings and rules.
+The reference checker can additionally request a narrower rank profile.
+The preserved Eq certificate now fails at intake with the same diagnostic in
+both checkers. This change adds no AIR or bus interaction.
 
 ## 12. Security checklist
 

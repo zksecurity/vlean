@@ -3767,3 +3767,101 @@ fn changing_only_the_primitive_pin_unbalances_only_the_address_bus() {
         "primitive slot with a different pinned address",
     );
 }
+
+#[test]
+fn certificate_identifier_widths_agree_before_repacking() {
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+    let reject = |cert: &Certificate, expected: &str| {
+        assert_eq!(
+            vlean_refcheck::check(cert).unwrap_err().to_string(),
+            expected
+        );
+        assert_eq!(
+            circuit.traces(cert, &vk).map(drop).unwrap_err().to_string(),
+            expected
+        );
+    };
+    let fixture = Certificate::read(
+        include_bytes!("../../../docs/reports/eq-axiom-set-id-certificate.json").as_slice(),
+        vlean_cert::Format::Json,
+        1 << 20,
+    )
+    .unwrap();
+    let reason = "certificate identifier exceeds 30 bits";
+    reject(&fixture, reason);
+
+    let cert = emit(PHASE, &["baseP"]);
+    const LIMIT: u64 = vlean_cert::width::ID_LIMIT;
+    for change in [
+        |c: &mut Certificate| c.stores.expressions.rows[0].seq = LIMIT,
+        |c: &mut Certificate| c.stores.levels.rows[0].seq = LIMIT,
+        |c: &mut Certificate| c.stores.expression_arrays.rows[0].seq = LIMIT,
+        |c: &mut Certificate| c.stores.level_arrays.rows[0].seq = LIMIT,
+        |c: &mut Certificate| c.slots.rows[0].seq = LIMIT,
+    ] {
+        let mut bad = cert.clone();
+        change(&mut bad);
+        reject(&bad, reason);
+    }
+    // Reuse the preserved Eq certificate with the largest legal set id. This
+    // also puts reference-typed rule fields above the numeric payload limit.
+    let mut sparse = fixture;
+    sparse.stores.axiom_sets[0].id = LIMIT - 1;
+    for r in &mut sparse.stores.expressions.rows {
+        r.node.ax = LIMIT - 1;
+    }
+    for r in &mut sparse.slots.rows {
+        r.node.ax = LIMIT - 1;
+    }
+    for r in &mut sparse.rules {
+        for f in r.fields.values_mut() {
+            if *f == Field::Integer(LIMIT) {
+                *f = Field::Integer(LIMIT - 1);
+            }
+        }
+    }
+    let checked = vlean_refcheck::check(&sparse).unwrap();
+    let traces = circuit.traces(&sparse, &vk).unwrap();
+    engine.debug(&circuit.airs(), &proving_ctx(&traces));
+    assert_eq!(
+        checked.export_root,
+        hash::to_u32s(
+            &traces[EXPORTS_AIR].as_ref().unwrap().public_values[..]
+                .try_into()
+                .unwrap()
+        )
+    );
+
+    let mut numeric = sparse.clone();
+    let field = numeric
+        .rules
+        .iter_mut()
+        .find_map(|row| {
+            let schema = vlean_cert::schema::catalog().rule(&row.rule).unwrap();
+            let (key, _) = schema
+                .fields
+                .iter()
+                .find(|(_, ty)| **ty == vlean_cert::schema::FieldType::Natural)?;
+            row.fields.get_mut(key)
+        })
+        .unwrap();
+    *field = Field::Integer(crate::INTEGER_LIMIT.into());
+    reject(&numeric, "certificate natural exceeds 28 bits");
+    let mut admission = cert.clone();
+    admission.slots.rows[0].node.role = vlean_cert::SlotRole::Admitted {
+        rank: crate::INTEGER_LIMIT.into(),
+    };
+    reject(&admission, "admission rank out of range");
+    let mut bad = cert.clone();
+    bad.exports[0] = LIMIT;
+    reject(&bad, reason);
+    let mut bad = cert;
+    bad.rules
+        .iter_mut()
+        .find(|r| r.rank.is_some())
+        .unwrap()
+        .rank = Some(crate::INTEGER_LIMIT.into());
+    reject(&bad, "conclusion rank out of range");
+}

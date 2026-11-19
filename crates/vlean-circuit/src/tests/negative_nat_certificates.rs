@@ -371,7 +371,7 @@ fn a_product_must_hold_over_the_integers() {
         r.fields.insert(k.into(), Field::Integer(val));
     }
     bad.rules.push(r);
-    rejected(&m, &bad, "integer exceeds reference width", None, true);
+    rejected(&m, &bad, "certificate natural exceeds 28 bits", None, true);
 }
 
 // Use base one so the complete square-and-multiply chain at either boundary

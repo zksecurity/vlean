@@ -368,6 +368,7 @@ fn malformed_witnesses_are_rejected_in_debug_and_cpu_proving() {
     let limit = u64::from(crate::INTEGER_LIMIT);
     unused.rank = Some(limit - 1);
     rank.rules.push(unused);
+    vlean_refcheck::check(&rank).unwrap();
     let traces = circuit.traces(&rank, &vk).unwrap();
     engine.debug(&circuit.airs(), &proving_ctx(&traces));
     rank.rules.last_mut().unwrap().rank = Some(limit);

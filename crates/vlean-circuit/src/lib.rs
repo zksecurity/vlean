@@ -38,7 +38,7 @@ pub const IMPORTS_AIR: usize = 2;
 pub const EXPORTS_AIR: usize = 3;
 
 /// Exclusive bound on IDs, ranks and the natural fields of the native circuit.
-pub const INTEGER_LIMIT: u32 = 1 << 28;
+pub use vlean_cert::width::INTEGER_LIMIT;
 
 /// One registered AIR: a standalone `Spec`, or a selector group of row-local rule AIRs.
 #[derive(Clone)]
@@ -172,6 +172,7 @@ impl KernelCircuit {
         certificate: &vlean_cert::Certificate,
         vk: &MultiStarkVerifyingKey<SC>,
     ) -> eyre::Result<vlean_spike::interactions::Traces> {
+        certificate.validate_widths()?;
         // A rule the schema marks `reference_only` has no AIR. The mechanism is kept for rules
         // that the reference checker replays before their circuit exists; since the nested seal
         // has AIRs no catalogue rule is reference-only (a test in `vlean-cert` checks this).
