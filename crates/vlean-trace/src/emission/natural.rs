@@ -60,6 +60,32 @@ impl Recording {
         Ok((lit, i))
     }
 
+    fn literal_equality(
+        &mut self,
+        tc: &mut TypeChecker<'_>,
+        arg: E,
+        literal: E,
+        index: usize,
+        premises: &mut Vec<(usize, u64)>,
+    ) -> R<()> {
+        if arg != literal {
+            let key = self.key(
+                "natural-literal-equality",
+                &[],
+                vec![arg as u64, literal as u64],
+            );
+            let rank = if let Some(&rank) = self.memo.get(&key) {
+                rank
+            } else {
+                let rank = self.defeq(tc, arg, literal)?;
+                self.memo_insert(key, rank);
+                rank
+            };
+            premises.push((index, rank));
+        }
+        Ok(())
+    }
+
     pub(super) fn try_literal_successor(
         &mut self,
         tc: &mut TypeChecker<'_>,
@@ -99,7 +125,7 @@ impl Recording {
                 ("t", info.ty as u64),
             ];
             let mut premises = vec![(0, r.constant_fact_rank(info)?)];
-            r.optional_eq(tc, a, pred, 1, &mut premises)?;
+            r.literal_equality(tc, a, pred, 1, &mut premises)?;
             Ok((out, r.push("red-nat-succ-lit", &fields, &premises, true)?))
         })
     }
@@ -180,8 +206,8 @@ impl Recording {
                     ("c", id as u64),
                     ("t", info.ty as u64),
                 ];
-                r.optional_eq(tc, a, left, 0, &mut premises)?;
-                r.optional_eq(tc, b, right, 1, &mut premises)?;
+                r.literal_equality(tc, a, left, 0, &mut premises)?;
+                r.literal_equality(tc, b, right, 1, &mut premises)?;
                 fields.extend(aux);
                 Ok((out, r.push(rule, &fields, &premises, true)?))
             });
@@ -258,8 +284,8 @@ impl Recording {
                     }
                 }
                 fields.push(("e_prime", out as u64));
-                r.optional_eq(tc, a, left, 0, &mut premises)?;
-                r.optional_eq(tc, b, right, 1, &mut premises)?;
+                r.literal_equality(tc, a, left, 0, &mut premises)?;
+                r.literal_equality(tc, b, right, 1, &mut premises)?;
                 Ok((out, r.push(rule, &fields, &premises, true)?))
             });
         }

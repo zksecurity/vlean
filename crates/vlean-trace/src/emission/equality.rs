@@ -188,6 +188,13 @@ impl Recording {
             if matches!(tc.env.store.node(literal), ExprNode::NatLit(_))
                 && matches!(tc.env.store.node(tc.env.store.app_fn(other)), ExprNode::Const(c, _) if Some(c) == tc.env.prims.nat_zero || Some(c) == tc.env.prims.nat_succ)
             {
+                if let Some((value, rank)) = self.try_literal_successor(tc, other)? {
+                    return if other == a {
+                        self.reduced_equality(tc, a, b, (value, Some(rank)), (b, None))
+                    } else {
+                        self.reduced_equality(tc, a, b, (a, None), (value, Some(rank)))
+                    };
+                }
                 let ctor = self.expand_nat_literal(tc, literal)?;
                 return if literal == a {
                     self.reduced_equality(tc, a, b, ctor, (b, None))

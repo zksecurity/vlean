@@ -362,6 +362,9 @@ impl Recording {
                 let (out, second) = self.reduce_explained(tc, mid, true, stuck)?;
                 return Ok((out, self.compose(e, mid, out, first, second)?));
             }
+            if let Some((out, rank)) = self.try_literal_successor(tc, e)? {
+                return Ok((out, Some(rank)));
+            }
             if tc.is_delta(e).is_some() {
                 let (mid, first) = self.delta_step(tc, e)?;
                 let (out, second) = self.reduce_explained(tc, mid, true, stuck)?;
@@ -378,9 +381,6 @@ impl Recording {
                 }
             }
             return Ok((e, None));
-        }
-        if let Some((out, rank)) = self.try_literal_successor(tc, e)? {
-            return Ok((out, Some(rank)));
         }
         let (mid, first) = match tc.env.store.node(e) {
             ExprNode::Let(a, v, b) => {
