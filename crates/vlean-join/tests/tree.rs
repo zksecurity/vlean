@@ -125,17 +125,43 @@ fn closed_init_tree() -> Result<()> {
         imports += openings.len();
         let proof = vlean_spike::kernel::circuit::prove(&engine, &pk, &k.traces(&certs[i], &vk)?)?;
         let qs = c.exports.iter().map(payload).collect::<Vec<_>>();
-        let p = link.prove(
-            &proof,
-            &Boundary {
-                before,
-                anchor: before,
-                anchor_path: &[],
-                append: i > 0,
-                imports: &openings,
-                export_payloads: &qs,
-            },
-        )?;
+        let boundary = Boundary {
+            before,
+            anchor: before,
+            anchor_path: &[],
+            append: i > 0,
+            imports: &openings,
+            export_payloads: &qs,
+        };
+        if i == 0 {
+            // The link introduces K.cache. Its actual committed K DAG is authenticated
+            // at J0. Keep every link row and the actual DAG, change one advertised limb,
+            // and prove the resulting statement under the real L key.
+            let mut ctx = link.proving_ctx(&proof, &boundary)?;
+            ctx.per_trace[0].1.public_values[1] += F::ONE;
+            let leaf = Engine::new(link.pk.params.clone());
+            let bad = leaf
+                .prove(&leaf.device().transport_pk_to_device(&link.pk), ctx)
+                .map_err(|e| eyre::eyre!("link cache fixture: {e:?}"))?;
+            leaf.verify(&link.pk.get_vk(), &bad)
+                .map_err(|e| eyre::eyre!("{e:?}"))?;
+            assert_ne!(
+                bad.public_values[0][1..9],
+                bad.trace_vdata[3].as_ref().unwrap().cached_commitments[0]
+            );
+            let ctx = first.proving_ctx(&[bad], Mode::Replace(&[]))?;
+            let internal = Engine::new(first.proving_key().params.clone());
+            let result = internal.prove(
+                &internal
+                    .device()
+                    .transport_pk_to_device(first.proving_key()),
+                ctx,
+            );
+            // CachedCommitBus has exactly one unmatched receive and send. The
+            // original advertised limb is used in the passing J0 lift below.
+            assert!(format!("{:?}", result.err()).contains("NonZeroRootSum"));
+        }
+        let p = link.prove(&proof, &boundary)?;
         Engine::new(link.pk.params.clone())
             .verify(&link.pk.get_vk(), &p)
             .map_err(|e| eyre::eyre!("{e:?}"))?;
