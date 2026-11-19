@@ -438,12 +438,29 @@ fn quotient_reduction_requires_the_eliminator_constructor_and_function() {
         c.rules
             .push(rule("concat-nil", &[("a", through), ("b", 0)]));
         c.rules.push(r);
-        rejected(
-            &m,
-            &c,
-            "wrong quotient head kind",
-            Expect::Air("group-quotient"),
+        let (air, member) = m.circuit.locate("red-quot-ind").unwrap();
+        let crate::Table::Group(group) = &m.circuit.tables[air - 2] else {
+            unreachable!()
+        };
+        let traces = m.traces(&c);
+        let matrix = &traces[air].as_ref().unwrap().matrix;
+        let failures: Vec<_> = matrix
+            .values
+            .chunks_exact(matrix.width)
+            .flat_map(|values| group.failures(values))
+            .collect();
+        // These are the two slot.kind equations in red-quot-ind, in
+        // standalone assertion order. The Address lookup also rejects Eq.
+        assert_eq!(
+            failures,
+            [crate::air::Label::Member {
+                member: member.unwrap(),
+                index: if replace_major { 48 } else { 36 },
+            }]
         );
+        assert!(m.unbalanced_buses(&traces).contains(&Bus::Address.index()));
+        let err = vlean_refcheck::check(&c).unwrap_err().to_string();
+        assert!(err.contains("wrong quotient head kind"), "{err}");
     }
     let mut c = cert.clone();
     let mut r = original.clone();

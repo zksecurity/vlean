@@ -1255,3 +1255,5 @@ fn string_member_constraints_and_interactions_cover_real_rows() {
     assert_eq!(key.constraints.constraint_idx.len(), 139);
     assert_eq!(key.interactions.len(), 280);
 }
+
+mod quotient_string;
