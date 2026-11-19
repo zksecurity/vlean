@@ -1615,6 +1615,68 @@ The pass-through had 25,288,841 cells and exposed the same subject and context l
 The rerun used the stage commands above with the regenerated certificate.
 [Full stage measurements and boundary regressions](docs/reports/primitive-removal.json)
 
+### 10.5 Link specification
+
+**Finding that would change the design.** In K, a singleton export is a bare core digest.
+If link accepts an arbitrary digest as a core, a witness can take K's entire nonempty internal
+root (or its tagged empty root) as one core and export a singleton at any stratum. Both root
+comparisons pass without a hash collision. Require one outer `CORE` compression lookup on
+**every** link export singleton. Its witness is the payload chain of the core. This change is
+local to link and preserves K's two public digests and all importer roots.
+
+**Specified statement.** One link verifies exactly one K proof. Write its boundary as two ordered
+sequences of core occurrences, imports `a[0..u)` and exports `b[0..n)`, committed as below.
+There exists one batch stratum `s`. For every import occurrence there is a stratum `t[i] < s`
+and a tagged Merkle opening of `LEAF(t[i],a[i])` to C. S is the canonical tree on
+`LEAF(s,b[j])` in increasing j. Thus for any context tree with root C this batch witnesses
+`Cov(S,C)` of section 7.2. A membership opening authenticates the branch; siblings are digests.
+A link in isolation need not exhibit trees for opaque siblings, or exhibit C at all when u = 0.
+At closure C = S, the subject construction supplies the tree. K can commit unused imports or
+repeat an import or export. Exactness here is occurrence-for-occurrence equality with that
+proof's boundary, independent of how many times a kernel rule used each imported fact.
+
+**Specified public values** (BabyBear limbs, offsets local to the AIR).
+
+| AIR, offsets | Field | Limbs | Link value |
+|---|---|---:|---|
+| 0, 0 | `internal_flag` | 1 | 0 (leaf preset, K child) |
+| 0, 1–16 | `app_vk_commit` | 8 + 8 | cached constraint-DAG commitment for K, then K VK pre-hash |
+| 0, 17–32 | `leaf_vk_commit` | 16 | zero |
+| 0, 33–48 | `internal_for_leaf_vk_commit` | 16 | zero |
+| 0, 49 | `recursion_depth` | 1 | 0 |
+| 0, 50–65 | `internal_recursive_vk_commit` | 16 | zero |
+| 1, 0–7 | `subject` (S) | 8 | tagged export-leaf tree |
+| 1, 8–15 | `context` (C) | 8 | common root of the import openings, selected by the planner |
+
+**Specified hashes and K binding.** Let P(x,y) be the first eight limbs of the pinned width-16
+Poseidon2 permutation on x || y. Write H(k) for the eight-limb header (k,0,…,0), H(k,s) for
+(k,s,0,…,0), and Z for eight zeros. Use the exact compression bus of section 10.3.
+
+| Quantity | Formula |
+|---|---|
+| Core payload chain q and core | q = P(P(address,info),axiom_set_digest), core = P(H(81),q) |
+| K import AIR 2, limbs 0–7 | A[0] = Z, A[i+1] = P(A[i],a[i]), imports = A[u] |
+| K export AIR 3, limbs 0–7 | empty P(H(86),Z), singleton core, branch P(H(85),P(left,right)) |
+| Accumulator | empty P(H(84),Z), leaf P(H(82,s),core), branch P(H(83),P(left,right)) |
+
+Both export trees split a sequence of length n > 1 after the largest power of two strictly
+below n. The importer supplies declaration address, info and axiom-set digest via
+`vlean_import::Import::core`; the reference boundary takes the selected cores in certificate
+order and calls `vlean_hash::export_tree`. K certifies its selected sequence, including the
+empty sequence. Link uses the same split for both trees at each node. The CORE opening checks
+only the outer tag; K already checked the core contents.
+
+The import fold is **untagged**. Giving it an import tag in link would reject honest proofs.
+Its type comes from the fixed (proof index, AIR index, limb index) at which it is received.
+It never serves directly as an accumulator root or leaf. Even if two public digests happen to
+have equal limbs the corresponding constraints must both hold. For lists of equal length,
+peeling a common final digest backwards either gives identical inputs at each step or violates
+hash binding. For unequal lengths this argument reaches a nonempty prefix with digest Z.
+The current boundary therefore also needs infeasibility of a reachable nonempty fold back to
+its IV. This is a fixed-target assumption on the chain, beyond a collision-only argument for
+tagged objects. To remove that assumption, the smallest coordinated change would forbid a zero
+digest after any live fold step in both K and link. B1 specifies the existing K boundary.
+
 ## 11. Witness generation
 
 ```
