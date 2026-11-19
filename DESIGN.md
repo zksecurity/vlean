@@ -2017,8 +2017,8 @@ It independently checked the PV offsets, interval split, row ranks and size arit
 The production link key registers all five link-specific AIRs from section 10.5.
 A link proof verifies one K proof at app(24) and exposes the ordered export-leaf
 tree and the common import context. The standalone native check is a test helper.
-It verifies the STARK, checks both public-value vectors, pins K using independent
-key generation and checks the actual cached DAG commitment in AIR 3. A final
+It verifies the STARK with a link VK independently derived from trusted K, checks
+both public-value vectors, pins K and requires exactly one matching cache in AIR 3. A final
 root still requires the parent checks in section 10.5. [Link prover and AIRs](crates/vlean-link/src/lib.rs)
 
 **Measured K and pass-through sizes.** Each row below used one declaration from the
@@ -2130,8 +2130,8 @@ real key generations and isolates the stock pre-hash receive.
 
 | Mutation | Rejection checked |
 |---|---|
-| Import at the batch stratum, or at a later stratum | Import-row byte gap equation |
-| Path to another root | Final path-row equality with C |
+| Import at the batch stratum, or at a later stratum | Byte lookup on a negative gap after satisfying the field equation |
+| Path to another root | Path balance when the internally consistent opening carries a different C |
 | Path one level short or one level long | Occurrence and remaining-length balance on Path |
 | Two paths reuse one occurrence index | Path multiset |
 | Missing or extra import opening | ImportEnd fold digest |
@@ -2142,11 +2142,15 @@ real key generations and isolates the stock pre-hash receive.
 | Branch root or empty root presented as a singleton core | Outer CORE compression, with the leaf hash and Tree balance satisfied |
 | Padding switched on | Extra Tree provision |
 
-The honest fixtures include paths of length zero and 256.
+The honest fixtures include paths of length zero and 256. Additional mutations
+cover a length of 257, a changed direction bit, a noncanonical split, a split
+exponent above 23, an inconsistent empty flag and a second fold end.
 Claude Opus 5.5 reviewed the statement and each AIR against section 10.5. It
 found no missing interaction or row constraint. Its objections led to independent
 K pin generation in the native tests, explicit witness and height checks, and a
-test of a missing actual cache. Its measurement review independently recomputed the
+test of a missing actual cache. A final review led to deriving the trusted link VK
+separately, isolating the negative-gap byte lookup and making the wrong-root path
+locally consistent before checking its bus. Its measurement review independently recomputed the
 query heights and stage totals and distinguished growth of the cached DAG from
 changes in child proof shape.
 

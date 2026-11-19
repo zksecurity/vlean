@@ -280,23 +280,71 @@ fn honest_balances() {
     f.balances(None);
     assert!(f.prove_and_verify());
 }
+fn reject_stratum(t: F) {
+    let mut f = Fixture::standard();
+    let row = f.row::<ImportRow<F>>(1, 0);
+    row.t[0] = t;
+    row.gap[0] = row.s - t - F::ONE;
+    // Keep the field equation true. The attempted negative gap has no
+    // integer byte opening, even with the provider counts adjusted.
+    let range = &mut f.traces[7].common_main;
+    let old_t = range
+        .values
+        .chunks_exact_mut(range.width)
+        .find(|r| r[1] == F::ZERO)
+        .unwrap();
+    old_t[1] = t;
+    let old_gap = range
+        .values
+        .chunks_exact_mut(range.width)
+        .find(|r| r[1] == F::ONE)
+        .unwrap();
+    old_gap[0] = F::ZERO;
+    f.check_row(1);
+    f.bad_bus(2);
+}
 #[test]
 fn same_stratum() {
-    let mut f = Fixture::standard();
-    f.row::<ImportRow<F>>(1, 0).t[0] = F::TWO;
-    f.bad_row(1);
+    reject_stratum(F::TWO);
 }
 #[test]
 fn later_stratum() {
-    let mut f = Fixture::standard();
-    f.row::<ImportRow<F>>(1, 0).t[0] = F::from_u32(3);
-    f.bad_row(1);
+    reject_stratum(F::from_u32(3));
 }
+
 #[test]
 fn wrong_context() {
     let mut f = Fixture::standard();
-    f.row::<PathRow<F>>(2, 1).context = ZERO;
-    f.bad_row(2);
+    let last = f.row::<PathRow<F>>(2, 1);
+    let old_inner = last.inner;
+    let old_sibling = last.sibling;
+    let current = last.current;
+    last.sibling = ZERO;
+    last.inner = hash::compress(&current, &ZERO);
+    let inner = last.inner;
+    let node = header(tag::NODE, F::ZERO);
+    last.out = hash::compress(&node, &inner);
+    let context = last.out;
+    last.context = context;
+    f.row::<PathRow<F>>(2, 0).context = context;
+    // Change the two Poseidon2 provisions as well. The self-consistent path
+    // now opens to a different root from the one demanded by the import.
+    let hashes = &mut f.traces.last_mut().unwrap().common_main;
+    for (x, old_y, y, out) in [
+        (current, old_sibling, ZERO, inner),
+        (node, old_inner, inner, context),
+    ] {
+        let row = hashes
+            .values
+            .chunks_exact_mut(hashes.width)
+            .find(|r| r[1..9] == x && r[9..17] == old_y)
+            .unwrap();
+        row[9..17].copy_from_slice(&y);
+        row[17..].copy_from_slice(&out);
+    }
+    f.check_row(2);
+    f.balances(Some(HASH));
+    f.bad_bus(PATH);
 }
 #[test]
 fn path_one_level_short() {
@@ -474,4 +522,50 @@ fn different_kernel_key() {
         || f.balances(Some(3)),
         "LogUp multiset equality check failed",
     );
+}
+
+#[test]
+fn path_length_257() {
+    let mut f = Fixture::standard();
+    f.row::<ImportRow<F>>(1, 0).d = F::from_usize(257);
+    f.check_row(1);
+    f.bad_bus(2);
+}
+#[test]
+fn wrong_direction() {
+    let mut f = Fixture::standard();
+    f.row::<PathRow<F>>(2, 0).dir = F::ZERO;
+    f.check_row(2);
+    f.bad_bus(HASH);
+}
+#[test]
+fn noncanonical_split() {
+    let mut f = Fixture::standard();
+    // Root has length three: m=1 would leave a longer right subtree.
+    let a = f.row::<BranchRow<F>>(4, 1);
+    a.e = F::ZERO;
+    a.m = F::ONE;
+    a.gap[0] = F::ONE;
+    a.slack[0] = -F::ONE;
+    f.check_row(4);
+    f.bad_bus(2);
+}
+#[test]
+fn oversized_split_exponent() {
+    let mut f = Fixture::standard();
+    f.row::<BranchRow<F>>(4, 1).e = F::from_usize(24);
+    f.check_row(4);
+    f.bad_bus(2);
+}
+#[test]
+fn empty_flag_on_nonempty_tree() {
+    let mut f = Fixture::standard();
+    f.row::<Statement<F>>(0, 0).b = F::ZERO;
+    f.bad_row(0);
+}
+#[test]
+fn second_end_after_fold() {
+    let mut f = Fixture::standard();
+    f.row::<ImportRow<F>>(1, 3).end = F::ONE;
+    f.bad_row(1);
 }

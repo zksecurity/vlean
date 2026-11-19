@@ -13,7 +13,7 @@ use vlean_trace::{
 };
 
 fn standalone(
-    link: &LinkProver,
+    trusted_vk: &MultiStarkVerifyingKey<SC>,
     proof: &Proof<SC>,
     pin: VkCommit<F>,
     subject: Digest,
@@ -36,12 +36,11 @@ fn standalone(
             .trace_vdata
             .get(3)
             .and_then(Option::as_ref)
-            .and_then(|v| v.cached_commitments.first())
-            == Some(&pin.cached_commit),
+            .is_some_and(|v| v.cached_commitments.as_slice() == [pin.cached_commit]),
         "actual K DAG commitment"
     );
-    link.engine
-        .verify(&link.pk.get_vk(), proof)
+    Engine::new(trusted_vk.inner.params.clone())
+        .verify(trusted_vk, proof)
         .map_err(|e| eyre::eyre!("link STARK: {e:?}"))?;
     Ok(())
 }
@@ -90,11 +89,11 @@ fn check_batch(names: &[&str], empty_exports: bool) -> Result<()> {
     };
     let link = LinkProver::new(Arc::new(vk))?;
     let proof = link.prove(&kproof, &boundary)?;
-    let pin = trusted_pin();
-    standalone(&link, &proof, pin, subject, context)?;
+    let (trusted_vk, pin) = trusted_keys()?;
+    standalone(&trusted_vk, &proof, pin, subject, context)?;
     let mut other = pin;
     other.vk_pre_hash[0] += F::ONE;
-    assert!(standalone(&link, &proof, other, subject, context)
+    assert!(standalone(&trusted_vk, &proof, other, subject, context)
         .unwrap_err()
         .to_string()
         .contains("K key"));
@@ -104,7 +103,7 @@ fn check_batch(names: &[&str], empty_exports: bool) -> Result<()> {
         .unwrap()
         .cached_commitments
         .clear();
-    assert!(standalone(&link, &bad, pin, subject, context)
+    assert!(standalone(&trusted_vk, &bad, pin, subject, context)
         .unwrap_err()
         .to_string()
         .contains("actual K DAG"));
@@ -112,7 +111,7 @@ fn check_batch(names: &[&str], empty_exports: bool) -> Result<()> {
     spoofed.cached_commit[0] += F::ONE;
     let mut bad = proof.clone();
     bad.public_values[0][1] += F::ONE;
-    assert!(standalone(&link, &bad, spoofed, subject, context)
+    assert!(standalone(&trusted_vk, &bad, spoofed, subject, context)
         .unwrap_err()
         .to_string()
         .contains("actual K DAG"));
@@ -190,7 +189,7 @@ fn make_openings(
     (openings, leaves[0], qs)
 }
 
-fn trusted_pin() -> VkCommit<F> {
+fn trusted_keys() -> Result<(MultiStarkVerifyingKey<SC>, VkCommit<F>)> {
     let engine = Engine::new(app_params_with_100_bits_security(24));
     let (_, expected_k) = vlean_circuit::KernelCircuit::new().keygen(&engine);
     let expected_k = Arc::new(expected_k);
@@ -202,12 +201,14 @@ fn trusted_pin() -> VkCommit<F> {
         },
     );
     let parent_engine = Engine::new(leaf_params_with_100_bits_security());
-    VkCommit {
+    let pin = VkCommit {
         cached_commit: generator(&sub)
             .commit_child_vk(&parent_engine, &expected_k)
             .commitment,
         vk_pre_hash: expected_k.pre_hash,
-    }
+    };
+    let trusted_vk = LinkProver::new(expected_k)?.pk.get_vk();
+    Ok((trusted_vk, pin))
 }
 
 #[test]
@@ -243,7 +244,7 @@ fn measure_link() -> Result<()> {
                     .sum::<usize>()
         })
         .sum();
-    let pin = trusted_pin();
+    let (trusted_vk, pin) = trusted_keys()?;
     let subject = hash::leaf_tree(
         &checked
             .exports
@@ -315,7 +316,7 @@ fn measure_link() -> Result<()> {
         .prove(&link.device_pk, ctx)
         .map_err(|e| eyre::eyre!("{e:?}"))?;
     let elapsed = start.elapsed().as_secs_f64();
-    standalone(&link, &proof, pin, subject, context)?;
+    standalone(&trusted_vk, &proof, pin, subject, context)?;
     let path = std::env::var("VLEAN_LINK_REPORT")?;
     let group = fs::read_to_string("/proc/self/cgroup")?;
     let peak = fs::read_to_string(format!(
