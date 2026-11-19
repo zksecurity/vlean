@@ -61,6 +61,31 @@ fn branch(leaves: &[Digest], idx: usize) -> Vec<Level> {
     });
     path
 }
+fn prove_with_unused_tables(
+    key: &vlean_join::JoinKey,
+    children: &[Proof<SC>],
+    mode: Mode<'_>,
+) -> Result<Proof<SC>> {
+    let mut ctx = key.proving_ctx(children, mode)?;
+    for id in 42..=44 {
+        if !ctx.per_trace.iter().any(|(index, _)| *index == id) {
+            let width = key.proving_key().per_air[id].vk.params.width.common_main;
+            ctx.per_trace.push((
+                id,
+                AirProvingContext::simple_no_pis(RowMajorMatrix::new(F::zero_vec(width), width)),
+            ));
+        }
+    }
+    ctx.per_trace.sort_by_key(|(index, _)| *index);
+    let engine = Engine::new(key.proving_key().params.clone());
+    engine
+        .prove(
+            &engine.device().transport_pk_to_device(key.proving_key()),
+            ctx,
+        )
+        .map_err(|e| eyre::eyre!("{e:?}"))
+}
+
 fn check_native_pin_slots(
     first: &vlean_join::JoinKey,
     recursive: &vlean_join::JoinKey,
@@ -452,7 +477,8 @@ fn closed_init_tree() -> Result<()> {
     assert_eq!(combined.public_values[1], [m, hash::node(&mb, &a)].concat());
 
     // Rebuild a duplicate, regroup with E, then prune and retain one occurrence.
-    let dup = first.prove(
+    let dup = prove_with_unused_tables(
+        &first,
         &links[..1],
         Mode::Rearrange(&[Item::Open(m, &[]), Item::Open(m, &[]), Item::Branch]),
     )?;
@@ -498,23 +524,7 @@ fn closed_init_tree() -> Result<()> {
 
     let lift = first.prove(&links[..1], plain)?;
     close(&lift, &pins, m)?;
-    let mut extra = first.proving_ctx(&links[..1], plain)?;
-    for id in [43, 44] {
-        let width = first.proving_key().per_air[id].vk.params.width.common_main;
-        extra.per_trace.push((
-            id,
-            AirProvingContext::simple_no_pis(RowMajorMatrix::new(F::zero_vec(width), width)),
-        ));
-    }
-    let internal = Engine::new(first.proving_key().params.clone());
-    let with_zeros = internal
-        .prove(
-            &internal
-                .device()
-                .transport_pk_to_device(first.proving_key()),
-            extra,
-        )
-        .map_err(|e| eyre::eyre!("{e:?}"))?;
+    let with_zeros = prove_with_unused_tables(&first, &links[..1], plain)?;
     close(&with_zeros, &pins, m)?;
     let lifted = recursive.prove(&[lift], plain)?;
     close(&lifted, &pins, m)?;
