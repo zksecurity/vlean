@@ -215,6 +215,7 @@ The owner started steps 1 and 2 for `Init` on 2026-11-18.
 - [ ] **11. Judgment-leaf proposal** (decision 56, open question 19): written into `DESIGN.md`
       and independently reviewed. Not implemented.
 - [ ] **12. Link** (B1): specification in `DESIGN.md` section 10 first, then the AIRs.
+      Before fixing the link specification, measure the pass-through for a full-height leaf batch near the app(24) limit and record the unpadded second-level query AIR height.
 - [ ] **13. Join** (B2).
 - [ ] **14. Planner and native verifier** (B3), with batches by budget (decision 57).
 - [ ] **15. Multi-batch root** (B4) on a toy environment; building on a proven set; merging.
