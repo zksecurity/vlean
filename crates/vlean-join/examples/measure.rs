@@ -24,7 +24,46 @@ fn main() -> Result<()> {
     ensure!((1..=2).contains(&children.len()));
     let (_, vk) = vlean_circuit::KernelCircuit::new()
         .keygen(&Engine::new(app_params_with_100_bits_security(24)));
-    let (first, recursive) = vlean_join::generate_keys(Arc::new(vk))?;
+    let vk = Arc::new(vk);
+    let (first, recursive) = vlean_join::generate_keys(vk.clone())?;
+    if let Ok(count) = std::env::var("VLEAN_CHAIN_LIFTS") {
+        let count: usize = count.parse()?;
+        ensure!(
+            children.len() == 1 && count > 0,
+            "one recursive child per lift"
+        );
+        let mut proof = children.into_iter().next().unwrap();
+        let link = vlean_link::LinkProver::new(vk)?;
+        let pins = vlean_join::expected_keys(&link, &first, &recursive)?;
+        let after = proof.public_values[1][8..].try_into()?;
+        let check = |p: &Proof<SC>| {
+            vlean_join::verify_root(
+                &first,
+                &recursive,
+                p,
+                &pins,
+                vlean_join::Before::Empty,
+                after,
+            )
+        };
+        check(&proof)?;
+        ensure!(
+            proof.public_values[0][0] == F::TWO,
+            "requires a recursive child"
+        );
+        let start = Instant::now();
+        for step in 1..=count {
+            proof = recursive.prove(&[proof], vlean_join::Mode::Replace(&[]))?;
+            ensure!(proof.public_values[0][49] == F::TWO);
+            check(&proof)?;
+            println!(
+                "verified lift {step} of {count} at {:.2}s",
+                start.elapsed().as_secs_f64()
+            );
+        }
+        fs::write(out.with_extension("proof"), proof.encode_to_vec()?)?;
+        return Ok(());
+    }
     let flag = children[0].public_values[0][0].as_canonical_u32();
     let key = if flag == 0 { &first } else { &recursive };
     let pk = key.proving_key();
