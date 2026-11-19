@@ -347,27 +347,40 @@ fn changed_kernel_pv() {
     f.bad_bus(PV);
 }
 fn reject_root_as_core(root: Digest) {
-    let mut f = Fixture::new(2, &[ZERO], root);
-    let original = f.row::<LeafRow<F>>(3, 0).k;
-    let sub = hash::leaf(&root);
-    let leaf = f.row::<LeafRow<F>>(3, 0);
-    leaf.k = root;
-    leaf.subject = sub;
-    f.row::<Statement<F>>(0, 0).subtree = sub;
-    // Recompute the leaf provision on the substituted core. Inspect HASH on
-    // the singleton alone: exactly the outer CORE result must be incorrect.
-    let row = f.row::<LeafRow<F>>(3, 0);
-    assert_ne!(original, root);
-    assert_ne!(hash::compress(&header(tag::CORE, F::ZERO), &row.q), row.k);
-    let hashes = &mut f.traces.last_mut().unwrap().common_main;
-    let h = header(tag::LEAF, F::ZERO);
-    let provider = hashes
-        .values
-        .chunks_exact_mut(hashes.width)
-        .find(|r| r[1..9] == h && r[9..17] == original)
-        .unwrap();
-    provider[9..17].copy_from_slice(&root);
-    provider[17..].copy_from_slice(&sub);
+    let h = header(tag::CORE, F::ZERO);
+    let q = ZERO;
+    let actual = hash::compress(&h, &q);
+    assert_ne!(actual, root);
+    let x = hash::leaf(&root);
+    // Isolate L44. Both stock provisions evaluate real compressions. The
+    // substituted core's leaf and its entire singleton Tree tuple match.
+    let mut data = vec![F::ONE, F::ZERO];
+    data.extend(q);
+    data.extend(root);
+    data.extend(x);
+    let mut f = Fixture {
+        airs: vec![tables()[3].clone()],
+        traces: vec![AirProvingContext::simple(
+            RowMajorMatrix::new(data, 26),
+            vec![],
+        )],
+    };
+    f.provider(
+        TREE,
+        18,
+        F::ONE,
+        vec![[&[F::ZERO, F::ONE][..], &root, &x].concat()],
+    );
+    f.provider(
+        HASH,
+        24,
+        -F::ONE,
+        vec![
+            [h, q, actual].concat(),
+            [header(tag::LEAF, F::ZERO), root, x].concat(),
+        ],
+    );
+    f.check_row(0);
     f.balances(Some(TREE));
     f.bad_bus(HASH);
 }

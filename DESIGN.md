@@ -203,7 +203,7 @@ Components and proposed crates:
 
 ### 5.2 What the final proof asserts
 
-Under the computational interpretation of decision 77 (pending user confirmation) and the
+Under the computational interpretation of decision 77 (confirmed on 2026-11-19) and the
 four pinned key commitments, no efficient party can exhibit an accepted proof
 of `E` → R, a declaration triple (address, interface info, axiom set) failing section 5.1,
 and a typed opening of its leaf to R, except with negligible probability under the
@@ -3547,11 +3547,8 @@ Otherwise a prover could take any A → B and claim the left statement `E` → A
 | Item tree | Rearrange in J0 and J | new: like the paired branches with a free split, sizes strictly decreasing towards the items; about 60 columns |
 | Statement (AIR 1) | modes and public roots | rewritten in L, J0 and J |
 
-L then has 47 AIRs and about 1,940 columns before the statement AIR is rewritten (it has 25
-now), against the limit of 2,000; the removed stratum columns give some of that back. J0 and
-J keep 45 AIRs if the two new tables take the reserved positions 42 and 44, which preserves
-the argument of section 10.7 that both join keys select the same index encoding, and have
-about 1,840 columns. A table that a proof does not use contributes no trace. It still counts in
+**B1 correction, 2026-11-19.** Use the reviewed per-key inventories of sections 10.10
+and 10.11. Both join keys register the same indices. A table that a proof does not use contributes no trace. It still counts in
 the key: in the AIR and column budgets and in the constraint DAG that the parent commits.
 Both join keys register the same tables.
 
@@ -3608,9 +3605,10 @@ unused below is constrained zero on that kind.
 | Double | r,A,B,T,S | L1 or join1 starts, L46 or join42 receives and continues |
 | Item | i,n,X,T | join1 starts, join44 receives and sends its two children |
 
-Use separate permutation buses starting at sub.next_bus_idx()+1 in the order End,
-Path, Tree, Double, Item, with consistency at +0. Keys only register the interactions
-they use. Send is a demand (+count), receive a provision (−count), both weight one.
+**B1 clarification, 2026-11-19.** In each key let base be its verifier sub-circuit's
+`sub.next_bus_idx()`. The stock `PvsAirConsistencyBus` uses base + 0. End, Path, Tree,
+Double and Item have fixed offsets +1, +2, +3, +4 and +5 respectively in L, J0 and J.
+Each key registers only its specified interactions and preserves the gaps. Send is a demand (+count), receive a provision (−count), both weight one.
 The global interaction-height bound below the field order makes these integer multiset
 equalities. The stock compress demand P(x,y)=z sends (x,y,z), byte(t) sends (t,8),
 power(e,m) sends (e,m), each with positive count and weight one. The stock tables
@@ -3655,7 +3653,7 @@ row performs the equality even for an opening with no levels.
 v look up Kx=P(H(81),q) and X=P(H(82),Kx), and receive Tree(i,1,Kx,X). L45 has
 columns v,i,e,m,nb[3],gap[3],slack[3],KL,KR,XL,XR,KI,XI,Kx,X. On boolean v
 check the nine bytes and byte(23−e), look up power(e,m) and set n=U(nb).
-Require U(gap)=n−m−1 and U(slack)=2m−n. Receive Tree(i,n,Kx,X) and send
+**B1 clarification, 2026-11-19.** On v require U(gap)=n−m−1 and U(slack)=2m−n. Receive Tree(i,n,Kx,X) and send
 Tree(i,m,KL,XL), Tree(i+m,n−m,KR,XR). Look up KI=P(KL,KR), Kx=P(H(85),KI),
 XI=P(H(83),XL), X=P(XI,XR), each on v. The byte and power tables force
 0≤e≤23 and m<n≤2m over integers. Paths from the single root partition [0,n)
@@ -3682,7 +3680,8 @@ opens each imported core under V. Double opens Dg to V and B to W along the same
 The Link case of the lemma puts a challenged entry under an unchanged sibling, Dg in
 append, or the certified export tree X.
 
-**Trace construction.** Start with the ordered occurrences for the actual child proof,
+**Trace construction.** **B1 clarification, 2026-11-19.** Section 10.12 describes the
+in-memory link witness supplied by the planner. Start with the ordered occurrences for the actual child proof,
 its exact VK and committed DAG. Recompute I,Kx,X and require the child PVs to match;
 emit one import row per occurrence followed by end, paired export rows by the canonical
 split, one path step per level and one done per start. Construct the anchor endpoints

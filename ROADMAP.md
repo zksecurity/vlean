@@ -19,7 +19,7 @@ the glossary (Appendix C), the stack notes (Appendix D), and the list of things 
   open questions (section 14), write the answer into the design document, remove the item from the
   list, and add a row to the decision log if a real choice was made. Tick the box here.
 - **Do not reopen user decisions.** Rows marked "User" in the decision log (rows 1 to 18, 22, 30 to 33,
-  35, 36, 38, 49, 50, 53 to 56, 66 to 72 (67, 68 and 70 are superseded), 74, 75, and the revisions of rows 2 and 18) were decided or confirmed by the user. If a step
+  35, 36, 38, 49, 50, 53 to 56, 66 to 72 (67, 68 and 70 are superseded), 74, 75, 77, and the revisions of rows 2 and 18) were decided or confirmed by the user. If a step
   shows one of them is wrong, stop and report; do not work around it.
 - **Pinned stack.** stark-backend tag `v2.1.0` (commit `a6b4761`) and openvm commit `df4e8c5`;
   Lean `v4.36.0`, lean4export `df81913`, Mathlib `7bf7466` (Appendix B); Rust 1.100.0
