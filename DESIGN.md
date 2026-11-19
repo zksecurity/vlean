@@ -1675,7 +1675,8 @@ only the outer tag because K already checked the core contents. See the [K bound
 same committed output using the constructors above. In a forward derivation each compression
 half is a prescribed header, an allowed base value (including Z and encoded payload blocks),
 or a reachable forward hash output. A Merkle opening may supply a free sibling at each level.
-For a CORE opening link supplies q and must match the tagged result to K's tree. Binding
+The competing link import must satisfy AIR 42's fold, stratum and membership checks. For an
+export CORE opening, link supplies q and must match the tagged result to K's tree. Binding
 must hold against a competing opening with precisely those witness freedoms. It includes
 finding a nonempty fold from Z back to Z. The stack's Merkle commitments and K's boundary
 already depend on structured binding of this truncated permutation. It has no feed-forward
@@ -1884,9 +1885,24 @@ Section 10.4 **measured** 42 registered AIRs, 1,654 columns and maximum height 2
 the unary pass-through over the two K samples. The leaf preset allows 50 AIRs, 2,000 columns
 and height 2^21. The two-child internal pass-through already reached its 2^19 padded ceiling.
 
-The **estimated** link inventory replaces the 20-column spike statement with 25 and adds
-52+45+27+78, giving 46 AIRs and 1,861 columns at the measured base. With u imports, total path
-length D and n exports, live rows at indices 42–45 are respectively u+1, D, n and max(n−1,0).
+The **estimated** link inventory replaces the 20-column spike statement with 25 columns
+and appends four AIRs. Slots count registered interactions per row of each AIR. The stack
+row sums the 39 verifier AIRs at the measured K key. [Per-AIR stack counts](docs/reports/primitive-removal.json)
+
+| AIR index | AIR | Columns | Interaction slots |
+|---|---|---:|---:|
+| 0 | Verifier public values | 71 | 70 |
+| 1 | Link statement | 25 | 25 |
+| 2 | Unset public values | 2 | 1 |
+| 3–41 | Verifier sub-circuit | 1,561 | 502 |
+| 42 | Import leaves and fold | 52 | 11 |
+| 43 | Path levels | 45 | 5 |
+| 44 | Export leaves | 27 | 3 |
+| 45 | Export branches | 78 | 18 |
+| **46 AIRs** | **Total** | **1,861** | **635** |
+
+With u imports, total path length D and n exports, live rows at indices 42–45 are respectively
+u+1, D, n and max(n−1,0).
 The new AIRs request 2u+2D+2n+4 max(n−1,0) compressions. This replaces the single
 spike subject compression. Round each active trace height up to
 a power of two and account for stack padding and stacking separately. For a budget example
@@ -1897,11 +1913,38 @@ At the measured child shape the Poseidon2 trace had 32,768 padded rows.
 Adding at most one new row per compression would put it at or below 65,536 rows, with
 other verifier work held fixed. The four new tables fit the preset in this example. Overall leaf fit
 looks plausible for this shape, conditional on the full-height verifier and shared Poseidon2 traces.
-Four AIR slots and an estimated 139 columns remain for shared B2 logic and key variation.
-The two-child join-for-link must verify proofs with the four additional AIRs and about
-207 additional key columns. Its final polynomial query trace already pads to 2^19 with the
-pass-through. Measure the new unpadded trace against 524,288 rows. A leaf that fits can
-still produce children too large for this internal preset. Neither full-height fit is measured.
+
+**Reviewer's leaf estimate.** For 2,000 imports at depth 20 and 256 exports, D = 40,000.
+The path AIR pads to 65,536 rows (2^16). Link requests
+2×2,000 + 2×40,000 + 2×256 + 4×255 = **85,532 compressions**. Holding the measured
+verifier work fixed gives at most 32,768 + 85,532 = 118,300 live Poseidon2 rows, padded
+to at most 131,072 (2^17). These link additions leave the 2^21 leaf height bound well clear
+for this batch shape. The full-height K experiment is still outstanding.
+
+**Join fit.** Each of two link children brings four additional AIRs and 207 additional
+key columns (207/1,654 ≈ 12.5%). The shared inventory leaves four AIR slots and about
+139 columns under the preset limits for B2. Claim count fit for the proposed budget only
+if B2 reuses AIR 43 for weakening and its other logic fits that remainder. A separate copy
+of AIR 43 would consume one slot and 45 columns before accounting for the other join logic.
+
+The measured two-child pass-through already pads `FinalPolyQueryEvalAir` to 2^19, the
+internal ceiling. Distinguish the two width effects in the pinned source. Initial query
+opening work scales roughly with the child's **stacked commitment widths** at fixed query
+counts. The final polynomial query trace uses the child WHIR parameters and number of
+proofs. With two SDK leaf-preset children, its **calculated, unmeasured** live height is
+`2 × (119×520 + 85×516 + 82×512) = 295,448`. The three rounds use 118, 84 and 81 queries,
+one additional evaluation per round, 512 final polynomial coefficients and 8, 4 and 0
+equality steps. Increasing the number of key columns alone leaves that formula unchanged.
+The join's overall height fit is unknown until the implementation measures the unpadded
+traces at the new key and proof shape. [Width-dependent query layout](https://github.com/openvm-org/openvm/blob/df4e8c5cce33b31e103be78856a6cc66ed08e410/crates/recursion/src/whir/mod.rs#L299),
+[final query row formula](https://github.com/openvm-org/openvm/blob/df4e8c5cce33b31e103be78856a6cc66ed08e410/crates/recursion/src/whir/final_poly_query_eval/trace.rs#L42).
+
+If the join exceeds a limit, identify the offending AIR and its unpadded height. For work
+that depends on the child trace shape, reduce the batch budget or repeated work and measure
+again. If two required children exceed the internal preset, derive appropriate internal
+parameters with the backend soundness calculator, record them and the VK-specific security
+estimate, regenerate keys and pins, and retest both join layers at arity two. This uses the
+calculator fallback in the run defaults for leaf fit and in section 10.2 for aggregation.
 
 **First measurement.** Run the existing pass-through on a real
 full-height K batch near the app(24) limit, then two such pass-through children at the second
@@ -1944,7 +1987,8 @@ exceed the link row budget), paths of 0–256 levels inclusive, occurrence-index
 and one outer CORE witness per export. B3 must check its planned tree against the path cap,
 which limits completeness on very skewed trees. Omit s, both counts, the indices and path
 lengths from the public-value layout.
-Apply B2 precondition 1 to the actual cache and check the three zero key pairs in the parent. The cryptographic assessment of the structured openings and the full-height measurements
+Apply B2 precondition 1 to the actual cache and check the three zero key pairs in the parent.
+The cryptographic assessment of the structured openings and the full-height measurements
 remain open.
 
 **Review result.** The outline review checked the K boundary and the cached-key pin. The
@@ -3411,11 +3455,11 @@ Items a reviewer should verify for every AIR and every rule.
     the private permutation buses, the required statement's fold and paired root, the bounded
     strata and path ranks, the CORE opening, all 16 K limbs and the actual cached commitment.
     Exercise the empty-root-as-singleton witness, zero-level path, mismatched strata, duplicate
-    path and substituted cached DAG. **B2 precondition 1** requires that for each verified link child the
-    parent receives its actual AIR 3, cache 0 commitment on CachedCommitBus (global cache 0),
+    path and substituted cached DAG. **B2 precondition 1** applies to each verified link child.
+    The parent receives its actual AIR 3, cache 0 commitment on CachedCommitBus (global cache 0),
     equates it to that child's advertised K cached digest, and propagates the pair for root
-    pinning. Standalone link acceptance is for tests only. Items 7–9, 12, 13 and the kernel rule groups are inherited
-    under the pinned K key.
+    pinning. Standalone link acceptance is for tests only. Items 7–9, 12, 13 and the kernel
+    rule groups are inherited under the pinned K key.
 
 ## 13. Roadmap
 
