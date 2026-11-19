@@ -1,9 +1,14 @@
 # A2 certificate emission, 2026-11-17
 
-The emitter produces certificate **version 1**, with the 98 unchanged base-calculus rule schemas
+At the time of this measurement the emitter produced certificate **version 1**, with the 98 unchanged base-calculus rule schemas
 and seven import-interface kinds. This is witness generation; A3 derivation checking and the
 kernel circuit remain unimplemented. A codec round trip or an emitted file is not an acceptance
 claim, and conditional imports do not assert that providers exist in a proved context.
+
+The byte totals and manifest hashes below describe their historical codecs and catalogues.
+For current replay, re-emit certificates from the Lean exports into new directories.
+Use the emitter and scan script from the recorded commit to reproduce historical bytes.
+The current `--merge-only` command requires shards emitted with the current layout.
 
 ## Reproduce the fixtures
 

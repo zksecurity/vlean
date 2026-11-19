@@ -1,6 +1,7 @@
 //! The pinned primitive addresses of `vlean_hash` are the importer's addresses of the real `Init`
 //! declarations. `tests/lean/LiteralAdmission.ndjson` is a Lean v4.36.0 export whose dependency
-//! closure contains `Nat`, `Nat.add`, and `String` as defined in `Init`.
+//! closure contains `Nat`, `String`, `Nat.zero`, `Nat.succ`, `Nat.add`, `Nat.ble`,
+//! `Bool.true` and `Bool.false` as defined in `Init`.
 
 use std::io::Cursor;
 

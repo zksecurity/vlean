@@ -1000,7 +1000,7 @@ strategy is `SplitUniqueList` with `m = 3` and `list_start_round = 1`. The pinne
 `SoundnessCalculator::calculate_from_vk` estimates 5.15 bits using the verifier's shape bounds for
 the entire key. These are correctness-test parameters. Phase D tracks the production parameter
 budget for the registered AIRs: 141 at A5, 195 with the selector groups of section 8.13, 198
-since the nested seal has AIRs (section 11.13).
+with the nested seal, 199 with the natural-comparison group, and 198 after decision 22 (section 8.13).
 
 Reproduce the baseline from the checked-in Lean exports with the following command.
 
@@ -1179,6 +1179,7 @@ interactions, and messages are the members' own (at most 127 fields).
 | `group-structural` | `close-pi-*`, `close-lam-*`, `locals-after-*`, `contains-*`, `reverse-*`, `array-occurs-*`, `pi-tail-*`, `lam-tail-*` (16) | 177 | 171 | 117 |
 | `group-occurs` | `occurs-*` (7), `uniform-*` (7), `annotation-leaf`, `-const`, `-step`, `scope-clear` | 306 | 208 | 471 |
 | `group-inductive-helpers` | `ind-member-*`, `lparams-*`, `lam-prefix-*`, `bvar-app-*`, `block-type`, `ind-args-*`, `ind-app` (12) | 136 | 129 | 78 |
+| `group-natural-comparison` | `red-nat-ble-true`, `red-nat-ble-false`, `red-nat-zero`, `red-nat-succ` | 284 | 200 | 140 |
 | `group-nat-add` | `nat-add-nil`, `nat-add-snoc` | 94 | 54 | 47 |
 | `group-reduction-helpers` | `concat-nil`, `-snoc`, `apps-nil`, `-snoc`, `ctor-parent` | 134 | 43 | 29 |
 | `group-block-digest` | `bldigest`, `block-digest-*` (11), `block-index-nil`, `block-index-snoc` | 106 | 99 | 60 |
@@ -1242,12 +1243,9 @@ that admits an inductive. The test `standalone_consumers_activate_only_hot_path_
 bus that a standalone AIR looks up and only group members provide must be provided by
 `group-nat-add` or `group-reduction-helpers`.
 
-**Current inventory** (after the hardening of open question 18, the move of `nat-add-*` to
-their own group, the move of `concat-*`, `apps-*`, and `ctor-parent` to
-`group-reduction-helpers`, the simplifying universe instantiation of nested specialization
-in `group-level-simplify`, and the nested seal in rule form): 198 AIRs
-(174 standalone, 24 groups with 175 members), 24,321 main columns, 9,149 interactions, and
-7,790 constraints. That leaves room for two more AIRs below the test's bound of 200. The nested
+**Current inventory.** After adding the natural-comparison group and removing the
+placeholder boundary AIR, K has 198 AIRs (173 standalone, 25 groups with 179 members),
+24,596 main columns, 9,349 interactions, and 7,920 constraints. That leaves room for two more AIRs below the test's bound of 200. The nested
 specification fold and the seal are three new groups (`group-nested-spec`, `group-nested-seal`,
 `group-nested-publish`; 1,204 columns, 671 interactions, and 324 constraints in total), and
 `adm-family-type` gained a boolean column for the kind of its completion (one constraint in
@@ -1514,7 +1512,7 @@ step 4.
 ### 10.4 Recursive verification of real Init proofs
 
 Measured at `600a83a` before the removal of the placeholder boundary AIR. K registered
-199 AIRs. Commit `0f8bd00` added `group-natural-comparison` after the 198-AIR inventory in section 8.13.
+199 AIRs. Commit `0f8bd00` added `group-natural-comparison` after the nested seal brought K to 198 AIRs. Removing the placeholder subsequently returned K to 198 (section 8.13).
 Both batches were individual theorems from shard 0/100 of the pinned Init export.
 Among its 515 replayed batches, unit 36400 (`instLinearOrderPackageUSize._proof_7`)
 had the median rule count of 1,077 and unit 25900 (`List.findFinIdx?_eq_none_iff`)
@@ -1584,6 +1582,14 @@ for i in 36400 25900; do
 done
 run_stage join "$d/link-25900" "$d/join-25900"
 ```
+
+**After decision 22.** At `3f5fd19` the same 32,083-row theorem verified under
+the 198-AIR K, followed by a pass-through and a two-child second level.
+Their CPU proving times were 36.35 s, 19.22 s and 25.70 s,
+with whole-stage peaks of 1.85 GiB, 2.03 GiB and 3.19 GiB.
+The pass-through had 25,288,841 cells and exposed the same subject and context layout.
+The rerun used the stage commands above with the regenerated certificate.
+[Full stage measurements and boundary regressions](docs/reports/primitive-removal.json)
 
 ## 11. Witness generation
 
@@ -2251,7 +2257,7 @@ per-AIR maxima are 550 columns, 394 constraints, and 116 interactions. The A4 te
 backend test parameters. Phase D tracks fitting a production security parameter budget.
 With the inductive rules of milestones C1 and C3 the inventory grew to 313 AIRs, above the
 recursion verifier's limit of 256; selector groups of the cold-path rules bring it to 195, and
-198 with the AIRs of the nested seal (section 8.13).
+198 with the AIRs of the nested seal. The natural-comparison group added one AIR. Removing the placeholder boundary AIR brought the count back to 198 (section 8.13).
 The measured A5 proving baseline and its parameter assumptions are in section 8.12.
 
 ### 11.11 Constructor-free inductive admission (C1)
@@ -3003,7 +3009,7 @@ discharged, which yields an honest conditional proof.
     interactions, and 471 constraints. The recursion verifier accepts the key, and a test bounds
     the inventory at 200 AIRs, which leaves room for the ten reference-only nested rules (eight
     since the `nested-native-copy-*` rules were replaced, section 11.13); with the nested seal in
-    rule form K has 198 AIRs and no rule is reference-only (section 8.13). The
+    rule form K reached 198 AIRs and every rule had an AIR. Section 8.13 gives the current inventory. The
     cost is LogUp work on inductive admissions: 30% more interaction slots over the pinned `Std`
     inductive blocks (section 8.13). Splitting K into two kernel keys was not needed.
 18. **Review findings on the inductive rules** (2026-11-18, same commit; open, three items

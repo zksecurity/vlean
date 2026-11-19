@@ -198,6 +198,20 @@ fn the_key_keeps_the_interaction_order_of_every_group() {
 fn kernel_key_is_accepted_by_the_recursion_verifier() {
     let (_, vk) = KernelCircuit::new().keygen(&engine());
     assert!(vk.inner.per_air.len() <= RECURSION_AIR_LIMIT);
+    let public_widths: Vec<_> = vk
+        .inner
+        .per_air
+        .iter()
+        .enumerate()
+        .filter_map(|(i, air)| {
+            let width = air.params.num_public_values;
+            (width > 0).then_some((i, width))
+        })
+        .collect();
+    assert_eq!(
+        public_widths,
+        [(crate::IMPORTS_AIR, 8), (crate::EXPORTS_AIR, 8)]
+    );
     // Panics on a key the recursion circuit cannot verify.
     vlean_spike::agg::SubCircuit::new(Arc::new(vk));
 }
