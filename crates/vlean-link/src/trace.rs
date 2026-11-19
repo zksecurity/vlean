@@ -16,15 +16,19 @@ pub struct Level {
     pub current_on_right: bool,
 }
 #[derive(Clone, Debug)]
+/// One occurrence in the kernel import fold. Duplicate cores keep their own paths.
 pub struct Opening {
     pub core: Digest,
-    /// Ordered from the leaf to the context.
+    /// Ordered from the leaf to the before root.
     pub path: Vec<Level>,
 }
+/// Planner-supplied witness for one kernel proof, in its authenticated occurrence order.
 pub struct Boundary<'a> {
     pub before: Digest,
     pub anchor: Digest,
+    /// From the anchor up to `before`. Both folds use these levels.
     pub anchor_path: &'a [Level],
+    /// Append places the exports on the right. Fill replaces the anchor.
     pub append: bool,
     pub imports: &'a [Opening],
     /// CORE payload chains in K export order.
@@ -324,8 +328,10 @@ pub fn weakening_trace(
     for (slot, (y, levels)) in children.iter().enumerate() {
         ensure!(levels.len() <= 256, "weakening exceeds 256 levels");
         if levels.is_empty() {
+            ensure!(*y == context, "opening does not reach the context");
             continue;
         }
+        req.bytes.push(levels.len() - 1);
         append_path(
             &mut paths,
             &mut req,
