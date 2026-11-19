@@ -16,6 +16,7 @@ use openvm_stark_sdk::config::{
     app_params_with_100_bits_security, internal_params_with_100_bits_security,
     leaf_params_with_100_bits_security,
 };
+use p3_field::PrimeCharacteristicRing;
 use serde_json::json;
 use vlean_circuit::{KernelCircuit, EXPORTS_AIR, IMPORTS_AIR};
 use vlean_spike::{
@@ -46,10 +47,13 @@ fn measure(
     }).collect();
     let mut report = json!({"airs":airs,"cells":cells,"vk_soundness_bits":SoundnessCalculator::calculate_from_vk(&vk).total_bits,
         "load_before_prove":fs::read_to_string("/proc/loadavg")?.trim(),"setup_s":start.elapsed().as_secs_f64()});
-    fs::write(
-        out.with_extension("json"),
-        serde_json::to_vec_pretty(&report)?,
-    )?;
+    // Column zero is is_enabled in the pinned FinalPolyQueryEvalCols.
+    if let Some((_, air)) = ctx.per_trace.iter().find(|(i, _)| names[*i].contains("FinalPolyQueryEvalAir")) {
+        report["final_poly_query_live_rows"] = air.common_main.values
+            .chunks_exact(air.common_main.width)
+            .filter(|row| row[0] == vlean_spike::F::ONE)
+            .count().into();
+    }
     let mut dims = ctx
         .per_trace
         .iter()
@@ -66,6 +70,10 @@ fn measure(
         StackedLayout::new(params.l_skip, params.log_stacked_height(), dims)?
             .width()
             .into();
+    fs::write(
+        out.with_extension("json"),
+        serde_json::to_vec_pretty(&report)?,
+    )?;
     let now = Instant::now();
     let d_pk = engine.device().transport_pk_to_device(pk);
     report["transport_s"] = now.elapsed().as_secs_f64().into();
