@@ -1,10 +1,13 @@
 //! Small proof fixture using the production statement and optional join AIRs.
 //! The verifier boundary is fixed. Stock lookup multiplicities follow the trace.
 use super::*;
-use openvm_cpu_backend::CpuBackend;
+use openvm_cpu_backend::{CpuBackend, CpuProverError};
 use openvm_stark_backend::{
     interaction::InteractionBuilder,
-    prover::{AirProvingContext, DeviceDataTransporter, ProvingContext},
+    prover::{
+        error::LogupZerocheckError, AirProvingContext, DeviceDataTransporter, ProvingContext,
+    },
+    verifier::{batch_constraints::BatchConstraintError, VerifierError},
     AirRef, BaseAirWithPublicValues, PartitionedBaseAir,
 };
 use p3_air::{Air, BaseAir};
@@ -36,8 +39,79 @@ fn table(mut rows: Vec<F>, width: usize, pvs: Vec<F>) -> Ctx {
     Ctx::simple(RowMajorMatrix::new(rows, width), pvs)
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum Outcome {
+    Accept,
+    Bus,
+    Equation,
+}
+
+fn prove(airs: &[AirRef<SC>], ctx: Vec<Ctx>) -> Outcome {
+    let engine = Engine::new(openvm_stark_backend::test_utils::default_test_params_small());
+    let (pk, vk) = engine.keygen(airs);
+    match engine.prove(
+        &engine.device().transport_pk_to_device(&pk),
+        ProvingContext::new(ctx.into_iter().enumerate().collect()),
+    ) {
+        Err(CpuProverError::LogupZerocheck(LogupZerocheckError::NonZeroRootSum)) => Outcome::Bus,
+        Err(e) => panic!("unexpected prover error: {e:?}"),
+        Ok(p) => match engine.verify(&vk, &p) {
+            Ok(()) => Outcome::Accept,
+            Err(VerifierError::BatchConstraintError(
+                BatchConstraintError::SumClaimMismatch { .. }
+                | BatchConstraintError::InconsistentClaims,
+            )) => Outcome::Equation,
+            Err(e) => panic!("unexpected verifier error: {e:?}"),
+        },
+    }
+}
+
+// Run AIR 0 against fixed child PV, cache and pre-hash senders. Each slot
+// advertises distinct limbs. Changing an actual commitment leaves the PVs fixed.
+pub(super) fn profile(
+    key: &JoinKey,
+    rows: &[Window],
+    actual: &[(Vec<F>, Vec<F>, Vec<F>)],
+) -> Outcome {
+    let mut airs = vec![join_airs(&key.sub, key.flag)[0].clone()];
+    let mut ctx = vec![table(
+        rows.iter().flat_map(|r| r.row.clone()).collect(),
+        71,
+        rows[0].pv.clone(),
+    )];
+    let mut pv = vec![];
+    let mut cache = vec![];
+    let mut pre = vec![];
+    let mut consistency = vec![];
+    for (slot, (limbs, c, h)) in actual.iter().enumerate() {
+        let i = F::from_usize(slot);
+        for (j, x) in limbs.iter().enumerate() {
+            pv.extend([F::ONE, i, F::ZERO, F::from_usize(j), *x]);
+        }
+        cache.extend([F::ONE, i, F::from_u8(3), F::ZERO, F::ZERO]);
+        cache.extend_from_slice(c);
+        pre.extend([F::ONE, i]);
+        pre.extend_from_slice(h);
+        consistency.extend([F::ONE, i, F::ZERO, F::ONE]);
+    }
+    for (bus, width, rows) in [
+        (PV, 5, pv),
+        (35, 13, cache),
+        (36, 10, pre),
+        (key.sub.next_bus_idx(), 4, consistency),
+    ] {
+        airs.push(Arc::new(BoundaryBus {
+            bus,
+            width,
+            weight: 1,
+        }));
+        ctx.push(table(rows, width, vec![]));
+    }
+    prove(&airs, ctx)
+}
+
 impl Fixture {
-    pub(super) fn backend_accepts(&self) -> bool {
+    pub(super) fn backend_outcome(&self) -> Outcome {
         use openvm_recursion_circuit::primitives::{pow::PowerCheckerAir, range::RangeCheckerAir};
         let key = &keys().0;
         let stock = key.sub.bus_inventory();
@@ -134,11 +208,6 @@ impl Fixture {
             range_bus: stock.range_checker_bus,
         }));
         ctx.push(table(powers, 4, vec![]));
-        let engine = Engine::new(openvm_stark_backend::test_utils::default_test_params_small());
-        let (pk, vk) = engine.keygen(&airs);
-        let ctx = ProvingContext::new(ctx.into_iter().enumerate().collect());
-        engine
-            .prove(&engine.device().transport_pk_to_device(&pk), ctx)
-            .is_ok_and(|p| engine.verify(&vk, &p).is_ok())
+        prove(&airs, ctx)
     }
 }

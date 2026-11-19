@@ -106,7 +106,14 @@ impl Fixture {
             failed.iter().collect::<Vec<_>>(),
             expected.iter().collect::<Vec<_>>()
         );
-        assert_eq!(self.backend_accepts(), expected.is_empty());
+        let outcome = if expected.is_empty() {
+            backend::Outcome::Accept
+        } else if expected.iter().any(|f| matches!(f, Failure::Bus(_))) {
+            backend::Outcome::Bus
+        } else {
+            backend::Outcome::Equation
+        };
+        assert_eq!(self.backend_outcome(), outcome);
     }
 }
 
@@ -453,4 +460,59 @@ fn frame_and_rebuild_are_checked_before_recursion() {
         .constraint_idx
         .swap(0, 1);
     assert!(check_rebuild(&vk, &rebuilt).is_err());
+}
+
+#[test]
+fn profile_proofs_reject_changed_child_metadata_at_either_index() {
+    use backend::{profile, Outcome};
+    let (first, recursive) = keys();
+    for (flag, depth, source, introduced) in [
+        (0, 0, 1, 17),
+        (1, 0, 17, 33),
+        (2, 1, 33, 50),
+        (2, 2, 50, 50),
+    ] {
+        let key = if flag == 0 { first } else { recursive };
+        let mut window = key_window(flag, depth);
+        // Distinct nonzero values in all copied and introduced limbs make a
+        // cache or pre-hash selected from a neighbouring pair distinguishable.
+        for offset in [1, 17, 33, 50] {
+            for k in offset..offset + 16 {
+                if offset <= introduced {
+                    window.pv[k] = F::from_usize(100 + k);
+                }
+                if offset <= source {
+                    window.row[5 + k] = F::from_usize(100 + k);
+                }
+            }
+        }
+        let mut rows = [window.clone(), window];
+        rows[1].row[0] = F::ONE;
+        let auth = (
+            rows[0].row[5..].to_vec(),
+            rows[0].pv[source..source + 8].to_vec(),
+            rows[0].pv[introduced + 8..introduced + 16].to_vec(),
+        );
+        let actual = [auth.clone(), auth];
+        assert_eq!(profile(key, &rows, &actual), Outcome::Accept);
+        for i in 0..2 {
+            // The cache and pre-hash buses independently authenticate this slot.
+            let mut bad = actual.clone();
+            bad[i].1[6] += F::ONE;
+            assert_eq!(profile(key, &rows, &bad), Outcome::Bus);
+            let mut bad = actual.clone();
+            bad[i].2[7] += F::ONE;
+            assert_eq!(profile(key, &rows, &bad), Outcome::Bus);
+            // Changing a copied or unset limb in both the row and PV sender
+            // balances all buses and leaves a nonzero scalar residual. Pick a
+            // pre-hash limb so the per-child actual cache remains constant.
+            for k in [9, 25, 41, 58, 49, 0] {
+                let mut bad = actual.clone();
+                let mut invalid = rows.clone();
+                invalid[i].row[5 + k] += F::ONE;
+                bad[i].0[k] += F::ONE;
+                assert_eq!(profile(key, &invalid, &bad), Outcome::Equation);
+            }
+        }
+    }
 }
