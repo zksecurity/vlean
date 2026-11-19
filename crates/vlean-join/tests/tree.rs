@@ -93,8 +93,7 @@ fn closed_init_tree() -> Result<()> {
     let mut imports = 0;
     for (i, c) in checked.iter().enumerate() {
         let mut openings = vec![];
-        // Batches with imports open into the full tree. A zero-import batch
-        // starts at its own subject, then weakens at the first join.
+        // Locate each import in the accumulated exports of earlier batches.
         let mut located = vec![];
         for needed in &c.imports {
             let pair = checked[..i]
@@ -216,24 +215,19 @@ fn closed_init_tree() -> Result<()> {
     // Both modes authenticate the indexed child PVs. These library links start at M.
     let m = subjects[0];
     let a = subjects[1];
-    let b = subjects[2];
-    let c = &checked[2];
-    let openings = c
-        .imports
-        .iter()
-        .map(|needed| {
-            let idx = checked[0]
-                .exports
-                .iter()
-                .position(|x| x == needed)
-                .ok_or_else(|| eyre::eyre!("library B needs an export outside M"))?;
-            Ok(Opening {
-                core: core(needed),
-                path: branch(&leaves[0], idx),
-            })
-        })
-        .collect::<Result<Vec<_>>>()?;
-    let proof = vlean_spike::kernel::circuit::prove(&engine, &pk, &k.traces(&certs[2], &vk)?)?;
+    // Init.id forms a separate library and needs no imports. Append it to M
+    // independently of the proof that appends rfl to the same M.
+    let id_cert = batch(&["id"])?;
+    let id_batch = vlean_refcheck::check(&id_cert)?;
+    assert!(id_batch.imports.is_empty());
+    let b = hash::leaf_tree(
+        &id_batch
+            .exports
+            .iter()
+            .map(|x| hash::leaf(&core(x)))
+            .collect::<Vec<_>>(),
+    );
+    let proof = vlean_spike::kernel::circuit::prove(&engine, &pk, &k.traces(&id_cert, &vk)?)?;
     let independent = link.prove(
         &proof,
         &Boundary {
@@ -241,8 +235,8 @@ fn closed_init_tree() -> Result<()> {
             anchor: m,
             anchor_path: &[],
             append: true,
-            imports: &openings,
-            export_payloads: &c.exports.iter().map(payload).collect::<Vec<_>>(),
+            imports: &[],
+            export_payloads: &id_batch.exports.iter().map(payload).collect::<Vec<_>>(),
         },
     )?;
     let left_path = [Level {
@@ -280,10 +274,22 @@ fn closed_init_tree() -> Result<()> {
         )]),
     )?;
     close(&reduced, &pins, m)?;
-    let moved = first.prove(&links[..1], Mode::Replace(&one))?;
+    let outer_sibling = subjects[3];
+    let levels = [
+        one[0],
+        Level {
+            sibling: outer_sibling,
+            current_on_right: false,
+        },
+    ];
+    let moved = first.prove(&links[..1], Mode::Replace(&levels))?;
     assert_eq!(
         moved.public_values[1],
-        [hash::node(&m, &hash::empty()), duplicate].concat()
+        [
+            hash::node(&hash::node(&m, &hash::empty()), &outer_sibling),
+            hash::node(&duplicate, &outer_sibling)
+        ]
+        .concat()
     );
 
     let lift = first.prove(&links[..1], plain)?;
@@ -327,5 +333,34 @@ fn closed_init_tree() -> Result<()> {
             m,
         )?;
     }
+    Ok(())
+}
+
+#[test]
+fn native_theorem_opening_has_no_length_limit() -> Result<()> {
+    let name = hash::empty();
+    let ty = hash::node(&name, &name);
+    let th = hash::theorem(1, &name, &ty)?;
+    let axs = hash::axiom_set(&[])?;
+    let leaf = hash::leaf(&hash::core(&th.address, &th.info, &axs));
+    let mut root = leaf;
+    let mut levels = Vec::new();
+    for i in 0..300 {
+        let sibling = [F::from_usize(i); 8];
+        let right = i % 2 == 0;
+        levels.push(Level {
+            sibling,
+            current_on_right: right,
+        });
+        root = if right {
+            hash::node(&sibling, &root)
+        } else {
+            hash::node(&root, &sibling)
+        };
+    }
+    vlean_join::verify_theorem(root, 1, name, ty, &[], &levels)?;
+    assert!(vlean_join::verify_theorem(root, 1, name, ty, &[name], &levels).is_err());
+    levels[299].current_on_right = !levels[299].current_on_right;
+    assert!(vlean_join::verify_theorem(root, 1, name, ty, &[], &levels).is_err());
     Ok(())
 }
