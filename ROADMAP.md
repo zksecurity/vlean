@@ -6,7 +6,8 @@ measurement baseline in A5. C1 inductive admission is in progress before Phase B
 inductive admission is checked in the rule catalogue and the circuit (no rule is reference-only;
 the AIR replay accepts all 1,022 blocks of the pinned `Std` scan); the nested block encoding is
 specified and proposed as final; the owner left decision 38 open on 2026-11-18 and work proceeds
-on that encoding. The whole-export `Init` coverage baseline is complete (see "Next run").
+on that encoding. The whole-export `Init` coverage baseline is complete (see "Next run"). The section 7 link
+is implemented and measured in `DESIGN.md` section 10.12.
 
 `DESIGN.md` is the source of truth for the design. This file says what to build, in what order, and
 how to tell that a step is done. Read `DESIGN.md` first, in particular its "How to read it" notes,
@@ -443,8 +444,8 @@ matches `vlean-import`, and every A3 mutation is rejected by the circuit.
 
 ## Phase B. Composition (naive)
 
-Design: `DESIGN.md` section 7 and sections 10.9 to 10.11. The crates
-`vlean-link` and `vlean-join` hold the superseded draft and are the scaffolding to rewrite.
+Design: `DESIGN.md` section 7 and sections 10.9 to 10.11. The B1 implementation is in
+`vlean-link`. The join retains the earlier statement and uses B1's shared path table until B2.
 
 - [x] **B0. Circuit specification.** Column-level layout of the double path, the item tree and
       the statement AIRs, written into `DESIGN.md` and independently reviewed (Appendix E).

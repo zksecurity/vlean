@@ -14,7 +14,7 @@ section 11.13. Adversarial certificates for inductive admission (declarations th
 rejects) are in section 11.14.
 
 The section 7 link is implemented in `crates/vlean-link`. Section 10.12 records the B1
-measurements. The join still implements the earlier draft pending B2. Decision 77 was
+measurements. The join retains the earlier statement and uses the new shared path table pending B2. Decision 77 was
 confirmed by the user on 2026-11-19.
 
 This document records the architecture agreed in the initial design session. It is the single
@@ -430,8 +430,8 @@ leaf = H(LEAF, core)
 Decided by the user on 2026-11-19 (Appendix A rows 66, 69, 71 and 72). Points marked
 "drafting choice" are the drafting agent's (row 73) and may be changed without the care owed to
 user rows. **B1 status correction, 2026-11-19.** The link implements section 10.10 and is
-measured in section 10.12. The join still implements the earlier draft kept in Appendix F
-and sections 10.5 to 10.8. Section 10.9 states
+measured in section 10.12. The join retains the statement from the earlier draft kept
+in Appendix F and sections 10.5 to 10.8. Its shared path table uses the new node. Section 10.9 states
 what the circuits must check for this section.
 
 ### 7.1 Tree
@@ -4096,6 +4096,13 @@ Mutation testing compares an independent field and signed-message oracle with
 each single deletion among 202 scalar equations and 62 registered interactions
 in the six custom AIRs.
 
+The final read-only recheck at `8899170` confirmed all four resolutions and the
+per-AIR measurements. It also identified the stale decision-log attribution in
+row 77, phase B status in the roadmap and the description of the legacy join.
+The decision row records the user's confirmation. The roadmap and design
+identify the legacy join statement and its shared B1 path table. B2 implements
+join composition for the new link public values.
+
 **Deviations from 10.10.** The implementation uses the specified equations, bus
 offsets, layouts and preset. The B1 clarifications in sections 10.9 and 10.10
 identify the fixed bus offsets, the live-row gates, the witness representation and
@@ -6399,7 +6406,7 @@ Measured in the pinned Init export, the longest literal has 230 scalars
 | 74 | No recursion depth counter | Composition is unbounded proof-carrying data: no proof is rejected for the number of joins below it. The depth public value inherited from OpenVM saturates at 2 instead of counting (the encoding is the drafting agent's, section 10.9) | User, 2026-11-19 ("no depth counter, this is unbounded pcd") |
 | 75 | Accumulator node in sponge form | P(P(H(83), left), right); K retains its existing boundary | User, 2026-11-19 ("Use Poseidon in sponge mode for hashing"; remedy A of question 22) |
 | 76 | B0 circuit layout | Sections 10.10 and 10.11 fix all row layouts, zeroing and selector equations, bus indices and messages, uniform rank-zero terminal rows for both path tables, a single row for each statement with three join mode selectors, the indexed 24-bit Rearrange root size and positive free split, optional positions 42–44 in joins and 42–46 in L, and direct child/output profile equalities in AIR 0. Retain the measured presets subject to key and trace checks. If L exceeds 2,000 registered columns, narrow the layout or derive compatible parameters and recheck the affected keys (section 10.10) | Drafting choice by the B0 worker, 2026-11-19; not reviewed by the user |
-| 77 | Computational accumulator claim | Interpret P → Q by reduction of exhibited invalid triples and typed openings (sections 5.2 and 7.2). Assume efficient recursive knowledge extraction at arbitrary composition depth and structured binding of declaration encodings as well as accumulator and K-boundary binding. Judge the triples in a common declaration environment: the verifier supplies the theorem statement, K's admission supplies its proof, and the proof's dependencies count against its axiom bound. A conditional verifier authenticates its complete assumption tree (section 7.6). | Coordinator, 2026-11-19, pending user confirmation |
+| 77 | Computational accumulator claim | Interpret P → Q by reduction of exhibited invalid triples and typed openings (sections 5.2 and 7.2). Assume efficient recursive knowledge extraction at arbitrary composition depth and structured binding of declaration encodings as well as accumulator and K-boundary binding. Judge the triples in a common declaration environment: the verifier supplies the theorem statement, K's admission supplies its proof, and the proof's dependencies count against its axiom bound. A conditional verifier authenticates its complete assumption tree (section 7.6). | User, confirmed 2026-11-19 (“heuristic knowledge soundness for recursion is a fine assumption”; “collision resistance, it's a standard assumption in all these kind of recursive systems”) |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
 Rows 19 to 21, 23 to 29, 34, 37, 39, 40, 41, 42, 43, 44, 45, 51, 52, 57, and 73 were written into the draft without being put to the user as questions. They are the
