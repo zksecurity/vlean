@@ -58,6 +58,7 @@ type Ctx = AirProvingContext<PB>;
 struct Provider {
     width: usize,
     bus: BusIndex,
+    weight: u32,
 }
 impl BaseAir<F> for Provider {
     fn width(&self) -> usize {
@@ -70,7 +71,7 @@ impl<AB: InteractionBuilder<F = F>> Air<AB> for Provider {
     fn eval(&self, b: &mut AB) {
         let main = b.main();
         let row = main.row_slice(0).unwrap();
-        b.push_interaction(self.bus, row[1..].iter().copied(), row[0], 1);
+        b.push_interaction(self.bus, row[1..].iter().copied(), row[0], self.weight);
     }
 }
 struct Fixture {
@@ -142,10 +143,13 @@ impl Fixture {
     // Populate multiplicities from the current witness, including after a test
     // changes it. A legal request can move to any other legal table row.
     fn refresh_lookup_tables(&mut self) {
-        use openvm_recursion_circuit::primitives::{pow::PowerCheckerAir, range::RangeCheckerAir};
-        use p3_field::PrimeField32;
         self.airs.truncate(8);
         self.traces.truncate(8);
+        self.add_lookup_tables(6);
+    }
+    fn add_lookup_tables(&mut self, custom: usize) {
+        use openvm_recursion_circuit::primitives::{pow::PowerCheckerAir, range::RangeCheckerAir};
+        use p3_field::PrimeField32;
         let mut bytes = (0..256)
             .flat_map(|v| [F::from_usize(v), F::ZERO])
             .collect::<Vec<_>>();
@@ -153,7 +157,7 @@ impl Fixture {
             .flat_map(|e| [F::from_usize(e), F::TWO.exp_u64(e as u64), F::ZERO, F::ZERO])
             .collect::<Vec<_>>();
         let mut hashes = std::collections::BTreeMap::new();
-        for table in 0..6 {
+        for table in 0..custom {
             for row in 0..self.traces[table].common_main.height() {
                 for (bus, messages) in local::row_messages(self, table, row).at_bus {
                     if !matches!(bus, 2 | 3 | HASH) {
@@ -201,7 +205,11 @@ impl Fixture {
         }
         let width = 25;
         data.resize((data.len() / width).next_power_of_two() * width, F::ZERO);
-        self.airs.push(Arc::new(Provider { width, bus: HASH }));
+        self.airs.push(Arc::new(Provider {
+            width,
+            bus: HASH,
+            weight: 0,
+        }));
         self.traces
             .push(Ctx::simple_no_pis(RowMajorMatrix::new(data, width)));
     }
@@ -215,7 +223,11 @@ impl Fixture {
             data.extend(m);
         }
         data.resize(height * width, F::ZERO);
-        self.airs.push(Arc::new(Provider { width, bus }));
+        self.airs.push(Arc::new(Provider {
+            width,
+            bus,
+            weight: u32::from(bus != HASH && bus != 0),
+        }));
         self.traces.push(AirProvingContext::simple(
             RowMajorMatrix::new(data, width),
             vec![],
@@ -280,9 +292,66 @@ impl Fixture {
             .prove(&device, ctx)
             .is_ok_and(|proof| engine.verify(&vk, &proof).is_ok())
     }
+    // Check this local operation under the stated incoming and outgoing
+    // private tuples. Include the complete byte, power and Poseidon2 domains.
+    // Neighbouring intervals or path ranks are outside this unit fixture.
+    fn bad_lookup_row(&self, id: usize, row: usize, bus: BusIndex) {
+        let m = &self.traces[id].common_main;
+        let data = m.values[row * m.width..(row + 1) * m.width].to_vec();
+        let mut local = Fixture {
+            airs: vec![self.airs[id].clone()],
+            traces: vec![Ctx::simple(
+                RowMajorMatrix::new(data, m.width),
+                self.traces[id].public_values.clone(),
+            )],
+        };
+        let boundary = local::row_messages(&local, 0, 0);
+        for (b, messages) in boundary.at_bus {
+            if !matches!(b, 2 | 3 | HASH) {
+                for (fields, counts) in messages {
+                    for (_, count) in counts {
+                        local.provider(b, fields.len(), -count, vec![fields.clone()]);
+                    }
+                }
+            }
+        }
+        local.add_lookup_tables(1);
+        local.check_row(0);
+        for other in [0, PV, 2, 3, HASH, END, PATH, TREE, DOUBLE] {
+            if other != bus {
+                local.balances(Some(other));
+            }
+        }
+        rejected(
+            || local.balances(Some(bus)),
+            "LogUp multiset equality check failed",
+        );
+        assert!(!local.prove_and_verify());
+    }
+    fn finish_second_anchor_level(&mut self, b: Digest) {
+        let row = self.row::<DoubleRow<F>>(5, 1);
+        row.b = b;
+        assert_eq!(row.dir, F::ZERO);
+        row.m1 = hash::compress(&header(tag::NODE, F::ZERO), &b);
+        row.o1 = hash::compress(&row.m1, &row.sibling);
+        let after = row.o1;
+        self.row::<DoubleRow<F>>(5, 2).b = after;
+        for i in 0..3 {
+            self.row::<DoubleRow<F>>(5, i).after = after;
+        }
+        self.traces[0].public_values[8..].copy_from_slice(&after);
+    }
     fn bad_bus(mut self, bus: BusIndex) {
         if self.airs.len() == 11 {
             self.refresh_lookup_tables();
+            for i in 0..6 {
+                self.check_row(i);
+            }
+            for other in [0, PV, 2, 3, HASH, END, PATH, TREE, DOUBLE] {
+                if other != bus {
+                    self.balances(Some(other));
+                }
+            }
         }
         rejected(
             || self.balances(Some(bus)),
@@ -291,6 +360,12 @@ impl Fixture {
         assert!(!self.prove_and_verify());
     }
     fn bad_row(self, i: usize) {
+        for id in 0..self.airs.len() {
+            if id != i {
+                self.check_row(id);
+            }
+        }
+        self.balances(None);
         rejected(|| self.check_row(i), &self.airs[i].name());
         assert!(!self.prove_and_verify());
     }
@@ -322,7 +397,15 @@ fn honest_balances() {
 #[test]
 fn wrong_before_root() {
     let mut f = Fixture::standard();
-    f.traces[0].public_values[0] += F::ONE;
+    let row = f.row::<Statement<F>>(0, 0);
+    row.depth = F::ZERO;
+    row.anchor = ZERO;
+    row.inner = hash::compress(&header(tag::NODE, F::ZERO), &row.anchor);
+    row.replacement = hash::compress(&row.inner, &row.subtree);
+    let (path, before, after) =
+        double_path_trace(row.anchor, row.replacement, &[], &mut Requests::default()).unwrap();
+    f.traces[5] = path;
+    f.traces[0].public_values = [before, after].concat();
     f.bad_bus(END);
 }
 #[test]
@@ -378,7 +461,8 @@ fn inconsistent_child_interval() {
 #[test]
 fn changed_kernel_pv() {
     let mut f = Fixture::standard();
-    f.row::<Statement<F>>(0, 0).imports[3] += F::ONE;
+    // Change the fixed sender for import limb 3 only.
+    f.traces[6].common_main.values[3 * 5 + 4] += F::ONE;
     f.bad_bus(PV);
 }
 fn reject_root_as_core(root: Digest) {
@@ -468,7 +552,8 @@ fn zero_and_maximum_length_paths() {
 #[test]
 fn live_padding_interaction() {
     let mut f = Fixture::standard();
-    f.row::<LeafRow<F>>(3, 3).v = F::ONE;
+    let leaf = *f.row::<LeafRow<F>>(3, 0);
+    *f.row::<LeafRow<F>>(3, 3) = leaf;
     f.bad_bus(TREE);
 }
 
@@ -522,8 +607,7 @@ fn different_kernel_key() {
 fn path_length_257() {
     let mut f = Fixture::standard();
     f.row::<PathRow<F>>(2, 0).r = F::from_usize(257);
-    f.check_row(2);
-    f.bad_bus(2);
+    f.bad_lookup_row(2, 0, 2);
 }
 #[test]
 fn wrong_direction() {
@@ -541,26 +625,38 @@ fn noncanonical_split() {
     a.m = F::ONE;
     a.gap[0] = F::ONE;
     a.slack[0] = -F::ONE;
-    f.check_row(4);
-    f.bad_bus(2);
+    f.bad_lookup_row(4, 1, 2);
 }
 #[test]
 fn oversized_split_exponent() {
     let mut f = Fixture::standard();
-    f.row::<BranchRow<F>>(4, 1).e = F::from_usize(24);
-    f.check_row(4);
-    f.bad_bus(2);
+    let row = f.row::<BranchRow<F>>(4, 1);
+    row.e = F::from_usize(24);
+    row.m = F::from_usize(1 << 24);
+    row.n = [F::ONE, F::ZERO, F::from_usize(256)];
+    row.gap = [F::ZERO; 3];
+    row.slack = [F::from_u8(255); 3];
+    f.bad_lookup_row(4, 1, 2);
 }
 #[test]
 fn empty_flag_on_nonempty_tree() {
     let mut f = Fixture::standard();
     f.row::<Statement<F>>(0, 0).b = F::ZERO;
+    // Remove the paired tree consistently with the empty flag. The statement
+    // must still bind the nonempty K export root and its count.
+    for id in [3, 4] {
+        f.traces[id].common_main.values.fill(F::ZERO);
+    }
+    f.refresh_lookup_tables();
     f.bad_row(0);
 }
 #[test]
 fn second_end_after_fold() {
     let mut f = Fixture::standard();
     f.row::<ImportRow<F>>(1, 3).end = F::ONE;
+    // Even given an external demand for the extra end tuple, the physical
+    // stream cannot restart after its first end.
+    f.provider(END, 16, F::ONE, vec![vec![F::ZERO; 16]]);
     f.bad_row(1);
 }
 
@@ -618,9 +714,16 @@ fn detached_terminal_has_no_start() {
 fn opening_requires_the_core_in_the_import_fold() {
     let mut f = Fixture::standard();
     let row = f.row::<ImportRow<F>>(1, 0);
-    row.leaf = hash::leaf(&hash::empty());
-    f.check_row(1);
-    // The leaf compression still takes the very same core column as the fold.
+    let context = row.context;
+    row.leaf = context;
+    row.d = F::ZERO;
+    let paths = &mut f.traces[2].common_main;
+    paths.values[..3 * paths.width].fill(F::ZERO);
+    let done = f.row::<PathRow<F>>(2, 0);
+    done.done = F::ONE;
+    done.context = context;
+    done.current = context;
+    // The opening is valid at rank zero. Only the core-to-leaf hash disagrees.
     f.bad_bus(HASH);
 }
 #[test]
@@ -632,7 +735,7 @@ fn wrapped_path_rank_and_anchor_depth_257_require_nonbytes() {
         } else {
             f.row::<PathRow<F>>(2, 0).r = F::ZERO;
         }
-        f.bad_bus(2);
+        f.bad_lookup_row(if double { 5 } else { 2 }, 0, 2);
     }
 }
 #[test]
@@ -648,7 +751,8 @@ fn anchor_folds_use_identical_siblings_and_directions() {
         let h = header(tag::NODE, F::ZERO);
         row.m1 = hash::compress(&h, &left);
         row.o1 = hash::compress(&row.m1, &right);
-        f.check_row(5);
+        let b = row.o1;
+        f.finish_second_anchor_level(b);
         f.bad_bus(HASH);
     }
 }
@@ -657,22 +761,26 @@ fn anchor_has_one_rank_for_both_running_digests() {
     let mut f = Fixture::standard();
     // Take fold B's endpoint one level early. Fold A and the shared countdown continue.
     let early = f.row::<DoubleRow<F>>(5, 0).b;
-    f.row::<DoubleRow<F>>(5, 1).b = early;
+    f.finish_second_anchor_level(early);
     f.check_row(5);
     f.bad_bus(DOUBLE);
 }
 #[test]
 fn swapped_roots_change_the_anchor_demand() {
-    let mut f = Fixture::standard();
+    let mut f = Fixture::new(0, &payloads(), export_root());
+    f.row::<Statement<F>>(0, 0).imports = ZERO;
+    for i in 0..8 {
+        f.traces[6].common_main.values[5 * i + 4] = F::ZERO;
+    }
     f.traces[0].public_values.rotate_left(8);
+    f.row::<ImportRow<F>>(1, 0).context = f.traces[0].public_values[..8].try_into().unwrap();
     f.bad_bus(DOUBLE);
 }
 #[test]
 fn false_append_result_rejects_on_compression() {
     let mut f = Fixture::standard();
     f.row::<Statement<F>>(0, 0).replacement = ZERO;
-    f.check_row(0);
-    f.bad_bus(HASH);
+    f.bad_lookup_row(0, 0, HASH);
 }
 #[test]
 fn self_import_and_both_orders_of_mutual_import_need_an_opening_at_empty() {
