@@ -76,6 +76,8 @@ impl Replay<'_, '_> {
         let add = self.row.rule == "red-nat-add";
         let rule = self.row.rule.as_str();
         let op_address = match rule {
+            "red-nat-div" | "red-nat-div-zero" => hash::nat_div_address(),
+            "red-nat-mod" | "red-nat-mod-zero" => hash::nat_mod_address(),
             "red-nat-mul" => hash::nat_mul_address(),
             "red-nat-add" => hash::nat_add_address(),
             "red-nat-sub" | "red-nat-sub-trunc" => hash::nat_sub_address(),
@@ -98,6 +100,38 @@ impl Replay<'_, '_> {
         } else {
             self.optional_eq(0, a, left)?;
             self.optional_eq(1, b, right)?;
+            if matches!(rule, "red-nat-div-zero" | "red-nat-mod-zero") {
+                nat_digits(self.stores, left)?;
+                require(
+                    nat_digits(self.stores, right)?.is_empty(),
+                    "expected zero divisor",
+                )?;
+                if rule == "red-nat-div-zero" {
+                    require(
+                        nat_digits(self.stores, out)?.is_empty(),
+                        "division by zero gives zero",
+                    )?;
+                } else {
+                    require(out == left, "modulus by zero gives the dividend")?;
+                }
+                return Ok(out);
+            }
+            if matches!(rule, "red-nat-div" | "red-nat-mod") {
+                let [q, rem, product, gap] = ["q", "rem", "product", "gap"].map(|s| self.n(s));
+                require(
+                    !nat_digits(self.stores, gap)?.is_empty(),
+                    "strict remainder bound required",
+                )?;
+                self.structural
+                    .premise(StructuralFact::NatProduct(right, q, product))?;
+                self.complete_nat_sum(product, rem, left)?;
+                self.complete_nat_sum(rem, gap, right)?;
+                require(
+                    out == if rule == "red-nat-div" { q } else { rem },
+                    "incorrect division result",
+                )?;
+                return Ok(out);
+            }
             if rule == "red-nat-mul" {
                 self.structural
                     .premise(StructuralFact::NatProduct(left, right, out))?;
@@ -149,12 +183,15 @@ impl Replay<'_, '_> {
                 }
             }
         };
+        self.complete_nat_sum(left, right, sum)?;
+        Ok(out)
+    }
+    pub(super) fn complete_nat_sum(&self, left: Id, right: Id, sum: Id) -> Result<()> {
         let len = nat_digits(self.stores, left)?
             .len()
             .max(nat_digits(self.stores, right)?.len())
             .max(nat_digits(self.stores, sum)?.len());
         self.structural
-            .premise(StructuralFact::NatAdd(left, right, sum, len as u64, 0))?;
-        Ok(out)
+            .premise(StructuralFact::NatAdd(left, right, sum, len as u64, 0))
     }
 }

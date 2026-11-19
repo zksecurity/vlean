@@ -2641,6 +2641,162 @@
       ]
     },
     {
+      "rule": "red-nat-div",
+      "fields": {
+        "e": "expression",
+        "e_prime": "expression",
+        "f": "expression",
+        "op": "expression",
+        "a": "expression",
+        "b": "expression",
+        "A": "expression",
+        "B": "expression",
+        "t": "expression",
+        "q": "expression",
+        "rem": "expression",
+        "product": "expression",
+        "gap": "expression",
+        "c": "slot"
+      },
+      "ranked": true,
+      "conclusion": "Red(e,e_prime)",
+      "premises": [
+        {
+          "fact": "DefEq(a,A)",
+          "optional_equal": [
+            "a",
+            "A"
+          ]
+        },
+        {
+          "fact": "DefEq(b,B)",
+          "optional_equal": [
+            "b",
+            "B"
+          ]
+        },
+        {
+          "fact": "ConstType(c)=(0,t)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "red-nat-div-zero",
+      "fields": {
+        "e": "expression",
+        "e_prime": "expression",
+        "f": "expression",
+        "op": "expression",
+        "a": "expression",
+        "b": "expression",
+        "A": "expression",
+        "B": "expression",
+        "t": "expression",
+        "c": "slot"
+      },
+      "ranked": true,
+      "conclusion": "Red(e,e_prime)",
+      "premises": [
+        {
+          "fact": "DefEq(a,A)",
+          "optional_equal": [
+            "a",
+            "A"
+          ]
+        },
+        {
+          "fact": "DefEq(b,B)",
+          "optional_equal": [
+            "b",
+            "B"
+          ]
+        },
+        {
+          "fact": "ConstType(c)=(0,t)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "red-nat-mod",
+      "fields": {
+        "e": "expression",
+        "e_prime": "expression",
+        "f": "expression",
+        "op": "expression",
+        "a": "expression",
+        "b": "expression",
+        "A": "expression",
+        "B": "expression",
+        "t": "expression",
+        "q": "expression",
+        "rem": "expression",
+        "product": "expression",
+        "gap": "expression",
+        "c": "slot"
+      },
+      "ranked": true,
+      "conclusion": "Red(e,e_prime)",
+      "premises": [
+        {
+          "fact": "DefEq(a,A)",
+          "optional_equal": [
+            "a",
+            "A"
+          ]
+        },
+        {
+          "fact": "DefEq(b,B)",
+          "optional_equal": [
+            "b",
+            "B"
+          ]
+        },
+        {
+          "fact": "ConstType(c)=(0,t)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "red-nat-mod-zero",
+      "fields": {
+        "e": "expression",
+        "e_prime": "expression",
+        "f": "expression",
+        "op": "expression",
+        "a": "expression",
+        "b": "expression",
+        "A": "expression",
+        "B": "expression",
+        "t": "expression",
+        "c": "slot"
+      },
+      "ranked": true,
+      "conclusion": "Red(e,e_prime)",
+      "premises": [
+        {
+          "fact": "DefEq(a,A)",
+          "optional_equal": [
+            "a",
+            "A"
+          ]
+        },
+        {
+          "fact": "DefEq(b,B)",
+          "optional_equal": [
+            "b",
+            "B"
+          ]
+        },
+        {
+          "fact": "ConstType(c)=(0,t)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
       "rule": "red-nat-add",
       "fields": {
         "e": "expression",

@@ -98,6 +98,8 @@ impl Rule<'_> {
         self.eq(seq, c(0));
         let add = form == "nat-add";
         let address = match form {
+            "nat-div" | "nat-div-zero" => vlean_hash::nat_div_address(),
+            "nat-mod" | "nat-mod-zero" => vlean_hash::nat_mod_address(),
             "nat-mul" => vlean_hash::nat_mul_address(),
             "nat-add" => vlean_hash::nat_add_address(),
             "nat-sub" | "nat-sub-trunc" => vlean_hash::nat_sub_address(),
@@ -112,6 +114,28 @@ impl Rule<'_> {
         let bus = if add { Bus::Red } else { Bus::DefEq };
         self.optional(0, bus, a, left.clone());
         self.optional(1, bus, b, right.clone());
+        if matches!(form, "nat-div-zero" | "nat-mod-zero") {
+            self.literal_length(left.clone());
+            let len = self.literal_length(right);
+            self.eq(len, c(0));
+            if form == "nat-div-zero" {
+                let len = self.literal_length(out.clone());
+                self.eq(len, c(0));
+            } else {
+                self.eq(out.clone(), left);
+            }
+            return out;
+        }
+        if matches!(form, "nat-div" | "nat-mod") {
+            let [q, rem, product, gap] = ["q", "rem", "product", "gap"].map(|s| self.n(s));
+            let gap_len = self.literal_length(gap.clone());
+            self.lt(c(0), gap_len);
+            self.need(Bus::NatProduct, [right.clone(), q.clone(), product.clone()]);
+            self.complete_nat_sum([product, rem.clone(), left]);
+            self.complete_nat_sum([rem.clone(), gap, right]);
+            self.eq(out.clone(), if form == "nat-div" { q } else { rem });
+            return out;
+        }
         if form == "nat-mul" {
             self.need(Bus::NatProduct, [left, right, out.clone()]);
             return out;
@@ -160,6 +184,11 @@ impl Rule<'_> {
                 [right, gap, left]
             }
         };
+        self.complete_nat_sum(ids);
+        out
+    }
+
+    pub(super) fn complete_nat_sum(&mut self, ids: [E; 3]) {
         let counts = ids.clone().map(|id| {
             self.need(Bus::LiteralValid, [id.clone()]);
             self.ex(id, NAT, &[]).fields[0].clone()
@@ -169,6 +198,5 @@ impl Rule<'_> {
             .maximum(&self.g, counts[0].clone(), counts[1].clone());
         let length = self.s.maximum(&self.g, input, counts[2].clone());
         self.need(Bus::NatAdd, ids.into_iter().chain([length, c(0)]));
-        out
     }
 }

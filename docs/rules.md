@@ -1049,6 +1049,17 @@ It requires NatProduct(A,B,e'). Every literal below is canonical. Write L =
   position zero and all three lengths at most one. It produces the
   product in one helper row.
 
+#### Euclidean division and modulus
+
+`red-nat-div` and `red-nat-mod` open the pinned Nat.div or Nat.mod
+application and its operand and constant premises as for multiplication.
+They require NatProduct(B,q,product), complete NatAdd(product,rem,A) and
+complete NatAdd(rem,gap,B) with positive gap. The result is q for division
+and rem for modulus. The equations force A=B q+rem with 0 ≤ rem < B,
+which has exactly one solution. The `red-nat-div-zero` and `red-nat-mod-zero`
+cases require a canonical empty B. Division returns the canonical empty
+literal and modulus returns A.
+
 ### 7.2 Iota reduction
 
 ```
@@ -2733,6 +2744,10 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `nat-product-complete` | E: `a, b, v`; N: `swap` | `NatProduct(a,b,v)` | — |
 | `nat-product-small` | E: `a, b, v`; N: `ah, al, bh, bl, bridge, cross_hi, cross_lo, da, db, dv` | `NatProduct(a,b,v)` | — |
 | `red-nat-mul` | E: `A, B, a, b, e, e_prime, f, op, t`; C: `c` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
+| `red-nat-div` | E: `A, B, a, b, e, e_prime, f, gap, op, product, q, rem, t`; C: `c` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
+| `red-nat-div-zero` | E: `A, B, a, b, e, e_prime, f, op, t`; C: `c` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
+| `red-nat-mod` | E: `A, B, a, b, e, e_prime, f, gap, op, product, q, rem, t`; C: `c` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
+| `red-nat-mod-zero` | E: `A, B, a, b, e, e_prime, f, op, t`; C: `c` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
 | `red-nat-add` | E: `A, B, a, b, e, e_prime, f, op, t`; C: `c` | `Red(e,e_prime)` @r | 0: `Red(a,A)` ? (`a=A`); 1: `Red(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
 | `red-proj` | E: `e, e_prime, head, major, x`; EA: `args`; C: `c, k`; N: `i, j, nf, np` | `Red(e,e_prime)` @r | 0: `Red(x,major)` ? (`x=major`); 1: `CtorData(k,np,nf)` |
 | `red-beta` | E: `e, f, a, A, b, e_prime`; EA: `args, nil` | `Red(e,e_prime)` @r | — |

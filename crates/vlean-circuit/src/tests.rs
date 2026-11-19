@@ -3177,6 +3177,61 @@ fn schoolbook_products_match_big_integers() {
 }
 
 #[test]
+fn euclidean_division_matches_big_integers() {
+    use num_bigint::BigUint;
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+    let cases = natural_operands();
+    for (i, x) in cases.iter().enumerate() {
+        let b = &cases[if i == 1 {
+            0
+        } else {
+            (i + cases.len() - 2) % cases.len()
+        }];
+        let zero = b == &BigUint::default();
+        let (q, rem) = if zero {
+            (BigUint::default(), x.clone())
+        } else {
+            (x / b, x % b)
+        };
+        let fixture = NAT_ARITHMETIC
+            .replace(r#""natVal":"560002100002""#, &format!(r#""natVal":"{x}""#))
+            .replace(r#""natVal":"700001""#, &format!(r#""natVal":"{b}""#))
+            .replace(r#""natVal":"800001""#, &format!(r#""natVal":"{q}""#))
+            .replace(r#""natVal":"600001""#, &format!(r#""natVal":"{rem}""#));
+        let cert = emit(&fixture, &["literalDiv", "literalMod"]);
+        for name in ["div", "mod"] {
+            let rule = format!("red-nat-{name}{}", if zero { "-zero" } else { "" });
+            assert!(cert.rules.iter().any(|r| r.rule == rule));
+        }
+        vlean_refcheck::check(&cert).unwrap();
+        engine.debug(
+            &circuit.airs(),
+            &proving_ctx(&circuit.traces(&cert, &vk).unwrap()),
+        );
+        if i == 5 {
+            for (rule, key, replacement) in [
+                ("red-nat-div", "rem", "B"),
+                ("red-nat-mod", "rem", "A"),
+                ("red-nat-div", "e_prime", "B"),
+                ("red-nat-mod", "e_prime", "B"),
+            ] {
+                let mut bad = cert.clone();
+                let mut extra = cert.rules.iter().find(|r| r.rule == rule).unwrap().clone();
+                extra
+                    .fields
+                    .insert(key.into(), extra.fields[replacement].clone());
+                bad.rules.push(extra);
+                assert!(vlean_refcheck::check(&bad).is_err(), "{rule} {key}");
+                let (traces, _) = crate::witness::build(&circuit, &bad, &vk).unwrap();
+                reject_trace(&engine, &circuit, &traces, key);
+            }
+        }
+    }
+}
+
+#[test]
 fn power_of_two_reuses_certified_doublings() {
     let cert = emit(LITERALS, &["literalPower"]);
     // A row bound catches re-expansion of the same addend at each doubling.

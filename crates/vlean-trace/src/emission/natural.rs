@@ -122,21 +122,53 @@ impl Recording {
             return Ok(None);
         }
         let operation = tc.env.prims.nat_ops.get(&id).copied();
-        if matches!(operation, Some("mul")) {
+        if let Some(name @ ("mul" | "div" | "mod")) = operation {
             return self.alternative(|r| {
-                let (left, _) = Self::literal_operand(tc, a)?;
-                let (right, _) = Self::literal_operand(tc, b)?;
+                let (left, m) = Self::literal_operand(tc, a)?;
+                let (right, n) = Self::literal_operand(tc, b)?;
                 let out = tc.whnf(e)?;
                 if !matches!(tc.env.store.node(out), ExprNode::NatLit(_)) {
                     return Self::unsupported("expected literal result");
                 }
-                r.record_product(tc, left, right, out)?;
+                let mut aux = Vec::new();
+                let rule = if name == "mul" {
+                    r.record_product(tc, left, right, out)?;
+                    "red-nat-mul"
+                } else if tc.env.store.nats[n as usize].bits() == 0 {
+                    if name == "div" {
+                        "red-nat-div-zero"
+                    } else {
+                        "red-nat-mod-zero"
+                    }
+                } else {
+                    let x = &tc.env.store.nats[m as usize];
+                    let y = &tc.env.store.nats[n as usize];
+                    let q = x / y;
+                    let rem = x % y;
+                    let p = x - &rem;
+                    let gap = y - &rem;
+                    let [q, rem, p, gap] = [q, rem, p, gap].map(|v| tc.env.store.nat_lit(v));
+                    r.record_product(tc, right, q, p)?;
+                    r.record_nat_sum(tc, [p, rem, left])?;
+                    r.record_nat_sum(tc, [rem, gap, right])?;
+                    aux.extend([
+                        ("q", q as u64),
+                        ("rem", rem as u64),
+                        ("product", p as u64),
+                        ("gap", gap as u64),
+                    ]);
+                    if name == "div" {
+                        "red-nat-div"
+                    } else {
+                        "red-nat-mod"
+                    }
+                };
                 let info = tc
                     .env
                     .get(id)
                     .ok_or_else(|| KernelError::not_applicable("missing arithmetic constant"))?;
                 let mut premises = vec![(2, r.constant_fact_rank(info)?)];
-                let fields = [
+                let mut fields = vec![
                     ("e", e as u64),
                     ("e_prime", out as u64),
                     ("a", a as u64),
@@ -150,7 +182,8 @@ impl Recording {
                 ];
                 r.optional_eq(tc, a, left, 0, &mut premises)?;
                 r.optional_eq(tc, b, right, 1, &mut premises)?;
-                Ok((out, r.push("red-nat-mul", &fields, &premises, true)?))
+                fields.extend(aux);
+                Ok((out, r.push(rule, &fields, &premises, true)?))
             });
         }
         if let Some(name @ ("ble" | "beq" | "sub")) = operation {
@@ -296,6 +329,14 @@ impl Recording {
             }
         }
         Ok((out, rank))
+    }
+
+    pub(super) fn record_nat_sum(&mut self, tc: &TypeChecker<'_>, ids: [E; 3]) -> R<()> {
+        let literals = ids.map(|e| match tc.env.store.node(e) {
+            ExprNode::NatLit(n) => (e, n),
+            _ => unreachable!(),
+        });
+        self.record_addition_digits(tc, literals)
     }
 
     fn record_addition_digits(&mut self, tc: &TypeChecker<'_>, literals: [(E, u32); 3]) -> R<()> {
