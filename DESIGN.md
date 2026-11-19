@@ -219,6 +219,11 @@ the challenge and for assumptions it discharges. Extend these with the export da
 of the reached admissions. At a common digest compare the encoded fields wherever
 both sides open them. Conflicting openings give section 7.4(c) evidence. A theorem's
 proof may come from its admission even when its statement comes from the verifier.
+In particular, read items 1 and 3 of section 5.1 together: the checking environment
+contains the address closure *and* the dependencies of the chosen proof. For example,
+a theorem of type `False` proved using an imported axiom `a : False` is valid relative
+to that assumption with axiom set {`a`}. Its statement-only address omits `a`.
+The set bounds the axioms actually used in the derivation.
 
 At an arbitrary P the premises are interface assertions about the supplied addresses
 in that environment. The reduction returns the address, interface record and axiom set
@@ -460,7 +465,9 @@ and change with the implementation.
 ### 7.2 Statement
 
 Write **P → Q** for the following computational statement under the pinned keys
-(decision 77, pending user confirmation), using the environment of section 5.2. From any
+(decision 77, pending user confirmation). Quantify over any fixed interpretation of the
+before-root assertions as declarations in the environment of section 5.2, consistently
+extended by the witnessed admissions. In each such interpretation, from any
 efficient party that outputs an accepted proof with public roots (P,Q), a declaration
 triple failing section 5.1, and a typed opening of its leaf to Q, one can efficiently
 obtain either a triple failing section 5.1 with a typed opening of its leaf to P, or a
@@ -468,7 +475,9 @@ violation of a stated assumption. Conditional on extraction and rule soundness, 
 latter output is a pair of conflicting hash derivations under section 7.4(a–c).
 Non-negligible success must give non-negligible
 success in the reduction. For P = `E` the first outcome itself violates constructor
-binding. For other before roots the verifier checks its assumptions as in section 7.6.
+binding. At an uninterpreted P the algorithm still returns the candidate assertions and
+their paths. The promise that a candidate fails is relative to the same interpretation in
+which the challenge fails. A verifier discharges those assertions as in section 7.6.
 The summary phrase “if every entry under P is valid, so is every entry under Q”
 denotes this reduction on exhibited triples and openings.
 
@@ -637,6 +646,13 @@ shared calls, header-valued inputs and the fields omitted by the encodings. Ques
 23 records the heuristic composition assumption for the concrete transcript. The
 computational reading is marked pending in decision 77, and “under” in the summary
 and verifier shorthand denotes an exhibited path as defined in section 7.1.
+
+The R1b re-check identified the proof-only axiom example, the need to quantify explicitly
+over interpretations at an arbitrary P, and the scope of the pending decision. Section
+5.2 gives the joint reading of section 5.1 items 1 and 3, section 7.2 specifies the
+conditional quantifier and the output at an uninterpreted root, and row 77 records the
+environment and proof interpretation. These preserve the statement-only theorem address
+and per-declaration axiom bound (decisions 6 and 10).
 
 ### 7.5 Workflows
 
@@ -6246,7 +6262,7 @@ Measured in the pinned Init export, the longest literal has 230 scalars
 | 74 | No recursion depth counter | Composition is unbounded proof-carrying data: no proof is rejected for the number of joins below it. The depth public value inherited from OpenVM saturates at 2 instead of counting (the encoding is the drafting agent's, section 10.9) | User, 2026-11-19 ("no depth counter, this is unbounded pcd") |
 | 75 | Accumulator node in sponge form | P(P(H(83), left), right); K retains its existing boundary | User, 2026-11-19 ("Use Poseidon in sponge mode for hashing"; remedy A of question 22) |
 | 76 | B0 circuit layout | Sections 10.10 and 10.11 fix all row layouts, zeroing and selector equations, bus indices and messages, uniform rank-zero terminal rows for both path tables, a single row for each statement with three join mode selectors, the indexed 24-bit Rearrange root size and positive free split, optional positions 42/43/44 in joins and 46 in L, and direct child/output profile equalities in AIR 0. Retain the measured presets subject to key and trace checks. If L exceeds 2,000 registered columns, narrow the layout or derive compatible parameters and recheck the affected keys (section 10.10) | Drafting choice by the B0 worker, 2026-11-19; not reviewed by the user |
-| 77 | Computational accumulator claim | Interpret P → Q by reduction of exhibited invalid triples and typed openings (sections 5.2 and 7.2). Assume efficient recursive knowledge extraction at arbitrary composition depth and structured binding of declaration encodings as well as accumulator and K-boundary binding. A conditional verifier authenticates its complete assumption tree (section 7.6). | Coordinator, 2026-11-19, pending user confirmation |
+| 77 | Computational accumulator claim | Interpret P → Q by reduction of exhibited invalid triples and typed openings (sections 5.2 and 7.2). Assume efficient recursive knowledge extraction at arbitrary composition depth and structured binding of declaration encodings as well as accumulator and K-boundary binding. Judge the triples in a common declaration environment: the verifier supplies the theorem statement, K's admission supplies its proof, and the proof's dependencies count against its axiom bound. A conditional verifier authenticates its complete assumption tree (section 7.6). | Coordinator, 2026-11-19, pending user confirmation |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
 Rows 19 to 21, 23 to 29, 34, 37, 39, 40, 41, 42, 43, 44, 45, 51, 52, 57, and 73 were written into the draft without being put to the user as questions. They are the
