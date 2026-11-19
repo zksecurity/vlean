@@ -2332,6 +2332,8 @@ keys interchangeable. The smallest correction is to qualify the workflow and
 plan real unary lifts before fixing R. Each lift changes the digest to
 `NODE(X,EMPTY)`. Requiring the original digest after such a lift would require
 a different subject rule. Decision 28 permits unequal depths within one key.
+For the “top join key” in section 10.2, use the native table below: a final
+J0 above links or J above joins, as already required in section 10.5.
 
 **Finding on the meaning of weakening.** Section 7.3 speaks of trees.
 For arbitrary digest inputs, a path starting from an unconstrained child
@@ -2370,8 +2372,8 @@ the internal engine. Compute each pair with the engine that verifies that child
 inside a parent, as in section 10.5. For recursion, after generating J, commit
 its DAG as an alternative cached trace for J and keygen the recursive circuit
 over J itself. Require equality of the rebuilt VK with J, including its pre-hash,
-and distinct pre-hashes for the four kinds. A difference blocks use of those
-keys. No AIR embeds its own digest. For each proof use the corresponding complete
+and distinct pre-hashes for the four kinds. Reject a rebuilt J that differs
+from J or a repeated pre-hash among K, L, J0 and J. No AIR embeds its own digest. For each proof use the corresponding complete
 child VK and its committed trace together in the sub-circuit. Mode constants in
 the parent key, the child's verified PVs, current proof pre-hash, and the
 next verifier's comparison with the actual cache jointly authenticate this choice.
@@ -2390,8 +2392,8 @@ deeper J child the introduced J pair must **also** equal the inherited pair.
 For every child apply its own row of this table, even when sibling depths
 straddle 1 and 2. Constrain every unused parent pair to all zeroes. Both actual
 children must have the same flag. In particular J never verifies one J0 and one
-J in a single node. Verify finite coverage by induction on proof layer then
-recursive depth. Root pins authenticate the introduced pairs downward, one edge
+J in a single node. The L and J0 cases bottom out at K. Every J child of
+a J parent has depth at most D−1, giving induction on bounded natural depth. Root pins authenticate the introduced pairs downward, one edge
 at a time. A prover-selected cache or pre-hash in an intermediate node has no
 authority independent of those comparisons.
 
@@ -2434,6 +2436,8 @@ child kinds. The pinned verifier describes which fields enter the frame.
   (80). Each live row denotes one verified proof. Constrain v, l, j, u and
   h=v−l−j−u boolean. Thus exactly one of l,j,u,h selects respectively
   L,J0,J at depth 1,J at depth ≥2 on a live row. On padding all four are zero.
+  Emit all zero child PVs and inv=0 on padding, satisfying the ungated f and
+  inverse equations below.
   First v=1,i=0. On transitions v−next.v is boolean and next.v implies
   next.i=i+1. On v impose i(i−1)=0. This gives one or two live rows.
   Receive every child limb at (i,AIR 0,pv_idx,value), count v (66 slots).
@@ -2472,13 +2476,14 @@ child kinds. The pinned verifier describes which fields enter the frame.
   X is the subject and Y is the context. For limbs 0–3 register separate
   receives at index 0 with count a and index 1 with count v−a. For limbs
   4–15 use a single receive with index b and count v. This is 20 registered
-  slots and exactly 16 live receives per child. The split preserves B1's
-  per-row interaction inventory. Consume consistency (b,0,1) on v (one slot).
+  slots and exactly 16 live receives per child. The split is a layout choice
+  that preserves B1's per-AIR slot count under section 10.2. The soundness
+  condition is one indexed receive per actual limb. Consume consistency (b,0,1) on v (one slot).
   The PV multiset and prefix force both AIRs to use precisely the verified proofs.
 * On v−w require Y=C, on 1−w require k=0. On w check byte(k−1)
   and demand Path(−1−b,k,Y,C) with unit weight. These two slots anchor exactly
-  1…256 tagged levels per weakened child in AIR 43. The negative field indices
-  distinguish the two join slots from the bounded link occurrence counters.
+  1…256 tagged levels per weakened child in AIR 43. Indices −1 and −2 name
+  distinct slots. Link has no active occurrences in this mode.
   On b(1−v) require X=E. On a request P(X,next.X)=U and P(H(83),U)=S with
   U=half || next.half. These two slots and the 21 above total 25.
   The physical right row of a unary join supplies E and the second half of
