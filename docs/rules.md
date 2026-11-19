@@ -769,6 +769,7 @@ infer-nat      as check-nat, concluding Infer(e, T) @r
 infer-string   as check-string, concluding Infer(e, T) @r
 ```
 
+For natural typing, W(e) ≤ 2^24 in the word measure of section 7.1.
 The literal's digits or characters are valid by the literal store (section 2.3). The type
 constant is authenticated by its address (`docs/hashing.md`), so it is the imported `Nat` or
 `String` whatever slot carries it; `ConstType` at a lower rank makes it a constant of the
@@ -1015,6 +1016,8 @@ that the predecessor plus one is the literal. Pinning the constructor and its em
 list identifies Lean's `nat_lit_to_constructor` step. The same expansion followed by
 `defeq-red` witnesses literal comparisons in `is_def_eq_offset`.
 
+Every natural field of an arithmetic rule is constrained to [0,2^28).
+This lower bound applies to every split digit, carry, index and offset.
 The pinned 64-bit runtime charges one 8-byte word for a scalar and eight
 bytes per used GMP limb for a large natural. For a canonical value X, let
 W(X)=max(1,ceil(bit_length(X)/64)). Successor evaluation, addition,
@@ -2543,7 +2546,9 @@ rule of the theory and vlean needs none.
 | `reduce_bin_nat_pred` for `Nat.ble` | `red-nat-ble-{true,false}`, section 7.1 |
 | `reduce_bin_nat_op` for `Nat.add` | `red-nat-add`, section 7.1 |
 | `reduce_nat` for unary `Nat.succ` | `red-nat-succ-lit`, section 7.1 |
-| The other `reduce_bin_nat_op` operations, `reduce_pow`, other `reduce_bin_nat_pred` cases, `try_string_lit_expansion`, string literal majors in `inductive_reduce_rec` | not covered (section 13) |
+| `reduce_bin_nat_pred` for `Nat.beq` | `red-nat-beq-{true,less,greater}`, section 7.1 |
+| `reduce_bin_nat_op`, `reduce_pow`, and shifts | sub, mul, div, mod, gcd, pow, land, lor, xor, shiftLeft and shiftRight rules, section 7.1 |
+| `try_string_lit_expansion`, string literal majors in `inductive_reduce_rec` | not covered (section 13) |
 | quotient reduction (`quot_reduce_rec`) | not covered (section 13) |
 | `add_inductive` and `elim_nested_inductive_fn` (`inductive.cpp`) | admission, sections 9.1 to 9.3 |
 | `mdata` | stripped at import |
@@ -2562,8 +2567,7 @@ tracer of step 5 checks this empirically), not on a translation of lean4lean der
 ## 13. Not covered
 
 - Quotients (`Quot`, `Quot.mk`, `Quot.lift`, `Quot.ind` and `quot_reduce_rec`).
-- `Nat` literal operations other than `Nat.add` and `Nat.ble` and unary `Nat.succ`, the
-  conversion of a `String` literal major premise to a constructor application in iota
+- The conversion of a `String` literal major premise to a constructor application in iota
   reduction, and `try_string_lit_expansion` (milestone C2).
 - A declaration that needs one of these has no certificate; nothing unsound follows.
 - Open: whether `Infer` facts are worth keeping separate from `Check` facts or should be derived
@@ -2573,7 +2577,7 @@ tracer of step 5 checks this empirically), not on a translation of lean4lean der
 
 The normative machine-readable field inventory is [`rule-fields.json`](rule-fields.json).
 `vlean_cert::schema::catalog()` embeds that exact file so the tracer, reference checker, and
-trace generation use one inventory. The tables below render its complete 288-rule inventory.
+trace generation use one inventory. The tables below render its complete 324-rule inventory.
 Certificates carry no version; a certificate must be replayed with the catalogue it was emitted
 for. Past inventory changes: the `tele-*` and `positive-*` rules, whose `Tele` and `Positive`
 facts no rule consumed, were removed; the simplifying universe instantiation of section 3.10

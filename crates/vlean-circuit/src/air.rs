@@ -465,7 +465,6 @@ impl Spec {
         payload
     }
 
-    // One 16-bit table is shared by all 28-bit integer checks.
     pub fn bits<const N: usize>(&mut self, gate: &E, value: E) -> [E; N] {
         assert!(N <= 28);
         let bits = std::array::from_fn(|i| {
@@ -483,6 +482,7 @@ impl Spec {
         bits
     }
 
+    // One 16-bit table is shared by all 28-bit integer checks.
     pub fn range(&mut self, gate: &E, value: E) {
         let (lo, hi) = self.split(gate, value);
         self.lookup(Bus::Range, [lo], gate.clone());

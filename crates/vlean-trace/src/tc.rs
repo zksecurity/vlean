@@ -53,7 +53,10 @@ impl Refusal {
     pub fn uncovered(self) -> bool {
         !matches!(
             self,
-            Self::Other | Self::StructureEtaMajorMismatch | Self::NatOperation("add" | "ble")
+            Self::Other
+                | Self::StructureEtaMajorMismatch
+                | Self::NatOperation(_)
+                | Self::NatSuccLiteral
         )
     }
 }

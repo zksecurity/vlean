@@ -1869,3 +1869,38 @@ fn full_reduction_lifts_one_delta_through_the_complete_application() {
     assert_eq!(n(&event.instance, "e_prime"), entire as u64);
     check_premises(r);
 }
+
+#[test]
+fn power_and_left_shift_refuse_at_the_pinned_numeral_limits() {
+    for (op, base, amount, message) in [
+        ("pow", 2u32, 16_777_217u64, "Nat.pow result too large"),
+        (
+            "pow",
+            1,
+            1 << 32,
+            "Nat.pow exponent does not fit in 32 bits",
+        ),
+        (
+            "shiftLeft",
+            1,
+            (1 << 30) - 64,
+            "Nat.shiftLeft result too large",
+        ),
+        (
+            "shiftLeft",
+            1,
+            1 << 32,
+            "Nat.shiftLeft amount does not fit in 32 bits",
+        ),
+    ] {
+        let mut env = env();
+        env.prims.nat_ops.insert(1, op);
+        let head = env.store.cnst(1, &[]);
+        let a = env.store.nat_lit(base.into());
+        let b = env.store.nat_lit(amount.into());
+        let f = env.store.app(head, a);
+        let e = env.store.app(f, b);
+        let err = TypeChecker::new(&mut env, opts()).whnf(e).unwrap_err();
+        assert_eq!(err.0, message);
+    }
+}

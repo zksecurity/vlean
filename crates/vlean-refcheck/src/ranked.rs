@@ -816,7 +816,13 @@ impl Replay<'_, '_> {
                 let slot = n("c");
                 let levels = n("us");
                 let address = match (form, &self.stores.expressions.get(e)?.node) {
-                    ("nat", ExprNode::Nat { .. }) => hash::nat_address(),
+                    ("nat", ExprNode::Nat { digits }) => {
+                        require(
+                            hash::nat_words(digits) <= u64::from(hash::NAT_MAX_WORDS),
+                            "Nat literal too large",
+                        )?;
+                        hash::nat_address()
+                    }
                     ("string", ExprNode::Str { .. }) => hash::string_address(),
                     _ => return Err(Error("literal kind does not match the typing rule".into())),
                 };

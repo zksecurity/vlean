@@ -1090,13 +1090,13 @@ impl Rule<'_> {
             "proj" => self.projection_type(bus),
             "nat" | "string" => {
                 let [id, us, ty, out] = ["c", "us", "t", "T"].map(|name| self.n(name));
-                let (kind, address) = if form == "nat" {
-                    (NAT, vlean_hash::nat_address())
+                let (kind, address, validity) = if form == "nat" {
+                    (NAT, vlean_hash::nat_address(), Bus::NatBounded)
                 } else {
-                    (STR, vlean_hash::string_address())
+                    (STR, vlean_hash::string_address(), Bus::LiteralValid)
                 };
                 self.ex(e.clone(), kind, &[]);
-                self.need(Bus::LiteralValid, [e.clone()]);
+                self.need(validity, [e.clone()]);
                 self.ex(out.clone(), CONST, &[id.clone(), us.clone()]);
                 let [snoc, ..] = self.la(us);
                 self.eq(snoc, c(0));
