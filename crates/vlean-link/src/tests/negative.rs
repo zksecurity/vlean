@@ -1,6 +1,6 @@
 //! Debug individual balances in the six production AIRs. For the external
 //! buses the fixture supplies fixed K PVs and independently evaluates each
-//! requested compression. Each attack checks the particular AIR or bus.
+//! requested compression. Each negative test checks the particular AIR or bus.
 use super::*;
 use crate::trace::Requests;
 use hash::{tag, ZERO};
@@ -125,7 +125,7 @@ impl Fixture {
     fn standard() -> Self {
         Self::new(2, &payloads(), export_root())
     }
-    fn external(&mut self, req: Requests, i: Digest, x: Digest) {
+    fn external(&mut self, _req: Requests, i: Digest, x: Digest) {
         let mut pv = vec![];
         for (id, d) in [
             (vlean_circuit::IMPORTS_AIR, i),
@@ -137,41 +137,70 @@ impl Fixture {
         }
         self.provider(PV, 4, F::ONE, pv);
         self.provider(0, 3, -F::ONE, vec![vec![F::ZERO; 3]]);
-        self.provider(
-            2,
-            2,
-            -F::ONE,
-            req.bytes
-                .into_iter()
-                .map(|x| {
-                    assert!(x < 256);
-                    vec![F::from_usize(x), F::from_u32(8)]
-                })
-                .collect(),
-        );
-        self.provider(
-            3,
-            2,
-            -F::ONE,
-            req.powers
-                .into_iter()
-                .map(|e| vec![F::from_usize(e), F::from_usize(1 << e)])
-                .collect(),
-        );
-        self.provider(
-            HASH,
-            24,
-            -F::ONE,
-            req.compress
-                .into_iter()
-                .map(|input| {
-                    input
-                        .into_iter()
-                        .chain(hash::permute(input)[..8].iter().copied())
-                        .collect()
-                })
-                .collect(),
-        );
+        self.refresh_lookup_tables();
+    }
+    // Populate multiplicities from the current witness, including after a test
+    // changes it. A legal request can move to any other legal table row.
+    fn refresh_lookup_tables(&mut self) {
+        use openvm_recursion_circuit::primitives::{pow::PowerCheckerAir, range::RangeCheckerAir};
+        use p3_field::PrimeField32;
+        self.airs.truncate(8);
+        self.traces.truncate(8);
+        let mut bytes = (0..256)
+            .flat_map(|v| [F::from_usize(v), F::ZERO])
+            .collect::<Vec<_>>();
+        let mut powers = (0..32)
+            .flat_map(|e| [F::from_usize(e), F::TWO.exp_u64(e as u64), F::ZERO, F::ZERO])
+            .collect::<Vec<_>>();
+        let mut hashes = std::collections::BTreeMap::new();
+        for table in 0..6 {
+            for row in 0..self.traces[table].common_main.height() {
+                for (bus, messages) in local::row_messages(self, table, row).at_bus {
+                    if !matches!(bus, 2 | 3 | HASH) {
+                        continue;
+                    }
+                    for (msg, entries) in messages {
+                        let count: F = entries.into_iter().map(|(_, count)| count).sum();
+                        let index = msg[0].as_canonical_u32() as usize;
+                        match bus {
+                            2 if index < 256 && msg[1] == F::from_u8(8) => {
+                                bytes[2 * index + 1] += count
+                            }
+                            3 if index < 32 && msg[1] == powers[4 * index + 1] => {
+                                powers[4 * index + 2] += count
+                            }
+                            HASH => {
+                                let input: [F; 16] = msg[..16].try_into().unwrap();
+                                *hashes.entry(input).or_insert(F::ZERO) += count;
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+            }
+        }
+        let range = RangeCheckerBus::new(2);
+        self.airs
+            .push(Arc::new(RangeCheckerAir::<8> { bus: range }));
+        self.traces
+            .push(Ctx::simple_no_pis(RowMajorMatrix::new(bytes, 2)));
+        self.airs.push(Arc::new(PowerCheckerAir::<2, 32> {
+            pow_bus: PowerCheckerBus::new(3),
+            range_bus: range,
+        }));
+        self.traces
+            .push(Ctx::simple_no_pis(RowMajorMatrix::new(powers, 4)));
+        let mut data = vec![];
+        for (input, count) in hashes {
+            data.push(-count);
+            data.extend(input);
+            data.extend(&hash::permute(input)[..8]);
+        }
+        let width = 25;
+        data.resize((data.len() / width).next_power_of_two() * width, F::ZERO);
+        self.airs.push(Arc::new(Provider { width, bus: HASH }));
+        self.traces
+            .push(Ctx::simple_no_pis(RowMajorMatrix::new(data, width)));
     }
     fn provider(&mut self, bus: BusIndex, fields: usize, sign: F, messages: Vec<Vec<F>>) {
         let width = fields + 1;
@@ -248,7 +277,10 @@ impl Fixture {
             .prove(&device, ctx)
             .is_ok_and(|proof| engine.verify(&vk, &proof).is_ok())
     }
-    fn bad_bus(self, bus: BusIndex) {
+    fn bad_bus(mut self, bus: BusIndex) {
+        if self.airs.len() == 11 {
+            self.refresh_lookup_tables();
+        }
         rejected(
             || self.balances(Some(bus)),
             "LogUp multiset equality check failed",
@@ -261,7 +293,7 @@ impl Fixture {
     }
 }
 fn rejected(f: impl FnOnce(), expected: &str) {
-    let err = catch_unwind(AssertUnwindSafe(f)).expect_err("attack passed");
+    let err = catch_unwind(AssertUnwindSafe(f)).expect_err("invalid witness passed");
     let msg = err
         .downcast_ref::<String>()
         .map(String::as_str)
@@ -311,11 +343,11 @@ fn reused_path() {
     f.bad_bus(PATH);
 }
 #[test]
-fn missing_opening() {
+fn missing_fold_occurrence() {
     Fixture::new(1, &payloads(), export_root()).bad_bus(END);
 }
 #[test]
-fn extra_opening() {
+fn extra_fold_occurrence() {
     Fixture::new(3, &payloads(), export_root()).bad_bus(END);
 }
 #[test]
@@ -610,25 +642,9 @@ fn anchor_folds_use_identical_siblings_and_directions() {
         } else {
             (row.b, row.sibling)
         };
-        let mut h = header(tag::NODE, F::ZERO);
-        let original = (row.m1, row.o1);
+        let h = header(tag::NODE, F::ZERO);
         row.m1 = hash::compress(&h, &left);
         row.o1 = hash::compress(&row.m1, &right);
-        // Replace the two stock provisions by valid hash calls for the claimed
-        // second fold. Its requests still read the shared direction and sibling.
-        let calls = [(left, row.m1, original.0), (right, row.o1, original.1)];
-        let m = &mut f.traces.last_mut().unwrap().common_main;
-        for (right, out, old) in calls {
-            let r = m
-                .values
-                .chunks_exact_mut(m.width)
-                .find(|r| r[17..] == old)
-                .unwrap();
-            r[1..9].copy_from_slice(&h);
-            r[9..17].copy_from_slice(&right);
-            r[17..].copy_from_slice(&out);
-            h = out;
-        }
         f.check_row(5);
         f.bad_bus(HASH);
     }
@@ -735,4 +751,75 @@ fn additional_export_does_not_match_k_root() {
     let mut qs = payloads().to_vec();
     qs.push(ZERO);
     Fixture::new(2, &qs, export_root()).bad_bus(TREE);
+}
+
+#[test]
+fn end_bus_binds_the_import_path_context_to_before() {
+    let mut f = Fixture::standard();
+    let core = f.row::<ImportRow<F>>(1, 0).core;
+    let leaf = hash::leaf(&core);
+    let levels = [Level {
+        sibling: hash::empty(),
+        current_on_right: false,
+    }];
+    let other = hash::node(&leaf, &hash::empty());
+    assert_ne!(&f.traces[0].public_values[..8], &other);
+    let mut req = Requests::default();
+    f.traces[2] = item_paths(
+        [(0, leaf, levels.as_slice()), (1, leaf, levels.as_slice())],
+        other,
+        &mut req,
+    )
+    .unwrap();
+    for i in 0..3 {
+        let row = f.row::<ImportRow<F>>(1, i);
+        row.context = other;
+        if i < 2 {
+            row.d = F::ONE;
+        }
+    }
+    f.refresh_lookup_tables();
+    for i in 0..6 {
+        f.check_row(i);
+    }
+    for bus in [PV, 0, 2, 3, HASH, PATH, TREE, DOUBLE] {
+        f.balances(Some(bus));
+    }
+    f.bad_bus(END);
+}
+
+#[test]
+fn tree_bus_binds_accumulator_children_to_kernel_order() {
+    let mut f = Fixture::standard();
+    let row = f.row::<BranchRow<F>>(4, 1);
+    assert_ne!(row.sl, row.sr);
+    std::mem::swap(&mut row.sl, &mut row.sr);
+    row.si = hash::compress(&header(tag::NODE, F::ZERO), &row.sl);
+    row.subject = hash::compress(&row.si, &row.sr);
+    f.refresh_lookup_tables();
+    f.check_row(4);
+    f.balances(Some(HASH));
+    f.bad_bus(TREE);
+}
+
+#[test]
+fn fill_requires_zero_intermediate_digest() {
+    let (s, t, req) = trace::traces(&Boundary {
+        before: ZERO,
+        anchor: ZERO,
+        anchor_path: &[],
+        append: false,
+        imports: &[],
+        export_payloads: &[],
+    })
+    .unwrap();
+    let mut f = Fixture {
+        airs: tables(),
+        traces: std::iter::once(s).chain(t).collect(),
+    };
+    f.external(req, ZERO, hash::export_empty());
+    f.check_row(0);
+    f.row::<Statement<F>>(0, 0).inner[0] = F::ONE;
+    f.balances(None);
+    f.bad_row(0);
 }

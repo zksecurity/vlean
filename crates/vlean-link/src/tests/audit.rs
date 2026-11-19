@@ -212,7 +212,7 @@ fn every_registered_constraint_and_interaction_has_a_deletion_probe() {
     use openvm_stark_backend::keygen::MultiStarkKeygenBuilder;
     let engine = Engine::new(leaf_params_with_100_bits_security());
     let mut builder = MultiStarkKeygenBuilder::new(engine.config().clone());
-    for a in super::attacks::tables() {
+    for a in super::negative::tables() {
         builder.add_air(a);
     }
     let pk = builder.generate_pk().unwrap();

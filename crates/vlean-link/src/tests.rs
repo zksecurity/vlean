@@ -172,20 +172,37 @@ fn check_batch(names: &[&str], empty_exports: bool) -> Result<()> {
     .to_string()
     .contains("actual K DAG"));
     if names == ["id"] {
-        attacks::check_proof_count(&link, &kproof, &boundary);
+        negative::check_proof_count(&link, &kproof, &boundary);
         for path in [
             vec![],
-            vec![Level {
-                sibling: hash::empty(),
-                current_on_right: true,
-            }],
+            vec![
+                Level {
+                    sibling: hash::empty(),
+                    current_on_right: true,
+                },
+                Level {
+                    sibling: subject,
+                    current_on_right: false,
+                },
+                Level {
+                    sibling: hash::node(&subject, &subject),
+                    current_on_right: true,
+                },
+            ],
         ] {
             let anchor = subject;
             let mut before = anchor;
             let mut after = hash::node(&anchor, &subject);
             for level in &path {
-                before = hash::node(&level.sibling, &before);
-                after = hash::node(&level.sibling, &after);
+                let parent = |value| {
+                    if level.current_on_right {
+                        hash::node(&level.sibling, &value)
+                    } else {
+                        hash::node(&value, &level.sibling)
+                    }
+                };
+                before = parent(before);
+                after = parent(after);
             }
             let placed = Boundary {
                 before,
@@ -459,5 +476,5 @@ fn singleton_import_at_depth_zero() {
     check_batch(&["idAlias"], false).unwrap();
 }
 
-mod attacks;
 mod audit;
+mod negative;

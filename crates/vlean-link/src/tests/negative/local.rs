@@ -67,7 +67,7 @@ fn empty_subject_is_tagged_empty() {
     }
 }
 
-fn row_messages(f: &Fixture, table: usize, row: usize) -> LogicalInteractions<F> {
+pub(super) fn row_messages(f: &Fixture, table: usize, row: usize) -> LogicalInteractions<F> {
     let trace = &f.traces[table];
     let builder = get_symbolic_builder(
         &*f.airs[table],

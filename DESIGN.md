@@ -4093,15 +4093,20 @@ The legacy join's nonempty start needed its own byte request, and its empty path
 needed the endpoint comparison. Commit `00d1d6b` restores both. The fourth finding
 concerned stale implementation status in sections 7, 7.1 and 10.9. Those status
 corrections are marked in the text. The review found no missing constraint or bus.
-Mutation testing compares an independent field and signed-message oracle with
-each single deletion among 202 scalar equations and 62 registered interactions
-in the six custom AIRs.
+The single-deletion check compares the generated constraint DAG with a hand-written
+oracle on pseudo-random windows. It compares the multisets of nonzero field residuals
+and active signed messages. Removing one entry counts as detected if it changes the
+multiset on some window. This checks transcription of 202 scalar equations and 62
+interactions in the six custom AIRs. The oracle uses test bus indices. The generated-key
+inventory and real proofs cover production wiring.
 
 The final read-only recheck at `8899170` confirmed all four resolutions and the
 per-AIR measurements. It also identified the stale decision-log attribution in
 row 77, phase B status in the roadmap and the description of the legacy join.
 The decision row records the user's confirmation. The roadmap and design
-identify the legacy join statement and its shared B1 path table. B2 implements
+identify the legacy join statement and its shared B1 path table. Between B1 and B2
+the old join keys mixed the earlier tagged-output node in the statement AIR with
+the B1 header-first node in the path AIR. B2 implements
 join composition for the new link public values.
 
 **Acceptance.** At `f4b7cc7` the release workspace suite passed 374 tests with
