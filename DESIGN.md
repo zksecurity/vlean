@@ -1369,7 +1369,9 @@ power-of-two height in isolation is 2^22. Each member uses its own selector.
 The isolated inventory test checks the following measured counts before
 keygen deduplicates equal polynomials. Removing any single assertion or
 interaction from a member changes the corresponding count. The test also
-checks the post-group key totals. This structural check detects deletions
+checks the post-group key totals. The two count columns cover every zero-based
+assertion and interaction index from zero through the stated count minus one.
+This structural check detects deletions
 even when another constraint implies the removed one.
 
 | Row or interaction | Raw constraints | Interactions | Covering tests |
@@ -4942,6 +4944,11 @@ The existing `eta-major` and `red-iota-eta` rules then apply. Of the eleven
 former Init failures, nine passed replay and AIR at the 32,768-row cap.
 All eleven passed with a 262,144-row and 30-second diagnostic cap. The largest
 certificate had 35,448 rule rows. Both shard gates retained all 543 export roots.
+
+The previously observed Mathlib structure-eta refusal at index 156450,
+`Std.IterM.forIn_filterMapWithPostcondition`, hit the row cap in the default
+shard. A targeted export of this declaration from Mathlib replayed and passed
+AIR. Its export root matched the 123,258-row Init certificate at index 12359.
 
 ### 11.20 String literals and the final shard gates
 

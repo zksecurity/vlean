@@ -391,7 +391,6 @@
       "constraints"
     ],
     "app24_key_specific_bits": 100.089831,
-    "primitive_function_and_literal_type_pins": 20,
     "additional_quotient_identity_constants": 5,
     "group_quotient": {
       "width": 405,
@@ -425,7 +424,2037 @@
       "interactions": 206,
       "constraints": 252,
       "maximum_height_alone": 8388608
-    }
+    },
+    "table_fields": [
+      "main_columns",
+      "interactions",
+      "distinct_constraints"
+    ],
+    "tables_before": {
+      "range16": [
+        2,
+        1,
+        3
+      ],
+      "poseidon2": [
+        301,
+        2,
+        282
+      ],
+      "imports": [
+        35,
+        3,
+        42
+      ],
+      "exports": [
+        7,
+        4,
+        16
+      ],
+      "export-leaf": [
+        14,
+        5,
+        3
+      ],
+      "export-node": [
+        49,
+        24,
+        8
+      ],
+      "powers-of-two": [
+        59,
+        1,
+        59
+      ],
+      "recursor-rule-chain": [
+        49,
+        7,
+        23
+      ],
+      "level-store": [
+        89,
+        45,
+        72
+      ],
+      "expression-array-store": [
+        47,
+        27,
+        37
+      ],
+      "level-array-store": [
+        36,
+        21,
+        27
+      ],
+      "slot-store": [
+        67,
+        35,
+        29
+      ],
+      "abstraction-scope": [
+        21,
+        7,
+        7
+      ],
+      "axiom-set-store": [
+        51,
+        12,
+        44
+      ],
+      "axiom-set-prefix": [
+        202,
+        87,
+        191
+      ],
+      "axiom-singleton": [
+        29,
+        3,
+        10
+      ],
+      "axiom-union": [
+        550,
+        21,
+        394
+      ],
+      "axiom-subset": [
+        34,
+        9,
+        17
+      ],
+      "digest-level-list": [
+        53,
+        7,
+        33
+      ],
+      "digest": [
+        10,
+        1,
+        1
+      ],
+      "ldigest": [
+        10,
+        1,
+        1
+      ],
+      "ladigest": [
+        10,
+        1,
+        1
+      ],
+      "expression-0": [
+        49,
+        24,
+        31
+      ],
+      "expression-1": [
+        112,
+        33,
+        67
+      ],
+      "expression-2": [
+        248,
+        116,
+        155
+      ],
+      "expression-3": [
+        159,
+        78,
+        88
+      ],
+      "import-opening-0": [
+        123,
+        14,
+        45
+      ],
+      "import-opening-1": [
+        149,
+        18,
+        48
+      ],
+      "import-opening-2": [
+        123,
+        14,
+        45
+      ],
+      "import-opening-3": [
+        107,
+        12,
+        37
+      ],
+      "import-opening-4": [
+        118,
+        22,
+        42
+      ],
+      "import-opening-5": [
+        114,
+        19,
+        40
+      ],
+      "import-opening-6": [
+        134,
+        30,
+        46
+      ],
+      "digest-expression-0": [
+        19,
+        3,
+        3
+      ],
+      "digest-expression-2": [
+        27,
+        4,
+        3
+      ],
+      "digest-expression-3": [
+        43,
+        6,
+        3
+      ],
+      "digest-expression-4": [
+        43,
+        6,
+        3
+      ],
+      "digest-expression-5": [
+        43,
+        6,
+        3
+      ],
+      "digest-expression-6": [
+        43,
+        6,
+        3
+      ],
+      "digest-expression-7": [
+        59,
+        8,
+        3
+      ],
+      "digest-expression-8": [
+        43,
+        6,
+        3
+      ],
+      "digest-level-0": [
+        17,
+        3,
+        3
+      ],
+      "digest-level-1": [
+        17,
+        3,
+        3
+      ],
+      "digest-level-2": [
+        25,
+        4,
+        3
+      ],
+      "digest-level-3": [
+        41,
+        6,
+        3
+      ],
+      "digest-level-4": [
+        41,
+        6,
+        3
+      ],
+      "literal-hash": [
+        229,
+        177,
+        210
+      ],
+      "literal-chunk": [
+        266,
+        198,
+        244
+      ],
+      "get-last": [
+        34,
+        8,
+        7
+      ],
+      "get-prev": [
+        45,
+        13,
+        7
+      ],
+      "lget-last": [
+        29,
+        8,
+        7
+      ],
+      "lget-prev": [
+        38,
+        13,
+        7
+      ],
+      "lsub-param-hit": [
+        25,
+        7,
+        5
+      ],
+      "lsub-param-miss": [
+        30,
+        10,
+        9
+      ],
+      "lsub-zero": [
+        25,
+        7,
+        4
+      ],
+      "lsub-succ": [
+        52,
+        12,
+        7
+      ],
+      "lsub-max": [
+        66,
+        15,
+        9
+      ],
+      "lsub-imax": [
+        66,
+        15,
+        9
+      ],
+      "linstl-skip": [
+        21,
+        4,
+        3
+      ],
+      "linstl-param": [
+        31,
+        9,
+        5
+      ],
+      "linstl-zero": [
+        21,
+        4,
+        3
+      ],
+      "linstl-succ": [
+        48,
+        9,
+        6
+      ],
+      "linstl-max": [
+        62,
+        12,
+        8
+      ],
+      "linstl-imax": [
+        62,
+        12,
+        8
+      ],
+      "linsta-nil": [
+        30,
+        6,
+        4
+      ],
+      "linsta-snoc": [
+        56,
+        12,
+        8
+      ],
+      "linst-skip": [
+        33,
+        5,
+        4
+      ],
+      "linst-sort": [
+        64,
+        10,
+        7
+      ],
+      "linst-const": [
+        86,
+        11,
+        9
+      ],
+      "linst-app": [
+        86,
+        13,
+        9
+      ],
+      "linst-lam": [
+        86,
+        13,
+        9
+      ],
+      "linst-pi": [
+        86,
+        13,
+        9
+      ],
+      "linst-proj": [
+        95,
+        14,
+        12
+      ],
+      "linst-let": [
+        104,
+        16,
+        11
+      ],
+      "inst-skip": [
+        37,
+        11,
+        5
+      ],
+      "inst-var": [
+        57,
+        20,
+        9
+      ],
+      "abs-skip": [
+        34,
+        14,
+        5
+      ],
+      "abs-hit": [
+        64,
+        21,
+        11
+      ],
+      "abs-keep": [
+        44,
+        15,
+        8
+      ],
+      "inst-app": [
+        88,
+        16,
+        10
+      ],
+      "inst-lam": [
+        88,
+        16,
+        10
+      ],
+      "inst-pi": [
+        88,
+        16,
+        10
+      ],
+      "inst-proj": [
+        97,
+        17,
+        13
+      ],
+      "inst-let": [
+        106,
+        19,
+        12
+      ],
+      "abs-app": [
+        85,
+        19,
+        10
+      ],
+      "abs-lam": [
+        85,
+        19,
+        10
+      ],
+      "abs-pi": [
+        85,
+        19,
+        10
+      ],
+      "abs-proj": [
+        94,
+        20,
+        13
+      ],
+      "abs-let": [
+        103,
+        22,
+        12
+      ],
+      "spine-app": [
+        66,
+        10,
+        8
+      ],
+      "spine-head": [
+        34,
+        5,
+        6
+      ],
+      "lz-zero": [
+        15,
+        3,
+        3
+      ],
+      "lz-max": [
+        29,
+        7,
+        5
+      ],
+      "lz-imax": [
+        29,
+        6,
+        5
+      ],
+      "lp-succ": [
+        22,
+        4,
+        4
+      ],
+      "lp-max-l": [
+        29,
+        6,
+        5
+      ],
+      "lp-max-r": [
+        29,
+        6,
+        5
+      ],
+      "lp-imax": [
+        29,
+        6,
+        5
+      ],
+      "leq-split": [
+        103,
+        40,
+        14
+      ],
+      "leq-zero": [
+        35,
+        19,
+        8
+      ],
+      "leq-param": [
+        44,
+        23,
+        12
+      ],
+      "leq-succ-l": [
+        43,
+        21,
+        9
+      ],
+      "leq-succ-r": [
+        43,
+        21,
+        9
+      ],
+      "leq-max-l": [
+        53,
+        26,
+        11
+      ],
+      "leq-max-r1": [
+        50,
+        22,
+        10
+      ],
+      "leq-max-r2": [
+        50,
+        22,
+        10
+      ],
+      "leq-imax-l0": [
+        63,
+        25,
+        11
+      ],
+      "leq-imax-l+": [
+        53,
+        27,
+        11
+      ],
+      "leq-imax-r0": [
+        63,
+        25,
+        11
+      ],
+      "leq-imax-r1": [
+        50,
+        23,
+        10
+      ],
+      "leq-imax-r2": [
+        50,
+        23,
+        10
+      ],
+      "lvleqa-nil": [
+        29,
+        11,
+        6
+      ],
+      "lvleqa-snoc": [
+        64,
+        27,
+        13
+      ],
+      "check-fvar": [
+        52,
+        15,
+        10
+      ],
+      "check-string": [
+        104,
+        23,
+        12
+      ],
+      "check-nat": [
+        104,
+        23,
+        12
+      ],
+      "check-sort": [
+        77,
+        16,
+        12
+      ],
+      "check-const": [
+        99,
+        24,
+        12
+      ],
+      "check-app": [
+        164,
+        41,
+        28
+      ],
+      "check-lam": [
+        213,
+        53,
+        31
+      ],
+      "check-let": [
+        174,
+        46,
+        29
+      ],
+      "check-pi": [
+        237,
+        56,
+        39
+      ],
+      "infer-fvar": [
+        52,
+        15,
+        10
+      ],
+      "infer-string": [
+        104,
+        23,
+        12
+      ],
+      "infer-nat": [
+        104,
+        23,
+        12
+      ],
+      "infer-sort": [
+        77,
+        16,
+        12
+      ],
+      "infer-const": [
+        99,
+        24,
+        12
+      ],
+      "infer-app": [
+        146,
+        32,
+        22
+      ],
+      "infer-lam": [
+        171,
+        41,
+        23
+      ],
+      "infer-let": [
+        114,
+        25,
+        15
+      ],
+      "infer-pi": [
+        237,
+        56,
+        39
+      ],
+      "infer-check": [
+        44,
+        15,
+        7
+      ],
+      "check-proj": [
+        281,
+        76,
+        32
+      ],
+      "infer-proj": [
+        281,
+        76,
+        32
+      ],
+      "proj-cursor-nil": [
+        77,
+        19,
+        9
+      ],
+      "proj-cursor-param": [
+        158,
+        37,
+        19
+      ],
+      "proj-cursor-field": [
+        175,
+        39,
+        25
+      ],
+      "proj-cursor-proof": [
+        214,
+        51,
+        33
+      ],
+      "proj-result-data": [
+        145,
+        35,
+        17
+      ],
+      "proj-result-proof": [
+        193,
+        48,
+        26
+      ],
+      "red-nat-add": [
+        210,
+        56,
+        43
+      ],
+      "red-proj": [
+        162,
+        45,
+        23
+      ],
+      "red-beta": [
+        119,
+        22,
+        16
+      ],
+      "red-zeta": [
+        102,
+        20,
+        14
+      ],
+      "red-delta": [
+        111,
+        29,
+        14
+      ],
+      "red-iota": [
+        375,
+        69,
+        27
+      ],
+      "red-iota-k": [
+        495,
+        94,
+        42
+      ],
+      "red-iota-eta": [
+        387,
+        74,
+        28
+      ],
+      "red-app": [
+        87,
+        20,
+        13
+      ],
+      "red-trans": [
+        56,
+        20,
+        8
+      ],
+      "defeq-symm": [
+        44,
+        15,
+        7
+      ],
+      "defeq-red": [
+        59,
+        20,
+        12
+      ],
+      "defeq-app": [
+        105,
+        25,
+        22
+      ],
+      "defeq-lam": [
+        189,
+        46,
+        32
+      ],
+      "defeq-pi": [
+        189,
+        46,
+        32
+      ],
+      "defeq-sort": [
+        77,
+        23,
+        12
+      ],
+      "defeq-const": [
+        96,
+        20,
+        13
+      ],
+      "defeq-eta": [
+        224,
+        56,
+        41
+      ],
+      "defeq-irrel": [
+        129,
+        43,
+        23
+      ],
+      "defeq-proj": [
+        108,
+        23,
+        20
+      ],
+      "eta-fields-nil": [
+        56,
+        14,
+        7
+      ],
+      "eta-fields-snoc": [
+        105,
+        27,
+        21
+      ],
+      "defeq-struct": [
+        178,
+        49,
+        18
+      ],
+      "eta-major": [
+        185,
+        51,
+        20
+      ],
+      "eta-data": [
+        64,
+        21,
+        13
+      ],
+      "defeq-unit": [
+        198,
+        48,
+        23
+      ],
+      "adm-axiom": [
+        197,
+        41,
+        30
+      ],
+      "adm-def": [
+        256,
+        55,
+        38
+      ],
+      "adm-thm": [
+        247,
+        57,
+        39
+      ],
+      "adm-opaque": [
+        247,
+        53,
+        37
+      ],
+      "direct-ctor-name": [
+        149,
+        71,
+        164
+      ],
+      "family-member-name": [
+        148,
+        71,
+        164
+      ],
+      "admission-span": [
+        24,
+        17,
+        16
+      ],
+      "group-family-member": [
+        886,
+        336,
+        235
+      ],
+      "group-admission": [
+        472,
+        285,
+        316
+      ],
+      "group-direct": [
+        543,
+        214,
+        458
+      ],
+      "group-family-hyps": [
+        374,
+        200,
+        86
+      ],
+      "group-telescope": [
+        266,
+        95,
+        60
+      ],
+      "group-structural": [
+        177,
+        171,
+        117
+      ],
+      "group-occurs": [
+        306,
+        208,
+        471
+      ],
+      "group-inductive-helpers": [
+        136,
+        129,
+        78
+      ],
+      "group-natural-comparison": [
+        286,
+        250,
+        176
+      ],
+      "group-natural-difference": [
+        310,
+        805,
+        675
+      ],
+      "group-natural-product": [
+        329,
+        948,
+        696
+      ],
+      "group-nat-add": [
+        94,
+        54,
+        47
+      ],
+      "group-nat-logic-shift": [
+        182,
+        248,
+        360
+      ],
+      "group-reduction-helpers": [
+        134,
+        43,
+        29
+      ],
+      "group-level-simplify": [
+        164,
+        266,
+        191
+      ],
+      "group-block-digest": [
+        106,
+        99,
+        60
+      ],
+      "group-family-fields": [
+        196,
+        250,
+        150
+      ],
+      "group-nested-site": [
+        176,
+        230,
+        83
+      ],
+      "group-nested-expand-a": [
+        186,
+        235,
+        105
+      ],
+      "group-nested-expand-b": [
+        303,
+        239,
+        85
+      ],
+      "group-nested-visit": [
+        325,
+        199,
+        72
+      ],
+      "group-nested-scan": [
+        245,
+        193,
+        63
+      ],
+      "group-nested-restore-a": [
+        325,
+        216,
+        60
+      ],
+      "group-nested-restore-b": [
+        204,
+        171,
+        71
+      ],
+      "group-nested-recursor": [
+        523,
+        301,
+        105
+      ],
+      "group-nested-spec": [
+        225,
+        182,
+        71
+      ],
+      "group-nested-seal": [
+        548,
+        305,
+        188
+      ],
+      "group-nested-publish": [
+        431,
+        184,
+        65
+      ]
+    },
+    "tables_final": {
+      "range16": [
+        2,
+        1,
+        3
+      ],
+      "poseidon2": [
+        301,
+        2,
+        282
+      ],
+      "imports": [
+        35,
+        3,
+        42
+      ],
+      "exports": [
+        7,
+        4,
+        16
+      ],
+      "export-leaf": [
+        14,
+        5,
+        3
+      ],
+      "export-node": [
+        49,
+        24,
+        8
+      ],
+      "powers-of-two": [
+        59,
+        1,
+        59
+      ],
+      "recursor-rule-chain": [
+        49,
+        7,
+        23
+      ],
+      "level-store": [
+        89,
+        45,
+        72
+      ],
+      "expression-array-store": [
+        47,
+        27,
+        37
+      ],
+      "level-array-store": [
+        36,
+        21,
+        27
+      ],
+      "slot-store": [
+        67,
+        35,
+        29
+      ],
+      "abstraction-scope": [
+        21,
+        7,
+        7
+      ],
+      "axiom-set-store": [
+        51,
+        12,
+        44
+      ],
+      "axiom-set-prefix": [
+        202,
+        87,
+        191
+      ],
+      "axiom-singleton": [
+        29,
+        3,
+        10
+      ],
+      "axiom-union": [
+        550,
+        21,
+        394
+      ],
+      "axiom-subset": [
+        34,
+        9,
+        17
+      ],
+      "digest-level-list": [
+        53,
+        7,
+        33
+      ],
+      "digest": [
+        10,
+        1,
+        1
+      ],
+      "ldigest": [
+        10,
+        1,
+        1
+      ],
+      "ladigest": [
+        10,
+        1,
+        1
+      ],
+      "expression-0": [
+        49,
+        24,
+        31
+      ],
+      "expression-1": [
+        112,
+        33,
+        67
+      ],
+      "expression-2": [
+        248,
+        116,
+        155
+      ],
+      "expression-3": [
+        159,
+        78,
+        88
+      ],
+      "import-opening-0": [
+        123,
+        14,
+        45
+      ],
+      "import-opening-1": [
+        149,
+        18,
+        48
+      ],
+      "import-opening-2": [
+        123,
+        14,
+        45
+      ],
+      "import-opening-3": [
+        107,
+        12,
+        37
+      ],
+      "import-opening-4": [
+        118,
+        22,
+        42
+      ],
+      "import-opening-5": [
+        114,
+        19,
+        40
+      ],
+      "import-opening-6": [
+        134,
+        30,
+        46
+      ],
+      "digest-expression-0": [
+        19,
+        3,
+        3
+      ],
+      "digest-expression-2": [
+        27,
+        4,
+        3
+      ],
+      "digest-expression-3": [
+        43,
+        6,
+        3
+      ],
+      "digest-expression-4": [
+        43,
+        6,
+        3
+      ],
+      "digest-expression-5": [
+        43,
+        6,
+        3
+      ],
+      "digest-expression-6": [
+        43,
+        6,
+        3
+      ],
+      "digest-expression-7": [
+        59,
+        8,
+        3
+      ],
+      "digest-expression-8": [
+        43,
+        6,
+        3
+      ],
+      "digest-level-0": [
+        17,
+        3,
+        3
+      ],
+      "digest-level-1": [
+        17,
+        3,
+        3
+      ],
+      "digest-level-2": [
+        25,
+        4,
+        3
+      ],
+      "digest-level-3": [
+        41,
+        6,
+        3
+      ],
+      "digest-level-4": [
+        41,
+        6,
+        3
+      ],
+      "literal-hash": [
+        235,
+        183,
+        216
+      ],
+      "literal-chunk": [
+        274,
+        206,
+        252
+      ],
+      "get-last": [
+        34,
+        8,
+        7
+      ],
+      "get-prev": [
+        45,
+        13,
+        7
+      ],
+      "lget-last": [
+        29,
+        8,
+        7
+      ],
+      "lget-prev": [
+        38,
+        13,
+        7
+      ],
+      "lsub-param-hit": [
+        25,
+        7,
+        5
+      ],
+      "lsub-param-miss": [
+        30,
+        10,
+        9
+      ],
+      "lsub-zero": [
+        25,
+        7,
+        4
+      ],
+      "lsub-succ": [
+        52,
+        12,
+        7
+      ],
+      "lsub-max": [
+        66,
+        15,
+        9
+      ],
+      "lsub-imax": [
+        66,
+        15,
+        9
+      ],
+      "linstl-skip": [
+        21,
+        4,
+        3
+      ],
+      "linstl-param": [
+        31,
+        9,
+        5
+      ],
+      "linstl-zero": [
+        21,
+        4,
+        3
+      ],
+      "linstl-succ": [
+        48,
+        9,
+        6
+      ],
+      "linstl-max": [
+        62,
+        12,
+        8
+      ],
+      "linstl-imax": [
+        62,
+        12,
+        8
+      ],
+      "linsta-nil": [
+        30,
+        6,
+        4
+      ],
+      "linsta-snoc": [
+        56,
+        12,
+        8
+      ],
+      "linst-skip": [
+        33,
+        5,
+        4
+      ],
+      "linst-sort": [
+        64,
+        10,
+        7
+      ],
+      "linst-const": [
+        86,
+        11,
+        9
+      ],
+      "linst-app": [
+        86,
+        13,
+        9
+      ],
+      "linst-lam": [
+        86,
+        13,
+        9
+      ],
+      "linst-pi": [
+        86,
+        13,
+        9
+      ],
+      "linst-proj": [
+        95,
+        14,
+        12
+      ],
+      "linst-let": [
+        104,
+        16,
+        11
+      ],
+      "inst-skip": [
+        37,
+        11,
+        5
+      ],
+      "inst-var": [
+        57,
+        20,
+        9
+      ],
+      "abs-skip": [
+        34,
+        14,
+        5
+      ],
+      "abs-hit": [
+        64,
+        21,
+        11
+      ],
+      "abs-keep": [
+        44,
+        15,
+        8
+      ],
+      "inst-app": [
+        88,
+        16,
+        10
+      ],
+      "inst-lam": [
+        88,
+        16,
+        10
+      ],
+      "inst-pi": [
+        88,
+        16,
+        10
+      ],
+      "inst-proj": [
+        97,
+        17,
+        13
+      ],
+      "inst-let": [
+        106,
+        19,
+        12
+      ],
+      "abs-app": [
+        85,
+        19,
+        10
+      ],
+      "abs-lam": [
+        85,
+        19,
+        10
+      ],
+      "abs-pi": [
+        85,
+        19,
+        10
+      ],
+      "abs-proj": [
+        94,
+        20,
+        13
+      ],
+      "abs-let": [
+        103,
+        22,
+        12
+      ],
+      "spine-app": [
+        66,
+        10,
+        8
+      ],
+      "spine-head": [
+        34,
+        5,
+        6
+      ],
+      "lz-zero": [
+        15,
+        3,
+        3
+      ],
+      "lz-max": [
+        29,
+        7,
+        5
+      ],
+      "lz-imax": [
+        29,
+        6,
+        5
+      ],
+      "lp-succ": [
+        22,
+        4,
+        4
+      ],
+      "lp-max-l": [
+        29,
+        6,
+        5
+      ],
+      "lp-max-r": [
+        29,
+        6,
+        5
+      ],
+      "lp-imax": [
+        29,
+        6,
+        5
+      ],
+      "leq-split": [
+        103,
+        40,
+        14
+      ],
+      "leq-zero": [
+        35,
+        19,
+        8
+      ],
+      "leq-param": [
+        44,
+        23,
+        12
+      ],
+      "leq-succ-l": [
+        43,
+        21,
+        9
+      ],
+      "leq-succ-r": [
+        43,
+        21,
+        9
+      ],
+      "leq-max-l": [
+        53,
+        26,
+        11
+      ],
+      "leq-max-r1": [
+        50,
+        22,
+        10
+      ],
+      "leq-max-r2": [
+        50,
+        22,
+        10
+      ],
+      "leq-imax-l0": [
+        63,
+        25,
+        11
+      ],
+      "leq-imax-l+": [
+        53,
+        27,
+        11
+      ],
+      "leq-imax-r0": [
+        63,
+        25,
+        11
+      ],
+      "leq-imax-r1": [
+        50,
+        23,
+        10
+      ],
+      "leq-imax-r2": [
+        50,
+        23,
+        10
+      ],
+      "lvleqa-nil": [
+        29,
+        11,
+        6
+      ],
+      "lvleqa-snoc": [
+        64,
+        27,
+        13
+      ],
+      "check-fvar": [
+        52,
+        15,
+        10
+      ],
+      "check-string": [
+        104,
+        23,
+        12
+      ],
+      "check-nat": [
+        104,
+        23,
+        12
+      ],
+      "check-sort": [
+        77,
+        16,
+        12
+      ],
+      "check-const": [
+        99,
+        24,
+        12
+      ],
+      "check-app": [
+        164,
+        41,
+        28
+      ],
+      "check-lam": [
+        213,
+        53,
+        31
+      ],
+      "check-let": [
+        174,
+        46,
+        29
+      ],
+      "check-pi": [
+        237,
+        56,
+        39
+      ],
+      "infer-fvar": [
+        52,
+        15,
+        10
+      ],
+      "infer-string": [
+        104,
+        23,
+        12
+      ],
+      "infer-nat": [
+        104,
+        23,
+        12
+      ],
+      "infer-sort": [
+        77,
+        16,
+        12
+      ],
+      "infer-const": [
+        99,
+        24,
+        12
+      ],
+      "infer-app": [
+        146,
+        32,
+        22
+      ],
+      "infer-lam": [
+        171,
+        41,
+        23
+      ],
+      "infer-let": [
+        114,
+        25,
+        15
+      ],
+      "infer-pi": [
+        237,
+        56,
+        39
+      ],
+      "infer-check": [
+        44,
+        15,
+        7
+      ],
+      "check-proj": [
+        281,
+        76,
+        32
+      ],
+      "infer-proj": [
+        281,
+        76,
+        32
+      ],
+      "proj-cursor-nil": [
+        77,
+        19,
+        9
+      ],
+      "proj-cursor-param": [
+        158,
+        37,
+        19
+      ],
+      "proj-cursor-field": [
+        175,
+        39,
+        25
+      ],
+      "proj-cursor-proof": [
+        214,
+        51,
+        33
+      ],
+      "proj-result-data": [
+        145,
+        35,
+        17
+      ],
+      "proj-result-proof": [
+        193,
+        48,
+        26
+      ],
+      "red-nat-add": [
+        210,
+        56,
+        43
+      ],
+      "red-proj": [
+        162,
+        45,
+        23
+      ],
+      "red-beta": [
+        119,
+        22,
+        16
+      ],
+      "red-zeta": [
+        102,
+        20,
+        14
+      ],
+      "red-delta": [
+        111,
+        29,
+        14
+      ],
+      "red-iota": [
+        375,
+        69,
+        27
+      ],
+      "red-iota-k": [
+        495,
+        94,
+        42
+      ],
+      "red-iota-eta": [
+        387,
+        74,
+        28
+      ],
+      "red-app": [
+        87,
+        20,
+        13
+      ],
+      "red-trans": [
+        56,
+        20,
+        8
+      ],
+      "defeq-symm": [
+        44,
+        15,
+        7
+      ],
+      "defeq-red": [
+        59,
+        20,
+        12
+      ],
+      "defeq-app": [
+        105,
+        25,
+        22
+      ],
+      "defeq-lam": [
+        189,
+        46,
+        32
+      ],
+      "defeq-pi": [
+        189,
+        46,
+        32
+      ],
+      "defeq-sort": [
+        77,
+        23,
+        12
+      ],
+      "defeq-const": [
+        96,
+        20,
+        13
+      ],
+      "defeq-eta": [
+        224,
+        56,
+        41
+      ],
+      "defeq-irrel": [
+        129,
+        43,
+        23
+      ],
+      "defeq-proj": [
+        108,
+        23,
+        20
+      ],
+      "eta-fields-nil": [
+        56,
+        14,
+        7
+      ],
+      "eta-fields-snoc": [
+        105,
+        27,
+        21
+      ],
+      "defeq-struct": [
+        178,
+        49,
+        18
+      ],
+      "eta-major": [
+        185,
+        51,
+        20
+      ],
+      "eta-data": [
+        64,
+        21,
+        13
+      ],
+      "defeq-unit": [
+        198,
+        48,
+        23
+      ],
+      "adm-axiom": [
+        197,
+        41,
+        30
+      ],
+      "adm-def": [
+        256,
+        55,
+        38
+      ],
+      "adm-thm": [
+        247,
+        57,
+        39
+      ],
+      "adm-opaque": [
+        247,
+        53,
+        37
+      ],
+      "direct-ctor-name": [
+        149,
+        71,
+        164
+      ],
+      "family-member-name": [
+        148,
+        71,
+        164
+      ],
+      "admission-span": [
+        24,
+        17,
+        16
+      ],
+      "group-quotient": [
+        405,
+        317,
+        556
+      ],
+      "group-family-member": [
+        886,
+        336,
+        235
+      ],
+      "group-admission": [
+        472,
+        285,
+        316
+      ],
+      "group-direct": [
+        543,
+        214,
+        458
+      ],
+      "group-family-hyps": [
+        374,
+        200,
+        86
+      ],
+      "group-telescope": [
+        266,
+        95,
+        60
+      ],
+      "group-structural": [
+        177,
+        171,
+        117
+      ],
+      "group-occurs": [
+        306,
+        208,
+        471
+      ],
+      "group-inductive-helpers": [
+        136,
+        129,
+        78
+      ],
+      "group-natural-comparison": [
+        286,
+        250,
+        176
+      ],
+      "group-natural-difference": [
+        310,
+        805,
+        675
+      ],
+      "group-natural-product": [
+        329,
+        948,
+        696
+      ],
+      "group-nat-add": [
+        94,
+        54,
+        47
+      ],
+      "group-nat-logic-shift": [
+        182,
+        248,
+        360
+      ],
+      "group-reduction-helpers": [
+        134,
+        43,
+        29
+      ],
+      "group-level-simplify": [
+        164,
+        266,
+        191
+      ],
+      "group-block-digest": [
+        106,
+        99,
+        60
+      ],
+      "group-family-fields": [
+        196,
+        250,
+        150
+      ],
+      "group-nested-site": [
+        176,
+        230,
+        83
+      ],
+      "group-nested-expand-a": [
+        186,
+        235,
+        105
+      ],
+      "group-nested-expand-b": [
+        303,
+        239,
+        85
+      ],
+      "group-nested-visit": [
+        325,
+        199,
+        72
+      ],
+      "group-nested-scan": [
+        245,
+        193,
+        63
+      ],
+      "group-nested-restore-a": [
+        325,
+        216,
+        60
+      ],
+      "group-nested-restore-b": [
+        204,
+        171,
+        71
+      ],
+      "group-nested-recursor": [
+        523,
+        301,
+        105
+      ],
+      "group-nested-spec": [
+        225,
+        182,
+        71
+      ],
+      "group-nested-seal": [
+        548,
+        305,
+        188
+      ],
+      "group-nested-publish": [
+        431,
+        184,
+        65
+      ],
+      "group-string": [
+        412,
+        280,
+        139
+      ]
+    },
+    "primitive_addresses_before": 20
   },
   "reviews": [
     "Preflight quotient review verified templates, indexes, argument arities and positions. Added lower-ranked Check on each template and pinned the empty axiom set on admission and import.",
@@ -528,6 +2557,50 @@
         "ok",
         33042
       ]
+    },
+    "mathlib": {
+      "original_index": 156450,
+      "name": "Std.IterM.forIn_filterMapWithPostcondition",
+      "default_cap": "live-rows",
+      "original_refusal_at_raised_caps": "structure-eta-major-mismatch",
+      "targeted_init": {
+        "index": 12359,
+        "kind": "theorem",
+        "members": [
+          "Std.IterM.forIn_filterMapWithPostcondition"
+        ],
+        "name": "Std.IterM.forIn_filterMapWithPostcondition",
+        "steps": [],
+        "reason": null,
+        "rule_rows": 123258,
+        "store_rows": {
+          "axiom_sets": 5,
+          "expression_arrays": 1329,
+          "expressions": 79802,
+          "level_arrays": 180,
+          "levels": 202,
+          "slots": 139
+        },
+        "phase": "air",
+        "prefix_seconds": 0.019028,
+        "emit_seconds": 6.954761347,
+        "class": "ok",
+        "export_root": [
+          146781560,
+          760717048,
+          350601645,
+          1377492350,
+          270386148,
+          1441627401,
+          1345641530,
+          537661835
+        ],
+        "sub_class": "ok",
+        "sampled_peak_private_kib": 1195368,
+        "wall_seconds": 18.208465
+      },
+      "targeted_mathlib_replay": "target/step8-math-eta-materialized.bin: checked 1 exports conditional on 138 imports; export root 08bfb5782d579ef814e5c1ad521add7e101dc3e455ed7d095034dc3a200c118b",
+      "targeted_mathlib_air": "target/step8-math-eta-materialized.bin: imports 0f23ed9254f94a0356a68ec14b1f9ed503a5d10066d3a84a52c8eb332d95401c exports 08bfb5782d579ef814e5c1ad521add7e101dc3e455ed7d095034dc3a200c118b"
     }
   },
   "quotient_mathlib_replay_recheck": {
@@ -632,6 +2705,22 @@
     }
   },
   "structure_eta_indexed_init": {
+    "quotient-admission": {
+      "ok": 4
+    },
+    "quotient-import": {
+      "ok": 77
+    },
+    "quotient-reduction": {
+      "ok": 44,
+      "resource-limit": 4
+    },
+    "string-literal-major": {
+      "uncovered": 13
+    },
+    "string-literal-expansion": {
+      "uncovered": 4
+    },
     "structure-eta-major-mismatch": {
       "ok": 9,
       "resource-limit": 2
@@ -891,7 +2980,6 @@
     "Char.ofNat": "14a789ce3018b47c08fdb58a61df6c041a00f4f43e2589613beb1f067391397a",
     "String.ofList": "755167083a871a9810ff624d0a9ee5b034602f1e606c8d560225af9918da04a1"
   },
-  "worker_sha256": "bc435a1d7a848779f14e94f970d242fb4b66ad187682309d668cb57ef6a216db",
   "port_only_differential": {
     "shard_native": {
       "before": {
@@ -1288,5 +3376,1312 @@
       "left_replayed": [],
       "changed_roots": []
     }
+  },
+  "mathlib_baseline": {
+    "units": 14443,
+    "declarations": 14783,
+    "caps": {
+      "live_rows": 32768,
+      "wall_seconds": 12,
+      "private_mib": 768
+    },
+    "command": "/root/vlean/target/step9/plain-final /root/vlean-ext/exports/mathlib.ndjson target/step9/default-mathlib --delegated-memory --working-set-mib 14336 --shard 0/50",
+    "classes": {
+      "ok": 12181,
+      "uncovered": 879,
+      "recorder-defect": 0,
+      "replay-reject": 0,
+      "resource-limit": 1723,
+      "kernel-reject": 0,
+      "not-attempted": 0,
+      "air-reject": 0
+    },
+    "unit_classes": {
+      "ok": 11858,
+      "uncovered": 877,
+      "recorder-defect": 0,
+      "replay-reject": 0,
+      "resource-limit": 1708,
+      "kernel-reject": 0,
+      "not-attempted": 0,
+      "air-reject": 0
+    },
+    "refused_steps": {
+      "uncovered": {
+        "quotient-reduction": 557,
+        "quotient-import": 322
+      }
+    },
+    "wall_seconds": 835.535,
+    "cgroup_limit_bytes": "15032385536",
+    "peak_memory_bytes": 12345151488,
+    "input_sha256": "e1b400ff20d16bd0146455dc09a1c984e4c6de7b9507e2a500fcca5f80e4fdfd"
+  },
+  "post_review_init": {
+    "replay": {
+      "same_classes_and_roots": 586,
+      "summary": {
+        "units": 586,
+        "declarations": 601,
+        "caps": {
+          "live_rows": 32768,
+          "wall_seconds": 12,
+          "private_mib": 768
+        },
+        "command": "/root/vlean/target/step6-reviewed-worker /root/vlean-ext/exports/init.ndjson target/step6-verified-replay --shard 0/100 --jobs 4 --delegated-memory",
+        "classes": {
+          "ok": 559,
+          "uncovered": 0,
+          "recorder-defect": 0,
+          "replay-reject": 0,
+          "resource-limit": 42,
+          "kernel-reject": 0,
+          "not-attempted": 0,
+          "air-reject": 0
+        },
+        "unit_classes": {
+          "ok": 544,
+          "uncovered": 0,
+          "recorder-defect": 0,
+          "replay-reject": 0,
+          "resource-limit": 42,
+          "kernel-reject": 0,
+          "not-attempted": 0,
+          "air-reject": 0
+        },
+        "refused_steps": {},
+        "wall_seconds": 57.602,
+        "cgroup_limit_bytes": "4294967296",
+        "peak_memory_bytes": 844800000,
+        "input_sha256": "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba"
+      }
+    },
+    "air": {
+      "same_classes_and_roots": 586,
+      "summary": {
+        "units": 586,
+        "declarations": 601,
+        "caps": {
+          "live_rows": 32768,
+          "wall_seconds": 12,
+          "private_mib": 768
+        },
+        "command": "/root/vlean/target/step6-reviewed-worker /root/vlean-ext/exports/init.ndjson target/step6-verified-air --shard 0/100 --jobs 4 --delegated-memory --air",
+        "classes": {
+          "ok": 559,
+          "uncovered": 0,
+          "recorder-defect": 0,
+          "replay-reject": 0,
+          "resource-limit": 42,
+          "kernel-reject": 0,
+          "not-attempted": 0,
+          "air-reject": 0
+        },
+        "unit_classes": {
+          "ok": 544,
+          "uncovered": 0,
+          "recorder-defect": 0,
+          "replay-reject": 0,
+          "resource-limit": 42,
+          "kernel-reject": 0,
+          "not-attempted": 0,
+          "air-reject": 0
+        },
+        "refused_steps": {},
+        "wall_seconds": 121.903,
+        "cgroup_limit_bytes": "4294967296",
+        "peak_memory_bytes": 1501548544,
+        "input_sha256": "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba"
+      }
+    },
+    "classes": {
+      "same_classes_and_roots": 157,
+      "summary": {
+        "units": 157,
+        "declarations": 157,
+        "caps": {
+          "live_rows": 32768,
+          "wall_seconds": 12,
+          "private_mib": 768
+        },
+        "command": "/root/vlean/target/step6-reviewed-worker /root/vlean-ext/exports/init.ndjson target/step6-verified-classes --indices target/step7-all-classes.json --jobs 4 --air --delegated-memory",
+        "classes": {
+          "ok": 151,
+          "uncovered": 0,
+          "recorder-defect": 0,
+          "replay-reject": 0,
+          "resource-limit": 6,
+          "kernel-reject": 0,
+          "not-attempted": 0,
+          "air-reject": 0
+        },
+        "unit_classes": {
+          "ok": 151,
+          "uncovered": 0,
+          "recorder-defect": 0,
+          "replay-reject": 0,
+          "resource-limit": 6,
+          "kernel-reject": 0,
+          "not-attempted": 0,
+          "air-reject": 0
+        },
+        "refused_steps": {},
+        "wall_seconds": 54.969,
+        "cgroup_limit_bytes": "4294967296",
+        "peak_memory_bytes": 1652867072,
+        "input_sha256": "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba"
+      }
+    }
+  },
+  "measurement_builds": {
+    "mathlib": "bc435a1d7a848779f14e94f970d242fb4b66ad187682309d668cb57ef6a216db",
+    "init_after_removing_obsolete_refusal_labels": "45addda879c532c011d715bf51198b7f5e805feb810ce4dd480bcc21b46812ce",
+    "final_mathlib_available_before_start_kib": 16987136,
+    "note": "The final full shard was measured before the obsolete terminal String refusal labels were removed. It contained zero uncovered units and zero recorder defects. The final four-worker Init replay, AIR and indexed class runs were repeated after that diagnostic change. The subsequent quotient changes were tests only."
+  },
+  "negative_cases": {
+    "quotient": [
+      "noncanonical Eq with the same shape; Eq pin replaced by a different pinned address",
+      "one universe in a member type; independently changed member and type axiom sets",
+      "four import opening substitutions for each of address, name, type, universe count and axiom set",
+      "missing admission or imported type provider",
+      "wrong constructor and eliminator identities; two or four constructor arguments",
+      "wrong major or function position; short eliminator, wrong lift universe shape; unsupported Red or parameter/level conversions",
+      "two distinct trailing arguments reapplied in the wrong order"
+    ],
+    "string": [
+      "substitutions of the five added pins, including Char in nil and cons and an independently convertible right-hand alias",
+      "wrong universes at nil, cons, both Char occurrences, Char.ofNat and both String.ofList heads",
+      "wrong literal kind, scalar at a position, suffix length, suffix link, Nat digit count and nonzero Nat digit value",
+      "nonconstant or overapplied opposing head; general Red claimed from expansion; missing premise in each consumer"
+    ]
+  },
+  "single_deletion_coverage": "DESIGN.md 8.13 gives the raw assertion and interaction counts per selector, post-group totals and each test. The count tests detect single deletions, including implied assertions. They complement semantic certificate and row mutations. Each of the fourteen new scalar-provider interactions was also deleted individually from the symbolic key on honest traces.",
+  "scope": {
+    "skipped": [
+      "full Init and Mathlib scans",
+      "Mathlib shard-wide AIR"
+    ],
+    "design_changing_findings": []
+  },
+  "indexed_declarations_columns": [
+    "index",
+    "declaration",
+    "class",
+    "rule_rows",
+    "export_root_hex"
+  ],
+  "indexed_declarations": {
+    "quotient-admission": [
+      [
+        391,
+        "Quot",
+        "ok",
+        21,
+        "1ddd4e115c7098710052fa80721a73cb27df06084aba20a71ab5dfab3bfc85e7"
+      ],
+      [
+        392,
+        "Quot.mk",
+        "ok",
+        47,
+        "40bb4a216758d451339bed7353d44871777b03d532a1b4b827af11a81d915aa9"
+      ],
+      [
+        393,
+        "Quot.lift",
+        "ok",
+        178,
+        "302be92d4a6fea222db9b6663b3851952d518a1217e7ff8f72159476145b5bef"
+      ],
+      [
+        394,
+        "Quot.ind",
+        "ok",
+        140,
+        "0b740bb83c5df01a2b7dc21331b284a445958e592ad3bb3f64985d0b44788035"
+      ]
+    ],
+    "quotient-import": [
+      [
+        395,
+        "Quot.liftOn",
+        "ok",
+        569,
+        "74d5cf9f0d818b3070919a8a575cc7c96f69967d5dfeefbf2b6e94b4210ec252"
+      ],
+      [
+        396,
+        "Quot.sound",
+        "ok",
+        158,
+        "0019408e528c6e264a532544238aafe34faa166a0359611f01356ba1115ecd59"
+      ],
+      [
+        9330,
+        "Lean.Grind.IntModule.OfNatModule.Q",
+        "ok",
+        135,
+        "02e4e9756acd7479741425b627eb60c8422e2a4a72f6d4ad6543dd5d3cf4db1b"
+      ],
+      [
+        9331,
+        "Lean.Grind.IntModule.OfNatModule.Q.mk",
+        "ok",
+        297,
+        "34d0b180131cd4255637ac1c118b6efb46c9e0506ca5fd66632ec70b48b1b43c"
+      ],
+      [
+        17353,
+        "Quotient",
+        "ok",
+        87,
+        "670ec4ff09077178468a21bc5e5ffbf5585c0d6c2491971a6bb1e3d95f0c42da"
+      ],
+      [
+        17354,
+        "Quotient.mk",
+        "ok",
+        223,
+        "38ce644b3b224fe9232a0803756af2d762259d813e9d290919d85e013e8a1779"
+      ],
+      [
+        17355,
+        "Quotient.ind",
+        "ok",
+        579,
+        "368ae9312d4d89780aa7b42d49e203d436f836a552316fee546dc4914ca24135"
+      ],
+      [
+        18383,
+        "Lean.Grind.Ring.OfSemiring.Q",
+        "ok",
+        135,
+        "399c262b44e10fad2f7ab6844ac545a25d1c6bab0c6dcd4e42f9593f57104772"
+      ],
+      [
+        18387,
+        "Lean.Grind.Ring.OfSemiring.Q.liftOn\u2082",
+        "ok",
+        1818,
+        "524663fa5ddbe18a03fa5d51683ed3b2226695962f9edcce055e729c6fa55dac"
+      ],
+      [
+        18389,
+        "Lean.Grind.Ring.OfSemiring.Q.mk",
+        "ok",
+        297,
+        "47a9084b595197465e28609c1cdc2fb7772eeb590d0525730919c7b04b845367"
+      ],
+      [
+        18395,
+        "Lean.Grind.Ring.OfSemiring.mul._proof_1",
+        "ok",
+        12934,
+        "5880808c00be2eb46fa773973f3df74e2cb6cc48397057891be6b78a5f37cc7c"
+      ],
+      [
+        19748,
+        "Lean.Grind.IntModule.OfNatModule.Q.liftOn\u2082",
+        "ok",
+        1818,
+        "23fdb7fd4bcea62348ee5c006dedc06c0b9c31dc6b0c702360d2620d0670181a"
+      ],
+      [
+        19755,
+        "Lean.Grind.IntModule.OfNatModule.Q.ind",
+        "ok",
+        614,
+        "221325b00cd5d206593f132b6338743e24babf54030fda964569cc1c63c3c2e1"
+      ],
+      [
+        20171,
+        "Quot.lift.congr_simp",
+        "ok",
+        3656,
+        "58e63b604ae54740722b88d36039ccc65ae03bb04340a318654282235921bb66"
+      ],
+      [
+        20182,
+        "Lean.Grind.Ring.OfSemiring.pow_zero",
+        "ok",
+        1499,
+        "33846a063c975230206126770d07f05f33982b1235bfc6121f03b4740c918e40"
+      ],
+      [
+        20183,
+        "Lean.Grind.Ring.OfSemiring.pow_succ",
+        "ok",
+        3680,
+        "0772eef62f4b695f305816ab451746e3630069e376633b5e4ef60e6d1af87abf"
+      ],
+      [
+        20187,
+        "Lean.Grind.Ring.OfSemiring.ofSemiring._proof_1",
+        "ok",
+        807,
+        "3a29baba5953ca20552653d807c5a2b1304930f41befb2015d5c462471e71fed"
+      ],
+      [
+        20189,
+        "Lean.Grind.Ring.OfSemiring.neg._proof_1",
+        "ok",
+        5130,
+        "4cd3437b1193fde21f5657a716c9565839fe30e075087ff651a3d8d001b5c957"
+      ],
+      [
+        20190,
+        "Lean.Grind.Ring.OfSemiring.neg",
+        "ok",
+        830,
+        "621e6cf265778e1f5b59fe897442c3bf57ef35083ea7847975d41d14233cfcd1"
+      ],
+      [
+        20200,
+        "Lean.Grind.Ring.OfSemiring.ofSemiring._proof_4",
+        "ok",
+        5704,
+        "180adfc401a27f4429757b8238e5ae2d392adff17114a7ff35af7d822d7e7208"
+      ],
+      [
+        20207,
+        "Lean.Grind.CommRing.Expr.denoteSAsRing.eq_5",
+        "ok",
+        6635,
+        "632020ad37b4f0fe1050912d5355dddf2a8138b74f379982462ece855c58ce41"
+      ],
+      [
+        20432,
+        "Squash.mk",
+        "ok",
+        179,
+        "0a2aa1f00d39d15d65331251524b37f55c8d25e20c865fba4374c04940385c09"
+      ],
+      [
+        20433,
+        "Squash.ind",
+        "ok",
+        482,
+        "649a50a60d235b55736600db4f7f397707eda4ec40ed60496add3a0828e67071"
+      ],
+      [
+        20434,
+        "instSubsingletonSquash",
+        "ok",
+        680,
+        "3713891e252ee6315978882a67f6e17a38ca44133c4cf5071a9b0fff0b814d3a"
+      ],
+      [
+        23141,
+        "Quot.indep",
+        "ok",
+        453,
+        "54314998242611b9617a833671e5c8ac391b21c844492b423a02945467f2cdeb"
+      ],
+      [
+        23143,
+        "Quot.indepCoherent",
+        "ok",
+        2589,
+        "6d36dd261eb763a976d00b190bf4de143d38f9b55c2a467a0e208ca23c66f7b1"
+      ],
+      [
+        23145,
+        "Quot.rec",
+        "ok",
+        1988,
+        "2c51d73c47816ca41851cd461584f2ba17e063e161a4029b1f613d631c245f02"
+      ],
+      [
+        23146,
+        "Quot.recOn",
+        "ok",
+        2090,
+        "589a9474320a3c1c3ff931296f009b376a10752a46bc7a9119cfbbcc02fa158b"
+      ],
+      [
+        23148,
+        "Quot.hrecOn._proof_1",
+        "ok",
+        2763,
+        "026893783d8edc44577e880f417cd2ea5ec492633d9433ed6cbee3810651029e"
+      ],
+      [
+        23149,
+        "Quot.hrecOn",
+        "ok",
+        1644,
+        "576452d3356fed8d42741e5308108a5d6950cd4c46fd9b4942c3ad46133a5ccc"
+      ],
+      [
+        23150,
+        "Quotient.hrecOn",
+        "ok",
+        1368,
+        "00be6a936a16f9c466a35bb820373a015135d3301c2b4fb7099d4f7734964d03"
+      ],
+      [
+        23582,
+        "Lean.Grind.CommRing.Expr.denoteSAsRing.eq_4",
+        "ok",
+        6590,
+        "2e39fa4b3509ecf5411daa5d01f06b372c81070d5442938668c2ba791fe7ef59"
+      ],
+      [
+        23790,
+        "Quot.recOnSubsingleton._proof_1",
+        "ok",
+        1491,
+        "62841baa113513a2557cc0db11e6271a7414f5e554f2adb219fa9a077197027a"
+      ],
+      [
+        23791,
+        "Quot.recOnSubsingleton",
+        "ok",
+        1576,
+        "186562f40a6137a02a1059486130500606d4c9714ca57fb469946dd108a3d555"
+      ],
+      [
+        23794,
+        "Quotient.recOnSubsingleton\u2082._proof_1",
+        "ok",
+        2015,
+        "3e8f2ba1597292e522d49054405af413591755024caf8c040c1a0c7b389515c4"
+      ],
+      [
+        23795,
+        "Quotient.recOnSubsingleton\u2082",
+        "ok",
+        2533,
+        "4d9434cb6082c72e3e0699503bba6b6b59f1f5d025bfbcb6591c13e8612f06a9"
+      ],
+      [
+        23798,
+        "Quotient.sound",
+        "ok",
+        814,
+        "2ed9366910a11fca21aa40a01a772bb23ca0141b3bc0f0a22512e93f61cc9508"
+      ],
+      [
+        23799,
+        "Quotient.lift",
+        "ok",
+        806,
+        "271b1d246248e98d1eb4566d477c48fa729dfbad633eb2ed4f64092134e2c807"
+      ],
+      [
+        23810,
+        "Quot.inductionOn",
+        "ok",
+        415,
+        "5d32b78e586e34535e39991966ae4647035098d36cf02dca455424645e12395c"
+      ],
+      [
+        23811,
+        "Quotient.inductionOn",
+        "ok",
+        692,
+        "567c11b135d8e96e4c91ffe0544963ff41ce9eb172950bcc00676a701727ddaf"
+      ],
+      [
+        24378,
+        "Quotient.liftOn",
+        "ok",
+        845,
+        "118f9365636d925a2ad030f90f4559af7630255b17ddd366154739855113dff0"
+      ],
+      [
+        26369,
+        "Lean.Grind.CommRing.Expr.denoteSAsRing.eq_9",
+        "ok",
+        4504,
+        "21cf5c4b101d799d582320fe230c65757150c5cd14ce5ce0560854a452d66918"
+      ],
+      [
+        27656,
+        "_private.Init.Grind.Module.Envelope.0.Lean.Grind.IntModule.OfNatModule.neg._proof_1",
+        "ok",
+        5163,
+        "49a9ee7925e6e4a0458fe1cf27ee366258113f2745d520ce1f260c9571db8afe"
+      ],
+      [
+        27657,
+        "Lean.Grind.IntModule.OfNatModule.neg",
+        "ok",
+        830,
+        "32cb41354ac343f06919c4293ae809156f12a855730a2dba06088f095154ba5e"
+      ],
+      [
+        27662,
+        "_private.Init.Grind.Module.Envelope.0.Lean.Grind.IntModule.OfNatModule.nsmul._proof_1",
+        "ok",
+        7638,
+        "19835f9d28ca18455854993e471faae52d6145db081fe2616aba09632cb990bd"
+      ],
+      [
+        27663,
+        "Lean.Grind.IntModule.OfNatModule.nsmul",
+        "ok",
+        1162,
+        "6efaff7820928c8663d931432f6d7f7e608186581e8d134d1c63bcd20e4e4168"
+      ],
+      [
+        27664,
+        "_private.Init.Grind.Module.Envelope.0.Lean.Grind.IntModule.OfNatModule.zsmul._proof_1",
+        "ok",
+        10563,
+        "44033df01fa4c392393fc1f768abcef7431be02675f5d39b69cf1536750acb72"
+      ],
+      [
+        27665,
+        "Lean.Grind.IntModule.OfNatModule.zsmul",
+        "ok",
+        1401,
+        "684b799a097dbade6de3b71c57568ad3319e1b5f32a323f937d7ee5437af19d3"
+      ],
+      [
+        30753,
+        "Lean.Grind.IntModule.OfNatModule.instIsPartialOrderQ",
+        "ok",
+        7861,
+        "0fb763287324098a1c5535b06ab7a039519b25045b01aece051b312242097a7c"
+      ],
+      [
+        31086,
+        "Lean.Grind.Ring.OfSemiring.Q.ind",
+        "ok",
+        614,
+        "601c857556331f69039abcbb1225bbc53ff91d5527cbabb607db38ad4ce2be05"
+      ],
+      [
+        31089,
+        "Lean.Grind.Ring.OfSemiring.toQ_ofNat",
+        "ok",
+        5453,
+        "5aae2c152d511a926351fe72152c6f1168c45a0b732ceb153e343a9e38236070"
+      ],
+      [
+        31098,
+        "_private.Init.Grind.Ring.Envelope.0.Lean.Grind.Ring.OfSemiring.mk_pos",
+        "ok",
+        5738,
+        "3e39cabe120072f6053502516dd5eea45dcf148c35c661b25c2e12e40175d5f3"
+      ],
+      [
+        32692,
+        "Lean.Grind.Ring.OfSemiring.toQ_zero",
+        "ok",
+        5649,
+        "2aa6024849849e555b6e06d11fd218cd58de24ff0833bc9a2a0c80860cf49a34"
+      ],
+      [
+        32696,
+        "Lean.Grind.Ring.OfSemiring.toQ_pow",
+        "ok",
+        8874,
+        "29f7cb8332c427403eeda71c533c594216c50e0d4ea9cc955ca8b50a01181cc5"
+      ],
+      [
+        33603,
+        "Lean.Grind.Ring.OfSemiring.instIsCharPQOfAddRightCancel",
+        "ok",
+        8805,
+        "1dd95de12198dd775a9cb8064ba816e1145abde91eb8a9e80c53b8b158ba4b07"
+      ],
+      [
+        37344,
+        "Quot.pliftOn._proof_1",
+        "ok",
+        5848,
+        "095b7741006920a811ad16a74c3f18c164b16045608df5e36db73f3466de841f"
+      ],
+      [
+        37345,
+        "Quot.pliftOn._proof_2",
+        "ok",
+        205,
+        "4432f409726f519e52a2166e4c1bbb9700540b13085a555149713e695f2d57c7"
+      ],
+      [
+        37346,
+        "Quot.pliftOn",
+        "ok",
+        1883,
+        "2a8a957d06bc12375e6530b2306eba891d4dd5824aacfe2466ad99e2461c281c"
+      ],
+      [
+        38042,
+        "Lean.Grind.CommRing.Expr.denoteSAsRing.eq_3",
+        "ok",
+        3294,
+        "5e6128444d9307b618ede65f180c03e86d283736036592c00a213236208e97e2"
+      ],
+      [
+        38107,
+        "Lean.Grind.Ring.OfSemiring.neg.eq_1",
+        "ok",
+        1351,
+        "6a3d17e33ff9de5e0544b0134c8c2f355271a092004b4e8a46ac5de604d06016"
+      ],
+      [
+        38678,
+        "Quot.exists_rep",
+        "ok",
+        729,
+        "26188ddd6be664543df2392003f4605a49a77d2a769d1bd50b73595e27752a94"
+      ],
+      [
+        38679,
+        "Quotient.exists_rep",
+        "ok",
+        574,
+        "171566b51b515edb2767074a0563382c405af27b2c962ac727207cc905afac5b"
+      ],
+      [
+        39625,
+        "Lean.Grind.Ring.OfSemiring.intCast_ofNat",
+        "ok",
+        5434,
+        "225de7a82a7a52a51651c5e95125579e61c918d75b9bd4ab4afc259e4b02c30a"
+      ],
+      [
+        39695,
+        "Lean.Grind.CommRing.OfCommSemiring.ofCommSemiring",
+        "ok",
+        2208,
+        "18d61e2d2acecb455e5862d34f0fb2354fecd8ac6aee272327d49b707259d18e"
+      ],
+      [
+        42041,
+        "Lean.Grind.Ring.OfSemiring.Q.liftOn\u2082.eq_1",
+        "ok",
+        2818,
+        "76f9d88a2905f561395c8a4604c995f25d85d98e618ebe271e324bc92c9907d8"
+      ],
+      [
+        43369,
+        "Quotient.rec",
+        "ok",
+        2628,
+        "49ce1c873f5ee41172ae33f40602b1716454d18c39163bf834aa6bb23b55ca96"
+      ],
+      [
+        44123,
+        "Lean.Grind.IntModule.OfNatModule.toQ_inj",
+        "ok",
+        4132,
+        "6371684056adde32700e5613760c8b727218b3604cfbdd8b61e5bceb7433450d"
+      ],
+      [
+        45737,
+        "Quotient.pliftOn",
+        "ok",
+        1718,
+        "6995de2764a8a8e165ee14db1d8c64640f8d0eb36577e2a1157ffea96d50d84c"
+      ],
+      [
+        45754,
+        "Lean.Grind.CommRing.Expr.denoteSAsRing.eq_7",
+        "ok",
+        5428,
+        "7239d7d14a6f30da42689e3553394f39724c6b4400c7325d76b9187d2dc5bbd9"
+      ],
+      [
+        46159,
+        "Lean.Grind.Ring.OfSemiring.Q.mk.eq_1",
+        "ok",
+        490,
+        "287b3266624f783038dfd3156cef54a060c71abf130fb16824b3948118993a59"
+      ],
+      [
+        47755,
+        "Lean.Grind.CommRing.Expr.denoteSAsRing.eq_1",
+        "ok",
+        4121,
+        "3670ba46566e791c030d12a119c230f22566117e5275f76a0647fa5d3dbbc462"
+      ],
+      [
+        48416,
+        "Lean.Grind.CommRing.Expr.denoteSAsRing.eq_8",
+        "ok",
+        5070,
+        "134c30321bd89df92bc506416284841f22572f5a572012416945a17d0ac35edc"
+      ],
+      [
+        49141,
+        "Lean.Grind.IntModule.OfNatModule.toQ_zero",
+        "ok",
+        4147,
+        "3f71c2bf58da90d619bbb55375b63bfe0eababfb25f972c052bab62a4a48ad68"
+      ],
+      [
+        49433,
+        "Quotient.recOn",
+        "ok",
+        2667,
+        "6ff8a3851ef5e6e43531203e14d5a2914be5cf0e2f3bd31e21e1a0be3c7e42bb"
+      ],
+      [
+        53301,
+        "Quotient.recOnSubsingleton",
+        "ok",
+        975,
+        "27f476c75d56383060854209489bb6e9279b16db75c28851773add3600643913"
+      ],
+      [
+        53814,
+        "Lean.Grind.CommRing.Expr.denoteSAsRing.eq_2",
+        "ok",
+        4101,
+        "2a0c3f8c044a0a6c409a38560160a4716aa2ca852e0413f646c324ad1644ac9f"
+      ],
+      [
+        56117,
+        "Squash.lift",
+        "ok",
+        460,
+        "3653d10d230f704a31b26ae745196360751a8e890678aa2d5c1070fd4246ceec"
+      ]
+    ],
+    "quotient-reduction": [
+      [
+        397,
+        "funext",
+        "ok",
+        2143,
+        "52d2a66953b733c21f1b2a1e628e9cf464ce9df05b62a3e465d64be937828172"
+      ],
+      [
+        18386,
+        "Lean.Grind.Ring.OfSemiring.Q.liftOn\u2082._proof_2",
+        "ok",
+        3900,
+        "2dd9c41e37a708d91ca186c62e34b9311c3b2bb404cb70b904de97e834d322e3"
+      ],
+      [
+        19747,
+        "_private.Init.Grind.Module.Envelope.0.Lean.Grind.IntModule.OfNatModule.Q.liftOn\u2082._proof_2",
+        "ok",
+        3900,
+        "0668ce5373b66af122595dd534a8f59d1e6abf2b5ce820d231efe08537971cde"
+      ],
+      [
+        19753,
+        "Lean.Grind.IntModule.OfNatModule.mk_le_mk",
+        "ok",
+        3503,
+        "54b27f2728fcd94029f7d9bc4759c1e355870f961115e2ef313275c92bc5dad5"
+      ],
+      [
+        19756,
+        "Lean.Grind.IntModule.OfNatModule.instIsPreorderQ",
+        "resource-limit",
+        null,
+        null
+      ],
+      [
+        20172,
+        "Lean.Grind.Ring.OfSemiring.add_zero",
+        "ok",
+        7893,
+        "6709f9381e933fde1dd47096379a81e275b5a07808d50a4772d0e3f4759148d3"
+      ],
+      [
+        20176,
+        "Lean.Grind.Ring.OfSemiring.mul_one",
+        "ok",
+        9233,
+        "60e85596457dc82704ad96121a6eb6ca566eaf002b203f6d4567151f37afdcf9"
+      ],
+      [
+        20177,
+        "Lean.Grind.Ring.OfSemiring.one_mul",
+        "ok",
+        9865,
+        "64a7ab0365e9cb5e03d0eecb4cb1dc121a52ab453f73a09019e4361c63a5b798"
+      ],
+      [
+        20180,
+        "Lean.Grind.Ring.OfSemiring.zero_mul",
+        "ok",
+        9782,
+        "5417f0e847eb4ec767d400341357ada15e222a17049380c349fc37403098d5d8"
+      ],
+      [
+        20181,
+        "Lean.Grind.Ring.OfSemiring.mul_zero",
+        "ok",
+        8937,
+        "62d4c23d2e758dd210f11d1625ee3abe51b2b7da5f6696ff75559686006d6329"
+      ],
+      [
+        20186,
+        "Lean.Grind.Ring.OfSemiring.ofNat_succ",
+        "ok",
+        11065,
+        "4172f1c56713dc550647f8c622b0927e1a04203276a99f200f231fab0ae25339"
+      ],
+      [
+        20188,
+        "Lean.Grind.Ring.OfSemiring.ofSemiring._proof_2",
+        "ok",
+        2498,
+        "271c6e5334ae5a4415ac682209f315902bd1f664090e858e06fbbabd1ea5365e"
+      ],
+      [
+        20193,
+        "Lean.Grind.Ring.OfSemiring.neg_add_cancel",
+        "resource-limit",
+        null,
+        null
+      ],
+      [
+        20198,
+        "Lean.Grind.Ring.OfSemiring.neg_zsmul",
+        "ok",
+        23578,
+        "1a25d7980ed5cf606f9df2ef277beb8410b305512992fca42d58dc2c54426475"
+      ],
+      [
+        20199,
+        "Lean.Grind.Ring.OfSemiring.ofSemiring._proof_3",
+        "ok",
+        10336,
+        "4a55571e016859f15fb950e1318593e76d4a95b83450c2323053bd9e4fac4570"
+      ],
+      [
+        20202,
+        "Lean.Grind.Ring.OfSemiring.intCast_neg",
+        "ok",
+        12091,
+        "2e5c6db754bdd212523191d75044e66b50056fb04ab87f4c76fdd19b4a82837c"
+      ],
+      [
+        20203,
+        "Lean.Grind.Ring.OfSemiring.ofSemiring",
+        "ok",
+        27478,
+        "317eeace24ae6d81248608e73c3c4d66727b9fd25ce701610643147f1e3cea7c"
+      ],
+      [
+        22839,
+        "Quot.liftBeta",
+        "ok",
+        1039,
+        "2dc51e330ffbeacd3fdb83da476f1ba90d6b9d511b0c871f5cfce1b50ae58bef"
+      ],
+      [
+        23144,
+        "Quot.liftIndepPr1",
+        "ok",
+        3138,
+        "452cac6b0c1385ce42d2d8b70b3188726331e1bd646a62f5320869602a2433e8"
+      ],
+      [
+        23803,
+        "Quotient.lift\u2082._proof_2",
+        "ok",
+        4744,
+        "3b8d3c652af375f04f28d8b14b3d672b119326fe373a570609afac0673a65283"
+      ],
+      [
+        23812,
+        "_private.Init.Core.0.Quotient.rel.refl",
+        "ok",
+        1745,
+        "59f531ee6b235f71336b29733c2cfc272dea84e057790b6470e8fc0f4f04634f"
+      ],
+      [
+        23814,
+        "Quotient.exact",
+        "ok",
+        2022,
+        "712683321866670b1315b5bd68ade1ba6fa4b5742c678faa221c70aa2d3b4a6c"
+      ],
+      [
+        25982,
+        "Lean.Grind.IntModule.OfNatModule.toQ_lt",
+        "ok",
+        7090,
+        "297910bc633210711325e1eb65453d9408beff502afde2e9158699775e28426c"
+      ],
+      [
+        27653,
+        "Lean.Grind.IntModule.OfNatModule.add_zero",
+        "ok",
+        4623,
+        "77cfd1e7201158105e9c49b0730403785b48e3bf5ef8ca1e6d899f5c12e8f50c"
+      ],
+      [
+        27666,
+        "Lean.Grind.IntModule.OfNatModule.zero_zsmul",
+        "ok",
+        4805,
+        "0315d7ec3eff4eb2074cd3d03aadae3f67e8a87a72306a0d3056bcc151e700bb"
+      ],
+      [
+        27667,
+        "Lean.Grind.IntModule.OfNatModule.one_zsmul",
+        "ok",
+        7389,
+        "188188f96a397b750d87b1e473dc453d178b56dc0ad0cc1e191e3ff139f9c585"
+      ],
+      [
+        27684,
+        "Lean.Grind.IntModule.OfNatModule.zsmul_natCast_eq_nsmul",
+        "ok",
+        5183,
+        "01237a5320d379f10bbc3ad340a559cf2e18a22a2d2bc5f961527e5c24a202e9"
+      ],
+      [
+        27685,
+        "Lean.Grind.IntModule.OfNatModule.ofNatModule",
+        "ok",
+        8254,
+        "6942e6f55421146b480464c0342e4ea261efd5775197a8b636abcea111d12cd0"
+      ],
+      [
+        27688,
+        "Lean.Grind.IntModule.OfNatModule.toQ_smul",
+        "ok",
+        5805,
+        "4a22df873f2228f4111d303a6ceb637b509557601806db5a716796c11314d817"
+      ],
+      [
+        29742,
+        "_private.Init.Grind.Ring.Envelope.0.Lean.Grind.Ring.OfSemiring.rel_rfl",
+        "ok",
+        4531,
+        "430936d00988d5360258ca225d13228c17038f6f176aeb5d1179af00350d5509"
+      ],
+      [
+        29746,
+        "Lean.Grind.Ring.OfSemiring.Q.exact",
+        "ok",
+        2047,
+        "271c9c7246f0bd495bca326c5798fa0c253afa39104a97ee76851c5544818002"
+      ],
+      [
+        31084,
+        "Lean.Grind.Ring.OfSemiring.mk_le_mk",
+        "ok",
+        3440,
+        "2250ba5e1ac92dcf20e4141161f7da7d6ef3af432a5188e10b509eae73499571"
+      ],
+      [
+        31087,
+        "Lean.Grind.Ring.OfSemiring.instIsPreorderQ",
+        "resource-limit",
+        null,
+        null
+      ],
+      [
+        31091,
+        "Lean.Grind.Ring.OfSemiring.toQ_lt",
+        "ok",
+        7871,
+        "144673e009294a0e627bc29e6d010ffb68b7b98b537900564a8256c253af79ac"
+      ],
+      [
+        31092,
+        "_private.Init.Grind.Ring.Envelope.0.Lean.Grind.Ring.OfSemiring.mk_mul_mk",
+        "ok",
+        3865,
+        "2df12d0928485f8a22317ff833296d941f9477d60298cee14a38135261f52a96"
+      ],
+      [
+        31102,
+        "Lean.Grind.Ring.OfSemiring.instOrderedRingQOfLawfulOrderLTOfExistsAddOfLT",
+        "resource-limit",
+        null,
+        null
+      ],
+      [
+        31573,
+        "Lean.Grind.IntModule.OfNatModule.toQ_le",
+        "ok",
+        4687,
+        "601220db5e0865ce5ad62a4a341b2dbf517bdaf2749bf5ad3eb783ca6125c5ea"
+      ],
+      [
+        32693,
+        "_private.Init.Grind.Ring.Envelope.0.Lean.Grind.Ring.OfSemiring.mk_add_mk",
+        "ok",
+        3630,
+        "24fba1233d2903923cb606d3694075d238cd389357dbaa8072d2cbd46c3a9eea"
+      ],
+      [
+        32694,
+        "Lean.Grind.Ring.OfSemiring.toQ_add",
+        "ok",
+        5484,
+        "6d6019ba2f91647e3fb1cd9c336d7edb720036cf054f894b06ad9c38389528aa"
+      ],
+      [
+        32695,
+        "Lean.Grind.Ring.OfSemiring.toQ_mul",
+        "ok",
+        6660,
+        "64ae068a3096681a338771ef039b8e22548154575ba3810f74c3449e45a606fe"
+      ],
+      [
+        35496,
+        "_private.Init.Grind.Module.Envelope.0.Lean.Grind.IntModule.OfNatModule.rel_rfl",
+        "ok",
+        4562,
+        "6f0a08e10c58692a075528c434a3e4a14929e3946b6f52466a958ce859130797"
+      ],
+      [
+        35498,
+        "Lean.Grind.IntModule.OfNatModule.Q.exact",
+        "ok",
+        2047,
+        "05f04df054eaae2172547a0c643bfe0601d0e5cf4f3d9ef936fe3200024106cf"
+      ],
+      [
+        35500,
+        "Lean.Grind.IntModule.OfNatModule.instNoNatZeroDivisorsQOfAddRightCancel",
+        "ok",
+        10235,
+        "6a964985297d5edd06ef93d376bd6c145f0b43253404672f28b83f566b97d9f9"
+      ],
+      [
+        39560,
+        "Lean.Grind.IntModule.OfNatModule.toQ_add",
+        "ok",
+        6294,
+        "29b9653c2bf476c861dc4024499b6ce21e291dd43a636b7653f4a07538015bd0"
+      ],
+      [
+        45959,
+        "Lean.Grind.Ring.OfSemiring.toQ_le",
+        "ok",
+        5378,
+        "75742d8224db4cf4013809dc4f55ff8c578145ae03c4068074a4c9b12789de1b"
+      ],
+      [
+        47094,
+        "Quot.indBeta",
+        "ok",
+        814,
+        "3d2a227b29f841da6643ff4f474a3cf960a0fece144868c54582831f298ecc5e"
+      ],
+      [
+        50948,
+        "Lean.Grind.Ring.OfSemiring.instNoNatZeroDivisorsQOfAddRightCancel",
+        "ok",
+        17365,
+        "582e5d0c06792b6627fa8aa2409d3964543049696fcfb8b86621c5dc2f796069"
+      ],
+      [
+        57457,
+        "Lean.Grind.Ring.OfSemiring.toQ_natCast",
+        "ok",
+        7579,
+        "5bc323253a2dee8a26ee0f78002c763675a5a42a4829e48761b58e2c029bcbfb"
+      ]
+    ],
+    "string-literal-major": [
+      [
+        3320,
+        "String.toByteArray_empty",
+        "ok",
+        3010,
+        "19e1ae2b153fefc816a3640b71344c8b266a930a2c066d3400cd5c6329051355"
+      ],
+      [
+        3340,
+        "String.utf8ByteSize_empty",
+        "ok",
+        3982,
+        "5de098ca476dd2bf6448db973fa5b22b2d89f86273f151e24d2479b511d4c1cb"
+      ],
+      [
+        4573,
+        "String.Pos.Raw.isValid_singleton",
+        "ok",
+        9539,
+        "51a0b77a16acdc0f5817cf4e1e50ded85362265d4cc3f6406560b3e60d954499"
+      ],
+      [
+        4610,
+        "String.Pos.Raw.isValid_iff_isUTF8FirstByte",
+        "ok",
+        22680,
+        "2b61627a1bf81d3837771bdf289c99ba50fb2e0626dfbccf715454a425d8abee"
+      ],
+      [
+        6414,
+        "String.Pos.Raw.isValid_iff_isSome_utf8DecodeChar?",
+        "ok",
+        16915,
+        "06eaabd158173ada080e082000e5d1ca604cbcc0037f856d08afb0a013c68386"
+      ],
+      [
+        6498,
+        "String.head_toList",
+        "ok",
+        4799,
+        "58d9dd3747823fb6434e13ab6cc95aa66ae86631569939f04216b4be02ee3a77"
+      ],
+      [
+        6708,
+        "String.splits_startPos",
+        "ok",
+        4908,
+        "5aace91a17ab52d764449ef3618b06fd09a1e41229bcc4cc75f7a9e316e3d9b1"
+      ],
+      [
+        6710,
+        "String.Pos.Splits.eq_startPos_iff",
+        "ok",
+        5845,
+        "03896b385e3f53a84f4d9e84522f8d042defd9fc51ef411f26be29b44883ad95"
+      ],
+      [
+        15761,
+        "String.Slice.splits_startPos",
+        "ok",
+        4932,
+        "4673ed3553170d1c298fe2d93d2d95314e4b43cf50bd35256c5cc91b6612093f"
+      ],
+      [
+        35333,
+        "String.Slice.Pos.Splits.nextn",
+        "ok",
+        18357,
+        "3b6a4c990a646b9f36030d8c489c24833754f257280cdffa59b391324e56180b"
+      ],
+      [
+        38918,
+        "String.Slice.Pattern.Model.ForwardStringSearcher.toSearcher_empty",
+        "ok",
+        6341,
+        "1856f33a227010cb6285956255fc56446314547c0cd7d17b2aeb2af71209ec1a"
+      ],
+      [
+        42900,
+        "String.endPos_empty",
+        "ok",
+        4051,
+        "135e68746fd96b171d386d4f48b7f021703ac3f62f90677b2f8d2c1b33f3bac9"
+      ],
+      [
+        48923,
+        "String.rawEndPos_empty",
+        "ok",
+        4051,
+        "4dbe2328777d51362217b22f2a6b7d706334fcfa10ad33ce3f051a91160e6803"
+      ]
+    ],
+    "string-literal-expansion": [
+      [
+        3335,
+        "String.push_induction",
+        "ok",
+        2011,
+        "0c69c6ab722265c90862b5862414cd8b3ab469e34b6d26e92d08dded1aaee598"
+      ],
+      [
+        6487,
+        "String.ofList_nil",
+        "ok",
+        104,
+        "474890190c47ac786fe10d744d743e02373819b044261e343dd918db4319633f"
+      ],
+      [
+        27839,
+        "String.toList_split_intercalate",
+        "ok",
+        11844,
+        "2b821d9977ce9b9c5625dd0d31824fe038b6f60f60411c121d4f5c8d0669226e"
+      ],
+      [
+        46176,
+        "String.Slice.toList_split_intercalate",
+        "ok",
+        13391,
+        "019623aa61f32873368f6a350cdf62c448ae50d1443402d351275ac400ab9b44"
+      ]
+    ],
+    "structure-eta-major-mismatch": [
+      [
+        12344,
+        "Std.IterM.forIn_eq_match_step",
+        "ok",
+        18028,
+        "4347da2014bbbb8810bf5f9d4ed0394a2b78f90a52d0aa9c19a93b21154f1bfd"
+      ],
+      [
+        13951,
+        "Std.IterM.anyM_eq_match_step",
+        "ok",
+        30442,
+        "393544fe7550ad283f5be024571d86d0168302800380826d742830e40bc07e58"
+      ],
+      [
+        14572,
+        "Std.IterM.foldM_eq_match_step",
+        "ok",
+        29092,
+        "27f7a0e5142c9b4806b1c9ff560994460ac46ff9664826d36ff6d8752f14e699"
+      ],
+      [
+        14573,
+        "Std.IterM.fold_eq_match_step",
+        "ok",
+        25681,
+        "52694f245e5b150b0d2b9e15129515da5bb99bfb3199e3ed4f146d1d238afba3"
+      ],
+      [
+        14574,
+        "Std.IterM.toList_eq_fold",
+        "ok",
+        28310,
+        "63d7e4835630ce994e70351d129a7afa2b0e85d472dda7fa6df9f95535242137"
+      ],
+      [
+        15192,
+        "Std.IterM.DefaultConsumers.forIn'.wf.eq_def",
+        "ok",
+        22396,
+        "248943ea4e23acca0d02b8d577103e6274b26d9f0c5d80654584ea190a740d60"
+      ],
+      [
+        21197,
+        "Std.IterM.allM_eq_match_step",
+        "ok",
+        30552,
+        "5b0bf7bb04d8cfad11f4b00215c6bbe9241555fa3618672c0f6f84d53a27587c"
+      ],
+      [
+        31744,
+        "Std.IterM.drain_eq_match_step",
+        "ok",
+        13903,
+        "71a42f4606547c3d4794ba8f47536c7d724933c21aff78c71095a7ca140d8303"
+      ],
+      [
+        33394,
+        "Std.IterM.findSomeM?_eq_match_step",
+        "ok",
+        29951,
+        "30ecaf2f58675b704f081d3a75eaa81046a40a200bd8a3ae0936aadf3f22a71e"
+      ],
+      [
+        36617,
+        "String.forIn_eq_forIn_chars",
+        "resource-limit",
+        null,
+        null
+      ],
+      [
+        56206,
+        "Std.IterM.forM_eq_match_step",
+        "resource-limit",
+        null,
+        null
+      ]
+    ]
   }
 }
