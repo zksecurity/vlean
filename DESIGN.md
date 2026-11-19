@@ -441,11 +441,86 @@ revised when section 7.0 becomes a specification.
   linked again on top of the other side's root, reusing their kernel proofs. The cost claims
   about merging in section 1 and section 7.5 do not carry over.
 
-**Not yet specified** (Appendix E; section 14, question 21): the tree variant and its depth
-for 8-limb keys, how key bits are taken from address limbs, what an insertion does when the
-address is already present, whether a final proof may start from a root other than EMPTY, the
-merge workflow, the hash tags of the new nodes, the public values, and what is reused from
-`vlean-link`, `vlean-join` and the unmerged planner branch.
+**Decided by the user in a second round (2026-11-19, Appendix A rows 68 and 69).**
+
+- The map is a path-compressed sparse Merkle tree: a leaf sits at the first depth at which
+  its key prefix is unique. An AIR can witness hash chains of variable length, so the
+  variable depth costs nothing extra.
+- An insertion is the usual update: witness the leaf currently on the key's prefix, split,
+  and recompute the root upwards, for about log n hashes.
+- A proof exposes an initial and a final root. Arbitrary initial roots are allowed; the
+  verifier decides which initial root it accepts.
+- `vlean-link` and `vlean-join` stay as scaffolding. The planner branch stays unmerged as
+  reference.
+- Nothing is implemented until the design is settled.
+
+**Proposed by the user (2026-11-19, Appendix A row 70): a tree of maps.** The motivating case:
+libraries A and B are each proved on top of Mathlib, so their roots differ, and a library C
+uses declarations of both. A single chain would force Mathlib → A → B → C or
+Mathlib → B → A → C. The proposal:
+
+- The accumulator is a dynamic Merkle tree whose leaves are the roots of maps, one map per
+  library. A lookup path has the length of the map path plus the logarithm of the number of
+  libraries.
+- A map root is tagged, so that it cannot be confused with a node of the compressed map.
+- A join does one of two things. It appends a whole library, by merging the left and right
+  library trees (linear in the number of libraries, assumed small). Or it appends to one map
+  inside the library tree: it looks up the map's root before and after in the library tree
+  and updates it.
+- An address binds the whole definition chain of its declaration, so an import needs only an
+  inclusion check at the right key; it does not matter which map the entry comes from.
+  Different versions of Mathlib that expose different definitions can coexist in one tree.
+  The final verifier, outside the circuit, checks that the key it looks up matches the
+  definitions it trusts.
+- The invariant: every entry added to the tree is correctly typed by means of other entries
+  of the tree.
+
+**Validation by the drafting agent (2026-11-19; found sound, points below for the user).**
+
+Write sem(T) for the set of entries that have a typed opening to the root T (through a map
+leaf, map nodes, a map root tag and library nodes), and Valid(T) for "every entry of sem(T)
+has a valid core". A proof of P → Q asserts Valid(P) ⇒ Valid(Q). Validity of a core is a
+property of the triple (address, info digest, axiom set digest) alone, because the address
+binds the declaration's whole dependency DAG (sections 5.1 and 6). Three rules suffice, and
+each preserves the assertion:
+
+| Rule | Premises | Conclusion | Why it is sound |
+|---|---|---|---|
+| Link | one K proof; every import opens to T; T′ is T with one map updated by the exports | T → T′ | Valid(T) gives valid imports, K gives valid exports, and every other entry of T′ is an entry of T |
+| Chain | P → Q and Q → R | P → R | transitivity |
+| Frame | X → Y and one path of siblings from X to T that also leads from Y to T′ | T → T′ | entries reached through a sibling are in both trees; entries under Y follow from Valid(X), and sem(X) is part of sem(T) |
+
+A closed proof starts from an empty root, where Valid holds trivially, so cyclic batch
+dependencies cannot close: the batch that is linked first has an import that no earlier
+after-root contains. This replaces strata without restoring them.
+
+Points raised with the user, not decided:
+
+- Frame is the user's second join mode, and it applies to any subtree, not only to one map.
+  Appending a whole library is then one tagged node: from E → Y derive F → N(F, Y) for any
+  F. It costs one hash, not a linear merge. A linear step is needed only to remove duplicate
+  map roots or rebalance; "P → Q whenever every map root under Q is a map root under P" is
+  sound and optional.
+- A link looks imports up in the whole tree of maps, so its statement is between library
+  tree roots, for example N(M, σ) → N(M, σ′) for a library built on Mathlib's map M. Two
+  libraries built independently on M each carry M, and the combined tree contains the root M
+  twice. This costs no proving and one level of depth.
+- Uniqueness of an entry per address is no longer a global property, by the user's own
+  argument, and it is not a soundness property inside one map either. Soundness needs typed
+  openings, a map leaf that commits to the full address, and a frame or update that reuses
+  the same siblings before and after. That direction bits follow key bits, and that an
+  update keeps the map well formed, are needed for canonical roots, not for soundness. The
+  map still gives a library root that depends only on its set of entries.
+- An update that moves the witnessed digest deeper and adds only export leaves cannot add an
+  unproven entry, whatever that digest is. An update that overwrites or skips a present
+  address is also sound, so that case is a matter of cost and canonicity.
+- Two libraries with contradictory axioms can coexist: a declaration that depends on both
+  carries both in its axiom set, which the verifier reads (decision 10).
+
+**Not yet specified** (Appendix E; section 14, question 21): how key bits are taken from
+address limbs, the hash tags, the encoding of a map leaf against K's core digest, the exact
+join modes and their public values, the convention for the empty library tree, the
+compaction rule, and the path length caps.
 
 ### 7.1 Tree
 
@@ -5384,23 +5459,19 @@ Measured in the pinned Init export, the longest literal has 230 scalars
     The eight-limb birthday estimate alone gives no reduction for these cases (section 10.5).
     Include the composed import and context-subtree openings of section 10.7 in this assessment.
 
-21. **Details of the chain over an address-keyed map** (2026-11-19; section 7.0, decisions 66
-    and 67). Open, each for the user to decide:
-    - The tree variant. A plain sparse Merkle tree over the full address has about 248 levels
-      per lookup, against about 20 measured in section 10.6. Candidates: a path-compressed
-      sparse tree where a leaf sits at the first depth at which its key prefix is unique
-      (about log2 of the entry count levels for hashed keys, history independent); a
-      fixed-depth tree over a truncated key (needs a rule for index collisions); an indexed
-      Merkle tree (logarithmic depth, root depends on insertion order).
-    - How key bits are read from the BabyBear limbs of an address so that each address has
-      one path.
-    - Insertion at an address that is already present: reject, accept only an equal value as
-      a no-op, keep the old value, or overwrite. The same declaration proved in two
-      developments reaches this case when they are merged.
-    - Whether a final proof must start at EMPTY, or may start at a root of explicitly assumed
-      entries that the verifier inspects. The second would give conditional roots for
-      declarations too large for one proof (question 19).
-    - The merge workflow and its cost.
+21. **Details of the chain over a tree of address-keyed maps** (2026-11-19; section 7.0,
+    decisions 66 to 70). Settled by the user: the path-compressed map, the usual split
+    update, arbitrary initial roots. Open, each for the user to decide:
+    - Whether the tree of maps (row 70) is adopted as validated in section 7.0, with Frame on
+      any subtree and a one-hash append of a closed library, or with a canonical library tree
+      and a linear merge.
+    - Whether a link's statement is between library tree roots, with imports looked up in
+      the whole tree.
+    - What the map is kept for once uniqueness per address is given up: a library root that
+      depends only on its entries, against a plain append-only tree that costs about one
+      hash per export instead of about log n.
+    - How key bits are read from the BabyBear limbs of an address.
+    - The tags, the map leaf encoding, the empty library tree, compaction, path caps.
     - The zero-IV import fold of question 20 is part of K's boundary and is unaffected.
 
 ## Appendix A. Decision log
@@ -5473,6 +5544,9 @@ Measured in the pinned Init export, the longest literal has 230 scalars
 | 65 | Subject of a unary join | With only the left proof present, pass through its subject and check its context or weakening path. The alternative N(X,EMPTY) adds a Merkle level at every lift and makes the planned root depend on key alignment. Pass-through preserves the ordered subject tree, theorem paths and R=N(M,D) through every lift. | Coordinator, 2026-11-19, pending user confirmation |
 | 66 | Accumulator statement | Sequential chain. A batch proof takes the accumulator root from A to B, the next from B to C, and a join composes A → B and B → C into A → C. Replaces the coverage statements with Join and Weaken of row 5 and the strata of rows 13 and 14; rows 27 and 65 no longer apply. Sections 7.1 to 7.5 and 10.5 to 10.8 are the superseded draft (section 7.0) | User, 2026-11-19 ("A batch proof takes from root A to B, then the next one takes from B to C and so on. A join proof takes A->B and B->C and proves A->C. This keeps it sequential") |
 | 67 | Accumulator structure | A sparse Merkle tree indexed by the declaration address, used as a key-value map with one entry per address. The variant and the details are open (section 14, question 21) | User, 2026-11-19 ("we should probably replace the Merkle tree with an SMT, indexed by the address. Since the hash is unique, this gives us a key-value map") |
+| 68 | Map variant and update | Path-compressed sparse Merkle tree, a leaf at the first depth where its key prefix is unique; insertion by the usual update (witness the leaf on the prefix, split, recompute the root, about log n hashes). Variable-length hash chains are witnessed in an AIR | User, 2026-11-19 |
+| 69 | Initial root | A proof exposes an initial and a final root, and arbitrary initial roots are supported. `vlean-link` and `vlean-join` stay as scaffolding, the planner branch stays unmerged, and nothing is implemented while the design is open | User, 2026-11-19 |
+| 70 | Tree of maps | A dynamic Merkle tree whose leaves are tagged map roots, one map per library, so that independently proved libraries can be combined and versions can coexist; a join appends a library or updates one map in place. Validated as sound in section 7.0 with points still open (section 14, question 21) | Proposed by the user, 2026-11-19; not final |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
 Rows 19 to 21, 23 to 29, 34, 37, 39, 40, 41, 42, 43, 44, 45, 51, 52, and 57 were written into the draft without being put to the user as questions. They are the
