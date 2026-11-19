@@ -4050,13 +4050,14 @@ The measured link had 30,102,604 padded cells and stacked width 13 common,
 | Stage | Proving seconds | Scope peak bytes | Encoded proof bytes |
 |---|---:|---:|---:|
 | K | 36.19 | 2,477,096,960 | 513,034 |
-| L | 26.54 | 3,987,374,080 | 474,162 |
+| L, initial run | 26.54 | 3,987,374,080 | 474,162 |
+| L, repeat at `f4b7cc7` | 30.09 | 3,787,792,384 | 474,162 |
 
 The link AIRs and trace construction were committed at `25884ee`. This run
-included the height and stacked-width checks committed in `d0006ae`. The two
-timings cover the CPU prove call. Peaks cover each whole command, including key
-and trace generation and native verification. These are single runs on a shared
-machine. Planner-selected paths, larger batches, GPU proving and the new join
+included the height and stacked-width checks committed in `d0006ae`. A repeat on the
+clean implementation at `f4b7cc7` produced the same per-AIR inventory, trace heights,
+stacked width, security estimate and encoded size. The repeat report is linked above. Timings cover the CPU prove call. Peaks cover each whole command, including key
+and trace generation and native verification. Both runs shared the machine with other work. Planner-selected paths, larger batches, GPU proving and the new join
 keys are unmeasured.
 
 ```sh

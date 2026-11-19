@@ -476,12 +476,12 @@
   "depth": 20,
   "exports": 1,
   "imports": 51,
-  "load_before_prove": "10.16 4.69 2.06 9/617 4026342",
-  "load_end": "12.62 5.69 2.46 9/633 4026691",
+  "load_before_prove": "13.22 11.44 6.85 12/644 4035482",
+  "load_end": "16.27 12.31 7.29 18/621 4035730",
   "proof_bytes": 474162,
-  "prove_s": 26.536801633,
+  "prove_s": 30.086439635,
   "stacked_width": 15,
-  "test_scope_peak_bytes": 3987374080,
-  "trace_s": 0.114618085,
+  "test_scope_peak_bytes": 3787792384,
+  "trace_s": 0.109025791,
   "vk_soundness_bits": 100.01172019013156
 }
