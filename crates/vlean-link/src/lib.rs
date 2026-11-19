@@ -43,6 +43,7 @@ pub struct LinkProver {
     engine: Engine,
     circuit: AggCircuit,
     pub pk: MultiStarkProvingKey<SC>,
+    pub soundness_bits: f64,
     device_pk: DeviceMultiStarkProvingKey<PB>,
     kernel: Arc<MultiStarkVerifyingKey<SC>>,
     cache: CommittedTraceData<PB>,
@@ -140,11 +141,19 @@ impl LinkProver {
             );
         }
         ensure!(columns <= 2000, "leaf column budget exceeded");
+        let soundness_bits =
+            openvm_stark_backend::soundness::SoundnessCalculator::calculate_from_vk(&pk.get_vk())
+                .total_bits;
+        ensure!(
+            soundness_bits >= 100.0,
+            "link key falls below the 100-bit target"
+        );
         let device_pk = engine.device().transport_pk_to_device(&pk);
         Ok(Self {
             engine,
             circuit,
             pk,
+            soundness_bits,
             device_pk,
             kernel,
             cache,

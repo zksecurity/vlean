@@ -354,17 +354,74 @@ fn changed_kernel_pv() {
     f.row::<Statement<F>>(0, 0).imports[3] += F::ONE;
     f.bad_bus(PV);
 }
-#[test]
-fn singleton_substitution() {
-    let root = export_root();
+fn reject_root_as_core(root: Digest) {
     let mut f = Fixture::new(2, &[ZERO], root);
     let leaf = f.row::<LeafRow<F>>(3, 0);
     leaf.k = root;
     leaf.subject = hash::leaf(&root, 2).unwrap();
     let sub = leaf.subject;
     f.traces[0].public_values[..8].copy_from_slice(&sub);
+    // Supply the correct tagged subject hash on the substituted core. This
+    // isolates the failed outer CORE lookup even though the tree itself balances.
+    let h = header(tag::LEAF, F::TWO);
+    let hashes = &mut f.traces.last_mut().unwrap().common_main;
+    let row = hashes
+        .values
+        .chunks_exact_mut(hashes.width)
+        .find(|r| r[1..9] == h)
+        .unwrap();
+    row[9..17].copy_from_slice(&root);
+    row[17..].copy_from_slice(&sub);
+    for i in 0..5 {
+        f.check_row(i);
+    }
     f.balances(Some(TREE));
     f.bad_bus(HASH);
+}
+#[test]
+fn singleton_substitution() {
+    reject_root_as_core(export_root());
+}
+#[test]
+fn empty_root_as_singleton() {
+    reject_root_as_core(hash::export_empty());
+}
+
+#[test]
+fn zero_and_maximum_length_paths() {
+    let core = hash::core(&ZERO, &ZERO, &ZERO);
+    for d in [0, 256] {
+        let path = vec![
+            Level {
+                sibling: hash::empty(),
+                current_on_right: false
+            };
+            d
+        ];
+        let context = path.iter().fold(hash::leaf(&core, 0).unwrap(), |x, l| {
+            hash::node(&x, &l.sibling)
+        });
+        let (stmt, t, req) = trace::traces(&Boundary {
+            context,
+            stratum: 1,
+            imports: &[Opening {
+                core,
+                stratum: 0,
+                path,
+            }],
+            export_payloads: &[],
+        })
+        .unwrap();
+        let mut f = Fixture {
+            airs: tables(),
+            traces: std::iter::once(stmt).chain(t).collect(),
+        };
+        f.external(req, hash::compress(&ZERO, &core), hash::export_empty());
+        for i in 0..5 {
+            f.check_row(i);
+        }
+        f.balances(None);
+    }
 }
 #[test]
 fn live_padding_interaction() {

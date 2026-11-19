@@ -2,7 +2,6 @@ use super::*;
 use openvm_stark_backend::{
     codec::{Decode, Encode},
     prover::stacked_pcs::StackedLayout,
-    soundness::SoundnessCalculator,
 };
 use openvm_stark_sdk::config::app_params_with_100_bits_security;
 use p3_field::PrimeCharacteristicRing;
@@ -331,7 +330,7 @@ fn measure_link() -> Result<()> {
         "stacked_width":proof.stacking_proof.stacking_openings.iter().map(Vec::len).sum::<usize>(),
         "cached_dag_rows_from_vk":dag_rows, "load_before_prove":load_before.trim(),
         "load_end":fs::read_to_string("/proc/loadavg")?.trim(),
-        "vk_soundness_bits":SoundnessCalculator::calculate_from_vk(&link.pk.get_vk()).total_bits,
+        "vk_soundness_bits":link.soundness_bits,
     });
     fs::write(path, serde_json::to_vec_pretty(&report)?)?;
     Ok(())
