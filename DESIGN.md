@@ -4327,6 +4327,20 @@ The systemd scope peak includes key generation. All scopes had zero swap.
 | 193 | 64 | 1,036.43 | 1,291,534,336 | 267,354 |
 | 257 | 64 | 788.41 | 1,276,563,456 | 267,354 |
 
+**Acceptance.** With the final Rust sources at `1d42a3a`, the release
+workspace suite passed 387 tests with zero failures and one ignored
+external-data link measurement. B1 had 374 passed, zero failed and five
+ignored. The separate link suite passed 64 with the same one ignored, and
+the join suite passed all 17. The workspace scope took 24 min 47.395 s and
+peaked at 4,789,239,808 bytes with zero swap. An earlier workspace invocation
+sharing the machine with two proof runs reached its command time limit.
+Both suites and the final workspace run used the 10 GiB scope above.
+Build jobs and Rayon threads were capped at eight. The join suite used one
+Rust test thread and the workspace used two. The workspace format check and
+release all-target Clippy with warnings denied passed. The Python checker
+matched all 136 fields in 78 hash vectors. The release keys example reproduced
+all 32 K and L pin limbs in the saved B1 output.
+
 ## 11. Witness generation
 
 ```

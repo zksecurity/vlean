@@ -6,8 +6,8 @@ measurement baseline in A5. C1 inductive admission is in progress before Phase B
 inductive admission is checked in the rule catalogue and the circuit (no rule is reference-only;
 the AIR replay accepts all 1,022 blocks of the pinned `Std` scan); the nested block encoding is
 specified and proposed as final; the owner left decision 38 open on 2026-11-18 and work proceeds
-on that encoding. The whole-export `Init` coverage baseline is complete (see "Next run"). The section 7 link
-is implemented and measured in `DESIGN.md` section 10.12.
+on that encoding. The whole-export `Init` coverage baseline is complete (see "Next run"). The section 7 link and join
+are implemented and measured in `DESIGN.md` sections 10.12 and 10.13.
 
 `DESIGN.md` is the source of truth for the design. This file says what to build, in what order, and
 how to tell that a step is done. Read `DESIGN.md` first, in particular its "How to read it" notes,
@@ -453,10 +453,10 @@ Sections 10.12 and 10.13 record the two implementations and their measurements.
 - [x] **B1. Link.** Import openings to the before root; the anchor with its append and fill
       forms; export leaves without a stratum; public roots `before` and `after`.
       Key inventory, Init proof and review in `DESIGN.md` section 10.12.
-- [ ] **B2. Join.** Replace with one or two children and Rearrange; the key, depth and cache
-      logic of the existing join carries over, with a saturating depth instead of a counter
-      (decision 74); both join keys regenerated and the recursive
-      fixed point rechecked.
+- [x] **B2. Join.** Replace with one or two children and Rearrange. Both keys match
+      the section 10.11 inventories and reproduce the recursive fixed point. Section
+      10.13 records the native root check, independent review, proof measurements
+      and 257 consecutive recursive lifts at the saturated depth (decision 74).
 - [ ] **B3. Planner and verifier.** Batches by budget (decision 57), batch order, every root
       and path computed before proving, manifests (crate `vlean-plan`); native verifier for
       one theorem given its address, axiom list, path, the accepted before root and the root

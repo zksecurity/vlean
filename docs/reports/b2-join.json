@@ -6490,5 +6490,33 @@
         "proof_bytes": 267354
       }
     ]
+  },
+  "acceptance": {
+    "rust_sources_commit": "1d42a3a",
+    "workspace": {
+      "passed": 387,
+      "failed": 0,
+      "ignored": 1,
+      "scope_peak_bytes": 4789239808,
+      "scope_seconds": 1487.395
+    },
+    "link": {
+      "passed": 64,
+      "failed": 0,
+      "ignored": 1
+    },
+    "join": {
+      "passed": 17,
+      "failed": 0,
+      "ignored": 0
+    },
+    "ignored_test": "vlean-link tests::measure_link",
+    "format": "passed",
+    "clippy_release_all_targets_deny_warnings": "passed",
+    "hash_vectors": {
+      "cases": 78,
+      "fields": 136,
+      "mismatches": 0
+    }
   }
 }
