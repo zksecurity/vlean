@@ -18,10 +18,24 @@ fn main() -> Result<()> {
         let s = SoundnessCalculator::calculate_from_vk(&key.proving_key().get_vk());
         json!({"logup":s.logup_bits,"gkr_sumcheck":s.gkr_sumcheck_bits,"gkr_batching":s.gkr_batching_bits,"zerocheck":s.zerocheck_sumcheck_bits,"constraint_batching":s.constraint_batching_bits,"stacked_reduction":s.stacked_reduction_bits,"whir":s.whir_bits,"whir_ood":s.whir_details.ood_rbr_bits,"total":s.total_bits})
     };
+    let inventory = |key: &vlean_join::JoinKey| {
+        key.proving_key()
+            .per_air
+            .iter()
+            .map(|a| {
+                let v = &a.vk;
+                [
+                    v.params.width.total_width(),
+                    v.num_interactions(),
+                    v.symbolic_constraints.constraints.constraint_idx.len(),
+                ]
+            })
+            .collect::<Vec<_>>()
+    };
     println!(
         "{}",
         serde_json::to_string_pretty(
-            &json!({"K":pair(pins.kernel),"L":pair(pins.link),"J0":pair(pins.join_for_link),"J":pair(pins.join_recursive),"J0_bits":terms(&first),"J_bits":terms(&recursive)})
+            &json!({"K":pair(pins.kernel),"L":pair(pins.link),"J0":pair(pins.join_for_link),"J":pair(pins.join_recursive),"J0_bits":terms(&first),"J_bits":terms(&recursive),"J0_inventory":inventory(&first),"J_inventory":inventory(&recursive)})
         )?
     );
     Ok(())

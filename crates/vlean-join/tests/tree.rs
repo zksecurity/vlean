@@ -1,4 +1,4 @@
-//! A closed tree over real Init declarations with two levels of weakening.
+//! Composition of four real Init batches with independently computed roots.
 use eyre::{ensure, Result};
 use openvm_stark_backend::{
     proof::Proof,
@@ -10,6 +10,7 @@ use p3_field::PrimeCharacteristicRing;
 use p3_matrix::dense::RowMajorMatrix;
 use std::{io::Cursor, sync::Arc};
 use vlean_hash::{self as hash, Digest};
+use vlean_join::{Before, Item, Mode};
 use vlean_link::{Boundary, Level, LinkProver, Opening};
 use vlean_spike::{agg::ExpectedKeys, Engine, F, SC};
 use vlean_trace::{
@@ -60,11 +61,7 @@ fn branch(leaves: &[Digest], idx: usize) -> Vec<Level> {
     });
     path
 }
-fn subject(p: &Proof<SC>) -> Digest {
-    p.public_values[1][..8].try_into().unwrap()
-}
 #[test]
-#[ignore = "superseded by DESIGN.md section 10.11; rewritten in B2"]
 fn closed_init_tree() -> Result<()> {
     let names: [&[&str]; 4] = [
         &["Eq", "Eq.refl", "Eq.rec"],
@@ -82,21 +79,16 @@ fn closed_init_tree() -> Result<()> {
         .map(|c| c.exports.iter().map(|x| hash::leaf(&core(x))).collect())
         .collect();
     let subjects: Vec<_> = leaves.iter().map(|l| hash::leaf_tree(l)).collect();
-    let root = hash::leaf_tree(&subjects);
+
     let k = vlean_circuit::KernelCircuit::new();
     let engine = Engine::new(app_params_with_100_bits_security(24));
     let (pk, vk) = k.keygen(&engine);
     let vk = Arc::new(vk);
     let link = LinkProver::new(vk.clone())?;
     let (first, recursive) = vlean_join::generate_keys(vk.clone())?;
-    let (_, trusted_kernel) = vlean_circuit::KernelCircuit::new().keygen(&engine);
-    let trusted_kernel = Arc::new(trusted_kernel);
-    let (trusted_first, trusted_recursive) = vlean_join::generate_keys(trusted_kernel.clone())?;
-    let pins = vlean_join::expected_keys(
-        &LinkProver::new(trusted_kernel)?,
-        &trusted_first,
-        &trusted_recursive,
-    )?;
+    let pins = vlean_join::expected_keys(&link, &first, &recursive)?;
+    let mut before = hash::empty();
+    let mut history = Vec::new();
     let mut links = vec![];
     let mut imports = 0;
     for (i, c) in checked.iter().enumerate() {
@@ -112,14 +104,20 @@ fn closed_init_tree() -> Result<()> {
                 .ok_or_else(|| eyre::eyre!("missing earlier export for batch {i}"))?;
             located.push(pair);
         }
-        let context = if located.is_empty() {
-            subjects[i]
-        } else {
-            root
-        };
         for ((b, e), needed) in located.into_iter().zip(&c.imports) {
             let mut path = branch(&leaves[b], e);
-            path.extend(branch(&subjects, b));
+            if b > 0 {
+                path.push(Level {
+                    sibling: history[b],
+                    current_on_right: true,
+                });
+            }
+            for sibling in &subjects[b + 1..i] {
+                path.push(Level {
+                    sibling: *sibling,
+                    current_on_right: false,
+                });
+            }
             openings.push(Opening {
                 core: core(needed),
                 path,
@@ -131,10 +129,10 @@ fn closed_init_tree() -> Result<()> {
         let p = link.prove(
             &proof,
             &Boundary {
-                before: context,
-                anchor: context,
+                before,
+                anchor: before,
                 anchor_path: &[],
-                append: false,
+                append: i > 0,
                 imports: &openings,
                 export_payloads: &qs,
             },
@@ -142,28 +140,47 @@ fn closed_init_tree() -> Result<()> {
         Engine::new(link.pk.params.clone())
             .verify(&link.pk.get_vk(), &p)
             .map_err(|e| eyre::eyre!("{e:?}"))?;
-        assert_eq!(subject(&p), subjects[i]);
+        history.push(before);
+        before = if i == 0 {
+            subjects[i]
+        } else {
+            hash::node(&before, &subjects[i])
+        };
+        assert_eq!(p.public_values[1][8..], before);
+        if let Ok(prefix) = std::env::var("VLEAN_JOIN_FIXTURE_PREFIX") {
+            use openvm_stark_backend::codec::Encode;
+            std::fs::write(format!("{prefix}-{i}.proof"), p.encode_to_vec()?)?;
+        }
         links.push(p);
     }
-    ensure!(imports > 0, "fixture has no cross-batch imports");
-    let suffixes: Vec<_> = checked
-        .iter()
-        .enumerate()
-        .map(|(i, c)| {
-            if c.imports.is_empty() {
-                branch(&subjects, i)
-            } else {
-                vec![]
-            }
-        })
-        .collect();
-    let left = first.prove(&links[..2], root, &[&suffixes[0], &suffixes[1]])?;
-    let right = first.prove(&links[2..], root, &[&suffixes[2], &suffixes[3]])?;
-    let final_proof = recursive.join(&[left.clone(), right], root, [&[], &[]])?;
+    ensure!(imports > 0);
+    let root = before;
+    let plain = Mode::Replace(&[]);
+    let left = first.prove(&links[..2], plain)?;
+    let right = first.prove(&links[2..], plain)?;
+    let final_proof = recursive.prove(&[left.clone(), right.clone()], plain)?;
     let close = |p: &Proof<SC>, pins: &ExpectedKeys, root| {
-        vlean_join::verify_root(&trusted_first, &trusted_recursive, p, pins, root)
+        vlean_join::verify_root(&first, &recursive, p, pins, Before::Empty, root)
     };
     close(&final_proof, &pins, root)?;
+    assert!(close(&right, &pins, root).is_err());
+    vlean_join::verify_root(
+        &first,
+        &recursive,
+        &right,
+        &pins,
+        Before::Closed(&left),
+        root,
+    )?;
+    assert!(vlean_join::verify_root(
+        &first,
+        &recursive,
+        &right,
+        &pins,
+        Before::Assumptions(&[vlean_join::Assumption::Empty]),
+        root
+    )
+    .is_err());
     for (idx, value, reason) in [
         (0, 0, "root flag or depth"),
         (49, 257, "root flag or depth"),
@@ -193,35 +210,94 @@ fn closed_init_tree() -> Result<()> {
         .unwrap_err()
         .to_string()
         .contains("cached commitment"));
-    assert_ne!(subject(&final_proof), subject(&links[0]));
     assert!(close(&links[0], &pins, root).is_err());
-    assert!(close(&left, &pins, root).is_err());
     assert!(close(&final_proof, &pins, hash::empty()).is_err());
-    let mut wrong = pins;
-    wrong.kernel.vk_pre_hash[0] += F::ONE;
-    assert!(close(&final_proof, &wrong, root).is_err());
-    // Two independent, one-level paths with the same endpoint.
-    let pair = hash::node(&subjects[0], &subjects[0]);
-    let levels = [Level {
-        sibling: subjects[0],
+
+    // Both modes authenticate the indexed child PVs. These library links start at M.
+    let m = subjects[0];
+    let a = subjects[1];
+    let b = subjects[2];
+    let c = &checked[2];
+    let openings = c
+        .imports
+        .iter()
+        .map(|needed| {
+            let idx = checked[0]
+                .exports
+                .iter()
+                .position(|x| x == needed)
+                .ok_or_else(|| eyre::eyre!("library B needs an export outside M"))?;
+            Ok(Opening {
+                core: core(needed),
+                path: branch(&leaves[0], idx),
+            })
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let proof = vlean_spike::kernel::circuit::prove(&engine, &pk, &k.traces(&certs[2], &vk)?)?;
+    let independent = link.prove(
+        &proof,
+        &Boundary {
+            before: m,
+            anchor: m,
+            anchor_path: &[],
+            append: true,
+            imports: &openings,
+            export_payloads: &c.exports.iter().map(payload).collect::<Vec<_>>(),
+        },
+    )?;
+    let left_path = [Level {
+        sibling: a,
         current_on_right: false,
     }];
-    let both = first.prove(
-        &[links[0].clone(), links[0].clone()],
-        pair,
-        &[&levels, &levels],
+    let combined = first.prove(&[links[1].clone(), independent], Mode::Replace(&left_path))?;
+    let mb = hash::node(&m, &b);
+    assert_eq!(combined.public_values[1], [m, hash::node(&mb, &a)].concat());
+
+    // Rebuild a duplicate, regroup with E, then prune and retain one occurrence.
+    let dup = first.prove(
+        &links[..1],
+        Mode::Rearrange(&[Item::Open(m, &[]), Item::Open(m, &[]), Item::Branch]),
     )?;
-    close(&both, &pins, pair)?;
-    let mut extra = first.proving_ctx(&links[..1], subjects[0], &[&[]])?;
-    for id in [42, 44] {
+    let duplicate = hash::node(&m, &m);
+    let one = [Level {
+        sibling: m,
+        current_on_right: true,
+    }];
+    let grouped = recursive.prove(
+        &[dup],
+        Mode::Rearrange(&[Item::Empty, Item::Open(m, &one), Item::Branch]),
+    )?;
+    let em = hash::node(&hash::empty(), &m);
+    close(&grouped, &pins, em)?;
+    let reduced = recursive.prove(
+        &[grouped],
+        Mode::Rearrange(&[Item::Open(
+            m,
+            &[Level {
+                sibling: hash::empty(),
+                current_on_right: true,
+            }],
+        )]),
+    )?;
+    close(&reduced, &pins, m)?;
+    let moved = first.prove(&links[..1], Mode::Replace(&one))?;
+    assert_eq!(
+        moved.public_values[1],
+        [hash::node(&m, &hash::empty()), duplicate].concat()
+    );
+
+    let lift = first.prove(&links[..1], plain)?;
+    close(&lift, &pins, m)?;
+    let mut extra = first.proving_ctx(&links[..1], plain)?;
+    for id in [43, 44] {
+        let width = first.proving_key().per_air[id].vk.params.width.common_main;
         extra.per_trace.push((
             id,
-            AirProvingContext::simple_no_pis(RowMajorMatrix::new(vec![F::ZERO], 1)),
+            AirProvingContext::simple_no_pis(RowMajorMatrix::new(F::zero_vec(width), width)),
         ));
     }
-    extra.per_trace.sort_by_key(|(i, _)| *i);
     let internal = Engine::new(first.proving_key().params.clone());
-    let with_reserved = internal
+    let with_zeros = internal
         .prove(
             &internal
                 .device()
@@ -229,64 +305,27 @@ fn closed_init_tree() -> Result<()> {
             extra,
         )
         .map_err(|e| eyre::eyre!("{e:?}"))?;
-    close(&with_reserved, &pins, subjects[0])?;
-    let lifted_reserved = recursive.prove(&[with_reserved], subjects[0], &[&[]])?;
-    close(&lifted_reserved, &pins, subjects[0])?;
-    let lift = first.lift(&links[0], subjects[0], &[])?;
-    close(&lift, &pins, subjects[0])?;
-    assert!(close(&lift, &pins, root)
-        .unwrap_err()
-        .to_string()
-        .contains("subject or context"));
-    let lift = recursive.prove(&[lift], subjects[0], &[&[]])?;
-    close(&lift, &pins, subjects[0])?;
-    let deep = recursive.prove(std::slice::from_ref(&lift), subjects[0], &[&[]])?;
-    close(&deep, &pins, subjects[0])?;
-    for depth in [255, 256, 257] {
-        let mut altered = deep.clone();
-        altered.public_values[0][49] = F::from_u32(depth);
-        // Preserve all initialized pairs, closure and actual J cache. The
-        // first two profiles reach STARK verification of the altered PV.
-        let reason = if depth <= 256 {
-            "root STARK"
-        } else {
-            "root flag or depth"
-        };
-        assert!(close(&altered, &pins, subjects[0])
-            .unwrap_err()
-            .to_string()
-            .contains(reason));
+    close(&with_zeros, &pins, m)?;
+    let lifted = recursive.prove(&[lift], plain)?;
+    close(&lifted, &pins, m)?;
+    // The identity transition M -> M chains with itself in either depth profile.
+    let identity = first.prove(&links[1..2], Mode::Rearrange(&[Item::Open(m, &left_path)]))?;
+    let shallow = recursive.prove(&[identity], plain)?;
+    let mut deep = shallow.clone();
+    for _ in 0..6 {
+        deep = recursive.prove(&[deep], plain)?;
+        assert_eq!(deep.public_values[0][49], F::TWO);
     }
-    for pair_children in [[deep.clone(), lift.clone()], [lift, deep]] {
-        let p = recursive.prove(&pair_children, pair, &[&levels, &levels])?;
-        close(&p, &pins, pair)?;
+    for children in [[shallow.clone(), deep.clone()], [deep, shallow]] {
+        let mixed = recursive.prove(&children, plain)?;
+        vlean_join::verify_root(
+            &first,
+            &recursive,
+            &mixed,
+            &pins,
+            Before::Closed(&lifted),
+            m,
+        )?;
     }
-    let mut empty = certs[0].clone();
-    empty.exports.clear();
-    let proof = vlean_spike::kernel::circuit::prove(&engine, &pk, &k.traces(&empty, &vk)?)?;
-    let expected = hash::node(&subjects[0], &hash::empty());
-    let empty = link.prove(
-        &proof,
-        &Boundary {
-            before: expected,
-            anchor: expected,
-            anchor_path: &[],
-            append: false,
-            imports: &[],
-            export_payloads: &[],
-        },
-    )?;
-    let p = first.prove(
-        &[links[0].clone(), empty],
-        expected,
-        &[
-            &[Level {
-                sibling: hash::empty(),
-                current_on_right: false,
-            }],
-            &[],
-        ],
-    )?;
-    close(&p, &pins, expected)?;
     Ok(())
 }

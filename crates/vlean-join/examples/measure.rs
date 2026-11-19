@@ -1,5 +1,5 @@
 //! Measure one node in a fresh memory-limited scope. Arguments: output prefix,
-//! one or two child proof files. All children must have the same context.
+//! one or two child proof files. Two Replace children must chain at the selected subtree.
 use eyre::{ensure, Result};
 use openvm_stark_backend::{
     codec::{Decode, Encode},
@@ -29,8 +29,8 @@ fn main() -> Result<()> {
     let key = if flag == 0 { &first } else { &recursive };
     let pk = key.proving_key();
     let engine = Engine::new(pk.params.clone());
-    let mut context = children[0].public_values[1][8..].try_into()?;
-    let path_len = std::env::var("VLEAN_WEAKEN_LEVELS").map_or(Ok(0usize), |x| x.parse())?;
+    let target = children[0].public_values[1][8..].try_into()?;
+    let path_len = std::env::var("VLEAN_REPLACE_LEVELS").map_or(Ok(0usize), |x| x.parse())?;
     ensure!(path_len <= 256);
     let mut path = Vec::with_capacity(path_len);
     for i in 0..path_len {
@@ -39,10 +39,25 @@ fn main() -> Result<()> {
             sibling,
             current_on_right: false,
         });
-        context = vlean_hash::node(&context, &sibling);
     }
     let now = Instant::now();
-    let ctx = key.proving_ctx(&children, context, &vec![path.as_slice(); children.len()])?;
+    use vlean_join::{Item, Mode};
+    let items = [
+        Item::Open(target, &[]),
+        Item::Empty,
+        Item::Branch,
+        Item::Open(target, &[]),
+        Item::Branch,
+    ];
+    let rearrange = std::env::var_os("VLEAN_REARRANGE").is_some();
+    let ctx = key.proving_ctx(
+        &children,
+        if rearrange {
+            Mode::Rearrange(&items)
+        } else {
+            Mode::Replace(&path)
+        },
+    )?;
     let trace_s = now.elapsed().as_secs_f64();
     let params = &pk.params;
     let mut slots = 0;
@@ -65,7 +80,8 @@ fn main() -> Result<()> {
             slots += height.max(1 << params.l_skip) * a.vk.num_interactions();
             let m = &t.common_main;
             live = match i {
-                0 | 1 => children.len(),
+                0 => children.len(),
+                1 => 1,
                 2 => 0,
                 // The cached expression table reserves one row per DAG record.
                 3 => t.cached_mains[0]
@@ -86,7 +102,8 @@ fn main() -> Result<()> {
                         18 => r[2] == F::ONE,
                         29 => r[1] + r[2] == F::ONE, // includes reserved stacking rows
                         35 => r[9] == F::ONE,
-                        43 => r[0] + r[1] == F::ONE,
+                        42 | 43 => r[0] + r[1] == F::ONE,
+                        44 => r[0] + r[1] + r[2] == F::ONE,
                         _ => r[0] == F::ONE,
                     })
                     .count(),
@@ -113,9 +130,9 @@ fn main() -> Result<()> {
                 .all(|(_, t)| t.height() <= 1 << params.log_stacked_height()),
         "trace exceeds internal parameters"
     );
-    report["path_levels_per_child"] = path_len.into();
+    report["replace_levels"] = path_len.into();
     report["load_before_prove"] = fs::read_to_string("/proc/loadavg")?.trim().into();
-    report["subjects"] = json!(children
+    report["child_before_roots"] = json!(children
         .iter()
         .map(|p| p.public_values[1][..8]
             .iter()
@@ -130,6 +147,10 @@ fn main() -> Result<()> {
     engine
         .verify(&pk.get_vk(), &proof)
         .map_err(|e| eyre::eyre!("native verify {e:?}"))?;
+    report["statement"] = json!(proof.public_values[1]
+        .iter()
+        .map(|x| x.as_canonical_u32())
+        .collect::<Vec<_>>());
     let bytes = proof.encode_to_vec()?;
     report["proof_bytes"] = bytes.len().into();
     let cg = fs::read_to_string("/proc/self/cgroup")?;

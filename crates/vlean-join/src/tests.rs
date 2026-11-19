@@ -1,9 +1,9 @@
 //! Evaluate the generated VK, including rotated columns, on concrete field
-//! inputs. The independent formulas use the serialized layouts in section 10.7.
+//! inputs. The independent formulas use the serialized layouts in section 10.11.
 use super::*;
 use openvm_stark_backend::air_builders::symbolic::SymbolicConstraintsDag;
 use openvm_stark_sdk::config::app_params_with_100_bits_security;
-use p3_field::{Field, PrimeCharacteristicRing, PrimeField32};
+use p3_field::{PrimeCharacteristicRing, PrimeField32};
 use std::{array::from_fn, sync::OnceLock};
 use vlean_spike::{interactions::eval_all, F};
 
@@ -45,47 +45,31 @@ impl Window {
     }
 }
 fn key_equations(t: &Window, flag: u8) -> Vec<F> {
-    let [i, v, l, j, u, inv] = t.row[..6].try_into().unwrap();
+    let [i, v, l, j, u] = t.row[..5].try_into().unwrap();
     let h = v - l - j - u;
-    let c = &t.row[14..];
+    let c = &t.row[5..];
     let p = &t.pv;
-    let d = c[49];
-    let g = F::from_u8(flag - 1);
-    let first = F::from_bool(t.first);
-    let trans = F::from_bool(!t.last);
     let nv = t.next[1];
-    let diff = p[49] - g - d;
+    let first = F::from_bool(t.first);
+    let tr = F::from_bool(!t.last);
     let mut eq = vec![
         v.bool_check(),
         l.bool_check(),
         j.bool_check(),
         u.bool_check(),
         h.bool_check(),
-        (F::ONE - v) * inv,
         first * (v - F::ONE),
         first * i,
-        trans * (v - nv).bool_check(),
-        trans * nv * (t.next[0] - i - F::ONE),
+        tr * (v - nv).bool_check(),
+        tr * nv * (t.next[0] - i - F::ONE),
+        tr * nv * (t.next[5] - c[0]),
         v * i.bool_check(),
-        v * c[0] - j - F::TWO * (u + h),
-        (l + j) * d,
-        u * (d - F::ONE),
-        d * (d - F::ONE) * inv - h,
-        trans * nv * (t.next[14] - c[0]),
         p[0] - F::from_u8(flag),
-        l - (F::ONE - g) * v,
-        l * p[49],
-        j * (p[49] - F::ONE),
-        v * (diff
-            - t.row[6..14]
-                .iter()
-                .enumerate()
-                .map(|(k, &bit)| bit * F::from_usize(1 << k))
-                .sum::<F>()),
-        first * diff * (p[49] - g - t.next[63]),
-        first * (F::ONE - nv) * diff,
+        l - F::from_u8(2 - flag) * v,
+        v * c[0] - j - F::TWO * (u + h),
+        v * c[49] - u - F::TWO * h,
+        v * p[49] - j - F::TWO * (u + h),
     ];
-    eq.extend(t.row[6..14].iter().map(F::bool_check));
     for (offset, copy, zero_child, zero_parent) in [
         (1, v, None, None),
         (17, v - l, Some(l), None),
@@ -104,48 +88,6 @@ fn key_equations(t: &Window, flag: u8) -> Vec<F> {
     }
     eq
 }
-fn statement_equations(t: &Window) -> Vec<F> {
-    let [a, b, v, w, k] = t.row[..5].try_into().unwrap();
-    let absent = F::ONE - v;
-    let first = F::from_bool(t.first);
-    let last = F::from_bool(t.last);
-    let mut eq = vec![
-        a.bool_check(),
-        b.bool_check(),
-        (a + b).bool_check(),
-        v.bool_check(),
-        w.bool_check(),
-        first * (a - F::ONE),
-        first * b,
-        (F::ONE - last) * t.next[0],
-        (F::ONE - last) * (t.next[1] - a),
-        last * a,
-        a * (v - F::ONE),
-        (F::ONE - a - b) * v,
-        w * (v - F::ONE),
-        (F::ONE - w) * k,
-    ];
-    for (k, e) in vlean_hash::empty().into_iter().enumerate() {
-        eq.extend([
-            (v - w) * (t.row[13 + k] - t.pv[8 + k]),
-            b * absent * (t.row[5 + k] - e),
-            a * (F::ONE - t.next[2]) * (t.row[5 + k] - t.pv[k]),
-        ]);
-    }
-    eq
-}
-fn path_equations(r: &[F]) -> Vec<F> {
-    let live = r[0] + r[1];
-    let mut eq = vec![
-        r[0].bool_check(),
-        r[1].bool_check(),
-        live.bool_check(),
-        live * r[4].bool_check(),
-        r[1] * (r[3] - F::ONE),
-    ];
-    eq.extend((0..8).map(|k| r[1] * (r[37 + k] - r[5 + k])));
-    eq
-}
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Clone)]
 struct Message(u16, u32, u32, Vec<u32>);
 fn message(bus: u16, weight: u32, count: F, fields: &[F]) -> Message {
@@ -162,17 +104,17 @@ fn expected_messages(table: usize, t: &Window, base: u16) -> Vec<Message> {
     let mut msgs = vec![];
     let z = F::ZERO;
     let one = F::ONE;
-    let eight = F::from_u8(8);
+
     let mut add = |bus, weight, count, data: &[F]| msgs.push(message(bus, weight, count, data));
     match table {
         0 => {
             let (i, v, l, j, u) = (r[0], r[1], r[2], r[3], r[4]);
             let h = v - l - j - u;
-            let c = &r[14..];
+            let c = &r[5..];
             for (idx, &x) in c.iter().enumerate() {
                 add(15, 1, -v, &[i, z, F::from_usize(idx), x]);
             }
-            add(17, 1, v, &[c[49], eight]);
+
             let actual: [F; 8] =
                 from_fn(|k| l * c[1 + k] + j * c[17 + k] + u * c[33 + k] + h * c[50 + k]);
             add(
@@ -185,46 +127,6 @@ fn expected_messages(table: usize, t: &Window, base: u16) -> Vec<Message> {
             add(36, 1, -v, &[&[i][..], &pre].concat());
             add(base, 0, -v, &[i, z, one]);
         }
-        1 => {
-            let [a, b, v, w, k] = r[..5].try_into().unwrap();
-            for (idx, &x) in r[5..21].iter().enumerate() {
-                add(15, 1, -v, &[b, one, F::from_usize(idx), x]);
-            }
-            add(base, 1, v, &[b, z, one]);
-            add(17, 1, w, &[k - one, eight]);
-            add(
-                base + 2,
-                1,
-                w,
-                &[&[-one - b, k][..], &r[13..21], &p[8..]].concat(),
-            );
-            let half = [&r[21..25], &t.next[21..25]].concat();
-            let on = a * t.next[2];
-            let mut tag = [z; 8];
-            tag[0] = F::from_u32(vlean_hash::tag::NODE);
-            add(2, 1, on, &[&r[5..13], &t.next[5..13], &half].concat());
-            add(2, 1, on, &[&tag[..], &half, &p[..8]].concat());
-        }
-        43 => {
-            let live = r[0] + r[1];
-            let (ctx, cur, sib, inner, out) =
-                (&r[5..13], &r[13..21], &r[21..29], &r[29..37], &r[37..45]);
-            add(17, 1, r[0], &[r[3] - F::TWO, eight]);
-            add(base + 2, 1, -live, &[&r[2..4], cur, ctx].concat());
-            add(
-                base + 2,
-                1,
-                r[0],
-                &[&[r[2], r[3] - one][..], out, ctx].concat(),
-            );
-            let left: [F; 8] = from_fn(|k| (one - r[4]) * cur[k] + r[4] * sib[k]);
-            let right: [F; 8] = from_fn(|k| (one - r[4]) * sib[k] + r[4] * cur[k]);
-            let mut tag = [z; 8];
-            tag[0] = F::from_u32(vlean_hash::tag::NODE);
-            add(2, 1, live, &[&left[..], &right, inner].concat());
-            add(2, 1, live, &[&tag[..], inner, out].concat());
-        }
-        42 | 44 => (),
         _ => unreachable!(),
     }
     msgs
@@ -246,21 +148,138 @@ fn sorted<T: Ord>(mut v: Vec<T>) -> Vec<T> {
     v.sort();
     v
 }
+fn unpack(bytes: &[F]) -> F {
+    bytes
+        .iter()
+        .rev()
+        .fold(F::ZERO, |acc, b| acc * F::from_u32(256) + *b)
+}
+fn table_oracle(table: usize, t: &Window, base: u16) -> (Vec<F>, Vec<Message>) {
+    let r = &t.row;
+    let pv = &t.pv;
+    let one = F::ONE;
+    let z = F::ZERO;
+    let mut eq = Vec::new();
+    let mut msgs = Vec::new();
+    let mut send = |bus, count, parts: &[&[F]]| msgs.push(message(bus, 1, count, &parts.concat()));
+    let tag = [F::from_u8(83), z, z, z, z, z, z, z];
+    match table {
+        1 => {
+            let [two, unary, a, k] = r[..4].try_into().unwrap();
+            let v = two + unary + a;
+            eq.extend([
+                two.bool_check(),
+                unary.bool_check(),
+                a.bool_check(),
+                v.bool_check(),
+                F::from_bool(t.first) * (v - one),
+                F::from_bool(!t.last) * (t.next[0] + t.next[1] + t.next[2]),
+                a * k,
+            ]);
+            eq.extend(r[23..].iter().map(|&x| (unary + a) * x));
+            eq.extend(r[4..7].iter().map(|&x| (unary + two) * x));
+            eq.extend((0..8).map(|j| (two + a) * (r[7 + j] - pv[j])));
+            for (i, on) in [(0, v), (1, two)] {
+                let idx = F::from_usize(i);
+                send(base, on, &[&[idx, z, one]]);
+                for j in 0..16 {
+                    send(15, -on, &[&[idx, one, F::from_usize(j), r[7 + 16 * i + j]]]);
+                }
+            }
+            for &x in &r[4..7] {
+                send(17, a, &[&[x, F::from_u8(8)]]);
+            }
+            send(base + 4, two, &[&[k], &r[23..], &r[15..23], &pv[8..]]);
+            send(base + 4, unary, &[&[k], &r[7..23], pv]);
+            send(base + 5, a, &[&[z, unpack(&r[4..7])], &pv[8..], &r[15..23]]);
+        }
+        44 => {
+            let [empty, open, branch, i, k] = r[..5].try_into().unwrap();
+            let leaf = empty + open;
+            let live = leaf + branch;
+            let (m, q) = (one + unpack(&r[5..8]), one + unpack(&r[8..11]));
+            let (x, target, l, right, mid) =
+                (&r[11..19], &r[19..27], &r[27..35], &r[35..43], &r[43..]);
+            eq.extend([
+                empty.bool_check(),
+                open.bool_check(),
+                branch.bool_check(),
+                live.bool_check(),
+                (branch + empty) * k,
+            ]);
+            eq.extend(r[5..11].iter().chain(&r[27..]).map(|&x| leaf * x));
+            eq.extend(
+                x.iter()
+                    .zip(vlean_hash::empty())
+                    .map(|(x, e)| empty * (*x - e)),
+            );
+            for &b in &r[5..11] {
+                send(17, branch, &[&[b, F::from_u8(8)]]);
+            }
+            send(
+                base + 5,
+                -live,
+                &[
+                    &[i, one + branch + unpack(&r[5..8]) + unpack(&r[8..11])],
+                    x,
+                    target,
+                ],
+            );
+            send(base + 5, branch, &[&[i, m], l, target]);
+            send(base + 5, branch, &[&[i + m, q], right, target]);
+            send(base + 2, open, &[&[i, k], x, target]);
+            send(2, branch, &[&tag, l, mid]);
+            send(2, branch, &[mid, right, x]);
+        }
+        42 | 43 => {
+            let (step, done) = (r[0], r[1]);
+            let live = step + done;
+            let single = table == 43;
+            let idx = 2 + usize::from(single);
+            let rank = r[idx];
+            let dir = r[idx + 1];
+            let ds = r[idx + 2..].chunks_exact(8).collect::<Vec<_>>();
+            eq.extend([
+                step.bool_check(),
+                done.bool_check(),
+                live.bool_check(),
+                step * dir.bool_check(),
+                done * rank,
+                done * dir,
+            ]);
+            send(17, step, &[&[rank - one, F::from_u8(8)]]);
+            let (sib, folds) = if single {
+                send(base + 2, -live, &[&[r[2], rank], ds[1], ds[0]]);
+                send(base + 2, step, &[&[r[2], rank - one], ds[4], ds[0]]);
+                (ds[2], vec![(ds[1], ds[0], ds[3], ds[4])])
+            } else {
+                send(base + 4, -live, &[&[rank], ds[2], ds[3], ds[0], ds[1]]);
+                send(base + 4, step, &[&[rank - one], ds[7], ds[8], ds[0], ds[1]]);
+                (
+                    ds[4],
+                    vec![(ds[2], ds[0], ds[5], ds[7]), (ds[3], ds[1], ds[6], ds[8])],
+                )
+            };
+            eq.extend(sib.iter().map(|&x| done * x));
+            for (a, target, mid, out) in folds {
+                eq.extend((0..8).map(|j| done * (a[j] - target[j])));
+                eq.extend(mid.iter().chain(out).map(|&x| done * x));
+                let left: [F; 8] = from_fn(|j| (one - dir) * a[j] + dir * sib[j]);
+                let right: [F; 8] = from_fn(|j| dir * a[j] + (one - dir) * sib[j]);
+                send(2, step, &[&tag, &left, mid]);
+                send(2, step, &[mid, &right, out]);
+            }
+        }
+        _ => unreachable!(),
+    }
+    (eq, msgs)
+}
 // Each test compares nonzero equation evaluations and signed bus tuples. A
 // zero-valued equation contributes nothing. Thus detecting a deletion needs a
 // probe on which that specific equation or signed count is nonzero.
 #[test]
 fn single_deletion_audit() {
-    audit_tables(&[0, 1, 42, 44]);
-}
-
-#[test]
-#[ignore = "superseded by DESIGN.md section 10.11; rewritten in B2"]
-fn legacy_path_single_deletion_audit() {
-    audit_tables(&[43]);
-}
-
-fn audit_tables(tables: &[usize]) {
+    let tables = &[0, 1, 42, 43, 44];
     let (first, rec) = keys();
     for key in [first, rec] {
         for &table in tables {
@@ -278,11 +297,11 @@ fn audit_tables(tables: &[usize]) {
                 t.first = seed % 2 == 0;
                 t.last = seed >= 3;
                 let vals = t.values(dag);
-                let independent = match table {
-                    0 => key_equations(&t, key.flag),
-                    1 => statement_equations(&t),
-                    43 => path_equations(&t.row),
-                    _ => vec![t.row[0]],
+                let base = key.sub.next_bus_idx();
+                let (independent, oracle_messages) = if table == 0 {
+                    (key_equations(&t, key.flag), expected_messages(0, &t, base))
+                } else {
+                    table_oracle(table, &t, base)
                 };
                 let terms = |idx: &[usize]| {
                     sorted(
@@ -315,7 +334,7 @@ fn audit_tables(tables: &[usize]) {
                 let active = |messages: Vec<Message>| {
                     sorted(messages.into_iter().filter(|m| m.2 != 0).collect())
                 };
-                let expected = active(expected_messages(table, &t, key.sub.next_bus_idx()));
+                let expected = active(oracle_messages);
                 let observed = registered_messages(dag, &vals);
                 assert_eq!(
                     active(observed.clone()),
@@ -356,17 +375,16 @@ fn messages(key: &JoinKey, table: usize, t: &Window, bus: u16) -> Vec<Message> {
         .collect()
 }
 fn key_window(flag: u8, depth: u32) -> Window {
-    let mut t = Window::zero(80, 66);
+    let mut t = Window::zero(71, 66);
     let d = F::from_u32(depth);
     t.row[1] = F::ONE;
     t.row[2] = F::from_bool(flag == 0);
     t.row[3] = F::from_bool(flag == 1);
     t.row[4] = F::from_bool(flag == 2 && depth == 1);
-    t.row[5] = (d * (d - F::ONE)).try_inverse().unwrap_or(F::ZERO);
-    t.row[14] = F::from_u8(flag);
-    t.row[63] = d;
+    t.row[5] = F::from_u8(flag);
+    t.row[54] = d;
     t.pv[0] = if flag == 0 { F::ONE } else { F::TWO };
-    t.pv[49] = d + F::from_bool(flag != 0);
+    t.pv[49] = F::from_u8(flag);
     t
 }
 #[test]
@@ -377,7 +395,7 @@ fn child_cache_and_prehash_follow_each_profile() {
         (0, 0, 1, 17),
         (1, 0, 17, 33),
         (2, 1, 33, 50),
-        (2, 3, 50, 50),
+        (2, 2, 50, 50),
     ] {
         let key = if flag == 0 { first } else { rec };
         for slot in [0, 1] {
@@ -387,7 +405,7 @@ fn child_cache_and_prehash_follow_each_profile() {
             t.row[0] = F::from_usize(slot);
             for k in 0..16 {
                 let x = F::from_usize(1000 + k);
-                t.row[14 + source + k] = x;
+                t.row[5 + source + k] = x;
                 t.pv[source + k] = x;
                 if source != introduce {
                     t.pv[introduce + k] = F::from_usize(2000 + k);
@@ -419,18 +437,18 @@ fn layer_flag_and_unused_slots() {
     for (flag, d, key, start) in [(0, 0, first, 33), (1, 0, rec, 50), (2, 1, rec, 50)] {
         let mut t = key_window(flag, d);
         assert_eq!(failures(key, 0, &t), 0);
-        t.row[14] = F::from_bool(flag == 0);
+        t.row[5] = F::from_bool(flag == 0);
         assert_eq!(failures(key, 0, &t), 1);
-        t.row[14] = F::from_u8(flag);
+        t.row[5] = F::from_u8(flag);
         for k in 0..16 {
             if flag == 2 {
-                t.row[14 + start + k] = F::ONE;
+                t.row[5 + start + k] = F::ONE;
             } else {
                 t.pv[start + k] = F::ONE;
             }
             assert_eq!(failures(key, 0, &t), 1);
             if flag == 2 {
-                t.row[14 + start + k] = F::ZERO;
+                t.row[5 + start + k] = F::ZERO;
             } else {
                 t.pv[start + k] = F::ZERO;
             }
@@ -444,234 +462,81 @@ fn layer_flag_and_unused_slots() {
     assert_ne!(failures(first, 0, &join), 0);
 }
 #[test]
-fn maximum_and_terminal_depth() {
+fn saturated_profile_has_no_level_counter() {
     let key = &keys().1;
-    for depth in [255, 256, 257] {
-        let t = key_window(2, depth);
+    let mut t = key_window(1, 0);
+    // Iterate the actual key equations on 257 successive recursive edges.
+    for level in 1..=257 {
         assert_eq!(failures(key, 0, &t), 0);
-        assert_eq!(
-            messages(key, 0, &t, 17),
-            [message(17, 1, F::ONE, &[F::from_u32(depth), F::from_u8(8)])]
-        );
-        // Actual RangeCheckerAir<8> has exactly the values 0..255.
-        assert_eq!((0..256).any(|x| x == depth), depth == 255);
+        assert_eq!(t.pv[49], F::from_u8(if level == 1 { 1 } else { 2 }));
+        t = key_window(2, t.pv[49].as_canonical_u32());
     }
-    let mut small = key_window(2, 1);
-    let mut large = key_window(2, 2);
-    large.first = false;
-    large.last = true;
-    large.row[0] = F::ONE;
-    small.next = large.row.clone();
-    small.pv[49] = F::from_u8(3);
-    small.row[6] = F::ONE;
-    assert_eq!(failures(key, 0, &small) + failures(key, 0, &large), 0);
-    small.pv[49] = F::TWO;
-    large.pv[49] = F::TWO;
-    small.row[6] = F::ZERO;
-    assert_eq!(failures(key, 0, &small), 0);
-    assert_eq!(failures(key, 0, &large), 1);
+    t.row[54] = F::from_u32(3);
+    assert_eq!(failures(key, 0, &t), 1);
 }
 #[test]
-fn live_padding_and_absent_left() {
-    let (first, _) = keys();
-    let mut third = key_window(0, 0);
-    third.first = false;
-    third.last = true;
-    third.row[0] = F::TWO;
-    assert_eq!(messages(first, 0, &third, 15).len(), 66);
-    assert_eq!(failures(first, 0, &third), 1);
-    let mut absent = Window::zero(25, 16);
-    absent.row[0] = F::ONE;
-    absent.next[1] = F::ONE;
-    absent.next[2] = F::ONE;
-    assert_eq!(failures(first, 1, &absent), 1);
-    let mut reversed = Window::zero(25, 16);
-    reversed.row[1] = F::ONE;
-    reversed.row[2] = F::ONE;
-    reversed.next[0] = F::ONE;
-    assert_ne!(failures(first, 1, &reversed), 0);
-}
-fn statement(binary: bool) -> Window {
-    let mut t = Window::zero(25, 16);
-    t.row[0] = F::ONE;
-    t.row[2] = F::ONE;
-    t.next[1] = F::ONE;
-    t.next[2] = F::from_bool(binary);
-    let x = std::array::from_fn(|i| F::from_usize(100 + i));
-    let right = vlean_hash::empty();
-    let inner = vlean_hash::compress(&x, &right);
-    t.row[5..13].copy_from_slice(&x);
-    t.next[5..13].copy_from_slice(&right);
-    t.row[21..].copy_from_slice(&inner[..4]);
-    t.next[21..].copy_from_slice(&inner[4..]);
-    t.pv[..8].copy_from_slice(&if binary {
-        // The legacy binary statement still uses its section 10.7 header-last node.
-        vlean_hash::compress(
-            &vlean_hash::header(vlean_hash::tag::NODE, &[]).unwrap(),
-            &inner,
-        )
-    } else {
-        x
-    });
-    t
-}
-fn invalid_compressions(msgs: &[Message]) -> usize {
-    msgs.iter()
-        .filter(|msg| {
-            let f: Vec<_> = msg.3.iter().map(|&x| F::from_u32(x)).collect();
-            vlean_hash::compress(f[..8].try_into().unwrap(), f[8..16].try_into().unwrap())
-                != f[16..]
-        })
-        .count()
-}
-#[test]
-fn missing_or_unproved_subject_and_unary_substitution() {
-    let key = &keys().0;
-    let mut t = statement(true);
-    assert_eq!(invalid_compressions(&messages(key, 1, &t, 2)), 0);
-    for replacement in [
-        t.row[5..13].try_into().unwrap(),
-        vlean_hash::node(&vlean_hash::empty(), &vlean_hash::empty()),
-    ] {
-        t.pv[..8].copy_from_slice(&replacement);
-        assert_eq!(failures(key, 1, &t), 0);
-        assert_eq!(invalid_compressions(&messages(key, 1, &t, 2)), 1);
-    }
-    let mut unary = statement(false);
-    let original: [F; 8] = unary.pv[..8].try_into().unwrap();
-    let spurious_parent = vlean_hash::node(&original, &vlean_hash::empty());
-    unary.pv[..8].copy_from_slice(&spurious_parent);
-    let changed = original
-        .iter()
-        .zip(spurious_parent)
-        .filter(|(x, y)| **x != *y)
-        .count();
-    assert!(changed > 0);
-    assert_eq!(failures(key, 1, &unary), changed);
-    unary.pv[..8].copy_from_slice(&original);
-    assert!(messages(key, 1, &unary, 2).is_empty());
-    for k in 0..8 {
-        unary.pv[k] += F::ONE;
-        assert_eq!(failures(key, 1, &unary), 1);
-        unary.pv[k] -= F::ONE;
-    }
-}
-#[test]
-fn weakening_root_rank_and_slot() {
-    let key = &keys().0;
-    let base = key.sub.next_bus_idx();
-    let bus = base + 2;
-    let child = vlean_hash::empty();
-    let parent = vlean_hash::node(&child, &child);
-    let mut stmt = statement(true);
-    stmt.row[3] = F::ONE;
-    stmt.row[4] = F::ONE;
-    stmt.row[13..21].copy_from_slice(&child);
-    stmt.pv[8..].copy_from_slice(&parent);
-    let level = vlean_link::Level {
-        sibling: child,
-        current_on_right: false,
-    };
-    let (path, _) = vlean_link::weakening_trace(&[(child, &[level])], parent).unwrap();
-    let mut step = Window::zero(45, 0);
-    step.row.copy_from_slice(&path.common_main.values[..45]);
-    assert_eq!(failures(key, 43, &step), 0);
-    let provided = messages(key, 43, &step, bus);
-    let correct = messages(key, 1, &stmt, bus);
-    assert_eq!(provided[0].3, correct[0].3);
-    for field in [4, 8] {
-        // rank or endpoint of a locally consistent statement
-        let mut other = stmt.clone();
-        if field == 4 {
-            other.row[4] += F::ONE;
-        } else {
-            other.pv[8] += F::ONE;
-        }
-        assert_eq!(failures(key, 1, &other), 0);
-        assert_ne!(messages(key, 1, &other, bus)[0].3, provided[0].3);
-    }
-    stmt.first = false;
-    stmt.last = true;
-    stmt.row[0] = F::ZERO;
-    stmt.row[1] = F::ONE;
-    assert_eq!(failures(key, 1, &stmt), 0);
-    let right = messages(key, 1, &stmt, bus);
-    assert_eq!(right[0].3[0], (-F::TWO).as_canonical_u32());
-    assert_ne!(right[0].3, provided[0].3);
-}
-fn import_range_accepts(s: u8, t: u8, importer_is_right: bool) -> bool {
-    let dag = &keys().0.child.inner.per_air[42].symbolic_constraints;
-    // One long import followed by its fold end. Keep the tagged leaf, NODE
-    // path, fold and field subtraction consistent even for a negative gap.
-    let mut a = Window::zero(52, 0);
-    a.row[1] = F::ONE;
-    a.row[4] = F::from_u8(s);
-    a.row[5] = F::ONE;
-    a.row[6] = F::from_u8(t);
-    a.row[9] = F::from_u8(s) - F::from_u8(t) - F::ONE;
-    let batch_cores = [
-        vlean_hash::core(&vlean_hash::ZERO, &vlean_hash::ZERO, &vlean_hash::ZERO),
-        vlean_hash::core(&vlean_hash::empty(), &vlean_hash::ZERO, &vlean_hash::ZERO),
+fn inventories_match_section_10_11() {
+    let expected = [
+        (71, 69, 160),
+        (39, 40, 34),
+        (2, 1, 2),
+        (36, 26, 16),
+        (29, 17, 41),
+        (24, 14, 46),
+        (33, 14, 60),
+        (41, 10, 65),
+        (25, 3, 65),
+        (17, 5, 48),
+        (17, 3, 25),
+        (16, 3, 31),
+        (32, 7, 68),
+        (37, 13, 94),
+        (25, 10, 42),
+        (40, 8, 83),
+        (44, 17, 84),
+        (301, 2, 282),
+        (38, 6, 22),
+        (46, 78, 128),
+        (8, 4, 18),
+        (2, 1, 3),
+        (26, 19, 19),
+        (46, 30, 38),
+        (45, 21, 59),
+        (10, 7, 17),
+        (63, 22, 98),
+        (27, 13, 54),
+        (57, 21, 69),
+        (35, 17, 57),
+        (51, 8, 89),
+        (16, 5, 24),
+        (46, 31, 28),
+        (38, 19, 47),
+        (32, 5, 51),
+        (89, 13, 145),
+        (28, 4, 42),
+        (31, 4, 15),
+        (34, 13, 19),
+        (45, 5, 120),
+        (4, 2, 5),
+        (16, 2, 44),
+        (76, 7, 62),
+        (45, 5, 38),
+        (51, 12, 43),
     ];
-    let own = usize::from(importer_is_right);
-    let core = batch_cores[1 - own];
-    let leaf = vlean_hash::leaf(&core);
-    let sibling = vlean_hash::leaf(&batch_cores[own]);
-    let ctxt = if importer_is_right {
-        vlean_hash::node(&leaf, &sibling)
-    } else {
-        vlean_hash::node(&sibling, &leaf)
-    };
-    let path = [vlean_link::Level {
-        sibling,
-        current_on_right: !importer_is_right,
-    }];
-    vlean_link::weakening_trace(&[(leaf, &path)], ctxt).unwrap();
-    let acc = vlean_hash::compress(&vlean_hash::ZERO, &core);
-    a.row[12..20].copy_from_slice(&ctxt);
-    a.row[28..36].copy_from_slice(&core);
-    a.row[36..44].copy_from_slice(&acc);
-    a.row[44..52].copy_from_slice(&leaf);
-    a.next[2] = F::ONE;
-    a.next[3] = F::ONE;
-    a.next[4] = a.row[4];
-    a.next[12..20].copy_from_slice(&ctxt);
-    a.next[20..28].copy_from_slice(&acc);
-    let vals = a.values(dag);
-    assert!(dag
-        .constraints
-        .constraint_idx
-        .iter()
-        .all(|&i| vals[i] == F::ZERO));
-    let messages = registered_messages(dag, &vals);
-    assert_eq!(
-        invalid_compressions(
-            &messages
-                .iter()
-                .filter(|m| m.0 == 2 && m.2 != 0)
-                .cloned()
-                .collect::<Vec<_>>()
-        ),
-        0
-    );
-    messages
-        .iter()
-        .filter(|m| m.0 == 17 && m.2 != 0)
-        .all(|m| m.3[0] < 256 && m.3[1] == 8)
-}
-#[test]
-#[ignore = "superseded by DESIGN.md section 10.11; rewritten in B2"]
-fn sibling_import_requires_strict_descent() {
-    assert!(import_range_accepts(2, 1, false));
-    assert!(!import_range_accepts(2, 2, false));
-    assert!(!import_range_accepts(2, 3, false));
-}
-#[test]
-#[ignore = "superseded by DESIGN.md section 10.11; rewritten in B2"]
-fn mutually_importing_batches() {
-    for (a, b) in [(1, 2), (2, 1), (1, 1)] {
-        let forward = import_range_accepts(a, b, false);
-        let reverse = import_range_accepts(b, a, true);
-        assert!(!(forward && reverse));
+    for key in [&keys().0, &keys().1] {
+        assert_eq!(expected.len(), key.pk.per_air.len());
+        for (i, (a, want)) in key.pk.per_air.iter().zip(expected).enumerate() {
+            let v = &a.vk;
+            assert_eq!(
+                (
+                    v.params.width.total_width(),
+                    v.num_interactions(),
+                    v.symbolic_constraints.constraints.constraint_idx.len()
+                ),
+                want,
+                "AIR {i}"
+            );
+        }
+        assert!(key.soundness_bits >= 100.0);
     }
 }

@@ -715,17 +715,12 @@ fn old_alternate_children_do_not_open_the_fixed_node() {
             1572374452
         ]
     );
-    let (p, req) = weakening_trace(
-        &[(
-            a,
-            &[Level {
-                sibling: b,
-                current_on_right: false,
-            }],
-        )],
-        hash::node(&a, &b),
-    )
-    .unwrap();
+    let mut req = Requests::default();
+    let levels = [Level {
+        sibling: b,
+        current_on_right: false,
+    }];
+    let p = item_paths([(0, a, levels.as_slice())], hash::node(&a, &b), &mut req).unwrap();
     let mut f = Fixture::standard();
     f.traces[2] = p;
     assert_eq!(req.compress.len(), 2);
