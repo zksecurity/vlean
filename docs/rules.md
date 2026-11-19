@@ -1393,6 +1393,25 @@ then applies the ordinary projection premises, and `red-iota-string`
 the ordinary iota premises. Each conclusion follows by substituting the
 kernel's literal representation at the corresponding operation.
 
+```
+defeq-string
+  StringExpansion(a, expanded) @<r [0]
+  b = app(const(c, lnil), argument)    Address(c) = address(String.ofList)
+  ConstType(c, 0, type(c)) @<r [3]
+  Red(expanded, normalized) @<r (optional) [1]
+  DefEq(normalized, b) @<r (optional) [2]                     ==> DefEq(a, b) @r
+
+red-proj-string
+  as red-proj, replacing its Red(x, major) with
+    Red(x, s) @<r (optional) [0]    StringExpansion(s, expanded) @<r [2]
+    Red(expanded, major) @<r (optional) [3]                    ==> Red(e, e') @r
+
+red-iota-string
+  as red-iota, replacing its Red(major, major_reduced) with
+    Red(major, s) @<r (optional) [1]    StringExpansion(s, expanded) @<r [2]
+    Red(expanded, major_reduced) @<r (optional) [3]            ==> Red(e, e') @r
+```
+
 ## 9. Admission
 
 ```
