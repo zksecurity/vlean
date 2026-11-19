@@ -249,6 +249,11 @@ node   = hash(NODE; left, right)                          2 permutations
 EMPTY  = hash(EMPTY; )
 ```
 
+**Pending change (`DESIGN.md` section 7.1, 2026-11-19).** The accumulator no longer has strata:
+the leaf becomes `hash(LEAF; core)` with a zero packed field. This section, the tag table and
+`vlean-hash` still describe the leaf with a stratum and change together with the implementation
+of phase B.
+
 `stratum` is a small field. The name is inside the address, so the leaf has no name field. A tree is `EMPTY`, a leaf, or a
 `NODE` of two trees (`DESIGN.md` section 7.1).
 

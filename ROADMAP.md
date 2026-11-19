@@ -19,7 +19,7 @@ the glossary (Appendix C), the stack notes (Appendix D), and the list of things 
   open questions (section 14), write the answer into the design document, remove the item from the
   list, and add a row to the decision log if a real choice was made. Tick the box here.
 - **Do not reopen user decisions.** Rows marked "User" in the decision log (rows 1 to 18, 22, 30 to 33,
-  35, 36, 38, 49, 50, 53 to 56, 66 to 72, and the revisions of rows 2 and 18) were decided or confirmed by the user. If a step
+  35, 36, 38, 49, 50, 53 to 56, 66 to 72 (67, 68 and 70 are superseded), and the revisions of rows 2 and 18) were decided or confirmed by the user. If a step
   shows one of them is wrong, stop and report; do not work around it.
 - **Pinned stack.** stark-backend tag `v2.1.0` (commit `a6b4761`) and openvm commit `df4e8c5`;
   Lean `v4.36.0`, lean4export `df81913`, Mathlib `7bf7466` (Appendix B); Rust 1.100.0
@@ -241,10 +241,11 @@ The coordinator moved step 9 ahead of steps 6 to 8 after the step 5 cap retries 
 Steps 12 to 16 need nothing from steps 5 to 11 and may be brought forward while a long scan
 occupies the kernel track.
 
-**On hold since 2026-11-19.** The user replaced the accumulator design (decisions 66 and 67,
-`DESIGN.md` section 7.0). Steps 12 and 13 implemented the superseded draft. Steps 14 to 17 wait
-for the user's specification of the chain over an address-keyed map (`DESIGN.md` section 14,
-question 21). Do not start them, and do not merge `t3/batch-planner-native-verifier`.
+**On hold since 2026-11-19.** The user replaced the accumulator design (decisions 66 and 71 to
+73; `DESIGN.md` sections 7 and 10.9) and said not to implement while designing. Steps 12 and 13
+implemented the superseded draft (`DESIGN.md` Appendix F, sections 10.5 to 10.8). Steps 14 to
+17 are replaced by phase B below and wait for the user's go-ahead. Do not start them, and do
+not merge `t3/batch-planner-native-verifier`.
 
 ## Phase A. One theorem, end to end (naive)
 
@@ -445,19 +446,25 @@ matches `vlean-import`, and every A3 mutation is rejected by the circuit.
 
 ## Phase B. Composition (naive)
 
-The items below describe the superseded draft (see the "On hold" note under "Next run"). They
-are rewritten once `DESIGN.md` section 7.0 is specified.
+Design: `DESIGN.md` sections 7 and 10.9. Not started; waits for the user's go-ahead. The crates
+`vlean-link` and `vlean-join` hold the superseded draft and are the scaffolding to rewrite.
 
-- [ ] **B1. Link.** Import-leaf AIR with the stratum range check; a Merkle path AIR with variable
-      length (one row per level, many paths per AIR); export-leaf tree in the canonical shape;
-      receive all of K's public values.
-- [ ] **B2. Join.** Two children, `EMPTY` for a missing one, optional weakening path per child;
-      the depth-tolerant variant of `VerifierPvsAir` (decision 28).
-- [ ] **B3. Planner and verifier.** Batches by budget (decision 57; was one batch per module), strata from batch order, canonical
-      tree shape (crate `vlean-plan`); native verifier for one theorem given its address, Merkle
-      path, stratum, axiom list, and the root (crate `vlean-verify`).
-- [ ] **B4. Multi-batch root.** A valid root for a multi-file toy environment; building on a proven
-      set (one recursion node) and merging two proven sets demonstrated.
+- [ ] **B0. Circuit specification.** Column-level layout of the double path, the item tree and
+      the statement AIRs, written into `DESIGN.md` and independently reviewed (Appendix E).
+- [ ] **B1. Link.** Import openings to the before root; the anchor with its append and fill
+      forms; export leaves without a stratum; public roots `before` and `after`.
+- [ ] **B2. Join.** Replace with one or two children and Rearrange; the key, depth and cache
+      logic of the existing join carries over; both join keys regenerated and the recursive
+      fixed point rechecked.
+- [ ] **B3. Planner and verifier.** Batches by budget (decision 57), batch order, every root
+      and path computed before proving, manifests (crate `vlean-plan`); native verifier for
+      one theorem given its address, axiom list, path, the accepted before root and the root
+      (crate `vlean-verify`).
+- [ ] **B4. Demonstrations.** A library from scratch; a library on a proven root; two
+      libraries proved independently on one root and combined by Replace; a Rearrange that
+      removes a duplicate.
+- [ ] **B5. Independent soundness review** of link and join against `DESIGN.md` sections 7.4
+      and 12, item 19.
 
 **Done when** B4's demonstrations verify natively against pinned key commitments.
 
@@ -577,7 +584,7 @@ are rewritten once `DESIGN.md` section 7.0 is specified.
 |---|---|---|
 | M0 Measure | steps 2 to 5 | step 5's measurements written into `DESIGN.md`; theorem-unfolding needs counted on Mathlib |
 | M1 Base calculus | phase A | a real inductive-free Lean file proven by the naive K, natively verified |
-| M2 Composition | phase B | a valid root for a multi-batch toy environment; building on a proven set and merging two sets demonstrated |
+| M2 Composition | phase B | the demonstrations of B4 verified natively |
 | M3 Inductives | C1, and quotients from C2 | a valid root for a self-contained fragment of `Init` |
 | M4 Full kernel | C2 literals, C3 nested inductives | a valid root for all of `Init` and `Std` |
 | M5 Scale | phase D, GPU, planner tuning | a valid root for Mathlib |
