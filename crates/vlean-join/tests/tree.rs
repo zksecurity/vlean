@@ -159,7 +159,12 @@ fn closed_init_tree() -> Result<()> {
             );
             // CachedCommitBus has exactly one unmatched receive and send. The
             // original advertised limb is used in the passing J0 lift below.
-            assert!(format!("{:?}", result.err()).contains("NonZeroRootSum"));
+            assert!(matches!(
+                result,
+                Err(openvm_cpu_backend::CpuProverError::LogupZerocheck(
+                    openvm_stark_backend::prover::error::LogupZerocheckError::NonZeroRootSum
+                ))
+            ));
         }
         let p = link.prove(&proof, &boundary)?;
         Engine::new(link.pk.params.clone())
@@ -188,7 +193,10 @@ fn closed_init_tree() -> Result<()> {
         vlean_join::verify_root(&first, &recursive, p, pins, Before::Empty, root)
     };
     close(&final_proof, &pins, root)?;
-    assert!(close(&right, &pins, root).is_err());
+    assert_eq!(
+        close(&right, &pins, root).unwrap_err().to_string(),
+        "before or after root"
+    );
     vlean_join::verify_root(
         &first,
         &recursive,
@@ -197,15 +205,19 @@ fn closed_init_tree() -> Result<()> {
         Before::Closed(&left),
         root,
     )?;
-    assert!(vlean_join::verify_root(
-        &first,
-        &recursive,
-        &right,
-        &pins,
-        Before::Assumptions(&[vlean_join::Assumption::Empty]),
-        root
-    )
-    .is_err());
+    assert_eq!(
+        vlean_join::verify_root(
+            &first,
+            &recursive,
+            &right,
+            &pins,
+            Before::Assumptions(&[vlean_join::Assumption::Empty]),
+            root
+        )
+        .unwrap_err()
+        .to_string(),
+        "before or after root"
+    );
     for (idx, value, reason) in [
         (0, 0, "root flag or depth"),
         (49, 257, "root flag or depth"),
@@ -235,8 +247,16 @@ fn closed_init_tree() -> Result<()> {
         .unwrap_err()
         .to_string()
         .contains("cached commitment"));
-    assert!(close(&links[0], &pins, root).is_err());
-    assert!(close(&final_proof, &pins, hash::empty()).is_err());
+    assert_eq!(
+        close(&links[0], &pins, root).unwrap_err().to_string(),
+        "root PV layout"
+    );
+    assert_eq!(
+        close(&final_proof, &pins, hash::empty())
+            .unwrap_err()
+            .to_string(),
+        "before or after root"
+    );
 
     // Both modes authenticate the indexed child PVs. These library links start at M.
     let m = subjects[0];
@@ -385,8 +405,18 @@ fn native_theorem_opening_has_no_length_limit() -> Result<()> {
         };
     }
     vlean_join::verify_theorem(root, 1, name, ty, &[], &levels)?;
-    assert!(vlean_join::verify_theorem(root, 1, name, ty, &[name], &levels).is_err());
+    assert_eq!(
+        vlean_join::verify_theorem(root, 1, name, ty, &[name], &levels)
+            .unwrap_err()
+            .to_string(),
+        "theorem opening"
+    );
     levels[299].current_on_right = !levels[299].current_on_right;
-    assert!(vlean_join::verify_theorem(root, 1, name, ty, &[], &levels).is_err());
+    assert_eq!(
+        vlean_join::verify_theorem(root, 1, name, ty, &[], &levels)
+            .unwrap_err()
+            .to_string(),
+        "theorem opening"
+    );
     Ok(())
 }

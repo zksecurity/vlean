@@ -425,9 +425,18 @@ fn child_cache_and_prehash_follow_each_profile() {
                 let expected = [header.as_slice(), &t.pv[start..start + 8]].concat();
                 assert_eq!(actual, [message(bus, 1, -F::ONE, &expected)]);
                 for k in 0..8 {
-                    let mut other = expected.clone();
-                    other[header.len() + k] += F::ONE;
-                    assert_ne!(actual, [message(bus, 1, -F::ONE, &other)]);
+                    // Keep the stock sender fixed. Change the propagated pair and
+                    // the corresponding child limb whenever its profile copies it.
+                    let mut changed = t.clone();
+                    changed.pv[start + k] += F::ONE;
+                    if bus == 35 || (flag == 2 && d == 2) {
+                        changed.row[5 + start + k] += F::ONE;
+                    }
+                    assert_eq!(failures(key, 0, &changed), 0);
+                    assert_ne!(
+                        messages(key, 0, &changed, bus),
+                        [message(bus, 1, -F::ONE, &expected)]
+                    );
                 }
             }
         }
