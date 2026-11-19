@@ -474,6 +474,14 @@ pub fn nat_sub_address() -> Digest {
     ])
 }
 
+/// Pinned Lean v4.36.0 address of Nat.mul.
+pub fn nat_mul_address() -> Digest {
+    from_u32s([
+        0x16ba917e, 0x0e95b0e9, 0x2b859c94, 0x18485262, 0x2ede1a4f, 0x16e35ca5, 0x5d936c49,
+        0x33a1024a,
+    ])
+}
+
 /// Address of Nat.add in the pinned Lean v4.36.0 Init export.
 /// `crates/vlean-import/tests/pinned_addresses.rs` derives it with the importer.
 pub fn nat_add_address() -> Digest {

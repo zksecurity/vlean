@@ -1021,6 +1021,34 @@ For `Nat.ble` the chain proves either `A + gap = B` or `B + gap = A` with a posi
 These are the true and false cases of the pinned Boolean comparison on naturals.
 The ranked equality premises transport the result to the actual arguments.
 
+#### Schoolbook multiplication
+
+`red-nat-mul` opens the two applications, empty universe list, pinned Nat.mul
+address, ConstType and optional operand DefEq premises as for subtraction.
+It requires NatProduct(A,B,e'). Every literal below is canonical. Write L =
+2^24 and H = 2^12. Digits outside a literal are zero.
+
+* `nat-product-start` establishes prefix (a,b,len(a),0).
+  `nat-product-step` consumes prefix (a,b,i+1,U), with i < len(a).
+  It reads d=a[i] and consumes the complete inner chain for (b,U,V,d),
+  establishing prefix (a,b,i,V). `nat-product-complete` consumes the
+  prefix at 0, optionally exchanging the two input IDs.
+* `nat-product-inner-start` establishes position 0 with carry zero.
+  `nat-product-inner-step` at j consumes carry c and authenticates
+  u=U[j−1] (zero at j=0), b=b[j], v=V[j]. It requires
+  u + d b + c = v + L n and publishes carry n at j+1.
+  The caller requires final carry zero at max(len(U)+1,len(b),len(V)).
+  Thus V=L U+d b. Induction on the suffix of processed digits gives
+  the unique schoolbook product.
+* Each d and b is split into two 12-bit halves. With d=al+H ah and
+  b=bl+H bh, require al bh+ah bl = l+H h, with l < H and h < 2H.
+  Require u+c+al bl+H l = v+L k and n=k+h+ah bh. The carry c and n
+  are 24-bit, k is in [0,3], and every witness is nonnegative. Both
+  sides of each equation are below 2^27, so they hold over integers.
+* `nat-product-small` checks the same limb equation with u=c=n=0 at
+  position zero and all three lengths at most one. It produces the
+  product in one helper row.
+
 ### 7.2 Iota reduction
 
 ```
@@ -2698,6 +2726,13 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `red-nat-beq-greater` | E: `A, B, a, b, e, e_prime, f, gap, op, result_type, t`; C: `c, result_slot` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)`; 3: `ConstType(result_slot)=(0,result_type)` |
 | `red-nat-sub` | E: `A, B, a, b, e, e_prime, f, op, t`; C: `c` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
 | `red-nat-sub-trunc` | E: `A, B, a, b, e, e_prime, f, gap, op, t`; C: `c` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
+| `nat-product-start` | E: `a, b, v`; N: `i` | `NatProductPrefix(a,b,i,v)` | — |
+| `nat-product-step` | E: `a, b, u, v`; N: `da, i` | `NatProductPrefix(a,b,i,v)` | — |
+| `nat-product-inner-start` | E: `b, u, v`; N: `da` | `NatProductInner(b,u,v,da,0,0)` | — |
+| `nat-product-inner-step` | E: `b, u, v`; N: `ah, al, bh, bl, bridge, carry, cross_hi, cross_lo, da, db, du, dv, j, next` | `NatProductInner(b,u,v,da,j+1,next)` | — |
+| `nat-product-complete` | E: `a, b, v`; N: `swap` | `NatProduct(a,b,v)` | — |
+| `nat-product-small` | E: `a, b, v`; N: `ah, al, bh, bl, bridge, cross_hi, cross_lo, da, db, dv` | `NatProduct(a,b,v)` | — |
+| `red-nat-mul` | E: `A, B, a, b, e, e_prime, f, op, t`; C: `c` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
 | `red-nat-add` | E: `A, B, a, b, e, e_prime, f, op, t`; C: `c` | `Red(e,e_prime)` @r | 0: `Red(a,A)` ? (`a=A`); 1: `Red(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
 | `red-proj` | E: `e, e_prime, head, major, x`; EA: `args`; C: `c, k`; N: `i, j, nf, np` | `Red(e,e_prime)` @r | 0: `Red(x,major)` ? (`x=major`); 1: `CtorData(k,np,nf)` |
 | `red-beta` | E: `e, f, a, A, b, e_prime`; EA: `args, nil` | `Red(e,e_prime)` @r | — |

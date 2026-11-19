@@ -122,6 +122,37 @@ impl Recording {
             return Ok(None);
         }
         let operation = tc.env.prims.nat_ops.get(&id).copied();
+        if matches!(operation, Some("mul")) {
+            return self.alternative(|r| {
+                let (left, _) = Self::literal_operand(tc, a)?;
+                let (right, _) = Self::literal_operand(tc, b)?;
+                let out = tc.whnf(e)?;
+                if !matches!(tc.env.store.node(out), ExprNode::NatLit(_)) {
+                    return Self::unsupported("expected literal result");
+                }
+                r.record_product(tc, left, right, out)?;
+                let info = tc
+                    .env
+                    .get(id)
+                    .ok_or_else(|| KernelError::not_applicable("missing arithmetic constant"))?;
+                let mut premises = vec![(2, r.constant_fact_rank(info)?)];
+                let fields = [
+                    ("e", e as u64),
+                    ("e_prime", out as u64),
+                    ("a", a as u64),
+                    ("b", b as u64),
+                    ("A", left as u64),
+                    ("B", right as u64),
+                    ("f", f as u64),
+                    ("op", op as u64),
+                    ("c", id as u64),
+                    ("t", info.ty as u64),
+                ];
+                r.optional_eq(tc, a, left, 0, &mut premises)?;
+                r.optional_eq(tc, b, right, 1, &mut premises)?;
+                Ok((out, r.push("red-nat-mul", &fields, &premises, true)?))
+            });
+        }
         if let Some(name @ ("ble" | "beq" | "sub")) = operation {
             return self.alternative(|r| {
                 let (left, m) = Self::literal_operand(tc, a)?;

@@ -29,6 +29,7 @@ mod levels;
 mod natural;
 mod nested;
 mod occurrence;
+mod product;
 mod projection;
 mod rollback;
 mod scopes;

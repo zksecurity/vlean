@@ -98,6 +98,7 @@ impl Rule<'_> {
         self.eq(seq, c(0));
         let add = form == "nat-add";
         let address = match form {
+            "nat-mul" => vlean_hash::nat_mul_address(),
             "nat-add" => vlean_hash::nat_add_address(),
             "nat-sub" | "nat-sub-trunc" => vlean_hash::nat_sub_address(),
             "nat-beq-true" | "nat-beq-less" | "nat-beq-greater" => vlean_hash::nat_beq_address(),
@@ -111,6 +112,10 @@ impl Rule<'_> {
         let bus = if add { Bus::Red } else { Bus::DefEq };
         self.optional(0, bus, a, left.clone());
         self.optional(1, bus, b, right.clone());
+        if form == "nat-mul" {
+            self.need(Bus::NatProduct, [left, right, out.clone()]);
+            return out;
+        }
         let ids = if add {
             [left, right, out.clone()]
         } else if form == "nat-sub" {

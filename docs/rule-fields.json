@@ -2508,6 +2508,139 @@
       ]
     },
     {
+      "rule": "nat-product-start",
+      "fields": {
+        "a": "expression",
+        "b": "expression",
+        "v": "expression",
+        "i": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NatProductPrefix(a,b,i,v)",
+      "premises": []
+    },
+    {
+      "rule": "nat-product-step",
+      "fields": {
+        "a": "expression",
+        "b": "expression",
+        "u": "expression",
+        "v": "expression",
+        "i": "natural",
+        "da": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NatProductPrefix(a,b,i,v)",
+      "premises": []
+    },
+    {
+      "rule": "nat-product-inner-start",
+      "fields": {
+        "b": "expression",
+        "u": "expression",
+        "v": "expression",
+        "da": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NatProductInner(b,u,v,da,0,0)",
+      "premises": []
+    },
+    {
+      "rule": "nat-product-inner-step",
+      "fields": {
+        "b": "expression",
+        "u": "expression",
+        "v": "expression",
+        "j": "natural",
+        "da": "natural",
+        "db": "natural",
+        "du": "natural",
+        "dv": "natural",
+        "carry": "natural",
+        "next": "natural",
+        "al": "natural",
+        "ah": "natural",
+        "bl": "natural",
+        "bh": "natural",
+        "cross_lo": "natural",
+        "cross_hi": "natural",
+        "bridge": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NatProductInner(b,u,v,da,j+1,next)",
+      "premises": []
+    },
+    {
+      "rule": "nat-product-complete",
+      "fields": {
+        "a": "expression",
+        "b": "expression",
+        "v": "expression",
+        "swap": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NatProduct(a,b,v)",
+      "premises": []
+    },
+    {
+      "rule": "nat-product-small",
+      "fields": {
+        "a": "expression",
+        "b": "expression",
+        "v": "expression",
+        "da": "natural",
+        "db": "natural",
+        "dv": "natural",
+        "al": "natural",
+        "ah": "natural",
+        "bl": "natural",
+        "bh": "natural",
+        "cross_lo": "natural",
+        "cross_hi": "natural",
+        "bridge": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NatProduct(a,b,v)",
+      "premises": []
+    },
+    {
+      "rule": "red-nat-mul",
+      "fields": {
+        "e": "expression",
+        "e_prime": "expression",
+        "a": "expression",
+        "b": "expression",
+        "f": "expression",
+        "op": "expression",
+        "A": "expression",
+        "B": "expression",
+        "t": "expression",
+        "c": "slot"
+      },
+      "ranked": true,
+      "conclusion": "Red(e,e_prime)",
+      "premises": [
+        {
+          "fact": "DefEq(a,A)",
+          "optional_equal": [
+            "a",
+            "A"
+          ]
+        },
+        {
+          "fact": "DefEq(b,B)",
+          "optional_equal": [
+            "b",
+            "B"
+          ]
+        },
+        {
+          "fact": "ConstType(c)=(0,t)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
       "rule": "red-nat-add",
       "fields": {
         "e": "expression",

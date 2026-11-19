@@ -3134,6 +3134,49 @@ fn equality_and_truncated_subtraction_match_big_integers() {
 }
 
 #[test]
+fn schoolbook_products_match_big_integers() {
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+    for (i, x) in natural_operands().into_iter().enumerate() {
+        let y = if i % 2 == 0 { 3u32.into() } else { &x + 1u32 };
+        let expected = &x * &y;
+        let fixture = NAT_ARITHMETIC
+            .replace(r#""natVal":"900003""#, &format!(r#""natVal":"{x}""#))
+            .replace(r#""natVal":"900001""#, &format!(r#""natVal":"{y}""#))
+            .replace(
+                r#""natVal":"810003600003""#,
+                &format!(r#""natVal":"{expected}""#),
+            );
+        let cert = emit(&fixture, &["literalMul"]);
+        assert!(cert.rules.iter().any(|r| r.rule == "red-nat-mul"));
+        vlean_refcheck::check(&cert).unwrap();
+        let traces = circuit.traces(&cert, &vk).unwrap();
+        engine.debug(&circuit.airs(), &proving_ctx(&traces));
+        if i == 5 {
+            for (rule, field) in [
+                ("nat-product-inner-step", "next"),
+                ("nat-product-inner-step", "bridge"),
+                ("nat-product-step", "da"),
+                ("red-nat-mul", "e_prime"),
+            ] {
+                let mut bad = cert.clone();
+                let extra = bad.rules.iter_mut().find(|r| r.rule == rule).unwrap();
+                let val = if field == "e_prime" {
+                    number(extra, "A")
+                } else {
+                    number(extra, field) ^ 1
+                };
+                extra.fields.insert(field.into(), Field::Integer(val));
+                assert!(vlean_refcheck::check(&bad).is_err());
+                let (traces, _) = crate::witness::build(&circuit, &bad, &vk).unwrap();
+                reject_trace(&engine, &circuit, &traces, field);
+            }
+        }
+    }
+}
+
+#[test]
 fn power_of_two_reuses_certified_doublings() {
     let cert = emit(LITERALS, &["literalPower"]);
     // A row bound catches re-expansion of the same addend at each doubling.

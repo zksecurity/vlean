@@ -76,6 +76,7 @@ impl Replay<'_, '_> {
         let add = self.row.rule == "red-nat-add";
         let rule = self.row.rule.as_str();
         let op_address = match rule {
+            "red-nat-mul" => hash::nat_mul_address(),
             "red-nat-add" => hash::nat_add_address(),
             "red-nat-sub" | "red-nat-sub-trunc" => hash::nat_sub_address(),
             "red-nat-beq-true" | "red-nat-beq-less" | "red-nat-beq-greater" => {
@@ -97,6 +98,11 @@ impl Replay<'_, '_> {
         } else {
             self.optional_eq(0, a, left)?;
             self.optional_eq(1, b, right)?;
+            if rule == "red-nat-mul" {
+                self.structural
+                    .premise(StructuralFact::NatProduct(left, right, out))?;
+                return Ok(out);
+            }
             if rule == "red-nat-sub" {
                 (right, out, left)
             } else if rule == "red-nat-sub-trunc" {

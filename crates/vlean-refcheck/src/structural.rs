@@ -1,4 +1,5 @@
 mod family;
+mod product;
 mod simplify;
 pub(crate) use family::target_key;
 
@@ -43,6 +44,9 @@ pub(crate) enum Fact {
     Annotation(Id, Id),
     ArrayOccurs(Id, Id, u64),
     CtorOf(Id, Id, u64),
+    NatProduct(Id, Id, Id),
+    NatProductPrefix(Id, Id, u64, Id),
+    NatProductInner(Id, Id, Id, u64, u64, u64),
     NatAdd(Id, Id, Id, u64, u64),
     BlockType(vlean_cert::Digest, [u64; 5]),
     PiTail(Id, u64, Id),
@@ -141,6 +145,14 @@ pub(crate) fn conclusion(row: &RuleInstance) -> Option<Fact> {
             },
             vlean_hash::to_u32s(&digest_field(&row.fields, "D").ok()?),
         ),
+        "nat-product-complete" | "nat-product-small" => NatProduct(n("a"), n("b"), n("v")),
+        "nat-product-start" | "nat-product-step" => {
+            NatProductPrefix(n("a"), n("b"), n("i"), n("v"))
+        }
+        "nat-product-inner-start" => NatProductInner(n("b"), n("u"), n("v"), n("da"), 0, 0),
+        "nat-product-inner-step" => {
+            NatProductInner(n("b"), n("u"), n("v"), n("da"), n("j") + 1, n("next"))
+        }
         "nat-add-nil" => NatAdd(n("a"), n("b"), n("sum"), 0, 0),
         "nat-add-snoc" => NatAdd(n("a"), n("b"), n("sum"), n("i") + 1, n("next")),
         r if r.starts_with("uniform-") => Uniform(n("e"), n("block"), n("params"), n("levels")),
@@ -285,6 +297,7 @@ impl Structural {
                     premise(ScopeClear(child, hidden))?;
                 }
             }
+            name if name.starts_with("nat-product-") => self.product(row, stores)?,
             "nat-add-nil" | "nat-add-snoc" => {
                 let [a, b, sum] = ["a", "b", "sum"].map(n);
                 let digits = [a, b, sum].map(|id| nat_digits(stores, id));
