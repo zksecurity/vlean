@@ -1963,16 +1963,18 @@ parameters with the backend soundness calculator, record them and the VK-specifi
 estimate, regenerate keys and pins, and retest both join layers at arity two. This uses the
 calculator fallback in the run defaults for leaf fit and in section 10.2 for aggregation.
 
-**First measurement.** Run the existing pass-through on a real
-full-height K batch near the app(24) limit, then two such pass-through children at the second
-level. Record the **unpadded** final polynomial query AIR heights, padded heights and stacked
+**Measurements assigned to roadmap step 14 (decision 63).** On an exclusive machine, prove a
+K certificate near one million rule rows and measure its peak memory. Run the pass-through
+over that K proof and the two-child level over two copies of the pass-through proof. Record the **unpadded** final polynomial query AIR heights, padded heights and stacked
 widths. Then repeat with the specified AIRs and observed import counts, export counts and path
 lengths at decision 57's row and memory budgets. Record all heights including Poseidon2,
 cached DAG, interaction sum, stacked widths, peak memory and proving times. At keygen check
 the shared inventory including B2 capacity, degree ≤3 on the link-specific AIRs and ≤4 on the pinned SDK AIRs, message width ≤127, count weights
 0/1, per-AIR slots ≤100 and constraints ≤1,000, and run the VK-specific soundness calculator.
-Check the native proof and actual pins at both levels. The preset and caps remain provisional pending the
-full-height measurement required by roadmap step 12.
+Check the native proof and actual pins at both levels. Step 12 is complete for the B1
+implementation. Step 14 owns the exclusive-machine run, the link repeat at decision 57's
+budgets and the B2 capacity check at key generation. The preset and caps remain provisional
+until these checks are complete.
 
 **Specified interfaces.** B3 supplies the K proof, its ordered boundary occurrences, the export
 CORE payload chains, one s and for each import its smaller t, sibling digests and directions
@@ -2022,7 +2024,8 @@ both public-value vectors, pins K and requires exactly one matching cache in AIR
 root still requires the parent checks in section 10.5. [Link prover and AIRs](crates/vlean-link/src/lib.rs)
 
 **Measured K and pass-through sizes.** Each row below used one declaration from the
-pinned Init export. K had 200 registered AIRs. The second and third stages used
+pinned Init export. These historical K measurements used the 200-table kernel before
+the Nat helper regrouping in `21d07d8`. The rebased kernel has 201 tables. The second and third stages used
 the 42-AIR spike, first over K and then over two copies of the first-stage proof.
 Times cover the CPU prove call. Peaks cover the whole stage, including replay for K,
 key generation, trace construction, proving and native verification. Cells sum
@@ -2064,7 +2067,7 @@ loader to exit, started with 19 GiB available and moved the matrices into the
 proving context without cloning them. The kernel recorded one OOM kill in that
 scope. There was no child proof for either recursive stage. Based on the smaller
 successful runs and this trace size, budget an estimated 20–22 GiB for an
-exclusive run on these two certificates. The required peak above 14 GiB is unmeasured. Rule mix and
+exclusive run on these two certificates. The 14 GiB cap let other jobs share the machine. The required peak above 14 GiB is unmeasured. Rule mix and
 per-AIR padding affect fit. Decision 56 can use the observed successes and
 failure as single-declaration examples, without imposing a universal rule-row
 cutoff. These tests do not reach the app(24) height ceiling of 16,777,216 rows.
@@ -2075,7 +2078,7 @@ The census reads the first column, `is_enabled`, of the pinned
 `FinalPolyQueryEvalAir`. Two leaf-preset children give
 2 × (119 × 520 + 85 × 516 + 82 × 512) rows. This depends on the WHIR parameters
 and arity. Other AIRs respond to the child key, active traces and stacked widths.
-For example the current K key reserves 139,010 expression DAG rows, calculated
+For example the 200-table K key reserves 139,010 expression DAG rows, calculated
 from the actual DAG nodes and interaction lengths. It pads to 262,144 rows in
 the parent even when many K AIRs are absent. Single timings under changing load
 do not establish a time scaling law.
@@ -2116,18 +2119,52 @@ interaction slots summed at the backend minimum height. The Poseidon2 trace
 had 38,647 rows carrying at least one request and padded to 65,536. The cached
 DAG set the maximum height at 262,144. [Full link census](docs/reports/link-fit-init.json)
 
-At `cc7c8d4` the benchmark regenerated the K proof and verified a fresh link
+Before the rebase, the benchmark at the change now recorded as `1572b07` regenerated the K proof and verified a fresh link
 under the independently derived trusted link VK. K took 52.247 s to prove and
 peaked at 7.57 GiB. Link took 30.045 s at load 11.96 and peaked at 4.14 GiB.
 Each stage had an 8 GiB cap. The repeat had 38,654 Poseidon2 rows carrying
 requests, the same padded heights and a 525,166-byte link proof.
+
+**Measured after the rebase.** At `784285f` the reviewer measured Init unit 4650
+with the 201-table K. The link proof again had 44,224,035 padded cells and 525,166
+bytes. The VK-specific estimate was 100.01172 bits. The cached expression DAG grew
+from 139,010 to 139,155 live rows. Poseidon2 had 38,546 rows carrying a request,
+compared with 38,647 and 38,654 in the two earlier runs. Proving took 28.95 s
+and the link stage peaked at 3.90 GiB. K fell from 92,276,234 to 58,236,144
+padded cells (34,040,090 fewer) and from 629,901 to 603,698 proof bytes.
+
+A fresh emission at `784285f` reproduced the 58,236,144 cells. The same declaration
+now emitted 158,759 rule rows, down from 437,979. The recorder gained scoped reuse of
+judgments and spine facts in `6d86e21` and `6873e83`. The following differences
+are measured from the two per-table censuses. Widths on the first four AIRs stayed
+fixed. The last line sums all remaining AIRs, including the regrouped Nat helpers.
+
+| K AIR | Earlier padded rows | Rebased padded rows | Fewer padded cells |
+|---|---:|---:|---:|
+| red-app | 131,072 | 32,768 | 8,552,448 |
+| red-beta | 65,536 | 16,384 | 5,849,088 |
+| red-trans | 131,072 | 32,768 | 5,505,024 |
+| group-reduction-helpers | 32,768 | 8,192 | 3,293,184 |
+| All remaining AIRs | | | 10,840,346 |
+
+The old combined Nat addition/logic/shift table used 190,464 cells (1,024 × 186).
+The new addition table used 12,032 (128 × 94) and the new logic/shift table
+was absent. Those groups account for 178,432 of the 34,040,090-cell decrease.
+The rest comes from lower padded heights elsewhere in the regenerated certificate.
+
+**Step 14 measurements.** The coordinator closed step 12 for the implementation.
+Step 14 will measure peak memory for an exclusive-machine K proof near one million
+rule rows and run its pass-through and two-child level. It will repeat the link
+measurement at decision 57's row and memory budgets and check B2 capacity at key
+generation (section 10.5 and decision 63).
 
 **Tests.** Native proofs cover a small Init batch with imports and five exports,
 a singleton export with zero imports, and zero exports with imports. Expected
 subjects use the importer’s cores in certificate order and the batch stratum.
 The tests also reject a mismatched K pin, a substituted cached digest and a
 missing cached entry. The small AIR fixtures use the backend constraint and bus
-debuggers. Each bus test isolates the specified bus. The fixtures supply fixed
+debuggers. A bus test checks rejection on its selected bus. Several messages can
+share that bus. The coverage table below distinguishes row, lookup and bus checks. The fixtures supply fixed
 K limbs and recompute each requested compression independently. The CPU prover
 and native verifier also exercise each mutated boundary fixture with the
 backend's small test parameters. The distinct-K-key debugger test uses two
@@ -2136,7 +2173,7 @@ real key generations and isolates the stock pre-hash receive.
 
 | Mutation | Rejection checked |
 |---|---|
-| Import at the batch stratum, or at a later stratum | Byte lookup on a negative gap after satisfying the field equation |
+| Import at the batch stratum, or at a later stratum | Range bus imbalance after satisfying the field equation |
 | Path to another root | Path balance when the internally consistent opening carries a different C |
 | Path one level short or one level long | Occurrence and remaining-length balance on Path |
 | Two paths reuse one occurrence index | Path multiset |
@@ -2155,12 +2192,12 @@ Claude Opus 5.5 reviewed the statement and each AIR against section 10.5. It
 found no missing interaction or row constraint. Its objections led to independent
 K pin generation in the native tests, explicit witness and height checks, and a
 test of a missing actual cache. A final review led to deriving the trusted link VK
-separately, isolating the negative-gap byte lookup and making the wrong-root path
+separately, checking the range bus for a negative gap and making the wrong-root path
 locally consistent before checking its bus. Its measurement review independently
 recomputed the query heights and stage totals and distinguished growth of the
 cached DAG from changes in child proof shape.
 
-**Regression checks.** At `cc7c8d4`, `cargo fmt --check` and
+**Regression checks.** In the pre-rebase run corresponding to `1572b07`, `cargo fmt --check` and
 `cargo clippy --workspace --release --all-targets -- -D warnings -A clippy::needless_range_loop -A clippy::wrong_self_convention`
 passed. `cargo test --workspace --release` passed 290 tests, including all
 three native link proofs and 25 focused boundary tests. Cargo marks the
@@ -2178,9 +2215,10 @@ degree at most three on AIRs 1 and 42–45. The corresponding sentence in 10.5
 has been corrected. Empty optional tables are emitted as one all-zero row,
 which the specified interaction counts permit.
 
-**Reproduction.** The original K and spike sources are at `9bbff0b`. Commit
-`c3daaef` adds the live-row census. Commit `e630307` transfers ownership of
-kernel trace matrices to the prover. The worktree used release builds with
+**Reproduction.** The original K and spike sources are at `9bbff0b`. On main, `2453fb8`
+adds the live-row census, `fb9b036` transfers kernel trace matrices to the prover,
+`50dbaa9` adds the cached DAG and load measurements and `1572b07` derives the
+trusted link VK independently. The historical JSON retains the pre-rebase commit IDs. The worktree used release builds with
 debug information disabled, eight build jobs, eight Rayon threads, 16 vCPUs,
 30 GiB RAM and no swap. Initial measurements used a fresh 14 GiB memory scope
 per stage. Subsequent stages used 8 GiB when a Mathlib loader was present or
@@ -4157,6 +4195,7 @@ discharged, which yields an honest conditional proof.
 | 60 | Raised-cap `Init` estimate | Measure the early export-order prefix and sample 400 remaining capped units because the full retry had about 15 hours left and the planned Nat rules will change the capped population. The sorted sample was subsequently stopped early, limiting the estimate to its covered index range. | Coordinator, 2026-11-19 |
 | 61 | Recorder cost priority | Run step 9 before steps 6 to 8. After step 5, 498 of 600 sampled Init units still hit a default cap. The full raised-cap Mathlib scan was estimated at 195 hours. | Coordinator, 2026-11-19 |
 | 62 | Accelerated Nat selector groups | Extend decision 49 beyond inductive admission to the accelerated Nat reductions and their digit helpers. Keep `nat-add-nil` and `nat-add-snoc` together in their own group. Measured in the section 11.17 diagnostic sample, all `red-nat-*` rows plus the addition, product, power, shift and logic helpers accounted for 21,071 of 5,742,632 rows (0.367%) across 29 Init certificates and 177 of 1,998,956 rows (0.0089%) across eight Mathlib certificates. These shares include the constructor reductions and standalone addition. Source: the per-unit `rules` histograms in `docs/reports/recorder-cost.json` at `3dfa1ec`. | Coordinator, 2026-11-19, pending user confirmation |
+| 63 | Link milestone and sizing | Close step 12 for the B1 implementation. Assign three checks to step 14, where decision 57 fixes batch budgets. Measure an exclusive-machine K proof near one million rule rows including peak memory, its pass-through and the two-child level. Repeat the link measurement at the chosen row and memory budgets. Check B2 capacity during key generation as specified in section 10.5. | Coordinator, 2026-11-19 |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
 Rows 19 to 21, 23 to 29, 34, 37, 39, 40, 41, 42, 43, 44, 45, 51, 52, and 57 were written into the draft without being put to the user as questions. They are the
