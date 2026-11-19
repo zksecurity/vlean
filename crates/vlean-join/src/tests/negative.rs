@@ -43,7 +43,11 @@ impl Fixture {
         self.rows.push((table, w));
     }
     fn check(&self, expected: &[Failure]) {
-        let key = &keys().0;
+        for key in [&keys().0, &keys().1] {
+            self.check_key(key, expected);
+        }
+    }
+    fn check_key(&self, key: &JoinKey, expected: &[Failure]) {
         let mut failed = BTreeSet::new();
         let mut counts = BTreeMap::new();
         let mut add = |bus, fields: Vec<u32>, count: F| {
@@ -113,7 +117,7 @@ impl Fixture {
         } else {
             backend::Outcome::Equation
         };
-        assert_eq!(self.backend_outcome(), outcome);
+        assert_eq!(self.backend_outcome(key), outcome);
     }
 }
 
@@ -392,6 +396,41 @@ fn mode_selectors_are_boolean_and_partition_the_live_statement() {
         stmt.row[mode] = F::TWO;
         assert!(failures(key, 1, &stmt) > 0);
     }
+}
+
+#[test]
+fn switching_between_rearrange_and_lift_changes_the_fixed_statement() {
+    let original = rearrange();
+    original.check(&[]);
+    // Keep the child's C -> X and the public C -> node(X,E). A unary
+    // zero-level Replace consumes the child but fails its after equality.
+    let [c, x] = original.children[0];
+    let output = hash::node(&x, &hash::empty());
+    let mut bad = Fixture::statement(original.children.clone(), 1, c, output);
+    let (term, _, _) = vlean_link::double_path_trace(c, x, &[], &mut Default::default()).unwrap();
+    let mut row = term.common_main.values;
+    row[12..20].copy_from_slice(&output);
+    bad.row(42, row);
+    bad.check(&[Failure::Air(42)]);
+    // A unary Replace in the left subtree has before=node(C,E).
+    // Rearrange over the same child and in the same public context has
+    // a valid item tree for its after but fails the V=A0 equation.
+    let sibling = hash::empty();
+    let levels = [vlean_link::Level {
+        sibling,
+        current_on_right: false,
+    }];
+    let (path, outer, after) =
+        vlean_link::double_path_trace(c, x, &levels, &mut Default::default()).unwrap();
+    let mut honest = Fixture::statement(original.children.clone(), 1, outer, after);
+    honest.rows[0].1.row[3] = F::ONE;
+    for row in path.common_main.values.as_chunks::<76>().0 {
+        honest.row(42, row.to_vec());
+    }
+    honest.check(&[]);
+    let mut bad = original;
+    bad.rows[0].1.pv = honest.rows[0].1.pv.clone();
+    bad.check(&[Failure::Air(1)]);
 }
 
 #[test]

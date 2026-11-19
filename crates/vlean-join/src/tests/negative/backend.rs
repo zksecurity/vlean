@@ -111,11 +111,10 @@ pub(super) fn profile(
 }
 
 impl Fixture {
-    pub(super) fn backend_outcome(&self) -> Outcome {
+    pub(super) fn backend_outcome(&self, key: &JoinKey) -> Outcome {
         use openvm_recursion_circuit::primitives::{pow::PowerCheckerAir, range::RangeCheckerAir};
-        let key = &keys().0;
         let stock = key.sub.bus_inventory();
-        let all = join_airs(&key.sub, 1);
+        let all = join_airs(&key.sub, key.flag);
         let mut airs: Vec<AirRef<SC>> = Vec::new();
         let mut ctx = Vec::new();
         for id in [1, 42, 43, 44] {
