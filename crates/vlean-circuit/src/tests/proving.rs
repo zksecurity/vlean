@@ -4,7 +4,7 @@ use std::{
     time::Instant,
 };
 
-use crate::{KernelCircuit, EXPORTS_AIR, IMPORTS_AIR, PRIMS_AIR};
+use crate::{KernelCircuit, EXPORTS_AIR, IMPORTS_AIR};
 use openvm_cpu_backend::error::CpuProverError;
 use openvm_stark_backend::{
     codec::Encode,
@@ -82,11 +82,6 @@ fn native_proofs_match_importer_commitments() {
         assert_eq!(
             proof.public_values[IMPORTS_AIR],
             hash::from_u32s(reference.import_chain),
-            "{label}"
-        );
-        assert_eq!(
-            proof.public_values[PRIMS_AIR],
-            hash::from_u32s(reference.prims),
             "{label}"
         );
 

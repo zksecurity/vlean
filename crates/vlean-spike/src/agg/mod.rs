@@ -64,7 +64,6 @@ pub type SubCircuit = VerifierSubCircuit<MAX_CHILDREN>;
 type PB = CpuBackend<SC>;
 
 pub struct AggCircuit {
-    zero_digest_air: Option<usize>,
     pub sub: Arc<SubCircuit>,
     pub verifier_type: VerifierCircuitType,
 }
@@ -84,7 +83,6 @@ impl AggCircuit {
                 verifier_type: self.verifier_type,
             }),
             Arc::new(VleanPvsAir {
-                zero_digest_air: self.zero_digest_air,
                 public_values_bus: bi.public_values_bus,
                 poseidon2_compress_bus: bi.poseidon2_compress_bus,
                 pvs_air_consistency_bus: consistency,
@@ -133,15 +131,6 @@ impl AggProver {
         params: SystemParams,
         verifier_type: VerifierCircuitType,
     ) -> Self {
-        Self::with_zero_digest(child_vk, params, verifier_type, None)
-    }
-
-    pub fn with_zero_digest(
-        child_vk: Arc<MultiStarkVerifyingKey<SC>>,
-        params: SystemParams,
-        verifier_type: VerifierCircuitType,
-        zero_digest_air: Option<usize>,
-    ) -> Self {
         let sub = SubCircuit::new_with_options(
             child_vk.clone(),
             VerifierConfig {
@@ -152,7 +141,6 @@ impl AggProver {
         let engine = Engine::new(params);
         let child_vk_pcs_data = trace_gen(&sub).commit_child_vk(&engine, &child_vk);
         let circuit = AggCircuit {
-            zero_digest_air,
             sub: Arc::new(sub),
             verifier_type,
         };

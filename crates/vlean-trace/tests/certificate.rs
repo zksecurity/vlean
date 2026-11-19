@@ -18,7 +18,6 @@ fn emit(text: &str, names: &[&str]) -> Certificate {
         ds,
         b,
         &names.iter().map(|s| s.to_string()).collect::<Vec<_>>(),
-        [0; 8],
     )
     .unwrap()
 }
@@ -200,7 +199,7 @@ fn imports_freeze_and_requested_exports_never_fall_back() {
         }
     }
     batch.admit(&mut env, target.clone().unwrap()).unwrap();
-    batch.materialize(&env, [0; 8]).unwrap();
+    batch.materialize(&env).unwrap();
     let n = env
         .consts
         .iter()
@@ -209,23 +208,19 @@ fn imports_freeze_and_requested_exports_never_fall_back() {
         .0
         .to_owned();
     env.consts.get_mut(&n).unwrap().lparams.push(999);
-    assert!(batch
-        .materialize(&env, [0; 8])
-        .unwrap_err()
-        .0
-        .contains("frozen"));
+    assert!(batch.materialize(&env).unwrap_err().0.contains("frozen"));
     assert!(batch
         .admit(&mut env, target.unwrap())
         .unwrap_err()
         .0
         .contains("frozen"));
     let (env, ds, b) = load(PHASE);
-    assert!(emit_selected(env, ds, b, &["missing".into()], [0; 8]).is_err());
+    assert!(emit_selected(env, ds, b, &["missing".into()]).is_err());
 }
 #[test]
 fn natural_literal_exposed_by_unfolding_is_materialized() {
     let (env, ds, b) = load(include_str!("../../../tests/lean/Excluded.ndjson"));
-    let cert = emit_selected(env, ds, b, &["hiddenLiteral".into()], [0; 8]).unwrap();
+    let cert = emit_selected(env, ds, b, &["hiddenLiteral".into()]).unwrap();
     assert!(cert
         .stores
         .expressions
@@ -243,13 +238,7 @@ fn cli_writes_binary_and_preserves_output_on_failed_selection() {
     let status = std::process::Command::new(env!("CARGO_BIN_EXE_vlean-certify"))
         .arg(&input)
         .arg(&path)
-        .args([
-            "--export",
-            "idProof",
-            "--prims",
-            "0,0,0,0,0,0,0,0",
-            "--bincode",
-        ])
+        .args(["--export", "idProof", "--bincode"])
         .output()
         .unwrap();
     assert!(status.status.success(), "{:?}", status);
@@ -264,7 +253,7 @@ fn cli_writes_binary_and_preserves_output_on_failed_selection() {
     let bad = std::process::Command::new(env!("CARGO_BIN_EXE_vlean-certify"))
         .arg(&input)
         .arg(&path)
-        .args(["--export", "missing", "--prims", "0,0,0,0,0,0,0,0"])
+        .args(["--export", "missing"])
         .output()
         .unwrap();
     assert!(!bad.status.success());
@@ -276,7 +265,7 @@ fn cli_writes_binary_and_preserves_output_on_failed_selection() {
 fn independent_scan_emits_owned_certificates_before_scratch_rollback() {
     let (env, ds, b) = load(PHASE);
     let mut outputs = vec![];
-    let report = vlean_trace::certificate::emit_supported_each(env, ds, b, [0; 8], |i, c| {
+    let report = vlean_trace::certificate::emit_supported_each(env, ds, b, |i, c| {
         check_stores(c);
         check_ranked_premises(c);
         outputs.push(c.clone());
@@ -324,7 +313,6 @@ fn independent_inductive_scan_admits_the_whole_block_for_each_export() {
         env,
         ds,
         boundary,
-        [0; 8],
         None,
         (None, Some(&selected)),
         |i, cert| {
@@ -365,18 +353,14 @@ fn materialization_rejects_arena_rollback_without_needing_another_admission() {
     }
     batch.admit(&mut env, target.unwrap()).unwrap();
     env.store.rollback(cp);
-    assert!(batch
-        .materialize(&env, [0; 8])
-        .unwrap_err()
-        .0
-        .contains("arena"));
+    assert!(batch.materialize(&env).unwrap_err().0.contains("arena"));
 }
 
 #[test]
 fn scan_shards_preserve_certificates_and_row_limits_are_explicit_failures() {
     let (env, ds, b) = load(PHASE);
     let mut whole = std::collections::BTreeMap::new();
-    vlean_trace::certificate::emit_supported_each(env, ds, b, [0; 8], |i, c| {
+    vlean_trace::certificate::emit_supported_each(env, ds, b, |i, c| {
         whole.insert(i, c.clone());
         Ok(format!("{i}.bin"))
     })
@@ -388,7 +372,6 @@ fn scan_shards_preserve_certificates_and_row_limits_are_explicit_failures() {
             env,
             ds,
             b,
-            [0; 8],
             None,
             Some((part, 2)),
             |i, c| {
@@ -408,16 +391,11 @@ fn scan_shards_preserve_certificates_and_row_limits_are_explicit_failures() {
     }
     assert_eq!(seen.len(), whole.len());
     let (env, ds, b) = load(PHASE);
-    let report = vlean_trace::certificate::emit_supported_limited(
-        env,
-        ds,
-        b,
-        [0; 8],
-        Some(1),
-        None,
-        |_, _| panic!("cap must prevent emission"),
-    )
-    .unwrap();
+    let report =
+        vlean_trace::certificate::emit_supported_limited(env, ds, b, Some(1), None, |_, _| {
+            panic!("cap must prevent emission")
+        })
+        .unwrap();
     assert_eq!(report.len(), 10);
     assert!(report
         .iter()
@@ -486,7 +464,7 @@ fn corrupt_block_member_info_is_rejected_against_frozen_hashes() {
         source.decls[index].info = vlean_hash::ZERO;
         let (env, ds) = env::load(Cursor::new(INIT)).unwrap();
         let boundary = Boundary::from_export(&env, &ds, &mut source).unwrap();
-        let error = emit_selected(env, ds, boundary, &["Eq.symm".into()], [0; 8]).unwrap_err();
+        let error = emit_selected(env, ds, boundary, &["Eq.symm".into()]).unwrap_err();
         assert!(
             error.0.contains("boundary hash mismatch"),
             "{name}: {error}"
@@ -532,7 +510,6 @@ fn target_evidence_checks_unfolded_bodies_independently_of_emission() {
         env,
         ds,
         b,
-        [0; 8],
         Some(10000),
         (None, Some(&selected)),
         |i, cert| {
@@ -583,6 +560,6 @@ fn independent_batches_share_interfaces_and_reject_changed_definition_bodies() {
     }
     let mut batch = Batch::new(boundary);
     batch.admit(&mut env, selected.unwrap()).unwrap();
-    let error = batch.materialize(&env, [0; 8]).unwrap_err();
+    let error = batch.materialize(&env).unwrap_err();
     assert_eq!(error.to_string(), "frozen dependency missing/changed for 3");
 }

@@ -805,10 +805,7 @@ pub fn certify(
         .map_err(|e| format!("import: {e}"))?;
     let (env, decls) = env::load(std::io::Cursor::new(text))?;
     let boundary = Boundary::from_export(&env, &decls, &mut source).map_err(|e| e.0)?;
-    with(skip, || {
-        emit_selected(env, decls, boundary, exports, [0; 8])
-    })
-    .map_err(|e| e.0)
+    with(skip, || emit_selected(env, decls, boundary, exports)).map_err(|e| e.0)
 }
 
 /// Emit a certificate outside any lenient scope (the default behaviour).
@@ -819,7 +816,7 @@ pub fn certify_default(text: &str, exports: &[String]) -> Result<vlean_cert::Cer
         .map_err(|e| format!("import: {e}"))?;
     let (env, decls) = env::load(std::io::Cursor::new(text))?;
     let boundary = Boundary::from_export(&env, &decls, &mut source).map_err(|e| e.0)?;
-    emit_selected(env, decls, boundary, exports, [0; 8]).map_err(|e| e.0)
+    emit_selected(env, decls, boundary, exports).map_err(|e| e.0)
 }
 
 /// The name table of an export, for tests that look a name up.

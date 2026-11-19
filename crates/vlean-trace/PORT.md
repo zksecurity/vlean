@@ -256,12 +256,11 @@ exact ids between constant nodes and rule fields. Attribute/axiom unions and has
 at construction; every materialized slot must match its frozen interface and imported hashes.
 Arena-retention guards also run before materialization. A3 still validates actual derivations.
 
-`vlean-certify INPUT OUTPUT --export NAME ... --prims limb,...` is strict: named exports must
+`vlean-certify INPUT OUTPUT --export NAME ...` is strict: named exports must
 be admitted and representable. Other declarations are explicit conditional imports. `--bincode`
 chooses binary output. V1 adds import-only inductive/constructor/recursor openings, never value
 facts for those kinds. Local literal/projection nodes and quotient imports are rejected. Only
-imported definition values used by delta enter the local store. `prims` is a mandatory caller
-commitment, not a value inferred from the environment or an implicit test placeholder.
+imported definition values used by delta enter the local store.
 
 `--all-supported` instead requires a new output directory and attempts independent certificates
 per simple declaration, recording failures in a manifest. `--max-rows` is an optional diagnostic

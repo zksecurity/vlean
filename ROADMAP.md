@@ -197,9 +197,7 @@ The owner started steps 1 and 2 for `Init` on 2026-11-18.
       2% emission shard at both caps, and 200 AIR checks complete (section 11.15).
       Full Mathlib emission is deferred until accelerated Nat operations and quotients have rules.
 - [x] **3. Recursion fit check.** The 199-AIR K fit the leaf preset on two Init batches (2.03 GiB peak), and the two-child second level fit at the internal height limit (section 10.4).
-- [ ] **4. Remove `prims`** (decision 22): the public value, the primitives AIR, the field in
-      certificates and in both checkers, and the mentions in `DESIGN.md` sections 8.10, 8.11,
-      and 10. Before the link specification, since link consumes K's public values.
+- [x] **4. Remove `prims`.** K exposes the import chain and export root. Eight primitive addresses are pinned in its constraints (decision 22, section 8.10).
 - [ ] **5. Nat literals** (C2): the remaining `reduce_bin_nat_op` and `reduce_bin_nat_pred`
       operations, `reduce_pow`, and `Nat.succ` on literals, with pinned addresses rederived by
       the importer test.
@@ -396,7 +394,7 @@ its declared imports.
       `LSubst`, `LZero`, `LPos`.
 - [x] Judgment rules of `docs/rules.md` sections 5 to 8; admission rules of section 9.
 - [x] `Digest` AIRs for expressions, levels, and level lists over the Poseidon2 table; import and
-      export AIRs (`imports` chain, `exports` tree, `prims` placeholder). Imported block-member addresses
+      export AIRs (`imports` chain, `exports` tree). Imported block-member addresses
       are conditional commitments; A3/linking must not treat them as content-derived. Track
       providers for imports from failed/unchecked scan declarations before closing a context.
 - [x] One 16-bit range table; trace generation from certificates with the spike's generic
@@ -517,7 +515,7 @@ matches `vlean-import`, and every A3 mutation is rejected by the circuit.
   - [x] **Structure eta.** Check equality against the constructor expansion and use it
         in recursor reduction.
 - [ ] **C2. Literals and quotients.** Nat and String literals, the accelerated Nat operations,
-      the primitives table and its digest, quotient reduction.
+      and quotient reduction.
 - [ ] **C3. Nested inductive types** (decision 38).
   - [x] **Native checking.** Derive the temporary mutual declaration, check it, and compare
         the restored members and recursor rules with Lean's export.

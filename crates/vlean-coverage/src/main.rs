@@ -218,9 +218,8 @@ impl Scan {
                         let mut result = match checked {
                             Err(rejection) => rejection,
                             Ok(batch)
-                                if batch.prims != [0; 8]
-                                    || batch.export_root
-                                        != hash::to_u32s(&hash::export_tree(&expected))
+                                if batch.export_root
+                                    != hash::to_u32s(&hash::export_tree(&expected))
                                     || batch.imports.iter().any(|c| {
                                         !self.cores.contains(&hash::to_u32s(&hash::core(
                                             &hash::from_u32s(c.address),

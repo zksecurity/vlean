@@ -2513,8 +2513,7 @@ All abbreviated families are expanded as follows; each resulting rule is listed 
   `docs/hashing.md`.
 
 Boundary data is already typed: import rows are `Certificate.imports` and export rows are
-`Certificate.exports`, not duplicate entries in `rules`. Primitive-table data is the top-level
-`prims` digest. There are no `import`, `export`, or `prims` rule names in the rule inventory.
+`Certificate.exports`, not duplicate entries in `rules`. There are no `import` or `export` rule names in the rule inventory.
 Store attributes and the axiom-set merge AIR likewise introduce no rule names.
 
 ### 14.1 Rule inventory

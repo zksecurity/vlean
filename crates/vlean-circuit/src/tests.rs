@@ -11,7 +11,7 @@ use std::{
     panic::{catch_unwind, resume_unwind, AssertUnwindSafe},
 };
 
-use crate::{KernelCircuit, EXPORTS_AIR, IMPORTS_AIR, PRIMS_AIR};
+use crate::{KernelCircuit, EXPORTS_AIR, IMPORTS_AIR};
 use openvm_stark_backend::{test_utils::test_system_params_small, StarkEngine};
 use p3_field::PrimeCharacteristicRing;
 use vlean_cert::{Certificate, ExprNode, Field, Level, LevelNode, Row, RuleInstance, SlotKind};
@@ -338,7 +338,6 @@ fn emit_with_importer(source: &str, names: &[&str]) -> (Certificate, vlean_impor
         decls,
         boundary,
         &names.iter().map(|s| s.to_string()).collect::<Vec<_>>(),
-        [7; 8],
     )
     .unwrap();
     (cert, importer)
@@ -443,7 +442,6 @@ fn emitted_certificates_match_replay_commitments() {
         for (index, expected) in [
             (IMPORTS_AIR, reference.import_chain),
             (EXPORTS_AIR, reference.export_root),
-            (PRIMS_AIR, reference.prims),
         ] {
             assert_eq!(
                 traces[index].as_ref().unwrap().public_values,
@@ -946,11 +944,11 @@ fn constructor_free_admission_checks_member_metadata() {
 
     let mut with_axioms = cert.clone();
     let ax = with_axioms.stores.axiom_sets.len() as u64;
-    let address = hash::from_u32s(cert.prims);
+    let address = hash::from_u32s([7; 8]);
     with_axioms.stores.axiom_sets.push(AxiomSet {
         id: ax,
         digest: hash::to_u32s(&hash::axiom_set(&[address]).unwrap()),
-        addresses: Some(vec![cert.prims]),
+        addresses: Some(vec![hash::to_u32s(&address)]),
     });
     with_axioms.slots.rows[rec].node.ax = ax;
 

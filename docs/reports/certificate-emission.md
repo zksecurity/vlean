@@ -16,18 +16,12 @@ version and adds `tests/lean` to LEAN_PATH; generated `.olean` files are ignored
 VLEAN_EXPORTER=/root/vlean-ext/lean4export/.lake/build/bin/lean4export tests/lean/regenerate.sh
 cargo run -p vlean-trace --bin vlean-certify -- tests/lean/PhaseA.ndjson target/phase-a.cert.json \
   --export baseP --export baseProof --export polyId --export deltaId --export letId \
-  --export idProof --export useAxiom --export propAlias --export throughDelta --export throughLet \
-  --prims 0,0,0,0,0,0,0,0
+  --export idProof --export useAxiom --export propAlias --export throughDelta --export throughLet
 cargo run -p vlean-trace --bin vlean-certify -- tests/lean/InitSelected.ndjson target/init-selected.cert.json \
-  --export id --export Function.comp --export Function.const --export Eq.symm --export Eq.trans \
-  --prims 0,0,0,0,0,0,0,0
+  --export id --export Function.comp --export Function.const --export Eq.symm --export Eq.trans
 ```
 
-`--prims` is mandatory and supplies eight canonical BabyBear integer limbs. The all-zero
-commitment above is an explicit fixture input, not a computed primitive-table commitment.
-The base-calculus emitter uses no primitive-rule rows. A later checker/verifier must bind this
-field to the expected primitive-table commitment; these fixture commands do not settle that
-future table specification. `--bincode` selects the fixed-width little-endian binary transport.
+`--bincode` selects the fixed-width little-endian binary transport.
 
 Phase A emits 10 slots, no imports, 62 expressions and 176 rule rows. The Lean source includes
 axioms, a polymorphic identity, dependent binders, theorem admission and uses of an admitted
@@ -85,10 +79,10 @@ The current outcome is in “Final Init coverage result” below.
 ```sh
 cargo build --release -p vlean-trace --bin vlean-certify --example certificate-inspect
 scripts/scan-init-certificates.py /root/vlean-ext/exports/init.ndjson target/init-certificates-v1 \
-  --prims 0,0,0,0,0,0,0,0 --summary /tmp/init-certificate-scan.json
+  --summary /tmp/init-certificate-scan.json
 # With the four recorded part directories already present, reproduce only merge and readback:
 scripts/scan-init-certificates.py /root/vlean-ext/exports/init.ndjson target/init-certificates-v1 \
-  --merge-only --prims 0,0,0,0,0,0,0,0 --summary /tmp/init-certificate-scan.json
+  --merge-only --summary /tmp/init-certificate-scan.json
 ```
 
 The input is the previously checked Init export (59,979 declarations), SHA-256
@@ -483,7 +477,7 @@ required by implicit structural premises and are retained deliberately.
 Reproduce the full uniform scan, merge, audit and baseline cohort summary in a new output directory with:
 
 ```
-python3 scripts/scan-init-certificates.py /root/vlean-ext/exports/init.ndjson target/init-certificates-v9 --max-rows 1048576 --baseline-manifest target/init-certificates-v1/manifest.json --prims 0,0,0,0,0,0,0,0 --summary docs/reports/init-certificates-v9.json
+python3 scripts/scan-init-certificates.py /root/vlean-ext/exports/init.ndjson target/init-certificates-v9 --max-rows 1048576 --baseline-manifest target/init-certificates-v1/manifest.json --summary docs/reports/init-certificates-v9.json
 ```
 
 Use `--merge-only` to repeat the merge and audit on completed shards. The
@@ -616,8 +610,7 @@ done
 
 The prover admits every declaration in the export, requires an empty import list, and publishes
 one theorem core. It replays the certificate and verifies the STARK and its public commitments,
-including the singleton export root computed independently from the Lean input. The primitive
-public value is eight zero limbs. The circuit pins the addresses used by the natural-number rules.
+including the singleton export root computed independently from the Lean input. The circuit pins the addresses used by the natural-number rules.
 
 `Nat.add_comm`, `Sum.getLeft_inl`, and the intermediate `Nat.mul.match_1` verified with zero
 imports from exports containing 52, 54, and 11 declarations respectively. The 1,834-declaration

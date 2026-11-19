@@ -20,7 +20,6 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", type=Path)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--prims", required=True)
     parser.add_argument("--baseline-manifest", type=Path)
     parser.add_argument("--merge-only", action="store_true", help="reuse four completed shard directories")
     parser.add_argument("--summary", type=Path, required=True)
@@ -55,7 +54,6 @@ def main():
                         str(ROOT / "target/release/vlean-certify"), str(source),
                         str(output / f"part{part}"), "--all-supported", "--bincode",
                         "--scan-shard", f"{part}/4", "--max-rows", str(args.max_rows),
-                        "--prims", args.prims,
                     ]
                     if selected is not None:
                         command.extend(["--scan-indices", str(output / "scan-indices.json")])

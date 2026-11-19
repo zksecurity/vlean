@@ -351,7 +351,7 @@ fn checks_strict_positivity_of_higher_order_recursive_fields() {
     let (env, decls) = load(Cursor::new(text)).unwrap();
     let boundary = Boundary::from_export(&env, &decls, &mut importer).unwrap();
     let names = ["LeftTree.rec".to_string(), "RightTree.rec".to_string()];
-    let cert = emit_selected(env, decls, boundary, &names, [0; 8]).unwrap();
+    let cert = emit_selected(env, decls, boundary, &names).unwrap();
     vlean_refcheck::check(&cert).unwrap();
     let number = |row: &vlean_cert::RuleInstance, key: &str| match row.fields[key] {
         Field::Integer(value) => value,

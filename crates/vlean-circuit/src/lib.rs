@@ -1,5 +1,5 @@
 //! The naive kernel circuit. A proof states that the exported cores
-//! are valid conditional on the imported cores and the configured primitives.
+//! are valid conditional on the imported cores.
 mod air;
 mod axiom;
 mod boundary;
@@ -36,7 +36,6 @@ use air::{Bus, Group, Spec};
 /// Index of each required public-value AIR in the verifying key.
 pub const IMPORTS_AIR: usize = 2;
 pub const EXPORTS_AIR: usize = 3;
-pub const PRIMS_AIR: usize = 4;
 
 /// Exclusive bound on IDs, ranks and the natural fields of the native circuit.
 pub const INTEGER_LIMIT: u32 = 1 << 28;
@@ -86,7 +85,6 @@ impl KernelCircuit {
         let mut specs = vec![
             boundary::imports_air(),
             boundary::exports_air(),
-            boundary::prims(),
             boundary::export_leaf(),
             boundary::export_node(),
             boundary::powers(),
@@ -203,7 +201,7 @@ impl KernelCircuit {
     ) -> (MultiStarkProvingKey<SC>, MultiStarkVerifyingKey<SC>) {
         let mut builder = MultiStarkKeygenBuilder::new(engine.config().clone());
         for (index, air) in self.airs().into_iter().enumerate() {
-            if matches!(index, 0 | IMPORTS_AIR | EXPORTS_AIR | PRIMS_AIR) {
+            if matches!(index, 0 | IMPORTS_AIR | EXPORTS_AIR) {
                 builder.add_required_air(air);
             } else {
                 builder.add_air(air);

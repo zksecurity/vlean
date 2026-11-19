@@ -161,7 +161,6 @@ fn fixture() -> Certificate {
             bind_value: false,
         }],
         exports: vec![2, 3],
-        prims: [5; 8],
         rules: vec![
             RuleInstance {
                 rule: "inst-skip".into(),
@@ -268,7 +267,7 @@ fn codecs_do_not_claim_derivation_validation() {
     let mut cert = fixture();
     cert.rules[0].rule = "unknown-rule".into();
     cert.rules[1].rank = Some(u64::MAX);
-    cert.prims = [u32::MAX; 8];
+    cert.imports[0].info = [u32::MAX; 8];
     for format in [Format::Json, Format::Bincode] {
         let bytes = encode(&cert, format);
         assert_eq!(

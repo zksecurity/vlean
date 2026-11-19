@@ -14,7 +14,6 @@ pub(crate) struct Boundary {
 
 impl Boundary {
     pub fn new(cert: &Certificate, stores: &Stores<'_>) -> Result<Self> {
-        let _ = canonical(cert.prims)?;
         let mut addresses = FxHashMap::default();
         for import in &cert.imports {
             require(
@@ -109,7 +108,6 @@ impl Boundary {
             import_chain: hash::to_u32s(&import_chain),
             exports,
             export_root: hash::to_u32s(&hash::export_tree(&cores)),
-            prims: cert.prims,
         })
     }
 }

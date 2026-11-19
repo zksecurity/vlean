@@ -288,14 +288,6 @@ pub(crate) fn powers() -> Spec {
     s
 }
 
-pub(crate) fn prims() -> Spec {
-    let mut s = Spec::new("primitives", 8);
-    let digest = s.digest("digest");
-    s.eq_at(Row::First, c(1), s.valid.clone(), c(1));
-    s.digest_eq(&s.valid.clone(), &digest, &std::array::from_fn(|i| s.pv(i)));
-    s
-}
-
 pub(crate) fn empty_import_row(previous: hash::Digest) -> crate::air::Inputs {
     let mut row = crate::air::Inputs::default();
     for (i, &value) in previous.iter().enumerate() {

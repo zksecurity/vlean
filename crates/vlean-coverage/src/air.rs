@@ -2,7 +2,7 @@ use eyre::{ensure, Result};
 use openvm_stark_backend::{
     keygen::types::MultiStarkVerifyingKey, test_utils::test_system_params_small, StarkEngine,
 };
-use vlean_circuit::{KernelCircuit, EXPORTS_AIR, IMPORTS_AIR, PRIMS_AIR};
+use vlean_circuit::{KernelCircuit, EXPORTS_AIR, IMPORTS_AIR};
 use vlean_refcheck::CheckedBatch;
 use vlean_spike::{kernel::circuit::proving_ctx, Engine, SC};
 
@@ -20,7 +20,6 @@ impl Debugger {
         for (id, expected) in [
             (IMPORTS_AIR, batch.import_chain),
             (EXPORTS_AIR, batch.export_root),
-            (PRIMS_AIR, batch.prims),
         ] {
             ensure!(
                 traces[id].as_ref().unwrap().public_values == vlean_hash::from_u32s(expected),

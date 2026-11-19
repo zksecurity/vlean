@@ -125,7 +125,7 @@ impl Boundary {
         block: &[N],
     ) -> R<h::Digest> {
         let r = Recording::new();
-        let mut materializer = Materializer::new(env, &r, self, [0; 8]);
+        let mut materializer = Materializer::new(env, &r, self);
         materializer.relative = block
             .iter()
             .enumerate()
@@ -150,7 +150,7 @@ impl Boundary {
 
         let names: Vec<_> = copy.types.iter().map(|ty| ty.name).collect();
         let r = Recording::new();
-        let mut mat = Materializer::new(env, &r, self, [0; 8]);
+        let mut mat = Materializer::new(env, &r, self);
         mat.relative = names
             .iter()
             .enumerate()
@@ -287,9 +287,8 @@ impl Batch {
         self.exports.push(c.name);
         Ok(rank)
     }
-    /// `prims` is supplied by the caller's chosen primitive-table commitment.
-    pub fn materialize(&self, env: &Env, prims: c::Digest) -> R<c::Certificate> {
-        Materializer::new(env, &self.recording, &self.boundary, prims).finish(&self.exports)
+    pub fn materialize(&self, env: &Env) -> R<c::Certificate> {
+        Materializer::new(env, &self.recording, &self.boundary).finish(&self.exports)
     }
 }
 struct Materializer<'a> {
@@ -310,7 +309,7 @@ struct Materializer<'a> {
     active: HashSet<(E, Vec<N>)>,
 }
 impl<'a> Materializer<'a> {
-    fn new(env: &'a Env, r: &'a Recording, b: &'a Boundary, prims: c::Digest) -> Self {
+    fn new(env: &'a Env, r: &'a Recording, b: &'a Boundary) -> Self {
         Self {
             env,
             r,
@@ -326,7 +325,6 @@ impl<'a> Materializer<'a> {
                 slots: store(),
                 imports: vec![],
                 exports: vec![],
-                prims,
                 rules: vec![],
             },
             exprs: HashMap::new(),
@@ -1087,7 +1085,6 @@ pub fn emit_selected(
     decls: Vec<Declaration>,
     boundary: Boundary,
     names: &[String],
-    prims: c::Digest,
 ) -> R<c::Certificate> {
     if names.is_empty() {
         return error("at least one export must be selected");
@@ -1147,7 +1144,7 @@ pub fn emit_selected(
             requested.difference(&found).collect::<Vec<_>>()
         ));
     }
-    batch.materialize(&env, prims)
+    batch.materialize(&env)
 }
 
 fn record_inductive(
@@ -1325,27 +1322,24 @@ pub fn emit_supported_each(
     env: Env,
     decls: Vec<Declaration>,
     boundary: Boundary,
-    prims: c::Digest,
     output: impl FnMut(usize, &c::Certificate) -> R<String>,
 ) -> R<Vec<ScanEntry>> {
-    emit_supported_limited(env, decls, boundary, prims, None, None, output)
+    emit_supported_limited(env, decls, boundary, None, None, output)
 }
 pub fn emit_supported_limited(
     env: Env,
     decls: Vec<Declaration>,
     boundary: Boundary,
-    prims: c::Digest,
     max_rows: Option<usize>,
     shard: Option<(usize, usize)>,
     output: impl FnMut(usize, &c::Certificate) -> R<String>,
 ) -> R<Vec<ScanEntry>> {
-    emit_supported_filtered(env, decls, boundary, prims, max_rows, (shard, None), output)
+    emit_supported_filtered(env, decls, boundary, max_rows, (shard, None), output)
 }
 pub fn emit_supported_filtered(
     mut env: Env,
     decls: Vec<Declaration>,
     mut boundary: Boundary,
-    prims: c::Digest,
     max_rows: Option<usize>,
     (shard, selected): (Option<(usize, usize)>, Option<&HashSet<usize>>),
     mut output: impl FnMut(usize, &c::Certificate) -> R<String>,
@@ -1383,7 +1377,7 @@ pub fn emit_supported_filtered(
                             unfold_theorems: false,
                         },
                     )?;
-                    Materializer::new(&env, &r, &boundary, prims).finish(&[c.name])
+                    Materializer::new(&env, &r, &boundary).finish(&[c.name])
                 })();
                 let mut entry = match result {
                     Ok(cert) => {
@@ -1448,9 +1442,7 @@ pub fn emit_supported_filtered(
                     for (i, member) in exports {
                         let name = env.name_string(member.name);
                         let certificate = match &admitted {
-                            Ok(()) => {
-                                Materializer::new(&env, &r, &boundary, prims).finish(&[member.name])
-                            }
+                            Ok(()) => Materializer::new(&env, &r, &boundary).finish(&[member.name]),
                             Err(e) => Err(e.clone()),
                         };
                         let entry = match certificate {
@@ -1555,7 +1547,7 @@ pub fn emit_unit(
                     .collect()
             }
         };
-        Materializer::new(env, &r, boundary, [0; 8]).finish(&exports)
+        Materializer::new(env, &r, boundary).finish(&exports)
     })();
     if env.names.len() != names {
         for name in names..env.names.len() {

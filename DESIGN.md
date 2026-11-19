@@ -203,7 +203,7 @@ Components and proposed crates:
 ### 5.2 What the final proof asserts
 
 The verifier holds a root R, a proof, and the expected constants: the verifying-key commitments of
-the kernel, link, and join circuits, and the digest of the primitives table (section 8.10). There are
+the kernel, link, and join circuits. There are
 two join keys, so the verifier expects four key commitments (section 10.3, item 3). If the proof verifies and
 its public values say subject = context = R with the expected constants, then:
 
@@ -235,8 +235,7 @@ leaf of the tree, and every leaf has a valid core.
 ### 5.4 Trusted base
 
 Trusted: the rule catalog and the DSL that compiles it; the hand-written store and hashing AIRs;
-the link and join AIRs; stark-backend's verifier and OpenVM's recursion circuit; Poseidon2; the
-primitives table; and, on the verifier's side, `vlean-hash`, which turns an exported Lean statement
+the link and join AIRs; stark-backend's verifier and OpenVM's recursion circuit; Poseidon2; and, on the verifier's side, `vlean-hash`, which turns an exported Lean statement
 into an address.
 
 A user also trusts Lean's elaborator and lean4export to the extent that the exported kernel-level
@@ -882,18 +881,15 @@ Open questions 2 and 10 cover what remains to be confirmed here.
   limb decomposition. Small operands take a one-row fast path.
 - **String literals.** Expanded to `String.ofList` of characters on demand, at the three places the
   kernel does so.
-- **Primitives table.** The literal and quotient rules must recognise specific constants: `Nat`,
-  its constructors and accelerated operations, `Bool`, `String`, `Char`, `List`, the quotient
-  constants, `Eq`. Lean hardcodes their names. vlean holds their addresses in a small table whose
-  digest is a public value. The accelerated rules are sound only if those addresses denote the real
-  definitions, so the expected digest is fixed per Lean toolchain version and is part of the
-  verifier's configuration. **Revised by the user on 2026-11-18 (Appendix A, row 22): there is no
-  table. The addresses are constants in K's constraints, so K's verifying key is tied to one
-  Lean toolchain, and the `prims` public value is to be removed** (it is still a placeholder in
-  the code; `ROADMAP.md`, next run, step 4). The addresses of `Nat`, `Nat.add`, and `String` that the current
-  rules pin (`vlean_hash::nat_address`, `nat_add_address`, `string_address`) are rederived by a
-  test that runs the importer over the pinned v4.36.0 export `tests/lean/LiteralAdmission.ndjson`
-  (`crates/vlean-import/tests/pinned_addresses.rs`).
+- **Primitive identities.** K pins eight addresses. The `infer-nat` and `check-nat`
+  rules use `Nat`, and their string counterparts use `String`. The `red-nat-zero`
+  and `red-nat-succ` rules use the corresponding Nat constructor. The addition rule
+  uses `Nat.add`. The true and false comparison rules each use `Nat.ble` and the
+  corresponding Bool constructor. Each rule looks up the witness slot on the
+  address bus with eight constant digest limbs. Reference replay compares the slot
+  address with the same digest. The importer test in
+  `crates/vlean-import/tests/pinned_addresses.rs` derives all eight from the pinned
+  Lean v4.36.0 fixture. The kernel verifying key binds these identities (decision 22).
 
 ### 8.11 Batch boundary and public values
 
@@ -919,14 +915,13 @@ certifies an admitted core at each position. The certificate trace uses the supp
 order. Another valid trace may reorder or repeat cores, so linking treats the committed
 sequence as given.
 
-**Public values.** In this backend public values belong to individual AIRs. All three AIRs below
+**Public values.** In this backend public values belong to individual AIRs. Both AIRs below
 are registered as required.
 
 | Value | Exposed by | Meaning |
 |---|---|---|
 | `imports` | import AIR | chained digest of the imported cores, in row order |
 | `exports` | export tree AIR | Merkle root over the exported cores |
-| `prims` | primitives AIR | digest of the primitives table. To be removed: primitives are constants in the constraints (Appendix A, row 22, revised 2026-11-18) |
 
 The kernel proof thus states: if every core in `imports` is valid, every core under `exports` is
 valid. It mentions no tree root, name, or stratum.
@@ -941,8 +936,8 @@ valid. It mentions no tree root, name, or stratum.
 | Typing, reduction, definitional equality, levels | 14 |
 | Declarations: imports, simple kinds, inductive stages, nested, quotient | 10 |
 | Nat arithmetic | 5 |
-| Utilities: range checkers, bitwise lookup, primitives, public values, export tree | 6 |
-| Total | about 56 |
+| Utilities: range checkers, bitwise lookup, public values, export tree | 5 |
+| Total | about 55 |
 
 Budgets per kernel proof under the app preset:
 
@@ -965,7 +960,7 @@ The CPU engine proved and verified the full `PhaseA.lean` batch, including `idPr
 declaration imports. It also verified a two-export Phase A batch and three fixture batches from
 `InitSelected`, `ExistsTrueLeft`, and `EtaDomain`. For each verified proof, the public `exports`
 root matched the canonical `vlean-hash` tree over cores computed directly by `vlean-import` from
-the same Lean export in the requested order. The public import chain and primitives digest also
+the same Lean export in the requested order. The public import chain also
 matched the reference checker. The batches with imports assert the conditional statement of
 section 8.11.
 
@@ -1007,8 +1002,7 @@ the entire key. These are correctness-test parameters. Phase D tracks the produc
 budget for the registered AIRs: 141 at A5, 195 with the selector groups of section 8.13, 198
 since the nested seal has AIRs (section 11.13).
 
-Reproduce the baseline from the checked-in Lean exports with the following command. The test uses
-`[7; 8]` for the fixture primitives digest.
+Reproduce the baseline from the checked-in Lean exports with the following command.
 
 ```sh
 RAYON_NUM_THREADS=4 cargo test --locked --release -p vlean-circuit --lib \
@@ -1319,13 +1313,9 @@ Three circuits, all on BabyBear with Poseidon2.
 
 | Layer | Verifies | Own logic | Public values |
 |---|---|---|---|
-| Kernel K | nothing | section 8 | `imports`, `exports`, `prims` |
-| Link | one K proof, with `VerifierSubCircuit` for K's verifying key | rebuilds the import list and export tree from witness cores and checks them against K's public values; for each import, hashes the leaf with its stratum, checks the stratum is below the batch's, and verifies a Merkle path to C; hashes export leaves at the batch's stratum into S | S, C, `prims`, verifying-key commitments |
-| Join | up to two proofs, each a link proof or a join proof; a missing child counts as `EMPTY` | optional weakening path for each child from its context to C; S = H(S1, S2); equal `prims` and commitments | S, C, `prims`, verifying-key commitments, layer flag, recursion depth |
-
-`prims` in this table and in sections 10.2 and 10.3 is to be removed from K and from the link and
-join public values (Appendix A, row 22, revised 2026-11-18). The link layer still receives every
-public value K exposes.
+| Kernel K | nothing | section 8 | `imports`, `exports` |
+| Link | one K proof, with `VerifierSubCircuit` for K's verifying key | rebuilds the import list and export tree from witness cores and checks them against K's public values; for each import, hashes the leaf with its stratum, checks the stratum is below the batch's, and verifies a Merkle path to C; hashes export leaves at the batch's stratum into S | S, C, verifying-key commitments |
+| Join | up to two proofs, each a link proof or a join proof; a missing child counts as `EMPTY` | optional weakening path for each child from its context to C; S = H(S1, S2); equal commitments | S, C, verifying-key commitments, layer flag, recursion depth |
 
 ### 10.1 How OpenVM's layers recognise their children
 
@@ -1380,7 +1370,7 @@ Reuse from OpenVM:
 - Layer parameters start from the SDK's leaf and internal presets.
 
 The final proof is a join proof with S = C. The native verifier checks it against the top join
-key and compares the propagated commitments and `prims` with the expected constants. No root layer
+key and compares the propagated commitments with the expected constants. No root layer
 or SNARK wrapper is planned for now.
 
 ### 10.3 Stack spike results (roadmap step 1)
@@ -1450,7 +1440,7 @@ commitments.
    child AIR and public-value indices to read, as `VmPvsAir` does, so its constraints are the same
    in every layer. With `continuations_enabled`, the sub-circuit sends every public value of every
    child AIR on `PublicValuesBus` a second time, and the aggregation AIRs must receive each exactly
-   once. The real link layer must therefore consume all of K's public values, `prims` included.
+   once. The real link layer must therefore consume both of K's public digests.
 4. **Constraints on the shape of the tree.** All children of one node are verified against one
    child key (one cached constraint-DAG trace per node), so a node cannot mix a link proof and a
    join proof, or a join-for-link proof and a recursive-join proof. In addition `VerifierPvsAir`
@@ -1692,8 +1682,7 @@ batch is one Lean module, with all declarations it uses from other modules suppl
 A smaller hand-selected batch is allowed for phase A fixtures. The certificate is untrusted
 witness data, not evidence of kernel acceptance; only the A3 checker or K can establish that.
 
-The top-level `Certificate` contains `stores`, `slots`, ordered `imports` and `exports`, the
-`prims` digest, and a flat `rules` list. Certificates carry no version; a certificate must be
+The top-level `Certificate` contains `stores`, `slots`, ordered `imports` and `exports`, and a flat `rules` list. Certificates carry no version; a certificate must be
 replayed with the catalogue it was emitted for (Appendix A, row 53). There is no stratum or accumulator root:
 those belong to linking. There is no compression, deduplication requirement, or failed-search
 history. The import and export vector orders are the hashing orders of `docs/hashing.md`.
@@ -2093,8 +2082,7 @@ this version. All reachable local nodes, including bound imported bodies, must u
 base forms. A source theorem with a hidden literal is rejected during materialization even if
 execution counters observed no excluded operation.
 
-`vlean-certify` emits JSON or bincode from checked-in Lean/export fixtures. It requires an explicit
-caller-supplied canonical `prims` digest; fixture zero limbs do not define a primitive-table hash.
+`vlean-certify` emits JSON or bincode from checked-in Lean/export fixtures.
 `--all-supported` is a coverage mode, emitting independent conditional certificates per supported
 simple declaration with a manifest of successes/failures. Optional recorded-row caps distinguish
 resource-limited attempts; deterministic index shards partition independent scan work. These
@@ -2175,8 +2163,8 @@ The replay profile uses 30-bit store ids and natural fields. Rank width defaults
 and can be narrowed with `check_with_rank_bits` or `--rank-bits`. Rank zero belongs to imports.
 Circuit widths remain in Appendix E. The native digest walk detects cycles across admitted
 slots and expressions. With valid import bindings it returns the ordered import and export
-cores, the zero-seeded import chain, the export root, and the canonical primitives commitment.
-Imports and the primitives commitment require authentication by the caller. Opaque and
+cores, the zero-seeded import chain, and the export root.
+The caller authenticates imports. Opaque and
 block-member address provenance stays conditional on the import core.
 
 Phase A's ten exports, the five selected Init exports, and the two eta fixtures replay and
@@ -2230,8 +2218,7 @@ constant fact only when the matching type or definition body is bound by digest.
 theorem, and definition import addresses are recomputed from their openings. Opaque and
 block-member addresses are commitments of the imported core. The required export AIR reads
 the canonical tree over the prover-selected sequence of cores computed during admission.
-Section 8.11 describes the ordering guarantee. The `prims` AIR exposes the
-placeholder commitment; callers authenticate it. The prover uses the spike's symbolic
+Section 8.11 describes the ordering guarantee. The prover uses the spike's symbolic
 interaction evaluator to generate the Poseidon2 trace and fill every multiplicity.
 
 The Phase A, selected Init, and eta fixtures agree with A3's public commitments. The AIR
@@ -2633,7 +2620,7 @@ each record by its member count.
 | `resource-limit` | The recorder hit its live-row guard or the supervisor stopped the unit at its wall-time or private-memory cap. |
 | `kernel-reject` | Both native attempts failed. |
 | `not-attempted` | A worker exited unexpectedly. Its last reported phase is recorded. |
-| `air-reject` | Trace generation, AIR debugging or the comparison of the three AIR public values failed. |
+| `air-reject` | Trace generation, AIR debugging or the comparison of the two public digests failed. |
 
 The native opaque check runs first, including on blocks. An opaque rejection triggers a retry
 with theorem unfolding. On opaque acceptance, the worker attempts recording even when the
@@ -2645,8 +2632,7 @@ A blocked projection or recursor major carries its refusal to the enclosing stuc
 reduction. Native observations in `steps` are separate and include speculative search.
 
 `--shard I/N` selects unit indices modulo N. `--air` also generates traces, runs the AIR
-debugger and compares the public values with reference replay. The primitive commitment is
-eight zero limbs. Certificates are dropped after replay unless `--keep DIR` is given.
+debugger and compares the public values with reference replay. Certificates are dropped after replay unless `--keep DIR` is given.
 The defaults of 32,768 live recorder rows and 768 MiB of sampled private memory per worker
 allow 16 moderately sized units to run concurrently. The 12-second deadline bounds repeated
 search and rollback even with few live rows. Wall-limit outcomes depend on machine load.
@@ -2920,7 +2906,7 @@ Items a reviewer should verify for every AIR and every rule.
     resistance.
 11. **Pinned keys.** The verifier checks the kernel, link, and join verifying-key commitments.
     Cached commitments are compared by our AIRs.
-12. **Primitives.** The table digest is pinned per Lean version.
+12. **Primitives.** The rule constraints pin primitive addresses for the Lean version (section 8.10).
 13. **Constant facts** come only from import rows and admission rows, at rank 0 and at the
     admission's own rank. Every valid import row is absorbed into `imports`. Every export is
     admitted. An admission split over several rows of one rank (the staged family seal, the
@@ -3138,7 +3124,7 @@ discharged, which yields an honest conditional proof.
 | 40 | Initial rule recording | Opt-in declaration-local catalogue reconstruction after the official port accepts inference/equality; scoped arena handles until batch materialization, unsimplified structural level nodes, nested checkpoints with row/array truncation and journalled memo/metadata rollback (`PORT.md`, section 11.3) | Draft choice in A2 |
 | 41 | Honest rank allocation | Judgment depth is one plus the maximum premise rank; admissions additionally exceed the previous admission rank. Sequential in-memory admission checks before publishing rank-bearing constant facts (section 11.5) | Draft choice in A2 |
 | 42 | Unsupported-step observations | Optional per-declaration counts from the selected kernel-check attempt, conservative candidate/unsupported/rejected/unchecked statuses; reports do not assert certificate support (section 11.6) | Draft choice in A2 |
-| 43 | Initial materialization | Certificate v1 import-only block-member kinds; strict selected batches plus independent conditional per-declaration coverage scans; caller supplies primitive commitment; root digest facts await A4 expansion (section 11.8) | Draft choice in A2 |
+| 43 | Initial materialization | Certificate v1 import-only block-member kinds; strict selected batches plus independent conditional per-declaration coverage scans; primitive commitment superseded by decision 22; root digest facts await A4 expansion (section 11.8) | Draft choice in A2 |
 | 44 | Init target and reconstruction boundary | Define the target by four clauses: (a) the declaration is a kernel candidate (a simple axiom, definition, theorem or opaque accepted by the pure port with theorems opaque and no excluded fragment observations); (b) its own type and value use only the eight base forms; (c) every body the kernel delta-unfolds uses only base forms; (d) its import type interfaces qualify transitively (base forms, existing constants, no quotient interface). Compute this predicate from the pure port independently of recorder errors. Reconstruct admission premises only, with isolated oracle caches/counters, literal-universe congruence and explicit live-row scan budgets. This excludes 639 candidates (386 by unfolded body, 253 by import interface), of which 28 nevertheless emit through alternate base derivations. Three named regressions are enabled; `Std.Rci.size.eq_1` stays an ignored success test, reclassified as a projection representability requirement and not fixed. Coverage is of this predicate, not of every base-derivable declaration. See sections 11.3 and 11.8. | Draft choice awaiting the owner's confirmation |
 | 45 | Naive A4 circuit profile | One AIR per wire rule, 28-bit natural and rank profile over one 16-bit table, axiom prefix membership and inclusion both ways for union, required boundary AIRs (section 11.10) | Draft choice in A4 |
 | 46 | First C1 admission slice | Admit constructor-free singleton sort types and their recursors with one ranked row. Check the canonical recursor syntax against the inductive slot and keep the hashing and certificate transports (section 11.11) | Draft choice in C1 |
@@ -3376,7 +3362,7 @@ assumption elsewhere.
 
 | Item | Decided in |
 |---|---|
-| Confirmation of the nested block encoding (`docs/hashing.md` section 9, specified as implemented and proposed as final, Appendix A row 52); the primitives table digest (`docs/hashing.md` section 10) | the owner's confirmation of decision 38 (row 52; left open on 2026-11-18, assumed meanwhile); the primitives table is dropped (row 22), and with it the item of `docs/hashing.md` section 10 (non-nested blocks are fixed by `docs/hashing.md` section 5.2) |
+| Confirmation of the nested block encoding (`docs/hashing.md` section 9, specified as implemented and proposed as final, Appendix A row 52) | the owner's confirmation of decision 38 (row 52; left open on 2026-11-18, assumed meanwhile) (non-nested blocks are fixed by `docs/hashing.md` section 5.2) |
 | General staged admission and recursor construction, inductive reduction and equality, literals, projections, and quotients | milestones M3 and M4 (current telescope opening and closing, hashing, positivity and admission rules are specified in `docs/rules.md`) |
 | Bit widths of identifiers, ranks, strata, fv-levels, and universe-parameter indices; maximum Merkle path length | real values after step 5 (the toy used 10 bits throughout, section 10.3 item 9) |
 | The real link and join logic (Merkle path AIR, strata checks, weakening) inside the 8 spare AIRs; arity above two; the depth-tolerant `VerifierPvsAir` variant | milestone M2 (layout, key count, and presets fixed by step 1, section 10.3) |

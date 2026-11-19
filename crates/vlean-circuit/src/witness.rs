@@ -896,11 +896,6 @@ impl Witness {
         field(&mut exports, "count", cores.len() as u64)?;
         self.row("exports", exports);
         self.public.insert("exports".into(), root.to_vec());
-        let mut prims = valid();
-        let value = digest(cert.prims)?;
-        limbs(&mut prims, "digest", value);
-        self.row("primitives", prims);
-        self.public.insert("primitives".into(), value.to_vec());
         Ok(())
     }
 

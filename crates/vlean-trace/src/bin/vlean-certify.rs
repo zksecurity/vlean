@@ -13,7 +13,6 @@ fn run() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let mut input = None;
     let mut output = None;
     let mut exports = vec![];
-    let mut prims = None;
     let mut binary = false;
     let mut all_supported = false;
     let mut max_rows = None;
@@ -22,20 +21,6 @@ fn run() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     while let Some(a) = args.next() {
         match a.as_str() {
             "--export" => exports.push(args.next().ok_or("--export needs a name")?),
-            "--prims" => {
-                if prims.is_some() {
-                    return Err("duplicate --prims".into());
-                }
-                let s = args
-                    .next()
-                    .ok_or("--prims needs eight comma-separated limbs")?;
-                let limbs: Vec<u32> = s.split(',').map(str::parse).collect::<Result<_, _>>()?;
-                let d: [u32; 8] = limbs.try_into().map_err(|_| "expected eight limbs")?;
-                if d.iter().any(|x| *x >= 2_013_265_921) {
-                    return Err("noncanonical primitive digest".into());
-                }
-                prims = Some(d);
-            }
             "--scan-indices" => {
                 let path = args
                     .next()
@@ -67,7 +52,7 @@ fn run() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                 max_rows = Some(n);
             }
             "--help" => {
-                println!("vlean-certify INPUT OUTPUT (--export NAME... | --all-supported) --prims limb,limb,limb,limb,limb,limb,limb,limb [--bincode] [--max-rows N] [--scan-shard INDEX/COUNT]");
+                println!("vlean-certify INPUT OUTPUT (--export NAME... | --all-supported) [--bincode] [--max-rows N] [--scan-shard INDEX/COUNT]");
                 return Ok(());
             }
             x if x.starts_with('-') => return Err(format!("unknown option {x}").into()),
@@ -84,7 +69,6 @@ fn run() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     }
     let input = input.ok_or("missing INPUT")?;
     let output = output.ok_or("missing OUTPUT")?;
-    let prims = prims.ok_or("explicit --prims commitment required")?;
     let mut source = vlean_import::Import::new();
     source.read(BufReader::new(File::open(&input)?))?;
     let (env, decls) =
@@ -102,7 +86,6 @@ fn run() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             env,
             decls,
             boundary,
-            prims,
             max_rows,
             (shard, selected.as_ref()),
             |i, cert| {
@@ -141,7 +124,7 @@ fn run() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     if max_rows.is_some() || shard.is_some() {
         return Err("--max-rows and --scan-shard apply only to --all-supported".into());
     }
-    let cert = emit_selected(env, decls, boundary, &exports, prims)?;
+    let cert = emit_selected(env, decls, boundary, &exports)?;
     // Prepare completely before replacing the destination; failed selection leaves it intact.
     let path = Path::new(&output);
     let temp = path.with_extension(format!("tmp-{}", std::process::id()));

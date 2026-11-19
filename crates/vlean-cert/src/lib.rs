@@ -32,7 +32,6 @@ pub struct Certificate {
     pub slots: Store<Slot>,
     pub imports: Vec<Import>,
     pub exports: Vec<Id>,
-    pub prims: Digest,
     pub rules: Vec<RuleInstance>,
 }
 

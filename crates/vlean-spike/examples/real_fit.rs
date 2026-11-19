@@ -17,7 +17,7 @@ use openvm_stark_sdk::config::{
     leaf_params_with_100_bits_security,
 };
 use serde_json::json;
-use vlean_circuit::{KernelCircuit, EXPORTS_AIR, IMPORTS_AIR, PRIMS_AIR};
+use vlean_circuit::{KernelCircuit, EXPORTS_AIR, IMPORTS_AIR};
 use vlean_spike::{
     agg::{AggProver, ChildKind},
     kernel::circuit::proving_ctx,
@@ -133,30 +133,27 @@ fn main() -> Result<()> {
         let proof = measure(&engine, &pk, proving_ctx(&traces), out, names, start)?;
         ensure!(proof.public_values[IMPORTS_AIR] == vlean_hash::from_u32s(checked.import_chain));
         ensure!(proof.public_values[EXPORTS_AIR] == vlean_hash::from_u32s(checked.export_root));
-        ensure!(proof.public_values[PRIMS_AIR] == vlean_hash::from_u32s(checked.prims));
     } else {
         let prefix = Path::new(input);
         let child_vk: MultiStarkVerifyingKey<SC> =
             bincode::deserialize(&fs::read(prefix.with_extension("vk"))?)?;
         let child = Proof::decode_from_bytes(&fs::read(prefix.with_extension("proof"))?)?;
-        let (params, layer, kind, zero_air, children) = match stage.as_str() {
+        let (params, layer, kind, children) = match stage.as_str() {
             "link" => (
                 leaf_params_with_100_bits_security(),
                 VerifierCircuitType::Leaf,
                 ChildKind::Kernel,
-                Some(PRIMS_AIR),
                 vec![child],
             ),
             "join" => (
                 internal_params_with_100_bits_security(),
                 VerifierCircuitType::InternalForLeaf,
                 ChildKind::Standard,
-                None,
                 vec![child.clone(), child],
             ),
             _ => eyre::bail!("unknown stage {stage}"),
         };
-        let agg = AggProver::with_zero_digest(Arc::new(child_vk), params, layer, zero_air);
+        let agg = AggProver::new(Arc::new(child_vk), params, layer);
         let ctx = agg.proving_ctx(&children, kind);
         let names = agg
             .pk

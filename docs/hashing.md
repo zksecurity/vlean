@@ -123,8 +123,7 @@ zero) would be a preimage of Poseidon2, so headers and digests are never confuse
 | 85 | `EXPORT_NODE` | | left, right |
 | 86 | `EXPORT_EMPTY` | | |
 
-Tags 7 to 15, 27 to 31, 35 to 47, 57 to 63, 73 to 79, and 87 and above are reserved (the
-primitives table may need some; nested blocks need none, section 9).
+Tags 7 to 15, 27 to 31, 35 to 47, 57 to 63, 73 to 79, and 87 and above are reserved.
 
 ## 4. Levels, expressions, names
 
@@ -351,4 +350,4 @@ Lean's export (`DESIGN.md` sections 8.9 and 11.13).
 
 ## 10. Not covered
 
-- The primitives table and its digest (`DESIGN.md` section 8.10). Decided with the literal rules.
+Primitive addresses used by kernel rules are specified in `DESIGN.md` section 8.10.

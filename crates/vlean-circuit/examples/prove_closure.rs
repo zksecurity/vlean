@@ -5,7 +5,7 @@ use std::{fs::File, io::Cursor};
 use eyre::{ensure, ContextCompat, Result};
 use openvm_stark_backend::{codec::Encode, StarkEngine};
 use openvm_stark_sdk::config::app_params_with_100_bits_security;
-use vlean_circuit::{KernelCircuit, EXPORTS_AIR, IMPORTS_AIR, PRIMS_AIR};
+use vlean_circuit::{KernelCircuit, EXPORTS_AIR, IMPORTS_AIR};
 use vlean_spike::{kernel::circuit::prove, Engine};
 use vlean_trace::{
     certificate::{emit_selected, Boundary},
@@ -41,8 +41,7 @@ fn run() -> Result<()> {
     let expected_root = vlean_hash::export_tree(&[source.core(index as u32)]);
     let (env, decls) = env::load(Cursor::new(&bytes)).map_err(eyre::Report::msg)?;
     let boundary = Boundary::from_export(&env, &decls, &mut source)?;
-    let prims = [0; 8];
-    let mut cert = emit_selected(env, decls, boundary, &names, prims)?;
+    let mut cert = emit_selected(env, decls, boundary, &names)?;
     ensure!(cert.imports.is_empty(), "incomplete dependency closure");
     // Publish just the theorem. All underlying admission rows remain in the batch.
     let name = vlean_hash::to_u32s(&source.name_digest(source.decls[index].name));
@@ -67,7 +66,6 @@ fn run() -> Result<()> {
         .map_err(|e| eyre::eyre!("verification failed: {e:?}"))?;
     ensure!(proof.public_values[EXPORTS_AIR] == expected_root);
     ensure!(proof.public_values[IMPORTS_AIR] == vlean_hash::ZERO);
-    ensure!(proof.public_values[PRIMS_AIR] == vlean_hash::from_u32s(prims));
     proof.encode(&mut File::create(output)?)?;
     println!(
         "{theorem}: verified, 0 imports, {} admissions in closure",

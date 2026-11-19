@@ -42,7 +42,7 @@ fn emit(names: &[&str]) -> Certificate {
     let (env, ds) = env::load(Cursor::new(NESTED)).unwrap();
     let boundary = Boundary::from_export(&env, &ds, &mut source).unwrap();
     let names = names.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-    let cert = emit_selected(env, ds, boundary, &names, [0; 8]).unwrap();
+    let cert = emit_selected(env, ds, boundary, &names).unwrap();
     check(&cert).unwrap();
     cert
 }

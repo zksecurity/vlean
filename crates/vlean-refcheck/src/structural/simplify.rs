@@ -280,7 +280,6 @@ mod tests {
                 },
                 imports: vec![],
                 exports: vec![],
-                prims: [0; 8],
                 rules: vec![],
             }
         }

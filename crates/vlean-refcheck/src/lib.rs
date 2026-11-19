@@ -1,7 +1,7 @@
 //! Native replay of the kernel certificate catalog.
 //!
 //! Success establishes the conditional batch statement given by the returned
-//! commitments. Callers must authenticate the imports and the primitives digest.
+//! commitments. Callers must authenticate the imports.
 mod boundary;
 mod digest;
 mod direct;
@@ -96,7 +96,6 @@ pub struct CheckedBatch {
     /// Cores in the certificate's export-tree order.
     pub exports: Vec<Core>,
     pub export_root: Digest,
-    pub prims: Digest,
 }
 
 /// Replay all rows, including rows unused by any export.

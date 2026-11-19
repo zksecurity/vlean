@@ -28,8 +28,8 @@ fn must_emit_from(input: &str, name: &str) {
     source.read(Cursor::new(input)).unwrap();
     let (env, ds) = env::load(Cursor::new(input)).unwrap();
     let boundary = Boundary::from_export(&env, &ds, &mut source).unwrap();
-    let cert = emit_selected(env, ds, boundary, &[name.into()], [0; 8])
-        .unwrap_or_else(|e| panic!("{name}: {e}"));
+    let cert =
+        emit_selected(env, ds, boundary, &[name.into()]).unwrap_or_else(|e| panic!("{name}: {e}"));
     assert_eq!(cert.exports.len(), 1);
     support::check_ranked_premises(&cert);
 }
