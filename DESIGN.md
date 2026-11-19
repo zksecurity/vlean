@@ -399,26 +399,56 @@ and no ordering between leaves.
 
 ### 7.2 Coverage statement
 
-`Cov(S, C)`, with S the subject root and C the context root:
+Write E for tagged EMPTY, L(t,a) for the typed leaf of core a at stratum t,
+and N(x,y) for the typed NODE with ordered children x,y (section 10.5).
+A **typed opening** from L(t,a) to C starts at that leaf and folds zero or more
+NODE levels, each with a free sibling digest and a direction bit, to exactly C.
+A “leaf under C” in a context obligation means that such an opening exists.
+This definition applies even when C is a free digest.
 
-> For every leaf under S there is a verified kernel batch proof that exports the leaf's core, and
-> every core that batch imports is the core of a leaf under C whose stratum is strictly smaller.
+**Specified invariant.** For each proved node n with public roots S_n,C_n there
+is a set B_n of verified K proofs with stratum assignments. Keep occurrences
+of (proof,stratum) in the subject construction so that reusing a proof at either
+the same or a different stratum is well-defined. At link, the subject is exactly
+the export tree of its proof, one L(s,a) per committed export occurrence at the
+assigned s, or E for zero exports. Binary join combines the complete child
+subjects with N and takes the union of their batch witnesses. Unary join retains
+the complete left subject and its batch witnesses. These typed constructors
+account for every subject leaf and every export occurrence of the contributing
+proof occurrences. For every import a of every contributing (proof,s), including
+proofs with zero exports, there is a t<s and a typed opening from L(t,a) to C_n.
+This witnesses Cov(S_n,C_n). B_n and the paths are private.
 
-A root R is **valid** when `Cov(R, R)` holds.
+At closure S=C=R, the subject construction gives an actual tree. Under section
+10.5's structured binding assumption, each typed import opening to R puts
+that same leaf among its constructor leaves. Induct on the natural stratum of
+the exported leaf. Every import witness has a strictly smaller stratum and
+hence a valid core by induction. The pinned kernel implication establishes
+validity of the export. This proves section 5.2.
 
 ### 7.3 Rules
 
-| Rule | From | Conclude | Cost |
+“C is a subtree of C′” in the weakening rule means that a checked sequence
+of directed NODE levels starts at C and ends at C′. Append this suffix to
+each typed import opening ending at C. When C=C′ the suffix can be empty.
+A free digest C with no import openings carries no independent assertion of
+subtree membership. Section 10.7 gives the zero-import example.
+
+| Rule | Premises | Conclusion | Cost |
 |---|---|---|---|
-| Link | a kernel proof of `imports |- exports`; a stratum s; for each import a leaf under C with stratum below s | `Cov(E, C)`, with E the tree of the export leaves at stratum s | one recursive verification plus one Merkle path per import |
-| Join | `Cov(S1, C)` and `Cov(S2, C)` | `Cov(H(S1, S2), C)` | one hash, one recursion node |
-| Weaken | `Cov(S, C)` and a Merkle path showing C is a subtree of C' | `Cov(S, C')` | one path, folded into a join node |
-| Empty | nothing | `Cov(EMPTY, C)` | free; lets a join node take a single child |
+| Link | One verified K batch at s and one typed opening to C at t<s for each import | Cov(X,C), where X is its complete tagged export tree | One K verification and the boundary checks in section 10.5 |
+| Binary join | Two present proofs of Cov(X,C) and Cov(Y,C) | Cov(N(X,Y),C) | One join proof, two child verifications and two subject compressions |
+| Weaken | Cov(X,C) and a NODE suffix from C to C′ | Cov(X,C′) | Two compressions per suffix level, folded into the join that uses this child |
+| Empty right slot (unary join) | One present left proof of Cov(X,C), possibly weakened to C′ | Cov(X,C′), with C′=C for an empty suffix | One join proof, one child verification and zero subject compressions |
 
-Weaken is sound because the leaves under C are also leaves under C'. Empty holds vacuously.
-
-A final proof is always a join proof. An environment with a single batch is closed by joining its
-link proof with `EMPTY`.
+Both present children may weaken independently to the same parent context.
+EMPTY in a missing slot contributes zero proofs, exports and imports. Presence
+comes from the verified proof count. A **present** right proof with zero
+exports has subject E and contributes its import obligations. The binary
+output in that case is N(X,E). A unary lift of X outputs X. At an odd batch
+count the planner carries the singleton subtree intact. It inserts no EMPTY
+leaf to round the count up. A final proof is always a join. Close a single
+batch by linking it against its own subject and lifting that link once.
 
 ### 7.4 Why strata
 
@@ -455,14 +485,49 @@ The canonical info of a block member is the hashing spec's encoding of what Lean
 tracer derives different info, that batch's exports will not match R. This is a prover-side
 failure, never a soundness problem.
 
-**Building on a proven library.** Given `Cov(M, M)` for Mathlib and a new development D, set
-R = H(M, D). Link D's batches against C = R, join them to `Cov(D, R)`, weaken `Cov(M, M)` to
-`Cov(M, R)` with a one-step path, and join. The overhead on top of proving D is one recursion node,
-provided the join accepts children of different recursion depths (open question 16; OpenVM's
-`VerifierPvsAir` does not).
+**Planner root and proof count.** For a fixed ordered list of N≥1 batch
+subjects (including their strata), a singleton has its batch root. Otherwise
+split the list after the largest power of two strictly below N and combine
+the two recursively obtained roots with N(left,right), the NODE constructor.
+Only binary joins add theorem-path levels. Proof kinds, depths and positions
+of unary lifts have no input to this root computation.
 
-**Merging two developments.** Given `Cov(X, X)` and `Cov(Y, Y)`, set R = H(X, Y), weaken both, and
-join. One hash and one recursion node. No conflict is possible because nothing is keyed by name.
+Count newly produced proofs, assuming the required batch witnesses and the
+path/depth limits of section 10.7. A link has kind L, a join over links J0,
+and a join over J0 or recursive joins J. Both present children use one key.
+One unary lift takes L to J0, another takes J0 to J. Two J proofs can be
+joined directly at different depths. From scratch the counts are N kernel
+proofs, N links, N−1 binary joins and U unary joins, or **3N−1+U** proofs.
+For minimum lifts on the specified split, U=1 for N=1 and U=0 for N=2.
+For N≥3 the values of U at residues 0,1,2,3 modulo 4 are respectively
+0,2,1,1. To see the count, singleton and two-batch groups have kinds L and
+J0. Larger groups have kind J. A power-of-two group of size at least four
+needs no lifts. At a split with such a left group, only a singleton or pair
+on the right needs new lifts (two or one). A larger right group contributes
+only its own lifts. The three-batch base case lifts the singleton once.
+
+**Building on a proven library.** Given Cov(M,M) and a new development with
+subject D, fix R=H(M,D)=N(M,D). Link the new batches against R. Open the base
+context M to R in one left-child step, at the final join or an earlier lift.
+Existing base proofs are reused. For a single new batch, produce one K proof,
+one link, and lift the link once for a J0 base or twice for a J base. One
+binary join finishes. The totals are **four or five new proofs**, respectively.
+For a larger D the same rule charges one final binary join and the difference
+in kind (0, 1 or 2 unary lifts) between the two ready inputs.
+
+**Merging two developments.** Given closed proofs for X and Y, fix R=N(X,Y).
+Open the two contexts through the left and right NODE positions. For equal
+kinds produce one binary join, including two J children of different depths.
+For J0 with J, lift J0 once and produce one binary join, or **two new proofs**.
+Either child can weaken at a lift. All later lifts may retain that context.
+
+The from-scratch convention fixes one root per ordered batch list. Reuse
+fixes one root per ordered pair of supplied subtrees. These agree when the
+reuse boundary is the canonical split. For four singleton batches the canonical
+root is N(N(a,b),N(c,d)). Appending d to the proven three-batch root gives
+N(N(N(a,b),c),d). Requiring the same digest across those two workflows would
+require regrouping the old proofs or restricting reuse boundaries. Unary lifts
+affect neither digest.
 
 **Upgrading a library.** A batch whose imports and exports are unchanged keeps its kernel proof,
 because the kernel proof mentions no root, name, or stratum. Only linking and joining are redone.
@@ -4759,6 +4824,7 @@ discharged, which yields an honest conditional proof.
 | 62 | Accelerated Nat selector groups | Extend decision 49 beyond inductive admission to the accelerated Nat reductions and their digit helpers. Keep `nat-add-nil` and `nat-add-snoc` together in their own group. Measured in the section 11.17 diagnostic sample, all `red-nat-*` rows plus the addition, product, power, shift and logic helpers accounted for 21,071 of 5,742,632 rows (0.367%) across 29 Init certificates and 177 of 1,998,956 rows (0.0089%) across eight Mathlib certificates. These shares include the constructor reductions and standalone addition. Source: the per-unit `rules` histograms in `docs/reports/recorder-cost.json` at `3dfa1ec`. | Coordinator, 2026-11-19, pending user confirmation |
 | 63 | Link milestone and sizing | Close step 12 for the B1 implementation. Assign three checks to step 14, where decision 57 fixes batch budgets. Measure an exclusive-machine K proof near one million rule rows including peak memory, its pass-through and the two-child level. Repeat the link measurement at the chosen row and memory budgets. Check B2 capacity during key generation as specified in section 10.5. | Coordinator, 2026-11-19 |
 | 64 | Recorder cost priority | Run step 9 before steps 6 to 8. After step 5, 498 of 600 sampled Init units still hit a default cap. The full raised-cap Mathlib scan was estimated at 195 hours. | Coordinator, 2026-11-19 |
+| 65 | Subject of a unary join | With only the left proof present, pass through its subject and check its context or weakening path. The alternative N(X,EMPTY) adds a Merkle level at every lift and makes the planned root depend on key alignment. Pass-through preserves the ordered subject tree, theorem paths and R=N(M,D) through every lift. | Coordinator, pending user confirmation |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
 Rows 19 to 21, 23 to 29, 34, 37, 39, 40, 41, 42, 43, 44, 45, 51, 52, and 57 were written into the draft without being put to the user as questions. They are the
