@@ -1,6 +1,7 @@
 mod adversarial;
 mod groups;
 mod natural_mutations;
+mod negative_nat_certificates;
 mod nested;
 mod primitive_pins;
 mod proving;
@@ -3257,8 +3258,11 @@ fn bezout_certificates_determine_the_gcd() {
     let engine = engine();
     let (_, vk) = circuit.keygen(&engine);
     let cases = natural_operands();
-    for (i, a) in cases.iter().enumerate() {
-        let b = if i == 0 || i == 3 {
+    // Include (0,0), (nonzero,0) and (0,nonzero) explicitly.
+    for (i, a) in cases.iter().chain([&cases[0]]).enumerate() {
+        let b = if i == cases.len() {
+            cases[3].clone()
+        } else if i == 0 || i == 3 {
             BigUint::default()
         } else if i == 1 {
             cases[0].clone()
