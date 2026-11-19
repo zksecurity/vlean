@@ -246,7 +246,11 @@ impl<'a> Stores<'a> {
                     SlotKind::Axiom
                     | SlotKind::Inductive
                     | SlotKind::Constructor
-                    | SlotKind::Recursor => (),
+                    | SlotKind::Recursor
+                    | SlotKind::Quot
+                    | SlotKind::QuotMk
+                    | SlotKind::QuotLift
+                    | SlotKind::QuotInd => (),
                     SlotKind::Definition | SlotKind::Theorem | SlotKind::Opaque => {
                         require(slot.value.is_some(), "admitted slot needs a value")?
                     }

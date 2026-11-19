@@ -8,6 +8,7 @@ mod natural;
 mod nested;
 pub(crate) use nested::{seed_publication, Seeds};
 mod projection;
+mod quotient;
 mod structure;
 use crate::structural::{Fact as StructuralFact, LevelShape, Structural};
 use crate::{canonical, natural, number, require, Error, Result, Stores};
@@ -379,6 +380,19 @@ impl Facts {
         } else if let Some(form) = name.strip_prefix("nested-publish-") {
             let publication = replay.nested_publish(form, hashes)?;
             return self.finish_publication(publication, rank, stores, hashes);
+        } else if let Some(form) = name.strip_prefix("adm-quot-") {
+            let index = match form {
+                "type" => 0,
+                "mk" => 1,
+                "lift" => 2,
+                "ind" => 3,
+                _ => unreachable!(),
+            };
+            let id = replay.quotient_admission(index, hashes)?;
+            let slot = stores.slots.get(id)?;
+            self.judgments
+                .insert((Fact::ConstType(id, slot.u, slot.ty), rank));
+            Fact::Admitted(id)
         } else if name.starts_with("adm-") {
             let id = replay.admission()?;
             let slot = stores.slots.get(id)?;
@@ -886,6 +900,9 @@ impl Replay<'_, '_> {
                 self.structural
                     .premise(StructuralFact::LInst(n("v"), levels, n("e_prime")))?;
                 n("e_prime")
+            }
+            "red-quot-lift" | "red-quot-ind" => {
+                self.quotient_reduction(self.row.rule == "red-quot-lift", hashes)?
             }
             "red-iota" | "red-iota-k" | "red-iota-eta" => self.iota(hashes)?,
             "red-proj" => self.projection_reduction()?,

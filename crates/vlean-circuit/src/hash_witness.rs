@@ -695,6 +695,9 @@ impl<'a> Hashes<'a> {
                 let ty = e(slot.ty);
                 let val = || e(slot.value.expect("expanded admitted body"));
                 let addr = match slot.kind {
+                    ref kind if kind.quotient_index().is_some() => {
+                        hash::quotient::package().members[kind.quotient_index().unwrap()].hashes
+                    }
                     SlotKind::Axiom => hash::axiom(slot.u, &name, ty)?,
                     SlotKind::Definition => hash::definition(slot.u, &name, ty, val())?,
                     SlotKind::Theorem => hash::theorem(slot.u, &name, ty)?,

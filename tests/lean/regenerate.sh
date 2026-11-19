@@ -22,3 +22,5 @@ lean tests/lean/LiteralAdmission.lean -o tests/lean/LiteralAdmission.olean
 "$exporter" LiteralAdmission -- LiteralIndex StringIndex computedLiteralIndex literalZeroIndex literalSuccessorIndex literalBleTrue literalBleFalse literalPower literalBleEqual > tests/lean/LiteralAdmission.ndjson
 lean tests/lean/NatArithmetic.lean -o tests/lean/NatArithmetic.olean
 "$exporter" NatArithmetic -- literalBeqTrue literalBeqFalse literalSub literalSubTrunc literalMul literalDiv literalMod literalGcd literalLand literalLor literalXor literalPow literalShiftL literalShiftR pinDiv pinBeqGreater pinDivZero pinModZero pinGcdLeft pinGcdRight pinShiftLeftZero pinShiftRightZero pinPowBase > tests/lean/NatArithmetic.ndjson
+lean tests/lean/QuotientCases.lean -o tests/lean/QuotientCases.olean
+"$exporter" QuotientCases -- quotIndMajor wrongQuot > tests/lean/QuotientCases.ndjson

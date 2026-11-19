@@ -879,7 +879,7 @@ One rule group per kind:
 | axiom | the declared type t is closed (`lbr` and `fvb` zero), uses only declared universe parameters (`lpb` at most u), and is a type: `Check(t, S)` and `Red(S, sort l)` for some level l |
 | definition, opaque | as axiom; the value is closed and checks at a type definitionally equal to the declared type |
 | theorem | as definition; in addition the declared type is a proposition: the S above reduces to `sort 0` |
-| quotient | `Eq` has the expected shape; the four types are built from a fixed template held in a preprocessed trace |
+| quotient | `Eq` has the expected shape; the AIR pins the four type digests computed from the fixed kernel templates in `vlean-hash/src/quotient.rs` |
 | inductive block | section 8.9; the stages are separate rows at increasing ranks, each providing the constant facts that become available at that stage |
 
 ### 8.9 Inductive types
@@ -975,6 +975,11 @@ Open questions 2 and 10 cover what remains to be confirmed here.
   constructors the tests substitute the other type or constructor and
   supply its genuine constant-type premise. Each certificate fails replay
   at the pin and leaves only the address bus unbalanced in K.
+
+The quotient rules bind five additional constant identities, the address of
+the canonical Eq block member and the four addresses derived from its quotient
+package. These are key constants. The importer test derives all five from
+the pinned export and checks each member's info digest.
 
 ### 8.11 Batch boundary and public values
 
@@ -1328,12 +1333,13 @@ that admits an inductive. The test `standalone_consumers_activate_only_hot_path_
 bus that a standalone AIR looks up and only group members provide must be provided by
 `group-nat-add` or `group-reduction-helpers`.
 
-**Current inventory, measured with app(24).** K has 201 AIRs (173 standalone,
-28 groups with 215 members), 25,454 main columns, 11,434 interactions and
-9,719 constraints. The maxima per AIR are 886 columns, 948 interactions and
+**Current inventory, measured with app(24).** K has 202 AIRs (173 standalone,
+29 groups with 225 members), 25,859 main columns, 11,751 interactions and
+10,275 constraints. Before quotients the respective counts were 201, 28,
+25,454, 11,434 and 9,719. The maxima per AIR are 886 columns, 948 interactions and
 696 constraints. At `d80892e` K had 198 AIRs, 25 groups, 24,596 columns,
 9,349 interactions and 7,920 constraints, with maxima of 886, 336 and 471.
-K meets the local 201-AIR test bound. The key-specific calculation at a
+K meets the local 202-AIR test bound. The key-specific calculation at a
 stacked height of 2^24 gives 100.089831 bits. Section 11.16 records the
 measured leaf shape. The nested
 specification fold and the seal are three new groups (`group-nested-spec`, `group-nested-seal`,
@@ -1347,6 +1353,23 @@ three seal groups, whose facts only nested admission consumes.
 `red-iota-k` gained one `CtorOf` lookup, the three ranked direct-constructor members of
 `group-direct` gained the range check and positivity constraint of their own rank (section 12,
 item 6), and the five unconsumed `tele-*` and `positive-*` members left `group-telescope`. The table above shows the current groups.
+
+The ten members of `group-quotient` share 405 columns. The group has
+317 interaction slots and 556 distinct row constraints. Its maximum
+power-of-two height in isolation is 2^22. Each member uses its own selector.
+The isolated inventory test checks the following measured counts before
+keygen deduplicates equal polynomials. Removing any single assertion or
+interaction from a member changes the corresponding count. The test also
+checks the post-group key totals. This structural check detects deletions
+even when another constraint implies the removed one.
+
+| Row or interaction | Raw constraints | Interactions | Covering tests |
+|---|---:|---:|---|
+| Each of the four quotient admissions | 71 | 30 | `quotient_member_constraint_and_interaction_inventory`, `quotient_admission_requires_eq_and_its_member_template`, `quotient_use_requires_an_admission_provider` |
+| Lift reduction | 118 | 77 | inventory, `quotient_lift_requires_its_sixth_argument`, `real_quotient_exports_and_axioms` |
+| Ind reduction | 116 | 76 | inventory, `quotient_reduction_checks_the_whole_spine`, `quotient_parameters_require_certified_conversion`, `quotient_reduction_requires_the_eliminator_constructor_and_function` |
+| Each of the four import openings | 76 | 11 | inventory, `quotient_imports_pin_the_core_and_the_slot` |
+| All ten selectors, their polynomial rewrites and provider guards | 556 distinct constraints in group | 317 in group | `quotient_members_select_the_standalone_rule_on_real_rows`, `an_unselected_member_counts_nothing`, group key/standalone tests and group inventory |
 
 **Interaction capacity.** With the app(24) key, the total across active AIRs
 of interaction slots times effective height must be below the BabyBear order
@@ -4856,6 +4879,28 @@ store bounds and lengths, and integer fields in import openings and rules.
 The reference checker can additionally request a narrower rank profile.
 The preserved Eq certificate now fails at intake with the same diagnostic in
 both checkers. This change adds no AIR or bus interaction.
+
+### 11.19 Quotients and recorder coverage
+
+Measured on the pinned Init shard 0/100, both replay and four-worker AIR
+went from 541 replayed, 42 capped and three uncovered to 543 replayed,
+42 capped and one String major uncovered. All 541 prior successes retained
+their export roots. By original refusal index, all four admissions, all
+77 import users and 44 of 48 reducer users passed both checkers at default
+caps. Four reducer users hit the row cap. The joint certificate contains
+Quot, Quot.mk, Quot.lift, Quot.ind, Quot.sound and funext. Replay established
+the ordinary axiom admission of Quot.sound and its singleton axiom-set
+digest on funext.
+
+Measured on Mathlib shard 0/50, 12,756 declarations replayed, 2,022
+were capped and five failed reference replay out of 14,783 declarations.
+No declaration stopped at an uncovered quotient or String operation.
+All five failures lacked the structural concatenation demanded by
+`red-iota-k`. Section 11.18 gives the intake profile. The phase-A
+candidate predicate of decision 44 continues to describe the historical
+base fragment. The current coverage harness executes the quotient rules
+independently of that predicate. Commands, resource limits and the five
+failed declaration names are in `docs/reports/quotient-string-run.json`.
 
 ## 12. Security checklist
 

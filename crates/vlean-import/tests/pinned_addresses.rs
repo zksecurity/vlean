@@ -67,3 +67,28 @@ fn natural_arithmetic_addresses_match_the_init_export() {
     );
     assert_eq!(address(&importer, "Nat.sub"), hash::nat_sub_address());
 }
+
+#[test]
+fn quotient_templates_match_the_pinned_export() {
+    let mut importer = vlean_import::Import::new();
+    importer
+        .read(Cursor::new(include_str!(
+            "../../../tests/lean/VectorAttach.ndjson"
+        )))
+        .unwrap();
+    let package = hash::quotient::package();
+    assert_eq!(address(&importer, "Eq"), package.eq);
+    for (name, member) in ["Quot", "Quot.mk", "Quot.lift", "Quot.ind"]
+        .into_iter()
+        .zip(&package.members)
+    {
+        let d = importer
+            .decls
+            .iter()
+            .find(|d| importer.name_string(d.name) == name)
+            .unwrap();
+        assert_eq!(d.address, member.hashes.address, "{name}");
+        assert_eq!(d.info, member.hashes.info, "{name}");
+        assert!(importer.axiom_sets[d.axioms as usize].is_empty());
+    }
+}

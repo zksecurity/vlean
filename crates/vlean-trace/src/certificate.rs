@@ -686,7 +686,7 @@ impl<'a> Materializer<'a> {
             ConstKind::Induct { .. } => c::SlotKind::Inductive,
             ConstKind::Ctor { .. } => c::SlotKind::Constructor,
             ConstKind::Rec { .. } => c::SlotKind::Recursor,
-            _ => return Err(KernelError::quotient_import()),
+            ConstKind::Quot(k) => k.slot_kind(),
         };
         let admitted = self.r.admissions().get(&n).cloned();
         let bind_value = admitted.is_some() || self.unfolded.contains(&u64::from(n));
@@ -834,7 +834,19 @@ impl<'a> Materializer<'a> {
                     None,
                 )
             }
-            _ => unreachable!(),
+            ConstKind::Quot(k) => {
+                let m = &h::quotient::package().members[k.slot_kind().quotient_index().unwrap()];
+                let computed = h::quot_member(
+                    &h::quot_package(&h::quotient::package().eq),
+                    k.slot_kind().quotient_index().unwrap() as u64,
+                    u,
+                    &ty_hash,
+                )?;
+                if computed != m.hashes {
+                    return error("quotient member type mismatch");
+                }
+                (computed.info, Some(computed.address))
+            }
         };
         if frozen
             .info

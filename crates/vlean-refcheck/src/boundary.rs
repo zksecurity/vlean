@@ -155,6 +155,18 @@ fn check_import(
         SlotKind::Constructor => {
             hash::constructor_info(slot.u, n("num_params"), n("num_fields"), &ty)?
         }
+        ref kind @ (SlotKind::Quot | SlotKind::QuotMk | SlotKind::QuotLift | SlotKind::QuotInd) => {
+            let member = &hash::quotient::package().members[kind.quotient_index().unwrap()];
+            require(
+                canonical(import.address)? == member.hashes.address
+                    && slot.u == member.universes
+                    && ty == member.ty
+                    && canonical(slot.name)? == member.name
+                    && axioms == hash::axiom_set(&[])?,
+                "quotient import template mismatch",
+            )?;
+            member.hashes.info
+        }
         SlotKind::Recursor => {
             let mut payload = vec![ty];
             for &rule in &import.recursor_rules {

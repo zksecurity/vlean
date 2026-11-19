@@ -23,6 +23,8 @@ pub(crate) const OPAQUE: u32 = 3;
 pub(crate) const IND: u32 = 4;
 pub(crate) const CTOR: u32 = 5;
 pub(crate) const REC: u32 = 6;
+pub(crate) const QUOT: u32 = 7;
+pub(crate) const QUOT_IND: u32 = 10;
 
 pub(crate) const EXPR_FIELDS: [&str; 8] = ["kind", "x", "y", "z", "lbr", "fvb", "lpb", "ax"];
 pub(crate) const LEVEL_FIELDS: [&str; 6] = ["kind", "x", "y", "lpb", "zero", "positive"];
@@ -369,7 +371,7 @@ pub(crate) fn slot_air() -> Spec {
     let payload: [E; 23] = row.clone().try_into().unwrap();
     let slot = Slot::from(payload);
     s.range(&v, slot.kind.clone());
-    s.le(&v, slot.kind.clone(), c(REC));
+    s.le(&v, slot.kind.clone(), c(QUOT_IND));
     s.range(&v, slot.u.clone());
     s.range(&v, slot.rank.clone());
     s.boolean(v.clone(), slot.has_value.clone());

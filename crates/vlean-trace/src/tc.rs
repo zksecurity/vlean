@@ -24,9 +24,6 @@ pub struct KernelError(pub String, ErrorKind, Refusal);
 /// search disposition is independent: a tagged mismatch can still backtrack.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
-    QuotientReduction,
-    QuotientAdmission,
-    QuotientImport,
     NatOperation(&'static str),
     NatSuccLiteral,
     StringLiteralExpansion,
@@ -38,9 +35,6 @@ pub enum Refusal {
 impl Refusal {
     pub fn label(self) -> &'static str {
         match self {
-            Self::QuotientReduction => "quotient-reduction",
-            Self::QuotientAdmission => "quotient-admission",
-            Self::QuotientImport => "quotient-import",
             Self::NatOperation(op) => op,
             Self::NatSuccLiteral => "Nat.succ",
             Self::StringLiteralExpansion => "string-literal-expansion",
@@ -64,19 +58,11 @@ impl Refusal {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ErrorKind {
     Operational,
-    QuotientImport,
     NotApplicable,
 }
 impl KernelError {
     pub fn operational(message: String) -> Self {
         Self(message, ErrorKind::Operational, Refusal::Other)
-    }
-    pub(crate) fn quotient_import() -> Self {
-        Self(
-            "quotient import not supported by certificate v1".into(),
-            ErrorKind::QuotientImport,
-            Refusal::QuotientImport,
-        )
     }
     pub fn refusal(&self) -> Refusal {
         self.2
@@ -84,9 +70,6 @@ impl KernelError {
     pub(crate) fn with_refusal(mut self, cause: Refusal) -> Self {
         self.2 = cause;
         self
-    }
-    pub fn is_quotient_import(&self) -> bool {
-        self.1 == ErrorKind::QuotientImport
     }
     /// A reconstruction rule does not apply or cannot be represented; try an alternative.
     pub(crate) fn not_applicable(message: impl Into<String>) -> Self {

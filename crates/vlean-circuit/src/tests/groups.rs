@@ -37,7 +37,7 @@ use crate::{
 /// The recursion verifier's limit on the AIRs of a child key (`VerifierSubCircuit`).
 const RECURSION_AIR_LIMIT: usize = 256;
 /// The kernel's own budget, leaving room for more rule AIRs below the limit.
-const AIR_TARGET: usize = 201;
+const AIR_TARGET: usize = 202;
 
 const LOGUP: &str = "LogUp multiset equality check failed.";
 
@@ -1113,4 +1113,91 @@ fn arithmetic_group_rows_enforce_selectors_and_provider_guards() {
             fixture.set(air, values.len(), &padding);
         }
     }
+}
+
+#[test]
+fn quotient_members_select_the_standalone_rule_on_real_rows() {
+    use super::quotient::{EXPORTS, IND, PACKAGE};
+    let mut seen = std::collections::BTreeSet::new();
+    for (source, names) in [
+        (PACKAGE, EXPORTS),
+        (IND, &["quotIndMajor"][..]),
+        (PACKAGE, &["funext"][..]),
+        (PACKAGE, &["Quot.ind"][..]),
+    ] {
+        let fixture = Fixture::from_source(source, names);
+        let (air, group, rows) = fixture
+            .member_rows()
+            .into_iter()
+            .find(|(_, g, _)| g.name == "group-quotient")
+            .unwrap();
+        let values = fixture.rows(air);
+        for (r, i) in rows {
+            if !seen.insert(group.members()[i].name.clone()) {
+                continue;
+            }
+            let member = group.member_values(i, &values[r]);
+            for col in 1..member.len() {
+                let mut changed = member.clone();
+                changed[col] += F::ONE;
+                let row = group.place(i, &changed);
+                let grouped = fixture.failures(air, group, &row);
+                assert_eq!(
+                    grouped.is_empty(),
+                    group.standalone_failures(i, &changed).is_empty()
+                );
+                assert!(grouped
+                    .iter()
+                    .all(|l| l.member_constraint().is_none_or(|active| active == i)));
+            }
+        }
+    }
+    assert_eq!(seen.len(), 10, "{seen:?}");
+}
+
+// Count individual entries per member before keygen deduplicates identical
+// polynomials. This also detects deletion of an implied or duplicate assertion.
+#[test]
+fn quotient_member_constraint_and_interaction_inventory() {
+    let circuit = KernelCircuit::new();
+    let (air, group) = groups(&circuit)
+        .find(|(_, g)| g.name == "group-quotient")
+        .unwrap();
+    let (_, vk) = circuit.keygen(&engine());
+    let key = &vk.inner.per_air[air].symbolic_constraints;
+    assert_eq!(key.constraints.constraint_idx.len(), 556);
+    assert_eq!(key.interactions.len(), 317);
+    let entries: Vec<_> = group
+        .members()
+        .iter()
+        .map(|s| {
+            let width = TraceWidth {
+                preprocessed: None,
+                cached_mains: vec![],
+                common_main: s.width(),
+            };
+            (
+                get_symbolic_builder::<F, _>(s, &width)
+                    .constraints()
+                    .constraints
+                    .len(),
+                s.bus_roles().count(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        entries,
+        [
+            (71, 30),
+            (71, 30),
+            (71, 30),
+            (71, 30),
+            (118, 77),
+            (116, 76),
+            (76, 11),
+            (76, 11),
+            (76, 11),
+            (76, 11)
+        ]
+    );
 }

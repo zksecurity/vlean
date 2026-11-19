@@ -582,6 +582,9 @@ pub(crate) fn declaration_hash(
     value: Option<hash::Digest>,
 ) -> Result<hash::AddrInfo> {
     Ok(match kind {
+        kind if kind.quotient_index().is_some() => {
+            hash::quotient::package().members[kind.quotient_index().unwrap()].hashes
+        }
         SlotKind::Axiom => hash::axiom(u, &name, &ty)?,
         SlotKind::Theorem => hash::theorem(u, &name, &ty)?,
         SlotKind::Definition => {

@@ -469,10 +469,7 @@ impl Recording {
                                     return Err(error);
                                 }
                             }
-                            if !matches!(
-                                error.refusal(),
-                                Refusal::QuotientReduction | Refusal::Other
-                            ) {
+                            if error.refusal() != Refusal::Other {
                                 *stuck = error.refusal();
                             }
                             return Ok((e, None));

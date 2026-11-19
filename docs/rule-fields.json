@@ -7348,6 +7348,208 @@
       "ranked": false,
       "conclusion": "ScopeClear(e,hidden)",
       "premises": []
+    },
+    {
+      "rule": "adm-quot-type",
+      "fields": {
+        "c": "slot",
+        "eq": "slot",
+        "S": "expression"
+      },
+      "ranked": true,
+      "conclusion": "Admitted(c)",
+      "premises": [
+        {
+          "fact": "ConstType(eq,1,type(eq))"
+        },
+        {
+          "fact": "Check(type(c),S)"
+        }
+      ]
+    },
+    {
+      "rule": "adm-quot-mk",
+      "fields": {
+        "c": "slot",
+        "eq": "slot",
+        "S": "expression"
+      },
+      "ranked": true,
+      "conclusion": "Admitted(c)",
+      "premises": [
+        {
+          "fact": "ConstType(eq,1,type(eq))"
+        },
+        {
+          "fact": "Check(type(c),S)"
+        }
+      ]
+    },
+    {
+      "rule": "adm-quot-lift",
+      "fields": {
+        "c": "slot",
+        "eq": "slot",
+        "S": "expression"
+      },
+      "ranked": true,
+      "conclusion": "Admitted(c)",
+      "premises": [
+        {
+          "fact": "ConstType(eq,1,type(eq))"
+        },
+        {
+          "fact": "Check(type(c),S)"
+        }
+      ]
+    },
+    {
+      "rule": "adm-quot-ind",
+      "fields": {
+        "c": "slot",
+        "eq": "slot",
+        "S": "expression"
+      },
+      "ranked": true,
+      "conclusion": "Admitted(c)",
+      "premises": [
+        {
+          "fact": "ConstType(eq,1,type(eq))"
+        },
+        {
+          "fact": "Check(type(c),S)"
+        }
+      ]
+    },
+    {
+      "rule": "red-quot-lift",
+      "fields": {
+        "c": "slot",
+        "k": "slot",
+        "e": "expression",
+        "e_prime": "expression",
+        "head": "expression",
+        "ctor_head": "expression",
+        "major": "expression",
+        "mk": "expression",
+        "function": "expression",
+        "x": "expression",
+        "fx": "expression",
+        "args": "expression_array",
+        "prefix": "expression_array",
+        "through": "expression_array",
+        "tail": "expression_array",
+        "ctor_args": "expression_array",
+        "alpha": "expression",
+        "ctor_alpha": "expression",
+        "relation": "expression",
+        "ctor_relation": "expression",
+        "first": "level_array",
+        "vs": "level_array"
+      },
+      "ranked": true,
+      "conclusion": "Red(e,e_prime)",
+      "premises": [
+        {
+          "fact": "ConstType(c,u(c),type(c))"
+        },
+        {
+          "fact": "ConstType(k,1,type(k))"
+        },
+        {
+          "fact": "Red(major,mk)",
+          "optional_equal": [
+            "major",
+            "mk"
+          ]
+        },
+        {
+          "fact": "DefEq(alpha,ctor_alpha)",
+          "optional_equal": [
+            "alpha",
+            "ctor_alpha"
+          ]
+        },
+        {
+          "fact": "DefEq(relation,ctor_relation)",
+          "optional_equal": [
+            "relation",
+            "ctor_relation"
+          ]
+        },
+        {
+          "fact": "LvlEqA(first,vs)",
+          "optional_equal": [
+            "first",
+            "vs"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "red-quot-ind",
+      "fields": {
+        "c": "slot",
+        "k": "slot",
+        "e": "expression",
+        "e_prime": "expression",
+        "head": "expression",
+        "ctor_head": "expression",
+        "major": "expression",
+        "mk": "expression",
+        "function": "expression",
+        "x": "expression",
+        "fx": "expression",
+        "args": "expression_array",
+        "prefix": "expression_array",
+        "through": "expression_array",
+        "tail": "expression_array",
+        "ctor_args": "expression_array",
+        "alpha": "expression",
+        "ctor_alpha": "expression",
+        "relation": "expression",
+        "ctor_relation": "expression",
+        "first": "level_array",
+        "vs": "level_array"
+      },
+      "ranked": true,
+      "conclusion": "Red(e,e_prime)",
+      "premises": [
+        {
+          "fact": "ConstType(c,u(c),type(c))"
+        },
+        {
+          "fact": "ConstType(k,1,type(k))"
+        },
+        {
+          "fact": "Red(major,mk)",
+          "optional_equal": [
+            "major",
+            "mk"
+          ]
+        },
+        {
+          "fact": "DefEq(alpha,ctor_alpha)",
+          "optional_equal": [
+            "alpha",
+            "ctor_alpha"
+          ]
+        },
+        {
+          "fact": "DefEq(relation,ctor_relation)",
+          "optional_equal": [
+            "relation",
+            "ctor_relation"
+          ]
+        },
+        {
+          "fact": "LvlEqA(first,vs)",
+          "optional_equal": [
+            "first",
+            "vs"
+          ]
+        }
+      ]
     }
   ],
   "imports": [
@@ -7410,6 +7612,34 @@
         "num_minors": "natural",
         "k": "natural",
         "num_rules": "natural",
+        "type": "digest"
+      }
+    },
+    {
+      "kind": "quot",
+      "fields": {
+        "u": "natural",
+        "type": "digest"
+      }
+    },
+    {
+      "kind": "quot_mk",
+      "fields": {
+        "u": "natural",
+        "type": "digest"
+      }
+    },
+    {
+      "kind": "quot_lift",
+      "fields": {
+        "u": "natural",
+        "type": "digest"
+      }
+    },
+    {
+      "kind": "quot_ind",
+      "fields": {
+        "u": "natural",
         "type": "digest"
       }
     }

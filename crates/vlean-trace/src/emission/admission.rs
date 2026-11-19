@@ -74,14 +74,9 @@ impl Recording {
                 | ConstKind::Def { .. }
                 | ConstKind::Thm { .. }
                 | ConstKind::Opaque { .. }
+                | ConstKind::Quot(_)
         ) {
-            return Self::unsupported("admission outside the base calculus").map_err(|e| {
-                e.with_refusal(if matches!(c.kind, ConstKind::Quot(_)) {
-                    Refusal::QuotientAdmission
-                } else {
-                    Refusal::Other
-                })
-            });
+            return Self::unsupported("admission outside the base calculus");
         }
         let result = {
             let recording = std::mem::take(self);
@@ -114,11 +109,7 @@ impl Recording {
             ConstKind::Induct { .. } => (SlotKind::Inductive, None),
             ConstKind::Ctor { .. } => (SlotKind::Constructor, None),
             ConstKind::Rec { .. } => (SlotKind::Recursor, None),
-            _ => {
-                return Err(KernelError::operational(
-                    "admitted constant kind changed".into(),
-                ))
-            }
+            ConstKind::Quot(k) => (k.slot_kind(), None),
         };
         if admitted.ty != c.ty
             || admitted.lparams != c.lparams
@@ -195,6 +186,36 @@ impl Recording {
             return Err(KernelError::operational(
                 "duplicate recorded admission".into(),
             ));
+        }
+        if let ConstKind::Quot(k) = c.kind {
+            let name = match k {
+                crate::env::QuotKind::Type => "adm-quot-type",
+                crate::env::QuotKind::Ctor => "adm-quot-mk",
+                crate::env::QuotKind::Lift => "adm-quot-lift",
+                crate::env::QuotKind::Ind => "adm-quot-ind",
+            };
+            let eq = tc
+                .env
+                .prims
+                .eq
+                .and_then(|n| tc.env.get(n))
+                .ok_or_else(|| KernelError::operational("Eq missing".into()))?;
+            let eq_rank = self.constant_fact_rank(eq)?;
+            let eq_name = eq.name;
+            let (sort, check) = self.infer(tc, c.ty, false)?;
+            let rank = self.push_with_floor(
+                name,
+                &[
+                    ("c", c.name as u64),
+                    ("eq", eq_name as u64),
+                    ("S", sort as u64),
+                ],
+                &[(0, eq_rank), (1, check)],
+                true,
+                self.last_admission_rank,
+            )?;
+            self.publish_admission(c, k.slot_kind(), None, axioms, rank);
+            return Ok(rank);
         }
         let (name, kind, value) = match c.kind {
             ConstKind::Axiom => ("adm-axiom", SlotKind::Axiom, None),

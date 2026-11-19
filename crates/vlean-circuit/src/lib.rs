@@ -105,7 +105,7 @@ impl KernelCircuit {
             hash_air::digest_claim("ladigest", Bus::LevelsHash),
         ];
         specs.extend((0..4).map(expression_air));
-        specs.extend((AXIOM..=REC).map(boundary::import_opening));
+        specs.extend((AXIOM..=QUOT_IND).map(boundary::import_opening));
         specs.extend([BVAR, SORT, CONST, APP, LAM, PI, LET, PROJ].map(hash_air::expression_hash));
         specs.extend([ZERO, PARAM, SUCC, MAX, IMAX].map(hash_air::level_hash));
         specs.extend(hash_air::block_hash_airs());

@@ -47,6 +47,18 @@ pub enum QuotKind {
     Ind,
 }
 
+impl QuotKind {
+    pub fn slot_kind(self) -> vlean_cert::SlotKind {
+        use vlean_cert::SlotKind;
+        match self {
+            Self::Type => SlotKind::Quot,
+            Self::Ctor => SlotKind::QuotMk,
+            Self::Lift => SlotKind::QuotLift,
+            Self::Ind => SlotKind::QuotInd,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RecRule {
     pub ctor: N,
@@ -161,6 +173,7 @@ pub struct Prims {
     pub char: Option<N>,
     pub char_of_nat: Option<N>,
     pub eager_reduce: Option<N>,
+    pub eq: Option<N>,
     pub quot: Option<N>,
     pub quot_mk: Option<N>,
     pub quot_lift: Option<N>,
@@ -468,6 +481,7 @@ fn prims(env: &Env) -> Prims {
         char: g("Char"),
         char_of_nat: g("Char.ofNat"),
         eager_reduce: g("eagerReduce"),
+        eq: g("Eq"),
         quot: g("Quot"),
         quot_mk: g("Quot.mk"),
         quot_lift: g("Quot.lift"),

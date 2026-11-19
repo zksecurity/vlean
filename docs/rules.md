@@ -1369,7 +1369,7 @@ admission-span   0 < first < last < 2^rank_bits                                 
 `AdmissionSpan(owner, first, last)` reserves the rank interval `[first, last]` for the staged
 admission of the ordered type array `owner` (section 9.3). It is unranked and produces no
 constant or admission fact. Besides these staged intervals, every rank `q` of an `adm-axiom`,
-`adm-def`, `adm-thm`, `adm-opaque`, `adm-empty`, `adm-direct`, or `adm-direct-prop` row is a
+`adm-def`, `adm-thm`, `adm-opaque`, `adm-empty`, `adm-direct`, `adm-direct-prop` or section 9.4 quotient admission row is a
 point interval `[q, q]` (the circuit's row `AdmissionSpan(0, q, q)` with owner `0`, which those
 rows look up). Global condition: all intervals of a batch, staged and point, are strictly
 disjoint (the reference checker sorts them; the circuit's span table is sorted with
@@ -2492,6 +2492,77 @@ simplification (section 3.10). Different equivalent spellings yield different re
 types, hence different recursor infos at the same address. Every spelling is sound; the honest
 recorder reproduces the kernel's (section 3.10, `DESIGN.md` sections 8.9 and 11.13).
 
+### 9.4 Quotient package
+
+Let E be the fixed address of the pinned Init Eq inductive. It is derived from
+the singleton Eq block with one universe, two parameters and its sole
+constructor Eq.refl, including both names and both block-relative types.
+Let P = hash(ADDR_QUOT_PKG; E) and Q_i = hash(ADDR_QUOT [i]; P).
+The following are fixed closed templates, with binder names shown only to
+indicate scope. Constants in a template denote their addresses. The variable u
+is parameter 0 and v is parameter 1.
+
+    Q0.{u}   : ∀ (α : Sort u) (r : α → α → Prop), Sort u
+    Q1.{u}   : ∀ (α : Sort u) (r : α → α → Prop) (a : α), Q0.{u} α r
+    Q2.{u,v} : ∀ (α : Sort u) (r : α → α → Prop) (β : Sort v) (f : α → β),
+                  (∀ a b : α, r a b → E.{v} β (f a) (f b)) → Q0.{u} α r → β
+    Q3.{u}   : ∀ (α : Sort u) (r : α → α → Prop) (β : Q0.{u} α r → Prop),
+                  (∀ a : α, β (Q1.{u} α r a)) → ∀ q : Q0.{u} α r, β q
+
+For each fixed index i, its admission row adm-quot-{type,mk,lift,ind}
+reserves the point span at q. A slot at the fixed Eq address E provides
+ConstType(eq,1,type(eq)) strictly below q. Its type digest is the canonical
+Eq type digest. The Eq address already commits both names, types, the
+constructor count, the parameter count and the inductive member index.
+This is a sufficient instance of check_eq_type in the pinned kernel.
+
+The member slot has the corresponding quotient kind, name digest, universe
+count, no value and admission rank q. Its closed type t must hash to the
+fixed template digest T_i. Check(t,S) strictly below q types every constant
+occurrence in this Pi/application template. Thus each referenced Q0, Q1
+or E is available at a lower rank, even if two local slots denote one address.
+The template fixes the result sort and all dependencies. The member and
+its type must carry the empty axiom-set digest. Eq has an axiom-free
+block and the only other references are earlier quotient members with the
+same empty set. The rule publishes Address(c)=Q_i, ConstType(c,n_i,t) and
+Admitted(c) at q and the corresponding export core. Soundness follows by
+projecting the selected member from the unique package the kernel installs
+over this Eq, identifying declarations by address as in DESIGN section 5.5. No certificate field selects a template other than by its
+fixed rule and corresponding slot kind.
+
+Each quotient import opening has the corresponding quotient slot kind.
+It binds its name, address Q_i, u=n_i, T_i and empty axiom set, and hashes
+the core in the ordinary import chain with info hash(INFO_QUOT [n_i]; T_i).
+A type binding checks Digest(type(c))=T_i and gives ConstType at rank zero.
+check-const instantiates this type at exactly n_i levels. There is no value.
+
+For red-quot-lift and red-quot-ind, Spine(e)=(const(c,us),args).
+For lift use i=2 and m=5. For ind use i=3 and m=4. Both head slots must have the indicated quotient member kind. Address(c)=Q_i and ConstType(c,n_i,type(c))
+has smaller rank. Split args as a prefix of exactly m arguments, the major,
+then a possibly empty tail, with m=5 for lift and m=4 for ind. The function
+is entry 3 of the prefix, counting from zero. Require strictly smaller
+Red(major,mk) unless the two expression IDs agree. Spine(mk) must be
+(const(k,vs),ctor_args) with exactly three arguments and last entry x.
+Require Address(k)=Q_1 and smaller-rank ConstType(k,1,type(k)).
+The result is Apps(app(function,x),tail).
+
+On a well-typed eliminator application, the major has type Q0.{u} α r.
+Subject reduction gives the same type to the exposed constructor. Its
+saturated constructor type is Q0.{u'} α' r'. The row opens entries 0 and 1 of both argument arrays and requires
+smaller DefEq premises between the corresponding carriers and relations.
+It takes the first universe from the eliminator (the prefix of its two
+levels for lift, its sole level for ind), and requires a smaller LvlEqA
+premise comparing this singleton with the constructor levels. Identical
+IDs discharge the corresponding optional premise. These premises directly
+certify the conversions needed by the formal equation. Hence x can be passed to the function expecting α. The C++ kernel
+does not test syntactic equality of the parameters or universes.
+For lift, the equation returns f x at β. For ind, the fourth argument h
+takes x to a proof of the motive applied to Q1 α r x, convertible to the
+motive applied to the original major. Both proofs inhabit that proposition,
+so proof irrelevance gives the equality in the formal target. quot.h performs exactly these two head steps and
+reapplies the same trailing arguments in order. check-const has already
+fixed the universe arities whenever the input is well typed.
+
 ## 10. Batch boundary
 
 **Import rows** (section 8.11). Each row looks up `Slot(c, kind, u, t, v)`, holds a core and its
@@ -2560,7 +2631,7 @@ rule of the theory and vlean needs none.
 | `reduce_bin_nat_pred` for `Nat.beq` | `red-nat-beq-{true,less,greater}`, section 7.1 |
 | `reduce_bin_nat_op`, `reduce_pow`, and shifts | sub, mul, div, mod, gcd, pow, land, lor, xor, shiftLeft and shiftRight rules, section 7.1 |
 | `try_string_lit_expansion`, string literal majors in `inductive_reduce_rec` | not covered (section 13) |
-| quotient reduction (`quot_reduce_rec`) | not covered (section 13) |
+| quotient reduction (`quot_reduce_rec`) | `red-quot-lift` and `red-quot-ind`, section 9.4 |
 | `add_inductive` and `elim_nested_inductive_fn` (`inductive.cpp`) | admission, sections 9.1 to 9.3 |
 | `mdata` | stripped at import |
 
@@ -2577,7 +2648,6 @@ tracer of step 5 checks this empirically), not on a translation of lean4lean der
 
 ## 13. Not covered
 
-- Quotients (`Quot`, `Quot.mk`, `Quot.lift`, `Quot.ind` and `quot_reduce_rec`).
 - The conversion of a `String` literal major premise to a constructor application in iota
   reduction, and `try_string_lit_expansion` (milestone C2).
 - A declaration that needs one of these has no certificate; nothing unsound follows.
@@ -3005,6 +3075,12 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `reverse-nil` | EA: `xs` | `ArrayReverse(xs,xs)` | — |
 | `reverse-snoc` | E: `x`; EA: `args, nil, out, p, prev, xs` | `ArrayReverse(xs,out)` | — |
 | `scope-clear` | E: `e`; EA: `hidden` | `ScopeClear(e,hidden)` | — |
+| `adm-quot-type` | C: `c, eq`; E: `S` | `Admitted(c)` @r | 0: `ConstType(eq,1,type(eq))`; 1: `Check(type(c),S)` |
+| `adm-quot-mk` | C: `c, eq`; E: `S` | `Admitted(c)` @r | 0: `ConstType(eq,1,type(eq))`; 1: `Check(type(c),S)` |
+| `adm-quot-lift` | C: `c, eq`; E: `S` | `Admitted(c)` @r | 0: `ConstType(eq,1,type(eq))`; 1: `Check(type(c),S)` |
+| `adm-quot-ind` | C: `c, eq`; E: `S` | `Admitted(c)` @r | 0: `ConstType(eq,1,type(eq))`; 1: `Check(type(c),S)` |
+| `red-quot-lift` | C: `c, k`; E: `e, e_prime, head, ctor_head, major, mk, function, x, fx, alpha, ctor_alpha, relation, ctor_relation`; EA: `args, prefix, through, tail, ctor_args`; LA: `first, vs` | `Red(e,e_prime)` @r | 0: `ConstType(c,u(c),type(c))`; 1: `ConstType(k,1,type(k))`; 2: `Red(major,mk)` ? (`major=mk`); 3: `DefEq(alpha,ctor_alpha)` ? (`alpha=ctor_alpha`); 4: `DefEq(relation,ctor_relation)` ? (`relation=ctor_relation`); 5: `LvlEqA(first,vs)` ? (`first=vs`) |
+| `red-quot-ind` | C: `c, k`; E: `e, e_prime, head, ctor_head, major, mk, function, x, fx, alpha, ctor_alpha, relation, ctor_relation`; EA: `args, prefix, through, tail, ctor_args`; LA: `first, vs` | `Red(e,e_prime)` @r | 0: `ConstType(c,u(c),type(c))`; 1: `ConstType(k,1,type(k))`; 2: `Red(major,mk)` ? (`major=mk`); 3: `DefEq(alpha,ctor_alpha)` ? (`alpha=ctor_alpha`); 4: `DefEq(relation,ctor_relation)` ? (`relation=ctor_relation`); 5: `LvlEqA(first,vs)` ? (`first=vs`) |
 
 ### 14.2 Import info fields
 
@@ -3022,6 +3098,10 @@ address binding the value. `type` and `value` are digests, not local expression 
 | inductive | `u`, `num_params`, `num_indices`, `num_ctors`, `is_rec` | `type` |
 | constructor | `u`, `num_params`, `num_fields` | `type` |
 | recursor | `u`, `num_params`, `num_indices`, `num_motives`, `num_minors`, `k`, `num_rules` | `type` |
+| quot | `u` | `type` |
+| quot_mk | `u` | `type` |
+| quot_lift | `u` | `type` |
+| quot_ind | `u` | `type` |
 
 A3 binds `u` to the slot's universe count and recomputes the kind-tagged info digest using
 `docs/hashing.md` section 5.1. Type/value binding flags govern which local expression digests

@@ -1,0 +1,287 @@
+{
+  "toolchain": "Lean 4.36.0",
+  "intake": "e88ce4a",
+  "init_gates": {
+    "next7-control": {
+      "units": 586,
+      "declarations": 601,
+      "caps": {
+        "live_rows": 32768,
+        "wall_seconds": 12,
+        "private_mib": 768
+      },
+      "command": "/root/vlean/target/release/vlean-coverage /root/vlean-ext/exports/init.ndjson target/next7-control --shard 0/100 --delegated-memory --jobs 4",
+      "unit_classes": {
+        "ok": 541,
+        "uncovered": 3,
+        "recorder-defect": 0,
+        "replay-reject": 0,
+        "resource-limit": 42,
+        "kernel-reject": 0,
+        "not-attempted": 0,
+        "air-reject": 0
+      },
+      "classes": {
+        "ok": 556,
+        "uncovered": 3,
+        "recorder-defect": 0,
+        "replay-reject": 0,
+        "resource-limit": 42,
+        "kernel-reject": 0,
+        "not-attempted": 0,
+        "air-reject": 0
+      },
+      "refused_steps": {
+        "uncovered": {
+          "quotient-import": 1,
+          "quotient-reduction": 1,
+          "string-literal-major": 1
+        }
+      },
+      "wall_seconds": 51.935,
+      "peak_memory_bytes": 1140363264,
+      "input_sha256": "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba",
+      "previously_replayed_same_root": 541
+    },
+    "next7-control-air": {
+      "units": 586,
+      "declarations": 601,
+      "caps": {
+        "live_rows": 32768,
+        "wall_seconds": 12,
+        "private_mib": 768
+      },
+      "command": "/root/vlean/target/release/vlean-coverage /root/vlean-ext/exports/init.ndjson target/next7-control-air --shard 0/100 --delegated-memory --jobs 4 --air",
+      "unit_classes": {
+        "ok": 541,
+        "uncovered": 3,
+        "recorder-defect": 0,
+        "replay-reject": 0,
+        "resource-limit": 42,
+        "kernel-reject": 0,
+        "not-attempted": 0,
+        "air-reject": 0
+      },
+      "classes": {
+        "ok": 556,
+        "uncovered": 3,
+        "recorder-defect": 0,
+        "replay-reject": 0,
+        "resource-limit": 42,
+        "kernel-reject": 0,
+        "not-attempted": 0,
+        "air-reject": 0
+      },
+      "refused_steps": {
+        "uncovered": {
+          "quotient-import": 1,
+          "quotient-reduction": 1,
+          "string-literal-major": 1
+        }
+      },
+      "wall_seconds": 99.956,
+      "peak_memory_bytes": 1575116800,
+      "input_sha256": "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba",
+      "previously_replayed_same_root": 541
+    },
+    "step7-control-post": {
+      "units": 586,
+      "declarations": 601,
+      "caps": {
+        "live_rows": 32768,
+        "wall_seconds": 12,
+        "private_mib": 768
+      },
+      "command": "/root/vlean/target/step7-shard-worker /root/vlean-ext/exports/init.ndjson target/step7-control-post --shard 0/100 --jobs 4 --delegated-memory",
+      "unit_classes": {
+        "ok": 543,
+        "uncovered": 1,
+        "recorder-defect": 0,
+        "replay-reject": 0,
+        "resource-limit": 42,
+        "kernel-reject": 0,
+        "not-attempted": 0,
+        "air-reject": 0
+      },
+      "classes": {
+        "ok": 558,
+        "uncovered": 1,
+        "recorder-defect": 0,
+        "replay-reject": 0,
+        "resource-limit": 42,
+        "kernel-reject": 0,
+        "not-attempted": 0,
+        "air-reject": 0
+      },
+      "refused_steps": {
+        "uncovered": {
+          "string-literal-major": 1
+        }
+      },
+      "wall_seconds": 53.829,
+      "peak_memory_bytes": 867565568,
+      "input_sha256": "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba",
+      "previously_replayed_same_root": 541
+    },
+    "step7-air-post": {
+      "units": 586,
+      "declarations": 601,
+      "caps": {
+        "live_rows": 32768,
+        "wall_seconds": 12,
+        "private_mib": 768
+      },
+      "command": "/root/vlean/target/step7-shard-worker /root/vlean-ext/exports/init.ndjson target/step7-air-post --shard 0/100 --jobs 4 --air --delegated-memory",
+      "unit_classes": {
+        "ok": 543,
+        "uncovered": 1,
+        "recorder-defect": 0,
+        "replay-reject": 0,
+        "resource-limit": 42,
+        "kernel-reject": 0,
+        "not-attempted": 0,
+        "air-reject": 0
+      },
+      "classes": {
+        "ok": 558,
+        "uncovered": 1,
+        "recorder-defect": 0,
+        "replay-reject": 0,
+        "resource-limit": 42,
+        "kernel-reject": 0,
+        "not-attempted": 0,
+        "air-reject": 0
+      },
+      "refused_steps": {
+        "uncovered": {
+          "string-literal-major": 1
+        }
+      },
+      "wall_seconds": 108.269,
+      "peak_memory_bytes": 1583706112,
+      "input_sha256": "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba",
+      "previously_replayed_same_root": 541
+    }
+  },
+  "quotient_cases": {
+    "quotient-admission": {
+      "ok": 4
+    },
+    "quotient-import": {
+      "ok": 77
+    },
+    "quotient-reduction": {
+      "ok": 44,
+      "resource-limit": 4
+    },
+    "string-literal-major": {
+      "uncovered": 13
+    },
+    "string-literal-expansion": {
+      "uncovered": 4
+    },
+    "structure-eta-major-mismatch": {
+      "recorder-defect": 11
+    }
+  },
+  "quotient_mathlib": {
+    "units": 14443,
+    "declarations": 14783,
+    "caps": {
+      "live_rows": 32768,
+      "wall_seconds": 12,
+      "private_mib": 768
+    },
+    "command": "/root/vlean/target/step7-shard-worker /root/vlean-ext/exports/mathlib.ndjson target/step7-mathlib-final --shard 0/50 --delegated-memory --working-set-mib 14336",
+    "unit_classes": {
+      "ok": 12433,
+      "uncovered": 0,
+      "recorder-defect": 0,
+      "replay-reject": 5,
+      "resource-limit": 2005,
+      "kernel-reject": 0,
+      "not-attempted": 0,
+      "air-reject": 0
+    },
+    "classes": {
+      "ok": 12756,
+      "uncovered": 0,
+      "recorder-defect": 0,
+      "replay-reject": 5,
+      "resource-limit": 2022,
+      "kernel-reject": 0,
+      "not-attempted": 0,
+      "air-reject": 0
+    },
+    "refused_steps": {},
+    "wall_seconds": 726.214,
+    "peak_memory_bytes": 13461164032,
+    "input_sha256": "e1b400ff20d16bd0146455dc09a1c984e4c6de7b9507e2a500fcca5f80e4fdfd"
+  },
+  "quotient_mathlib_replay_rejections": [
+    {
+      "index": 27600,
+      "name": "Multiset.find?_eq_some_iff",
+      "reason": "rule row 5529 (red-iota-k): missing structural premise Concat(113, 57, 114)"
+    },
+    {
+      "index": 77150,
+      "name": "Polynomial.reflect_zero",
+      "reason": "rule row 10032 (red-iota-k): missing structural premise Concat(253, 175, 254)"
+    },
+    {
+      "index": 283550,
+      "name": "Equiv.Perm.mem_support_of_mem_noncommProd_support",
+      "reason": "rule row 13937 (red-iota-k): missing structural premise Concat(295, 264, 296)"
+    },
+    {
+      "index": 318800,
+      "name": "Cycle.formPerm_subsingleton",
+      "reason": "rule row 15729 (red-iota-k): missing structural premise Concat(472, 30, 473)"
+    },
+    {
+      "index": 700900,
+      "name": "Set.piCongrLeft_comp_domRestrict",
+      "reason": "rule row 9651 (red-iota-k): missing structural premise Concat(210, 201, 211)"
+    }
+  ],
+  "joint_export_root": "67a6da2b34d0e14436fa473c21d4045b260dc93412d32b8a52997e2a69cc4e10",
+  "inventory": {
+    "before": [
+      201,
+      28,
+      25454,
+      11434,
+      9719
+    ],
+    "after_quotients": [
+      202,
+      29,
+      25859,
+      11751,
+      10275
+    ],
+    "columns": [
+      "tables",
+      "groups",
+      "main_columns",
+      "interactions",
+      "constraints"
+    ],
+    "app24_key_specific_bits": 100.089831,
+    "primitive_function_and_literal_type_pins": 20,
+    "additional_quotient_identity_constants": 5,
+    "group_quotient": {
+      "width": 405,
+      "interactions": 317,
+      "constraints": 556,
+      "maximum_height_alone": 4194304
+    }
+  },
+  "reviews": [
+    "Preflight quotient review verified templates, indexes, argument arities and positions. Added lower-ranked Check on each template and pinned the empty axiom set on admission and import.",
+    "Second quotient specification review identified dependence on an unproved injectivity statement. Added explicit lower-ranked carrier and relation DefEq and universe-array equality. Both kinds are checked. Ind uses proof irrelevance.",
+    "Trusted quotient diff review found no unsound rule. Added import substitutions and parameter-conversion cases, removed obsolete refusal paths, recorded the historical decision 44 target, and corrected the template implementation description.",
+    "Intake review called for both width boundaries, references in the intermediate range, and documentation of 28-bit ranks. Added tests and updated the API and design."
+  ]
+}

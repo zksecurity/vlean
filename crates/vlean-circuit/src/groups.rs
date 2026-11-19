@@ -14,6 +14,21 @@ use crate::{
 
 /// Group name and member rule AIRs, in selector order.
 pub(crate) const GROUPS: &[(&str, &[&str])] = &[
+    (
+        "group-quotient",
+        &[
+            "adm-quot-type",
+            "adm-quot-mk",
+            "adm-quot-lift",
+            "adm-quot-ind",
+            "red-quot-lift",
+            "red-quot-ind",
+            "import-opening-7",
+            "import-opening-8",
+            "import-opening-9",
+            "import-opening-10",
+        ],
+    ),
     // The two widest admission AIRs: inductive family members and their constructors.
     ("group-family-member", &["adm-family", "family-ctor"]),
     (

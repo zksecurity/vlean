@@ -184,6 +184,22 @@ pub enum SlotKind {
     Inductive,
     Constructor,
     Recursor,
+    Quot,
+    QuotMk,
+    QuotLift,
+    QuotInd,
+}
+
+impl SlotKind {
+    pub fn quotient_index(&self) -> Option<usize> {
+        match self {
+            Self::Quot => Some(0),
+            Self::QuotMk => Some(1),
+            Self::QuotLift => Some(2),
+            Self::QuotInd => Some(3),
+            _ => None,
+        }
+    }
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]

@@ -207,7 +207,7 @@ The owner started steps 1 and 2 for `Init` on 2026-11-18.
 The coordinator moved step 9 ahead of steps 6 to 8 after the step 5 cap retries (decision 64).
 
 - [ ] **6. String literals** (C2): `try_string_lit_expansion` and string literal majors in iota.
-- [ ] **7. Quotients** (C2): admission of the quotient package and `quot_reduce_rec`, with a
+- [x] **7. Quotients** (C2): admission of the quotient package and `quot_reduce_rec`, with a
       separate soundness review and adversarial certificates (section 12, item 16).
 - [ ] **8. Remaining `Init` failure classes** from step 2, largest first (this closes "General
       non-nested admission" in C1). **Done when** the `Init` scan has no failure and the AIR

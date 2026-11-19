@@ -57,6 +57,10 @@ pub(crate) fn slot_kind(kind: &vlean_cert::SlotKind) -> u32 {
         Inductive => IND,
         Constructor => CTOR,
         Recursor => REC,
+        Quot => QUOT,
+        QuotMk => QUOT + 1,
+        QuotLift => QUOT + 2,
+        QuotInd => QUOT + 3,
     }
 }
 

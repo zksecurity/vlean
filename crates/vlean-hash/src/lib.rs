@@ -14,6 +14,7 @@ use p3_baby_bear::{default_babybear_poseidon2_16, Poseidon2BabyBear};
 use p3_field::{PrimeCharacteristicRing, PrimeField32};
 use p3_symmetric::Permutation;
 
+pub mod quotient;
 pub mod term;
 
 /// A digest: 8 field elements.

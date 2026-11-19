@@ -10,6 +10,9 @@ impl Recording {
         let Some(info) = tc.env.get(rec).cloned() else {
             return Self::unsupported("unknown recursor");
         };
+        if let ConstKind::Quot(kind) = info.kind {
+            return self.record_quotient(tc, e, &info, kind);
+        }
         let ConstKind::Rec {
             num_params,
             num_motives,
@@ -20,18 +23,7 @@ impl Recording {
             all: _,
         } = info.kind
         else {
-            return Self::unsupported("head is not a recursor").map_err(|e| {
-                e.with_refusal(
-                    if matches!(
-                        info.kind,
-                        ConstKind::Quot(crate::env::QuotKind::Lift | crate::env::QuotKind::Ind)
-                    ) {
-                        Refusal::QuotientReduction
-                    } else {
-                        Refusal::Other
-                    },
-                )
-            });
+            return Self::unsupported("head is not a recursor");
         };
         let prefix_count = num_params as usize + num_motives as usize + num_minors as usize;
         let major_pos = prefix_count + num_indices as usize;
@@ -153,6 +145,101 @@ impl Recording {
         };
         let rank = self.push(name, &row, &premises, true)?;
         self.rules.last_mut().expect("iota reduction").source_scope = Some(info.lparams);
+        Ok((out, rank))
+    }
+
+    fn record_quotient(
+        &mut self,
+        tc: &mut TypeChecker<'_>,
+        e: E,
+        info: &crate::env::ConstInfo,
+        kind: crate::env::QuotKind,
+    ) -> R<(E, u64)> {
+        use crate::env::QuotKind;
+        let (name, position) = match kind {
+            QuotKind::Lift => ("red-quot-lift", 5),
+            QuotKind::Ind => ("red-quot-ind", 4),
+            _ => return Self::unsupported("quotient head is not an eliminator"),
+        };
+        let args = tc.env.store.app_args(e);
+        let Some(&major) = args.get(position) else {
+            return Self::unsupported("quotient eliminator missing its major");
+        };
+        let (mk, red) = self.reduce(tc, major, true)?;
+        let ctor = tc.env.store.app_fn(mk);
+        let ExprNode::Const(k, mk_levels) = tc.env.store.node(ctor) else {
+            return Self::unsupported("quotient major is not a constructor");
+        };
+        let elements = tc.env.store.app_args(mk);
+        if Some(k) != tc.env.prims.quot_mk || elements.len() != 3 {
+            return Self::unsupported("quotient major must be a saturated Quot.mk");
+        }
+        let kr = self.constant_fact_rank(
+            tc.env
+                .get(k)
+                .ok_or_else(|| KernelError::operational("Quot.mk missing".into()))?,
+        )?;
+        let mut ps = vec![(0, self.constant_fact_rank(info)?), (1, kr)];
+        self.optional_red(major, mk, red, 2, &mut ps)?;
+        let (head, all) = self.record_spine(tc, e)?;
+        let (_, ctor_args) = self.record_spine(tc, mk)?;
+        let prefix = self.expression_array(&args[..position]);
+        for i in 0..2 {
+            self.get_expr(prefix, i, args[i])?;
+            self.get_expr(ctor_args, i, elements[i])?;
+            self.optional_eq(tc, args[i], elements[i], 3 + i, &mut ps)?;
+        }
+        let ExprNode::Const(_, us) = tc.env.store.node(head) else {
+            unreachable!()
+        };
+        let Some(&u) = tc.env.store.llist(us).first() else {
+            return Self::unsupported("quotient eliminator lacks carrier universe");
+        };
+        let levels = tc.env.store.llist(mk_levels).to_vec();
+        let first = self.level_array(&[u]);
+        let vs = self.level_array(&levels);
+        if first != vs {
+            ps.push((5, self.level_eq_array(tc, &[u], &levels)?));
+        }
+        let through = self.expression_snoc(prefix, major);
+        let rest = &args[position + 1..];
+        self.concat(&args[..=position], rest)?;
+        let tail = self.expression_array(rest);
+        let f = args[3];
+        let x = elements[2];
+        self.get_expr(prefix, 3, f)?;
+        self.get_expr(ctor_args, 2, x)?;
+        let fx = tc.env.store.app(f, x);
+        let out = self.apps(tc, fx, rest)?;
+        let rank = self.push(
+            name,
+            &[
+                ("c", info.name as u64),
+                ("k", k as u64),
+                ("e", e as u64),
+                ("e_prime", out as u64),
+                ("head", head as u64),
+                ("ctor_head", ctor as u64),
+                ("major", major as u64),
+                ("mk", mk as u64),
+                ("first", first),
+                ("vs", vs),
+                ("alpha", args[0] as u64),
+                ("ctor_alpha", elements[0] as u64),
+                ("relation", args[1] as u64),
+                ("ctor_relation", elements[1] as u64),
+                ("function", f as u64),
+                ("x", x as u64),
+                ("fx", fx as u64),
+                ("args", all),
+                ("prefix", prefix),
+                ("through", through),
+                ("tail", tail),
+                ("ctor_args", ctor_args),
+            ],
+            &ps,
+            true,
+        )?;
         Ok((out, rank))
     }
 

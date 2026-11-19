@@ -333,6 +333,10 @@ fn rendered_import_inventory_cannot_drift_from_shared_schema() {
             SlotKind::Inductive => "inductive",
             SlotKind::Constructor => "constructor",
             SlotKind::Recursor => "recursor",
+            SlotKind::Quot => "quot",
+            SlotKind::QuotMk => "quot_mk",
+            SlotKind::QuotLift => "quot_lift",
+            SlotKind::QuotInd => "quot_ind",
         };
         let row = rows
             .iter()

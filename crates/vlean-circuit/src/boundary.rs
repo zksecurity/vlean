@@ -62,6 +62,19 @@ pub(crate) fn import_opening(kind: u32) -> Spec {
             std::slice::from_ref(&u),
             std::slice::from_ref(&ty_hash),
         ),
+        QUOT..=QUOT_IND => {
+            let m = &hash::quotient::package().members[(kind - QUOT) as usize];
+            s.eq(g.clone(), u.clone(), c(m.universes as u32));
+            for (actual, expected) in [
+                (&addr, m.hashes.address),
+                (&ty_hash, m.ty),
+                (&ax, crate::axiom::empty()),
+                (&slot.name, m.name),
+            ] {
+                s.digest_eq(&g, actual, &expected.map(E::constant));
+            }
+            m.hashes.info.map(E::constant)
+        }
         IND | CTOR | REC => {
             let names: &[&str] = match kind {
                 IND => &["num_params", "num_indices", "num_ctors", "is_rec"],

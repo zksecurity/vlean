@@ -13,6 +13,7 @@ mod nested;
 mod power;
 mod product;
 mod projection;
+mod quotient;
 mod shift;
 mod simplify;
 mod structure;
@@ -821,6 +822,16 @@ impl Rule<'_> {
             "adm" if matches!(form, "direct" | "direct-prop") => {
                 self.direct_admission(form == "direct-prop")
             }
+            "adm" if form.starts_with("quot-") => {
+                let i = match form {
+                    "quot-type" => 0,
+                    "quot-mk" => 1,
+                    "quot-lift" => 2,
+                    "quot-ind" => 3,
+                    _ => unreachable!(),
+                };
+                self.quotient_admission(i);
+            }
             "adm" => self.admission(form),
             _ => unreachable!("unhandled ranked rule {rule}"),
         }
@@ -1136,6 +1147,7 @@ impl Rule<'_> {
                 self.need(Bus::LInst, [self.n("v"), us, self.n("e_prime")]);
                 self.n("e_prime")
             }
+            "quot-lift" | "quot-ind" => self.quotient_reduction(form == "quot-lift"),
             "iota" | "iota-k" | "iota-eta" => self.iota(form),
             "proj" => self.projection_reduction(),
             "nat-zero" | "nat-succ" | "nat-succ-lit" => self.natural_constructor(form),
