@@ -400,9 +400,11 @@ One kind of binary Merkle tree holds the proved entries, in the notation of `doc
 ```
 core  = hash(CORE; address, info digest, axiom set digest)       section 6.5
 leaf  = hash(LEAF; core)
-node  = hash(NODE; left, right)
+node  = P(P(H(83), left), right)
 E     = hash(EMPTY; )
 ```
+
+The accumulator uses an overwrite sponge on sixteen limbs: start the first eight at the tag header, overwrite the last eight with each successive eight-limb block, permute, and take the first eight limbs after the final block (one zero block for the empty tree).
 
 - An **entry** is a core. A tree is `E`, a leaf, or a node of two trees.
 - The shape is free. There are no keys, no positions and no order between leaves. Leaves may
@@ -475,46 +477,60 @@ from C → P and P → Q, Replace with an empty path gives C → Q.
 
 ### 7.4 Soundness
 
-**Finding of 2026-11-19, not yet resolved (section 14, question 22).** Part (a) of the
-assumption below is false for `node` as specified, and the step "by binding the children
-agree" in the lemma does not hold as written. The run that implements this section is
-stopped until the user chooses a remedy.
+**Assumptions.** (a) Assume computational collision resistance on the tagged union of
+the three accumulator constructors: given arbitrary eight-limb inputs, producing equal
+outputs with different constructor names or different input tuples is infeasible (the
+constant E has an empty input tuple). Assume also separation from incompatible completed
+typed derivations in K's zero-IV import fold, K's export tree, the core chain and the
+object hashes of `docs/hashing.md`, with the actual input freedoms of each. Intermediate
+calls can be identical across roles, as section 10.5 explains. For a node, inverting
+the last permutation at a chosen capacity gives a first half which must itself be opened
+as P(H(83),left). The inverse alone supplies no such opening. This observation removes
+the shortcut of question 22. It does not prove the assumption. For eight BabyBear limbs
+the generic forward birthday search costs roughly 2^124 evaluations; this gives no lower
+bound on work against the concrete constructions.
 
-**Assumption.** The hash constructions are binding in the following sense. (a) It is
-infeasible to produce a digest that is the output of two of `leaf`, `node`, `E` and `core`,
-or of one of them on two different inputs, even when the prover chooses both ends of a path
-and every sibling. (b) The two public digests of a kernel proof determine its sequences of
-import and export occurrences: the import fold from the zero vector and the export tree
-with its own node and empty tags (section 10.9, "Hashes") each have one opening, and a
-singleton export tree is told apart from a larger one by the outer `CORE` compression that
-the link opens on every export. Part (b) is the binding the earlier link already relied on
-(section 10.5, "Hash assumption"). Open question 20 asks for the assessment of both parts.
+(b) Assume it is infeasible to exhibit incompatible occurrence sequences for the two
+authenticated K digests under the boundary checks of section 10.9. This includes a
+nonempty import prefix returning to Z and competing export shapes with a checked outer
+CORE compression at each singleton. K's branch still needs structured binding as in
+section 10.5. Question 20 records the outstanding assessment.
 
-**Lemma (openings through a fold).** Let T = fold(x, π) and let c be under T. Then c is under
-x, or c is under one of the siblings of π. Proof: compare c's opening with π from T
-downwards. At each level both give `node` of two children equal to the same digest, so by
-binding the children agree. Either c's opening follows π to x, or it leaves π at some level
-through the sibling. It cannot stop on π above x, because a leaf digest would then equal a
-node digest. A sibling s of π is itself a subtree of fold(y, π) for any y, with the same
-remaining levels.
+**Lemma (openings through a fold).** Given a path π with T = fold(x, π) and a witnessed
+opening of leaf(c) to T, one can exhibit an opening under x or under a sibling of π,
+or exhibit a violation of (a). Compare the paths from the root down. At a common node,
+unequal ordered child pairs exhibit a node collision. Following the other direction
+leaves an opening under the sibling; following the same direction continues the comparison.
+Stopping at a leaf before π ends gives a leaf/node collision. Exhausting π gives the
+opening under x, including the zero-level case. Conversely one can extend any opening
+under a sibling to fold(y, π) for arbitrary y: recompute the other child at the divergence
+level from y and the lower levels, then use the unchanged upper levels.
 
-**Each rule preserves truth.** Assume the input statements are true.
+**Each rule preserves truth.** The argument is computational: given a conflicting
+opening, the cases below trace it to a conflicting premise or to a binding failure.
+It does not assert information-theoretic uniqueness of preimages.
 
-- *Link.* Assume Valid(P). Every import is under P, so it is valid, and the kernel proof
-  makes every export valid. Let c be under Q = fold(d′, π). By the lemma c is under a sibling
-  of π, hence under P = fold(d, π); or c is under d′. In the second case c is under d, hence
-  under P, or under X, hence an export (X is a tree of export leaves, by binding; nothing is
-  under `E`). In every case c is valid. In the fill form d′ = X, and the entries that were
-  under d are gone, which removes obligations and adds none.
-- *Replace.* Assume Valid(C), or Valid(D) in the one-proof form. Then Valid(D) holds. A is a
-  subtree of D, so Valid(A), and the first proof gives Valid(B). An entry under F is under a
-  sibling of π, hence under D, or under B.
-- *Rearrange.* Assume Valid(C), so Valid(P). An entry under Q is under one of the shape's
-  leaves, by the lemma applied along the shape. Nothing is under `E`, so it is under some x,
-  and x is a subtree of P.
+- *Link.* Under (b) the link uses K's import and export occurrences. Each import has an
+  opening under P and is valid given Valid(P), so K establishes validity of its exports.
+  Apply the lemma to a challenged entry under Q. A sibling opening extends to P. At the
+  edited position, fill leaves X; append also permits the entry to lie under d, hence P.
+  At each known branch of the canonical export tree, child agreement follows by (a);
+  premature termination would equate a leaf and a node. At a singleton the path must
+  terminate (node/leaf separation) at that export's core (leaf collision resistance).
+  An opening at E of length zero equates E with a leaf, and one of positive length
+  equates E with a node.
+- *Replace.* The optional premise and Valid(C), or the unary hypothesis directly, give
+  Valid(D). Concatenating paths from a leaf under A and from A to D gives Valid(A);
+  the replacement premise gives Valid(B). The lemma at F yields either an opening under
+  B or one under a sibling that extends to D.
+- *Rearrange.* The child premise and Valid(C) give Valid(P). Walk the finite item tree
+  down from Q with the challenged opening, using the same child agreement and premature
+  termination check at each branch. An E item excludes both lengths of opening as above.
+  At any opened item concatenate the remaining opening with its witnessed path to P.
 
-By induction over the tree of proofs, every proved statement is true. For an accepted proof
-of `E` → R this gives the claim of section 5.2: every entry under R has a valid core.
+Induction over a finite derivation composes these implications. At an accepted E → R,
+an invalid opened entry under R would contradict the kernel or recursive proof assumptions
+or yield a binding failure; an opening under the initial E already yields such a failure.
 
 **No order between batches is needed.** A kernel proof is an implication for a whole batch,
 so two batches can depend on each other: batch 1 exports x and imports y, batch 2 exports y
@@ -3344,7 +3360,7 @@ the stock AIR 0 of the link.
 |---|---|
 | core | P(H(81), q), with payload chain q = P(P(address, info), axiom_set_digest) |
 | leaf | P(H(82), core) |
-| node | P(H(83), P(left, right)) |
+| accumulator node | P(P(H(83), left), right) |
 | `E` | P(H(84), Z) |
 | K's `imports` | A[0] = Z, A[i+1] = P(A[i], a[i]), `imports` = A[u] |
 | K's `exports` | empty P(H(86), Z), singleton core, branch P(H(85), P(left, right)) |
@@ -3420,8 +3436,8 @@ Both join keys register the same tables.
 **Cost.** An import opening costs two compressions per level; section 10.6 measured 6,060
 levels for 303 imports on a fixture with every path at depth 20, not on planner paths. The
 anchor costs four compressions per level, for at most log2 of the batch count levels inside
-the library plus the levels from the library's subtree to the root, and two more for
-node(d, X). A batch's export tree costs about three compressions per
+the library plus the levels from the library's subtree to the root, and, in append form, two more for
+node(d, X). Each accumulator node uses two compress-bus lookups, first absorbing its left child at H(83), then its right child. A batch's export tree costs about three compressions per
 export for the accumulator (the leaf and one node of two compressions), besides the `CORE` opening and the mirror of K's own tree.
 A Replace with an empty path costs no compression. A Rearrange costs two compressions per
 opened level and per inner node.
@@ -5609,7 +5625,9 @@ Measured in the pinned Init export, the longest literal has 230 scalars
     import fold. Assess the work to produce two distinct reachable fold openings, including a
     nonempty prefix returning to the IV, or a false typed Merkle opening with free siblings.
     The eight-limb birthday estimate alone gives no reduction for these cases (section 10.5).
-    Include the composed import and context-subtree openings of section 10.7 in this assessment.
+    The sponge accumulator node binds arbitrary child pairs under section 7.4(a). Structured
+    openings remain relevant to K's import fold, export tree, core and object hashes, and to the
+    composed openings of the earlier section 10.7.
 
 21. **Open points of the accumulator of section 7** (2026-11-19; decisions 66, 69 and 71 to
     73). The statement, the single plain tree, the three rules and arbitrary before roots
@@ -5617,13 +5635,14 @@ Measured in the pinned Init export, the longest literal has 230 scalars
     - The column-level layout of the double path, the item tree and the statement AIRs
       (section 10.9), to be written and reviewed before implementation.
     - The drafting choices of row 73, which the user has not reviewed one by one.
+    - Whether object hashes and K's boundary also move to sponge mode.
     - Whether one join may combine Rearrange and Replace.
     - Whether to recommend a convention for the before root of a library with several
       dependencies (none is fixed, section 7.5), and the file format of a manifest
       (section 7.6).
 
 22. **`node` does not bind two freely chosen children** (found by the B0 worker and
-    confirmed by its independent reviewer, 2026-11-19; open, for the user). `node(l, r)` is
+    confirmed by its independent reviewer, 2026-11-19; resolved by the user's choice of remedy A, row 75). The earlier `node(l, r)` was
     P(H(83), P(l, r)), and P keeps the first eight limbs of a permutation F of sixteen. For
     any honest node, write F(l ‖ r) = h ‖ s. For any s′ ≠ s, F⁻¹(h ‖ s′) = l′ ‖ r′ is a
     different pair with the same inner digest h, hence the same node digest. So section
@@ -5679,7 +5698,7 @@ Measured in the pinned Init export, the longest literal has 230 scalars
 | 28 | Aggregation layers | Four circuits (K, link, join-for-link, recursive join) sharing one aggregation AIR list: `VerifierPvsAir`-style key propagation at index 0, vlean's statement AIR at 1, a placeholder at 2, `VerifierSubCircuit<2>` from 3; leaf preset for link, internal preset for joins; a vlean variant of `VerifierPvsAir` that accepts children of different recursion depths (v0.3, from step 1) | Draft choice from the stack spike; the depth-tolerant variant was accepted by the user on 2026-11-17 |
 | 29 | Tree hashing | vlean writes its own Merkle path AIR on the recursion circuit's Poseidon2 bus instead of OpenVM's sub-AIRs (v0.3, from step 1) | Draft choice from the stack spike, not individually reviewed |
 | 30 | Hash mode | Header-last compression: `compress(header, chain of child digests)` (`docs/hashing.md` section 2) | User, 2026-11-17 |
-| 31 | Tree node hash | Tagged: `compress(NODE, compress(left, right))`, two permutations per level | User, 2026-11-17 |
+| 31 | Tree node hash (superseded for the accumulator node only by row 75) | Tagged: `compress(NODE, compress(left, right))`, two permutations per level | User, 2026-11-17 |
 | 32 | Literals in addresses | Nat as base-2^24 digits; String as Unicode scalar values | User, 2026-11-17 |
 | 33 | Block-member infos | Only fields the kernel reads when checking dependents; Lean's informational fields (`isReflexive`, `numNested`, `cidx`, `all`) are not hashed | User, 2026-11-17 |
 | 35 | Level order certificates | Case split on a universe parameter (zero / successor), then decomposition with offsets; positive `LZero`/`LPos` facts resolve `imax` (`docs/rules.md` section 5) | User, 2026-11-17 |
@@ -5722,6 +5741,7 @@ Measured in the pinned Init export, the longest literal has 230 scalars
 | 72 | Composition by subtree replacement | From A → B and C → D with A the root of a subtree of D, derive C → F with B in place of A; replacing the whole tree is the special case. A rearrangement rule rebuilds a tree from digests that open to the old one, for deduplication and rebalancing; pruning is allowed because checking for it would cost extra logic. Goal: core Lean infrastructure in which proofs made by others are appended without coordinating placement | User, 2026-11-19 |
 | 73 | Details of section 7 and section 10.9 | The leaf keeps the `LEAF` tag with a zero packed field. Openings and replacement paths have 0 to 256 levels. A link hangs a batch's canonical export tree at one anchor, in an append form node(d, X) or a fill form X; the fill form is not gated on an empty anchor, because filling over a subtree is pruning. A library's subtree is the canonical tree over its batch export trees. A join has one mode: Replace with one or two children (left the tree being edited, right the replacement), or Rearrange on the after root of one child, with the empty constant allowed as an item. No convention is fixed for the before root of a library with several dependencies. The two new join tables take the reserved positions 42 and 44 | Drafting choices by the drafting agent when the user asked to finalise the design, 2026-11-19; not individually reviewed by the user |
 | 74 | No recursion depth counter | Composition is unbounded proof-carrying data: no proof is rejected for the number of joins below it. The depth public value inherited from OpenVM saturates at 2 instead of counting (the encoding is the drafting agent's, section 10.9) | User, 2026-11-19 ("no depth counter, this is unbounded pcd") |
+| 75 | Accumulator node in sponge form | P(P(H(83), left), right); K retains its existing boundary | User, 2026-11-19 ("Use Poseidon in sponge mode for hashing"; remedy A of question 22) |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
 Rows 19 to 21, 23 to 29, 34, 37, 39, 40, 41, 42, 43, 44, 45, 51, 52, 57, and 73 were written into the draft without being put to the user as questions. They are the
