@@ -19,7 +19,7 @@ the glossary (Appendix C), the stack notes (Appendix D), and the list of things 
   open questions (section 14), write the answer into the design document, remove the item from the
   list, and add a row to the decision log if a real choice was made. Tick the box here.
 - **Do not reopen user decisions.** Rows marked "User" in the decision log (rows 1 to 18, 22, 30 to 33,
-  35, 36, 38, 49, 50, 53 to 56, 66 to 72 (67, 68 and 70 are superseded), 74, and the revisions of rows 2 and 18) were decided or confirmed by the user. If a step
+  35, 36, 38, 49, 50, 53 to 56, 66 to 72 (67, 68 and 70 are superseded), 74, 75, and the revisions of rows 2 and 18) were decided or confirmed by the user. If a step
   shows one of them is wrong, stop and report; do not work around it.
 - **Pinned stack.** stark-backend tag `v2.1.0` (commit `a6b4761`) and openvm commit `df4e8c5`;
   Lean `v4.36.0`, lean4export `df81913`, Mathlib `7bf7466` (Appendix B); Rust 1.100.0
@@ -241,11 +241,8 @@ The coordinator moved step 9 ahead of steps 6 to 8 after the step 5 cap retries 
 Steps 12 to 16 need nothing from steps 5 to 11 and may be brought forward while a long scan
 occupies the kernel track.
 
-**On hold since 2026-11-19.** The user replaced the accumulator design (decisions 66 and 71 to
-73; `DESIGN.md` sections 7 and 10.9) and said not to implement while designing. Steps 12 and 13
-implemented the superseded draft (`DESIGN.md` Appendix F, sections 10.5 to 10.8). Steps 14 to
-17 are replaced by phase B below and wait for the user's go-ahead. Do not start them, and do
-not merge `t3/batch-planner-native-verifier`.
+Phase B started on 2026-11-19 on the user's go-ahead. It replaces steps 14 to 17
+of “Next run”.
 
 ## Phase A. One theorem, end to end (naive)
 
@@ -446,10 +443,10 @@ matches `vlean-import`, and every A3 mutation is rejected by the circuit.
 
 ## Phase B. Composition (naive)
 
-Design: `DESIGN.md` sections 7 and 10.9. Not started; waits for the user's go-ahead. The crates
+Design: `DESIGN.md` section 7 and sections 10.9 to 10.11. The crates
 `vlean-link` and `vlean-join` hold the superseded draft and are the scaffolding to rewrite.
 
-- [ ] **B0. Circuit specification.** Column-level layout of the double path, the item tree and
+- [x] **B0. Circuit specification.** Column-level layout of the double path, the item tree and
       the statement AIRs, written into `DESIGN.md` and independently reviewed (Appendix E).
 - [ ] **B1. Link.** Import openings to the before root; the anchor with its append and fill
       forms; export leaves without a stratum; public roots `before` and `after`.
