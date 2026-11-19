@@ -1,0 +1,217 @@
+//! Recursive verification of a kernel proof and its ordered batch boundary.
+mod air;
+mod trace;
+use air::*;
+use eyre::{ensure, Result};
+use openvm_continuations::circuit::inner::{
+    bus::PvsAirConsistencyBus, unset, verifier, ProofsType, VerifierCircuitType,
+};
+use openvm_cpu_backend::CpuBackend;
+use openvm_recursion_circuit::system::{
+    AggregationSubCircuit, CachedTraceCtx, VerifierConfig, VerifierExternalData, VerifierTraceGen,
+};
+use openvm_stark_backend::{
+    interaction::PermutationCheckBus,
+    keygen::{
+        types::{MultiStarkProvingKey, MultiStarkVerifyingKey},
+        MultiStarkKeygenBuilder,
+    },
+    proof::Proof,
+    prover::{
+        CommittedTraceData, DeviceDataTransporter, DeviceMultiStarkProvingKey, ProvingContext,
+    },
+    AirRef, StarkEngine,
+};
+use openvm_stark_sdk::config::{
+    baby_bear_poseidon2::default_duplex_sponge_recorder, leaf_params_with_100_bits_security,
+};
+use openvm_verify_stark_host::pvs::VkCommit;
+use std::sync::Arc;
+pub use trace::{Boundary, Level, Opening};
+use vlean_spike::{
+    agg::{AggCircuit, SubCircuit},
+    Engine, F, SC,
+};
+
+type PB = CpuBackend<SC>;
+fn generator(sub: &SubCircuit) -> &impl VerifierTraceGen<PB, SC, ()> {
+    sub
+}
+
+/// A leaf-preset prover specialized to a trusted K verifying key.
+pub struct LinkProver {
+    engine: Engine,
+    circuit: AggCircuit,
+    pub pk: MultiStarkProvingKey<SC>,
+    device_pk: DeviceMultiStarkProvingKey<PB>,
+    kernel: Arc<MultiStarkVerifyingKey<SC>>,
+    cache: CommittedTraceData<PB>,
+}
+
+fn airs(circuit: &AggCircuit) -> Vec<AirRef<SC>> {
+    let sub = &circuit.sub;
+    let inventory = sub.bus_inventory();
+    let base = sub.next_bus_idx();
+    let buses = Buses {
+        consistency: PvsAirConsistencyBus::new(base),
+        pv: inventory.public_values_bus,
+        range: inventory.range_checker_bus,
+        power: inventory.power_checker_bus,
+        compress: inventory.poseidon2_compress_bus,
+        end: PermutationCheckBus::new(base + 1),
+        path: PermutationCheckBus::new(base + 2),
+        tree: PermutationCheckBus::new(base + 3),
+    };
+    let mut airs = circuit.airs();
+    airs[1] = Arc::new(StatementAir(buses));
+    let boundary: [AirRef<SC>; 4] = [
+        Arc::new(ImportAir(buses)),
+        Arc::new(PathAir(buses)),
+        Arc::new(LeafAir(buses)),
+        Arc::new(BranchAir(buses)),
+    ];
+    airs.extend(boundary);
+    airs
+}
+impl LinkProver {
+    pub fn new(kernel: Arc<MultiStarkVerifyingKey<SC>>) -> Result<Self> {
+        let child = &kernel.inner.per_air;
+        ensure!(
+            child.len() > vlean_circuit::EXPORTS_AIR,
+            "missing kernel boundary"
+        );
+        for (i, a) in child.iter().enumerate() {
+            let boundary = matches!(i, vlean_circuit::IMPORTS_AIR | vlean_circuit::EXPORTS_AIR);
+            ensure!(
+                a.params.num_public_values == if boundary { 8 } else { 0 }
+                    && (!boundary || a.is_required),
+                "unexpected kernel PV layout at AIR {i}"
+            );
+            ensure!(
+                a.params.width.cached_mains.is_empty(),
+                "kernel cached main at AIR {i}"
+            );
+        }
+        let sub = SubCircuit::new_with_options(
+            kernel.clone(),
+            VerifierConfig {
+                continuations_enabled: true,
+                ..Default::default()
+            },
+        );
+        let engine = Engine::new(leaf_params_with_100_bits_security());
+        let cache = generator(&sub).commit_child_vk(&engine, &kernel);
+        let circuit = AggCircuit {
+            sub: Arc::new(sub),
+            verifier_type: VerifierCircuitType::Leaf,
+        };
+        let mut kb = MultiStarkKeygenBuilder::new(engine.config().clone());
+        let tables = airs(&circuit);
+        ensure!(tables.len() == 46, "unexpected recursion AIR inventory");
+        for (i, a) in tables.into_iter().enumerate() {
+            if i < 42 {
+                kb.add_required_air(a);
+            } else {
+                kb.add_air(a);
+            }
+        }
+        let pk = kb.generate_pk()?;
+        let mut columns = 0;
+        for (i, a) in pk.per_air.iter().enumerate() {
+            let k = &a.vk;
+            columns += k.params.width.total_width();
+            let constraints = &k.symbolic_constraints;
+            ensure!(
+                constraints.interactions.len() <= 100
+                    && constraints.constraints.constraint_idx.len() <= 1000,
+                "AIR {i} exceeds leaf inventory bounds"
+            );
+            ensure!(k.max_constraint_degree <= 3, "AIR {i} exceeds degree three");
+            ensure!(
+                constraints
+                    .interactions
+                    .iter()
+                    .all(|x| x.message.len() <= 127 && x.count_weight <= 1),
+                "AIR {i} exceeds interaction bounds"
+            );
+        }
+        ensure!(columns <= 2000, "leaf column budget exceeded");
+        let device_pk = engine.device().transport_pk_to_device(&pk);
+        Ok(Self {
+            engine,
+            circuit,
+            pk,
+            device_pk,
+            kernel,
+            cache,
+        })
+    }
+    pub fn kernel_pin(&self) -> VkCommit<F> {
+        VkCommit {
+            cached_commit: self.cache.commitment,
+            vk_pre_hash: self.kernel.pre_hash,
+        }
+    }
+    pub fn proving_ctx(
+        &self,
+        proof: &Proof<SC>,
+        boundary: &Boundary<'_>,
+    ) -> Result<ProvingContext<PB>> {
+        let read = |i: usize| -> Result<_> {
+            proof
+                .public_values
+                .get(i)
+                .and_then(|p| p.as_slice().try_into().ok())
+                .ok_or_else(|| eyre::eyre!("missing kernel PV at AIR {i}"))
+        };
+        let (stmt, tables, mut req) = trace::traces(
+            boundary,
+            read(vlean_circuit::IMPORTS_AIR)?,
+            read(vlean_circuit::EXPORTS_AIR)?,
+        )?;
+        let proofs = std::slice::from_ref(proof);
+        let vp =
+            verifier::generate_proving_ctx(proofs, ProofsType::Vm, true, self.kernel_pin(), false);
+        req.compress.extend(vp.poseidon2_compress_inputs);
+        req.bytes.extend(vp.range_check_inputs);
+        let mut external = VerifierExternalData {
+            poseidon2_compress_inputs: &req.compress,
+            poseidon2_permute_inputs: &vp.poseidon2_permute_inputs,
+            range_check_inputs: &req.bytes,
+            power_check_inputs: &req.powers,
+            required_heights: None,
+            final_transcript_state: None,
+        };
+        let sub = generator(&self.circuit.sub)
+            .generate_proving_ctxs(
+                &self.kernel,
+                CachedTraceCtx::PcsData(self.cache.clone()),
+                proofs,
+                &mut external,
+                &(),
+                default_duplex_sponge_recorder(),
+            )
+            .ok_or_else(|| eyre::eyre!("verifier trace generation failed"))?;
+        Ok(ProvingContext::new(
+            [
+                vp.air_proving_ctx,
+                stmt,
+                unset::generate_proving_ctx(&[], true),
+            ]
+            .into_iter()
+            .chain(sub)
+            .chain(tables)
+            .enumerate()
+            .collect(),
+        ))
+    }
+    pub fn prove(&self, proof: &Proof<SC>, boundary: &Boundary<'_>) -> Result<Proof<SC>> {
+        let ctx = self.proving_ctx(proof, boundary)?;
+        self.engine
+            .prove(&self.device_pk, ctx)
+            .map_err(|e| eyre::eyre!("link proof: {e:?}"))
+    }
+}
+
+#[cfg(test)]
+mod tests;
