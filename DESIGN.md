@@ -1948,7 +1948,7 @@ The measured two-child pass-through already pads `FinalPolyQueryEvalAir` to 2^19
 internal ceiling. Distinguish the two width effects in the pinned source. Initial query
 opening work scales roughly with the child's **stacked commitment widths** at fixed query
 counts. The final polynomial query trace uses the child WHIR parameters and number of
-proofs. With two SDK leaf-preset children, its **calculated, unmeasured** live height is
+proofs. With two SDK leaf-preset children, its **calculated and measured** live height (section 10.6) is
 `2 × (119×520 + 85×516 + 82×512) = 295,448`. The three rounds use 118, 84 and 81 queries,
 one additional evaluation per round, 512 final polynomial coefficients and 8, 4 and 0
 equality steps. Increasing the number of key columns alone leaves that formula unchanged.
@@ -2011,6 +2011,192 @@ remain open.
 **Review result.** The outline review checked the K boundary and the cached-key pin. The
 adversarial review found no false-coverage witness under the stated structured hash assumptions.
 It independently checked the PV offsets, interval split, row ranks and size arithmetic.
+
+### 10.6 Link implementation and Init measurements
+
+The production link key registers all five link-specific AIRs from section 10.5.
+A link proof verifies one K proof at app(24) and exposes the ordered export-leaf
+tree and the common import context. The standalone native check is a test helper.
+It verifies the STARK, checks both public-value vectors, pins K using independent
+key generation and checks the actual cached DAG commitment in AIR 3. A final
+root still requires the parent checks in section 10.5. [Link prover and AIRs](crates/vlean-link/src/lib.rs)
+
+**Measured K and pass-through sizes.** Each row below used one declaration from the
+pinned Init export. K had 200 registered AIRs. The second and third stages used
+the 42-AIR spike, first over K and then over two copies of the first-stage proof.
+Times cover the CPU prove call. Peaks cover the whole stage, including replay for K,
+key generation, trace construction, proving and native verification. Cells sum
+total width times padded height across present AIRs. The two width figures are
+common and total stacked columns. Load is the one-minute Linux load average.
+The JSON has the individual declarations, every AIR height and width, the
+interaction sums, verification times, scope peaks and the load for each stage.
+[Raw measurements](docs/reports/link-fit-init.json)
+
+| Unit | Rule rows | Stage | Max padded rows | Padded cells | Stacked columns | Prove s | Peak GiB | Proof bytes |
+|---:|---:|---|---:|---:|---:|---:|---:|---:|
+| 4,385 | 83,645 | K | 65,536 | 24,194,030 | 2 / 2 | 53.09 | 2.31 | 577,981 |
+| 4,385 | 83,645 | Pass-through | 262,144 | 33,951,881 | 15 / 17 | 42.47 | 3.57 | 482,894 |
+| 4,385 | 83,645 | Two-child | 524,288 | 41,323,488 | 79 / 80 | 43.54 | 3.19 | 534,398 |
+| 4,416 | 146,490 | K | 65,536 | 31,018,992 | 2 / 2 | 62.20 | 3.72 | 578,653 |
+| 4,416 | 146,490 | Pass-through | 262,144 | 33,963,401 | 15 / 17 | 39.94 | 3.57 | 482,894 |
+| 4,416 | 146,490 | Two-child | 524,288 | 41,323,488 | 79 / 80 | 31.89 | 3.19 | 534,398 |
+| 4,419 | 308,925 | K | 131,072 | 45,470,566 | 3 / 3 | 43.82 | 4.26 | 602,525 |
+| 4,419 | 308,925 | Pass-through | 262,144 | 32,224,713 | 14 / 16 | 28.25 | 3.49 | 475,326 |
+| 4,419 | 308,925 | Two-child | 524,288 | 41,323,488 | 79 / 80 | 26.12 | 3.20 | 534,398 |
+| 4,650 | 437,979 | K | 131,072 | 92,276,234 | 6 / 6 | 56.01 | 8.16 | 629,901 |
+| 4,650 | 437,979 | Pass-through | 262,144 | 33,965,513 | 15 / 17 | 26.81 | 3.57 | 482,894 |
+| 4,650 | 437,979 | Two-child | 524,288 | 41,323,488 | 79 / 80 | 25.97 | 3.19 | 534,398 |
+| 4,014 | 700,826 | K | 262,144 | 93,761,814 | 6 / 6 | 56.58 | 7.65 | 645,421 |
+| 4,014 | 700,826 | Pass-through | 262,144 | 33,863,113 | 15 / 17 | 29.20 | 3.58 | 482,894 |
+| 4,014 | 700,826 | Two-child | 524,288 | 41,323,488 | 79 / 80 | 27.34 | 3.19 | 534,398 |
+| 4,261 | 934,613 | K | 262,144 | 134,294,586 | 9 / – | OOM | 14.00 | – |
+| 1,133 | 978,468 | K | 262,144 | 195,594,432 | 12 / – | OOM | 14.00 | – |
+
+The largest single certificate proved in this run had **700,826 rule rows and 93,761,814
+padded cells**, with a maximum K AIR height of 262,144 and a 7.65 GiB peak.
+Unit 1133 (`Int.add_mul_ediv_right`) emitted and replayed 978,468 rule rows.
+Unit 4261 (`ByteArray.extract_add_four`) also reached proving, with 934,613 rows,
+134,294,586 padded cells and nine common stacked columns. Its 14 GiB scope recorded
+one OOM kill. No recursive proof could be produced for that unit. Both attempts on
+unit 1133 constructed its traces (195,594,432 cells, 12 common stacked columns)
+and were killed during proving at 14 GiB. The second attempt waited for the Mathlib
+loader to exit, started with 19 GiB available and moved the matrices into the
+proving context without cloning them. The kernel recorded one OOM kill in that
+scope. There was no child proof for either recursive stage. Based on the smaller
+successful runs and this trace size, budget an estimated 20–22 GiB for an
+exclusive run on these two certificates. The required peak above 14 GiB is unmeasured. Rule mix and
+per-AIR padding affect fit. Decision 56 can use the observed successes and
+failure as single-declaration examples, without imposing a universal rule-row
+cutoff. These tests do not reach the app(24) height ceiling of 16,777,216 rows.
+
+The unary pass-through measured 117,800 enabled final-polynomial query rows.
+Every completed two-child trace measured **295,448** in 524,288 padded rows.
+The census reads the first column, `is_enabled`, of the pinned
+`FinalPolyQueryEvalAir`. Two leaf-preset children give
+2 × (119 × 520 + 85 × 516 + 82 × 512) rows. This depends on the WHIR parameters
+and arity. Other AIRs respond to the child key, active traces and stacked widths.
+For example the current K key reserves 139,010 expression DAG rows, calculated
+from the actual DAG nodes and interaction lengths. It pads to 262,144 rows in
+the parent even when many K AIRs are absent. Single timings under changing load
+do not establish a time scaling law.
+
+**Measured link inventory.** These are counts from the generated leaf key.
+Constraints count the backend's symbolic row equalities. Interaction slots are
+registered separately.
+
+| Index | AIR | Columns | Interaction slots | Constraints |
+|---|---|---:|---:|---:|
+| 0 | VerifierPvsAir | 71 | 70 | 218 |
+| 1 | Link statement | 25 | 25 | 23 |
+| 2 | UnsetPvsAir | 2 | 1 | 2 |
+| 3–41 | Stock verifier | 1,561 | 502 | 2,234 |
+| 42 | Import leaves and fold | 52 | 11 | 43 |
+| 43 | Path levels | 45 | 5 | 13 |
+| 44 | Export leaves | 27 | 3 | 1 |
+| 45 | Paired branches | 78 | 18 | 3 |
+| Total | 46 AIRs | 1,861 | 635 | 2,537 |
+
+The measured totals match the estimate of 46 AIRs, 1,861 columns and 635
+interaction slots. The leaf preset allows 50 AIRs and 2,000 columns. The largest
+AIR has 78 interaction slots and the largest constraint count is 282. The
+VK-specific calculator gives **100.01172 bits**. All private permutation sends
+and receives have weight one.
+
+**Measured link proof.** Init unit 4650 has 303 import occurrences and one export.
+The sizing fixture spreads the imported leaves across a context of depth 20 using
+shared empty subtrees. The 6,060 levels are real witness rows. This measures a
+chosen context shape. Real planner paths remain to be measured in B3. AIRs
+42–45 used 304, 6,060, 1 and 0 live rows, padded to 512, 8,192, 1 and 1.
+Trace generation took 0.161 s and proving took 29.070 s at load 5.18 before
+proving. The stage peaked at 4,499,767,296 bytes in an 8 GiB scope, including
+certificate replay, witness preparation and independent key generation.
+The native check accepted a 525,166-byte proof. The key used 20 common and
+22 total stacked columns. The trace had 44,224,035 padded cells and 9,675,648
+interaction slots summed at the backend minimum height. The Poseidon2 trace
+had 38,647 rows carrying at least one request and padded to 65,536. The cached
+DAG set the maximum height at 262,144. [Full link census](docs/reports/link-fit-init.json)
+
+**Tests.** Native proofs cover a small Init batch with imports and five exports,
+a singleton export with zero imports, and zero exports with imports. Expected
+subjects use the importer’s cores in certificate order and the batch stratum.
+The tests also reject a mismatched K pin, a substituted cached digest and a
+missing cached entry. The small AIR fixtures use the backend constraint and bus
+debuggers. Each bus test isolates the specified bus. The fixtures supply fixed
+K limbs and recompute each requested compression independently. The CPU prover
+and native verifier also exercise each mutated boundary fixture with the
+backend's small test parameters. The distinct-K-key debugger test uses two
+real key generations and isolates the stock pre-hash receive.
+[Positive proofs](crates/vlean-link/src/tests.rs) · [Attack tests](crates/vlean-link/src/tests/attacks.rs)
+
+| Mutation | Rejection checked |
+|---|---|
+| Import at the batch stratum, or at a later stratum | Import-row byte gap equation |
+| Path to another root | Final path-row equality with C |
+| Path one level short or one level long | Occurrence and remaining-length balance on Path |
+| Two paths reuse one occurrence index | Path multiset |
+| Missing or extra import opening | ImportEnd fold digest |
+| Dropped, duplicated or reordered export | Paired root on Tree |
+| Changed export stratum | Leaf interval on Tree |
+| Changed K limb | Indexed PublicValuesBus receive |
+| Different K key | VerifierPvsAir pre-hash receive |
+| Branch root or empty root presented as a singleton core | Outer CORE compression, with the leaf hash and Tree balance satisfied |
+| Padding switched on | Extra Tree provision |
+
+The honest fixtures include paths of length zero and 256.
+Claude Opus 5.5 reviewed the statement and each AIR against section 10.5. It
+found no missing interaction or row constraint. Its objections led to independent
+K pin generation in the native tests, explicit witness and height checks, and a
+test of a missing actual cache. Its measurement review independently recomputed the
+query heights and stage totals and distinguished growth of the cached DAG from
+changes in child proof shape.
+
+**Deviations from 10.5.** The final inventory instruction originally required
+degree at most three on every AIR. Actual key generation rejects stock AIR 0
+under that test. The pinned SDK permits degree four on its recursion AIRs and
+its VK-specific calculation includes that degree. The implementation uses the
+stock definitions unchanged, checks degree at most four there and checks
+degree at most three on AIRs 1 and 42–45. The corresponding sentence in 10.5
+has been corrected. Empty optional tables are emitted as one all-zero row,
+which the specified interaction counts permit.
+
+**Reproduction.** The original K and spike sources are at `9bbff0b`. Commit
+`c3daaef` adds the live-row census. Commit `e630307` transfers ownership of
+kernel trace matrices to the prover. The worktree used release builds with
+debug information disabled, eight build jobs, eight Rayon threads, 16 vCPUs,
+30 GiB RAM and no swap. Initial measurements used a fresh 14 GiB memory scope
+per stage. Subsequent stages used 8 GiB when a Mathlib loader was present or
+`free -g` reported less than 16 GiB available. Large K stages waited for the
+14 GiB window. All scopes disabled swap.
+
+```sh
+export CARGO_PROFILE_RELEASE_DEBUG=0 CARGO_BUILD_JOBS=8 RAYON_NUM_THREADS=8
+df -h /
+cargo build --release -p vlean-coverage -p vlean-spike --bin vlean-coverage --example real_fit
+d=target/link-fit
+mkdir -p "$d"
+echo '[4385,4416,4419,4650,1133,4014,4261]' > "$d/indices.json"
+scope() {
+    free -g
+    limit=14G
+    if pgrep -af '[m]athlib[.]ndjson' || [ "$(free -g | awk '$1=="Mem:" {print $7}')" -lt 16 ]; then
+        limit=8G
+    fi
+    systemd-run --user --scope -p MemoryMax="$limit" -p MemorySwapMax=0 \
+        -p OOMPolicy=continue "$@"
+}
+scope target/release/vlean-coverage /root/vlean-ext/exports/init.ndjson "$d/sample" \
+    --jobs 1 --seconds 120 --max-rows 1048576 --private-mib 4096 \
+    --indices "$d/indices.json" --keep "$d/certs"
+# For large K stages wait until the Mathlib loader exits and 16 GiB is available.
+# Run these three commands for each unit, continuing only on a verified child.
+i=4650
+scope target/release/examples/real_fit kernel "$d/certs/$i.bin" "$d/kernel-$i" &&
+scope target/release/examples/real_fit link "$d/kernel-$i" "$d/pass-$i" &&
+scope target/release/examples/real_fit join "$d/pass-$i" "$d/two-$i"
+scope env VLEAN_LINK_CHILD="$PWD/$d/kernel-4650" VLEAN_LINK_CERT="$PWD/$d/certs/4650.bin" \
+    VLEAN_LINK_REPORT="$PWD/$d/link.json" cargo test --release -p vlean-link \
+    tests::measure_link -- --ignored --exact
+```
 
 ## 11. Witness generation
 
@@ -4034,7 +4220,7 @@ assumption elsewhere.
 | Confirmation of the nested block encoding (`docs/hashing.md` section 9, specified as implemented and proposed as final, Appendix A row 52) | the owner's confirmation of decision 38 (row 52; left open on 2026-11-18, assumed meanwhile) (non-nested blocks are fixed by `docs/hashing.md` section 5.2) |
 | General staged admission and recursor construction, inductive reduction and equality, literals, projections, and quotients | milestones M3 and M4 (current telescope opening and closing, hashing, positivity and admission rules are specified in `docs/rules.md`) |
 | Bit widths of identifiers, ranks, strata, fv-levels, and universe-parameter indices; maximum Merkle path length | real values after step 5 (the toy used 10 bits throughout, section 10.3 item 9). Section 10.5 proposes 24-bit strata and 0–256 path levels pending full-height sizing. |
-| The real link and join logic (Merkle path AIR, strata checks, weakening) inside the 8 spare AIRs; arity above two; the depth-tolerant `VerifierPvsAir` variant | milestone M2 (layout, key count, and presets fixed by step 1, section 10.3). B1 relations specified in section 10.5. Full-height fit, B2 weakening and the depth-tolerant join remain open. B1/B2 use arity two. |
+| The real link and join logic (Merkle path AIR, strata checks, weakening) inside the 8 spare AIRs; arity above two; the depth-tolerant `VerifierPvsAir` variant | milestone M2 (layout, key count, and presets fixed by step 1, section 10.3). B1 implemented and measured in sections 10.5–10.6. B2 weakening and the depth-tolerant join remain open. B1/B2 use arity two. |
 | Library batch time/heap/row budgets beyond the explicit A2 coverage-scan cap (section 11.8) | phase D planner measurements |
 | DSL syntax | roadmap phase D |
 | Licence, CI, and repository conventions | the user |
