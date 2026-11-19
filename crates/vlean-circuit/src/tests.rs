@@ -3337,6 +3337,46 @@ fn bitwise_relations_match_big_integers() {
 }
 
 #[test]
+fn square_and_multiply_matches_big_integer_powers() {
+    use num_bigint::BigUint;
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+    for (i, base) in natural_operands().into_iter().enumerate() {
+        let exp = if i < 2 { u32::MAX } else { [0, 1, 2, 3][i % 4] };
+        let result = base.pow(exp);
+        let source = arithmetic_fixture(&[
+            (211, &base),
+            (7, &BigUint::from(exp)),
+            (18619893262512571, &result),
+        ]);
+        let cert = emit(&source, &["literalPow"]);
+        let rule = if i < 2 {
+            "red-nat-pow-base"
+        } else {
+            "red-nat-pow"
+        };
+        assert!(cert.rules.iter().any(|r| r.rule == rule));
+        vlean_refcheck::check(&cert).unwrap();
+        engine.debug(
+            &circuit.airs(),
+            &proving_ctx(&circuit.traces(&cert, &vk).unwrap()),
+        );
+        if i == 3 {
+            for (rule, field) in [("nat-power-odd", "carry"), ("red-nat-pow", "hi")] {
+                let mut bad = cert.clone();
+                let row = bad.rules.iter_mut().find(|r| r.rule == rule).unwrap();
+                row.fields
+                    .insert(field.into(), Field::Integer(number(row, field) ^ 1));
+                assert!(vlean_refcheck::check(&bad).is_err());
+                let (traces, _) = crate::witness::build(&circuit, &bad, &vk).unwrap();
+                reject_trace(&engine, &circuit, &traces, field);
+            }
+        }
+    }
+}
+
+#[test]
 fn power_of_two_reuses_certified_doublings() {
     let cert = emit(LITERALS, &["literalPower"]);
     // A row bound catches re-expansion of the same addend at each doubling.

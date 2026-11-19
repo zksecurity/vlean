@@ -541,6 +541,14 @@ pub fn nat_xor_address() -> Digest {
     ])
 }
 
+/// Pinned Lean v4.36.0 address of Nat.pow.
+pub fn nat_pow_address() -> Digest {
+    from_u32s([
+        0x1e16d871, 0x2cd8eeb9, 0x06b3af88, 0x16f25a3d, 0x5674a92f, 0x0b2a78fc, 0x2c180b88,
+        0x564caf24,
+    ])
+}
+
 /// Address of Nat.add in the pinned Lean v4.36.0 Init export.
 /// `crates/vlean-import/tests/pinned_addresses.rs` derives it with the importer.
 pub fn nat_add_address() -> Digest {

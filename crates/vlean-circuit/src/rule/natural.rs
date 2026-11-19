@@ -152,6 +152,7 @@ impl Rule<'_> {
             "nat-land" => vlean_hash::nat_land_address(),
             "nat-lor" => vlean_hash::nat_lor_address(),
             "nat-xor" => vlean_hash::nat_xor_address(),
+            "nat-pow" | "nat-pow-base" => vlean_hash::nat_pow_address(),
             "nat-mul" => vlean_hash::nat_mul_address(),
             "nat-add" => vlean_hash::nat_add_address(),
             "nat-sub" | "nat-sub-trunc" => vlean_hash::nat_sub_address(),
@@ -214,6 +215,10 @@ impl Rule<'_> {
             let len = self.s.maximum(&self.g, a, b);
             let len = self.s.maximum(&self.g, len, v);
             self.need(Bus::NatLogic, ids.into_iter().chain([c(kind as u32), len]));
+            return out;
+        }
+        if matches!(form, "nat-pow" | "nat-pow-base") {
+            self.power_reduction(form, left, right, out.clone());
             return out;
         }
         if form == "nat-mul" {

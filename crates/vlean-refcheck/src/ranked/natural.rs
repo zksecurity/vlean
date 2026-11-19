@@ -97,6 +97,7 @@ impl Replay<'_, '_> {
             "red-nat-land" => hash::nat_land_address(),
             "red-nat-lor" => hash::nat_lor_address(),
             "red-nat-xor" => hash::nat_xor_address(),
+            "red-nat-pow" | "red-nat-pow-base" => hash::nat_pow_address(),
             "red-nat-mul" => hash::nat_mul_address(),
             "red-nat-add" => hash::nat_add_address(),
             "red-nat-sub" | "red-nat-sub-trunc" => hash::nat_sub_address(),
@@ -182,6 +183,44 @@ impl Replay<'_, '_> {
                     kind as u64,
                     len as u64,
                 ))?;
+                return Ok(out);
+            }
+            if matches!(rule, "red-nat-pow" | "red-nat-pow-base") {
+                let a = nat_digits(self.stores, left)?;
+                let b = nat_digits(self.stores, right)?;
+                let [lo, hi] = ["lo", "hi"].map(|s| self.n(s));
+                require(
+                    b.len() <= 2
+                        && lo == u64::from(b.first().copied().unwrap_or(0))
+                        && hi == u64::from(b.get(1).copied().unwrap_or(0))
+                        && hi < 256,
+                    "pow exponent out of range",
+                )?;
+                if rule == "red-nat-pow-base" {
+                    require(
+                        a.len() <= 1
+                            && self.n("da") == u64::from(a.first().copied().unwrap_or(0))
+                            && self.n("da") <= 1,
+                        "expected trivial power base",
+                    )?;
+                    require(
+                        if b.is_empty() {
+                            nat_digits(self.stores, out)? == [1]
+                        } else {
+                            out == left
+                        },
+                        "invalid trivial power result",
+                    )?;
+                } else {
+                    let words = hash::nat_words(a);
+                    require(
+                        self.n("words") == words
+                            && words * (lo + (hi << 24)) <= u64::from(hash::NAT_MAX_WORDS),
+                        "power exceeds numeral budget",
+                    )?;
+                    self.structural
+                        .premise(StructuralFact::NatPower(left, lo, hi, out))?;
+                }
                 return Ok(out);
             }
             if rule == "red-nat-mul" {

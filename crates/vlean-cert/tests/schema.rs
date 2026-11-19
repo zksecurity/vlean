@@ -171,7 +171,7 @@ fn no_catalogue_rule_is_reference_only() {
 #[test]
 fn complete_inventory_is_consistent_and_every_field_shape_is_checked() {
     let c = catalog();
-    assert_eq!(c.rules.len(), 312);
+    assert_eq!(c.rules.len(), 317);
     assert_eq!(c.imports.len(), 7);
     assert_eq!(
         c.rules

@@ -148,7 +148,9 @@ impl Recording {
             return Ok(None);
         }
         let operation = tc.env.prims.nat_ops.get(&id).copied();
-        if let Some(name @ ("mul" | "div" | "mod" | "gcd" | "land" | "lor" | "xor")) = operation {
+        if let Some(name @ ("mul" | "div" | "mod" | "gcd" | "pow" | "land" | "lor" | "xor")) =
+            operation
+        {
             return self.alternative(|r| {
                 let (left, m) = Self::literal_operand(tc, a)?;
                 let (right, n) = Self::literal_operand(tc, b)?;
@@ -181,6 +183,20 @@ impl Recording {
                             r.structural("nat-logic-step", &row)?;
                         }
                         ["red-nat-land", "red-nat-lor", "red-nat-xor"][kind]
+                    } else if name == "pow" {
+                        use num_traits::ToPrimitive;
+                        let k = tc.env.store.nats[n as usize].to_u32().ok_or_else(|| {
+                            KernelError::operational("exponent exceeds u32".into())
+                        })?;
+                        aux.extend([("lo", u64::from(k & 0xffffff)), ("hi", u64::from(k >> 24))]);
+                        if tc.env.store.nats[m as usize].bits() <= 1 {
+                            aux.push(("da", tc.env.store.nats[m as usize].to_u64().unwrap()));
+                            "red-nat-pow-base"
+                        } else {
+                            aux.push(("words", tc.env.store.nats[m as usize].bits().div_ceil(64)));
+                            r.record_power(tc, left, m, k)?;
+                            "red-nat-pow"
+                        }
                     } else if name == "mul" {
                         r.record_product(tc, left, right, out)?;
                         "red-nat-mul"

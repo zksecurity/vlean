@@ -9,3 +9,4 @@ theorem literalGcd : Nat.gcd 1800018 2700027 = 900009 := rfl
 theorem literalLand : Nat.land 880007 919991 = 788871 := rfl
 theorem literalLor : Nat.lor 880007 919991 = 1011127 := rfl
 theorem literalXor : Nat.xor 880007 919991 = 222256 := rfl
+theorem literalPow : Nat.pow 211 7 = 18619893262512571 := rfl

@@ -44,6 +44,7 @@ pub(crate) enum Fact {
     Annotation(Id, Id),
     ArrayOccurs(Id, Id, u64),
     CtorOf(Id, Id, u64),
+    NatPower(Id, u64, u64, Id),
     NatLogic(Id, Id, Id, u64, u64),
     NatProduct(Id, Id, Id),
     NatProductPrefix(Id, Id, u64, Id),
@@ -165,6 +166,8 @@ pub(crate) fn conclusion(row: &RuleInstance) -> Option<Fact> {
                 n("i") + 1
             },
         ),
+        "nat-power-zero" => NatPower(n("a"), 0, 0, n("v")),
+        "nat-power-odd" | "nat-power-even" => NatPower(n("a"), n("lo"), n("hi"), n("v")),
         "nat-add-nil" => NatAdd(n("a"), n("b"), n("sum"), 0, 0),
         "nat-add-snoc" => NatAdd(n("a"), n("b"), n("sum"), n("i") + 1, n("next")),
         r if r.starts_with("uniform-") => Uniform(n("e"), n("block"), n("params"), n("levels")),
@@ -329,6 +332,31 @@ impl Structural {
                         "incorrect bitwise digit",
                     )?;
                     premise(NatLogic(ids[0], ids[1], ids[2], kind, i))?;
+                }
+            }
+            "nat-power-zero" => {
+                nat_digits(stores, n("a"))?;
+                require(nat_digits(stores, n("v"))? == [1], "power seed must be one")?;
+            }
+            "nat-power-odd" | "nat-power-even" => {
+                let [lo, hi, p, q, c] = ["lo", "hi", "prev_lo", "prev_hi", "carry"].map(n);
+                let odd = rule == "nat-power-odd";
+                require(
+                    lo < 1 << 24
+                        && p < 1 << 24
+                        && hi < 256
+                        && q < 256
+                        && c <= 1
+                        && lo + hi > 0
+                        && 2 * p + u64::from(odd) == lo + (c << 24)
+                        && 2 * q + c == hi,
+                    "invalid binary exponent prefix",
+                )?;
+                premise(NatPower(n("a"), p, q, n("u")))?;
+                let sq = if odd { n("sq") } else { n("v") };
+                premise(NatProduct(n("u"), n("u"), sq))?;
+                if odd {
+                    premise(NatProduct(sq, n("a"), n("v")))?;
                 }
             }
             "nat-add-nil" | "nat-add-snoc" => {

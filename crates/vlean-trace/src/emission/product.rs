@@ -93,3 +93,55 @@ impl Recording {
         self.structural("nat-product-complete", &fields)
     }
 }
+
+impl Recording {
+    pub(super) fn record_power(
+        &mut self,
+        tc: &mut TypeChecker<'_>,
+        a: E,
+        id: u32,
+        k: u32,
+    ) -> R<()> {
+        let base = tc.env.store.nats[id as usize].clone();
+        let mut value = BigUint::from(1u32);
+        let mut u = tc.env.store.nat_lit(value.clone());
+        self.structural("nat-power-zero", &[("a", a as u64), ("v", u as u64)])?;
+        let mut prev = 0u32;
+        for i in (0..32 - k.leading_zeros()).rev() {
+            let prefix = k >> i;
+            let odd = prefix & 1 != 0;
+            value = &value * &value;
+            let sq = tc.env.store.nat_lit(value.clone());
+            self.record_product(tc, u, u, sq)?;
+            let mut fields = vec![
+                ("a", a as u64),
+                ("u", u as u64),
+                ("lo", u64::from(prefix & 0xffffff)),
+                ("hi", u64::from(prefix >> 24)),
+                ("prev_lo", u64::from(prev & 0xffffff)),
+                ("prev_hi", u64::from(prev >> 24)),
+                ("carry", u64::from((prev >> 23) & 1)),
+            ];
+            u = if odd {
+                value *= &base;
+                let out = tc.env.store.nat_lit(value.clone());
+                self.record_product(tc, sq, a, out)?;
+                fields.push(("sq", sq as u64));
+                out
+            } else {
+                sq
+            };
+            fields.push(("v", u as u64));
+            self.structural(
+                if odd {
+                    "nat-power-odd"
+                } else {
+                    "nat-power-even"
+                },
+                &fields,
+            )?;
+            prev = prefix;
+        }
+        Ok(())
+    }
+}

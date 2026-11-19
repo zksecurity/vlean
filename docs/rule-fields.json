@@ -3022,6 +3022,129 @@
       "premises": []
     },
     {
+      "rule": "red-nat-pow-base",
+      "fields": {
+        "e": "expression",
+        "e_prime": "expression",
+        "f": "expression",
+        "op": "expression",
+        "a": "expression",
+        "b": "expression",
+        "A": "expression",
+        "B": "expression",
+        "t": "expression",
+        "c": "slot",
+        "lo": "natural",
+        "hi": "natural",
+        "da": "natural"
+      },
+      "ranked": true,
+      "conclusion": "Red(e,e_prime)",
+      "premises": [
+        {
+          "fact": "DefEq(a,A)",
+          "optional_equal": [
+            "a",
+            "A"
+          ]
+        },
+        {
+          "fact": "DefEq(b,B)",
+          "optional_equal": [
+            "b",
+            "B"
+          ]
+        },
+        {
+          "fact": "ConstType(c)=(0,t)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "red-nat-pow",
+      "fields": {
+        "e": "expression",
+        "e_prime": "expression",
+        "f": "expression",
+        "op": "expression",
+        "a": "expression",
+        "b": "expression",
+        "A": "expression",
+        "B": "expression",
+        "t": "expression",
+        "c": "slot",
+        "lo": "natural",
+        "hi": "natural",
+        "words": "natural"
+      },
+      "ranked": true,
+      "conclusion": "Red(e,e_prime)",
+      "premises": [
+        {
+          "fact": "DefEq(a,A)",
+          "optional_equal": [
+            "a",
+            "A"
+          ]
+        },
+        {
+          "fact": "DefEq(b,B)",
+          "optional_equal": [
+            "b",
+            "B"
+          ]
+        },
+        {
+          "fact": "ConstType(c)=(0,t)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "nat-power-zero",
+      "fields": {
+        "a": "expression",
+        "v": "expression"
+      },
+      "ranked": false,
+      "conclusion": "NatPower(a,0,0,v)",
+      "premises": []
+    },
+    {
+      "rule": "nat-power-odd",
+      "fields": {
+        "a": "expression",
+        "u": "expression",
+        "v": "expression",
+        "sq": "expression",
+        "lo": "natural",
+        "hi": "natural",
+        "prev_lo": "natural",
+        "prev_hi": "natural",
+        "carry": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NatPower(a,lo,hi,v)",
+      "premises": []
+    },
+    {
+      "rule": "nat-power-even",
+      "fields": {
+        "a": "expression",
+        "u": "expression",
+        "v": "expression",
+        "lo": "natural",
+        "hi": "natural",
+        "prev_lo": "natural",
+        "prev_hi": "natural",
+        "carry": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NatPower(a,lo,hi,v)",
+      "premises": []
+    },
+    {
       "rule": "red-nat-add",
       "fields": {
         "e": "expression",

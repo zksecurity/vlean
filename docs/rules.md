@@ -1091,6 +1091,25 @@ both input digits into 24 boolean bits and checks their recompositions.
 For each pair x,y it recombines xy, x+y−xy or x+y−2xy, respectively,
 into the authenticated output digit. These equations fix every result bit.
 
+#### Natural powers
+
+Both reduction forms open the pinned Nat.pow with the binary argument
+premises and authenticate the 32-bit exponent K as two zero-extended
+digits lo and hi (length at most two, hi below 256).
+`red-nat-pow-base` opens A as zero or one. An empty exponent returns
+literal one, otherwise it returns A. `red-nat-pow` requires
+W(A) K ≤ 2^24 and the completed NatPower(A,lo,hi,R) relation. To
+check the bound, split W and K at 12 bits after checking hi ≤ 1.
+In their product the cross coefficient is at most 4096 and the high
+coefficient at most one. These bounds keep the recombined sum below 2^26.
+
+`nat-power-zero` starts at exponent zero with literal one.
+`nat-power-even` and `nat-power-odd` authenticate K=2P+b>0
+with one carry between the 24-bit low part and 8-bit high part.
+The previous fact is NatPower(A,Plo,Phi,U). Even requires
+NatProduct(U,U,R), odd requires NatProduct(U,U,S) and NatProduct(S,A,R).
+P is strictly smaller than K. Induction gives R=A^K, including 0^0=1.
+
 ### 7.2 Iota reduction
 
 ```
@@ -2786,6 +2805,11 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `red-nat-xor` | E: `A, B, a, b, e, e_prime, f, op, t`; C: `c` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
 | `nat-logic-nil` | E: `a, b, v`; N: `kind` | `NatLogic(a,b,v,kind,0)` | — |
 | `nat-logic-step` | E: `a, b, v`; N: `da, db, dv, i, kind` | `NatLogic(a,b,v,kind,i+1)` | — |
+| `red-nat-pow-base` | E: `A, B, a, b, e, e_prime, f, op, t`; C: `c`; N: `da, hi, lo` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
+| `red-nat-pow` | E: `A, B, a, b, e, e_prime, f, op, t`; C: `c`; N: `hi, lo, words` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
+| `nat-power-zero` | E: `a, v` | `NatPower(a,0,0,v)` | — |
+| `nat-power-odd` | E: `a, sq, u, v`; N: `carry, hi, lo, prev_hi, prev_lo` | `NatPower(a,lo,hi,v)` | — |
+| `nat-power-even` | E: `a, u, v`; N: `carry, hi, lo, prev_hi, prev_lo` | `NatPower(a,lo,hi,v)` | — |
 | `red-nat-add` | E: `A, B, a, b, e, e_prime, f, op, t`; C: `c` | `Red(e,e_prime)` @r | 0: `Red(a,A)` ? (`a=A`); 1: `Red(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
 | `red-proj` | E: `e, e_prime, head, major, x`; EA: `args`; C: `c, k`; N: `i, j, nf, np` | `Red(e,e_prime)` @r | 0: `Red(x,major)` ? (`x=major`); 1: `CtorData(k,np,nf)` |
 | `red-beta` | E: `e, f, a, A, b, e_prime`; EA: `args, nil` | `Red(e,e_prime)` @r | — |

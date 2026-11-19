@@ -10,6 +10,7 @@ mod family;
 mod inductive;
 mod natural;
 mod nested;
+mod power;
 mod product;
 mod projection;
 mod simplify;
@@ -219,6 +220,7 @@ impl Rule<'_> {
             "template" => self.template_absent(form == "absent-step"),
             "reverse" => self.array_reverse(form == "snoc"),
             "scope" => self.scope_clear(),
+            "nat" if form.starts_with("power-") => self.natural_power(form),
             "nat" if form.starts_with("logic-") => self.natural_logic(form == "logic-nil"),
             "nat" if form.starts_with("product-") => self.natural_product(form),
             "nat" => self.natural_addition(form == "add-nil"),
@@ -1135,10 +1137,12 @@ impl Rule<'_> {
             "iota" | "iota-k" | "iota-eta" => self.iota(form),
             "proj" => self.projection_reduction(),
             "nat-zero" | "nat-succ" | "nat-succ-lit" => self.natural_constructor(form),
-            "nat-gcd-left" | "nat-gcd-right" | "nat-land" | "nat-lor" | "nat-xor" | "nat-div"
-            | "nat-mod" | "nat-div-zero" | "nat-mod-zero" | "nat-mul" | "nat-sub"
-            | "nat-sub-trunc" | "nat-beq-true" | "nat-beq-less" | "nat-beq-greater" | "nat-add"
-            | "nat-ble-true" | "nat-ble-false" => self.natural_reduction(form),
+            "nat-gcd-left" | "nat-gcd-right" | "nat-land" | "nat-lor" | "nat-xor" | "nat-pow"
+            | "nat-pow-base" | "nat-div" | "nat-mod" | "nat-div-zero" | "nat-mod-zero"
+            | "nat-mul" | "nat-sub" | "nat-sub-trunc" | "nat-beq-true" | "nat-beq-less"
+            | "nat-beq-greater" | "nat-add" | "nat-ble-true" | "nat-ble-false" => {
+                self.natural_reduction(form)
+            }
             "app" => {
                 self.ex(e.clone(), APP, &[self.n("f"), self.n("a")]);
                 self.ex(self.n("e_prime"), APP, &[self.n("f_prime"), self.n("a")]);

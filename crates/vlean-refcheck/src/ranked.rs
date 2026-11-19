@@ -891,6 +891,8 @@ impl Replay<'_, '_> {
             | "red-nat-land"
             | "red-nat-lor"
             | "red-nat-xor"
+            | "red-nat-pow"
+            | "red-nat-pow-base"
             | "red-nat-div"
             | "red-nat-mod"
             | "red-nat-div-zero"
