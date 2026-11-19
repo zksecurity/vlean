@@ -257,7 +257,7 @@ the leaf becomes `hash(LEAF; core)` with a zero packed field. The accumulator no
 This node is the exception to the header-last argument in section 2. The formulas above,
 the tag table and `vlean-hash` describe the current implementation and change together in phase B.
 
-`stratum` is a small field. The name is inside the address, so the leaf has no name field. A tree is `EMPTY`, a leaf, or a
+In the current implementation, `stratum` is a small field. The name is inside the address, so the leaf has no name field. A tree is `EMPTY`, a leaf, or a
 `NODE` of two trees (`DESIGN.md` section 7.1).
 
 **Canonical shape.** For a list `x1, ..., xn` of items and a node constructor `N`, the canonical

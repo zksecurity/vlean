@@ -655,7 +655,8 @@ over interpretations at an arbitrary P, and the scope of the pending decision. S
 5.2 gives the joint reading of section 5.1 items 1 and 3, section 7.2 specifies the
 conditional quantifier and the output at an uninterpreted root, and row 77 records the
 environment and proof interpretation. These preserve the statement-only theorem address
-and per-declaration axiom bound (decisions 6 and 10).
+and per-declaration axiom bound (decisions 6 and 10). The final independent re-check
+at `1cc99f3` confirmed this reading and the candidate bound with shared child proofs.
 
 ### 7.5 Workflows
 
@@ -3450,7 +3451,8 @@ used above. The workspace format check and release Clippy check passed.
 Status: requirements derived from section 7 by the drafting agent on 2026-11-19 (Appendix A
 row 73). Sections 10.10 and 10.11 specify the column-level layouts and record their
 independent review. Implementation and generated-key measurements remain open (Appendix E).
-Sizes below are preliminary estimates.
+Sizes below are the preliminary requirements estimates. For budgeting, the reviewed
+layouts give 1,958 columns for L (42 spare) and 1,834 for each join key.
 
 **What carries over unchanged from sections 10.1 to 10.8.** The four circuits K, L (link),
 J0 (join over links) and J (recursive join); the leaf preset for L and the internal preset
@@ -3797,7 +3799,8 @@ shared import core, the outer CORE opening at every singleton, ordered canonical
 and both anchor folds. The bus, degree and row-count audit reproduced 1,958 columns,
 635 slots and 2,656 scalar constraints. It found no missing constraint. The review
 corrected the status in section 10.9, the optional L registrations in row 76, and
-ambiguous field and padding descriptions. Fit of the actual generated key remains a B1 check.
+ambiguous field and padding descriptions. The final independent re-check at `1cc99f3`
+confirmed the equations and totals. Fit of the actual generated key remains a B1 check.
 
 ### 10.11 Join specification for section 7
 
@@ -3989,7 +3992,8 @@ one opening per opened item, shared double-path inputs, saturating profiles and 
 live-row fields. It reproduced the inventory for each key and found no missing
 constraint. Its authentication finding is resolved above by induction over extracted
 child edges, including a depth-2 child of a depth-2 parent. The review also clarified
-local names and silent padding. At B2, measure the initial openings and symbolic DAG
+local names and silent padding. The final re-check at `1cc99f3` confirmed the depth-2
+edge, mixed-depth children, mode arity and per-key totals. At B2, measure the initial openings and symbolic DAG
 for the 47-AIR L child and compare the resulting J0 and J frames. With two leaf-preset
 children the measured 295,448 final-query rows already pad to the 2^19 ceiling.
 
