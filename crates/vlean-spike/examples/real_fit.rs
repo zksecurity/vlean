@@ -8,7 +8,9 @@ use openvm_stark_backend::{
     codec::{Decode, Encode},
     keygen::types::{MultiStarkProvingKey, MultiStarkVerifyingKey},
     proof::Proof,
-    prover::{stacked_pcs::StackedLayout, DeviceDataTransporter, ProvingContext},
+    prover::{
+        stacked_pcs::StackedLayout, AirProvingContext, DeviceDataTransporter, ProvingContext,
+    },
     soundness::SoundnessCalculator,
     StarkEngine,
 };
@@ -21,7 +23,6 @@ use serde_json::json;
 use vlean_circuit::{KernelCircuit, EXPORTS_AIR, IMPORTS_AIR};
 use vlean_spike::{
     agg::{AggProver, ChildKind},
-    kernel::circuit::proving_ctx,
     Engine, SC,
 };
 
@@ -145,7 +146,17 @@ fn main() -> Result<()> {
         let names = (0..traces.len())
             .map(|i| circuit.air_name(i).unwrap().to_owned())
             .collect();
-        let proof = measure(&engine, &pk, proving_ctx(&traces), out, names, start)?;
+        drop(cert);
+        let ctx = ProvingContext::new(
+            traces
+                .into_iter()
+                .enumerate()
+                .filter_map(|(i, t)| {
+                    t.map(|t| (i, AirProvingContext::simple(t.matrix, t.public_values)))
+                })
+                .collect(),
+        );
+        let proof = measure(&engine, &pk, ctx, out, names, start)?;
         ensure!(proof.public_values[IMPORTS_AIR] == vlean_hash::from_u32s(checked.import_chain));
         ensure!(proof.public_values[EXPORTS_AIR] == vlean_hash::from_u32s(checked.export_root));
     } else {
