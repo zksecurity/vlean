@@ -61,9 +61,9 @@ fn check_batch(names: &[&str], empty_exports: bool) -> Result<()> {
     // Add a definition with exactly one dependency for a real depth-zero import proof.
     let fixture = if names == ["idAlias"] {
         format!(
-            r#"{INIT}{{"in":49,"str":{{"pre":0,"str":"idAlias"}}}}
+            r#"{INIT}{{"in":60,"str":{{"pre":0,"str":"idAlias"}}}}
 {{"ie":150,"const":{{"name":1,"us":[1]}}}}
-{{"def":{{"all":[49],"hints":{{"regular":2}},"levelParams":[2],"name":49,"safety":"safe","type":4,"value":150}}}}
+{{"def":{{"all":[60],"hints":{{"regular":2}},"levelParams":[2],"name":60,"safety":"safe","type":4,"value":150}}}}
 "#
         )
     } else {
