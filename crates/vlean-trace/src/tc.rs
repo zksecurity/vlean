@@ -142,6 +142,8 @@ pub struct Stats {
 
 impl Stats {
     pub fn bump(&mut self, k: &'static str) {
+        #[cfg(feature = "recorder-metrics")]
+        crate::emission::metrics::update(|m| m.native_events += 1);
         crate::fragment::observe_kernel_step(k);
         *self.counts.entry(k).or_default() += 1;
     }
@@ -739,6 +741,8 @@ impl<'a> TypeChecker<'a> {
             return err("type checker does not support loose bound variables");
         }
         if let Some(&r) = self.infer_cache[infer_only as usize].get(&e) {
+            #[cfg(feature = "recorder-metrics")]
+            crate::emission::metrics::update(|m| m.cache_hits.infer += 1);
             return Ok(r);
         }
         let r = match self.node(e) {
@@ -1213,6 +1217,8 @@ impl<'a> TypeChecker<'a> {
             _ => {}
         }
         if let Some(&r) = self.whnf_core_cache.get(&e) {
+            #[cfg(feature = "recorder-metrics")]
+            crate::emission::metrics::update(|m| m.cache_hits.whnf_core += 1);
             return Ok(r);
         }
         let r = match self.node(e) {
@@ -1505,6 +1511,8 @@ impl<'a> TypeChecker<'a> {
             _ => {}
         }
         if let Some(&r) = self.whnf_cache.get(&e) {
+            #[cfg(feature = "recorder-metrics")]
+            crate::emission::metrics::update(|m| m.cache_hits.whnf += 1);
             return Ok(r);
         }
         let mut t = e;
@@ -1592,6 +1600,8 @@ impl<'a> TypeChecker<'a> {
     /// `quick_is_def_eq`
     fn quick_is_def_eq(&mut self, t: E, s: E) -> R<LBool> {
         if t == s || self.success.contains(&Self::key(t, s)) {
+            #[cfg(feature = "recorder-metrics")]
+            crate::emission::metrics::update(|m| m.cache_hits.equality += u64::from(t != s));
             return Ok(LBool::True);
         }
         match (self.node(t), self.node(s)) {
@@ -1766,6 +1776,11 @@ impl<'a> TypeChecker<'a> {
                         && matches!(self.node(*s_n), ExprNode::App(..));
                     let same = dt.name == ds.name;
                     let regular = matches!(dt.hints(), crate::env::Hints::Regular(_));
+                    #[cfg(feature = "recorder-metrics")]
+                    if both_app && same && regular && self.failure.contains(&Self::key(*t_n, *s_n))
+                    {
+                        crate::emission::metrics::update(|m| m.cache_hits.equal_head_failure += 1);
+                    }
                     if both_app && same && regular && !self.failure.contains(&Self::key(*t_n, *s_n))
                     {
                         let tf = self.env.store.app_fn(*t_n);

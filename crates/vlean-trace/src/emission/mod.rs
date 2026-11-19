@@ -201,6 +201,8 @@ impl Recording {
         ranked: bool,
         floor: u64,
     ) -> R<u64> {
+        #[cfg(feature = "recorder-metrics")]
+        metrics::update(|m| m.row_attempts += 1);
         if self
             .row_limit
             .is_some_and(|limit| self.rules.len() >= limit)

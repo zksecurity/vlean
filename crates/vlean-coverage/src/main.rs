@@ -169,13 +169,24 @@ impl Scan {
             let d = &self.decls[i];
             next = i + 1;
             writeln!(sock, "{}", json!({"phase":"native"}))?;
+            #[cfg(feature = "recorder-metrics")]
+            vlean_trace::emission::metrics::reset();
             let check = || native(&mut self.env, d, false);
             let (accepted, steps) = if native_only {
                 observed_kernel_steps(check)
             } else {
                 observed_gaps(check)
             };
-            writeln!(sock, "{}", json!({"phase":"native-checked", "steps":steps}))?;
+            let checked = json!({"phase":"native-checked", "steps":steps});
+            #[cfg(feature = "recorder-metrics")]
+            let checked = {
+                let mut checked = checked;
+                let metrics = vlean_trace::emission::metrics::snapshot();
+                checked["native_events"] = metrics.native_events.into();
+                checked["cache_hits"] = json!(metrics.cache_hits);
+                checked
+            };
+            writeln!(sock, "{checked}")?;
             let result = if let Err(e) = accepted {
                 if native(&mut self.env, d, true).is_ok() {
                     failure("uncovered", "theorem-unfolding", e)
@@ -186,7 +197,16 @@ impl Scan {
                 json!({"class":"native-ok", "sub_class":"opaque-accepted"})
             } else {
                 writeln!(sock, "{}", json!({"phase":"emit","steps":steps}))?;
-                match emit_unit(&mut self.env, &mut self.boundary, d, max_rows) {
+                let start = std::time::Instant::now();
+                let emission = emit_unit(&mut self.env, &mut self.boundary, d, max_rows);
+                let emit_seconds = start.elapsed().as_secs_f64();
+                #[cfg(feature = "recorder-metrics")]
+                writeln!(
+                    sock,
+                    "{}",
+                    json!({"phase":"emit","metrics":vlean_trace::emission::metrics::snapshot()})
+                )?;
+                let mut result = match emission {
                     Err((e, hit)) => {
                         if hit {
                             json!({"class":"resource-limit","sub_class":"live-rows","reason":max_rows})
@@ -208,7 +228,7 @@ impl Scan {
                         writeln!(
                             sock,
                             "{}",
-                            json!({"phase":"replay","rule_rows":cert.rules.len(),"store_rows":stores})
+                            json!({"phase":"replay","emit_seconds":emit_seconds,"rule_rows":cert.rules.len(),"store_rows":stores})
                         )?;
                         let checked = check_reference(&cert);
                         let expected = members(d)
@@ -241,12 +261,16 @@ impl Scan {
                                         .get_or_insert_with(air::Debugger::new)
                                         .check(&cert, &batch)
                                 })) {
-                                    Ok(Ok(())) => json!({"class":"ok","sub_class":"ok"}),
+                                    Ok(Ok(())) => {
+                                        json!({"class":"ok","sub_class":"ok","export_root":batch.export_root})
+                                    }
                                     Ok(Err(e)) => failure("air-reject", "trace-generation", e),
                                     Err(p) => failure("air-reject", "debugger", panic_reason(&*p)),
                                 }
                             }
-                            Ok(_) => json!({"class":"ok","sub_class":"ok"}),
+                            Ok(batch) => {
+                                json!({"class":"ok","sub_class":"ok","export_root":batch.export_root})
+                            }
                         };
                         if let Some(dir) = keep {
                             let pending = dir.join(format!(".{i}.partial"));
@@ -259,7 +283,9 @@ impl Scan {
                         result["rule_rows"] = cert.rules.len().into();
                         result
                     }
-                }
+                };
+                result["emit_seconds"] = emit_seconds.into();
+                result
             };
             for c in members(d) {
                 self.env.add(c.clone());

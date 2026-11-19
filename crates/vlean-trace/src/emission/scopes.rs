@@ -72,12 +72,16 @@ impl Recording {
                 _ => (),
             }
         }
+        #[cfg(feature = "recorder-metrics")]
+        let start = std::time::Instant::now();
         for &e in exprs {
             expr(tc, e, &mut seen_e, &mut seen_l, &mut params);
         }
         for &l in levels {
             level(tc, l, &mut seen_l, &mut params);
         }
+        #[cfg(feature = "recorder-metrics")]
+        super::metrics::update(|m| m.scope_ns += start.elapsed().as_nanos() as u64);
         if let Some(declared) = declared {
             if declared.iter().copied().collect::<HashSet<_>>().len() != declared.len() {
                 return Err(KernelError::operational(

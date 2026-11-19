@@ -5,7 +5,23 @@ use serde::Serialize;
 use std::cell::RefCell;
 
 #[derive(Clone, Debug, Default, Serialize)]
+pub struct NativeCacheHits {
+    pub infer: u64,
+    pub whnf: u64,
+    pub whnf_core: u64,
+    pub equality: u64,
+    pub equal_head_failure: u64,
+}
+
+#[derive(Clone, Debug, Default, Serialize)]
 pub struct Metrics {
+    pub cache_hits: NativeCacheHits,
+    pub native_events: u64,
+    pub row_attempts: u64,
+    pub fvb_ns: u64,
+    pub scope_ns: u64,
+    pub materialize_ns: u64,
+    pub slot_scan_ns: u64,
     pub fvb_calls: u64,
     pub fvb_nodes: u64,
     pub scope_calls: u64,
@@ -28,7 +44,7 @@ pub fn reset() {
 pub fn snapshot() -> Metrics {
     METRICS.with(|m| m.borrow().clone())
 }
-pub(super) fn update(f: impl FnOnce(&mut Metrics)) {
+pub(crate) fn update(f: impl FnOnce(&mut Metrics)) {
     METRICS.with(|m| f(&mut m.borrow_mut()));
 }
 fn key_bytes(k: &super::MemoKey) -> usize {

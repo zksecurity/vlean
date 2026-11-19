@@ -69,7 +69,12 @@ impl Recording {
             memo.insert(e, d);
             Ok(d)
         }
-        visit(self, tc, e, &mut HashMap::new(), &mut HashSet::new())
+        #[cfg(feature = "recorder-metrics")]
+        let start = std::time::Instant::now();
+        let result = visit(self, tc, e, &mut HashMap::new(), &mut HashSet::new());
+        #[cfg(feature = "recorder-metrics")]
+        crate::emission::metrics::update(|m| m.fvb_ns += start.elapsed().as_nanos() as u64);
+        result
     }
 
     /// Explicitly register an ambient kernel variable, after registering any

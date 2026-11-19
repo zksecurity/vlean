@@ -110,11 +110,13 @@ def server(args, work):
                             rollup = Path(f"/proc/{pid}/smaps_rollup").read_text().splitlines()
                             private_kib = sum(int(l.split()[1]) for l in rollup
                                               if l.startswith(("Private_Dirty:", "Private_Clean:")))
-                        if private_kib > args.private_mib * 1024:
-                            with active_lock:
-                                if id(attempt) in active:
-                                    attempt["private_kib"] = private_kib
-                                    signal.pidfd_send_signal(attempt["pidfd"], signal.SIGKILL)
+                        with active_lock:
+                            if id(attempt) not in active:
+                                continue
+                            attempt["peak_private_kib"] = max(attempt.get("peak_private_kib", 0), private_kib)
+                            if private_kib > args.private_mib * 1024:
+                                attempt["private_kib"] = private_kib
+                                signal.pidfd_send_signal(attempt["pidfd"], signal.SIGKILL)
                     except (FileNotFoundError, ProcessLookupError, IndexError):
                         pass
             done.wait(.1)
@@ -218,6 +220,8 @@ class Worker(threading.local):
                 del active[id(attempt)]
             if lost or "private_kib" in attempt or fields.get("sub_class") in ("reference-panic", "debugger"):
                 self.close()
+        if "peak_private_kib" in attempt:
+            fields["sampled_peak_private_kib"] = attempt["peak_private_kib"]
         if "private_kib" in attempt:
             fields.update({"class": "resource-limit", "sub_class": "private-mib", "reason": private_mib,
                            "observed_private_kib": attempt["private_kib"]})

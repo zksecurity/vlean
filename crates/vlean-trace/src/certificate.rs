@@ -672,11 +672,17 @@ impl<'a> Materializer<'a> {
             _ => return Err(KernelError::quotient_import()),
         };
         let admitted = self.r.admissions().get(&n).cloned();
+        #[cfg(feature = "recorder-metrics")]
+        let scan_start = std::time::Instant::now();
         let bind_value = admitted.is_some()
             || self.r.rules().iter().any(|e| {
                 e.instance.rule == "red-delta"
                     && e.instance.fields.get("c") == Some(&Field::Integer(u64::from(n)))
             });
+        #[cfg(feature = "recorder-metrics")]
+        crate::emission::metrics::update(|m| {
+            m.slot_scan_ns += scan_start.elapsed().as_nanos() as u64
+        });
         let ax = self.axiom_set(frozen.axioms.clone())?;
         let id =
             append(
@@ -1547,7 +1553,12 @@ pub fn emit_unit(
                     .collect()
             }
         };
-        Materializer::new(env, &r, boundary).finish(&exports)
+        #[cfg(feature = "recorder-metrics")]
+        let start = std::time::Instant::now();
+        let result = Materializer::new(env, &r, boundary).finish(&exports);
+        #[cfg(feature = "recorder-metrics")]
+        crate::emission::metrics::update(|m| m.materialize_ns += start.elapsed().as_nanos() as u64);
+        result
     })();
     if env.names.len() != names {
         for name in names..env.names.len() {
