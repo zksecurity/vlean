@@ -585,9 +585,8 @@ be attached and rearranged again, because its subtrees are unchanged digests.
 
 **Depth.** Every append at a root, every Attach and every new version adds a level above the
 older entries, and circuits witness paths of at most 256 levels. Rearrange rebalances a tree
-when paths grow. Separately, every join adds one to the recursion depth of its proof, which
-the join inherited from section 10.7 caps at 256. A root that is extended one library at a
-time would reach that cap; open question 21 lists the remedy.
+when paths grow. The number of joins is not bounded: there is no recursion depth counter
+(section 10.9, decision 74), so a root can be extended indefinitely.
 
 **Upgrading.** A batch whose imports and exports are unchanged keeps its kernel proof. Only
 links and joins are redone.
@@ -3314,11 +3313,25 @@ sections 10.5 and 10.7 were for the earlier draft. Sizes below are estimates.
 
 **What carries over unchanged from sections 10.1 to 10.8.** The four circuits K, L (link),
 J0 (join over links) and J (recursive join); the leaf preset for L and the internal preset
-for J0 and J; arity two; the public values of AIR 0 and its key and depth logic (section
-10.7, AIR 0); the authentication of every child's actual cached commitment and pre-hash; the
+for J0 and J; arity two; the public values of AIR 0 and its key logic (section 10.7, AIR 0),
+with the depth changed as described below; the authentication of every child's actual
+cached commitment and pre-hash; the
 recursive-key fixed point; the rule that both children of a join have the same kind, with a
 unary join as the lift from L to J0 and from J0 to J; the native checks of flag, depth, key
 pairs and actual cache. A final proof is a join proof.
+
+**No depth counter (user, 2026-11-19, Appendix A row 74).** Proofs compose without any bound
+on the number of joins above a link: this is unbounded proof-carrying data. The join of
+section 10.7 inherited from OpenVM a `recursion_depth` public value that grows by one per
+join and is capped at 256. Nothing in the soundness argument counts levels. The key logic
+uses the depth only to tell three cases apart: a child that is a link or a join over links
+(0), a recursive join whose children are joins over links (1), and a recursive join whose
+children are recursive joins (2 or more). Drafting choice: the limb at offset 49 keeps its
+place and saturates. J0 outputs 0. J outputs 1 when its children are J0 proofs and 2 when
+they are J proofs, whatever their depths. The gap bits, the range check of the child depth
+and the maximum over the children of section 10.7 are removed. The native verifier accepts
+a J0 proof with depth 0 and a J proof with depth 1 or 2. This keeps the 66-limb layout and
+the stock AIR 0 of the link.
 
 **Hashes.** With P, H(k) and Z as in section 10.5:
 
@@ -3419,8 +3432,8 @@ direction columns feed both folds of a double path; every opening and every fold
 children matches the mode; every Rearrange item is either constrained equal to the constant
 `E` or has exactly one opening demand to the child's `after` root; every import has exactly
 one opening demand; path lengths are range-checked before they are counted down; all counts
-are 0 or 1 with weight one. The recursion depth cap of section 10.7 is carried over
-unchanged for now (section 14, question 21).
+are 0 or 1 with weight one; the output depth is 0, 1 or 2 as stated above and no proof
+is rejected for the number of joins below it.
 
 ## 11. Witness generation
 
@@ -5389,8 +5402,9 @@ Items a reviewer should verify for every AIR and every rule.
     children. Every Rearrange item is the empty constant or has exactly one opening to the
     child's after root. Path lengths are range-checked. From item 18 the following apply
     unchanged: both child indices, the 66 key and depth limbs of each child, each actual
-    cache, initialized and unset pairs, the bounded maximum of the depths, and the
-    recursive-key fixed point; its checks on subjects, contexts and weakening paths do not
+    cache, initialized and unset pairs, and the recursive-key fixed point. The depth is the
+    saturating value of section 10.9, not a counter: check that it is 0 under J0, 1 over J0
+    children and 2 over J children, and that a long chain of joins is accepted; its checks on subjects, contexts and weakening paths do not
     apply. The fill form of a link is not a soundness check (section 7.3). Negative tests:
     an import that is not under the before root; different siblings in the two folds; a
     Rearrange item with no opening; an item flagged empty that is not the empty constant;
@@ -5602,14 +5616,6 @@ Measured in the pinned Init export, the longest literal has 230 scalars
     - Whether to recommend a convention for the before root of a library with several
       dependencies (none is fixed, section 7.5), and the file format of a manifest
       (section 7.6).
-    - The recursion depth. The join of section 10.7 counts depth up to 256, and every join
-      adds one, so a root extended one library at a time reaches the cap after about 250
-      extensions; re-joining the links in a balanced tree is the only reset. The key
-      profile needs only to tell depth 0, depth 1 and depth 2 or more apart. A depth that
-      saturates at 2, or a wider counter, would remove the limit. To be settled in B0.
-    - Kernel key sets (question 11).
-    - The zero-IV import fold of question 20 is part of K's boundary and is unaffected. The
-      binding assumption of section 7.4 belongs to the same assessment.
 
 ## Appendix A. Decision log
 
@@ -5687,6 +5693,7 @@ Measured in the pinned Init export, the longest literal has 230 scalars
 | 71 | One plain tree | One kind of tagged binary tree of free shape holds the proved entries; a library is a subtree. The address-keyed map of rows 67 and 68 is dropped: it is not needed for soundness, and a new version of a library then contains the old one as a subtree | User, 2026-11-19 ("Yes, I like the approach"), on the drafting agent's recommendation |
 | 72 | Composition by subtree replacement | From A → B and C → D with A the root of a subtree of D, derive C → F with B in place of A; replacing the whole tree is the special case. A rearrangement rule rebuilds a tree from digests that open to the old one, for deduplication and rebalancing; pruning is allowed because checking for it would cost extra logic. Goal: core Lean infrastructure in which proofs made by others are appended without coordinating placement | User, 2026-11-19 |
 | 73 | Details of section 7 and section 10.9 | The leaf keeps the `LEAF` tag with a zero packed field. Openings and replacement paths have 0 to 256 levels. A link hangs a batch's canonical export tree at one anchor, in an append form node(d, X) or a fill form X; the fill form is not gated on an empty anchor, because filling over a subtree is pruning. A library's subtree is the canonical tree over its batch export trees. A join has one mode: Replace with one or two children (left the tree being edited, right the replacement), or Rearrange on the after root of one child, with the empty constant allowed as an item. No convention is fixed for the before root of a library with several dependencies. The two new join tables take the reserved positions 42 and 44 | Drafting choices by the drafting agent when the user asked to finalise the design, 2026-11-19; not individually reviewed by the user |
+| 74 | No recursion depth counter | Composition is unbounded proof-carrying data: no proof is rejected for the number of joins below it. The depth public value inherited from OpenVM saturates at 2 instead of counting (the encoding is the drafting agent's, section 10.9) | User, 2026-11-19 ("no depth counter, this is unbounded pcd") |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
 Rows 19 to 21, 23 to 29, 34, 37, 39, 40, 41, 42, 43, 44, 45, 51, 52, 57, and 73 were written into the draft without being put to the user as questions. They are the
