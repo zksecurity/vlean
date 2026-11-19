@@ -1015,6 +1015,14 @@ that the predecessor plus one is the literal. Pinning the constructor and its em
 list identifies Lean's `nat_lit_to_constructor` step. The same expansion followed by
 `defeq-red` witnesses literal comparisons in `is_def_eq_offset`.
 
+The pinned 64-bit runtime charges one 8-byte word for a scalar and eight
+bytes per used GMP limb for a large natural. For a canonical value X, let
+W(X)=max(1,ceil(bit_length(X)/64)). Successor evaluation, addition,
+subtraction and multiplication require W(result) ≤ 2^24. A literal header
+authenticates its high digit and length. Its byte count before word rounding
+is three times the number of lower digits plus the byte length of the high
+digit (one for zero). A remainder in [0,7] ties this count to 8 W(X).
+
 The complete carry chain in `red-nat-succ-lit` uniquely determines the literal result of successor.
 
 For `Nat.ble` the chain proves either `A + gap = B` or `B + gap = A` with a positive gap.

@@ -344,6 +344,12 @@ impl Witness {
         };
         let mut main = valid();
         field(&mut main, "id", id)?;
+        field(&mut main, "nat-words", hash::nat_words(digits))?;
+        field(
+            &mut main,
+            "nat-top",
+            u64::from(digits.last().copied().unwrap_or(0)),
+        )?;
         let (head, tail) = digits.split_at(digits.len().min(hash::INLINE));
         field(&mut main, "has-tail", u64::from(!tail.is_empty()))?;
         pack(&mut main, hash::INLINE, head)?;

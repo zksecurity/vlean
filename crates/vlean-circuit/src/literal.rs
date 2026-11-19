@@ -53,6 +53,29 @@ pub(crate) fn literal_hash() -> Spec {
     let node = expression(&mut s, &g, id.clone());
     let (nat, string) = literal_kind(&mut s, &g, node.kind);
     let [count, ..] = node.fields;
+    let natural = s.and(g.clone(), nat.clone());
+    let empty = s.is_zero(&natural, count.clone());
+    let nonempty = s.and(natural.clone(), c(1) - empty.clone());
+    let top = s.input("nat-top");
+    s.lookup(
+        Bus::NatDigit,
+        [id.clone(), count.clone() - c(1), top.clone()],
+        nonempty.clone(),
+    );
+    s.eq(natural.clone() - nonempty, top.clone(), c(0));
+    let mid = s.less_than(&natural, c(255), top.clone());
+    let high = s.less_than(&natural, c(65535), top);
+    let bytes = (count.clone() - c(1) + empty).scale(3) + c(1) + mid + high;
+    let words = s.input("nat-words");
+    s.range(&natural, words.clone());
+    s.lt(&natural, words.clone(), c(1 << 27));
+    let pad = words.clone().scale(8) - bytes;
+    s.range(&natural, pad.clone());
+    s.lt(&natural, pad, c(8));
+    s.provide(Bus::NatWords, [id.clone(), words.clone()], natural.clone());
+    let fits = s.less_than(&natural, words, c(vlean_hash::NAT_MAX_WORDS + 1));
+    let bounded = s.and(natural, fits);
+    s.provide(Bus::NatBounded, [id.clone()], bounded);
     let header_tag = c(tag::EXPR_NAT) + string.scale(tag::EXPR_STR - tag::EXPR_NAT);
     let header: [_; 8] = [header_tag, count.clone()]
         .into_iter()

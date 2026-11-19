@@ -27,6 +27,17 @@ pub const SMALL_LIMIT: u32 = 1 << 30;
 
 /// Base of Nat digits (section 4).
 pub const NAT_BASE_BITS: u32 = 24;
+/// Default numeral budget of the pinned 64-bit Lean runtime, in 64-bit words.
+pub const NAT_MAX_WORDS: u32 = 1 << 24;
+
+/// Lean stores a scalar in one machine word and a large natural in GMP limbs.
+pub fn nat_words(digits: &[u32]) -> u64 {
+    digits.last().map_or(1, |top| {
+        let bits = (digits.len() as u64 - 1) * u64::from(NAT_BASE_BITS)
+            + u64::from(32 - top.leading_zeros());
+        bits.div_ceil(64).max(1)
+    })
+}
 
 /// Number of packed values held inline in a header (section 2).
 pub const INLINE: usize = 6;

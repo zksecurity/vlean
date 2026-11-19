@@ -107,7 +107,11 @@ fn err<T>(m: impl Into<String>) -> R<T> {
 }
 
 /// `LEAN_NAT_MAX_SIZE` default: 128 MB.
-const NAT_MAX_BYTES: u64 = 128 * 1024 * 1024;
+const NAT_MAX_BYTES: u64 = vlean_hash::NAT_MAX_WORDS as u64 * 8;
+
+fn nat_size_in_bytes(n: &BigUint) -> u64 {
+    8 * n.bits().div_ceil(64).max(1)
+}
 
 /// Options that deliberately deviate from the official kernel (measurement switches).
 #[derive(Clone, Copy, Debug)]
@@ -685,7 +689,7 @@ impl<'a> TypeChecker<'a> {
     fn infer_lit(&mut self, e: E) -> R<E> {
         match self.node(e) {
             ExprNode::NatLit(i) => {
-                if self.env.store.nats[i as usize].bits() / 8 > NAT_MAX_BYTES {
+                if nat_size_in_bytes(&self.env.store.nats[i as usize]) > NAT_MAX_BYTES {
                     return err("Nat literal too large");
                 }
                 let n = self
@@ -1364,7 +1368,7 @@ impl<'a> TypeChecker<'a> {
     }
 
     fn check_nat_size(&self, n: &BigUint) -> R<()> {
-        if n.bits() / 8 > NAT_MAX_BYTES {
+        if nat_size_in_bytes(n) > NAT_MAX_BYTES {
             err("Nat literal too large")
         } else {
             Ok(())
@@ -1418,7 +1422,9 @@ impl<'a> TypeChecker<'a> {
                     let Some(k) = y.to_u32() else {
                         return err("Nat.pow exponent does not fit in 32 bits");
                     };
-                    if x > BigUint::from(1u32) && k != 0 && x.bits() / 8 > NAT_MAX_BYTES / k as u64
+                    if x > BigUint::from(1u32)
+                        && k != 0
+                        && nat_size_in_bytes(&x) > NAT_MAX_BYTES / k as u64
                     {
                         return err("Nat.pow result too large");
                     }
@@ -1449,7 +1455,7 @@ impl<'a> TypeChecker<'a> {
                         let Some(k) = y.to_u32() else {
                             return err("Nat.shiftLeft amount does not fit in 32 bits");
                         };
-                        if x.bits() / 8 + k as u64 / 8 + 1 > NAT_MAX_BYTES {
+                        if nat_size_in_bytes(&x) + k as u64 / 8 + 1 > NAT_MAX_BYTES {
                             return err("Nat.shiftLeft result too large");
                         }
                         x << k as usize

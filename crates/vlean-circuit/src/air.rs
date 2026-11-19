@@ -121,6 +121,8 @@ pub(crate) enum Bus {
     NatAdd,
     NatProduct,
     NatLogic,
+    NatWords,
+    NatBounded,
     NatProductPrefix,
     NatProductInner,
     BlockType,
