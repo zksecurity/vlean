@@ -55,6 +55,26 @@ fn failure(class: &str, sub: &str, reason: impl ToString) -> Value {
     json!({"class":class,"sub_class":sub,"reason":reason.to_string()})
 }
 
+fn panic_reason(payload: &(dyn std::any::Any + Send)) -> &str {
+    payload
+        .downcast_ref::<String>()
+        .map(String::as_str)
+        .or_else(|| payload.downcast_ref::<&str>().copied())
+        .unwrap_or("panic without a string payload")
+}
+
+fn check_reference(cert: &vlean_cert::Certificate) -> Result<vlean_refcheck::CheckedBatch, Value> {
+    match std::panic::catch_unwind(|| vlean_refcheck::check(cert)) {
+        Ok(Ok(batch)) => Ok(batch),
+        Ok(Err(error)) => Err(failure("replay-reject", "reference-check", error)),
+        Err(payload) => Err(failure(
+            "replay-reject",
+            "reference-panic",
+            panic_reason(&*payload),
+        )),
+    }
+}
+
 struct Scan {
     env: Env,
     decls: Vec<Declaration>,
@@ -178,13 +198,13 @@ impl Scan {
                             "{}",
                             json!({"phase":"replay","rule_rows":cert.rules.len(),"store_rows":stores})
                         )?;
-                        let checked = vlean_refcheck::check(&cert);
+                        let checked = check_reference(&cert);
                         let expected = members(d)
                             .iter()
                             .map(|c| self.expected[&c.name])
                             .collect::<Vec<_>>();
                         let mut result = match checked {
-                            Err(e) => failure("replay-reject", "reference-check", e),
+                            Err(rejection) => rejection,
                             Ok(batch)
                                 if batch.export_root
                                     != hash::to_u32s(&hash::export_tree(&expected))
@@ -211,23 +231,17 @@ impl Scan {
                                 })) {
                                     Ok(Ok(())) => json!({"class":"ok","sub_class":"ok"}),
                                     Ok(Err(e)) => failure("air-reject", "trace-generation", e),
-                                    Err(p) => failure(
-                                        "air-reject",
-                                        "debugger",
-                                        p.downcast_ref::<String>()
-                                            .map(String::as_str)
-                                            .or_else(|| p.downcast_ref::<&str>().copied())
-                                            .unwrap_or("AIR debugger panic"),
-                                    ),
+                                    Err(p) => failure("air-reject", "debugger", panic_reason(&*p)),
                                 }
                             }
                             Ok(_) => json!({"class":"ok","sub_class":"ok"}),
                         };
                         if let Some(dir) = keep {
-                            let mut writer =
-                                BufWriter::new(File::create(dir.join(format!("{i}.bin")))?);
+                            let pending = dir.join(format!(".{i}.partial"));
+                            let mut writer = BufWriter::new(File::create(&pending)?);
                             cert.write(&mut writer, vlean_cert::Format::Bincode)?;
                             writer.flush()?;
+                            std::fs::rename(pending, dir.join(format!("{i}.bin")))?;
                         }
                         result["store_rows"] = stores;
                         result["rule_rows"] = cert.rules.len().into();
