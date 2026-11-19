@@ -146,3 +146,22 @@ pub fn observed_gaps<T>(f: impl FnOnce() -> T) -> (T, std::collections::BTreeSet
     let result = f();
     (result, GAPS.take().unwrap())
 }
+
+// Include covered kernel operations only for native surveys. Emission scans
+// retain the smaller section 13 observation vocabulary for comparison.
+thread_local! {
+    static ALL_STEPS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+pub(crate) fn observe_kernel_step(step: &'static str) {
+    if ALL_STEPS.get() {
+        observe_gap(step);
+    }
+}
+pub fn observed_kernel_steps<T>(
+    f: impl FnOnce() -> T,
+) -> (T, std::collections::BTreeSet<&'static str>) {
+    ALL_STEPS.set(true);
+    let result = observed_gaps(f);
+    ALL_STEPS.set(false);
+    result
+}

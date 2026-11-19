@@ -88,6 +88,7 @@ pub struct Stats {
 
 impl Stats {
     pub fn bump(&mut self, k: &'static str) {
+        crate::fragment::observe_kernel_step(k);
         *self.counts.entry(k).or_default() += 1;
     }
 }

@@ -49,7 +49,7 @@ def configure_child():
 def server(args, work):
     path = work / "socket"
     command = [os.environ.get("VLEAN_COVERAGE_BINARY", ROOT / "target/release/vlean-coverage"), "--worker", args.input, path, work / "manifest",
-               str(args.max_rows), args.keep or "-", "air" if args.air else "-"]
+               str(args.max_rows), args.keep or "-", "air" if args.air else "native" if args.native_only else "-"]
     process = subprocess.Popen(command, stdout=subprocess.PIPE, text=True, start_new_session=True,
                                preexec_fn=configure_child, env={**os.environ, "RAYON_NUM_THREADS": "1",
                                "VLEAN_COVERAGE_PARENT": str(os.getpid())})
@@ -251,7 +251,9 @@ def main():
     parser.add_argument("--max-rows", type=positive, default=32768)
     parser.add_argument("--seconds", type=positive, default=12)
     parser.add_argument("--shard", type=shard, default=(0, 1), metavar="I/N")
-    parser.add_argument("--air", action="store_true", help="debug all replayed units of this selection")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--native-only", action="store_true", help="check with opaque theorems and survey executed kernel steps")
+    mode.add_argument("--air", action="store_true", help="debug all replayed units of this selection")
     parser.add_argument("--indices", type=Path, help="JSON array of selected unit indices")
     parser.add_argument("--keep", type=Path)
     args = parser.parse_args()
@@ -300,7 +302,7 @@ def main():
                 if args.keep:
                     (args.keep / f".{row['index']}.partial").unlink(missing_ok=True)
                 examples[sub].extend(row["members"][:max(0, 20-len(examples[sub]))])
-                if row.get("phase") in ("emit","replay","air") or sub in ("theorem-unfolding","native-rejection"):
+                if row.get("phase") in ("native-checked","emit","replay","air") or sub in ("theorem-unfolding","native-rejection"):
                     checked += n
                 if sub == "theorem-unfolding":
                     unfold += n

@@ -18,7 +18,7 @@ use vlean_hash as hash;
 use vlean_trace::{
     certificate::{emit_unit, Boundary},
     env::{self, ConstInfo, ConstKind, Declaration, Env},
-    fragment::observed_gaps,
+    fragment::{observed_gaps, observed_kernel_steps},
     inductive,
     tc::{Options, TypeChecker},
 };
@@ -149,6 +149,7 @@ impl Scan {
         max_rows: usize,
         keep: Option<&Path>,
         air: bool,
+        native_only: bool,
     ) -> Result<()> {
         writeln!(sock, "{}", std::process::id())?;
         let mut next = 0;
@@ -167,13 +168,21 @@ impl Scan {
             let d = &self.decls[i];
             next = i + 1;
             writeln!(sock, "{}", json!({"phase":"native"}))?;
-            let (accepted, steps) = observed_gaps(|| native(&mut self.env, d, false));
+            let check = || native(&mut self.env, d, false);
+            let (accepted, steps) = if native_only {
+                observed_kernel_steps(check)
+            } else {
+                observed_gaps(check)
+            };
+            writeln!(sock, "{}", json!({"phase":"native-checked", "steps":steps}))?;
             let result = if let Err(e) = accepted {
                 if native(&mut self.env, d, true).is_ok() {
                     failure("uncovered", "theorem-unfolding", e)
                 } else {
                     failure("kernel-reject", "native-rejection", e)
                 }
+            } else if native_only {
+                json!({"class":"native-ok", "sub_class":"opaque-accepted"})
             } else {
                 writeln!(sock, "{}", json!({"phase":"emit","steps":steps}))?;
                 match emit_unit(&mut self.env, &mut self.boundary, d, max_rows) {
@@ -314,6 +323,7 @@ fn main() -> Result<()> {
                 rows,
                 (keep != "-").then(|| Path::new(keep)),
                 air == "air",
+                air == "native",
             );
             if let Err(e) = &result {
                 eprintln!("worker: {e:#}");
@@ -375,7 +385,7 @@ mod tests {
                 .filter(|row| row.get("class").is_some())
                 .collect()
         });
-        scan.worker(sock, cap, None, false).unwrap();
+        scan.worker(sock, cap, None, false, false).unwrap();
         reader.join().unwrap()
     }
 
