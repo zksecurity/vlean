@@ -2591,7 +2591,7 @@ The shared arena grows with distinct expressions, names and levels. Frozen inter
 worker prefixes grow with declaration count. Output disk grows with completed units. The
 current driver sizes concurrency from available memory, loader RSS and the private worker
 caps (`--working-set-mib` defaults to 16,384). Private-resident checks read `smaps_rollup`
-when worker RSS exceeds the private cap. The cost of those checks may grow with input size. Mathlib's earlier port run loaded 107,075,511
+when worker RSS exceeds the private cap. Their cost on a Mathlib-sized arena remains unmeasured. Mathlib's earlier port run loaded 107,075,511
 expressions and recorded no checking result. Its importer alone peaked at 7,773,596 KiB.
 The whole-export Mathlib measurement is pending.
 
@@ -2628,7 +2628,8 @@ Over the 51,605 replayed certificates, rule rows at the median, 99th percentile 
 were 1,146, 26,962 and 32,964. Largest-store sizes at those points were 543, 9,166 and
 16,535 rows. `Int.sq_nonneg` was largest by rule rows. Shard 0/100 reproduced every
 non-timing field across 586 units at the default budgets (32.044 s and 32.213 s), and its
-classes matched the full run. Two four-worker runs with a 60-second deadline also matched
+classes matched the full run. After the supervisor review, two default runs reproduced those
+classes again (31.731 s and 33.277 s). Two four-worker runs with a 60-second deadline also matched
 (136.196 s and 136.693 s). All 516 replayed
 certificates on that shard, covering 531 declarations, passed the AIR debugger in 126.228 s.
 With 262,144 live rows, 90 seconds and 1,536 MiB per worker, seven of 22 stratified cap hits

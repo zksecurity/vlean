@@ -1353,6 +1353,78 @@
     "classes_match_full_scan": true,
     "compared_units": 586
   },
+  "reviewed_default_shard_reproducibility": {
+    "first": {
+      "command": "/root/vlean/target/release/vlean-coverage /root/vlean-ext/exports/init.ndjson target/coverage-reviewed-a --shard 0/100",
+      "commit": "48669d1f66dcc23e803e4f47777eac80b7927040",
+      "wall_seconds": 31.731,
+      "sampled_peak_rss_bytes": 8415158272,
+      "caps": {
+        "live_rows": 32768,
+        "wall_seconds": 12,
+        "private_mib": 768
+      },
+      "units": 586,
+      "declarations": 601,
+      "classes": {
+        "ok": 530,
+        "uncovered": 3,
+        "recorder-defect": 0,
+        "replay-reject": 0,
+        "resource-limit": 68,
+        "kernel-reject": 0,
+        "not-attempted": 0,
+        "air-reject": 0
+      },
+      "unit_classes": {
+        "ok": 515,
+        "uncovered": 3,
+        "recorder-defect": 0,
+        "replay-reject": 0,
+        "resource-limit": 68,
+        "kernel-reject": 0,
+        "not-attempted": 0,
+        "air-reject": 0
+      }
+    },
+    "second": {
+      "command": "/root/vlean/target/release/vlean-coverage /root/vlean-ext/exports/init.ndjson target/coverage-reviewed-b --shard 0/100",
+      "commit": "48669d1f66dcc23e803e4f47777eac80b7927040",
+      "wall_seconds": 33.277,
+      "sampled_peak_rss_bytes": 8426377216,
+      "caps": {
+        "live_rows": 32768,
+        "wall_seconds": 12,
+        "private_mib": 768
+      },
+      "units": 586,
+      "declarations": 601,
+      "classes": {
+        "ok": 530,
+        "uncovered": 3,
+        "recorder-defect": 0,
+        "replay-reject": 0,
+        "resource-limit": 68,
+        "kernel-reject": 0,
+        "not-attempted": 0,
+        "air-reject": 0
+      },
+      "unit_classes": {
+        "ok": 515,
+        "uncovered": 3,
+        "recorder-defect": 0,
+        "replay-reject": 0,
+        "resource-limit": 68,
+        "kernel-reject": 0,
+        "not-attempted": 0,
+        "air-reject": 0
+      }
+    },
+    "all_non_timing_fields_match": true,
+    "classes_match_full_scan": true,
+    "compared_units": 586
+  },
+  "sub_class_method": "Direct quotient admission/import and theorem retry take precedence. Other uncovered primary labels are the lexicographically first native observation. See uncovered_evidence_groups for complete sets and reasons.",
   "unit_results": {
     "path": "target/coverage-final/units.ndjson",
     "sha256": "114edfb194959403d91616f0ad87c4d5487d2f18e15e3dfc7784ab9a1f17c472"

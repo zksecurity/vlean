@@ -147,6 +147,13 @@ def main():
     default, comparison = shard_comparison("coverage-default-shard")
     assert all(member[r["name"]][1:] == (r["class"], r["sub_class"]) for r in default)
     base["default_shard_reproducibility"] = comparison | dict(classes_match_full_scan=True, compared_units=len(default))
+    reviewed, comparison = shard_comparison("coverage-reviewed")
+    assert all(member[r["name"]][1:] == (r["class"], r["sub_class"]) for r in reviewed)
+    base["reviewed_default_shard_reproducibility"] = comparison | dict(
+        classes_match_full_scan=True, compared_units=len(reviewed))
+    base["sub_class_method"] = ("Direct quotient admission/import and theorem retry take precedence. "
+                                "Other uncovered primary labels are the lexicographically first native "
+                                "observation. See uncovered_evidence_groups for complete sets and reasons.")
     units = TARGET / FULL / "units.ndjson"
     base["unit_results"] = dict(path=str(units.relative_to(ROOT)), sha256=sha256(units))
     args.output.write_text(json.dumps(base, indent=2) + "\n")
