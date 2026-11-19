@@ -9,6 +9,7 @@ from math import comb
 from pathlib import Path
 import random
 import shlex
+import sqlite3
 
 from coverage import CLASSES, distribution
 
@@ -138,8 +139,8 @@ def init_strata(base, prefix):
     return measured, remaining, chosen
 
 
-def population_interval(population, draws, successes):
-    """Invert two exact 2.5% hypergeometric tails for an integer population count."""
+def population_interval(population, draws, successes, looks=1):
+    """Invert exact hypergeometric tails, with a union bound over possible stops."""
     denom = comb(population, draws)
 
     def lower(observed):
@@ -150,7 +151,7 @@ def population_interval(population, draws, successes):
             start = max(observed, draws - (population - total))
             tail = sum(comb(total, k) * comb(population - total, draws - k)
                        for k in range(start, min(total, draws) + 1))
-            return 40 * tail >= denom
+            return (40 * looks) * tail >= denom
 
         return bisect_left(range(population + 1), True, key=in_interval)
 
@@ -158,7 +159,8 @@ def population_interval(population, draws, successes):
 
 
 def measured_summary(run, records):
-    data = summary(run)
+    interrupted = (run / "interruption.json").is_file()
+    data = json.loads((run / "interruption.json").read_text()) if interrupted else summary(run)
     classes, failures, defects = Counter(), Counter(), defaultdict(list)
     observations = defaultdict(Counter)
     totals = defaultdict(Counter)
@@ -177,6 +179,17 @@ def measured_summary(run, records):
             totals[key]["nat_beyond_succ_and_beq"] += n
         for step in r["steps"]:
             observations[key][step] += n
+    if interrupted:
+        unit_counts = Counter(r["class"] for r in records)
+        ok = [r for r in records if r["class"] == "ok"]
+        data.update(units=len(records), declarations=sum(classes.values()),
+                    classes={k: classes[k] for k in CLASSES}, unit_classes=unit_counts,
+                    sub_classes=Counter(r["sub_class"] for r in records), observed_steps=observations,
+                    refused_steps={k: {sub: n for (cls, sub), n in failures.items() if cls == k}
+                                   for k in ("uncovered", "recorder-defect")},
+                    rule_rows=distribution(Counter(r["rule_rows"] for r in ok)),
+                    largest_store_rows=distribution(Counter(max(r["store_rows"].values()) for r in ok)),
+                    unexpected_exits=[r for r in records if r["class"] == "not-attempted"])
     if classes != Counter(data["classes"]) or len(records) != data["units"]:
         raise ValueError(f"rows disagree with summary in {run}")
     if any(counts != Counter(data["observed_steps"][key]) for key, counts in observations.items()):
@@ -194,7 +207,7 @@ def estimate_init(base, prefix_dir, sample_dir):
     prefix, remaining, indices = init_strata(base, prefix_dir)
     sample = list(rows(sample_dir))
     original = {r["index"]: r["members"] for r in remaining}
-    if ([r["index"] for r in sample] != indices
+    if ([r["index"] for r in sample] != indices[:len(sample)]
             or any(r["members"] != original[r["index"]] for r in sample)):
         raise ValueError("sample differs from seeded remainder selection")
     default_rows = list(rows(base))
@@ -204,11 +217,31 @@ def estimate_init(base, prefix_dir, sample_dir):
     if (any(run_mode(d) != "emission" or d["input_sha256"] != full["input_sha256"]
             for d in [full, early, survey]) or early["caps"] != survey["caps"]):
         raise ValueError("incompatible scans")
-    population, draws = len(remaining), len(sample)
-    # Integer multiples of the inverse inclusion probabilities yield the same
-    # weighted distribution without rounding fractional certificate counts.
+    partial = len(sample) < SAMPLE_SIZE
+    if not sample or (partial and not survey.get("interrupted")):
+        raise ValueError("partial sample requires an interruption record")
+    upper_index = sample[-1]["index"] if partial else default_rows[-1]["index"]
+    within = [r for r in default_rows if r["index"] <= upper_index]
+    population = sum(r["index"] <= upper_index for r in remaining)
+    # Given the kth order statistic, earlier ranks are a uniform sample from
+    # the population strictly below it. The terminal unit is known exactly.
+    boundary = [sample[-1]] if partial else []
+    random_rows = sample[:-1] if partial else sample
+    random_counts = Counter(r["class"] for r in random_rows)
+    draws, frame = len(random_rows), population - len(boundary)
+    looks = SAMPLE_SIZE if partial else 1
+    extras = []
+    if partial:
+        with sqlite3.connect(f"{(sample_dir / 'rows.sqlite').resolve().as_uri()}?mode=ro", uri=True) as db:
+            for pos, raw in db.execute("SELECT position,row FROM results ORDER BY position"):
+                r = json.loads(raw)
+                if (r["index"] != indices[pos] or r["members"] != original[r["index"]]
+                        or (pos < len(sample) and r != sample[pos])):
+                    raise ValueError("spool does not agree with sample")
+                if pos >= len(sample):
+                    extras.append(r)
     rule_sizes, store_sizes = Counter(), Counter()
-    for records, weight in ((default_rows, draws), (prefix, draws), (sample, population)):
+    for records, weight in ((within, draws), (prefix, draws), (boundary, draws), (random_rows, frame)):
         for row in records:
             if row["class"] == "ok":
                 rule_sizes[row["rule_rows"]] += weight
@@ -219,8 +252,10 @@ def estimate_init(base, prefix_dir, sample_dir):
         return dict(median_estimate=quantiles["median"], p99_estimate=quantiles["p99"],
                     maximum_observed=quantiles["maximum"])
 
-    known = Counter(full["classes"])
-    known["resource-limit"] = 0
+    known = Counter()
+    for r in within:
+        if r["class"] != "resource-limit":
+            known[r["class"]] += len(r["members"])
     groups = dict(replayed=["ok"], stayed_capped=["resource-limit"],
                   refused=["uncovered", "recorder-defect"],
                   other=[k for k in CLASSES if k not in
@@ -229,36 +264,50 @@ def estimate_init(base, prefix_dir, sample_dir):
     def totals(keys):
         observed, prefix_count, default_count = [
             sum(counts.get(k, 0) for k in keys)
-            for counts in (survey["classes"], early["classes"], known)]
-        estimate = population * observed / draws
-        lower, upper = population_interval(population, draws, observed)
+            for counts in (random_counts, early["classes"], known)]
+        last = sum(r["class"] in keys for r in boundary)
+        estimate = frame * observed / draws + last
+        lower, upper = population_interval(frame, draws, observed, looks)
+        lower += last
+        upper += last
 
         def shifted(shift):
             return dict(estimate=round(estimate + shift, 3),
                         marginal_95_interval=[lower + shift, upper + shift])
 
-        return dict(sample_count=observed, prefix_count=prefix_count,
-                    remainder=shifted(0), unsampled_after_draw=shifted(-observed),
-                    all_initially_capped=shifted(prefix_count),
-                    whole_init=shifted(prefix_count + default_count))
+        return dict(sample_count=observed + last, prefix_count=prefix_count,
+                    sampled_range_capped_remainder=shifted(0),
+                    all_initially_capped_in_range=shifted(prefix_count),
+                    all_declarations_in_range=shifted(prefix_count + default_count))
 
     return dict(default=full, raised_prefix=early, raised_sample=survey,
                 selection=dict(prefix_units=len(prefix), prefix_last_index=prefix[-1]["index"],
-                               remainder_units=population, sample_units=draws, seed=SAMPLE_SEED,
+                               original_remainder=len(remaining), intended_sample_units=SAMPLE_SIZE,
+                               ordered_sample_units=len(sample), seed=SAMPLE_SEED, partial=partial,
+                               last_covered_index=upper_index, capped_remainder_in_range=population,
+                               all_declarations_in_range=sum(len(r["members"]) for r in within),
+                               capped_above_range=len(remaining)-population,
+                               additional_completed_above_range=extras,
+                               capped_above_range_without_outcome=len(remaining)-population-len(extras),
                                unit_weight="Every default-capped unit is one declaration.",
-                               method="Completed export-order prefix is a separate measured stratum. "
-                                      "Sort the other capped indices in export order, use Python "
-                                      "random.Random(seed).sample without replacement, then sort."),
+                               method="Uniform 400-unit draw without replacement from the capped list "
+                                      "after the measured prefix. Processing was in sorted export order. "
+                                      "Only the contiguous completed sample prefix enters the estimate. "
+                                      "Isolated later spool records are retained as individual outcomes."),
                 raised_estimate=dict(
-                    method="Expand each sampled count by remainder_units / sample_units. Add "
-                           "the measured prefix, then default non-capped declarations. Intervals "
-                           "invert equal-tailed exact hypergeometric tests for population counts, "
-                           "conditional on the measured prefix and outcomes at these caps. "
-                           "Intervals give marginal coverage for each outcome and exclude run-to-run timing variation.",
+                    scope="Only export indices through last_covered_index inclusive. No point estimate "
+                          "or sampling interval for the upper range or whole Init.",
+                    method="Condition on the final sampled index. Count that unit exactly and expand "
+                           "the preceding sampled counts by the population-to-sample ratio strictly "
+                           "below it in the remainder. Add the measured early stratum and known "
+                           "non-capped outcomes within range. Invert hypergeometric tails with "
+                           "Bonferroni adjustment for all 400 possible prefix lengths, preserving "
+                           "at least 95% marginal coverage at a data-dependent stopping position. "
+                           "Intervals exclude run-to-run changes in wall and memory outcomes.",
                     rule_rows=size_estimate(rule_sizes), largest_store_rows=size_estimate(store_sizes),
-                    size_method="Weighted empirical quantiles among replayed certificates; default "
-                                "successes and measured prefix successes have weight one, sampled "
-                                "successes have weight remainder_units / sample_units. The maximum "
+                    size_method="Weighted empirical quantiles among replayed certificates; in-range default, "
+                                "measured prefix, and boundary successes have weight one. Earlier sampled "
+                                "successes have inverse conditional inclusion probability. The maximum "
                                 "is the largest observed certificate.",
                     outcomes={k: totals(v) for k, v in groups.items()},
                     classes={k: totals([k]) for k in CLASSES}))
