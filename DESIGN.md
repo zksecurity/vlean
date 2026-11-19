@@ -2548,6 +2548,56 @@ openings and final queries pad to 32,768. A different stacked width changes
 the former. In particular 46 registered AIRs and 1,861 unstacked columns versus
 42 and 1,654 imply no factor of 1,861/1,654 in the final-query formula.
 
+The other stack tables can be sized from the same child census. For the
+following calculation take two copies of the real L shape, including its
+one-row optional tables. For the internal column assume two J0 children with
+all 46 AIRs present, maximum log height 19, total interactions per child in
+[2^22,2^23) as in the 4,928,020-slot pass-through, and the estimated key above.
+Thus the right column is conditional on a trace shape. For a different child
+use its own dimensions in these formulas and add the two contributions
+before padding. Write k=l_skip, m=max child log height−k and
+z=bit_length(total lifted interactions)−k. The pairs (m,z) are (14,20)
+and (17,21). All key AIRs in this inventory have ≥1 interaction.
+
+| Stack AIR | Live or reserved rows over two L | Over two J0 at the assumed shape |
+|---|---:|---:|
+| 4 FractionsFolder, one per present AIR per child | 92 → 128 | 92 → 128 |
+| 5,6 Batch univariate and multilinear, per child 5(2^k−1)+1 and 6m | 152 → 256, 168 → 256 | 32, 204 → 256 |
+| 7 EqNs, 2(max(m,z)+1) | 42 → 64 | 44 → 64 |
+| 8 Eq3b, 2×635×(z+1) | 26,670 → 32,768 | 27,940 → 32,768 |
+| 9,10 EqSharpUni and receiver, 2(2^k−1) and 2×2^k | 30 → 32, 32 | 6 → 8, 8 |
+| 11,30 EqUni and EqBase, each 2(k+1) | 10 → 16 | 6 → 8 |
+| 12 ExpressionClaim, three folded claims per AIR | 276 → 512 | 276 → 512 |
+| 14 ConstraintsFolding, 2(46 + row equalities in present AIRs) | 5,166 → 8,192 | use actual J0 key, ≤92,092 → ≤131,072 at preset cap |
+| 15 EqNeg, k(k+3) | 28 → 32 | 10 → 16 |
+| 22–25 GKR input, layer, layer sumcheck, extra xi samples | 2, 48 → 64, 552 → 1,024, 2 | 2, 46 → 64, 506 → 512, 2 |
+| 26 OpeningClaims, one per unstacked column per child | 3,722 → 4,096 | 3,718 → 4,096 |
+| 27,28 Stacking univariate and sumcheck, 2(2(2^k−1)+1) and 2 n_stack | 62 → 64, 34 → 64 | 14 → 16, 34 → 64 |
+| 29 StackingClaims including reserved rows, 2 w_stack | 4,096 | 1,024 |
+| 31 EqBits, one base row plus the unique nonempty binary prefixes of slice positions, per proof | 5,112 → 8,192 | depends on individual heights, ≤2(1+17×1,859) → ≤65,536 |
+| 41 ExpBitsLen, 32 rows per query or grinding request | 19,200 → 32,768 | 8,640 → 16,384 |
+
+For GKR let B=k+z. Per child the four counts are 1, B, B(B−1)/2
+and max(1,m−z). For EqBits, derive each slice position from the
+stacking layout, modulo the stacked height, in units of the lifted column
+height. Retain the leading zeroes through length n_stack−max(0,log_height−k)
+when enumerating prefixes. For ExpBitsLen each child has 17 grinding requests
+(one LogUp, one mu, twelve folding and three query-phase). For AIR 13
+InteractionsFolding, sum (2+message length) over the registered interactions
+of each **present** AIR for each child. Even at 127 fields, 2×635×129 =
+163,830 rows pads to at most 262,144. The remaining counts need the specific
+DAG (AIR 3), the transcript (16, one row per up-to-eight consecutive operations
+of the same kind) and compression/permutation states (17). The stack modules
+implement these counts directly. [Batch constraint traces](https://github.com/openvm-org/openvm/tree/df4e8c5cce33b31e103be78856a6cc66ed08e410/crates/recursion/src/batch_constraint)
+· [Stacking traces](https://github.com/openvm-org/openvm/tree/df4e8c5cce33b31e103be78856a6cc66ed08e410/crates/recursion/src/stacking)
+· [GKR traces](https://github.com/openvm-org/openvm/tree/df4e8c5cce33b31e103be78856a6cc66ed08e410/crates/recursion/src/gkr)
+
+At the internal height limit the initial-opening formula allows at most
+floor(524,288/(16×118))=277 chunks across two leaf children, or 481 across
+two internal children at q_0=68. The measured-shape examples use 8 and 22
+chunks respectively. Checking this budget on actual partition widths prevents
+overstating fit for wider leaf proofs.
+
 **Shape-dependent estimates and limits.** The expression AIR reserves, once
 per common child VK, Σ over child AIRs of (DAG nodes + Σ over interactions
 (message length+2)). The link's 262,144 padded DAG rows in section 10.6
