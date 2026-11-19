@@ -18,13 +18,14 @@ pub struct Level {
 #[derive(Clone, Debug)]
 pub struct Opening {
     pub core: Digest,
-    pub stratum: u32,
     /// Ordered from the leaf to the context.
     pub path: Vec<Level>,
 }
 pub struct Boundary<'a> {
-    pub context: Digest,
-    pub stratum: u32,
+    pub before: Digest,
+    pub anchor: Digest,
+    pub anchor_path: &'a [Level],
+    pub append: bool,
     pub imports: &'a [Opening],
     /// CORE payload chains in K export order.
     pub export_payloads: &'a [Digest],
@@ -82,14 +83,13 @@ struct ExportTree {
     branches: Rows,
 }
 impl ExportTree {
-    fn build(&mut self, req: &mut Requests, i: usize, s: F, qs: &[Digest]) -> (Digest, Digest) {
+    fn build(&mut self, req: &mut Requests, i: usize, qs: &[Digest]) -> (Digest, Digest) {
         if let [q] = qs {
             let k = req.hash(header(tag::CORE, F::ZERO), *q);
-            let subject = req.hash(header(tag::LEAF, s), k);
+            let subject = req.hash(header(tag::LEAF, F::ZERO), k);
             *self.leaves.push() = LeafRow {
                 v: F::ONE,
                 i: F::from_usize(i),
-                s,
                 q: *q,
                 k,
                 subject,
@@ -98,19 +98,18 @@ impl ExportTree {
         }
         let n = qs.len();
         let m = vlean_hash::largest_power_of_two_below(n);
-        let (kl, sl) = self.build(req, i, s, &qs[..m]);
-        let (kr, sr) = self.build(req, i + m, s, &qs[m..]);
+        let (kl, sl) = self.build(req, i, &qs[..m]);
+        let (kr, sr) = self.build(req, i + m, &qs[m..]);
         let ki = req.hash(kl, kr);
         let k = req.hash(header(tag::EXPORT_NODE, F::ZERO), ki);
-        let si = req.hash(sl, sr);
-        let subject = req.hash(header(tag::NODE, F::ZERO), si);
+        let si = req.hash(header(tag::NODE, F::ZERO), sl);
+        let subject = req.hash(si, sr);
         let e = m.ilog2() as usize;
         req.powers.push(e);
         req.bytes.push(23 - e);
         *self.branches.push() = BranchRow {
             v: F::ONE,
             i: F::from_usize(i),
-            s,
             e: F::from_usize(e),
             m: F::from_usize(m),
             n: req.bytes(n),
@@ -129,17 +128,16 @@ impl ExportTree {
     }
 }
 
-pub(crate) fn traces(boundary: &Boundary<'_>) -> Result<(Ctx, [Ctx; 4], Requests)> {
+pub(crate) fn traces(boundary: &Boundary<'_>) -> Result<(Ctx, [Ctx; 5], Requests)> {
     let Boundary {
-        context,
-        stratum,
+        before: context,
+        anchor,
+        anchor_path,
+        append,
         imports: openings,
         export_payloads,
     } = *boundary;
-    ensure!(
-        stratum < 1 << 24 && export_payloads.len() < 1 << 24,
-        "24-bit link statement"
-    );
+    ensure!(export_payloads.len() < 1 << 24, "24-bit link statement");
     ensure!(openings.len() < 1 << 21, "import trace exceeds leaf preset");
     ensure!(
         export_payloads.len() <= 1 << 21,
@@ -147,7 +145,7 @@ pub(crate) fn traces(boundary: &Boundary<'_>) -> Result<(Ctx, [Ctx; 4], Requests
     );
     let path_rows = openings
         .iter()
-        .try_fold(0usize, |sum, o| sum.checked_add(o.path.len()));
+        .try_fold(0usize, |sum, o| sum.checked_add(o.path.len() + 1));
     ensure!(
         path_rows.is_some_and(|n| n <= 1 << 21),
         "path table exceeds leaf preset"
@@ -155,30 +153,19 @@ pub(crate) fn traces(boundary: &Boundary<'_>) -> Result<(Ctx, [Ctx; 4], Requests
     let mut req = Requests::default();
     let mut items = Rows::new(ImportRow::<u8>::width());
     let mut paths = Rows::new(PathRow::<u8>::width());
-    let s = F::from_u32(stratum);
+    ensure!(anchor_path.len() <= 256, "anchor exceeds 256 levels");
     let mut acc = ZERO;
     for (i, opening) in openings.iter().enumerate() {
         let i = F::from_usize(i);
-        ensure!(
-            opening.stratum < stratum,
-            "import stratum must precede batch"
-        );
         let d = opening.path.len();
         ensure!(d <= 256, "path exceeds 256 levels");
         let next_acc = req.hash(acc, opening.core);
-        let leaf = req.hash(
-            header(tag::LEAF, F::from_u32(opening.stratum)),
-            opening.core,
-        );
+        let leaf = req.hash(header(tag::LEAF, F::ZERO), opening.core);
         *items.push() = ImportRow {
-            short: F::from_bool(d == 0),
-            long: F::from_bool(d != 0),
+            item: F::ONE,
             end: F::ZERO,
             i,
-            s,
             d: F::from_usize(d),
-            t: req.bytes(opening.stratum as usize),
-            gap: req.bytes((stratum - opening.stratum - 1) as usize),
             context,
             acc,
             core: opening.core,
@@ -186,15 +173,11 @@ pub(crate) fn traces(boundary: &Boundary<'_>) -> Result<(Ctx, [Ctx; 4], Requests
             leaf,
         };
         acc = next_acc;
-        if d > 0 {
-            req.bytes.push(d - 1);
-        }
         append_path(&mut paths, &mut req, i, leaf, context, &opening.path)?;
     }
     let end: &mut ImportRow<F> = items.push();
     end.end = F::ONE;
     end.i = F::from_usize(openings.len());
-    end.s = s;
     end.acc = acc;
     end.context = context;
     let mut tree = ExportTree {
@@ -205,24 +188,89 @@ pub(crate) fn traces(boundary: &Boundary<'_>) -> Result<(Ctx, [Ctx; 4], Requests
     let (exports, subject) = if n == 0 {
         (vlean_hash::export_empty(), vlean_hash::empty())
     } else {
-        tree.build(&mut req, 0, s, export_payloads)
+        tree.build(&mut req, 0, export_payloads)
     };
     let mut stmt = Rows::new(Statement::<u8>::width());
+    let (inner, replacement) = if append {
+        let inner = req.hash(header(tag::NODE, F::ZERO), anchor);
+        (inner, req.hash(inner, subject))
+    } else {
+        (ZERO, subject)
+    };
+    let mut double = Rows::new(DoubleRow::<u8>::width());
+    let mut a = anchor;
+    let mut b = replacement;
+    let depth = anchor_path.len();
+    let after = anchor_path.iter().fold(replacement, |value, level| {
+        let (left, right) = level.order(value);
+        vlean_hash::node(&left, &right)
+    });
+    for (j, level) in anchor_path.iter().enumerate() {
+        let r = depth - j;
+        req.bytes.push(r - 1);
+        let (m0, o0) = level.absorb(&mut req, a);
+        let (m1, o1) = level.absorb(&mut req, b);
+        *double.push() = DoubleRow {
+            step: F::ONE,
+            done: F::ZERO,
+            r: F::from_usize(r),
+            dir: F::from_bool(level.current_on_right),
+            before: context,
+            after,
+            a,
+            b,
+            sibling: level.sibling,
+            m0,
+            m1,
+            o0,
+            o1,
+        };
+        (a, b) = (o0, o1);
+    }
+    ensure!(a == context, "anchor opening does not reach before");
+    *double.push() = DoubleRow {
+        done: F::ONE,
+        before: context,
+        after,
+        a,
+        b,
+        ..Default::default()
+    };
     *stmt.push() = Statement {
         v: F::ONE,
         b: F::from_bool(n != 0),
         n_inv: F::from_usize(n).try_inverse().unwrap_or(F::ZERO),
         imports: acc,
         exports,
-        s: req.bytes(stratum as usize),
+        append: F::from_bool(append),
+        depth: F::from_usize(depth),
+        subtree: subject,
+        anchor,
+        inner,
+        replacement,
         n: req.bytes(n),
     };
-    let statement = stmt.finish(subject.into_iter().chain(context).collect());
+    let statement = stmt.finish(context.into_iter().chain(after).collect());
     Ok((
         statement,
-        [items, paths, tree.leaves, tree.branches].map(|t| t.finish(vec![])),
+        [items, paths, tree.leaves, tree.branches, double].map(|t| t.finish(vec![])),
         req,
     ))
+}
+
+impl Level {
+    fn order(&self, current: Digest) -> (Digest, Digest) {
+        if self.current_on_right {
+            (self.sibling, current)
+        } else {
+            (current, self.sibling)
+        }
+    }
+    fn absorb(&self, req: &mut Requests, current: Digest) -> (Digest, Digest) {
+        let (left, right) = self.order(current);
+        let inner = req.hash(header(tag::NODE, F::ZERO), left);
+        (inner, req.hash(inner, right))
+    }
 }
 
 fn append_path(
@@ -237,20 +285,12 @@ fn append_path(
     let mut current = start;
     for (j, level) in levels.iter().enumerate() {
         let r = d - j;
-        if r > 1 {
-            req.bytes.push(r - 2);
-        }
+        req.bytes.push(r - 1);
         let sibling = level.sibling;
-        let (l, h) = if level.current_on_right {
-            (sibling, current)
-        } else {
-            (current, sibling)
-        };
-        let inner = req.hash(l, h);
-        let out = req.hash(header(tag::NODE, F::ZERO), inner);
+        let (inner, out) = level.absorb(req, current);
         *paths.push() = PathRow {
-            more: F::from_bool(r > 1),
-            last: F::from_bool(r == 1),
+            step: F::ONE,
+            done: F::ZERO,
             i,
             r: F::from_usize(r),
             dir: F::from_bool(level.current_on_right),
@@ -262,6 +302,13 @@ fn append_path(
         };
         current = out;
     }
+    *paths.push() = PathRow {
+        done: F::ONE,
+        i,
+        current,
+        context,
+        ..Default::default()
+    };
     ensure!(current == context, "opening does not reach the context");
     Ok(())
 }
@@ -276,8 +323,8 @@ pub fn weakening_trace(
     let mut req = Requests::default();
     for (slot, (y, levels)) in children.iter().enumerate() {
         ensure!(levels.len() <= 256, "weakening exceeds 256 levels");
-        if !levels.is_empty() {
-            req.bytes.push(levels.len() - 1);
+        if levels.is_empty() {
+            continue;
         }
         append_path(
             &mut paths,

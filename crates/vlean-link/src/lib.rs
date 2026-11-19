@@ -61,6 +61,7 @@ fn buses(sub: &SubCircuit) -> Buses {
         end: PermutationCheckBus::new(base + 1),
         path: PermutationCheckBus::new(base + 2),
         tree: PermutationCheckBus::new(base + 3),
+        double: PermutationCheckBus::new(base + 4),
     }
 }
 
@@ -73,11 +74,12 @@ fn airs(circuit: &AggCircuit) -> Vec<AirRef<SC>> {
     let buses = buses(&circuit.sub);
     let mut airs = circuit.airs();
     airs[1] = Arc::new(StatementAir(buses));
-    let boundary: [AirRef<SC>; 4] = [
+    let boundary: [AirRef<SC>; 5] = [
         Arc::new(ImportAir(buses)),
         Arc::new(PathAir(buses)),
         Arc::new(LeafAir(buses)),
         Arc::new(BranchAir(buses)),
+        Arc::new(DoubleAir(buses)),
     ];
     airs.extend(boundary);
     airs
@@ -116,7 +118,7 @@ impl LinkProver {
         };
         let mut kb = MultiStarkKeygenBuilder::new(engine.config().clone());
         let tables = airs(&circuit);
-        ensure!(tables.len() == 46, "unexpected recursion AIR inventory");
+        ensure!(tables.len() == 47, "unexpected recursion AIR inventory");
         for (i, a) in tables.into_iter().enumerate() {
             if i < 42 {
                 kb.add_required_air(a);

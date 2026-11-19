@@ -1,4 +1,4 @@
-//! Link row layouts and interactions, in key order (DESIGN section 10.5).
+//! Link row layouts and interactions, in key order (DESIGN section 10.10).
 use openvm_continuations::circuit::inner::bus::{PvsAirConsistencyBus, PvsAirConsistencyMessage};
 use openvm_recursion_circuit::{
     bus::{
@@ -30,6 +30,7 @@ pub(crate) struct Buses {
     pub end: PermutationCheckBus,
     pub path: PermutationCheckBus,
     pub tree: PermutationCheckBus,
+    pub double: PermutationCheckBus,
 }
 
 macro_rules! table {
@@ -56,21 +57,22 @@ table!(StatementAir, Statement, 16, {
     v: T,
     b: T,
     n_inv: T,
+    n: Bytes<T>,
+    append: T,
+    depth: T,
     imports: D<T>,
     exports: D<T>,
-    s: Bytes<T>,
-    n: Bytes<T>,
+    subtree: D<T>,
+    anchor: D<T>,
+    inner: D<T>,
+    replacement: D<T>,
 });
 
 table!(ImportAir, ImportRow, 0, {
-    short: T,
-    long: T,
+    item: T,
     end: T,
     i: T,
-    s: T,
     d: T,
-    t: Bytes<T>,
-    gap: Bytes<T>,
     context: D<T>,
     acc: D<T>,
     core: D<T>,
@@ -79,8 +81,8 @@ table!(ImportAir, ImportRow, 0, {
 });
 
 table!(PathAir, PathRow, 0, {
-    more: T,
-    last: T,
+    step: T,
+    done: T,
     i: T,
     r: T,
     dir: T,
@@ -94,7 +96,6 @@ table!(PathAir, PathRow, 0, {
 table!(LeafAir, LeafRow, 0, {
     v: T,
     i: T,
-    s: T,
     q: D<T>,
     k: D<T>,
     subject: D<T>,
@@ -103,7 +104,6 @@ table!(LeafAir, LeafRow, 0, {
 table!(BranchAir, BranchRow, 0, {
     v: T,
     i: T,
-    s: T,
     e: T,
     m: T,
     n: Bytes<T>,
@@ -118,6 +118,16 @@ table!(BranchAir, BranchRow, 0, {
     k: D<T>,
     subject: D<T>,
 });
+
+table!(DoubleAir, DoubleRow, 0, {
+    step: T, done: T, r: T, dir: T,
+    before: D<T>, after: D<T>, a: D<T>, b: D<T>, sibling: D<T>,
+    m0: D<T>, m1: D<T>, o0: D<T>, o1: D<T>,
+});
+
+fn double_message<T>(r: T, a: D<T>, b: D<T>, t: D<T>, s: D<T>) -> impl Iterator<Item = T> {
+    [r].into_iter().chain(a).chain(b).chain(t).chain(s)
+}
 
 fn unpack<E: PrimeCharacteristicRing>(bytes: Bytes<E>) -> E {
     let [lo, mid, hi] = bytes;
@@ -174,8 +184,8 @@ impl<AB: InteractionBuilder<F = F> + AirBuilderWithPublicValues> Air<AB> for Sta
         let a: &Statement<AB::Var> = (*row).borrow();
         let next = main.row_slice(1).unwrap();
         let next: &Statement<AB::Var> = (*next).borrow();
-        let sub: D<AB::Expr> = from_fn(|j| b.public_values()[j].into());
-        let ctx: D<AB::Expr> = from_fn(|j| b.public_values()[8 + j].into());
+        let before: D<AB::Expr> = from_fn(|j| b.public_values()[j].into());
+        let after: D<AB::Expr> = from_fn(|j| b.public_values()[8 + j].into());
         b.assert_bool(a.v);
         b.when_first_row().assert_one(a.v);
         b.when_transition().assert_zero(next.v);
@@ -205,29 +215,67 @@ impl<AB: InteractionBuilder<F = F> + AirBuilderWithPublicValues> Air<AB> for Sta
                 );
             }
         }
-        for x in a.s.into_iter().chain(a.n) {
+        for x in a.n {
             self.0.byte(b, x.into(), a.v);
         }
-        let s = unpack(a.s.map(Into::into));
         let n: AB::Expr = unpack(a.n.map(Into::into));
         b.assert_bool(a.b);
         b.when(a.b).assert_one(a.v);
         b.when(a.v).assert_eq(n.clone() * a.n_inv, a.b);
         let empty = a.v - a.b;
         b.when(empty.clone()).assert_zero(n.clone());
+        b.when(empty.clone()).assert_zero(a.n_inv);
         let empty_k = vlean_hash::export_empty();
         let empty_s = vlean_hash::empty();
         for j in 0..8 {
             b.when(empty.clone()).assert_eq(a.exports[j], empty_k[j]);
-            b.when(empty.clone()).assert_eq(sub[j].clone(), empty_s[j]);
+            b.when(empty.clone()).assert_eq(a.subtree[j], empty_s[j]);
         }
-        self.0
-            .end
-            .send(b, message([s.clone()], ctx, a.imports.map(Into::into)), a.v);
+        self.0.end.send(
+            b,
+            message([], before.clone(), a.imports.map(Into::into)),
+            a.v,
+        );
         self.0.tree.send(
             b,
-            message([AB::Expr::ZERO, n, s], a.exports.map(Into::into), sub),
+            message(
+                [AB::Expr::ZERO, n],
+                a.exports.map(Into::into),
+                a.subtree.map(Into::into),
+            ),
             a.b,
+        );
+        b.assert_bool(a.append);
+        b.when(a.append).assert_one(a.v);
+        self.0.hash(
+            b,
+            header(tag::NODE, AB::Expr::ZERO),
+            a.anchor.map(Into::into),
+            a.inner.map(Into::into),
+            a.append,
+        );
+        self.0.hash(
+            b,
+            a.inner.map(Into::into),
+            a.subtree.map(Into::into),
+            a.replacement.map(Into::into),
+            a.append,
+        );
+        for j in 0..8 {
+            b.when(a.v - a.append).assert_zero(a.inner[j]);
+            b.when(a.v - a.append)
+                .assert_eq(a.replacement[j], a.subtree[j]);
+        }
+        self.0.double.send(
+            b,
+            double_message(
+                a.depth.into(),
+                a.anchor.map(Into::into),
+                a.replacement.map(Into::into),
+                before,
+                after,
+            ),
+            a.v,
         );
     }
 }
@@ -238,20 +286,18 @@ impl<AB: InteractionBuilder<F = F>> Air<AB> for ImportAir {
         let a: &ImportRow<AB::Var> = (*row).borrow();
         let next = main.row_slice(1).unwrap();
         let z: &ImportRow<AB::Var> = (*next).borrow();
-        for f in [a.short, a.long, a.end] {
+        for f in [a.item, a.end] {
             b.assert_bool(f);
         }
-        let item = a.short + a.long;
+        let item: AB::Expr = a.item.into();
         let live = item.clone() + a.end;
         b.assert_bool(live.clone());
         b.when_first_row().when(live.clone()).assert_zero(a.i);
-        b.when_transition()
-            .assert_eq(z.short + z.long + z.end, item.clone());
+        b.when_transition().assert_eq(z.item + z.end, item.clone());
         b.when_last_row().assert_zero(item.clone());
         b.when_transition()
             .when(item.clone())
             .assert_eq(z.i, a.i + AB::Expr::ONE);
-        b.when_transition().when(item.clone()).assert_eq(z.s, a.s);
         for j in 0..8 {
             b.when_first_row().when(live.clone()).assert_zero(a.acc[j]);
             b.when_transition()
@@ -260,16 +306,11 @@ impl<AB: InteractionBuilder<F = F>> Air<AB> for ImportAir {
             b.when_transition()
                 .when(item.clone())
                 .assert_eq(z.context[j], a.context[j]);
-            b.when(a.short).assert_eq(a.leaf[j], a.context[j]);
+            for x in [a.core[j], a.next_acc[j], a.leaf[j]] {
+                b.when(a.end).assert_zero(x);
+            }
         }
-        let t: AB::Expr = unpack(a.t.map(Into::into));
-        b.when(item.clone()).assert_eq(
-            a.s,
-            t.clone() + AB::Expr::ONE + unpack::<AB::Expr>(a.gap.map(Into::into)),
-        );
-        for x in a.t.into_iter().chain(a.gap) {
-            self.0.byte(b, x.into(), item.clone());
-        }
+        b.when(a.end).assert_zero(a.d);
         self.0.hash(
             b,
             a.acc.map(Into::into),
@@ -279,19 +320,15 @@ impl<AB: InteractionBuilder<F = F>> Air<AB> for ImportAir {
         );
         self.0.hash(
             b,
-            header(tag::LEAF, t),
+            header(tag::LEAF, AB::Expr::ZERO),
             a.core.map(Into::into),
             a.leaf.map(Into::into),
             item,
         );
-        b.when(a.short).assert_zero(a.d);
-        self.0.byte(b, a.d - AB::Expr::ONE, a.long);
         self.0
             .path
-            .send(b, message([a.i, a.d], a.leaf, a.context), a.long);
-        self.0
-            .end
-            .receive(b, message([a.s], a.context, a.acc), a.end);
+            .send(b, message([a.i, a.d], a.leaf, a.context), a.item);
+        self.0.end.receive(b, message([], a.context, a.acc), a.end);
     }
 }
 impl<AB: InteractionBuilder<F = F>> Air<AB> for PathAir {
@@ -299,16 +336,25 @@ impl<AB: InteractionBuilder<F = F>> Air<AB> for PathAir {
         let main = b.main();
         let row = main.row_slice(0).unwrap();
         let a: &PathRow<AB::Var> = (*row).borrow();
-        let live = a.more + a.last;
-        b.assert_bool(a.more);
-        b.assert_bool(a.last);
+        let live = a.step + a.done;
+        b.assert_bool(a.step);
+        b.assert_bool(a.done);
         b.assert_bool(live.clone());
-        b.when(live.clone()).assert_bool(a.dir);
-        b.when(a.last).assert_one(a.r);
-        self.0.byte(b, a.r - AB::Expr::TWO, a.more);
         self.0
             .path
-            .receive(b, message([a.i, a.r], a.current, a.context), live.clone());
+            .receive(b, message([a.i, a.r], a.current, a.context), live);
+        self.0.byte(b, a.r - AB::Expr::ONE, a.step);
+        b.when(a.step).assert_bool(a.dir);
+        b.when(a.done).assert_zero(a.dir);
+        b.when(a.done).assert_zero(a.r);
+        for j in 0..8 {
+            b.when(a.done).assert_eq(a.current[j], a.context[j]);
+            for x in [a.sibling[j], a.inner[j], a.out[j]] {
+                b.when(a.done).assert_zero(x);
+            }
+        }
+        self.0
+            .path_node(b, a.step, a.dir, a.sibling, a.current, a.inner, a.out);
         self.0.path.send(
             b,
             message(
@@ -316,22 +362,73 @@ impl<AB: InteractionBuilder<F = F>> Air<AB> for PathAir {
                 a.out.map(Into::into),
                 a.context.map(Into::into),
             ),
-            a.more,
+            a.step,
         );
-        let left: D<AB::Expr> = from_fn(|j| a.current[j] + a.dir * (a.sibling[j] - a.current[j]));
-        let right = from_fn(|j| a.current[j] + a.sibling[j] - left[j].clone());
-        self.0
-            .hash(b, left, right, a.inner.map(Into::into), live.clone());
-        self.0.hash(
+    }
+}
+
+impl Buses {
+    #[allow(clippy::too_many_arguments)]
+    fn path_node<AB: InteractionBuilder>(
+        &self,
+        b: &mut AB,
+        step: AB::Var,
+        dir: AB::Var,
+        sibling: D<AB::Var>,
+        current: D<AB::Var>,
+        inner: D<AB::Var>,
+        out: D<AB::Var>,
+    ) {
+        let left: D<AB::Expr> = from_fn(|j| current[j] + dir * (sibling[j] - current[j]));
+        let right = from_fn(|j| current[j] + sibling[j] - left[j].clone());
+        self.hash(
             b,
             header(tag::NODE, AB::Expr::ZERO),
-            a.inner.map(Into::into),
-            a.out.map(Into::into),
-            live,
+            left,
+            inner.map(Into::into),
+            step,
         );
+        self.hash(b, inner.map(Into::into), right, out.map(Into::into), step);
+    }
+}
+impl<AB: InteractionBuilder<F = F>> Air<AB> for DoubleAir {
+    fn eval(&self, b: &mut AB) {
+        let main = b.main();
+        let row = main.row_slice(0).unwrap();
+        let a: &DoubleRow<AB::Var> = (*row).borrow();
+        let live = a.step + a.done;
+        b.assert_bool(a.step);
+        b.assert_bool(a.done);
+        b.assert_bool(live.clone());
+        self.0
+            .double
+            .receive(b, double_message(a.r, a.a, a.b, a.before, a.after), live);
+        self.0.byte(b, a.r - AB::Expr::ONE, a.step);
+        b.when(a.step).assert_bool(a.dir);
+        b.when(a.done).assert_zero(a.dir);
+        b.when(a.done).assert_zero(a.r);
         for j in 0..8 {
-            b.when(a.last).assert_eq(a.out[j], a.context[j]);
+            b.when(a.done).assert_eq(a.a[j], a.before[j]);
+            b.when(a.done).assert_eq(a.b[j], a.after[j]);
+            for x in [a.sibling[j], a.m0[j], a.m1[j], a.o0[j], a.o1[j]] {
+                b.when(a.done).assert_zero(x);
+            }
         }
+        self.0
+            .path_node(b, a.step, a.dir, a.sibling, a.a, a.m0, a.o0);
+        self.0
+            .path_node(b, a.step, a.dir, a.sibling, a.b, a.m1, a.o1);
+        self.0.double.send(
+            b,
+            double_message(
+                a.r - AB::Expr::ONE,
+                a.o0.map(Into::into),
+                a.o1.map(Into::into),
+                a.before.map(Into::into),
+                a.after.map(Into::into),
+            ),
+            a.step,
+        );
     }
 }
 impl<AB: InteractionBuilder<F = F>> Air<AB> for LeafAir {
@@ -349,7 +446,7 @@ impl<AB: InteractionBuilder<F = F>> Air<AB> for LeafAir {
         );
         self.0.hash(
             b,
-            header(tag::LEAF, a.s.into()),
+            header(tag::LEAF, AB::Expr::ZERO),
             a.k.map(Into::into),
             a.subject.map(Into::into),
             a.v,
@@ -357,7 +454,7 @@ impl<AB: InteractionBuilder<F = F>> Air<AB> for LeafAir {
         self.0.tree.receive(
             b,
             message(
-                [a.i.into(), AB::Expr::ONE, a.s.into()],
+                [a.i.into(), AB::Expr::ONE],
                 a.k.map(Into::into),
                 a.subject.map(Into::into),
             ),
@@ -390,42 +487,49 @@ impl<AB: InteractionBuilder<F = F>> Air<AB> for BranchAir {
         self.0.tree.receive(
             b,
             message(
-                [a.i.into(), n.clone(), a.s.into()],
+                [a.i.into(), n.clone()],
                 a.k.map(Into::into),
                 a.subject.map(Into::into),
             ),
             a.v,
         );
-        self.0
-            .tree
-            .send(b, message([a.i, a.m, a.s], a.kl, a.sl), a.v);
+        self.0.tree.send(b, message([a.i, a.m], a.kl, a.sl), a.v);
         self.0.tree.send(
             b,
             message(
-                [a.i + a.m, n - a.m, a.s.into()],
+                [a.i + a.m, n - a.m],
                 a.kr.map(Into::into),
                 a.sr.map(Into::into),
             ),
             a.v,
         );
-        for (l, r, h, out, tag) in [
-            (a.kl, a.kr, a.ki, a.k, tag::EXPORT_NODE),
-            (a.sl, a.sr, a.si, a.subject, tag::NODE),
-        ] {
-            self.0.hash(
-                b,
-                l.map(Into::into),
-                r.map(Into::into),
-                h.map(Into::into),
-                a.v,
-            );
-            self.0.hash(
-                b,
-                header(tag, AB::Expr::ZERO),
-                h.map(Into::into),
-                out.map(Into::into),
-                a.v,
-            );
-        }
+        self.0.hash(
+            b,
+            a.kl.map(Into::into),
+            a.kr.map(Into::into),
+            a.ki.map(Into::into),
+            a.v,
+        );
+        self.0.hash(
+            b,
+            header(tag::EXPORT_NODE, AB::Expr::ZERO),
+            a.ki.map(Into::into),
+            a.k.map(Into::into),
+            a.v,
+        );
+        self.0.hash(
+            b,
+            header(tag::NODE, AB::Expr::ZERO),
+            a.sl.map(Into::into),
+            a.si.map(Into::into),
+            a.v,
+        );
+        self.0.hash(
+            b,
+            a.si.map(Into::into),
+            a.sr.map(Into::into),
+            a.subject.map(Into::into),
+            a.v,
+        );
     }
 }
