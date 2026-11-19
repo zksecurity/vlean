@@ -1748,8 +1748,8 @@ table below. Include the requests in its external trace inputs. These stack tabl
 lookup multiplicities. The three private buses ImportEnd, Path and Tree use fresh
 distinct indices after the stack and consistency buses, with **fixed** unit counts on both
 sides. Use `PermutationCheckBus::send` for a demand and `PermutationCheckBus::receive` for
-a provision with `count_weight=1` in both directions, as in K's `provide_once`. Thus the height bound covers
-both integer counts before they are compared in the field. A missing table cannot balance
+a provision with `count_weight=1` in both directions, as in K's `provide_once`. Thus the height bound
+covers both integer counts before they are compared in the field. A missing table cannot balance
 an outstanding demand.
 An optional table with no work can be absent. In a shared join trace these link tables have
 no live rows. Only the required statement AIR can initiate their work.
@@ -1759,8 +1759,8 @@ no live rows. Only the required statement AIR can initiate their work.
   short+long and live = item+end. When this AIR is present in a link, the first row is live
   with i=0 and A=Z. To use one set of constraints in all layers, leave first.live
   boolean and impose the initial values when first.live=1. The required ImportEnd demand
-  forces first.live=1 in link. On transitions next.live=item. On the last row item=0. On item rows
-  require next.i=i+1, next.A=B, next.s=s, next.C=C on transitions. Thus there is a single
+  forces first.live=1 in link. On transitions next.live=item. On the last row item=0.
+  On item rows require next.i=i+1, next.A=B, next.s=s, next.C=C on transitions. Thus there is a single
   end row even with no imports. It provides ImportEnd(s,C,A) once. In a join, omit the AIR
   or use an all-padding trace. Every live end needs the statement demand. The counter cannot
   wrap within the preset height.
@@ -1831,10 +1831,11 @@ spike subject compression. Round each active trace height up to
 a power of two and account for stack padding and stacking separately. For a budget example
 take 256 one-export declarations (decision 57), 512 committed import occurrences and
 paths of 20 levels. The latter two numbers are sizing assumptions independent of the row/memory
-budget. Heights would be 1,024, 16,384, 256 and 256 rows, with 23,036 added compressions. At the measured child shape the Poseidon2 trace had 32,768 padded rows.
+budget. Heights would be 1,024, 16,384, 256 and 256 rows, with 23,036 compression requests.
+At the measured child shape the Poseidon2 trace had 32,768 padded rows.
 Adding at most one new row per compression would put it at or below 65,536 rows, with
-other verifier work held fixed. The four new tables fit the preset in this example. Overall leaf fit looks
-plausible for this shape, conditional on the full-height verifier and shared Poseidon2 traces.
+other verifier work held fixed. The four new tables fit the preset in this example. Overall leaf fit
+looks plausible for this shape, conditional on the full-height verifier and shared Poseidon2 traces.
 Four AIR slots and an estimated 139 columns remain for shared B2 logic and key variation.
 The measurements do not establish fit for the planner's largest batch.
 
@@ -1853,6 +1854,10 @@ full-height measurement required by roadmap step 12.
 CORE payload chains, one s and for each import its smaller t, sibling digests and directions
 from leaf to C. It fixes batch order by dependencies and row/memory limits, computes each S
 in K order, and plans a final tree from those S roots with the actual ordered join shape.
+For example, consecutive batches of one and two leaves joined left-to-right have subject
+NODE(a,NODE(b,c)). Flattening all three leaves before the RFC 6962 split would give a
+different R. For one batch joined with a missing right child, plan R=NODE(S,EMPTY) and
+link against C=R.
 Two compatible children give B2 their authenticated statements S,C and layer/key metadata.
 B2 establishes the common context (including any weakening), authenticates both children's
 cached commitments, and produces the section 7.3 subject. B2 keeps arity two and the
