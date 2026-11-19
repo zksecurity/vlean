@@ -303,6 +303,7 @@ struct Materializer<'a> {
     eanodes: HashMap<Option<(u64, u64)>, u64>,
     lanodes: HashMap<Option<(u64, u64)>, u64>,
     slots: HashMap<N, u64>,
+    unfolded: HashSet<u64>,
     ax: HashMap<Vec<c::Digest>, u64>,
     digests: HashMap<(E, Vec<N>), h::Digest>,
     relative: HashMap<N, u64>,
@@ -310,9 +311,25 @@ struct Materializer<'a> {
 }
 impl<'a> Materializer<'a> {
     fn new(env: &'a Env, r: &'a Recording, b: &'a Boundary) -> Self {
+        #[cfg(feature = "recorder-metrics")]
+        let scan_start = std::time::Instant::now();
+        let unfolded = r
+            .rules()
+            .iter()
+            .filter(|row| row.instance.rule == "red-delta")
+            .filter_map(|row| match row.instance.fields.get("c") {
+                Some(Field::Integer(name)) => Some(*name),
+                _ => None,
+            })
+            .collect();
+        #[cfg(feature = "recorder-metrics")]
+        crate::emission::metrics::update(|m| {
+            m.slot_scan_ns += scan_start.elapsed().as_nanos() as u64
+        });
         Self {
             env,
             r,
+            unfolded,
             b,
             cert: c::Certificate {
                 stores: c::Stores {
@@ -672,17 +689,7 @@ impl<'a> Materializer<'a> {
             _ => return Err(KernelError::quotient_import()),
         };
         let admitted = self.r.admissions().get(&n).cloned();
-        #[cfg(feature = "recorder-metrics")]
-        let scan_start = std::time::Instant::now();
-        let bind_value = admitted.is_some()
-            || self.r.rules().iter().any(|e| {
-                e.instance.rule == "red-delta"
-                    && e.instance.fields.get("c") == Some(&Field::Integer(u64::from(n)))
-            });
-        #[cfg(feature = "recorder-metrics")]
-        crate::emission::metrics::update(|m| {
-            m.slot_scan_ns += scan_start.elapsed().as_nanos() as u64
-        });
+        let bind_value = admitted.is_some() || self.unfolded.contains(&u64::from(n));
         let ax = self.axiom_set(frozen.axioms.clone())?;
         let id =
             append(
