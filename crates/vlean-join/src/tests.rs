@@ -250,11 +250,20 @@ fn sorted<T: Ord>(mut v: Vec<T>) -> Vec<T> {
 // zero-valued equation contributes nothing. Thus detecting a deletion needs a
 // probe on which that specific equation or signed count is nonzero.
 #[test]
-#[ignore = "superseded by DESIGN.md section 10.11; rewritten in B2"]
 fn single_deletion_audit() {
+    audit_tables(&[0, 1, 42, 44]);
+}
+
+#[test]
+#[ignore = "superseded by DESIGN.md section 10.11; rewritten in B2"]
+fn legacy_path_single_deletion_audit() {
+    audit_tables(&[43]);
+}
+
+fn audit_tables(tables: &[usize]) {
     let (first, rec) = keys();
     for key in [first, rec] {
-        for table in [0, 1, 42, 43, 44] {
+        for &table in tables {
             let v = &key.pk.per_air[table].vk;
             let dag = &v.symbolic_constraints;
             let mut seen =
@@ -496,7 +505,11 @@ fn statement(binary: bool) -> Window {
     t.row[21..].copy_from_slice(&inner[..4]);
     t.next[21..].copy_from_slice(&inner[4..]);
     t.pv[..8].copy_from_slice(&if binary {
-        vlean_hash::node(&x, &right)
+        // The legacy binary statement still uses its section 10.7 header-last node.
+        vlean_hash::compress(
+            &vlean_hash::header(vlean_hash::tag::NODE, &[]).unwrap(),
+            &inner,
+        )
     } else {
         x
     });
