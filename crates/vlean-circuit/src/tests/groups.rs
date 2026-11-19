@@ -37,7 +37,7 @@ use crate::{
 /// The recursion verifier's limit on the AIRs of a child key (`VerifierSubCircuit`).
 const RECURSION_AIR_LIMIT: usize = 256;
 /// The kernel's own budget, leaving room for more rule AIRs below the limit.
-const AIR_TARGET: usize = 200;
+const AIR_TARGET: usize = 201;
 
 const LOGUP: &str = "LogUp multiset equality check failed.";
 
@@ -338,10 +338,14 @@ impl Fixture {
     }
 
     fn with(names: &[&str]) -> Self {
+        Self::from_source(INDUCTIVES, names)
+    }
+
+    fn from_source(source: &str, names: &[&str]) -> Self {
         let circuit = KernelCircuit::new();
         let engine = engine();
         let (_, vk) = circuit.keygen(&engine);
-        let cert = emit(INDUCTIVES, names);
+        let cert = emit(source, names);
         let traces = circuit.traces(&cert, &vk).unwrap();
         engine.debug(&circuit.airs(), &proving_ctx(&traces));
         let nodes = groups(&circuit)
@@ -497,7 +501,10 @@ fn honest_group_rows_satisfy_every_group_constraint() {
 /// as an honest prover would.
 #[test]
 fn group_rows_agree_with_the_standalone_member_constraints() {
-    let fixture = Fixture::new();
+    check_standalone(&Fixture::new());
+}
+
+fn check_standalone(fixture: &Fixture) {
     let (mut rows, mut agree_fail, mut agree_hold) = (0, 0, 0);
     for (air, group, member_rows) in fixture.member_rows() {
         let values = fixture.rows(air);
@@ -1042,4 +1049,68 @@ fn standalone_consumers_activate_only_hot_path_groups() {
         }
     }
     assert_eq!(activated, HOT_PATH_GROUPS.iter().copied().collect());
+}
+
+#[test]
+fn arithmetic_group_rows_enforce_selectors_and_provider_guards() {
+    let mut arithmetic = Fixture::from_source(
+        super::NAT_ARITHMETIC,
+        &["literalDiv", "literalLand", "literalSub", "pinDivZero"],
+    );
+    // The constructor expansion rules live in the comparison group.
+    let mut constructor = Fixture::from_source(super::LITERALS, &["literalSuccessorIndex"]);
+    for (fixture, names) in [
+        (
+            &mut arithmetic,
+            &[
+                "group-natural-difference",
+                "group-natural-product",
+                "group-nat-add",
+                "group-nat-logic-shift",
+            ][..],
+        ),
+        (&mut constructor, &["group-natural-comparison"][..]),
+    ] {
+        check_standalone(fixture);
+        for name in names {
+            let (air, group, rows) = fixture
+                .member_rows()
+                .into_iter()
+                .find(|(_, g, _)| &g.name == name)
+                .unwrap();
+            let group = group.clone();
+            let values = fixture.rows(air);
+            let (r, i, m) = rows
+                .into_iter()
+                .find_map(|(r, i)| {
+                    group
+                        .multiplicity_columns(i)
+                        .into_iter()
+                        .find(|&m| values[r][m] != F::ZERO)
+                        .map(|m| (r, i, m))
+                })
+                .expect("consumed arithmetic provider");
+            let mut two = values[r].clone();
+            two[(i + 1) % group.members().len()] = F::ONE;
+            assert!(fixture
+                .failures(air, &group, &two)
+                .contains(&Label::SelectorSum));
+            fixture.set(air, r, &two);
+            fixture.rejects_at(r);
+            fixture.set(air, r, &values[r]);
+            let mut padding = vec![F::ZERO; group.width()];
+            padding[m] = F::ONE;
+            assert_eq!(
+                fixture.failures(air, &group, &padding),
+                vec![Label::Multiplicity {
+                    member: i,
+                    column: m
+                }]
+            );
+            fixture.set(air, values.len(), &padding);
+            fixture.rejects_at(values.len());
+            padding[m] = F::ZERO;
+            fixture.set(air, values.len(), &padding);
+        }
+    }
 }

@@ -89,7 +89,7 @@ Read from `openvm-org/stark-backend` at `a6b4761` (v2.1.0) and `openvm-org/openv
 | The recursive verifier enforces only the second bound on its child, and refuses at construction any child key with a height constraint that the bound does not imply. | Every `count_weight` in K must be 0 or 1 (sections 8.2 and 10). This is sufficient; the exact criterion is in section 10.3, item 5. |
 | The leaf and internal aggregation presets assume at most 50 AIRs, 100 interactions and 1,000 constraints per AIR, 2,000 columns, and heights up to 2^21 (leaf) or 2^19 (internal). | The link and join circuits must fit these or carry their own soundness calculation (section 10). |
 | One proof covers many AIRs with independent power-of-two heights. An AIR can be absent from a proof unless registered with `add_required_air`. | Rule AIRs that a batch does not use cost nothing. Obligations must never live only in an optional AIR (section 12). |
-| App preset assumptions for 100-bit security: at most 100 AIRs, 30,000 columns, 2^24 rows per AIR, 2048 x 2^24 stacked cells. | The kernel inventory (200 AIRs, section 8.13) exceeds the AIR count assumption (section 11.10). Phase D tracks the production parameter budget. |
+| App preset assumptions for 100-bit security: at most 100 AIRs, 30,000 columns, 2^24 rows per AIR, 2048 x 2^24 stacked cells. | The kernel inventory (201 AIRs, section 8.13) exceeds the AIR count assumption (section 11.10). Phase D tracks the production parameter budget. |
 | No zero knowledge anywhere in the backend. | Matches the non-goal. |
 | `openvm-recursion-circuit` provides `VerifierSubCircuit`, a set of 39 AIRs that verifies stark-backend proofs for any child verifying key. Its tests verify non-VM fixture AIRs. | We can verify kernel-circuit proofs recursively without touching the VM. |
 | The aggregation layer around it (`openvm-continuations`, `VmPvsAir`) is VM-specific. | We write our own aggregation AIRs (section 10). |
@@ -1166,8 +1166,8 @@ group's constraints.
 **Which rules are grouped.** A group row carries the interactions of all members, so a group's
 LogUp cost per row is the sum over its members, not the maximum. The first groups covered
 inductive admission (including nested inductives), its structural helpers, the direct-admission
-AIRs, and the block-relative digest AIRs of inductive blocks. Arithmetic also uses selector groups. The carry, logic and shift digit chains share
-`group-nat-add`. Comparisons, differences and products use three additional arithmetic groups.
+AIRs, and the block-relative digest AIRs of inductive blocks. Arithmetic also uses selector groups. The two carry rules occupy `group-nat-add`. The logic and shift
+digit chains occupy `group-nat-logic-shift`. Comparisons, differences and products use three additional arithmetic groups.
 Their selectors and interactions are independent of inductive admission. The structural helpers
 `concat-*` and `apps-*` and the constructor-parent opening `ctor-parent`, which the warm reduction, projection, and eta
 rules consume, form `group-reduction-helpers` (until 2026-11-18 they were members of
@@ -1190,7 +1190,8 @@ standalone too. The largest arithmetic group has 948 interactions. Each group pr
 | `group-natural-comparison` | `red-nat-ble-*`, `red-nat-zero`, `red-nat-succ`, `red-nat-succ-lit` | 286 | 250 | 176 |
 | `group-natural-difference` | ranked sub, beq, shifts and bitwise operations (12) | 310 | 805 | 675 |
 | `group-natural-product` | schoolbook product, division, modulus, gcd, square-and-multiply (18) | 329 | 948 | 696 |
-| `group-nat-add` | `nat-add-*`, `nat-logic-*`, `nat-shift-*` (7) | 186 | 302 | 406 |
+| `group-nat-add` | `nat-add-nil`, `nat-add-snoc` | 94 | 54 | 47 |
+| `group-nat-logic-shift` | `nat-logic-*`, `nat-shift-*` (5) | 182 | 248 | 360 |
 | `group-reduction-helpers` | `concat-nil`, `-snoc`, `apps-nil`, `-snoc`, `ctor-parent` | 134 | 43 | 29 |
 | `group-block-digest` | `bldigest`, `block-digest-*` (11), `block-index-nil`, `block-index-snoc` | 106 | 99 | 60 |
 | `group-family-fields` | `family-fields-*` (3), `nested-ctors-*` (3), `template-absent-*` (2), `nested-template-*` (2) | 196 | 250 | 150 |
@@ -1215,7 +1216,7 @@ Poseidon2) and 18 groups with 139 members. In total 22,745 main columns (was 34,
 interactions (unchanged, since no interaction slots are shared), and 7,360 constraints (was
 7,128). The per-AIR maxima are 886 columns and 336 interactions (`group-family-member`) and 471
 constraints (`group-occurs`). `VerifierSubCircuit` accepts the key, and refuses the ungrouped
-313-AIR key, in the circuit crate's tests, which also bound the inventory at 200 AIRs. Over the
+313-AIR key, in the circuit crate's tests, which at that time also bounded the inventory at 200 AIRs. Over the
 1,019 non-nested inductive block certificates of the pinned `Std` scan, the sum over active AIRs
 of `max(height, 4) x interactions` grows from 200.4 million to 260.1 million (30%), and main
 cells from 647.6 million to 689.6 million (6.5%). Moving `concat-*`, `apps-*`, and `ctor-parent`
@@ -1242,7 +1243,7 @@ inductive they use is imported:
   `apps-*` row paid the width of `group-structural` (199 interactions) and a `ctor-parent` row
   that of `group-direct` (229 interactions), 4.6 and 5.3 times the current width.
 - `Bus::NatAdd` (`nat-add-*`, in `group-nat-add`): consumed by `red-nat-add`. A batch that reduces
-  a natural-number addition activates `group-nat-add` (302 interactions).
+  a natural-number addition activates `group-nat-add` (54 interactions).
 
 Every other bus that a standalone rule consumes and a group member provides (`Address`,
 `ConstType`, `Admitted`, `ExportCore`, `CtorData`, `IndData`, `RecData`, `RecItem`, `RecK`) also
@@ -1253,12 +1254,12 @@ that admits an inductive. The test `standalone_consumers_activate_only_hot_path_
 bus that a standalone AIR looks up and only group members provide must be provided by
 `group-nat-add` or `group-reduction-helpers`.
 
-**Current inventory, measured with app(24).** K has 200 AIRs (173 standalone,
-27 groups with 215 members), 25,364 main columns, 11,434 interactions and
-9,718 constraints. The maxima per AIR are 886 columns, 948 interactions and
+**Current inventory, measured with app(24).** K has 201 AIRs (173 standalone,
+28 groups with 215 members), 25,454 main columns, 11,434 interactions and
+9,719 constraints. The maxima per AIR are 886 columns, 948 interactions and
 696 constraints. At `d80892e` K had 198 AIRs, 25 groups, 24,596 columns,
 9,349 interactions and 7,920 constraints, with maxima of 886, 336 and 471.
-K meets the local 200-AIR test bound. The key-specific calculation at a
+K meets the local 201-AIR test bound. The key-specific calculation at a
 stacked height of 2^24 gives 100.089831 bits. Section 11.16 records the
 measured leaf shape. The nested
 specification fold and the seal are three new groups (`group-nested-spec`, `group-nested-seal`,
@@ -1272,6 +1273,19 @@ three seal groups, whose facts only nested admission consumes.
 `red-iota-k` gained one `CtorOf` lookup, the three ranked direct-constructor members of
 `group-direct` gained the range check and positivity constraint of their own rank (section 12,
 item 6), and the five unconsumed `tele-*` and `positive-*` members left `group-telescope`. The table above shows the current groups.
+
+**Interaction capacity.** With the app(24) key, the total across active AIRs
+of interaction slots times effective height must be below the BabyBear order
+p = 2,013,265,921 (sections 8.12 and 12.1). Thus an AIR with n interactions
+has at most floor((p−1)/n) rows even before accounting for other tables.
+Measured at 948 slots, `group-natural-product` can reach padded height 2^21.
+For the two largest standalone tables by interaction count, `literal-chunk`
+(198) and `literal-hash` (177), the corresponding height is 2^23. For
+`expression-2` (116) it is 2^24. The first three bounds are below the leaf
+preset's 2^24 height ceiling. Other active tables share the same budget.
+The backend includes the global and per-bus bounds in its key and checks the
+height inequalities in the verifier (`stark-backend/src/keygen/mod.rs` and
+`stark-backend/src/verifier/mod.rs`).
 
 **Review** (2026-11-18). The construction was independently reviewed by a second model, with no
 soundness finding. The hardening that followed: the multiplicity-guard and silent-padding checks
@@ -3341,9 +3355,9 @@ Each C or P in a sum is evaluated on its own operands. For shifts,
 | mod | `mod`, `mod-zero` | Same helpers and groups as div | 1 for divisor zero, otherwise 1+P+2C | Euclidean division fixes T, and modulus by zero gives A. |
 | gcd | `gcd-{left,right}` | NatProduct and NatAdd in the product and add groups | 1+4P+C | G divides both inputs and its signed Bezout identity makes every common divisor divide G. |
 | pow | `pow`, `pow-base` | `nat-power-*` and NatProduct in the product group | 1 for base 0 or 1, otherwise 2+h+ΣP | Each authenticated exponent bit fixes the square and optional multiplication from the preceding prefix. |
-| shiftLeft | `shift-left`, `shift-left-zero` | `nat-shift-*` in the add group, root in the difference group | 1 for zero input, otherwise 2+n(A)+q+1 | Adjacent bounded digit splits determine every output digit after the offset. |
+| shiftLeft | `shift-left`, `shift-left-zero` | `nat-shift-*` in `group-nat-logic-shift`, root in the difference group | 1 for zero input, otherwise 2+n(A)+q+1 | Adjacent bounded digit splits determine every output digit after the offset. |
 | shiftRight | `shift-right`, `shift-right-zero` | Same shift helpers and groups | 1 when q≥n(A), otherwise 2+n(A)−q | The same splits recover all retained bits and exhaustion forces zero. |
-| land | `land` | `nat-logic-*` in the add group, root in the difference group | 2+max(n(A),n(B),n(R)) | Each output bit equals the conjunction of authenticated input bits. |
+| land | `land` | `nat-logic-*` in `group-nat-logic-shift`, root in the difference group | 2+max(n(A),n(B),n(R)) | Each output bit equals the conjunction of authenticated input bits. |
 | lor | `lor` | Same logic helpers and groups | 2+max(n(A),n(B),n(R)) | Each output bit equals the disjunction of the corresponding input bits. |
 | xor | `xor` | Same logic helpers and groups | 2+max(n(A),n(B),n(R)) | Each output bit equals the exclusive or of the corresponding input bits. |
 
@@ -3793,6 +3807,7 @@ discharged, which yields an honest conditional proof.
 | 59 | Full Mathlib emission | Defer it until accelerated Nat and quotients have rules. The shard implies about 4.5 hours at default caps and 195 hours at raised caps. Cap hits and quotient refusals dominated the shard failures, and 4,541 default-capped Init declarations observed accelerated Nat operations beyond succ and beq. | Coordinator, 2026-11-19 |
 | 60 | Raised-cap `Init` estimate | Measure the early export-order prefix and sample 400 remaining capped units because the full retry had about 15 hours left and the planned Nat rules will change the capped population. The sorted sample was subsequently stopped early, limiting the estimate to its covered index range. | Coordinator, 2026-11-19 |
 | 61 | Recorder cost priority | Run step 9 before steps 6 to 8. After step 5, 498 of 600 sampled Init units still hit a default cap. The full raised-cap Mathlib scan was estimated at 195 hours. | Coordinator, 2026-11-19 |
+| 62 | Accelerated Nat selector groups | Extend decision 49 beyond inductive admission to the accelerated Nat reductions and their digit helpers. Keep `nat-add-nil` and `nat-add-snoc` together in their own group. Measured in the section 11.17 diagnostic sample, all `red-nat-*` rows plus the addition, product, power, shift and logic helpers accounted for 21,071 of 5,742,632 rows (0.367%) across 29 Init certificates and 177 of 1,998,956 rows (0.0089%) across eight Mathlib certificates. These shares include the constructor reductions and standalone addition. | Coordinator, 2026-11-19, pending user confirmation |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
 Rows 19 to 21, 23 to 29, 34, 37, 39, 40, 41, 42, 43, 44, 45, 51, 52, and 57 were written into the draft without being put to the user as questions. They are the

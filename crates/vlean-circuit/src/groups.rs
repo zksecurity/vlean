@@ -157,12 +157,11 @@ pub(crate) const GROUPS: &[(&str, &[&str])] = &[
             "red-nat-mod-zero",
         ],
     ),
-    // Digit chains serve addition, literal expansion, and comparison.
+    // Carry rows also serve standalone addition and literal expansion.
+    ("group-nat-add", &["nat-add-nil", "nat-add-snoc"]),
     (
-        "group-nat-add",
+        "group-nat-logic-shift",
         &[
-            "nat-add-nil",
-            "nat-add-snoc",
             "nat-logic-nil",
             "nat-logic-step",
             "nat-shift-nil",
