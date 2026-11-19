@@ -2601,6 +2601,15 @@ anonymous mapping with the parent took 111 ms at the median and 125 ms at maximu
 (4 KiB pages, THP disabled for the mapping). Reading and parsing the loader cgroup's
 anonymous charge took 25 µs at the median over 500 reads.
 
+The pinned Mathlib export was written from `/root/vlean-ext/mathlib4` at
+`7bf746699826b074a04d64a6144b9e50cc7f0279` with lean4export
+`df81913eee5519d5a88ae5b0fd701b5298cc29ab`. The command was
+`/usr/bin/time -v -o /root/vlean/target/coverage-benchmark-2/mathlib-export.time lake env /root/vlean-ext/lean4export/.lake/build/bin/lean4export Mathlib > /root/vlean-ext/exports/mathlib.ndjson`.
+With no concurrent scan or build it took 509.98 seconds and peaked at 13,771,432 KiB
+RSS. The file has 112,121,231 lines, 6,328,498,566 bytes and SHA-256
+`e1b400ff20d16bd0146455dc09a1c984e4c6de7b9507e2a500fcca5f80e4fdfd`
+(vlean checkout `62cf256`).
+
 For the measured scans, prefix the coverage command with
 `systemd-run --user --scope -q -p Delegate=memory -p MemoryMax=20G` and pass
 `--delegated-memory`. To reproduce the reports, choose fresh output directories.
@@ -2627,7 +2636,12 @@ The superseded `Init` scan at `363dad9` reported 53,037 replayed declarations,
 6,785 cap hits and 157 other failures. Its summary omitted tree cleanliness, and
 its primary failure labels sometimes came from incidental native observations.
 The two historical four-worker runs at a 60-second deadline matched each other.
-The 1,022-block `Std` corpus belongs to the separate regression in section 11.13.
+The separate `Std` regression in section 11.13 was repeated on the retained 1,022
+block certificates. Both checkers exited successfully and agreed on every export
+root. The SHA-256 of sorted `path SPACE root LF` records was
+`df76151835290a7a0d7648ec3bcc6e2bdf067682cfe16a5489db9c0be8116a27` for
+each checker (`target/release/vlean-refcheck target/h4-std-scan/*.bin` and
+`RAYON_NUM_THREADS=4 target/release/examples/replay target/h4-std-scan/*.bin`).
 Run `python3 -B scripts/test-coverage.py` after building the release binary to
 exercise the supervisor.
 
