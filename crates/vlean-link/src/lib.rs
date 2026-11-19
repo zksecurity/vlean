@@ -27,7 +27,7 @@ use openvm_stark_sdk::config::{
 };
 use openvm_verify_stark_host::pvs::VkCommit;
 use std::sync::Arc;
-pub use trace::{Boundary, Level, Opening};
+pub use trace::{weakening_trace, Boundary, Level, Opening, Requests};
 use vlean_spike::{
     agg::{AggCircuit, SubCircuit},
     Engine, F, SC,

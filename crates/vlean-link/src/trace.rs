@@ -30,13 +30,13 @@ pub struct Boundary<'a> {
     pub export_payloads: &'a [Digest],
 }
 #[derive(Default)]
-pub(crate) struct Requests {
+pub struct Requests {
     pub compress: Vec<[F; 16]>,
     pub bytes: Vec<usize>,
     pub powers: Vec<usize>,
 }
 impl Requests {
-    fn hash(&mut self, x: Digest, y: Digest) -> Digest {
+    pub fn hash(&mut self, x: Digest, y: Digest) -> Digest {
         self.compress
             .push(from_fn(|i| if i < 8 { x[i] } else { y[i - 8] }));
         vlean_hash::compress(&x, &y)
@@ -189,35 +189,7 @@ pub(crate) fn traces(boundary: &Boundary<'_>) -> Result<(Ctx, [Ctx; 4], Requests
         if d > 0 {
             req.bytes.push(d - 1);
         }
-        let mut current = leaf;
-        for (j, level) in opening.path.iter().enumerate() {
-            let r = d - j;
-            if r > 1 {
-                req.bytes.push(r - 2);
-            }
-            let sibling = level.sibling;
-            let (l, h) = if level.current_on_right {
-                (sibling, current)
-            } else {
-                (current, sibling)
-            };
-            let inner = req.hash(l, h);
-            let out = req.hash(header(tag::NODE, F::ZERO), inner);
-            *paths.push() = PathRow {
-                more: F::from_bool(r > 1),
-                last: F::from_bool(r == 1),
-                i,
-                r: F::from_usize(r),
-                dir: F::from_bool(level.current_on_right),
-                context,
-                current,
-                sibling,
-                inner,
-                out,
-            };
-            current = out;
-        }
-        ensure!(current == context, "opening does not reach the context");
+        append_path(&mut paths, &mut req, i, leaf, context, &opening.path)?;
     }
     let end: &mut ImportRow<F> = items.push();
     end.end = F::ONE;
@@ -251,4 +223,70 @@ pub(crate) fn traces(boundary: &Boundary<'_>) -> Result<(Ctx, [Ctx; 4], Requests
         [items, paths, tree.leaves, tree.branches].map(|t| t.finish(vec![])),
         req,
     ))
+}
+
+fn append_path(
+    paths: &mut Rows,
+    req: &mut Requests,
+    i: F,
+    start: Digest,
+    context: Digest,
+    levels: &[Level],
+) -> Result<()> {
+    let d = levels.len();
+    let mut current = start;
+    for (j, level) in levels.iter().enumerate() {
+        let r = d - j;
+        if r > 1 {
+            req.bytes.push(r - 2);
+        }
+        let sibling = level.sibling;
+        let (l, h) = if level.current_on_right {
+            (sibling, current)
+        } else {
+            (current, sibling)
+        };
+        let inner = req.hash(l, h);
+        let out = req.hash(header(tag::NODE, F::ZERO), inner);
+        *paths.push() = PathRow {
+            more: F::from_bool(r > 1),
+            last: F::from_bool(r == 1),
+            i,
+            r: F::from_usize(r),
+            dir: F::from_bool(level.current_on_right),
+            context,
+            current,
+            sibling,
+            inner,
+            out,
+        };
+        current = out;
+    }
+    ensure!(current == context, "opening does not reach the context");
+    Ok(())
+}
+
+/// Generate the shared table and its external requests for the two join slots.
+pub fn weakening_trace(
+    children: &[(Digest, &[Level])],
+    context: Digest,
+) -> Result<(Ctx, Requests)> {
+    ensure!(children.len() <= 2, "too many paths");
+    let mut paths = Rows::new(PathRow::<u8>::width());
+    let mut req = Requests::default();
+    for (slot, (y, levels)) in children.iter().enumerate() {
+        ensure!(levels.len() <= 256, "weakening exceeds 256 levels");
+        if !levels.is_empty() {
+            req.bytes.push(levels.len() - 1);
+        }
+        append_path(
+            &mut paths,
+            &mut req,
+            -F::from_usize(slot + 1),
+            *y,
+            context,
+            levels,
+        )?;
+    }
+    Ok((paths.finish(vec![]), req))
 }

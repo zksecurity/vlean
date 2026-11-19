@@ -10,7 +10,8 @@ fn main() -> Result<()> {
     for key in [first, recursive] {
         println!(
             "{} bits, pre-hash {:?}",
-            key.soundness_bits, key.pk.vk_pre_hash
+            key.soundness_bits,
+            key.proving_key().vk_pre_hash
         );
     }
     Ok(())

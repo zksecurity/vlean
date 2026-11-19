@@ -245,6 +245,7 @@ fn measure_link() -> Result<()> {
         })
         .sum();
     let (trusted_vk, pin) = trusted_keys()?;
+    let stratum: u32 = std::env::var("VLEAN_LINK_STRATUM").map_or(Ok(1), |v| v.parse())?;
     let subject = hash::leaf_tree(
         &checked
             .exports
@@ -256,7 +257,7 @@ fn measure_link() -> Result<()> {
                         &hash::from_u32s(c.info),
                         &hash::from_u32s(c.axioms),
                     ),
-                    1,
+                    stratum.into(),
                 )
                 .unwrap()
             })
@@ -264,7 +265,7 @@ fn measure_link() -> Result<()> {
     );
     let boundary = Boundary {
         context,
-        stratum: 1,
+        stratum,
         imports: &openings,
         export_payloads: &qs,
     };
@@ -317,6 +318,9 @@ fn measure_link() -> Result<()> {
         .map_err(|e| eyre::eyre!("{e:?}"))?;
     let elapsed = start.elapsed().as_secs_f64();
     standalone(&trusted_vk, &proof, pin, subject, context)?;
+    if let Ok(path) = std::env::var("VLEAN_LINK_PROOF") {
+        fs::write(path, proof.encode_to_vec()?)?;
+    }
     let path = std::env::var("VLEAN_LINK_REPORT")?;
     let group = fs::read_to_string("/proc/self/cgroup")?;
     let peak = fs::read_to_string(format!(

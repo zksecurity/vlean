@@ -1,5 +1,7 @@
 //! Recursive verification of one or two accumulator nodes.
 mod air;
+mod root;
+mod trace;
 use air::{KeyAir, StatementAir, ZeroAir};
 use eyre::{ensure, Result};
 use openvm_continuations::circuit::inner::{bus::PvsAirConsistencyBus, VerifierCircuitType};
@@ -15,6 +17,7 @@ use openvm_stark_backend::{
     StarkEngine, SystemParams,
 };
 use openvm_stark_sdk::config::internal_params_with_100_bits_security;
+pub use root::verify_root;
 use std::sync::Arc;
 use vlean_link::LinkProver;
 use vlean_spike::{
@@ -23,12 +26,16 @@ use vlean_spike::{
 };
 pub type Vk = MultiStarkVerifyingKey<SC>;
 pub struct JoinKey {
-    pub pk: MultiStarkProvingKey<SC>,
+    sub: Arc<SubCircuit>,
+    child: Arc<Vk>,
+    flag: u8,
+    self_child: Option<Arc<Vk>>,
+    pk: MultiStarkProvingKey<SC>,
     pub soundness_bits: f64,
 }
 fn build(child: Arc<Vk>, flag: u8, params: SystemParams) -> Result<JoinKey> {
     let sub = Arc::new(SubCircuit::new_with_options(
-        child,
+        child.clone(),
         VerifierConfig {
             continuations_enabled: true,
             ..Default::default()
@@ -113,7 +120,14 @@ fn build(child: Arc<Vk>, flag: u8, params: SystemParams) -> Result<JoinKey> {
         openvm_stark_backend::soundness::SoundnessCalculator::calculate_from_vk(&pk.get_vk())
             .total_bits;
     ensure!(soundness_bits >= 100.0, "join soundness {soundness_bits}");
-    Ok(JoinKey { pk, soundness_bits })
+    Ok(JoinKey {
+        pk,
+        soundness_bits,
+        sub,
+        child,
+        flag,
+        self_child: None,
+    })
 }
 
 /// Generate both join keys from the trusted kernel. Reject incompatible frames
@@ -123,7 +137,7 @@ pub fn generate_keys(kernel: Arc<Vk>) -> Result<(JoinKey, JoinKey)> {
     let params = internal_params_with_100_bits_security();
     check_param_compatibility(&kernel.inner.params, &link.inner.params, &params);
     let first = build(Arc::new(link.clone()), 1, params.clone())?;
-    let recursive = build(Arc::new(first.pk.get_vk()), 2, params.clone())?;
+    let mut recursive = build(Arc::new(first.pk.get_vk()), 2, params.clone())?;
     let rebuilt = build(Arc::new(recursive.pk.get_vk()), 2, params)?;
     let first_vk = first.pk.get_vk();
     let rec_vk = recursive.pk.get_vk();
@@ -169,5 +183,12 @@ pub fn generate_keys(kernel: Arc<Vk>) -> Result<(JoinKey, JoinKey)> {
             "join verifier frame differs at AIR {i}"
         );
     }
+    recursive.self_child = Some(Arc::new(rec_vk));
     Ok((first, recursive))
+}
+
+impl JoinKey {
+    pub fn proving_key(&self) -> &MultiStarkProvingKey<SC> {
+        &self.pk
+    }
 }
