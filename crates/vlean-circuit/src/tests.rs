@@ -3377,6 +3377,64 @@ fn square_and_multiply_matches_big_integer_powers() {
 }
 
 #[test]
+fn shifts_match_big_integer_bit_offsets() {
+    use num_bigint::BigUint;
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+    let cases = natural_operands();
+    for (i, a) in cases.iter().enumerate() {
+        let k: usize = [0, 1, 23, 24, 25, 47, 48, 71, 96, 127][i];
+        let huge = BigUint::from(1u32) << 200;
+        let offset = BigUint::from(k as u32);
+        let left = if i == 0 { &huge } else { &offset };
+        let right = if i % 3 == 0 { &huge } else { &offset };
+        let l = a << k;
+        let r = if right == &huge {
+            BigUint::default()
+        } else {
+            a >> k
+        };
+        let fixture = arithmetic_fixture(&[
+            (810991, a),
+            (11, left),
+            (1660909568, &l),
+            (821311, a),
+            (9, right),
+            (1604, &r),
+        ]);
+        let cert = emit(&fixture, &["literalShiftL", "literalShiftR"]);
+        for op in ["left", "right"] {
+            assert!(cert
+                .rules
+                .iter()
+                .any(|r| r.rule.starts_with(&format!("red-nat-shift-{op}"))));
+        }
+        vlean_refcheck::check(&cert).unwrap();
+        engine.debug(
+            &circuit.airs(),
+            &proving_ctx(&circuit.traces(&cert, &vk).unwrap()),
+        );
+        if i == 8 {
+            for (rule, field) in [
+                ("nat-shift-left", "dv"),
+                ("nat-shift-right", "bl"),
+                ("red-nat-shift-left", "q"),
+                ("red-nat-shift-right", "s"),
+            ] {
+                let mut bad = cert.clone();
+                let row = bad.rules.iter_mut().find(|r| r.rule == rule).unwrap();
+                row.fields
+                    .insert(field.into(), Field::Integer(number(row, field) ^ 1));
+                assert!(vlean_refcheck::check(&bad).is_err());
+                let (traces, _) = crate::witness::build(&circuit, &bad, &vk).unwrap();
+                reject_trace(&engine, &circuit, &traces, field);
+            }
+        }
+    }
+}
+
+#[test]
 fn power_of_two_reuses_certified_doublings() {
     let cert = emit(LITERALS, &["literalPower"]);
     // A row bound catches re-expansion of the same addend at each doubling.

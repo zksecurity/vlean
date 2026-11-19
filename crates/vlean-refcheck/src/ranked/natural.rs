@@ -59,6 +59,59 @@ impl Replay<'_, '_> {
         Ok(out)
     }
 
+    fn shift_reduction(&self, rule: &str, a: Id, b: Id, v: Id) -> Result<()> {
+        const BASE: u64 = 1 << 24;
+        let digits = nat_digits(self.stores, a)?;
+        let amount = nat_digits(self.stores, b)?;
+        let out = nat_digits(self.stores, v)?;
+        let na = digits.len() as u64;
+        if rule == "red-nat-shift-left-zero" {
+            return require(
+                digits.is_empty() && out.is_empty(),
+                "expected zero left shift",
+            );
+        }
+        let [lo, hi] = ["lo", "hi"].map(|k| self.n(k));
+        require(
+            lo == u64::from(amount.first().copied().unwrap_or(0))
+                && hi == u64::from(amount.get(1).copied().unwrap_or(0)),
+            "invalid shift amount digits",
+        )?;
+        if rule == "red-nat-shift-right-zero" {
+            return require(
+                out.is_empty()
+                    && self.n("carry") == 24 * (na % BASE) / BASE
+                    && (amount.len() > 2 || (hi * BASE + lo) >= 24 * na),
+                "expected exhausted shift input",
+            );
+        }
+        let q = self.n("q");
+        let s = self.n("s");
+        require(
+            amount.len() <= 2
+                && s < 24
+                && q * 24 + s == lo + hi * BASE
+                && self.n("carry") == (24 * (q % BASE) + s) / BASE,
+            "incorrect shift decomposition",
+        )?;
+        let right = rule == "red-nat-shift-right";
+        let end = if right {
+            require(q < na, "right shift outside input")?;
+            na - q
+        } else {
+            let words = hash::nat_words(digits);
+            require(
+                words == self.n("words")
+                    && 8 * words + 3 * q + s / 8 < 8 * u64::from(hash::NAT_MAX_WORDS),
+                "left shift exceeds numeral budget",
+            )?;
+            na + q + 1
+        };
+        require(out.len() as u64 <= end, "shift has extra output digits")?;
+        self.structural
+            .premise(StructuralFact::NatShift(a, v, q, s, u64::from(right), end))
+    }
+
     pub(super) fn natural_reduction(&self, hashes: &mut Digests<'_>) -> Result<Id> {
         let [f, op, a, b, left, right, out, id, t] =
             ["f", "op", "a", "b", "A", "B", "e_prime", "c", "t"].map(|name| self.n(name));
@@ -98,6 +151,8 @@ impl Replay<'_, '_> {
             "red-nat-lor" => hash::nat_lor_address(),
             "red-nat-xor" => hash::nat_xor_address(),
             "red-nat-pow" | "red-nat-pow-base" => hash::nat_pow_address(),
+            "red-nat-shift-left" | "red-nat-shift-left-zero" => hash::nat_shift_left_address(),
+            "red-nat-shift-right" | "red-nat-shift-right-zero" => hash::nat_shift_right_address(),
             "red-nat-mul" => hash::nat_mul_address(),
             "red-nat-add" => hash::nat_add_address(),
             "red-nat-sub" | "red-nat-sub-trunc" => hash::nat_sub_address(),
@@ -221,6 +276,10 @@ impl Replay<'_, '_> {
                     self.structural
                         .premise(StructuralFact::NatPower(left, lo, hi, out))?;
                 }
+                return Ok(out);
+            }
+            if rule.starts_with("red-nat-shift-") {
+                self.shift_reduction(rule, left, right, out)?;
                 return Ok(out);
             }
             if rule == "red-nat-mul" {

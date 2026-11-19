@@ -1,5 +1,6 @@
 mod family;
 mod product;
+mod shift;
 mod simplify;
 pub(crate) use family::target_key;
 
@@ -44,6 +45,7 @@ pub(crate) enum Fact {
     Annotation(Id, Id),
     ArrayOccurs(Id, Id, u64),
     CtorOf(Id, Id, u64),
+    NatShift(Id, Id, u64, u64, u64, u64),
     NatPower(Id, u64, u64, Id),
     NatLogic(Id, Id, Id, u64, u64),
     NatProduct(Id, Id, Id),
@@ -165,6 +167,15 @@ pub(crate) fn conclusion(row: &RuleInstance) -> Option<Fact> {
             } else {
                 n("i") + 1
             },
+        ),
+        "nat-shift-nil" => NatShift(n("a"), n("v"), n("q"), n("s"), n("dir"), 0),
+        "nat-shift-left" | "nat-shift-right" => NatShift(
+            n("a"),
+            n("v"),
+            n("q"),
+            n("s"),
+            u64::from(row.rule == "nat-shift-right"),
+            n("i") + 1,
         ),
         "nat-power-zero" => NatPower(n("a"), 0, 0, n("v")),
         "nat-power-odd" | "nat-power-even" => NatPower(n("a"), n("lo"), n("hi"), n("v")),
@@ -359,6 +370,7 @@ impl Structural {
                     premise(NatProduct(sq, n("a"), n("v")))?;
                 }
             }
+            s if s.starts_with("nat-shift-") => self.shift(row, stores)?,
             "nat-add-nil" | "nat-add-snoc" => {
                 let [a, b, sum] = ["a", "b", "sum"].map(n);
                 let digits = [a, b, sum].map(|id| nat_digits(stores, id));

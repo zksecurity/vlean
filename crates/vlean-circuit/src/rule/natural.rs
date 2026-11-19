@@ -153,6 +153,8 @@ impl Rule<'_> {
             "nat-lor" => vlean_hash::nat_lor_address(),
             "nat-xor" => vlean_hash::nat_xor_address(),
             "nat-pow" | "nat-pow-base" => vlean_hash::nat_pow_address(),
+            "nat-shift-left" | "nat-shift-left-zero" => vlean_hash::nat_shift_left_address(),
+            "nat-shift-right" | "nat-shift-right-zero" => vlean_hash::nat_shift_right_address(),
             "nat-mul" => vlean_hash::nat_mul_address(),
             "nat-add" => vlean_hash::nat_add_address(),
             "nat-sub" | "nat-sub-trunc" => vlean_hash::nat_sub_address(),
@@ -219,6 +221,10 @@ impl Rule<'_> {
         }
         if matches!(form, "nat-pow" | "nat-pow-base") {
             self.power_reduction(form, left, right, out.clone());
+            return out;
+        }
+        if form.starts_with("nat-shift-") {
+            self.shift_reduction(form, left, right, out.clone());
             return out;
         }
         if form == "nat-mul" {

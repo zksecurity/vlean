@@ -33,6 +33,7 @@ mod product;
 mod projection;
 mod rollback;
 mod scopes;
+mod shift;
 mod simplify;
 mod structural;
 mod structure;

@@ -10,3 +10,5 @@ theorem literalLand : Nat.land 880007 919991 = 788871 := rfl
 theorem literalLor : Nat.lor 880007 919991 = 1011127 := rfl
 theorem literalXor : Nat.xor 880007 919991 = 222256 := rfl
 theorem literalPow : Nat.pow 211 7 = 18619893262512571 := rfl
+theorem literalShiftL : Nat.shiftLeft 810991 11 = 1660909568 := rfl
+theorem literalShiftR : Nat.shiftRight 821311 9 = 1604 := rfl

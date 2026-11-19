@@ -1110,6 +1110,29 @@ The previous fact is NatPower(A,Plo,Phi,U). Even requires
 NatProduct(U,U,R), odd requires NatProduct(U,U,S) and NatProduct(S,A,R).
 P is strictly smaller than K. Induction gives R=A^K, including 0^0=1.
 
+#### Shifts
+
+`red-nat-shift-left` and `red-nat-shift-right` bind the corresponding
+primitive and operand literals as for multiplication. Authenticate B=24q+s,
+0 ≤ s < 24. Split the 28-bit q at 24 bits, carry the low product plus s
+into the high part, and compare both parts separately to B's digits.
+Left requires 8 W(A) + 3q + floor(s/8) + 1 ≤ 2^27. This also bounds B
+below 2^32. Right requires q < len(A). An empty A in
+`red-nat-shift-left-zero` returns zero for any B. In
+`red-nat-shift-right-zero` require B ≥ 24 len(A), compared as two
+base-2^24 digits or by B having more than two digits, and return zero.
+
+A `nat-shift-nil` row starts the authenticated prefix of output digits at
+zero for fixed A,R,q,s and direction. Each `nat-shift-left` or
+`nat-shift-right` row reads two adjacent zero-extended input digits.
+Left reads j=i−q and j−1, and right reads j=i+q and j+1. Negative
+indices return zero. Split each digit into low and high parts at 24−s bits
+(left) or s bits (right), constraining both parts below the corresponding
+powers of two. Left returns low(j)·2^s+high(j−1). Right returns
+high(j)+low(j+1)·2^(24−s). These Euclidean splits are unique. Left checks
+len(A)+q+1 digits and right checks len(A)−q, requiring len(R) at most
+the checked count. This covers every potentially nonzero output bit.
+
 ### 7.2 Iota reduction
 
 ```
@@ -2810,6 +2833,13 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `nat-power-zero` | E: `a, v` | `NatPower(a,0,0,v)` | — |
 | `nat-power-odd` | E: `a, sq, u, v`; N: `carry, hi, lo, prev_hi, prev_lo` | `NatPower(a,lo,hi,v)` | — |
 | `nat-power-even` | E: `a, u, v`; N: `carry, hi, lo, prev_hi, prev_lo` | `NatPower(a,lo,hi,v)` | — |
+| `red-nat-shift-left` | E: `A, B, a, b, e, e_prime, f, op, t`; C: `c`; N: `carry, hi, lo, q, s, words` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
+| `red-nat-shift-right` | E: `A, B, a, b, e, e_prime, f, op, t`; C: `c`; N: `carry, hi, lo, q, s` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
+| `red-nat-shift-left-zero` | E: `A, B, a, b, e, e_prime, f, op, t`; C: `c` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
+| `red-nat-shift-right-zero` | E: `A, B, a, b, e, e_prime, f, op, t`; C: `c`; N: `carry, hi, lo` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
+| `nat-shift-nil` | E: `a, v`; N: `dir, q, s` | `NatShift(a,v,q,s,dir,0)` | — |
+| `nat-shift-left` | E: `a, v`; N: `ah, al, bh, bl, da, db, dv, i, q, s` | `NatShift(a,v,q,s,0,i+1)` | — |
+| `nat-shift-right` | E: `a, v`; N: `ah, al, bh, bl, da, db, dv, i, q, s` | `NatShift(a,v,q,s,1,i+1)` | — |
 | `red-nat-add` | E: `A, B, a, b, e, e_prime, f, op, t`; C: `c` | `Red(e,e_prime)` @r | 0: `Red(a,A)` ? (`a=A`); 1: `Red(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
 | `red-proj` | E: `e, e_prime, head, major, x`; EA: `args`; C: `c, k`; N: `i, j, nf, np` | `Red(e,e_prime)` @r | 0: `Red(x,major)` ? (`x=major`); 1: `CtorData(k,np,nf)` |
 | `red-beta` | E: `e, f, a, A, b, e_prime`; EA: `args, nil` | `Red(e,e_prime)` @r | — |

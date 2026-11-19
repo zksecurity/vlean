@@ -3145,6 +3145,221 @@
       "premises": []
     },
     {
+      "rule": "red-nat-shift-left",
+      "fields": {
+        "e": "expression",
+        "e_prime": "expression",
+        "f": "expression",
+        "op": "expression",
+        "a": "expression",
+        "b": "expression",
+        "A": "expression",
+        "B": "expression",
+        "t": "expression",
+        "c": "slot",
+        "lo": "natural",
+        "hi": "natural",
+        "q": "natural",
+        "s": "natural",
+        "carry": "natural",
+        "words": "natural"
+      },
+      "ranked": true,
+      "conclusion": "Red(e,e_prime)",
+      "premises": [
+        {
+          "fact": "DefEq(a,A)",
+          "optional_equal": [
+            "a",
+            "A"
+          ]
+        },
+        {
+          "fact": "DefEq(b,B)",
+          "optional_equal": [
+            "b",
+            "B"
+          ]
+        },
+        {
+          "fact": "ConstType(c)=(0,t)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "red-nat-shift-right",
+      "fields": {
+        "e": "expression",
+        "e_prime": "expression",
+        "f": "expression",
+        "op": "expression",
+        "a": "expression",
+        "b": "expression",
+        "A": "expression",
+        "B": "expression",
+        "t": "expression",
+        "c": "slot",
+        "lo": "natural",
+        "hi": "natural",
+        "q": "natural",
+        "s": "natural",
+        "carry": "natural"
+      },
+      "ranked": true,
+      "conclusion": "Red(e,e_prime)",
+      "premises": [
+        {
+          "fact": "DefEq(a,A)",
+          "optional_equal": [
+            "a",
+            "A"
+          ]
+        },
+        {
+          "fact": "DefEq(b,B)",
+          "optional_equal": [
+            "b",
+            "B"
+          ]
+        },
+        {
+          "fact": "ConstType(c)=(0,t)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "red-nat-shift-left-zero",
+      "fields": {
+        "e": "expression",
+        "e_prime": "expression",
+        "f": "expression",
+        "op": "expression",
+        "a": "expression",
+        "b": "expression",
+        "A": "expression",
+        "B": "expression",
+        "t": "expression",
+        "c": "slot"
+      },
+      "ranked": true,
+      "conclusion": "Red(e,e_prime)",
+      "premises": [
+        {
+          "fact": "DefEq(a,A)",
+          "optional_equal": [
+            "a",
+            "A"
+          ]
+        },
+        {
+          "fact": "DefEq(b,B)",
+          "optional_equal": [
+            "b",
+            "B"
+          ]
+        },
+        {
+          "fact": "ConstType(c)=(0,t)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "red-nat-shift-right-zero",
+      "fields": {
+        "e": "expression",
+        "e_prime": "expression",
+        "f": "expression",
+        "op": "expression",
+        "a": "expression",
+        "b": "expression",
+        "A": "expression",
+        "B": "expression",
+        "t": "expression",
+        "c": "slot",
+        "lo": "natural",
+        "hi": "natural",
+        "carry": "natural"
+      },
+      "ranked": true,
+      "conclusion": "Red(e,e_prime)",
+      "premises": [
+        {
+          "fact": "DefEq(a,A)",
+          "optional_equal": [
+            "a",
+            "A"
+          ]
+        },
+        {
+          "fact": "DefEq(b,B)",
+          "optional_equal": [
+            "b",
+            "B"
+          ]
+        },
+        {
+          "fact": "ConstType(c)=(0,t)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "nat-shift-nil",
+      "fields": {
+        "a": "expression",
+        "v": "expression",
+        "q": "natural",
+        "s": "natural",
+        "dir": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NatShift(a,v,q,s,dir,0)",
+      "premises": []
+    },
+    {
+      "rule": "nat-shift-left",
+      "fields": {
+        "a": "expression",
+        "v": "expression",
+        "q": "natural",
+        "s": "natural",
+        "i": "natural",
+        "da": "natural",
+        "db": "natural",
+        "dv": "natural",
+        "al": "natural",
+        "ah": "natural",
+        "bl": "natural",
+        "bh": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NatShift(a,v,q,s,0,i+1)",
+      "premises": []
+    },
+    {
+      "rule": "nat-shift-right",
+      "fields": {
+        "a": "expression",
+        "v": "expression",
+        "q": "natural",
+        "s": "natural",
+        "i": "natural",
+        "da": "natural",
+        "db": "natural",
+        "dv": "natural",
+        "al": "natural",
+        "ah": "natural",
+        "bl": "natural",
+        "bh": "natural"
+      },
+      "ranked": false,
+      "conclusion": "NatShift(a,v,q,s,1,i+1)",
+      "premises": []
+    },
+    {
       "rule": "red-nat-add",
       "fields": {
         "e": "expression",

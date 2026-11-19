@@ -549,6 +549,22 @@ pub fn nat_pow_address() -> Digest {
     ])
 }
 
+/// Pinned Lean v4.36.0 address of Nat.shiftLeft.
+pub fn nat_shift_left_address() -> Digest {
+    from_u32s([
+        0x2b2e0694, 0x01483c42, 0x02d4ae2e, 0x5bbb78d1, 0x6c33eb23, 0x1499b3a3, 0x00f1e409,
+        0x26c9e537,
+    ])
+}
+
+/// Pinned Lean v4.36.0 address of Nat.shiftRight.
+pub fn nat_shift_right_address() -> Digest {
+    from_u32s([
+        0x5a60cb61, 0x60e12752, 0x744b38be, 0x3344bfb3, 0x29af79aa, 0x12169a23, 0x531c0b15,
+        0x23c8a5b6,
+    ])
+}
+
 /// Address of Nat.add in the pinned Lean v4.36.0 Init export.
 /// `crates/vlean-import/tests/pinned_addresses.rs` derives it with the importer.
 pub fn nat_add_address() -> Digest {

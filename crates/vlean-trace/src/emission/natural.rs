@@ -148,8 +148,10 @@ impl Recording {
             return Ok(None);
         }
         let operation = tc.env.prims.nat_ops.get(&id).copied();
-        if let Some(name @ ("mul" | "div" | "mod" | "gcd" | "pow" | "land" | "lor" | "xor")) =
-            operation
+        if let Some(
+            name @ ("mul" | "div" | "mod" | "gcd" | "shiftLeft" | "shiftRight" | "pow" | "land"
+            | "lor" | "xor"),
+        ) = operation
         {
             return self.alternative(|r| {
                 let (left, m) = Self::literal_operand(tc, a)?;
@@ -183,6 +185,11 @@ impl Recording {
                             r.structural("nat-logic-step", &row)?;
                         }
                         ["red-nat-land", "red-nat-lor", "red-nat-xor"][kind]
+                    } else if matches!(name, "shiftLeft" | "shiftRight") {
+                        let (rule, shift_fields) =
+                            r.record_shift(tc, [left, right, out], name == "shiftRight")?;
+                        aux.extend(shift_fields);
+                        rule
                     } else if name == "pow" {
                         use num_traits::ToPrimitive;
                         let k = tc.env.store.nats[n as usize].to_u32().ok_or_else(|| {
