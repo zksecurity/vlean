@@ -549,13 +549,11 @@ candidates were valid, induction using K's conditional result would validate the
 challenge, absent a violation. Sampling the list loses at most its polynomial size in
 success probability. At an initial `E` any candidate gives a collision.
 
-**No order between batches is needed.** A kernel proof is an implication for a whole batch,
-so two batches can depend on each other: batch 1 exports x and imports y, batch 2 exports y
-and imports x. In this design neither can be linked first in a chain that starts from `E`:
-the link of batch 1 needs y under its before root, and the only statement whose after root
-contains y is the link of batch 2, whose before root needs x. The implications can be
-proved, but they cannot be composed into a statement from `E`. The earlier draft needed a
-stratum in every leaf for this (Appendix F, section F.4).
+**No order between batches is needed.** Suppose one batch imports y and exports x
+and the other imports x and exports y. K can prove both batch implications. To start
+a chain at `E` using just these batches, the first link must exhibit an opening of
+the leaf of y or x to `E`, which yields a constructor collision. This argument needs
+no stratum in the leaf (compare Appendix F.4).
 
 **Why placement does not matter.** Under (c), an exhibited import triple binds the same
 declaration and interface wherever its leaf is opened. Any witnessed occurrence can
@@ -3487,7 +3485,7 @@ UnsetPvsAir. AIRs 3–41 are the unchanged verifier sub-circuit. Check at constr
 that child AIRs 2 and 3 are required with eight PVs apiece, all other K AIRs have zero
 PVs and K has no cached mains. The actual cache of L is authenticated by its parent.
 
-**Conventions for both keys.** Uppercase digest variables occupy eight columns or PV
+**Conventions for L, J0 and J.** Uppercase digest variables occupy eight columns or PV
 limbs. Equations on digests mean eight scalar equations. Root PVs of AIR 1 are
 `V=before[0..8), W=after[8..16)` (offsets in its 16 limbs). U reads three
 little-endian bytes as in section 10.5. On a listed kind, gate each equality by that
@@ -3539,7 +3537,7 @@ The index cannot wrap at leaf-preset height. Thus checks 2 and 3 use the same C 
 for repeated cores.
 
 **43, single path in every key.** Columns step,done,i,r,dir,T,A,G,M,O, with G the
-sibling. The two flags partition the rows. Receive Path(i,r,A,T) on live. On done
+sibling. The two flags partition the live rows. Receive Path(i,r,A,T) on live. On done
 require r=0 and A=T, and zero unused dir,G,M,O. On step check byte(r−1), constrain
 dir boolean, and set expressions L=A+dir·(G−A), R=A+G−L. Look up M=P(H(83),L)
 and O=P(M,R). The direction bit selects the ordered children *before* absorption.
@@ -3563,7 +3561,7 @@ to the rooted structure with the correct multiplicity. Check 4 follows by K boun
 binding, including the mandatory outer CORE opening.
 
 **L46 and join42, double path.** Columns step,done,r,dir,T,S,A,B,G,M0,M1,O0,O1.
-The two flags partition the rows. Receive Double(r,A,B,T,S) on live. On done
+The two flags partition the live rows. Receive Double(r,A,B,T,S) on live. On done
 require r=0,A=T,B=S and zero unused dir,G,M0,M1,O0,O1. On step check byte(r−1)
 and constrain dir boolean. For (X,M,O) in [(A,M0,O0),(B,M1,O1)] use exactly
 the single-path L,R expressions with X in place of A and the *same columns* dir,G.
@@ -3585,7 +3583,7 @@ its exact VK and committed DAG. Recompute I,K,X and require the child PVs to mat
 emit one import row per occurrence followed by end, paired export rows by the canonical
 split, one path step per level and one done per start. Construct the anchor endpoints
 bottom up. For joins construct rows from the indexed verified children, an item tree
-in any traversal with interval indices, and the selected paths. In both keys generate
+in any traversal with interval indices, and the selected paths. In each key generate
 all stock verifier requests as before. Append the full 16-limb input for *each* enabled
 custom P lookup to poseidon2_compress_inputs, including duplicates, each byte value to
 range_check_inputs and each requested exponent to power_check_inputs. Preserve all
@@ -3847,7 +3845,8 @@ both statement roots with the accepted before and expected after and apply secti
 recomputed complete assumption tree or closure through a verified proof from E
 as specified there. L alone is accepted only in a standalone key/cache test.
 
-**B2 negative tests.** Exercise B1's changed-node regression on both path AIRs
+**B2 negative tests.** Use distinct roots and asymmetric paths when swapping values
+or changing a mode, so each mutation breaks the selected statement. Exercise B1's changed-node regression on both path AIRs
 and item branches. Reject mismatched middle roots at zero levels, inconsistent
 siblings or directions, a missing, extra or swapped child for a fixed statement,
 forged before or after at either child index, an open item with a missing or
@@ -6064,7 +6063,8 @@ Measured in the pinned Init export, the longest literal has 230 scalars
     - Remedy A (the drafting agent's and the worker's recommendation): make the accumulator
       node bind free children, by chaining from the header:
       node(l, r) = P(P(H(83), l), r). The first step has a fixed first half and cannot be
-      inverted this way. Section 7.4 gives the generic targeted meet-in-the-middle estimate. Same cost, two compressions per node. It changes decision 31 (the
+      inverted this way. Section 7.4 gives the generic targeted meet-in-the-middle estimate.
+      The cost remains two compressions per node. It changes decision 31 (the
       user's) for the accumulator node only; K's export tree and all object hashes keep
       their construction.
     - Remedy B (the reviewer's): keep `node` and require every Rearrange item to open its
