@@ -43,13 +43,23 @@ impl Rule<'_> {
         self.give(Bus::NatAdd, ids.into_iter().chain([end, next]));
     }
 
-    pub(super) fn natural_constructor(&mut self, successor: bool) -> E {
+    pub(super) fn natural_constructor(&mut self, form: &str) -> E {
         let [e, out, id, ty] = ["e", "e_prime", "c", "t"].map(|name| self.n(name));
-        let count = self.ex(e.clone(), NAT, &[]).fields[0].clone();
-        self.need(Bus::LiteralValid, [e.clone()]);
+        let forward = form == "nat-succ-lit";
+        let successor = form != "nat-zero";
+        let literal = if forward { out.clone() } else { e.clone() };
+        let count = self.ex(literal.clone(), NAT, &[]).fields[0].clone();
+        self.need(Bus::LiteralValid, [literal.clone()]);
         let head = if successor {
             let [head, pred, one] = ["head", "pred", "one"].map(|name| self.n(name));
-            self.ex(out.clone(), APP, &[head.clone(), pred.clone()]);
+            let (app, argument) = if forward {
+                let a = self.n("a");
+                self.optional(1, Bus::DefEq, a.clone(), pred.clone());
+                (e, a)
+            } else {
+                (out.clone(), pred.clone())
+            };
+            self.ex(app, APP, &[head.clone(), argument]);
             for literal in [pred.clone(), one.clone()] {
                 self.need(Bus::LiteralValid, [literal]);
             }
@@ -60,7 +70,7 @@ impl Rule<'_> {
             // A nonempty result covers the unit addend, even when pred is zero.
             let nonzero = self.s.less_than(&self.g, c(0), length.clone());
             self.eq(nonzero, c(1));
-            self.need(Bus::NatAdd, [pred, one, e, length, c(0)]);
+            self.need(Bus::NatAdd, [pred, one, literal, length, c(0)]);
             head
         } else {
             self.eq(count, c(0));

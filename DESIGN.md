@@ -879,6 +879,8 @@ Open questions 2 and 10 cover what remains to be confirmed here.
   with carries, schoolbook multiplication, division with a supplied quotient and remainder, gcd
   with supplied Bezout coefficients, power by square-and-multiply, shifts and bitwise operations by
   limb decomposition. Small operands take a one-row fast path.
+- The pinned v4.36.0 kernel accelerates one unary natural operation, `Nat.succ`.
+  Applications of `Nat.log2` reduce through the exported definition.
 - **String literals.** Expanded to `String.ofList` of characters on demand, at the three places the
   kernel does so.
 - **Primitive identities.** K pins eight addresses. The `infer-nat` and `check-nat`

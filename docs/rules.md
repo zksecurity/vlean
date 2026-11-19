@@ -973,6 +973,14 @@ red-nat-succ   e = nat(ds)    pred = nat(ps)    one = nat([1])
                NatAdd(pred, one, e, max(len(ps), 1, len(ds)), 0)
                ==> Red(e, e') @r
 
+red-nat-succ-lit
+               e = app head a    head = const(c, lnil)
+               Address(c) = pinned Nat.succ    ConstType(c) = (0, t) @<r
+               optional DefEq(a, pred) @<r    one = nat([1])
+               pred and e' are canonical natural literals
+               NatAdd(pred, one, e', max(len(pred), 1, len(e')), 0)
+               ==> Red(e, e') @r
+
 red-nat-add    e = app f b    f = app op a    op = const(c, lnil)
                Address(c) = the pinned address of Nat.add    ConstType(c) = (0, t) @<r   [2]
                Red(a, A) @<r (optional) [0]    Red(b, B) @<r (optional) [1]
@@ -990,6 +998,8 @@ The empty canonical digit sequence denotes zero. For a successor the digit chain
 that the predecessor plus one is the literal. Pinning the constructor and its empty universe
 list identifies Lean's `nat_lit_to_constructor` step. The same expansion followed by
 `defeq-red` witnesses literal comparisons in `is_def_eq_offset`.
+
+The complete carry chain in `red-nat-succ-lit` uniquely determines the literal result of successor.
 
 For `Nat.ble` the chain proves either `A + gap = B` or `B + gap = A` with a positive gap.
 These are the true and false cases of the pinned Boolean comparison on naturals.
@@ -2404,7 +2414,8 @@ rule of the theory and vlean needs none.
 | `is_def_eq_offset`, `nat_lit_to_constructor` | `red-nat-zero`, `red-nat-succ`, section 7.1 |
 | `reduce_bin_nat_pred` for `Nat.ble` | `red-nat-ble-{true,false}`, section 7.1 |
 | `reduce_bin_nat_op` for `Nat.add` | `red-nat-add`, section 7.1 |
-| `reduce_nat` (`Nat.succ`), the other `reduce_bin_nat_op` operations, `reduce_pow`, other `reduce_bin_nat_pred` cases, `try_string_lit_expansion`, string literal majors in `inductive_reduce_rec` | not covered (section 13) |
+| `reduce_nat` for unary `Nat.succ` | `red-nat-succ-lit`, section 7.1 |
+| The other `reduce_bin_nat_op` operations, `reduce_pow`, other `reduce_bin_nat_pred` cases, `try_string_lit_expansion`, string literal majors in `inductive_reduce_rec` | not covered (section 13) |
 | quotient reduction (`quot_reduce_rec`) | not covered (section 13) |
 | `add_inductive` and `elim_nested_inductive_fn` (`inductive.cpp`) | admission, sections 9.1 to 9.3 |
 | `mdata` | stripped at import |
@@ -2423,7 +2434,7 @@ tracer of step 5 checks this empirically), not on a translation of lean4lean der
 ## 13. Not covered
 
 - Quotients (`Quot`, `Quot.mk`, `Quot.lift`, `Quot.ind` and `quot_reduce_rec`).
-- `Nat` literal operations other than `Nat.add` and `Nat.ble`, `Nat.succ` evaluation on literals, the
+- `Nat` literal operations other than `Nat.add` and `Nat.ble` and unary `Nat.succ`, the
   conversion of a `String` literal major premise to a constructor application in iota
   reduction, and `try_string_lit_expansion` (milestone C2).
 - A declaration that needs one of these has no certificate; nothing unsound follows.
@@ -2665,6 +2676,7 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `red-nat-ble-false` | E: `A, B, a, b, e, e_prime, f, gap, op, result_type, t`; C: `c, result_slot` | `Red(e,e_prime)` @r | 0: `DefEq(a,A)` ? (`a=A`); 1: `DefEq(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)`; 3: `ConstType(result_slot)=(0,result_type)` |
 | `red-nat-zero` | E: `e, e_prime, t`; C: `c` | `Red(e,e_prime)` @r | 0: `ConstType(c)=(0,t)` |
 | `red-nat-succ` | E: `e, e_prime, head, one, pred, t`; C: `c` | `Red(e,e_prime)` @r | 0: `ConstType(c)=(0,t)` |
+| `red-nat-succ-lit` | E: `a, e, e_prime, head, one, pred, t`; C: `c` | `Red(e,e_prime)` @r | 0: `ConstType(c)=(0,t)`; 1: `DefEq(a,pred)` ? (`a=pred`) |
 | `red-nat-add` | E: `A, B, a, b, e, e_prime, f, op, t`; C: `c` | `Red(e,e_prime)` @r | 0: `Red(a,A)` ? (`a=A`); 1: `Red(b,B)` ? (`b=B`); 2: `ConstType(c)=(0,t)` |
 | `red-proj` | E: `e, e_prime, head, major, x`; EA: `args`; C: `c, k`; N: `i, j, nf, np` | `Red(e,e_prime)` @r | 0: `Red(x,major)` ? (`x=major`); 1: `CtorData(k,np,nf)` |
 | `red-beta` | E: `e, f, a, A, b, e_prime`; EA: `args, nil` | `Red(e,e_prime)` @r | — |

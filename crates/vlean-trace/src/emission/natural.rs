@@ -43,6 +43,59 @@ impl Recording {
         Ok((out, Some(self.push(rule, &fields, &[(0, rank)], true)?)))
     }
 
+    pub(super) fn try_literal_successor(
+        &mut self,
+        tc: &mut TypeChecker<'_>,
+        e: E,
+    ) -> R<Option<(E, u64)>> {
+        let ExprNode::App(head, a) = tc.env.store.node(e) else {
+            return Ok(None);
+        };
+        let ExprNode::Const(c, us) = tc.env.store.node(head) else {
+            return Ok(None);
+        };
+        if Some(c) != tc.env.prims.nat_succ || !tc.env.store.llist(us).is_empty() {
+            return Ok(None);
+        }
+        self.alternative(|r| {
+            let pred = tc.whnf(a)?;
+            let pred = match tc.env.store.node(pred) {
+                ExprNode::NatLit(_) => pred,
+                ExprNode::Const(z, us)
+                    if Some(z) == tc.env.prims.nat_zero && tc.env.store.llist(us).is_empty() =>
+                {
+                    tc.env.store.nat_lit(0u32.into())
+                }
+                _ => return Self::unsupported("successor needs a literal operand"),
+            };
+            let out = tc.whnf(e)?;
+            let one = tc.env.store.nat_lit(1u32.into());
+            let literals = [pred, one, out].map(|lit| match tc.env.store.node(lit) {
+                ExprNode::NatLit(i) => Ok((lit, i)),
+                _ => Self::unsupported("successor did not normalize to a literal"),
+            });
+            let [x, y, z] = literals;
+            r.record_addition_digits(tc, [x?, y?, z?])?;
+            let info = tc
+                .env
+                .get(c)
+                .ok_or_else(|| KernelError::not_applicable("missing Nat.succ"))?;
+            let fields = [
+                ("e", e as u64),
+                ("e_prime", out as u64),
+                ("a", a as u64),
+                ("head", head as u64),
+                ("pred", pred as u64),
+                ("one", one as u64),
+                ("c", c as u64),
+                ("t", info.ty as u64),
+            ];
+            let mut premises = vec![(0, r.constant_fact_rank(info)?)];
+            r.optional_eq(tc, a, pred, 1, &mut premises)?;
+            Ok((out, r.push("red-nat-succ-lit", &fields, &premises, true)?))
+        })
+    }
+
     pub(super) fn try_nat_operation(
         &mut self,
         tc: &mut TypeChecker<'_>,

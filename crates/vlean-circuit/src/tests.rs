@@ -2933,11 +2933,49 @@ fn natural_literal_indices_bind_all_their_digits() {
 }
 
 #[test]
-fn natural_literal_expansion_binds_the_constructor_and_predecessor() {
+fn natural_literal_successor_binds_both_reduction_directions() {
     let circuit = KernelCircuit::new();
     let engine = engine();
     let (_, vk) = circuit.keygen(&engine);
-    let cert = emit(LITERALS, &["literalZeroIndex", "literalSuccessorIndex"]);
+    let mut cert = emit(LITERALS, &["literalZeroIndex", "literalSuccessorIndex"]);
+    let forward = cert
+        .rules
+        .iter()
+        .find(|r| r.rule == "red-nat-succ-lit")
+        .unwrap()
+        .clone();
+    // Opening the computed literal back to its constructor reuses the same carry chain.
+    let mut reverse = forward.clone();
+    reverse.rule = "red-nat-succ".into();
+    reverse.fields.remove("a");
+    reverse.fields.remove("premise_1_rank");
+    reverse
+        .fields
+        .insert("e".into(), forward.fields["e_prime"].clone());
+    let expressions = &mut cert.stores.expressions;
+    let mut ctor = expressions
+        .rows
+        .iter()
+        .find(|r| r.id(expressions.providers) == Some(number(&forward, "e")))
+        .unwrap()
+        .clone();
+    ctor.seq = 1 + expressions
+        .rows
+        .iter()
+        .filter(|r| r.tag == ctor.tag)
+        .map(|r| r.seq)
+        .max()
+        .unwrap();
+    ctor.node.node = ExprNode::App {
+        function: number(&forward, "head"),
+        argument: number(&forward, "pred"),
+    };
+    reverse.fields.insert(
+        "e_prime".into(),
+        Field::Integer(ctor.id(expressions.providers).unwrap()),
+    );
+    expressions.rows.push(ctor);
+    cert.rules.push(reverse);
     vlean_refcheck::check(&cert).unwrap();
     let traces = circuit.traces(&cert, &vk).unwrap();
     engine.debug(&circuit.airs(), &proving_ctx(&traces));
@@ -2957,6 +2995,9 @@ fn natural_literal_expansion_binds_the_constructor_and_predecessor() {
         (succ, "one", number(zero, "e")),
         (succ, "pred", number(succ, "one")),
         (succ, "c", number(zero, "c")),
+        (&forward, "e_prime", number(zero, "e")),
+        (&forward, "c", number(zero, "c")),
+        (&forward, "one", number(zero, "e")),
     ] {
         let mut bad = cert.clone();
         let mut extra = row.clone();
@@ -2967,6 +3008,67 @@ fn natural_literal_expansion_binds_the_constructor_and_predecessor() {
         assert!(vlean_refcheck::check(&bad).is_err(), "{field}");
         let (traces, _) = crate::witness::build(&circuit, &bad, &vk).unwrap();
         reject_trace(&engine, &circuit, &traces, field);
+    }
+}
+
+#[test]
+fn literal_successor_matches_big_integer_addition() {
+    use num_bigint::BigUint;
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+    let base = BigUint::from(1u32 << 24);
+    let mut cases = vec![
+        0u32.into(),
+        1u32.into(),
+        &base - 1u32,
+        base.clone(),
+        &base * &base,
+        base.pow(5) + 7u32,
+    ];
+    let mut seed = 0x91e10da5u32;
+    for limbs in [2, 7, 31, 64] {
+        let bytes: Vec<_> = (0..3 * limbs)
+            .map(|_| {
+                seed ^= seed << 13;
+                seed ^= seed >> 17;
+                seed ^= seed << 5;
+                seed as u8
+            })
+            .collect();
+        cases.push(BigUint::from_bytes_le(&bytes));
+    }
+    for pred in cases {
+        let expected = &pred + 1u32;
+        let fixture = LITERALS
+            .replace(
+                r#""natVal":"16777216""#,
+                &format!(r#""natVal":"{expected}""#),
+            )
+            .replace(r#""natVal":"16777215""#, &format!(r#""natVal":"{pred}""#));
+        let cert = emit(&fixture, &["literalSuccessorIndex"]);
+        let row = cert
+            .rules
+            .iter()
+            .find(|r| r.rule == "red-nat-succ-lit")
+            .unwrap();
+        let expressions = &cert.stores.expressions;
+        let result = expressions
+            .rows
+            .iter()
+            .find(|r| r.id(expressions.providers) == Some(number(row, "e_prime")))
+            .unwrap();
+        let ExprNode::Nat { digits } = &result.node.node else {
+            panic!("expected literal")
+        };
+        let value = digits
+            .iter()
+            .rev()
+            .fold(BigUint::default(), |n, d| (n << 24) + *d);
+        assert_eq!(value, expected);
+        vlean_refcheck::check(&cert).unwrap();
+        let traces = circuit.traces(&cert, &vk).unwrap();
+        engine.debug(&circuit.airs(), &proving_ctx(&traces));
     }
 }
 

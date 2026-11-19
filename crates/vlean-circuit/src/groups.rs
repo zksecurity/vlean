@@ -114,6 +114,7 @@ pub(crate) const GROUPS: &[(&str, &[&str])] = &[
             "red-nat-ble-false",
             "red-nat-zero",
             "red-nat-succ",
+            "red-nat-succ-lit",
         ],
     ),
     // Digit chains serve addition, literal expansion, and comparison.

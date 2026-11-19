@@ -19,6 +19,7 @@ eyre.workspace = true
 rustc-hash.workspace = true
 
 [dev-dependencies]
+num-bigint.workspace = true
 vlean-import = { path = "../vlean-import" }
 vlean-trace = { path = "../vlean-trace", features = ["lenient-admission"] }
 vlean-refcheck = { path = "../vlean-refcheck" }

@@ -2274,6 +2274,34 @@
       ]
     },
     {
+      "rule": "red-nat-succ-lit",
+      "fields": {
+        "e": "expression",
+        "e_prime": "expression",
+        "head": "expression",
+        "one": "expression",
+        "pred": "expression",
+        "a": "expression",
+        "t": "expression",
+        "c": "slot"
+      },
+      "ranked": true,
+      "conclusion": "Red(e,e_prime)",
+      "premises": [
+        {
+          "fact": "ConstType(c)=(0,t)",
+          "optional_equal": null
+        },
+        {
+          "fact": "DefEq(a,pred)",
+          "optional_equal": [
+            "a",
+            "pred"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "red-nat-add",
       "fields": {
         "e": "expression",

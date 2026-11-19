@@ -379,6 +379,9 @@ impl Recording {
             }
             return Ok((e, None));
         }
+        if let Some((out, rank)) = self.try_literal_successor(tc, e)? {
+            return Ok((out, Some(rank)));
+        }
         let (mid, first) = match tc.env.store.node(e) {
             ExprNode::Let(a, v, b) => {
                 let out = self.instantiate(tc, b, &[v], 0)?;

@@ -4,15 +4,24 @@ use crate::structural::nat_digits;
 impl Replay<'_, '_> {
     pub(super) fn natural_constructor(&self, hashes: &mut Digests<'_>) -> Result<Id> {
         let [e, out, id, ty] = ["e", "e_prime", "c", "t"].map(|k| self.n(k));
-        let digits = nat_digits(self.stores, e)?;
+        let forward = self.row.rule == "red-nat-succ-lit";
+        let literal = if forward { out } else { e };
+        let digits = nat_digits(self.stores, literal)?;
         let successor = self.row.rule == "red-nat-succ";
-        let head = if successor {
+        let head = if successor || forward {
             let [head, pred, one] = ["head", "pred", "one"].map(|k| self.n(k));
+            let argument = if forward {
+                let a = self.n("a");
+                self.optional_eq(1, a, pred)?;
+                a
+            } else {
+                pred
+            };
             self.expr(
-                "e_prime",
+                if forward { "e" } else { "e_prime" },
                 ExprNode::App {
                     function: head,
-                    argument: pred,
+                    argument,
                 },
             )?;
             require(
@@ -24,7 +33,7 @@ impl Replay<'_, '_> {
                 .max(nat_digits(self.stores, pred)?.len())
                 .max(1);
             self.structural
-                .premise(StructuralFact::NatAdd(pred, one, e, len as u64, 0))?;
+                .premise(StructuralFact::NatAdd(pred, one, literal, len as u64, 0))?;
             head
         } else {
             require(digits.is_empty(), "expected literal zero")?;
@@ -36,7 +45,8 @@ impl Replay<'_, '_> {
         require(
             slot == id
                 && self.stores.level_arrays.get(levels)?.node == ArrayNode::Nil
-                && hashes.address(self.stores, id)? == hash::nat_constructor_address(successor),
+                && hashes.address(self.stores, id)?
+                    == hash::nat_constructor_address(successor || forward),
             "expected pinned Nat constructor",
         )?;
         self.premise(0, Fact::ConstType(id, 0, ty))?;
