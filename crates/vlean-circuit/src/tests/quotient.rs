@@ -865,3 +865,30 @@ fn quotient_lift_requires_its_two_universes() {
         Expect::Air("group-quotient"),
     );
 }
+
+#[test]
+fn quotient_element_is_the_third_constructor_argument() {
+    let m = Mutations::new();
+    let cert = emit(IND, &["quotIndMajor", "quotLiftTail"]);
+    for name in ["red-quot-lift", "red-quot-ind"] {
+        let original = cert.rules.iter().find(|r| r.rule == name).unwrap();
+        let args = entries(&cert, number(original, "ctor_args"));
+        assert_eq!(number(original, "tail"), 0);
+        for &wrong in &args[..2] {
+            assert_ne!(wrong, args[2]);
+            let mut c = cert.clone();
+            let mut r = original.clone();
+            let fx = app(&mut c, number(&r, "function"), wrong);
+            for (key, value) in [("x", wrong), ("fx", fx), ("e_prime", fx)] {
+                set(&mut r, key, value);
+            }
+            c.rules.push(rule("apps-nil", &[("f", fx), ("xs", 0)]));
+            c.rules.push(r);
+            let err = vlean_refcheck::check(&c).unwrap_err().to_string();
+            assert!(err.contains("missing structural premise Get"), "{err}");
+            let traces = m.traces(&c);
+            assert!(m.failing_airs(&traces).is_empty());
+            assert_eq!(m.unbalanced_buses(&traces), [Bus::Get.index()].into());
+        }
+    }
+}

@@ -730,3 +730,92 @@ fn string_equality_requires_the_pinned_right_head_even_on_a_convertible_alias() 
         [Bus::Address.index()].into_iter().collect()
     );
 }
+
+#[test]
+fn string_expand_needs_the_whole_list_and_literal_check() {
+    let m = Mutations::new();
+    let cert = emit(SOURCE, &["stringScalarsEq"]);
+    let expand = cert
+        .rules
+        .iter()
+        .find(|r| r.rule == "string-expand")
+        .unwrap();
+    let suffix = cert
+        .rules
+        .iter()
+        .find(|r| {
+            r.rule == "string-list-cons"
+                && number(r, "s") == number(expand, "s")
+                && number(r, "i") == 1
+        })
+        .unwrap();
+    for (bus, diagnostic) in [
+        (Bus::StringList, "missing ranked premise 0 StringList"),
+        (Bus::Check, "missing ranked premise 2 Check"),
+    ] {
+        let mut c = cert.clone();
+        let mut r = expand.clone();
+        if bus == Bus::StringList {
+            let list = number(suffix, "xs");
+            let expanded = replace(&mut c, number(&r, "expanded"), &[Argument], list);
+            set(&mut r, "list", list);
+            set(&mut r, "expanded", expanded);
+            set(&mut r, "premise_0_rank", suffix.rank.unwrap());
+        } else {
+            assert_ne!(number(&r, "premise_2_rank"), 0);
+            set(&mut r, "premise_2_rank", 0);
+        }
+        c.rules.push(r);
+        let err = vlean_refcheck::check(&c).unwrap_err().to_string();
+        assert!(err.contains(diagnostic), "{err}");
+        let traces = m.traces(&c);
+        assert!(m.failing_airs(&traces).is_empty());
+        assert_eq!(m.unbalanced_buses(&traces), [bus.index()].into());
+    }
+}
+
+#[test]
+fn literal_hash_checks_unicode_scalar_boundaries() {
+    use crate::air::{Inputs, Records};
+    use p3_field::PrimeField32;
+    use vlean_spike::interactions::eval_all;
+
+    let m = Mutations::new();
+    let (air, _) = m.circuit.locate("literal-hash").unwrap();
+    let crate::Table::Single(header) = &m.circuit.tables[air - 2] else {
+        unreachable!()
+    };
+    let dag = &m.vk.inner.per_air[air].symbolic_constraints;
+    let mut expr = vec![F::ZERO; 8];
+    expr[0] = F::from_u32(crate::store::STR);
+    expr[1] = F::ONE;
+    let records = Records::from_iter([((Bus::Expr, F::ZERO), expr)]);
+    for digit in [0xd7ff, 0xd800, 0xdfff, 0xe000, 0x10ffff, 0x110000] {
+        for high in [false, true] {
+            let inputs = Inputs::from_iter([
+                ("valid".into(), F::ONE),
+                ("used0".into(), F::ONE),
+                ("digit0".into(), F::from_u32(digit)),
+                ("high0".into(), F::from_bool(high)),
+            ]);
+            // Recompute every dependent witness column, including comparison limbs.
+            let row = header.witness(&inputs, &inputs, &records, &[], true);
+            let values = eval_all(&dag.constraints.nodes, &row, &row, &[], true, true);
+            assert!(dag
+                .constraints
+                .constraint_idx
+                .iter()
+                .all(|&i| values[i] == F::ZERO));
+            let ranges_valid = dag
+                .interactions
+                .iter()
+                .filter(|x| x.bus_index == Bus::Range.index() && values[x.count] != F::ZERO)
+                .all(|x| values[x.message[0]].as_canonical_u32() < 1 << 16);
+            assert_eq!(
+                ranges_valid,
+                char::from_u32(digit).is_some() && high == (digit >= 0xe000),
+                "digit={digit:#x}, high={high}"
+            );
+        }
+    }
+}
