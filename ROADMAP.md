@@ -191,11 +191,11 @@ The owner started steps 1 and 2 for `Init` on 2026-11-18.
 **Order**
 
 - [x] **1. Free disk space.** Removed the debug build, superseded v1 corpus, and unused scratch binaries. Kept the v9 and Std corpora.
-- [ ] **2. Coverage harness and baselines.** `Init` baseline done, Mathlib pending.
-      Of 59,979 declarations, 53,037 replayed, 6,785 hit a cap, 136 were uncovered and
-      21 had recorder defects. All 605 blocks replayed. Zero needed theorem unfolding.
-      Results and shard checks are in `DESIGN.md` section 11.15 and
-      `docs/reports/coverage-init.json`. Next, run the harness on Mathlib.
+- [x] **2. Coverage harness and baselines (coordinator-approved scope).** Full default
+      `Init` scan and raised-cap estimate from a partial sample through index 41,023.
+      Higher capped indices lack a representative sample. Full Mathlib opacity check,
+      2% emission shard at both caps, and 200 AIR checks complete (section 11.15).
+      Full Mathlib emission is deferred until accelerated Nat operations and quotients have rules.
 - [ ] **3. Recursion fit check on the real K** (recursion track). `VerifierSubCircuit` over the
       198-AIR key at the production presets, as a pass-through node over a real `Init` batch
       proof. **Done when** heights, columns, time, and peak memory are in `DESIGN.md` section 10

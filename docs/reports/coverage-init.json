@@ -1,1432 +1,1804 @@
 {
-  "command": "/root/vlean/target/release/vlean-coverage /root/vlean-ext/exports/init.ndjson target/coverage-final",
-  "commit": "363dad981ff2b6a84ea25d43a75dd524d696ea6a",
-  "input_sha256": "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba",
-  "declarations": 59979,
-  "units": 58547,
-  "classes": {
-    "ok": 53037,
-    "uncovered": 136,
-    "recorder-defect": 21,
-    "replay-reject": 0,
-    "resource-limit": 6785,
-    "kernel-reject": 0,
-    "not-attempted": 0,
-    "air-reject": 0
-  },
-  "unit_classes": {
-    "ok": 51605,
-    "uncovered": 136,
-    "recorder-defect": 21,
-    "replay-reject": 0,
-    "resource-limit": 6785,
-    "kernel-reject": 0,
-    "not-attempted": 0,
-    "air-reject": 0
-  },
-  "sub_classes": {
-    "ok": 53037,
-    "quotient-admission": 4,
-    "quotient-import": 77,
-    "quotient-reduction": 32,
-    "live-rows": 6176,
-    "wall-seconds": 603,
-    "string-projection-major": 13,
-    "Nat.succ": 9,
-    "reconstruction": 21,
-    "private-mib": 6,
-    "beq": 1
-  },
-  "examples": {
-    "ok": [
-      "Subtype",
-      "Subtype.mk",
-      "Subtype.rec",
-      "Nonempty",
-      "Nonempty.intro",
-      "Nonempty.rec",
-      "NonemptyType",
-      "Subtype.val",
-      "NonemptyType.type",
-      "Inhabited",
-      "Inhabited.mk",
-      "Inhabited.rec",
-      "Inhabited.default",
-      "PUnit",
-      "PUnit.unit",
-      "PUnit.rec",
-      "instInhabitedNonemptyType",
-      "Void.nonemptyType",
-      "Void",
-      "EST.Out"
+  "default": {
+    "schema": 2,
+    "shard_index": 0,
+    "shard_count": 1,
+    "working_set_mib": 16384,
+    "cgroup_limit_bytes": "21474836480",
+    "command": "/root/vlean/target/release/vlean-coverage /root/vlean-ext/exports/init.ndjson target/coverage-benchmark-2/init --delegated-memory",
+    "commit": "331e1aa05b38f2024f3aeb1623bf2ea5b37fd056",
+    "dirty": false,
+    "load_start": [
+      0.84765625,
+      2.6611328125,
+      3.9365234375
     ],
-    "quotient-admission": [
-      "Quot",
-      "Quot.mk",
-      "Quot.lift",
-      "Quot.ind"
+    "load_end": [
+      14.80126953125,
+      15.77978515625,
+      12.58447265625
     ],
-    "quotient-import": [
-      "Quot.liftOn",
-      "Quot.sound",
-      "Lean.Grind.IntModule.OfNatModule.Q",
-      "Lean.Grind.IntModule.OfNatModule.Q.mk",
-      "Quotient",
-      "Quotient.mk",
-      "Quotient.ind",
-      "Lean.Grind.Ring.OfSemiring.Q",
-      "Lean.Grind.Ring.OfSemiring.Q.liftOn\u2082",
-      "Lean.Grind.Ring.OfSemiring.Q.mk",
-      "Lean.Grind.Ring.OfSemiring.mul._proof_1",
-      "Lean.Grind.IntModule.OfNatModule.Q.liftOn\u2082",
-      "Lean.Grind.IntModule.OfNatModule.Q.ind",
-      "Quot.lift.congr_simp",
-      "Lean.Grind.Ring.OfSemiring.pow_zero",
-      "Lean.Grind.Ring.OfSemiring.pow_succ",
-      "Lean.Grind.Ring.OfSemiring.ofSemiring._proof_1",
-      "Lean.Grind.Ring.OfSemiring.neg._proof_1",
-      "Lean.Grind.Ring.OfSemiring.neg",
-      "Lean.Grind.Ring.OfSemiring.ofSemiring._proof_4"
-    ],
-    "quotient-reduction": [
-      "funext",
-      "Lean.Grind.Ring.OfSemiring.Q.liftOn\u2082._proof_2",
-      "_private.Init.Grind.Module.Envelope.0.Lean.Grind.IntModule.OfNatModule.Q.liftOn\u2082._proof_2",
-      "Lean.Grind.IntModule.OfNatModule.mk_le_mk",
-      "Lean.Grind.Ring.OfSemiring.add_zero",
-      "Lean.Grind.Ring.OfSemiring.mul_one",
-      "Lean.Grind.Ring.OfSemiring.one_mul",
-      "Lean.Grind.Ring.OfSemiring.zero_mul",
-      "Lean.Grind.Ring.OfSemiring.mul_zero",
-      "Lean.Grind.Ring.OfSemiring.ofNat_succ",
-      "Lean.Grind.Ring.OfSemiring.neg_zsmul",
-      "Lean.Grind.Ring.OfSemiring.intCast_neg",
-      "Quot.liftBeta",
-      "Quot.liftIndepPr1",
-      "Quotient.lift\u2082._proof_2",
-      "_private.Init.Core.0.Quotient.rel.refl",
-      "Quotient.exact",
-      "Lean.Grind.IntModule.OfNatModule.add_zero",
-      "Lean.Grind.IntModule.OfNatModule.zero_zsmul",
-      "Lean.Grind.IntModule.OfNatModule.zsmul_natCast_eq_nsmul"
-    ],
-    "live-rows": [
-      "_private.Init.Data.Nat.Div.Basic.0.Nat.div.go.fuel_congr._f",
-      "Nat.div_eq_ite",
-      "Int.add_assoc",
-      "Int.ofNat_mul_subNatNat",
-      "Int.mul_add",
-      "_private.Init.Data.Nat.Div.Basic.0.Nat.modCore.go.fuel_congr._f",
-      "Int.mul_assoc",
-      "Nat.div_mul_le_self",
-      "Int.add_mul_ediv_right",
-      "Lean.Omega.Constraint.div_sat",
-      "Int.emod_add_mul_ediv",
-      "Lean.Omega.normalize_sat",
-      "Lean.Omega.IntList.combo_eq_smul_add_smul",
-      "Lean.Omega.IntList.mul_distrib_left",
-      "Lean.Omega.IntList.sum_add",
-      "Lean.Omega.Constraint.add_sat",
-      "Lean.Omega.Constraint.scale_sat",
-      "Char.ofNatAux",
-      "Char.ofNat._proof_1",
-      "Char.ofNat._proof_2"
-    ],
-    "wall-seconds": [
-      "Lean.Omega.IntList.gcd_dvd",
-      "Lean.Omega.IntList.gcd_cons_div_left",
-      "Lean.Omega.IntList.dot_mod_gcd_left",
-      "Lean.Omega.tidy_sat",
-      "_private.Init.Data.Nat.Bitwise.Basic.0.Nat.bitwise.eq_def",
-      "BitVec.getElem_and",
-      "_private.Init.Data.Array.Extract.0.Array.extract_eq_empty_iff._proof_1_1",
-      "_private.Init.Data.Array.Extract.0.Array.extract_eq_empty_iff._proof_1_2",
-      "BitVec.getElem_or",
-      "_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.toBitVec_assemble\u2082Unchecked",
-      "_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.toBitVec_assemble\u2083Unchecked",
-      "_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.toBitVec_val_assemble\u2083",
-      "String.utf8EncodeChar_eq_cons_cons",
-      "_private.Init.Data.String.Decode.0.String.toBitVec_getElem_utf8EncodeChar_zero_of_utf8Size_eq_two",
-      "UInt8.and_assoc",
-      "_private.Init.Data.String.Decode.0.String.toBitVec_getElem_utf8EncodeChar_one_of_utf8Size_eq_two",
-      "_private.Init.Data.BitVec.Lemmas.0.BitVec.setWidth_eq_append_extractLsb'._proof_1_1",
-      "String.utf8EncodeChar_eq_cons_cons_cons",
-      "_private.Init.Data.String.Decode.0.String.toBitVec_getElem_utf8EncodeChar_zero_of_utf8Size_eq_three",
-      "BitVec.cons_append"
-    ],
-    "string-projection-major": [
-      "String.toByteArray_empty",
-      "String.push_induction",
-      "String.utf8ByteSize_empty",
-      "String.Pos.Raw.isValid_iff_isUTF8FirstByte",
-      "String.Pos.Raw.isValid_iff_isSome_utf8DecodeChar?",
-      "String.ofList_nil",
-      "String.head_toList",
-      "String.splits_startPos",
-      "String.Pos.Splits.eq_startPos_iff",
-      "String.Slice.splits_startPos",
-      "String.toList_split_intercalate",
-      "String.endPos_empty",
-      "String.rawEndPos_empty"
-    ],
-    "Nat.succ": [
-      "String.Pos.Raw.isValid_singleton",
-      "Lean.Grind.IntModule.OfNatModule.instIsPreorderQ",
-      "Lean.Grind.Ring.OfSemiring.neg_add_cancel",
-      "Lean.Grind.Ring.OfSemiring.ofSemiring._proof_3",
-      "Lean.Grind.IntModule.OfNatModule.one_zsmul",
-      "Lean.Grind.Ring.OfSemiring.instIsPreorderQ",
-      "Lean.Grind.Ring.OfSemiring.instOrderedRingQOfLawfulOrderLTOfExistsAddOfLT",
-      "String.Slice.Pos.Splits.nextn",
-      "String.Slice.toList_split_intercalate"
-    ],
-    "reconstruction": [
-      "Std.IterM.forIn_eq_match_step",
-      "Std.IterM.anyM_eq_match_step",
-      "Std.IterM.foldM_eq_match_step",
-      "Std.IterM.fold_eq_match_step",
-      "Std.IterM.toList_eq_fold",
-      "Std.IterM.DefaultConsumers.forIn'.wf.eq_def",
-      "Lean.Grind.Ring.OfSemiring.ofSemiring._proof_2",
-      "Lean.Grind.Ring.OfSemiring.ofSemiring",
-      "Std.IterM.allM_eq_match_step",
-      "Lean.Grind.IntModule.OfNatModule.toQ_lt",
-      "Lean.Grind.IntModule.OfNatModule.ofNatModule",
-      "Lean.Grind.Ring.OfSemiring.toQ_lt",
-      "Lean.Grind.IntModule.OfNatModule.toQ_le",
-      "Std.IterM.drain_eq_match_step",
-      "Lean.Grind.Ring.OfSemiring.toQ_add",
-      "Lean.Grind.Ring.OfSemiring.toQ_mul",
-      "Std.IterM.findSomeM?_eq_match_step",
-      "String.forIn_eq_forIn_chars",
-      "Lean.Grind.Ring.OfSemiring.toQ_le",
-      "Std.IterM.forM_eq_match_step"
-    ],
-    "private-mib": [
-      "_private.Init.Data.Char.Ordinal.0.Char.ofOrdinal._proof_1",
-      "_private.Init.Data.Char.Ordinal.0.Char.ofOrdinal_ordinal._proof_1_5",
-      "Int16.toInt_bmod_18446744073709551616",
-      "Int8.toInt_bmod_4294967296",
-      "Int16.toInt_bmod_4294967296",
-      "Int8.toInt_bmod_18446744073709551616"
-    ],
-    "beq": [
-      "String.Slice.Pattern.Model.ForwardStringSearcher.toSearcher_empty"
-    ]
-  },
-  "native_checked": 59979,
-  "needs_theorem_unfolding": 0,
-  "rule_rows": {
-    "median": 1146,
-    "p99": 26962,
-    "maximum": 32964
-  },
-  "largest_store_rows": {
-    "median": 543,
-    "p99": 9166,
-    "maximum": 16535
-  },
-  "largest_units": [
-    {
-      "name": "Int.sq_nonneg",
-      "rule_rows": 32964,
-      "largest_store": 9370,
-      "largest_store_names": [
-        "expressions"
-      ]
-    },
-    {
-      "name": "Std.Rci.getElem?_toList_eq",
-      "rule_rows": 32958,
-      "largest_store": 12369,
-      "largest_store_names": [
-        "expressions"
-      ]
-    },
-    {
-      "name": "Vector.find?_eq_some_iff_getElem",
-      "rule_rows": 32853,
-      "largest_store": 10176,
-      "largest_store_names": [
-        "expressions"
-      ]
-    },
-    {
-      "name": "Nat.succ_mod_succ_eq_zero_iff",
-      "rule_rows": 32853,
-      "largest_store": 5725,
-      "largest_store_names": [
-        "expressions"
-      ]
-    },
-    {
-      "name": "_private.Init.Data.String.Lemmas.Decode.0.String.utf8EncodeChar_lt_utf8EncodeChar_of_utf8Size_lt._proof_1_7",
-      "rule_rows": 32830,
-      "largest_store": 12289,
-      "largest_store_names": [
-        "expressions"
-      ]
-    },
-    {
-      "name": "_private.Init.Grind.AC.0.Lean.Grind.AC.instBEqSeq.beq.match_1.splitter",
-      "rule_rows": 32817,
-      "largest_store": 11963,
-      "largest_store_names": [
-        "expressions"
-      ]
-    },
-    {
-      "name": "_private.Init.Data.String.Lemmas.Decode.0.String.utf8EncodeChar_lt_utf8EncodeChar_of_utf8Size_lt._proof_1_13",
-      "rule_rows": 32810,
-      "largest_store": 12283,
-      "largest_store_names": [
-        "expressions"
-      ]
-    },
-    {
-      "name": "List.count_erase._f",
-      "rule_rows": 32802,
-      "largest_store": 9543,
-      "largest_store_names": [
-        "expressions"
-      ]
-    },
-    {
-      "name": "Std.Roc.forIn'_eq_forIn'_toArray",
-      "rule_rows": 32772,
-      "largest_store": 16535,
-      "largest_store_names": [
-        "expressions"
-      ]
-    },
-    {
-      "name": "Vector.getElem?_reverse",
-      "rule_rows": 32743,
-      "largest_store": 10041,
-      "largest_store_names": [
-        "expressions"
-      ]
-    },
-    {
-      "name": "Option.isSome_pbind_iff",
-      "rule_rows": 32719,
-      "largest_store": 8437,
-      "largest_store_names": [
-        "expressions"
-      ]
-    },
-    {
-      "name": "Std.IterM.toListRev_filterMapM_filterMapM",
-      "rule_rows": 32716,
-      "largest_store": 11033,
-      "largest_store_names": [
-        "expressions"
-      ]
-    },
-    {
-      "name": "Array.attachWith_eq_map_attach",
-      "rule_rows": 32697,
-      "largest_store": 7466,
-      "largest_store_names": [
-        "expressions"
-      ]
-    },
-    {
-      "name": "Vector.mapFinIdx_eq_singleton_iff",
-      "rule_rows": 32600,
-      "largest_store": 10734,
-      "largest_store_names": [
-        "expressions"
-      ]
-    },
-    {
-      "name": "BitVec.getLsbD_eq_getElem?_getD",
-      "rule_rows": 32583,
-      "largest_store": 11624,
-      "largest_store_names": [
-        "expressions"
-      ]
-    },
-    {
-      "name": "Nat.exists_lt_succ_right'",
-      "rule_rows": 32561,
-      "largest_store": 6764,
-      "largest_store_names": [
-        "expressions"
-      ]
-    },
-    {
-      "name": "Vector.flatMap_singleton",
-      "rule_rows": 32557,
-      "largest_store": 5589,
-      "largest_store_names": [
-        "expressions"
-      ]
-    },
-    {
-      "name": "Lean.Grind.CommRing.Poly.mulConst_k_eq_mulConst",
-      "rule_rows": 32547,
-      "largest_store": 8286,
-      "largest_store_names": [
-        "expressions"
-      ]
-    },
-    {
-      "name": "_private.Init.Data.List.Sublist.0.List.infix_of_mem_flatten.match_1_11",
-      "rule_rows": 32526,
-      "largest_store": 10069,
-      "largest_store_names": [
-        "expressions"
-      ]
-    },
-    {
-      "name": "_private.Init.Data.String.Lemmas.Decode.0.Char.utf8Size_le_of_le._proof_1_22",
-      "rule_rows": 32518,
-      "largest_store": 12078,
-      "largest_store_names": [
-        "expressions"
-      ]
-    },
-    {
-      "name": "Std.Iter.fold_hom",
-      "rule_rows": 32491,
-      "largest_store": 13565,
-      "largest_store_names": [
-        "expressions"
-      ]
-    },
-    {
-      "name": "Array.count_attach",
-      "rule_rows": 32489,
-      "largest_store": 6754,
-      "largest_store_names": [
-        "expressions"
-      ]
-    },
-    {
-      "name": "List.getElem?_dropLast",
-      "rule_rows": 32477,
-      "largest_store": 4335,
-      "largest_store_names": [
-        "expressions"
-      ]
-    },
-    {
-      "name": "List.dropLast_reverse",
-      "rule_rows": 32466,
-      "largest_store": 6370,
-      "largest_store_names": [
-        "expressions"
-      ]
-    },
-    {
-      "name": "_private.Init.Data.String.Lemmas.Decode.0.Char.utf8Size_le_of_le._proof_1_18",
-      "rule_rows": 32440,
-      "largest_store": 12161,
-      "largest_store_names": [
-        "expressions"
-      ]
-    },
-    {
-      "name": "_private.Init.Data.String.Lemmas.Decode.0.String.utf8EncodeChar_lt_utf8EncodeChar_of_utf8Size_lt._proof_1_4",
-      "rule_rows": 32431,
-      "largest_store": 12159,
-      "largest_store_names": [
-        "expressions"
-      ]
-    },
-    {
-      "name": "List.length_eraseIdx",
-      "rule_rows": 32425,
-      "largest_store": 9447,
-      "largest_store_names": [
-        "expressions"
-      ]
-    },
-    {
-      "name": "_private.Init.Data.String.Lemmas.Decode.0.String.utf8EncodeChar_lt_utf8EncodeChar_of_utf8Size_lt._proof_1_12",
-      "rule_rows": 32418,
-      "largest_store": 12156,
-      "largest_store_names": [
-        "expressions"
-      ]
-    },
-    {
-      "name": "Lean.Grind.AC.Seq.eraseDup.induct_unfolding",
-      "rule_rows": 32418,
-      "largest_store": 9166,
-      "largest_store_names": [
-        "expressions"
-      ]
-    },
-    {
-      "name": "Std.Roc.getElem?_toList_eq",
-      "rule_rows": 32405,
-      "largest_store": 9350,
-      "largest_store_names": [
-        "expressions"
-      ]
-    },
-    {
-      "name": "Std.Roo.getElem?_toList_eq",
-      "rule_rows": 32403,
-      "largest_store": 9342,
-      "largest_store_names": [
-        "expressions"
-      ]
-    },
-    {
-      "name": "_private.Init.Data.Int.DivMod.Lemmas.0.Int.fmod_two_eq.match_1_1",
-      "rule_rows": 32401,
-      "largest_store": 10787,
-      "largest_store_names": [
-        "expressions"
-      ]
-    },
-    {
-      "name": "List.isPrefixOf.eq_def",
-      "rule_rows": 32386,
-      "largest_store": 10718,
-      "largest_store_names": [
-        "expressions"
-      ]
-    },
-    {
-      "name": "Lean.Grind.CommRing.Poly.normEq0_eq",
-      "rule_rows": 32372,
-      "largest_store": 10135,
-      "largest_store_names": [
-        "expressions"
-      ]
-    },
-    {
-      "name": "UInt16.toUInt8_lt",
-      "rule_rows": 32328,
-      "largest_store": 8531,
-      "largest_store_names": [
-        "expressions"
-      ]
-    },
-    {
-      "name": "UInt16.toUInt8_le",
-      "rule_rows": 32324,
-      "largest_store": 8530,
-      "largest_store_names": [
-        "expressions"
-      ]
-    },
-    {
-      "name": "Int.ediv_nonneg_iff_of_pos",
-      "rule_rows": 32297,
-      "largest_store": 10424,
-      "largest_store_names": [
-        "expressions"
-      ]
-    },
-    {
-      "name": "Lean.Grind.Linarith.Expr.toPolyN.induct_unfolding",
-      "rule_rows": 32290,
-      "largest_store": 10579,
-      "largest_store_names": [
-        "expressions"
-      ]
-    },
-    {
-      "name": "Array.getElem?_zipWith_eq_some",
-      "rule_rows": 32290,
-      "largest_store": 11578,
-      "largest_store_names": [
-        "expressions"
-      ]
-    },
-    {
-      "name": "List.eraseP_filterMap._f",
-      "rule_rows": 32282,
-      "largest_store": 10938,
-      "largest_store_names": [
-        "expressions"
-      ]
-    },
-    {
-      "name": "UInt16.ofNatLT_xor",
-      "rule_rows": 32260,
-      "largest_store": 7169,
-      "largest_store_names": [
-        "expressions"
-      ]
-    },
-    {
-      "name": "UInt16.ofNatLT_or",
-      "rule_rows": 32260,
-      "largest_store": 7169,
-      "largest_store_names": [
-        "expressions"
-      ]
-    },
-    {
-      "name": "UInt16.toUInt8_eq",
-      "rule_rows": 32252,
-      "largest_store": 8518,
-      "largest_store_names": [
-        "expressions"
-      ]
-    },
-    {
-      "name": "Float.Model.UnpackedFloat.unpackMantissa_packComponents",
-      "rule_rows": 32246,
-      "largest_store": 10013,
-      "largest_store_names": [
-        "expressions"
-      ]
-    },
-    {
-      "name": "_private.Init.Data.BitVec.Lemmas.0.BitVec.lt_of_lt_extractLsb'._proof_1_3",
-      "rule_rows": 32242,
-      "largest_store": 11860,
-      "largest_store_names": [
-        "expressions"
-      ]
-    },
-    {
-      "name": "List.pairwise_pmap",
-      "rule_rows": 32220,
-      "largest_store": 10311,
-      "largest_store_names": [
-        "expressions"
-      ]
-    },
-    {
-      "name": "_private.Init.Data.Range.Polymorphic.Lemmas.0.Std.eq_of_pairwise_lt_of_mem_iff_mem",
-      "rule_rows": 32212,
-      "largest_store": 9945,
-      "largest_store_names": [
-        "expressions"
-      ]
-    },
-    {
-      "name": "Lean.Grind.CommRing.Poly.denoteS_mul_nc_go",
-      "rule_rows": 32207,
-      "largest_store": 11973,
-      "largest_store_names": [
-        "expressions"
-      ]
-    },
-    {
-      "name": "UInt16.ofNatLT_mul",
-      "rule_rows": 32205,
-      "largest_store": 7117,
-      "largest_store_names": [
-        "expressions"
-      ]
-    },
-    {
-      "name": "_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._unary",
-      "rule_rows": 32204,
-      "largest_store": 6384,
-      "largest_store_names": [
-        "expressions"
-      ]
-    }
-  ],
-  "wall_seconds": 1263.026,
-  "sampled_peak_rss_bytes": 9722482688,
-  "caps": {
-    "live_rows": 32768,
-    "wall_seconds": 12,
-    "private_mib": 768
-  },
-  "inductive_blocks_by_class": {
-    "ok": 605
-  },
-  "ordinary_units": 57942,
-  "block_members": 2037,
-  "diagnostics": {
-    "recorder-defect": [
-      {
-        "reason": "unsupported certificate step: non-constructor iota or quotient reduction",
-        "count": 21,
-        "examples": [
-          "Std.IterM.forIn_eq_match_step",
-          "Std.IterM.anyM_eq_match_step",
-          "Std.IterM.foldM_eq_match_step",
-          "Std.IterM.fold_eq_match_step",
-          "Std.IterM.toList_eq_fold",
-          "Std.IterM.DefaultConsumers.forIn'.wf.eq_def",
-          "Lean.Grind.Ring.OfSemiring.ofSemiring._proof_2",
-          "Lean.Grind.Ring.OfSemiring.ofSemiring",
-          "Std.IterM.allM_eq_match_step",
-          "Lean.Grind.IntModule.OfNatModule.toQ_lt",
-          "Lean.Grind.IntModule.OfNatModule.ofNatModule",
-          "Lean.Grind.Ring.OfSemiring.toQ_lt",
-          "Lean.Grind.IntModule.OfNatModule.toQ_le",
-          "Std.IterM.drain_eq_match_step",
-          "Lean.Grind.Ring.OfSemiring.toQ_add",
-          "Lean.Grind.Ring.OfSemiring.toQ_mul",
-          "Std.IterM.findSomeM?_eq_match_step",
-          "String.forIn_eq_forIn_chars",
-          "Lean.Grind.Ring.OfSemiring.toQ_le",
-          "Std.IterM.forM_eq_match_step"
-        ]
-      }
-    ]
-  },
-  "uncovered_evidence_groups": [
-    {
-      "evidence": "direct",
-      "steps": [
-        "quotient-import"
-      ],
-      "recorder_reason": "quotient import not supported by certificate v1",
-      "declarations": 77
-    },
-    {
-      "evidence": "native observations",
-      "steps": [
-        "quotient-reduction"
-      ],
-      "recorder_reason": "unsupported certificate step: non-constructor iota or quotient reduction",
-      "declarations": 31
-    },
-    {
-      "evidence": "native observations",
-      "steps": [
-        "string-projection-major"
-      ],
-      "recorder_reason": "no base equality rule for kernel equality (possible transitivity or extension)",
-      "declarations": 13
-    },
-    {
-      "evidence": "direct",
-      "steps": [
-        "quotient-admission"
-      ],
-      "recorder_reason": "unsupported certificate step: admission outside the base calculus",
-      "declarations": 4
-    },
-    {
-      "evidence": "native observations",
-      "steps": [
-        "Nat.succ",
-        "beq"
-      ],
-      "recorder_reason": "unsupported certificate step: non-constructor iota or quotient reduction",
-      "declarations": 3
-    },
-    {
-      "evidence": "native observations",
-      "steps": [
-        "Nat.succ",
-        "string-projection-major"
-      ],
-      "recorder_reason": "no base equality rule for kernel equality (possible transitivity or extension)",
-      "declarations": 3
-    },
-    {
-      "evidence": "native observations",
-      "steps": [
-        "Nat.succ"
-      ],
-      "recorder_reason": "unsupported certificate step: non-constructor iota or quotient reduction",
-      "declarations": 1
-    },
-    {
-      "evidence": "native observations",
-      "steps": [
-        "Nat.succ",
-        "beq",
-        "quotient-reduction"
-      ],
-      "recorder_reason": "unsupported certificate step: non-constructor iota or quotient reduction",
-      "declarations": 1
-    },
-    {
-      "evidence": "native observations",
-      "steps": [
-        "Nat.succ",
-        "quotient-reduction",
-        "sub"
-      ],
-      "recorder_reason": "unsupported certificate step: non-constructor iota or quotient reduction",
-      "declarations": 1
-    },
-    {
-      "evidence": "native observations",
-      "steps": [
-        "beq",
-        "string-projection-major",
-        "sub"
-      ],
-      "recorder_reason": "no base equality rule for kernel equality (possible transitivity or extension)",
-      "declarations": 1
-    },
-    {
-      "evidence": "native observations",
-      "steps": [
-        "quotient-reduction"
-      ],
-      "recorder_reason": "no base equality rule for kernel equality (possible transitivity or extension)",
-      "declarations": 1
-    }
-  ],
-  "native_step_observations_by_outcome": {
-    "Nat.succ": {
-      "ok": 2012,
-      "resource-limit": 4365,
-      "uncovered": 12
-    },
-    "beq": {
-      "ok": 1270,
-      "resource-limit": 3888,
-      "uncovered": 5
-    },
-    "div": {
-      "resource-limit": 296,
-      "ok": 7
-    },
-    "gcd": {
-      "resource-limit": 3220,
-      "ok": 3
-    },
-    "land": {
-      "ok": 174,
-      "resource-limit": 132
-    },
-    "lor": {
-      "resource-limit": 17
-    },
-    "mod": {
-      "resource-limit": 657,
-      "ok": 171
-    },
-    "mul": {
-      "ok": 43,
-      "resource-limit": 3282
-    },
-    "pow": {
-      "resource-limit": 1124,
-      "ok": 531
-    },
-    "quotient-reduction": {
-      "uncovered": 34,
-      "resource-limit": 14
-    },
-    "shiftLeft": {
-      "resource-limit": 53,
-      "ok": 3
-    },
-    "shiftRight": {
-      "ok": 178,
-      "resource-limit": 129
-    },
-    "string-projection-major": {
-      "uncovered": 17,
-      "ok": 1,
-      "resource-limit": 2
-    },
-    "sub": {
-      "ok": 254,
-      "resource-limit": 3688,
-      "uncovered": 2
-    },
-    "xor": {
-      "resource-limit": 19
-    }
-  },
-  "size_method": "Nearest rank over ok certificates. Each block counts once. Largest store is the maximum of the six recorded store row counts.",
-  "rss_method": "Maximum of summed driver, loader and live worker RSS sampled every 100 ms; shared resident pages counted once per process.",
-  "v9_emitted_declarations_by_current_class": {
-    "ok": 22698,
-    "resource-limit": 60
-  },
-  "v9_followup": {
-    "command": "/root/vlean/target/release/vlean-coverage /root/vlean-ext/exports/init.ndjson target/coverage-v9-rest --indices target/coverage-v9-indices.json --max-rows 1048576 --seconds 180 --private-mib 2048 --jobs 2",
-    "commit": "a419e741267b5976cde36193ab2d9e00a609df69",
-    "wall_seconds": 114.987,
-    "sampled_peak_rss_bytes": 2350895104,
-    "caps": {
-      "live_rows": 1048576,
-      "wall_seconds": 180,
-      "private_mib": 2048
-    },
-    "units": 60,
-    "declarations": 60,
+    "input_sha256": "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba",
+    "declarations": 59979,
+    "units": 58547,
     "classes": {
-      "ok": 60,
-      "uncovered": 0,
-      "recorder-defect": 0,
+      "ok": 53059,
+      "uncovered": 146,
+      "recorder-defect": 11,
       "replay-reject": 0,
-      "resource-limit": 0,
+      "resource-limit": 6763,
       "kernel-reject": 0,
       "not-attempted": 0,
       "air-reject": 0
     },
     "unit_classes": {
-      "ok": 60,
-      "uncovered": 0,
-      "recorder-defect": 0,
+      "ok": 51627,
+      "uncovered": 146,
+      "recorder-defect": 11,
       "replay-reject": 0,
-      "resource-limit": 0,
+      "resource-limit": 6763,
       "kernel-reject": 0,
       "not-attempted": 0,
       "air-reject": 0
     },
-    "selection": "All formerly emitting v9 names that did not replay in the full scan.",
-    "indices": [
-      3778,
-      3953,
-      7359,
-      9504,
-      11368,
-      11376,
-      16597,
-      18561,
-      19941,
-      20655,
-      21950,
-      21973,
-      22755,
-      22756,
-      23627,
-      25253,
-      25952,
-      26629,
-      28067,
-      28099,
-      28122,
-      28218,
-      28223,
-      29387,
-      29681,
-      30739,
-      34883,
-      34905,
-      35617,
-      39310,
-      40041,
-      40042,
-      40058,
-      41246,
-      41247,
-      41343,
-      41977,
-      42914,
-      43252,
-      44401,
-      45736,
-      46122,
-      47230,
-      47231,
-      47309,
-      47310,
-      47703,
-      48414,
-      49680,
-      51293,
-      52927,
-      53499,
-      54582,
-      54597,
-      55098,
-      55438,
-      56083,
-      58058,
-      58202,
-      58391
-    ]
-  },
-  "shard_reproducibility": {
-    "first": {
-      "command": "/root/vlean/target/release/vlean-coverage /root/vlean-ext/exports/init.ndjson target/coverage-shard-a --shard 0/100 --seconds 60 --jobs 4",
-      "commit": "9b49dc130c12a6cee7af1ab7dad39f6ea323664e",
-      "wall_seconds": 136.196,
-      "sampled_peak_rss_bytes": 2558169088,
-      "caps": {
-        "live_rows": 32768,
-        "wall_seconds": 60,
-        "private_mib": 768
+    "sub_classes": {
+      "ok": 53059,
+      "quotient-admission": 4,
+      "quotient-import": 77,
+      "quotient-reduction": 48,
+      "live-rows": 6203,
+      "wall-seconds": 554,
+      "string-literal-major": 13,
+      "string-literal-expansion": 4,
+      "structure-eta-major-mismatch": 11,
+      "private-mib": 6
+    },
+    "refused_steps": {
+      "uncovered": {
+        "quotient-admission": 4,
+        "quotient-import": 77,
+        "quotient-reduction": 48,
+        "string-literal-major": 13,
+        "string-literal-expansion": 4
       },
-      "units": 586,
-      "declarations": 601,
-      "classes": {
-        "ok": 531,
-        "uncovered": 3,
-        "recorder-defect": 0,
-        "replay-reject": 0,
-        "resource-limit": 67,
-        "kernel-reject": 0,
-        "not-attempted": 0,
-        "air-reject": 0
-      },
-      "unit_classes": {
-        "ok": 516,
-        "uncovered": 3,
-        "recorder-defect": 0,
-        "replay-reject": 0,
-        "resource-limit": 67,
-        "kernel-reject": 0,
-        "not-attempted": 0,
-        "air-reject": 0
+      "recorder-defect": {
+        "structure-eta-major-mismatch": 11
       }
     },
-    "second": {
-      "command": "/root/vlean/target/release/vlean-coverage /root/vlean-ext/exports/init.ndjson target/coverage-shard-b --shard 0/100 --seconds 60 --jobs 4",
-      "commit": "9b49dc130c12a6cee7af1ab7dad39f6ea323664e",
-      "wall_seconds": 136.693,
-      "sampled_peak_rss_bytes": 2542264320,
-      "caps": {
-        "live_rows": 32768,
-        "wall_seconds": 60,
-        "private_mib": 768
+    "observed_steps": {
+      "ok": {
+        "beq": 1270,
+        "Nat.succ": 2022,
+        "land": 174,
+        "shiftRight": 178,
+        "sub": 254,
+        "mul": 43,
+        "pow": 532,
+        "mod": 171,
+        "shiftLeft": 3,
+        "gcd": 3,
+        "div": 7,
+        "string-projection-major": 1
       },
-      "units": 586,
-      "declarations": 601,
-      "classes": {
-        "ok": 531,
-        "uncovered": 3,
-        "recorder-defect": 0,
-        "replay-reject": 0,
-        "resource-limit": 67,
-        "kernel-reject": 0,
-        "not-attempted": 0,
-        "air-reject": 0
+      "uncovered": {
+        "quotient-reduction": 34,
+        "string-projection-major": 17,
+        "Nat.succ": 12,
+        "beq": 5,
+        "sub": 2
       },
-      "unit_classes": {
-        "ok": 516,
-        "uncovered": 3,
-        "recorder-defect": 0,
-        "replay-reject": 0,
-        "resource-limit": 67,
-        "kernel-reject": 0,
-        "not-attempted": 0,
-        "air-reject": 0
+      "resource-limit": {
+        "Nat.succ": 4355,
+        "beq": 3888,
+        "mul": 3282,
+        "pow": 1123,
+        "gcd": 3220,
+        "sub": 3688,
+        "land": 132,
+        "shiftRight": 129,
+        "div": 296,
+        "mod": 657,
+        "lor": 17,
+        "shiftLeft": 53,
+        "xor": 19,
+        "string-projection-major": 2,
+        "quotient-reduction": 14
       }
     },
-    "all_non_timing_fields_match": true,
-    "different_records": 0,
-    "compared_fields": [
-      "index",
-      "name",
-      "members",
-      "class",
-      "sub_class",
-      "rule_rows",
-      "store_rows"
+    "theorem_unfold_names": [],
+    "examples": {
+      "ok": [
+        "Subtype",
+        "Subtype.mk",
+        "Subtype.rec",
+        "Nonempty",
+        "Nonempty.intro",
+        "Nonempty.rec",
+        "NonemptyType",
+        "Subtype.val",
+        "NonemptyType.type",
+        "Inhabited",
+        "Inhabited.mk",
+        "Inhabited.rec",
+        "Inhabited.default",
+        "PUnit",
+        "PUnit.unit",
+        "PUnit.rec",
+        "instInhabitedNonemptyType",
+        "Void.nonemptyType",
+        "Void",
+        "EST.Out"
+      ],
+      "quotient-admission": [
+        "Quot",
+        "Quot.mk",
+        "Quot.lift",
+        "Quot.ind"
+      ],
+      "quotient-import": [
+        "Quot.liftOn",
+        "Quot.sound",
+        "Lean.Grind.IntModule.OfNatModule.Q",
+        "Lean.Grind.IntModule.OfNatModule.Q.mk",
+        "Quotient",
+        "Quotient.mk",
+        "Quotient.ind",
+        "Lean.Grind.Ring.OfSemiring.Q",
+        "Lean.Grind.Ring.OfSemiring.Q.liftOn\u2082",
+        "Lean.Grind.Ring.OfSemiring.Q.mk",
+        "Lean.Grind.Ring.OfSemiring.mul._proof_1",
+        "Lean.Grind.IntModule.OfNatModule.Q.liftOn\u2082",
+        "Lean.Grind.IntModule.OfNatModule.Q.ind",
+        "Quot.lift.congr_simp",
+        "Lean.Grind.Ring.OfSemiring.pow_zero",
+        "Lean.Grind.Ring.OfSemiring.pow_succ",
+        "Lean.Grind.Ring.OfSemiring.ofSemiring._proof_1",
+        "Lean.Grind.Ring.OfSemiring.neg._proof_1",
+        "Lean.Grind.Ring.OfSemiring.neg",
+        "Lean.Grind.Ring.OfSemiring.ofSemiring._proof_4"
+      ],
+      "quotient-reduction": [
+        "funext",
+        "Lean.Grind.Ring.OfSemiring.Q.liftOn\u2082._proof_2",
+        "_private.Init.Grind.Module.Envelope.0.Lean.Grind.IntModule.OfNatModule.Q.liftOn\u2082._proof_2",
+        "Lean.Grind.IntModule.OfNatModule.mk_le_mk",
+        "Lean.Grind.IntModule.OfNatModule.instIsPreorderQ",
+        "Lean.Grind.Ring.OfSemiring.add_zero",
+        "Lean.Grind.Ring.OfSemiring.mul_one",
+        "Lean.Grind.Ring.OfSemiring.one_mul",
+        "Lean.Grind.Ring.OfSemiring.zero_mul",
+        "Lean.Grind.Ring.OfSemiring.mul_zero",
+        "Lean.Grind.Ring.OfSemiring.ofNat_succ",
+        "Lean.Grind.Ring.OfSemiring.ofSemiring._proof_2",
+        "Lean.Grind.Ring.OfSemiring.neg_add_cancel",
+        "Lean.Grind.Ring.OfSemiring.neg_zsmul",
+        "Lean.Grind.Ring.OfSemiring.ofSemiring._proof_3",
+        "Lean.Grind.Ring.OfSemiring.intCast_neg",
+        "Lean.Grind.Ring.OfSemiring.ofSemiring",
+        "Quot.liftBeta",
+        "Quot.liftIndepPr1",
+        "Quotient.lift\u2082._proof_2"
+      ],
+      "live-rows": [
+        "_private.Init.Data.Nat.Div.Basic.0.Nat.div.go.fuel_congr._f",
+        "Nat.div_eq_ite",
+        "Int.add_assoc",
+        "Int.ofNat_mul_subNatNat",
+        "Int.mul_add",
+        "_private.Init.Data.Nat.Div.Basic.0.Nat.modCore.go.fuel_congr._f",
+        "Int.mul_assoc",
+        "Nat.div_mul_le_self",
+        "Int.add_mul_ediv_right",
+        "Lean.Omega.Constraint.div_sat",
+        "Int.emod_add_mul_ediv",
+        "Lean.Omega.normalize_sat",
+        "Lean.Omega.IntList.combo_eq_smul_add_smul",
+        "Lean.Omega.IntList.mul_distrib_left",
+        "Lean.Omega.IntList.sum_add",
+        "Lean.Omega.Constraint.add_sat",
+        "Lean.Omega.Constraint.scale_sat",
+        "Char.ofNatAux",
+        "Char.ofNat._proof_1",
+        "Char.ofNat._proof_2"
+      ],
+      "wall-seconds": [
+        "Lean.Omega.IntList.gcd_cons_div_left",
+        "Lean.Omega.IntList.dot_mod_gcd_left",
+        "Lean.Omega.tidy_sat",
+        "_private.Init.Data.Nat.Bitwise.Basic.0.Nat.bitwise.eq_def",
+        "BitVec.getElem_and",
+        "_private.Init.Data.Array.Extract.0.Array.extract_eq_empty_iff._proof_1_1",
+        "BitVec.getElem_or",
+        "_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.toBitVec_assemble\u2082Unchecked",
+        "_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.toBitVec_assemble\u2083Unchecked",
+        "_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.toBitVec_val_assemble\u2083",
+        "String.utf8EncodeChar_eq_cons_cons",
+        "_private.Init.Data.String.Decode.0.String.toBitVec_getElem_utf8EncodeChar_zero_of_utf8Size_eq_two",
+        "UInt8.and_assoc",
+        "_private.Init.Data.String.Decode.0.String.toBitVec_getElem_utf8EncodeChar_one_of_utf8Size_eq_two",
+        "String.utf8EncodeChar_eq_cons_cons_cons",
+        "_private.Init.Data.String.Decode.0.String.toBitVec_getElem_utf8EncodeChar_zero_of_utf8Size_eq_three",
+        "BitVec.cons_append",
+        "BitVec.append_assoc",
+        "_private.Init.Data.String.Decode.0.String.toBitVec_getElem_utf8EncodeChar_one_of_utf8Size_eq_three",
+        "_private.Init.Data.String.Decode.0.String.toBitVec_getElem_utf8EncodeChar_two_of_utf8Size_eq_three"
+      ],
+      "string-literal-major": [
+        "String.toByteArray_empty",
+        "String.utf8ByteSize_empty",
+        "String.Pos.Raw.isValid_singleton",
+        "String.Pos.Raw.isValid_iff_isUTF8FirstByte",
+        "String.Pos.Raw.isValid_iff_isSome_utf8DecodeChar?",
+        "String.head_toList",
+        "String.splits_startPos",
+        "String.Pos.Splits.eq_startPos_iff",
+        "String.Slice.splits_startPos",
+        "String.Slice.Pos.Splits.nextn",
+        "String.Slice.Pattern.Model.ForwardStringSearcher.toSearcher_empty",
+        "String.endPos_empty",
+        "String.rawEndPos_empty"
+      ],
+      "string-literal-expansion": [
+        "String.push_induction",
+        "String.ofList_nil",
+        "String.toList_split_intercalate",
+        "String.Slice.toList_split_intercalate"
+      ],
+      "structure-eta-major-mismatch": [
+        "Std.IterM.forIn_eq_match_step",
+        "Std.IterM.anyM_eq_match_step",
+        "Std.IterM.foldM_eq_match_step",
+        "Std.IterM.fold_eq_match_step",
+        "Std.IterM.toList_eq_fold",
+        "Std.IterM.DefaultConsumers.forIn'.wf.eq_def",
+        "Std.IterM.allM_eq_match_step",
+        "Std.IterM.drain_eq_match_step",
+        "Std.IterM.findSomeM?_eq_match_step",
+        "String.forIn_eq_forIn_chars",
+        "Std.IterM.forM_eq_match_step"
+      ],
+      "private-mib": [
+        "_private.Init.Data.Char.Ordinal.0.Char.ofOrdinal._proof_1",
+        "_private.Init.Data.Char.Ordinal.0.Char.ofOrdinal_ordinal._proof_1_5",
+        "Int16.toInt_bmod_18446744073709551616",
+        "Int8.toInt_bmod_4294967296",
+        "Int16.toInt_bmod_4294967296",
+        "Int8.toInt_bmod_18446744073709551616"
+      ]
+    },
+    "native_checked": 59979,
+    "needs_theorem_unfolding": 0,
+    "workers": 16,
+    "rule_rows": {
+      "median": 1147,
+      "p99": 26969,
+      "maximum": 32964
+    },
+    "largest_store_rows": {
+      "median": 544,
+      "p99": 9175,
+      "maximum": 16535
+    },
+    "largest_units": [
+      {
+        "name": "Int.sq_nonneg",
+        "rule_rows": 32964,
+        "largest_store": 9370
+      },
+      {
+        "name": "Std.Rci.getElem?_toList_eq",
+        "rule_rows": 32958,
+        "largest_store": 12369
+      },
+      {
+        "name": "Vector.find?_eq_some_iff_getElem",
+        "rule_rows": 32853,
+        "largest_store": 10176
+      },
+      {
+        "name": "Nat.succ_mod_succ_eq_zero_iff",
+        "rule_rows": 32853,
+        "largest_store": 5725
+      },
+      {
+        "name": "_private.Init.Data.String.Lemmas.Decode.0.String.utf8EncodeChar_lt_utf8EncodeChar_of_utf8Size_lt._proof_1_7",
+        "rule_rows": 32830,
+        "largest_store": 12289
+      },
+      {
+        "name": "_private.Init.Grind.AC.0.Lean.Grind.AC.instBEqSeq.beq.match_1.splitter",
+        "rule_rows": 32817,
+        "largest_store": 11963
+      },
+      {
+        "name": "_private.Init.Data.String.Lemmas.Decode.0.String.utf8EncodeChar_lt_utf8EncodeChar_of_utf8Size_lt._proof_1_13",
+        "rule_rows": 32810,
+        "largest_store": 12283
+      },
+      {
+        "name": "List.count_erase._f",
+        "rule_rows": 32802,
+        "largest_store": 9543
+      },
+      {
+        "name": "Std.Roc.forIn'_eq_forIn'_toArray",
+        "rule_rows": 32772,
+        "largest_store": 16535
+      },
+      {
+        "name": "Vector.getElem?_reverse",
+        "rule_rows": 32743,
+        "largest_store": 10041
+      },
+      {
+        "name": "Option.isSome_pbind_iff",
+        "rule_rows": 32719,
+        "largest_store": 8437
+      },
+      {
+        "name": "Std.IterM.toListRev_filterMapM_filterMapM",
+        "rule_rows": 32716,
+        "largest_store": 11033
+      },
+      {
+        "name": "Array.attachWith_eq_map_attach",
+        "rule_rows": 32697,
+        "largest_store": 7466
+      },
+      {
+        "name": "Vector.mapFinIdx_eq_singleton_iff",
+        "rule_rows": 32600,
+        "largest_store": 10734
+      },
+      {
+        "name": "BitVec.getLsbD_eq_getElem?_getD",
+        "rule_rows": 32583,
+        "largest_store": 11624
+      },
+      {
+        "name": "Nat.exists_lt_succ_right'",
+        "rule_rows": 32561,
+        "largest_store": 6764
+      },
+      {
+        "name": "Vector.flatMap_singleton",
+        "rule_rows": 32557,
+        "largest_store": 5589
+      },
+      {
+        "name": "Lean.Grind.CommRing.Poly.mulConst_k_eq_mulConst",
+        "rule_rows": 32547,
+        "largest_store": 8286
+      },
+      {
+        "name": "_private.Init.Data.List.Sublist.0.List.infix_of_mem_flatten.match_1_11",
+        "rule_rows": 32526,
+        "largest_store": 10069
+      },
+      {
+        "name": "_private.Init.Data.String.Lemmas.Decode.0.Char.utf8Size_le_of_le._proof_1_22",
+        "rule_rows": 32518,
+        "largest_store": 12078
+      },
+      {
+        "name": "Std.Iter.fold_hom",
+        "rule_rows": 32491,
+        "largest_store": 13565
+      },
+      {
+        "name": "Array.count_attach",
+        "rule_rows": 32489,
+        "largest_store": 6754
+      },
+      {
+        "name": "List.getElem?_dropLast",
+        "rule_rows": 32477,
+        "largest_store": 4335
+      },
+      {
+        "name": "List.dropLast_reverse",
+        "rule_rows": 32466,
+        "largest_store": 6370
+      },
+      {
+        "name": "_private.Init.Data.String.Lemmas.Decode.0.Char.utf8Size_le_of_le._proof_1_18",
+        "rule_rows": 32440,
+        "largest_store": 12161
+      },
+      {
+        "name": "_private.Init.Data.String.Lemmas.Decode.0.String.utf8EncodeChar_lt_utf8EncodeChar_of_utf8Size_lt._proof_1_4",
+        "rule_rows": 32431,
+        "largest_store": 12159
+      },
+      {
+        "name": "List.length_eraseIdx",
+        "rule_rows": 32425,
+        "largest_store": 9447
+      },
+      {
+        "name": "_private.Init.Data.String.Lemmas.Decode.0.String.utf8EncodeChar_lt_utf8EncodeChar_of_utf8Size_lt._proof_1_12",
+        "rule_rows": 32418,
+        "largest_store": 12156
+      },
+      {
+        "name": "Lean.Grind.AC.Seq.eraseDup.induct_unfolding",
+        "rule_rows": 32418,
+        "largest_store": 9166
+      },
+      {
+        "name": "Std.Roc.getElem?_toList_eq",
+        "rule_rows": 32405,
+        "largest_store": 9350
+      },
+      {
+        "name": "Std.Roo.getElem?_toList_eq",
+        "rule_rows": 32403,
+        "largest_store": 9342
+      },
+      {
+        "name": "_private.Init.Data.Int.DivMod.Lemmas.0.Int.fmod_two_eq.match_1_1",
+        "rule_rows": 32401,
+        "largest_store": 10787
+      },
+      {
+        "name": "List.isPrefixOf.eq_def",
+        "rule_rows": 32386,
+        "largest_store": 10718
+      },
+      {
+        "name": "Lean.Grind.CommRing.Poly.normEq0_eq",
+        "rule_rows": 32372,
+        "largest_store": 10135
+      },
+      {
+        "name": "UInt16.toUInt8_lt",
+        "rule_rows": 32328,
+        "largest_store": 8531
+      },
+      {
+        "name": "UInt16.toUInt8_le",
+        "rule_rows": 32324,
+        "largest_store": 8530
+      },
+      {
+        "name": "Int.ediv_nonneg_iff_of_pos",
+        "rule_rows": 32297,
+        "largest_store": 10424
+      },
+      {
+        "name": "Lean.Grind.Linarith.Expr.toPolyN.induct_unfolding",
+        "rule_rows": 32290,
+        "largest_store": 10579
+      },
+      {
+        "name": "Array.getElem?_zipWith_eq_some",
+        "rule_rows": 32290,
+        "largest_store": 11578
+      },
+      {
+        "name": "List.eraseP_filterMap._f",
+        "rule_rows": 32282,
+        "largest_store": 10938
+      },
+      {
+        "name": "UInt16.ofNatLT_xor",
+        "rule_rows": 32260,
+        "largest_store": 7169
+      },
+      {
+        "name": "UInt16.ofNatLT_or",
+        "rule_rows": 32260,
+        "largest_store": 7169
+      },
+      {
+        "name": "UInt16.toUInt8_eq",
+        "rule_rows": 32252,
+        "largest_store": 8518
+      },
+      {
+        "name": "Float.Model.UnpackedFloat.unpackMantissa_packComponents",
+        "rule_rows": 32246,
+        "largest_store": 10013
+      },
+      {
+        "name": "_private.Init.Data.BitVec.Lemmas.0.BitVec.lt_of_lt_extractLsb'._proof_1_3",
+        "rule_rows": 32242,
+        "largest_store": 11860
+      },
+      {
+        "name": "List.pairwise_pmap",
+        "rule_rows": 32220,
+        "largest_store": 10311
+      },
+      {
+        "name": "_private.Init.Data.Range.Polymorphic.Lemmas.0.Std.eq_of_pairwise_lt_of_mem_iff_mem",
+        "rule_rows": 32212,
+        "largest_store": 9945
+      },
+      {
+        "name": "Lean.Grind.CommRing.Poly.denoteS_mul_nc_go",
+        "rule_rows": 32207,
+        "largest_store": 11973
+      },
+      {
+        "name": "UInt16.ofNatLT_mul",
+        "rule_rows": 32205,
+        "largest_store": 7117
+      },
+      {
+        "name": "_private.Init.Data.Range.Basic.0.Std.Legacy.Range.forIn'.loop._unary",
+        "rule_rows": 32204,
+        "largest_store": 6384
+      }
     ],
-    "normalized_sha256": "970062e037d584e31f1c9c94adc3dcc003296f86bb2a7bd5d9af6fb26982758e"
-  },
-  "air_shard": {
-    "command": "/root/vlean/target/release/vlean-coverage /root/vlean-ext/exports/init.ndjson target/coverage-air --shard 0/100 --indices target/coverage-air-selection.json --air --jobs 4 --seconds 120 --private-mib 1536",
-    "commit": "9b49dc130c12a6cee7af1ab7dad39f6ea323664e",
-    "wall_seconds": 126.228,
-    "sampled_peak_rss_bytes": 3032268800,
+    "wall_seconds": 1133.128,
+    "load_seconds": 15.792,
+    "peak_memory_bytes": 3458707456,
+    "memory_method": "cgroup memory.peak including charged cache and kernel memory",
     "caps": {
       "live_rows": 32768,
-      "wall_seconds": 120,
-      "private_mib": 1536
+      "wall_seconds": 12,
+      "private_mib": 768
     },
-    "units": 516,
-    "declarations": 531,
+    "ranked_failures": [
+      {
+        "class": "resource-limit",
+        "sub_class": "live-rows",
+        "declarations": 6203
+      },
+      {
+        "class": "resource-limit",
+        "sub_class": "wall-seconds",
+        "declarations": 554
+      },
+      {
+        "class": "uncovered",
+        "sub_class": "quotient-import",
+        "declarations": 77
+      },
+      {
+        "class": "uncovered",
+        "sub_class": "quotient-reduction",
+        "declarations": 48
+      },
+      {
+        "class": "uncovered",
+        "sub_class": "string-literal-major",
+        "declarations": 13
+      },
+      {
+        "class": "recorder-defect",
+        "sub_class": "structure-eta-major-mismatch",
+        "declarations": 11
+      },
+      {
+        "class": "resource-limit",
+        "sub_class": "private-mib",
+        "declarations": 6
+      },
+      {
+        "class": "uncovered",
+        "sub_class": "quotient-admission",
+        "declarations": 4
+      },
+      {
+        "class": "uncovered",
+        "sub_class": "string-literal-expansion",
+        "declarations": 4
+      }
+    ],
+    "recorder_defects": {
+      "structure-eta-major-mismatch": [
+        "Std.IterM.forIn_eq_match_step",
+        "Std.IterM.anyM_eq_match_step",
+        "Std.IterM.foldM_eq_match_step",
+        "Std.IterM.fold_eq_match_step",
+        "Std.IterM.toList_eq_fold",
+        "Std.IterM.DefaultConsumers.forIn'.wf.eq_def",
+        "Std.IterM.allM_eq_match_step",
+        "Std.IterM.drain_eq_match_step",
+        "Std.IterM.findSomeM?_eq_match_step",
+        "String.forIn_eq_forIn_chars",
+        "Std.IterM.forM_eq_match_step"
+      ]
+    },
+    "native_observation_totals_by_class": {
+      "ok": {
+        "any_observation": 3479,
+        "nat_beyond_succ_and_beq": 979
+      },
+      "uncovered": {
+        "any_observation": 58,
+        "nat_beyond_succ_and_beq": 2
+      },
+      "resource-limit": {
+        "any_observation": 5261,
+        "nat_beyond_succ_and_beq": 4541
+      }
+    },
+    "unit_records_sha256": "e8e7dbb0df593600e2177827fd1422eb86cd27db585b7bb13d2739a0065d5d36"
+  },
+  "raised_prefix": {
+    "schema": 2,
+    "shard_index": 0,
+    "shard_count": 1,
+    "working_set_mib": 20480,
+    "cgroup_limit_bytes": "21474836480",
+    "command": "/root/vlean/target/release/vlean-coverage /root/vlean-ext/exports/init.ndjson target/coverage-benchmark-2/init-raised --indices target/coverage-benchmark-2/init-caps.json --working-set-mib 20480 --private-mib 4096 --seconds 120 --max-rows 1048576 --delegated-memory",
+    "commit": "331e1aa05b38f2024f3aeb1623bf2ea5b37fd056",
+    "dirty": false,
+    "load_start": [
+      2.49755859375,
+      3.02490234375,
+      3.125
+    ],
+    "load_end": [
+      3.43798828125,
+      4.06884765625,
+      4.1474609375
+    ],
+    "input_sha256": "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba",
+    "declarations": 967,
+    "units": 967,
     "classes": {
-      "ok": 531,
+      "ok": 682,
       "uncovered": 0,
-      "recorder-defect": 0,
+      "recorder-defect": 5,
       "replay-reject": 0,
-      "resource-limit": 0,
+      "resource-limit": 280,
       "kernel-reject": 0,
       "not-attempted": 0,
       "air-reject": 0
     },
     "unit_classes": {
-      "ok": 516,
+      "ok": 682,
       "uncovered": 0,
-      "recorder-defect": 0,
+      "recorder-defect": 5,
       "replay-reject": 0,
-      "resource-limit": 0,
+      "resource-limit": 280,
       "kernel-reject": 0,
       "not-attempted": 0,
       "air-reject": 0
     },
-    "selection": "Unit index modulo 100 is zero and the first reference shard classified it ok. The indices file is the JSON array of those indices in export order."
-  },
-  "raised_caps": {
-    "command": "/root/vlean/target/release/vlean-coverage /root/vlean-ext/exports/init.ndjson target/coverage-raised --indices target/coverage-cap-sample.json --max-rows 262144 --seconds 90 --private-mib 1536 --jobs 4",
-    "commit": "a419e741267b5976cde36193ab2d9e00a609df69",
-    "wall_seconds": 227.134,
-    "sampled_peak_rss_bytes": 5872959488,
+    "sub_classes": {
+      "ok": 682,
+      "live-rows": 144,
+      "structure-eta-major-mismatch": 5,
+      "wall-seconds": 134,
+      "private-mib": 2
+    },
+    "refused_steps": {
+      "recorder-defect": {
+        "structure-eta-major-mismatch": 5
+      }
+    },
+    "observed_steps": {
+      "ok": {
+        "Nat.succ": 512,
+        "beq": 431,
+        "mul": 360,
+        "pow": 56,
+        "gcd": 370,
+        "sub": 387,
+        "land": 13,
+        "shiftRight": 12,
+        "div": 13,
+        "mod": 39,
+        "lor": 5,
+        "shiftLeft": 5
+      },
+      "resource-limit": {
+        "Nat.succ": 242,
+        "beq": 229,
+        "gcd": 207,
+        "mul": 213,
+        "sub": 235,
+        "div": 29,
+        "pow": 51,
+        "mod": 33,
+        "lor": 9,
+        "shiftLeft": 9,
+        "land": 6,
+        "shiftRight": 3
+      }
+    },
+    "theorem_unfold_names": [],
+    "examples": {
+      "ok": [
+        "_private.Init.Data.Nat.Div.Basic.0.Nat.div.go.fuel_congr._f",
+        "Nat.div_eq_ite",
+        "Int.add_assoc",
+        "Int.ofNat_mul_subNatNat",
+        "Int.mul_add",
+        "_private.Init.Data.Nat.Div.Basic.0.Nat.modCore.go.fuel_congr._f",
+        "Int.mul_assoc",
+        "Lean.Omega.IntList.gcd_cons_div_left",
+        "Nat.div_mul_le_self",
+        "Int.add_mul_ediv_right",
+        "Lean.Omega.Constraint.div_sat",
+        "Int.emod_add_mul_ediv",
+        "Lean.Omega.IntList.dot_mod_gcd_left",
+        "Lean.Omega.normalize_sat",
+        "Lean.Omega.tidy_sat",
+        "Lean.Omega.IntList.combo_eq_smul_add_smul",
+        "Lean.Omega.IntList.mul_distrib_left",
+        "Lean.Omega.IntList.sum_add",
+        "Lean.Omega.Constraint.add_sat",
+        "Lean.Omega.Constraint.scale_sat"
+      ],
+      "live-rows": [
+        "_private.Init.Data.Range.Polymorphic.Nat.0.Std.PRange.instLawfulHasSizeNat._proof_2",
+        "Nat.Internal.Linear.Expr.denote_toPoly_go",
+        "_private.Init.Data.Nat.Bitwise.Lemmas.0.Nat.testBit_two_pow_mul_add._proof_1_1",
+        "_private.Init.Data.BitVec.Lemmas.0.BitVec.getMsbD_shiftLeft._proof_1_2",
+        "_private.Init.Data.BitVec.Lemmas.0.BitVec.getMsbD_shiftLeft._proof_1_3",
+        "_private.Init.Data.BitVec.Lemmas.0.BitVec.getMsbD_ushiftRight._proof_1_1",
+        "_private.Init.Data.BitVec.Lemmas.0.BitVec.getMsbD_ushiftRight._proof_1_4",
+        "Array.anyM_loop_iff_exists._unary",
+        "_private.Init.Data.BitVec.Lemmas.0.BitVec.getElem_shiftLeft._proof_1",
+        "_private.Init.Data.ByteArray.Lemmas.0.ByteArray.data_extract._proof_1_2",
+        "_private.Init.Data.BitVec.Lemmas.0.BitVec.extractLsb'_append_extractLsb'_eq_extractLsb'._proof_1_3",
+        "_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.assemble\u2081._proof_2",
+        "_private.Init.Data.Nat.Bitwise.Lemmas.0.Nat.le_of_testBit._proof_1_1",
+        "_private.Init.Data.Nat.Bitwise.Lemmas.0.Nat.le_of_testBit._proof_1_2",
+        "_private.Init.Data.BitVec.Lemmas.0.BitVec.lt_add_one._proof_1_1",
+        "_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.assemble\u2082._proof_1",
+        "_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.assemble\u2082._proof_2",
+        "_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.assemble\u2083._proof_3",
+        "_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.assemble\u2083._proof_4",
+        "_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.assemble\u2083._proof_6"
+      ],
+      "structure-eta-major-mismatch": [
+        "_private.Init.Data.Iterators.Lemmas.Consumers.Monadic.Collect.0.Std.IterM.toArray.go_eq",
+        "Std.IterM.step_filterMapM",
+        "Std.IterM.step_mapWithPostcondition",
+        "Std.IterM.step_map",
+        "Std.IterM.toList_filterMapM_map"
+      ],
+      "wall-seconds": [
+        "_private.Init.Data.Nat.Bitwise.Basic.0.Nat.bitwise._unary.eq_def",
+        "_private.Init.Data.Nat.Bitwise.Basic.0.Nat.bitwise.eq_def",
+        "Int64.shiftLeft_and",
+        "_private.Init.Data.Array.Extract.0.Array.extract_eq_empty_iff._proof_1_1",
+        "_private.Init.Data.ByteArray.Lemmas.0.ByteArray.data_extract._proof_1_3",
+        "_private.Init.Data.ByteArray.Lemmas.0.ByteArray.data_extract._proof_1_4",
+        "_private.Init.Data.Nat.Bitwise.Lemmas.0.Nat.testBit_two_pow_sub_succ._proof_1_3",
+        "_private.Init.Data.Nat.Bitwise.Lemmas.0.Nat.two_pow_succ_sub_succ_div_two._proof_1_1",
+        "ByteArray.utf8DecodeChar?.assemble\u2082._proof_3",
+        "_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.assemble\u2083._proof_5",
+        "ByteArray.utf8DecodeChar?.assemble\u2083._proof_7",
+        "_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.val_assemble\u2081_le._proof_1_1",
+        "_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.helper\u2083._proof_1_1",
+        "_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.helper\u2083._proof_1_2",
+        "_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.toBitVec_assemble\u2083Unchecked",
+        "_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.toBitVec_val_assemble\u2083",
+        "_private.Init.Data.ByteArray.Lemmas.0.ByteArray.extract_add_one._proof_1_1",
+        "_private.Init.Data.String.Decode.0.String.utf8EncodeChar_eq_utf8EncodeCharFast._proof_1_5",
+        "_private.Init.Data.String.Decode.0.String.utf8EncodeChar_eq_utf8EncodeCharFast._proof_1_6",
+        "_private.Init.Data.String.Decode.0.String.utf8EncodeChar_eq_utf8EncodeCharFast._proof_1_10"
+      ],
+      "private-mib": [
+        "Int32.ofIntLE_int8ToInt._proof_2",
+        "Int8.toInt_bmod_two_pow_numBits"
+      ]
+    },
+    "native_checked": 967,
+    "needs_theorem_unfolding": 0,
+    "workers": 4,
+    "rule_rows": {
+      "median": 168155,
+      "p99": 994277,
+      "maximum": 1045000
+    },
+    "largest_store_rows": {
+      "median": 30795,
+      "p99": 92382,
+      "maximum": 173896
+    },
+    "largest_units": [
+      {
+        "name": "_private.Init.Grind.Ring.Basic.0.Lean.Grind.Ring.intCast_nat_sub._proof_1_3",
+        "rule_rows": 1045000,
+        "largest_store": 78410
+      },
+      {
+        "name": "_private.Init.Data.BitVec.Lemmas.0.BitVec.getElem_shiftLeftZeroExtend._proof_1_1",
+        "rule_rows": 1035920,
+        "largest_store": 78272
+      },
+      {
+        "name": "_private.Init.Data.BitVec.Lemmas.0.BitVec.shiftLeft_add._proof_1_5",
+        "rule_rows": 1025605,
+        "largest_store": 90291
+      },
+      {
+        "name": "_private.Init.Data.Int.DivMod.Lemmas.0.Int.emod_two_eq._proof_1_1",
+        "rule_rows": 1007581,
+        "largest_store": 64696
+      },
+      {
+        "name": "_private.Init.Data.String.Basic.0.String.Pos.Raw.isValid_copy_iff._proof_1_8",
+        "rule_rows": 997927,
+        "largest_store": 92845
+      },
+      {
+        "name": "_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?_eq_utf8DecodeChar?_extract._proof_1_4",
+        "rule_rows": 997812,
+        "largest_store": 85648
+      },
+      {
+        "name": "_private.Init.Data.String.Basic.0.String.Slice.Pos.ofStr._proof_3",
+        "rule_rows": 994277,
+        "largest_store": 84694
+      },
+      {
+        "name": "String.Slice.posLE._proof_2",
+        "rule_rows": 993092,
+        "largest_store": 100518
+      },
+      {
+        "name": "_private.Init.Data.Range.Polymorphic.BitVec.0.BitVec.instLawfulUpwardEnumerable._proof_7",
+        "rule_rows": 991969,
+        "largest_store": 72027
+      },
+      {
+        "name": "_private.Init.Data.BitVec.Bitblast.0.BitVec.toInt_smod._proof_1_4",
+        "rule_rows": 982719,
+        "largest_store": 84800
+      },
+      {
+        "name": "Int.add_mul_ediv_right",
+        "rule_rows": 977107,
+        "largest_store": 173896
+      },
+      {
+        "name": "Std.Rcc.eq_succMany?_of_toArray_eq_append_append",
+        "rule_rows": 976079,
+        "largest_store": 22646
+      },
+      {
+        "name": "_private.Init.Data.String.Basic.0.String.Pos.Raw.isValidForSlice_sliceFrom._proof_1_6",
+        "rule_rows": 970434,
+        "largest_store": 82490
+      },
+      {
+        "name": "_private.Init.Data.BitVec.Lemmas.0.BitVec.shiftLeft_add._proof_1_4",
+        "rule_rows": 969402,
+        "largest_store": 80976
+      },
+      {
+        "name": "_private.Init.Data.BitVec.Lemmas.0.BitVec.getMsbD_ushiftRight._proof_1_3",
+        "rule_rows": 960789,
+        "largest_store": 70750
+      },
+      {
+        "name": "_private.Init.Data.String.Defs.0.String.Slice.getUTF8Byte._proof_2",
+        "rule_rows": 955673,
+        "largest_store": 93098
+      },
+      {
+        "name": "_private.Init.Data.BitVec.Lemmas.0.BitVec.msb_umod._proof_1_3",
+        "rule_rows": 947646,
+        "largest_store": 82012
+      },
+      {
+        "name": "_private.Init.Data.Int.Pow.0.Int.pow_lt_pow_of_lt._proof_1_3",
+        "rule_rows": 944809,
+        "largest_store": 71593
+      },
+      {
+        "name": "_private.Init.Data.BitVec.Bitblast.0.BitVec.toInt_eq_neg_toNat_neg_of_msb_true._proof_1_1",
+        "rule_rows": 940267,
+        "largest_store": 75201
+      },
+      {
+        "name": "_private.Init.Data.BitVec.Bitblast.0.BitVec.toInt_eq_neg_toNat_neg_of_msb_true._proof_1_3",
+        "rule_rows": 928252,
+        "largest_store": 79018
+      },
+      {
+        "name": "_private.Init.Data.Nat.Div.Lemmas.0.Nat.lt_of_div_eq_zero._proof_1_1",
+        "rule_rows": 927639,
+        "largest_store": 71085
+      },
+      {
+        "name": "ByteArray.extract_add_four",
+        "rule_rows": 916517,
+        "largest_store": 16134
+      },
+      {
+        "name": "_private.Init.Data.BitVec.Lemmas.0.BitVec.shiftLeft_add._proof_1_6",
+        "rule_rows": 908172,
+        "largest_store": 82566
+      },
+      {
+        "name": "_private.Init.Data.Nat.Bitwise.Lemmas.0.Nat.testBit_two_pow_sub_succ._proof_1_5",
+        "rule_rows": 904149,
+        "largest_store": 92451
+      },
+      {
+        "name": "_private.Init.Data.BitVec.Lemmas.0.BitVec.extractLsb'_append_eq_ite._proof_1_4",
+        "rule_rows": 895081,
+        "largest_store": 84138
+      },
+      {
+        "name": "_private.Init.Data.Int.DivMod.Lemmas.0.Int.natAbs_ediv._proof_1_4",
+        "rule_rows": 893840,
+        "largest_store": 68547
+      },
+      {
+        "name": "_private.Init.Data.Nat.Bitwise.Lemmas.0.Nat.testBit_two_pow_mul_add._proof_1_2",
+        "rule_rows": 889052,
+        "largest_store": 86167
+      },
+      {
+        "name": "_private.Init.Data.BitVec.Lemmas.0.BitVec.shiftLeft_add._proof_1_8",
+        "rule_rows": 878888,
+        "largest_store": 88625
+      },
+      {
+        "name": "_private.Init.Data.BitVec.Lemmas.0.BitVec.toInt_ofInt_eq_self._proof_1_1",
+        "rule_rows": 873744,
+        "largest_store": 49185
+      },
+      {
+        "name": "_private.Init.Data.List.MapIdx.0.List.getElem_mapFinIdx_go._proof_1_3",
+        "rule_rows": 864625,
+        "largest_store": 70953
+      },
+      {
+        "name": "_private.Init.Data.BitVec.Lemmas.0.BitVec.toNat_neg_lt_of_msb._proof_1_3",
+        "rule_rows": 858089,
+        "largest_store": 84743
+      },
+      {
+        "name": "_private.Init.Data.ByteArray.Lemmas.0.ByteArray.extract_eq_extract_iff_getElem._proof_3",
+        "rule_rows": 852195,
+        "largest_store": 92382
+      },
+      {
+        "name": "_private.Init.Data.Range.Polymorphic.BitVec.0.BitVec.succ?_eq_none._proof_1_3",
+        "rule_rows": 843924,
+        "largest_store": 52084
+      },
+      {
+        "name": "_private.Init.Grind.Ring.Basic.0.Lean.Grind.Ring.intCast_add._proof_1_8",
+        "rule_rows": 843916,
+        "largest_store": 65815
+      },
+      {
+        "name": "_private.Init.Grind.Ring.Basic.0.Lean.Grind.Ring.intCast_add._proof_1_5",
+        "rule_rows": 830820,
+        "largest_store": 65002
+      },
+      {
+        "name": "_private.Init.Data.BitVec.Lemmas.0.BitVec.sub_toNat_mod_cancel._proof_1_1",
+        "rule_rows": 829457,
+        "largest_store": 75682
+      },
+      {
+        "name": "_private.Init.Data.BitVec.Lemmas.0.BitVec.getLsbD_shiftLeftZeroExtend._proof_1_2",
+        "rule_rows": 824022,
+        "largest_store": 75486
+      },
+      {
+        "name": "_private.Init.Data.String.Decode.0.ByteArray.le_size_of_utf8DecodeChar?_eq_some._proof_1_5",
+        "rule_rows": 818605,
+        "largest_store": 98214
+      },
+      {
+        "name": "_private.Init.Data.BitVec.Lemmas.0.BitVec.getMsbD_shiftLeft._proof_1_4",
+        "rule_rows": 815882,
+        "largest_store": 83201
+      },
+      {
+        "name": "_private.Init.Data.BitVec.Lemmas.0.BitVec.toInt_nonneg_of_msb_false._proof_1_2",
+        "rule_rows": 811134,
+        "largest_store": 81497
+      },
+      {
+        "name": "_private.Init.Data.List.MapIdx.0.List.getElem_mapFinIdx_go._proof_2",
+        "rule_rows": 801627,
+        "largest_store": 89893
+      },
+      {
+        "name": "ByteArray.extract_add_three",
+        "rule_rows": 801072,
+        "largest_store": 15301
+      },
+      {
+        "name": "_private.Init.Data.Array.Lemmas.0.Array.anyM_loop_iff_exists._proof_1_6",
+        "rule_rows": 796734,
+        "largest_store": 65218
+      },
+      {
+        "name": "_private.Init.Data.String.Decode.0.ByteArray.le_size_of_utf8DecodeChar?_eq_some._proof_1_4",
+        "rule_rows": 790419,
+        "largest_store": 79733
+      },
+      {
+        "name": "_private.Init.Data.String.Pattern.Basic.0.String.Slice.Pattern.Internal.memcmpStr.go.eq_def",
+        "rule_rows": 781290,
+        "largest_store": 40035
+      },
+      {
+        "name": "_private.Init.Data.String.Basic.0.String.Pos.Raw.isValidUTF8_extract_iff._proof_1_5",
+        "rule_rows": 777654,
+        "largest_store": 77799
+      },
+      {
+        "name": "String.Slice.Pattern.Internal.memcmpStr_eq_true_iff",
+        "rule_rows": 775791,
+        "largest_store": 58676
+      },
+      {
+        "name": "_private.Init.Data.String.Basic.0.String.Pos.Raw.isValid_iff_isUTF8FirstByte._proof_1_8",
+        "rule_rows": 775573,
+        "largest_store": 58750
+      },
+      {
+        "name": "_private.Init.Data.String.Basic.0.String.Pos.Raw.isValid_push._proof_1_3",
+        "rule_rows": 773734,
+        "largest_store": 68289
+      },
+      {
+        "name": "_private.Init.Data.Array.MapIdx.0.Array.mapFinIdx_induction._proof_1_5",
+        "rule_rows": 747256,
+        "largest_store": 61433
+      }
+    ],
+    "wall_seconds": 8648.577,
+    "load_seconds": 15.783,
+    "peak_memory_bytes": 9507651584,
+    "memory_method": "cgroup memory.peak including charged cache and kernel memory",
     "caps": {
-      "live_rows": 262144,
-      "wall_seconds": 90,
-      "private_mib": 1536
+      "live_rows": 1048576,
+      "wall_seconds": 120,
+      "private_mib": 4096
     },
-    "units": 22,
-    "declarations": 22,
+    "ranked_failures": [
+      {
+        "class": "resource-limit",
+        "sub_class": "live-rows",
+        "declarations": 144
+      },
+      {
+        "class": "resource-limit",
+        "sub_class": "wall-seconds",
+        "declarations": 134
+      },
+      {
+        "class": "recorder-defect",
+        "sub_class": "structure-eta-major-mismatch",
+        "declarations": 5
+      },
+      {
+        "class": "resource-limit",
+        "sub_class": "private-mib",
+        "declarations": 2
+      }
+    ],
+    "recorder_defects": {
+      "structure-eta-major-mismatch": [
+        "_private.Init.Data.Iterators.Lemmas.Consumers.Monadic.Collect.0.Std.IterM.toArray.go_eq",
+        "Std.IterM.step_filterMapM",
+        "Std.IterM.step_mapWithPostcondition",
+        "Std.IterM.step_map",
+        "Std.IterM.toList_filterMapM_map"
+      ]
+    },
+    "native_observation_totals_by_class": {
+      "ok": {
+        "any_observation": 565,
+        "nat_beyond_succ_and_beq": 451
+      },
+      "resource-limit": {
+        "any_observation": 259,
+        "nat_beyond_succ_and_beq": 246
+      }
+    },
+    "unit_records_sha256": "725efcaba77fb382fe89e9734791c7817b3bba0e6c3eba73bda0a02e7d16ef20"
+  },
+  "raised_sample": {
+    "command": "/root/vlean/target/release/vlean-coverage /root/vlean-ext/exports/init.ndjson target/coverage-benchmark-2/init-raised-sample --indices target/coverage-benchmark-2/init-sample400.json --working-set-mib 20480 --private-mib 4096 --seconds 120 --max-rows 1048576 --delegated-memory",
+    "commit": "70393c40d7e9abec1ef019938c5815f92b3762d9",
+    "dirty": false,
+    "input_sha256": "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba",
+    "workers": 4,
+    "caps": {
+      "live_rows": 1048576,
+      "wall_seconds": 120,
+      "private_mib": 4096
+    },
+    "load_start": null,
+    "load_end": null,
+    "post_stop_load": [
+      3.7,
+      4.09,
+      4.15
+    ],
+    "wall_seconds": 2258.662,
+    "time_method": "Output directory creation to final SQLite commit following interrupt, from filesystem timestamps.",
+    "peak_memory_bytes": 8752996352,
+    "memory_method": "cgroup memory.peak read immediately before interrupt; oom_kill count zero.",
+    "interrupted": true,
+    "termination": "Coordinator stop. The supervisor received SIGINT and committed its spool. The loader process group was killed. The supervisor did not write its normal summary or its in-memory load averages.",
+    "units": 268,
+    "declarations": 268,
     "classes": {
-      "ok": 7,
+      "ok": 174,
       "uncovered": 0,
-      "recorder-defect": 0,
+      "recorder-defect": 7,
       "replay-reject": 0,
-      "resource-limit": 15,
+      "resource-limit": 86,
       "kernel-reject": 0,
-      "not-attempted": 0,
+      "not-attempted": 1,
       "air-reject": 0
     },
     "unit_classes": {
-      "ok": 7,
-      "uncovered": 0,
-      "recorder-defect": 0,
-      "replay-reject": 0,
-      "resource-limit": 15,
-      "kernel-reject": 0,
-      "not-attempted": 0,
-      "air-reject": 0
+      "resource-limit": 86,
+      "ok": 174,
+      "recorder-defect": 7,
+      "not-attempted": 1
     },
-    "selection": "For each cap, sort units by export index. With k = min(8, n), take the zero-based positions floor((2*i+1)*n/(2*k)) for i in 0..k-1.",
-    "sample": [
-      {
-        "index": 4361,
-        "name": "ByteArray.utf8Decode?.go._unary.eq_def",
-        "original_cap": "live-rows",
-        "result": "ok",
-        "sub_class": "ok",
-        "reason": null,
-        "rule_rows": 106999
+    "sub_classes": {
+      "live-rows": 48,
+      "ok": 174,
+      "wall-seconds": 37,
+      "structure-eta-major-mismatch": 7,
+      "worker-exit": 1,
+      "private-mib": 1
+    },
+    "observed_steps": {
+      "resource-limit": {
+        "Nat.succ": 74,
+        "beq": 68,
+        "gcd": 53,
+        "mul": 60,
+        "sub": 68,
+        "mod": 17,
+        "pow": 21,
+        "div": 5,
+        "shiftLeft": 1,
+        "shiftRight": 7,
+        "land": 6
       },
-      {
-        "index": 5694,
-        "name": "_private.Init.Data.Range.Polymorphic.SInt.0.HasModel.succ?_eq_of_technicalCondition",
-        "original_cap": "wall-seconds",
-        "result": "ok",
-        "sub_class": "ok",
-        "reason": null,
-        "rule_rows": 61423
+      "ok": {
+        "Nat.succ": 103,
+        "beq": 85,
+        "gcd": 73,
+        "mul": 72,
+        "sub": 82,
+        "mod": 13,
+        "pow": 29,
+        "shiftLeft": 1,
+        "land": 2,
+        "shiftRight": 2
       },
-      {
-        "index": 11009,
-        "name": "UInt64.ofBitVec_ofNatLT",
-        "original_cap": "live-rows",
-        "result": "ok",
-        "sub_class": "ok",
-        "reason": null,
-        "rule_rows": 67809
+      "recorder-defect": {
+        "beq": 2
       },
-      {
-        "index": 11921,
-        "name": "Rat.ceil_add_intCast_le_ceil_add",
-        "original_cap": "wall-seconds",
-        "result": "resource-limit",
-        "sub_class": "wall-seconds",
-        "reason": 90,
-        "rule_rows": null
-      },
-      {
-        "index": 18449,
-        "name": "_private.Init.Data.String.Pattern.String.0.String.Slice.Pattern.ForwardSliceSearcher.buildTable._proof_12",
-        "original_cap": "live-rows",
-        "result": "resource-limit",
-        "sub_class": "live-rows",
-        "reason": "262144",
-        "rule_rows": null
-      },
-      {
-        "index": 21314,
-        "name": "_private.Init.Data.Char.Ordinal.0.Char.ofOrdinal._proof_1",
-        "original_cap": "private-mib",
-        "result": "resource-limit",
-        "sub_class": "private-mib",
-        "reason": 1536,
-        "rule_rows": null
-      },
-      {
-        "index": 21383,
-        "name": "_private.Init.Data.Char.Ordinal.0.Char.ofOrdinal_ordinal._proof_1_5",
-        "original_cap": "private-mib",
-        "result": "resource-limit",
-        "sub_class": "private-mib",
-        "reason": 1536,
-        "rule_rows": null
-      },
-      {
-        "index": 21488,
-        "name": "String.Slice.Pattern.Model.split.induct_unfolding",
-        "original_cap": "wall-seconds",
-        "result": "resource-limit",
-        "sub_class": "wall-seconds",
-        "reason": 90,
-        "rule_rows": null
-      },
-      {
-        "index": 24922,
-        "name": "_private.Init.Data.Nat.Fold.0.Nat.dfold._proof_1",
-        "original_cap": "live-rows",
-        "result": "resource-limit",
-        "sub_class": "live-rows",
-        "reason": "262144",
-        "rule_rows": null
-      },
-      {
-        "index": 28956,
-        "name": "_private.Init.Data.BitVec.Lemmas.0.BitVec.two_pow_le_toInt_mul_toInt_iff._proof_1_4",
-        "original_cap": "wall-seconds",
-        "result": "resource-limit",
-        "sub_class": "wall-seconds",
-        "reason": 90,
-        "rule_rows": null
-      },
-      {
-        "index": 31114,
-        "name": "_private.Init.Data.Vector.MapIdx.0.Vector.mapFinIdx_append._proof_1",
-        "original_cap": "live-rows",
-        "result": "resource-limit",
-        "sub_class": "live-rows",
-        "reason": "262144",
-        "rule_rows": null
-      },
-      {
-        "index": 37255,
-        "name": "BitVec.toInt_or",
-        "original_cap": "wall-seconds",
-        "result": "resource-limit",
-        "sub_class": "wall-seconds",
-        "reason": 90,
-        "rule_rows": null
-      },
-      {
-        "index": 38625,
-        "name": "_private.Init.Data.BitVec.Lemmas.0.BitVec.getElem_rotateLeft._proof_3",
-        "original_cap": "live-rows",
-        "result": "resource-limit",
-        "sub_class": "live-rows",
-        "reason": "262144",
-        "rule_rows": null
-      },
-      {
-        "index": 40050,
-        "name": "String.toList_map",
-        "original_cap": "wall-seconds",
-        "result": "ok",
-        "sub_class": "ok",
-        "reason": null,
-        "rule_rows": 3178
-      },
-      {
-        "index": 42402,
-        "name": "Int16.toInt_bmod_18446744073709551616",
-        "original_cap": "private-mib",
-        "result": "resource-limit",
-        "sub_class": "private-mib",
-        "reason": 1536,
-        "rule_rows": null
-      },
-      {
-        "index": 46395,
-        "name": "Vector.attach_map_val",
-        "original_cap": "live-rows",
-        "result": "ok",
-        "sub_class": "ok",
-        "reason": null,
-        "rule_rows": 33240
-      },
-      {
-        "index": 47347,
-        "name": "Int8.toInt_bmod_4294967296",
-        "original_cap": "private-mib",
-        "result": "resource-limit",
-        "sub_class": "private-mib",
-        "reason": 1536,
-        "rule_rows": null
-      },
-      {
-        "index": 47951,
-        "name": "Nat.ofDigitChars_eq_ofDigitChars_zero",
-        "original_cap": "wall-seconds",
-        "result": "resource-limit",
-        "sub_class": "wall-seconds",
-        "reason": 90,
-        "rule_rows": null
-      },
-      {
-        "index": 49979,
-        "name": "Int16.toInt_bmod_4294967296",
-        "original_cap": "private-mib",
-        "result": "resource-limit",
-        "sub_class": "private-mib",
-        "reason": 1536,
-        "rule_rows": null
-      },
-      {
-        "index": 51641,
-        "name": "Int8.toInt_bmod_18446744073709551616",
-        "original_cap": "private-mib",
-        "result": "resource-limit",
-        "sub_class": "private-mib",
-        "reason": 1536,
-        "rule_rows": null
-      },
-      {
-        "index": 54797,
-        "name": "UInt16.toUInt32_mod_65536",
-        "original_cap": "live-rows",
-        "result": "ok",
-        "sub_class": "ok",
-        "reason": null,
-        "rule_rows": 40420
-      },
-      {
-        "index": 54919,
-        "name": "Vector.getElem?_map",
-        "original_cap": "wall-seconds",
-        "result": "ok",
-        "sub_class": "ok",
-        "reason": null,
-        "rule_rows": 52199
+      "not-attempted": {
+        "Nat.succ": 1,
+        "div": 1,
+        "mod": 1,
+        "mul": 1,
+        "pow": 1,
+        "sub": 1
       }
-    ]
+    },
+    "refused_steps": {
+      "uncovered": {},
+      "recorder-defect": {
+        "structure-eta-major-mismatch": 7
+      }
+    },
+    "rule_rows": {
+      "median": 98762,
+      "p99": 916461,
+      "maximum": 964630
+    },
+    "largest_store_rows": {
+      "median": 23690,
+      "p99": 96244,
+      "maximum": 187202
+    },
+    "unexpected_exits": [
+      {
+        "index": 31161,
+        "kind": "theorem",
+        "members": [
+          "Int32.minValue_le"
+        ],
+        "name": "Int32.minValue_le",
+        "steps": [
+          "Nat.succ",
+          "div",
+          "mod",
+          "mul",
+          "pow",
+          "sub"
+        ],
+        "reason": "worker exited during emit",
+        "rule_rows": null,
+        "store_rows": null,
+        "phase": "emit",
+        "prefix_seconds": 0.02767,
+        "class": "not-attempted",
+        "sub_class": "worker-exit",
+        "wall_seconds": 25.504779
+      }
+    ],
+    "ranked_failures": [
+      {
+        "class": "resource-limit",
+        "sub_class": "live-rows",
+        "declarations": 48
+      },
+      {
+        "class": "resource-limit",
+        "sub_class": "wall-seconds",
+        "declarations": 37
+      },
+      {
+        "class": "recorder-defect",
+        "sub_class": "structure-eta-major-mismatch",
+        "declarations": 7
+      },
+      {
+        "class": "not-attempted",
+        "sub_class": "worker-exit",
+        "declarations": 1
+      },
+      {
+        "class": "resource-limit",
+        "sub_class": "private-mib",
+        "declarations": 1
+      }
+    ],
+    "recorder_defects": {
+      "structure-eta-major-mismatch": [
+        "Std.Iter.forIn'_eq_match_step",
+        "Std.IterM.forIn'_eq_match_step",
+        "Std.IterM.step_mapM",
+        "_private.Init.Data.Range.Polymorphic.RangeIterator.0.Std.Rxo.Iterator.instIteratorLoop.loopWf_eq._unary",
+        "Std.IterM.toList_mapWithPostcondition",
+        "Std.IterM.step_filterWithPostcondition",
+        "Std.Iter.step_filterMap"
+      ]
+    },
+    "native_observation_totals_by_class": {
+      "resource-limit": {
+        "any_observation": 80,
+        "nat_beyond_succ_and_beq": 75
+      },
+      "ok": {
+        "any_observation": 127,
+        "nat_beyond_succ_and_beq": 109
+      },
+      "recorder-defect": {
+        "any_observation": 2
+      },
+      "not-attempted": {
+        "any_observation": 1,
+        "nat_beyond_succ_and_beq": 1
+      }
+    },
+    "unit_records_sha256": "1fa7e87cd486b5b24bc3b7e6b14f71dfbc9e2208df13b6571fa3a14c796b8f74"
   },
-  "default_shard_reproducibility": {
-    "first": {
-      "command": "/root/vlean/target/release/vlean-coverage /root/vlean-ext/exports/init.ndjson target/coverage-default-shard-a --shard 0/100",
-      "commit": "a42d0a242fb4d47aaca8bcbccfbf8d0e24063a1f",
-      "wall_seconds": 32.044,
-      "sampled_peak_rss_bytes": 8390504448,
-      "caps": {
-        "live_rows": 32768,
-        "wall_seconds": 12,
-        "private_mib": 768
+  "selection": {
+    "prefix_units": 967,
+    "prefix_last_index": 8862,
+    "original_remainder": 5796,
+    "intended_sample_units": 400,
+    "ordered_sample_units": 268,
+    "seed": 20261119,
+    "partial": true,
+    "last_covered_index": 41023,
+    "capped_remainder_in_range": 3956,
+    "all_declarations_in_range": 42450,
+    "capped_above_range": 1840,
+    "additional_completed_above_range": [
+      {
+        "index": 41270,
+        "kind": "theorem",
+        "members": [
+          "Lean.Grind.instIsCharPInt8HPowNatOfNat"
+        ],
+        "name": "Lean.Grind.instIsCharPInt8HPowNatOfNat",
+        "steps": [
+          "Nat.succ",
+          "mod",
+          "mul",
+          "pow"
+        ],
+        "reason": null,
+        "rule_rows": 148376,
+        "store_rows": {
+          "axiom_sets": 4,
+          "expression_arrays": 3661,
+          "expressions": 45985,
+          "level_arrays": 39,
+          "levels": 31,
+          "slots": 255
+        },
+        "phase": "replay",
+        "prefix_seconds": 0.000673,
+        "class": "ok",
+        "sub_class": "ok",
+        "wall_seconds": 6.705231
       },
-      "units": 586,
-      "declarations": 601,
-      "classes": {
-        "ok": 530,
-        "uncovered": 3,
-        "recorder-defect": 0,
-        "replay-reject": 0,
-        "resource-limit": 68,
-        "kernel-reject": 0,
-        "not-attempted": 0,
-        "air-reject": 0
+      {
+        "index": 41276,
+        "kind": "theorem",
+        "members": [
+          "_private.Init.Data.Fin.Lemmas.0.Fin.coe_sub_iff_lt._proof_1_1"
+        ],
+        "name": "_private.Init.Data.Fin.Lemmas.0.Fin.coe_sub_iff_lt._proof_1_1",
+        "steps": [
+          "Nat.succ",
+          "beq",
+          "gcd",
+          "mul",
+          "sub"
+        ],
+        "reason": 1048576,
+        "rule_rows": null,
+        "store_rows": null,
+        "phase": "emit",
+        "prefix_seconds": 0.009858,
+        "class": "resource-limit",
+        "sub_class": "live-rows",
+        "wall_seconds": 71.163014
       },
-      "unit_classes": {
-        "ok": 515,
-        "uncovered": 3,
-        "recorder-defect": 0,
-        "replay-reject": 0,
-        "resource-limit": 68,
-        "kernel-reject": 0,
-        "not-attempted": 0,
-        "air-reject": 0
+      {
+        "index": 41344,
+        "kind": "theorem",
+        "members": [
+          "_private.Init.Data.Nat.Lemmas.0.Nat.sub_lt_iff_lt_add'._proof_1_1"
+        ],
+        "name": "_private.Init.Data.Nat.Lemmas.0.Nat.sub_lt_iff_lt_add'._proof_1_1",
+        "steps": [
+          "Nat.succ",
+          "beq",
+          "gcd",
+          "mul",
+          "sub"
+        ],
+        "reason": 1048576,
+        "rule_rows": null,
+        "store_rows": null,
+        "phase": "emit",
+        "prefix_seconds": 0.027168,
+        "class": "resource-limit",
+        "sub_class": "live-rows",
+        "wall_seconds": 27.610975
+      },
+      {
+        "index": 41433,
+        "kind": "theorem",
+        "members": [
+          "UInt64.toUInt16_ofNatClamp_of_lt"
+        ],
+        "name": "UInt64.toUInt16_ofNatClamp_of_lt",
+        "steps": [
+          "pow"
+        ],
+        "reason": null,
+        "rule_rows": 23611,
+        "store_rows": {
+          "axiom_sets": 2,
+          "expression_arrays": 504,
+          "expressions": 7428,
+          "level_arrays": 28,
+          "levels": 33,
+          "slots": 83
+        },
+        "phase": "replay",
+        "prefix_seconds": 0.000986,
+        "class": "ok",
+        "sub_class": "ok",
+        "wall_seconds": 11.574988
+      },
+      {
+        "index": 41459,
+        "kind": "theorem",
+        "members": [
+          "Int32.toInt16_ofIntClamp"
+        ],
+        "name": "Int32.toInt16_ofIntClamp",
+        "steps": [
+          "Nat.succ",
+          "mod",
+          "mul",
+          "pow",
+          "sub"
+        ],
+        "reason": 1048576,
+        "rule_rows": null,
+        "store_rows": null,
+        "phase": "emit",
+        "prefix_seconds": 0.000998,
+        "class": "resource-limit",
+        "sub_class": "live-rows",
+        "wall_seconds": 5.919399
+      },
+      {
+        "index": 41519,
+        "kind": "theorem",
+        "members": [
+          "BitVec.getMsbD_extractLsb'"
+        ],
+        "name": "BitVec.getMsbD_extractLsb'",
+        "steps": [],
+        "reason": null,
+        "rule_rows": 79083,
+        "store_rows": {
+          "axiom_sets": 4,
+          "expression_arrays": 501,
+          "expressions": 8853,
+          "level_arrays": 25,
+          "levels": 29,
+          "slots": 94
+        },
+        "phase": "replay",
+        "prefix_seconds": 0.000883,
+        "class": "ok",
+        "sub_class": "ok",
+        "wall_seconds": 2.044522
+      },
+      {
+        "index": 41775,
+        "kind": "theorem",
+        "members": [
+          "_private.Init.Grind.Ordered.Ring.0.Lean.Grind.OrderedRing.lt_of_intCast_lt_intCast._proof_1_2"
+        ],
+        "name": "_private.Init.Grind.Ordered.Ring.0.Lean.Grind.OrderedRing.lt_of_intCast_lt_intCast._proof_1_2",
+        "steps": [
+          "Nat.succ",
+          "beq",
+          "gcd",
+          "mul",
+          "sub"
+        ],
+        "reason": null,
+        "rule_rows": 126603,
+        "store_rows": {
+          "axiom_sets": 3,
+          "expression_arrays": 1723,
+          "expressions": 27406,
+          "level_arrays": 82,
+          "levels": 55,
+          "slots": 304
+        },
+        "phase": "replay",
+        "prefix_seconds": 0.000855,
+        "class": "ok",
+        "sub_class": "ok",
+        "wall_seconds": 6.0976
       }
-    },
-    "second": {
-      "command": "/root/vlean/target/release/vlean-coverage /root/vlean-ext/exports/init.ndjson target/coverage-default-shard-b --shard 0/100",
-      "commit": "a42d0a242fb4d47aaca8bcbccfbf8d0e24063a1f",
-      "wall_seconds": 32.213,
-      "sampled_peak_rss_bytes": 8431910912,
-      "caps": {
-        "live_rows": 32768,
-        "wall_seconds": 12,
-        "private_mib": 768
-      },
-      "units": 586,
-      "declarations": 601,
-      "classes": {
-        "ok": 530,
-        "uncovered": 3,
-        "recorder-defect": 0,
-        "replay-reject": 0,
-        "resource-limit": 68,
-        "kernel-reject": 0,
-        "not-attempted": 0,
-        "air-reject": 0
-      },
-      "unit_classes": {
-        "ok": 515,
-        "uncovered": 3,
-        "recorder-defect": 0,
-        "replay-reject": 0,
-        "resource-limit": 68,
-        "kernel-reject": 0,
-        "not-attempted": 0,
-        "air-reject": 0
-      }
-    },
-    "all_non_timing_fields_match": true,
-    "classes_match_full_scan": true,
-    "compared_units": 586
+    ],
+    "capped_above_range_without_outcome": 1833,
+    "unit_weight": "Every default-capped unit is one declaration.",
+    "method": "Uniform 400-unit draw without replacement from the capped list after the measured prefix. Processing was in sorted export order. Only the contiguous completed sample prefix enters the estimate. Isolated later spool records are retained as individual outcomes."
   },
-  "reviewed_default_shard_reproducibility": {
-    "first": {
-      "command": "/root/vlean/target/release/vlean-coverage /root/vlean-ext/exports/init.ndjson target/coverage-reviewed-a --shard 0/100",
-      "commit": "48669d1f66dcc23e803e4f47777eac80b7927040",
-      "wall_seconds": 31.731,
-      "sampled_peak_rss_bytes": 8415158272,
-      "caps": {
-        "live_rows": 32768,
-        "wall_seconds": 12,
-        "private_mib": 768
+  "raised_estimate": {
+    "scope": "Only export indices through last_covered_index inclusive. No point estimate or sampling interval for the upper range or whole Init.",
+    "method": "Condition on the final sampled index. Count that unit exactly and expand the preceding sampled counts by the population-to-sample ratio strictly below it in the remainder. Add the measured early stratum and known non-capped outcomes within range. Invert hypergeometric tails with Bonferroni adjustment for all 400 possible prefix lengths, preserving at least 95% marginal coverage at a data-dependent stopping position. Intervals exclude run-to-run changes in wall and memory outcomes.",
+    "rule_rows": {
+      "median_estimate": 1322,
+      "p99_estimate": 508996,
+      "maximum_observed": 1045000
+    },
+    "largest_store_rows": {
+      "median_estimate": 611,
+      "p99_estimate": 57282,
+      "maximum_observed": 187202
+    },
+    "size_method": "Weighted empirical quantiles among replayed certificates; in-range default, measured prefix, and boundary successes have weight one. Earlier sampled successes have inverse conditional inclusion probability. The maximum is the largest observed certificate.",
+    "outcomes": {
+      "replayed": {
+        "sample_count": 174,
+        "prefix_count": 682,
+        "sampled_range_capped_remainder": {
+          "estimate": 2563.603,
+          "marginal_95_interval": [
+            2113,
+            2971
+          ]
+        },
+        "all_initially_capped_in_range": {
+          "estimate": 3245.603,
+          "marginal_95_interval": [
+            2795,
+            3653
+          ]
+        },
+        "all_declarations_in_range": {
+          "estimate": 40636.603,
+          "marginal_95_interval": [
+            40186,
+            41044
+          ]
+        }
       },
-      "units": 586,
-      "declarations": 601,
-      "classes": {
-        "ok": 530,
-        "uncovered": 3,
-        "recorder-defect": 0,
-        "replay-reject": 0,
-        "resource-limit": 68,
-        "kernel-reject": 0,
-        "not-attempted": 0,
-        "air-reject": 0
+      "stayed_capped": {
+        "sample_count": 86,
+        "prefix_count": 280,
+        "sampled_range_capped_remainder": {
+          "estimate": 1273.895,
+          "marginal_95_interval": [
+            880,
+            1720
+          ]
+        },
+        "all_initially_capped_in_range": {
+          "estimate": 1553.895,
+          "marginal_95_interval": [
+            1160,
+            2000
+          ]
+        },
+        "all_declarations_in_range": {
+          "estimate": 1553.895,
+          "marginal_95_interval": [
+            1160,
+            2000
+          ]
+        }
       },
-      "unit_classes": {
-        "ok": 515,
-        "uncovered": 3,
-        "recorder-defect": 0,
-        "replay-reject": 0,
-        "resource-limit": 68,
-        "kernel-reject": 0,
-        "not-attempted": 0,
-        "air-reject": 0
+      "refused": {
+        "sample_count": 7,
+        "prefix_count": 5,
+        "sampled_range_capped_remainder": {
+          "estimate": 103.689,
+          "marginal_95_interval": [
+            17,
+            331
+          ]
+        },
+        "all_initially_capped_in_range": {
+          "estimate": 108.689,
+          "marginal_95_interval": [
+            22,
+            336
+          ]
+        },
+        "all_declarations_in_range": {
+          "estimate": 244.689,
+          "marginal_95_interval": [
+            158,
+            472
+          ]
+        }
+      },
+      "other": {
+        "sample_count": 1,
+        "prefix_count": 0,
+        "sampled_range_capped_remainder": {
+          "estimate": 14.813,
+          "marginal_95_interval": [
+            1,
+            172
+          ]
+        },
+        "all_initially_capped_in_range": {
+          "estimate": 14.813,
+          "marginal_95_interval": [
+            1,
+            172
+          ]
+        },
+        "all_declarations_in_range": {
+          "estimate": 14.813,
+          "marginal_95_interval": [
+            1,
+            172
+          ]
+        }
       }
     },
-    "second": {
-      "command": "/root/vlean/target/release/vlean-coverage /root/vlean-ext/exports/init.ndjson target/coverage-reviewed-b --shard 0/100",
-      "commit": "48669d1f66dcc23e803e4f47777eac80b7927040",
-      "wall_seconds": 33.277,
-      "sampled_peak_rss_bytes": 8426377216,
-      "caps": {
-        "live_rows": 32768,
-        "wall_seconds": 12,
-        "private_mib": 768
+    "classes": {
+      "ok": {
+        "sample_count": 174,
+        "prefix_count": 682,
+        "sampled_range_capped_remainder": {
+          "estimate": 2563.603,
+          "marginal_95_interval": [
+            2113,
+            2971
+          ]
+        },
+        "all_initially_capped_in_range": {
+          "estimate": 3245.603,
+          "marginal_95_interval": [
+            2795,
+            3653
+          ]
+        },
+        "all_declarations_in_range": {
+          "estimate": 40636.603,
+          "marginal_95_interval": [
+            40186,
+            41044
+          ]
+        }
       },
-      "units": 586,
-      "declarations": 601,
-      "classes": {
-        "ok": 530,
-        "uncovered": 3,
-        "recorder-defect": 0,
-        "replay-reject": 0,
-        "resource-limit": 68,
-        "kernel-reject": 0,
-        "not-attempted": 0,
-        "air-reject": 0
+      "uncovered": {
+        "sample_count": 0,
+        "prefix_count": 0,
+        "sampled_range_capped_remainder": {
+          "estimate": 0.0,
+          "marginal_95_interval": [
+            0,
+            136
+          ]
+        },
+        "all_initially_capped_in_range": {
+          "estimate": 0.0,
+          "marginal_95_interval": [
+            0,
+            136
+          ]
+        },
+        "all_declarations_in_range": {
+          "estimate": 126.0,
+          "marginal_95_interval": [
+            126,
+            262
+          ]
+        }
       },
-      "unit_classes": {
-        "ok": 515,
-        "uncovered": 3,
-        "recorder-defect": 0,
-        "replay-reject": 0,
-        "resource-limit": 68,
-        "kernel-reject": 0,
-        "not-attempted": 0,
-        "air-reject": 0
+      "recorder-defect": {
+        "sample_count": 7,
+        "prefix_count": 5,
+        "sampled_range_capped_remainder": {
+          "estimate": 103.689,
+          "marginal_95_interval": [
+            17,
+            331
+          ]
+        },
+        "all_initially_capped_in_range": {
+          "estimate": 108.689,
+          "marginal_95_interval": [
+            22,
+            336
+          ]
+        },
+        "all_declarations_in_range": {
+          "estimate": 118.689,
+          "marginal_95_interval": [
+            32,
+            346
+          ]
+        }
+      },
+      "replay-reject": {
+        "sample_count": 0,
+        "prefix_count": 0,
+        "sampled_range_capped_remainder": {
+          "estimate": 0.0,
+          "marginal_95_interval": [
+            0,
+            136
+          ]
+        },
+        "all_initially_capped_in_range": {
+          "estimate": 0.0,
+          "marginal_95_interval": [
+            0,
+            136
+          ]
+        },
+        "all_declarations_in_range": {
+          "estimate": 0.0,
+          "marginal_95_interval": [
+            0,
+            136
+          ]
+        }
+      },
+      "resource-limit": {
+        "sample_count": 86,
+        "prefix_count": 280,
+        "sampled_range_capped_remainder": {
+          "estimate": 1273.895,
+          "marginal_95_interval": [
+            880,
+            1720
+          ]
+        },
+        "all_initially_capped_in_range": {
+          "estimate": 1553.895,
+          "marginal_95_interval": [
+            1160,
+            2000
+          ]
+        },
+        "all_declarations_in_range": {
+          "estimate": 1553.895,
+          "marginal_95_interval": [
+            1160,
+            2000
+          ]
+        }
+      },
+      "kernel-reject": {
+        "sample_count": 0,
+        "prefix_count": 0,
+        "sampled_range_capped_remainder": {
+          "estimate": 0.0,
+          "marginal_95_interval": [
+            0,
+            136
+          ]
+        },
+        "all_initially_capped_in_range": {
+          "estimate": 0.0,
+          "marginal_95_interval": [
+            0,
+            136
+          ]
+        },
+        "all_declarations_in_range": {
+          "estimate": 0.0,
+          "marginal_95_interval": [
+            0,
+            136
+          ]
+        }
+      },
+      "not-attempted": {
+        "sample_count": 1,
+        "prefix_count": 0,
+        "sampled_range_capped_remainder": {
+          "estimate": 14.813,
+          "marginal_95_interval": [
+            1,
+            172
+          ]
+        },
+        "all_initially_capped_in_range": {
+          "estimate": 14.813,
+          "marginal_95_interval": [
+            1,
+            172
+          ]
+        },
+        "all_declarations_in_range": {
+          "estimate": 14.813,
+          "marginal_95_interval": [
+            1,
+            172
+          ]
+        }
+      },
+      "air-reject": {
+        "sample_count": 0,
+        "prefix_count": 0,
+        "sampled_range_capped_remainder": {
+          "estimate": 0.0,
+          "marginal_95_interval": [
+            0,
+            136
+          ]
+        },
+        "all_initially_capped_in_range": {
+          "estimate": 0.0,
+          "marginal_95_interval": [
+            0,
+            136
+          ]
+        },
+        "all_declarations_in_range": {
+          "estimate": 0.0,
+          "marginal_95_interval": [
+            0,
+            136
+          ]
+        }
       }
-    },
-    "all_non_timing_fields_match": true,
-    "classes_match_full_scan": true,
-    "compared_units": 586
-  },
-  "sub_class_method": "Direct quotient admission/import and theorem retry take precedence. Other uncovered primary labels are the lexicographically first native observation. See uncovered_evidence_groups for complete sets and reasons.",
-  "unit_results": {
-    "path": "target/coverage-final/units.ndjson",
-    "sha256": "114edfb194959403d91616f0ad87c4d5487d2f18e15e3dfc7784ab9a1f17c472"
+    }
   }
 }

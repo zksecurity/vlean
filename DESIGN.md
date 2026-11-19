@@ -2633,9 +2633,11 @@ above with PREFIX.json and SAMPLE.json as the index inputs.
 python3 -B scripts/report-coverage-init.py BASE --select prefix --prefix-size 967 --output PREFIX.json
 # Run the raised-cap harness into PREFIX using PREFIX.json
 python3 -B scripts/report-coverage-init.py BASE --prefix PREFIX --select remaining400 --output SAMPLE.json
-# Run the raised-cap harness into SAMPLE using SAMPLE.json
+# For the archived partial sample, use the interrupted SAMPLE directory, including its SQLite spool and interruption metadata
 python3 -B scripts/report-coverage-init.py BASE --prefix PREFIX --sample SAMPLE --output docs/reports/coverage-init.json
 ```
+
+A full new run of the 400 selected indices would be a different measurement. For the archived interrupted sample, `interruption.json` records the command, resource readings and stop time. The original in-memory load averages were lost on interrupt.
 
 The measured inputs under `target/coverage-benchmark-2/` are `init`, `init-raised`
 and `init-raised-sample` for the `Init` report, `mathlib-native` and `native-retry`
@@ -2664,6 +2666,117 @@ each checker (`target/release/vlean-refcheck target/h4-std-scan/*.bin` and
 `RAYON_NUM_THREADS=4 target/release/examples/replay target/h4-std-scan/*.bin`).
 Run `python3 -B scripts/test-coverage.py` after building the release binary to
 exercise the supervisor.
+
+**Init default scan and raised-cap estimate from a partial sample.** The default run at `331e1aa`
+classified all 59,979 declarations in 58,547 units, including 605 inductive blocks.
+It used 16 workers for 1,133.128 s and peaked at 3.22 GiB. All blocks replayed.
+The 51,605 certificates that also replayed in the historical scan retained identical
+rule and store row counts. Nine retained certificate files also matched byte for byte.
+The corrected classifier identifies all eleven default recorder defects as
+structure-eta major mismatches. Their names are in the report.
+
+At raised caps the 967-unit prefix is biased toward early `Init`. Its results are
+measured separately. We drew 400 units uniformly without replacement from the other
+5,796 using seed 20261119. Every default-capped unit in this export has one declaration.
+The sample file was sorted by export index. Work stopped after the 268 lowest
+sampled indices were contiguous in the output, ending at 41,023 of 58,546 (zero-based).
+The seven additional completed rows in SQLite above 41,023 are preserved individually:
+four replayed and three hit caps. The 1,840 capped units above the boundary have no
+representative sample; 1,833 have no raised-cap outcome. There is no whole-export
+raised-cap estimate or interval. The table estimates only the 42,450 declarations
+through index 41,023. Of those, 967 plus 3,956 had hit a default cap.
+
+For that range, the last sampled unit contributes its measured outcome. Conditional
+on its index, the preceding 267 ranks of the original draw are a simple random sample
+of 3,955 capped units. Expand their counts by 3,955/267, then add the boundary outcome,
+the early stratum and known default non-capped outcomes within the range. The marginal
+95% intervals invert exact hypergeometric tails, with a Bonferroni adjustment over all
+400 possible stopping ranks. This accommodates interruption based on progress.
+They quantify sampling uncertainty under the measured budgets; deadline variation is
+additional. Totals and component estimates are rounded independently.
+
+One worker exited during emission of `Int32.minValue_le`. The log recorded a stack
+overflow and the scope reported zero OOM kills at interruption. Its original outcome
+is included under other. The sample recorded 48 live-row hits, 37 deadline hits, one
+private-memory hit and seven structure-eta major mismatches. No quotient refusal
+occurred in the 268 ordered results.
+
+
+| Outcome | Default measured | Raised prefix measured | Raised sample measured | In-range raised estimate [95% interval] |
+|---|---:|---:|---:|---:|
+| ok | 53,059 | 682 | 174 | 40,637 [40,186, 41,044] |
+| resource-limit | 6,763 | 280 | 86 | 1,554 [1,160, 2,000] |
+| uncovered | 146 | 0 | 0 | 126 [126, 262] |
+| recorder-defect | 11 | 5 | 7 | 119 [32, 346] |
+| not-attempted | 0 | 0 | 1 | 15 [1, 172] |
+
+| Outcome | Capped remainder in range (3,956) | All default-capped in range (4,923) | All declarations in range (42,450) |
+|---|---:|---:|---:|
+| replayed | 2,564 [2,113, 2,971] | 3,246 [2,795, 3,653] | 40,637 [40,186, 41,044] |
+| stayed_capped | 1,274 [880, 1,720] | 1,554 [1,160, 2,000] | 1,554 [1,160, 2,000] |
+| refused | 104 [17, 331] | 109 [22, 336] | 245 [158, 472] |
+| other | 15 [1, 172] | 15 [1, 172] | 15 [1, 172] |
+
+The following counts identify the refused recorder step. Each raised Init column describes its measured stratum. The raised Mathlib column combines the shard and its retries.
+
+| Refused step | Init default | Init prefix | Init sample | Mathlib default | Mathlib raised |
+|---|---:|---:|---:|---:|---:|
+| quotient-admission | 4 | 0 | 0 | 0 | 0 |
+| quotient-import | 77 | 0 | 0 | 239 | 483 |
+| quotient-reduction | 48 | 0 | 0 | 430 | 801 |
+| string-literal-expansion | 4 | 0 | 0 | 0 | 0 |
+| string-literal-major | 13 | 0 | 0 | 0 | 0 |
+| structure-eta-major-mismatch | 11 | 5 | 7 | 0 | 1 |
+
+Native observations count each declaration once per observed step. A declaration can contribute to several rows. The first table shows the two measured Init retry strata alongside the defaults.
+
+| Native step | Init default ok | Init default capped | Init prefix ok | Init prefix capped | Init sample ok | Init sample capped |
+|---|---:|---:|---:|---:|---:|---:|
+| Nat.succ | 2,022 | 4,355 | 512 | 242 | 103 | 74 |
+| beq | 1,270 | 3,888 | 431 | 229 | 85 | 68 |
+| div | 7 | 296 | 13 | 29 | 0 | 5 |
+| gcd | 3 | 3,220 | 370 | 207 | 73 | 53 |
+| land | 174 | 132 | 13 | 6 | 2 | 6 |
+| lor | 0 | 17 | 5 | 9 | 0 | 0 |
+| mod | 171 | 657 | 39 | 33 | 13 | 17 |
+| mul | 43 | 3,282 | 360 | 213 | 72 | 60 |
+| pow | 532 | 1,123 | 56 | 51 | 29 | 21 |
+| quotient-reduction | 0 | 14 | 0 | 0 | 0 | 0 |
+| shiftLeft | 3 | 53 | 5 | 9 | 1 | 1 |
+| shiftRight | 178 | 129 | 12 | 3 | 2 | 7 |
+| string-projection-major | 1 | 2 | 0 | 0 | 0 | 0 |
+| sub | 254 | 3,688 | 387 | 235 | 82 | 68 |
+| xor | 0 | 19 | 0 | 0 | 0 | 0 |
+
+| Native step | Mathlib default ok | Mathlib default capped | Mathlib raised ok | Mathlib raised capped |
+|---|---:|---:|---:|---:|
+| Nat.succ | 152 | 421 | 366 | 123 |
+| beq | 136 | 317 | 315 | 94 |
+| div | 0 | 11 | 2 | 9 |
+| gcd | 0 | 107 | 64 | 43 |
+| land | 44 | 40 | 72 | 12 |
+| mod | 6 | 33 | 21 | 14 |
+| mul | 1 | 271 | 131 | 87 |
+| pow | 10 | 25 | 21 | 14 |
+| quotient-reduction | 4 | 107 | 6 | 27 |
+| shiftLeft | 0 | 2 | 0 | 2 |
+| shiftRight | 44 | 40 | 72 | 12 |
+| sub | 17 | 280 | 160 | 88 |
+| xor | 0 | 1 | 0 | 1 |
+
+Size distributions weight certificates once. For the Init raised-cap partial-sample estimate through index 41,023, the median and p99 use the inverse sampling fraction for sampled successes. The maximum in that column is the largest observed value.
+
+| Rows per replayed certificate | Init default | Init prefix | Init sample | In-range Init raised estimate | Mathlib default | Mathlib raised |
+|---|---:|---:|---:|---:|---:|---:|
+| Rule median | 1,147 | 168,155 | 98,762 | 1,322 | 2,274 | 3,025 |
+| Rule p99 | 26,969 | 994,277 | 916,461 | 508,996 | 29,640 | 471,614 |
+| Rule maximum | 32,964 | 1,045,000 | 964,630 | 1,045,000 | 32,931 | 1,035,920 |
+| Largest store median | 544 | 30,795 | 23,690 | 611 | 1,084 | 1,495 |
+| Largest store p99 | 9,175 | 92,382 | 96,244 | 57,282 | 15,202 | 79,694 |
+| Largest store maximum | 16,535 | 173,896 | 187,202 | 187,202 | 28,775 | 328,765 |
+
+[Init default measurements and raised-cap estimate](docs/reports/coverage-init.json)
+
 
 **Mathlib native survey.** All 722,128 units passed with opaque theorems, covering
 739,452 declarations. The theorem-unfolding count is zero and the name list is empty.
@@ -2967,8 +3080,8 @@ discharged, which yields an honest conditional proof.
 | 56 | Declarations too large for one proof | Reduce the derivation first (reuse of derived judgments in the recorder), measure the tail, then list and skip what still does not fit. Splitting one declaration across proofs (a batch exports intermediate judgment facts as accumulator leaves and a later batch imports them) is written up as a reviewed proposal only; it is not implemented before the user decides (section 14, question 19) | User, 2026-11-18 |
 | 57 | Batch granularity | Batches are cut by row and memory budget, not one per module: one `Init` declaration alone reaches 261,853 rule rows and 13.3 GiB, and 160 to 256 easy theorems fill 15 to 16 GiB (measurements of 2026-11-18, in the stashed throughput report). Strata follow the dependency order of the batches | Drafting choice by the orchestrating agent, shown to the user in the plan of 2026-11-18; not a user decision |
 | 58 | Coverage baseline order | Split step 2 into the `Init` baseline and the Mathlib baseline so that refusal classification could be checked on known cases before measuring the larger export. | Coordinator, 2026-11-19 |
-| 59 | Full Mathlib emission | Defer it until accelerated Nat and quotients have rules. The shard implies about 4.5 hours at default caps and 195 hours at raised caps. Cap hits and quotient refusals dominated the measured failures. | Coordinator, 2026-11-19 |
-| 60 | Raised-cap `Init` estimate | Measure the early export-order prefix and sample 400 remaining capped units because the full retry had about 15 hours left and the planned Nat rules will change the capped population. | Coordinator, 2026-11-19 |
+| 59 | Full Mathlib emission | Defer it until accelerated Nat and quotients have rules. The shard implies about 4.5 hours at default caps and 195 hours at raised caps. Cap hits and quotient refusals dominated the shard failures, and 4,541 default-capped Init declarations observed accelerated Nat operations beyond succ and beq. | Coordinator, 2026-11-19 |
+| 60 | Raised-cap `Init` estimate | Measure the early export-order prefix and sample 400 remaining capped units because the full retry had about 15 hours left and the planned Nat rules will change the capped population. The sorted sample was subsequently stopped early, limiting the estimate to its covered index range. | Coordinator, 2026-11-19 |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
 Rows 19 to 21, 23 to 29, 34, 37, 39, 40, 41, 42, 43, 44, 45, 51, 52, and 57 were written into the draft without being put to the user as questions. They are the
