@@ -2608,7 +2608,9 @@ or quotient reduction” with no uncovered step in the accepted native path.
 Over the 51,605 replayed certificates, rule rows at the median, 99th percentile and maximum
 were 1,146, 26,962 and 32,964. Largest-store sizes at those points were 543, 9,166 and
 16,535 rows. `Int.sq_nonneg` was largest by rule rows. Shard 0/100 reproduced every
-non-timing field across 586 units in two runs (136.196 s and 136.693 s). All 516 replayed
+non-timing field across 586 units at the default budgets (32.044 s and 32.213 s), and its
+classes matched the full run. Two four-worker runs with a 60-second deadline also matched
+(136.196 s and 136.693 s). All 516 replayed
 certificates on that shard, covering 531 declarations, passed the AIR debugger in 126.228 s.
 With 262,144 live rows, 90 seconds and 1,536 MiB per worker, seven of 22 stratified cap hits
 replayed (four of eight row-limited, three of eight time-limited, zero of six memory-limited).

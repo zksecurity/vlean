@@ -1183,5 +1183,80 @@
         "rule_rows": 52199
       }
     ]
+  },
+  "default_shard_reproducibility": {
+    "first": {
+      "command": "/root/vlean/target/release/vlean-coverage /root/vlean-ext/exports/init.ndjson target/coverage-default-shard-a --shard 0/100",
+      "commit": "a42d0a242fb4d47aaca8bcbccfbf8d0e24063a1f",
+      "wall_seconds": 32.044,
+      "sampled_peak_rss_bytes": 8390504448,
+      "caps": {
+        "live_rows": 32768,
+        "wall_seconds": 12,
+        "private_mib": 768
+      },
+      "units": 586,
+      "declarations": 601,
+      "classes": {
+        "ok": 530,
+        "uncovered": 3,
+        "recorder-defect": 0,
+        "replay-reject": 0,
+        "resource-limit": 68,
+        "kernel-reject": 0,
+        "not-attempted": 0,
+        "air-reject": 0
+      },
+      "unit_classes": {
+        "ok": 515,
+        "uncovered": 3,
+        "recorder-defect": 0,
+        "replay-reject": 0,
+        "resource-limit": 68,
+        "kernel-reject": 0,
+        "not-attempted": 0,
+        "air-reject": 0
+      }
+    },
+    "second": {
+      "command": "/root/vlean/target/release/vlean-coverage /root/vlean-ext/exports/init.ndjson target/coverage-default-shard-b --shard 0/100",
+      "commit": "a42d0a242fb4d47aaca8bcbccfbf8d0e24063a1f",
+      "wall_seconds": 32.213,
+      "sampled_peak_rss_bytes": 8431910912,
+      "caps": {
+        "live_rows": 32768,
+        "wall_seconds": 12,
+        "private_mib": 768
+      },
+      "units": 586,
+      "declarations": 601,
+      "classes": {
+        "ok": 530,
+        "uncovered": 3,
+        "recorder-defect": 0,
+        "replay-reject": 0,
+        "resource-limit": 68,
+        "kernel-reject": 0,
+        "not-attempted": 0,
+        "air-reject": 0
+      },
+      "unit_classes": {
+        "ok": 515,
+        "uncovered": 3,
+        "recorder-defect": 0,
+        "replay-reject": 0,
+        "resource-limit": 68,
+        "kernel-reject": 0,
+        "not-attempted": 0,
+        "air-reject": 0
+      }
+    },
+    "all_non_timing_fields_match": true,
+    "classes_match_full_scan": true,
+    "compared_units": 586
+  },
+  "unit_results": {
+    "path": "target/coverage-final/units.ndjson",
+    "sha256": "114edfb194959403d91616f0ad87c4d5487d2f18e15e3dfc7784ab9a1f17c472"
   }
 }
