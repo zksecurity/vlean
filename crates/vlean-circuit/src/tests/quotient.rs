@@ -316,6 +316,24 @@ fn quotient_admission_requires_eq_and_its_member_template() {
         .position(|r| r.rule == "adm-quot-type")
         .unwrap();
     let eq = number(&cert.rules[admission], "eq");
+    let mut substituted = cert.clone();
+    substituted
+        .imports
+        .iter_mut()
+        .find(|i| i.slot == eq)
+        .unwrap()
+        .address = hash::to_u32s(&hash::char_address());
+    rejected(
+        &m,
+        &substituted,
+        "canonical Eq inductive",
+        Expect::Bus(Bus::Address),
+    );
+    assert_eq!(
+        m.unbalanced_buses(&m.traces(&substituted)),
+        [Bus::Address.index()].into_iter().collect()
+    );
+
     // A genuine import with Eq's type and constructor shape under another
     // name. Only the required Eq address distinguishes it at this admission.
     let renamed = IND.replace(r#""str":"Eq""#, r#""str":"OtherEq""#);
@@ -813,4 +831,37 @@ fn quotient_admission_requires_empty_member_and_template_axiom_sets() {
             Expect::Air("group-quotient"),
         );
     }
+}
+
+#[test]
+fn quotient_lift_requires_its_two_universes() {
+    let mut c = emit(IND, &["quotLiftTail"]);
+    let mut r = c
+        .rules
+        .iter()
+        .find(|r| r.rule == "red-quot-lift")
+        .unwrap()
+        .clone();
+    let first = number(&r, "first");
+    let mut head = c.stores.expressions.rows[number(&r, "head") as usize].clone();
+    head.seq = c.stores.expressions.rows.len() as u64;
+    head.node.node = ExprNode::Const {
+        slot: number(&r, "c"),
+        levels: first,
+    };
+    head.node.lpb = c.stores.level_arrays.rows[first as usize].node.lpb;
+    let h = head.seq;
+    c.stores.expressions.rows.push(head);
+    let args = entries(&c, number(&r, "args"));
+    let (e, array) = spine(&mut c, h, &args);
+    assert_eq!(array, number(&r, "args"));
+    set(&mut r, "head", h);
+    set(&mut r, "e", e);
+    c.rules.push(r);
+    rejected(
+        &Mutations::new(),
+        &c,
+        "quotient head universes do not match",
+        Expect::Air("group-quotient"),
+    );
 }
