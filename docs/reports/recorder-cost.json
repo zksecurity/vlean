@@ -16962,5 +16962,528 @@
    "sampled_peak_private_kib": 289696,
    "wall_seconds": 4.692365
   }
- ]
+ ],
+ "baseline_controls": {
+  "archived_ok_root_count": 524,
+  "sorted_root_sha256": "694820f39a7b8f351213de70b4930a8cbdcfdc768b2ccdf6cd59b45aedcde70b",
+  "air_deadline_retry": {
+   "index": 32600,
+   "kind": "theorem",
+   "members": [
+    "Int.gcd_neg"
+   ],
+   "name": "Int.gcd_neg",
+   "steps": [
+    "Nat.succ"
+   ],
+   "reason": null,
+   "rule_rows": 1694,
+   "store_rows": {
+    "axiom_sets": 2,
+    "expression_arrays": 45,
+    "expressions": 1133,
+    "level_arrays": 24,
+    "levels": 27,
+    "slots": 56
+   },
+   "phase": "air",
+   "prefix_seconds": 0.024667,
+   "class": "ok",
+   "emit_seconds": 8.758507858,
+   "sub_class": "ok",
+   "wall_seconds": 9.368983
+  },
+  "timing_deadline_retry": {
+   "index": 6900,
+   "kind": "theorem",
+   "members": [
+    "String.Slice.Pattern.CharPred.instLawfulForwardPatternForallCharBool"
+   ],
+   "name": "String.Slice.Pattern.CharPred.instLawfulForwardPatternForallCharBool",
+   "steps": [],
+   "reason": null,
+   "rule_rows": 14813,
+   "store_rows": {
+    "axiom_sets": 3,
+    "expression_arrays": 335,
+    "expressions": 3741,
+    "level_arrays": 20,
+    "levels": 18,
+    "slots": 65
+   },
+   "phase": "replay",
+   "prefix_seconds": 0.014013,
+   "class": "ok",
+   "emit_seconds": 9.34045732,
+   "export_root": [
+    893699669,
+    171892317,
+    334972333,
+    1718816904,
+    420768129,
+    553877793,
+    558826934,
+    868078662
+   ],
+   "sub_class": "ok",
+   "sampled_peak_private_kib": 33392,
+   "wall_seconds": 9.378955
+  },
+  "timeout_probe_at_default_caps": [
+   {
+    "index": 28960,
+    "kind": "theorem",
+    "members": [
+     "_private.Init.Data.BitVec.Lemmas.0.BitVec.two_pow_le_toInt_mul_toInt_iff._proof_1_8"
+    ],
+    "name": "_private.Init.Data.BitVec.Lemmas.0.BitVec.two_pow_le_toInt_mul_toInt_iff._proof_1_8",
+    "steps": [
+     "Nat.succ",
+     "beq",
+     "gcd",
+     "mul",
+     "sub"
+    ],
+    "reason": 12,
+    "rule_rows": null,
+    "store_rows": null,
+    "phase": "emit",
+    "prefix_seconds": 0.023532,
+    "cache_hits": {
+     "equal_head_failure": 0,
+     "equality": 47,
+     "infer": 672,
+     "whnf": 126,
+     "whnf_core": 350
+    },
+    "native_events": 2669,
+    "class": "resource-limit",
+    "sub_class": "wall-seconds",
+    "sampled_peak_private_kib": 54596,
+    "wall_seconds": 12.012759
+   },
+   {
+    "index": 30115,
+    "kind": "theorem",
+    "members": [
+     "Vector.unattach_append"
+    ],
+    "name": "Vector.unattach_append",
+    "steps": [
+     "Nat.succ"
+    ],
+    "reason": 12,
+    "rule_rows": null,
+    "store_rows": null,
+    "phase": "emit",
+    "prefix_seconds": 0.019514,
+    "cache_hits": {
+     "equal_head_failure": 0,
+     "equality": 17,
+     "infer": 328,
+     "whnf": 25,
+     "whnf_core": 45
+    },
+    "native_events": 539,
+    "class": "resource-limit",
+    "sub_class": "wall-seconds",
+    "sampled_peak_private_kib": 54756,
+    "wall_seconds": 12.012533
+   },
+   {
+    "index": 33246,
+    "kind": "theorem",
+    "members": [
+     "Array.findFinIdx?_append"
+    ],
+    "name": "Array.findFinIdx?_append",
+    "steps": [
+     "Nat.succ",
+     "beq"
+    ],
+    "reason": 32768,
+    "rule_rows": null,
+    "store_rows": null,
+    "phase": "emit",
+    "prefix_seconds": 0.025165,
+    "cache_hits": {
+     "equal_head_failure": 0,
+     "equality": 192,
+     "infer": 6475,
+     "whnf": 33,
+     "whnf_core": 62
+    },
+    "native_events": 1355,
+    "metrics": {
+     "cache_hits": {
+      "equal_head_failure": 0,
+      "equality": 384,
+      "infer": 13310,
+      "whnf": 66,
+      "whnf_core": 124
+     },
+     "cloned_memo_key_allocations": 49990,
+     "cloned_memo_key_bytes": 693152,
+     "fvb_calls": 56294,
+     "fvb_nodes": 2426310,
+     "fvb_ns": 312380888,
+     "journal_entries_peak": 24801,
+     "journal_payload_bytes_peak": 693152,
+     "journal_reserved_bytes_peak": 3670016,
+     "materialize_ns": 0,
+     "native_events": 2713,
+     "row_attempts": 32769,
+     "row_scope_fields": 0,
+     "scope_calls": 125,
+     "scope_expression_nodes": 6319,
+     "scope_ns": 720837,
+     "slot_scan_ns": 0
+    },
+    "class": "resource-limit",
+    "emit_seconds": 0.471061728,
+    "sub_class": "live-rows",
+    "sampled_peak_private_kib": 64712,
+    "wall_seconds": 0.494105
+   },
+   {
+    "index": 42047,
+    "kind": "theorem",
+    "members": [
+     "_private.Init.Data.Array.Zip.0.Array.lt_size_left_of_zipWith._proof_1_1"
+    ],
+    "name": "_private.Init.Data.Array.Zip.0.Array.lt_size_left_of_zipWith._proof_1_1",
+    "steps": [
+     "Nat.succ",
+     "beq",
+     "gcd",
+     "mul",
+     "sub"
+    ],
+    "reason": 12,
+    "rule_rows": null,
+    "store_rows": null,
+    "phase": "emit",
+    "prefix_seconds": 0.029052,
+    "cache_hits": {
+     "equal_head_failure": 0,
+     "equality": 90,
+     "infer": 952,
+     "whnf": 271,
+     "whnf_core": 554
+    },
+    "native_events": 5026,
+    "class": "resource-limit",
+    "sub_class": "wall-seconds",
+    "sampled_peak_private_kib": 64772,
+    "wall_seconds": 12.011607
+   },
+   {
+    "index": 52434,
+    "kind": "theorem",
+    "members": [
+     "_private.Init.Data.List.Nat.Perm.0.List.set_set_perm'._proof_1_6"
+    ],
+    "name": "_private.Init.Data.List.Nat.Perm.0.List.set_set_perm'._proof_1_6",
+    "steps": [
+     "Nat.succ",
+     "beq",
+     "gcd",
+     "mul",
+     "sub"
+    ],
+    "reason": 32768,
+    "rule_rows": null,
+    "store_rows": null,
+    "phase": "emit",
+    "prefix_seconds": 0.028687,
+    "cache_hits": {
+     "equal_head_failure": 0,
+     "equality": 460,
+     "infer": 3499,
+     "whnf": 1225,
+     "whnf_core": 1795
+    },
+    "native_events": 18316,
+    "metrics": {
+     "cache_hits": {
+      "equal_head_failure": 0,
+      "equality": 920,
+      "infer": 7260,
+      "whnf": 2453,
+      "whnf_core": 3590
+     },
+     "cloned_memo_key_allocations": 45150,
+     "cloned_memo_key_bytes": 618624,
+     "fvb_calls": 43611,
+     "fvb_nodes": 2149372,
+     "fvb_ns": 261410823,
+     "journal_entries_peak": 21889,
+     "journal_payload_bytes_peak": 618624,
+     "journal_reserved_bytes_peak": 3670016,
+     "materialize_ns": 0,
+     "native_events": 36669,
+     "row_attempts": 32769,
+     "row_scope_fields": 0,
+     "scope_calls": 18,
+     "scope_expression_nodes": 2893,
+     "scope_ns": 293924,
+     "slot_scan_ns": 0
+    },
+    "class": "resource-limit",
+    "emit_seconds": 0.415102648,
+    "sub_class": "live-rows",
+    "sampled_peak_private_kib": 61716,
+    "wall_seconds": 0.458501
+   },
+   {
+    "index": 55185,
+    "kind": "theorem",
+    "members": [
+     "BitVec.saddOverflow_assoc"
+    ],
+    "name": "BitVec.saddOverflow_assoc",
+    "steps": [
+     "Nat.succ"
+    ],
+    "reason": 32768,
+    "rule_rows": null,
+    "store_rows": null,
+    "phase": "emit",
+    "prefix_seconds": 0.00369,
+    "cache_hits": {
+     "equal_head_failure": 0,
+     "equality": 25,
+     "infer": 1159,
+     "whnf": 38,
+     "whnf_core": 122
+    },
+    "native_events": 1074,
+    "metrics": {
+     "cache_hits": {
+      "equal_head_failure": 0,
+      "equality": 50,
+      "infer": 3768,
+      "whnf": 76,
+      "whnf_core": 244
+     },
+     "cloned_memo_key_allocations": 6899,
+     "cloned_memo_key_bytes": 160716,
+     "fvb_calls": 35059,
+     "fvb_nodes": 755698,
+     "fvb_ns": 95604509,
+     "journal_entries_peak": 6685,
+     "journal_payload_bytes_peak": 160716,
+     "journal_reserved_bytes_peak": 917504,
+     "materialize_ns": 0,
+     "native_events": 2153,
+     "row_attempts": 32769,
+     "row_scope_fields": 0,
+     "scope_calls": 38,
+     "scope_expression_nodes": 1600,
+     "scope_ns": 136610,
+     "slot_scan_ns": 0
+    },
+    "class": "resource-limit",
+    "emit_seconds": 0.20281013,
+    "sub_class": "live-rows",
+    "sampled_peak_private_kib": 68828,
+    "wall_seconds": 0.206995
+   },
+   {
+    "index": 57893,
+    "kind": "theorem",
+    "members": [
+     "_private.Init.Data.BitVec.Bitblast.0.BitVec.addRecAux_eq_of._proof_1_16"
+    ],
+    "name": "_private.Init.Data.BitVec.Bitblast.0.BitVec.addRecAux_eq_of._proof_1_16",
+    "steps": [
+     "Nat.succ",
+     "beq",
+     "div",
+     "gcd",
+     "mul",
+     "sub"
+    ],
+    "reason": 32768,
+    "rule_rows": null,
+    "store_rows": null,
+    "phase": "emit",
+    "prefix_seconds": 0.007626,
+    "cache_hits": {
+     "equal_head_failure": 0,
+     "equality": 435,
+     "infer": 3428,
+     "whnf": 1490,
+     "whnf_core": 1711
+    },
+    "native_events": 21272,
+    "metrics": {
+     "cache_hits": {
+      "equal_head_failure": 0,
+      "equality": 870,
+      "infer": 7685,
+      "whnf": 2981,
+      "whnf_core": 3422
+     },
+     "cloned_memo_key_allocations": 14688,
+     "cloned_memo_key_bytes": 329064,
+     "fvb_calls": 38653,
+     "fvb_nodes": 1573418,
+     "fvb_ns": 205024522,
+     "journal_entries_peak": 13662,
+     "journal_payload_bytes_peak": 329064,
+     "journal_reserved_bytes_peak": 1835008,
+     "materialize_ns": 0,
+     "native_events": 42573,
+     "row_attempts": 32769,
+     "row_scope_fields": 0,
+     "scope_calls": 18,
+     "scope_expression_nodes": 2302,
+     "scope_ns": 291248,
+     "slot_scan_ns": 0
+    },
+    "class": "resource-limit",
+    "emit_seconds": 0.361277956,
+    "sub_class": "live-rows",
+    "sampled_peak_private_kib": 85180,
+    "wall_seconds": 0.41291
+   }
+  ]
+ },
+ "fixed_600": {
+  "seed": 20261119,
+  "before": {
+   "ok": 102,
+   "resource-limit": 498
+  },
+  "after": {
+   "ok": 218,
+   "uncovered": 1,
+   "recorder-defect": 0,
+   "replay-reject": 0,
+   "resource-limit": 381,
+   "kernel-reject": 0,
+   "not-attempted": 0,
+   "air-reject": 0
+  },
+  "previous_successes_retained": 102,
+  "recovered_indices": [
+   1950,
+   2536,
+   3376,
+   4386,
+   4438,
+   5608,
+   5986,
+   6228,
+   7953,
+   9507,
+   10531,
+   11122,
+   11349,
+   12526,
+   13147,
+   13451,
+   13483,
+   13677,
+   13823,
+   14299,
+   14357,
+   14837,
+   14890,
+   15543,
+   15834,
+   16012,
+   16597,
+   16665,
+   16783,
+   17076,
+   17474,
+   17499,
+   17830,
+   17912,
+   18064,
+   18498,
+   19071,
+   19084,
+   19383,
+   20293,
+   20970,
+   21549,
+   22396,
+   22666,
+   23627,
+   23822,
+   24151,
+   24591,
+   24996,
+   25005,
+   25925,
+   26129,
+   26578,
+   26603,
+   27074,
+   27144,
+   27567,
+   27699,
+   28268,
+   29820,
+   30058,
+   30562,
+   30886,
+   31204,
+   31564,
+   32426,
+   32916,
+   33185,
+   33375,
+   34139,
+   34667,
+   35352,
+   35617,
+   35800,
+   35874,
+   36797,
+   37064,
+   37651,
+   37856,
+   38176,
+   40424,
+   41023,
+   41138,
+   41359,
+   41652,
+   41777,
+   42311,
+   42797,
+   43182,
+   43516,
+   43707,
+   43875,
+   44179,
+   44443,
+   46077,
+   46684,
+   47140,
+   47251,
+   47315,
+   47699,
+   48193,
+   48376,
+   49421,
+   50501,
+   51196,
+   51401,
+   51407,
+   53372,
+   53971,
+   54089,
+   55073,
+   55525,
+   56273,
+   56797,
+   56827,
+   58202
+  ]
+ }
 }
