@@ -5001,6 +5001,14 @@ step 9 unit roots and all 12,433 successful post-quotient unit roots matched.
 A unit can contain several declarations in an inductive block. The JSON
 report gives both denominators and each comparison by unit index.
 
+Release acceptance on main passed the formatting check and workspace Clippy
+with warnings denied. The release workspace tests had 367 passes, zero failures
+and 1 ignored measurement requiring a saved K proof. The recursive join
+and link proof tests passed within the 10 GiB memory scope, whose measured
+peak was 7,865,962,496 bytes. The JSON report contains the full table inventory,
+all 157 indexed outcomes, review resolutions and scratch sizes. The allocated
+footprint of this run's temporary files at acceptance was 2,121,973,760 bytes.
+
 ## 12. Security checklist
 
 Items a reviewer should verify for every AIR and every rule.
@@ -5058,10 +5066,15 @@ Items a reviewer should verify for every AIR and every rule.
     each member with `sel_i` as its validity flag. On an unselected row the shared columns are
     unconstrained and every multiplicity is zero. The test that the key keeps the interaction
     order protects completeness only. The kernel key stays within the recursion verifier's 256
-    AIRs; a test bounds it at 200.
+    AIRs. The current inventory test bounds K at 203 AIRs.
 16. **Adversarial coverage.** A new admission check in the port gets a case in section 11.14: a
     declaration that only this check rejects, the lenient switch that skips it, and the reason
     each trusted checker gives for rejecting the resulting or forged certificate.
+    For quotients, verify the pinned Eq block, the member template, and both
+    axiom sets on admission. Import openings bind the same package and type.
+    Each reduction must certify the constructor, the major position, the exact
+    three constructor arguments, parameter conversion and the ordered tail.
+    Sections 8.13 and 11.19 record the mutation tests and replay results.
 
 17. **Link (B1).** Apply items 1–6, 10, 11 and 14 to section 10.5. Check both weights on
     the private permutation buses, the required statement's fold and paired root, the bounded

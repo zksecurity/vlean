@@ -4683,5 +4683,67 @@
         null
       ]
     ]
+  },
+  "review_resolutions": {
+    "quotient_parameter_conversion": "Both reduction rows consume an optional lower-ranked DefEq for each of the carrier and relation, and a level-array equality for the carrier universe. The docs use the lift equation for lift and proof irrelevance at the converted motive for ind. This avoids a new opaque-application injectivity assumption.",
+    "quotient_origin": "The fixed Eq address commits the one-constructor block, its names and both types. ConstType(eq,1,type(eq)) and Check(member_type,S) are strictly earlier. A reference in a template reaches a lower-ranked constant provider even with duplicate local slots. The ordinary import assumption applies to the batch.",
+    "quotient_identity_and_axioms": "The kind and member index select the template and arity. The name, universe count and type are fixed on admission and import. Tests substitute every address, isolate a different Eq block, and change both the admission axiom-set inputs independently.",
+    "quotient_integration": "Removed obsolete refusal paths. Retained the decision 44 historical base-fragment predicate, documented separately from current coverage. The quotient coverage fixture expects four successful declarations. Added targeted import, conversion, arity, tail, universe, and missing-provider cases.",
+    "intake_limits": "The shared limits cover definitions and references in all six ID spaces and the effective circuit rank and numeric payload range. Boundary tests include the largest accepted sparse ID, a 28-bit reference/natural discriminator, and the preserved malformed Eq ID. Updated the reference-checker rank profile and DESIGN 11.9.",
+    "string_authentication": "Added the five importer-rederived pins, the per-position scalar provider and authenticated length. Nil, cons and the wrapper consume independent lower-ranked types. The final tests replace every head and use a separately stored right-hand constant.",
+    "string_port": "Both identified C++/Rust differences were fixed. A native regression directly exercises the malformed universe list and cheap-mode behavior. Paired native/shard/byte measurements are recorded above.",
+    "string_certificates_and_deletion": "Added certificates for all three uses, both equality orientations, lengths 0/1/6/7/14/15, NUL, repeated and supplementary characters. The tests include wrong nonzero digits, out-of-scope use, wrong arity and universes, a definitionally equal opposing alias with a different address, and fourteen individual scalar-provider deletions.",
+    "string_integration": "Added formal displays and consistent schema entries, updated old coverage descriptions and dropped terminal String refusal labels. The new group follows the existing selector groups. The recorder preserves the opposing head during its search. The guarded rule still proves the kernel equality. The K repair and the four quotient coverage expectations have independent evidence and commits."
+  },
+  "acceptance": {
+    "format_command": "cargo fmt --check",
+    "format_exit": 0,
+    "clippy_command": "cargo clippy --workspace --release --all-targets -- -D warnings -A clippy::needless_range_loop -A clippy::wrong_self_convention",
+    "clippy_exit": 0,
+    "test_command": "cargo test --workspace --release",
+    "test_exit": 0,
+    "passed": 367,
+    "failed": 0,
+    "ignored": 1,
+    "scope_limit_bytes": 10737418240,
+    "scope_peak_bytes": 7865962496,
+    "ignored_reasons": [
+      "test tests::measure_link ... ignored, requires an emitted Init certificate and its real_fit K proof"
+    ],
+    "workspace_includes": [
+      "vlean-join closed_init_tree",
+      "vlean-link real proof integration tests"
+    ]
+  },
+  "temporary_files": {
+    "groups": {
+      "target/next7*": {
+        "top_level_paths": 8,
+        "allocated_bytes_deduplicated_across_groups": 954368
+      },
+      "target/step7-*": {
+        "top_level_paths": 89,
+        "allocated_bytes_deduplicated_across_groups": 240660480
+      },
+      "target/step8-*": {
+        "top_level_paths": 27,
+        "allocated_bytes_deduplicated_across_groups": 350343168
+      },
+      "target/step6-*": {
+        "top_level_paths": 98,
+        "allocated_bytes_deduplicated_across_groups": 1529982976
+      },
+      "target/Step6String.*": {
+        "top_level_paths": 2,
+        "allocated_bytes_deduplicated_across_groups": 20480
+      },
+      "target/QuotientCases.*": {
+        "top_level_paths": 2,
+        "allocated_bytes_deduplicated_across_groups": 12288
+      }
+    },
+    "measured_allocated_bytes": 2121973760,
+    "estimated_reclaimable_bytes": 1801654272,
+    "note": "Coverage workers, certificates, filtered exports, logs and diagnostics from this run can be removed together after review. Shared hard links keep some blocks allocated. The original identifier regression fixture is tracked. The accounting excludes the protected benchmark and step 9 directories, the Cargo build directory and other workers\u2019 files."
   }
 }
