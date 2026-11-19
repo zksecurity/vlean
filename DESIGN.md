@@ -2119,8 +2119,8 @@ interaction slots summed at the backend minimum height. The Poseidon2 trace
 had 38,647 rows carrying at least one request and padded to 65,536. The cached
 DAG set the maximum height at 262,144. [Full link census](docs/reports/link-fit-init.json)
 
-Before the rebase, the benchmark at the change now recorded as `1572b07` regenerated the K proof and verified a fresh link
-under the independently derived trusted link VK. K took 52.247 s to prove and
+The pre-rebase run corresponding to `1572b07` regenerated the K proof and verified
+a fresh link under the independently derived trusted link VK. K took 52.247 s to prove and
 peaked at 7.57 GiB. Link took 30.045 s at load 11.96 and peaked at 4.14 GiB.
 Each stage had an 8 GiB cap. The repeat had 38,654 Poseidon2 rows carrying
 requests, the same padded heights and a 525,166-byte link proof.
@@ -2133,7 +2133,8 @@ compared with 38,647 and 38,654 in the two earlier runs. Proving took 28.95 s
 and the link stage peaked at 3.90 GiB. K fell from 92,276,234 to 58,236,144
 padded cells (34,040,090 fewer) and from 629,901 to 603,698 proof bytes.
 
-A fresh emission at `784285f` reproduced the 58,236,144 cells. The same declaration
+A fresh emission and K proof at `784285f` reproduced the 58,236,144 cells and
+603,698 proof bytes. The same declaration
 now emitted 158,759 rule rows, down from 437,979. The recorder gained scoped reuse of
 judgments and spine facts in `6d86e21` and `6873e83`. The following differences
 are measured from the two per-table censuses. Widths on the first four AIRs stayed
@@ -2164,10 +2165,10 @@ subjects use the importer’s cores in certificate order and the batch stratum.
 The tests also reject a mismatched K pin, a substituted cached digest and a
 missing cached entry. The small AIR fixtures use the backend constraint and bus
 debuggers. A bus test checks rejection on its selected bus. Several messages can
-share that bus. The coverage table below distinguishes row, lookup and bus checks. The fixtures supply fixed
-K limbs and recompute each requested compression independently. The CPU prover
-and native verifier also exercise each mutated boundary fixture with the
-backend's small test parameters. The distinct-K-key debugger test uses two
+share that bus. The coverage table below identifies the row, lookup and bus checks.
+The boundary fixtures supply fixed K limbs and recompute each requested compression
+independently. Fixtures using `bad_bus` or `bad_row` also require rejection by the
+small-parameter CPU prover or native verifier. The distinct-K-key debugger test uses two
 real key generations and isolates the stock pre-hash receive.
 [Positive proofs](crates/vlean-link/src/tests.rs) · [Attack tests](crates/vlean-link/src/tests/attacks.rs)
 
@@ -2196,6 +2197,72 @@ separately, checking the range bus for a negative gap and making the wrong-root 
 locally consistent before checking its bus. Its measurement review independently
 recomputed the query heights and stage totals and distinguished growth of the
 cached DAG from changes in child proof shape.
+
+**Constraint coverage.** The table covers all 83 scalar row equalities and 62
+registered interactions in the five link-specific AIRs. A digest equality spans
+eight scalar checks. A byte triple spans three lookups. Each row lists the test
+whose result changed when the indicated check was omitted during local AIR
+evaluation. The omission experiment used the debugger and symbolic builder
+only. It omitted one scalar equality or interaction at a time, including each
+individual limb inside a loop. The production prover used the original AIRs.
+
+`signed_interactions_by_row_kind` (shown as **signed** below) checks each bus's
+positive and negative unit counts separately on individual rows, independently
+of the trace generator's provider lists. `byte_columns_request_eight_bits`
+(**bytes**) checks the requested value, width and count with a distinct
+out-of-range value in each column. `link_air_inventory` detected all 145 single
+omissions. For 143 of them at least one additional test in the table also failed.
+Only the two redundant statement flag assertions had inventory-only coverage.
+Counts alone cannot detect a substitution that preserves them.
+The preceding fixture table names the debugger or bus that detected each change.
+The local tests below exercise row equalities or emitted messages in isolation
+from other tables.
+
+| AIR | Constraint or interaction | Deletion-sensitive test or argument |
+|---|---|---|
+| Statement | Boolean v | Redundant for row validity. The first row has v=1 and the transition sets v=0 on every subsequent row. Inventory detects deletion. |
+| Statement | First v=1, transition next.v=0 | `statement_requires_one_active_row` |
+| Statement | Consistency lookup, proof 0 | **signed** |
+| Statement | Imports and exports PV receives, 8 indexed limbs each | **signed** |
+| Statement | Byte triples s and n | **bytes** |
+| Statement | Boolean b | Redundant given boolean v and the other count gates. Nonzero b forces v=1. If b differs from 1 as well, the empty gate forces n=0 and the inverse equation forces b=0. Inventory detects deletion. |
+| Statement | b implies v=1 | `statement_export_flag_requires_active_row` |
+| Statement | On v, n × inverse = b. On empty, n=0 | `statement_export_count` |
+| Statement | Empty K export root, 8 limbs | `empty_kernel_export_digest` |
+| Statement | Empty public subject, 8 limbs (F4) | `empty_subject_is_tagged_empty` |
+| Statement | ImportEnd send and nonempty Tree root send | **signed** |
+| Import | Boolean short, long, end and their sum | `import_row_kind` |
+| Import | First live i=0 | `import_index_starts_at_zero` |
+| Import | Transition next.live=item | `import_item_requires_live_successor` |
+| Import | Last item=0 | `import_item_requires_next_row` |
+| Import | Item transition increments i and preserves s | `import_end_carries_index_stratum_fold_and_context` |
+| Import | First live A=0, 8 limbs (F2) | `first_import_accumulator_is_zero` |
+| Import | Item transition next.A=B and next.C=C, 8 limbs each | `import_end_carries_index_stratum_fold_and_context` |
+| Import | Short L=C, 8 limbs (F3) | `depth_zero_leaf_matches_context` |
+| Import | s=t+1+gap | `import_gap_equation` |
+| Import | Byte triples t and gap (F5) | **bytes** on all six limbs. `import_gap_requests_byte_check` checks the low gap limb for t=s=2 with the field equation satisfied. |
+| Import | Fold and tagged LEAF compression lookups | **signed** |
+| Import | Short d=0 | `short_import_has_zero_depth` |
+| Import | Long byte(d−1) | **bytes** |
+| Import | Long Path send, end ImportEnd receive | **signed** |
+| Path | Boolean more, last and their sum | `path_row_kind` |
+| Path | Live direction boolean | `path_direction_is_boolean` |
+| Path | Last r=1 | `last_rank_is_one` |
+| Path | Continuing byte(r−2) | `continuing_rank_requests_byte_check` |
+| Path | Live Path receive, continuing Path send | **signed** |
+| Path | Ordered pair and tagged NODE compression lookups | **signed** |
+| Path | Last out=C, 8 limbs (F1) | `last_path_output_matches_context` |
+| Leaf | Boolean v | `leaf_flag_is_boolean` |
+| Leaf | CORE and LEAF compression lookups, singleton Tree receive | **signed** |
+| Branch | Boolean v | `branch_flag_is_boolean` |
+| Branch | Byte triples n, gap and slack | **bytes**. `branch_slack_requests_byte_checks` checks each slack limb separately. |
+| Branch | gap=n−m−1 and slack=2m−n | `branch_split_equations` |
+| Branch | byte(23−e) | **bytes** |
+| Branch | Power lookup (e,m) | **signed** |
+| Branch | Tree receive for parent, sends for left and right children | **signed** |
+| Branch | Left/right compression and EXPORT_NODE tag for K, left/right compression and NODE tag for S | **signed** |
+
+[Local AIR tests](crates/vlean-link/src/tests/attacks/local.rs)
 
 **Regression checks.** In the pre-rebase run corresponding to `1572b07`, `cargo fmt --check` and
 `cargo clippy --workspace --release --all-targets -- -D warnings -A clippy::needless_range_loop -A clippy::wrong_self_convention`
