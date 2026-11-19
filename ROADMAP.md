@@ -203,6 +203,7 @@ The owner started steps 1 and 2 for `Init` on 2026-11-18.
       replay and AIR control recovered nine units. Before the final typing guard, the replay-only
       Mathlib shard 0/50 recovered 60 declarations relative to `331e1aa`.
       Section 11.16 records the rule costs, seeded sample and recursion fit.
+
 The coordinator moved step 9 ahead of steps 6 to 8 after the step 5 cap retries (decision 61).
 
 - [ ] **6. String literals** (C2): `try_string_lit_expansion` and string literal majors in iota.
@@ -211,8 +212,7 @@ The coordinator moved step 9 ahead of steps 6 to 8 after the step 5 cap retries 
 - [ ] **8. Remaining `Init` failure classes** from step 2, largest first (this closes "General
       non-nested admission" in C1). **Done when** the `Init` scan has no failure and the AIR
       debugger accepts the whole corpus.
-- [ ] **9. Recorder cost.** Reuse derived judgments, remove the per-slot scan of rule rows;
-      measure rows and memory per declaration on Mathlib. Moves earlier if scans are too slow.
+- [x] **9. Recorder cost.** Matched certificates had 68.6% fewer rule rows. Init shard replays rose from 524 to 541 and Mathlib shard replays from 11,405 to 12,181 declarations (section 11.17).
 - [ ] **10. Mathlib failure classes**, largest first. **Done when** every Mathlib declaration
       emits and replays, or is on a list with its cause (theorem unfolding, or too large for one
       proof with its measured size).

@@ -3728,6 +3728,147 @@ hash matched the live Init loader. The JSON includes the selected units, rule
 histograms, store lengths, ranked subtree counts and native cache hits.
 [Diagnostic measurements](docs/reports/recorder-cost.json)
 
+**Measured effects.** Each row in this table uses the declarations that replayed
+in both adjacent runs. All paired export roots matched. On the 37 common to the
+first and final runs, rule rows fell from 7,741,588 to 2,429,745 (68.6%) and
+instrumented emission fell from 801.2 to 169.5 worker-seconds (78.8%).
+Times are sums of instrumented emission seconds. The profiling binary is built
+with `cargo build --release -p vlean-coverage --features recorder-metrics`.
+Run `cargo run --release -p vlean-coverage --example recorder-census -- CERT.bin`
+on saved certificates to reproduce the per-rule census. The JSON records
+the selection seeds, indices, binary hashes and per-unit results. The runs used the same
+raised per-unit limits. Worker concurrency and concurrent machine load varied.
+
+| Change | Paired units | Rule rows before → after | Emission seconds before → after |
+|---|---:|---:|---:|
+| Scoped positive Check, Infer, Red, delta-step and oriented DefEq providers | 37 | 7,741,588 → 2,586,770 | 801.2 → 420.7 |
+| Memoised Spine, Apps and Concat rows | 42 | 3,176,193 → 2,986,380 | 650.1 → 657.8 |
+| Closed-subtree pruning and per-pass field validation | 42 | 2,986,380 → 2,986,380 | 657.8 → 240.2 |
+| One value-opening index per materialization | 45 | 3,400,889 → 3,400,889 | 432.4 → 500.4 |
+
+The judgment memo lives for one kernel reconstruction hook. Its key includes the
+ordered universe scope, kernel handles and operation mode. A checkpoint records
+the insertion count and rollback removes later providers. Reductions reuse only
+positive ranks without a pending refusal. A later hook starts with an empty
+judgment memo. Structural rows use the existing transaction journal. The type
+and local-variable checks still run for reachable variables. Repeated field
+validation shares results only while the arena, mappings and arrays are immutable.
+The slot index records exactly the constants seen in committed `red-delta` rows.
+There were zero native equal-head failure-cache hits in the Init sample and one
+in Mathlib. No negative cache was added.
+
+**Measured distributions.** Entries give median / p90 / p99 / maximum, using
+nearest ranks on replayed certificates. The shard used the plain release binary,
+and the diagnostic sample used the counters. Emission includes materialization.
+The largest store is measured separately for each certificate.
+
+| Population (certificates) | Rule rows | Largest store rows | Emission seconds |
+|---|---|---|---|
+| Init diagnostic before (29) | 123,184 / 510,280 / 655,481 / 655,481 | 26,880 / 81,470 / 88,633 / 88,633 | 14.976 / 80.607 / 106.247 / 106.247 |
+| Init diagnostic after (34) | 49,593 / 177,960 / 308,563 / 308,563 | 24,521 / 83,622 / 142,116 / 142,116 | 3.313 / 35.287 / 99.537 / 99.537 |
+| Mathlib diagnostic before (8) | 52,327 / 824,313 / 824,313 / 824,313 | 26,042 / 168,485 / 168,485 / 168,485 | 3.081 / 50.600 / 50.600 / 50.600 |
+| Mathlib diagnostic after (11) | 44,708 / 106,536 / 117,639 / 117,639 | 33,042 / 51,383 / 66,906 / 66,906 | 1.325 / 2.739 / 75.370 / 75.370 |
+| Combined diagnostic before (37) | 110,909 / 510,280 / 824,313 / 824,313 | 26,880 / 83,748 / 168,485 / 168,485 | 13.452 / 68.404 / 106.247 / 106.247 |
+| Combined diagnostic after (45) | 48,502 / 173,638 / 308,563 / 308,563 | 26,212 / 81,407 / 142,116 / 142,116 | 1.759 / 35.287 / 99.537 / 99.537 |
+| Combined diagnostic paired before (37) | 110,909 / 510,280 / 824,313 / 824,313 | 26,880 / 83,748 / 168,485 / 168,485 | 13.452 / 68.404 / 106.247 / 106.247 |
+| Combined diagnostic paired after (37) | 43,363 / 163,047 / 184,951 / 184,951 | 24,521 / 77,047 / 88,330 / 88,330 | 1.504 / 10.681 / 35.287 / 35.287 |
+| Init shard before (524) | 1,133 / 7,538 / 28,992 / 32,083 | 540 / 2,974 / 9,761 / 11,481 | 0.027 / 0.252 / 4.653 / 9.357 |
+| Init shard after (541) | 1,038 / 6,037 / 21,292 / 30,899 | 569 / 3,372 / 11,460 / 17,177 | 0.010 / 0.082 / 2.317 / 5.043 |
+| Init shard prior successes after (524) | 957 / 4,883 / 15,678 / 21,292 | 540 / 2,901 / 8,933 / 11,460 | 0.009 / 0.065 / 1.738 / 5.043 |
+
+**Regression controls.** The unchanged four-worker Init shard replayed 524 of
+586 units, with 59 cap hits and three refusals. Its first AIR run passed 523.
+`Int.gcd_neg` timed out during emission and passed the isolated default-cap AIR
+retry. An additional plain timing run reached the emission deadline at index
+6900, which replayed in 9.34 emission seconds on retry. The shard's baseline
+quantiles include that isolated timing. After the changes, both shard modes
+passed the same 541 units, with 42 capped and three uncovered. All 524 prior
+roots match. The 1,022 regenerated Std blocks match the archived reference and
+AIR export roots. `Int32.minValue_le` passed at default caps with 10,113 rows.
+
+Of the fixed 600 Init units, 218 replayed, 381 reached a cap and one reached
+a quotient import refusal. All 102 prior successes replayed. The Mathlib
+shard has 14,443 admission units containing 14,783 declarations. Replays
+increased from 11,405 to 12,181 declarations. Cap hits fell from 2,709 to
+1,723. Quotient refusals increased from 669 to 879 as 210 formerly capped
+declarations reached that step. Every prior passing unit still replayed.
+The elapsed rates were 19.35 and 17.29 admission units/s including loading,
+or 39.12 and 31.98 units/s after loading. The earlier run had 13 workers and
+a 20 GiB scope, the later run had 10 workers and a 14 GiB scope. Elapsed
+times were 746.2 and 835.5 s. Load and concurrent work differed. These rates
+do not isolate the effect of the recorder changes on throughput.
+
+The final Mathlib run peaked at 11.50 GiB for the whole scope. Its supervisor
+sampled worker-private anonymous charges every 100 ms. This includes retained
+worker memory from preceding units. The sample captured 6,958 of 11,858
+passing admission units, all 1,708 capped units and 743 of 877 refused units.
+Shorter units can finish between samples. The per-unit table in the JSON
+retains missing readings as null. Median / p90 / p99 / maximum sampled private
+memory in MiB was 309.0 / 376.9 / 505.5 / 507.4 on replays and
+308.4 / 376.8 / 506.2 / 590.2 on cap hits. Final Mathlib certificates had
+2,167 / 13,858 / 29,458 / 33,351 rule rows. Materialization can append
+opening and digest rows after the live recorder limit.
+
+**Raised-cap tail.** From the 381 default caps in the fixed 600, a uniform draw of 200 without replacement (seed 2026111910) gave 161 ok, 3 recorder-defect, 35 resource-limit, 1 uncovered. The scan ran eight interleaved selections of 25. The JSON lists every index, outcome and completed row count. The rule-row distribution on replays was 76,525 / 177,880 / 391,362 / 444,282. A live-row cap bounds recording and a deadline bounds search. Either can precede a smaller successful derivation. A K proof at app(24) depends on padded AIR heights, stacked columns and the key’s other bounds. The number of declarations that exceed proof capacity remains unknown.
+
+**Estimated scan times.** The default estimate charges one loader and multiplies measured post-load shard time by the shard modulus. The raised estimate replaces worker time for default caps with mean raised worker time in the sampled tail, then divides by measured worker utilization and raised concurrency. It includes prefix installation. Init uses 200 plain-release retries from the historical capped cohort. Mathlib uses the 17 instrumented diagnostic indices still capped on the final default shard. The mean raised worker costs were 30.76 and 12.81 seconds. The Mathlib estimate includes instrumentation overhead. The estimates assume those conditional tail costs apply to the full export and that worker utilization transfers across caps. Neither the systematic shards nor the concurrent timing runs supply an interval for total scan time.
+
+| Full export | Estimated default hours (workers) | Estimated raised hours (workers) |
+|---|---:|---:|
+| Init | 1.04 (4) | 13.7 (3) |
+| Mathlib | 6.38 (10) | 359.3 (1) |
+
+At three raised-cap workers the Mathlib estimate is 119.8 hours. The 195-hour historical estimate assumed three workers. One raised-cap Mathlib worker fit the present budget after loading.
+
+**What remains.** In the 45 final diagnostic certificates, 23,812 of
+3,400,889 rows (0.7%) are still exact repeats. The scoped memo expires between
+kernel hooks, and each transaction must supply all structural premises that survive
+rollback. The final census has 2,070,629 distinct substitution providers
+out of 3,377,077 distinct rows. Of these, 785,253
+are distinct closed-subterm skip providers. On fixed final derivations, discharging only
+those skips in consuming rules would lower the distinct row count by
+23.3% (factor 1.30). The
+consumer-side checks described above would require a rule change. The recorder uses
+the existing catalogue. The final equality graph has 597 two-edge
+opportunities among 44,636 distinct pairs.
+
+The raised-cap sample replayed 161/200 (80.5%). Of the 35 remaining cap
+hits, 34 reached the deadline and
+1 reached the live-row cap. Applying the observed
+17.5% to the 381-unit sampling population gives an estimated
+67 still capped at the higher limits. The names, phases, refusal classes,
+row counts on completion and scope peaks are in the JSON. On the default Mathlib
+shard, 1,647 of 1,708 capped units reached the live-row cap, 60 timed out in
+emission and one timed out in replay. No final row count exists for an interrupted
+emission.
+
+**Slot timing control.** A one-worker, four-index Init control used the same profile
+build settings, caps and inputs in the order before, after, after, before. Both
+versions produced 529,484 rows per pass. Across the two passes per build, time
+in the slot scan fell from 1.726 to 0.020 seconds and total materialization fell
+from 5.000 to 3.580 seconds. Wall time outside materialization varied across
+concurrent runs. The scope deadline ended the intermediate validation-only Init
+run after 39 units. The remaining index (57893) ran separately at identical limits.
+On the intermediate structural-only Mathlib build, `Primrec.snd` reached the
+120-second emission deadline after taking 119.57 seconds on the preceding build.
+The final build recorded it within the deadline.
+
+**Measured K trace sizes.** For the smallest, median and largest final Init diagnostic
+certificates, the 201-AIR app(24) trace builder gave the following dimensions. These
+runs used the pinned backend's common-column stacked layout. Proof generation and
+recursive verification were outside this measurement.
+
+| Init index | Rule rows | Padded main cells | Tallest AIR (padded rows) | Common stacked columns |
+|---:|---:|---:|---|---:|
+| 48376 | 1,875 | 1,533,270 | range16 (65,536) | 1 |
+| 42162 | 49,593 | 16,372,702 | range16 (65,536) | 1 |
+| 42702 | 308,563 | 104,933,456 | expression-2 (262,144) | 7 |
+
+During this work, the coordinator merged six step 5 review commits onto main. K now has 201 AIRs and a new verifying key. The four-worker Init
+AIR gate on this key reproduced all 541 passing indices and roots. All 1,022 Std
+reference roots also matched this AIR run, as did the extra raised-cap diagnostic
+certificates listed in the JSON.
+
 ## 12. Security checklist
 
 Items a reviewer should verify for every AIR and every rule.
