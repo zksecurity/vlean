@@ -6439,7 +6439,7 @@
     ],
     "layer_flag": 2,
     "output_depth": 2,
-    "verified_lifts": 129,
+    "verified_lifts": 193,
     "segments": [
       {
         "cumulative_lifts": 65,
@@ -6463,6 +6463,18 @@
         "output_sha256": "d5f92575564913ded7c8502cbbbd0b719904fd76f8bc92cb47e3039cefcd9f9d",
         "verified_lift_seconds": 1000.23,
         "scope_peak_bytes": 1274904576,
+        "proof_bytes": 267354
+      },
+      {
+        "cumulative_lifts": 193,
+        "lifts": 64,
+        "measurement_example_commit": "1d42a3a",
+        "input": "chain129.proof",
+        "input_sha256": "d5f92575564913ded7c8502cbbbd0b719904fd76f8bc92cb47e3039cefcd9f9d",
+        "output": "chain193.proof",
+        "output_sha256": "1bc983d38385661974761a793e1d5491d230d18f97934ef11bf98f7d320e1a6b",
+        "verified_lift_seconds": 1036.43,
+        "scope_peak_bytes": 1291534336,
         "proof_bytes": 267354
       }
     ]
