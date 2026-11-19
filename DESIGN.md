@@ -429,8 +429,9 @@ leaf = H(LEAF, core)
 
 Decided by the user on 2026-11-19 (Appendix A rows 66, 69, 71 and 72). Points marked
 "drafting choice" are the drafting agent's (row 73) and may be changed without the care owed to
-user rows. Nothing in this section is implemented yet. The crates `vlean-link` and `vlean-join`
-implement an earlier draft, kept in Appendix F and sections 10.5 to 10.8. Section 10.9 states
+user rows. **B1 status correction, 2026-11-19.** The link implements section 10.10 and is
+measured in section 10.12. The join still implements the earlier draft kept in Appendix F
+and sections 10.5 to 10.8. Section 10.9 states
 what the circuits must check for this section.
 
 ### 7.1 Tree
@@ -463,13 +464,13 @@ The accumulator constructors `leaf`, `node` and `E` use an overwrite sponge on s
 - Write fold(x, π) for the root obtained by folding x along a path π.
 
 The leaf has no stratum. Drafting choice: the `LEAF` tag keeps its value and the small field
-of its header, which held the stratum, is zero. `docs/hashing.md` section 7 and `vlean-hash` still describe the leaf with a stratum
-and change with the implementation.
+of its header, which held the stratum, is zero. **B1 status correction, 2026-11-19.** `docs/hashing.md` section 7 and
+`vlean-hash` now specify and implement these leaf and node formulas.
 
 ### 7.2 Statement
 
 Write **P → Q** for the following computational statement under the pinned keys
-(decision 77, pending user confirmation). Quantify over any fixed interpretation of the
+(decision 77, **B1 status correction:** confirmed by the user on 2026-11-19). Quantify over any fixed interpretation of the
 before-root assertions as declarations in the environment of section 5.2, consistently
 extended by the witnessed admissions. In each such interpretation, from any
 efficient party that outputs an accepted proof with public roots (P,Q), a declaration
@@ -3454,7 +3455,8 @@ used above. The workspace format check and release Clippy check passed.
 
 Status: requirements derived from section 7 by the drafting agent on 2026-11-19 (Appendix A
 row 73). Sections 10.10 and 10.11 specify the column-level layouts and record their
-independent review. Implementation and generated-key measurements remain open (Appendix E).
+independent review. **B1 status correction, 2026-11-19.** Section 10.12 records the implemented
+link and generated key. The join remains open in B2 (Appendix E).
 Sizes below are the preliminary requirements estimates. For budgeting, the reviewed
 layouts give 1,958 columns for L (42 spare) and 1,834 for each join key.
 
@@ -4071,12 +4073,28 @@ scope env VLEAN_LINK_CHILD="$PWD/target/b1-k" VLEAN_LINK_CERT="$cert" \
 ```
 
 **K pin.** The `vlean-join` example `keys` at `507786b` printed this cache commitment
-and pre-hash in canonical BabyBear limbs, in order.
+and pre-hash in canonical BabyBear limbs, in order. The same command after the
+link rewrite reproduced both arrays exactly.
 
 ```text
 cache    [275264102, 488625363, 39642526, 1383566871, 1366253783, 1834163934, 1926291706, 355694493]
 pre-hash [759949816, 127543777, 131902169, 1238353988, 1065106210, 1355980177, 279683713, 1495869908]
 ```
+
+**Review.** Claude Opus 5.5 independently checked the specification at `507786b`
+and reviewed the hashing changes, all link AIRs, witnesses and tests at `d0006ae`.
+It reported four findings. In the negative singleton tests the changed subtree also
+invalidated the append lookup. Commit `4e70d54` isolates L44 with a balanced Tree
+tuple and a valid leaf provision. The proof-count fixture substituted a synthetic
+provider for the stock AIR. Commit `55e308d` checks actual stock verifier rows for
+one and two copies of a K proof and checks the first-row constraint on an empty prefix.
+The legacy join's nonempty start needed its own byte request, and its empty path
+needed the endpoint comparison. Commit `00d1d6b` restores both. The fourth finding
+concerned stale implementation status in sections 7, 7.1 and 10.9. Those status
+corrections are marked in the text. The review found no missing constraint or bus.
+Mutation testing compares an independent field and signed-message oracle with
+each single deletion among 202 scalar equations and 62 registered interactions
+in the six custom AIRs.
 
 **Deviations from 10.10.** The implementation uses the specified equations, bus
 offsets, layouts and preset. The B1 clarifications in sections 10.9 and 10.10
