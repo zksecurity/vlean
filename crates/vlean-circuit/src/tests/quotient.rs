@@ -673,3 +673,83 @@ fn quotient_parameters_require_certified_conversion() {
         );
     }
 }
+
+#[test]
+fn quotient_lift_reduces_its_major_and_reapplies_the_tail_in_order() {
+    // The emitter proves this theorem by reducing the saturated head inside
+    // two applications. Certify the same step with the full kernel spine.
+    let mut c = emit(IND, &["quotLiftTail"]);
+    let mut row = c
+        .rules
+        .iter()
+        .find(|r| r.rule == "red-quot-lift")
+        .unwrap()
+        .clone();
+    assert_ne!(number(&row, "major"), number(&row, "mk"));
+    assert!(row.fields.contains_key("premise_2_rank"));
+    let vars = [1, 2].map(|i| {
+        c.stores
+            .expressions
+            .rows
+            .iter()
+            .find(|r| matches!(r.node.node, ExprNode::Fvar { level, .. } if level == i))
+            .unwrap()
+            .seq
+    });
+    let through = number(&row, "through");
+    let fx = number(&row, "fx");
+    let mut args = entries(&c, through);
+    args.extend(vars);
+    let (e, all) = spine(&mut c, number(&row, "head"), &args);
+    c.rules
+        .push(rule("concat-nil", &[("a", through), ("b", 0)]));
+    c.rules.push(rule("apps-nil", &[("f", fx), ("xs", 0)]));
+    let (mut p, mut q, mut g) = (0, through, fx);
+    for &x in &vars {
+        let xs = snoc(&mut c, p, x);
+        let full = snoc(&mut c, q, x);
+        let out = app(&mut c, g, x);
+        c.rules.push(rule(
+            "concat-snoc",
+            &[
+                ("a", through),
+                ("p", p),
+                ("x", x),
+                ("b", xs),
+                ("q", q),
+                ("out", full),
+            ],
+        ));
+        c.rules.push(rule(
+            "apps-snoc",
+            &[
+                ("f", fx),
+                ("p", p),
+                ("x", x),
+                ("xs", xs),
+                ("g", g),
+                ("out", out),
+            ],
+        ));
+        (p, q, g) = (xs, full, out);
+    }
+    assert_eq!(all, q);
+    for (key, value) in [("e", e), ("args", all), ("tail", p), ("e_prime", g)] {
+        set(&mut row, key, value);
+    }
+    c.rules.push(row.clone());
+    vlean_refcheck::check(&c).unwrap();
+    let m = Mutations::new();
+    m.honest(&c);
+
+    let first = app(&mut c, fx, vars[1]);
+    let swapped = app(&mut c, first, vars[0]);
+    set(&mut row, "e_prime", swapped);
+    c.rules.push(row);
+    rejected(
+        &m,
+        &c,
+        "missing structural premise Apps",
+        Expect::Bus(Bus::Apps),
+    );
+}
