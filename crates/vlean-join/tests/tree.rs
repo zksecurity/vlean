@@ -1,4 +1,6 @@
 //! Composition of four real Init batches with independently computed roots.
+#[path = "tree/negative.rs"]
+mod negative;
 use eyre::{ensure, Result};
 use openvm_stark_backend::{
     proof::Proof,
@@ -249,6 +251,7 @@ fn closed_init_tree() -> Result<()> {
         links.push(p);
     }
     ensure!(imports > 0);
+    negative::check_edges(&first, &recursive, &link, &pins, &links)?;
     let root = before;
     let plain = Mode::Replace(&[]);
     let left = first.prove(&links[..2], plain)?;
