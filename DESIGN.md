@@ -2630,6 +2630,30 @@ first compatible configuration reaching ≥100 bits on both actual keys. Repeat
 the fixed-point and trace checks, since changing a child's parameters changes
 the parent trace. Arity stays two.
 
+**Calculated fallback for a height overflow.** If the measured bottleneck
+requires 524,289–1,048,576 rows and the other bounds fit, the smallest
+power-of-two height increase is one bit. Keep l_skip=2 and increase n_stack
+from 17 to 18 on both join keys. With all other preset parameters fixed,
+the first OOD term would be 99.98371 bits, below target. Use
+`ListDecoding { m: 1 }` in place of m=2. Keep log_blowup=3, w_stack=512,
+folding/mu/query grinding 18/20/20, folding factor 16, degree cap 4 and the
+SDK final log-length cap 10. Recompute LogUp grinding with the SDK (18 bits).
+Evaluating the pinned calculator's reference formulas at the preset limits
+(50 AIRs, 2,000 columns, 1,000 constraints, 100 slots per AIR, maximum log
+height 20, n_logup bound 29) gives **100.52238 bits**. The limiting term is
+the first query/γ shift. The LogUp and first OOD terms give 100.63552 and
+101.45764 bits. As a cross-check the same calculation at the original preset
+gives 100.10797 bits. These are configuration estimates, independent of a B2 VK.
+
+The fallback's internal queries become (88,34,21) with 256 final coefficients.
+Two such children cost 76,456 final-query rows, padded to 131,072. Leaf queries
+stay fixed. Even two 2,048-stacked-column leaf children with two partitions each
+have at most 514 initial chunks combined, hence at most 970,432 initial-opening
+rows. Re-run `check_param_compatibility`, the full shape census and
+`calculate_from_vk` for each regenerated key before using the new pins.
+This fallback is conditional on height being the exceeded limit.
+[Soundness calculator](https://github.com/openvm-org/stark-backend/blob/a6b4761ad9a098f3a166740d22ad60b96400cd65/crates/stark-backend/src/soundness/calculator.rs)
+
 #### Attack cases and external interfaces
 
 **Argued soundness under section 10.5's structured binding assumption and
@@ -4476,7 +4500,8 @@ discharged, which yields an honest conditional proof.
    the cost with the real link logic, on the GPU engine, and with arity above two (join-for-link is
    at the internal preset's height limit with two children).
    Section 10.5 specifies the B1 relations and gives a conditional leaf estimate. Full-height K
-   and unpadded second-level query measurements come first; arity remains two for B1/B2. Section 10.7 calculates both two-child query heights.
+   and unpadded second-level query measurements come first; arity remains two for B1/B2.
+   Section 10.7 calculates both two-child query heights.
    The real J0 and J keys, live trace census and memory margins remain to be measured.
 6. **Level rules.** Closed: case-split certificates (decision 35), with soundness and completeness
    arguments in `docs/rules.md` section 5. The system accepts every inequality Lean's `is_geq`
@@ -4498,6 +4523,7 @@ discharged, which yields an honest conditional proof.
 12. **Whether block members should bind their derived info in the address** instead of in the leaf.
 13. **Aggregation layering.** Closed by the stack spike: two join keys, one shared AIR list of 42
     AIRs (section 10.3, item 3). The number is kept so that references stay valid.
+    Section 10.7 uses the 46-AIR production link inventory and requires a fixed-point check on the new J key.
 14. **Arrays.** Closed: snoc cells with a memoised walking lookup (decision 36, `docs/rules.md`
     sections 2.2, 2.4, 3.1).
 15. **Multi-provider buses in practice.** Closed by the stack spike: they work natively and
@@ -4508,7 +4534,8 @@ discharged, which yields an honest conditional proof.
     of depth difference instead of one. Fix, decided by the user on 2026-11-17 (decision 28): a
     vlean variant of `VerifierPvsAir` whose depth is one plus the larger child depth. To be built
     and reviewed in milestone M2. Children of different keys (a link proof next to a join proof) still need lifting
-    by unary joins. Section 10.7 specifies the depth and cache checks. Each lift changes
+    by unary joins.
+    Section 10.7 specifies the depth and cache checks. Each lift changes
     the subject, so the planner includes it before fixing the root for section 7.5.
 17. **Kernel AIR count exceeds the recursion verifier's limit** (review of 2026-11-18, at commit
     `0f5563e`; closed on 2026-11-18). With one AIR per rule, `KernelCircuit` registered 313 AIRs
@@ -4600,6 +4627,7 @@ discharged, which yields an honest conditional proof.
     import fold. Assess the work to produce two distinct reachable fold openings, including a
     nonempty prefix returning to the IV, or a false typed Merkle opening with free siblings.
     The eight-limb birthday estimate alone gives no reduction for these cases (section 10.5).
+    Include the composed import and context-subtree openings of section 10.7 in this assessment.
 
 ## Appendix A. Decision log
 
