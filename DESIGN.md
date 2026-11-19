@@ -2553,8 +2553,8 @@ each record by its member count.
 | Class | Evidence |
 |---|---|
 | `ok` | Emission and reference replay succeeded. The export root matches the ordered importer cores, and every import core occurs in the importer. |
-| `uncovered` | Quotient admission, a typed quotient-import failure, a successful theorem-unfolding retry, or failed emission after the native checker executed an operation in `docs/rules.md` section 13. |
-| `recorder-defect` | The opaque native check accepted, reconstruction failed and no uncovered step was identified. The record includes the recorder diagnostic. |
+| `uncovered` | The refused recorder step lacks a rule (sections 12 and 13 of the catalogue), or only the theorem-unfolding retry succeeded. |
+| `recorder-defect` | The opaque check accepted. Reconstruction failed at a covered step or returned an unclassified diagnostic (`other`). |
 | `replay-reject` | Reference replay failed or a public commitment disagreed with the importer. |
 | `resource-limit` | The recorder hit its live-row guard or the supervisor stopped the unit at its wall-time or private-memory cap. |
 | `kernel-reject` | Both native attempts failed. |
@@ -2564,10 +2564,11 @@ each record by its member count.
 The native opaque check runs first, including on blocks. An opaque rejection triggers a retry
 with theorem unfolding. On opaque acceptance, the worker attempts recording even when the
 native path used a missing step. Successful reconstruction can find a different path. For
-failed attempts the live-row guard takes precedence, followed by quotient admission, quotient
-import, then the lexicographically first observed missing step. The record preserves all
-observations. As in section 11.6, they include speculative native search and measure the
-executed path without proving that an operation is indispensable.
+failed attempts the live-row guard takes precedence. Otherwise the classification
+uses the typed refusal in the escaping recorder error. The iota probe preserves the
+error from its failed premise when the oracle confirms that the application reduces.
+A blocked projection or recursor major carries its refusal to the enclosing stuck
+reduction. Native observations in `steps` are separate and include speculative search.
 
 `--shard I/N` selects unit indices modulo N. `--air` also generates traces, runs the AIR
 debugger and compares the public values with reference replay. The primitive commitment is
@@ -2584,66 +2585,51 @@ expression index occupies shared pages. Workers intern scratch expressions separ
 SQLite spools out-of-order completions on disk while the supervisor continues dispatching.
 The current driver streams the available ordered prefix to NDJSON. An interrupted run leaves
 that prefix and the committed rows in `rows.sqlite` in the output directory.
-The RSS sampler sums resident pages of the driver, loader and live workers every 100 ms,
-counting shared pages in each resident process.
+With `--delegated-memory`, the supervisor places each fork in a separate Linux cgroup
+before dispatching its first unit. Every 100 ms it reads the anonymous memory charge in
+`memory.stat`. The loader retains the charge for inherited pages. A worker pays for
+copy-on-write faults, its prefix and retained scratch. The whole-scope `memory.peak`
+includes the loader, supervisor, all workers, kernel memory and file cache charged to the
+scope. Without a delegated scope, the supervisor samples private clean and dirty pages
+for the cap and sums PSS across processes for the peak. Start and end load averages
+are the Linux one-, five- and fifteen-minute values. The unit deadline starts after the
+worker installs its prefix. Interner inserts go into scratch tables separate from the
+loaded export. Rollback removes temporary names by index.
 
-The shared arena grows with distinct expressions, names and levels. Frozen interfaces and
-worker prefixes grow with declaration count. Output disk grows with completed units. The
-current driver sizes concurrency from available memory, loader RSS and the private worker
-caps (`--working-set-mib` defaults to 16,384). Private-resident checks read `smaps_rollup`
-when worker RSS exceeds the private cap. Their cost on a Mathlib-sized arena remains unmeasured. Mathlib's earlier port run loaded 107,075,511
-expressions and recorded no checking result. Its importer alone peaked at 7,773,596 KiB.
-The whole-export Mathlib measurement is pending.
+On this host, 20 reads of `smaps_rollup` on an idle child sharing a resident 8 GiB
+anonymous mapping with the parent took 111 ms at the median and 125 ms at maximum
+(4 KiB pages, THP disabled for the mapping). Reading and parsing the loader cgroup's
+anonymous charge took 25 µs at the median over 500 reads.
 
-**Pinned Init baseline, 2026-11-19.** The run at `363dad9` visited 58,547 units and all
-59,979 importer declarations in 1,263.026 s. Sampled aggregate peak RSS was 9.055 GiB.
-All 605 blocks (2,037 members) replayed. In total, 53,037 declarations replayed, 6,785
-hit a cap (6,176 live rows, 603 wall time, six private memory), 136 were uncovered and
-21 had recorder defects. All native opaque checks accepted. There were zero reference
-rejections, public commitment mismatches or unexpected worker exits.
+For the measured scans, prefix the coverage command with
+`systemd-run --user --scope -q -p Delegate=memory -p MemoryMax=20G` and pass
+`--delegated-memory`. To reproduce the reports, choose fresh output directories.
+For each export, run the default scan into BASE. For Mathlib, select `--shard 0/50`.
+Then run the following commands, substituting paths for the capitalized names.
 
-The historical scan assigned 136 declarations to its uncovered class. Direct evidence identifies a quotient import
-or admission. For the other groups, the names describe the full set of uncovered operations
-observed during native search. These counts describe the old classifier and cannot establish which reduction the recorder refused.
+```sh
+python3 -B scripts/report-coverage-init.py BASE --select capped --output CAPPED.json
+systemd-run --user --scope -q -p Delegate=memory -p MemoryMax=20G target/release/vlean-coverage EXPORT RAISED --indices CAPPED.json --delegated-memory --max-rows 1048576 --seconds 120 --private-mib 4096 --working-set-mib 20480
+python3 -B scripts/report-coverage-init.py BASE --raised RAISED --output REPORT.json
+```
 
-| Typed failure or set of observed steps | Declarations |
-|---|---:|
-| Quotient import | 77 |
-| Quotient reduction only | 32 |
-| String literal projection major only | 13 |
-| Quotient admission | 4 |
-| `Nat.succ` and a String literal projection major | 3 |
-| `Nat.succ` and `Nat.beq` | 3 |
-| `Nat.succ` only | 1 |
-| `Nat.succ`, `Nat.beq` and quotient reduction | 1 |
-| `Nat.succ`, quotient reduction and `Nat.sub` | 1 |
-| `Nat.beq`, a String literal projection major and `Nat.sub` | 1 |
+For the Mathlib debugger selection, run the generator with
+`BASE --select air200 --output AIR.json`. Run the harness with
+`--indices AIR.json --air` into a third directory, and pass that directory with
+`--air` when combining the scans. The generator checks the member lists of
+all cap retries and checks the 200 AIR outcomes. It reads only the named directories.
+Size distributions use nearest ranks among replayed certificates. The largest store
+is the largest of expressions, levels, both array stores, axiom sets and slots.
+Each block contributes one certificate to these distributions. Observation tables count
+declarations once per observed step, weighting each block by its member count.
 
-For example, `Nat.succ` evaluation also occurred in 2,012 successful declarations.
-The nine multi-step cases have no unique causal attribution from this scan. Of the 21 historical recorder defects, independent inspection identified ten quotient reductions and eleven structure-eta major mismatches on `Subtype.rec`. The latter reached the existing eta rule and refused syntactically different universe lists.
-
-Over the 51,605 replayed certificates, rule rows at the median, 99th percentile and maximum
-were 1,146, 26,962 and 32,964. Largest-store sizes at those points were 543, 9,166 and
-16,535 rows. `Int.sq_nonneg` was largest by rule rows. Shard 0/100 reproduced every
-non-timing field across 586 units at the default budgets (32.044 s and 32.213 s), and its
-classes matched the full run. After the supervisor review, two default runs reproduced those
-classes again (31.731 s and 33.277 s). Two four-worker runs with a 60-second deadline matched each other
-(136.196 s and 136.693 s). All 516 replayed
-certificates on that shard, covering 531 declarations, passed the AIR debugger in 126.228 s.
-With 262,144 live rows, 90 seconds and 1,536 MiB per worker, seven of 22 stratified cap hits
-replayed (four of eight row-limited, three of eight time-limited, zero of six memory-limited).
-The baseline size distribution excludes capped attempts. A separate v9 compatibility check
-reconstructed all 60 v9 successes that hit the baseline row cap, including
-`Lean.Grind.Config.mk.injEq` at 261,853 rows. Together with 22,698 baseline successes this
-accounts for all 22,758 historical emitting names. A bincode sample from each old v9 shard
-failed current decoding after the certificate version removal (`8d5ba51`). The corpus was
-retained. The earlier `Std` regression is documented in section 11.13. Commands,
-examples, the complete sample and all 50 size leaders accompany the baseline. Rebuild the
-archived report with `python3 -B scripts/report-coverage-init.py`. Its `--selections` mode
-recreates the index files for the follow-ups from the full run, first reference shard and v9
-manifest. Run `python3 -B scripts/test-coverage.py` after building the release binary to test
-the Linux supervisor.
-[Whole-export Init measurements](docs/reports/coverage-init.json)
+The superseded `Init` scan at `363dad9` reported 53,037 replayed declarations,
+6,785 cap hits and 157 other failures. Its summary omitted tree cleanliness, and
+its primary failure labels sometimes came from incidental native observations.
+The two historical four-worker runs at a 60-second deadline matched each other.
+The 1,022-block `Std` corpus belongs to the separate regression in section 11.13.
+Run `python3 -B scripts/test-coverage.py` after building the release binary to
+exercise the supervisor.
 
 ## 12. Security checklist
 
