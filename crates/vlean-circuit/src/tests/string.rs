@@ -823,10 +823,11 @@ fn literal_hash_checks_unicode_scalar_boundaries() {
                 legal,
                 "digit={digit:#x}, high={high}"
             );
-            assert!(ranges.len().is_multiple_of(3));
-            for limbs in ranges.chunks_exact(3) {
+            let (splits, remainder) = ranges.as_chunks::<3>();
+            assert!(remainder.is_empty());
+            for &[_, high_limb, _] in splits {
                 use openvm_stark_backend::air_builders::symbolic::SymbolicExpressionNode;
-                let SymbolicExpressionNode::Variable(hi) = &dag.constraints.nodes[limbs[1]] else {
+                let SymbolicExpressionNode::Variable(hi) = &dag.constraints.nodes[high_limb] else {
                     panic!("expected a literal-hash high limb");
                 };
                 row[hi.index] = F::from_u32(row[hi.index].as_canonical_u32() & 0xfff);
