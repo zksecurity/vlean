@@ -1,0 +1,6413 @@
+{
+  "implementation": "aa7133a",
+  "measurement_example": "27e4d6290730585a62b10c79fe3f671064e6c721",
+  "keys": {
+    "J": {
+      "cache": [
+        806430794,
+        1077538467,
+        226330282,
+        919309199,
+        353870990,
+        1798220518,
+        173972236,
+        1191699077
+      ],
+      "pre_hash": [
+        998271216,
+        479479737,
+        1591843406,
+        379032479,
+        1988819754,
+        1471804765,
+        576059015,
+        1327720974
+      ]
+    },
+    "J0": {
+      "cache": [
+        1155600413,
+        1537384179,
+        1521237068,
+        1013413186,
+        1555452702,
+        16013359,
+        1557463807,
+        303818471
+      ],
+      "pre_hash": [
+        1929854460,
+        1704305950,
+        1379695190,
+        1826819310,
+        10825288,
+        1344508705,
+        12839905,
+        372360342
+      ]
+    },
+    "J0_bits": {
+      "constraint_batching": 112.6407273637374,
+      "gkr_batching": 123.62756238530045,
+      "gkr_sumcheck": 122.04259988457929,
+      "logup": 100.89836804188201,
+      "stacked_reduction": 108.96485636681803,
+      "total": 100.10797271072457,
+      "whir": 100.10797271072457,
+      "whir_ood": 100.98370619552573,
+      "zerocheck": 116.89874369480457
+    },
+    "J_bits": {
+      "constraint_batching": 112.6407273637374,
+      "gkr_batching": 123.62756238530045,
+      "gkr_sumcheck": 122.04259988457929,
+      "logup": 100.89836804188201,
+      "stacked_reduction": 108.96485636681803,
+      "total": 100.10797271072457,
+      "whir": 100.10797271072457,
+      "whir_ood": 100.98370619552573,
+      "zerocheck": 116.89874369480457
+    },
+    "K": {
+      "cache": [
+        275264102,
+        488625363,
+        39642526,
+        1383566871,
+        1366253783,
+        1834163934,
+        1926291706,
+        355694493
+      ],
+      "pre_hash": [
+        759949816,
+        127543777,
+        131902169,
+        1238353988,
+        1065106210,
+        1355980177,
+        279683713,
+        1495869908
+      ]
+    },
+    "L": {
+      "cache": [
+        667514504,
+        733553722,
+        1622573207,
+        68395303,
+        1384668558,
+        1850093544,
+        619777494,
+        261483136
+      ],
+      "pre_hash": [
+        892085260,
+        622999406,
+        1698641009,
+        287117949,
+        712205073,
+        92404907,
+        798047897,
+        1671240527
+      ]
+    }
+  },
+  "inventory_columns_slots_constraints": [
+    [
+      71,
+      69,
+      160
+    ],
+    [
+      39,
+      40,
+      34
+    ],
+    [
+      2,
+      1,
+      2
+    ],
+    [
+      36,
+      26,
+      16
+    ],
+    [
+      29,
+      17,
+      41
+    ],
+    [
+      24,
+      14,
+      46
+    ],
+    [
+      33,
+      14,
+      60
+    ],
+    [
+      41,
+      10,
+      65
+    ],
+    [
+      25,
+      3,
+      65
+    ],
+    [
+      17,
+      5,
+      48
+    ],
+    [
+      17,
+      3,
+      25
+    ],
+    [
+      16,
+      3,
+      31
+    ],
+    [
+      32,
+      7,
+      68
+    ],
+    [
+      37,
+      13,
+      94
+    ],
+    [
+      25,
+      10,
+      42
+    ],
+    [
+      40,
+      8,
+      83
+    ],
+    [
+      44,
+      17,
+      84
+    ],
+    [
+      301,
+      2,
+      282
+    ],
+    [
+      38,
+      6,
+      22
+    ],
+    [
+      46,
+      78,
+      128
+    ],
+    [
+      8,
+      4,
+      18
+    ],
+    [
+      2,
+      1,
+      3
+    ],
+    [
+      26,
+      19,
+      19
+    ],
+    [
+      46,
+      30,
+      38
+    ],
+    [
+      45,
+      21,
+      59
+    ],
+    [
+      10,
+      7,
+      17
+    ],
+    [
+      63,
+      22,
+      98
+    ],
+    [
+      27,
+      13,
+      54
+    ],
+    [
+      57,
+      21,
+      69
+    ],
+    [
+      35,
+      17,
+      57
+    ],
+    [
+      51,
+      8,
+      89
+    ],
+    [
+      16,
+      5,
+      24
+    ],
+    [
+      46,
+      31,
+      28
+    ],
+    [
+      38,
+      19,
+      47
+    ],
+    [
+      32,
+      5,
+      51
+    ],
+    [
+      89,
+      13,
+      145
+    ],
+    [
+      28,
+      4,
+      42
+    ],
+    [
+      31,
+      4,
+      15
+    ],
+    [
+      34,
+      13,
+      19
+    ],
+    [
+      45,
+      5,
+      120
+    ],
+    [
+      4,
+      2,
+      5
+    ],
+    [
+      16,
+      2,
+      44
+    ],
+    [
+      76,
+      7,
+      62
+    ],
+    [
+      45,
+      5,
+      38
+    ],
+    [
+      51,
+      12,
+      43
+    ]
+  ],
+  "cases": {
+    "left": {
+      "child_before_roots": [
+        [
+          561177320,
+          1701734769,
+          482510733,
+          437877422,
+          1693049846,
+          1247740528,
+          1562677254,
+          433906340
+        ],
+        [
+          1662477368,
+          1969367213,
+          1841605171,
+          1341605473,
+          316278618,
+          1188001917,
+          1839240699,
+          341409762
+        ]
+      ],
+      "child_depths": [
+        0,
+        0
+      ],
+      "child_flag": 0,
+      "child_stacked_widths": [
+        [
+          14,
+          2
+        ],
+        [
+          13,
+          2
+        ]
+      ],
+      "lifted_interactions": 4995460,
+      "load_before_prove": "6.84 8.05 7.95 1/594 4047836",
+      "proof_bytes": 614938,
+      "prove_seconds": 28.58549702,
+      "replace_levels": 0,
+      "scope_peak_bytes": 3937869824,
+      "stacked_widths": [
+        97,
+        1
+      ],
+      "statement": [
+        561177320,
+        1701734769,
+        482510733,
+        437877422,
+        1693049846,
+        1247740528,
+        1562677254,
+        433906340,
+        1848198671,
+        200841770,
+        851495158,
+        136463325,
+        693174636,
+        1978894346,
+        1913933345,
+        1033728083
+      ],
+      "tables": [
+        {
+          "air": 0,
+          "columns": 71,
+          "constraints": 160,
+          "height": 2,
+          "live_or_reserved": 2,
+          "name": "KeyAir",
+          "slots": 69
+        },
+        {
+          "air": 1,
+          "columns": 39,
+          "constraints": 34,
+          "height": 1,
+          "live_or_reserved": 1,
+          "name": "StatementAir",
+          "slots": 40
+        },
+        {
+          "air": 2,
+          "columns": 2,
+          "constraints": 2,
+          "height": 1,
+          "live_or_reserved": 0,
+          "name": "UnsetPvsAir",
+          "slots": 1
+        },
+        {
+          "air": 3,
+          "columns": 36,
+          "constraints": 16,
+          "height": 32768,
+          "live_or_reserved": 24821,
+          "name": "SymbolicExpressionAir<BabyBearParameters>",
+          "slots": 26
+        },
+        {
+          "air": 4,
+          "columns": 29,
+          "constraints": 41,
+          "height": 128,
+          "live_or_reserved": 94,
+          "name": "FractionsFolderAir",
+          "slots": 17
+        },
+        {
+          "air": 5,
+          "columns": 24,
+          "constraints": 46,
+          "height": 256,
+          "live_or_reserved": 152,
+          "name": "UnivariateSumcheckAir",
+          "slots": 14
+        },
+        {
+          "air": 6,
+          "columns": 33,
+          "constraints": 60,
+          "height": 256,
+          "live_or_reserved": 168,
+          "name": "MultilinearSumcheckAir",
+          "slots": 14
+        },
+        {
+          "air": 7,
+          "columns": 41,
+          "constraints": 65,
+          "height": 64,
+          "live_or_reserved": 42,
+          "name": "EqNsAir",
+          "slots": 10
+        },
+        {
+          "air": 8,
+          "columns": 25,
+          "constraints": 65,
+          "height": 32768,
+          "live_or_reserved": 26670,
+          "name": "Eq3bAir",
+          "slots": 3
+        },
+        {
+          "air": 9,
+          "columns": 17,
+          "constraints": 48,
+          "height": 32,
+          "live_or_reserved": 30,
+          "name": "EqSharpUniAir",
+          "slots": 5
+        },
+        {
+          "air": 10,
+          "columns": 17,
+          "constraints": 25,
+          "height": 32,
+          "live_or_reserved": 32,
+          "name": "EqSharpUniReceiverAir",
+          "slots": 3
+        },
+        {
+          "air": 11,
+          "columns": 16,
+          "constraints": 31,
+          "height": 16,
+          "live_or_reserved": 10,
+          "name": "EqUniAir",
+          "slots": 3
+        },
+        {
+          "air": 12,
+          "columns": 32,
+          "constraints": 68,
+          "height": 512,
+          "live_or_reserved": 282,
+          "name": "ExpressionClaimAir",
+          "slots": 7
+        },
+        {
+          "air": 13,
+          "columns": 37,
+          "constraints": 94,
+          "height": 16384,
+          "live_or_reserved": 10210,
+          "name": "InteractionsFoldingAir",
+          "slots": 13
+        },
+        {
+          "air": 14,
+          "columns": 25,
+          "constraints": 42,
+          "height": 8192,
+          "live_or_reserved": 5406,
+          "name": "ConstraintsFoldingAir",
+          "slots": 10
+        },
+        {
+          "air": 15,
+          "columns": 40,
+          "constraints": 83,
+          "height": 32,
+          "live_or_reserved": 28,
+          "name": "EqNegAir",
+          "slots": 8
+        },
+        {
+          "air": 16,
+          "columns": 44,
+          "constraints": 84,
+          "height": 8192,
+          "live_or_reserved": 6847,
+          "name": "TranscriptAir",
+          "slots": 17
+        },
+        {
+          "air": 17,
+          "columns": 301,
+          "constraints": 282,
+          "height": 65536,
+          "live_or_reserved": 44066,
+          "name": "Poseidon2Air<BabyBearParameters>, 1>",
+          "slots": 2
+        },
+        {
+          "air": 18,
+          "columns": 38,
+          "constraints": 22,
+          "height": 32768,
+          "live_or_reserved": 27578,
+          "name": "MerkleVerifyAir",
+          "slots": 6
+        },
+        {
+          "air": 19,
+          "columns": 46,
+          "constraints": 128,
+          "height": 128,
+          "live_or_reserved": 96,
+          "name": "ProofShapeAir<4, 8>",
+          "slots": 78
+        },
+        {
+          "air": 20,
+          "columns": 8,
+          "constraints": 18,
+          "height": 256,
+          "live_or_reserved": 164,
+          "name": "PublicValuesAir",
+          "slots": 4
+        },
+        {
+          "air": 21,
+          "columns": 2,
+          "constraints": 3,
+          "height": 256,
+          "live_or_reserved": 256,
+          "name": "RangeCheckerAir<8>",
+          "slots": 1
+        },
+        {
+          "air": 22,
+          "columns": 26,
+          "constraints": 19,
+          "height": 2,
+          "live_or_reserved": 2,
+          "name": "GkrInputAir",
+          "slots": 19
+        },
+        {
+          "air": 23,
+          "columns": 46,
+          "constraints": 38,
+          "height": 64,
+          "live_or_reserved": 48,
+          "name": "GkrLayerAir",
+          "slots": 30
+        },
+        {
+          "air": 24,
+          "columns": 45,
+          "constraints": 59,
+          "height": 1024,
+          "live_or_reserved": 552,
+          "name": "GkrLayerSumcheckAir",
+          "slots": 21
+        },
+        {
+          "air": 25,
+          "columns": 10,
+          "constraints": 17,
+          "height": 2,
+          "live_or_reserved": 2,
+          "name": "GkrXiSamplerAir",
+          "slots": 7
+        },
+        {
+          "air": 26,
+          "columns": 63,
+          "constraints": 98,
+          "height": 4096,
+          "live_or_reserved": 3916,
+          "name": "OpeningClaimsAir",
+          "slots": 22
+        },
+        {
+          "air": 27,
+          "columns": 27,
+          "constraints": 54,
+          "height": 64,
+          "live_or_reserved": 62,
+          "name": "UnivariateRoundAir",
+          "slots": 13
+        },
+        {
+          "air": 28,
+          "columns": 57,
+          "constraints": 69,
+          "height": 64,
+          "live_or_reserved": 34,
+          "name": "SumcheckRoundsAir",
+          "slots": 21
+        },
+        {
+          "air": 29,
+          "columns": 35,
+          "constraints": 57,
+          "height": 4096,
+          "live_or_reserved": 4096,
+          "name": "StackingClaimsAir",
+          "slots": 17
+        },
+        {
+          "air": 30,
+          "columns": 51,
+          "constraints": 89,
+          "height": 16,
+          "live_or_reserved": 10,
+          "name": "EqBaseAir",
+          "slots": 8
+        },
+        {
+          "air": 31,
+          "columns": 16,
+          "constraints": 24,
+          "height": 8192,
+          "live_or_reserved": 5873,
+          "name": "EqBitsAir",
+          "slots": 5
+        },
+        {
+          "air": 32,
+          "columns": 46,
+          "constraints": 28,
+          "height": 8,
+          "live_or_reserved": 6,
+          "name": "WhirRoundAir",
+          "slots": 31
+        },
+        {
+          "air": 33,
+          "columns": 38,
+          "constraints": 47,
+          "height": 32,
+          "live_or_reserved": 24,
+          "name": "SumcheckAir",
+          "slots": 19
+        },
+        {
+          "air": 34,
+          "columns": 32,
+          "constraints": 51,
+          "height": 1024,
+          "live_or_reserved": 566,
+          "name": "WhirQueryAir",
+          "slots": 5
+        },
+        {
+          "air": 35,
+          "columns": 89,
+          "constraints": 145,
+          "height": 16384,
+          "live_or_reserved": 11328,
+          "name": "InitialOpenedValuesAir",
+          "slots": 13
+        },
+        {
+          "air": 36,
+          "columns": 28,
+          "constraints": 42,
+          "height": 8192,
+          "live_or_reserved": 5280,
+          "name": "NonInitialOpenedValuesAir",
+          "slots": 4
+        },
+        {
+          "air": 37,
+          "columns": 31,
+          "constraints": 15,
+          "height": 16384,
+          "live_or_reserved": 8490,
+          "name": "WhirFoldingAir",
+          "slots": 4
+        },
+        {
+          "air": 38,
+          "columns": 34,
+          "constraints": 19,
+          "height": 2048,
+          "live_or_reserved": 2046,
+          "name": "FinalPolyMleEvalAir",
+          "slots": 13
+        },
+        {
+          "air": 39,
+          "columns": 45,
+          "constraints": 120,
+          "height": 524288,
+          "live_or_reserved": 295448,
+          "name": "FinalPolyQueryEvalAir",
+          "slots": 5
+        },
+        {
+          "air": 40,
+          "columns": 4,
+          "constraints": 5,
+          "height": 32,
+          "live_or_reserved": 32,
+          "name": "PowerCheckerAir<2, 32>",
+          "slots": 2
+        },
+        {
+          "air": 41,
+          "columns": 16,
+          "constraints": 44,
+          "height": 32768,
+          "live_or_reserved": 19200,
+          "name": "ExpBitsLenAir",
+          "slots": 2
+        },
+        {
+          "air": 42,
+          "columns": 76,
+          "constraints": 62,
+          "height": 1,
+          "live_or_reserved": 1,
+          "name": "DoubleAir",
+          "slots": 7
+        },
+        {
+          "air": 43,
+          "columns": 45,
+          "constraints": 38,
+          "height": 0,
+          "live_or_reserved": 0,
+          "name": "PathAir",
+          "slots": 5
+        },
+        {
+          "air": 44,
+          "columns": 51,
+          "constraints": 43,
+          "height": 0,
+          "live_or_reserved": 0,
+          "name": "ItemAir",
+          "slots": 12
+        }
+      ],
+      "trace_seconds": 2.138287225,
+      "vk_bits": 100.10797271072457
+    },
+    "right": {
+      "child_before_roots": [
+        [
+          1848198671,
+          200841770,
+          851495158,
+          136463325,
+          693174636,
+          1978894346,
+          1913933345,
+          1033728083
+        ],
+        [
+          1706673897,
+          793768136,
+          126468664,
+          1059336615,
+          29444760,
+          1253831008,
+          1459170255,
+          603899494
+        ]
+      ],
+      "child_depths": [
+        0,
+        0
+      ],
+      "child_flag": 0,
+      "child_stacked_widths": [
+        [
+          13,
+          2
+        ],
+        [
+          13,
+          2
+        ]
+      ],
+      "lifted_interactions": 4995460,
+      "load_before_prove": "7.35 8.04 7.95 1/584 4048052",
+      "proof_bytes": 614938,
+      "prove_seconds": 28.435483802,
+      "replace_levels": 0,
+      "scope_peak_bytes": 3931361280,
+      "stacked_widths": [
+        97,
+        1
+      ],
+      "statement": [
+        1848198671,
+        200841770,
+        851495158,
+        136463325,
+        693174636,
+        1978894346,
+        1913933345,
+        1033728083,
+        1338862082,
+        90554697,
+        1989571289,
+        1967689827,
+        1382206865,
+        1614144397,
+        1720690395,
+        1683045080
+      ],
+      "tables": [
+        {
+          "air": 0,
+          "columns": 71,
+          "constraints": 160,
+          "height": 2,
+          "live_or_reserved": 2,
+          "name": "KeyAir",
+          "slots": 69
+        },
+        {
+          "air": 1,
+          "columns": 39,
+          "constraints": 34,
+          "height": 1,
+          "live_or_reserved": 1,
+          "name": "StatementAir",
+          "slots": 40
+        },
+        {
+          "air": 2,
+          "columns": 2,
+          "constraints": 2,
+          "height": 1,
+          "live_or_reserved": 0,
+          "name": "UnsetPvsAir",
+          "slots": 1
+        },
+        {
+          "air": 3,
+          "columns": 36,
+          "constraints": 16,
+          "height": 32768,
+          "live_or_reserved": 24821,
+          "name": "SymbolicExpressionAir<BabyBearParameters>",
+          "slots": 26
+        },
+        {
+          "air": 4,
+          "columns": 29,
+          "constraints": 41,
+          "height": 128,
+          "live_or_reserved": 94,
+          "name": "FractionsFolderAir",
+          "slots": 17
+        },
+        {
+          "air": 5,
+          "columns": 24,
+          "constraints": 46,
+          "height": 256,
+          "live_or_reserved": 152,
+          "name": "UnivariateSumcheckAir",
+          "slots": 14
+        },
+        {
+          "air": 6,
+          "columns": 33,
+          "constraints": 60,
+          "height": 256,
+          "live_or_reserved": 168,
+          "name": "MultilinearSumcheckAir",
+          "slots": 14
+        },
+        {
+          "air": 7,
+          "columns": 41,
+          "constraints": 65,
+          "height": 64,
+          "live_or_reserved": 42,
+          "name": "EqNsAir",
+          "slots": 10
+        },
+        {
+          "air": 8,
+          "columns": 25,
+          "constraints": 65,
+          "height": 32768,
+          "live_or_reserved": 26670,
+          "name": "Eq3bAir",
+          "slots": 3
+        },
+        {
+          "air": 9,
+          "columns": 17,
+          "constraints": 48,
+          "height": 32,
+          "live_or_reserved": 30,
+          "name": "EqSharpUniAir",
+          "slots": 5
+        },
+        {
+          "air": 10,
+          "columns": 17,
+          "constraints": 25,
+          "height": 32,
+          "live_or_reserved": 32,
+          "name": "EqSharpUniReceiverAir",
+          "slots": 3
+        },
+        {
+          "air": 11,
+          "columns": 16,
+          "constraints": 31,
+          "height": 16,
+          "live_or_reserved": 10,
+          "name": "EqUniAir",
+          "slots": 3
+        },
+        {
+          "air": 12,
+          "columns": 32,
+          "constraints": 68,
+          "height": 512,
+          "live_or_reserved": 282,
+          "name": "ExpressionClaimAir",
+          "slots": 7
+        },
+        {
+          "air": 13,
+          "columns": 37,
+          "constraints": 94,
+          "height": 16384,
+          "live_or_reserved": 10210,
+          "name": "InteractionsFoldingAir",
+          "slots": 13
+        },
+        {
+          "air": 14,
+          "columns": 25,
+          "constraints": 42,
+          "height": 8192,
+          "live_or_reserved": 5406,
+          "name": "ConstraintsFoldingAir",
+          "slots": 10
+        },
+        {
+          "air": 15,
+          "columns": 40,
+          "constraints": 83,
+          "height": 32,
+          "live_or_reserved": 28,
+          "name": "EqNegAir",
+          "slots": 8
+        },
+        {
+          "air": 16,
+          "columns": 44,
+          "constraints": 84,
+          "height": 8192,
+          "live_or_reserved": 6846,
+          "name": "TranscriptAir",
+          "slots": 17
+        },
+        {
+          "air": 17,
+          "columns": 301,
+          "constraints": 282,
+          "height": 65536,
+          "live_or_reserved": 43996,
+          "name": "Poseidon2Air<BabyBearParameters>, 1>",
+          "slots": 2
+        },
+        {
+          "air": 18,
+          "columns": 38,
+          "constraints": 22,
+          "height": 32768,
+          "live_or_reserved": 27578,
+          "name": "MerkleVerifyAir",
+          "slots": 6
+        },
+        {
+          "air": 19,
+          "columns": 46,
+          "constraints": 128,
+          "height": 128,
+          "live_or_reserved": 96,
+          "name": "ProofShapeAir<4, 8>",
+          "slots": 78
+        },
+        {
+          "air": 20,
+          "columns": 8,
+          "constraints": 18,
+          "height": 256,
+          "live_or_reserved": 164,
+          "name": "PublicValuesAir",
+          "slots": 4
+        },
+        {
+          "air": 21,
+          "columns": 2,
+          "constraints": 3,
+          "height": 256,
+          "live_or_reserved": 256,
+          "name": "RangeCheckerAir<8>",
+          "slots": 1
+        },
+        {
+          "air": 22,
+          "columns": 26,
+          "constraints": 19,
+          "height": 2,
+          "live_or_reserved": 2,
+          "name": "GkrInputAir",
+          "slots": 19
+        },
+        {
+          "air": 23,
+          "columns": 46,
+          "constraints": 38,
+          "height": 64,
+          "live_or_reserved": 48,
+          "name": "GkrLayerAir",
+          "slots": 30
+        },
+        {
+          "air": 24,
+          "columns": 45,
+          "constraints": 59,
+          "height": 1024,
+          "live_or_reserved": 552,
+          "name": "GkrLayerSumcheckAir",
+          "slots": 21
+        },
+        {
+          "air": 25,
+          "columns": 10,
+          "constraints": 17,
+          "height": 2,
+          "live_or_reserved": 2,
+          "name": "GkrXiSamplerAir",
+          "slots": 7
+        },
+        {
+          "air": 26,
+          "columns": 63,
+          "constraints": 98,
+          "height": 4096,
+          "live_or_reserved": 3916,
+          "name": "OpeningClaimsAir",
+          "slots": 22
+        },
+        {
+          "air": 27,
+          "columns": 27,
+          "constraints": 54,
+          "height": 64,
+          "live_or_reserved": 62,
+          "name": "UnivariateRoundAir",
+          "slots": 13
+        },
+        {
+          "air": 28,
+          "columns": 57,
+          "constraints": 69,
+          "height": 64,
+          "live_or_reserved": 34,
+          "name": "SumcheckRoundsAir",
+          "slots": 21
+        },
+        {
+          "air": 29,
+          "columns": 35,
+          "constraints": 57,
+          "height": 4096,
+          "live_or_reserved": 4096,
+          "name": "StackingClaimsAir",
+          "slots": 17
+        },
+        {
+          "air": 30,
+          "columns": 51,
+          "constraints": 89,
+          "height": 16,
+          "live_or_reserved": 10,
+          "name": "EqBaseAir",
+          "slots": 8
+        },
+        {
+          "air": 31,
+          "columns": 16,
+          "constraints": 24,
+          "height": 8192,
+          "live_or_reserved": 5848,
+          "name": "EqBitsAir",
+          "slots": 5
+        },
+        {
+          "air": 32,
+          "columns": 46,
+          "constraints": 28,
+          "height": 8,
+          "live_or_reserved": 6,
+          "name": "WhirRoundAir",
+          "slots": 31
+        },
+        {
+          "air": 33,
+          "columns": 38,
+          "constraints": 47,
+          "height": 32,
+          "live_or_reserved": 24,
+          "name": "SumcheckAir",
+          "slots": 19
+        },
+        {
+          "air": 34,
+          "columns": 32,
+          "constraints": 51,
+          "height": 1024,
+          "live_or_reserved": 566,
+          "name": "WhirQueryAir",
+          "slots": 5
+        },
+        {
+          "air": 35,
+          "columns": 89,
+          "constraints": 145,
+          "height": 16384,
+          "live_or_reserved": 11328,
+          "name": "InitialOpenedValuesAir",
+          "slots": 13
+        },
+        {
+          "air": 36,
+          "columns": 28,
+          "constraints": 42,
+          "height": 8192,
+          "live_or_reserved": 5280,
+          "name": "NonInitialOpenedValuesAir",
+          "slots": 4
+        },
+        {
+          "air": 37,
+          "columns": 31,
+          "constraints": 15,
+          "height": 16384,
+          "live_or_reserved": 8490,
+          "name": "WhirFoldingAir",
+          "slots": 4
+        },
+        {
+          "air": 38,
+          "columns": 34,
+          "constraints": 19,
+          "height": 2048,
+          "live_or_reserved": 2046,
+          "name": "FinalPolyMleEvalAir",
+          "slots": 13
+        },
+        {
+          "air": 39,
+          "columns": 45,
+          "constraints": 120,
+          "height": 524288,
+          "live_or_reserved": 295448,
+          "name": "FinalPolyQueryEvalAir",
+          "slots": 5
+        },
+        {
+          "air": 40,
+          "columns": 4,
+          "constraints": 5,
+          "height": 32,
+          "live_or_reserved": 32,
+          "name": "PowerCheckerAir<2, 32>",
+          "slots": 2
+        },
+        {
+          "air": 41,
+          "columns": 16,
+          "constraints": 44,
+          "height": 32768,
+          "live_or_reserved": 19200,
+          "name": "ExpBitsLenAir",
+          "slots": 2
+        },
+        {
+          "air": 42,
+          "columns": 76,
+          "constraints": 62,
+          "height": 1,
+          "live_or_reserved": 1,
+          "name": "DoubleAir",
+          "slots": 7
+        },
+        {
+          "air": 43,
+          "columns": 45,
+          "constraints": 38,
+          "height": 0,
+          "live_or_reserved": 0,
+          "name": "PathAir",
+          "slots": 5
+        },
+        {
+          "air": 44,
+          "columns": 51,
+          "constraints": 43,
+          "height": 0,
+          "live_or_reserved": 0,
+          "name": "ItemAir",
+          "slots": 12
+        }
+      ],
+      "trace_seconds": 2.091117696,
+      "vk_bits": 100.10797271072457
+    },
+    "lift0": {
+      "child_before_roots": [
+        [
+          561177320,
+          1701734769,
+          482510733,
+          437877422,
+          1693049846,
+          1247740528,
+          1562677254,
+          433906340
+        ]
+      ],
+      "child_depths": [
+        0
+      ],
+      "child_flag": 0,
+      "child_stacked_widths": [
+        [
+          14,
+          2
+        ]
+      ],
+      "lifted_interactions": 2924160,
+      "load_before_prove": "7.85 8.10 7.98 1/601 4048489",
+      "proof_bytes": 408442,
+      "prove_seconds": 17.814338116,
+      "replace_levels": 0,
+      "scope_peak_bytes": 2062082048,
+      "stacked_widths": [
+        50,
+        1
+      ],
+      "statement": [
+        561177320,
+        1701734769,
+        482510733,
+        437877422,
+        1693049846,
+        1247740528,
+        1562677254,
+        433906340,
+        1662477368,
+        1969367213,
+        1841605171,
+        1341605473,
+        316278618,
+        1188001917,
+        1839240699,
+        341409762
+      ],
+      "tables": [
+        {
+          "air": 0,
+          "columns": 71,
+          "constraints": 160,
+          "height": 1,
+          "live_or_reserved": 1,
+          "name": "KeyAir",
+          "slots": 69
+        },
+        {
+          "air": 1,
+          "columns": 39,
+          "constraints": 34,
+          "height": 1,
+          "live_or_reserved": 1,
+          "name": "StatementAir",
+          "slots": 40
+        },
+        {
+          "air": 2,
+          "columns": 2,
+          "constraints": 2,
+          "height": 1,
+          "live_or_reserved": 0,
+          "name": "UnsetPvsAir",
+          "slots": 1
+        },
+        {
+          "air": 3,
+          "columns": 36,
+          "constraints": 16,
+          "height": 32768,
+          "live_or_reserved": 24821,
+          "name": "SymbolicExpressionAir<BabyBearParameters>",
+          "slots": 26
+        },
+        {
+          "air": 4,
+          "columns": 29,
+          "constraints": 41,
+          "height": 64,
+          "live_or_reserved": 47,
+          "name": "FractionsFolderAir",
+          "slots": 17
+        },
+        {
+          "air": 5,
+          "columns": 24,
+          "constraints": 46,
+          "height": 128,
+          "live_or_reserved": 76,
+          "name": "UnivariateSumcheckAir",
+          "slots": 14
+        },
+        {
+          "air": 6,
+          "columns": 33,
+          "constraints": 60,
+          "height": 128,
+          "live_or_reserved": 84,
+          "name": "MultilinearSumcheckAir",
+          "slots": 14
+        },
+        {
+          "air": 7,
+          "columns": 41,
+          "constraints": 65,
+          "height": 32,
+          "live_or_reserved": 21,
+          "name": "EqNsAir",
+          "slots": 10
+        },
+        {
+          "air": 8,
+          "columns": 25,
+          "constraints": 65,
+          "height": 16384,
+          "live_or_reserved": 13335,
+          "name": "Eq3bAir",
+          "slots": 3
+        },
+        {
+          "air": 9,
+          "columns": 17,
+          "constraints": 48,
+          "height": 16,
+          "live_or_reserved": 15,
+          "name": "EqSharpUniAir",
+          "slots": 5
+        },
+        {
+          "air": 10,
+          "columns": 17,
+          "constraints": 25,
+          "height": 16,
+          "live_or_reserved": 16,
+          "name": "EqSharpUniReceiverAir",
+          "slots": 3
+        },
+        {
+          "air": 11,
+          "columns": 16,
+          "constraints": 31,
+          "height": 8,
+          "live_or_reserved": 5,
+          "name": "EqUniAir",
+          "slots": 3
+        },
+        {
+          "air": 12,
+          "columns": 32,
+          "constraints": 68,
+          "height": 256,
+          "live_or_reserved": 141,
+          "name": "ExpressionClaimAir",
+          "slots": 7
+        },
+        {
+          "air": 13,
+          "columns": 37,
+          "constraints": 94,
+          "height": 8192,
+          "live_or_reserved": 5105,
+          "name": "InteractionsFoldingAir",
+          "slots": 13
+        },
+        {
+          "air": 14,
+          "columns": 25,
+          "constraints": 42,
+          "height": 4096,
+          "live_or_reserved": 2703,
+          "name": "ConstraintsFoldingAir",
+          "slots": 10
+        },
+        {
+          "air": 15,
+          "columns": 40,
+          "constraints": 83,
+          "height": 16,
+          "live_or_reserved": 14,
+          "name": "EqNegAir",
+          "slots": 8
+        },
+        {
+          "air": 16,
+          "columns": 44,
+          "constraints": 84,
+          "height": 4096,
+          "live_or_reserved": 3424,
+          "name": "TranscriptAir",
+          "slots": 17
+        },
+        {
+          "air": 17,
+          "columns": 301,
+          "constraints": 282,
+          "height": 32768,
+          "live_or_reserved": 22155,
+          "name": "Poseidon2Air<BabyBearParameters>, 1>",
+          "slots": 2
+        },
+        {
+          "air": 18,
+          "columns": 38,
+          "constraints": 22,
+          "height": 16384,
+          "live_or_reserved": 13789,
+          "name": "MerkleVerifyAir",
+          "slots": 6
+        },
+        {
+          "air": 19,
+          "columns": 46,
+          "constraints": 128,
+          "height": 64,
+          "live_or_reserved": 48,
+          "name": "ProofShapeAir<4, 8>",
+          "slots": 78
+        },
+        {
+          "air": 20,
+          "columns": 8,
+          "constraints": 18,
+          "height": 128,
+          "live_or_reserved": 82,
+          "name": "PublicValuesAir",
+          "slots": 4
+        },
+        {
+          "air": 21,
+          "columns": 2,
+          "constraints": 3,
+          "height": 256,
+          "live_or_reserved": 256,
+          "name": "RangeCheckerAir<8>",
+          "slots": 1
+        },
+        {
+          "air": 22,
+          "columns": 26,
+          "constraints": 19,
+          "height": 1,
+          "live_or_reserved": 1,
+          "name": "GkrInputAir",
+          "slots": 19
+        },
+        {
+          "air": 23,
+          "columns": 46,
+          "constraints": 38,
+          "height": 32,
+          "live_or_reserved": 24,
+          "name": "GkrLayerAir",
+          "slots": 30
+        },
+        {
+          "air": 24,
+          "columns": 45,
+          "constraints": 59,
+          "height": 512,
+          "live_or_reserved": 276,
+          "name": "GkrLayerSumcheckAir",
+          "slots": 21
+        },
+        {
+          "air": 25,
+          "columns": 10,
+          "constraints": 17,
+          "height": 1,
+          "live_or_reserved": 1,
+          "name": "GkrXiSamplerAir",
+          "slots": 7
+        },
+        {
+          "air": 26,
+          "columns": 63,
+          "constraints": 98,
+          "height": 2048,
+          "live_or_reserved": 1958,
+          "name": "OpeningClaimsAir",
+          "slots": 22
+        },
+        {
+          "air": 27,
+          "columns": 27,
+          "constraints": 54,
+          "height": 32,
+          "live_or_reserved": 31,
+          "name": "UnivariateRoundAir",
+          "slots": 13
+        },
+        {
+          "air": 28,
+          "columns": 57,
+          "constraints": 69,
+          "height": 32,
+          "live_or_reserved": 17,
+          "name": "SumcheckRoundsAir",
+          "slots": 21
+        },
+        {
+          "air": 29,
+          "columns": 35,
+          "constraints": 57,
+          "height": 2048,
+          "live_or_reserved": 2048,
+          "name": "StackingClaimsAir",
+          "slots": 17
+        },
+        {
+          "air": 30,
+          "columns": 51,
+          "constraints": 89,
+          "height": 8,
+          "live_or_reserved": 5,
+          "name": "EqBaseAir",
+          "slots": 8
+        },
+        {
+          "air": 31,
+          "columns": 16,
+          "constraints": 24,
+          "height": 4096,
+          "live_or_reserved": 2917,
+          "name": "EqBitsAir",
+          "slots": 5
+        },
+        {
+          "air": 32,
+          "columns": 46,
+          "constraints": 28,
+          "height": 4,
+          "live_or_reserved": 3,
+          "name": "WhirRoundAir",
+          "slots": 31
+        },
+        {
+          "air": 33,
+          "columns": 38,
+          "constraints": 47,
+          "height": 16,
+          "live_or_reserved": 12,
+          "name": "SumcheckAir",
+          "slots": 19
+        },
+        {
+          "air": 34,
+          "columns": 32,
+          "constraints": 51,
+          "height": 512,
+          "live_or_reserved": 283,
+          "name": "WhirQueryAir",
+          "slots": 5
+        },
+        {
+          "air": 35,
+          "columns": 89,
+          "constraints": 145,
+          "height": 8192,
+          "live_or_reserved": 5664,
+          "name": "InitialOpenedValuesAir",
+          "slots": 13
+        },
+        {
+          "air": 36,
+          "columns": 28,
+          "constraints": 42,
+          "height": 4096,
+          "live_or_reserved": 2640,
+          "name": "NonInitialOpenedValuesAir",
+          "slots": 4
+        },
+        {
+          "air": 37,
+          "columns": 31,
+          "constraints": 15,
+          "height": 8192,
+          "live_or_reserved": 4245,
+          "name": "WhirFoldingAir",
+          "slots": 4
+        },
+        {
+          "air": 38,
+          "columns": 34,
+          "constraints": 19,
+          "height": 1024,
+          "live_or_reserved": 1023,
+          "name": "FinalPolyMleEvalAir",
+          "slots": 13
+        },
+        {
+          "air": 39,
+          "columns": 45,
+          "constraints": 120,
+          "height": 262144,
+          "live_or_reserved": 147724,
+          "name": "FinalPolyQueryEvalAir",
+          "slots": 5
+        },
+        {
+          "air": 40,
+          "columns": 4,
+          "constraints": 5,
+          "height": 32,
+          "live_or_reserved": 32,
+          "name": "PowerCheckerAir<2, 32>",
+          "slots": 2
+        },
+        {
+          "air": 41,
+          "columns": 16,
+          "constraints": 44,
+          "height": 16384,
+          "live_or_reserved": 9600,
+          "name": "ExpBitsLenAir",
+          "slots": 2
+        },
+        {
+          "air": 42,
+          "columns": 76,
+          "constraints": 62,
+          "height": 1,
+          "live_or_reserved": 1,
+          "name": "DoubleAir",
+          "slots": 7
+        },
+        {
+          "air": 43,
+          "columns": 45,
+          "constraints": 38,
+          "height": 0,
+          "live_or_reserved": 0,
+          "name": "PathAir",
+          "slots": 5
+        },
+        {
+          "air": 44,
+          "columns": 51,
+          "constraints": 43,
+          "height": 0,
+          "live_or_reserved": 0,
+          "name": "ItemAir",
+          "slots": 12
+        }
+      ],
+      "trace_seconds": 1.9790878859999999,
+      "vk_bits": 100.10797271072457
+    },
+    "lift1": {
+      "child_before_roots": [
+        [
+          561177320,
+          1701734769,
+          482510733,
+          437877422,
+          1693049846,
+          1247740528,
+          1562677254,
+          433906340
+        ]
+      ],
+      "child_depths": [
+        0
+      ],
+      "child_flag": 1,
+      "child_stacked_widths": [
+        [
+          50,
+          1
+        ]
+      ],
+      "lifted_interactions": 1653980,
+      "load_before_prove": "7.97 8.10 7.99 1/591 4048669",
+      "proof_bytes": 311034,
+      "prove_seconds": 11.227227556,
+      "replace_levels": 0,
+      "scope_peak_bytes": 1203793920,
+      "stacked_widths": [
+        28,
+        1
+      ],
+      "statement": [
+        561177320,
+        1701734769,
+        482510733,
+        437877422,
+        1693049846,
+        1247740528,
+        1562677254,
+        433906340,
+        1662477368,
+        1969367213,
+        1841605171,
+        1341605473,
+        316278618,
+        1188001917,
+        1839240699,
+        341409762
+      ],
+      "tables": [
+        {
+          "air": 0,
+          "columns": 71,
+          "constraints": 160,
+          "height": 1,
+          "live_or_reserved": 1,
+          "name": "KeyAir",
+          "slots": 69
+        },
+        {
+          "air": 1,
+          "columns": 39,
+          "constraints": 34,
+          "height": 1,
+          "live_or_reserved": 1,
+          "name": "StatementAir",
+          "slots": 40
+        },
+        {
+          "air": 2,
+          "columns": 2,
+          "constraints": 2,
+          "height": 1,
+          "live_or_reserved": 0,
+          "name": "UnsetPvsAir",
+          "slots": 1
+        },
+        {
+          "air": 3,
+          "columns": 36,
+          "constraints": 16,
+          "height": 32768,
+          "live_or_reserved": 22377,
+          "name": "SymbolicExpressionAir<BabyBearParameters>",
+          "slots": 26
+        },
+        {
+          "air": 4,
+          "columns": 29,
+          "constraints": 41,
+          "height": 64,
+          "live_or_reserved": 43,
+          "name": "FractionsFolderAir",
+          "slots": 17
+        },
+        {
+          "air": 5,
+          "columns": 24,
+          "constraints": 46,
+          "height": 16,
+          "live_or_reserved": 16,
+          "name": "UnivariateSumcheckAir",
+          "slots": 14
+        },
+        {
+          "air": 6,
+          "columns": 33,
+          "constraints": 60,
+          "height": 128,
+          "live_or_reserved": 96,
+          "name": "MultilinearSumcheckAir",
+          "slots": 14
+        },
+        {
+          "air": 7,
+          "columns": 41,
+          "constraints": 65,
+          "height": 32,
+          "live_or_reserved": 21,
+          "name": "EqNsAir",
+          "slots": 10
+        },
+        {
+          "air": 8,
+          "columns": 25,
+          "constraints": 65,
+          "height": 16384,
+          "live_or_reserved": 12999,
+          "name": "Eq3bAir",
+          "slots": 3
+        },
+        {
+          "air": 9,
+          "columns": 17,
+          "constraints": 48,
+          "height": 4,
+          "live_or_reserved": 3,
+          "name": "EqSharpUniAir",
+          "slots": 5
+        },
+        {
+          "air": 10,
+          "columns": 17,
+          "constraints": 25,
+          "height": 4,
+          "live_or_reserved": 4,
+          "name": "EqSharpUniReceiverAir",
+          "slots": 3
+        },
+        {
+          "air": 11,
+          "columns": 16,
+          "constraints": 31,
+          "height": 4,
+          "live_or_reserved": 3,
+          "name": "EqUniAir",
+          "slots": 3
+        },
+        {
+          "air": 12,
+          "columns": 32,
+          "constraints": 68,
+          "height": 256,
+          "live_or_reserved": 129,
+          "name": "ExpressionClaimAir",
+          "slots": 7
+        },
+        {
+          "air": 13,
+          "columns": 37,
+          "constraints": 94,
+          "height": 8192,
+          "live_or_reserved": 4701,
+          "name": "InteractionsFoldingAir",
+          "slots": 13
+        },
+        {
+          "air": 14,
+          "columns": 25,
+          "constraints": 42,
+          "height": 4096,
+          "live_or_reserved": 2562,
+          "name": "ConstraintsFoldingAir",
+          "slots": 10
+        },
+        {
+          "air": 15,
+          "columns": 40,
+          "constraints": 83,
+          "height": 8,
+          "live_or_reserved": 5,
+          "name": "EqNegAir",
+          "slots": 8
+        },
+        {
+          "air": 16,
+          "columns": 44,
+          "constraints": 84,
+          "height": 4096,
+          "live_or_reserved": 2830,
+          "name": "TranscriptAir",
+          "slots": 17
+        },
+        {
+          "air": 17,
+          "columns": 301,
+          "constraints": 282,
+          "height": 32768,
+          "live_or_reserved": 17052,
+          "name": "Poseidon2Air<BabyBearParameters>, 1>",
+          "slots": 2
+        },
+        {
+          "air": 18,
+          "columns": 38,
+          "constraints": 22,
+          "height": 8192,
+          "live_or_reserved": 6254,
+          "name": "MerkleVerifyAir",
+          "slots": 6
+        },
+        {
+          "air": 19,
+          "columns": 46,
+          "constraints": 128,
+          "height": 64,
+          "live_or_reserved": 46,
+          "name": "ProofShapeAir<4, 8>",
+          "slots": 78
+        },
+        {
+          "air": 20,
+          "columns": 8,
+          "constraints": 18,
+          "height": 128,
+          "live_or_reserved": 82,
+          "name": "PublicValuesAir",
+          "slots": 4
+        },
+        {
+          "air": 21,
+          "columns": 2,
+          "constraints": 3,
+          "height": 256,
+          "live_or_reserved": 256,
+          "name": "RangeCheckerAir<8>",
+          "slots": 1
+        },
+        {
+          "air": 22,
+          "columns": 26,
+          "constraints": 19,
+          "height": 1,
+          "live_or_reserved": 1,
+          "name": "GkrInputAir",
+          "slots": 19
+        },
+        {
+          "air": 23,
+          "columns": 46,
+          "constraints": 38,
+          "height": 32,
+          "live_or_reserved": 22,
+          "name": "GkrLayerAir",
+          "slots": 30
+        },
+        {
+          "air": 24,
+          "columns": 45,
+          "constraints": 59,
+          "height": 256,
+          "live_or_reserved": 231,
+          "name": "GkrLayerSumcheckAir",
+          "slots": 21
+        },
+        {
+          "air": 25,
+          "columns": 10,
+          "constraints": 17,
+          "height": 1,
+          "live_or_reserved": 1,
+          "name": "GkrXiSamplerAir",
+          "slots": 7
+        },
+        {
+          "air": 26,
+          "columns": 63,
+          "constraints": 98,
+          "height": 2048,
+          "live_or_reserved": 1738,
+          "name": "OpeningClaimsAir",
+          "slots": 22
+        },
+        {
+          "air": 27,
+          "columns": 27,
+          "constraints": 54,
+          "height": 8,
+          "live_or_reserved": 7,
+          "name": "UnivariateRoundAir",
+          "slots": 13
+        },
+        {
+          "air": 28,
+          "columns": 57,
+          "constraints": 69,
+          "height": 32,
+          "live_or_reserved": 17,
+          "name": "SumcheckRoundsAir",
+          "slots": 21
+        },
+        {
+          "air": 29,
+          "columns": 35,
+          "constraints": 57,
+          "height": 512,
+          "live_or_reserved": 512,
+          "name": "StackingClaimsAir",
+          "slots": 17
+        },
+        {
+          "air": 30,
+          "columns": 51,
+          "constraints": 89,
+          "height": 4,
+          "live_or_reserved": 3,
+          "name": "EqBaseAir",
+          "slots": 8
+        },
+        {
+          "air": 31,
+          "columns": 16,
+          "constraints": 24,
+          "height": 4096,
+          "live_or_reserved": 2123,
+          "name": "EqBitsAir",
+          "slots": 5
+        },
+        {
+          "air": 32,
+          "columns": 46,
+          "constraints": 28,
+          "height": 4,
+          "live_or_reserved": 3,
+          "name": "WhirRoundAir",
+          "slots": 31
+        },
+        {
+          "air": 33,
+          "columns": 38,
+          "constraints": 47,
+          "height": 16,
+          "live_or_reserved": 12,
+          "name": "SumcheckAir",
+          "slots": 19
+        },
+        {
+          "air": 34,
+          "columns": 32,
+          "constraints": 51,
+          "height": 128,
+          "live_or_reserved": 118,
+          "name": "WhirQueryAir",
+          "slots": 5
+        },
+        {
+          "air": 35,
+          "columns": 89,
+          "constraints": 145,
+          "height": 16384,
+          "live_or_reserved": 8704,
+          "name": "InitialOpenedValuesAir",
+          "slots": 13
+        },
+        {
+          "air": 36,
+          "columns": 28,
+          "constraints": 42,
+          "height": 1024,
+          "live_or_reserved": 800,
+          "name": "NonInitialOpenedValuesAir",
+          "slots": 4
+        },
+        {
+          "air": 37,
+          "columns": 31,
+          "constraints": 15,
+          "height": 2048,
+          "live_or_reserved": 1770,
+          "name": "WhirFoldingAir",
+          "slots": 4
+        },
+        {
+          "air": 38,
+          "columns": 34,
+          "constraints": 19,
+          "height": 256,
+          "live_or_reserved": 255,
+          "name": "FinalPolyMleEvalAir",
+          "slots": 13
+        },
+        {
+          "air": 39,
+          "columns": 45,
+          "constraints": 120,
+          "height": 16384,
+          "live_or_reserved": 16164,
+          "name": "FinalPolyQueryEvalAir",
+          "slots": 5
+        },
+        {
+          "air": 40,
+          "columns": 4,
+          "constraints": 5,
+          "height": 32,
+          "live_or_reserved": 32,
+          "name": "PowerCheckerAir<2, 32>",
+          "slots": 2
+        },
+        {
+          "air": 41,
+          "columns": 16,
+          "constraints": 44,
+          "height": 8192,
+          "live_or_reserved": 4320,
+          "name": "ExpBitsLenAir",
+          "slots": 2
+        },
+        {
+          "air": 42,
+          "columns": 76,
+          "constraints": 62,
+          "height": 1,
+          "live_or_reserved": 1,
+          "name": "DoubleAir",
+          "slots": 7
+        },
+        {
+          "air": 43,
+          "columns": 45,
+          "constraints": 38,
+          "height": 0,
+          "live_or_reserved": 0,
+          "name": "PathAir",
+          "slots": 5
+        },
+        {
+          "air": 44,
+          "columns": 51,
+          "constraints": 43,
+          "height": 0,
+          "live_or_reserved": 0,
+          "name": "ItemAir",
+          "slots": 12
+        }
+      ],
+      "trace_seconds": 1.952680209,
+      "vk_bits": 100.10797271072457
+    },
+    "binary": {
+      "child_before_roots": [
+        [
+          561177320,
+          1701734769,
+          482510733,
+          437877422,
+          1693049846,
+          1247740528,
+          1562677254,
+          433906340
+        ],
+        [
+          1848198671,
+          200841770,
+          851495158,
+          136463325,
+          693174636,
+          1978894346,
+          1913933345,
+          1033728083
+        ]
+      ],
+      "child_depths": [
+        0,
+        0
+      ],
+      "child_flag": 1,
+      "child_stacked_widths": [
+        [
+          97,
+          1
+        ],
+        [
+          97,
+          1
+        ]
+      ],
+      "lifted_interactions": 2434620,
+      "load_before_prove": "7.71 8.03 7.97 2/593 4048985",
+      "proof_bytes": 430122,
+      "prove_seconds": 16.744664525,
+      "replace_levels": 0,
+      "scope_peak_bytes": 2296012800,
+      "stacked_widths": [
+        55,
+        1
+      ],
+      "statement": [
+        561177320,
+        1701734769,
+        482510733,
+        437877422,
+        1693049846,
+        1247740528,
+        1562677254,
+        433906340,
+        1338862082,
+        90554697,
+        1989571289,
+        1967689827,
+        1382206865,
+        1614144397,
+        1720690395,
+        1683045080
+      ],
+      "tables": [
+        {
+          "air": 0,
+          "columns": 71,
+          "constraints": 160,
+          "height": 2,
+          "live_or_reserved": 2,
+          "name": "KeyAir",
+          "slots": 69
+        },
+        {
+          "air": 1,
+          "columns": 39,
+          "constraints": 34,
+          "height": 1,
+          "live_or_reserved": 1,
+          "name": "StatementAir",
+          "slots": 40
+        },
+        {
+          "air": 2,
+          "columns": 2,
+          "constraints": 2,
+          "height": 1,
+          "live_or_reserved": 0,
+          "name": "UnsetPvsAir",
+          "slots": 1
+        },
+        {
+          "air": 3,
+          "columns": 36,
+          "constraints": 16,
+          "height": 32768,
+          "live_or_reserved": 22377,
+          "name": "SymbolicExpressionAir<BabyBearParameters>",
+          "slots": 26
+        },
+        {
+          "air": 4,
+          "columns": 29,
+          "constraints": 41,
+          "height": 128,
+          "live_or_reserved": 86,
+          "name": "FractionsFolderAir",
+          "slots": 17
+        },
+        {
+          "air": 5,
+          "columns": 24,
+          "constraints": 46,
+          "height": 32,
+          "live_or_reserved": 32,
+          "name": "UnivariateSumcheckAir",
+          "slots": 14
+        },
+        {
+          "air": 6,
+          "columns": 33,
+          "constraints": 60,
+          "height": 256,
+          "live_or_reserved": 204,
+          "name": "MultilinearSumcheckAir",
+          "slots": 14
+        },
+        {
+          "air": 7,
+          "columns": 41,
+          "constraints": 65,
+          "height": 64,
+          "live_or_reserved": 44,
+          "name": "EqNsAir",
+          "slots": 10
+        },
+        {
+          "air": 8,
+          "columns": 25,
+          "constraints": 65,
+          "height": 32768,
+          "live_or_reserved": 27236,
+          "name": "Eq3bAir",
+          "slots": 3
+        },
+        {
+          "air": 9,
+          "columns": 17,
+          "constraints": 48,
+          "height": 8,
+          "live_or_reserved": 6,
+          "name": "EqSharpUniAir",
+          "slots": 5
+        },
+        {
+          "air": 10,
+          "columns": 17,
+          "constraints": 25,
+          "height": 8,
+          "live_or_reserved": 8,
+          "name": "EqSharpUniReceiverAir",
+          "slots": 3
+        },
+        {
+          "air": 11,
+          "columns": 16,
+          "constraints": 31,
+          "height": 8,
+          "live_or_reserved": 6,
+          "name": "EqUniAir",
+          "slots": 3
+        },
+        {
+          "air": 12,
+          "columns": 32,
+          "constraints": 68,
+          "height": 512,
+          "live_or_reserved": 258,
+          "name": "ExpressionClaimAir",
+          "slots": 7
+        },
+        {
+          "air": 13,
+          "columns": 37,
+          "constraints": 94,
+          "height": 16384,
+          "live_or_reserved": 9402,
+          "name": "InteractionsFoldingAir",
+          "slots": 13
+        },
+        {
+          "air": 14,
+          "columns": 25,
+          "constraints": 42,
+          "height": 8192,
+          "live_or_reserved": 5124,
+          "name": "ConstraintsFoldingAir",
+          "slots": 10
+        },
+        {
+          "air": 15,
+          "columns": 40,
+          "constraints": 83,
+          "height": 16,
+          "live_or_reserved": 10,
+          "name": "EqNegAir",
+          "slots": 8
+        },
+        {
+          "air": 16,
+          "columns": 44,
+          "constraints": 84,
+          "height": 8192,
+          "live_or_reserved": 5854,
+          "name": "TranscriptAir",
+          "slots": 17
+        },
+        {
+          "air": 17,
+          "columns": 301,
+          "constraints": 282,
+          "height": 65536,
+          "live_or_reserved": 47178,
+          "name": "Poseidon2Air<BabyBearParameters>, 1>",
+          "slots": 2
+        },
+        {
+          "air": 18,
+          "columns": 38,
+          "constraints": 22,
+          "height": 16384,
+          "live_or_reserved": 12508,
+          "name": "MerkleVerifyAir",
+          "slots": 6
+        },
+        {
+          "air": 19,
+          "columns": 46,
+          "constraints": 128,
+          "height": 128,
+          "live_or_reserved": 92,
+          "name": "ProofShapeAir<4, 8>",
+          "slots": 78
+        },
+        {
+          "air": 20,
+          "columns": 8,
+          "constraints": 18,
+          "height": 256,
+          "live_or_reserved": 164,
+          "name": "PublicValuesAir",
+          "slots": 4
+        },
+        {
+          "air": 21,
+          "columns": 2,
+          "constraints": 3,
+          "height": 256,
+          "live_or_reserved": 256,
+          "name": "RangeCheckerAir<8>",
+          "slots": 1
+        },
+        {
+          "air": 22,
+          "columns": 26,
+          "constraints": 19,
+          "height": 2,
+          "live_or_reserved": 2,
+          "name": "GkrInputAir",
+          "slots": 19
+        },
+        {
+          "air": 23,
+          "columns": 46,
+          "constraints": 38,
+          "height": 64,
+          "live_or_reserved": 46,
+          "name": "GkrLayerAir",
+          "slots": 30
+        },
+        {
+          "air": 24,
+          "columns": 45,
+          "constraints": 59,
+          "height": 512,
+          "live_or_reserved": 506,
+          "name": "GkrLayerSumcheckAir",
+          "slots": 21
+        },
+        {
+          "air": 25,
+          "columns": 10,
+          "constraints": 17,
+          "height": 2,
+          "live_or_reserved": 2,
+          "name": "GkrXiSamplerAir",
+          "slots": 7
+        },
+        {
+          "air": 26,
+          "columns": 63,
+          "constraints": 98,
+          "height": 4096,
+          "live_or_reserved": 3476,
+          "name": "OpeningClaimsAir",
+          "slots": 22
+        },
+        {
+          "air": 27,
+          "columns": 27,
+          "constraints": 54,
+          "height": 16,
+          "live_or_reserved": 14,
+          "name": "UnivariateRoundAir",
+          "slots": 13
+        },
+        {
+          "air": 28,
+          "columns": 57,
+          "constraints": 69,
+          "height": 64,
+          "live_or_reserved": 34,
+          "name": "SumcheckRoundsAir",
+          "slots": 21
+        },
+        {
+          "air": 29,
+          "columns": 35,
+          "constraints": 57,
+          "height": 1024,
+          "live_or_reserved": 1024,
+          "name": "StackingClaimsAir",
+          "slots": 17
+        },
+        {
+          "air": 30,
+          "columns": 51,
+          "constraints": 89,
+          "height": 8,
+          "live_or_reserved": 6,
+          "name": "EqBaseAir",
+          "slots": 8
+        },
+        {
+          "air": 31,
+          "columns": 16,
+          "constraints": 24,
+          "height": 4096,
+          "live_or_reserved": 3946,
+          "name": "EqBitsAir",
+          "slots": 5
+        },
+        {
+          "air": 32,
+          "columns": 46,
+          "constraints": 28,
+          "height": 8,
+          "live_or_reserved": 6,
+          "name": "WhirRoundAir",
+          "slots": 31
+        },
+        {
+          "air": 33,
+          "columns": 38,
+          "constraints": 47,
+          "height": 32,
+          "live_or_reserved": 24,
+          "name": "SumcheckAir",
+          "slots": 19
+        },
+        {
+          "air": 34,
+          "columns": 32,
+          "constraints": 51,
+          "height": 256,
+          "live_or_reserved": 236,
+          "name": "WhirQueryAir",
+          "slots": 5
+        },
+        {
+          "air": 35,
+          "columns": 89,
+          "constraints": 145,
+          "height": 32768,
+          "live_or_reserved": 30464,
+          "name": "InitialOpenedValuesAir",
+          "slots": 13
+        },
+        {
+          "air": 36,
+          "columns": 28,
+          "constraints": 42,
+          "height": 2048,
+          "live_or_reserved": 1600,
+          "name": "NonInitialOpenedValuesAir",
+          "slots": 4
+        },
+        {
+          "air": 37,
+          "columns": 31,
+          "constraints": 15,
+          "height": 4096,
+          "live_or_reserved": 3540,
+          "name": "WhirFoldingAir",
+          "slots": 4
+        },
+        {
+          "air": 38,
+          "columns": 34,
+          "constraints": 19,
+          "height": 512,
+          "live_or_reserved": 510,
+          "name": "FinalPolyMleEvalAir",
+          "slots": 13
+        },
+        {
+          "air": 39,
+          "columns": 45,
+          "constraints": 120,
+          "height": 32768,
+          "live_or_reserved": 32328,
+          "name": "FinalPolyQueryEvalAir",
+          "slots": 5
+        },
+        {
+          "air": 40,
+          "columns": 4,
+          "constraints": 5,
+          "height": 32,
+          "live_or_reserved": 32,
+          "name": "PowerCheckerAir<2, 32>",
+          "slots": 2
+        },
+        {
+          "air": 41,
+          "columns": 16,
+          "constraints": 44,
+          "height": 16384,
+          "live_or_reserved": 8640,
+          "name": "ExpBitsLenAir",
+          "slots": 2
+        },
+        {
+          "air": 42,
+          "columns": 76,
+          "constraints": 62,
+          "height": 1,
+          "live_or_reserved": 1,
+          "name": "DoubleAir",
+          "slots": 7
+        },
+        {
+          "air": 43,
+          "columns": 45,
+          "constraints": 38,
+          "height": 0,
+          "live_or_reserved": 0,
+          "name": "PathAir",
+          "slots": 5
+        },
+        {
+          "air": 44,
+          "columns": 51,
+          "constraints": 43,
+          "height": 0,
+          "live_or_reserved": 0,
+          "name": "ItemAir",
+          "slots": 12
+        }
+      ],
+      "trace_seconds": 2.129825588,
+      "vk_bits": 100.10797271072457
+    },
+    "jl": {
+      "child_before_roots": [
+        [
+          561177320,
+          1701734769,
+          482510733,
+          437877422,
+          1693049846,
+          1247740528,
+          1562677254,
+          433906340
+        ]
+      ],
+      "child_depths": [
+        0
+      ],
+      "child_flag": 1,
+      "child_stacked_widths": [
+        [
+          97,
+          1
+        ]
+      ],
+      "lifted_interactions": 1643740,
+      "load_before_prove": "8.66 8.23 8.03 10/610 4049316",
+      "proof_bytes": 311034,
+      "prove_seconds": 11.769814785,
+      "replace_levels": 0,
+      "scope_peak_bytes": 1206964224,
+      "stacked_widths": [
+        28,
+        1
+      ],
+      "statement": [
+        561177320,
+        1701734769,
+        482510733,
+        437877422,
+        1693049846,
+        1247740528,
+        1562677254,
+        433906340,
+        1848198671,
+        200841770,
+        851495158,
+        136463325,
+        693174636,
+        1978894346,
+        1913933345,
+        1033728083
+      ],
+      "tables": [
+        {
+          "air": 0,
+          "columns": 71,
+          "constraints": 160,
+          "height": 1,
+          "live_or_reserved": 1,
+          "name": "KeyAir",
+          "slots": 69
+        },
+        {
+          "air": 1,
+          "columns": 39,
+          "constraints": 34,
+          "height": 1,
+          "live_or_reserved": 1,
+          "name": "StatementAir",
+          "slots": 40
+        },
+        {
+          "air": 2,
+          "columns": 2,
+          "constraints": 2,
+          "height": 1,
+          "live_or_reserved": 0,
+          "name": "UnsetPvsAir",
+          "slots": 1
+        },
+        {
+          "air": 3,
+          "columns": 36,
+          "constraints": 16,
+          "height": 32768,
+          "live_or_reserved": 22377,
+          "name": "SymbolicExpressionAir<BabyBearParameters>",
+          "slots": 26
+        },
+        {
+          "air": 4,
+          "columns": 29,
+          "constraints": 41,
+          "height": 64,
+          "live_or_reserved": 43,
+          "name": "FractionsFolderAir",
+          "slots": 17
+        },
+        {
+          "air": 5,
+          "columns": 24,
+          "constraints": 46,
+          "height": 16,
+          "live_or_reserved": 16,
+          "name": "UnivariateSumcheckAir",
+          "slots": 14
+        },
+        {
+          "air": 6,
+          "columns": 33,
+          "constraints": 60,
+          "height": 128,
+          "live_or_reserved": 102,
+          "name": "MultilinearSumcheckAir",
+          "slots": 14
+        },
+        {
+          "air": 7,
+          "columns": 41,
+          "constraints": 65,
+          "height": 32,
+          "live_or_reserved": 22,
+          "name": "EqNsAir",
+          "slots": 10
+        },
+        {
+          "air": 8,
+          "columns": 25,
+          "constraints": 65,
+          "height": 16384,
+          "live_or_reserved": 13618,
+          "name": "Eq3bAir",
+          "slots": 3
+        },
+        {
+          "air": 9,
+          "columns": 17,
+          "constraints": 48,
+          "height": 4,
+          "live_or_reserved": 3,
+          "name": "EqSharpUniAir",
+          "slots": 5
+        },
+        {
+          "air": 10,
+          "columns": 17,
+          "constraints": 25,
+          "height": 4,
+          "live_or_reserved": 4,
+          "name": "EqSharpUniReceiverAir",
+          "slots": 3
+        },
+        {
+          "air": 11,
+          "columns": 16,
+          "constraints": 31,
+          "height": 4,
+          "live_or_reserved": 3,
+          "name": "EqUniAir",
+          "slots": 3
+        },
+        {
+          "air": 12,
+          "columns": 32,
+          "constraints": 68,
+          "height": 256,
+          "live_or_reserved": 129,
+          "name": "ExpressionClaimAir",
+          "slots": 7
+        },
+        {
+          "air": 13,
+          "columns": 37,
+          "constraints": 94,
+          "height": 8192,
+          "live_or_reserved": 4701,
+          "name": "InteractionsFoldingAir",
+          "slots": 13
+        },
+        {
+          "air": 14,
+          "columns": 25,
+          "constraints": 42,
+          "height": 4096,
+          "live_or_reserved": 2562,
+          "name": "ConstraintsFoldingAir",
+          "slots": 10
+        },
+        {
+          "air": 15,
+          "columns": 40,
+          "constraints": 83,
+          "height": 8,
+          "live_or_reserved": 5,
+          "name": "EqNegAir",
+          "slots": 8
+        },
+        {
+          "air": 16,
+          "columns": 44,
+          "constraints": 84,
+          "height": 4096,
+          "live_or_reserved": 2927,
+          "name": "TranscriptAir",
+          "slots": 17
+        },
+        {
+          "air": 17,
+          "columns": 301,
+          "constraints": 282,
+          "height": 32768,
+          "live_or_reserved": 23688,
+          "name": "Poseidon2Air<BabyBearParameters>, 1>",
+          "slots": 2
+        },
+        {
+          "air": 18,
+          "columns": 38,
+          "constraints": 22,
+          "height": 8192,
+          "live_or_reserved": 6254,
+          "name": "MerkleVerifyAir",
+          "slots": 6
+        },
+        {
+          "air": 19,
+          "columns": 46,
+          "constraints": 128,
+          "height": 64,
+          "live_or_reserved": 46,
+          "name": "ProofShapeAir<4, 8>",
+          "slots": 78
+        },
+        {
+          "air": 20,
+          "columns": 8,
+          "constraints": 18,
+          "height": 128,
+          "live_or_reserved": 82,
+          "name": "PublicValuesAir",
+          "slots": 4
+        },
+        {
+          "air": 21,
+          "columns": 2,
+          "constraints": 3,
+          "height": 256,
+          "live_or_reserved": 256,
+          "name": "RangeCheckerAir<8>",
+          "slots": 1
+        },
+        {
+          "air": 22,
+          "columns": 26,
+          "constraints": 19,
+          "height": 1,
+          "live_or_reserved": 1,
+          "name": "GkrInputAir",
+          "slots": 19
+        },
+        {
+          "air": 23,
+          "columns": 46,
+          "constraints": 38,
+          "height": 32,
+          "live_or_reserved": 23,
+          "name": "GkrLayerAir",
+          "slots": 30
+        },
+        {
+          "air": 24,
+          "columns": 45,
+          "constraints": 59,
+          "height": 256,
+          "live_or_reserved": 253,
+          "name": "GkrLayerSumcheckAir",
+          "slots": 21
+        },
+        {
+          "air": 25,
+          "columns": 10,
+          "constraints": 17,
+          "height": 1,
+          "live_or_reserved": 1,
+          "name": "GkrXiSamplerAir",
+          "slots": 7
+        },
+        {
+          "air": 26,
+          "columns": 63,
+          "constraints": 98,
+          "height": 2048,
+          "live_or_reserved": 1738,
+          "name": "OpeningClaimsAir",
+          "slots": 22
+        },
+        {
+          "air": 27,
+          "columns": 27,
+          "constraints": 54,
+          "height": 8,
+          "live_or_reserved": 7,
+          "name": "UnivariateRoundAir",
+          "slots": 13
+        },
+        {
+          "air": 28,
+          "columns": 57,
+          "constraints": 69,
+          "height": 32,
+          "live_or_reserved": 17,
+          "name": "SumcheckRoundsAir",
+          "slots": 21
+        },
+        {
+          "air": 29,
+          "columns": 35,
+          "constraints": 57,
+          "height": 512,
+          "live_or_reserved": 512,
+          "name": "StackingClaimsAir",
+          "slots": 17
+        },
+        {
+          "air": 30,
+          "columns": 51,
+          "constraints": 89,
+          "height": 4,
+          "live_or_reserved": 3,
+          "name": "EqBaseAir",
+          "slots": 8
+        },
+        {
+          "air": 31,
+          "columns": 16,
+          "constraints": 24,
+          "height": 2048,
+          "live_or_reserved": 1973,
+          "name": "EqBitsAir",
+          "slots": 5
+        },
+        {
+          "air": 32,
+          "columns": 46,
+          "constraints": 28,
+          "height": 4,
+          "live_or_reserved": 3,
+          "name": "WhirRoundAir",
+          "slots": 31
+        },
+        {
+          "air": 33,
+          "columns": 38,
+          "constraints": 47,
+          "height": 16,
+          "live_or_reserved": 12,
+          "name": "SumcheckAir",
+          "slots": 19
+        },
+        {
+          "air": 34,
+          "columns": 32,
+          "constraints": 51,
+          "height": 128,
+          "live_or_reserved": 118,
+          "name": "WhirQueryAir",
+          "slots": 5
+        },
+        {
+          "air": 35,
+          "columns": 89,
+          "constraints": 145,
+          "height": 16384,
+          "live_or_reserved": 15232,
+          "name": "InitialOpenedValuesAir",
+          "slots": 13
+        },
+        {
+          "air": 36,
+          "columns": 28,
+          "constraints": 42,
+          "height": 1024,
+          "live_or_reserved": 800,
+          "name": "NonInitialOpenedValuesAir",
+          "slots": 4
+        },
+        {
+          "air": 37,
+          "columns": 31,
+          "constraints": 15,
+          "height": 2048,
+          "live_or_reserved": 1770,
+          "name": "WhirFoldingAir",
+          "slots": 4
+        },
+        {
+          "air": 38,
+          "columns": 34,
+          "constraints": 19,
+          "height": 256,
+          "live_or_reserved": 255,
+          "name": "FinalPolyMleEvalAir",
+          "slots": 13
+        },
+        {
+          "air": 39,
+          "columns": 45,
+          "constraints": 120,
+          "height": 16384,
+          "live_or_reserved": 16164,
+          "name": "FinalPolyQueryEvalAir",
+          "slots": 5
+        },
+        {
+          "air": 40,
+          "columns": 4,
+          "constraints": 5,
+          "height": 32,
+          "live_or_reserved": 32,
+          "name": "PowerCheckerAir<2, 32>",
+          "slots": 2
+        },
+        {
+          "air": 41,
+          "columns": 16,
+          "constraints": 44,
+          "height": 8192,
+          "live_or_reserved": 4320,
+          "name": "ExpBitsLenAir",
+          "slots": 2
+        },
+        {
+          "air": 42,
+          "columns": 76,
+          "constraints": 62,
+          "height": 1,
+          "live_or_reserved": 1,
+          "name": "DoubleAir",
+          "slots": 7
+        },
+        {
+          "air": 43,
+          "columns": 45,
+          "constraints": 38,
+          "height": 0,
+          "live_or_reserved": 0,
+          "name": "PathAir",
+          "slots": 5
+        },
+        {
+          "air": 44,
+          "columns": 51,
+          "constraints": 43,
+          "height": 0,
+          "live_or_reserved": 0,
+          "name": "ItemAir",
+          "slots": 12
+        }
+      ],
+      "trace_seconds": 2.046199313,
+      "vk_bits": 100.10797271072457
+    },
+    "jr": {
+      "child_before_roots": [
+        [
+          1848198671,
+          200841770,
+          851495158,
+          136463325,
+          693174636,
+          1978894346,
+          1913933345,
+          1033728083
+        ]
+      ],
+      "child_depths": [
+        0
+      ],
+      "child_flag": 1,
+      "child_stacked_widths": [
+        [
+          97,
+          1
+        ]
+      ],
+      "lifted_interactions": 1643740,
+      "load_before_prove": "9.83 8.52 8.13 2/612 4049530",
+      "proof_bytes": 311034,
+      "prove_seconds": 11.485795932,
+      "replace_levels": 0,
+      "scope_peak_bytes": 1207758848,
+      "stacked_widths": [
+        28,
+        1
+      ],
+      "statement": [
+        1848198671,
+        200841770,
+        851495158,
+        136463325,
+        693174636,
+        1978894346,
+        1913933345,
+        1033728083,
+        1338862082,
+        90554697,
+        1989571289,
+        1967689827,
+        1382206865,
+        1614144397,
+        1720690395,
+        1683045080
+      ],
+      "tables": [
+        {
+          "air": 0,
+          "columns": 71,
+          "constraints": 160,
+          "height": 1,
+          "live_or_reserved": 1,
+          "name": "KeyAir",
+          "slots": 69
+        },
+        {
+          "air": 1,
+          "columns": 39,
+          "constraints": 34,
+          "height": 1,
+          "live_or_reserved": 1,
+          "name": "StatementAir",
+          "slots": 40
+        },
+        {
+          "air": 2,
+          "columns": 2,
+          "constraints": 2,
+          "height": 1,
+          "live_or_reserved": 0,
+          "name": "UnsetPvsAir",
+          "slots": 1
+        },
+        {
+          "air": 3,
+          "columns": 36,
+          "constraints": 16,
+          "height": 32768,
+          "live_or_reserved": 22377,
+          "name": "SymbolicExpressionAir<BabyBearParameters>",
+          "slots": 26
+        },
+        {
+          "air": 4,
+          "columns": 29,
+          "constraints": 41,
+          "height": 64,
+          "live_or_reserved": 43,
+          "name": "FractionsFolderAir",
+          "slots": 17
+        },
+        {
+          "air": 5,
+          "columns": 24,
+          "constraints": 46,
+          "height": 16,
+          "live_or_reserved": 16,
+          "name": "UnivariateSumcheckAir",
+          "slots": 14
+        },
+        {
+          "air": 6,
+          "columns": 33,
+          "constraints": 60,
+          "height": 128,
+          "live_or_reserved": 102,
+          "name": "MultilinearSumcheckAir",
+          "slots": 14
+        },
+        {
+          "air": 7,
+          "columns": 41,
+          "constraints": 65,
+          "height": 32,
+          "live_or_reserved": 22,
+          "name": "EqNsAir",
+          "slots": 10
+        },
+        {
+          "air": 8,
+          "columns": 25,
+          "constraints": 65,
+          "height": 16384,
+          "live_or_reserved": 13618,
+          "name": "Eq3bAir",
+          "slots": 3
+        },
+        {
+          "air": 9,
+          "columns": 17,
+          "constraints": 48,
+          "height": 4,
+          "live_or_reserved": 3,
+          "name": "EqSharpUniAir",
+          "slots": 5
+        },
+        {
+          "air": 10,
+          "columns": 17,
+          "constraints": 25,
+          "height": 4,
+          "live_or_reserved": 4,
+          "name": "EqSharpUniReceiverAir",
+          "slots": 3
+        },
+        {
+          "air": 11,
+          "columns": 16,
+          "constraints": 31,
+          "height": 4,
+          "live_or_reserved": 3,
+          "name": "EqUniAir",
+          "slots": 3
+        },
+        {
+          "air": 12,
+          "columns": 32,
+          "constraints": 68,
+          "height": 256,
+          "live_or_reserved": 129,
+          "name": "ExpressionClaimAir",
+          "slots": 7
+        },
+        {
+          "air": 13,
+          "columns": 37,
+          "constraints": 94,
+          "height": 8192,
+          "live_or_reserved": 4701,
+          "name": "InteractionsFoldingAir",
+          "slots": 13
+        },
+        {
+          "air": 14,
+          "columns": 25,
+          "constraints": 42,
+          "height": 4096,
+          "live_or_reserved": 2562,
+          "name": "ConstraintsFoldingAir",
+          "slots": 10
+        },
+        {
+          "air": 15,
+          "columns": 40,
+          "constraints": 83,
+          "height": 8,
+          "live_or_reserved": 5,
+          "name": "EqNegAir",
+          "slots": 8
+        },
+        {
+          "air": 16,
+          "columns": 44,
+          "constraints": 84,
+          "height": 4096,
+          "live_or_reserved": 2927,
+          "name": "TranscriptAir",
+          "slots": 17
+        },
+        {
+          "air": 17,
+          "columns": 301,
+          "constraints": 282,
+          "height": 32768,
+          "live_or_reserved": 23632,
+          "name": "Poseidon2Air<BabyBearParameters>, 1>",
+          "slots": 2
+        },
+        {
+          "air": 18,
+          "columns": 38,
+          "constraints": 22,
+          "height": 8192,
+          "live_or_reserved": 6254,
+          "name": "MerkleVerifyAir",
+          "slots": 6
+        },
+        {
+          "air": 19,
+          "columns": 46,
+          "constraints": 128,
+          "height": 64,
+          "live_or_reserved": 46,
+          "name": "ProofShapeAir<4, 8>",
+          "slots": 78
+        },
+        {
+          "air": 20,
+          "columns": 8,
+          "constraints": 18,
+          "height": 128,
+          "live_or_reserved": 82,
+          "name": "PublicValuesAir",
+          "slots": 4
+        },
+        {
+          "air": 21,
+          "columns": 2,
+          "constraints": 3,
+          "height": 256,
+          "live_or_reserved": 256,
+          "name": "RangeCheckerAir<8>",
+          "slots": 1
+        },
+        {
+          "air": 22,
+          "columns": 26,
+          "constraints": 19,
+          "height": 1,
+          "live_or_reserved": 1,
+          "name": "GkrInputAir",
+          "slots": 19
+        },
+        {
+          "air": 23,
+          "columns": 46,
+          "constraints": 38,
+          "height": 32,
+          "live_or_reserved": 23,
+          "name": "GkrLayerAir",
+          "slots": 30
+        },
+        {
+          "air": 24,
+          "columns": 45,
+          "constraints": 59,
+          "height": 256,
+          "live_or_reserved": 253,
+          "name": "GkrLayerSumcheckAir",
+          "slots": 21
+        },
+        {
+          "air": 25,
+          "columns": 10,
+          "constraints": 17,
+          "height": 1,
+          "live_or_reserved": 1,
+          "name": "GkrXiSamplerAir",
+          "slots": 7
+        },
+        {
+          "air": 26,
+          "columns": 63,
+          "constraints": 98,
+          "height": 2048,
+          "live_or_reserved": 1738,
+          "name": "OpeningClaimsAir",
+          "slots": 22
+        },
+        {
+          "air": 27,
+          "columns": 27,
+          "constraints": 54,
+          "height": 8,
+          "live_or_reserved": 7,
+          "name": "UnivariateRoundAir",
+          "slots": 13
+        },
+        {
+          "air": 28,
+          "columns": 57,
+          "constraints": 69,
+          "height": 32,
+          "live_or_reserved": 17,
+          "name": "SumcheckRoundsAir",
+          "slots": 21
+        },
+        {
+          "air": 29,
+          "columns": 35,
+          "constraints": 57,
+          "height": 512,
+          "live_or_reserved": 512,
+          "name": "StackingClaimsAir",
+          "slots": 17
+        },
+        {
+          "air": 30,
+          "columns": 51,
+          "constraints": 89,
+          "height": 4,
+          "live_or_reserved": 3,
+          "name": "EqBaseAir",
+          "slots": 8
+        },
+        {
+          "air": 31,
+          "columns": 16,
+          "constraints": 24,
+          "height": 2048,
+          "live_or_reserved": 1973,
+          "name": "EqBitsAir",
+          "slots": 5
+        },
+        {
+          "air": 32,
+          "columns": 46,
+          "constraints": 28,
+          "height": 4,
+          "live_or_reserved": 3,
+          "name": "WhirRoundAir",
+          "slots": 31
+        },
+        {
+          "air": 33,
+          "columns": 38,
+          "constraints": 47,
+          "height": 16,
+          "live_or_reserved": 12,
+          "name": "SumcheckAir",
+          "slots": 19
+        },
+        {
+          "air": 34,
+          "columns": 32,
+          "constraints": 51,
+          "height": 128,
+          "live_or_reserved": 118,
+          "name": "WhirQueryAir",
+          "slots": 5
+        },
+        {
+          "air": 35,
+          "columns": 89,
+          "constraints": 145,
+          "height": 16384,
+          "live_or_reserved": 15232,
+          "name": "InitialOpenedValuesAir",
+          "slots": 13
+        },
+        {
+          "air": 36,
+          "columns": 28,
+          "constraints": 42,
+          "height": 1024,
+          "live_or_reserved": 800,
+          "name": "NonInitialOpenedValuesAir",
+          "slots": 4
+        },
+        {
+          "air": 37,
+          "columns": 31,
+          "constraints": 15,
+          "height": 2048,
+          "live_or_reserved": 1770,
+          "name": "WhirFoldingAir",
+          "slots": 4
+        },
+        {
+          "air": 38,
+          "columns": 34,
+          "constraints": 19,
+          "height": 256,
+          "live_or_reserved": 255,
+          "name": "FinalPolyMleEvalAir",
+          "slots": 13
+        },
+        {
+          "air": 39,
+          "columns": 45,
+          "constraints": 120,
+          "height": 16384,
+          "live_or_reserved": 16164,
+          "name": "FinalPolyQueryEvalAir",
+          "slots": 5
+        },
+        {
+          "air": 40,
+          "columns": 4,
+          "constraints": 5,
+          "height": 32,
+          "live_or_reserved": 32,
+          "name": "PowerCheckerAir<2, 32>",
+          "slots": 2
+        },
+        {
+          "air": 41,
+          "columns": 16,
+          "constraints": 44,
+          "height": 8192,
+          "live_or_reserved": 4320,
+          "name": "ExpBitsLenAir",
+          "slots": 2
+        },
+        {
+          "air": 42,
+          "columns": 76,
+          "constraints": 62,
+          "height": 1,
+          "live_or_reserved": 1,
+          "name": "DoubleAir",
+          "slots": 7
+        },
+        {
+          "air": 43,
+          "columns": 45,
+          "constraints": 38,
+          "height": 0,
+          "live_or_reserved": 0,
+          "name": "PathAir",
+          "slots": 5
+        },
+        {
+          "air": 44,
+          "columns": 51,
+          "constraints": 43,
+          "height": 0,
+          "live_or_reserved": 0,
+          "name": "ItemAir",
+          "slots": 12
+        }
+      ],
+      "trace_seconds": 1.995182383,
+      "vk_bits": 100.10797271072457
+    },
+    "dl": {
+      "child_before_roots": [
+        [
+          561177320,
+          1701734769,
+          482510733,
+          437877422,
+          1693049846,
+          1247740528,
+          1562677254,
+          433906340
+        ]
+      ],
+      "child_depths": [
+        1
+      ],
+      "child_flag": 2,
+      "child_stacked_widths": [
+        [
+          28,
+          1
+        ]
+      ],
+      "lifted_interactions": 1514716,
+      "load_before_prove": "10.82 8.81 8.23 10/604 4049652",
+      "proof_bytes": 267354,
+      "prove_seconds": 9.855987512,
+      "replace_levels": 0,
+      "scope_peak_bytes": 1024901120,
+      "stacked_widths": [
+        18,
+        1
+      ],
+      "statement": [
+        561177320,
+        1701734769,
+        482510733,
+        437877422,
+        1693049846,
+        1247740528,
+        1562677254,
+        433906340,
+        1848198671,
+        200841770,
+        851495158,
+        136463325,
+        693174636,
+        1978894346,
+        1913933345,
+        1033728083
+      ],
+      "tables": [
+        {
+          "air": 0,
+          "columns": 71,
+          "constraints": 160,
+          "height": 1,
+          "live_or_reserved": 1,
+          "name": "KeyAir",
+          "slots": 69
+        },
+        {
+          "air": 1,
+          "columns": 39,
+          "constraints": 34,
+          "height": 1,
+          "live_or_reserved": 1,
+          "name": "StatementAir",
+          "slots": 40
+        },
+        {
+          "air": 2,
+          "columns": 2,
+          "constraints": 2,
+          "height": 1,
+          "live_or_reserved": 0,
+          "name": "UnsetPvsAir",
+          "slots": 1
+        },
+        {
+          "air": 3,
+          "columns": 36,
+          "constraints": 16,
+          "height": 32768,
+          "live_or_reserved": 22344,
+          "name": "SymbolicExpressionAir<BabyBearParameters>",
+          "slots": 26
+        },
+        {
+          "air": 4,
+          "columns": 29,
+          "constraints": 41,
+          "height": 64,
+          "live_or_reserved": 43,
+          "name": "FractionsFolderAir",
+          "slots": 17
+        },
+        {
+          "air": 5,
+          "columns": 24,
+          "constraints": 46,
+          "height": 16,
+          "live_or_reserved": 16,
+          "name": "UnivariateSumcheckAir",
+          "slots": 14
+        },
+        {
+          "air": 6,
+          "columns": 33,
+          "constraints": 60,
+          "height": 128,
+          "live_or_reserved": 78,
+          "name": "MultilinearSumcheckAir",
+          "slots": 14
+        },
+        {
+          "air": 7,
+          "columns": 41,
+          "constraints": 65,
+          "height": 32,
+          "live_or_reserved": 20,
+          "name": "EqNsAir",
+          "slots": 10
+        },
+        {
+          "air": 8,
+          "columns": 25,
+          "constraints": 65,
+          "height": 16384,
+          "live_or_reserved": 12380,
+          "name": "Eq3bAir",
+          "slots": 3
+        },
+        {
+          "air": 9,
+          "columns": 17,
+          "constraints": 48,
+          "height": 4,
+          "live_or_reserved": 3,
+          "name": "EqSharpUniAir",
+          "slots": 5
+        },
+        {
+          "air": 10,
+          "columns": 17,
+          "constraints": 25,
+          "height": 4,
+          "live_or_reserved": 4,
+          "name": "EqSharpUniReceiverAir",
+          "slots": 3
+        },
+        {
+          "air": 11,
+          "columns": 16,
+          "constraints": 31,
+          "height": 4,
+          "live_or_reserved": 3,
+          "name": "EqUniAir",
+          "slots": 3
+        },
+        {
+          "air": 12,
+          "columns": 32,
+          "constraints": 68,
+          "height": 256,
+          "live_or_reserved": 129,
+          "name": "ExpressionClaimAir",
+          "slots": 7
+        },
+        {
+          "air": 13,
+          "columns": 37,
+          "constraints": 94,
+          "height": 8192,
+          "live_or_reserved": 4701,
+          "name": "InteractionsFoldingAir",
+          "slots": 13
+        },
+        {
+          "air": 14,
+          "columns": 25,
+          "constraints": 42,
+          "height": 4096,
+          "live_or_reserved": 2562,
+          "name": "ConstraintsFoldingAir",
+          "slots": 10
+        },
+        {
+          "air": 15,
+          "columns": 40,
+          "constraints": 83,
+          "height": 8,
+          "live_or_reserved": 5,
+          "name": "EqNegAir",
+          "slots": 8
+        },
+        {
+          "air": 16,
+          "columns": 44,
+          "constraints": 84,
+          "height": 4096,
+          "live_or_reserved": 2741,
+          "name": "TranscriptAir",
+          "slots": 17
+        },
+        {
+          "air": 17,
+          "columns": 301,
+          "constraints": 282,
+          "height": 16384,
+          "live_or_reserved": 13715,
+          "name": "Poseidon2Air<BabyBearParameters>, 1>",
+          "slots": 2
+        },
+        {
+          "air": 18,
+          "columns": 38,
+          "constraints": 22,
+          "height": 8192,
+          "live_or_reserved": 6254,
+          "name": "MerkleVerifyAir",
+          "slots": 6
+        },
+        {
+          "air": 19,
+          "columns": 46,
+          "constraints": 128,
+          "height": 64,
+          "live_or_reserved": 46,
+          "name": "ProofShapeAir<4, 8>",
+          "slots": 78
+        },
+        {
+          "air": 20,
+          "columns": 8,
+          "constraints": 18,
+          "height": 128,
+          "live_or_reserved": 82,
+          "name": "PublicValuesAir",
+          "slots": 4
+        },
+        {
+          "air": 21,
+          "columns": 2,
+          "constraints": 3,
+          "height": 256,
+          "live_or_reserved": 256,
+          "name": "RangeCheckerAir<8>",
+          "slots": 1
+        },
+        {
+          "air": 22,
+          "columns": 26,
+          "constraints": 19,
+          "height": 1,
+          "live_or_reserved": 1,
+          "name": "GkrInputAir",
+          "slots": 19
+        },
+        {
+          "air": 23,
+          "columns": 46,
+          "constraints": 38,
+          "height": 32,
+          "live_or_reserved": 21,
+          "name": "GkrLayerAir",
+          "slots": 30
+        },
+        {
+          "air": 24,
+          "columns": 45,
+          "constraints": 59,
+          "height": 256,
+          "live_or_reserved": 210,
+          "name": "GkrLayerSumcheckAir",
+          "slots": 21
+        },
+        {
+          "air": 25,
+          "columns": 10,
+          "constraints": 17,
+          "height": 1,
+          "live_or_reserved": 1,
+          "name": "GkrXiSamplerAir",
+          "slots": 7
+        },
+        {
+          "air": 26,
+          "columns": 63,
+          "constraints": 98,
+          "height": 2048,
+          "live_or_reserved": 1738,
+          "name": "OpeningClaimsAir",
+          "slots": 22
+        },
+        {
+          "air": 27,
+          "columns": 27,
+          "constraints": 54,
+          "height": 8,
+          "live_or_reserved": 7,
+          "name": "UnivariateRoundAir",
+          "slots": 13
+        },
+        {
+          "air": 28,
+          "columns": 57,
+          "constraints": 69,
+          "height": 32,
+          "live_or_reserved": 17,
+          "name": "SumcheckRoundsAir",
+          "slots": 21
+        },
+        {
+          "air": 29,
+          "columns": 35,
+          "constraints": 57,
+          "height": 512,
+          "live_or_reserved": 512,
+          "name": "StackingClaimsAir",
+          "slots": 17
+        },
+        {
+          "air": 30,
+          "columns": 51,
+          "constraints": 89,
+          "height": 4,
+          "live_or_reserved": 3,
+          "name": "EqBaseAir",
+          "slots": 8
+        },
+        {
+          "air": 31,
+          "columns": 16,
+          "constraints": 24,
+          "height": 4096,
+          "live_or_reserved": 2268,
+          "name": "EqBitsAir",
+          "slots": 5
+        },
+        {
+          "air": 32,
+          "columns": 46,
+          "constraints": 28,
+          "height": 4,
+          "live_or_reserved": 3,
+          "name": "WhirRoundAir",
+          "slots": 31
+        },
+        {
+          "air": 33,
+          "columns": 38,
+          "constraints": 47,
+          "height": 16,
+          "live_or_reserved": 12,
+          "name": "SumcheckAir",
+          "slots": 19
+        },
+        {
+          "air": 34,
+          "columns": 32,
+          "constraints": 51,
+          "height": 128,
+          "live_or_reserved": 118,
+          "name": "WhirQueryAir",
+          "slots": 5
+        },
+        {
+          "air": 35,
+          "columns": 89,
+          "constraints": 145,
+          "height": 8192,
+          "live_or_reserved": 5440,
+          "name": "InitialOpenedValuesAir",
+          "slots": 13
+        },
+        {
+          "air": 36,
+          "columns": 28,
+          "constraints": 42,
+          "height": 1024,
+          "live_or_reserved": 800,
+          "name": "NonInitialOpenedValuesAir",
+          "slots": 4
+        },
+        {
+          "air": 37,
+          "columns": 31,
+          "constraints": 15,
+          "height": 2048,
+          "live_or_reserved": 1770,
+          "name": "WhirFoldingAir",
+          "slots": 4
+        },
+        {
+          "air": 38,
+          "columns": 34,
+          "constraints": 19,
+          "height": 256,
+          "live_or_reserved": 255,
+          "name": "FinalPolyMleEvalAir",
+          "slots": 13
+        },
+        {
+          "air": 39,
+          "columns": 45,
+          "constraints": 120,
+          "height": 16384,
+          "live_or_reserved": 16164,
+          "name": "FinalPolyQueryEvalAir",
+          "slots": 5
+        },
+        {
+          "air": 40,
+          "columns": 4,
+          "constraints": 5,
+          "height": 32,
+          "live_or_reserved": 32,
+          "name": "PowerCheckerAir<2, 32>",
+          "slots": 2
+        },
+        {
+          "air": 41,
+          "columns": 16,
+          "constraints": 44,
+          "height": 8192,
+          "live_or_reserved": 4320,
+          "name": "ExpBitsLenAir",
+          "slots": 2
+        },
+        {
+          "air": 42,
+          "columns": 76,
+          "constraints": 62,
+          "height": 1,
+          "live_or_reserved": 1,
+          "name": "DoubleAir",
+          "slots": 7
+        },
+        {
+          "air": 43,
+          "columns": 45,
+          "constraints": 38,
+          "height": 0,
+          "live_or_reserved": 0,
+          "name": "PathAir",
+          "slots": 5
+        },
+        {
+          "air": 44,
+          "columns": 51,
+          "constraints": 43,
+          "height": 0,
+          "live_or_reserved": 0,
+          "name": "ItemAir",
+          "slots": 12
+        }
+      ],
+      "trace_seconds": 1.97398926,
+      "vk_bits": 100.10797271072457
+    },
+    "dr": {
+      "child_before_roots": [
+        [
+          1848198671,
+          200841770,
+          851495158,
+          136463325,
+          693174636,
+          1978894346,
+          1913933345,
+          1033728083
+        ]
+      ],
+      "child_depths": [
+        1
+      ],
+      "child_flag": 2,
+      "child_stacked_widths": [
+        [
+          28,
+          1
+        ]
+      ],
+      "lifted_interactions": 1514716,
+      "load_before_prove": "11.78 9.16 8.36 10/605 4049763",
+      "proof_bytes": 267354,
+      "prove_seconds": 9.628639453,
+      "replace_levels": 0,
+      "scope_peak_bytes": 1023287296,
+      "stacked_widths": [
+        18,
+        1
+      ],
+      "statement": [
+        1848198671,
+        200841770,
+        851495158,
+        136463325,
+        693174636,
+        1978894346,
+        1913933345,
+        1033728083,
+        1338862082,
+        90554697,
+        1989571289,
+        1967689827,
+        1382206865,
+        1614144397,
+        1720690395,
+        1683045080
+      ],
+      "tables": [
+        {
+          "air": 0,
+          "columns": 71,
+          "constraints": 160,
+          "height": 1,
+          "live_or_reserved": 1,
+          "name": "KeyAir",
+          "slots": 69
+        },
+        {
+          "air": 1,
+          "columns": 39,
+          "constraints": 34,
+          "height": 1,
+          "live_or_reserved": 1,
+          "name": "StatementAir",
+          "slots": 40
+        },
+        {
+          "air": 2,
+          "columns": 2,
+          "constraints": 2,
+          "height": 1,
+          "live_or_reserved": 0,
+          "name": "UnsetPvsAir",
+          "slots": 1
+        },
+        {
+          "air": 3,
+          "columns": 36,
+          "constraints": 16,
+          "height": 32768,
+          "live_or_reserved": 22344,
+          "name": "SymbolicExpressionAir<BabyBearParameters>",
+          "slots": 26
+        },
+        {
+          "air": 4,
+          "columns": 29,
+          "constraints": 41,
+          "height": 64,
+          "live_or_reserved": 43,
+          "name": "FractionsFolderAir",
+          "slots": 17
+        },
+        {
+          "air": 5,
+          "columns": 24,
+          "constraints": 46,
+          "height": 16,
+          "live_or_reserved": 16,
+          "name": "UnivariateSumcheckAir",
+          "slots": 14
+        },
+        {
+          "air": 6,
+          "columns": 33,
+          "constraints": 60,
+          "height": 128,
+          "live_or_reserved": 78,
+          "name": "MultilinearSumcheckAir",
+          "slots": 14
+        },
+        {
+          "air": 7,
+          "columns": 41,
+          "constraints": 65,
+          "height": 32,
+          "live_or_reserved": 20,
+          "name": "EqNsAir",
+          "slots": 10
+        },
+        {
+          "air": 8,
+          "columns": 25,
+          "constraints": 65,
+          "height": 16384,
+          "live_or_reserved": 12380,
+          "name": "Eq3bAir",
+          "slots": 3
+        },
+        {
+          "air": 9,
+          "columns": 17,
+          "constraints": 48,
+          "height": 4,
+          "live_or_reserved": 3,
+          "name": "EqSharpUniAir",
+          "slots": 5
+        },
+        {
+          "air": 10,
+          "columns": 17,
+          "constraints": 25,
+          "height": 4,
+          "live_or_reserved": 4,
+          "name": "EqSharpUniReceiverAir",
+          "slots": 3
+        },
+        {
+          "air": 11,
+          "columns": 16,
+          "constraints": 31,
+          "height": 4,
+          "live_or_reserved": 3,
+          "name": "EqUniAir",
+          "slots": 3
+        },
+        {
+          "air": 12,
+          "columns": 32,
+          "constraints": 68,
+          "height": 256,
+          "live_or_reserved": 129,
+          "name": "ExpressionClaimAir",
+          "slots": 7
+        },
+        {
+          "air": 13,
+          "columns": 37,
+          "constraints": 94,
+          "height": 8192,
+          "live_or_reserved": 4701,
+          "name": "InteractionsFoldingAir",
+          "slots": 13
+        },
+        {
+          "air": 14,
+          "columns": 25,
+          "constraints": 42,
+          "height": 4096,
+          "live_or_reserved": 2562,
+          "name": "ConstraintsFoldingAir",
+          "slots": 10
+        },
+        {
+          "air": 15,
+          "columns": 40,
+          "constraints": 83,
+          "height": 8,
+          "live_or_reserved": 5,
+          "name": "EqNegAir",
+          "slots": 8
+        },
+        {
+          "air": 16,
+          "columns": 44,
+          "constraints": 84,
+          "height": 4096,
+          "live_or_reserved": 2741,
+          "name": "TranscriptAir",
+          "slots": 17
+        },
+        {
+          "air": 17,
+          "columns": 301,
+          "constraints": 282,
+          "height": 16384,
+          "live_or_reserved": 13728,
+          "name": "Poseidon2Air<BabyBearParameters>, 1>",
+          "slots": 2
+        },
+        {
+          "air": 18,
+          "columns": 38,
+          "constraints": 22,
+          "height": 8192,
+          "live_or_reserved": 6254,
+          "name": "MerkleVerifyAir",
+          "slots": 6
+        },
+        {
+          "air": 19,
+          "columns": 46,
+          "constraints": 128,
+          "height": 64,
+          "live_or_reserved": 46,
+          "name": "ProofShapeAir<4, 8>",
+          "slots": 78
+        },
+        {
+          "air": 20,
+          "columns": 8,
+          "constraints": 18,
+          "height": 128,
+          "live_or_reserved": 82,
+          "name": "PublicValuesAir",
+          "slots": 4
+        },
+        {
+          "air": 21,
+          "columns": 2,
+          "constraints": 3,
+          "height": 256,
+          "live_or_reserved": 256,
+          "name": "RangeCheckerAir<8>",
+          "slots": 1
+        },
+        {
+          "air": 22,
+          "columns": 26,
+          "constraints": 19,
+          "height": 1,
+          "live_or_reserved": 1,
+          "name": "GkrInputAir",
+          "slots": 19
+        },
+        {
+          "air": 23,
+          "columns": 46,
+          "constraints": 38,
+          "height": 32,
+          "live_or_reserved": 21,
+          "name": "GkrLayerAir",
+          "slots": 30
+        },
+        {
+          "air": 24,
+          "columns": 45,
+          "constraints": 59,
+          "height": 256,
+          "live_or_reserved": 210,
+          "name": "GkrLayerSumcheckAir",
+          "slots": 21
+        },
+        {
+          "air": 25,
+          "columns": 10,
+          "constraints": 17,
+          "height": 1,
+          "live_or_reserved": 1,
+          "name": "GkrXiSamplerAir",
+          "slots": 7
+        },
+        {
+          "air": 26,
+          "columns": 63,
+          "constraints": 98,
+          "height": 2048,
+          "live_or_reserved": 1738,
+          "name": "OpeningClaimsAir",
+          "slots": 22
+        },
+        {
+          "air": 27,
+          "columns": 27,
+          "constraints": 54,
+          "height": 8,
+          "live_or_reserved": 7,
+          "name": "UnivariateRoundAir",
+          "slots": 13
+        },
+        {
+          "air": 28,
+          "columns": 57,
+          "constraints": 69,
+          "height": 32,
+          "live_or_reserved": 17,
+          "name": "SumcheckRoundsAir",
+          "slots": 21
+        },
+        {
+          "air": 29,
+          "columns": 35,
+          "constraints": 57,
+          "height": 512,
+          "live_or_reserved": 512,
+          "name": "StackingClaimsAir",
+          "slots": 17
+        },
+        {
+          "air": 30,
+          "columns": 51,
+          "constraints": 89,
+          "height": 4,
+          "live_or_reserved": 3,
+          "name": "EqBaseAir",
+          "slots": 8
+        },
+        {
+          "air": 31,
+          "columns": 16,
+          "constraints": 24,
+          "height": 4096,
+          "live_or_reserved": 2268,
+          "name": "EqBitsAir",
+          "slots": 5
+        },
+        {
+          "air": 32,
+          "columns": 46,
+          "constraints": 28,
+          "height": 4,
+          "live_or_reserved": 3,
+          "name": "WhirRoundAir",
+          "slots": 31
+        },
+        {
+          "air": 33,
+          "columns": 38,
+          "constraints": 47,
+          "height": 16,
+          "live_or_reserved": 12,
+          "name": "SumcheckAir",
+          "slots": 19
+        },
+        {
+          "air": 34,
+          "columns": 32,
+          "constraints": 51,
+          "height": 128,
+          "live_or_reserved": 118,
+          "name": "WhirQueryAir",
+          "slots": 5
+        },
+        {
+          "air": 35,
+          "columns": 89,
+          "constraints": 145,
+          "height": 8192,
+          "live_or_reserved": 5440,
+          "name": "InitialOpenedValuesAir",
+          "slots": 13
+        },
+        {
+          "air": 36,
+          "columns": 28,
+          "constraints": 42,
+          "height": 1024,
+          "live_or_reserved": 800,
+          "name": "NonInitialOpenedValuesAir",
+          "slots": 4
+        },
+        {
+          "air": 37,
+          "columns": 31,
+          "constraints": 15,
+          "height": 2048,
+          "live_or_reserved": 1770,
+          "name": "WhirFoldingAir",
+          "slots": 4
+        },
+        {
+          "air": 38,
+          "columns": 34,
+          "constraints": 19,
+          "height": 256,
+          "live_or_reserved": 255,
+          "name": "FinalPolyMleEvalAir",
+          "slots": 13
+        },
+        {
+          "air": 39,
+          "columns": 45,
+          "constraints": 120,
+          "height": 16384,
+          "live_or_reserved": 16164,
+          "name": "FinalPolyQueryEvalAir",
+          "slots": 5
+        },
+        {
+          "air": 40,
+          "columns": 4,
+          "constraints": 5,
+          "height": 32,
+          "live_or_reserved": 32,
+          "name": "PowerCheckerAir<2, 32>",
+          "slots": 2
+        },
+        {
+          "air": 41,
+          "columns": 16,
+          "constraints": 44,
+          "height": 8192,
+          "live_or_reserved": 4320,
+          "name": "ExpBitsLenAir",
+          "slots": 2
+        },
+        {
+          "air": 42,
+          "columns": 76,
+          "constraints": 62,
+          "height": 1,
+          "live_or_reserved": 1,
+          "name": "DoubleAir",
+          "slots": 7
+        },
+        {
+          "air": 43,
+          "columns": 45,
+          "constraints": 38,
+          "height": 0,
+          "live_or_reserved": 0,
+          "name": "PathAir",
+          "slots": 5
+        },
+        {
+          "air": 44,
+          "columns": 51,
+          "constraints": 43,
+          "height": 0,
+          "live_or_reserved": 0,
+          "name": "ItemAir",
+          "slots": 12
+        }
+      ],
+      "trace_seconds": 1.919256694,
+      "vk_bits": 100.10797271072457
+    },
+    "mixed12": {
+      "child_before_roots": [
+        [
+          561177320,
+          1701734769,
+          482510733,
+          437877422,
+          1693049846,
+          1247740528,
+          1562677254,
+          433906340
+        ],
+        [
+          1848198671,
+          200841770,
+          851495158,
+          136463325,
+          693174636,
+          1978894346,
+          1913933345,
+          1033728083
+        ]
+      ],
+      "child_depths": [
+        1,
+        2
+      ],
+      "child_flag": 2,
+      "child_stacked_widths": [
+        [
+          28,
+          1
+        ],
+        [
+          18,
+          1
+        ]
+      ],
+      "lifted_interactions": 2176572,
+      "load_before_prove": "12.71 9.48 8.48 10/617 4049932",
+      "proof_bytes": 333946,
+      "prove_seconds": 13.916615576,
+      "replace_levels": 0,
+      "scope_peak_bytes": 1548423168,
+      "stacked_widths": [
+        33,
+        1
+      ],
+      "statement": [
+        561177320,
+        1701734769,
+        482510733,
+        437877422,
+        1693049846,
+        1247740528,
+        1562677254,
+        433906340,
+        1338862082,
+        90554697,
+        1989571289,
+        1967689827,
+        1382206865,
+        1614144397,
+        1720690395,
+        1683045080
+      ],
+      "tables": [
+        {
+          "air": 0,
+          "columns": 71,
+          "constraints": 160,
+          "height": 2,
+          "live_or_reserved": 2,
+          "name": "KeyAir",
+          "slots": 69
+        },
+        {
+          "air": 1,
+          "columns": 39,
+          "constraints": 34,
+          "height": 1,
+          "live_or_reserved": 1,
+          "name": "StatementAir",
+          "slots": 40
+        },
+        {
+          "air": 2,
+          "columns": 2,
+          "constraints": 2,
+          "height": 1,
+          "live_or_reserved": 0,
+          "name": "UnsetPvsAir",
+          "slots": 1
+        },
+        {
+          "air": 3,
+          "columns": 36,
+          "constraints": 16,
+          "height": 32768,
+          "live_or_reserved": 22344,
+          "name": "SymbolicExpressionAir<BabyBearParameters>",
+          "slots": 26
+        },
+        {
+          "air": 4,
+          "columns": 29,
+          "constraints": 41,
+          "height": 128,
+          "live_or_reserved": 86,
+          "name": "FractionsFolderAir",
+          "slots": 17
+        },
+        {
+          "air": 5,
+          "columns": 24,
+          "constraints": 46,
+          "height": 32,
+          "live_or_reserved": 32,
+          "name": "UnivariateSumcheckAir",
+          "slots": 14
+        },
+        {
+          "air": 6,
+          "columns": 33,
+          "constraints": 60,
+          "height": 256,
+          "live_or_reserved": 156,
+          "name": "MultilinearSumcheckAir",
+          "slots": 14
+        },
+        {
+          "air": 7,
+          "columns": 41,
+          "constraints": 65,
+          "height": 64,
+          "live_or_reserved": 40,
+          "name": "EqNsAir",
+          "slots": 10
+        },
+        {
+          "air": 8,
+          "columns": 25,
+          "constraints": 65,
+          "height": 32768,
+          "live_or_reserved": 24760,
+          "name": "Eq3bAir",
+          "slots": 3
+        },
+        {
+          "air": 9,
+          "columns": 17,
+          "constraints": 48,
+          "height": 8,
+          "live_or_reserved": 6,
+          "name": "EqSharpUniAir",
+          "slots": 5
+        },
+        {
+          "air": 10,
+          "columns": 17,
+          "constraints": 25,
+          "height": 8,
+          "live_or_reserved": 8,
+          "name": "EqSharpUniReceiverAir",
+          "slots": 3
+        },
+        {
+          "air": 11,
+          "columns": 16,
+          "constraints": 31,
+          "height": 8,
+          "live_or_reserved": 6,
+          "name": "EqUniAir",
+          "slots": 3
+        },
+        {
+          "air": 12,
+          "columns": 32,
+          "constraints": 68,
+          "height": 512,
+          "live_or_reserved": 258,
+          "name": "ExpressionClaimAir",
+          "slots": 7
+        },
+        {
+          "air": 13,
+          "columns": 37,
+          "constraints": 94,
+          "height": 16384,
+          "live_or_reserved": 9402,
+          "name": "InteractionsFoldingAir",
+          "slots": 13
+        },
+        {
+          "air": 14,
+          "columns": 25,
+          "constraints": 42,
+          "height": 8192,
+          "live_or_reserved": 5124,
+          "name": "ConstraintsFoldingAir",
+          "slots": 10
+        },
+        {
+          "air": 15,
+          "columns": 40,
+          "constraints": 83,
+          "height": 16,
+          "live_or_reserved": 10,
+          "name": "EqNegAir",
+          "slots": 8
+        },
+        {
+          "air": 16,
+          "columns": 44,
+          "constraints": 84,
+          "height": 8192,
+          "live_or_reserved": 5477,
+          "name": "TranscriptAir",
+          "slots": 17
+        },
+        {
+          "air": 17,
+          "columns": 301,
+          "constraints": 282,
+          "height": 32768,
+          "live_or_reserved": 26383,
+          "name": "Poseidon2Air<BabyBearParameters>, 1>",
+          "slots": 2
+        },
+        {
+          "air": 18,
+          "columns": 38,
+          "constraints": 22,
+          "height": 16384,
+          "live_or_reserved": 12508,
+          "name": "MerkleVerifyAir",
+          "slots": 6
+        },
+        {
+          "air": 19,
+          "columns": 46,
+          "constraints": 128,
+          "height": 128,
+          "live_or_reserved": 92,
+          "name": "ProofShapeAir<4, 8>",
+          "slots": 78
+        },
+        {
+          "air": 20,
+          "columns": 8,
+          "constraints": 18,
+          "height": 256,
+          "live_or_reserved": 164,
+          "name": "PublicValuesAir",
+          "slots": 4
+        },
+        {
+          "air": 21,
+          "columns": 2,
+          "constraints": 3,
+          "height": 256,
+          "live_or_reserved": 256,
+          "name": "RangeCheckerAir<8>",
+          "slots": 1
+        },
+        {
+          "air": 22,
+          "columns": 26,
+          "constraints": 19,
+          "height": 2,
+          "live_or_reserved": 2,
+          "name": "GkrInputAir",
+          "slots": 19
+        },
+        {
+          "air": 23,
+          "columns": 46,
+          "constraints": 38,
+          "height": 64,
+          "live_or_reserved": 42,
+          "name": "GkrLayerAir",
+          "slots": 30
+        },
+        {
+          "air": 24,
+          "columns": 45,
+          "constraints": 59,
+          "height": 512,
+          "live_or_reserved": 420,
+          "name": "GkrLayerSumcheckAir",
+          "slots": 21
+        },
+        {
+          "air": 25,
+          "columns": 10,
+          "constraints": 17,
+          "height": 2,
+          "live_or_reserved": 2,
+          "name": "GkrXiSamplerAir",
+          "slots": 7
+        },
+        {
+          "air": 26,
+          "columns": 63,
+          "constraints": 98,
+          "height": 4096,
+          "live_or_reserved": 3476,
+          "name": "OpeningClaimsAir",
+          "slots": 22
+        },
+        {
+          "air": 27,
+          "columns": 27,
+          "constraints": 54,
+          "height": 16,
+          "live_or_reserved": 14,
+          "name": "UnivariateRoundAir",
+          "slots": 13
+        },
+        {
+          "air": 28,
+          "columns": 57,
+          "constraints": 69,
+          "height": 64,
+          "live_or_reserved": 34,
+          "name": "SumcheckRoundsAir",
+          "slots": 21
+        },
+        {
+          "air": 29,
+          "columns": 35,
+          "constraints": 57,
+          "height": 1024,
+          "live_or_reserved": 1024,
+          "name": "StackingClaimsAir",
+          "slots": 17
+        },
+        {
+          "air": 30,
+          "columns": 51,
+          "constraints": 89,
+          "height": 8,
+          "live_or_reserved": 6,
+          "name": "EqBaseAir",
+          "slots": 8
+        },
+        {
+          "air": 31,
+          "columns": 16,
+          "constraints": 24,
+          "height": 8192,
+          "live_or_reserved": 4520,
+          "name": "EqBitsAir",
+          "slots": 5
+        },
+        {
+          "air": 32,
+          "columns": 46,
+          "constraints": 28,
+          "height": 8,
+          "live_or_reserved": 6,
+          "name": "WhirRoundAir",
+          "slots": 31
+        },
+        {
+          "air": 33,
+          "columns": 38,
+          "constraints": 47,
+          "height": 32,
+          "live_or_reserved": 24,
+          "name": "SumcheckAir",
+          "slots": 19
+        },
+        {
+          "air": 34,
+          "columns": 32,
+          "constraints": 51,
+          "height": 256,
+          "live_or_reserved": 236,
+          "name": "WhirQueryAir",
+          "slots": 5
+        },
+        {
+          "air": 35,
+          "columns": 89,
+          "constraints": 145,
+          "height": 16384,
+          "live_or_reserved": 9792,
+          "name": "InitialOpenedValuesAir",
+          "slots": 13
+        },
+        {
+          "air": 36,
+          "columns": 28,
+          "constraints": 42,
+          "height": 2048,
+          "live_or_reserved": 1600,
+          "name": "NonInitialOpenedValuesAir",
+          "slots": 4
+        },
+        {
+          "air": 37,
+          "columns": 31,
+          "constraints": 15,
+          "height": 4096,
+          "live_or_reserved": 3540,
+          "name": "WhirFoldingAir",
+          "slots": 4
+        },
+        {
+          "air": 38,
+          "columns": 34,
+          "constraints": 19,
+          "height": 512,
+          "live_or_reserved": 510,
+          "name": "FinalPolyMleEvalAir",
+          "slots": 13
+        },
+        {
+          "air": 39,
+          "columns": 45,
+          "constraints": 120,
+          "height": 32768,
+          "live_or_reserved": 32328,
+          "name": "FinalPolyQueryEvalAir",
+          "slots": 5
+        },
+        {
+          "air": 40,
+          "columns": 4,
+          "constraints": 5,
+          "height": 32,
+          "live_or_reserved": 32,
+          "name": "PowerCheckerAir<2, 32>",
+          "slots": 2
+        },
+        {
+          "air": 41,
+          "columns": 16,
+          "constraints": 44,
+          "height": 16384,
+          "live_or_reserved": 8640,
+          "name": "ExpBitsLenAir",
+          "slots": 2
+        },
+        {
+          "air": 42,
+          "columns": 76,
+          "constraints": 62,
+          "height": 1,
+          "live_or_reserved": 1,
+          "name": "DoubleAir",
+          "slots": 7
+        },
+        {
+          "air": 43,
+          "columns": 45,
+          "constraints": 38,
+          "height": 0,
+          "live_or_reserved": 0,
+          "name": "PathAir",
+          "slots": 5
+        },
+        {
+          "air": 44,
+          "columns": 51,
+          "constraints": 43,
+          "height": 0,
+          "live_or_reserved": 0,
+          "name": "ItemAir",
+          "slots": 12
+        }
+      ],
+      "trace_seconds": 2.102181171,
+      "vk_bits": 100.10797271072457
+    },
+    "mixed21": {
+      "child_before_roots": [
+        [
+          561177320,
+          1701734769,
+          482510733,
+          437877422,
+          1693049846,
+          1247740528,
+          1562677254,
+          433906340
+        ],
+        [
+          1848198671,
+          200841770,
+          851495158,
+          136463325,
+          693174636,
+          1978894346,
+          1913933345,
+          1033728083
+        ]
+      ],
+      "child_depths": [
+        2,
+        1
+      ],
+      "child_flag": 2,
+      "child_stacked_widths": [
+        [
+          18,
+          1
+        ],
+        [
+          28,
+          1
+        ]
+      ],
+      "lifted_interactions": 2176572,
+      "load_before_prove": "13.35 9.85 8.62 13/635 4050209",
+      "proof_bytes": 333946,
+      "prove_seconds": 14.506742481,
+      "replace_levels": 0,
+      "scope_peak_bytes": 1546809344,
+      "stacked_widths": [
+        33,
+        1
+      ],
+      "statement": [
+        561177320,
+        1701734769,
+        482510733,
+        437877422,
+        1693049846,
+        1247740528,
+        1562677254,
+        433906340,
+        1338862082,
+        90554697,
+        1989571289,
+        1967689827,
+        1382206865,
+        1614144397,
+        1720690395,
+        1683045080
+      ],
+      "tables": [
+        {
+          "air": 0,
+          "columns": 71,
+          "constraints": 160,
+          "height": 2,
+          "live_or_reserved": 2,
+          "name": "KeyAir",
+          "slots": 69
+        },
+        {
+          "air": 1,
+          "columns": 39,
+          "constraints": 34,
+          "height": 1,
+          "live_or_reserved": 1,
+          "name": "StatementAir",
+          "slots": 40
+        },
+        {
+          "air": 2,
+          "columns": 2,
+          "constraints": 2,
+          "height": 1,
+          "live_or_reserved": 0,
+          "name": "UnsetPvsAir",
+          "slots": 1
+        },
+        {
+          "air": 3,
+          "columns": 36,
+          "constraints": 16,
+          "height": 32768,
+          "live_or_reserved": 22344,
+          "name": "SymbolicExpressionAir<BabyBearParameters>",
+          "slots": 26
+        },
+        {
+          "air": 4,
+          "columns": 29,
+          "constraints": 41,
+          "height": 128,
+          "live_or_reserved": 86,
+          "name": "FractionsFolderAir",
+          "slots": 17
+        },
+        {
+          "air": 5,
+          "columns": 24,
+          "constraints": 46,
+          "height": 32,
+          "live_or_reserved": 32,
+          "name": "UnivariateSumcheckAir",
+          "slots": 14
+        },
+        {
+          "air": 6,
+          "columns": 33,
+          "constraints": 60,
+          "height": 256,
+          "live_or_reserved": 156,
+          "name": "MultilinearSumcheckAir",
+          "slots": 14
+        },
+        {
+          "air": 7,
+          "columns": 41,
+          "constraints": 65,
+          "height": 64,
+          "live_or_reserved": 40,
+          "name": "EqNsAir",
+          "slots": 10
+        },
+        {
+          "air": 8,
+          "columns": 25,
+          "constraints": 65,
+          "height": 32768,
+          "live_or_reserved": 24760,
+          "name": "Eq3bAir",
+          "slots": 3
+        },
+        {
+          "air": 9,
+          "columns": 17,
+          "constraints": 48,
+          "height": 8,
+          "live_or_reserved": 6,
+          "name": "EqSharpUniAir",
+          "slots": 5
+        },
+        {
+          "air": 10,
+          "columns": 17,
+          "constraints": 25,
+          "height": 8,
+          "live_or_reserved": 8,
+          "name": "EqSharpUniReceiverAir",
+          "slots": 3
+        },
+        {
+          "air": 11,
+          "columns": 16,
+          "constraints": 31,
+          "height": 8,
+          "live_or_reserved": 6,
+          "name": "EqUniAir",
+          "slots": 3
+        },
+        {
+          "air": 12,
+          "columns": 32,
+          "constraints": 68,
+          "height": 512,
+          "live_or_reserved": 258,
+          "name": "ExpressionClaimAir",
+          "slots": 7
+        },
+        {
+          "air": 13,
+          "columns": 37,
+          "constraints": 94,
+          "height": 16384,
+          "live_or_reserved": 9402,
+          "name": "InteractionsFoldingAir",
+          "slots": 13
+        },
+        {
+          "air": 14,
+          "columns": 25,
+          "constraints": 42,
+          "height": 8192,
+          "live_or_reserved": 5124,
+          "name": "ConstraintsFoldingAir",
+          "slots": 10
+        },
+        {
+          "air": 15,
+          "columns": 40,
+          "constraints": 83,
+          "height": 16,
+          "live_or_reserved": 10,
+          "name": "EqNegAir",
+          "slots": 8
+        },
+        {
+          "air": 16,
+          "columns": 44,
+          "constraints": 84,
+          "height": 8192,
+          "live_or_reserved": 5477,
+          "name": "TranscriptAir",
+          "slots": 17
+        },
+        {
+          "air": 17,
+          "columns": 301,
+          "constraints": 282,
+          "height": 32768,
+          "live_or_reserved": 26367,
+          "name": "Poseidon2Air<BabyBearParameters>, 1>",
+          "slots": 2
+        },
+        {
+          "air": 18,
+          "columns": 38,
+          "constraints": 22,
+          "height": 16384,
+          "live_or_reserved": 12508,
+          "name": "MerkleVerifyAir",
+          "slots": 6
+        },
+        {
+          "air": 19,
+          "columns": 46,
+          "constraints": 128,
+          "height": 128,
+          "live_or_reserved": 92,
+          "name": "ProofShapeAir<4, 8>",
+          "slots": 78
+        },
+        {
+          "air": 20,
+          "columns": 8,
+          "constraints": 18,
+          "height": 256,
+          "live_or_reserved": 164,
+          "name": "PublicValuesAir",
+          "slots": 4
+        },
+        {
+          "air": 21,
+          "columns": 2,
+          "constraints": 3,
+          "height": 256,
+          "live_or_reserved": 256,
+          "name": "RangeCheckerAir<8>",
+          "slots": 1
+        },
+        {
+          "air": 22,
+          "columns": 26,
+          "constraints": 19,
+          "height": 2,
+          "live_or_reserved": 2,
+          "name": "GkrInputAir",
+          "slots": 19
+        },
+        {
+          "air": 23,
+          "columns": 46,
+          "constraints": 38,
+          "height": 64,
+          "live_or_reserved": 42,
+          "name": "GkrLayerAir",
+          "slots": 30
+        },
+        {
+          "air": 24,
+          "columns": 45,
+          "constraints": 59,
+          "height": 512,
+          "live_or_reserved": 420,
+          "name": "GkrLayerSumcheckAir",
+          "slots": 21
+        },
+        {
+          "air": 25,
+          "columns": 10,
+          "constraints": 17,
+          "height": 2,
+          "live_or_reserved": 2,
+          "name": "GkrXiSamplerAir",
+          "slots": 7
+        },
+        {
+          "air": 26,
+          "columns": 63,
+          "constraints": 98,
+          "height": 4096,
+          "live_or_reserved": 3476,
+          "name": "OpeningClaimsAir",
+          "slots": 22
+        },
+        {
+          "air": 27,
+          "columns": 27,
+          "constraints": 54,
+          "height": 16,
+          "live_or_reserved": 14,
+          "name": "UnivariateRoundAir",
+          "slots": 13
+        },
+        {
+          "air": 28,
+          "columns": 57,
+          "constraints": 69,
+          "height": 64,
+          "live_or_reserved": 34,
+          "name": "SumcheckRoundsAir",
+          "slots": 21
+        },
+        {
+          "air": 29,
+          "columns": 35,
+          "constraints": 57,
+          "height": 1024,
+          "live_or_reserved": 1024,
+          "name": "StackingClaimsAir",
+          "slots": 17
+        },
+        {
+          "air": 30,
+          "columns": 51,
+          "constraints": 89,
+          "height": 8,
+          "live_or_reserved": 6,
+          "name": "EqBaseAir",
+          "slots": 8
+        },
+        {
+          "air": 31,
+          "columns": 16,
+          "constraints": 24,
+          "height": 8192,
+          "live_or_reserved": 4520,
+          "name": "EqBitsAir",
+          "slots": 5
+        },
+        {
+          "air": 32,
+          "columns": 46,
+          "constraints": 28,
+          "height": 8,
+          "live_or_reserved": 6,
+          "name": "WhirRoundAir",
+          "slots": 31
+        },
+        {
+          "air": 33,
+          "columns": 38,
+          "constraints": 47,
+          "height": 32,
+          "live_or_reserved": 24,
+          "name": "SumcheckAir",
+          "slots": 19
+        },
+        {
+          "air": 34,
+          "columns": 32,
+          "constraints": 51,
+          "height": 256,
+          "live_or_reserved": 236,
+          "name": "WhirQueryAir",
+          "slots": 5
+        },
+        {
+          "air": 35,
+          "columns": 89,
+          "constraints": 145,
+          "height": 16384,
+          "live_or_reserved": 9792,
+          "name": "InitialOpenedValuesAir",
+          "slots": 13
+        },
+        {
+          "air": 36,
+          "columns": 28,
+          "constraints": 42,
+          "height": 2048,
+          "live_or_reserved": 1600,
+          "name": "NonInitialOpenedValuesAir",
+          "slots": 4
+        },
+        {
+          "air": 37,
+          "columns": 31,
+          "constraints": 15,
+          "height": 4096,
+          "live_or_reserved": 3540,
+          "name": "WhirFoldingAir",
+          "slots": 4
+        },
+        {
+          "air": 38,
+          "columns": 34,
+          "constraints": 19,
+          "height": 512,
+          "live_or_reserved": 510,
+          "name": "FinalPolyMleEvalAir",
+          "slots": 13
+        },
+        {
+          "air": 39,
+          "columns": 45,
+          "constraints": 120,
+          "height": 32768,
+          "live_or_reserved": 32328,
+          "name": "FinalPolyQueryEvalAir",
+          "slots": 5
+        },
+        {
+          "air": 40,
+          "columns": 4,
+          "constraints": 5,
+          "height": 32,
+          "live_or_reserved": 32,
+          "name": "PowerCheckerAir<2, 32>",
+          "slots": 2
+        },
+        {
+          "air": 41,
+          "columns": 16,
+          "constraints": 44,
+          "height": 16384,
+          "live_or_reserved": 8640,
+          "name": "ExpBitsLenAir",
+          "slots": 2
+        },
+        {
+          "air": 42,
+          "columns": 76,
+          "constraints": 62,
+          "height": 1,
+          "live_or_reserved": 1,
+          "name": "DoubleAir",
+          "slots": 7
+        },
+        {
+          "air": 43,
+          "columns": 45,
+          "constraints": 38,
+          "height": 0,
+          "live_or_reserved": 0,
+          "name": "PathAir",
+          "slots": 5
+        },
+        {
+          "air": 44,
+          "columns": 51,
+          "constraints": 43,
+          "height": 0,
+          "live_or_reserved": 0,
+          "name": "ItemAir",
+          "slots": 12
+        }
+      ],
+      "trace_seconds": 2.041004275,
+      "vk_bits": 100.10797271072457
+    },
+    "long": {
+      "child_before_roots": [
+        [
+          561177320,
+          1701734769,
+          482510733,
+          437877422,
+          1693049846,
+          1247740528,
+          1562677254,
+          433906340
+        ]
+      ],
+      "child_depths": [
+        0
+      ],
+      "child_flag": 0,
+      "child_stacked_widths": [
+        [
+          14,
+          2
+        ]
+      ],
+      "lifted_interactions": 2927716,
+      "load_before_prove": "14.24 10.28 8.79 11/638 4050457",
+      "proof_bytes": 408442,
+      "prove_seconds": 18.141550735,
+      "replace_levels": 256,
+      "scope_peak_bytes": 2064646144,
+      "stacked_widths": [
+        50,
+        1
+      ],
+      "statement": [
+        274510388,
+        77354868,
+        1137176325,
+        368520177,
+        193158759,
+        428457812,
+        1685624665,
+        176300912,
+        1567707883,
+        1836157881,
+        1928524309,
+        341769652,
+        1635153604,
+        1853453652,
+        1732361967,
+        443294694
+      ],
+      "tables": [
+        {
+          "air": 0,
+          "columns": 71,
+          "constraints": 160,
+          "height": 1,
+          "live_or_reserved": 1,
+          "name": "KeyAir",
+          "slots": 69
+        },
+        {
+          "air": 1,
+          "columns": 39,
+          "constraints": 34,
+          "height": 1,
+          "live_or_reserved": 1,
+          "name": "StatementAir",
+          "slots": 40
+        },
+        {
+          "air": 2,
+          "columns": 2,
+          "constraints": 2,
+          "height": 1,
+          "live_or_reserved": 0,
+          "name": "UnsetPvsAir",
+          "slots": 1
+        },
+        {
+          "air": 3,
+          "columns": 36,
+          "constraints": 16,
+          "height": 32768,
+          "live_or_reserved": 24821,
+          "name": "SymbolicExpressionAir<BabyBearParameters>",
+          "slots": 26
+        },
+        {
+          "air": 4,
+          "columns": 29,
+          "constraints": 41,
+          "height": 64,
+          "live_or_reserved": 47,
+          "name": "FractionsFolderAir",
+          "slots": 17
+        },
+        {
+          "air": 5,
+          "columns": 24,
+          "constraints": 46,
+          "height": 128,
+          "live_or_reserved": 76,
+          "name": "UnivariateSumcheckAir",
+          "slots": 14
+        },
+        {
+          "air": 6,
+          "columns": 33,
+          "constraints": 60,
+          "height": 128,
+          "live_or_reserved": 84,
+          "name": "MultilinearSumcheckAir",
+          "slots": 14
+        },
+        {
+          "air": 7,
+          "columns": 41,
+          "constraints": 65,
+          "height": 32,
+          "live_or_reserved": 21,
+          "name": "EqNsAir",
+          "slots": 10
+        },
+        {
+          "air": 8,
+          "columns": 25,
+          "constraints": 65,
+          "height": 16384,
+          "live_or_reserved": 13335,
+          "name": "Eq3bAir",
+          "slots": 3
+        },
+        {
+          "air": 9,
+          "columns": 17,
+          "constraints": 48,
+          "height": 16,
+          "live_or_reserved": 15,
+          "name": "EqSharpUniAir",
+          "slots": 5
+        },
+        {
+          "air": 10,
+          "columns": 17,
+          "constraints": 25,
+          "height": 16,
+          "live_or_reserved": 16,
+          "name": "EqSharpUniReceiverAir",
+          "slots": 3
+        },
+        {
+          "air": 11,
+          "columns": 16,
+          "constraints": 31,
+          "height": 8,
+          "live_or_reserved": 5,
+          "name": "EqUniAir",
+          "slots": 3
+        },
+        {
+          "air": 12,
+          "columns": 32,
+          "constraints": 68,
+          "height": 256,
+          "live_or_reserved": 141,
+          "name": "ExpressionClaimAir",
+          "slots": 7
+        },
+        {
+          "air": 13,
+          "columns": 37,
+          "constraints": 94,
+          "height": 8192,
+          "live_or_reserved": 5105,
+          "name": "InteractionsFoldingAir",
+          "slots": 13
+        },
+        {
+          "air": 14,
+          "columns": 25,
+          "constraints": 42,
+          "height": 4096,
+          "live_or_reserved": 2703,
+          "name": "ConstraintsFoldingAir",
+          "slots": 10
+        },
+        {
+          "air": 15,
+          "columns": 40,
+          "constraints": 83,
+          "height": 16,
+          "live_or_reserved": 14,
+          "name": "EqNegAir",
+          "slots": 8
+        },
+        {
+          "air": 16,
+          "columns": 44,
+          "constraints": 84,
+          "height": 4096,
+          "live_or_reserved": 3424,
+          "name": "TranscriptAir",
+          "slots": 17
+        },
+        {
+          "air": 17,
+          "columns": 301,
+          "constraints": 282,
+          "height": 32768,
+          "live_or_reserved": 23179,
+          "name": "Poseidon2Air<BabyBearParameters>, 1>",
+          "slots": 2
+        },
+        {
+          "air": 18,
+          "columns": 38,
+          "constraints": 22,
+          "height": 16384,
+          "live_or_reserved": 13789,
+          "name": "MerkleVerifyAir",
+          "slots": 6
+        },
+        {
+          "air": 19,
+          "columns": 46,
+          "constraints": 128,
+          "height": 64,
+          "live_or_reserved": 48,
+          "name": "ProofShapeAir<4, 8>",
+          "slots": 78
+        },
+        {
+          "air": 20,
+          "columns": 8,
+          "constraints": 18,
+          "height": 128,
+          "live_or_reserved": 82,
+          "name": "PublicValuesAir",
+          "slots": 4
+        },
+        {
+          "air": 21,
+          "columns": 2,
+          "constraints": 3,
+          "height": 256,
+          "live_or_reserved": 256,
+          "name": "RangeCheckerAir<8>",
+          "slots": 1
+        },
+        {
+          "air": 22,
+          "columns": 26,
+          "constraints": 19,
+          "height": 1,
+          "live_or_reserved": 1,
+          "name": "GkrInputAir",
+          "slots": 19
+        },
+        {
+          "air": 23,
+          "columns": 46,
+          "constraints": 38,
+          "height": 32,
+          "live_or_reserved": 24,
+          "name": "GkrLayerAir",
+          "slots": 30
+        },
+        {
+          "air": 24,
+          "columns": 45,
+          "constraints": 59,
+          "height": 512,
+          "live_or_reserved": 276,
+          "name": "GkrLayerSumcheckAir",
+          "slots": 21
+        },
+        {
+          "air": 25,
+          "columns": 10,
+          "constraints": 17,
+          "height": 1,
+          "live_or_reserved": 1,
+          "name": "GkrXiSamplerAir",
+          "slots": 7
+        },
+        {
+          "air": 26,
+          "columns": 63,
+          "constraints": 98,
+          "height": 2048,
+          "live_or_reserved": 1958,
+          "name": "OpeningClaimsAir",
+          "slots": 22
+        },
+        {
+          "air": 27,
+          "columns": 27,
+          "constraints": 54,
+          "height": 32,
+          "live_or_reserved": 31,
+          "name": "UnivariateRoundAir",
+          "slots": 13
+        },
+        {
+          "air": 28,
+          "columns": 57,
+          "constraints": 69,
+          "height": 32,
+          "live_or_reserved": 17,
+          "name": "SumcheckRoundsAir",
+          "slots": 21
+        },
+        {
+          "air": 29,
+          "columns": 35,
+          "constraints": 57,
+          "height": 2048,
+          "live_or_reserved": 2048,
+          "name": "StackingClaimsAir",
+          "slots": 17
+        },
+        {
+          "air": 30,
+          "columns": 51,
+          "constraints": 89,
+          "height": 8,
+          "live_or_reserved": 5,
+          "name": "EqBaseAir",
+          "slots": 8
+        },
+        {
+          "air": 31,
+          "columns": 16,
+          "constraints": 24,
+          "height": 4096,
+          "live_or_reserved": 2917,
+          "name": "EqBitsAir",
+          "slots": 5
+        },
+        {
+          "air": 32,
+          "columns": 46,
+          "constraints": 28,
+          "height": 4,
+          "live_or_reserved": 3,
+          "name": "WhirRoundAir",
+          "slots": 31
+        },
+        {
+          "air": 33,
+          "columns": 38,
+          "constraints": 47,
+          "height": 16,
+          "live_or_reserved": 12,
+          "name": "SumcheckAir",
+          "slots": 19
+        },
+        {
+          "air": 34,
+          "columns": 32,
+          "constraints": 51,
+          "height": 512,
+          "live_or_reserved": 283,
+          "name": "WhirQueryAir",
+          "slots": 5
+        },
+        {
+          "air": 35,
+          "columns": 89,
+          "constraints": 145,
+          "height": 8192,
+          "live_or_reserved": 5664,
+          "name": "InitialOpenedValuesAir",
+          "slots": 13
+        },
+        {
+          "air": 36,
+          "columns": 28,
+          "constraints": 42,
+          "height": 4096,
+          "live_or_reserved": 2640,
+          "name": "NonInitialOpenedValuesAir",
+          "slots": 4
+        },
+        {
+          "air": 37,
+          "columns": 31,
+          "constraints": 15,
+          "height": 8192,
+          "live_or_reserved": 4245,
+          "name": "WhirFoldingAir",
+          "slots": 4
+        },
+        {
+          "air": 38,
+          "columns": 34,
+          "constraints": 19,
+          "height": 1024,
+          "live_or_reserved": 1023,
+          "name": "FinalPolyMleEvalAir",
+          "slots": 13
+        },
+        {
+          "air": 39,
+          "columns": 45,
+          "constraints": 120,
+          "height": 262144,
+          "live_or_reserved": 147724,
+          "name": "FinalPolyQueryEvalAir",
+          "slots": 5
+        },
+        {
+          "air": 40,
+          "columns": 4,
+          "constraints": 5,
+          "height": 32,
+          "live_or_reserved": 32,
+          "name": "PowerCheckerAir<2, 32>",
+          "slots": 2
+        },
+        {
+          "air": 41,
+          "columns": 16,
+          "constraints": 44,
+          "height": 16384,
+          "live_or_reserved": 9600,
+          "name": "ExpBitsLenAir",
+          "slots": 2
+        },
+        {
+          "air": 42,
+          "columns": 76,
+          "constraints": 62,
+          "height": 512,
+          "live_or_reserved": 257,
+          "name": "DoubleAir",
+          "slots": 7
+        },
+        {
+          "air": 43,
+          "columns": 45,
+          "constraints": 38,
+          "height": 0,
+          "live_or_reserved": 0,
+          "name": "PathAir",
+          "slots": 5
+        },
+        {
+          "air": 44,
+          "columns": 51,
+          "constraints": 43,
+          "height": 0,
+          "live_or_reserved": 0,
+          "name": "ItemAir",
+          "slots": 12
+        }
+      ],
+      "trace_seconds": 2.052570847,
+      "vk_bits": 100.10797271072457
+    },
+    "rearrange": {
+      "child_before_roots": [
+        [
+          561177320,
+          1701734769,
+          482510733,
+          437877422,
+          1693049846,
+          1247740528,
+          1562677254,
+          433906340
+        ]
+      ],
+      "child_depths": [
+        0
+      ],
+      "child_flag": 0,
+      "child_stacked_widths": [
+        [
+          14,
+          2
+        ]
+      ],
+      "lifted_interactions": 2924248,
+      "load_before_prove": "13.95 10.55 8.92 9/634 4050643",
+      "proof_bytes": 408810,
+      "prove_seconds": 17.764013197,
+      "replace_levels": 0,
+      "scope_peak_bytes": 2079281152,
+      "stacked_widths": [
+        50,
+        1
+      ],
+      "statement": [
+        561177320,
+        1701734769,
+        482510733,
+        437877422,
+        1693049846,
+        1247740528,
+        1562677254,
+        433906340,
+        1418420924,
+        1257336634,
+        199540333,
+        884250129,
+        1802702325,
+        722488647,
+        1440838589,
+        1877600335
+      ],
+      "tables": [
+        {
+          "air": 0,
+          "columns": 71,
+          "constraints": 160,
+          "height": 1,
+          "live_or_reserved": 1,
+          "name": "KeyAir",
+          "slots": 69
+        },
+        {
+          "air": 1,
+          "columns": 39,
+          "constraints": 34,
+          "height": 1,
+          "live_or_reserved": 1,
+          "name": "StatementAir",
+          "slots": 40
+        },
+        {
+          "air": 2,
+          "columns": 2,
+          "constraints": 2,
+          "height": 1,
+          "live_or_reserved": 0,
+          "name": "UnsetPvsAir",
+          "slots": 1
+        },
+        {
+          "air": 3,
+          "columns": 36,
+          "constraints": 16,
+          "height": 32768,
+          "live_or_reserved": 24821,
+          "name": "SymbolicExpressionAir<BabyBearParameters>",
+          "slots": 26
+        },
+        {
+          "air": 4,
+          "columns": 29,
+          "constraints": 41,
+          "height": 64,
+          "live_or_reserved": 47,
+          "name": "FractionsFolderAir",
+          "slots": 17
+        },
+        {
+          "air": 5,
+          "columns": 24,
+          "constraints": 46,
+          "height": 128,
+          "live_or_reserved": 76,
+          "name": "UnivariateSumcheckAir",
+          "slots": 14
+        },
+        {
+          "air": 6,
+          "columns": 33,
+          "constraints": 60,
+          "height": 128,
+          "live_or_reserved": 84,
+          "name": "MultilinearSumcheckAir",
+          "slots": 14
+        },
+        {
+          "air": 7,
+          "columns": 41,
+          "constraints": 65,
+          "height": 32,
+          "live_or_reserved": 21,
+          "name": "EqNsAir",
+          "slots": 10
+        },
+        {
+          "air": 8,
+          "columns": 25,
+          "constraints": 65,
+          "height": 16384,
+          "live_or_reserved": 13335,
+          "name": "Eq3bAir",
+          "slots": 3
+        },
+        {
+          "air": 9,
+          "columns": 17,
+          "constraints": 48,
+          "height": 16,
+          "live_or_reserved": 15,
+          "name": "EqSharpUniAir",
+          "slots": 5
+        },
+        {
+          "air": 10,
+          "columns": 17,
+          "constraints": 25,
+          "height": 16,
+          "live_or_reserved": 16,
+          "name": "EqSharpUniReceiverAir",
+          "slots": 3
+        },
+        {
+          "air": 11,
+          "columns": 16,
+          "constraints": 31,
+          "height": 8,
+          "live_or_reserved": 5,
+          "name": "EqUniAir",
+          "slots": 3
+        },
+        {
+          "air": 12,
+          "columns": 32,
+          "constraints": 68,
+          "height": 256,
+          "live_or_reserved": 141,
+          "name": "ExpressionClaimAir",
+          "slots": 7
+        },
+        {
+          "air": 13,
+          "columns": 37,
+          "constraints": 94,
+          "height": 8192,
+          "live_or_reserved": 5105,
+          "name": "InteractionsFoldingAir",
+          "slots": 13
+        },
+        {
+          "air": 14,
+          "columns": 25,
+          "constraints": 42,
+          "height": 4096,
+          "live_or_reserved": 2703,
+          "name": "ConstraintsFoldingAir",
+          "slots": 10
+        },
+        {
+          "air": 15,
+          "columns": 40,
+          "constraints": 83,
+          "height": 16,
+          "live_or_reserved": 14,
+          "name": "EqNegAir",
+          "slots": 8
+        },
+        {
+          "air": 16,
+          "columns": 44,
+          "constraints": 84,
+          "height": 4096,
+          "live_or_reserved": 3424,
+          "name": "TranscriptAir",
+          "slots": 17
+        },
+        {
+          "air": 17,
+          "columns": 301,
+          "constraints": 282,
+          "height": 32768,
+          "live_or_reserved": 22159,
+          "name": "Poseidon2Air<BabyBearParameters>, 1>",
+          "slots": 2
+        },
+        {
+          "air": 18,
+          "columns": 38,
+          "constraints": 22,
+          "height": 16384,
+          "live_or_reserved": 13789,
+          "name": "MerkleVerifyAir",
+          "slots": 6
+        },
+        {
+          "air": 19,
+          "columns": 46,
+          "constraints": 128,
+          "height": 64,
+          "live_or_reserved": 48,
+          "name": "ProofShapeAir<4, 8>",
+          "slots": 78
+        },
+        {
+          "air": 20,
+          "columns": 8,
+          "constraints": 18,
+          "height": 128,
+          "live_or_reserved": 82,
+          "name": "PublicValuesAir",
+          "slots": 4
+        },
+        {
+          "air": 21,
+          "columns": 2,
+          "constraints": 3,
+          "height": 256,
+          "live_or_reserved": 256,
+          "name": "RangeCheckerAir<8>",
+          "slots": 1
+        },
+        {
+          "air": 22,
+          "columns": 26,
+          "constraints": 19,
+          "height": 1,
+          "live_or_reserved": 1,
+          "name": "GkrInputAir",
+          "slots": 19
+        },
+        {
+          "air": 23,
+          "columns": 46,
+          "constraints": 38,
+          "height": 32,
+          "live_or_reserved": 24,
+          "name": "GkrLayerAir",
+          "slots": 30
+        },
+        {
+          "air": 24,
+          "columns": 45,
+          "constraints": 59,
+          "height": 512,
+          "live_or_reserved": 276,
+          "name": "GkrLayerSumcheckAir",
+          "slots": 21
+        },
+        {
+          "air": 25,
+          "columns": 10,
+          "constraints": 17,
+          "height": 1,
+          "live_or_reserved": 1,
+          "name": "GkrXiSamplerAir",
+          "slots": 7
+        },
+        {
+          "air": 26,
+          "columns": 63,
+          "constraints": 98,
+          "height": 2048,
+          "live_or_reserved": 1958,
+          "name": "OpeningClaimsAir",
+          "slots": 22
+        },
+        {
+          "air": 27,
+          "columns": 27,
+          "constraints": 54,
+          "height": 32,
+          "live_or_reserved": 31,
+          "name": "UnivariateRoundAir",
+          "slots": 13
+        },
+        {
+          "air": 28,
+          "columns": 57,
+          "constraints": 69,
+          "height": 32,
+          "live_or_reserved": 17,
+          "name": "SumcheckRoundsAir",
+          "slots": 21
+        },
+        {
+          "air": 29,
+          "columns": 35,
+          "constraints": 57,
+          "height": 2048,
+          "live_or_reserved": 2048,
+          "name": "StackingClaimsAir",
+          "slots": 17
+        },
+        {
+          "air": 30,
+          "columns": 51,
+          "constraints": 89,
+          "height": 8,
+          "live_or_reserved": 5,
+          "name": "EqBaseAir",
+          "slots": 8
+        },
+        {
+          "air": 31,
+          "columns": 16,
+          "constraints": 24,
+          "height": 4096,
+          "live_or_reserved": 2917,
+          "name": "EqBitsAir",
+          "slots": 5
+        },
+        {
+          "air": 32,
+          "columns": 46,
+          "constraints": 28,
+          "height": 4,
+          "live_or_reserved": 3,
+          "name": "WhirRoundAir",
+          "slots": 31
+        },
+        {
+          "air": 33,
+          "columns": 38,
+          "constraints": 47,
+          "height": 16,
+          "live_or_reserved": 12,
+          "name": "SumcheckAir",
+          "slots": 19
+        },
+        {
+          "air": 34,
+          "columns": 32,
+          "constraints": 51,
+          "height": 512,
+          "live_or_reserved": 283,
+          "name": "WhirQueryAir",
+          "slots": 5
+        },
+        {
+          "air": 35,
+          "columns": 89,
+          "constraints": 145,
+          "height": 8192,
+          "live_or_reserved": 5664,
+          "name": "InitialOpenedValuesAir",
+          "slots": 13
+        },
+        {
+          "air": 36,
+          "columns": 28,
+          "constraints": 42,
+          "height": 4096,
+          "live_or_reserved": 2640,
+          "name": "NonInitialOpenedValuesAir",
+          "slots": 4
+        },
+        {
+          "air": 37,
+          "columns": 31,
+          "constraints": 15,
+          "height": 8192,
+          "live_or_reserved": 4245,
+          "name": "WhirFoldingAir",
+          "slots": 4
+        },
+        {
+          "air": 38,
+          "columns": 34,
+          "constraints": 19,
+          "height": 1024,
+          "live_or_reserved": 1023,
+          "name": "FinalPolyMleEvalAir",
+          "slots": 13
+        },
+        {
+          "air": 39,
+          "columns": 45,
+          "constraints": 120,
+          "height": 262144,
+          "live_or_reserved": 147724,
+          "name": "FinalPolyQueryEvalAir",
+          "slots": 5
+        },
+        {
+          "air": 40,
+          "columns": 4,
+          "constraints": 5,
+          "height": 32,
+          "live_or_reserved": 32,
+          "name": "PowerCheckerAir<2, 32>",
+          "slots": 2
+        },
+        {
+          "air": 41,
+          "columns": 16,
+          "constraints": 44,
+          "height": 16384,
+          "live_or_reserved": 9600,
+          "name": "ExpBitsLenAir",
+          "slots": 2
+        },
+        {
+          "air": 42,
+          "columns": 76,
+          "constraints": 62,
+          "height": 0,
+          "live_or_reserved": 0,
+          "name": "DoubleAir",
+          "slots": 7
+        },
+        {
+          "air": 43,
+          "columns": 45,
+          "constraints": 38,
+          "height": 2,
+          "live_or_reserved": 2,
+          "name": "PathAir",
+          "slots": 5
+        },
+        {
+          "air": 44,
+          "columns": 51,
+          "constraints": 43,
+          "height": 8,
+          "live_or_reserved": 5,
+          "name": "ItemAir",
+          "slots": 12
+        }
+      ],
+      "trace_seconds": 2.128791471,
+      "vk_bits": 100.10797271072457
+    }
+  }
+}

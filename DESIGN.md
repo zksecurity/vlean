@@ -14,7 +14,7 @@ section 11.13. Adversarial certificates for inductive admission (declarations th
 rejects) are in section 11.14.
 
 The section 7 link is implemented in `crates/vlean-link`. Section 10.12 records the B1
-measurements. The join retains the earlier statement and uses the new shared path table pending B2. Decision 77 was
+measurements. Section 10.13 records the section 7 join implementation and its measured fit. Decision 77 was
 confirmed by the user on 2026-11-19.
 
 This document records the architecture agreed in the initial design session. It is the single
@@ -4118,7 +4118,7 @@ Workspace formatting and release all-target Clippy with warnings denied passed.
 Build jobs and Rayon threads were capped at eight, with one Rust test thread for
 the link suite and two for the workspace. Proof runs used the 10 GiB scope above.
 
-Four join tests retain the B2 ignore marker. `closed_init_tree` expects subject
+At the B1 commit four join tests retained the B2 ignore marker. `closed_init_tree` expects subject
 and context public values. `mutually_importing_batches` and
 `sibling_import_requires_strict_descent` assert the removed stratum ordering.
 `legacy_path_single_deletion_audit` models the former path rows. The other
@@ -4128,6 +4128,110 @@ join deletion probes remain active and B1 audits the replacement path rows.
 offsets, layouts and preset. The B1 clarifications in sections 10.9 and 10.10
 identify the fixed bus offsets, the live-row gates, the witness representation and
 the authoritative estimates.
+
+### 10.13 Join implementation and measurements (B2)
+
+**Construction.** J0 verifies the 47-AIR B1 link. J verifies J0 or J. AIR 0
+receives each child's 66 metadata limbs, actual cache and pre-hash at its own
+index. Its public depth is the common child flag. AIR 1 binds the two roots
+of each verified statement and selects binary Replace, unary Replace or
+Rearrange. AIR 42 checks both Replace folds along the same path. AIR 44 builds
+the selected item tree, with one AIR 43 path per opened occurrence. Zero
+levels still consume a terminal. The native closure check authenticates the
+layer, cache, full pin profile and both roots. A theorem claim additionally
+opens the theorem leaf at the same verified after root using its accepted
+axiom list. The number of joins has no counter.
+
+**Generated keys.** Both inventories agree row for row with section 10.11.
+Each key uses 45 of 50 AIRs, 1,834 of 2,000 columns, 636 registered
+interactions and 2,600 scalar constraints. The maxima are 78 slots and 282
+scalar constraints per AIR. The frame comparison includes rotations, widths,
+required flags, cache, PV and preprocessed layouts, interaction layouts,
+degrees, constraint counts, height bounds and system parameters. Regenerating J
+with J as its child reproduces the serialized VK including its pre-hash.
+All four pre-hashes are distinct. K and L reproduce the B1 pins.
+
+| VK-specific calculator term | Bits for J0 and J |
+|---|---:|
+| LogUp | 100.898368 |
+| GKR sumcheck | 122.042600 |
+| GKR batching | 123.627562 |
+| Zerocheck | 116.898744 |
+| Constraint batching | 112.640727 |
+| Stacked reduction | 108.964856 |
+| WHIR | 100.107973 |
+| WHIR out-of-domain | 100.983706 |
+| Total | 100.107973 |
+
+**CPU measurements.** Four saved links cover the Eq block, rfl, Eq.symm and
+Eq.trans from InitSelected. The release measurement binary used the production
+join code at `aa7133a` and the measurement example at `66c24f5`.
+Each stage verifies its children and output. Proving time includes transfer of
+the proving key to the CPU backend. The scope peak covers the entire process,
+including key and trace generation. The machine also ran other work.
+The JSON contains each AIR's live or reserved rows and padded height, widths,
+load average, proof sizes, the four pin pairs and the security terms.
+[Full per-AIR census and key pins](docs/reports/b2-join.json)
+
+| Proof | AIR 39 live / padded | Common + cached width | Lifted slots | Prove s | Peak bytes | Proof bytes |
+|---|---:|---:|---:|---:|---:|---:|
+| J0 over two links | 295,448 / 524,288 | 97 + 1 | 4,995,460 | 28.585 | 3,937,869,824 | 614,938 |
+| L → J0 lift | 147,724 / 262,144 | 50 + 1 | 2,924,160 | 17.814 | 2,062,082,048 | 408,442 |
+| J0 → J lift | 16,164 / 16,384 | 28 + 1 | 1,653,980 | 11.227 | 1,203,793,920 | 311,034 |
+| J over two J0 | 32,328 / 32,768 | 55 + 1 | 2,434,620 | 16.745 | 2,296,012,800 | 430,122 |
+| J over J depths 1, 2 | 32,328 / 32,768 | 33 + 1 | 2,176,572 | 13.917 | 1,548,423,168 | 333,946 |
+| J over J depths 2, 1 | 32,328 / 32,768 | 33 + 1 | 2,176,572 | 14.507 | 1,546,809,344 | 333,946 |
+| J0 unary Replace, 256 levels | 147,724 / 262,144 | 50 + 1 | 2,927,716 | 18.142 | 2,064,646,144 | 408,442 |
+| J0 Rearrange, three items | 147,724 / 262,144 | 50 + 1 | 2,924,248 | 17.764 | 2,079,281,152 | 408,810 |
+
+For two links, initial openings used 11,328 / 16,384 rows, Poseidon2 used
+44,066 / 65,536 and the symbolic expression table padded to 32,768. The
+final-query table reaches the internal height ceiling of 2^19. The largest
+measured stacked width was 98 of 512. The long path used 257 / 512 double
+path rows. Rearrange opened the child root twice and used an empty item,
+two branches, two single-path terminals and five live item rows padded to eight.
+All measured cases fit the original parameters and exceeded 100 calculated
+bits. Larger planner-selected batches, maximum-size item trees and GPU proving
+remain unmeasured.
+
+```sh
+export CARGO_TARGET_DIR="$PWD/target" CARGO_BUILD_JOBS=8 RAYON_NUM_THREADS=8
+scope() {
+    free -h
+    timeout 29m systemd-run --scope -q -p MemoryMax=10G -p MemorySwapMax=0 "$@"
+}
+scope cargo build --release -p vlean-join --examples
+scope target/release/examples/keys
+# The four indexed files are emitted by the real Init tree test.
+scope env VLEAN_JOIN_FIXTURE_PREFIX="$PWD/target/b2-link" \
+    cargo test --release -p vlean-join --test tree closed_init_tree -- --exact
+out=target/b2-record
+mkdir -p "$out"
+measure() { scope target/release/examples/measure "$out/$@"; }
+measure left target/b2-link-{0,1}.proof
+measure right target/b2-link-{2,3}.proof
+measure lift0 target/b2-link-0.proof
+measure lift1 "$out/lift0.proof"
+measure binary "$out"/{left,right}.proof
+measure jl "$out/left.proof"
+measure jr "$out/right.proof"
+measure dl "$out/jl.proof"
+measure dr "$out/jr.proof"
+measure mixed12 "$out"/{jl,dr}.proof
+measure mixed21 "$out"/{dl,jr}.proof
+VLEAN_REPLACE_LEVELS=256 measure long target/b2-link-0.proof
+VLEAN_REARRANGE=1 measure rearrange target/b2-link-0.proof
+```
+
+**Single-deletion check.** On four deterministic pseudo-random windows for
+each custom AIR the test compares the multisets of nonzero residuals and active
+signed messages of the generated DAG and an independent hand-written oracle.
+Messages include the production bus index, signed count, count weight and
+payload. Removing one scalar index or one interaction is detected if the
+multiset changes on any window. Both generated keys detect every deletion,
+2 × (337 scalar constraints + 133 interactions) = 940. This checks
+transcription against the oracle. The real-key proofs exercise composition
+with the stock verifier and lookup tables.
 
 ## 11. Witness generation
 
@@ -6104,7 +6208,8 @@ Items a reviewer should verify for every AIR and every rule.
     Rearrange item with no opening; an item flagged empty that is not the empty constant;
     an export leaf that K did not export; a two-child Replace whose middle roots differ; a
     two-child mode with one verified proof; two mutually dependent batches, and a batch
-    that imports its own export, that try to close from the empty root.
+    that imports its own export, that try to close from the empty root. Section 10.13 records
+    the B2 checks on both generated keys, the real Init proof tree and the native root.
 
 ## 13. Roadmap
 
@@ -6306,11 +6411,9 @@ Measured in the pinned Init export, the longest literal has 230 scalars
 
 21. **Open points of the accumulator of section 7** (2026-11-19; decisions 66, 69 and 71 to
     73). The statement, the single plain tree, the three rules and arbitrary before roots
-    are settled by the user. Row 77 records the computational interpretation pending user
-    confirmation. Open:
-    - The B0 layout and bus balances are specified in sections 10.10 and 10.11.
-      Implementation, generated-key inventories, the recursive fixed point and measured
-      fit remain open in B1 and B2.
+    are settled by the user. Row 77 records the confirmed computational interpretation. Remaining questions:
+    - Sections 10.10 and 10.11 specify the B0 layouts and bus balances. Sections 10.12
+      and 10.13 record the implementations, generated keys, recursive fixed point and measured fit.
     - The drafting choices of row 73, which the user has not reviewed one by one.
     - Whether object hashes and K's boundary also move to sponge mode.
     - Whether one join may combine Rearrange and Replace.
@@ -6659,7 +6762,6 @@ assumption elsewhere.
 | Confirmation of the nested block encoding (`docs/hashing.md` section 9, specified as implemented and proposed as final, Appendix A row 52) | the owner's confirmation of decision 38 (row 52; left open on 2026-11-18, assumed meanwhile) (non-nested blocks are fixed by `docs/hashing.md` section 5.2) |
 | General staged admission and recursor construction, inductive reduction and equality, literals, projections, and quotients | milestones M3 and M4 (current telescope opening and closing, hashing, positivity and admission rules are specified in `docs/rules.md`) |
 | Bit widths of identifiers, ranks, strata, fv-levels, and universe-parameter indices; maximum Merkle path length | real values after step 5 (the toy used 10 bits throughout, section 10.3 item 9). Strata no longer exist, and circuit paths have 0 to 256 levels (section 7.1). Section 10.5 proposed 24-bit strata and 0–256 path levels pending full-height sizing. |
-| Implementation and measured fit of the section 7 join | B2 implements section 10.11 and checks both generated keys, the common frame, the recursive fixed point and trace heights against the 47-AIR B1 link child (section 10.12) |
 | Manifest format of a published library; a convention for the before root of a library with several dependencies | phase B planner (section 7.6; drafting choice in row 73) |
 | Kernel key sets for libraries checked under different kernel keys | the user (section 14, question 11) |
 | Library batch time/heap/row budgets beyond the explicit A2 coverage-scan cap (section 11.8) | phase D planner measurements |
