@@ -34,14 +34,7 @@ pub struct JoinKey {
     pk: MultiStarkProvingKey<SC>,
     pub soundness_bits: f64,
 }
-fn build(child: Arc<Vk>, flag: u8, params: SystemParams) -> Result<JoinKey> {
-    let sub = Arc::new(SubCircuit::new_with_options(
-        child.clone(),
-        VerifierConfig {
-            continuations_enabled: true,
-            ..Default::default()
-        },
-    ));
+fn join_airs(sub: &Arc<SubCircuit>, flag: u8) -> Vec<openvm_stark_backend::AirRef<SC>> {
     let circuit = AggCircuit {
         sub: sub.clone(),
         verifier_type: if flag == 1 {
@@ -65,14 +58,26 @@ fn build(child: Arc<Vk>, flag: u8, params: SystemParams) -> Result<JoinKey> {
         item: PermutationCheckBus::new(sub.next_bus_idx() + 5),
     });
     airs.extend([
-        vlean_link::double_path_air(&sub),
-        vlean_link::path_air(&sub),
+        vlean_link::double_path_air(sub),
+        vlean_link::path_air(sub),
         Arc::new(ItemAir {
             stock: stock.clone(),
             item: PermutationCheckBus::new(sub.next_bus_idx() + 5),
             path: PermutationCheckBus::new(sub.next_bus_idx() + 2),
         }),
     ]);
+    airs
+}
+
+fn build(child: Arc<Vk>, flag: u8, params: SystemParams) -> Result<JoinKey> {
+    let sub = Arc::new(SubCircuit::new_with_options(
+        child.clone(),
+        VerifierConfig {
+            continuations_enabled: true,
+            ..Default::default()
+        },
+    ));
+    let airs = join_airs(&sub, flag);
     ensure!(airs.len() == 45, "expected 45 join AIRs");
     let engine = Engine::new(params);
     let mut kb = MultiStarkKeygenBuilder::new(engine.config().clone());

@@ -1,5 +1,6 @@
 //! Exercise the generated join relations with independently supplied child statements.
 //! A comparison checks the entire set of failing AIRs and buses.
+mod backend;
 use super::*;
 use std::collections::{BTreeMap, BTreeSet};
 use vlean_hash::{self as hash, Digest};
@@ -96,6 +97,7 @@ impl Fixture {
             failed.iter().collect::<Vec<_>>(),
             expected.iter().collect::<Vec<_>>()
         );
+        assert_eq!(self.backend_accepts(), expected.is_empty());
     }
 }
 
