@@ -2322,6 +2322,89 @@ scope env VLEAN_LINK_CHILD="$PWD/$d/kernel-4650" VLEAN_LINK_CERT="$PWD/$d/certs/
     tests::measure_link -- --ignored --exact
 ```
 
+### 10.7 Join specification
+
+**Finding that would change the design.** Section 7.5's one-node merge and root
+`NODE(X,Y)` require compatible child keys. A J0 proof and a recursive join proof
+are both closed join proofs, yet the pinned verifier uses one cached constraint
+DAG for both children. Dropping the stock equal-depth check cannot make those
+keys interchangeable. The smallest correction is to qualify the workflow and
+plan real unary lifts before fixing R. Each lift changes the digest to
+`NODE(X,EMPTY)`. Requiring the original digest after such a lift would require
+a different subject rule. Decision 28 permits unequal depths within one key.
+
+**Specified statement.** Write L for link, J0 for join-for-link and J for
+recursive join. With authenticated pins, a join proves `Cov(S,C)` (section 7.2).
+Its left child is present. Its right child is either present or the empty tree.
+For each present child i, the verifier authenticates its proof of
+`Cov(S_i,C_i)` and checks either limbwise equality `C_i=C` or a sequence
+of 1–256 typed NODE openings from the **whole digest** C_i to C.
+The two choices are independent. Let E=P(H(84),Z) and N(x,y)=P(H(83),P(x,y)),
+as in section 10.5. Then S=N(S_0,S_1), with S_1=E in the unary case.
+
+| AIR and offset | Field | BabyBear limbs | Specified output |
+|---|---|---:|---|
+| 0, 0 | internal_flag | 1 | 1 under J0, 2 under J |
+| 0, 1–16 | app_vk_commit (K) | 16 | common child K pair |
+| 0, 17–32 | leaf_vk_commit (L) | 16 | L pair introduced above L, otherwise inherited |
+| 0, 33–48 | internal_for_leaf_vk_commit (J0) | 16 | zero above L, introduced above J0, otherwise inherited |
+| 0, 49 | recursion_depth D | 1 | zero above L, otherwise one plus the maximum present child depth |
+| 0, 50–65 | internal_recursive_vk_commit (J) | 16 | introduced or inherited above J, otherwise zero |
+| 1, 0–7 | subject S | 8 | N of ordered child subjects including a missing right child |
+| 1, 8–15 | context C | 8 | the common endpoint checked for every present child |
+
+**Specified keys.** Each pair consists of the eight-limb constraint-DAG PCS
+commitment followed by the eight-limb VK pre-hash. Generate K with the pinned
+Lean primitives, L over K with the leaf engine, J0 over L and J over J0 with
+the internal engine. Compute each pair with the engine that verifies that child
+inside a parent, as in section 10.5. For recursion, after generating J, commit
+its DAG as an alternative cached trace for J and keygen the recursive circuit
+over J itself. Require equality of the rebuilt VK with J, including its pre-hash,
+and distinct pre-hashes for the four kinds. A difference blocks use of those
+keys. No AIR embeds its own digest. For each proof use the corresponding complete
+child VK and its committed trace together in the sub-circuit. Mode constants in
+the parent key, the child's verified PVs, current proof pre-hash, and the
+next verifier's comparison with the actual cache jointly authenticate this choice.
+
+| Present child profile (flag, depth d) | Parent | Child pairs copied limbwise to parent | Child pairs required zero | Child's actual cache must equal | Introduce in parent |
+|---|---|---|---|---|---|
+| L (0,0) | J0 | K | L,J0,J | child.K.cache | L |
+| J0 (1,0) | J | K,L | J0,J | child.L.cache | J0 |
+| J (2,1) | J | K,L,J0 | J | child.J0.cache | J |
+| J (2,2…255) | J | K,L,J0,J | none | child.J.cache | J |
+
+Introduction takes the current verified child's pre-hash from PreHashBus.
+Its DAG commitment is advertised by the parent and authenticated one level
+later against that parent's actual cache (or natively at the root). Above a
+deeper J child the introduced J pair must **also** equal the inherited pair.
+For every child apply its own row of this table, even when sibling depths
+straddle 1 and 2. Constrain every unused parent pair to all zeroes. Both actual
+children must have the same flag. In particular J never verifies one J0 and one
+J in a single node. Verify finite coverage by induction on proof layer then
+recursive depth. Root pins authenticate the introduced pairs downward, one edge
+at a time. A prover-selected cache or pre-hash in an intermediate node has no
+authority independent of those comparisons.
+
+**Argued composition.** For a leaf on either side, select the exporting proof
+and the strictly lower import leaves supplied by that child's coverage. Equality
+of contexts preserves those witnesses. Each weakening step embeds the previous
+tree as one child of an authenticated NODE, preserving the same leaf digests and
+strata. Repeating the argument proves coverage under the common C. The empty
+side has no leaves and needs no proof. This proves the two-link and two-join
+cases, including either side weakened, and the unary case for each allowed key.
+For link plus J0, first join the link with E, then join the resulting J0 with
+the other J0. For link plus J, a second unary lift makes the left proof a J.
+For J0 plus J, lift J0 once. Swap left and right in the final binary join
+when the planned order requires it. Each intermediate node obeys the same rule.
+
+A sibling covers an import when its subject contains the very lower-stratum leaf
+opened by link and closure puts that subject in R=C=S. At an open node both
+sides still assert coverage conditional on C. Section 7.3 has no operation to
+cancel a digest against a sibling, remove a leaf from C, or infer a strict
+inequality from a match of cores. At closure each witnessed import is itself
+covered. Induction on its bounded natural stratum gives the valid cores of
+section 5.1, using the pinned kernel implication at each step.
+
 ## 11. Witness generation
 
 ```
