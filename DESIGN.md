@@ -2541,7 +2541,7 @@ The untrusted Linux driver uses Rust workers and a Python 3.11+ supervisor. Buil
 `cargo build --release -p vlean-coverage`. The baseline command is
 
 ```sh
-target/release/vlean-coverage /root/vlean-ext/exports/init.ndjson target/coverage-final
+systemd-run --user --scope -q -p Delegate=memory -p MemoryMax=20G target/release/vlean-coverage /root/vlean-ext/exports/init.ndjson target/coverage-benchmark-2/init --delegated-memory
 ```
 
 The driver writes `units.ndjson` in dependency order and `summary.json` in a new directory.
@@ -2614,13 +2614,33 @@ For the measured scans, prefix the coverage command with
 `systemd-run --user --scope -q -p Delegate=memory -p MemoryMax=20G` and pass
 `--delegated-memory`. To reproduce the reports, choose fresh output directories.
 For each export, run the default scan into BASE. For Mathlib, select `--shard 0/50`.
-Then run the following commands, substituting paths for the capitalized names.
+For the Mathlib shard, the following commands select its capped units and combine the results.
 
 ```sh
 python3 -B scripts/report-coverage-init.py BASE --select capped --output CAPPED.json
 systemd-run --user --scope -q -p Delegate=memory -p MemoryMax=20G target/release/vlean-coverage EXPORT RAISED --indices CAPPED.json --delegated-memory --max-rows 1048576 --seconds 120 --private-mib 4096 --working-set-mib 20480
 python3 -B scripts/report-coverage-init.py BASE --raised RAISED --output REPORT.json
 ```
+
+For the raised-cap `Init` estimate, reproduce the measured prefix and the sample in
+separate directories. The default scan produced 6,763 capped units. The original
+raised pass drained its outstanding requests after its manifest reader was advanced
+to EOF. All 967 completed units form the initial segment of that capped list.
+A repeat can select the same prefix directly. Use the same raised-cap coverage command
+above with PREFIX.json and SAMPLE.json as the index inputs.
+
+```sh
+python3 -B scripts/report-coverage-init.py BASE --select prefix --prefix-size 967 --output PREFIX.json
+# Run the raised-cap harness into PREFIX using PREFIX.json
+python3 -B scripts/report-coverage-init.py BASE --prefix PREFIX --select remaining400 --output SAMPLE.json
+# Run the raised-cap harness into SAMPLE using SAMPLE.json
+python3 -B scripts/report-coverage-init.py BASE --prefix PREFIX --sample SAMPLE --output docs/reports/coverage-init.json
+```
+
+The measured inputs under `target/coverage-benchmark-2/` are `init`, `init-raised`
+and `init-raised-sample` for the `Init` report, `mathlib-native` and `native-retry`
+for the native report, and `mathlib-shard`, `mathlib-shard-raised` and `mathlib-air`
+for the emission shard.
 
 For the Mathlib debugger selection, run the generator with
 `BASE --select air200 --output AIR.json`. Run the harness with
@@ -2753,12 +2773,12 @@ discharged, which yields an honest conditional proof.
 
 ## 14. Open questions and risks
 
-1. **Theorem opacity and completeness.** Does any Mathlib declaration need to unfold a theorem?
-   One independent checker reportedly accepts Mathlib with opaque theorems. M0 measures this
-   directly. Answer for pinned Mathlib `7bf7466` (2026-11-19): all 739,452 declarations
-   passed with theorems opaque, including all 7,130 inductive blocks. Zero required a
-   theorem-unfolding retry. Section 11.15 and `docs/reports/coverage-mathlib-native.json`
-   record the complete survey.
+1. **Theorem opacity and completeness.** All 739,452 declarations in pinned Mathlib
+   `7bf7466` checked with theorems opaque. Zero needed a theorem unfolded, and the list
+   of names is empty. The native survey used vlean `f5739f6`; the four memory-capped
+   declarations passed in the retry at `d6271be`. Both runs read export SHA-256
+   `e1b400ff20d16bd0146455dc09a1c984e4c6de7b9507e2a500fcca5f80e4fdfd`.
+   Section 11.15 gives the commands and resource measurements.
 2. **Are true normal forms ever required?** No for the base calculus: `docs/rules.md` section 11
    confirms it rule by rule. Still to be confirmed against the kernel's inductive module, where the
    analysis of 8.7 predicts the same.
@@ -2946,6 +2966,9 @@ discharged, which yields an honest conditional proof.
 | 55 | Target of the Init and Mathlib run | `Init`: a real CPU proof of every batch, aggregated to one root. Mathlib: every declaration emits a certificate that the reference checker replays, with the AIR debugger and real proofs on a sample and on the largest declarations; proving all of Mathlib is left as one command to launch (at the measured rate for easy theorems it takes at least 55 hours on the 16-core, 30 GB machine, before the heavy tail) | User, 2026-11-18 |
 | 56 | Declarations too large for one proof | Reduce the derivation first (reuse of derived judgments in the recorder), measure the tail, then list and skip what still does not fit. Splitting one declaration across proofs (a batch exports intermediate judgment facts as accumulator leaves and a later batch imports them) is written up as a reviewed proposal only; it is not implemented before the user decides (section 14, question 19) | User, 2026-11-18 |
 | 57 | Batch granularity | Batches are cut by row and memory budget, not one per module: one `Init` declaration alone reaches 261,853 rule rows and 13.3 GiB, and 160 to 256 easy theorems fill 15 to 16 GiB (measurements of 2026-11-18, in the stashed throughput report). Strata follow the dependency order of the batches | Drafting choice by the orchestrating agent, shown to the user in the plan of 2026-11-18; not a user decision |
+| 58 | Coverage baseline order | Split step 2 into the `Init` baseline and the Mathlib baseline so that refusal classification could be checked on known cases before measuring the larger export. | Coordinator, 2026-11-19 |
+| 59 | Full Mathlib emission | Defer it until accelerated Nat and quotients have rules. The shard implies about 4.5 hours at default caps and 195 hours at raised caps. Cap hits and quotient refusals dominated the measured failures. | Coordinator, 2026-11-19 |
+| 60 | Raised-cap `Init` estimate | Measure the early export-order prefix and sample 400 remaining capped units because the full retry had about 15 hours left and the planned Nat rules will change the capped population. | Coordinator, 2026-11-19 |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
 Rows 19 to 21, 23 to 29, 34, 37, 39, 40, 41, 42, 43, 44, 45, 51, 52, and 57 were written into the draft without being put to the user as questions. They are the
