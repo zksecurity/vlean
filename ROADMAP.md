@@ -225,9 +225,9 @@ The coordinator moved step 9 ahead of steps 6 to 8 after the step 5 cap retries 
       Section 10.6 records the largest single certificate proved (700,826 rule rows and 93,761,814 padded cells), the two larger K attempts that reached the 14 GiB cap, and the measured 295,448 live query rows for two leaf-preset children. Step 14 owns the remaining measurements and B2 capacity check.
 - [x] **13. Join** (B2). Both 45-AIR keys fit the internal preset at 100.10797 bits.
       The recursive VK and its pre-hash reproduced over itself. J0 authenticates each
-      link's actual K cache. Unary lifts preserve the subject under decision 65.
-      Section 10.8 records the unit 4650 traces, mixed depths in both orders, the
-      four-batch native closure, rejection fixtures and all 648 single deletions.
+      link's actual K cache. Unary lifts with an empty path preserve both roots.
+      Section 10.13 records the Init measurements, mixed depths in both orders,
+      four-batch native closure, must-reject fixtures and all 940 single deletions.
 - [ ] **14. Planner and native verifier** (B3), with batches by budget (decision 57).
       Measure peak memory for an exclusive-machine K proof near one million rule rows, then run its pass-through and two-child level. Repeat the link measurement at the chosen row and memory budgets. Check B2 capacity at key generation (DESIGN section 10.5, decision 63).
 - [ ] **15. Multi-batch root** (B4) on a toy environment; building on a proven set; merging.
@@ -445,7 +445,8 @@ matches `vlean-import`, and every A3 mutation is rejected by the circuit.
 ## Phase B. Composition (naive)
 
 Design: `DESIGN.md` section 7 and sections 10.9 to 10.11. The B1 implementation is in
-`vlean-link`. The join retains the earlier statement and uses B1's shared path table until B2.
+`vlean-link`. The join in `vlean-join` uses B1's single and double path tables.
+Sections 10.12 and 10.13 record the two implementations and their measurements.
 
 - [x] **B0. Circuit specification.** Column-level layout of the double path, the item tree and
       the statement AIRs, written into `DESIGN.md` and independently reviewed (Appendix E).

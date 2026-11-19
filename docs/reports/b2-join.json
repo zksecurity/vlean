@@ -1,6 +1,7 @@
 {
   "implementation": "aa7133a",
-  "measurement_example": "27e4d6290730585a62b10c79fe3f671064e6c721",
+  "measurement_example_commit": "66c24f5",
+  "measurement_example_blob": "27e4d6290730585a62b10c79fe3f671064e6c721",
   "keys": {
     "J": {
       "cache": [

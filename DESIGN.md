@@ -4131,7 +4131,8 @@ the authoritative estimates.
 
 ### 10.13 Join implementation and measurements (B2)
 
-**Construction.** J0 verifies the 47-AIR B1 link. J verifies J0 or J. AIR 0
+**Construction.** This completes the join left open at B1 in the status note of
+section 10.9. J0 verifies the 47-AIR B1 link. J verifies J0 or J. AIR 0
 receives each child's 66 metadata limbs, actual cache and pre-hash at its own
 index. Its public depth is the common child flag. AIR 1 binds the two roots
 of each verified statement and selects binary Replace, unary Replace or
@@ -4283,8 +4284,20 @@ the older link tests. They now check the other rows and buses before the
 backend rejection. The Eq.trans opening, complete assumption tree, two
 orders of the mutual dependency and zero witnesses at all three optional
 positions cover the remaining native and composition cases. Live-row counts
-read the masks at the pinned stock layouts. The separate VK census checks
-all three cached expression tables against the records actually committed.
+read the masks at the pinned stock layouts. We compared the count derived from
+each of the three child VKs with the nonzero records in the corresponding
+committed expression trace across all thirteen measured cases. All counts agreed.
+
+At `834fcb9` the independent review found no defect in the circuits, witness
+generation or native checks. It identified a missing backend test for switching
+between unary Replace and Rearrange. The fixture now fixes the child and
+statement, switches modes in each direction and checks the specific failing
+bus or equation under both keys. The review also distinguished the fixed
+stock consistency provision (count −v, weight zero per section 10.10) from
+the counted demands of weight one described in section 10.9. The measurement
+record identifies the example by both source blob and commit. The chain
+record below follows the review's request for checkpoint continuity and an
+independent expected after root.
 
 **Deviations from 10.11.** The key layouts, checks and presets implement
 section 10.11 as specified. The thirty-minute per-command limit changes
