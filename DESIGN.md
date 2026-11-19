@@ -399,24 +399,26 @@ and no ordering between leaves.
 
 ### 7.2 Coverage statement
 
-Write E for tagged EMPTY, L(t,a) for the typed leaf of core a at stratum t,
+Write E for tagged EMPTY, LEAF(t,a) for the typed leaf of core a at stratum t,
 and N(x,y) for the typed NODE with ordered children x,y (section 10.5).
-A **typed opening** from L(t,a) to C starts at that leaf and folds zero or more
+A **typed opening** from LEAF(t,a) to C starts at that leaf and folds zero or more
 NODE levels, each with a free sibling digest and a direction bit, to exactly C.
 A “leaf under C” in a context obligation means that such an opening exists.
 This definition applies even when C is a free digest.
+
+Child order determines the root digest. Membership of a core needs only an opening.
 
 **Specified invariant.** For each proved node n with public roots S_n,C_n there
 is a set B_n of verified K proofs with stratum assignments. Keep occurrences
 of (proof,stratum) in the subject construction so that reusing a proof at either
 the same or a different stratum is well-defined. At link, the subject is exactly
-the export tree of its proof, one L(s,a) per committed export occurrence at the
+the export tree of its proof, one LEAF(s,a) per committed export occurrence at the
 assigned s, or E for zero exports. Binary join combines the complete child
 subjects with N and takes the union of their batch witnesses. Unary join retains
 the complete left subject and its batch witnesses. These typed constructors
 account for every subject leaf and every export occurrence of the contributing
 proof occurrences. For every import a of every contributing (proof,s), including
-proofs with zero exports, there is a t<s and a typed opening from L(t,a) to C_n.
+proofs with zero exports, there is a t<s and a typed opening from LEAF(t,a) to C_n.
 This witnesses Cov(S_n,C_n). B_n and the paths are private.
 
 At closure S=C=R, the subject construction gives an actual tree. Under section
@@ -449,6 +451,9 @@ output in that case is N(X,E). A unary lift of X outputs X. At an odd batch
 count the planner carries the singleton subtree intact. It inserts no EMPTY
 leaf to round the count up. A final proof is always a join. Close a single
 batch by linking it against its own subject and lifting that link once.
+As in section 7.2, the verified batches are existential witnesses. Two
+different zero-export batches have the same subject E. Each proof used must
+still supply typed openings for all of its own imports.
 
 ### 7.4 Why strata
 
@@ -488,7 +493,7 @@ failure, never a soundness problem.
 **Planner root and proof count.** For a fixed ordered list of N≥1 batch
 subjects (including their strata), a singleton has its batch root. Otherwise
 split the list after the largest power of two strictly below N and combine
-the two recursively obtained roots with N(left,right), the NODE constructor.
+the two recursively obtained roots with the typed NODE(left,right) constructor.
 Only binary joins add theorem-path levels. Proof kinds, depths and positions
 of unary lifts have no input to this root computation.
 
@@ -2390,7 +2395,8 @@ scope env VLEAN_LINK_CHILD="$PWD/$d/kernel-4650" VLEAN_LINK_CERT="$PWD/$d/certs/
 ### 10.7 Join specification
 
 **Specified unary rule (decision 63, pending user confirmation).** A lift
-preserves the subject. This supersedes the missing-right N(S,EMPTY) example
+preserves the subject. The binary hash in the section 10 summary requires
+two present children. This supersedes the missing-right N(S,EMPTY) example
 in section 10.5. J0 denotes join-over-links and J denotes recursive join. A
 parent uses one cached child DAG, so unlike keys require lifts even though
 the subject tree is independent of those lifts.
@@ -2407,7 +2413,7 @@ additional binding beyond this specification.
 
 **Specified statement.** Write L for link, J0 for join-for-link and J for
 recursive join. With authenticated pins, a join proves `Cov(S,C)` (section 7.2).
-Its left child is present. Its right child is either present or the empty tree.
+Its left proof is present and its right proof is optional.
 For each present child i, the verifier authenticates its proof of
 `Cov(S_i,C_i)` and checks either limbwise equality `C_i=C` or a sequence
 of 1–256 typed NODE openings from the **whole digest** C_i to C.
@@ -2493,8 +2499,9 @@ section 5.1, using the pinned kernel implication at each step.
 
 #### Join AIRs and bus balances
 
-**Specified layout.** L keeps its 46-AIR key. J0 and J each use the same
-45 positions. Require 0–41. Reserve optional positions 42 and 44 as
+**Specified layout.** The shared-frame requirement in section 10.2 applies to
+J0 and J. L keeps its 46-AIR key. J0 and J each use the same 45 positions.
+Require 0–41. Reserve optional positions 42 and 44 as
 one-column zero tables and use 43 for weakening. Only 0 and 1 have PVs.
 Require a single cached main at AIR 3, index 0, global index 0 and none
 elsewhere. The join keys select the layer. Enable
@@ -2894,13 +2901,14 @@ AIRs 0–1 and native root checks implement these conditions. Its workflow
 objection led to decision 63. Section 7.5 now counts the unary proofs and
 preserves the existing subjects through each lift.
 
-The adversarial review of the completed constraints found no accepted false
-coverage statement under the assumptions above. Its six clarifications are
-recorded in the workflow qualification and shallow-root profile, explicit
-fixed-point rejection conditions, zero-filled AIR 0 padding, distinct Path
-indices, the layout rationale for the split receives, and strict descent in
-child depth. Section 7 states the revised workflow rules. The depth-specific native table
-gives the allowed root keys for the summary in section 10.2. An independent arithmetic review corrected the slot subtotal in AIR 1
+The adversarial review of the earlier binary-hash layout found no accepted
+false coverage statement under the assumptions above. It requested details
+on workflows and root profiles, fixed-point rejection, padding, Path indices,
+split receives and strict descent in child depth. The present layout gates
+every AIR 0 receive on validity and uses one AIR 1 receive per limb.
+Section 7 gives the workflow costs and the depth-specific native table gives
+the allowed root keys for the summary in section 10.2. An independent
+arithmetic review corrected the slot subtotal in AIR 1
 and the scope of the stock subtotal, and identified the degree-four and
 cached-height assumptions in the size estimates.
 The final review checked the free-context example and import-path invariant,
@@ -4869,7 +4877,7 @@ discharged, which yields an honest conditional proof.
 | 62 | Accelerated Nat selector groups | Extend decision 49 beyond inductive admission to the accelerated Nat reductions and their digit helpers. Keep `nat-add-nil` and `nat-add-snoc` together in their own group. Measured in the section 11.17 diagnostic sample, all `red-nat-*` rows plus the addition, product, power, shift and logic helpers accounted for 21,071 of 5,742,632 rows (0.367%) across 29 Init certificates and 177 of 1,998,956 rows (0.0089%) across eight Mathlib certificates. These shares include the constructor reductions and standalone addition. Source: the per-unit `rules` histograms in `docs/reports/recorder-cost.json` at `3dfa1ec`. | Coordinator, 2026-11-19, pending user confirmation |
 | 63 | Link milestone and sizing | Close step 12 for the B1 implementation. Assign three checks to step 14, where decision 57 fixes batch budgets. Measure an exclusive-machine K proof near one million rule rows including peak memory, its pass-through and the two-child level. Repeat the link measurement at the chosen row and memory budgets. Check B2 capacity during key generation as specified in section 10.5. | Coordinator, 2026-11-19 |
 | 64 | Recorder cost priority | Run step 9 before steps 6 to 8. After step 5, 498 of 600 sampled Init units still hit a default cap. The full raised-cap Mathlib scan was estimated at 195 hours. | Coordinator, 2026-11-19 |
-| 65 | Subject of a unary join | With only the left proof present, pass through its subject and check its context or weakening path. The alternative N(X,EMPTY) adds a Merkle level at every lift and makes the planned root depend on key alignment. Pass-through preserves the ordered subject tree, theorem paths and R=N(M,D) through every lift. | Coordinator, pending user confirmation |
+| 65 | Subject of a unary join | With only the left proof present, pass through its subject and check its context or weakening path. The alternative N(X,EMPTY) adds a Merkle level at every lift and makes the planned root depend on key alignment. Pass-through preserves the ordered subject tree, theorem paths and R=N(M,D) through every lift. | Coordinator, 2026-11-19, pending user confirmation |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
 Rows 19 to 21, 23 to 29, 34, 37, 39, 40, 41, 42, 43, 44, 45, 51, 52, and 57 were written into the draft without being put to the user as questions. They are the
@@ -5093,7 +5101,7 @@ assumption elsewhere.
 | Confirmation of the nested block encoding (`docs/hashing.md` section 9, specified as implemented and proposed as final, Appendix A row 52) | the owner's confirmation of decision 38 (row 52; left open on 2026-11-18, assumed meanwhile) (non-nested blocks are fixed by `docs/hashing.md` section 5.2) |
 | General staged admission and recursor construction, inductive reduction and equality, literals, projections, and quotients | milestones M3 and M4 (current telescope opening and closing, hashing, positivity and admission rules are specified in `docs/rules.md`) |
 | Bit widths of identifiers, ranks, strata, fv-levels, and universe-parameter indices; maximum Merkle path length | real values after step 5 (the toy used 10 bits throughout, section 10.3 item 9). Section 10.5 proposes 24-bit strata and 0–256 path levels pending full-height sizing. |
-| The real link and join logic (Merkle path AIR, strata checks, weakening) inside the 8 spare AIRs; arity above two; the depth-tolerant `VerifierPvsAir` variant | milestone M2 (layout, key count, and presets fixed by step 1, section 10.3). B1 implemented and measured in sections 10.5–10.6. Section 10.7 specifies B2 weakening and the depth-tolerant join. Implementation, fixed-point check and two-child measurements remain open. B1/B2 use arity two. |
+| The real link and join logic (Merkle path AIR, strata checks, weakening) inside the 8 spare AIRs; arity above two; the depth-tolerant `VerifierPvsAir` variant | milestone M2 (layout, key count, and presets fixed by step 1, section 10.3). B1 implemented and measured in sections 10.5–10.6. Section 10.7 specifies B2 weakening, unary subject pass-through and the 45-AIR depth-tolerant join. Implementation, the production C1 fixed-point check and real two-child measurements remain open. B1/B2 use arity two. |
 | Library batch time/heap/row budgets beyond the explicit A2 coverage-scan cap (section 11.8) | phase D planner measurements |
 | DSL syntax | roadmap phase D |
 | Licence, CI, and repository conventions | the user |
