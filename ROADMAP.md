@@ -204,7 +204,7 @@ The owner started steps 1 and 2 for `Init` on 2026-11-18.
       Mathlib shard 0/50 recovered 60 declarations relative to `331e1aa`.
       Section 11.16 records the rule costs, seeded sample and recursion fit.
 
-The coordinator moved step 9 ahead of steps 6 to 8 after the step 5 cap retries (decision 61).
+The coordinator moved step 9 ahead of steps 6 to 8 after the step 5 cap retries (decision 64).
 
 - [ ] **6. String literals** (C2): `try_string_lit_expansion` and string literal majors in iota.
 - [ ] **7. Quotients** (C2): admission of the quotient package and `quot_reduce_rec`, with a
