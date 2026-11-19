@@ -6415,5 +6415,56 @@
     "J": 22344,
     "J0": 22377,
     "L": 24821
+  },
+  "saturated_chain": {
+    "before": [
+      561177320,
+      1701734769,
+      482510733,
+      437877422,
+      1693049846,
+      1247740528,
+      1562677254,
+      433906340
+    ],
+    "after": [
+      1662477368,
+      1969367213,
+      1841605171,
+      1341605473,
+      316278618,
+      1188001917,
+      1839240699,
+      341409762
+    ],
+    "layer_flag": 2,
+    "output_depth": 2,
+    "verified_lifts": 129,
+    "segments": [
+      {
+        "cumulative_lifts": 65,
+        "lifts": 65,
+        "measurement_example_commit": "d383e93",
+        "input": "lift1.proof",
+        "input_sha256": "1e3e7c62b1f2287fca14e4eabca13ad1a63600401a8bd7382180a58dd6d36044",
+        "output": "chain65.proof",
+        "output_sha256": "2ccae323971b40349fe001bc774ca82da396842c93ed57bec37aa5a18836ef62",
+        "verified_lift_seconds": 1194.77,
+        "scope_peak_bytes": 1482067968,
+        "proof_bytes": 267354
+      },
+      {
+        "cumulative_lifts": 129,
+        "lifts": 64,
+        "measurement_example_commit": "d383e93",
+        "input": "chain65.proof",
+        "input_sha256": "2ccae323971b40349fe001bc774ca82da396842c93ed57bec37aa5a18836ef62",
+        "output": "chain129.proof",
+        "output_sha256": "d5f92575564913ded7c8502cbbbd0b719904fd76f8bc92cb47e3039cefcd9f9d",
+        "verified_lift_seconds": 1000.23,
+        "scope_peak_bytes": 1274904576,
+        "proof_bytes": 267354
+      }
+    ]
   }
 }
