@@ -2443,8 +2443,9 @@ child kinds. The pinned verifier describes which fields enter the frame.
   Receive every child limb at (i,AIR 0,pv_idx,value), count v (66 slots).
   Write f,d for child limbs 0,49. Constrain f=j+2(u+h), d=0 on l+j,
   d=1 on u and d(d−1)inv=h. On each v request byte(d).
-  Thus h selects exactly d in 2…255. On consecutive live rows equate f,
-  allowing the two J depth profiles to coexist.
+  Thus h selects exactly d in 2…255. On transitions impose
+  next.v*(next.f−f)=0. The prefix makes next.v sufficient to compare two
+  live flags, allowing the two J depth profiles to coexist.
 * Constrain the public flag to its VK constant F=1 or 2. Write g=F−1.
   Set l=(1−g)v. Enforce the key-profile table above for each selected kind
   using limbwise conditional equalities. In particular, above L or J0 constrain
@@ -2799,6 +2800,9 @@ child depth. The earlier workflow text in sections 7.5 and 10.2 is qualified
 here. An independent arithmetic review corrected the slot subtotal in AIR 1
 and the scope of the stock subtotal, and identified the degree-four and
 cached-height assumptions in the size estimates.
+The final review checked the free-context example and import-path invariant,
+and independently reproduced the fallback bounds of 99.98371 and 100.52238
+bits and its two-child query heights from the pinned reference formulas.
 
 ## 11. Witness generation
 
