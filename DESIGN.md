@@ -3456,6 +3456,373 @@ one opening demand; path lengths are range-checked before they are counted down;
 are 0 or 1 with weight one; the output depth is 0, 1 or 2 as stated above and no proof
 is rejected for the number of joins below it.
 
+### 10.10 Link specification for section 7
+
+Use the K-boundary formulas in section 10.9, including its singleton case. K retains its VK.
+Register 0–41 as required and the remaining AIRs as optional. Only AIRs 0 and 1 have PVs.
+AIR 0 is the unchanged stock leaf verifier with the 71 columns, 70 interactions, exact
+66-limb PV profile and K key authentication of section 10.5. AIR 2 is the unchanged
+UnsetPvsAir. AIRs 3–41 are the unchanged verifier sub-circuit. Check at construction
+that child AIRs 2 and 3 are required with eight PVs apiece, all other K AIRs have zero
+PVs and K has no cached mains. The actual cache of L is authenticated by its parent.
+
+**Conventions for both keys.** Uppercase digest variables occupy eight columns or PV
+limbs. Equations on digests mean eight scalar equations. Root PVs of AIR 1 are
+`V=before[0..8), W=after[8..16)` (offsets in its 16 limbs). U reads three
+little-endian bytes as in section 10.5. On a listed kind, gate each equality by that
+kind, and each listed interaction by exactly its indicated selector. A partition of
+kinds has one boolean equation per flag and one for their sum if there is more than
+one. The sum is live. Zero kinds give padding. Unless specified below, local rows
+have no first, transition or last constraints. Padding has zero counts and no payload
+obligations. Trace generation uses zeros there. On live rows, each field named as
+unused below is constrained zero on that kind.
+
+| Operation | Message (flat, digest fields expanded in order) | Participants |
+|---|---|---|
+| End | V,I | L1 sends, L42 end receives |
+| Tree | i,n,K,X | L1 and L45 send, L44 and L45 receive |
+| Path | i,r,A,T | L42 or join44 starts, 43 receives and continues |
+| Double | r,A,B,T,S | L1 or join1 starts, L46 or join42 receives and continues |
+| Item | i,n,X,T | join1 starts, join44 receives and sends its two children |
+
+Use separate permutation buses starting at sub.next_bus_idx()+1 in the order End,
+Path, Tree, Double, Item, with consistency at +0. Keys only register the interactions
+they use. Send is a demand (+count), receive a provision (−count), both weight one.
+The global interaction-height bound below the field order makes these integer multiset
+equalities. The stock compress demand P(x,y)=z sends (x,y,z), byte(t) sends (t,8),
+power(e,m) sends (e,m), each with positive count and weight one. The stock tables
+supply these lookups with their existing weight-zero multiplicities. Child PV and
+cache/pre-hash receives have negative count and weight one. On consistency, the
+statement does a lookup of (i,0,has_verifier_pvs), weight one; AIR 0 supplies the stock
+lookup provision with its fixed valid-row multiplicity and weight zero. These stock
+interfaces retain the signs and weights of sections 10.5 and 10.7.
+
+**L1, statement.** Columns v,b,inv,nbytes[3],append,k and six digests I,K,X,D,M,B.
+Constrain v boolean, first v=1, transition next.v=0. There is no last condition.
+Constrain b and append boolean, b(1−v)=append(1−v)=0. On v byte-check the three
+nbytes and put n=U(nbytes). Require n·inv=b on v and n=inv=0 on v−b.
+On v receive (0,2,j,I[j]) and (0,3,j,K[j]) for each j=0…7 on PublicValuesBus and
+demand consistency (0,0,0). Together with AIR 0 this forces exactly one verified K
+proof (check 1). Send End(V,I) on v. Send Tree(0,n,K,X) on b. On v−b require
+K=K's empty export constant and X=E. On append look up M=P(H(83),D), B=P(M,X).
+On v−append set M=0 and B=X. Send Double(k,D,B,V,W) on v. The provider bounds k
+before any descent. D is free in fill subject to this opening.
+
+**L42, import stream.** Columns item,end,i,k,Vrow,A,C,B,L. The two flags partition
+the live rows. First live implies i=0,A=Z. On transitions next.live=item; on item
+transitions require next.i=i+1, next.A=B, next.Vrow=Vrow. Last item=0. On end
+receive End(Vrow,A) and set unused k,C,B,L to zero. On item look up B=P(A,C)
+and L=P(H(82),C), send Path(i,k,L,Vrow) exactly once. The single statement demand
+forces exactly one end and the prefix starts at row zero, including for zero imports.
+The index cannot wrap at leaf-preset height. Thus checks 2 and 3 use the same C even
+for repeated cores.
+
+**43, single path in every key.** Columns step,done,i,r,dir,T,A,G,M,O, with G the
+sibling. The two flags partition the rows. Receive Path(i,r,A,T) on live. On done
+require r=0 and A=T, and zero unused dir,G,M,O. On step check byte(r−1), constrain
+dir boolean, and set expressions L=A+dir·(G−A), R=A+G−L. Look up M=P(H(83),L)
+and O=P(M,R). Send Path(i,r−1,O,T) on step. The first matched provider can have
+only r=0 or r=1…256; all later ranks decrease by one with no field wrap. The terminal
+row performs the equality even for an opening with no levels.
+
+**L44 and L45, canonical export trees.** L44 has columns v,i,q,K,X. On boolean
+v look up K=P(H(81),q) and X=P(H(82),K), and receive Tree(i,1,K,X). L45 has
+columns v,i,e,m,nb[3],gap[3],slack[3],KL,KR,XL,XR,KI,XI,K,X. On boolean v
+check the nine bytes and byte(23−e), look up power(e,m) and set n=U(nb).
+Require U(gap)=n−m−1 and U(slack)=2m−n. Receive Tree(i,n,K,X) and send
+Tree(i,m,KL,XL), Tree(i+m,n−m,KR,XR). Look up KI=P(KL,KR), K=P(H(85),KI),
+XI=P(H(83),XL), X=P(XI,XR), each on v. The byte and power tables force
+0≤e≤23 and m<n≤2m over integers. Paths from the single root partition [0,n)
+into ordered intervals, down to singletons. Following any provision towards its
+demand either reaches L1 or strictly increases bounded size. Thus every row belongs
+to the rooted structure with the correct multiplicity. Check 4 follows by K boundary
+binding, including the mandatory outer CORE opening.
+
+**L46 and join42, double path.** Columns step,done,r,dir,T,S,A,B,G,M0,M1,O0,O1.
+The two flags partition the rows. Receive Double(r,A,B,T,S) on live. On done
+require r=0,A=T,B=S and zero unused dir,G,M0,M1,O0,O1. On step check byte(r−1)
+and constrain dir boolean. For (X,M,O) in [(A,M0,O0),(B,M1,O1)] use exactly
+the single-path L,R expressions with X in place of A and the *same columns* dir,G.
+Look up M=P(H(83),L), O=P(M,R) for both. Send Double(r−1,O0,O1,T,S) on step.
+Neither path table needs a physical row ordering. Each starting demand consumes one
+matching provision and generates at most one successor demand of strictly smaller
+bounded rank. Induction from the maximum rules out detached provisions and forks.
+The sole double-path start in L is its required anchor (check 5).
+
+**Link soundness.** The verified K proof establishes its conditional batch result
+under the pins. End and Tree anchor exactly the sequences of section 7.4(b). Path
+opens each imported core under V. Double opens D to V and B to W along the same path.
+The Link case of the lemma puts a challenged entry under an unchanged sibling, D in
+append, or the certified export tree X.
+
+**Trace construction.** Start with the ordered occurrences for the actual child proof,
+its exact VK and committed DAG. Recompute I,K,X and require the child PVs to match;
+emit one import row per occurrence followed by end, paired export rows by the canonical
+split, one path step per level and one done per start. Construct the anchor endpoints
+bottom up. For joins construct rows from the indexed verified children, an item tree
+in any traversal with interval indices, and the selected paths. In both keys generate
+all stock verifier requests as before. Append the full 16-limb input for *each* enabled
+custom P lookup to poseidon2_compress_inputs, including duplicates, each byte value to
+range_check_inputs and each requested exponent to power_check_inputs. Preserve all
+stock permutation inputs; the stock generators deduplicate Poseidon states with counts
+and increment range and power multiplicities as in section 10.5. Pad each present
+trace to a power of two. Unused optional traces may be omitted or all-zero. Account
+for one extra terminal row per path when budgeting heights.
+
+**Estimated L inventory.** A slot is one registered interaction, independent of its
+count in a particular trace. Scalar equality counts include gated zeroes. Unchanged
+rows in this estimate use the measured section 10.6 inventory (link-fit-init.json).
+
+| Index | AIR | Columns | Slots | Scalar constraints |
+|---:|---|---:|---:|---:|
+| 0 | VerifierPvsAir | 71 | 70 | 218 |
+| 1 | Link statement | 56 | 25 | 42 |
+| 2 | UnsetPvsAir | 2 | 1 | 2 |
+| 3 | SymbolicExpressionAir | 36 | 26 | 16 |
+| 4 | FractionsFolderAir | 29 | 17 | 41 |
+| 5 | UnivariateSumcheckAir | 24 | 14 | 46 |
+| 6 | MultilinearSumcheckAir | 33 | 14 | 60 |
+| 7 | EqNsAir | 41 | 10 | 65 |
+| 8 | Eq3bAir | 25 | 3 | 65 |
+| 9 | EqSharpUniAir | 17 | 5 | 48 |
+| 10 | EqSharpUniReceiverAir | 17 | 3 | 25 |
+| 11 | EqUniAir | 16 | 3 | 31 |
+| 12 | ExpressionClaimAir | 32 | 7 | 68 |
+| 13 | InteractionsFoldingAir | 37 | 13 | 94 |
+| 14 | ConstraintsFoldingAir | 25 | 10 | 42 |
+| 15 | EqNegAir | 40 | 8 | 83 |
+| 16 | TranscriptAir | 44 | 17 | 84 |
+| 17 | Poseidon2Air | 301 | 2 | 282 |
+| 18 | MerkleVerifyAir | 38 | 6 | 22 |
+| 19 | ProofShapeAir | 56 | 78 | 99 |
+| 20 | PublicValuesAir | 8 | 4 | 18 |
+| 21 | RangeCheckerAir | 2 | 1 | 3 |
+| 22 | GkrInputAir | 26 | 19 | 19 |
+| 23 | GkrLayerAir | 46 | 30 | 38 |
+| 24 | GkrLayerSumcheckAir | 45 | 21 | 59 |
+| 25 | GkrXiSamplerAir | 10 | 7 | 17 |
+| 26 | OpeningClaimsAir | 63 | 22 | 98 |
+| 27 | UnivariateRoundAir | 27 | 13 | 54 |
+| 28 | SumcheckRoundsAir | 57 | 21 | 69 |
+| 29 | StackingClaimsAir | 35 | 17 | 57 |
+| 30 | EqBaseAir | 51 | 8 | 89 |
+| 31 | EqBitsAir | 16 | 5 | 24 |
+| 32 | WhirRoundAir | 47 | 31 | 30 |
+| 33 | SumcheckAir | 38 | 19 | 47 |
+| 34 | WhirQueryAir | 32 | 5 | 51 |
+| 35 | InitialOpenedValuesAir | 89 | 13 | 145 |
+| 36 | NonInitialOpenedValuesAir | 28 | 4 | 42 |
+| 37 | WhirFoldingAir | 31 | 4 | 15 |
+| 38 | FinalPolyMleEvalAir | 34 | 13 | 19 |
+| 39 | FinalPolyQueryEvalAir | 45 | 5 | 120 |
+| 40 | PowerCheckerAir | 4 | 2 | 5 |
+| 41 | ExpBitsLenAir | 16 | 2 | 44 |
+| 42 | Import | 44 | 4 | 56 |
+| 43 | Path | 45 | 5 | 38 |
+| 44 | Export leaf | 26 | 3 | 1 |
+| 45 | Export branch | 77 | 18 | 3 |
+| 46 | Double path | 76 | 7 | 62 |
+| **Total** | **47 AIRs** | **1958** | **635** | **2656** |
+
+Against 50 AIRs and 2,000 columns, this leaves three AIRs and 42 columns.
+The largest stock AIR uses 78 slots and the largest constraint count is 282.
+At key generation check every AIR against 100 slots and 1,000 constraints,
+message widths ≤127, weights in {0,1}, custom degree ≤3 and stock degree ≤4.
+The longest custom private message has 33 fields. Path selection is quadratic
+in a message field; the backend checks message, count and gated row-equation
+degrees separately. Check the actual VK calculator (≥100 bits), interaction-height
+limits, leaf padded heights and stacked widths as in section 10.6. Counts here
+do not measure proof height or VK-specific security.
+
+**B1 negative tests.** Invalid witnesses the verifier must reject include a missing or
+second K proof, a changed indexed K limb or cache, a nonzero initial A, an unabsorbed
+occurrence, a wrong core on the opening side, a missing or duplicate opening, a wrong
+before root, k=257 or a wrapped countdown, skipped end, detached path, export reorder
+of distinct cores, extra export, wrong empty root, missing CORE opening, noncanonical
+split and inconsistent K/X child intervals. Change the anchor sibling, direction or
+rank on just one fold; swap before/after, falsify the append digest, and try to close
+self-import or mutually dependent batches from E. Include positive zero-import,
+zero-export, repeated-core, zero- and 256-level and fill-over-nonempty witnesses.
+For both keys keep a known-answer node and an independent reference for its two
+ordered calls. On a fixed fixture, apply question 22's old alternate-child construction
+and check the two pairs now give different roots; substituting the old witness into a
+path with the fixed root fails. This regression covers that construction only.
+
+### 10.11 Join specification for section 7
+
+J0 verifies L. J verifies J0 or J. Both register required AIRs 0–41 and optional
+42–44, with PVs only at 0 and 1. AIR 2 and the verifier at 3–41 are unchanged.
+42 takes the double path above, 43 the single path above and 44 the item tree below.
+
+**0, authenticated child profiles.** Columns i,v,l,j,u,child[66]. The public
+layout is flag at 0, pairs K,L,J0 at 1,17,33, saturated D at 49, J at 50.
+Each pair is cache[8] followed by pre-hash[8]. Use the same AIR expressions for both
+VK constants F=1 (J0) and F=2 (J), g=F−1. Require v,l,j,u,h=v−l−j−u boolean.
+First v=1,i=0. On transitions v−next.v is boolean and next.v implies next.i=i+1
+and next.child[0]=child[0]. On v require i boolean. No last condition. These are
+one or two present indexed rows and a silent padding suffix. Write f=child[0],
+d=child[49]. Impose p[0]=F, l=(1−g)v, v·f=j+2(u+h), v·d=u+2h and
+v·D=j+2(u+h). These replace the inverse, all gap bits, the range lookup and
+maximum constraints. Mixed depths 1 and 2 at common flag 2 yield D=2 in either order.
+
+On v receive all 66 (i,0,k,child[k]) PV limbs, supply consistency (i,0,1),
+receive the actual cached commitment at (i,3,0,0) and the verified pre-hash at i.
+Use the cache and pre-hash expressions in section 10.7's selector table unchanged.
+Explicitly their eight limbs are l·c.K.cache+j·c.L.cache+u·c.J0.cache+h·c.J.cache
+and l·p.L.pre+j·p.J0.pre+(u+h)·p.J.pre. For each of the 16 pair limbs impose
+the following gated equalities (c child, p public parent):
+
+| Selector | Copy | Zero |
+|---|---|---|
+| v | p.K=c.K | |
+| v−l | p.L=c.L | |
+| u+h | p.J0=c.J0 | |
+| h | p.J=c.J | |
+| l | | c.L,p.J0 |
+| l+j | | c.J0,p.J |
+| v−h | | c.J |
+
+Thus every child's actual cache, inherited pairs and pre-hash are tied to its own
+index and profile. The introduced cache half is authenticated one layer up or at the
+native root, as in section 10.7.
+
+**1, statement.** Columns t,u,a (two-child Replace, unary Replace, Rearrange),
+k,nb[3],A0,B0,A1,B1. Partition the three flags, let v=t+u+a; first v=1,
+transition next.v=0. No last condition. Receive 16 (0,1,j,value) PVs for
+(A0,B0) on v and 16 (1,1,j,value) for (A1,B1) on t. Demand consistency (0,0,1)
+on v and (1,0,1) on t. Thus mode and verified arity agree on both buses.
+Zero A1,B1 on u+a, k on a, and nb on u+t. On t+a require V=A0.
+Send the following demands; each selector is its exact count.
+
+| Selector | Demand |
+|---|---|
+| t | Double(k,A1,B1,B0,W) |
+| u | Double(k,A0,B0,V,W) |
+| a | byte(nb[j]) for j=0,1,2; Item(0,U(nb),W,B0) |
+
+In binary Replace proof 0 contributes C,D and proof 1 contributes A,B. In unary
+Replace the replacement is proof 0. Terminal rank zero compares both endpoints,
+giving chaining or the unary lift. In Rearrange proof 0 contributes C,P. All
+child operands are the received PV limbs. The unary outer D and rebuilt roots
+are computed endpoints as required by section 10.9.
+
+**44, Rearrange item tree.** Columns empty,open,branch,i,k,lb[3],rb[3],X,T,L,R,M.
+Partition the flags and let v be their sum. Define m=1+U(lb), q=1+U(rb).
+Set lb,rb to zero on empty+open. On branch byte-check the six bytes. Receive
+Item(i,n,X,T) on v with n=1+branch+U(lb)+U(rb). On branch send Item(i,m,L,T)
+and Item(i+m,q,R,T) and look up M=P(H(83),L), X=P(M,R). On empty+open
+zero the unused L,R,M. On branch+empty zero k. On empty require X=E. On open
+send Path(i,k,X,T). There is exactly one provision for each item occurrence;
+the open flag includes the zero-level case. The child sizes at a branch are
+positive, sum exactly to its size and cannot wrap (sum at most 2^25). The bounded
+root size from AIR 1 fits every tree that can fit the internal preset height.
+Strict decrease and the unit-weight balances anchor the entire tree at W and
+carry the same verified B0 through every row. Empty and opened items are disjoint
+row kinds even if an opened X happens to be E.
+
+**Replace soundness.** The shared Double row binds the same sibling and direction
+at each rank. Opening A to D makes any evidence under A evidence under D.
+The replacement premise then supplies validity under B. The fold lemma traces
+any conflicting opening at W to B or an unchanged sibling under D.
+
+**Rearrange soundness.** Descend the committed shape to an item as in section 7.4.
+The E case excludes an opening under the hash assumptions, and at an open item
+the path to the authenticated child's after root extends the opening. The
+child premise supplies validity from V.
+
+**Estimated J0 and J inventory (each key).** The rows shared with the existing
+stock verifier use the measured section 10.8 counts (join-fit-init.json).
+
+| Index | AIR | Columns | Slots | Scalar constraints |
+|---:|---|---:|---:|---:|
+| 0 | Key and depth | 71 | 69 | 160 |
+| 1 | Join statement | 39 | 40 | 34 |
+| 2 | UnsetPvsAir | 2 | 1 | 2 |
+| 3 | SymbolicExpressionAir | 36 | 26 | 16 |
+| 4 | FractionsFolderAir | 29 | 17 | 41 |
+| 5 | UnivariateSumcheckAir | 24 | 14 | 46 |
+| 6 | MultilinearSumcheckAir | 33 | 14 | 60 |
+| 7 | EqNsAir | 41 | 10 | 65 |
+| 8 | Eq3bAir | 25 | 3 | 65 |
+| 9 | EqSharpUniAir | 17 | 5 | 48 |
+| 10 | EqSharpUniReceiverAir | 17 | 3 | 25 |
+| 11 | EqUniAir | 16 | 3 | 31 |
+| 12 | ExpressionClaimAir | 32 | 7 | 68 |
+| 13 | InteractionsFoldingAir | 37 | 13 | 94 |
+| 14 | ConstraintsFoldingAir | 25 | 10 | 42 |
+| 15 | EqNegAir | 40 | 8 | 83 |
+| 16 | TranscriptAir | 44 | 17 | 84 |
+| 17 | Poseidon2Air | 301 | 2 | 282 |
+| 18 | MerkleVerifyAir | 38 | 6 | 22 |
+| 19 | ProofShapeAir | 46 | 78 | 128 |
+| 20 | PublicValuesAir | 8 | 4 | 18 |
+| 21 | RangeCheckerAir | 2 | 1 | 3 |
+| 22 | GkrInputAir | 26 | 19 | 19 |
+| 23 | GkrLayerAir | 46 | 30 | 38 |
+| 24 | GkrLayerSumcheckAir | 45 | 21 | 59 |
+| 25 | GkrXiSamplerAir | 10 | 7 | 17 |
+| 26 | OpeningClaimsAir | 63 | 22 | 98 |
+| 27 | UnivariateRoundAir | 27 | 13 | 54 |
+| 28 | SumcheckRoundsAir | 57 | 21 | 69 |
+| 29 | StackingClaimsAir | 35 | 17 | 57 |
+| 30 | EqBaseAir | 51 | 8 | 89 |
+| 31 | EqBitsAir | 16 | 5 | 24 |
+| 32 | WhirRoundAir | 46 | 31 | 28 |
+| 33 | SumcheckAir | 38 | 19 | 47 |
+| 34 | WhirQueryAir | 32 | 5 | 51 |
+| 35 | InitialOpenedValuesAir | 89 | 13 | 145 |
+| 36 | NonInitialOpenedValuesAir | 28 | 4 | 42 |
+| 37 | WhirFoldingAir | 31 | 4 | 15 |
+| 38 | FinalPolyMleEvalAir | 34 | 13 | 19 |
+| 39 | FinalPolyQueryEvalAir | 45 | 5 | 120 |
+| 40 | PowerCheckerAir | 4 | 2 | 5 |
+| 41 | ExpBitsLenAir | 16 | 2 | 44 |
+| 42 | Double path | 76 | 7 | 62 |
+| 43 | Path | 45 | 5 | 38 |
+| 44 | Item | 51 | 12 | 43 |
+| **Total** | **45 AIRs** | **1834** | **636** | **2600** |
+
+Each key fits 50 AIRs and 2,000 columns. Apply the same per-AIR slot, degree,
+constraint, field and weight checks as for L. The 45-position join and 47-position L
+both select the nine-column child index encoding of section 10.7. Positions 42 and
+44 now hold actual optional tables. Both join keys use identical table order,
+required flags, column and interaction layouts and the same key-AIR equations
+with F specialized only as a scalar constant. Require the full section 10.7 frame
+comparison at key generation (including rotations, degrees, cache at 3 only,
+PV widths, constraint/interaction counts, preprocessed and height layouts, and
+parameters). Rebuild J over its own VK, require byte-identical serialized VK
+including pre-hash, and four distinct layer pre-hashes. Test under both child keys
+and with mixed-depth children in either order. Check the actual VK calculator,
+interaction budget, internal stacked width 512 and padded-height ceiling 2^19.
+If measured heights or calculated bits fail, measure the limiting table and
+reduce its work or adjust the limiting preset parameter and redo the calculator,
+frame comparison and fixed point as in section 10.7 before enabling recursion.
+
+**Native verification.** Require 45 PV vectors and trace metadata entries, exactly
+66 and 16 limbs on AIRs 0 and 1 and zero PVs elsewhere. Use the trusted VK for
+(flag,D)=(1,0),(2,1),(2,2) only. Respectively pin its pre-hash to J0,J,J,
+and require exactly one actual cache at AIR 3 index 0, equal to L,J0,J's trusted
+cache respectively, with no caches elsewhere. Compare both halves of each
+initialized pair to the trusted pins: K,L in every profile, additionally J0 for
+flag 2 and J for D=2. Require zeros in every unset pair. Verify the STARK, compare
+both statement roots with the accepted before and expected after and apply section
+7.6, including the native theorem leaf and unlimited-length path. Accept E, a
+recomputed complete assumption tree or closure through a verified proof from E
+as specified there. L alone is accepted only in a standalone key/cache test.
+
+**B2 negative tests.** Exercise B1's changed-node regression on both path AIRs
+and item branches. Reject mismatched middle roots at zero levels, inconsistent
+siblings or directions, a missing, extra or swapped child for a fixed statement,
+forged before or after at either child index, an open item with a missing or
+duplicate path, a false empty, a path to another child's root, a detached subtree,
+a zero-size child or wrapped split, and an omitted root demand. Mutate each mode
+bit, terminal equality, authenticated limb, initialized or unset pair, layer flag,
+depth profile, actual cache or pre-hash at either proof index. Reject a substituted
+DAG, a mismatched frame or rebuild, and a native root with wrong profile, assumptions,
+theorem opening or expected output. Include passing singleton and duplicate items,
+pruning, identity lift, nonempty unary Replace, optional tables present as zeros
+or absent, mixed recursive child depths in both orders and a chain exceeding 256 joins.
+
 ## 11. Witness generation
 
 ```
@@ -5632,8 +5999,8 @@ Measured in the pinned Init export, the longest literal has 230 scalars
 21. **Open points of the accumulator of section 7** (2026-11-19; decisions 66, 69 and 71 to
     73). The statement, the single plain tree, the three rules and arbitrary before roots
     are settled by the user. Open:
-    - The column-level layout of the double path, the item tree and the statement AIRs
-      (section 10.9), to be written and reviewed before implementation.
+    - Sections 10.10 and 10.11 specify the column-level layout. Its implementation,
+      generated-key inventory and measured fit remain open.
     - The drafting choices of row 73, which the user has not reviewed one by one.
     - Whether object hashes and K's boundary also move to sponge mode.
     - Whether one join may combine Rearrange and Replace.
@@ -5742,6 +6109,7 @@ Measured in the pinned Init export, the longest literal has 230 scalars
 | 73 | Details of section 7 and section 10.9 | The leaf keeps the `LEAF` tag with a zero packed field. Openings and replacement paths have 0 to 256 levels. A link hangs a batch's canonical export tree at one anchor, in an append form node(d, X) or a fill form X; the fill form is not gated on an empty anchor, because filling over a subtree is pruning. A library's subtree is the canonical tree over its batch export trees. A join has one mode: Replace with one or two children (left the tree being edited, right the replacement), or Rearrange on the after root of one child, with the empty constant allowed as an item. No convention is fixed for the before root of a library with several dependencies. The two new join tables take the reserved positions 42 and 44 | Drafting choices by the drafting agent when the user asked to finalise the design, 2026-11-19; not individually reviewed by the user |
 | 74 | No recursion depth counter | Composition is unbounded proof-carrying data: no proof is rejected for the number of joins below it. The depth public value inherited from OpenVM saturates at 2 instead of counting (the encoding is the drafting agent's, section 10.9) | User, 2026-11-19 ("no depth counter, this is unbounded pcd") |
 | 75 | Accumulator node in sponge form | P(P(H(83), left), right); K retains its existing boundary | User, 2026-11-19 ("Use Poseidon in sponge mode for hashing"; remedy A of question 22) |
+| 76 | B0 circuit layout | Sections 10.10 and 10.11 fix all row layouts, zeroing and selector equations, bus indices and messages, uniform rank-zero terminal rows for both path tables, a single row for each statement with three join mode selectors, the indexed 24-bit Rearrange root size and positive free split, optional positions 42/43/44 in joins and 46 in L, and direct child/output profile equalities in AIR 0. Retain the measured presets subject to key and trace checks | Drafting choice by the B0 worker, 2026-11-19; not reviewed by the user |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
 Rows 19 to 21, 23 to 29, 34, 37, 39, 40, 41, 42, 43, 44, 45, 51, 52, 57, and 73 were written into the draft without being put to the user as questions. They are the
@@ -5973,7 +6341,7 @@ assumption elsewhere.
 | Confirmation of the nested block encoding (`docs/hashing.md` section 9, specified as implemented and proposed as final, Appendix A row 52) | the owner's confirmation of decision 38 (row 52; left open on 2026-11-18, assumed meanwhile) (non-nested blocks are fixed by `docs/hashing.md` section 5.2) |
 | General staged admission and recursor construction, inductive reduction and equality, literals, projections, and quotients | milestones M3 and M4 (current telescope opening and closing, hashing, positivity and admission rules are specified in `docs/rules.md`) |
 | Bit widths of identifiers, ranks, strata, fv-levels, and universe-parameter indices; maximum Merkle path length | real values after step 5 (the toy used 10 bits throughout, section 10.3 item 9). Strata no longer exist, and circuit paths have 0 to 256 levels (section 7.1). Section 10.5 proposed 24-bit strata and 0–256 path levels pending full-height sizing. |
-| Column-level layout of the link and join for section 7: the double path, the item tree, the statement AIRs, their buses and budgets | before implementation of phase B, with an independent review (requirements in section 10.9; sections 10.5 to 10.8 specify and measure the superseded draft and stay as reference for what carries over). Arity above two is not planned |
+| Implementation and measured fit of the section 7 link and join | B0 specifies the column-level layout, buses and estimates in sections 10.10 and 10.11. B1 and B2 check the generated keys, common frame and trace heights |
 | Manifest format of a published library; a convention for the before root of a library with several dependencies | phase B planner (section 7.6; drafting choice in row 73) |
 | Kernel key sets for libraries checked under different kernel keys | the user (section 14, question 11) |
 | Library batch time/heap/row budgets beyond the explicit A2 coverage-scan cap (section 11.8) | phase D planner measurements |
