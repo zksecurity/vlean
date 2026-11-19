@@ -475,6 +475,11 @@ from C → P and P → Q, Replace with an empty path gives C → Q.
 
 ### 7.4 Soundness
 
+**Finding of 2026-11-19, not yet resolved (section 14, question 22).** Part (a) of the
+assumption below is false for `node` as specified, and the step "by binding the children
+agree" in the lemma does not hold as written. The run that implements this section is
+stopped until the user chooses a remedy.
+
 **Assumption.** The hash constructions are binding in the following sense. (a) It is
 infeasible to produce a digest that is the output of two of `leaf`, `node`, `E` and `core`,
 or of one of them on two different inputs, even when the prover chooses both ends of a path
@@ -5616,6 +5621,29 @@ Measured in the pinned Init export, the longest literal has 230 scalars
     - Whether to recommend a convention for the before root of a library with several
       dependencies (none is fixed, section 7.5), and the file format of a manifest
       (section 7.6).
+
+22. **`node` does not bind two freely chosen children** (found by the B0 worker and
+    confirmed by its independent reviewer, 2026-11-19; open, for the user). `node(l, r)` is
+    P(H(83), P(l, r)), and P keeps the first eight limbs of a permutation F of sixteen. For
+    any honest node, write F(l ‖ r) = h ‖ s. For any s′ ≠ s, F⁻¹(h ‖ s′) = l′ ‖ r′ is a
+    different pair with the same inner digest h, hence the same node digest. So section
+    7.4's assumption (a) fails, and Rearrange, which accepts arbitrary digests as items,
+    admits such pairs: `node(E, E)` has other children that open to it. Section 10.5
+    already described this inversion for the earlier link.
+    - No accepted proof of an invalid declaration was produced. The children obtained this
+      way are pseudorandom digests; using one needs it to equal a leaf or node output, which
+      is the generic search of about 2^124 evaluations that every Merkle tree of this stack
+      also faces. What is wrong is the stated assumption and the proof, not a known break.
+    - Remedy A (the drafting agent's and the worker's recommendation): make the accumulator
+      node bind free children, by chaining from the header:
+      node(l, r) = P(P(H(83), l), r). The first step has a fixed first half and cannot be
+      inverted this way; a second pair for the same digest then needs a preimage or a
+      birthday collision. Same cost, two compressions per node. It changes decision 31 (the
+      user's) for the accumulator node only; K's export tree and all object hashes keep
+      their construction.
+    - Remedy B (the reviewer's): keep `node` and require every Rearrange item to open its
+      outer leaf or node tag. Section 7.4 then needs a computational argument over
+      structured openings for all three rules, in the style of section 10.5.
 
 ## Appendix A. Decision log
 
