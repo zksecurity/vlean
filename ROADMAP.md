@@ -202,6 +202,8 @@ The owner started steps 1 and 2 for `Init` on 2026-11-18.
       including 13 additions. The importer rederives all 20 primitive addresses. The Init
       control recovered nine units and Mathlib shard 0/50 recovered 60 declarations.
       Section 11.16 records the rule costs, seeded sample and recursion fit.
+The coordinator moved step 9 ahead of steps 6 to 8 after the step 5 cap retries (decision 61).
+
 - [ ] **6. String literals** (C2): `try_string_lit_expansion` and string literal majors in iota.
 - [ ] **7. Quotients** (C2): admission of the quotient package and `quot_reduce_rec`, with a
       separate soundness review and adversarial certificates (section 12, item 16).
