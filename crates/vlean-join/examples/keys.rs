@@ -32,10 +32,25 @@ fn main() -> Result<()> {
             })
             .collect::<Vec<_>>()
     };
+    let dag_rows = |vk: vlean_join::Vk| -> usize {
+        vk.inner
+            .per_air
+            .iter()
+            .map(|a| {
+                let d = &a.symbolic_constraints;
+                a.unused_variables.len()
+                    + d.constraints.nodes.len()
+                    + d.interactions
+                        .iter()
+                        .map(|slot| slot.message.len() + 2)
+                        .sum::<usize>()
+            })
+            .sum()
+    };
     println!(
         "{}",
         serde_json::to_string_pretty(
-            &json!({"K":pair(pins.kernel),"L":pair(pins.link),"J0":pair(pins.join_for_link),"J":pair(pins.join_recursive),"J0_bits":terms(&first),"J_bits":terms(&recursive),"J0_inventory":inventory(&first),"J_inventory":inventory(&recursive)})
+            &json!({"cached_expression_rows":{"L":dag_rows(link.pk.get_vk()),"J0":dag_rows(first.proving_key().get_vk()),"J":dag_rows(recursive.proving_key().get_vk())},"K":pair(pins.kernel),"L":pair(pins.link),"J0":pair(pins.join_for_link),"J":pair(pins.join_recursive),"J0_bits":terms(&first),"J_bits":terms(&recursive),"J0_inventory":inventory(&first),"J_inventory":inventory(&recursive)})
         )?
     );
     Ok(())

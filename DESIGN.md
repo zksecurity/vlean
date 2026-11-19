@@ -4185,7 +4185,9 @@ load average, proof sizes, the four pin pairs and the security terms.
 | J0 Rearrange, three items | 147,724 / 262,144 | 50 + 1 | 2,924,248 | 17.764 | 2,079,281,152 | 408,810 |
 
 For two links, initial openings used 11,328 / 16,384 rows, Poseidon2 used
-44,066 / 65,536 and the symbolic expression table padded to 32,768. The
+44,066 / 65,536. The symbolic expression tables used 24,821 records for L,
+22,377 for J0 and 22,344 for J, each padded to 32,768. The count includes
+unused-variable records in the committed trace. The
 final-query table reaches the internal height ceiling of 2^19. The largest
 measured stacked width was 98 of 512. The long path used 257 / 512 double
 path rows. Rearrange opened the child root twice and used an empty item,
