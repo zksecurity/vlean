@@ -4228,6 +4228,10 @@ measure mixed12 "$out"/{jl,dr}.proof
 measure mixed21 "$out"/{dl,jr}.proof
 VLEAN_REPLACE_LEVELS=256 measure long target/b2-link-0.proof
 VLEAN_REARRANGE=1 measure rearrange target/b2-link-0.proof
+scope env VLEAN_CHAIN_LIFTS=65 target/release/examples/measure "$out/chain65" "$out/lift1.proof"
+scope env VLEAN_CHAIN_LIFTS=64 target/release/examples/measure "$out/chain129" "$out/chain65.proof"
+scope env VLEAN_CHAIN_LIFTS=64 target/release/examples/measure "$out/chain193" "$out/chain129.proof"
+scope env VLEAN_CHAIN_LIFTS=64 target/release/examples/measure "$out/chain257" "$out/chain193.proof"
 ```
 
 **Single-deletion check.** On four deterministic pseudo-random windows for
@@ -4304,8 +4308,13 @@ section 10.11 as specified. The thirty-minute per-command limit changes
 how the chain exceeding 256 joins is tested. Six consecutive saturated
 lifts run in the ordinary suite. The longer chain runs as a release
 measurement in segments, carrying the actual verified proof between processes
-(Appendix A row 78). Each lift checks the trusted root and unchanged
-statement as well as the saturated depth.
+(Appendix A row 78). Each lift verifies the resulting STARK against the
+trusted profile and E, compares the after root and requires depth two.
+The first two segments used the example at `d383e93` and preserved the
+after root read from the input proof. Starting at checkpoint 129 the example
+at `1d42a3a` recomputes the expected after root from the three exported
+Init cores for Eq, Eq.refl and Eq.rec. The report records the SHA-256 of
+each input and output proof and the number of verified lifts per segment.
 
 ## 11. Witness generation
 
