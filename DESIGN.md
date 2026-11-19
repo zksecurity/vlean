@@ -3465,6 +3465,29 @@ This counts graph opportunities, with no charge for typing the intermediate
 expression, reversing an edge or sharing premises. It gives no measured
 certificate saving for a transitivity rule. Decision 16 stays in effect.
 
+**Measured across both exports.** The 20 raised-cap Mathlib units gave eight
+replays, eight quotient refusals, two row limits and two timeouts. Pooling the
+37 successful Init and Mathlib units gives the following ranking before fixes.
+
+| Cause | Measured rows or time | Share of the corresponding total |
+|---|---:|---:|
+| Duplicate reduction providers | 2,679,281 rows | 34.6% |
+| Duplicate typing providers | 1,118,150 rows | 14.4% |
+| Duplicate Spine, Apps and Concat providers | 789,440 rows | 10.2% |
+| Duplicate equality providers | 99,026 rows | 1.3% |
+| Free-variable walks | 425.2 s | 53.1% |
+| Remaining emission work | 232.0 s | 29.0% |
+| Scope walks | 107.5 s | 13.4% |
+| Materialization outside the slot scan | 21.9 s | 2.7% |
+| Slot scans | 14.6 s | 1.8% |
+
+Of 7,741,588 rows, 4,705,339 were exact repeats. Another 5,819 nonidentical
+rows repeated a base judgment. Across these units there were 94,142,178
+attempted row pushes and 84,565 counted native events. The archived binary
+hash matched the live Init loader. The JSON includes the selected units, rule
+histograms, store lengths, ranked subtree counts and native cache hits.
+[Diagnostic measurements](docs/reports/recorder-cost.json)
+
 ## 12. Security checklist
 
 Items a reviewer should verify for every AIR and every rule.
