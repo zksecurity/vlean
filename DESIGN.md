@@ -2333,6 +2333,16 @@ plan real unary lifts before fixing R. Each lift changes the digest to
 `NODE(X,EMPTY)`. Requiring the original digest after such a lift would require
 a different subject rule. Decision 28 permits unequal depths within one key.
 
+**Finding on the meaning of weakening.** Section 7.3 speaks of trees.
+For arbitrary digest inputs, a path starting from an unconstrained child
+context can satisfy the NODE equations without identifying a subtree of the
+honest parent. The example under “Attack cases” uses a zero-import link.
+The smallest correction is to state the circuit invariant on concrete import
+paths and compose them through weakening. This suffices for the section 5.2
+claim with the existing hash constructors. An unconditional attestation that
+an arbitrary child context itself represents a genuine subtree would require
+additional binding beyond this specification.
+
 **Specified statement.** Write L for link, J0 for join-for-link and J for
 recursive join. With authenticated pins, a join proves `Cov(S,C)` (section 7.2).
 Its left child is present. Its right child is either present or the empty tree.
@@ -2387,9 +2397,10 @@ authority independent of those comparisons.
 
 **Argued composition.** For a leaf on either side, select the exporting proof
 and the strictly lower import leaves supplied by that child's coverage. Equality
-of contexts preserves those witnesses. Each weakening step embeds the previous
-tree as one child of an authenticated NODE, preserving the same leaf digests and
-strata. Repeating the argument proves coverage under the common C. The empty
+of contexts preserves those witnesses. Append the checked NODE levels from
+C_i to C to each witnessed import path. Each extension uses the previous digest
+in its specified child position and preserves the starting leaf and stratum.
+This proves coverage against every well-formed tree with the common root C. The empty
 side has no leaves and needs no proof. This proves the two-link and two-join
 cases, including either side weakened, and the unary case for each allowed key.
 For link plus J0, first join the link with E, then join the resulting J0 with
@@ -2661,8 +2672,22 @@ recursive STARK soundness.** Interpret coverage against any well-formed context
 tree with root C. Link needs to authenticate only its import branches, and join
 can start weakening at any child context digest. Composing those openings gives
 each actual import a path from its tagged leaf to C. At closure the constructed
-subject supplies the well-formed tree. The security assumption applies to these
-composed paths with free siblings as well as the typed subject construction.
+subject supplies the well-formed tree. The inductive witness is the original
+verified batch and concrete paths from all its typed, strictly lower import
+leaves, even when an intermediate
+context has only been supplied as a digest. A zero-import batch carries an
+empty list of paths and satisfies coverage under every context.
+
+This qualification matters for a completely free C_i. Given the known inner
+digest of an honest NODE, append any eight output limbs and invert the
+width-16 permutation. The two halves Y,W of the inverse satisfy P(Y,W)=inner.
+A zero-import link can advertise Y and take W as a sibling. The join relation
+accepts that opening. It proves coverage but does not establish that Y alone
+identifies a genuine subtree of the honest tree. When coverage needs an import,
+the composed opening must start at its typed LEAF(t,core). The section 10.5
+structured binding assumption applies to that complete path against the
+constructed subject. The native conclusion requires no stronger binding for
+two freely chosen halves.
 
 | Attempt | Enforcing constraint or valid outcome |
 |---|---|
@@ -2721,7 +2746,8 @@ entries. A root cannot be L.
 | J | (2,1) | K,L,J0 | J | J0.cache |
 | J | (2,2…256) | K,L,J0,J | none | J.cache |
 
-For a theorem, recompute its named address and interface digest from the
+For a theorem, recompute its named address and interface digest, comparing
+the address with the requested address when supplied. Derive both from the
 kernel-level statement and the transitively referenced definitions with
 `vlean-hash`. Check each axiom address against the user's accepted axioms
 and hash the canonical sorted, duplicate-free list per section 6.4. Compute
