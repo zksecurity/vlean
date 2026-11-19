@@ -2655,6 +2655,36 @@ declaration histogram. Rebuild it with `scripts/report-coverage-init.py NATIVE
 --native-retry RETRY --output docs/reports/coverage-mathlib-native.json`.
 [Mathlib native measurements](docs/reports/coverage-mathlib-native.json)
 
+**Mathlib emission shard.** Unit indices divisible by 50 selected 14,443 units and
+14,783 declarations from the 722,128-unit export. At default caps, 11,345 declarations
+replayed (76.74%). Retrying all 2,754 capped units brought the replay total to 12,912
+(87.34%). Quotient reduction blocked 801 declarations and quotient import blocked 483.
+One recorder defect, `Std.IterM.forIn_filterMapWithPostcondition`, reached the
+structure-eta major mismatch. Of the remaining 586 cap hits, 483 hit live rows, 101
+hit time and two hit private memory. The 200-unit seeded AIR sample covered 206
+declarations and passed every public-value comparison in 412.615 s.
+
+With the loader ready, 13 workers classified 45.05 units/s at the defaults and three
+workers retried 0.209 capped units/s. At the observed mix and concurrency, a full
+Mathlib default scan would take about 4.55 hours. The capped-only second pass would
+add about 183 hours (188 hours total). A single pass starting every unit at raised caps
+would take roughly 195 hours. That last estimate uses the default non-capped
+worker-seconds at raised concurrency. These are planning estimates: one systematic
+shard provides no sampling-based confidence interval. Default replay shares in ten
+consecutive equal-length export-index bands ranged from 72.8% to 83.4%. Large
+declarations and wall deadlines make the raised-pass estimate particularly sensitive
+to the selected indices and available cores. Full Mathlib emission is deferred until
+accelerated Nat operations and quotients have rules.
+
+The default shard, capped-only retry and AIR sample ran at `331e1aa` in clean trees.
+Their whole-scope peaks were 11.67, 13.93 and 7.64 GiB. The loader shared a roughly
+6.1 GiB resident arena. In the full native survey, prefix installation (including IPC)
+took 0.392 ms at the median and 2.263 ms at p99; its maximum was 0.390 s. The sparse
+native retry reached 0.545 s. Prefix construction was kept outside the checking deadline.
+The release worker verified against the live shard process had SHA-256
+`9560bbbef5e341e79babe1f02aeac36e17d2a73bbe1d98da3d92a5b9b88b80b8`.
+[Mathlib shard measurements](docs/reports/coverage-mathlib-shard.json)
+
 ## 12. Security checklist
 
 Items a reviewer should verify for every AIR and every rule.

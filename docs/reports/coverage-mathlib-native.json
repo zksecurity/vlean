@@ -300,5 +300,10 @@
     "ranked_failures": [],
     "theorem_unfold_names": [],
     "native_rejections": {}
+  },
+  "provenance": {
+    "mode": "native",
+    "same_commit": false,
+    "both_clean": true
   }
 }

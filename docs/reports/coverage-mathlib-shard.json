@@ -1,0 +1,1502 @@
+{
+  "default": {
+    "schema": 2,
+    "shard_index": 0,
+    "shard_count": 50,
+    "working_set_mib": 16384,
+    "cgroup_limit_bytes": "21474836480",
+    "command": "/root/vlean/target/release/vlean-coverage /root/vlean-ext/exports/mathlib.ndjson target/coverage-benchmark-2/mathlib-shard --shard 0/50 --delegated-memory",
+    "commit": "331e1aa05b38f2024f3aeb1623bf2ea5b37fd056",
+    "dirty": false,
+    "load_start": [
+      14.80126953125,
+      15.77978515625,
+      12.58447265625
+    ],
+    "load_end": [
+      10.646484375,
+      10.18017578125,
+      10.0927734375
+    ],
+    "input_sha256": "e1b400ff20d16bd0146455dc09a1c984e4c6de7b9507e2a500fcca5f80e4fdfd",
+    "declarations": 14783,
+    "units": 14443,
+    "classes": {
+      "ok": 11345,
+      "uncovered": 669,
+      "recorder-defect": 0,
+      "replay-reject": 0,
+      "resource-limit": 2769,
+      "kernel-reject": 0,
+      "not-attempted": 0,
+      "air-reject": 0
+    },
+    "unit_classes": {
+      "ok": 11022,
+      "uncovered": 667,
+      "recorder-defect": 0,
+      "replay-reject": 0,
+      "resource-limit": 2754,
+      "kernel-reject": 0,
+      "not-attempted": 0,
+      "air-reject": 0
+    },
+    "sub_classes": {
+      "ok": 11345,
+      "quotient-reduction": 430,
+      "quotient-import": 239,
+      "live-rows": 2724,
+      "wall-seconds": 43,
+      "private-mib": 2
+    },
+    "refused_steps": {
+      "uncovered": {
+        "quotient-reduction": 430,
+        "quotient-import": 239
+      }
+    },
+    "observed_steps": {
+      "ok": {
+        "beq": 136,
+        "Nat.succ": 152,
+        "land": 44,
+        "shiftRight": 44,
+        "sub": 17,
+        "mul": 1,
+        "mod": 6,
+        "quotient-reduction": 4,
+        "pow": 10
+      },
+      "uncovered": {
+        "quotient-reduction": 151,
+        "beq": 14,
+        "Nat.succ": 34,
+        "mul": 14,
+        "sub": 10,
+        "mod": 6,
+        "pow": 2,
+        "div": 1
+      },
+      "resource-limit": {
+        "Nat.succ": 421,
+        "beq": 317,
+        "gcd": 107,
+        "mul": 271,
+        "sub": 280,
+        "mod": 33,
+        "pow": 25,
+        "land": 40,
+        "shiftRight": 40,
+        "quotient-reduction": 107,
+        "div": 11,
+        "xor": 1,
+        "shiftLeft": 2
+      }
+    },
+    "theorem_unfold_names": [],
+    "examples": {
+      "ok": [
+        "LE",
+        "LE.mk",
+        "LE.rec",
+        "BitVec.toNat",
+        "Nat.ble._f",
+        "Nat.decLe._proof_1",
+        "Nat.modCore.go",
+        "BitVec.ofNat",
+        "Char.ofNatAux._private_1",
+        "NPow",
+        "NPow.mk",
+        "NPow.rec",
+        "MulOneClass.toOne",
+        "Function.Injective",
+        "Eq.trans",
+        "_private.Init.Data.List.Lemmas.0.List.append_of_mem.match_1_9",
+        "_private.Init.PropLemmas.0.forall_and.match_1_1",
+        "Setoid.refl",
+        "eq_iff_iff._simp_1",
+        "Bool.false_eq_true"
+      ],
+      "quotient-reduction": [
+        "Multiset.Nodup.ndunion",
+        "Multiset.mem_ndinsert",
+        "QuotientAddGroup.Quotient.addGroup",
+        "ENNReal.instCommSemiring._proof_10",
+        "NNReal.instSemifield._proof_4",
+        "Multiset.cons_swap",
+        "Complex.reCLM",
+        "Real.sin_nonneg_of_mem_Icc",
+        "Real.log_of_ne_zero",
+        "Int.isUniformEmbedding_coe_real",
+        "Profinite.NobelingProof.GoodProducts.sum_equiv._proof_1",
+        "Multiset.find?_eq_some_iff",
+        "Multiset.sup_singleton",
+        "Cardinal.lift_umax",
+        "Cardinal.mk_finsupp_lift_of_infinite",
+        "Multiset.mem_pi",
+        "Finset.mem_disjUnion",
+        "ContinuousMultilinearMap.opNorm_nonneg",
+        "Finset.apply_sup_eq_sup_comp",
+        "Multiset.foldr_induction'"
+      ],
+      "quotient-import": [
+        "Multiset.add",
+        "Finset.sum_disjiUnion",
+        "CauSeq.Completion.instDivInvMonoid._proof_4",
+        "norm_le_zero_iff",
+        "PseudoMetricSpace.uniformity_dist",
+        "Metric.mk_uniformity_basis_le",
+        "Real.sinOrderIso",
+        "MonoidAlgebra.nonAssocSemiring._proof_2",
+        "Finset.mem_subtype",
+        "Submodule.Quotient.induction_on",
+        "Ordinal.card_le_nat",
+        "_private.Mathlib.Data.Finset.SDiff.0.Finset.instGeneralizedBooleanAlgebra._proof_4",
+        "ContinuousMultilinearMap.bound",
+        "Finset.sum_lt_sum",
+        "UniformSpace.Completion.addGroup._proof_2",
+        "Complex.equivRealProd_apply_le",
+        "Metric.eventually_nhds_iff",
+        "Ideal.Quotient.divisionRing._proof_10",
+        "_private.Mathlib.Analysis.Normed.Lp.PiLp.0.PiLp.lipschitzWith_ofLp_aux",
+        "Ideal.Quotient.mk\u2090._proof_1"
+      ],
+      "live-rows": [
+        "WithBot.instPreorder._proof_2",
+        "Ideal.Quotient.lift._proof_3",
+        "Submodule.instAddCommMonoidWithOne._proof_2",
+        "CauSeq.addGroup",
+        "CauSeq.ring._proof_3",
+        "_private.Init.Data.Rat.Lemmas.0.Rat.lt_iff._proof_1_4",
+        "Lean.Grind.CommRing.Poly.combine.go.induct_unfolding",
+        "_private.Init.Grind.Ordered.Module.0.Lean.Grind.OrderedAdd.zsmul_pos_iff._proof_1_4",
+        "CauSeq.Completion.Cauchy.ring._proof_20",
+        "AddGroupSeminorm.funLike._proof_1",
+        "_private.Init.Grind.Ordered.Ring.0.Lean.Grind.OrderedRing.le_of_intCast_le_intCast._proof_1_1",
+        "_private.Mathlib.Analysis.Complex.Norm.0.Complex.lim_conj._simp_1_2",
+        "Mathlib.Meta.NormNum.isRat_le_true",
+        "Complex.cos_neg",
+        "Set.Ico_subset_Icc_union_Ioo._to_dual_1",
+        "_private.Std.Data.DTreeMap.Internal.Balancing.0.Std.DTreeMap.Internal.Impl.balance!_eq_balance\u2098._proof_1_11",
+        "Std.DTreeMap.Internal.Impl.balance!_eq_balance\u2098",
+        "Std.DTreeMap.Internal.Impl.ordered_updateCell",
+        "_private.Init.Data.Ord.Array.0.Array.compareLex._proof_5",
+        "_private.Init.Data.BitVec.Lemmas.0.BitVec.getElem_shiftLeftZeroExtend._proof_1_1"
+      ],
+      "wall-seconds": [
+        "Real.mk_pos",
+        "instCommSemiringNNRat._proof_5",
+        "Std.DHashMap.Internal.Raw\u2080.insertIfNew_eq_insertIfNew\u2098",
+        "CharacterModule.eq_zero_of_ofSpanSingleton_apply_self",
+        "Nat.dvdProdDvdOfDvdProd",
+        "Nat.exists_mul_mod_eq_gcd",
+        "thickenedIndicator",
+        "Primrec.snd",
+        "Cardinal.mk_real",
+        "hasFTaylorSeriesUpToOn_pi",
+        "Rat.natCast_div",
+        "Std.Tactic.BVDecide.BVExpr.bitblast.instLawfulVecOperatorBinaryRefVecBlastAdd",
+        "Std.DHashMap.Internal.Raw\u2080.getKey\u2098_eq_getKey",
+        "contMDiffWithinAt_apply",
+        "_private.Mathlib.Topology.EMetricSpace.PairReduction.0.PairReduction.point_mem_finset_logSizeBallSeq.match_1_1",
+        "Real.cauchy_sub",
+        "Rat.cast_fract",
+        "mdifferentiableWithinAt_pi_space",
+        "Matrix.num_transpose",
+        "Std.Tactic.BVDecide.BVExpr.bitblast.instLawfulVecOperatorBVBitBVVarBlastVar"
+      ],
+      "private-mib": [
+        "Int16.toInt_bmod_4294967296",
+        "Std.Time.PlainTime.withMilliseconds"
+      ]
+    },
+    "native_checked": 14783,
+    "needs_theorem_unfolding": 0,
+    "workers": 13,
+    "rule_rows": {
+      "median": 2274,
+      "p99": 29640,
+      "maximum": 32931
+    },
+    "largest_store_rows": {
+      "median": 1084,
+      "p99": 15202,
+      "maximum": 28775
+    },
+    "largest_units": [
+      {
+        "name": "LieModule.genWeightSpace_le_genWeightSpaceChain",
+        "rule_rows": 32931,
+        "largest_store": 22879
+      },
+      {
+        "name": "RootPairing.Base.cartanMatrix_eq_neg_chainTopCoeff",
+        "rule_rows": 32927,
+        "largest_store": 13627
+      },
+      {
+        "name": "ArithmeticFunction.pdiv_zeta",
+        "rule_rows": 32825,
+        "largest_store": 9601
+      },
+      {
+        "name": "OreLocalization.instDivisionRingNonZeroDivisors._proof_5",
+        "rule_rows": 32823,
+        "largest_store": 5710
+      },
+      {
+        "name": "NonUnitalSubringClass.toNonUnitalRing._proof_1",
+        "rule_rows": 32805,
+        "largest_store": 16329
+      },
+      {
+        "name": "instErgodicVAddOfIsAddLeftInvariant",
+        "rule_rows": 32780,
+        "largest_store": 9754
+      },
+      {
+        "name": "CategoryTheory.ShortComplex.HomotopyEquiv.trans_homotopyHomInvId",
+        "rule_rows": 32746,
+        "largest_store": 13705
+      },
+      {
+        "name": "CategoryTheory.ShortComplex.FunctorEquivalence.unitIso_inv_app_\u03c4\u2081_app",
+        "rule_rows": 32745,
+        "largest_store": 22231
+      },
+      {
+        "name": "Height.mulHeight_mul_le",
+        "rule_rows": 32738,
+        "largest_store": 13542
+      },
+      {
+        "name": "CategoryTheory.Arrow.shrinkHomsEquiv._proof_2",
+        "rule_rows": 32644,
+        "largest_store": 12231
+      },
+      {
+        "name": "Set.exists_eq_insert_iff_ncard",
+        "rule_rows": 32590,
+        "largest_store": 10403
+      },
+      {
+        "name": "CategoryTheory.Oplax.LaxTrans.Modification.naturality",
+        "rule_rows": 32579,
+        "largest_store": 10130
+      },
+      {
+        "name": "SheafOfModules.pushforwardNatIso_hom",
+        "rule_rows": 32550,
+        "largest_store": 18132
+      },
+      {
+        "name": "CategoryTheory.ShortComplex.Splitting.op_r",
+        "rule_rows": 32542,
+        "largest_store": 21563
+      },
+      {
+        "name": "Std.DTreeMap.Internal.Impl.Const.maxKey_modify",
+        "rule_rows": 32492,
+        "largest_store": 9761
+      },
+      {
+        "name": "alternatingGroup.ofSubtype_inj",
+        "rule_rows": 32353,
+        "largest_store": 4519
+      },
+      {
+        "name": "QuaternionAlgebra.instAddCommGroup",
+        "rule_rows": 32350,
+        "largest_store": 13135
+      },
+      {
+        "name": "LinearMap.BilinForm.IsometryEquiv.noConfusionType",
+        "rule_rows": 32333,
+        "largest_store": 17430
+      },
+      {
+        "name": "SSet.Edge.CompStruct.toSubcomplex._proof_9",
+        "rule_rows": 32326,
+        "largest_store": 11178
+      },
+      {
+        "name": "HomologicalComplex.restrictionCyclesIso_hom_iCycles",
+        "rule_rows": 32299,
+        "largest_store": 16748
+      },
+      {
+        "name": "Subsemigroup.unop_sup",
+        "rule_rows": 32274,
+        "largest_store": 10576
+      },
+      {
+        "name": "_private.Mathlib.MeasureTheory.Integral.Bochner.Basic.0.MeasureTheory.tendsto_of_integral_tendsto_of_monotone._abel_1_3",
+        "rule_rows": 32234,
+        "largest_store": 13672
+      },
+      {
+        "name": "CategoryTheory.BraidedCategory.Hexagon.functor\u2083\u2081\u2082'_obj_obj_map",
+        "rule_rows": 32196,
+        "largest_store": 24202
+      },
+      {
+        "name": "_private.Mathlib.RingTheory.Flat.Equalizer.0.instAddHomClassAlgHom",
+        "rule_rows": 32169,
+        "largest_store": 12111
+      },
+      {
+        "name": "CategoryTheory.Functor.Elements.groupoid._proof_3",
+        "rule_rows": 32157,
+        "largest_store": 8126
+      },
+      {
+        "name": "Int.map_ceil",
+        "rule_rows": 32127,
+        "largest_store": 14229
+      },
+      {
+        "name": "Nat.maxPowDvdDiv.go._unary.induct_unfolding",
+        "rule_rows": 32109,
+        "largest_store": 6305
+      },
+      {
+        "name": "IsLocalization.mk'_mem_iff",
+        "rule_rows": 32055,
+        "largest_store": 9607
+      },
+      {
+        "name": "CategoryTheory.Functor.preservesPointwiseRKEOfHasPointwiseAndPreservesPointwise",
+        "rule_rows": 32055,
+        "largest_store": 16139
+      },
+      {
+        "name": "NumberField.RingOfIntegers.instMulSemiringAction._proof_7",
+        "rule_rows": 32026,
+        "largest_store": 25787
+      },
+      {
+        "name": "CategoryTheory.ShortComplex.SnakeInput.op_L\u2081",
+        "rule_rows": 32026,
+        "largest_store": 23658
+      },
+      {
+        "name": "Finset.map_comm",
+        "rule_rows": 31957,
+        "largest_store": 5981
+      },
+      {
+        "name": "CategoryTheory.MorphismProperty.Comma.instFaithfulChangeProp",
+        "rule_rows": 31950,
+        "largest_store": 20467
+      },
+      {
+        "name": "SSet.S.equivOfIso._proof_2",
+        "rule_rows": 31937,
+        "largest_store": 8122
+      },
+      {
+        "name": "SimpleGraph.even_ncard_image_val_supp_sdiff_image_val_rep_union",
+        "rule_rows": 31905,
+        "largest_store": 11554
+      },
+      {
+        "name": "_private.Mathlib.Lean.Elab.InfoTree.0.Lean.Elab.InfoTree.getDeclBodyInfos._sparseCasesOn_4",
+        "rule_rows": 31902,
+        "largest_store": 13335
+      },
+      {
+        "name": "CategoryTheory.Limits.coend.map_comp",
+        "rule_rows": 31878,
+        "largest_store": 9253
+      },
+      {
+        "name": "CategoryTheory.AddMon.EquivLaxMonoidalFunctorPUnit.addUnitIso_hom_app_hom_app",
+        "rule_rows": 31859,
+        "largest_store": 28775
+      },
+      {
+        "name": "Lean.IR.Alt.brecOn.go",
+        "rule_rows": 31841,
+        "largest_store": 16089
+      },
+      {
+        "name": "spectrum.nonzero_mul_comm",
+        "rule_rows": 31808,
+        "largest_store": 9886
+      },
+      {
+        "name": "RingEquiv.symm_toNatAlgEquiv",
+        "rule_rows": 31808,
+        "largest_store": 15799
+      },
+      {
+        "name": "orderOf_neg_one",
+        "rule_rows": 31806,
+        "largest_store": 12121
+      },
+      {
+        "name": "CategoryTheory.Adjunction.compYonedaIso_hom_app_app_hom_apply",
+        "rule_rows": 31791,
+        "largest_store": 24377
+      },
+      {
+        "name": "CategoryTheory.Functor.mapConePostcomposeEquivalenceFunctor_hom_hom",
+        "rule_rows": 31720,
+        "largest_store": 23068
+      },
+      {
+        "name": "PowerSeries.coeff_subst'",
+        "rule_rows": 31669,
+        "largest_store": 13312
+      },
+      {
+        "name": "_private.Init.Data.String.Lemmas.Decode.0.Char.utf8Size_le_of_le._proof_1_10",
+        "rule_rows": 31656,
+        "largest_store": 11902
+      },
+      {
+        "name": "_private.Mathlib.Basic.NNReal.Defs.0.Mathlib.Meta.Positivity.evalNNRealtoReal._sparseCasesOn_6",
+        "rule_rows": 31641,
+        "largest_store": 12128
+      },
+      {
+        "name": "AddMonoidHom.ofInjective._proof_3",
+        "rule_rows": 31574,
+        "largest_store": 9973
+      },
+      {
+        "name": "SheafOfModules.generatorsOfIsCokernelFree_s",
+        "rule_rows": 31509,
+        "largest_store": 21824
+      },
+      {
+        "name": "CategoryTheory.Functor.mapTriangleRotateIso_inv_app_hom\u2083",
+        "rule_rows": 31464,
+        "largest_store": 23318
+      }
+    ],
+    "wall_seconds": 673.167,
+    "load_seconds": 352.539,
+    "peak_memory_bytes": 12528992256,
+    "memory_method": "cgroup memory.peak including charged cache and kernel memory",
+    "caps": {
+      "live_rows": 32768,
+      "wall_seconds": 12,
+      "private_mib": 768
+    },
+    "unit_records_sha256": "10fd6b977830dc12b2c04c8168d5b55267cdb86129e6720b242916aeb5364a58",
+    "recorder_defects": {},
+    "ranked_failures": [
+      {
+        "class": "resource-limit",
+        "sub_class": "live-rows",
+        "declarations": 2724
+      },
+      {
+        "class": "uncovered",
+        "sub_class": "quotient-reduction",
+        "declarations": 430
+      },
+      {
+        "class": "uncovered",
+        "sub_class": "quotient-import",
+        "declarations": 239
+      },
+      {
+        "class": "resource-limit",
+        "sub_class": "wall-seconds",
+        "declarations": 43
+      },
+      {
+        "class": "resource-limit",
+        "sub_class": "private-mib",
+        "declarations": 2
+      }
+    ]
+  },
+  "retries": {
+    "schema": 2,
+    "shard_index": 0,
+    "shard_count": 1,
+    "working_set_mib": 20480,
+    "cgroup_limit_bytes": "21474836480",
+    "command": "/root/vlean/target/release/vlean-coverage /root/vlean-ext/exports/mathlib.ndjson target/coverage-benchmark-2/mathlib-shard-raised --indices target/coverage-benchmark-2/mathlib-shard-caps.json --working-set-mib 20480 --private-mib 4096 --seconds 120 --max-rows 1048576 --delegated-memory",
+    "commit": "331e1aa05b38f2024f3aeb1623bf2ea5b37fd056",
+    "dirty": false,
+    "load_start": [
+      2.23486328125,
+      3.78173828125,
+      7.01416015625
+    ],
+    "load_end": [
+      2.49755859375,
+      3.02490234375,
+      3.125
+    ],
+    "input_sha256": "e1b400ff20d16bd0146455dc09a1c984e4c6de7b9507e2a500fcca5f80e4fdfd",
+    "declarations": 2769,
+    "units": 2754,
+    "classes": {
+      "ok": 1567,
+      "uncovered": 615,
+      "recorder-defect": 1,
+      "replay-reject": 0,
+      "resource-limit": 586,
+      "kernel-reject": 0,
+      "not-attempted": 0,
+      "air-reject": 0
+    },
+    "unit_classes": {
+      "ok": 1554,
+      "uncovered": 613,
+      "recorder-defect": 1,
+      "replay-reject": 0,
+      "resource-limit": 586,
+      "kernel-reject": 0,
+      "not-attempted": 0,
+      "air-reject": 0
+    },
+    "sub_classes": {
+      "ok": 1567,
+      "quotient-reduction": 371,
+      "quotient-import": 244,
+      "wall-seconds": 101,
+      "live-rows": 483,
+      "structure-eta-major-mismatch": 1,
+      "private-mib": 2
+    },
+    "refused_steps": {
+      "uncovered": {
+        "quotient-reduction": 371,
+        "quotient-import": 244
+      },
+      "recorder-defect": {
+        "structure-eta-major-mismatch": 1
+      }
+    },
+    "observed_steps": {
+      "ok": {
+        "Nat.succ": 214,
+        "beq": 179,
+        "gcd": 64,
+        "mul": 130,
+        "sub": 143,
+        "mod": 15,
+        "pow": 11,
+        "land": 28,
+        "shiftRight": 28,
+        "quotient-reduction": 2,
+        "div": 2
+      },
+      "resource-limit": {
+        "Nat.succ": 123,
+        "beq": 94,
+        "gcd": 43,
+        "mul": 87,
+        "sub": 88,
+        "quotient-reduction": 27,
+        "pow": 14,
+        "land": 12,
+        "shiftRight": 12,
+        "div": 9,
+        "mod": 14,
+        "xor": 1,
+        "shiftLeft": 2
+      },
+      "uncovered": {
+        "Nat.succ": 84,
+        "quotient-reduction": 78,
+        "beq": 44,
+        "mul": 54,
+        "sub": 49,
+        "mod": 4
+      }
+    },
+    "theorem_unfold_names": [],
+    "examples": {
+      "ok": [
+        "WithBot.instPreorder._proof_2",
+        "Submodule.instAddCommMonoidWithOne._proof_2",
+        "CauSeq.addGroup",
+        "CauSeq.ring._proof_3",
+        "_private.Init.Data.Rat.Lemmas.0.Rat.lt_iff._proof_1_4",
+        "Lean.Grind.CommRing.Poly.combine.go.induct_unfolding",
+        "_private.Init.Grind.Ordered.Module.0.Lean.Grind.OrderedAdd.zsmul_pos_iff._proof_1_4",
+        "_private.Init.Grind.Ordered.Ring.0.Lean.Grind.OrderedRing.le_of_intCast_le_intCast._proof_1_1",
+        "Mathlib.Meta.NormNum.isRat_le_true",
+        "Complex.cos_neg",
+        "Set.Ico_subset_Icc_union_Ioo._to_dual_1",
+        "Std.DTreeMap.Internal.Impl.ordered_updateCell",
+        "_private.Init.Data.Ord.Array.0.Array.compareLex._proof_5",
+        "_private.Init.Data.BitVec.Lemmas.0.BitVec.getElem_shiftLeftZeroExtend._proof_1_1",
+        "Nat.testBit_two_pow_sub_succ",
+        "String.toByteArray_utf8EncodeChar_of_utf8DecodeChar?_eq_some",
+        "_private.Init.Data.String.Decode.0.utf8DecodeChar?_append_eq_assemble\u2081._proof_1",
+        "_private.Init.Data.String.Basic.0.String.Pos.Raw.isValidForSlice_sliceFrom._proof_1_6",
+        "_private.Init.Data.String.Decode.0.Char.utf8Size_eq.match_1_1",
+        "_private.Init.Data.Array.Lex.Basic.0.Array.lex._proof_1"
+      ],
+      "quotient-reduction": [
+        "Ideal.Quotient.lift._proof_3",
+        "AddMonoidAlgebra.singleZeroAlgHom",
+        "Ideal.leadingCoeffNth_mono",
+        "HasFTaylorSeriesUpToOn.comp",
+        "Asymptotics.IsLittleOTVS.smul_left",
+        "DFinsupp.sumZeroHom._proof_5",
+        "MonCat.FilteredColimits.coconeMorphism._proof_1",
+        "IsLocalizedModule.mk'_smul",
+        "Algebra.TensorProduct.includeLeftRingHom._proof_1",
+        "PiLp.nnNorm_eq_of_L2",
+        "TensorProduct.directSum_lof_tmul_lof",
+        "Rep.instOplaxMonoidalActionTypeLinearization._proof_4",
+        "PolyEquivTensor.right_inv",
+        "AdjoinRoot.instCommRing._proof_9",
+        "AdjoinRoot.instGroupWithZero._proof_4",
+        "Polynomial.SplittingField.instCommRing._proof_34",
+        "Polynomial.SplittingField.instField",
+        "_private.Mathlib.Algebra.BigOperators.Group.Finset.Basic.0.Finset.prod_list_map_count._proof_1_1",
+        "Polynomial.normalizedGcdMonoid._proof_1",
+        "Nat.multiplicity_choose_aux"
+      ],
+      "quotient-import": [
+        "CauSeq.Completion.Cauchy.ring._proof_20",
+        "AddGroupSeminorm.funLike._proof_1",
+        "_private.Mathlib.Analysis.Complex.Norm.0.Complex.lim_conj._simp_1_2",
+        "MonoidAlgebra.instAddMonoid._proof_4",
+        "Module.Basis.constr._proof_2",
+        "Ordinal.cof_toType",
+        "Matrix.det_apply",
+        "SeminormFamily.filter_eq_iInf",
+        "AnalyticOnNhd.fderiv",
+        "FormalMultilinearSeries.le_radius_of_eventually_le",
+        "formalMultilinearSeries_geometric",
+        "Module.Basis.sumCoords_self_apply",
+        "CategoryTheory.Limits.Types.colimitCoconeIsColimit._proof_2",
+        "AddCommGrpCat.Colimits.isColimit_of_bijective_desc",
+        "Polynomial.modByMonic_X_sub_C_eq_C_eval",
+        "Polynomial.X_sub_C_ne_zero",
+        "MonoidAlgebra.liftNC_mul",
+        "Algebra.TensorProduct.instSemiring._proof_4",
+        "LinearMap.det_smul",
+        "Representation.finsupp._proof_4"
+      ],
+      "wall-seconds": [
+        "Real.mk_pos",
+        "instCommSemiringNNRat._proof_5",
+        "_private.Init.Data.String.Decode.0.String.utf8EncodeChar_eq_utf8EncodeCharFast._proof_1_5",
+        "Std.DHashMap.Internal.Raw\u2080.insertIfNew_eq_insertIfNew\u2098",
+        "AlgebraicGeometry.structurePresheafInCommRingCat",
+        "TensorProduct.map\u2082_eq_range_lift_comp_mapIncl",
+        "CharacterModule.eq_zero_of_ofSpanSingleton_apply_self",
+        "Nat.dvdProdDvdOfDvdProd",
+        "IsPrimitiveRoot.zeta_sub_one_prime_of_two_pow",
+        "Nat.exists_mul_mod_eq_gcd",
+        "Cardinal.mk_real",
+        "_private.Init.Data.Array.Lemmas.0.Array.foldrM_start_stop._proof_1_11",
+        "ODE.FunSpace.mem_closedBall",
+        "Polynomial.Monic.eq_X_add_C",
+        "lp.normedAddCommGroup._proof_11",
+        "AlgebraicGeometry.modulesSpecToSheaf._proof_1",
+        "_private.Init.Data.BitVec.Lemmas.0.BitVec.toInt_neg_of_ne_intMin._proof_1_2",
+        "Rat.natCast_div",
+        "Complex.mul_cpow",
+        "KaehlerDifferential.DLinearMap"
+      ],
+      "live-rows": [
+        "_private.Std.Data.DTreeMap.Internal.Balancing.0.Std.DTreeMap.Internal.Impl.balance!_eq_balance\u2098._proof_1_11",
+        "Std.DTreeMap.Internal.Impl.balance!_eq_balance\u2098",
+        "_private.Init.Data.BitVec.Lemmas.0.BitVec.extractLsb'_append_eq_ite._proof_1_8",
+        "UInt8.toBitVec_eq_of_isUTF8ContinuationByte",
+        "Module.IsReflexive.of_split",
+        "continuousMultilinearCurryRightEquiv._proof_7",
+        "_private.Init.Data.List.Sort.Basic.0.List.mergeSort._unary.eq_def",
+        "continuousMultilinearCurryLeftEquiv._proof_2",
+        "iteratedFDerivWithin_succ_eq_comp_left",
+        "ContinuousLinearEquiv.isOpen",
+        "hasMFDerivAt_snd",
+        "HasFTaylorSeriesUpToOn.differentiableOn",
+        "HasFDerivAt.clm_apply",
+        "AlgebraicGeometry.PresheafedSpace.stalkMap.comp",
+        "TopCat.Presheaf.whiskerIsoMapGenerateCocone._proof_4",
+        "TopCat.Presheaf.SheafCondition.instFinalPairwiseOpensLeCoverPairwiseToOpensLeCover",
+        "RingCat.instCreatesLimitSemiRingCatForget\u2082RingHomCarrierCarrier._proof_10",
+        "CommRingCat.limitCommRing._proof_39",
+        "ModuleCat.HasColimit.colimitCocone._proof_1",
+        "TopCat.isSheaf_of_isLimit"
+      ],
+      "structure-eta-major-mismatch": [
+        "Std.IterM.forIn_filterMapWithPostcondition"
+      ],
+      "private-mib": [
+        "Int16.toInt_bmod_4294967296",
+        "Std.Time.PlainTime.withMilliseconds"
+      ]
+    },
+    "native_checked": 2769,
+    "needs_theorem_unfolding": 0,
+    "workers": 3,
+    "rule_rows": {
+      "median": 82552,
+      "p99": 934050,
+      "maximum": 1035920
+    },
+    "largest_store_rows": {
+      "median": 25677,
+      "p99": 176395,
+      "maximum": 328765
+    },
+    "largest_units": [
+      {
+        "name": "_private.Init.Data.BitVec.Lemmas.0.BitVec.getElem_shiftLeftZeroExtend._proof_1_1",
+        "rule_rows": 1035920,
+        "largest_store": 78272
+      },
+      {
+        "name": "CategoryTheory.MorphismProperty.CostructuredArrow.toOver._proof_4",
+        "rule_rows": 1018211,
+        "largest_store": 49752
+      },
+      {
+        "name": "_private.Mathlib.Geometry.Manifold.VectorField.LieBracket.0.VectorField.mlieBracketWithin_smul_left._abel_1_1",
+        "rule_rows": 1009883,
+        "largest_store": 101540
+      },
+      {
+        "name": "Equiv.optionSubtype_symm_apply_symm_apply",
+        "rule_rows": 1005760,
+        "largest_store": 199776
+      },
+      {
+        "name": "CategoryTheory.Functor.mapBifunctorHomologicalComplexObj._proof_14",
+        "rule_rows": 1000000,
+        "largest_store": 273175
+      },
+      {
+        "name": "Representation.linHom.invariantsEquivRepHom._proof_2",
+        "rule_rows": 997710,
+        "largest_store": 138769
+      },
+      {
+        "name": "_private.Init.Data.BitVec.Lemmas.0.BitVec.extractLsb'_append_extractLsb'._proof_1_1",
+        "rule_rows": 988536,
+        "largest_store": 70868
+      },
+      {
+        "name": "TopRep.coind\u2081Functor._proof_2",
+        "rule_rows": 981310,
+        "largest_store": 220682
+      },
+      {
+        "name": "PointwiseConvergenceCLM.piEquivL._proof_9",
+        "rule_rows": 973484,
+        "largest_store": 285284
+      },
+      {
+        "name": "CategoryTheory.Functor.map_opShiftFunctorEquivalence_counitIso_inv_app_unop",
+        "rule_rows": 972291,
+        "largest_store": 54462
+      },
+      {
+        "name": "AlgebraicTopology.DoldKan.\u0393\u2080'._proof_2",
+        "rule_rows": 971010,
+        "largest_store": 62839
+      },
+      {
+        "name": "_private.Init.Data.String.Basic.0.String.Pos.Raw.isValidForSlice_sliceFrom._proof_1_6",
+        "rule_rows": 970434,
+        "largest_store": 82490
+      },
+      {
+        "name": "AlgebraicGeometry.Scheme.mem_toGrothendieck_smallPretopology",
+        "rule_rows": 955412,
+        "largest_store": 75717
+      },
+      {
+        "name": "second_derivative_symmetric",
+        "rule_rows": 948640,
+        "largest_store": 161529
+      },
+      {
+        "name": "_private.Init.Data.BitVec.Basic.0.BitVec.getMsb._proof_1",
+        "rule_rows": 947902,
+        "largest_store": 70291
+      },
+      {
+        "name": "LinearMap.index_projectionOnto",
+        "rule_rows": 934050,
+        "largest_store": 106023
+      },
+      {
+        "name": "CategoryTheory.Under.postAdjunctionRight._proof_4",
+        "rule_rows": 922973,
+        "largest_store": 61716
+      },
+      {
+        "name": "CartanMatrix.Realisation.injOn_fst",
+        "rule_rows": 916301,
+        "largest_store": 155420
+      },
+      {
+        "name": "groupCohomology.mapCocycles\u2082",
+        "rule_rows": 910570,
+        "largest_store": 232628
+      },
+      {
+        "name": "fderivWithin_comp_neg",
+        "rule_rows": 893277,
+        "largest_store": 109521
+      },
+      {
+        "name": "polynomialFunctions.topologicalClosure",
+        "rule_rows": 882849,
+        "largest_store": 158226
+      },
+      {
+        "name": "ContinuousAffineMap.continuous_precomp",
+        "rule_rows": 880555,
+        "largest_store": 132430
+      },
+      {
+        "name": "CategoryTheory.Pseudofunctor.StrongTrans.naturality_id_inv_assoc",
+        "rule_rows": 872567,
+        "largest_store": 144022
+      },
+      {
+        "name": "Quaternion.snd_imI_dualNumberEquiv_symm",
+        "rule_rows": 858517,
+        "largest_store": 116947
+      },
+      {
+        "name": "_private.Mathlib.Data.Finset.Card.0.Finset.exists_subsuperset_card_eq._proof_1_4",
+        "rule_rows": 854970,
+        "largest_store": 95039
+      },
+      {
+        "name": "CategoryTheory.Pseudofunctor.map\u2082_right_unitor_app",
+        "rule_rows": 847535,
+        "largest_store": 132396
+      },
+      {
+        "name": "NonUnitalContinuousFunctionalCalculus.casesOn",
+        "rule_rows": 845098,
+        "largest_store": 140368
+      },
+      {
+        "name": "IsIsotypic.isIsotypicOfType",
+        "rule_rows": 841885,
+        "largest_store": 97971
+      },
+      {
+        "name": "PresheafOfModules.restrictHomEquivOfIsLocallySurjective._proof_2",
+        "rule_rows": 835293,
+        "largest_store": 227587
+      },
+      {
+        "name": "_private.Std.Tactic.BVDecide.Bitblast.BVExpr.Circuit.Lemmas.Operations.Replicate.0.Std.Tactic.BVDecide.BVExpr.bitblast.blastReplicate.go_get_aux._proof_1_1",
+        "rule_rows": 834050,
+        "largest_store": 93879
+      },
+      {
+        "name": "Polynomial.map_toSubring",
+        "rule_rows": 826030,
+        "largest_store": 83663
+      },
+      {
+        "name": "CategoryTheory.WideSubcategory.instBraidedCategory._proof_8",
+        "rule_rows": 824313,
+        "largest_store": 33129
+      },
+      {
+        "name": "CategoryTheory.Functor.PullbackObjObj.mapArrowLeft_comp",
+        "rule_rows": 823250,
+        "largest_store": 48527
+      },
+      {
+        "name": "CompletelyPositiveMap.map_cstarMatrix_nonneg",
+        "rule_rows": 810988,
+        "largest_store": 115218
+      },
+      {
+        "name": "IntermediateField.insepDegree_bot'",
+        "rule_rows": 802784,
+        "largest_store": 100268
+      },
+      {
+        "name": "_private.Mathlib.FieldTheory.NormalizedTrace.0.Algebra.normalizedTraceAux_def",
+        "rule_rows": 800088,
+        "largest_store": 115859
+      },
+      {
+        "name": "IsGaloisGroup.instSMulCommClassQuotientSubgroupSubtypeMemIntermediateFieldOfSMulDistribClassOfIsScalarTower",
+        "rule_rows": 798933,
+        "largest_store": 115080
+      },
+      {
+        "name": "CategoryTheory.ChosenPullbacksAlong.cartesianMonoidalCategoryFst._proof_16",
+        "rule_rows": 798849,
+        "largest_store": 118882
+      },
+      {
+        "name": "AlgebraicGeometry.isIntegralHom_iff",
+        "rule_rows": 798845,
+        "largest_store": 133129
+      },
+      {
+        "name": "_private.Lean.Meta.Sym.ReplaceS.0.Lean.Meta.Sym.visitChild._mutual._proof_11",
+        "rule_rows": 798232,
+        "largest_store": 80426
+      },
+      {
+        "name": "_private.Mathlib.RingTheory.ClassGroup.Basic.0.ClassGroup.mk0_eq_mk0_inv_iff.match_1_1",
+        "rule_rows": 793134,
+        "largest_store": 94892
+      },
+      {
+        "name": "Finset.weightedVSub_weightedVSubVSubWeights",
+        "rule_rows": 788253,
+        "largest_store": 198827
+      },
+      {
+        "name": "HasFiniteFPowerSeriesOnBall.add",
+        "rule_rows": 784911,
+        "largest_store": 114952
+      },
+      {
+        "name": "SSet.Nonsingular.injective_map",
+        "rule_rows": 779830,
+        "largest_store": 56976
+      },
+      {
+        "name": "_private.Lean.Data.Iterators.Producers.PersistentHashMap.0.Lean.PersistentHashMap.instFinitenessRelation._proof_27",
+        "rule_rows": 774967,
+        "largest_store": 90633
+      },
+      {
+        "name": "AlgebraicGeometry.SmoothOfRelativeDimension.smooth",
+        "rule_rows": 772923,
+        "largest_store": 94515
+      },
+      {
+        "name": "DualNumber.lift._proof_6",
+        "rule_rows": 772543,
+        "largest_store": 93460
+      },
+      {
+        "name": "CategoryTheory.LaxFunctor.map\u2082_leftUnitor_app_assoc",
+        "rule_rows": 764587,
+        "largest_store": 114862
+      },
+      {
+        "name": "_private.Init.Data.BitVec.Lemmas.0.BitVec.cpop_cons._proof_1_2",
+        "rule_rows": 763569,
+        "largest_store": 94416
+      },
+      {
+        "name": "fderivWithin_comp_add_left",
+        "rule_rows": 763403,
+        "largest_store": 95701
+      }
+    ],
+    "wall_seconds": 13545.61,
+    "load_seconds": 352.023,
+    "peak_memory_bytes": 14958145536,
+    "memory_method": "cgroup memory.peak including charged cache and kernel memory",
+    "caps": {
+      "live_rows": 1048576,
+      "wall_seconds": 120,
+      "private_mib": 4096
+    },
+    "unit_records_sha256": "202449c400810aebae9392a404a04179bddcb254173efbc003a85169ea36b0cf"
+  },
+  "combined": {
+    "classes": {
+      "ok": 12912,
+      "uncovered": 1284,
+      "recorder-defect": 1,
+      "replay-reject": 0,
+      "resource-limit": 586,
+      "kernel-reject": 0,
+      "not-attempted": 0,
+      "air-reject": 0
+    },
+    "unit_classes": {
+      "ok": 12576,
+      "uncovered": 1280,
+      "recorder-defect": 1,
+      "replay-reject": 0,
+      "resource-limit": 586,
+      "kernel-reject": 0,
+      "not-attempted": 0,
+      "air-reject": 0
+    },
+    "inductive_blocks": {
+      "ok": 147,
+      "uncovered": 2
+    },
+    "observed_steps": {
+      "ok": {
+        "beq": 315,
+        "Nat.succ": 366,
+        "land": 72,
+        "shiftRight": 72,
+        "sub": 160,
+        "gcd": 64,
+        "mul": 131,
+        "mod": 21,
+        "pow": 21,
+        "quotient-reduction": 6,
+        "div": 2
+      },
+      "uncovered": {
+        "quotient-reduction": 229,
+        "beq": 58,
+        "Nat.succ": 118,
+        "mul": 68,
+        "sub": 59,
+        "mod": 10,
+        "pow": 2,
+        "div": 1
+      },
+      "resource-limit": {
+        "Nat.succ": 123,
+        "beq": 94,
+        "gcd": 43,
+        "mul": 87,
+        "sub": 88,
+        "quotient-reduction": 27,
+        "pow": 14,
+        "land": 12,
+        "shiftRight": 12,
+        "div": 9,
+        "mod": 14,
+        "xor": 1,
+        "shiftLeft": 2
+      }
+    },
+    "refused_steps": {
+      "uncovered": {
+        "quotient-reduction": 801,
+        "quotient-import": 483
+      },
+      "recorder-defect": {
+        "structure-eta-major-mismatch": 1
+      }
+    },
+    "recorder_defects": {
+      "structure-eta-major-mismatch": [
+        "Std.IterM.forIn_filterMapWithPostcondition"
+      ]
+    },
+    "rule_rows": {
+      "median": 3025,
+      "p99": 471614,
+      "maximum": 1035920
+    },
+    "largest_store_rows": {
+      "median": 1495,
+      "p99": 79694,
+      "maximum": 328765
+    },
+    "ranked_failures": [
+      {
+        "class": "uncovered",
+        "sub_class": "quotient-reduction",
+        "declarations": 801
+      },
+      {
+        "class": "uncovered",
+        "sub_class": "quotient-import",
+        "declarations": 483
+      },
+      {
+        "class": "resource-limit",
+        "sub_class": "live-rows",
+        "declarations": 483
+      },
+      {
+        "class": "resource-limit",
+        "sub_class": "wall-seconds",
+        "declarations": 101
+      },
+      {
+        "class": "resource-limit",
+        "sub_class": "private-mib",
+        "declarations": 2
+      },
+      {
+        "class": "recorder-defect",
+        "sub_class": "structure-eta-major-mismatch",
+        "declarations": 1
+      }
+    ]
+  },
+  "provenance": {
+    "mode": "emission",
+    "same_commit": true,
+    "both_clean": true
+  },
+  "extrapolation": {
+    "default_units_per_second": 45.04597227940167,
+    "retry_units_per_second": 0.2087377754055815,
+    "full_default_seconds": 16383.939000000002,
+    "full_retry_only_seconds": 660031.3730000001,
+    "full_two_pass_seconds": 676415.3120000002,
+    "full_raised_only_seconds": 700925.9105500001,
+    "method": "Scale time after loading by the shard modulus. For a single raised-cap pass, add default non-capped worker-seconds at raised concurrency. Assumes similar mix, worker utilization and load; the systematic shard has no random-sample confidence interval."
+  },
+  "air": {
+    "schema": 2,
+    "shard_index": 0,
+    "shard_count": 1,
+    "working_set_mib": 20480,
+    "cgroup_limit_bytes": "21474836480",
+    "command": "/root/vlean/target/release/vlean-coverage /root/vlean-ext/exports/mathlib.ndjson target/coverage-benchmark-2/mathlib-air --air --indices target/coverage-benchmark-2/air200.json --private-mib 4096 --working-set-mib 20480 --seconds 120 --delegated-memory",
+    "commit": "331e1aa05b38f2024f3aeb1623bf2ea5b37fd056",
+    "dirty": false,
+    "load_start": [
+      10.646484375,
+      10.18017578125,
+      10.0927734375
+    ],
+    "load_end": [
+      2.23486328125,
+      3.78173828125,
+      7.01416015625
+    ],
+    "input_sha256": "e1b400ff20d16bd0146455dc09a1c984e4c6de7b9507e2a500fcca5f80e4fdfd",
+    "declarations": 206,
+    "units": 200,
+    "classes": {
+      "ok": 206,
+      "uncovered": 0,
+      "recorder-defect": 0,
+      "replay-reject": 0,
+      "resource-limit": 0,
+      "kernel-reject": 0,
+      "not-attempted": 0,
+      "air-reject": 0
+    },
+    "unit_classes": {
+      "ok": 200,
+      "uncovered": 0,
+      "recorder-defect": 0,
+      "replay-reject": 0,
+      "resource-limit": 0,
+      "kernel-reject": 0,
+      "not-attempted": 0,
+      "air-reject": 0
+    },
+    "sub_classes": {
+      "ok": 206
+    },
+    "refused_steps": {},
+    "observed_steps": {
+      "ok": {
+        "beq": 6,
+        "quotient-reduction": 3,
+        "land": 2,
+        "shiftRight": 2,
+        "Nat.succ": 3
+      }
+    },
+    "theorem_unfold_names": [],
+    "examples": {
+      "ok": [
+        "Multiset.map_const'",
+        "Equiv.subtypeEquiv_apply",
+        "neg_eq_iff_eq_neg",
+        "Filter.comap_comap",
+        "_private.Std.Data.DTreeMap.Internal.Operations.0.Std.DTreeMap.Internal.Impl.link._proof_13",
+        "BitVec.toNat_cons",
+        "String.instDecidableLePos_1",
+        "Ordinal.inductionOn\u2082",
+        "Fin.le_trans",
+        "Equiv.swap_eq_one_iff",
+        "eq_tsub_iff_add_eq_of_le",
+        "ENNReal.hasSum_coe",
+        "CategoryTheory.Functor.Full.comp",
+        "CategoryTheory.Functor.ReflectsIsomorphisms.reflects",
+        "instOneMonoidHom._proof_1",
+        "_private.Mathlib.Tactic.Positivity.Core.0.Mathlib.Meta.Positivity.normNumPositivity._proof_8",
+        "Topology.IsOpenEmbedding.isOpenMap_iff",
+        "CategoryTheory.Functor.PreservesEpimorphisms",
+        "CategoryTheory.Functor.PreservesEpimorphisms.mk",
+        "CategoryTheory.Functor.PreservesEpimorphisms.rec"
+      ]
+    },
+    "native_checked": 206,
+    "needs_theorem_unfolding": 0,
+    "workers": 3,
+    "rule_rows": {
+      "median": 1923,
+      "p99": 29300,
+      "maximum": 32579
+    },
+    "largest_store_rows": {
+      "median": 1011,
+      "p99": 12647,
+      "maximum": 21452
+    },
+    "largest_units": [
+      {
+        "name": "CategoryTheory.Oplax.LaxTrans.Modification.naturality",
+        "rule_rows": 32579,
+        "largest_store": 10130
+      },
+      {
+        "name": "Algebra.TensorProduct.uliftEquiv._proof_6",
+        "rule_rows": 31337,
+        "largest_store": 21452
+      },
+      {
+        "name": "TopCat.LocalPredicate.and._proof_3",
+        "rule_rows": 29300,
+        "largest_store": 8424
+      },
+      {
+        "name": "continuous_skewAdjointPart",
+        "rule_rows": 26489,
+        "largest_store": 13551
+      },
+      {
+        "name": "ENat.epow_eq_one_iff",
+        "rule_rows": 24675,
+        "largest_store": 10452
+      },
+      {
+        "name": "ProjectiveSpectrum.zeroLocus_inf",
+        "rule_rows": 24638,
+        "largest_store": 12647
+      },
+      {
+        "name": "PowerSeries.trunc_X_pow_self_mul",
+        "rule_rows": 24087,
+        "largest_store": 10963
+      },
+      {
+        "name": "PadicInt.continuousAddCharEquiv_symm_apply",
+        "rule_rows": 21622,
+        "largest_store": 8349
+      },
+      {
+        "name": "contractRight._proof_1",
+        "rule_rows": 20270,
+        "largest_store": 9722
+      },
+      {
+        "name": "_private.Lean.Compiler.ExternAttr.0.Lean.externAttr._sparseCasesOn_1",
+        "rule_rows": 19565,
+        "largest_store": 9040
+      },
+      {
+        "name": "ContinuousLinearMap.coe_smulRight",
+        "rule_rows": 19269,
+        "largest_store": 12139
+      },
+      {
+        "name": "exists_isStationary_preimage_singleton",
+        "rule_rows": 17977,
+        "largest_store": 5801
+      },
+      {
+        "name": "HomologicalComplex.isZero_zero",
+        "rule_rows": 17773,
+        "largest_store": 7115
+      },
+      {
+        "name": "_private.Mathlib.MeasureTheory.Covering.LiminfLimsup.0.blimsup_cthickening_mul_ae_eq._proof_1_3",
+        "rule_rows": 17516,
+        "largest_store": 11540
+      },
+      {
+        "name": "toIcoMod_add_toIcoDiv_mul",
+        "rule_rows": 17338,
+        "largest_store": 6655
+      },
+      {
+        "name": "InfHom.instMin._proof_1",
+        "rule_rows": 17018,
+        "largest_store": 3372
+      },
+      {
+        "name": "_private.Mathlib.Data.Set.Sigma.0.Set.univ_sigma_preimage_mk._proof_1_1",
+        "rule_rows": 15394,
+        "largest_store": 4302
+      },
+      {
+        "name": "CategoryTheory.Functor.Full.comp",
+        "rule_rows": 15142,
+        "largest_store": 4993
+      },
+      {
+        "name": "Besicovitch.SatelliteConfig.mk.sizeOf_spec",
+        "rule_rows": 14362,
+        "largest_store": 3620
+      },
+      {
+        "name": "OrderMonoidHom.comp_id",
+        "rule_rows": 14245,
+        "largest_store": 8553
+      },
+      {
+        "name": "_private.Mathlib.GroupTheory.Coset.Basic.0.orbit_addSubgroup_eq_rightCoset.match_1_1",
+        "rule_rows": 14216,
+        "largest_store": 4058
+      },
+      {
+        "name": "LinearEquiv.map_eq_zero_iff",
+        "rule_rows": 14110,
+        "largest_store": 9090
+      },
+      {
+        "name": "Topology.IsOpenEmbedding.isOpenMap_iff",
+        "rule_rows": 13547,
+        "largest_store": 5931
+      },
+      {
+        "name": "BitVec.toNat_cons",
+        "rule_rows": 13005,
+        "largest_store": 4751
+      },
+      {
+        "name": "UnitAddTorus.mFourierCoeff_eq_integral",
+        "rule_rows": 12427,
+        "largest_store": 9030
+      },
+      {
+        "name": "CategoryTheory.MorphismProperty.instIsStableUnderCobaseChangeTop",
+        "rule_rows": 12392,
+        "largest_store": 11314
+      },
+      {
+        "name": "MonoidHom.toMulEquiv.congr_simp",
+        "rule_rows": 12370,
+        "largest_store": 4746
+      },
+      {
+        "name": "_private.Batteries.Data.Fin.Coding.0.Fin.decodeSigma_encodeSigma.match_1_5",
+        "rule_rows": 12234,
+        "largest_store": 3279
+      },
+      {
+        "name": "Lean.Compiler.LCNF.CodeDecl.oset.noConfusion",
+        "rule_rows": 12072,
+        "largest_store": 7229
+      },
+      {
+        "name": "OpenPartialHomeomorph.trans_source'",
+        "rule_rows": 11911,
+        "largest_store": 8029
+      },
+      {
+        "name": "Stream'.Seq.BisimO._sparseCasesOn_1",
+        "rule_rows": 11161,
+        "largest_store": 6057
+      },
+      {
+        "name": "CategoryTheory.Dial.leftUnitorImpl_inv_f",
+        "rule_rows": 11006,
+        "largest_store": 9298
+      },
+      {
+        "name": "tsum_neg",
+        "rule_rows": 10915,
+        "largest_store": 6629
+      },
+      {
+        "name": "CategoryTheory.Limits.isColimitCofanMkObjOfIsColimit",
+        "rule_rows": 10802,
+        "largest_store": 4697
+      },
+      {
+        "name": "Std.DHashMap.Internal.Raw\u2080.Const.forM_eq_forM_toArray",
+        "rule_rows": 10531,
+        "largest_store": 2721
+      },
+      {
+        "name": "Rep.ofAlgebraAut._proof_1",
+        "rule_rows": 10099,
+        "largest_store": 8128
+      },
+      {
+        "name": "Action.instMonoidalCategory._proof_1",
+        "rule_rows": 10036,
+        "largest_store": 3085
+      },
+      {
+        "name": "_private.Mathlib.AlgebraicGeometry.ProjectiveSpectrum.Functor.0.AlgebraicGeometry.ProjectiveSpectrum.comap._simp_3",
+        "rule_rows": 9731,
+        "largest_store": 4541
+      },
+      {
+        "name": "_private.Mathlib.Algebra.Homology.ShortComplex.LeftHomology.0.CategoryTheory.ShortComplex.isIso_cyclesMap'_of_isIso._proof_1",
+        "rule_rows": 9299,
+        "largest_store": 6763
+      },
+      {
+        "name": "CategoryTheory.Functor.LaxMonoidal.ofBifunctor._proof_2",
+        "rule_rows": 9219,
+        "largest_store": 4714
+      },
+      {
+        "name": "QuotientAddGroup.prodAddEquiv",
+        "rule_rows": 8811,
+        "largest_store": 4069
+      },
+      {
+        "name": "CategoryTheory.Limits.equalizerComparison.eq_1",
+        "rule_rows": 8687,
+        "largest_store": 4810
+      },
+      {
+        "name": "HeytingHom.copy._proof_1",
+        "rule_rows": 8643,
+        "largest_store": 3565
+      },
+      {
+        "name": "antivaryOn_iff_antivary",
+        "rule_rows": 8611,
+        "largest_store": 2977
+      },
+      {
+        "name": "WeierstrassCurve.Jacobian.equation_of_Z_ne_zero",
+        "rule_rows": 8566,
+        "largest_store": 3553
+      },
+      {
+        "name": "BitVec.toFin_append",
+        "rule_rows": 8522,
+        "largest_store": 3706
+      },
+      {
+        "name": "Array.prod_push",
+        "rule_rows": 8428,
+        "largest_store": 3249
+      },
+      {
+        "name": "Std.DHashMap.size_insertMany_list",
+        "rule_rows": 8345,
+        "largest_store": 4562
+      },
+      {
+        "name": "CategoryTheory.CartesianMonoidalCategory.rightUnitor_inv_fst_assoc",
+        "rule_rows": 8271,
+        "largest_store": 2434
+      },
+      {
+        "name": "CategoryTheory.Arrow.LeftHomotopy.noConfusionType",
+        "rule_rows": 7934,
+        "largest_store": 3668
+      }
+    ],
+    "wall_seconds": 412.615,
+    "load_seconds": 353.535,
+    "peak_memory_bytes": 8204537856,
+    "memory_method": "cgroup memory.peak including charged cache and kernel memory",
+    "caps": {
+      "live_rows": 32768,
+      "wall_seconds": 120,
+      "private_mib": 4096
+    }
+  }
+}
