@@ -1,12 +1,12 @@
 # vlean roadmap
 
-Status: 2026-11-18. Steps 1 to 4 are done. Step 5 (tracer and measurements) is in progress, and
+Status: 2026-11-19. Steps 1 to 4 are done. Step 5 (tracer and measurements) is in progress, and
 the kernel port checks `Init` and `Lean`. Phase A is done, including the native CPU proofs and
 measurement baseline in A5. C1 inductive admission is in progress before Phase B. In C3, nested
 inductive admission is checked in the rule catalogue and the circuit (no rule is reference-only;
 the AIR replay accepts all 1,022 blocks of the pinned `Std` scan); the nested block encoding is
 specified and proposed as final; the owner left decision 38 open on 2026-11-18 and work proceeds
-on that encoding. The next run is planned in "Next run" below and is under way.
+on that encoding. The whole-export `Init` coverage baseline is complete (see "Next run").
 
 `DESIGN.md` is the source of truth for the design. This file says what to build, in what order, and
 how to tell that a step is done. Read `DESIGN.md` first, in particular its "How to read it" notes,
@@ -192,12 +192,11 @@ The owner started steps 1 and 2 for `Init` on 2026-11-18.
 **Order**
 
 - [x] **1. Free disk space.** Removed the debug build, superseded v1 corpus, and unused scratch binaries. Kept the v9 and Std corpora.
-- [ ] **2. Coverage harness and baselines** (kernel track). A streaming scan of a whole export:
-      emit, replay with the reference checker, classify each failure by cause (uncovered kernel
-      step by kind, recorder defect, resource limit), keep no certificates, bounded memory on
-      Mathlib. Run on `Init`, then Mathlib; record the count of declarations that need theorem
-      unfolding (step 5, open question 1). **Done when** `docs/reports/` holds a ranked failure
-      list for both exports and every declaration is in exactly one class.
+- [ ] **2. Coverage harness and baselines.** `Init` baseline done, Mathlib pending.
+      Of 59,979 declarations, 53,037 replayed, 6,785 hit a cap, 136 were uncovered and
+      21 had recorder defects. All 605 blocks replayed. Zero needed theorem unfolding.
+      Results and shard checks are in `DESIGN.md` section 11.15 and
+      `docs/reports/coverage-init.json`. Next, run the harness on Mathlib.
 - [ ] **3. Recursion fit check on the real K** (recursion track). `VerifierSubCircuit` over the
       198-AIR key at the production presets, as a pass-through node over a real `Init` batch
       proof. **Done when** heights, columns, time, and peak memory are in `DESIGN.md` section 10

@@ -2537,7 +2537,8 @@ not listed here are untested.
 
 ### 11.15 Coverage harness
 
-Build the untrusted driver with `cargo build --release -p vlean-coverage`. The baseline command is
+The untrusted Linux driver uses Rust workers and a Python 3.11+ supervisor. Build it with
+`cargo build --release -p vlean-coverage`. The baseline command is
 
 ```sh
 target/release/vlean-coverage /root/vlean-ext/exports/init.ndjson target/coverage-final
@@ -2590,6 +2591,35 @@ current driver limits requested concurrency by the loader's resident size and wo
 caps against a 16 GiB working-set estimate. Mathlib's earlier port run loaded 107,075,511
 expressions and recorded no checking result. Its importer alone peaked at 7,773,596 KiB.
 The whole-export Mathlib measurement is pending.
+
+**Pinned Init baseline, 2026-11-19.** The run at `363dad9` visited 58,547 units and all
+59,979 importer declarations in 1,263.026 s. Sampled aggregate peak RSS was 9.055 GiB.
+All 605 blocks (2,037 members) replayed. In total, 53,037 declarations replayed, 6,785
+hit a cap (6,176 live rows, 603 wall time, six private memory), 136 were uncovered and
+21 had recorder defects. All native opaque checks accepted. There were zero reference
+rejections, public commitment mismatches or unexpected worker exits.
+
+The 136 uncovered declarations, ranked by their primary observation, were quotient imports
+(77), quotient reduction (32), String literal projection majors (13), `Nat.succ` on a
+literal (9), quotient admission (4), and `Nat.beq` (1). The `Nat.beq` case also executed
+`Nat.sub` and a String projection. All 21 recorder defects reported “non-constructor iota
+or quotient reduction” with no uncovered step in the accepted native path.
+
+Over the 51,605 replayed certificates, rule rows at the median, 99th percentile and maximum
+were 1,146, 26,962 and 32,964. Largest-store sizes at those points were 543, 9,166 and
+16,535 rows. `Int.sq_nonneg` was largest by rule rows. Shard 0/100 reproduced every
+non-timing field across 586 units in two runs (136.196 s and 136.693 s). All 516 replayed
+certificates on that shard, covering 531 declarations, passed the AIR debugger in 126.228 s.
+With 262,144 live rows, 90 seconds and 1,536 MiB per worker, seven of 22 stratified cap hits
+replayed (four of eight row-limited, three of eight time-limited, zero of six memory-limited).
+The baseline size distribution excludes capped attempts. A separate v9 compatibility check
+reconstructed all 60 v9 successes that hit the baseline row cap, including
+`Lean.Grind.Config.mk.injEq` at 261,853 rows. Together with 22,698 baseline successes this
+accounts for all 22,758 historical emitting names. A bincode sample from each old v9 shard
+failed current decoding after the certificate version removal (`8d5ba51`). The corpus was
+retained. All 1,022 retained `h4` Std block certificates passed both checkers. Commands,
+examples, the complete sample and all 50 size leaders accompany the baseline.
+[Whole-export Init measurements](docs/reports/coverage-init.json)
 
 ## 12. Security checklist
 
@@ -2662,7 +2692,8 @@ discharged, which yields an honest conditional proof.
 1. **Theorem opacity and completeness.** Does any Mathlib declaration need to unfold a theorem?
    One independent checker reportedly accepts Mathlib with opaque theorems. M0 measures this
    directly. Status 2026-11-18: not measured. The run started on 2026-11-17 loaded 722,128
-   declarations and recorded no result; `Init` and `Lean` need no theorem unfolding. If Mathlib
+   declarations and recorded no result. All 59,979 `Init` declarations passed the opaque check
+   in section 11.15, and the earlier `Lean` run also needed no theorem unfolding. If Mathlib
    declarations need it, they are counted, listed, and skipped, and decision 6 stays.
 2. **Are true normal forms ever required?** No for the base calculus: `docs/rules.md` section 11
    confirms it rule by rule. Still to be confirmed against the kernel's inductive module, where the
