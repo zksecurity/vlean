@@ -1,0 +1,117 @@
+{
+  "status": "stopped at required checker disagreement before implementation",
+  "certificate": "eq-axiom-set-id-certificate.json",
+  "certificate_sha256": "012d96a8f7aa458e924fece0ca4945661357254ed38f1fb7cef5f0a5420496c4",
+  "control_command": "target/release/vlean-certify tests/lean/VectorAttach.ndjson target/next7-eq-control --export Eq",
+  "change": "Consistently rename the sole empty axiom-set identifier from 0 to 1073741824 in the Eq certificate. All data, rule instances and digests are otherwise identical.",
+  "reference_diagnostic": "integer exceeds reference width",
+  "air_debug": "accepted",
+  "control_exports": 1,
+  "control_imports": 0,
+  "export_root": "5157c9c0439835875c6b7f7c569c46e51c5aa87d3c7df4a21a61e5553e36e87b",
+  "interpretation": "The reference checker bounds incoming identifiers to 30 bits. K repacks the identifier before it checks its trace. The observed difference concerns the certificate input profile. The exported Eq fact remains true.",
+  "baseline_gates": {
+    "reference": {
+      "command": "/root/vlean/target/release/vlean-coverage /root/vlean-ext/exports/init.ndjson target/next7-control --shard 0/100 --delegated-memory --jobs 4",
+      "commit": "ab032da7a9dcf79f88ddcbf7388ec389e03014c2",
+      "input_sha256": "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba",
+      "units": 586,
+      "unit_classes": {
+        "ok": 541,
+        "uncovered": 3,
+        "recorder-defect": 0,
+        "replay-reject": 0,
+        "resource-limit": 42,
+        "kernel-reject": 0,
+        "not-attempted": 0,
+        "air-reject": 0
+      },
+      "refused_steps": {
+        "uncovered": {
+          "quotient-import": 1,
+          "quotient-reduction": 1,
+          "string-literal-major": 1
+        }
+      }
+    },
+    "air": {
+      "command": "/root/vlean/target/release/vlean-coverage /root/vlean-ext/exports/init.ndjson target/next7-control-air --shard 0/100 --delegated-memory --jobs 4 --air",
+      "commit": "ab032da7a9dcf79f88ddcbf7388ec389e03014c2",
+      "input_sha256": "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba",
+      "units": 586,
+      "unit_classes": {
+        "ok": 541,
+        "uncovered": 3,
+        "recorder-defect": 0,
+        "replay-reject": 0,
+        "resource-limit": 42,
+        "kernel-reject": 0,
+        "not-attempted": 0,
+        "air-reject": 0
+      },
+      "refused_steps": {
+        "uncovered": {
+          "quotient-import": 1,
+          "quotient-reduction": 1,
+          "string-literal-major": 1
+        }
+      }
+    }
+  },
+  "paired_equal_roots": 541,
+  "baseline_inventory": {
+    "airs": 201,
+    "selector_groups": 28,
+    "main_columns": 25454,
+    "interactions": 11434,
+    "constraints": 9719,
+    "max_columns": 886,
+    "max_interactions": 948,
+    "max_constraints": 696,
+    "app24_key_specific_soundness_bits": 100.089831,
+    "pinned_addresses": 20
+  },
+  "reviews": [
+    {
+      "subject": "written quotient rules",
+      "reviewer": "Claude Opus 5.5",
+      "status": "preimplementation, findings open at required stop",
+      "findings": [
+        "Four templates, universe counts, package hashes and reducer positions agree with the pinned C++ kernel.",
+        "Document the argument for conversion of the constructor and eliminator parameters, and justify Quot.ind separately in the formal target. The reviewer did not verify which computation equations the formal target includes.",
+        "Require lower-ranked template dependencies or specify atomic package installation.",
+        "Bind the empty axiom set in imports and explain its derivation from template constants.",
+        "Explain address identity across duplicate slots, template well-formedness and the universe arity consequence on well-typed inputs.",
+        "Update admission span, coverage and import inventories and integrate quotient admission with the recorder."
+      ]
+    },
+    {
+      "subject": "written String rules",
+      "reviewer": "Claude Opus 5.5",
+      "status": "preimplementation, findings open at required stop",
+      "findings": [
+        "Expansion and sites agree with the pinned kernel.",
+        "Bind five additional primitive addresses and test substitutions.",
+        "Expose authenticated positional String scalars from the existing literal AIR.",
+        "The port ignores universe arguments on the opposing String.ofList head. The port also uses full whnf where the kernel passes its cheap-mode argument.",
+        "Update the rule and coverage inventories when implemented."
+      ]
+    }
+  ],
+  "milestones_delivered": [],
+  "implementation_changes": 0,
+  "post_milestone_measurements": null,
+  "mathlib_measurements": [],
+  "remaining": "Quotient and String rules, eta recorder investigation, class reruns, single-deletion tests, implementation reviews and post-milestone gates.",
+  "baseline_acceptance": {
+    "cargo fmt --check": 0,
+    "cargo clippy --workspace --release --all-targets -- -D warnings -A clippy::needless_range_loop -A clippy::wrong_self_convention": 0,
+    "cargo test --workspace --release": {
+      "exit": 0,
+      "memory_scope_gib": 10,
+      "passed": 331,
+      "failed": 0,
+      "ignored": 1
+    }
+  }
+}

@@ -4642,6 +4642,25 @@ K proof was marked ignored. Step 9 ran bounded selections from each export.
 The scratch binaries, saved certificates, raw logs and acceptance transcript
 under `target/step9/` occupy 4.7 GiB and can be removed after review.
 
+### 11.18 Quotient and String preflight
+
+At `ab032da`, the measured Init shard 0/100 results were 541 replayed,
+42 capped and 3 uncovered out of 586 units. The four-worker AIR run
+accepted the same 541 units with identical export roots. One unit each
+stopped at quotient import, quotient reduction and a String literal major.
+
+A check of the Eq admission certificate triggered the run's checker
+agreement stop condition. The reference checker accepts the original
+certificate. Consistently renumbering the empty axiom set from 0 to
+1,073,741,824 makes it reject at the 30-bit input bound. K repacks the
+identifier before constructing its trace and the table debugger accepts
+both certificates with the same Eq export root. This measures a difference
+in the accepted wire representation. It gives no evidence of a false
+kernel judgment. The certificate and measurement report are in
+`docs/reports/eq-axiom-set-id-certificate.json` and
+`docs/reports/quotient-string-preflight.json`. Implementation stopped
+before any rule was added.
+
 ## 12. Security checklist
 
 Items a reviewer should verify for every AIR and every rule.
