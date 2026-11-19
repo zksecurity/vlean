@@ -1549,21 +1549,30 @@ The pass-through fits. Each leaf proof used 13 stacked columns across its commit
 (12 common plus one cached), against the leaf budget of 2,048. The circuit used 42 of 50 AIRs, 1,654 of 2,000 columns,
 at most 78 interactions and 282 constraints per AIR (limits 100 and 1,000).
 The cached child DAG and the final polynomial query AIR each reached 2^17
-rows, below the leaf bound of 2^21. An eightfold increase in K cells increased
-pass-through cells by 1.5%. Compared with section 10.3, the toy link also peaked
+rows, below the leaf bound of 2^21. Measured pass-through cells increased by 1.5%
+across an eightfold increase in K cells. Both K proofs had the same shape, with
+maximum height 2^16 from the fixed range table, one stacked column and at most
+32,768 live rows. Pass-through cost follows K heights and stacked width. These
+two measurements cover neither a full leaf batch nor a K proof near the app(24)
+height limit, so the percentage supports no extrapolation to those cases. Compared with section 10.3, the toy link also peaked
 at 2^17, used 1,638 to 1,648 columns, and produced a 416 KiB proof. Its 9.6 to 18.1 s timing included trace construction. The toy timings
 were minima of three runs on 16 cores under load 40 to 60, with peak process RSS
 during proving (reported as 1.3 to 1.4 GB). The real pass-through proof was 441 KiB.
 
-The two-child second level also fits. It used 42 AIRs, 1,642 columns, 80 of 512
+The two-child second level fits with no headroom in stacked height. It used 42 AIRs, 1,642 columns, 80 of 512
 stacked columns (79 common plus one cached), and at most 78 interactions and
 282 constraints per AIR. Its final polynomial query AIR reached 2^19, the internal
-preset's height limit, as it did with toy children. Both join proofs were about
+preset's stacked height (l_skip = 2 plus n_stack = 17) and its soundness
+assumption. Poseidon2 reached 2^15. The measurements did not record where
+the unpadded query height fell between 2^18 and 2^19. Both join proofs were about
 522 KiB. Section 10.3 measured 21.9 to 28.7 s and 4.1 GB of proving-call RSS. Neither measurement
 includes the planned Merkle paths or export-tree logic. The backend's key-specific
 soundness estimates were 100.09 bits for K, 100.01 for the pass-through, and
 100.11 for the second level. K exceeds the SDK app preset's generic 100-AIR
-assumption. These measurements cover two observed proof shapes.
+assumption. For the post-decision-22 key, the 100.09-bit estimate comes
+from `calculate_from_vk` with the actual 198 AIRs, total width and per-AIR
+maxima at stacked height 2^24. This calculation uses the measured key inventory.
+The proof experiments cover two observed proof shapes.
 
 Reproduction at the measurement commit (run from the checkout, with new output directories):
 
