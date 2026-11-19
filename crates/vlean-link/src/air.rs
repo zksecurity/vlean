@@ -33,25 +33,91 @@ pub(crate) struct Buses {
 }
 
 macro_rules! table {
- ($air:ident,$cols:ident,$pvs:expr, {$($col:ident:$ty:ty),+}) => {
- #[repr(C)]
- #[derive(AlignedBorrow,Default,Clone,Copy)]
- pub(crate) struct $cols<T>{$(pub $col:$ty),+}
- #[derive(Debug)]
- pub(crate) struct $air(pub Buses);
- impl BaseAir<F> for $air{fn width(&self)->usize{$cols::<u8>::width()}}
- impl BaseAirWithPublicValues<F> for $air{fn num_public_values(&self)->usize{$pvs}}
- impl PartitionedBaseAir<F> for $air{}
- };
+    ($air:ident, $cols:ident, $pvs:expr, { $($col:ident: $ty:ty),+ $(,)? }) => {
+        #[repr(C)]
+        #[derive(AlignedBorrow, Default, Clone, Copy)]
+        pub(crate) struct $cols<T> { $(pub $col: $ty),+ }
+        #[derive(Debug)]
+        pub(crate) struct $air(pub Buses);
+        impl BaseAir<F> for $air {
+            fn width(&self) -> usize { $cols::<u8>::width() }
+        }
+        impl BaseAirWithPublicValues<F> for $air {
+            fn num_public_values(&self) -> usize { $pvs }
+        }
+        impl PartitionedBaseAir<F> for $air {}
+    };
 }
 
 type D<T> = [T; 8];
 type Bytes<T> = [T; 3];
-table!(StatementAir,Statement,16,{v:T,b:T,n_inv:T,imports:D<T>,exports:D<T>,s:Bytes<T>,n:Bytes<T>});
-table!(ImportAir,ImportRow,0,{short:T,long:T,end:T,i:T,s:T,d:T,t:Bytes<T>,gap:Bytes<T>,context:D<T>,acc:D<T>,core:D<T>,next_acc:D<T>,leaf:D<T>});
-table!(PathAir,PathRow,0,{more:T,last:T,i:T,r:T,dir:T,context:D<T>,current:D<T>,sibling:D<T>,inner:D<T>,out:D<T>});
-table!(LeafAir,LeafRow,0,{v:T,i:T,s:T,q:D<T>,k:D<T>,subject:D<T>});
-table!(BranchAir,BranchRow,0,{v:T,i:T,s:T,e:T,m:T,n:Bytes<T>,gap:Bytes<T>,slack:Bytes<T>,kl:D<T>,kr:D<T>,sl:D<T>,sr:D<T>,ki:D<T>,si:D<T>,k:D<T>,subject:D<T>});
+
+table!(StatementAir, Statement, 16, {
+    v: T,
+    b: T,
+    n_inv: T,
+    imports: D<T>,
+    exports: D<T>,
+    s: Bytes<T>,
+    n: Bytes<T>,
+});
+
+table!(ImportAir, ImportRow, 0, {
+    short: T,
+    long: T,
+    end: T,
+    i: T,
+    s: T,
+    d: T,
+    t: Bytes<T>,
+    gap: Bytes<T>,
+    context: D<T>,
+    acc: D<T>,
+    core: D<T>,
+    next_acc: D<T>,
+    leaf: D<T>,
+});
+
+table!(PathAir, PathRow, 0, {
+    more: T,
+    last: T,
+    i: T,
+    r: T,
+    dir: T,
+    context: D<T>,
+    current: D<T>,
+    sibling: D<T>,
+    inner: D<T>,
+    out: D<T>,
+});
+
+table!(LeafAir, LeafRow, 0, {
+    v: T,
+    i: T,
+    s: T,
+    q: D<T>,
+    k: D<T>,
+    subject: D<T>,
+});
+
+table!(BranchAir, BranchRow, 0, {
+    v: T,
+    i: T,
+    s: T,
+    e: T,
+    m: T,
+    n: Bytes<T>,
+    gap: Bytes<T>,
+    slack: Bytes<T>,
+    kl: D<T>,
+    kr: D<T>,
+    sl: D<T>,
+    sr: D<T>,
+    ki: D<T>,
+    si: D<T>,
+    k: D<T>,
+    subject: D<T>,
+});
 
 fn unpack<E: PrimeCharacteristicRing>(bytes: Bytes<E>) -> E {
     let [lo, mid, hi] = bytes;

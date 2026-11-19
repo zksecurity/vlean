@@ -100,17 +100,17 @@ impl Fixture {
             import_count
         ];
         let fixed_imports = hash::compress(&hash::compress(&ZERO, &core), &core);
-        let (stmt, tables_ctx, req) = trace::traces(
-            &Boundary {
-                context,
-                stratum: 2,
-                imports: &imports,
-                export_payloads: qs,
-            },
-            fixed_imports,
-            kernel_exports,
-        )
+        let (mut stmt, tables_ctx, req) = trace::traces(&Boundary {
+            context,
+            stratum: 2,
+            imports: &imports,
+            export_payloads: qs,
+        })
         .unwrap();
+        // A malicious witness keeps the authenticated K limbs while changing the openings.
+        let row: &mut Statement<F> = stmt.common_main.values.as_mut_slice().borrow_mut();
+        row.imports = fixed_imports;
+        row.exports = kernel_exports;
         let mut f = Self {
             airs: tables(),
             traces: std::iter::once(stmt).chain(tables_ctx).collect(),

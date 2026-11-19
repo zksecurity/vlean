@@ -129,11 +129,7 @@ impl ExportTree {
     }
 }
 
-pub(crate) fn traces(
-    boundary: &Boundary<'_>,
-    imports: Digest,
-    exports: Digest,
-) -> Result<(Ctx, [Ctx; 4], Requests)> {
+pub(crate) fn traces(boundary: &Boundary<'_>) -> Result<(Ctx, [Ctx; 4], Requests)> {
     let Boundary {
         context,
         stratum,
@@ -145,6 +141,17 @@ pub(crate) fn traces(
         "24-bit link statement"
     );
     ensure!(openings.len() < 1 << 21, "import trace exceeds leaf preset");
+    ensure!(
+        export_payloads.len() <= 1 << 21,
+        "export tree exceeds leaf preset"
+    );
+    let path_rows = openings
+        .iter()
+        .try_fold(0usize, |sum, o| sum.checked_add(o.path.len()));
+    ensure!(
+        path_rows.is_some_and(|n| n <= 1 << 21),
+        "path table exceeds leaf preset"
+    );
     let mut req = Requests::default();
     let mut items = Rows::new(ImportRow::<u8>::width());
     let mut paths = Rows::new(PathRow::<u8>::width());
@@ -210,6 +217,7 @@ pub(crate) fn traces(
             };
             current = out;
         }
+        ensure!(current == context, "opening does not reach the context");
     }
     let end: &mut ImportRow<F> = items.push();
     end.end = F::ONE;
@@ -222,17 +230,17 @@ pub(crate) fn traces(
         branches: Rows::new(BranchRow::<u8>::width()),
     };
     let n = export_payloads.len();
-    let subject = if n == 0 {
-        vlean_hash::empty()
+    let (exports, subject) = if n == 0 {
+        (vlean_hash::export_empty(), vlean_hash::empty())
     } else {
-        tree.build(&mut req, 0, s, export_payloads).1
+        tree.build(&mut req, 0, s, export_payloads)
     };
     let mut stmt = Rows::new(Statement::<u8>::width());
     *stmt.push() = Statement {
         v: F::ONE,
         b: F::from_bool(n != 0),
         n_inv: F::from_usize(n).try_inverse().unwrap_or(F::ZERO),
-        imports,
+        imports: acc,
         exports,
         s: req.bytes(stratum as usize),
         n: req.bytes(n),

@@ -1,6 +1,8 @@
 use super::*;
 use openvm_stark_backend::{
-    codec::Encode, prover::stacked_pcs::StackedLayout, soundness::SoundnessCalculator,
+    codec::{Decode, Encode},
+    prover::stacked_pcs::StackedLayout,
+    soundness::SoundnessCalculator,
 };
 use openvm_stark_sdk::config::app_params_with_100_bits_security;
 use p3_field::PrimeCharacteristicRing;
@@ -18,12 +20,13 @@ fn standalone(
     subject: Digest,
     context: Digest,
 ) -> Result<()> {
-    link.engine
-        .verify(&link.pk.get_vk(), proof)
-        .map_err(|e| eyre::eyre!("link STARK: {e:?}"))?;
     let mut meta = [F::ZERO; 66];
     meta[1..9].copy_from_slice(&pin.cached_commit);
     meta[9..17].copy_from_slice(&pin.vk_pre_hash);
+    ensure!(
+        proof.public_values.len() == 46 && proof.public_values[2..].iter().all(Vec::is_empty),
+        "link public value layout"
+    );
     ensure!(proof.public_values[0] == meta, "K key or layer metadata");
     ensure!(
         proof.public_values[1] == [subject, context].concat(),
@@ -38,11 +41,14 @@ fn standalone(
             == Some(&pin.cached_commit),
         "actual K DAG commitment"
     );
+    link.engine
+        .verify(&link.pk.get_vk(), proof)
+        .map_err(|e| eyre::eyre!("link STARK: {e:?}"))?;
     Ok(())
 }
 
 const INIT: &str = include_str!("../../../tests/lean/InitSelected.ndjson");
-fn check_batch(names: &[&str], empty_exports: bool, sizing: bool) -> Result<()> {
+fn check_batch(names: &[&str], empty_exports: bool) -> Result<()> {
     let mut source = vlean_import::Import::new();
     source.read(Cursor::new(INIT))?;
     let (env, ds) = env::load(Cursor::new(INIT)).map_err(eyre::Report::msg)?;
@@ -56,18 +62,69 @@ fn check_batch(names: &[&str], empty_exports: bool, sizing: bool) -> Result<()> 
     if empty_exports {
         cert.exports.clear();
     }
-    let checked = vlean_refcheck::check(&cert)?;
     if names == ["id"] {
         assert!(cert.imports.is_empty());
         assert_eq!(cert.exports.len(), 1);
     }
-    // K permits repeated import occurrences, including unused ones. Repeat actual
-    // openings to exercise a large committed boundary on the small Init fixture.
-    if sizing {
-        cert.imports = cert.imports.iter().cycle().take(384).cloned().collect();
-        assert_eq!(cert.imports.len(), 384);
+    let checked = vlean_refcheck::check(&cert)?;
+    // Resolve export addresses in the independent importer, preserving K order.
+    let mut expected = vec![];
+    for c in &checked.exports {
+        let id = source
+            .decls
+            .iter()
+            .position(|d| hash::to_u32s(&d.address) == c.address)
+            .unwrap();
+        expected.push(hash::leaf(&source.core(id as u32), 1)?);
     }
-    let cores: Vec<_> = cert
+    let subject = hash::leaf_tree(&expected);
+    let k = vlean_circuit::KernelCircuit::new();
+    let engine = Engine::new(app_params_with_100_bits_security(24));
+    let (pk, vk) = k.keygen(&engine);
+    let kproof = vlean_spike::kernel::circuit::prove(&engine, &pk, &k.traces(&cert, &vk)?)?;
+    let (openings, context, qs) = make_openings(&checked, 0);
+    let boundary = Boundary {
+        context,
+        stratum: 1,
+        imports: &openings,
+        export_payloads: &qs,
+    };
+    let link = LinkProver::new(Arc::new(vk))?;
+    let proof = link.prove(&kproof, &boundary)?;
+    let pin = trusted_pin();
+    standalone(&link, &proof, pin, subject, context)?;
+    let mut other = pin;
+    other.vk_pre_hash[0] += F::ONE;
+    assert!(standalone(&link, &proof, other, subject, context)
+        .unwrap_err()
+        .to_string()
+        .contains("K key"));
+    let mut bad = proof.clone();
+    bad.trace_vdata[3]
+        .as_mut()
+        .unwrap()
+        .cached_commitments
+        .clear();
+    assert!(standalone(&link, &bad, pin, subject, context)
+        .unwrap_err()
+        .to_string()
+        .contains("actual K DAG"));
+    let mut spoofed = pin;
+    spoofed.cached_commit[0] += F::ONE;
+    let mut bad = proof.clone();
+    bad.public_values[0][1] += F::ONE;
+    assert!(standalone(&link, &bad, spoofed, subject, context)
+        .unwrap_err()
+        .to_string()
+        .contains("actual K DAG"));
+    Ok(())
+}
+
+fn make_openings(
+    checked: &vlean_refcheck::CheckedBatch,
+    min_depth: usize,
+) -> (Vec<Opening>, Digest, Vec<Digest>) {
+    let cores: Vec<_> = checked
         .imports
         .iter()
         .map(|x| {
@@ -88,6 +145,22 @@ fn check_batch(names: &[&str], empty_exports: bool, sizing: bool) -> Result<()> 
         })
         .collect();
     leaves.resize(leaves.len().next_power_of_two(), hash::empty());
+    let frontier_depth = leaves.len().ilog2() as usize;
+    let mut empty = hash::empty();
+    // Space the actual imports across the depth-20 context. Fold homogeneous
+    // empty subtrees without materializing a million leaves.
+    for _ in frontier_depth..min_depth {
+        for o in &mut openings {
+            o.path.push(Level {
+                sibling: empty,
+                current_on_right: false,
+            });
+        }
+        for d in &mut leaves {
+            *d = hash::node(d, &empty);
+        }
+        empty = hash::node(&empty, &empty);
+    }
     let mut level = 0;
     while leaves.len() > 1 {
         for (i, o) in openings.iter_mut().enumerate() {
@@ -98,22 +171,12 @@ fn check_batch(names: &[&str], empty_exports: bool, sizing: bool) -> Result<()> 
             });
         }
         leaves = leaves
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|p| hash::node(&p[0], &p[1]))
             .collect();
         level += 1;
-    }
-    let mut context = leaves[0];
-    if sizing {
-        for _ in level..20 {
-            for o in &mut openings {
-                o.path.push(Level {
-                    sibling: hash::empty(),
-                    current_on_right: false,
-                });
-            }
-            context = hash::node(&context, &hash::empty());
-        }
     }
     let qs: Vec<_> = checked
         .exports
@@ -125,22 +188,64 @@ fn check_batch(names: &[&str], empty_exports: bool, sizing: bool) -> Result<()> 
             )
         })
         .collect();
-    // Resolve export addresses in the independent importer, preserving K order.
-    let mut expected = vec![];
-    for c in &checked.exports {
-        let id = source
-            .decls
-            .iter()
-            .position(|d| hash::to_u32s(&d.address) == c.address)
-            .unwrap();
-        expected.push(hash::leaf(&source.core(id as u32), 1)?);
-    }
-    let subject = hash::leaf_tree(&expected);
-    let k = vlean_circuit::KernelCircuit::new();
+    (openings, leaves[0], qs)
+}
+
+fn trusted_pin() -> VkCommit<F> {
     let engine = Engine::new(app_params_with_100_bits_security(24));
-    let (pk, vk) = k.keygen(&engine);
-    let link = LinkProver::new(Arc::new(vk.clone()))?;
-    let kproof = vlean_spike::kernel::circuit::prove(&engine, &pk, &k.traces(&cert, &vk)?)?;
+    let (_, expected_k) = vlean_circuit::KernelCircuit::new().keygen(&engine);
+    let expected_k = Arc::new(expected_k);
+    let sub = SubCircuit::new_with_options(
+        expected_k.clone(),
+        VerifierConfig {
+            continuations_enabled: true,
+            ..Default::default()
+        },
+    );
+    let parent_engine = Engine::new(leaf_params_with_100_bits_security());
+    VkCommit {
+        cached_commit: generator(&sub)
+            .commit_child_vk(&parent_engine, &expected_k)
+            .commitment,
+        vk_pre_hash: expected_k.pre_hash,
+    }
+}
+
+#[test]
+#[ignore = "requires an emitted Init certificate and its real_fit K proof"]
+fn measure_link() -> Result<()> {
+    let cert = vlean_cert::Certificate::read(
+        fs::File::open(std::env::var("VLEAN_LINK_CERT")?)?,
+        vlean_cert::Format::Bincode,
+        1 << 30,
+    )?;
+    let checked = vlean_refcheck::check(&cert)?;
+    drop(cert);
+    let (openings, context, qs) = make_openings(&checked, 20);
+    assert!(openings.len() >= 200);
+    assert!(openings.iter().all(|o| o.path.len() == 20));
+    let prefix = std::path::PathBuf::from(std::env::var("VLEAN_LINK_CHILD")?);
+    let kproof = Proof::decode_from_bytes(&fs::read(prefix.with_extension("proof"))?)?;
+    let vk = bincode::deserialize(&fs::read(prefix.with_extension("vk"))?)?;
+    let link = LinkProver::new(Arc::new(vk))?;
+    let pin = trusted_pin();
+    let subject = hash::leaf_tree(
+        &checked
+            .exports
+            .iter()
+            .map(|c| {
+                hash::leaf(
+                    &hash::core(
+                        &hash::from_u32s(c.address),
+                        &hash::from_u32s(c.info),
+                        &hash::from_u32s(c.axioms),
+                    ),
+                    1,
+                )
+                .unwrap()
+            })
+            .collect::<Vec<_>>(),
+    );
     let boundary = Boundary {
         context,
         stratum: 1,
@@ -158,8 +263,26 @@ fn check_batch(names: &[&str], empty_exports: bool, sizing: bool) -> Result<()> 
             let air = &link.pk.per_air[*i];
             let a = &air.vk;
             dimensions.push((a.params.width.common_main, t.height().ilog2() as usize));
+            let m = &t.common_main;
+            let live = if air.air_name.contains("Poseidon2Air") {
+                Some(
+                    m.values
+                        .chunks_exact(m.width)
+                        .filter(|r| r[m.width - 1] != F::ZERO || r[m.width - 2] != F::ZERO)
+                        .count(),
+                )
+            } else if air.air_name.contains("FinalPolyQueryEvalAir") {
+                Some(
+                    m.values
+                        .chunks_exact(m.width)
+                        .filter(|r| r[0] == F::ONE)
+                        .count(),
+                )
+            } else {
+                None
+            };
             serde_json::json!({
-                "id":i, "name":air.air_name, "height":t.height(),
+                "enabled_rows":live, "id":i, "name":air.air_name, "height":t.height(),
                 "columns":a.params.width.total_width(),
                 "constraints":a.symbolic_constraints.constraints.constraint_idx.len(),
                 "interactions":a.num_interactions(), "degree":a.max_constraint_degree,
@@ -176,24 +299,23 @@ fn check_batch(names: &[&str], empty_exports: bool, sizing: bool) -> Result<()> 
         .prove(&link.device_pk, ctx)
         .map_err(|e| eyre::eyre!("{e:?}"))?;
     let elapsed = start.elapsed().as_secs_f64();
-    standalone(&link, &proof, link.kernel_pin(), subject, context)?;
-    let mut other = link.kernel_pin();
-    other.vk_pre_hash[0] += F::ONE;
-    assert!(standalone(&link, &proof, other, subject, context)
-        .unwrap_err()
-        .to_string()
-        .contains("K key"));
-    if sizing {
-        if let Some(path) = std::env::var_os("VLEAN_LINK_REPORT") {
-            let group = fs::read_to_string("/proc/self/cgroup")?;
-            let peak = fs::read_to_string(format!(
-                "/sys/fs/cgroup/{}/memory.peak",
-                group.trim().trim_start_matches("0::/")
-            ))?;
-            let report = serde_json::json!({"imports":openings.len(),"exports":qs.len(),"depth":20,"trace_s":setup,"prove_s":elapsed,"proof_bytes":proof.encode_to_vec()?.len(),"test_scope_peak_bytes":peak.trim().parse::<u64>()?,"airs":tables,"common_stacked_width":common,"stacked_width":proof.stacking_proof.stacking_openings.iter().map(Vec::len).sum::<usize>(),"vk_soundness_bits":SoundnessCalculator::calculate_from_vk(&link.pk.get_vk()).total_bits});
-            fs::write(path, serde_json::to_vec_pretty(&report)?)?;
-        }
-    }
+    standalone(&link, &proof, pin, subject, context)?;
+    let path = std::env::var("VLEAN_LINK_REPORT")?;
+    let group = fs::read_to_string("/proc/self/cgroup")?;
+    let peak = fs::read_to_string(format!(
+        "/sys/fs/cgroup/{}/memory.peak",
+        group.trim().trim_start_matches("0::/")
+    ))?;
+    let report = serde_json::json!({
+        "imports":openings.len(),"exports":qs.len(),"depth":20,
+        "trace_s":setup,"prove_s":elapsed,"proof_bytes":proof.encode_to_vec()?.len(),
+        "test_scope_peak_bytes":peak.trim().parse::<u64>()?,"airs":tables,
+        "common_stacked_width":common,
+        "stacked_width":proof.stacking_proof.stacking_openings.iter().map(Vec::len).sum::<usize>(),
+        "load_end":fs::read_to_string("/proc/loadavg")?.trim(),
+        "vk_soundness_bits":SoundnessCalculator::calculate_from_vk(&link.pk.get_vk()).total_bits,
+    });
+    fs::write(path, serde_json::to_vec_pretty(&report)?)?;
     Ok(())
 }
 
@@ -208,17 +330,16 @@ fn init_many_imports_and_several_exports() {
             "Eq.trans",
         ],
         false,
-        true,
     )
     .unwrap();
 }
 #[test]
 fn singleton_export_without_imports() {
-    check_batch(&["id"], false, false).unwrap();
+    check_batch(&["id"], false).unwrap();
 }
 #[test]
 fn empty_exports() {
-    check_batch(&["Eq.symm"], true, false).unwrap();
+    check_batch(&["Eq.symm"], true).unwrap();
 }
 
 mod attacks;

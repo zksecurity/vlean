@@ -161,18 +161,21 @@ impl LinkProver {
         proof: &Proof<SC>,
         boundary: &Boundary<'_>,
     ) -> Result<ProvingContext<PB>> {
-        let read = |i: usize| -> Result<_> {
-            proof
-                .public_values
-                .get(i)
-                .and_then(|p| p.as_slice().try_into().ok())
-                .ok_or_else(|| eyre::eyre!("missing kernel PV at AIR {i}"))
-        };
-        let (stmt, tables, mut req) = trace::traces(
-            boundary,
-            read(vlean_circuit::IMPORTS_AIR)?,
-            read(vlean_circuit::EXPORTS_AIR)?,
-        )?;
+        use std::borrow::Borrow;
+        let (stmt, tables, mut req) = trace::traces(boundary)?;
+        let row: &Statement<F> = stmt.common_main.values.as_slice().borrow();
+        for (id, expected) in [
+            (vlean_circuit::IMPORTS_AIR, row.imports),
+            (vlean_circuit::EXPORTS_AIR, row.exports),
+        ] {
+            ensure!(
+                proof
+                    .public_values
+                    .get(id)
+                    .is_some_and(|p| p.as_slice() == expected),
+                "boundary mismatch at kernel AIR {id}"
+            );
+        }
         let proofs = std::slice::from_ref(proof);
         let vp =
             verifier::generate_proving_ctx(proofs, ProofsType::Vm, true, self.kernel_pin(), false);
@@ -196,7 +199,7 @@ impl LinkProver {
                 default_duplex_sponge_recorder(),
             )
             .ok_or_else(|| eyre::eyre!("verifier trace generation failed"))?;
-        Ok(ProvingContext::new(
+        let ctx = ProvingContext::new(
             [
                 vp.air_proving_ctx,
                 stmt,
@@ -207,7 +210,11 @@ impl LinkProver {
             .chain(tables)
             .enumerate()
             .collect(),
-        ))
+        );
+        for (i, t) in &ctx.per_trace {
+            ensure!(t.height() <= 1 << 21, "AIR {i} exceeds leaf height limit");
+        }
+        Ok(ctx)
     }
     pub fn prove(&self, proof: &Proof<SC>, boundary: &Boundary<'_>) -> Result<Proof<SC>> {
         let ctx = self.proving_ctx(proof, boundary)?;
