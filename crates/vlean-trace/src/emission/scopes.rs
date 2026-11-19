@@ -17,7 +17,7 @@ impl Recording {
         let mut seen_e = HashSet::new();
         let mut seen_l = HashSet::new();
         fn level(tc: &TypeChecker<'_>, l: L, seen: &mut HashSet<L>, ps: &mut BTreeSet<N>) {
-            if !seen.insert(l) {
+            if !tc.env.store.levels.has_param(l) || !seen.insert(l) {
                 return;
             }
             match tc.env.store.levels.node(l) {
@@ -39,6 +39,10 @@ impl Recording {
             seen_l: &mut HashSet<L>,
             ps: &mut BTreeSet<N>,
         ) {
+            // A local can carry parameters in its type even when the expression has none.
+            if !tc.env.store.has_lparam(e) && !tc.env.store.has_fvar(e) {
+                return;
+            }
             if !seen.insert(e) {
                 return;
             }
@@ -100,6 +104,8 @@ impl Recording {
     }
 
     pub(crate) fn validate_scopes(&self, tc: &TypeChecker<'_>, start: usize) -> R<()> {
+        // Mappings, arrays and the arena are immutable throughout this validation pass.
+        let mut checked = HashSet::new();
         for event in &self.rules[start..] {
             let schema = vlean_cert::schema::catalog()
                 .rule(&event.instance.rule)
@@ -109,6 +115,18 @@ impl Recording {
                 let Field::Integer(id) = event.instance.fields[name] else {
                     continue;
                 };
+                if !matches!(
+                    ty,
+                    FieldType::Expression
+                        | FieldType::Level
+                        | FieldType::ExpressionArray
+                        | FieldType::LevelArray
+                ) {
+                    continue;
+                }
+                if !checked.insert((std::mem::discriminant(ty), id, scope)) {
+                    continue;
+                }
                 let (mut es, mut ls) = (vec![], vec![]);
                 match ty {
                     FieldType::Expression => es.push(id as E),

@@ -23,6 +23,9 @@ impl Recording {
             memo: &mut HashMap<E, u64>,
             active: &mut HashSet<E>,
         ) -> R<u64> {
+            if !tc.env.store.has_fvar(e) {
+                return Ok(0);
+            }
             if let Some(&d) = memo.get(&e) {
                 return Ok(d);
             }
