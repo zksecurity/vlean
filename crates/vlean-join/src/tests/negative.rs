@@ -229,3 +229,173 @@ fn item_occurrences_require_a_root_and_positive_splits() {
         assert_eq!(invalid.len(), 1);
     }
 }
+
+#[test]
+fn replacement_uses_one_sibling_and_direction_for_both_folds() {
+    let sibling = digest(4);
+    let honest = replace(
+        false,
+        &[vlean_link::Level {
+            sibling,
+            current_on_right: true,
+        }],
+    );
+    honest.check(&[]);
+    for (left, right) in [(digest(5), digest(2)), (digest(2), sibling)] {
+        let mut bad = honest.clone();
+        let mut tag = hash::ZERO;
+        tag[0] = F::from_u8(83);
+        let mid = hash::compress(&tag, &left);
+        let out = hash::compress(&mid, &right);
+        bad.rows[1].1.row[52..60].copy_from_slice(&mid);
+        bad.rows[1].1.row[68..76].copy_from_slice(&out);
+        bad.rows[1].1.row[12..20].copy_from_slice(&out);
+        bad.rows[2].1.row[12..20].copy_from_slice(&out);
+        bad.rows[2].1.row[28..36].copy_from_slice(&out);
+        bad.rows[0].1.pv[8..].copy_from_slice(&out);
+        // Both endpoints and countdowns are consistent. Only the compress
+        // lookup for the replacement fold knows about the common inputs.
+        bad.check(&[Failure::Bus(HASH)]);
+    }
+}
+
+#[test]
+fn changed_node_children_in_paths_and_item_branch() {
+    // Same two pairs as the independent B1 regression vector.
+    let e = hash::empty();
+    let a = hash::from_u32s([
+        1629995124, 1120604224, 705501914, 514223362, 639568149, 1050435869, 434738081, 205496909,
+    ]);
+    let b = hash::from_u32s([
+        853955587, 1909980850, 754997894, 52534326, 1573947224, 1158638738, 1513305811, 54240979,
+    ]);
+    assert_eq!(hash::compress(&e, &e), hash::compress(&a, &b));
+    let target = hash::node(&e, &e);
+    let actual = hash::node(&a, &b);
+    assert_ne!(target, actual);
+    let levels = [vlean_link::Level {
+        sibling: b,
+        current_on_right: false,
+    }];
+    let mut req = Default::default();
+    let (double, _, _) = vlean_link::double_path_trace(a, a, &levels, &mut req).unwrap();
+    let mut f = Fixture::statement(vec![[a, a]], 1, target, actual);
+    f.rows[0].1.row[3] = F::ONE;
+    for row in double.common_main.values.chunks_exact(76) {
+        let mut r = row.to_vec();
+        r[4..12].copy_from_slice(&target);
+        f.row(42, r);
+    }
+    // Terminal rank zero compares the old target with the new fold.
+    f.check(&[Failure::Air(42)]);
+    let single = vlean_link::item_paths([(0, a, &levels[..])], actual, &mut req).unwrap();
+    let mut f = Fixture::statement(vec![[digest(9), target]], 2, digest(9), a);
+    f.rows[0].1.row[4] = F::ONE;
+    let mut open = F::zero_vec(51);
+    open[1] = F::ONE;
+    open[4] = F::ONE;
+    open[11..19].copy_from_slice(&a);
+    open[19..27].copy_from_slice(&target);
+    f.row(44, open);
+    for row in single.common_main.values.chunks_exact(45) {
+        let mut r = row.to_vec();
+        r[5..13].copy_from_slice(&target);
+        f.row(43, r);
+    }
+    f.check(&[Failure::Air(43)]);
+    // Both children open to the verified child's actual root. Recompute the
+    // intermediate with a, but claim the fixed target as the branch digest.
+    let mut f = Fixture::statement(vec![[digest(9), actual]], 2, digest(9), target);
+    f.rows[0].1.row[4] = F::TWO;
+    let mut parent = F::zero_vec(51);
+    parent[2] = F::ONE;
+    let mut header = hash::ZERO;
+    header[0] = F::from_u8(83);
+    for (chunk, value) in
+        parent[11..]
+            .chunks_exact_mut(8)
+            .zip([target, actual, a, b, hash::compress(&header, &a)])
+    {
+        chunk.copy_from_slice(&value);
+    }
+    f.row(44, parent);
+    for (i, (leaf, sibling)) in [(a, b), (b, a)].into_iter().enumerate() {
+        let mut child = F::zero_vec(51);
+        child[1] = F::ONE;
+        child[3] = F::from_usize(i);
+        child[4] = F::ONE;
+        child[11..19].copy_from_slice(&leaf);
+        child[19..27].copy_from_slice(&actual);
+        f.row(44, child);
+        let levels = [vlean_link::Level {
+            sibling,
+            current_on_right: i == 1,
+        }];
+        let path = vlean_link::item_paths([(i, leaf, &levels[..])], actual, &mut req).unwrap();
+        for row in path.common_main.values.chunks_exact(45) {
+            f.row(43, row.to_vec());
+        }
+    }
+    f.check(&[Failure::Bus(HASH)]);
+}
+
+#[test]
+fn mode_selectors_are_boolean_and_partition_the_live_statement() {
+    let key = &keys().0;
+    for mode in 0..3 {
+        let fixture = match mode {
+            0 => replace(true, &[]),
+            1 => replace(false, &[]),
+            _ => rearrange(),
+        };
+        fixture.check(&[]);
+        let mut stmt = fixture.rows[0].1.clone();
+        // With all mode bits cleared, the first-row equation alone rejects.
+        stmt.row[mode] = F::ZERO;
+        assert_eq!(failures(key, 1, &stmt), 1);
+        stmt.row[mode] = F::TWO;
+        assert!(failures(key, 1, &stmt) > 0);
+    }
+}
+
+#[test]
+fn both_slots_bind_every_key_limb_and_depth_profile() {
+    let (first, rec) = keys();
+    for (flag, depth) in [(0, 0), (1, 0), (2, 1), (2, 2)] {
+        let key = if flag == 0 { first } else { rec };
+        for slot in 0..2 {
+            let mut w = key_window(flag, depth);
+            w.row[0] = F::from_usize(slot);
+            w.first = slot == 0;
+            w.last = true;
+            // With the authenticated child PV sender fixed, changing any
+            // single received limb disagrees on its own indexed PV tuple.
+            for k in 0..66 {
+                let recv = messages(key, 0, &w, PV);
+                assert_eq!(
+                    recv[k],
+                    message(
+                        PV,
+                        1,
+                        -F::ONE,
+                        &[w.row[0], F::ZERO, F::from_usize(k), w.row[5 + k]]
+                    )
+                );
+                let mut other = w.clone();
+                other.row[5 + k] += F::ONE;
+                assert_ne!(messages(key, 0, &other, PV)[k], recv[k]);
+            }
+            for start in [1, 17, 33, 50] {
+                for k in start..start + 16 {
+                    // Replacing a child's pair limb in both its authenticated
+                    // PV and row encounters the copy or unset equation.
+                    w.row[5 + k] += F::ONE;
+                    assert_eq!(failures(key, 0, &w), 1);
+                    w.row[5 + k] -= F::ONE;
+                }
+            }
+            w.row[54] += F::ONE;
+            assert_eq!(failures(key, 0, &w), 1);
+        }
+    }
+}
