@@ -161,6 +161,8 @@ def measured_summary(run, records):
     data = summary(run)
     classes, failures, defects = Counter(), Counter(), defaultdict(list)
     observations = defaultdict(Counter)
+    totals = defaultdict(Counter)
+    other_nat = {"div", "gcd", "land", "lor", "mod", "mul", "pow", "shiftLeft", "shiftRight", "sub", "xor"}
     for r in records:
         n = len(r["members"])
         key = r["class"]
@@ -169,6 +171,10 @@ def measured_summary(run, records):
             failures[key, r["sub_class"]] += n
         if key == "recorder-defect":
             defects[r["sub_class"]].extend(r["members"])
+        if r["steps"]:
+            totals[key]["any_observation"] += n
+        if other_nat.intersection(r["steps"]):
+            totals[key]["nat_beyond_succ_and_beq"] += n
         for step in r["steps"]:
             observations[key][step] += n
     if classes != Counter(data["classes"]) or len(records) != data["units"]:
@@ -178,6 +184,7 @@ def measured_summary(run, records):
     data["ranked_failures"] = [{"class": key, "sub_class": sub, "declarations": n}
                                for (key, sub), n in failures.most_common()]
     data["recorder_defects"] = defects
+    data["native_observation_totals_by_class"] = totals
     with (run / "units.ndjson").open("rb") as f:
         data["unit_records_sha256"] = hashlib.file_digest(f, "sha256").hexdigest()
     return data
@@ -232,7 +239,7 @@ def estimate_init(base, prefix_dir, sample_dir):
                            "the measured prefix, then default non-capped declarations. Intervals "
                            "invert equal-tailed exact hypergeometric tests for population counts, "
                            "conditional on the measured prefix and outcomes at these caps. "
-                           "Intervals are marginal, not simultaneous, and exclude run-to-run timing variation.",
+                           "Intervals give marginal coverage for each outcome and exclude run-to-run timing variation.",
                     outcomes={k: totals(v) for k, v in groups.items()},
                     classes={k: totals([k]) for k in CLASSES}))
 
