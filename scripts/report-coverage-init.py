@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Select follow-up units or combine a default emission scan with all its cap retries."""
 import argparse
+from bisect import bisect_left
 from collections import Counter, defaultdict
 import hashlib
 import json
+from math import comb
 from pathlib import Path
 import random
 import shlex
@@ -136,18 +138,123 @@ def init_strata(base, prefix):
     return measured, remaining, chosen
 
 
+def population_interval(population, draws, successes):
+    """Invert two exact 2.5% hypergeometric tails for an integer population count."""
+    denom = comb(population, draws)
+
+    def lower(observed):
+        if not observed:
+            return 0
+
+        def in_interval(total):
+            start = max(observed, draws - (population - total))
+            tail = sum(comb(total, k) * comb(population - total, draws - k)
+                       for k in range(start, min(total, draws) + 1))
+            return 40 * tail >= denom
+
+        return bisect_left(range(population + 1), True, key=in_interval)
+
+    return [lower(successes), population - lower(draws - successes)]
+
+
+def measured_summary(run, records):
+    data = summary(run)
+    classes, failures, defects = Counter(), Counter(), defaultdict(list)
+    observations = defaultdict(Counter)
+    for r in records:
+        n = len(r["members"])
+        key = r["class"]
+        classes[key] += n
+        if key != "ok":
+            failures[key, r["sub_class"]] += n
+        if key == "recorder-defect":
+            defects[r["sub_class"]].extend(r["members"])
+        for step in r["steps"]:
+            observations[key][step] += n
+    if classes != Counter(data["classes"]) or len(records) != data["units"]:
+        raise ValueError(f"rows disagree with summary in {run}")
+    if any(counts != Counter(data["observed_steps"][key]) for key, counts in observations.items()):
+        raise ValueError(f"observations disagree with summary in {run}")
+    data["ranked_failures"] = [{"class": key, "sub_class": sub, "declarations": n}
+                               for (key, sub), n in failures.most_common()]
+    data["recorder_defects"] = defects
+    with (run / "units.ndjson").open("rb") as f:
+        data["unit_records_sha256"] = hashlib.file_digest(f, "sha256").hexdigest()
+    return data
+
+
+def estimate_init(base, prefix_dir, sample_dir):
+    prefix, remaining, indices = init_strata(base, prefix_dir)
+    sample = list(rows(sample_dir))
+    original = {r["index"]: r["members"] for r in remaining}
+    if ([r["index"] for r in sample] != indices
+            or any(r["members"] != original[r["index"]] for r in sample)):
+        raise ValueError("sample differs from seeded remainder selection")
+    full = measured_summary(base, list(rows(base)))
+    early = measured_summary(prefix_dir, prefix)
+    survey = measured_summary(sample_dir, sample)
+    if (any(run_mode(d) != "emission" or d["input_sha256"] != full["input_sha256"]
+            for d in [full, early, survey]) or early["caps"] != survey["caps"]):
+        raise ValueError("incompatible scans")
+    population, draws = len(remaining), len(sample)
+    known = Counter(full["classes"])
+    known["resource-limit"] = 0
+    groups = dict(replayed=["ok"], stayed_capped=["resource-limit"],
+                  refused=["uncovered", "recorder-defect"],
+                  other=[k for k in CLASSES if k not in
+                         ("ok", "resource-limit", "uncovered", "recorder-defect")])
+
+    def totals(keys):
+        observed, prefix_count, default_count = [
+            sum(counts.get(k, 0) for k in keys)
+            for counts in (survey["classes"], early["classes"], known)]
+        estimate = population * observed / draws
+        lower, upper = population_interval(population, draws, observed)
+
+        def shifted(shift):
+            return dict(estimate=round(estimate + shift, 3),
+                        marginal_95_interval=[lower + shift, upper + shift])
+
+        return dict(sample_count=observed, prefix_count=prefix_count,
+                    remainder=shifted(0), unsampled_after_draw=shifted(-observed),
+                    all_initially_capped=shifted(prefix_count),
+                    whole_init=shifted(prefix_count + default_count))
+
+    return dict(default=full, raised_prefix=early, raised_sample=survey,
+                selection=dict(prefix_units=len(prefix), prefix_last_index=prefix[-1]["index"],
+                               remainder_units=population, sample_units=draws, seed=SAMPLE_SEED,
+                               unit_weight="Every default-capped unit is one declaration.",
+                               method="Completed export-order prefix is a separate measured stratum. "
+                                      "Sort the other capped indices in export order, use Python "
+                                      "random.Random(seed).sample without replacement, then sort."),
+                raised_estimate=dict(
+                    method="Expand each sampled count by remainder_units / sample_units. Add "
+                           "the measured prefix, then default non-capped declarations. Intervals "
+                           "invert equal-tailed exact hypergeometric tests for population counts, "
+                           "conditional on the measured prefix and outcomes at these caps. "
+                           "Intervals are marginal, not simultaneous, and exclude run-to-run timing variation.",
+                    outcomes={k: totals(v) for k, v in groups.items()},
+                    classes={k: totals([k]) for k in CLASSES}))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("base", type=Path)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--raised", type=Path)
+    mode.add_argument("--sample", type=Path, help="estimate Init coverage from the random remainder sample")
     mode.add_argument("--native-retry", type=Path, help="combine a native-only survey with its cap retries")
-    mode.add_argument("--select", choices=("capped", "air200", "remaining400"))
+    mode.add_argument("--select", choices=("capped", "air200", "remaining400", "prefix"))
+    parser.add_argument("--prefix-size", type=int, help="number of default-capped units in the early stratum")
     parser.add_argument("--prefix", type=Path, help="completed export-order raised-cap prefix")
     parser.add_argument("--air", type=Path, help="include the AIR run over the seeded 200 default successes")
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
-    if args.native_retry:
+    if args.sample:
+        if not args.prefix:
+            parser.error("--sample requires --prefix")
+        result = estimate_init(args.base, args.prefix, args.sample)
+    elif args.native_retry:
         result = combine(args.base, args.native_retry, native=True)
     elif args.raised:
         result = combine(args.base, args.raised)
@@ -167,6 +274,10 @@ def main():
     else:
         key = "ok" if args.select == "air200" else "resource-limit"
         result = [r["index"] for r in rows(args.base) if r["class"] == key]
+        if args.select == "prefix":
+            if args.prefix_size is None or not 0 < args.prefix_size <= len(result):
+                parser.error("--select prefix requires a valid --prefix-size")
+            result = result[:args.prefix_size]
         if args.select == "air200":
             result = sorted(random.Random(55).sample(result, 200))
     args.output.write_text(json.dumps(result, indent=2) + "\n")
