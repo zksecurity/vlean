@@ -65,13 +65,15 @@ zero.
 **Lists of digests.** A list is an object whose header holds a list tag and the length `n`, and
 whose payload is the `n` digests in order.
 
-**Why this is injective.** For two objects with equal digests: if their final compressions have
+**Header-last binding argument.** For two objects with equal digests: if their final compressions have
 different inputs, that is a collision of `compress`. Otherwise their headers are equal, so they
 have the same kind, the same small fields, and the same `k`; then their chains have equal outputs,
 and walking the chain backwards either finds a collision of `compress` or shows that the payloads
-are equal. The final compression of every object has a header on the left; a chain step and a tree
-node have digests there. A digest equal to a header (whose elements past the small fields are
-zero) would be a preimage of Poseidon2, so headers and digests are never confused.
+are equal. In this header-last encoding the final compression of every object has a header on the left; a chain step and a tree
+node have digests there. Binding and separation for the actual typed inputs are computational assumptions
+(`DESIGN.md` section 7.4 and question 20). In the pending phase B change, the accumulator
+node is an exception to this header-last argument: it absorbs its left child at H(83)
+and its right child at the resulting digest (section 7 below).
 
 ## 3. Tags
 
