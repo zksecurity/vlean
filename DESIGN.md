@@ -2966,6 +2966,14 @@ the default-cap commands are recorded in the JSON report.
 | Milestone 1 | 523 | 60 | 3 | 90 | 510 |
 | Milestone 2 | 524 | 59 | 3 | 103 | 497 |
 
+With the final typing guard, all 586 classifications repeated in each shard
+mode. The last 600-unit sample had 102 ok and 498 capped. One earlier success,
+`BitVec.cpopNatRec_le_of_pos_le`, reached the 12-second emission deadline.
+It replayed in 10.87 s in a one-worker default-cap retry with the original
+11,265 rows. A combined replay and AIR retry reached the deadline during AIR.
+The debugger accepted the saved certificate in a separate run. The sample
+counts exclude retries.
+
 The replay and AIR index sets agreed in all three runs. Every previously
 passing unit remained in the passing set. Milestone 1 initially expanded
 the same operand equalities repeatedly on `UInt64.zero_xor`. Reusing

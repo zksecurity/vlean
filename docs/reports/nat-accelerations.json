@@ -1898,7 +1898,7 @@
         ]
       }
     },
-    "sample_retry": {
+    "sample_retry_with_air": {
       "command": "/root/vlean/target/release/vlean-coverage /root/vlean-ext/exports/init.ndjson target/step5-sample-retry --indices target/step5-sample-retry-index.json --jobs 1 --delegated-memory --air",
       "commit": "22ccbb3044b3f7732d34bca488799f6bef365cc3",
       "dirty": true,
@@ -1973,6 +1973,37 @@
         "sub_class": "wall-seconds",
         "wall_seconds": 12.00159
       }
+    },
+    "sample_retry_replay": {
+      "index": 54089,
+      "kind": "theorem",
+      "members": [
+        "BitVec.cpopNatRec_le_of_pos_le"
+      ],
+      "name": "BitVec.cpopNatRec_le_of_pos_le",
+      "steps": [
+        "Nat.succ",
+        "beq"
+      ],
+      "reason": null,
+      "rule_rows": 11265,
+      "store_rows": {
+        "axiom_sets": 3,
+        "expression_arrays": 249,
+        "expressions": 4115,
+        "level_arrays": 27,
+        "levels": 32,
+        "slots": 86
+      },
+      "phase": "replay",
+      "prefix_seconds": 0.025643,
+      "class": "ok",
+      "sub_class": "ok",
+      "wall_seconds": 10.870261
+    },
+    "sample_retry_saved_certificate_air": {
+      "accepted": true,
+      "export_root": "54ee578112eb385841ddb4071b5ebf2756be175d3dd3ac3c52bd631d368a3cd5"
     }
   },
   "mathlib_shard": {
