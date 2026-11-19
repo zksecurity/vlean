@@ -12,3 +12,12 @@ theorem literalXor : Nat.xor 880007 919991 = 222256 := rfl
 theorem literalPow : Nat.pow 211 7 = 18619893262512571 := rfl
 theorem literalShiftL : Nat.shiftLeft 810991 11 = 1660909568 := rfl
 theorem literalShiftR : Nat.shiftRight 821311 9 = 1604 := rfl
+theorem pinDiv : Nat.div 3 2 = 1 := rfl
+theorem pinBeqGreater : Nat.beq 3 2 = false := rfl
+theorem pinDivZero : Nat.div 3 Nat.zero = 0 := rfl
+theorem pinModZero : Nat.mod 3 Nat.zero = 3 := rfl
+theorem pinGcdLeft : Nat.gcd 3 0 = 3 := rfl
+theorem pinGcdRight : Nat.gcd 0 3 = 3 := rfl
+theorem pinShiftLeftZero : Nat.shiftLeft 0 900 = 0 := rfl
+theorem pinShiftRightZero : Nat.shiftRight 3 900 = 0 := rfl
+theorem pinPowBase : Nat.pow 0 0 = 1 := rfl

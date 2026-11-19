@@ -883,15 +883,19 @@ Open questions 2 and 10 cover what remains to be confirmed here.
   Applications of `Nat.log2` reduce through the exported definition.
 - **String literals.** Expanded to `String.ofList` of characters on demand, at the three places the
   kernel does so.
-- **Primitive identities.** K pins eight addresses. The `infer-nat` and `check-nat`
-  rules use `Nat`, and their string counterparts use `String`. The `red-nat-zero`
-  and `red-nat-succ` rules use the corresponding Nat constructor. The addition rule
-  uses `Nat.add`. The true and false comparison rules each use `Nat.ble` and the
-  corresponding Bool constructor. Each rule looks up the witness slot on the
-  address bus with eight constant digest limbs. Reference replay compares the slot
-  address with the same digest. The importer test in
-  `crates/vlean-import/tests/pinned_addresses.rs` derives all eight from the pinned
-  Lean v4.36.0 fixture. The kernel verifying key binds these identities (decision 22).
+- **Primitive identities.** K pins 20 addresses. Literal typing uses `Nat` and
+  `String`; constructor and predicate results use `Nat.zero`, `Nat.succ`,
+  `Bool.true`, and `Bool.false`. Binary reductions pin `Nat.add`, `Nat.ble`,
+  `Nat.beq`, `Nat.sub`, `Nat.mul`, `Nat.div`, `Nat.mod`, `Nat.gcd`, `Nat.pow`,
+  `Nat.land`, `Nat.lor`, `Nat.xor`, `Nat.shiftLeft`, and `Nat.shiftRight`.
+  Each arithmetic rule looks up its slot with eight constant address limbs.
+  The verifying key binds these identities by construction (decision 22).
+  The importer rederives them from the pinned Lean v4.36.0 exports in
+  `crates/vlean-import/tests/pinned_addresses.rs`. The reference-checker test
+  `primitive_addresses` exercises each primitive rule. Both checkers reject
+  the division slot in a modulus rule for 3 and 2, for which both results
+  and all arithmetic witnesses agree. The AIR debugger isolates the imbalance
+  to the address bus.
 
 ### 8.11 Batch boundary and public values
 
