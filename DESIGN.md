@@ -2602,9 +2602,9 @@ hit a cap (6,176 live rows, 603 wall time, six private memory), 136 were uncover
 21 had recorder defects. All native opaque checks accepted. There were zero reference
 rejections, public commitment mismatches or unexpected worker exits.
 
-The 136 uncovered declarations group as follows. Direct evidence identifies a quotient import
+The historical scan assigned 136 declarations to its uncovered class. Direct evidence identifies a quotient import
 or admission. For the other groups, the names describe the full set of uncovered operations
-observed during native search. The JSON report also groups each set by the recorder diagnostic.
+observed during native search. These counts describe the old classifier and cannot establish which reduction the recorder refused.
 
 | Typed failure or set of observed steps | Declarations |
 |---|---:|
@@ -2620,16 +2620,14 @@ observed during native search. The JSON report also groups each set by the recor
 | `Nat.beq`, a String literal projection major and `Nat.sub` | 1 |
 
 For example, `Nat.succ` evaluation also occurred in 2,012 successful declarations.
-The nine multi-step cases have no unique causal attribution from this scan. All 21 recorder
-defects reported “non-constructor iota or quotient reduction” with no uncovered step in the
-accepted native path.
+The nine multi-step cases have no unique causal attribution from this scan. Of the 21 historical recorder defects, independent inspection identified ten quotient reductions and eleven structure-eta major mismatches on `Subtype.rec`. The latter reached the existing eta rule and refused syntactically different universe lists.
 
 Over the 51,605 replayed certificates, rule rows at the median, 99th percentile and maximum
 were 1,146, 26,962 and 32,964. Largest-store sizes at those points were 543, 9,166 and
 16,535 rows. `Int.sq_nonneg` was largest by rule rows. Shard 0/100 reproduced every
 non-timing field across 586 units at the default budgets (32.044 s and 32.213 s), and its
 classes matched the full run. After the supervisor review, two default runs reproduced those
-classes again (31.731 s and 33.277 s). Two four-worker runs with a 60-second deadline also matched
+classes again (31.731 s and 33.277 s). Two four-worker runs with a 60-second deadline matched each other
 (136.196 s and 136.693 s). All 516 replayed
 certificates on that shard, covering 531 declarations, passed the AIR debugger in 126.228 s.
 With 262,144 live rows, 90 seconds and 1,536 MiB per worker, seven of 22 stratified cap hits
@@ -2639,7 +2637,7 @@ reconstructed all 60 v9 successes that hit the baseline row cap, including
 `Lean.Grind.Config.mk.injEq` at 261,853 rows. Together with 22,698 baseline successes this
 accounts for all 22,758 historical emitting names. A bincode sample from each old v9 shard
 failed current decoding after the certificate version removal (`8d5ba51`). The corpus was
-retained. All 1,022 retained `h4` Std block certificates passed both checkers. Commands,
+retained. The earlier `Std` regression is documented in section 11.13. Commands,
 examples, the complete sample and all 50 size leaders accompany the baseline. Rebuild the
 archived report with `python3 -B scripts/report-coverage-init.py`. Its `--selections` mode
 recreates the index files for the follow-ups from the full run, first reference shard and v9
