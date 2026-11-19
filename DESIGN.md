@@ -4104,6 +4104,21 @@ The decision row records the user's confirmation. The roadmap and design
 identify the legacy join statement and its shared B1 path table. B2 implements
 join composition for the new link public values.
 
+**Acceptance.** At `f4b7cc7` the release workspace suite passed 374 tests with
+five ignored and zero failures. The link suite passed 61 with the external-file
+measurement ignored, and that measurement passed separately. The five Rust hash
+tests passed. The independent Python checker agreed on all 136 fields of 78 cases.
+Comparison with the starting vectors changed only the expected accumulator outputs.
+Workspace formatting and release all-target Clippy with warnings denied passed.
+Build jobs and Rayon threads were capped at eight, with one Rust test thread for
+the link suite and two for the workspace. Proof runs used the 10 GiB scope above.
+
+Four join tests retain the B2 ignore marker. `closed_init_tree` expects subject
+and context public values. `mutually_importing_batches` and
+`sibling_import_requires_strict_descent` assert the removed stratum ordering.
+`legacy_path_single_deletion_audit` models the former path rows. The other
+join deletion probes remain active and B1 audits the replacement path rows.
+
 **Deviations from 10.10.** The implementation uses the specified equations, bus
 offsets, layouts and preset. The B1 clarifications in sections 10.9 and 10.10
 identify the fixed bus offsets, the live-row gates, the witness representation and

@@ -449,8 +449,9 @@ Design: `DESIGN.md` section 7 and sections 10.9 to 10.11. The B1 implementation 
 
 - [x] **B0. Circuit specification.** Column-level layout of the double path, the item tree and
       the statement AIRs, written into `DESIGN.md` and independently reviewed (Appendix E).
-- [ ] **B1. Link.** Import openings to the before root; the anchor with its append and fill
+- [x] **B1. Link.** Import openings to the before root; the anchor with its append and fill
       forms; export leaves without a stratum; public roots `before` and `after`.
+      Key inventory, Init proof and review in `DESIGN.md` section 10.12.
 - [ ] **B2. Join.** Replace with one or two children and Rearrange; the key, depth and cache
       logic of the existing join carries over, with a saturating depth instead of a counter
       (decision 74); both join keys regenerated and the recursive
