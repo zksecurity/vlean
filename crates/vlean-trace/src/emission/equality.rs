@@ -209,6 +209,26 @@ impl Recording {
                 };
             }
         }
+        for (literal, other) in [(a, b), (b, a)] {
+            if let (ExprNode::StrLit(_), ExprNode::App(head, _)) =
+                (tc.env.store.node(literal), tc.env.store.node(other))
+            {
+                if matches!(tc.env.store.node(head),ExprNode::Const(c,us) if Some(c)==tc.env.prims.string_of_list && tc.env.store.llist(us).is_empty())
+                {
+                    let rank = self.string_equality(tc, literal, other)?;
+                    return if literal == a {
+                        Ok(rank)
+                    } else {
+                        self.push(
+                            "defeq-symm",
+                            &[("a", a as u64), ("b", b as u64)],
+                            &[(0, rank)],
+                            true,
+                        )
+                    };
+                }
+            }
+        }
         let da = tc.is_delta(a);
         let db = tc.is_delta(b);
         if let (Some(x), Some(y)) = (&da, &db) {
@@ -305,25 +325,12 @@ impl Recording {
         // conversions elsewhere in the declaration cannot explain this error.
         let store = &tc.env.store;
         let mut cause = if left == Refusal::Other { right } else { left };
-        for (subject, other) in [(a, b), (b, a)] {
+        for subject in [a, b] {
             let head = store.node(store.app_fn(subject));
-            if let ExprNode::Proj(_, _, major) = head {
-                if matches!(store.node(major), ExprNode::StrLit(_)) {
-                    cause = Refusal::StringLiteralMajor;
-                    break;
-                }
-            }
             let ExprNode::Const(c, _) = head else {
                 continue;
             };
             let args = store.app_args(subject);
-            if ((Some(c) == tc.env.prims.string_of_list && args.len() == 1)
-                || matches!(tc.env.get(c).map(|c| &c.kind), Some(crate::env::ConstKind::Ctor {induct, ..}) if Some(*induct) == tc.env.prims.string))
-                && matches!(store.node(other), ExprNode::StrLit(_))
-            {
-                cause = Refusal::StringLiteralExpansion;
-                break;
-            }
             if args
                 .iter()
                 .all(|&e| matches!(store.node(e), ExprNode::NatLit(_)))

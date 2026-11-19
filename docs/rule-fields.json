@@ -7550,6 +7550,217 @@
           ]
         }
       ]
+    },
+    {
+      "rule": "string-list-nil",
+      "fields": {
+        "s": "expression",
+        "xs": "expression",
+        "i": "natural"
+      },
+      "ranked": true,
+      "conclusion": "StringList(s,i,xs)",
+      "premises": [
+        {
+          "fact": "ConstType(nil,1,type(nil))",
+          "optional_equal": null
+        },
+        {
+          "fact": "ConstType(char,0,type(char))",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "string-list-cons",
+      "fields": {
+        "s": "expression",
+        "xs": "expression",
+        "tail": "expression",
+        "i": "natural",
+        "scalar": "natural"
+      },
+      "ranked": true,
+      "conclusion": "StringList(s,i,xs)",
+      "premises": [
+        {
+          "fact": "StringList(s,i+1,tail)",
+          "optional_equal": null
+        },
+        {
+          "fact": "ConstType(cons,1,type(cons))",
+          "optional_equal": null
+        },
+        {
+          "fact": "ConstType(char,0,type(char))",
+          "optional_equal": null
+        },
+        {
+          "fact": "ConstType(ofNat,0,type(ofNat))",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "string-expand",
+      "fields": {
+        "s": "expression",
+        "expanded": "expression",
+        "list": "expression",
+        "T": "expression"
+      },
+      "ranked": true,
+      "conclusion": "StringExpansion(s,expanded)",
+      "premises": [
+        {
+          "fact": "StringList(s,0,list)",
+          "optional_equal": null
+        },
+        {
+          "fact": "ConstType(ofList,0,type(ofList))",
+          "optional_equal": null
+        },
+        {
+          "fact": "Check(s,T)",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "defeq-string",
+      "fields": {
+        "a": "expression",
+        "b": "expression",
+        "expanded": "expression",
+        "normalized": "expression"
+      },
+      "ranked": true,
+      "conclusion": "DefEq(a,b)",
+      "premises": [
+        {
+          "fact": "StringExpansion(a,expanded)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Red(expanded,normalized)",
+          "optional_equal": [
+            "expanded",
+            "normalized"
+          ]
+        },
+        {
+          "fact": "DefEq(normalized,b)",
+          "optional_equal": [
+            "normalized",
+            "b"
+          ]
+        },
+        {
+          "fact": "ConstType(rightHead,0,type(rightHead))",
+          "optional_equal": null
+        }
+      ]
+    },
+    {
+      "rule": "red-proj-string",
+      "fields": {
+        "e": "expression",
+        "x": "expression",
+        "major": "expression",
+        "head": "expression",
+        "e_prime": "expression",
+        "args": "expression_array",
+        "c": "slot",
+        "k": "slot",
+        "i": "natural",
+        "j": "natural",
+        "np": "natural",
+        "nf": "natural",
+        "s": "expression",
+        "expanded": "expression"
+      },
+      "ranked": true,
+      "conclusion": "Red(e,e_prime)",
+      "premises": [
+        {
+          "fact": "Red(x,s)",
+          "optional_equal": [
+            "x",
+            "s"
+          ]
+        },
+        {
+          "fact": "CtorData(k,np,nf)",
+          "optional_equal": null
+        },
+        {
+          "fact": "StringExpansion(s,expanded)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Red(expanded,major)",
+          "optional_equal": [
+            "expanded",
+            "major"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "red-iota-string",
+      "fields": {
+        "e": "expression",
+        "e_prime": "expression",
+        "head": "expression",
+        "major": "expression",
+        "major_reduced": "expression",
+        "ctor_head": "expression",
+        "rhs": "expression",
+        "rhs_shifted": "expression",
+        "prefix_app": "expression",
+        "field_app": "expression",
+        "args": "expression_array",
+        "prefix": "expression_array",
+        "indices": "expression_array",
+        "before_major": "expression_array",
+        "through_major": "expression_array",
+        "tail": "expression_array",
+        "ctor_args": "expression_array",
+        "ctor_prefix": "expression_array",
+        "fields": "expression_array",
+        "r": "slot",
+        "k": "slot",
+        "us": "level_array",
+        "j": "natural",
+        "s": "expression",
+        "expanded": "expression"
+      },
+      "ranked": true,
+      "conclusion": "Red(e,e_prime)",
+      "premises": [
+        {
+          "fact": "RecData(r, prefix_count, index_count)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Red(major,s)",
+          "optional_equal": [
+            "major",
+            "s"
+          ]
+        },
+        {
+          "fact": "StringExpansion(s,expanded)",
+          "optional_equal": null
+        },
+        {
+          "fact": "Red(expanded,major_reduced)",
+          "optional_equal": [
+            "expanded",
+            "major_reduced"
+          ]
+        }
+      ]
     }
   ],
   "imports": [

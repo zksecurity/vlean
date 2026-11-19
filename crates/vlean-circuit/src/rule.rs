@@ -16,6 +16,7 @@ mod projection;
 mod quotient;
 mod shift;
 mod simplify;
+mod string;
 mod structure;
 pub(crate) use inductive::admission_airs;
 
@@ -768,6 +769,7 @@ impl Rule<'_> {
         match family {
             "check" | "infer" => self.typing(family == "check", form),
             "ctor" => self.ctor_field(),
+            "string" => self.string_rule(form),
             "nested" if form.starts_with("copy-") => self.nested_copy(form == "copy-ctor"),
             "nested" if form.starts_with("miss-") => self.nested_miss(form == "miss-constant"),
             "nested" if form.starts_with("expand-") => self.nested_expand(&form[7..]),
@@ -1148,8 +1150,8 @@ impl Rule<'_> {
                 self.n("e_prime")
             }
             "quot-lift" | "quot-ind" => self.quotient_reduction(form == "quot-lift"),
-            "iota" | "iota-k" | "iota-eta" => self.iota(form),
-            "proj" => self.projection_reduction(),
+            "iota" | "iota-k" | "iota-eta" | "iota-string" => self.iota(form),
+            "proj" | "proj-string" => self.projection_reduction(form == "proj-string"),
             "nat-zero" | "nat-succ" | "nat-succ-lit" => self.natural_constructor(form),
             "nat-gcd-left"
             | "nat-gcd-right"
@@ -1219,6 +1221,7 @@ impl Rule<'_> {
         self.array(false, through.clone(), before, major.clone());
         self.need(Bus::Concat, [through, tail.clone(), args]);
         match form {
+            "iota-string" => self.string_major(major, reduced.clone(), 1, 2),
             "iota-eta" => {
                 let eta = self.n("eta_target");
                 self.optional(1, Bus::Red, major, eta.clone());
@@ -1305,6 +1308,7 @@ impl Rule<'_> {
         let a = self.n("a");
         let b = self.n(if form == "eta" { "f" } else { "b" });
         match form {
+            "string" => self.string_defeq(a.clone(), b.clone()),
             "symm" => {
                 self.premise(0, Bus::DefEq, [b.clone(), a.clone()]);
             }

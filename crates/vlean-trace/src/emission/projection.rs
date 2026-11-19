@@ -240,9 +240,12 @@ impl Recording {
         };
         let mut stuck = Refusal::Other;
         let (major, red) = self.reduce_explained(tc, target, delta, &mut stuck)?;
-        if matches!(tc.env.store.node(major), ExprNode::StrLit(_)) {
-            stuck = Refusal::StringLiteralMajor;
-        }
+        let string = if matches!(tc.env.store.node(major), ExprNode::StrLit(_)) {
+            Some(self.string_major(tc, major)?)
+        } else {
+            None
+        };
+        let major = string.as_ref().map_or(major, |s| s.ctor);
         let head = tc.env.store.app_fn(major);
         let ExprNode::Const(ctor, _) = tc.env.store.node(head) else {
             return Self::unsupported("projection subject has no constructor head")
@@ -271,28 +274,33 @@ impl Recording {
             return Self::unsupported("projection constructor is missing the selected field");
         };
         let mut premises = vec![(1, self.constant_fact_rank(k)?)];
-        self.optional_red(target, major, red, 0, &mut premises)?;
         let (_, args) = self.record_spine(tc, major)?;
         self.get_expr(args, index, out)?;
-        let rank = self.push(
-            "red-proj",
-            &[
-                ("e", e as u64),
-                ("x", target as u64),
-                ("major", major as u64),
-                ("head", head as u64),
-                ("e_prime", out as u64),
-                ("args", args),
-                ("c", ind as u64),
-                ("k", ctor as u64),
-                ("i", i.into()),
-                ("j", cidx.into()),
-                ("np", num_params.into()),
-                ("nf", num_fields.into()),
-            ],
-            &premises,
-            true,
-        )?;
+        let mut row = vec![
+            ("e", e as u64),
+            ("x", target as u64),
+            ("major", major as u64),
+            ("head", head as u64),
+            ("e_prime", out as u64),
+            ("args", args),
+            ("c", ind as u64),
+            ("k", ctor as u64),
+            ("i", i.into()),
+            ("j", cidx.into()),
+            ("np", num_params.into()),
+            ("nf", num_fields.into()),
+        ];
+        let rule = if let Some(s) = string {
+            self.optional_red(target, s.literal, red, 0, &mut premises)?;
+            premises.push((2, s.expansion_rank));
+            self.optional_red(s.expanded, major, s.reduction, 3, &mut premises)?;
+            row.extend([("s", s.literal as u64), ("expanded", s.expanded as u64)]);
+            "red-proj-string"
+        } else {
+            self.optional_red(target, major, red, 0, &mut premises)?;
+            "red-proj"
+        };
+        let rank = self.push(rule, &row, &premises, true)?;
         Ok((out, rank))
     }
 }

@@ -74,7 +74,7 @@ fn real_quotient_exports_and_axioms() {
     }
 }
 
-fn rule(name: &str, fields: &[(&str, u64)]) -> RuleInstance {
+pub(super) fn rule(name: &str, fields: &[(&str, u64)]) -> RuleInstance {
     RuleInstance {
         rule: name.into(),
         rank: None,
@@ -84,7 +84,7 @@ fn rule(name: &str, fields: &[(&str, u64)]) -> RuleInstance {
             .collect::<Fields>(),
     }
 }
-fn set(r: &mut RuleInstance, key: &str, id: u64) {
+pub(super) fn set(r: &mut RuleInstance, key: &str, id: u64) {
     r.fields.insert(key.into(), Field::Integer(id));
 }
 
@@ -126,7 +126,7 @@ fn entries(c: &Certificate, mut id: u64) -> Vec<u64> {
     xs
 }
 
-fn app(c: &mut Certificate, f: u64, a: u64) -> u64 {
+pub(super) fn app(c: &mut Certificate, f: u64, a: u64) -> u64 {
     let rows = &mut c.stores.expressions.rows;
     let node = ExprNode::App {
         function: f,
@@ -198,7 +198,7 @@ fn get(c: &mut Certificate, xs: u64, i: usize) {
     }
 }
 
-fn rejected(m: &Mutations, c: &Certificate, reason: &str, expect: Expect) {
+pub(super) fn rejected(m: &Mutations, c: &Certificate, reason: &str, expect: Expect) {
     let err = vlean_refcheck::check(c).unwrap_err().to_string();
     assert!(err.contains(reason), "{err}");
     let traces = m.traces(c);

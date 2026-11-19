@@ -189,6 +189,100 @@
       },
       "command": "/root/vlean/target/step8-eta-worker /root/vlean-ext/exports/init.ndjson target/step8-eta-air-check --shard 0/100 --air --jobs 4 --delegated-memory",
       "previously_replayed_same_root": 543
+    },
+    "step6-complete-replay": {
+      "units": 586,
+      "declarations": 601,
+      "caps": {
+        "live_rows": 32768,
+        "wall_seconds": 12,
+        "private_mib": 768
+      },
+      "command": "/root/vlean/target/step6-final-worker /root/vlean-ext/exports/init.ndjson target/step6-complete-replay --jobs 4 --delegated-memory --shard 0/100",
+      "unit_classes": {
+        "ok": 544,
+        "uncovered": 0,
+        "recorder-defect": 0,
+        "replay-reject": 0,
+        "resource-limit": 42,
+        "kernel-reject": 0,
+        "not-attempted": 0,
+        "air-reject": 0
+      },
+      "classes": {
+        "ok": 559,
+        "uncovered": 0,
+        "recorder-defect": 0,
+        "replay-reject": 0,
+        "resource-limit": 42,
+        "kernel-reject": 0,
+        "not-attempted": 0,
+        "air-reject": 0
+      },
+      "refused_steps": {},
+      "wall_seconds": 53.883,
+      "peak_memory_bytes": 855785472,
+      "input_sha256": "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba",
+      "cgroup_limit_bytes": "4294967296",
+      "against_next7-control": {
+        "previously_replayed": 541,
+        "same_root": 541,
+        "left_replayed": [],
+        "changed_roots": []
+      },
+      "against_step8-eta-air-check": {
+        "previously_replayed": 543,
+        "same_root": 543,
+        "left_replayed": [],
+        "changed_roots": []
+      }
+    },
+    "step6-complete-air": {
+      "units": 586,
+      "declarations": 601,
+      "caps": {
+        "live_rows": 32768,
+        "wall_seconds": 12,
+        "private_mib": 768
+      },
+      "command": "/root/vlean/target/step6-final-worker /root/vlean-ext/exports/init.ndjson target/step6-complete-air --jobs 4 --delegated-memory --shard 0/100 --air",
+      "unit_classes": {
+        "ok": 544,
+        "uncovered": 0,
+        "recorder-defect": 0,
+        "replay-reject": 0,
+        "resource-limit": 42,
+        "kernel-reject": 0,
+        "not-attempted": 0,
+        "air-reject": 0
+      },
+      "classes": {
+        "ok": 559,
+        "uncovered": 0,
+        "recorder-defect": 0,
+        "replay-reject": 0,
+        "resource-limit": 42,
+        "kernel-reject": 0,
+        "not-attempted": 0,
+        "air-reject": 0
+      },
+      "refused_steps": {},
+      "wall_seconds": 110.781,
+      "peak_memory_bytes": 1451044864,
+      "input_sha256": "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba",
+      "cgroup_limit_bytes": "4294967296",
+      "against_next7-control": {
+        "previously_replayed": 541,
+        "same_root": 541,
+        "left_replayed": [],
+        "changed_roots": []
+      },
+      "against_step8-eta-air-check": {
+        "previously_replayed": 543,
+        "same_root": 543,
+        "left_replayed": [],
+        "changed_roots": []
+      }
     }
   },
   "quotient_cases": {
@@ -304,13 +398,43 @@
       "interactions": 317,
       "constraints": 556,
       "maximum_height_alone": 4194304
+    },
+    "after_strings": [
+      203,
+      30,
+      26285,
+      12045,
+      10428
+    ],
+    "final_primitive_addresses": 25,
+    "final_key_bound_addresses_including_quotient": 30,
+    "group_string": {
+      "width": 412,
+      "interactions": 280,
+      "constraints": 139,
+      "maximum_height_alone": 4194304
+    },
+    "literal_hash": {
+      "width": 235,
+      "interactions": 183,
+      "constraints": 216,
+      "maximum_height_alone": 8388608
+    },
+    "literal_chunk": {
+      "width": 274,
+      "interactions": 206,
+      "constraints": 252,
+      "maximum_height_alone": 8388608
     }
   },
   "reviews": [
     "Preflight quotient review verified templates, indexes, argument arities and positions. Added lower-ranked Check on each template and pinned the empty axiom set on admission and import.",
     "Second quotient specification review identified dependence on an unproved injectivity statement. Added explicit lower-ranked carrier and relation DefEq and universe-array equality. Both kinds are checked. Ind uses proof irrelevance.",
     "Trusted quotient diff review found no unsound rule. Added import substitutions and parameter-conversion cases, removed obsolete refusal paths, recorded the historical decision 44 target, and corrected the template implementation description.",
-    "Intake review called for both width boundaries, references in the intermediate range, and documentation of 28-bit ranks. Added tests and updated the API and design."
+    "Intake review called for both width boundaries, references in the intermediate range, and documentation of 28-bit ranks. Added tests and updated the API and design.",
+    "String specification review confirmed expansion shape and the three C++ callers. Added five importer-rederived pins, the literal-position scalar bus, and the two native kernel guard fixes.",
+    "Trusted String diff review found no false judgment. Added real declaration, group and negative-certificate tests including six boundary lengths and fourteen provider deletions. Fixed the right-head check to accept a separate expression ID for the same pinned constant. Updated documentation, schema defaults and table formatting. Group-string and the new buses follow the previous groups and buses. Recorded the proof-search ordering and tested the separately committed K repair and quotient fixture expectations.",
+    "Final String test review identified missing right-head address, universe and arity cases, a repeated Char occurrence and the single nonzero Nat digit. Added a definitionally equal alias with only the Address bus failing, mutations at each head occurrence, a two-argument rejection, and a NatDigit substitution. Corrected the height-bound text and removed obsolete String refusal labels."
   ],
   "structure_eta": {
     "step8-eta-air": {
@@ -478,5 +602,691 @@
       ]
     }
   },
-  "quotient_mathlib_replay_cause": "All five original certificates also failed circuit intake with a missing Concat provider (bus 61). The native K constructor and the independently inferred family used convertible parameter representatives. The recorder now selects the constructor from the recorded family, giving the exact concatenation required by red-iota-k."
+  "quotient_mathlib_replay_cause": "All five original certificates also failed circuit intake with a missing Concat provider (bus 61). The native K constructor and the independently inferred family used convertible parameter representatives. The recorder now selects the constructor from the recorded family, giving the exact concatenation required by red-iota-k.",
+  "final_replay_vs_air": {
+    "previously_replayed": 544,
+    "same_root": 544,
+    "left_replayed": [],
+    "changed_roots": []
+  },
+  "final_indexed_init": {
+    "quotient-admission": {
+      "ok": 4
+    },
+    "quotient-import": {
+      "ok": 77
+    },
+    "quotient-reduction": {
+      "ok": 44,
+      "resource-limit": 4
+    },
+    "string-literal-major": {
+      "ok": 13
+    },
+    "string-literal-expansion": {
+      "ok": 4
+    },
+    "structure-eta-major-mismatch": {
+      "ok": 9,
+      "resource-limit": 2
+    }
+  },
+  "structure_eta_indexed_init": {
+    "structure-eta-major-mismatch": {
+      "ok": 9,
+      "resource-limit": 2
+    }
+  },
+  "final_indexed_summary": {
+    "units": 157,
+    "declarations": 157,
+    "caps": {
+      "live_rows": 32768,
+      "wall_seconds": 12,
+      "private_mib": 768
+    },
+    "command": "/root/vlean/target/step6-final-worker /root/vlean-ext/exports/init.ndjson target/step6-complete-classes --jobs 4 --delegated-memory --indices target/step7-all-classes.json --air",
+    "unit_classes": {
+      "ok": 151,
+      "uncovered": 0,
+      "recorder-defect": 0,
+      "replay-reject": 0,
+      "resource-limit": 6,
+      "kernel-reject": 0,
+      "not-attempted": 0,
+      "air-reject": 0
+    },
+    "classes": {
+      "ok": 151,
+      "uncovered": 0,
+      "recorder-defect": 0,
+      "replay-reject": 0,
+      "resource-limit": 6,
+      "kernel-reject": 0,
+      "not-attempted": 0,
+      "air-reject": 0
+    },
+    "refused_steps": {},
+    "wall_seconds": 48.445,
+    "peak_memory_bytes": 1901723648,
+    "input_sha256": "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba",
+    "cgroup_limit_bytes": "4294967296"
+  },
+  "raised_quotient_reducers": {
+    "step6-quotient-raised-final": {
+      "summary": {
+        "units": 4,
+        "declarations": 4,
+        "caps": {
+          "live_rows": 262144,
+          "wall_seconds": 60,
+          "private_mib": 768
+        },
+        "command": "/root/vlean/target/step6-final-worker /root/vlean-ext/exports/init.ndjson target/step6-quotient-raised-final --indices target/step6-raised-quotient-indices.json --air --jobs 1 --seconds 60 --max-rows 262144 --delegated-memory",
+        "unit_classes": {
+          "ok": 3,
+          "uncovered": 0,
+          "recorder-defect": 0,
+          "replay-reject": 0,
+          "resource-limit": 1,
+          "kernel-reject": 0,
+          "not-attempted": 0,
+          "air-reject": 0
+        },
+        "classes": {
+          "ok": 3,
+          "uncovered": 0,
+          "recorder-defect": 0,
+          "replay-reject": 0,
+          "resource-limit": 1,
+          "kernel-reject": 0,
+          "not-attempted": 0,
+          "air-reject": 0
+        },
+        "refused_steps": {},
+        "wall_seconds": 42.706,
+        "peak_memory_bytes": 1489915904,
+        "input_sha256": "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba",
+        "cgroup_limit_bytes": "3221225472"
+      },
+      "units": [
+        {
+          "index": 19756,
+          "name": "Lean.Grind.IntModule.OfNatModule.instIsPreorderQ",
+          "class": "ok",
+          "rule_rows": 100909,
+          "sub_class": "ok",
+          "export_root": [
+            11183734,
+            426550607,
+            1123319171,
+            1574375566,
+            374102374,
+            1784649327,
+            1120792809,
+            1398258521
+          ]
+        },
+        {
+          "index": 20193,
+          "name": "Lean.Grind.Ring.OfSemiring.neg_add_cancel",
+          "class": "ok",
+          "rule_rows": 57361,
+          "sub_class": "ok",
+          "export_root": [
+            338168058,
+            1380334028,
+            1806289334,
+            1363202787,
+            98692023,
+            1267139127,
+            514456377,
+            715961870
+          ]
+        },
+        {
+          "index": 31087,
+          "name": "Lean.Grind.Ring.OfSemiring.instIsPreorderQ",
+          "class": "ok",
+          "rule_rows": 101267,
+          "sub_class": "ok",
+          "export_root": [
+            115579089,
+            1474561414,
+            1823684792,
+            312549769,
+            904133451,
+            1010321245,
+            19544679,
+            1216115655
+          ]
+        },
+        {
+          "index": 31102,
+          "name": "Lean.Grind.Ring.OfSemiring.instOrderedRingQOfLawfulOrderLTOfExistsAddOfLT",
+          "class": "resource-limit",
+          "rule_rows": null,
+          "sub_class": "live-rows",
+          "export_root": null
+        }
+      ]
+    },
+    "step6-last-quotient": {
+      "summary": {
+        "units": 1,
+        "declarations": 1,
+        "caps": {
+          "live_rows": 1048576,
+          "wall_seconds": 120,
+          "private_mib": 3072
+        },
+        "command": "/root/vlean/target/step6-final-worker /root/vlean-ext/exports/init.ndjson target/step6-last-quotient --indices target/step6-last-quotient-index.json --air --jobs 1 --seconds 120 --private-mib 3072 --max-rows 1048576 --delegated-memory",
+        "unit_classes": {
+          "ok": 1,
+          "uncovered": 0,
+          "recorder-defect": 0,
+          "replay-reject": 0,
+          "resource-limit": 0,
+          "kernel-reject": 0,
+          "not-attempted": 0,
+          "air-reject": 0
+        },
+        "classes": {
+          "ok": 1,
+          "uncovered": 0,
+          "recorder-defect": 0,
+          "replay-reject": 0,
+          "resource-limit": 0,
+          "kernel-reject": 0,
+          "not-attempted": 0,
+          "air-reject": 0
+        },
+        "refused_steps": {},
+        "wall_seconds": 48.917,
+        "peak_memory_bytes": 3164831744,
+        "input_sha256": "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba",
+        "cgroup_limit_bytes": "4294967296"
+      },
+      "units": [
+        {
+          "index": 31102,
+          "name": "Lean.Grind.Ring.OfSemiring.instOrderedRingQOfLawfulOrderLTOfExistsAddOfLT",
+          "class": "ok",
+          "rule_rows": 335976,
+          "sub_class": "ok",
+          "export_root": [
+            311727254,
+            864754977,
+            1754265836,
+            1573131545,
+            188545144,
+            354635789,
+            1584639784,
+            1942901492
+          ]
+        }
+      ]
+    }
+  },
+  "quotient_budget_regression": {
+    "step7-dom2-plain-201": [
+      {
+        "index": 6608,
+        "name": "AlternatingMap.domCoprod._proof_3",
+        "class": "ok",
+        "rule_rows": 30273,
+        "sub_class": "ok",
+        "export_root": [
+          178095802,
+          1700954456,
+          92794670,
+          658898346,
+          1879810580,
+          601392486,
+          764632993,
+          1050218495
+        ]
+      }
+    ],
+    "step7-dom2-step7-shard-worker": [
+      {
+        "index": 6608,
+        "name": "AlternatingMap.domCoprod._proof_3",
+        "class": "resource-limit",
+        "rule_rows": null,
+        "sub_class": "live-rows",
+        "export_root": null
+      }
+    ],
+    "step7-dom3-guard": [
+      {
+        "index": 6608,
+        "name": "AlternatingMap.domCoprod._proof_3",
+        "class": "ok",
+        "rule_rows": 30273,
+        "sub_class": "ok",
+        "export_root": [
+          178095802,
+          1700954456,
+          92794670,
+          658898346,
+          1879810580,
+          601392486,
+          764632993,
+          1050218495
+        ]
+      }
+    ]
+  },
+  "quoted_primitive_addresses": {
+    "Eq": "4b5f2b5950890b6c16b7e6c91918ce8b2bc08fde33a46a5f5925e4ef21d6b074",
+    "Quot": "47dffdc7543f471a31e5303f3d98db9d103984801e6c8a8e0b1dff4354bd40fb",
+    "Quot.mk": "5634949b20d79979592a673641c8988b2adb67f9376494531cd7b9c0167fcc42",
+    "Quot.lift": "0b7605e071f4d5c60a19e0a028f63c212ad3e1af2a7abec46622a4bf07910c24",
+    "Quot.ind": "56ea312d08c687490b1e805a475aee085a5292a0338348b901b683a54f16f2fd",
+    "List.nil": "47e0116600e4d98524025ecf4cd12b781b4a37df2e1d90826a95baf56c5426b1",
+    "List.cons": "2e8643a01d0d998f549cd3c32ebc3b4e2474ff271b58ae6710e305d35cef046b",
+    "Char": "0ea65db434fadb365e841dae59bdd903447d7a6855b59d991142a4663ad5afe3",
+    "String": "73700c1c0e1a45da36790fad52955ac4263f5f8d27382de837836db748d6c1da",
+    "Char.ofNat": "14a789ce3018b47c08fdb58a61df6c041a00f4f43e2589613beb1f067391397a",
+    "String.ofList": "755167083a871a9810ff624d0a9ee5b034602f1e606c8d560225af9918da04a1"
+  },
+  "worker_sha256": "bc435a1d7a848779f14e94f970d242fb4b66ad187682309d668cb57ef6a216db",
+  "port_only_differential": {
+    "shard_native": {
+      "before": {
+        "units": 586,
+        "declarations": 601,
+        "caps": {
+          "live_rows": 32768,
+          "wall_seconds": 12,
+          "private_mib": 768
+        },
+        "command": "/root/vlean/target/step8-eta-worker /root/vlean-ext/exports/init.ndjson target/step6-pre-native --shard 0/100 --native-only --jobs 4 --delegated-memory",
+        "unit_classes": {
+          "ok": 0,
+          "uncovered": 0,
+          "recorder-defect": 0,
+          "replay-reject": 0,
+          "resource-limit": 0,
+          "kernel-reject": 0,
+          "not-attempted": 0,
+          "air-reject": 0,
+          "native-ok": 586
+        },
+        "classes": {
+          "ok": 0,
+          "uncovered": 0,
+          "recorder-defect": 0,
+          "replay-reject": 0,
+          "resource-limit": 0,
+          "kernel-reject": 0,
+          "not-attempted": 0,
+          "air-reject": 0,
+          "native-ok": 601
+        },
+        "refused_steps": {},
+        "wall_seconds": 18.483,
+        "peak_memory_bytes": 981749760,
+        "input_sha256": "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba",
+        "cgroup_limit_bytes": "6442450944"
+      },
+      "after": {
+        "units": 586,
+        "declarations": 601,
+        "caps": {
+          "live_rows": 32768,
+          "wall_seconds": 12,
+          "private_mib": 768
+        },
+        "command": "/root/vlean/target/step6-port-worker /root/vlean-ext/exports/init.ndjson target/step6-port-native --shard 0/100 --native-only --jobs 4 --delegated-memory",
+        "unit_classes": {
+          "ok": 0,
+          "uncovered": 0,
+          "recorder-defect": 0,
+          "replay-reject": 0,
+          "resource-limit": 0,
+          "kernel-reject": 0,
+          "not-attempted": 0,
+          "air-reject": 0,
+          "native-ok": 586
+        },
+        "classes": {
+          "ok": 0,
+          "uncovered": 0,
+          "recorder-defect": 0,
+          "replay-reject": 0,
+          "resource-limit": 0,
+          "kernel-reject": 0,
+          "not-attempted": 0,
+          "air-reject": 0,
+          "native-ok": 601
+        },
+        "refused_steps": {},
+        "wall_seconds": 19.029,
+        "peak_memory_bytes": 740950016,
+        "input_sha256": "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba",
+        "cgroup_limit_bytes": "6442450944"
+      },
+      "changed_results": []
+    },
+    "string_native": {
+      "before": {
+        "units": 17,
+        "declarations": 17,
+        "caps": {
+          "live_rows": 32768,
+          "wall_seconds": 12,
+          "private_mib": 768
+        },
+        "command": "/root/vlean/target/step8-eta-worker /root/vlean-ext/exports/init.ndjson target/step6-pre-string-native --indices target/step6-units.json --native-only --jobs 4 --delegated-memory",
+        "unit_classes": {
+          "ok": 0,
+          "uncovered": 0,
+          "recorder-defect": 0,
+          "replay-reject": 0,
+          "resource-limit": 0,
+          "kernel-reject": 0,
+          "not-attempted": 0,
+          "air-reject": 0,
+          "native-ok": 17
+        },
+        "classes": {
+          "ok": 0,
+          "uncovered": 0,
+          "recorder-defect": 0,
+          "replay-reject": 0,
+          "resource-limit": 0,
+          "kernel-reject": 0,
+          "not-attempted": 0,
+          "air-reject": 0,
+          "native-ok": 17
+        },
+        "refused_steps": {},
+        "wall_seconds": 17.883,
+        "peak_memory_bytes": 906989568,
+        "input_sha256": "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba",
+        "cgroup_limit_bytes": "6442450944"
+      },
+      "after": {
+        "units": 17,
+        "declarations": 17,
+        "caps": {
+          "live_rows": 32768,
+          "wall_seconds": 12,
+          "private_mib": 768
+        },
+        "command": "/root/vlean/target/step6-port-worker /root/vlean-ext/exports/init.ndjson target/step6-port-string-native --indices target/step6-units.json --native-only --jobs 4 --delegated-memory",
+        "unit_classes": {
+          "ok": 0,
+          "uncovered": 0,
+          "recorder-defect": 0,
+          "replay-reject": 0,
+          "resource-limit": 0,
+          "kernel-reject": 0,
+          "not-attempted": 0,
+          "air-reject": 0,
+          "native-ok": 17
+        },
+        "classes": {
+          "ok": 0,
+          "uncovered": 0,
+          "recorder-defect": 0,
+          "replay-reject": 0,
+          "resource-limit": 0,
+          "kernel-reject": 0,
+          "not-attempted": 0,
+          "air-reject": 0,
+          "native-ok": 17
+        },
+        "refused_steps": {},
+        "wall_seconds": 18.64,
+        "peak_memory_bytes": 696672256,
+        "input_sha256": "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba",
+        "cgroup_limit_bytes": "6442450944"
+      },
+      "changed_results": []
+    },
+    "shard_emission": {
+      "before": {
+        "units": 586,
+        "declarations": 601,
+        "caps": {
+          "live_rows": 32768,
+          "wall_seconds": 12,
+          "private_mib": 768
+        },
+        "command": "/root/vlean/target/step8-k-worker /root/vlean-ext/exports/init.ndjson target/step6-k-only-keep --shard 0/100 --keep target/step6-k-only-certs --jobs 4 --delegated-memory",
+        "unit_classes": {
+          "ok": 543,
+          "uncovered": 1,
+          "recorder-defect": 0,
+          "replay-reject": 0,
+          "resource-limit": 42,
+          "kernel-reject": 0,
+          "not-attempted": 0,
+          "air-reject": 0
+        },
+        "classes": {
+          "ok": 558,
+          "uncovered": 1,
+          "recorder-defect": 0,
+          "replay-reject": 0,
+          "resource-limit": 42,
+          "kernel-reject": 0,
+          "not-attempted": 0,
+          "air-reject": 0
+        },
+        "refused_steps": {
+          "uncovered": {
+            "string-literal-major": 1
+          }
+        },
+        "wall_seconds": 56.251,
+        "peak_memory_bytes": 1365573632,
+        "input_sha256": "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba",
+        "cgroup_limit_bytes": "6442450944"
+      },
+      "after": {
+        "units": 586,
+        "declarations": 601,
+        "caps": {
+          "live_rows": 32768,
+          "wall_seconds": 12,
+          "private_mib": 768
+        },
+        "command": "/root/vlean/target/step6-port-worker /root/vlean-ext/exports/init.ndjson target/step6-port-keep --shard 0/100 --keep target/step6-port-certs --jobs 4 --delegated-memory",
+        "unit_classes": {
+          "ok": 543,
+          "uncovered": 1,
+          "recorder-defect": 0,
+          "replay-reject": 0,
+          "resource-limit": 42,
+          "kernel-reject": 0,
+          "not-attempted": 0,
+          "air-reject": 0
+        },
+        "classes": {
+          "ok": 558,
+          "uncovered": 1,
+          "recorder-defect": 0,
+          "replay-reject": 0,
+          "resource-limit": 42,
+          "kernel-reject": 0,
+          "not-attempted": 0,
+          "air-reject": 0
+        },
+        "refused_steps": {
+          "uncovered": {
+            "string-literal-major": 1
+          }
+        },
+        "wall_seconds": 55.947,
+        "peak_memory_bytes": 1075982336,
+        "input_sha256": "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba",
+        "cgroup_limit_bytes": "6442450944"
+      },
+      "changed_results": []
+    },
+    "string_emission": {
+      "before": {
+        "units": 17,
+        "declarations": 17,
+        "caps": {
+          "live_rows": 32768,
+          "wall_seconds": 12,
+          "private_mib": 768
+        },
+        "command": "/root/vlean/target/step8-k-worker /root/vlean-ext/exports/init.ndjson target/step6-k-only-string-keep --indices target/step6-units.json --keep target/step6-k-only-string-certs --jobs 4 --delegated-memory",
+        "unit_classes": {
+          "ok": 0,
+          "uncovered": 17,
+          "recorder-defect": 0,
+          "replay-reject": 0,
+          "resource-limit": 0,
+          "kernel-reject": 0,
+          "not-attempted": 0,
+          "air-reject": 0
+        },
+        "classes": {
+          "ok": 0,
+          "uncovered": 17,
+          "recorder-defect": 0,
+          "replay-reject": 0,
+          "resource-limit": 0,
+          "kernel-reject": 0,
+          "not-attempted": 0,
+          "air-reject": 0
+        },
+        "refused_steps": {
+          "uncovered": {
+            "string-literal-major": 13,
+            "string-literal-expansion": 4
+          }
+        },
+        "wall_seconds": 18.429,
+        "peak_memory_bytes": 641425408,
+        "input_sha256": "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba",
+        "cgroup_limit_bytes": "6442450944"
+      },
+      "after": {
+        "units": 17,
+        "declarations": 17,
+        "caps": {
+          "live_rows": 32768,
+          "wall_seconds": 12,
+          "private_mib": 768
+        },
+        "command": "/root/vlean/target/step6-port-worker /root/vlean-ext/exports/init.ndjson target/step6-port-string-keep --indices target/step6-units.json --keep target/step6-port-string-certs --jobs 4 --delegated-memory",
+        "unit_classes": {
+          "ok": 0,
+          "uncovered": 17,
+          "recorder-defect": 0,
+          "replay-reject": 0,
+          "resource-limit": 0,
+          "kernel-reject": 0,
+          "not-attempted": 0,
+          "air-reject": 0
+        },
+        "classes": {
+          "ok": 0,
+          "uncovered": 17,
+          "recorder-defect": 0,
+          "replay-reject": 0,
+          "resource-limit": 0,
+          "kernel-reject": 0,
+          "not-attempted": 0,
+          "air-reject": 0
+        },
+        "refused_steps": {
+          "uncovered": {
+            "string-literal-major": 13,
+            "string-literal-expansion": 4
+          }
+        },
+        "wall_seconds": 18.101,
+        "peak_memory_bytes": 963903488,
+        "input_sha256": "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba",
+        "cgroup_limit_bytes": "6442450944"
+      },
+      "changed_results": []
+    },
+    "byte_identical_certificates": 543
+  },
+  "joint_string_certificate": {
+    "export_root": "14a5a51226efc7695796fe6232ef6b16063f6a791f96918e2f2197932c648481",
+    "exports": 4,
+    "imports": 53,
+    "rule_rows": 3723,
+    "new_rules": {
+      "string-list-nil": 4,
+      "string-expand": 4,
+      "defeq-string": 2,
+      "string-list-cons": 8,
+      "red-iota-string": 1,
+      "red-proj-string": 1
+    }
+  },
+  "final_mathlib": {
+    "units": 14443,
+    "declarations": 14783,
+    "caps": {
+      "live_rows": 32768,
+      "wall_seconds": 12,
+      "private_mib": 768
+    },
+    "command": "/root/vlean/target/step6-final-worker /root/vlean-ext/exports/mathlib.ndjson target/step6-mathlib-final --shard 0/50 --working-set-mib 14336 --delegated-memory",
+    "unit_classes": {
+      "ok": 12442,
+      "uncovered": 0,
+      "recorder-defect": 0,
+      "replay-reject": 0,
+      "resource-limit": 2001,
+      "kernel-reject": 0,
+      "not-attempted": 0,
+      "air-reject": 0
+    },
+    "classes": {
+      "ok": 12765,
+      "uncovered": 0,
+      "recorder-defect": 0,
+      "replay-reject": 0,
+      "resource-limit": 2018,
+      "kernel-reject": 0,
+      "not-attempted": 0,
+      "air-reject": 0
+    },
+    "refused_steps": {},
+    "wall_seconds": 706.705,
+    "peak_memory_bytes": 11212541952,
+    "input_sha256": "e1b400ff20d16bd0146455dc09a1c984e4c6de7b9507e2a500fcca5f80e4fdfd",
+    "cgroup_limit_bytes": "15032385536"
+  },
+  "mathlib_root_comparisons": {
+    "step9/default-mathlib to step7-mathlib-final": {
+      "previously_replayed": 11858,
+      "same_root": 11857,
+      "left_replayed": [
+        [
+          374850,
+          "AlternatingMap.domCoprod._proof_3",
+          "resource-limit",
+          "live-rows"
+        ]
+      ],
+      "changed_roots": []
+    },
+    "step9/default-mathlib to step6-mathlib-final": {
+      "previously_replayed": 11858,
+      "same_root": 11858,
+      "left_replayed": [],
+      "changed_roots": []
+    },
+    "step7-mathlib-final to step6-mathlib-final": {
+      "previously_replayed": 12433,
+      "same_root": 12433,
+      "left_replayed": [],
+      "changed_roots": []
+    }
+  }
 }

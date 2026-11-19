@@ -1029,6 +1029,7 @@ impl<'a> Materializer<'a> {
                     | "check-proj"
                     | "infer-proj"
                     | "red-proj"
+                    | "red-proj-string"
                     | "defeq-struct"
                     | "eta-major"
                     | "nested-copy-ctor"
@@ -1069,7 +1070,7 @@ impl<'a> Materializer<'a> {
         for rule in &self.cert.rules {
             if matches!(
                 rule.rule.as_str(),
-                "red-iota" | "red-iota-k" | "red-iota-eta"
+                "red-iota" | "red-iota-k" | "red-iota-eta" | "red-iota-string"
             ) {
                 let Field::Integer(rhs) = rule.fields["rhs"] else {
                     unreachable!("checked rule shape");

@@ -1,15 +1,14 @@
 # vlean rule catalog
 
-Status: 2026-11-18. The native reference checker (`crates/vlean-refcheck`) and the circuit
+Status: 2026-11-19. The native reference checker (`crates/vlean-refcheck`) and the circuit
 (`crates/vlean-circuit`) implement this catalog; every rule of the inventory in section 14 has a
 display in sections 3 to 10. The rule DSL (phase D) will replace it as the source of truth.
 
-The catalog covers the stores, structural relations, typing judgments with literals and
-projections, reduction (beta, zeta, delta, `Nat.add` on literals, iota with K-like and
-structure-eta majors, projections), definitional equality (with structure eta and unit-like
-types), the admission of simple declarations and of inductive blocks (constructor-free, direct,
-staged mutual, and nested), and the batch boundary. Quotients and the other accelerated `Nat`
-operations are not covered (section 13). Section numbers `8.x` refer to `DESIGN.md`; the
+The catalog covers the stores, structural relations, typing and definitional
+equality, simple and inductive admission, and the batch boundary. Reduction
+includes the pinned Nat accelerations, iota, projections, on-demand String
+expansion and the two quotient eliminators. Section 9.4 specifies admission
+and import of the four quotient constants. Section numbers `8.x` refer to `DESIGN.md`; the
 subsection on projections and structure eta in section 8 is unnumbered for that reason.
 
 Soundness target: the typing judgment `IsDefEq` of lean4lean (`Lean4Lean/Theory/Typing/Basic.lean`,
@@ -116,7 +115,7 @@ the slot.
 Inductive, constructor, and recursor slots use the same fields, with no value. The import
 openings in section 14.2 provide their rank-zero `ConstType` and the inductive facts `IndData`,
 `CtorData`, `RecData`, `RecK`, and `RecItem`; the admission rules of sections 9.1 to 9.3 provide
-them at an admission rank. Only definitions provide `ConstValue`.
+them at an admission rank. Only definitions provide `ConstValue`. The four quotient kinds have no value and use the fixed interfaces in section 9.4.
 
 ## 3. Structural relations
 
@@ -1206,7 +1205,7 @@ arguments after the major premise. The rule item binds the right-hand side and f
 `k`'s address at its position, and the admission of `r` validated that rule (the computation rule
 of Lean's construction), so `e ≡ e'` by the recursor's computation equation. Because
 `len(fields)` is in the digest, the field split is the rule's. For a natural literal major, the optional reduction premise can end with
-`red-nat-zero` or `red-nat-succ`. String literal expansion remains uncovered.
+`red-nat-zero` or `red-nat-succ`. A String literal uses the String-specific iota rule below.
 
 `red-iota-k` is the kernel's `to_cnstr_when_K`: for a K recursor (one type in `Prop` with one
 constructor without fields), the major premise is replaced by the constructor applied to the
@@ -1359,6 +1358,40 @@ structure eta then gives `a ≡ k params (proj 0 a) … ≡ b`. `defeq-unit` is 
 (one constructor without fields), and `b` has the same type, so both equal `k params` by
 structure eta with zero fields. `eta-major` gives `a ≡ b` by structure eta, and `b` is a
 constructor application, so `red-iota-eta` may compute with it.
+
+### String literal expansion
+
+```
+string-list-nil    i=length(s), xs=List.nil.{0} Char             ==> StringList(s,i,xs)
+string-list-cons   scalar(s,i)=d, StringList(s,i+1,tail),
+                   xs=List.cons.{0} Char (Char.ofNat (nat d)) tail ==> StringList(s,i,xs)
+string-expand      Check(s,T), StringList(s,0,list),
+                   expanded=String.ofList list                   ==> StringExpansion(s,expanded)
+```
+
+For a literal s of length n in Unicode scalar values, StringList(s,i,xs)
+identifies the list representing its suffix from i. At i=n the list is
+exactly `List.nil.{0} Char`. The cons case opens `List.cons.{0} Char
+(Char.ofNat d) tail`, requires StringList(s,i+1,tail) at a smaller
+rank and looks up scalar(s,i) in the authenticated literal store.
+The Nat literal d has no digits for zero and exactly one digit equal to the
+scalar otherwise. The heads of Char, Char.ofNat and String.ofList have empty
+universe lists. Each constructor or function used here has the fixed Init
+address and supplies its type at a strictly smaller rank. Thus induction
+on the certificate rank and the authenticated position fixes the entire list,
+including repeated scalars and the empty list.
+
+`string-expand` checks the literal's type at a lower rank and wraps
+StringList(s,0,list) in exactly `String.ofList list`. It provides only
+StringExpansion(s,expanded). Three rules consume that judgment.
+`defeq-string` requires its right side to apply a lower-ranked, address-pinned String.ofList
+head to one argument and checks optional lower-ranked reduction of the
+expansion and equality to the right side. Symmetry permits either
+orientation. Both major-premise rules certify any reduction to the
+literal and from its expansion to the constructor. `red-proj-string`
+then applies the ordinary projection premises, and `red-iota-string`
+the ordinary iota premises. Each conclusion follows by substituting the
+kernel's literal representation at the corresponding operation.
 
 ## 9. Admission
 
@@ -2630,7 +2663,7 @@ rule of the theory and vlean needs none.
 | `reduce_nat` for unary `Nat.succ` | `red-nat-succ-lit`, section 7.1 |
 | `reduce_bin_nat_pred` for `Nat.beq` | `red-nat-beq-{true,less,greater}`, section 7.1 |
 | `reduce_bin_nat_op`, `reduce_pow`, and shifts | sub, mul, div, mod, gcd, pow, land, lor, xor, shiftLeft and shiftRight rules, section 7.1 |
-| `try_string_lit_expansion`, string literal majors in `inductive_reduce_rec` | not covered (section 13) |
+| `try_string_lit_expansion`, String literal majors in iota and projection | `defeq-string`, `red-iota-string` and `red-proj-string` |
 | quotient reduction (`quot_reduce_rec`) | `red-quot-lift` and `red-quot-ind`, section 9.4 |
 | `add_inductive` and `elim_nested_inductive_fn` (`inductive.cpp`) | admission, sections 9.1 to 9.3 |
 | `mdata` | stripped at import |
@@ -2648,9 +2681,6 @@ tracer of step 5 checks this empirically), not on a translation of lean4lean der
 
 ## 13. Not covered
 
-- The conversion of a `String` literal major premise to a constructor application in iota
-  reduction, and `try_string_lit_expansion` (milestone C2).
-- A declaration that needs one of these has no certificate; nothing unsound follows.
 - Open: whether `Infer` facts are worth keeping separate from `Check` facts or should be derived
   only through `infer-check` and the `Infer` forms the eta and irrelevance rules need.
 
@@ -3081,6 +3111,12 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `adm-quot-ind` | C: `c, eq`; E: `S` | `Admitted(c)` @r | 0: `ConstType(eq,1,type(eq))`; 1: `Check(type(c),S)` |
 | `red-quot-lift` | C: `c, k`; E: `e, e_prime, head, ctor_head, major, mk, function, x, fx, alpha, ctor_alpha, relation, ctor_relation`; EA: `args, prefix, through, tail, ctor_args`; LA: `first, vs` | `Red(e,e_prime)` @r | 0: `ConstType(c,u(c),type(c))`; 1: `ConstType(k,1,type(k))`; 2: `Red(major,mk)` ? (`major=mk`); 3: `DefEq(alpha,ctor_alpha)` ? (`alpha=ctor_alpha`); 4: `DefEq(relation,ctor_relation)` ? (`relation=ctor_relation`); 5: `LvlEqA(first,vs)` ? (`first=vs`) |
 | `red-quot-ind` | C: `c, k`; E: `e, e_prime, head, ctor_head, major, mk, function, x, fx, alpha, ctor_alpha, relation, ctor_relation`; EA: `args, prefix, through, tail, ctor_args`; LA: `first, vs` | `Red(e,e_prime)` @r | 0: `ConstType(c,u(c),type(c))`; 1: `ConstType(k,1,type(k))`; 2: `Red(major,mk)` ? (`major=mk`); 3: `DefEq(alpha,ctor_alpha)` ? (`alpha=ctor_alpha`); 4: `DefEq(relation,ctor_relation)` ? (`relation=ctor_relation`); 5: `LvlEqA(first,vs)` ? (`first=vs`) |
+| `string-list-nil` | E: `s, xs`; N: `i` | `StringList(s,i,xs)` @r | 0: `ConstType(nil,1,type(nil))`; 1: `ConstType(char,0,type(char))` |
+| `string-list-cons` | E: `s, xs, tail`; N: `i, scalar` | `StringList(s,i,xs)` @r | 0: `StringList(s,i+1,tail)`; 1: `ConstType(cons,1,type(cons))`; 2: `ConstType(char,0,type(char))`; 3: `ConstType(ofNat,0,type(ofNat))` |
+| `string-expand` | E: `s, expanded, list, T` | `StringExpansion(s,expanded)` @r | 0: `StringList(s,0,list)`; 1: `ConstType(ofList,0,type(ofList))`; 2: `Check(s,T)` |
+| `defeq-string` | E: `a, b, expanded, normalized` | `DefEq(a,b)` @r | 0: `StringExpansion(a,expanded)`; 1: `Red(expanded,normalized)` ? (`expanded=normalized`); 2: `DefEq(normalized,b)` ? (`normalized=b`); 3: `ConstType(rightHead,0,type(rightHead))` |
+| `red-proj-string` | E: `e, x, major, head, e_prime, s, expanded`; EA: `args`; C: `c, k`; N: `i, j, np, nf` | `Red(e,e_prime)` @r | 0: `Red(x,s)` ? (`x=s`); 1: `CtorData(k,np,nf)`; 2: `StringExpansion(s,expanded)`; 3: `Red(expanded,major)` ? (`expanded=major`) |
+| `red-iota-string` | E: `e, e_prime, head, major, major_reduced, ctor_head, rhs, rhs_shifted, prefix_app, field_app, s, expanded`; EA: `args, prefix, indices, before_major, through_major, tail, ctor_args, ctor_prefix, fields`; C: `r, k`; LA: `us`; N: `j` | `Red(e,e_prime)` @r | 0: `RecData(r, prefix_count, index_count)`; 1: `Red(major,s)` ? (`major=s`); 2: `StringExpansion(s,expanded)`; 3: `Red(expanded,major_reduced)` ? (`expanded=major_reduced`) |
 
 ### 14.2 Import info fields
 

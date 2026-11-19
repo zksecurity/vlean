@@ -9,6 +9,7 @@ mod nested;
 pub(crate) use nested::{seed_publication, Seeds};
 mod projection;
 mod quotient;
+mod string;
 mod structure;
 use crate::structural::{Fact as StructuralFact, LevelShape, Structural};
 use crate::{canonical, natural, number, require, Error, Result, Stores};
@@ -31,6 +32,8 @@ enum Fact {
     ProjResult([u64; 7]),
     EtaFields(Id, Id, Id, u64),
     EtaMajor(Id, Id),
+    StringList(Id, u64, Id),
+    StringExpansion(Id, Id),
     EtaData(Id),
     Admitted(Id),
     FamilyType(Id, Id, u64),
@@ -202,7 +205,9 @@ impl Facts {
         } else if name.starts_with("red-") {
             replay.reduction(hashes)?
         } else if name.starts_with("defeq-") {
-            replay.equality()?
+            replay.equality(hashes)?
+        } else if name.starts_with("string-") {
+            replay.string_rule(hashes)?
         } else if name.starts_with("proj-cursor-") {
             replay.projection_cursor()?
         } else if name.starts_with("proj-result-") {
@@ -904,8 +909,8 @@ impl Replay<'_, '_> {
             "red-quot-lift" | "red-quot-ind" => {
                 self.quotient_reduction(self.row.rule == "red-quot-lift", hashes)?
             }
-            "red-iota" | "red-iota-k" | "red-iota-eta" => self.iota(hashes)?,
-            "red-proj" => self.projection_reduction()?,
+            "red-iota" | "red-iota-k" | "red-iota-eta" | "red-iota-string" => self.iota(hashes)?,
+            "red-proj" | "red-proj-string" => self.projection_reduction()?,
             "red-nat-zero" | "red-nat-succ" | "red-nat-succ-lit" => {
                 self.natural_constructor(hashes)?
             }
@@ -1007,6 +1012,7 @@ impl Replay<'_, '_> {
                 )?;
                 self.iota_k(rec, len("ctor_args")?, levels, len("indices")?)?;
             }
+            "red-iota-string" => self.string_major(n("major"), n("major_reduced"), 1, 2)?,
             "red-iota-eta" => {
                 self.optional_red(1, n("major"), n("eta_target"))?;
                 self.premise(2, Fact::EtaMajor(n("eta_target"), n("major_reduced")))?;
@@ -1067,13 +1073,14 @@ impl Replay<'_, '_> {
         ))
     }
 
-    fn equality(&self) -> Result<Fact> {
+    fn equality(&self, hashes: &mut Digests<'_>) -> Result<Fact> {
         use Fact::{DefEq, Infer, Leq, LevelArraysEqual, Red};
         let n = |field| self.n(field);
         let a = n("a");
         let rule = self.row.rule.as_str();
         let b = if rule == "defeq-eta" { n("f") } else { n("b") };
         match rule {
+            "defeq-string" => self.string_defeq(a, b, hashes)?,
             "defeq-struct" => self.structure_equality(a, b)?,
             "defeq-proj" => {
                 let shape = |target| ExprNode::Proj {

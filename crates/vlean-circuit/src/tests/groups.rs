@@ -37,7 +37,7 @@ use crate::{
 /// The recursion verifier's limit on the AIRs of a child key (`VerifierSubCircuit`).
 const RECURSION_AIR_LIMIT: usize = 256;
 /// The kernel's own budget, leaving room for more rule AIRs below the limit.
-const AIR_TARGET: usize = 202;
+const AIR_TARGET: usize = 203;
 
 const LOGUP: &str = "LogUp multiset equality check failed.";
 
@@ -1200,4 +1200,58 @@ fn quotient_member_constraint_and_interaction_inventory() {
             (76, 11)
         ]
     );
+}
+
+#[test]
+fn string_member_constraints_and_interactions_cover_real_rows() {
+    let fixture = Fixture::from_source(super::string::SOURCE, super::string::EXPORTS);
+    let (air, g, rows) = fixture
+        .member_rows()
+        .into_iter()
+        .find(|(_, g, _)| g.name == "group-string")
+        .unwrap();
+    let seen: std::collections::BTreeSet<_> = rows.into_iter().map(|(_, member)| member).collect();
+    assert_eq!(seen.len(), 6);
+    check_standalone(&fixture);
+    let entries: Vec<_> = g
+        .members()
+        .iter()
+        .map(|s| {
+            let w = TraceWidth {
+                preprocessed: None,
+                cached_mains: vec![],
+                common_main: s.width(),
+            };
+            (
+                get_symbolic_builder::<F, _>(s, &w)
+                    .constraints()
+                    .constraints
+                    .len(),
+                s.bus_roles().count(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        entries,
+        [(45, 31), (80, 53), (38, 28), (52, 34), (81, 55), (109, 79)]
+    );
+    for (n, i, interactions, constraints) in [
+        ("literal-hash", 6, 183, 216),
+        ("literal-chunk", 8, 206, 252),
+    ] {
+        let (table, _) = fixture.circuit.locate(n).unwrap();
+        let key = &fixture.vk.inner.per_air[table].symbolic_constraints;
+        assert_eq!(key.constraints.constraint_idx.len(), constraints);
+        assert_eq!(key.interactions.len(), interactions);
+        assert_eq!(
+            key.interactions
+                .iter()
+                .filter(|s| s.bus_index == Bus::StringScalar.index())
+                .count(),
+            i
+        );
+    }
+    let key = &fixture.vk.inner.per_air[air].symbolic_constraints;
+    assert_eq!(key.constraints.constraint_idx.len(), 139);
+    assert_eq!(key.interactions.len(), 280);
 }

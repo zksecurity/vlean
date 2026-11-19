@@ -57,12 +57,19 @@ impl Recording {
         } else {
             (eta_target, red)
         };
-        let reduced = if replace {
+        let string = if matches!(tc.env.store.node(eta_target), ExprNode::StrLit(_)) {
+            Some(self.string_major(tc, eta_target)?)
+        } else {
+            None
+        };
+        let reduced = if let Some(s) = &string {
+            s.ctor
+        } else if replace {
             eta_target
         } else {
             tc.recursor_eta_major(&info, eta_target)?
         };
-        let (reduced, eta_rank) = if reduced != eta_target {
+        let (reduced, eta_rank) = if string.is_none() && reduced != eta_target {
             let (expanded, rank) = self.record_eta_major(tc, eta_target, reduced)?;
             (expanded, Some(rank))
         } else {
@@ -70,15 +77,8 @@ impl Recording {
         };
         let ctor_head = tc.env.store.app_fn(reduced);
         let ExprNode::Const(ctor, _) = tc.env.store.node(ctor_head) else {
-            return Self::unsupported("major premise has no constructor head").map_err(|e| {
-                e.with_refusal(
-                    if matches!(tc.env.store.node(reduced), ExprNode::StrLit(_)) {
-                        Refusal::StringLiteralMajor
-                    } else {
-                        stuck
-                    },
-                )
-            });
+            return Self::unsupported("major premise has no constructor head")
+                .map_err(|e| e.with_refusal(stuck));
         };
         let Some((index, rule)) = rules.iter().enumerate().find(|(_, r)| r.ctor == ctor) else {
             return Self::unsupported("major premise has no computation rule")
@@ -148,6 +148,12 @@ impl Recording {
                 &mut row,
             )?;
             "red-iota-k"
+        } else if let Some(s) = string {
+            self.optional_red(major, s.literal, red, 1, &mut premises)?;
+            premises.push((2, s.expansion_rank));
+            self.optional_red(s.expanded, s.ctor, s.reduction, 3, &mut premises)?;
+            row.extend([("s", s.literal as u64), ("expanded", s.expanded as u64)]);
+            "red-iota-string"
         } else if let Some(rank) = eta_rank {
             self.optional_red(major, eta_target, red, 1, &mut premises)?;
             premises.push((2, rank));

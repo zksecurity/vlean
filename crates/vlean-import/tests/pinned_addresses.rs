@@ -1,7 +1,7 @@
 //! The pinned primitive addresses of `vlean_hash` are the importer's addresses of the real `Init`
 //! declarations. `tests/lean/LiteralAdmission.ndjson` is a Lean v4.36.0 export whose dependency
-//! closure contains `Nat`, `String`, `Nat.zero`, `Nat.succ`, `Nat.add`, `Nat.ble`,
-//! `Bool.true` and `Bool.false` as defined in `Init`.
+//! closure contains the literal types, String expansion constants and initial Nat primitives.
+//! The remaining Nat operations and the quotient package use their own export fixtures.
 
 use std::io::Cursor;
 
@@ -38,6 +38,15 @@ fn pinned_primitive_addresses_match_the_init_export() {
         );
     }
     assert_eq!(address(&importer, "String"), hash::string_address());
+    for (name, expected) in [
+        ("Char", hash::char_address()),
+        ("Char.ofNat", hash::char_of_nat_address()),
+        ("List.nil", hash::list_nil_address()),
+        ("List.cons", hash::list_cons_address()),
+        ("String.ofList", hash::string_of_list_address()),
+    ] {
+        assert_eq!(address(&importer, name), expected, "{name}");
+    }
 }
 
 #[test]

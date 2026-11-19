@@ -89,7 +89,7 @@ Read from `openvm-org/stark-backend` at `a6b4761` (v2.1.0) and `openvm-org/openv
 | The recursive verifier enforces only the second bound on its child, and refuses at construction any child key with a height constraint that the bound does not imply. | Every `count_weight` in K must be 0 or 1 (sections 8.2 and 10). This is sufficient; the exact criterion is in section 10.3, item 5. |
 | The leaf and internal aggregation presets assume at most 50 AIRs, 100 interactions and 1,000 constraints per AIR, 2,000 columns, and heights up to 2^21 (leaf) or 2^19 (internal). | The link and join circuits must fit these or carry their own soundness calculation (section 10). |
 | One proof covers many AIRs with independent power-of-two heights. An AIR can be absent from a proof unless registered with `add_required_air`. | Rule AIRs that a batch does not use cost nothing. Obligations must never live only in an optional AIR (section 12). |
-| App preset assumptions for 100-bit security: at most 100 AIRs, 30,000 columns, 2^24 rows per AIR, 2048 x 2^24 stacked cells. | The kernel inventory (201 AIRs, section 8.13) exceeds the AIR count assumption (section 11.10). Phase D tracks the production parameter budget. |
+| App preset assumptions for 100-bit security: at most 100 AIRs, 30,000 columns, 2^24 rows per AIR, 2048 x 2^24 stacked cells. | The kernel inventory (203 AIRs, section 8.13) exceeds the AIR count assumption (section 11.10). Phase D tracks the production parameter budget. |
 | No zero knowledge anywhere in the backend. | Matches the non-goal. |
 | `openvm-recursion-circuit` provides `VerifierSubCircuit`, a set of 39 AIRs that verifies stark-backend proofs for any child verifying key. Its tests verify non-VM fixture AIRs. | We can verify kernel-circuit proofs recursively without touching the VM. |
 | The aggregation layer around it (`openvm-continuations`, `VmPvsAir`) is VM-specific. | We write our own aggregation AIRs (section 10). |
@@ -958,19 +958,25 @@ Open questions 2 and 10 cover what remains to be confirmed here.
   `docs/rules.md` gives each relation and its uniqueness argument.
 - The pinned v4.36.0 kernel accelerates one unary natural operation, `Nat.succ`.
   Applications of `Nat.log2` reduce through the exported definition.
-- **String literals.** Expanded to `String.ofList` of characters on demand, at the three places the
-  kernel does so.
-- **Primitive identities.** K pins 20 addresses. Literal typing uses `Nat` and
+- **String literals.** A literal of length n expands to `String.ofList` applied to
+  a list of n characters. Each `Char.ofNat` argument is the Nat literal for the
+  Unicode scalar at that position. The list constructors take universe zero.
+  The literal header and each overflow chunk publish the scalar together with its
+  position and expression identifier. Equality, iota and projection are the
+  three consumers of the ranked expansion fact (section 11.20).
+- **Primitive identities.** K pins 25 primitive addresses. Literal typing uses `Nat` and
   `String`; constructor and predicate results use `Nat.zero`, `Nat.succ`,
   `Bool.true`, and `Bool.false`. Binary reductions pin `Nat.add`, `Nat.ble`,
   `Nat.beq`, `Nat.sub`, `Nat.mul`, `Nat.div`, `Nat.mod`, `Nat.gcd`, `Nat.pow`,
   `Nat.land`, `Nat.lor`, `Nat.xor`, `Nat.shiftLeft`, and `Nat.shiftRight`.
+  String expansion adds `List.nil`, `List.cons`, `Char`, `Char.ofNat` and `String.ofList`.
   Each arithmetic rule looks up its slot with eight constant address limbs.
   The verifying key binds these identities by construction (decision 22).
   The importer rederives them from the pinned Lean v4.36.0 exports in
   `crates/vlean-import/tests/pinned_addresses.rs`. The reference-checker test
   `primitive_addresses` exercises each primitive rule. The circuit crate's `primitive_pins` tests exercise
-  both checkers on all 20 substituted addresses. For each binary rule the
+  both checkers on the original 20 substituted addresses. The test
+  `string_primitives_require_their_own_imported_addresses` substitutes all five additional pins. For each binary rule the
   two operations agree on the selected operands. For literal types and
   constructors the tests substitute the other type or constructor and
   supply its genuine constant-type premise. Each certificate fails replay
@@ -978,7 +984,7 @@ Open questions 2 and 10 cover what remains to be confirmed here.
 
 The quotient rules bind five additional constant identities, the address of
 the canonical Eq block member and the four addresses derived from its quotient
-package. These are key constants. The importer test derives all five from
+package. Together with the 25 primitives, these give 30 key-bound addresses. The importer test derives all five from
 the pinned export and checks each member's info digest.
 
 ### 8.11 Batch boundary and public values
@@ -1253,11 +1259,13 @@ rules consume, form `group-reduction-helpers` (until 2026-11-18 they were member
 `group-structural` and `group-direct`). The hot base calculus stays one AIR per rule: stores, expression and level digests,
 `inst-*`, `abs-*`, `linst*`, `get-*`, `spine-*`, the level rules, `check-*`, `infer-*`, the base
 `red-*` and `defeq-*` rules, and the admission rules of axioms, definitions, theorems, and opaque
-constants. The warm rules `red-iota*`, the projection rules, and the structure eta rules stay
-standalone too. The largest arithmetic group has 948 interactions. Each group preserves its members' messages.
+constants. The original iota, projection and structure eta rules stay standalone.
+The two reductions with a String major belong to the cold String group. The largest arithmetic group has 948 interactions. Each group preserves its members' messages.
 
 | Group | Members | Columns | Interactions | Constraints |
 |---|---|---:|---:|---:|
+| `group-quotient` | four quotient admissions, two reductions and four import openings | 405 | 317 | 556 |
+| `group-string` | two list suffix rules, expansion, equality, projection and iota | 412 | 280 | 139 |
 | `group-family-member` | `adm-family`, `family-ctor` | 886 | 336 | 235 |
 | `group-admission` | `adm-empty`, `adm-direct`, `adm-direct-prop`, `adm-family-type`, `adm-family-block`, `direct-start` | 472 | 285 | 316 |
 | `group-direct` | `direct-nullary`, `direct-unary`, `direct-field`, `ctor-field` | 543 | 214 | 458 |
@@ -1333,13 +1341,14 @@ that admits an inductive. The test `standalone_consumers_activate_only_hot_path_
 bus that a standalone AIR looks up and only group members provide must be provided by
 `group-nat-add` or `group-reduction-helpers`.
 
-**Current inventory, measured with app(24).** K has 202 AIRs (173 standalone,
-29 groups with 225 members), 25,859 main columns, 11,751 interactions and
-10,275 constraints. Before quotients the respective counts were 201, 28,
-25,454, 11,434 and 9,719. The maxima per AIR are 886 columns, 948 interactions and
+**Current inventory, measured with app(24).** K has 203 AIRs (173 standalone,
+30 groups with 231 members), 26,285 main columns, 12,045 interactions and
+10,428 constraints. After quotients and before Strings the counts were
+202 AIRs, 29 groups, 25,859 columns, 11,751 interactions and 10,275 constraints.
+Before quotients they were 201, 28, 25,454, 11,434 and 9,719. The maxima per AIR are 886 columns, 948 interactions and
 696 constraints. At `d80892e` K had 198 AIRs, 25 groups, 24,596 columns,
 9,349 interactions and 7,920 constraints, with maxima of 886, 336 and 471.
-K meets the local 202-AIR test bound. The key-specific calculation at a
+K meets the local 203-AIR test bound. The key-specific calculation at a
 stacked height of 2^24 gives 100.089831 bits. Section 11.16 records the
 measured leaf shape. The nested
 specification fold and the seal are three new groups (`group-nested-spec`, `group-nested-seal`,
@@ -1371,6 +1380,25 @@ even when another constraint implies the removed one.
 | Each of the four import openings | 76 | 11 | inventory, `quotient_imports_pin_the_core_and_the_slot` |
 | All ten selectors, their polynomial rewrites and provider guards | 556 distinct constraints in group | 317 in group | `quotient_members_select_the_standalone_rule_on_real_rows`, `an_unselected_member_counts_nothing`, group key/standalone tests and group inventory |
 
+The String group and both literal tables have the following deletion checks.
+`string_member_constraints_and_interactions_cover_real_rows` checks each
+member's raw assertion and interaction counts, the two literal keys and the
+group key. Removing a single entry changes its measured count. It also
+compares the standalone and selected polynomials on real rows and on individual
+column changes. The following tests check the meaning of the entries.
+
+| Row or interaction | Raw constraints | Interactions | Additional covering test |
+|---|---:|---:|---|
+| `string-list-nil` | 45 | 31 | `string_suffix_binds_length_and_each_scalar_to_its_position` checks the end position |
+| `string-list-cons` | 80 | 53 | The same test changes one scalar and its character. `string_suffix_rejects_wrong_kinds_universes_and_disconnected_expansions` checks the literal, digit, levels and suffix link |
+| `string-expand` | 38 | 28 | `string_primitives_require_their_own_imported_addresses` changes the wrapper and the four list and character pins |
+| `defeq-string` | 52 | 34 | `string_expansion_is_scoped_to_its_consumers` checks the right head and rejects using expansion as a general reduction. `string_equality_requires_the_pinned_right_head_even_on_a_convertible_alias` isolates the address check |
+| `red-proj-string` | 81 | 55 | `string_certificates_cover_the_three_kernel_sites` uses the constructor field certified by projection. `string_major_reductions_require_their_own_expansion` removes the matching expansion |
+| `red-iota-string` | 109 | 79 | The same two tests check the minor premise selected by `String.rec` and its ranked expansion |
+| Six selectors and their scoped members | 139 distinct in group | 280 in group | Standalone comparison, selector and key-count tests |
+| `literal-hash`, six scalar providers | 216 distinct in table | 183 in table | `string_lists_cross_the_inline_and_chunk_boundaries` deletes each provider separately and observes the missing scalar message |
+| `literal-chunk`, eight scalar providers | 252 distinct in table | 206 in table | The same test includes the last scalar in a full chunk and the first in the next |
+
 **Interaction capacity.** With the app(24) key, the total across active AIRs
 of interaction slots times effective height must be below the BabyBear order
 p = 2,013,265,921 (sections 8.12 and 12.1). Thus an AIR with n interactions
@@ -1378,9 +1406,9 @@ has at most floor((p−1)/n) rows even before accounting for other tables.
 At its measured width of 948 slots, `group-natural-product` has a maximum
 power-of-two height of 2^21 under this bound.
 For the two largest standalone tables by interaction count, `literal-chunk`
-(198) and `literal-hash` (177), the corresponding height is 2^23. For
-`expression-2` (116) it is 2^24. The first three bounds are below the leaf
-preset's 2^24 height ceiling. Other active tables share the same budget.
+(206) and `literal-hash` (183), the corresponding height is 2^23. For `group-string` (280) and `group-quotient` (317) the height is 2^22. For
+`expression-2` (116) it is 2^24. The natural-product, literal, quotient and String tables all have interaction bounds below
+the leaf preset's 2^24 height ceiling. Other active tables share the same budget.
 The backend includes the global and per-bus bounds in its key and checks the
 height inequalities in the verifier as described in section 10.2 (`stark-backend/src/keygen/mod.rs` and
 `stark-backend/src/verifier/mod.rs`).
@@ -4914,6 +4942,57 @@ The existing `eta-major` and `red-iota-eta` rules then apply. Of the eleven
 former Init failures, nine passed replay and AIR at the 32,768-row cap.
 All eleven passed with a 262,144-row and 30-second diagnostic cap. The largest
 certificate had 35,448 rule rows. Both shard gates retained all 543 export roots.
+
+### 11.20 String literals and the final shard gates
+
+The pinned C++ kernel compares the function of the opposing application with
+`String.ofList` at empty universes. The Rust port previously compared the name
+alone. In iota, C++ normalizes the expanded String with the same reduction
+mode used for the major. The port previously used full weak-head normalization
+in cheap mode. Both paths now follow Lean v4.36.0. A native regression test
+applies the malformed universe list to the real definition and compares cheap
+and full reduction of the same `String.rec` application.
+
+Measured in isolation, changing those two port branches preserved the native
+results of all 586 Init units (601 declarations) in shard 0/100 and the 17
+indexed String units. In emission, all 543 certificates produced on the
+shard were byte-identical. All 17 indexed units still stopped at the original
+recorder refusal in this comparison. Adding the six certificate rules then
+recovered all four literal-equality units and all 13 literal-major units at
+default caps, including table-level debugging. The joint String fixture
+also checks the empty literal, NUL, a repeated scalar and U+1F642 against
+the export cores. Separate fixtures reach lengths 1, 6, 7, 14 and 15.
+
+During certificate search the recorder tries the guarded equality while the
+opposing application still exposes `String.ofList`. The native kernel uses
+the test after lazy delta. Both paths require the same application shape and
+the certificate supplies the required lower-ranked reduction and equality.
+A separate right-hand head with the same address and empty universe list
+is accepted.
+
+The final Init replay and four-worker AIR gates each accepted 544 units and
+capped 42. All 541 preflight export roots and all 543 post-quotient roots
+were identical across the successful gates. The 157 indexed Init units from
+the original six classes yielded 151 successes and six row caps. The capped
+units comprise four quotient reductions and two structure-eta applications.
+All six passed both checkers at raised caps. The largest quotient reducer,
+`Lean.Grind.Ring.OfSemiring.instOrderedRingQOfLawfulOrderLTOfExistsAddOfLT`,
+used 335,976 rule rows and 3,164,831,744 bytes peak scope memory in isolation.
+
+A Mathlib comparison with the step 9 shard identified one previously
+successful declaration, `AlternatingMap.domCoprod._proof_3`, that exceeded
+32,768 live rows during speculative quotient reduction. The native major
+stayed stuck. Checking its native weak-head form before recording restored
+the original 30,273 rule rows and export root in both checkers. The rule
+still requires a certified reduction of the major when a quotient step fires.
+
+Measured on the final Mathlib shard 0/50, 12,765 declarations replayed
+and 2,018 were capped out of 14,783. There were zero uncovered declarations
+and zero replay rejections. The replay-only scan took 706.705 seconds and
+peaked at 11,212,541,952 bytes in a 14 GiB scope. All 11,858 successful
+step 9 unit roots and all 12,433 successful post-quotient unit roots matched.
+A unit can contain several declarations in an inductive block. The JSON
+report gives both denominators and each comparison by unit index.
 
 ## 12. Security checklist
 

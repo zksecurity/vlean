@@ -26,8 +26,6 @@ pub struct KernelError(pub String, ErrorKind, Refusal);
 pub enum Refusal {
     NatOperation(&'static str),
     NatSuccLiteral,
-    StringLiteralExpansion,
-    StringLiteralMajor,
     TheoremUnfolding,
     StructureEtaMajorMismatch,
     Other,
@@ -37,8 +35,6 @@ impl Refusal {
         match self {
             Self::NatOperation(op) => op,
             Self::NatSuccLiteral => "Nat.succ",
-            Self::StringLiteralExpansion => "string-literal-expansion",
-            Self::StringLiteralMajor => "string-literal-major",
             Self::TheoremUnfolding => "theorem-unfolding",
             Self::StructureEtaMajorMismatch => "structure-eta-major-mismatch",
             Self::Other => "other",
@@ -888,7 +884,7 @@ impl<'a> TypeChecker<'a> {
     }
 
     /// `string_lit_to_constructor`
-    fn string_lit_to_constructor(&mut self, e: E) -> R<E> {
+    pub(crate) fn string_lit_to_constructor(&mut self, e: E) -> R<E> {
         let ExprNode::StrLit(i) = self.node(e) else {
             unreachable!()
         };
@@ -1020,7 +1016,10 @@ impl<'a> TypeChecker<'a> {
             ExprNode::StrLit(_) => {
                 let c = self.string_lit_to_constructor(major)?;
                 crate::fragment::observe_gap("string-iota-major");
-                major = self.whnf(c)?;
+                major = match cheap {
+                    Some((cr, cp)) => self.whnf_core(c, cr, cp)?,
+                    None => self.whnf(c)?,
+                };
             }
             _ => {
                 let ind = self.major_induct(&rec);
@@ -1889,7 +1888,8 @@ impl<'a> TypeChecker<'a> {
     /// `try_string_lit_expansion_core`
     fn try_string_lit_expansion_core(&mut self, t: E, s: E) -> R<LBool> {
         if let (ExprNode::StrLit(_), ExprNode::App(f, _)) = (self.node(t), self.node(s)) {
-            if self.is_const_named(f, self.env.prims.string_of_list) {
+            if matches!(self.node(f), ExprNode::Const(name, ls) if Some(name) == self.env.prims.string_of_list && self.env.store.llist(ls).is_empty())
+            {
                 let c = self.string_lit_to_constructor(t)?;
                 crate::fragment::observe_gap("string-literal-expansion");
                 let w = self.whnf(c)?;
@@ -2130,3 +2130,42 @@ impl<'a> TypeChecker<'a> {
 /// Unused import guard for QuotKind (quotient constants are checked like axioms here).
 #[allow(dead_code)]
 fn _quot_kind(_: QuotKind) {}
+
+#[cfg(test)]
+mod string_tests {
+    use super::*;
+
+    #[test]
+    fn native_string_expansion_obeys_the_universe_and_cheap_reduction_guards() {
+        let source = include_bytes!("../../../tests/lean/Step6String.ndjson");
+        let (mut env, decls) = crate::env::load(&source[..]).unwrap();
+        let report = crate::check_all(&mut env, decls, Options::default());
+        assert!(report.failed.is_empty(), "{:?}", report.failed);
+        let theorem = env
+            .consts
+            .values()
+            .find(|c| env.name_string(c.name) == "stringIota")
+            .unwrap();
+        let rec = env.store.app_args(theorem.ty)[1];
+        let mut tc = TypeChecker::new(&mut env, Options::default());
+        let empty = tc.st().str_lit(String::new());
+        let expanded = tc.string_lit_to_constructor(empty).unwrap();
+        let ExprNode::App(_, list) = tc.node(expanded) else {
+            unreachable!()
+        };
+        let of_list = tc.env.prims.string_of_list.unwrap();
+        let malformed = tc.st().cnst(of_list, &[ZERO]);
+        let malformed = tc.st().app(malformed, list);
+        assert!(tc.try_string_lit_expansion_core(empty, malformed).unwrap() == LBool::Undef);
+        assert!(tc.try_string_lit_expansion_core(empty, expanded).unwrap() == LBool::True);
+
+        // String.ofList is a definition. Only full whnf unfolds it to the
+        // constructor that String.rec requires for iota.
+        let mut tc = TypeChecker::new(tc.env, Options::default());
+        assert_eq!(
+            tc.inductive_reduce_rec(rec, Some((true, false))).unwrap(),
+            None
+        );
+        assert!(tc.inductive_reduce_rec(rec, None).unwrap().is_some());
+    }
+}

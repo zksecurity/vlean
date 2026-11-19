@@ -30,12 +30,21 @@ fn digits(s: &mut Spec, g: &E, id: &E, nat: E, start: E, count: E, width: usize)
         s.lt(&codepoint, digit.clone(), c(0x110000));
         let high = s.flag(&codepoint, &format!("high{j}"));
         let above = s.and(codepoint.clone(), high);
-        s.lt(&(codepoint - above.clone()), digit.clone(), c(0xd800));
+        s.lt(
+            &(codepoint.clone() - above.clone()),
+            digit.clone(),
+            c(0xd800),
+        );
         s.le(&above, c(0xe000), digit.clone());
         let last = s.is_zero(&natural, count.clone() - position.clone() - c(1));
         let final_digit = s.and(natural.clone(), last);
         let leading_zero = s.is_zero(&final_digit, digit.clone());
         s.eq(final_digit, leading_zero, c(0));
+        s.provide(
+            Bus::StringScalar,
+            [id.clone(), position.clone(), digit.clone()],
+            codepoint,
+        );
         s.provide(
             Bus::NatDigit,
             [id.clone(), position, digit.clone()],

@@ -134,14 +134,18 @@ impl Rule<'_> {
         self.eq(level.zero, c(u32::from(proof)));
     }
 
-    pub(super) fn projection_reduction(&mut self) -> E {
+    pub(super) fn projection_reduction(&mut self, string: bool) -> E {
         let [e, target, major, head, args, id, ctor, index, j, np, nf, out] = [
             "e", "x", "major", "head", "args", "c", "k", "i", "j", "np", "nf", "e_prime",
         ]
         .map(|name| self.n(name));
         self.ex(e, PROJ, &[id.clone(), index.clone(), target.clone()]);
         self.ex(head.clone(), CONST, std::slice::from_ref(&ctor));
-        self.optional(0, Bus::Red, target, major.clone());
+        if string {
+            self.string_major(target, major.clone(), 0, 2);
+        } else {
+            self.optional(0, Bus::Red, target, major.clone());
+        }
         self.premise(1, Bus::CtorData, [ctor.clone(), np.clone(), nf.clone()]);
         self.lt(index.clone(), nf);
         self.need(Bus::CtorOf, [ctor, id, j]);

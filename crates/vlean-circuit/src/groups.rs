@@ -372,6 +372,17 @@ pub(crate) const GROUPS: &[(&str, &[&str])] = &[
         "group-nested-publish",
         &["nested-publish-ctor", "nested-publish-rule"],
     ),
+    (
+        "group-string",
+        &[
+            "string-list-nil",
+            "string-list-cons",
+            "string-expand",
+            "defeq-string",
+            "red-proj-string",
+            "red-iota-string",
+        ],
+    ),
 ];
 
 /// Compile `groups` out of `specs`. Ungrouped specs keep their order and come first.

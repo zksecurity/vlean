@@ -7,6 +7,7 @@ mod primitive_pins;
 mod proving;
 mod quotient;
 mod simplify;
+mod string;
 
 use std::{
     any::Any,

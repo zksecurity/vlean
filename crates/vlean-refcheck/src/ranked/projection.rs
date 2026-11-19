@@ -171,7 +171,11 @@ impl Replay<'_, '_> {
                 target,
             },
         )?;
-        self.optional_red(0, target, major)?;
+        if self.row.rule == "red-proj-string" {
+            self.string_major(target, major, 0, 2)?;
+        } else {
+            self.optional_red(0, target, major)?;
+        }
         self.premise(1, Fact::CtorData(ctor, np, nf))?;
         require(
             index < nf

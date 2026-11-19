@@ -161,6 +161,9 @@ pub(crate) enum Bus {
     NestedRoot,
     NestedOuter,
     NestedInner,
+    StringScalar,
+    StringList,
+    StringExpansion,
 }
 
 impl Bus {

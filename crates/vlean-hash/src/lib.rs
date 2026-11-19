@@ -449,6 +449,46 @@ pub fn string_address() -> Digest {
     ])
 }
 
+/// Lean v4.36.0 Init address of Char.
+pub fn char_address() -> Digest {
+    from_u32s([
+        0x0ea65db4, 0x34fadb36, 0x5e841dae, 0x59bdd903, 0x447d7a68, 0x55b59d99, 0x1142a466,
+        0x3ad5afe3,
+    ])
+}
+
+/// Lean v4.36.0 Init address of Char.ofNat.
+pub fn char_of_nat_address() -> Digest {
+    from_u32s([
+        0x14a789ce, 0x3018b47c, 0x08fdb58a, 0x61df6c04, 0x1a00f4f4, 0x3e258961, 0x3beb1f06,
+        0x7391397a,
+    ])
+}
+
+/// Lean v4.36.0 Init address of List.nil.
+pub fn list_nil_address() -> Digest {
+    from_u32s([
+        0x47e01166, 0x00e4d985, 0x24025ecf, 0x4cd12b78, 0x1b4a37df, 0x2e1d9082, 0x6a95baf5,
+        0x6c5426b1,
+    ])
+}
+
+/// Lean v4.36.0 Init address of List.cons.
+pub fn list_cons_address() -> Digest {
+    from_u32s([
+        0x2e8643a0, 0x1d0d998f, 0x549cd3c3, 0x2ebc3b4e, 0x2474ff27, 0x1b58ae67, 0x10e305d3,
+        0x5cef046b,
+    ])
+}
+
+/// Lean v4.36.0 Init address of String.ofList.
+pub fn string_of_list_address() -> Digest {
+    from_u32s([
+        0x75516708, 0x3a871a98, 0x10ff624d, 0x0a9ee5b0, 0x34602f1e, 0x606c8d56, 0x0225af99,
+        0x18da04a1,
+    ])
+}
+
 /// Address of Nat.ble, checked against Lean v4.36.0 Init in pinned_addresses.rs.
 pub fn nat_ble_address() -> Digest {
     from_u32s([

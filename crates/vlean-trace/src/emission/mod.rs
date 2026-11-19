@@ -37,6 +37,7 @@ mod rollback;
 mod scopes;
 mod shift;
 mod simplify;
+mod string;
 mod structural;
 mod structure;
 mod typing;
@@ -63,7 +64,7 @@ impl RecordedRule {
             "adm-direct" | "adm-direct-prop" => name == "levels",
             "family-ctor" => matches!(name, "S" | "sort"),
             "red-delta" => matches!(name, "t" | "v"),
-            "red-iota" | "red-iota-k" | "red-iota-eta" => name == "rhs",
+            "red-iota" | "red-iota-k" | "red-iota-eta" | "red-iota-string" => name == "rhs",
             "check-proj" | "infer-proj" => name == "ctor_ty",
             r if r.starts_with("nested-copy-") => name == "t",
             r if r.starts_with("nested-restore-")
