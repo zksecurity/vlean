@@ -4209,7 +4209,11 @@ scope env VLEAN_JOIN_FIXTURE_PREFIX="$PWD/target/b2-link" \
     cargo test --release -p vlean-join --test tree closed_init_tree -- --exact
 out=target/b2-record
 mkdir -p "$out"
-measure() { scope target/release/examples/measure "$out/$@"; }
+measure() {
+    local name=$1
+    shift
+    scope target/release/examples/measure "$out/$name" "$@"
+}
 measure left target/b2-link-{0,1}.proof
 measure right target/b2-link-{2,3}.proof
 measure lift0 target/b2-link-0.proof
@@ -4262,6 +4266,33 @@ for transition and theorem claims. The Eq.trans test calls both on the same
 root. Rotation was already in the serialized AIR parameters. The frame
 check now compares the registered bus indices, message lengths and weights
 as well, and must-reject fixtures exercise rotation and rebuild mismatches.
+
+At `59a1cb8` the independent review confirmed the live-row constraints,
+profile propagation and finite item structure. It noted that OpenVM's
+parameter-compatibility assertion aborts key generation on incompatible
+presets. It found that the split fixtures still checked emitted bytes only,
+several AIR 0 cases had only row-level evidence and the small backend
+fixture returned a boolean rejection. The split tests now prove with fixed
+neighbour intervals, and the four AIR 0 profiles run through the backend
+with independently supplied PVs, caches and pre-hashes at both child indices.
+The fixture distinguishes the CPU prover's nonzero LogUp sum from a native
+constraint-sum rejection. Direct real-key cases exercise the stock verifier
+for arity, terminal equality and the cache of an equivalent expression DAG
+with a commuted sum. The review also identified coupled rejection causes in
+the older link tests. They now check the other rows and buses before the
+backend rejection. The Eq.trans opening, complete assumption tree, two
+orders of the mutual dependency and zero witnesses at all three optional
+positions cover the remaining native and composition cases. Live-row counts
+read the masks at the pinned stock layouts. The separate VK census checks
+all three cached expression tables against the records actually committed.
+
+**Deviations from 10.11.** The key layouts, checks and presets implement
+section 10.11 as specified. The thirty-minute per-command limit changes
+how the chain exceeding 256 joins is tested. Six consecutive saturated
+lifts run in the ordinary suite. The longer chain runs as a release
+measurement in segments, carrying the actual verified proof between processes
+(Appendix A row 78). Each lift checks the trusted root and unchanged
+statement as well as the saturated depth.
 
 ## 11. Witness generation
 
@@ -6561,6 +6592,7 @@ Measured in the pinned Init export, the longest literal has 230 scalars
 | 75 | Accumulator node in sponge form | P(P(H(83), left), right); K retains its existing boundary | User, 2026-11-19 ("Use Poseidon in sponge mode for hashing"; remedy A of question 22) |
 | 76 | B0 circuit layout | Sections 10.10 and 10.11 fix all row layouts, zeroing and selector equations, bus indices and messages, uniform rank-zero terminal rows for both path tables, a single row for each statement with three join mode selectors, the indexed 24-bit Rearrange root size and positive free split, optional positions 42–44 in joins and 42–46 in L, and direct child/output profile equalities in AIR 0. Retain the measured presets subject to key and trace checks. If L exceeds 2,000 registered columns, narrow the layout or derive compatible parameters and recheck the affected keys (section 10.10) | Drafting choice by the B0 worker, 2026-11-19; not reviewed by the user |
 | 77 | Computational accumulator claim | Interpret P → Q by reduction of exhibited invalid triples and typed openings (sections 5.2 and 7.2). Assume efficient recursive knowledge extraction at arbitrary composition depth and structured binding of declaration encodings as well as accumulator and K-boundary binding. Judge the triples in a common declaration environment: the verifier supplies the theorem statement, K's admission supplies its proof, and the proof's dependencies count against its axiom bound. A conditional verifier authenticates its complete assumption tree (section 7.6). | User, confirmed 2026-11-19 (“heuristic knowledge soundness for recursion is a fine assumption”; “collision resistance, it's a standard assumption in all these kind of recursive systems”) |
+| 78 | B2 long-chain test execution | Keep six successive saturated recursive proofs in the ordinary suite. Run the chain exceeding 256 joins in timed, memory-limited segments with a verified proof carried between them. The accepted statement, pins and depth profile are the same at every saturated lift. | Drafting choice by the B2 worker, 2026-11-19; not reviewed by the user |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
 Rows 19 to 21, 23 to 29, 34, 37, 39, 40, 41, 42, 43, 44, 45, 51, 52, 57, and 73 were written into the draft without being put to the user as questions. They are the
