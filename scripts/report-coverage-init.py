@@ -33,12 +33,15 @@ def combine(base, raised, native=False):
     unfolded = []
     rejected = {}
     default_defects = defaultdict(list)
+    base_failures, combined_failures = Counter(), Counter()
     previous_index = -1
     observations, refused, defects = defaultdict(Counter), defaultdict(Counter), defaultdict(list)
     for row in rows(base):
         if row["index"] <= previous_index:
             raise ValueError("base units out of order")
         previous_index = row["index"]
+        if row["class"] not in ("ok", "native-ok"):
+            base_failures[(row["class"], row["sub_class"])] += len(row["members"])
         if row["class"] == "recorder-defect":
             default_defects[row["sub_class"]].extend(row["members"])
         if row["class"] != "resource-limit":
@@ -52,6 +55,8 @@ def combine(base, raised, native=False):
         key, n = row["class"], len(row["members"])
         counts[key] += n
         unit_counts[key] += 1
+        if key not in ("ok", "native-ok"):
+            combined_failures[(key, row["sub_class"])] += n
         if row["kind"] == "inductive-block":
             blocks[key] += 1
         if row["sub_class"] == "theorem-unfolding":
@@ -78,6 +83,9 @@ def combine(base, raised, native=False):
                 inductive_blocks=blocks, observed_steps=observations,
                 refused_steps=refused, recorder_defects=defects, rule_rows=distribution(sizes),
                 largest_store_rows=distribution(stores)))
+    for data, failures in [(first, base_failures), (report["combined"], combined_failures)]:
+        data["ranked_failures"] = [{"class": key, "sub_class": sub, "declarations": count}
+                                   for (key, sub), count in failures.most_common()]
     if native:
         report["combined"].update(theorem_unfold_names=unfolded, native_rejections=rejected)
     if first.get("shard_count", 1) > 1:
