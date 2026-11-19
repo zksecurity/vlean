@@ -75,7 +75,13 @@ impl Recording {
                 | ConstKind::Thm { .. }
                 | ConstKind::Opaque { .. }
         ) {
-            return Self::unsupported("admission outside the base calculus");
+            return Self::unsupported("admission outside the base calculus").map_err(|e| {
+                e.with_refusal(if matches!(c.kind, ConstKind::Quot(_)) {
+                    Refusal::QuotientAdmission
+                } else {
+                    Refusal::Other
+                })
+            });
         }
         let result = {
             let recording = std::mem::take(self);

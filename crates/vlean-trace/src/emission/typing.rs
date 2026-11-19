@@ -260,6 +260,7 @@ impl Recording {
                     ConstKind::Def { value, .. } => value,
                     ConstKind::Thm { .. } if tc.opts.unfold_theorems => {
                         return Self::unsupported("theorem unfolding")
+                            .map_err(|e| e.with_refusal(Refusal::TheoremUnfolding))
                     }
                     _ => return Ok((e, None)),
                 };
@@ -404,20 +405,24 @@ impl Recording {
                         true,
                     )?;
                     (out, Some(r))
-                } else if let Some((out, rank)) = self.alternative(|r| r.record_iota(tc, e))? {
-                    (out, Some(rank))
                 } else {
-                    let head = tc.env.store.app_fn(e);
-                    if let ExprNode::Const(c, _) = tc.env.store.node(head) {
-                        if matches!(
-                            tc.env.get(c).map(|x| &x.kind),
-                            Some(ConstKind::Rec { .. } | ConstKind::Quot(_))
-                        ) && tc.whnf_core(e, false, true)? != e
-                        {
-                            return Self::unsupported("non-constructor iota or quotient reduction");
+                    match self.attempt(|r| r.record_iota(tc, e)) {
+                        Ok((out, rank)) => (out, Some(rank)),
+                        Err(error) if error.is_not_applicable() => {
+                            let head = tc.env.store.app_fn(e);
+                            if let ExprNode::Const(c, _) = tc.env.store.node(head) {
+                                if matches!(
+                                    tc.env.get(c).map(|x| &x.kind),
+                                    Some(ConstKind::Rec { .. } | ConstKind::Quot(_))
+                                ) && tc.whnf_core(e, false, true)? != e
+                                {
+                                    return Err(error);
+                                }
+                            }
+                            return Ok((e, None));
                         }
+                        Err(error) => return Err(error),
                     }
-                    return Ok((e, None));
                 }
             }
             ExprNode::Const(..) if delta => self.unfold(tc, e)?,

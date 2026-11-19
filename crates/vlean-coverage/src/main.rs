@@ -189,15 +189,17 @@ impl Scan {
                     Err((e, hit)) => {
                         if hit {
                             json!({"class":"resource-limit","sub_class":"live-rows","reason":max_rows})
-                        } else if matches!(d,Declaration::Simple(c) if matches!(c.kind,ConstKind::Quot(_)))
-                        {
-                            failure("uncovered", "quotient-admission", e)
-                        } else if e.is_quotient_import() {
-                            failure("uncovered", "quotient-import", e)
-                        } else if let Some(step) = steps.first() {
-                            failure("uncovered", step, e)
                         } else {
-                            failure("recorder-defect", "reconstruction", e)
+                            let cause = e.refusal();
+                            failure(
+                                if cause.uncovered() {
+                                    "uncovered"
+                                } else {
+                                    "recorder-defect"
+                                },
+                                cause.label(),
+                                e,
+                            )
                         }
                     }
                     Ok(cert) => {

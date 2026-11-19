@@ -20,7 +20,18 @@ impl Recording {
             all: _,
         } = info.kind
         else {
-            return Self::unsupported("head is not a recursor");
+            return Self::unsupported("head is not a recursor").map_err(|e| {
+                e.with_refusal(
+                    if matches!(
+                        info.kind,
+                        ConstKind::Quot(crate::env::QuotKind::Lift | crate::env::QuotKind::Ind)
+                    ) {
+                        Refusal::QuotientReduction
+                    } else {
+                        Refusal::Other
+                    },
+                )
+            });
         };
         let prefix_count = num_params as usize + num_motives as usize + num_minors as usize;
         let major_pos = prefix_count + num_indices as usize;
@@ -52,7 +63,15 @@ impl Recording {
         };
         let ctor_head = tc.env.store.app_fn(reduced);
         let ExprNode::Const(ctor, _) = tc.env.store.node(ctor_head) else {
-            return Self::unsupported("major premise has no constructor head");
+            return Self::unsupported("major premise has no constructor head").map_err(|e| {
+                e.with_refusal(
+                    if matches!(tc.env.store.node(reduced), ExprNode::StrLit(_)) {
+                        Refusal::StringLiteralMajor
+                    } else {
+                        Refusal::Other
+                    },
+                )
+            });
         };
         let Some((index, rule)) = rules.iter().enumerate().find(|(_, r)| r.ctor == ctor) else {
             return Self::unsupported("major premise has no computation rule");

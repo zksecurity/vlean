@@ -9,7 +9,7 @@
 use crate::{
     expr::{ExprNode, E, N},
     level::{LevelNode, L},
-    tc::{KernelError, TypeChecker, R},
+    tc::{KernelError, Refusal, TypeChecker, R},
 };
 use std::collections::HashMap;
 use vlean_cert::{Field, RuleInstance};

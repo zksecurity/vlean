@@ -18,7 +18,46 @@ use crate::{
 };
 
 #[derive(Debug, Clone)]
-pub struct KernelError(pub String, ErrorKind);
+pub struct KernelError(pub String, ErrorKind, Refusal);
+
+/// The particular certificate step refused at the escaping error site. The
+/// search disposition is independent: a tagged mismatch can still backtrack.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refusal {
+    QuotientReduction,
+    QuotientAdmission,
+    QuotientImport,
+    NatOperation(&'static str),
+    NatSuccLiteral,
+    StringLiteralExpansion,
+    StringLiteralMajor,
+    TheoremUnfolding,
+    StructureEtaMajorMismatch,
+    Other,
+}
+impl Refusal {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::QuotientReduction => "quotient-reduction",
+            Self::QuotientAdmission => "quotient-admission",
+            Self::QuotientImport => "quotient-import",
+            Self::NatOperation(op) => op,
+            Self::NatSuccLiteral => "Nat.succ",
+            Self::StringLiteralExpansion => "string-literal-expansion",
+            Self::StringLiteralMajor => "string-literal-major",
+            Self::TheoremUnfolding => "theorem-unfolding",
+            Self::StructureEtaMajorMismatch => "structure-eta-major-mismatch",
+            Self::Other => "other",
+        }
+    }
+    pub fn uncovered(self) -> bool {
+        !matches!(
+            self,
+            Self::Other | Self::StructureEtaMajorMismatch | Self::NatOperation("add" | "ble")
+        )
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ErrorKind {
     Operational,
@@ -27,20 +66,28 @@ enum ErrorKind {
 }
 impl KernelError {
     pub fn operational(message: String) -> Self {
-        Self(message, ErrorKind::Operational)
+        Self(message, ErrorKind::Operational, Refusal::Other)
     }
     pub(crate) fn quotient_import() -> Self {
         Self(
             "quotient import not supported by certificate v1".into(),
             ErrorKind::QuotientImport,
+            Refusal::QuotientImport,
         )
+    }
+    pub fn refusal(&self) -> Refusal {
+        self.2
+    }
+    pub(crate) fn with_refusal(mut self, cause: Refusal) -> Self {
+        self.2 = cause;
+        self
     }
     pub fn is_quotient_import(&self) -> bool {
         self.1 == ErrorKind::QuotientImport
     }
     /// A reconstruction rule does not apply or cannot be represented; try an alternative.
     pub(crate) fn not_applicable(message: impl Into<String>) -> Self {
-        Self(message.into(), ErrorKind::NotApplicable)
+        Self(message.into(), ErrorKind::NotApplicable, Refusal::Other)
     }
     pub(crate) fn is_not_applicable(&self) -> bool {
         self.1 == ErrorKind::NotApplicable

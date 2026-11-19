@@ -286,9 +286,49 @@ impl Recording {
             }
             _ => (),
         }
+        // Inspect the two stuck subjects at the final refusal. Speculative
+        // conversions elsewhere in the declaration cannot explain this error.
+        let store = &tc.env.store;
+        let mut cause = Refusal::Other;
+        for (subject, other) in [(a, b), (b, a)] {
+            let head = store.node(store.app_fn(subject));
+            if let ExprNode::Proj(_, _, major) = head {
+                if matches!(store.node(major), ExprNode::StrLit(_)) {
+                    cause = Refusal::StringLiteralMajor;
+                    break;
+                }
+            }
+            let ExprNode::Const(c, _) = head else {
+                continue;
+            };
+            let args = store.app_args(subject);
+            if Some(c) == tc.env.prims.string_of_list
+                && args.len() == 1
+                && matches!(store.node(other), ExprNode::StrLit(_))
+            {
+                cause = Refusal::StringLiteralExpansion;
+                break;
+            }
+            if args
+                .iter()
+                .all(|&e| matches!(store.node(e), ExprNode::NatLit(_)))
+            {
+                if Some(c) == tc.env.prims.nat_succ && args.len() == 1 {
+                    cause = Refusal::NatSuccLiteral;
+                    break;
+                }
+                if let Some(&op) = tc.env.prims.nat_ops.get(&c) {
+                    if args.len() == 2 {
+                        cause = Refusal::NatOperation(op);
+                        break;
+                    }
+                }
+            }
+        }
         Err(KernelError::not_applicable(
             "no base equality rule for kernel equality (possible transitivity or extension)",
-        ))
+        )
+        .with_refusal(cause))
     }
 
     fn unit_equality(&mut self, tc: &mut TypeChecker<'_>, a: E, b: E, ty: E) -> R<u64> {

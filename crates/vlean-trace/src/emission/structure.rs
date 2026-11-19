@@ -143,7 +143,8 @@ impl Recording {
             || args != self.expression_array(&s.params)
             || !matches!(tc.env.store.node(s.head), ExprNode::Const(_, ls) if ls == levels)
         {
-            return Self::unsupported("structure major has different parameters or universes");
+            return Self::unsupported("structure major has different parameters or universes")
+                .map_err(|e| e.with_refusal(Refusal::StructureEtaMajorMismatch));
         }
 
         let mut data_fields = vec![("family", family as u64)];
