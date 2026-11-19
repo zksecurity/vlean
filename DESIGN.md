@@ -4907,6 +4907,13 @@ and numeric payloads that K carries unchanged. Intake now bounds these to
 28 bits, including slot, conclusion and premise ranks, universe indices,
 store bounds and lengths, and integer fields in import openings and rules.
 The reference checker can additionally request a narrower rank profile.
+Both checkers use `vlean_cert::width` for intake. A prover can construct
+table rows directly and bypass intake. Argued soundness therefore uses the
+in-table checks. In `vlean-circuit/src/store.rs`, the store AIRs bound
+sequence numbers, expression IDs, attributes, lengths and slot ranks.
+`air.rs` implements sequence order and the 28-bit split with 16-bit Range
+lookups. Ranked rules in `rule.rs` bound their own rank and the difference
+from each required premise rank (sections 8.3 and 8.4).
 The preserved Eq certificate now fails at intake with the same diagnostic in
 both checkers. This change adds no AIR or bus interaction.
 
@@ -4952,19 +4959,24 @@ AIR. Its export root matched the 123,258-row Init certificate at index 12359.
 
 ### 11.20 String literals and the final shard gates
 
-The pinned C++ kernel compares the function of the opposing application with
-`String.ofList` at empty universes. The Rust port previously compared the name
-alone. In iota, C++ normalizes the expanded String with the same reduction
-mode used for the major. The port previously used full weak-head normalization
-in cheap mode. Both paths now follow Lean v4.36.0. A native regression test
-applies the malformed universe list to the real definition and compares cheap
-and full reduction of the same `String.rec` application.
+**Argued port comparison.** Lean v4.36.0 compares the opposing function
+with `String.ofList` at empty universes. The old port checked only the name
+and could accept the comparison with a nonempty universe list. Inference
+rejects that ill-formed constant before declaration checking reaches equality.
+In iota the C++ kernel uses core normalization for the expanded literal
+only when the cheap-recursion flag is set. Neither kernel sets that flag
+on this call path. The regression test reaches the old divergence by
+calling the reduction directly. Both port corrections therefore preserve
+declaration results on these paths.
 
-Measured in isolation, changing those two port branches preserved the native
-results of all 586 Init units (601 declarations) in shard 0/100 and the 17
-indexed String units. In emission, all 543 certificates produced on the
-shard were byte-identical. All 17 indexed units still stopped at the original
-recorder refusal in this comparison. Adding the six certificate rules then
+**Measured.** Native results matched on the 586 Init units (601 declarations)
+in shard 0/100 and the 17 indexed String units. The unchanged Init shard is
+expected under this argument and does not distinguish the two implementations.
+The reviewer’s corrected-port native-only Mathlib shard 0/50 accepted all
+14,443 units, with every class matching the earlier native pass. In emission,
+all 543 certificates produced on the Init shard were byte-identical. All 17
+indexed units reported “no base equality rule” in both emission runs.
+Adding the six certificate rules then
 recovered all four literal-equality units and all 13 literal-major units at
 default caps, including table-level debugging. The joint String fixture
 also checks the empty literal, NUL, a repeated scalar and U+1F642 against
@@ -4980,9 +4992,12 @@ is accepted.
 The final Init replay and four-worker AIR gates each accepted 544 units and
 capped 42. All 541 preflight export roots and all 543 post-quotient roots
 were identical across the successful gates. The 157 indexed Init units from
-the original six classes yielded 151 successes and six row caps. The capped
+the original six classes yielded 151 successes and six row caps. Measured
+with the release build for `d26a534` and `--air`, all 157 classes and 151
+successful export roots matched the earlier binary. The indexed run took
+45.474 seconds and peaked at 2,035,068,928 bytes. The capped
 units comprise four quotient reductions and two structure-eta applications.
-All six passed both checkers at raised caps. The largest quotient reducer,
+All six passed both checkers in the earlier raised-cap measurements. The largest quotient reducer,
 `Lean.Grind.Ring.OfSemiring.instOrderedRingQOfLawfulOrderLTOfExistsAddOfLT`,
 used 335,976 rule rows and 3,164,831,744 bytes peak scope memory in isolation.
 
@@ -4993,12 +5008,17 @@ stayed stuck. Checking its native weak-head form before recording restored
 the original 30,273 rule rows and export root in both checkers. The rule
 still requires a certified reduction of the major when a quotient step fires.
 
-Measured on the final Mathlib shard 0/50, 12,765 declarations replayed
+Measured on Mathlib shard 0/50 at default caps with the release build for
+`d26a534`, 12,765 declarations replayed
 and 2,018 were capped out of 14,783. There were zero uncovered declarations
-and zero replay rejections. The replay-only scan took 706.705 seconds and
-peaked at 11,212,541,952 bytes in a 14 GiB scope. All 11,858 successful
+and zero replay rejections. The replay-only scan took 669.225 seconds and
+peaked at 11,039,444,992 bytes in a 14 GiB scope. All 11,858 successful
 step 9 unit roots and all 12,433 successful post-quotient unit roots matched.
-A unit can contain several declarations in an inductive block. The JSON
+The earlier Mathlib and default-cap indexed class measurements used the
+13:45 UTC binary built before the trusted String changes in `2452629`
+at 14:01 UTC. The Mathlib rerun matched all 14,443 unit classes and 12,442
+successful export roots. The cap at index 165400 changed from wall time
+to live rows. A unit can contain several declarations in an inductive block. The JSON
 report gives both denominators and each comparison by unit index.
 
 Release acceptance on main passed the formatting check and workspace Clippy
@@ -5114,6 +5134,12 @@ proven and tested before inductive types exist. An inductive type can be an impo
 discharged, which yields an honest conditional proof.
 
 ## 14. Open questions and risks
+
+String replay checks each list position with `chars().nth(i)` in
+`vlean-refcheck/src/ranked/string.rs`. Argued cost for a literal with n
+scalars is quadratic in n because every lookup starts at the first scalar.
+Measured in the pinned Init export, the longest literal has 230 scalars
+(230 UTF-8 bytes, expression 157218).
 
 1. **Theorem opacity and completeness.** All 739,452 declarations in pinned Mathlib
    `7bf7466` checked with theorems opaque. Zero needed a theorem unfolded, and the list

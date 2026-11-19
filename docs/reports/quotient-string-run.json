@@ -2734,7 +2734,7 @@
       "wall_seconds": 12,
       "private_mib": 768
     },
-    "command": "/root/vlean/target/step6-final-worker /root/vlean-ext/exports/init.ndjson target/step6-complete-classes --jobs 4 --delegated-memory --indices target/step7-all-classes.json --air",
+    "command": "/root/vlean/target/review-resolution/coverage-d26a534 /root/vlean-ext/exports/init.ndjson target/review-resolution/classes --indices target/step7-all-classes.json --jobs 4 --delegated-memory --air",
     "unit_classes": {
       "ok": 151,
       "uncovered": 0,
@@ -2756,10 +2756,16 @@
       "air-reject": 0
     },
     "refused_steps": {},
-    "wall_seconds": 48.445,
-    "peak_memory_bytes": 1901723648,
+    "wall_seconds": 45.474,
+    "peak_memory_bytes": 2035068928,
     "input_sha256": "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba",
-    "cgroup_limit_bytes": "4294967296"
+    "cgroup_limit_bytes": "15032385536",
+    "comparison": {
+      "previous_binary_sha256": "bc435a1d7a848779f14e94f970d242fb4b66ad187682309d668cb57ef6a216db",
+      "matching_unit_classes": 157,
+      "matching_successful_export_roots": 151,
+      "changed_cap_reasons": []
+    }
   },
   "raised_quotient_reducers": {
     "step6-quotient-raised-final": {
@@ -3299,7 +3305,13 @@
       },
       "changed_results": []
     },
-    "byte_identical_certificates": 543
+    "byte_identical_certificates": 543,
+    "reviewer_native_mathlib": {
+      "shard": "0/50",
+      "units": 14443,
+      "native_accepted": 14443,
+      "matched_recorded_native_classes": 14443
+    }
   },
   "joint_string_certificate": {
     "export_root": "14a5a51226efc7695796fe6232ef6b16063f6a791f96918e2f2197932c648481",
@@ -3323,7 +3335,7 @@
       "wall_seconds": 12,
       "private_mib": 768
     },
-    "command": "/root/vlean/target/step6-final-worker /root/vlean-ext/exports/mathlib.ndjson target/step6-mathlib-final --shard 0/50 --working-set-mib 14336 --delegated-memory",
+    "command": "/root/vlean/target/review-resolution/coverage-d26a534 /root/vlean-ext/exports/mathlib.ndjson target/review-resolution/mathlib --shard 0/50 --working-set-mib 14336 --delegated-memory",
     "unit_classes": {
       "ok": 12442,
       "uncovered": 0,
@@ -3345,10 +3357,23 @@
       "air-reject": 0
     },
     "refused_steps": {},
-    "wall_seconds": 706.705,
-    "peak_memory_bytes": 11212541952,
+    "wall_seconds": 669.225,
+    "peak_memory_bytes": 11039444992,
     "input_sha256": "e1b400ff20d16bd0146455dc09a1c984e4c6de7b9507e2a500fcca5f80e4fdfd",
-    "cgroup_limit_bytes": "15032385536"
+    "cgroup_limit_bytes": "15032385536",
+    "comparison": {
+      "previous_binary_sha256": "bc435a1d7a848779f14e94f970d242fb4b66ad187682309d668cb57ef6a216db",
+      "matching_unit_classes": 14443,
+      "matching_successful_export_roots": 12442,
+      "changed_cap_reasons": [
+        {
+          "index": 165400,
+          "name": "_private.Init.Data.BitVec.Lemmas.0.BitVec.toInt_neg_of_ne_intMin._proof_1_2",
+          "before": "wall-seconds",
+          "after": "live-rows"
+        }
+      ]
+    }
   },
   "mathlib_root_comparisons": {
     "step9/default-mathlib to step7-mathlib-final": {
@@ -3534,10 +3559,11 @@
     }
   },
   "measurement_builds": {
-    "mathlib": "bc435a1d7a848779f14e94f970d242fb4b66ad187682309d668cb57ef6a216db",
-    "init_after_removing_obsolete_refusal_labels": "45addda879c532c011d715bf51198b7f5e805feb810ce4dd480bcc21b46812ce",
-    "final_mathlib_available_before_start_kib": 16987136,
-    "note": "The final full shard was measured before the obsolete terminal String refusal labels were removed. It contained zero uncovered units and zero recorder defects. The final four-worker Init replay, AIR and indexed class runs were repeated after that diagnostic change. The subsequent quotient changes were tests only."
+    "measured_commit": "d26a534",
+    "mathlib_and_indexed_release_sha256": "45addda879c532c011d715bf51198b7f5e805feb810ce4dd480bcc21b46812ce",
+    "available_before_mathlib_gib": 21,
+    "earlier_1345_utc_binary_sha256": "bc435a1d7a848779f14e94f970d242fb4b66ad187682309d668cb57ef6a216db",
+    "note": "Original step6-final-worker Mathlib, indexed and raised-cap measurements predate trusted String checking at 2452629 (14:01 UTC). Final Mathlib and default-cap indexed summaries report the reruns. Entries naming earlier workers, including raised-cap timing and memory, retain their original provenance. Both reruns used a 14 GiB memory scope with swap disabled."
   },
   "negative_cases": {
     "quotient": [
@@ -3661,7 +3687,7 @@
       ],
       [
         18387,
-        "Lean.Grind.Ring.OfSemiring.Q.liftOn\u2082",
+        "Lean.Grind.Ring.OfSemiring.Q.liftOn₂",
         "ok",
         1818,
         "524663fa5ddbe18a03fa5d51683ed3b2226695962f9edcce055e729c6fa55dac"
@@ -3682,7 +3708,7 @@
       ],
       [
         19748,
-        "Lean.Grind.IntModule.OfNatModule.Q.liftOn\u2082",
+        "Lean.Grind.IntModule.OfNatModule.Q.liftOn₂",
         "ok",
         1818,
         "23fdb7fd4bcea62348ee5c006dedc06c0b9c31dc6b0c702360d2620d0670181a"
@@ -3843,14 +3869,14 @@
       ],
       [
         23794,
-        "Quotient.recOnSubsingleton\u2082._proof_1",
+        "Quotient.recOnSubsingleton₂._proof_1",
         "ok",
         2015,
         "3e8f2ba1597292e522d49054405af413591755024caf8c040c1a0c7b389515c4"
       ],
       [
         23795,
-        "Quotient.recOnSubsingleton\u2082",
+        "Quotient.recOnSubsingleton₂",
         "ok",
         2533,
         "4d9434cb6082c72e3e0699503bba6b6b59f1f5d025bfbcb6591c13e8612f06a9"
@@ -4053,7 +4079,7 @@
       ],
       [
         42041,
-        "Lean.Grind.Ring.OfSemiring.Q.liftOn\u2082.eq_1",
+        "Lean.Grind.Ring.OfSemiring.Q.liftOn₂.eq_1",
         "ok",
         2818,
         "76f9d88a2905f561395c8a4604c995f25d85d98e618ebe271e324bc92c9907d8"
@@ -4153,14 +4179,14 @@
       ],
       [
         18386,
-        "Lean.Grind.Ring.OfSemiring.Q.liftOn\u2082._proof_2",
+        "Lean.Grind.Ring.OfSemiring.Q.liftOn₂._proof_2",
         "ok",
         3900,
         "2dd9c41e37a708d91ca186c62e34b9311c3b2bb404cb70b904de97e834d322e3"
       ],
       [
         19747,
-        "_private.Init.Grind.Module.Envelope.0.Lean.Grind.IntModule.OfNatModule.Q.liftOn\u2082._proof_2",
+        "_private.Init.Grind.Module.Envelope.0.Lean.Grind.IntModule.OfNatModule.Q.liftOn₂._proof_2",
         "ok",
         3900,
         "0668ce5373b66af122595dd534a8f59d1e6abf2b5ce820d231efe08537971cde"
@@ -4279,7 +4305,7 @@
       ],
       [
         23803,
-        "Quotient.lift\u2082._proof_2",
+        "Quotient.lift₂._proof_2",
         "ok",
         4744,
         "3b8d3c652af375f04f28d8b14b3d672b119326fe373a570609afac0673a65283"
@@ -4744,6 +4770,6 @@
     },
     "measured_allocated_bytes": 2121973760,
     "estimated_reclaimable_bytes": 1801654272,
-    "note": "Coverage workers, certificates, filtered exports, logs and diagnostics from this run can be removed together after review. Shared hard links keep some blocks allocated. The original identifier regression fixture is tracked. The accounting excludes the protected benchmark and step 9 directories, the Cargo build directory and other workers\u2019 files."
+    "note": "Coverage workers, certificates, filtered exports, logs and diagnostics from this run can be removed together after review. Shared hard links keep some blocks allocated. The original identifier regression fixture is tracked. The accounting excludes the protected benchmark and step 9 directories, the Cargo build directory and other workers’ files."
   }
 }

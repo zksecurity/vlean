@@ -2599,7 +2599,7 @@ Require Address(k)=Q_1 and smaller-rank ConstType(k,1,type(k)).
 The result is Apps(app(function,x),tail).
 
 On a well-typed eliminator application, the major has type Q0.{u} α r.
-Subject reduction gives the same type to the exposed constructor. Its
+By subject reduction the exposed constructor has a type convertible to the major’s type. Its
 saturated constructor type is Q0.{u'} α' r'. The row opens entries 0 and 1 of both argument arrays and requires
 smaller DefEq premises between the corresponding carriers and relations.
 It takes the first universe from the eliminator (the prefix of its two
@@ -2607,7 +2607,17 @@ levels for lift, its sole level for ind), and requires a smaller LvlEqA
 premise comparing this singleton with the constructor levels. Identical
 IDs discharge the corresponding optional premise. These premises directly
 certify the conversions needed by the formal equation. Hence x can be passed to the function expecting α. The C++ kernel
-does not test syntactic equality of the parameters or universes.
+does not request these separate conversion premises.
+
+**Argued differences from the kernel.** The certificate is stricter in two
+places. Reduction explicitly certifies carrier and relation conversion and
+carrier-universe equality. Admission pins the Eq block with two parameters,
+while the kernel checks the Eq interface without that separate parameter-count
+requirement. For the major, the kernel uses weak-head normalization. The row
+accepts any lower-ranked Red exposing the required saturated Quot.mk.
+Congruence transports that reduction through the eliminator application and
+its tail. The explicit conversions justify the constructor step at the
+original carrier, relation and universe.
 For lift, the equation returns f x at β. For ind, the fourth argument h
 takes x to a proof of the motive applied to Q1 α r x, convertible to the
 motive applied to the original major. Both proofs inhabit that proposition,
