@@ -1,6 +1,6 @@
 //! Port of `kernel/level.cpp`.
 
-use rustc_hash::FxHashMap;
+use crate::expr::InternIndex;
 use std::sync::Arc;
 
 /// Level identifier in the arena.
@@ -73,7 +73,7 @@ pub struct Levels {
     nodes: Vec<LevelNode>,
     depth: Vec<u32>,
     has_param: Vec<bool>,
-    map: FxHashMap<LevelNode, L>,
+    map: InternIndex<LevelNode, L>,
     retention_token: Arc<()>,
     rollback_revision: u64,
 }
@@ -81,6 +81,9 @@ pub struct Levels {
 pub const ZERO: L = 0;
 
 impl Levels {
+    pub(crate) fn freeze_index(&mut self) {
+        self.map.freeze();
+    }
     pub fn new() -> Self {
         let mut s = Self::default();
         let z = s.mk(LevelNode::Zero);

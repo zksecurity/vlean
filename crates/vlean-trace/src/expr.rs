@@ -10,6 +10,43 @@ use std::sync::Arc;
 
 use crate::level::{Levels, L};
 
+/// Hash-consing index with an optional immutable input prefix. After fork,
+/// inserts resize only the worker's scratch table. Rollback across the split
+/// is supported for callers retaining a checkpoint older than the freeze.
+pub(crate) struct InternIndex<K, V> {
+    scratch: FxHashMap<K, V>,
+    input: FxHashMap<K, V>,
+}
+impl<K, V> Default for InternIndex<K, V> {
+    fn default() -> Self {
+        Self {
+            scratch: FxHashMap::default(),
+            input: FxHashMap::default(),
+        }
+    }
+}
+impl<K: Eq + std::hash::Hash, V> InternIndex<K, V> {
+    pub(crate) fn freeze(&mut self) {
+        if self.input.is_empty() {
+            self.input = std::mem::take(&mut self.scratch);
+        }
+    }
+    pub(crate) fn get<Q: Eq + std::hash::Hash + ?Sized>(&self, key: &Q) -> Option<&V>
+    where
+        K: std::borrow::Borrow<Q>,
+    {
+        self.scratch.get(key).or_else(|| self.input.get(key))
+    }
+    pub(crate) fn insert(&mut self, key: K, value: V) {
+        self.scratch.insert(key, value);
+    }
+    pub(crate) fn remove(&mut self, key: &K) {
+        if self.scratch.remove(key).is_none() {
+            self.input.remove(key);
+        }
+    }
+}
+
 /// Expression identifier.
 pub type E = u32;
 /// Level-list identifier.
@@ -48,14 +85,13 @@ pub struct Store {
     lbr: Vec<u32>,
     has_fvar: Vec<bool>,
     has_lparam: Vec<bool>,
-    map: FxHashMap<ExprNode, E>,
-    input_map: FxHashMap<ExprNode, E>,
+    map: InternIndex<ExprNode, E>,
     llists: Vec<Box<[L]>>,
-    llist_map: FxHashMap<Box<[L]>, LL>,
+    llist_map: InternIndex<Box<[L]>, LL>,
     pub nats: Vec<BigUint>,
-    nat_map: FxHashMap<BigUint, u32>,
+    nat_map: InternIndex<BigUint, u32>,
     pub strs: Vec<String>,
-    str_map: FxHashMap<String, u32>,
+    str_map: InternIndex<String, u32>,
     /// Local context: free variable id -> declaration (`local_ctx`). Ids are never reused.
     pub lctx: Vec<LocalDecl>,
     retention_token: Arc<()>,
@@ -143,11 +179,7 @@ impl Store {
                 .checked_add(1)
                 .expect("store rollback revision overflow");
         }
-        let split = self.input_map.len();
-        for i in cp.nodes..split {
-            self.input_map.remove(&self.nodes[i]);
-        }
-        for i in cp.nodes.max(split)..self.nodes.len() {
+        for i in cp.nodes..self.nodes.len() {
             self.map.remove(&self.nodes[i]);
         }
         self.nodes.truncate(cp.nodes);
@@ -218,13 +250,15 @@ impl Store {
     /// coverage workers fork. Per-declaration hash insertions then touch a small
     /// scratch table, even when the input index has millions of buckets.
     pub fn separate_input_index(&mut self) {
-        if self.input_map.is_empty() {
-            self.input_map = std::mem::take(&mut self.map);
-        }
+        self.map.freeze();
+        self.llist_map.freeze();
+        self.nat_map.freeze();
+        self.str_map.freeze();
+        self.levels.freeze_index();
     }
 
     pub fn mk(&mut self, n: ExprNode) -> E {
-        if let Some(&e) = self.map.get(&n).or_else(|| self.input_map.get(&n)) {
+        if let Some(&e) = self.map.get(&n) {
             return e;
         }
         let (lbr, fv, lp) = match n {

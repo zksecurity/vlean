@@ -1558,8 +1558,10 @@ pub fn emit_unit(
         Materializer::new(env, &r, boundary, [0; 8]).finish(&exports)
     })();
     if env.names.len() != names {
-        env.consts.retain(|&name, _| (name as usize) < names);
-        boundary.entries.retain(|&name, _| (name as usize) < names);
+        for name in names..env.names.len() {
+            env.consts.remove(&(name as N));
+            boundary.entries.remove(&(name as N));
+        }
         env.names.truncate(names);
     }
     env.store.rollback(cp);
