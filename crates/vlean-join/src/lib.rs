@@ -98,7 +98,7 @@ fn build(child: Arc<Vk>, flag: u8, params: SystemParams) -> Result<JoinKey> {
             "AIR {i} commitment layout"
         );
         ensure!(
-            v.max_constraint_degree <= if i < 2 || i >= 42 { 3 } else { 4 },
+            v.max_constraint_degree <= if (2..42).contains(&i) { 4 } else { 3 },
             "AIR {i} degree {}",
             v.max_constraint_degree
         );
@@ -192,3 +192,25 @@ impl JoinKey {
         &self.pk
     }
 }
+
+/// Commit the four trusted keys with the engines that consume their DAGs.
+pub fn expected_keys(
+    link: &LinkProver,
+    first: &JoinKey,
+    recursive: &JoinKey,
+) -> Result<vlean_spike::agg::ExpectedKeys> {
+    ensure!(
+        link.pk.vk_pre_hash == first.child.pre_hash
+            && first.pk.vk_pre_hash == recursive.child.pre_hash,
+        "inconsistent key chain"
+    );
+    Ok(vlean_spike::agg::ExpectedKeys {
+        kernel: link.kernel_pin(),
+        link: first.child_pin(0)?,
+        join_for_link: recursive.child_pin(1)?,
+        join_recursive: recursive.child_pin(2)?,
+    })
+}
+
+#[cfg(test)]
+mod tests;

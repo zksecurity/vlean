@@ -1,8 +1,13 @@
 //! A closed tree over real Init declarations with two levels of weakening.
 use eyre::{ensure, Result};
-use openvm_stark_backend::{proof::Proof, StarkEngine};
+use openvm_stark_backend::{
+    proof::Proof,
+    prover::{AirProvingContext, DeviceDataTransporter},
+    StarkEngine,
+};
 use openvm_stark_sdk::config::app_params_with_100_bits_security;
 use p3_field::PrimeCharacteristicRing;
+use p3_matrix::dense::RowMajorMatrix;
 use std::{io::Cursor, sync::Arc};
 use vlean_hash::{self as hash, Digest};
 use vlean_link::{Boundary, Level, LinkProver, Opening};
@@ -89,18 +94,13 @@ fn closed_init_tree() -> Result<()> {
     let vk = Arc::new(vk);
     let link = LinkProver::new(vk.clone())?;
     let (first, recursive) = vlean_join::generate_keys(vk.clone())?;
-    let pins = ExpectedKeys {
-        kernel: link.kernel_pin(),
-        link: first.child_pin(0)?,
-        join_for_link: recursive.child_pin(1)?,
-        join_recursive: recursive.child_pin(2)?,
-    };
+    let pins = vlean_join::expected_keys(&link, &first, &recursive)?;
     let mut links = vec![];
     let mut imports = 0;
     for (i, c) in checked.iter().enumerate() {
         let mut openings = vec![];
-        // For nonempty imports, use the smallest subtree containing the
-        // provider batches. The join appends the remaining suffix.
+        // Batches with imports open into the full tree. A zero-import batch
+        // starts at its own subject, then weakens at the first join.
         let mut located = vec![];
         for needed in &c.imports {
             let pair = checked[..i]
@@ -156,11 +156,41 @@ fn closed_init_tree() -> Result<()> {
         .collect();
     let left = first.prove(&links[..2], root, &[&suffixes[0], &suffixes[1]])?;
     let right = first.prove(&links[2..], root, &[&suffixes[2], &suffixes[3]])?;
-    let final_proof = recursive.prove(&[left.clone(), right], root, &[&[], &[]])?;
+    let final_proof = recursive.join(&[left.clone(), right], root, [&[], &[]])?;
     let close = |p: &Proof<SC>, pins: &ExpectedKeys, root| {
         vlean_join::verify_root(&first, &recursive, p, pins, root)
     };
     close(&final_proof, &pins, root)?;
+    for (idx, value, reason) in [
+        (0, 0, "root flag or depth"),
+        (49, 257, "root flag or depth"),
+        (50, 9, "unused root key"),
+        (49, 2, "cached commitment"),
+    ] {
+        let mut bad = final_proof.clone();
+        bad.public_values[0][idx] = F::from_u32(value);
+        assert!(close(&bad, &pins, root)
+            .unwrap_err()
+            .to_string()
+            .contains(reason));
+    }
+    let mut wrong_layer = pins;
+    wrong_layer.join_recursive.vk_pre_hash[0] += F::ONE;
+    assert!(close(&final_proof, &wrong_layer, root)
+        .unwrap_err()
+        .to_string()
+        .contains("VK pre-hash"));
+    let mut extra_cache = final_proof.clone();
+    extra_cache.trace_vdata[0]
+        .as_mut()
+        .unwrap()
+        .cached_commitments
+        .push(pins.kernel.cached_commit);
+    assert!(close(&extra_cache, &pins, root)
+        .unwrap_err()
+        .to_string()
+        .contains("cached commitment"));
+    assert_ne!(subject(&final_proof), subject(&links[0]));
     assert!(close(&links[0], &pins, root).is_err());
     assert!(close(&left, &pins, root).is_err());
     assert!(close(&final_proof, &pins, hash::empty()).is_err());
@@ -179,8 +209,32 @@ fn closed_init_tree() -> Result<()> {
         &[&levels, &levels],
     )?;
     close(&both, &pins, pair)?;
-    let lift = first.prove(&links[..1], subjects[0], &[&[]])?;
+    let mut extra = first.proving_ctx(&links[..1], subjects[0], &[&[]])?;
+    for id in [42, 44] {
+        extra.per_trace.push((
+            id,
+            AirProvingContext::simple_no_pis(RowMajorMatrix::new(vec![F::ZERO], 1)),
+        ));
+    }
+    extra.per_trace.sort_by_key(|(i, _)| *i);
+    let internal = Engine::new(first.proving_key().params.clone());
+    let with_reserved = internal
+        .prove(
+            &internal
+                .device()
+                .transport_pk_to_device(first.proving_key()),
+            extra,
+        )
+        .map_err(|e| eyre::eyre!("{e:?}"))?;
+    close(&with_reserved, &pins, subjects[0])?;
+    let lifted_reserved = recursive.prove(&[with_reserved], subjects[0], &[&[]])?;
+    close(&lifted_reserved, &pins, subjects[0])?;
+    let lift = first.lift(&links[0], subjects[0], &[])?;
     close(&lift, &pins, subjects[0])?;
+    assert!(close(&lift, &pins, root)
+        .unwrap_err()
+        .to_string()
+        .contains("subject or context"));
     let lift = recursive.prove(&[lift], subjects[0], &[&[]])?;
     close(&lift, &pins, subjects[0])?;
     let deep = recursive.prove(std::slice::from_ref(&lift), subjects[0], &[&[]])?;

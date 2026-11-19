@@ -3,6 +3,7 @@ use crate::air::{KeyRow, StatementRow};
 use openvm_continuations::circuit::inner::unset;
 use openvm_cpu_backend::CpuBackend;
 use openvm_recursion_circuit::system::{CachedTraceCtx, VerifierExternalData, VerifierTraceGen};
+use openvm_stark_backend::prover::stacked_pcs::StackedLayout;
 use openvm_stark_backend::{
     proof::Proof,
     prover::{AirProvingContext, DeviceDataTransporter, ProvingContext},
@@ -90,10 +91,12 @@ impl JoinKey {
         let mut statements = F::zero_vec(StatementRow::<u8>::width() * 2);
         let mut subjects = [vlean_hash::empty(); 2];
         for (i, row) in statements
-            .chunks_exact_mut(StatementRow::<u8>::width())
+            .as_chunks_mut::<{ StatementRow::<u8>::width() }>()
+            .0
+            .iter_mut()
             .enumerate()
         {
-            let s: &mut StatementRow<F> = row.borrow_mut();
+            let s: &mut StatementRow<F> = row.as_mut_slice().borrow_mut();
             s.a = F::from_bool(i == 0);
             s.b = F::from_bool(i == 1);
             if let Some(c) = children.get(i) {
@@ -121,10 +124,12 @@ impl JoinKey {
         let subject = if children.len() == 2 {
             let inner = req.hash(subjects[0], subjects[1]);
             for (i, row) in statements
-                .chunks_exact_mut(StatementRow::<u8>::width())
+                .as_chunks_mut::<{ StatementRow::<u8>::width() }>()
+                .0
+                .iter_mut()
                 .enumerate()
             {
-                let s: &mut StatementRow<F> = row.borrow_mut();
+                let s: &mut StatementRow<F> = row.as_mut_slice().borrow_mut();
                 s.half.copy_from_slice(&inner[4 * i..4 * i + 4]);
             }
             let mut tag = [F::ZERO; 8];
@@ -162,8 +167,50 @@ impl JoinKey {
             .enumerate()
             .collect();
         tables.push((43, path));
+        let params = &self.pk.params;
+        let mut dims = Vec::new();
+        let mut slots = 0usize;
+        let mut cached_width = 0;
+        for (i, t) in &tables {
+            let h = t.height();
+            ensure!(
+                h.is_power_of_two() && h <= 1 << params.log_stacked_height(),
+                "AIR {i} padded height {h} exceeds stacking height"
+            );
+            let log = h.ilog2() as usize;
+            let v = &self.pk.per_air[*i].vk;
+            slots += v.num_interactions() * h.max(1 << params.l_skip);
+            dims.push((v.params.width.common_main, log));
+            for &w in &v.params.width.cached_mains {
+                cached_width +=
+                    StackedLayout::new(params.l_skip, params.log_stacked_height(), vec![(w, log)])?
+                        .width();
+            }
+        }
+        dims.sort_by_key(|d| std::cmp::Reverse(d.1));
+        let common = StackedLayout::new(params.l_skip, params.log_stacked_height(), dims)?.width();
+        ensure!(
+            common + cached_width <= params.w_stack
+                && slots < (params.logup.max_interaction_count as usize),
+            "join shape exceeds stacking width or LogUp budget"
+        );
         Ok(ProvingContext::new(tables))
     }
+    /// Lift one proof, optionally extending its context opening.
+    pub fn lift(&self, child: &Proof<SC>, context: Digest, path: &[Level]) -> Result<Proof<SC>> {
+        self.prove(std::slice::from_ref(child), context, &[path])
+    }
+
+    /// Join two ordered child proofs under their common verifying key.
+    pub fn join(
+        &self,
+        children: &[Proof<SC>; 2],
+        context: Digest,
+        paths: [&[Level]; 2],
+    ) -> Result<Proof<SC>> {
+        self.prove(children, context, &paths)
+    }
+
     pub fn prove(
         &self,
         children: &[Proof<SC>],

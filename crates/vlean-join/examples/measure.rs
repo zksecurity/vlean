@@ -29,9 +29,20 @@ fn main() -> Result<()> {
     let key = if flag == 0 { &first } else { &recursive };
     let pk = key.proving_key();
     let engine = Engine::new(pk.params.clone());
-    let context = children[0].public_values[1][8..].try_into()?;
+    let mut context = children[0].public_values[1][8..].try_into()?;
+    let path_len = std::env::var("VLEAN_WEAKEN_LEVELS").map_or(Ok(0usize), |x| x.parse())?;
+    ensure!(path_len <= 256);
+    let mut path = Vec::with_capacity(path_len);
+    for i in 0..path_len {
+        let sibling = [F::from_usize(i + 1); 8];
+        path.push(vlean_link::Level {
+            sibling,
+            current_on_right: false,
+        });
+        context = vlean_hash::node(&context, &sibling);
+    }
     let now = Instant::now();
-    let ctx = key.proving_ctx(&children, context, &vec![&[][..]; children.len()])?;
+    let ctx = key.proving_ctx(&children, context, &vec![path.as_slice(); children.len()])?;
     let trace_s = now.elapsed().as_secs_f64();
     let params = &pk.params;
     let mut slots = 0;
@@ -68,7 +79,8 @@ fn main() -> Result<()> {
                     .values
                     .chunks_exact(m.width)
                     .filter(|r| match i {
-                        15 | 19 | 26..=28 | 30 | 31 => r[1] == F::ONE,
+                        19 => r[1] + r[3] == F::ONE, // includes the per-proof summary
+                        15 | 26..=28 | 30 | 31 => r[1] == F::ONE,
                         16 => r[4] == F::ONE, // first transcript mask
                         17 => r[m.width - 1] != F::ZERO || r[m.width - 2] != F::ZERO,
                         18 => r[2] == F::ONE,
@@ -101,6 +113,15 @@ fn main() -> Result<()> {
                 .all(|(_, t)| t.height() <= 1 << params.log_stacked_height()),
         "trace exceeds internal parameters"
     );
+    report["path_levels_per_child"] = path_len.into();
+    report["load_before_prove"] = fs::read_to_string("/proc/loadavg")?.trim().into();
+    report["subjects"] = json!(children
+        .iter()
+        .map(|p| p.public_values[1][..8]
+            .iter()
+            .map(|x| x.as_canonical_u32())
+            .collect::<Vec<_>>())
+        .collect::<Vec<_>>());
     let now = Instant::now();
     let proof = engine
         .prove(&engine.device().transport_pk_to_device(pk), ctx)
