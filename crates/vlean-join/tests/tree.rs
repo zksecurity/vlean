@@ -94,7 +94,14 @@ fn closed_init_tree() -> Result<()> {
     let vk = Arc::new(vk);
     let link = LinkProver::new(vk.clone())?;
     let (first, recursive) = vlean_join::generate_keys(vk.clone())?;
-    let pins = vlean_join::expected_keys(&link, &first, &recursive)?;
+    let (_, trusted_kernel) = vlean_circuit::KernelCircuit::new().keygen(&engine);
+    let trusted_kernel = Arc::new(trusted_kernel);
+    let (trusted_first, trusted_recursive) = vlean_join::generate_keys(trusted_kernel.clone())?;
+    let pins = vlean_join::expected_keys(
+        &LinkProver::new(trusted_kernel)?,
+        &trusted_first,
+        &trusted_recursive,
+    )?;
     let mut links = vec![];
     let mut imports = 0;
     for (i, c) in checked.iter().enumerate() {
@@ -158,7 +165,7 @@ fn closed_init_tree() -> Result<()> {
     let right = first.prove(&links[2..], root, &[&suffixes[2], &suffixes[3]])?;
     let final_proof = recursive.join(&[left.clone(), right], root, [&[], &[]])?;
     let close = |p: &Proof<SC>, pins: &ExpectedKeys, root| {
-        vlean_join::verify_root(&first, &recursive, p, pins, root)
+        vlean_join::verify_root(&trusted_first, &trusted_recursive, p, pins, root)
     };
     close(&final_proof, &pins, root)?;
     for (idx, value, reason) in [
@@ -239,6 +246,21 @@ fn closed_init_tree() -> Result<()> {
     close(&lift, &pins, subjects[0])?;
     let deep = recursive.prove(std::slice::from_ref(&lift), subjects[0], &[&[]])?;
     close(&deep, &pins, subjects[0])?;
+    for depth in [255, 256, 257] {
+        let mut altered = deep.clone();
+        altered.public_values[0][49] = F::from_u32(depth);
+        // Preserve all initialized pairs, closure and actual J cache. The
+        // first two profiles reach STARK verification of the altered PV.
+        let reason = if depth <= 256 {
+            "root STARK"
+        } else {
+            "root flag or depth"
+        };
+        assert!(close(&altered, &pins, subjects[0])
+            .unwrap_err()
+            .to_string()
+            .contains(reason));
+    }
     for pair_children in [[deep.clone(), lift.clone()], [lift, deep]] {
         let p = recursive.prove(&pair_children, pair, &[&levels, &levels])?;
         close(&p, &pins, pair)?;

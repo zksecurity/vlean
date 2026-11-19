@@ -574,7 +574,7 @@ fn weakening_root_rank_and_slot() {
     assert_eq!(right[0].3[0], (-F::TWO).as_canonical_u32());
     assert_ne!(right[0].3, provided[0].3);
 }
-fn import_range_accepts(s: u8, t: u8) -> bool {
+fn import_range_accepts(s: u8, t: u8, importer_is_right: bool) -> bool {
     let dag = &keys().0.child.inner.per_air[42].symbolic_constraints;
     // One long import followed by its fold end. Keep the tagged leaf, NODE
     // path, fold and field subtraction consistent even for a negative gap.
@@ -584,9 +584,24 @@ fn import_range_accepts(s: u8, t: u8) -> bool {
     a.row[5] = F::ONE;
     a.row[6] = F::from_u8(t);
     a.row[9] = F::from_u8(s) - F::from_u8(t) - F::ONE;
-    let core = vlean_hash::empty();
+    let batch_cores = [
+        vlean_hash::core(&vlean_hash::ZERO, &vlean_hash::ZERO, &vlean_hash::ZERO),
+        vlean_hash::core(&vlean_hash::empty(), &vlean_hash::ZERO, &vlean_hash::ZERO),
+    ];
+    let own = usize::from(importer_is_right);
+    let core = batch_cores[1 - own];
     let leaf = vlean_hash::leaf(&core, u64::from(t)).unwrap();
-    let ctxt = vlean_hash::node(&leaf, &vlean_hash::empty());
+    let sibling = vlean_hash::leaf(&batch_cores[own], u64::from(s)).unwrap();
+    let ctxt = if importer_is_right {
+        vlean_hash::node(&leaf, &sibling)
+    } else {
+        vlean_hash::node(&sibling, &leaf)
+    };
+    let path = [vlean_link::Level {
+        sibling,
+        current_on_right: !importer_is_right,
+    }];
+    vlean_link::weakening_trace(&[(leaf, &path)], ctxt).unwrap();
     let acc = vlean_hash::compress(&vlean_hash::ZERO, &core);
     a.row[12..20].copy_from_slice(&ctxt);
     a.row[28..36].copy_from_slice(&core);
@@ -621,15 +636,15 @@ fn import_range_accepts(s: u8, t: u8) -> bool {
 }
 #[test]
 fn sibling_import_requires_strict_descent() {
-    assert!(import_range_accepts(2, 1));
-    assert!(!import_range_accepts(2, 2));
-    assert!(!import_range_accepts(2, 3));
+    assert!(import_range_accepts(2, 1, false));
+    assert!(!import_range_accepts(2, 2, false));
+    assert!(!import_range_accepts(2, 3, false));
 }
 #[test]
 fn mutually_importing_batches() {
     for (a, b) in [(1, 2), (2, 1), (1, 1)] {
-        let forward = import_range_accepts(a, b);
-        let reverse = import_range_accepts(b, a);
+        let forward = import_range_accepts(a, b, false);
+        let reverse = import_range_accepts(b, a, true);
         assert!(!(forward && reverse));
     }
 }
