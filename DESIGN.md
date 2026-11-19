@@ -46,6 +46,9 @@ vlean produces a succinct proof that a set of Lean 4 declarations is accepted by
   recursion node.
 - Building on an already proven library such as Mathlib costs one recursion node. Merging two
   independently proven developments costs one hash and one recursion node.
+- On 2026-11-19 the user replaced the two preceding points with a sequential chain over a map
+  keyed by address (section 7.0). The Merkle tree of subjects and contexts described here and
+  its merging cost belong to the earlier draft.
 
 ## 2. Goals and non-goals
 
@@ -389,6 +392,60 @@ leaf = H(LEAF, core, stratum)
   everything that mentions it, so their batches must be re-proven.
 
 ## 7. Accumulator
+
+**Direction changed by the user on 2026-11-19 (Appendix A rows 66 and 67).** The user replaced
+the coverage accumulator with a sequential chain over a map keyed by address. Section 7.0
+records that direction. Sections 7.1 to 7.5 below, the link and join of sections 10.5 to 10.8
+and the crates `vlean-link` and `vlean-join` describe the earlier draft, which the user never
+approved. They are kept as a record and for their measurements. Do not extend them, and do not
+treat them as the design. The same holds for every mention of strata, subject, context and
+weakening elsewhere in this document (sections 1, 4, 5.1 to 5.3, 6.5, 10 and 12); those are
+revised when section 7.0 becomes a specification.
+
+### 7.0 Chain over an address-keyed map (direction, not yet a specification)
+
+**Decided by the user (2026-11-19).**
+
+- The accumulator is a sparse Merkle tree indexed by the declaration address. An address
+  identifies one declaration, so the tree is a key-value map with one entry per address.
+- A batch proof takes the map from a root A to a root B. The next batch takes it from B to C.
+- A join verifies a proof of A → B and a proof of B → C and proves A → C.
+- Additions are sequential. The chain carries the order between batches.
+
+**Reading by the drafting agent, to be confirmed by the user.**
+
+- "A → B" means: if every entry of the map with root A has a valid core (section 5.1), then
+  so does every entry of the map with root B. B is A with the batch's exports inserted. Every
+  import of the batch is looked up in A. The value stored at an address is the rest of its
+  core: the interface info digest and the axiom set digest.
+- A final proof is a proof of EMPTY → R. Its soundness is an induction along the chain, which
+  replaces the induction on strata of section 7.4.
+- Composition is associative, so joins still form a tree and run in parallel. The planner can
+  compute every intermediate root before proving, because addresses, infos and axiom sets come
+  from the export without type checking (section 7.5). Links can therefore also be proved in
+  parallel.
+- The kernel circuit K and its two public values are unchanged. Only the layers above K
+  change.
+
+**Consequences, to be confirmed by the user.**
+
+- Strata disappear from the leaf, from link and from the verifier's input.
+- Subject, context, typed openings to a free context digest and weakening disappear. A join
+  compares the middle root.
+- The map holds one info digest and one axiom set per address. The earlier tree allowed
+  several leaves for one address.
+- If the tree variant is history independent, the root depends only on the set of entries.
+  This removes the difference between the from-scratch root and the append root noted at the
+  end of section 7.5.
+- Merging two independently proven developments is no longer one join. One side's batches are
+  linked again on top of the other side's root, reusing their kernel proofs. The cost claims
+  about merging in section 1 and section 7.5 do not carry over.
+
+**Not yet specified** (Appendix E; section 14, question 21): the tree variant and its depth
+for 8-limb keys, how key bits are taken from address limbs, what an insertion does when the
+address is already present, whether a final proof may start from a root other than EMPTY, the
+merge workflow, the hash tags of the new nodes, the public values, and what is reused from
+`vlean-link`, `vlean-join` and the unmerged planner branch.
 
 ### 7.1 Tree
 
@@ -1496,6 +1553,12 @@ rank comparison wherever a constant fact is used. Hand-written AIRs are limited 
 hashing, arithmetic, and the aggregation layer.
 
 ## 10. Recursion and aggregation
+
+**Direction changed by the user on 2026-11-19 (section 7.0, Appendix A rows 66 and 67).** The
+link and join statements of this section (subject, context, strata, weakening) belong to the
+earlier draft and are superseded. What does not depend on the statement still stands as
+measured: the key layering and propagation of sections 10.1 to 10.3, the fit and cost
+measurements of sections 10.4, 10.6 and 10.8, and the recursive-key fixed point.
 
 Three circuits, all on BabyBear with Poseidon2.
 
@@ -5321,6 +5384,25 @@ Measured in the pinned Init export, the longest literal has 230 scalars
     The eight-limb birthday estimate alone gives no reduction for these cases (section 10.5).
     Include the composed import and context-subtree openings of section 10.7 in this assessment.
 
+21. **Details of the chain over an address-keyed map** (2026-11-19; section 7.0, decisions 66
+    and 67). Open, each for the user to decide:
+    - The tree variant. A plain sparse Merkle tree over the full address has about 248 levels
+      per lookup, against about 20 measured in section 10.6. Candidates: a path-compressed
+      sparse tree where a leaf sits at the first depth at which its key prefix is unique
+      (about log2 of the entry count levels for hashed keys, history independent); a
+      fixed-depth tree over a truncated key (needs a rule for index collisions); an indexed
+      Merkle tree (logarithmic depth, root depends on insertion order).
+    - How key bits are read from the BabyBear limbs of an address so that each address has
+      one path.
+    - Insertion at an address that is already present: reject, accept only an equal value as
+      a no-op, keep the old value, or overwrite. The same declaration proved in two
+      developments reaches this case when they are merged.
+    - Whether a final proof must start at EMPTY, or may start at a root of explicitly assumed
+      entries that the verifier inspects. The second would give conditional roots for
+      declarations too large for one proof (question 19).
+    - The merge workflow and its cost.
+    - The zero-IV import fold of question 20 is part of K's boundary and is unaffected.
+
 ## Appendix A. Decision log
 
 | # | Decision | Chosen | Decided by |
@@ -5389,6 +5471,8 @@ Measured in the pinned Init export, the longest literal has 230 scalars
 | 63 | Link milestone and sizing | Close step 12 for the B1 implementation. Assign three checks to step 14, where decision 57 fixes batch budgets. Measure an exclusive-machine K proof near one million rule rows including peak memory, its pass-through and the two-child level. Repeat the link measurement at the chosen row and memory budgets. Check B2 capacity during key generation as specified in section 10.5. | Coordinator, 2026-11-19 |
 | 64 | Recorder cost priority | Run step 9 before steps 6 to 8. After step 5, 498 of 600 sampled Init units still hit a default cap. The full raised-cap Mathlib scan was estimated at 195 hours. | Coordinator, 2026-11-19 |
 | 65 | Subject of a unary join | With only the left proof present, pass through its subject and check its context or weakening path. The alternative N(X,EMPTY) adds a Merkle level at every lift and makes the planned root depend on key alignment. Pass-through preserves the ordered subject tree, theorem paths and R=N(M,D) through every lift. | Coordinator, 2026-11-19, pending user confirmation |
+| 66 | Accumulator statement | Sequential chain. A batch proof takes the accumulator root from A to B, the next from B to C, and a join composes A → B and B → C into A → C. Replaces the coverage statements with Join and Weaken of row 5 and the strata of rows 13 and 14; rows 27 and 65 no longer apply. Sections 7.1 to 7.5 and 10.5 to 10.8 are the superseded draft (section 7.0) | User, 2026-11-19 ("A batch proof takes from root A to B, then the next one takes from B to C and so on. A join proof takes A->B and B->C and proves A->C. This keeps it sequential") |
+| 67 | Accumulator structure | A sparse Merkle tree indexed by the declaration address, used as a key-value map with one entry per address. The variant and the details are open (section 14, question 21) | User, 2026-11-19 ("we should probably replace the Merkle tree with an SMT, indexed by the address. Since the hash is unique, this gives us a key-value map") |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
 Rows 19 to 21, 23 to 29, 34, 37, 39, 40, 41, 42, 43, 44, 45, 51, 52, and 57 were written into the draft without being put to the user as questions. They are the
@@ -5613,6 +5697,7 @@ assumption elsewhere.
 | General staged admission and recursor construction, inductive reduction and equality, literals, projections, and quotients | milestones M3 and M4 (current telescope opening and closing, hashing, positivity and admission rules are specified in `docs/rules.md`) |
 | Bit widths of identifiers, ranks, strata, fv-levels, and universe-parameter indices; maximum Merkle path length | real values after step 5 (the toy used 10 bits throughout, section 10.3 item 9). Section 10.5 proposes 24-bit strata and 0–256 path levels pending full-height sizing. |
 | The real link and join logic (Merkle path AIR, strata checks, weakening) inside the 8 spare AIRs; arity above two; the depth-tolerant `VerifierPvsAir` variant | milestone M2 (layout, key count, and presets fixed by step 1, section 10.3). B1 implemented and measured in sections 10.5–10.6. Section 10.7 specifies B2 weakening, unary subject pass-through and the 45-AIR depth-tolerant join. Section 10.8 records the implementation, production fixed point and real two-child proofs. B1/B2 use arity two. |
+| The chain over an address-keyed map: tree variant and depth, key bits, insertion at a present address, starting root, merge workflow, node tags, public values of link and join, reuse of the existing crates (section 7.0; section 14, question 21) | the user, before any implementation; the row above describes the superseded draft |
 | Library batch time/heap/row budgets beyond the explicit A2 coverage-scan cap (section 11.8) | phase D planner measurements |
 | DSL syntax | roadmap phase D |
 | Licence, CI, and repository conventions | the user |

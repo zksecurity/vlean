@@ -19,7 +19,7 @@ the glossary (Appendix C), the stack notes (Appendix D), and the list of things 
   open questions (section 14), write the answer into the design document, remove the item from the
   list, and add a row to the decision log if a real choice was made. Tick the box here.
 - **Do not reopen user decisions.** Rows marked "User" in the decision log (rows 1 to 18, 22, 30 to 33,
-  35, 36, 38, 49, 50, 53 to 56, and the revisions of rows 2 and 18) were decided or confirmed by the user. If a step
+  35, 36, 38, 49, 50, 53 to 56, 66, 67, and the revisions of rows 2 and 18) were decided or confirmed by the user. If a step
   shows one of them is wrong, stop and report; do not work around it.
 - **Pinned stack.** stark-backend tag `v2.1.0` (commit `a6b4761`) and openvm commit `df4e8c5`;
   Lean `v4.36.0`, lean4export `df81913`, Mathlib `7bf7466` (Appendix B); Rust 1.100.0
@@ -241,6 +241,11 @@ The coordinator moved step 9 ahead of steps 6 to 8 after the step 5 cap retries 
 Steps 12 to 16 need nothing from steps 5 to 11 and may be brought forward while a long scan
 occupies the kernel track.
 
+**On hold since 2026-11-19.** The user replaced the accumulator design (decisions 66 and 67,
+`DESIGN.md` section 7.0). Steps 12 and 13 implemented the superseded draft. Steps 14 to 17 wait
+for the user's specification of the chain over an address-keyed map (`DESIGN.md` section 14,
+question 21). Do not start them, and do not merge `t3/batch-planner-native-verifier`.
+
 ## Phase A. One theorem, end to end (naive)
 
 **Goal.** A kernel proof, natively verified, for a small inductive-free Lean file: for example
@@ -439,6 +444,9 @@ verified CPU proofs. The correctness-test parameter profile and per-batch measur
 matches `vlean-import`, and every A3 mutation is rejected by the circuit.
 
 ## Phase B. Composition (naive)
+
+The items below describe the superseded draft (see the "On hold" note under "Next run"). They
+are rewritten once `DESIGN.md` section 7.0 is specified.
 
 - [ ] **B1. Link.** Import-leaf AIR with the stratum range check; a Merkle path AIR with variable
       length (one row per level, many paths per AIR); export-leaf tree in the canonical shape;
