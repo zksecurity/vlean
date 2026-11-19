@@ -68,7 +68,11 @@ impl Fixture {
                 // Free multiplicities: any stock byte and every Poseidon2 input
                 // can be supplied. Determine its output independently of the witness.
                 let valid_lookup = match bus {
-                    RANGE => fields[0] < 256 && fields[1] == 8,
+                    RANGE => matches!(fields.as_slice(), [0..=255, 8] | [0..=31, 5]),
+                    18 => {
+                        fields[0] < 32
+                            && fields[1] == F::TWO.exp_u64(u64::from(fields[0])).as_canonical_u32()
+                    }
                     HASH => {
                         let input = from_fn(|i| F::from_u32(fields[i]));
                         hash::permute(input)[..8]
@@ -398,4 +402,30 @@ fn both_slots_bind_every_key_limb_and_depth_profile() {
             assert_eq!(failures(key, 0, &w), 1);
         }
     }
+}
+
+#[test]
+fn frame_and_rebuild_are_checked_before_recursion() {
+    let (first, recursive) = keys();
+    let mut other = recursive.pk.clone();
+    check_frame(&first.pk, &other).unwrap();
+    // A rotation mismatch changes verifier frame semantics at the same width.
+    other.per_air[42].vk.params.need_rot ^= true;
+    assert!(check_frame(&first.pk, &other)
+        .unwrap_err()
+        .to_string()
+        .contains("frame differs at AIR 42"));
+    let vk = recursive.pk.get_vk();
+    check_rebuild(&vk, &vk).unwrap();
+    // Whole-key equality also covers the pre-hash and the expression DAG.
+    let mut rebuilt = vk.clone();
+    rebuilt.pre_hash[0] += F::ONE;
+    assert!(check_rebuild(&vk, &rebuilt).is_err());
+    let mut rebuilt = vk.clone();
+    rebuilt.inner.per_air[1]
+        .symbolic_constraints
+        .constraints
+        .constraint_idx
+        .swap(0, 1);
+    assert!(check_rebuild(&vk, &rebuilt).is_err());
 }

@@ -166,6 +166,9 @@ impl Fixture {
                             2 if index < 256 && msg[1] == F::from_u8(8) => {
                                 bytes[2 * index + 1] += count
                             }
+                            2 if index < 32 && msg[1] == F::from_u8(5) => {
+                                powers[4 * index + 3] += count
+                            }
                             3 if index < 32 && msg[1] == powers[4 * index + 1] => {
                                 powers[4 * index + 2] += count
                             }

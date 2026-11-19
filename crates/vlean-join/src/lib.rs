@@ -147,10 +147,7 @@ pub fn generate_keys(kernel: Arc<Vk>) -> Result<(JoinKey, JoinKey)> {
     let rebuilt = build(Arc::new(recursive.pk.get_vk()), 2, params)?;
     let first_vk = first.pk.get_vk();
     let rec_vk = recursive.pk.get_vk();
-    ensure!(
-        bincode::serialize(&rec_vk)? == bincode::serialize(&rebuilt.pk.get_vk())?,
-        "recursive VK fixed point failed"
-    );
+    check_rebuild(&rec_vk, &rebuilt.pk.get_vk())?;
     let hashes = [
         kernel.pre_hash,
         link.pre_hash,
@@ -160,18 +157,33 @@ pub fn generate_keys(kernel: Arc<Vk>) -> Result<(JoinKey, JoinKey)> {
     for (i, h) in hashes.iter().enumerate() {
         ensure!(!hashes[..i].contains(h), "layer pre-hash collision");
     }
+    check_frame(&first.pk, &recursive.pk)?;
+    recursive.self_child = Some(Arc::new(rec_vk));
+    Ok((first, recursive))
+}
+
+fn check_rebuild(recursive: &Vk, rebuilt: &Vk) -> Result<()> {
     ensure!(
-        bincode::serialize(&first_vk.inner.params)? == bincode::serialize(&rec_vk.inner.params)?
-            && first_vk.inner.trace_height_constraints == rec_vk.inner.trace_height_constraints,
+        bincode::serialize(recursive)? == bincode::serialize(rebuilt)?,
+        "recursive VK fixed point failed"
+    );
+    Ok(())
+}
+
+fn check_frame(
+    first: &MultiStarkProvingKey<SC>,
+    recursive: &MultiStarkProvingKey<SC>,
+) -> Result<()> {
+    ensure!(
+        first.per_air.len() == recursive.per_air.len(),
+        "join frame length differs"
+    );
+    ensure!(
+        bincode::serialize(&first.params)? == bincode::serialize(&recursive.params)?
+            && first.trace_height_constraints == recursive.trace_height_constraints,
         "join system or height bounds differ"
     );
-    for (i, (a, b)) in first
-        .pk
-        .per_air
-        .iter()
-        .zip(&recursive.pk.per_air)
-        .enumerate()
-    {
+    for (i, (a, b)) in first.per_air.iter().zip(&recursive.per_air).enumerate() {
         let fields = |p: &openvm_stark_backend::keygen::types::StarkProvingKey<SC>| {
             let v = &p.vk;
             bincode::serialize(&(
@@ -180,7 +192,11 @@ pub fn generate_keys(kernel: Arc<Vk>) -> Result<(JoinKey, JoinKey)> {
                 &v.preprocessed_data,
                 v.is_required,
                 v.max_constraint_degree,
-                v.num_interactions(),
+                v.symbolic_constraints
+                    .interactions
+                    .iter()
+                    .map(|slot| (slot.bus_index, slot.message.len(), slot.count_weight))
+                    .collect::<Vec<_>>(),
                 v.symbolic_constraints.constraints.constraint_idx.len(),
             ))
         };
@@ -189,8 +205,7 @@ pub fn generate_keys(kernel: Arc<Vk>) -> Result<(JoinKey, JoinKey)> {
             "join verifier frame differs at AIR {i}"
         );
     }
-    recursive.self_child = Some(Arc::new(rec_vk));
-    Ok((first, recursive))
+    Ok(())
 }
 
 impl JoinKey {
