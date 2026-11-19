@@ -54,6 +54,12 @@ impl Recording {
         } else {
             tc.recursor_eta_major(&info, eta_target)?
         };
+        let (reduced, eta_rank) = if reduced != eta_target {
+            let (expanded, rank) = self.record_eta_major(tc, eta_target, reduced)?;
+            (expanded, Some(rank))
+        } else {
+            (reduced, None)
+        };
         let ctor_head = tc.env.store.app_fn(reduced);
         let ExprNode::Const(ctor, _) = tc.env.store.node(ctor_head) else {
             return Self::unsupported("major premise has no constructor head").map_err(|e| {
@@ -134,9 +140,9 @@ impl Recording {
                 &mut row,
             )?;
             "red-iota-k"
-        } else if reduced != eta_target {
+        } else if let Some(rank) = eta_rank {
             self.optional_red(major, eta_target, red, 1, &mut premises)?;
-            premises.push((2, self.record_eta_major(tc, eta_target, reduced)?));
+            premises.push((2, rank));
             row.push(("eta_target", eta_target as u64));
             "red-iota-eta"
         } else {

@@ -212,6 +212,7 @@ The coordinator moved step 9 ahead of steps 6 to 8 after the step 5 cap retries 
 - [ ] **8. Remaining `Init` failure classes** from step 2, largest first (this closes "General
       non-nested admission" in C1). **Done when** the `Init` scan has no failure and the AIR
       debugger accepts the whole corpus.
+      The structure-eta recorder now uses the certified family. All eleven original Init failures replay and pass AIR (section 11.19).
 - [x] **9. Recorder cost.** Rule rows fell 68.6% on 37 paired raised-cap diagnostics and 34.6% / 27.4% on prior default Init / Mathlib successes. Section 11.17 reports replays and 100 ms worker-memory samples (6,958 of 11,858 Mathlib successes).
 - [ ] **10. Mathlib failure classes**, largest first. **Done when** every Mathlib declaration
       emits and replays, or is on a list with its cause (theorem unfolding, or too large for one

@@ -130,8 +130,12 @@ impl Recording {
         self.push("defeq-struct", &row, &premises, true)
     }
 
-    pub(super) fn record_eta_major(&mut self, tc: &mut TypeChecker<'_>, a: E, b: E) -> R<u64> {
-        let s = self.structure_application(tc, b)?;
+    pub(super) fn record_eta_major(
+        &mut self,
+        tc: &mut TypeChecker<'_>,
+        a: E,
+        candidate: E,
+    ) -> R<(E, u64)> {
         let (ty, q) = self.infer(tc, a, true)?;
         let (family, red) = self.reduce(tc, ty, true)?;
         let (head, args) = self.record_spine(tc, family)?;
@@ -139,9 +143,15 @@ impl Recording {
             return Self::unsupported("structure major has no inductive type head");
         };
         let us = tc.env.store.llist(levels).to_vec();
-        if ind != s.ind
+        // The native inference cache and the recording may choose different
+        // representatives of convertible parameters or levels. Build the
+        // constructor from the family that this certificate actually derives.
+        let b = tc.expand_eta_struct(family, a)?;
+        let s = self.structure_application(tc, b)?;
+        let expected_ctor = tc.env.store.app_fn(candidate);
+        if !matches!(tc.env.store.node(expected_ctor), ExprNode::Const(ctor, _) if ctor == s.ctor)
+            || ind != s.ind
             || args != self.expression_array(&s.params)
-            || !matches!(tc.env.store.node(s.head), ExprNode::Const(_, ls) if ls == levels)
         {
             return Self::unsupported("structure major has different parameters or universes")
                 .map_err(|e| e.with_refusal(Refusal::StructureEtaMajorMismatch));
@@ -175,6 +185,6 @@ impl Recording {
             ("family_head", head as u64),
             ("us", self.level_array(&us)),
         ]);
-        self.push("eta-major", &row, &premises, true)
+        Ok((b, self.push("eta-major", &row, &premises, true)?))
     }
 }

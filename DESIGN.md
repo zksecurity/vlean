@@ -4902,6 +4902,15 @@ base fragment. The current coverage harness executes the quotient rules
 independently of that predicate. Commands, resource limits and the five
 failed declaration names are in `docs/reports/quotient-string-run.json`.
 
+The native type checker and the recorder can infer convertible expressions
+for a structure's parameters and levels. The eta recorder now takes the
+constructor arguments and levels from the exact family it proves for the
+major premise. It checks the constructor against the native choice.
+The existing `eta-major` and `red-iota-eta` rules then apply. Of the eleven
+former Init failures, nine passed replay and AIR at the 32,768-row cap.
+All eleven passed with a 262,144-row and 30-second diagnostic cap. The largest
+certificate had 35,448 rule rows. Both shard gates retained all 543 export roots.
+
 ## 12. Security checklist
 
 Items a reviewer should verify for every AIR and every rule.

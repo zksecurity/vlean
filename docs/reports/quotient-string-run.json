@@ -161,6 +161,34 @@
       "peak_memory_bytes": 1583706112,
       "input_sha256": "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba",
       "previously_replayed_same_root": 541
+    },
+    "step8-eta-gate-check": {
+      "unit_classes": {
+        "ok": 543,
+        "uncovered": 1,
+        "recorder-defect": 0,
+        "replay-reject": 0,
+        "resource-limit": 42,
+        "kernel-reject": 0,
+        "not-attempted": 0,
+        "air-reject": 0
+      },
+      "command": "/root/vlean/target/step8-eta-worker /root/vlean-ext/exports/init.ndjson target/step8-eta-gate-check --shard 0/100 --jobs 4 --delegated-memory",
+      "previously_replayed_same_root": 543
+    },
+    "step8-eta-air-check": {
+      "unit_classes": {
+        "ok": 543,
+        "uncovered": 1,
+        "recorder-defect": 0,
+        "replay-reject": 0,
+        "resource-limit": 42,
+        "kernel-reject": 0,
+        "not-attempted": 0,
+        "air-reject": 0
+      },
+      "command": "/root/vlean/target/step8-eta-worker /root/vlean-ext/exports/init.ndjson target/step8-eta-air-check --shard 0/100 --air --jobs 4 --delegated-memory",
+      "previously_replayed_same_root": 543
     }
   },
   "quotient_cases": {
@@ -283,5 +311,99 @@
     "Second quotient specification review identified dependence on an unproved injectivity statement. Added explicit lower-ranked carrier and relation DefEq and universe-array equality. Both kinds are checked. Ind uses proof irrelevance.",
     "Trusted quotient diff review found no unsound rule. Added import substitutions and parameter-conversion cases, removed obsolete refusal paths, recorded the historical decision 44 target, and corrected the template implementation description.",
     "Intake review called for both width boundaries, references in the intermediate range, and documentation of 28-bit ranks. Added tests and updated the API and design."
-  ]
+  ],
+  "structure_eta": {
+    "step8-eta-air": {
+      "Std.IterM.forIn_eq_match_step": [
+        "ok",
+        18028
+      ],
+      "Std.IterM.anyM_eq_match_step": [
+        "ok",
+        30442
+      ],
+      "Std.IterM.foldM_eq_match_step": [
+        "ok",
+        29092
+      ],
+      "Std.IterM.fold_eq_match_step": [
+        "ok",
+        25681
+      ],
+      "Std.IterM.toList_eq_fold": [
+        "ok",
+        28310
+      ],
+      "Std.IterM.DefaultConsumers.forIn'.wf.eq_def": [
+        "ok",
+        22396
+      ],
+      "Std.IterM.allM_eq_match_step": [
+        "ok",
+        30552
+      ],
+      "Std.IterM.drain_eq_match_step": [
+        "ok",
+        13903
+      ],
+      "Std.IterM.findSomeM?_eq_match_step": [
+        "ok",
+        29951
+      ],
+      "String.forIn_eq_forIn_chars": [
+        "resource-limit",
+        null
+      ],
+      "Std.IterM.forM_eq_match_step": [
+        "resource-limit",
+        null
+      ]
+    },
+    "step8-eta-raised-check": {
+      "Std.IterM.forIn_eq_match_step": [
+        "ok",
+        18028
+      ],
+      "Std.IterM.anyM_eq_match_step": [
+        "ok",
+        30442
+      ],
+      "Std.IterM.foldM_eq_match_step": [
+        "ok",
+        29092
+      ],
+      "Std.IterM.fold_eq_match_step": [
+        "ok",
+        25681
+      ],
+      "Std.IterM.toList_eq_fold": [
+        "ok",
+        28310
+      ],
+      "Std.IterM.DefaultConsumers.forIn'.wf.eq_def": [
+        "ok",
+        22396
+      ],
+      "Std.IterM.allM_eq_match_step": [
+        "ok",
+        30552
+      ],
+      "Std.IterM.drain_eq_match_step": [
+        "ok",
+        13903
+      ],
+      "Std.IterM.findSomeM?_eq_match_step": [
+        "ok",
+        29951
+      ],
+      "String.forIn_eq_forIn_chars": [
+        "ok",
+        35448
+      ],
+      "Std.IterM.forM_eq_match_step": [
+        "ok",
+        33042
+      ]
+    }
+  }
 }

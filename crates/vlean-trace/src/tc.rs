@@ -833,7 +833,7 @@ impl<'a> TypeChecker<'a> {
     }
 
     /// `expand_eta_struct`
-    fn expand_eta_struct(&mut self, e_type: E, e: E) -> R<E> {
+    pub(crate) fn expand_eta_struct(&mut self, e_type: E, e: E) -> R<E> {
         let mut args = self.env.store.app_args(e_type);
         let i = self.env.store.app_fn(e_type);
         let ExprNode::Const(i_name, ls) = self.node(i) else {
