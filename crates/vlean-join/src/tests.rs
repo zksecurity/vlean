@@ -473,17 +473,16 @@ fn layer_flag_and_unused_slots() {
     assert_ne!(failures(first, 0, &join), 0);
 }
 #[test]
-fn saturated_profile_has_no_level_counter() {
-    let key = &keys().1;
-    let mut t = key_window(1, 0);
-    // Iterate the actual key equations on 257 successive recursive edges.
-    for level in 1..=257 {
-        assert_eq!(failures(key, 0, &t), 0);
-        assert_eq!(t.pv[49], F::from_u8(if level == 1 { 1 } else { 2 }));
-        t = key_window(2, t.pv[49].as_canonical_u32());
+fn public_depth_is_forced_for_each_child_profile() {
+    let (first, recursive) = keys();
+    for (flag, d, expected) in [(0, 0, 0), (1, 0, 1), (2, 1, 2), (2, 2, 2)] {
+        let key = if flag == 0 { first } else { recursive };
+        let mut row = key_window(flag, d);
+        for candidate in [0, 1, 2, 3, 255, 256, 257] {
+            row.pv[49] = F::from_u32(candidate);
+            assert_eq!(failures(key, 0, &row), usize::from(candidate != expected));
+        }
     }
-    t.row[54] = F::from_u32(3);
-    assert_eq!(failures(key, 0, &t), 1);
 }
 #[test]
 fn inventories_match_section_10_11() {
