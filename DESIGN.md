@@ -2444,7 +2444,7 @@ Lean primitives, L over K with the leaf engine, J0 over L and J over J0 with
 the internal engine. Compute each pair with the engine that verifies that child
 inside a parent, as in section 10.5.
 
-**Recursive-key fixed point (review item C1, specified and not yet run).** Generate J with
+**Recursive-key fixed point (review item C1, measured in section 10.8).** Generate J with
 the sub-circuit built from J0's VK. It must verify J children using that same
 frame and the cached J DAG. Independently rebuild the recursive circuit with
 J as its child VK, with identical parameters and join AIR definitions. Compare
@@ -2537,7 +2537,7 @@ child kinds. The pinned verifier describes which fields enter the frame.
   Set l=(1−g)v. The following constraints apply separately at each child i.
   Write c for that row's authenticated child pairs, p for the output pairs
   and T for the verified pre-hash at i. In each row below multiply every
-  listed equality by the selector. Copy/zero acts on all 16 limbs of a pair.
+  listed equality by the selector. Identical equalities under disjoint profiles may sum their selectors. Copy/zero acts on all 16 limbs of a pair.
   The T column specifies the eight limbs used in the single PreHashBus receive.
 
   | Selector | Copy | Zero child pairs | Zero parent pairs | Require on pre-hash bus | Depth |
@@ -2763,8 +2763,7 @@ over two J proofs of unequal depths, including depths 1 and 2 in both orders.
 Check the internal 512 stacked-column cap, the LogUp bound and the 524,288-row
 **padded-height** cap independently. Two links leave 228,840 live rows of
 margin in FinalPolyQueryEval and zero margin after padding. Section 10.6 measured 100.01172 bits for L. Section 10.4
-measured 100.11 bits for its pass-through join. The proposed keys have no
-measured security figure yet. None of the calculated heights requires a preset
+measured 100.11 bits for its pass-through join. Section 10.8 measures 100.10797 bits for both production join keys. None of the calculated heights requires a preset
 change. If a measured shape exceeds a limit, report the AIR, height and
 offending bound, reduce shape-dependent work where feasible, otherwise increase
 only the limiting parameter(s), run the backend calculator, and publish the
@@ -2787,7 +2786,7 @@ the first query/γ shift. The LogUp and first OOD terms give 100.63552 and
 101.45764 bits. As a cross-check the same calculation at the original preset
 gives 100.10797 bits. Both 99.98371 and 100.52238 are bounds computed from the preset limits.
 The backend’s calculate_from_vk uses the generated key’s actual column total
-and per-AIR counts. The B2 key-specific result remains unmeasured.
+and per-AIR counts. Section 10.8 records the B2 result at the original preset.
 
 The fallback's internal queries become (88,34,21) with 256 final coefficients.
 Two such children cost 76,456 final-query rows, padded to 131,072. Leaf queries
@@ -2866,7 +2865,7 @@ indices 0 and 1, with zero PV limbs elsewhere. Require exactly one actual
 cached digest at AIR 3, index 0. Select a locally generated root VK for this
 profile. Compare that local VK’s pre-hash with its trusted layer pin
 (J0.pre for flag 1, J.pre for flag 2, including every D≥2). Verify the
-proof under that local VK, then compare complete pairs (16 limbs each) with
+proof under that local VK and compare complete pairs (16 limbs each) with
 the independently generated pins listed below. Require each unset slot to
 equal 16 zeroes and S=C=the supplied expected R. Reject absent or malformed
 entries. A root cannot be L.
@@ -2895,8 +2894,7 @@ split intermediate digest, negative Path indices, one-hot child profiles and
 an eight-bit gap. Retain B1’s key and use two optional zero tables to
 keep the stock index encoder width equal across the join keys. Depth 256
 is terminal, following the stock child byte bound and spike root check.
-The production fixed point, VK-specific bits and real trace/memory margins
-are B2 implementation measurements. The assessment of typed paths with free
+Section 10.8 records the production fixed point, VK-specific bits and measured trace and memory margins. The assessment of typed paths with free
 siblings remains section 14 question 20.
 
 **Review record.** Claude Opus 5.5 reviewed the outline before the AIR tables.
@@ -2931,6 +2929,172 @@ required corrections updated the singleton planner instruction in section
 The recursive-key check now has a distinct name, this record identifies the
 earlier receive layout, and checklist item 18 includes the proposed
 subject-mismatch and present-zero-table fixtures.
+
+### 10.8 Join implementation and Init measurements
+
+**Measured keys.** The production key generator built J0 over the 46-AIR L,
+J over J0 and a second recursive key over J. The serialized recursive VKs
+matched byte for byte, including the pre-hash. J0 and J also matched on the
+ordered AIR frame and height constraints of section 10.7. All four layer
+pre-hashes were distinct. Both keys use the SDK internal 100-bit preset with
+two proof slots, l_skip=2, n_stack=17, w_stack=512, log_blowup=3 and list
+decoding m=2. The backend calculator gives 100.10797271072457 bits for each
+key. WHIR limits the result. LogUp gives 100.898368 bits and WHIR
+out-of-domain sampling gives 100.983706 bits. Key generation checks both
+inventories and rejects a mismatched rebuild or frame before enabling
+self-recursion. [Key generator](crates/vlean-join/src/lib.rs)
+
+Each key has 45 of 50 AIRs, 1,704 of 2,000 columns, 599 interaction slots
+and 2,491 scalar constraints. The maximum is 78 slots and 282 constraints
+per table. The registered AIR, column and interaction totals match the
+section 10.7 estimates. The statement AIRs have maximum degree three.
+The shared path has five interactions and 13 scalar constraints.
+
+**Measured two-child fit.** The input was a fresh certificate for Init unit
+4650 with 303 import occurrences and one export. Both links verified the same
+201-AIR K proof and opened imports at depth 20. Their export strata were
+1 and 2. Each link used 20 common and two cached stacked columns. The
+following entries are live or reserved rows followed by padded height.
+AIR 3 counts the committed child DAG once per parent. AIR 17 counts distinct
+states with nonzero permutation or compression multiplicity.
+
+| Children | Expression DAG | Interactions folding | Transcript | Poseidon2 | Final polynomial queries |
+|---|---:|---:|---:|---:|---:|
+| L, L | 24,251 / 32,768 | 9,774 / 16,384 | 6,658 / 8,192 | 47,606 / 65,536 | 295,448 / 524,288 |
+| J0 binary, J0 unary | 21,571 / 32,768 | 8,992 / 16,384 | 5,685 / 8,192 | 40,484 / 65,536 | 32,328 / 32,768 |
+| J depths 1, 1 | 21,541 / 32,768 | 8,992 / 16,384 | 5,494 / 8,192 | 30,582 / 32,768 | 32,328 / 32,768 |
+| J depths 1, 2 | 21,541 / 32,768 | 8,992 / 16,384 | 5,563 / 8,192 | 31,844 / 32,768 | 32,328 / 32,768 |
+| J depths 2, 1 | 21,541 / 32,768 | 8,992 / 16,384 | 5,563 / 8,192 | 31,844 / 32,768 | 32,328 / 32,768 |
+
+The two-link query trace has zero padded height margin. It depends on the
+child preset and arity. The other trace sizes depend on the key and the
+proofs. For example, the J0 pair used 198 multilinear rows, 43 EqNs rows,
+25,757 Eq3b rows, 5,064 ConstraintsFolding rows, 45 GKR layer rows and
+484 GKR layer sumcheck rows. The conditional estimates in section 10.7 use
+two equal child shapes. The extra measurements below use the actual child
+heights. [Full per-AIR census, pins and security terms](docs/reports/join-fit-init.json)
+
+| Output and children | Common + cached columns | Lifted interaction sum | Prove seconds | Scope peak bytes | Proof bytes |
+|---|---:|---:|---:|---:|---:|
+| J0, L + L | 97 + 1 | 4,995,380 | 28.432 | 3,926,937,600 | 614,282 |
+| J0, unary L | 50 + 1 | 2,924,080 | 17.693 | 2,062,835,712 | 407,786 |
+| J, unary J0 | 28 + 1 | 1,653,900 | 11.191 | 1,205,882,880 | 310,378 |
+| J, J0 + J0 | 55 + 1 | 2,434,540 | 16.371 | 2,289,807,360 | 429,466 |
+| J, depths 1 + 1 | 33 + 1 | 2,176,492 | 14.659 | 1,556,488,192 | 333,290 |
+| J, depths 1 + 2 | 33 + 1 | 2,156,012 | 14.978 | 1,548,656,640 | 333,290 |
+| J, depths 2 + 1 | 33 + 1 | 2,156,012 | 14.674 | 1,544,073,216 | 333,290 |
+| J0, 256-level suffix on each L | 97 + 1 | 4,997,920 | 28.587 | 3,928,375,296 | 614,282 |
+| J, depths 2 + 2 | 24 + 1 | 2,123,244 | 12.920 | 1,400,762,368 | 293,978 |
+| J, unary depth 1 | 28 + 1 | 1,643,660 | 12.655 | 1,201,938,432 | 310,378 |
+
+The longest suffix fixture issued 512 path rows and 1,024 path compression
+requests. Both children started at the same context and used the same sibling
+values under different slot indices. Poseidon2 had 48,118 distinct states
+and padded to 65,536. The depth 2 + 2 fixture repeated one child proof and
+had 14,825 distinct states. Load average was recorded for these last three
+runs. It was unavailable for the first seven.
+
+Each line is one release-mode CPU run. Prove time covers the backend prove
+call including device-key transport. Scope peak covers key generation, native
+child verification, trace construction, the proof and native output verification.
+Each process ran with eight Rayon threads, a 10 GiB cgroup, and zero swap.
+The trace census was written before proving. Width, padded height and lifted
+LogUp sum are separate checks. The LogUp sum must be strictly below
+2,013,265,921. Wider step 14 batches require their own trace census.
+
+**Closure and workflow counts.** Four real Init batches exported the Eq block
+members Eq, Eq.refl and Eq.rec, then rfl, Eq.symm and Eq.trans. Their strata
+were 0 through 3. They exported 3, 1, 1 and 1 cores and imported 0, 2, 4 and 3
+occurrences respectively. Each nonempty import list used the exact earlier core and
+its path in the final tree. Four K proofs, four links, two J0s and one J gave
+11 proofs. The native root check required both digests to equal the independently
+hashed ordered root. The tests also check one or two weakening paths, unary
+pass-through in all three transitions, unequal depths in both orders, both
+reserved tables present and absent, and a present empty right batch yielding
+NODE(X,EMPTY). A closed J0 can be a root. A link, a lift supplied with the
+wrong expected digest, and an open J0 fail the root check.
+[Native tree test](crates/vlean-join/tests/tree.rs)
+
+For N batches the section 7.5 plan takes 3N−1+U new proofs. U=1 for N=1
+and U=0 for N=2. For N≥3 and residues 0,1,2,3 modulo four the values are
+0,2,1,1. A one-batch extension of a J0 or J root takes four or five new
+proofs respectively. Merging equal kinds takes one binary join and merging
+J0 with J takes one lift and one binary join. These counts follow from the
+planner rule. Only the four-batch workflow above was run end to end.
+
+**Single-deletion coverage.** The test evaluates the generated DAG on a row,
+its successor and public values. Independent equations use the serialized
+layouts of section 10.7. The test compares the multiset of nonzero scalar
+residuals and the complete signed bus messages, including the bus index and
+count weight. It deletes one scalar index or one registered interaction at
+a time and repeats the comparison. Four deterministic field probes exercise
+first, last and transition gates. A zero residual or zero count at a probe
+cannot detect a deletion. Across J0 and J the test detected all
+2 × (228 + 96) = 648 deletions. The 228 include 13 shared path equations and
+one zero assertion at each reserved position. All 96 interaction deletions
+had semantic coverage. Zero checks relied solely on an inventory or a
+redundancy exemption. This experiment tests emitted equations and messages
+individually. The separate negative fixtures below isolate row failures,
+range-provider failures and mismatched messages at legal row shapes.
+[Field oracle and negative fixtures](crates/vlean-join/src/tests.rs)
+
+| AIR | Scalar constraints tested by single_deletion_audit | Count |
+|---|---|---:|
+| 0 | Boolean v, l, j, u and h. Padding inverse zero. | 6 |
+| 0 | First validity and index, prefix, successor index and binary live index | 5 |
+| 0 | Child flag equation, d=0 on l+j, d=1 on u, inverse equation, common live flag | 5 |
+| 0 | VK flag, l gate, parent depth on l and j | 4 |
+| 0 | Eight boolean gap bits, gap sum and both first-row maximum tests | 11 |
+| 0 | Copy K, L, J0 and J on their respective gates, 16 limbs each | 64 |
+| 0 | Zero child L, J0 and J on their respective gates | 48 |
+| 0 | Zero parent J0 and J on their respective gates | 32 |
+| 1 | Boolean a, b, v, w and a+b | 5 |
+| 1 | First a and b, successor a and b, last a | 5 |
+| 1 | Mandatory left, validity off the two slots, weakening implies validity, zero unused k | 4 |
+| 1 | Direct context, absent right X and unary subject, eight limbs each | 24 |
+| 42, 44 | z=0 at each position | 2 |
+| 43 | Boolean more, last and their sum, live direction, last rank, eight final endpoint limbs | 13 |
+
+| AIR | Signed interaction tested by single_deletion_audit | Slots |
+|---|---|---:|
+| 0 | Receive every indexed AIR 0 PV on v | 66 |
+| 0 | Child depth byte, selected actual cache, selected pre-hash and consistency provision | 4 |
+| 1 | Receive every indexed AIR 1 PV on v | 16 |
+| 1 | Consistency, path-length byte, slot-specific path, ordered compression and tagged compression | 5 |
+| 43 | Continuing byte, current and next Path, ordered and tagged compressions | 5 |
+
+| Negative fixture | Intended rejection |
+|---|---|
+| Unlisted verified key or mismatched advertised child cache | The signed pre-hash or AIR 3 cache tuple differs in the changed limb. Both proof indices and all four child profiles are tested. A changed trusted pin also fails native closure. |
+| Drop a leaf or insert an unproved one | Only the tagged compression output disagrees with the independent Poseidon2 evaluation. |
+| Change a unary subject | One of eight copy equations fails. The binary compression counts are zero. |
+| Use an equal or higher sibling stratum, or close a two-batch import cycle | The actual link VK's import row satisfies the field subtraction. The range provider has no byte for the wrapped gap. At least one directed edge in each cycle fails. |
+| Change weakening endpoint, rank or slot, or share one provision | A locally consistent path provision differs from the statement demand at C, rank or negative proof-slot index. |
+| Right child without left, swapped rows, third live row | Mandatory-left validity, physical placement, or binary live index fails. The third row would issue 66 extra indexed PV messages. |
+| Exchange child profiles, understate depth, set an unused slot | The row's flag equation, depth-gap equation or a gated zero equality fails. |
+| Child depths 255, 256 and 257 | 255 gives legal parent depth 256. At 256 and 257 the child byte request is outside the range table. A native root above 256 fails its profile check. |
+| Link, open join, wrong expected root, wrong actual cache or root pin | Native layout/profile, closure, cache, or pinned VK/pair comparison rejects before returning success. |
+
+**Deviations from 10.7.** Equalities with identical operands under disjoint
+one-hot profiles use the sum of their selectors. This produces nine 16-limb
+families for copy and zero and enforces each profile separately. Native
+verification checks the public profile, trusted pins, actual cache and closure
+before the STARK call. Success still requires that call under the selected
+locally generated VK. Neither choice changes the public statement. The
+implementation uses the original arity and internal parameters.
+
+**Review.** Claude Opus 5.5 compared the AIRs, cache chain, depth maximum and
+native profiles against section 10.7 and found no missing condition or
+accepted out-of-profile root. Its API observations led to taking generated
+join keys at the root and providing a helper that commits each pin with its
+parent engine. Its measurement review checked the frame fields, all live-row
+selectors, stacked widths, lifted bounds and security calculation. It requested
+weakening and additional depth measurements. The two link subjects differ
+because their export strata differ. Child depth 255 was exercised at the AIR
+boundary. An end-to-end chain of 255 recursive proofs was outside the measured
+sample. The native boundary test supplies depths 255 and 256 on an otherwise
+closed deep profile and reaches STARK rejection of the altered public values.
+Depth 257 fails the native profile check.
 
 ## 11. Witness generation
 
@@ -4749,7 +4913,7 @@ Items a reviewer should verify for every AIR and every rule.
     Check both child indices, all 82 authenticated limbs per child, each actual
     cache, initialized and unset pairs, the bounded maximum, anchored paths and
     both gated binary compressions and all eight unary copy equalities.
-    **Recursive-key fixed point (specified, not yet run).** Generate J0 over trusted L, J over J0
+    **Recursive-key fixed point (measured in section 10.8).** Generate J0 over trusted L, J over J0
     and a rebuilt J over J using the same recursive circuit and parameters.
     Compare J0 and J frames and the complete rebuilt VK to J, including the
     pre-hash. Fail key generation on any mismatch or repeated layer pre-hash.
@@ -5211,7 +5375,7 @@ assumption elsewhere.
 | Confirmation of the nested block encoding (`docs/hashing.md` section 9, specified as implemented and proposed as final, Appendix A row 52) | the owner's confirmation of decision 38 (row 52; left open on 2026-11-18, assumed meanwhile) (non-nested blocks are fixed by `docs/hashing.md` section 5.2) |
 | General staged admission and recursor construction, inductive reduction and equality, literals, projections, and quotients | milestones M3 and M4 (current telescope opening and closing, hashing, positivity and admission rules are specified in `docs/rules.md`) |
 | Bit widths of identifiers, ranks, strata, fv-levels, and universe-parameter indices; maximum Merkle path length | real values after step 5 (the toy used 10 bits throughout, section 10.3 item 9). Section 10.5 proposes 24-bit strata and 0–256 path levels pending full-height sizing. |
-| The real link and join logic (Merkle path AIR, strata checks, weakening) inside the 8 spare AIRs; arity above two; the depth-tolerant `VerifierPvsAir` variant | milestone M2 (layout, key count, and presets fixed by step 1, section 10.3). B1 implemented and measured in sections 10.5–10.6. Section 10.7 specifies B2 weakening, unary subject pass-through and the 45-AIR depth-tolerant join. Implementation, the recursive-key fixed-point check and real two-child measurements remain open. B1/B2 use arity two. |
+| The real link and join logic (Merkle path AIR, strata checks, weakening) inside the 8 spare AIRs; arity above two; the depth-tolerant `VerifierPvsAir` variant | milestone M2 (layout, key count, and presets fixed by step 1, section 10.3). B1 implemented and measured in sections 10.5–10.6. Section 10.7 specifies B2 weakening, unary subject pass-through and the 45-AIR depth-tolerant join. Section 10.8 records the implementation, production fixed point and real two-child proofs. B1/B2 use arity two. |
 | Library batch time/heap/row budgets beyond the explicit A2 coverage-scan cap (section 11.8) | phase D planner measurements |
 | DSL syntax | roadmap phase D |
 | Licence, CI, and repository conventions | the user |
