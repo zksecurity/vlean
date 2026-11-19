@@ -241,7 +241,10 @@ the conclusion is conditional.
    with controlled knowledge error over the whole tree. For unbounded depth the composition
    property is assumed, not proved here (decision 74, question 23). Instantiating the
    transcript with concrete Poseidon2 is heuristic. An extraction bound polynomial in
-   the producing party's resources must cover the size of its output.
+   the producing party's resources must cover the size of its output. The extracted
+   tree may reference the same verified subproof and its witness more than once. Its
+   representation must be well-founded and permit enumeration of every distinct proof,
+   its children, public values and witness. Expanding repeated references is unnecessary.
 2. **Inside a batch.** Sound kernel rules and the well-founded premise relation of section
    8.3 give the batch implication in the same environment by induction: given the
    imported interface assertions, extend the environment by the witnessed admissions.
@@ -583,19 +586,27 @@ level from y and the lower levels, then use the unchanged upper levels.
   reaching an empty item violates (a). At an opened item extend
   the remaining opening by the item's path to P, then trace through the child to C.
 
-Tracing can enumerate candidates without deciding kernel invalidity. Route the challenged
-opening backwards through the extracted tree to a before-root opening, a conflicting
-derivation or a K export. At a reached batch route every import candidate, processing
-each batch occurrence's import list only once: subsequent routes from that occurrence
-use the same before root and enclosing proof context. The tree is finite and premises precede
-their uses. Between batch boundaries routing one opening traverses at most the extracted
-tree, extending or shortening its path by witnessed levels. Thus the work and the list
-of before-root candidates are polynomial in the extracted data and the challenge. If all
-candidates satisfied section 5.1 in the common environment, induction using K's
-conditional result would validate the challenge, absent a binding violation. The list
-has at most one entry for the initial challenge plus the sum of import counts over
-link occurrences. Returning the list retains all candidates; choosing one uniformly
-gives the single-triple reduction of section 7.2 with at most that factor of loss. At an initial `E` any candidate gives a collision.
+The reduction can enumerate candidates without deciding kernel invalidity or expanding
+a reused subproof. From the extracted witnesses and the challenge record every evaluated
+accumulator node as a root with two ordered child digests, every evaluated leaf with its
+core, and the empty constant. Two incompatible records at one digest exhibit (a).
+Keep this finite graph and the list consisting of the challenged triple and the extracted
+import triples. For each list entry whose leaf is reachable from the before root, return
+that triple with a path recovered by graph search. Visiting a digest once suffices for
+reachability, even if it appears in several tree positions.
+
+To see that the list suffices, apply the three rule cases above by induction on the
+well-founded verified child relation. For each statement, if all listed triples reachable
+from its before root are valid, all listed triples reachable from its after root are
+valid, absent a binding violation. Here reachability uses only the recorded hash calls.
+The fold lemma's extensions at unchanged siblings use the nodes already evaluated by
+the other fold, and each K import has its witnessed path. This proves the implication
+for all the recorded openings at once, including the challenge. Its contrapositive
+puts an invalid triple on the returned list. The search and path recovery are polynomial
+in the extracted data and the challenge. There are at most one plus the sum of import
+counts of the distinct extracted links on the list. Sampling one candidate uniformly
+loses at most this factor in the single-triple reduction. At an initial `E` any returned
+opening already exhibits a constructor collision.
 
 **No order between batches is needed.** Suppose one batch imports y and exports x
 and the other imports x and exports y. K can prove both batch implications. To start
@@ -615,6 +626,17 @@ now state the exhibited-opening reduction, its knowledge assumption and the comp
 before-root check. Assumption (c) covers declaration binding. The targeted work estimate
 above and question 20 delimit the hash claim. Sections 10.10 and 10.11 specify the
 ordered node lookups and shared path columns at circuit level.
+
+R1b found that an address alone did not supply a declaration interpretation at a K
+import. Section 5.2 now evaluates the triple in a common environment, extended by
+admissions, including the imports used by theorem proofs. Sections 5.3 and 7.2
+distinguish extraction and rule correctness from hash violations the reduction can
+exhibit. The finite graph above bounds the candidate list and yields either all
+before-root openings or a single sampled candidate. The typed hash assumptions name
+shared calls, header-valued inputs and the fields omitted by the encodings. Question
+23 records the heuristic composition assumption for the concrete transcript. The
+computational reading is marked pending in decision 77, and “under” in the summary
+and verifier shorthand denotes an exhibited path as defined in section 7.1.
 
 ### 7.5 Workflows
 
@@ -6140,7 +6162,9 @@ Measured in the pinned Init export, the longest literal has 230 scalars
 
 23. **Knowledge soundness of unbounded recursive composition.** Justify layer 1 of section
     5.3 for the pinned STARK and recursion verifier, including efficient extraction of the
-    whole proof tree and witnesses and the accumulated knowledge error. A per-proof
+    whole proof tree and witnesses and the accumulated knowledge error. Reusing the same
+    proof at both child positions can double the fully expanded tree in one join. The
+    bound must cover extraction with shared references as in sections 5.3 and 7.4. A per-proof
     soundness estimate alone does not establish this assumption for decision 74.
 
 ## Appendix A. Decision log
