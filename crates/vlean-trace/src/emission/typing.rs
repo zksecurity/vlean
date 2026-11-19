@@ -3,8 +3,14 @@ use crate::env::ConstKind;
 impl Recording {
     pub fn infer(&mut self, tc: &mut TypeChecker<'_>, e: E, infer_only: bool) -> R<(E, u64)> {
         self.atomic(|r| {
+            let query = Query::Type(e, infer_only);
+            if let Some(provider) = r.lookup(query) {
+                return Ok(provider);
+            }
             r.fvb(tc, e)?;
-            r.infer_recorded(tc, e, infer_only)
+            let (ty, rank) = r.infer_recorded(tc, e, infer_only)?;
+            r.remember(query, ty, rank);
+            Ok((ty, rank))
         })
     }
     fn infer_recorded(&mut self, tc: &mut TypeChecker<'_>, e: E, infer_only: bool) -> R<(E, u64)> {
@@ -344,7 +350,18 @@ impl Recording {
         stuck: &mut Refusal,
     ) -> R<(E, Option<u64>)> {
         *stuck = Refusal::Other;
-        self.atomic(|r| r.reduce_recorded(tc, e, delta, stuck))
+        self.atomic(|r| {
+            let query = Query::Reduce(e, delta);
+            if let Some((out, rank)) = r.lookup(query) {
+                return Ok((out, Some(rank)));
+            }
+            let result = r.reduce_recorded(tc, e, delta, stuck)?;
+            // Preserve any refusal explaining where normalization stopped.
+            if let (Some(rank), Refusal::Other) = (result.1, *stuck) {
+                r.remember(query, result.0, rank);
+            }
+            Ok(result)
+        })
     }
     fn reduce_recorded(
         &mut self,

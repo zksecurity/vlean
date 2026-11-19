@@ -95,7 +95,13 @@ impl Recording {
         if a == b {
             return Ok(0);
         } // Reflexivity is represented only by an omitted optional premise.
-        self.attempt(|s| s.defeq_core(tc, a, b))
+        let query = Query::Equal(a, b);
+        if let Some((_, rank)) = self.lookup(query) {
+            return Ok(rank);
+        }
+        let rank = self.attempt(|s| s.defeq_core(tc, a, b))?;
+        self.remember(query, b, rank);
+        Ok(rank)
     }
     fn defeq_core(&mut self, tc: &mut TypeChecker<'_>, a: E, b: E) -> R<u64> {
         if tc.env.store.lbr(a) != 0 || tc.env.store.lbr(b) != 0 {
@@ -441,6 +447,18 @@ impl Recording {
     }
 
     pub(super) fn delta_step(&mut self, tc: &mut TypeChecker<'_>, e: E) -> R<(E, Option<u64>)> {
+        let query = Query::Delta(e);
+        if let Some((out, rank)) = self.lookup(query) {
+            return Ok((out, Some(rank)));
+        }
+        let result = self.delta_step_uncached(tc, e)?;
+        if let Some(rank) = result.1 {
+            self.remember(query, result.0, rank);
+        }
+        Ok(result)
+    }
+
+    fn delta_step_uncached(&mut self, tc: &mut TypeChecker<'_>, e: E) -> R<(E, Option<u64>)> {
         if let Some((out, rank)) = self.try_nat_operation(tc, e)? {
             return Ok((out, Some(rank)));
         }

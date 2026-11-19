@@ -12,6 +12,7 @@ pub(super) enum Undo {
 }
 
 pub(crate) struct Checkpoint {
+    judgments: usize,
     rules: usize,
     expression_arrays: usize,
     level_arrays: usize,
@@ -33,6 +34,7 @@ impl Recording {
     }
     pub(crate) fn checkpoint(&mut self) -> Checkpoint {
         let cp = Checkpoint {
+            judgments: self.judgments.as_ref().map_or(0, Judgments::len),
             rules: self.rules.len(),
             expression_arrays: self.expression_arrays.len(),
             level_arrays: self.level_arrays.len(),
@@ -111,6 +113,9 @@ impl Recording {
         }
         for cell in self.level_arrays.drain(cp.level_arrays..) {
             self.level_array_index.remove(&cell.expect("snoc row"));
+        }
+        if let Some(cache) = &mut self.judgments {
+            cache.rollback(cp.judgments);
         }
         self.rules.truncate(cp.rules);
         self.scope = cp.scope;

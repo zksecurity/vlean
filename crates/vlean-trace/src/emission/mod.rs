@@ -25,6 +25,8 @@ mod fvars;
 mod inductive;
 mod iota;
 pub use fvars::FreeVariable;
+mod judgments;
+use judgments::{Judgments, Query};
 mod levels;
 mod natural;
 mod nested;
@@ -108,6 +110,7 @@ pub struct Recording {
     admissions: HashMap<N, AdmittedDeclaration>,
     last_admission_rank: u64,
     arena_retention: Option<crate::expr::ArenaRetention>,
+    judgments: Option<Judgments>,
     memo: HashMap<MemoKey, u64>,
     memo_arrays: HashMap<MemoKey, Vec<L>>,
     expression_array_index: HashMap<(u64, E), u64>,
@@ -334,6 +337,7 @@ impl Default for Recording {
             admissions: HashMap::new(),
             last_admission_rank: 0,
             arena_retention: None,
+            judgments: None,
             memo: HashMap::new(),
             memo_arrays: HashMap::new(),
             expression_array_index: HashMap::new(),
