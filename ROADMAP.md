@@ -218,9 +218,8 @@ The coordinator moved step 9 ahead of steps 6 to 8 after the step 5 cap retries 
       proof with its measured size).
 - [ ] **11. Judgment-leaf proposal** (decision 56, open question 19): written into `DESIGN.md`
       and independently reviewed. Not implemented.
-- [ ] **12. Link** (B1): specification in `DESIGN.md` section 10 first, then the AIRs.
-      The B1 specification is written in `DESIGN.md` section 10.5. Its sizing assumptions are provisional pending the measurement below. AIR implementation is pending.
-      Before fixing the link specification, measure the pass-through for a full-height leaf batch near the app(24) limit and record the unpadded second-level query AIR height.
+- [x] **12. Link** (B1). The 46-AIR implementation of section 10.5 verifies real K proofs for empty, singleton and multi-export batches. The attack fixtures reject every specified mutation.
+      Section 10.6 records the largest single certificate proved (700,826 rule rows and 93,761,814 padded cells), the two larger K attempts that reached the 14 GiB cap, and the measured 295,448 live query rows for two leaf-preset children.
 - [ ] **13. Join** (B2).
       B2 precondition 1 of `DESIGN.md` section 10.5 applies to each verified link child.
       Receive its actual AIR 3, cache 0 commitment on CachedCommitBus, equate it to that

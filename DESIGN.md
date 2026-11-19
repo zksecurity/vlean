@@ -2116,6 +2116,12 @@ interaction slots summed at the backend minimum height. The Poseidon2 trace
 had 38,647 rows carrying at least one request and padded to 65,536. The cached
 DAG set the maximum height at 262,144. [Full link census](docs/reports/link-fit-init.json)
 
+At `cc7c8d4` the benchmark regenerated the K proof and verified a fresh link
+under the independently derived trusted link VK. K took 52.247 s to prove and
+peaked at 7.57 GiB. Link took 30.045 s at load 11.96 and peaked at 4.14 GiB.
+Each stage had an 8 GiB cap. The repeat had 38,654 Poseidon2 rows carrying
+requests, the same padded heights and a 525,166-byte link proof.
+
 **Tests.** Native proofs cover a small Init batch with imports and five exports,
 a singleton export with zero imports, and zero exports with imports. Expected
 subjects use the importer’s cores in certificate order and the batch stratum.
@@ -2150,9 +2156,18 @@ found no missing interaction or row constraint. Its objections led to independen
 K pin generation in the native tests, explicit witness and height checks, and a
 test of a missing actual cache. A final review led to deriving the trusted link VK
 separately, isolating the negative-gap byte lookup and making the wrong-root path
-locally consistent before checking its bus. Its measurement review independently recomputed the
-query heights and stage totals and distinguished growth of the cached DAG from
-changes in child proof shape.
+locally consistent before checking its bus. Its measurement review independently
+recomputed the query heights and stage totals and distinguished growth of the
+cached DAG from changes in child proof shape.
+
+**Regression checks.** At `cc7c8d4`, `cargo fmt --check` and
+`cargo clippy --workspace --release --all-targets -- -D warnings -A clippy::needless_range_loop -A clippy::wrong_self_convention`
+passed. `cargo test --workspace --release` passed 290 tests, including all
+three native link proofs and 25 focused boundary tests. Cargo marks the
+data-dependent sizing test ignored in the default suite. The reference checker
+and the AIR debugger agreed on the export roots of all 1,022 retained Std
+blocks and all 524 retained Init certificates. All 1,022 historical Std roots
+and 515 historical Init roots also matched.
 
 **Deviations from 10.5.** The final inventory instruction originally required
 degree at most three on every AIR. Actual key generation rejects stock AIR 0

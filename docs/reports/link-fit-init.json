@@ -7228,6 +7228,1625 @@
           "scope_peak_bytes": 3427155968,
           "memory_limit_bytes": 15032385536
         }
+      },
+      "kernel_repeat_for_trusted_link_vk": {
+        "airs": [
+          {
+            "columns": 2,
+            "constraints": 3,
+            "height": 65536,
+            "id": 0,
+            "interactions": 1,
+            "name": "range16"
+          },
+          {
+            "columns": 301,
+            "constraints": 282,
+            "height": 16384,
+            "id": 1,
+            "interactions": 2,
+            "name": "poseidon2"
+          },
+          {
+            "columns": 35,
+            "constraints": 42,
+            "height": 512,
+            "id": 2,
+            "interactions": 3,
+            "name": "imports"
+          },
+          {
+            "columns": 7,
+            "constraints": 16,
+            "height": 2,
+            "id": 3,
+            "interactions": 4,
+            "name": "exports"
+          },
+          {
+            "columns": 14,
+            "constraints": 3,
+            "height": 2,
+            "id": 4,
+            "interactions": 5,
+            "name": "export-leaf"
+          },
+          {
+            "columns": 49,
+            "constraints": 8,
+            "height": 0,
+            "id": 5,
+            "interactions": 24,
+            "name": "export-node"
+          },
+          {
+            "columns": 59,
+            "constraints": 59,
+            "height": 0,
+            "id": 6,
+            "interactions": 1,
+            "name": "powers-of-two"
+          },
+          {
+            "columns": 49,
+            "constraints": 23,
+            "height": 32,
+            "id": 7,
+            "interactions": 7,
+            "name": "recursor-rule-chain"
+          },
+          {
+            "columns": 89,
+            "constraints": 72,
+            "height": 64,
+            "id": 8,
+            "interactions": 45,
+            "name": "level-store"
+          },
+          {
+            "columns": 47,
+            "constraints": 37,
+            "height": 8192,
+            "id": 9,
+            "interactions": 27,
+            "name": "expression-array-store"
+          },
+          {
+            "columns": 36,
+            "constraints": 27,
+            "height": 128,
+            "id": 10,
+            "interactions": 21,
+            "name": "level-array-store"
+          },
+          {
+            "columns": 67,
+            "constraints": 29,
+            "height": 512,
+            "id": 11,
+            "interactions": 35,
+            "name": "slot-store"
+          },
+          {
+            "columns": 21,
+            "constraints": 7,
+            "height": 16,
+            "id": 12,
+            "interactions": 7,
+            "name": "abstraction-scope"
+          },
+          {
+            "columns": 51,
+            "constraints": 44,
+            "height": 4,
+            "id": 13,
+            "interactions": 12,
+            "name": "axiom-set-store"
+          },
+          {
+            "columns": 202,
+            "constraints": 191,
+            "height": 4,
+            "id": 14,
+            "interactions": 87,
+            "name": "axiom-set-prefix"
+          },
+          {
+            "columns": 29,
+            "constraints": 10,
+            "height": 0,
+            "id": 15,
+            "interactions": 3,
+            "name": "axiom-singleton"
+          },
+          {
+            "columns": 550,
+            "constraints": 394,
+            "height": 16,
+            "id": 16,
+            "interactions": 21,
+            "name": "axiom-union"
+          },
+          {
+            "columns": 34,
+            "constraints": 17,
+            "height": 2,
+            "id": 17,
+            "interactions": 9,
+            "name": "axiom-subset"
+          },
+          {
+            "columns": 53,
+            "constraints": 33,
+            "height": 64,
+            "id": 18,
+            "interactions": 7,
+            "name": "digest-level-list"
+          },
+          {
+            "columns": 10,
+            "constraints": 1,
+            "height": 512,
+            "id": 19,
+            "interactions": 1,
+            "name": "digest"
+          },
+          {
+            "columns": 10,
+            "constraints": 1,
+            "height": 0,
+            "id": 20,
+            "interactions": 1,
+            "name": "ldigest"
+          },
+          {
+            "columns": 10,
+            "constraints": 1,
+            "height": 0,
+            "id": 21,
+            "interactions": 1,
+            "name": "ladigest"
+          },
+          {
+            "columns": 49,
+            "constraints": 31,
+            "height": 16,
+            "id": 22,
+            "interactions": 24,
+            "name": "expression-0"
+          },
+          {
+            "columns": 112,
+            "constraints": 67,
+            "height": 64,
+            "id": 23,
+            "interactions": 33,
+            "name": "expression-1"
+          },
+          {
+            "columns": 248,
+            "constraints": 155,
+            "height": 131072,
+            "id": 24,
+            "interactions": 116,
+            "name": "expression-2"
+          },
+          {
+            "columns": 159,
+            "constraints": 88,
+            "height": 512,
+            "id": 25,
+            "interactions": 78,
+            "name": "expression-3"
+          },
+          {
+            "columns": 123,
+            "constraints": 45,
+            "height": 0,
+            "id": 26,
+            "interactions": 14,
+            "name": "import-opening-0"
+          },
+          {
+            "columns": 149,
+            "constraints": 48,
+            "height": 256,
+            "id": 27,
+            "interactions": 18,
+            "name": "import-opening-1"
+          },
+          {
+            "columns": 123,
+            "constraints": 45,
+            "height": 64,
+            "id": 28,
+            "interactions": 14,
+            "name": "import-opening-2"
+          },
+          {
+            "columns": 107,
+            "constraints": 37,
+            "height": 0,
+            "id": 29,
+            "interactions": 12,
+            "name": "import-opening-3"
+          },
+          {
+            "columns": 118,
+            "constraints": 42,
+            "height": 64,
+            "id": 30,
+            "interactions": 22,
+            "name": "import-opening-4"
+          },
+          {
+            "columns": 114,
+            "constraints": 40,
+            "height": 32,
+            "id": 31,
+            "interactions": 19,
+            "name": "import-opening-5"
+          },
+          {
+            "columns": 134,
+            "constraints": 46,
+            "height": 8,
+            "id": 32,
+            "interactions": 30,
+            "name": "import-opening-6"
+          },
+          {
+            "columns": 19,
+            "constraints": 3,
+            "height": 16,
+            "id": 33,
+            "interactions": 3,
+            "name": "digest-expression-0"
+          },
+          {
+            "columns": 27,
+            "constraints": 3,
+            "height": 32,
+            "id": 34,
+            "interactions": 4,
+            "name": "digest-expression-2"
+          },
+          {
+            "columns": 43,
+            "constraints": 3,
+            "height": 512,
+            "id": 35,
+            "interactions": 6,
+            "name": "digest-expression-3"
+          },
+          {
+            "columns": 43,
+            "constraints": 3,
+            "height": 4096,
+            "id": 36,
+            "interactions": 6,
+            "name": "digest-expression-4"
+          },
+          {
+            "columns": 43,
+            "constraints": 3,
+            "height": 1024,
+            "id": 37,
+            "interactions": 6,
+            "name": "digest-expression-5"
+          },
+          {
+            "columns": 43,
+            "constraints": 3,
+            "height": 1024,
+            "id": 38,
+            "interactions": 6,
+            "name": "digest-expression-6"
+          },
+          {
+            "columns": 59,
+            "constraints": 3,
+            "height": 2,
+            "id": 39,
+            "interactions": 8,
+            "name": "digest-expression-7"
+          },
+          {
+            "columns": 43,
+            "constraints": 3,
+            "height": 32,
+            "id": 40,
+            "interactions": 6,
+            "name": "digest-expression-8"
+          },
+          {
+            "columns": 17,
+            "constraints": 3,
+            "height": 2,
+            "id": 41,
+            "interactions": 3,
+            "name": "digest-level-0"
+          },
+          {
+            "columns": 17,
+            "constraints": 3,
+            "height": 32,
+            "id": 42,
+            "interactions": 3,
+            "name": "digest-level-1"
+          },
+          {
+            "columns": 25,
+            "constraints": 3,
+            "height": 16,
+            "id": 43,
+            "interactions": 4,
+            "name": "digest-level-2"
+          },
+          {
+            "columns": 41,
+            "constraints": 3,
+            "height": 16,
+            "id": 44,
+            "interactions": 6,
+            "name": "digest-level-3"
+          },
+          {
+            "columns": 41,
+            "constraints": 3,
+            "height": 0,
+            "id": 45,
+            "interactions": 6,
+            "name": "digest-level-4"
+          },
+          {
+            "columns": 229,
+            "constraints": 210,
+            "height": 8,
+            "id": 46,
+            "interactions": 177,
+            "name": "literal-hash"
+          },
+          {
+            "columns": 266,
+            "constraints": 244,
+            "height": 0,
+            "id": 47,
+            "interactions": 198,
+            "name": "literal-chunk"
+          },
+          {
+            "columns": 34,
+            "constraints": 7,
+            "height": 4096,
+            "id": 48,
+            "interactions": 8,
+            "name": "get-last"
+          },
+          {
+            "columns": 45,
+            "constraints": 7,
+            "height": 256,
+            "id": 49,
+            "interactions": 13,
+            "name": "get-prev"
+          },
+          {
+            "columns": 29,
+            "constraints": 7,
+            "height": 32,
+            "id": 50,
+            "interactions": 8,
+            "name": "lget-last"
+          },
+          {
+            "columns": 38,
+            "constraints": 7,
+            "height": 16,
+            "id": 51,
+            "interactions": 13,
+            "name": "lget-prev"
+          },
+          {
+            "columns": 25,
+            "constraints": 5,
+            "height": 0,
+            "id": 52,
+            "interactions": 7,
+            "name": "lsub-param-hit"
+          },
+          {
+            "columns": 30,
+            "constraints": 9,
+            "height": 0,
+            "id": 53,
+            "interactions": 10,
+            "name": "lsub-param-miss"
+          },
+          {
+            "columns": 25,
+            "constraints": 4,
+            "height": 0,
+            "id": 54,
+            "interactions": 7,
+            "name": "lsub-zero"
+          },
+          {
+            "columns": 52,
+            "constraints": 7,
+            "height": 0,
+            "id": 55,
+            "interactions": 12,
+            "name": "lsub-succ"
+          },
+          {
+            "columns": 66,
+            "constraints": 9,
+            "height": 0,
+            "id": 56,
+            "interactions": 15,
+            "name": "lsub-max"
+          },
+          {
+            "columns": 66,
+            "constraints": 9,
+            "height": 0,
+            "id": 57,
+            "interactions": 15,
+            "name": "lsub-imax"
+          },
+          {
+            "columns": 21,
+            "constraints": 3,
+            "height": 4,
+            "id": 58,
+            "interactions": 4,
+            "name": "linstl-skip"
+          },
+          {
+            "columns": 31,
+            "constraints": 5,
+            "height": 64,
+            "id": 59,
+            "interactions": 9,
+            "name": "linstl-param"
+          },
+          {
+            "columns": 21,
+            "constraints": 3,
+            "height": 0,
+            "id": 60,
+            "interactions": 4,
+            "name": "linstl-zero"
+          },
+          {
+            "columns": 48,
+            "constraints": 6,
+            "height": 32,
+            "id": 61,
+            "interactions": 9,
+            "name": "linstl-succ"
+          },
+          {
+            "columns": 62,
+            "constraints": 8,
+            "height": 16,
+            "id": 62,
+            "interactions": 12,
+            "name": "linstl-max"
+          },
+          {
+            "columns": 62,
+            "constraints": 8,
+            "height": 0,
+            "id": 63,
+            "interactions": 12,
+            "name": "linstl-imax"
+          },
+          {
+            "columns": 30,
+            "constraints": 4,
+            "height": 64,
+            "id": 64,
+            "interactions": 6,
+            "name": "linsta-nil"
+          },
+          {
+            "columns": 56,
+            "constraints": 8,
+            "height": 128,
+            "id": 65,
+            "interactions": 12,
+            "name": "linsta-snoc"
+          },
+          {
+            "columns": 33,
+            "constraints": 4,
+            "height": 512,
+            "id": 66,
+            "interactions": 5,
+            "name": "linst-skip"
+          },
+          {
+            "columns": 64,
+            "constraints": 7,
+            "height": 64,
+            "id": 67,
+            "interactions": 10,
+            "name": "linst-sort"
+          },
+          {
+            "columns": 86,
+            "constraints": 9,
+            "height": 256,
+            "id": 68,
+            "interactions": 11,
+            "name": "linst-const"
+          },
+          {
+            "columns": 86,
+            "constraints": 9,
+            "height": 1024,
+            "id": 69,
+            "interactions": 13,
+            "name": "linst-app"
+          },
+          {
+            "columns": 86,
+            "constraints": 9,
+            "height": 512,
+            "id": 70,
+            "interactions": 13,
+            "name": "linst-lam"
+          },
+          {
+            "columns": 86,
+            "constraints": 9,
+            "height": 256,
+            "id": 71,
+            "interactions": 13,
+            "name": "linst-pi"
+          },
+          {
+            "columns": 95,
+            "constraints": 12,
+            "height": 4,
+            "id": 72,
+            "interactions": 14,
+            "name": "linst-proj"
+          },
+          {
+            "columns": 104,
+            "constraints": 11,
+            "height": 0,
+            "id": 73,
+            "interactions": 16,
+            "name": "linst-let"
+          },
+          {
+            "columns": 37,
+            "constraints": 5,
+            "height": 65536,
+            "id": 74,
+            "interactions": 11,
+            "name": "inst-skip"
+          },
+          {
+            "columns": 57,
+            "constraints": 9,
+            "height": 8192,
+            "id": 75,
+            "interactions": 20,
+            "name": "inst-var"
+          },
+          {
+            "columns": 34,
+            "constraints": 5,
+            "height": 64,
+            "id": 76,
+            "interactions": 14,
+            "name": "abs-skip"
+          },
+          {
+            "columns": 64,
+            "constraints": 11,
+            "height": 8,
+            "id": 77,
+            "interactions": 21,
+            "name": "abs-hit"
+          },
+          {
+            "columns": 44,
+            "constraints": 8,
+            "height": 0,
+            "id": 78,
+            "interactions": 15,
+            "name": "abs-keep"
+          },
+          {
+            "columns": 88,
+            "constraints": 10,
+            "height": 65536,
+            "id": 79,
+            "interactions": 16,
+            "name": "inst-app"
+          },
+          {
+            "columns": 88,
+            "constraints": 10,
+            "height": 16384,
+            "id": 80,
+            "interactions": 16,
+            "name": "inst-lam"
+          },
+          {
+            "columns": 88,
+            "constraints": 10,
+            "height": 2048,
+            "id": 81,
+            "interactions": 16,
+            "name": "inst-pi"
+          },
+          {
+            "columns": 97,
+            "constraints": 13,
+            "height": 512,
+            "id": 82,
+            "interactions": 17,
+            "name": "inst-proj"
+          },
+          {
+            "columns": 106,
+            "constraints": 12,
+            "height": 8,
+            "id": 83,
+            "interactions": 19,
+            "name": "inst-let"
+          },
+          {
+            "columns": 85,
+            "constraints": 10,
+            "height": 64,
+            "id": 84,
+            "interactions": 19,
+            "name": "abs-app"
+          },
+          {
+            "columns": 85,
+            "constraints": 10,
+            "height": 0,
+            "id": 85,
+            "interactions": 19,
+            "name": "abs-lam"
+          },
+          {
+            "columns": 85,
+            "constraints": 10,
+            "height": 16,
+            "id": 86,
+            "interactions": 19,
+            "name": "abs-pi"
+          },
+          {
+            "columns": 94,
+            "constraints": 13,
+            "height": 0,
+            "id": 87,
+            "interactions": 20,
+            "name": "abs-proj"
+          },
+          {
+            "columns": 103,
+            "constraints": 12,
+            "height": 0,
+            "id": 88,
+            "interactions": 22,
+            "name": "abs-let"
+          },
+          {
+            "columns": 66,
+            "constraints": 8,
+            "height": 32768,
+            "id": 89,
+            "interactions": 10,
+            "name": "spine-app"
+          },
+          {
+            "columns": 34,
+            "constraints": 6,
+            "height": 16384,
+            "id": 90,
+            "interactions": 5,
+            "name": "spine-head"
+          },
+          {
+            "columns": 15,
+            "constraints": 3,
+            "height": 2,
+            "id": 91,
+            "interactions": 3,
+            "name": "lz-zero"
+          },
+          {
+            "columns": 29,
+            "constraints": 5,
+            "height": 0,
+            "id": 92,
+            "interactions": 7,
+            "name": "lz-max"
+          },
+          {
+            "columns": 29,
+            "constraints": 5,
+            "height": 8,
+            "id": 93,
+            "interactions": 6,
+            "name": "lz-imax"
+          },
+          {
+            "columns": 22,
+            "constraints": 4,
+            "height": 0,
+            "id": 94,
+            "interactions": 4,
+            "name": "lp-succ"
+          },
+          {
+            "columns": 29,
+            "constraints": 5,
+            "height": 0,
+            "id": 95,
+            "interactions": 6,
+            "name": "lp-max-l"
+          },
+          {
+            "columns": 29,
+            "constraints": 5,
+            "height": 0,
+            "id": 96,
+            "interactions": 6,
+            "name": "lp-max-r"
+          },
+          {
+            "columns": 29,
+            "constraints": 5,
+            "height": 0,
+            "id": 97,
+            "interactions": 6,
+            "name": "lp-imax"
+          },
+          {
+            "columns": 103,
+            "constraints": 14,
+            "height": 0,
+            "id": 98,
+            "interactions": 40,
+            "name": "leq-split"
+          },
+          {
+            "columns": 35,
+            "constraints": 8,
+            "height": 2,
+            "id": 99,
+            "interactions": 19,
+            "name": "leq-zero"
+          },
+          {
+            "columns": 44,
+            "constraints": 12,
+            "height": 0,
+            "id": 100,
+            "interactions": 23,
+            "name": "leq-param"
+          },
+          {
+            "columns": 43,
+            "constraints": 9,
+            "height": 0,
+            "id": 101,
+            "interactions": 21,
+            "name": "leq-succ-l"
+          },
+          {
+            "columns": 43,
+            "constraints": 9,
+            "height": 0,
+            "id": 102,
+            "interactions": 21,
+            "name": "leq-succ-r"
+          },
+          {
+            "columns": 53,
+            "constraints": 11,
+            "height": 0,
+            "id": 103,
+            "interactions": 26,
+            "name": "leq-max-l"
+          },
+          {
+            "columns": 50,
+            "constraints": 10,
+            "height": 0,
+            "id": 104,
+            "interactions": 22,
+            "name": "leq-max-r1"
+          },
+          {
+            "columns": 50,
+            "constraints": 10,
+            "height": 0,
+            "id": 105,
+            "interactions": 22,
+            "name": "leq-max-r2"
+          },
+          {
+            "columns": 63,
+            "constraints": 11,
+            "height": 2,
+            "id": 106,
+            "interactions": 25,
+            "name": "leq-imax-l0"
+          },
+          {
+            "columns": 53,
+            "constraints": 11,
+            "height": 0,
+            "id": 107,
+            "interactions": 27,
+            "name": "leq-imax-l+"
+          },
+          {
+            "columns": 63,
+            "constraints": 11,
+            "height": 0,
+            "id": 108,
+            "interactions": 25,
+            "name": "leq-imax-r0"
+          },
+          {
+            "columns": 50,
+            "constraints": 10,
+            "height": 0,
+            "id": 109,
+            "interactions": 23,
+            "name": "leq-imax-r1"
+          },
+          {
+            "columns": 50,
+            "constraints": 10,
+            "height": 0,
+            "id": 110,
+            "interactions": 23,
+            "name": "leq-imax-r2"
+          },
+          {
+            "columns": 29,
+            "constraints": 6,
+            "height": 0,
+            "id": 111,
+            "interactions": 11,
+            "name": "lvleqa-nil"
+          },
+          {
+            "columns": 64,
+            "constraints": 13,
+            "height": 0,
+            "id": 112,
+            "interactions": 27,
+            "name": "lvleqa-snoc"
+          },
+          {
+            "columns": 52,
+            "constraints": 10,
+            "height": 2048,
+            "id": 113,
+            "interactions": 15,
+            "name": "check-fvar"
+          },
+          {
+            "columns": 104,
+            "constraints": 12,
+            "height": 0,
+            "id": 114,
+            "interactions": 23,
+            "name": "check-string"
+          },
+          {
+            "columns": 104,
+            "constraints": 12,
+            "height": 2048,
+            "id": 115,
+            "interactions": 23,
+            "name": "check-nat"
+          },
+          {
+            "columns": 77,
+            "constraints": 12,
+            "height": 0,
+            "id": 116,
+            "interactions": 16,
+            "name": "check-sort"
+          },
+          {
+            "columns": 99,
+            "constraints": 12,
+            "height": 16384,
+            "id": 117,
+            "interactions": 24,
+            "name": "check-const"
+          },
+          {
+            "columns": 164,
+            "constraints": 28,
+            "height": 16384,
+            "id": 118,
+            "interactions": 41,
+            "name": "check-app"
+          },
+          {
+            "columns": 213,
+            "constraints": 31,
+            "height": 8,
+            "id": 119,
+            "interactions": 53,
+            "name": "check-lam"
+          },
+          {
+            "columns": 174,
+            "constraints": 29,
+            "height": 0,
+            "id": 120,
+            "interactions": 46,
+            "name": "check-let"
+          },
+          {
+            "columns": 237,
+            "constraints": 39,
+            "height": 8,
+            "id": 121,
+            "interactions": 56,
+            "name": "check-pi"
+          },
+          {
+            "columns": 52,
+            "constraints": 10,
+            "height": 0,
+            "id": 122,
+            "interactions": 15,
+            "name": "infer-fvar"
+          },
+          {
+            "columns": 104,
+            "constraints": 12,
+            "height": 0,
+            "id": 123,
+            "interactions": 23,
+            "name": "infer-string"
+          },
+          {
+            "columns": 104,
+            "constraints": 12,
+            "height": 0,
+            "id": 124,
+            "interactions": 23,
+            "name": "infer-nat"
+          },
+          {
+            "columns": 77,
+            "constraints": 12,
+            "height": 0,
+            "id": 125,
+            "interactions": 16,
+            "name": "infer-sort"
+          },
+          {
+            "columns": 99,
+            "constraints": 12,
+            "height": 32,
+            "id": 126,
+            "interactions": 24,
+            "name": "infer-const"
+          },
+          {
+            "columns": 146,
+            "constraints": 22,
+            "height": 64,
+            "id": 127,
+            "interactions": 32,
+            "name": "infer-app"
+          },
+          {
+            "columns": 171,
+            "constraints": 23,
+            "height": 0,
+            "id": 128,
+            "interactions": 41,
+            "name": "infer-lam"
+          },
+          {
+            "columns": 114,
+            "constraints": 15,
+            "height": 0,
+            "id": 129,
+            "interactions": 25,
+            "name": "infer-let"
+          },
+          {
+            "columns": 237,
+            "constraints": 39,
+            "height": 0,
+            "id": 130,
+            "interactions": 56,
+            "name": "infer-pi"
+          },
+          {
+            "columns": 44,
+            "constraints": 7,
+            "height": 0,
+            "id": 131,
+            "interactions": 15,
+            "name": "infer-check"
+          },
+          {
+            "columns": 281,
+            "constraints": 32,
+            "height": 0,
+            "id": 132,
+            "interactions": 76,
+            "name": "check-proj"
+          },
+          {
+            "columns": 281,
+            "constraints": 32,
+            "height": 0,
+            "id": 133,
+            "interactions": 76,
+            "name": "infer-proj"
+          },
+          {
+            "columns": 77,
+            "constraints": 9,
+            "height": 0,
+            "id": 134,
+            "interactions": 19,
+            "name": "proj-cursor-nil"
+          },
+          {
+            "columns": 158,
+            "constraints": 19,
+            "height": 0,
+            "id": 135,
+            "interactions": 37,
+            "name": "proj-cursor-param"
+          },
+          {
+            "columns": 175,
+            "constraints": 25,
+            "height": 0,
+            "id": 136,
+            "interactions": 39,
+            "name": "proj-cursor-field"
+          },
+          {
+            "columns": 214,
+            "constraints": 33,
+            "height": 0,
+            "id": 137,
+            "interactions": 51,
+            "name": "proj-cursor-proof"
+          },
+          {
+            "columns": 145,
+            "constraints": 17,
+            "height": 0,
+            "id": 138,
+            "interactions": 35,
+            "name": "proj-result-data"
+          },
+          {
+            "columns": 193,
+            "constraints": 26,
+            "height": 0,
+            "id": 139,
+            "interactions": 48,
+            "name": "proj-result-proof"
+          },
+          {
+            "columns": 210,
+            "constraints": 43,
+            "height": 128,
+            "id": 140,
+            "interactions": 56,
+            "name": "red-nat-add"
+          },
+          {
+            "columns": 162,
+            "constraints": 23,
+            "height": 4096,
+            "id": 141,
+            "interactions": 45,
+            "name": "red-proj"
+          },
+          {
+            "columns": 119,
+            "constraints": 16,
+            "height": 65536,
+            "id": 142,
+            "interactions": 22,
+            "name": "red-beta"
+          },
+          {
+            "columns": 102,
+            "constraints": 14,
+            "height": 8,
+            "id": 143,
+            "interactions": 20,
+            "name": "red-zeta"
+          },
+          {
+            "columns": 111,
+            "constraints": 14,
+            "height": 16384,
+            "id": 144,
+            "interactions": 29,
+            "name": "red-delta"
+          },
+          {
+            "columns": 375,
+            "constraints": 27,
+            "height": 4096,
+            "id": 145,
+            "interactions": 69,
+            "name": "red-iota"
+          },
+          {
+            "columns": 495,
+            "constraints": 42,
+            "height": 0,
+            "id": 146,
+            "interactions": 94,
+            "name": "red-iota-k"
+          },
+          {
+            "columns": 387,
+            "constraints": 28,
+            "height": 0,
+            "id": 147,
+            "interactions": 74,
+            "name": "red-iota-eta"
+          },
+          {
+            "columns": 87,
+            "constraints": 13,
+            "height": 131072,
+            "id": 148,
+            "interactions": 20,
+            "name": "red-app"
+          },
+          {
+            "columns": 56,
+            "constraints": 8,
+            "height": 131072,
+            "id": 149,
+            "interactions": 20,
+            "name": "red-trans"
+          },
+          {
+            "columns": 44,
+            "constraints": 7,
+            "height": 1024,
+            "id": 150,
+            "interactions": 15,
+            "name": "defeq-symm"
+          },
+          {
+            "columns": 59,
+            "constraints": 12,
+            "height": 4096,
+            "id": 151,
+            "interactions": 20,
+            "name": "defeq-red"
+          },
+          {
+            "columns": 105,
+            "constraints": 22,
+            "height": 512,
+            "id": 152,
+            "interactions": 25,
+            "name": "defeq-app"
+          },
+          {
+            "columns": 189,
+            "constraints": 32,
+            "height": 16,
+            "id": 153,
+            "interactions": 46,
+            "name": "defeq-lam"
+          },
+          {
+            "columns": 189,
+            "constraints": 32,
+            "height": 0,
+            "id": 154,
+            "interactions": 46,
+            "name": "defeq-pi"
+          },
+          {
+            "columns": 77,
+            "constraints": 12,
+            "height": 0,
+            "id": 155,
+            "interactions": 23,
+            "name": "defeq-sort"
+          },
+          {
+            "columns": 96,
+            "constraints": 13,
+            "height": 0,
+            "id": 156,
+            "interactions": 20,
+            "name": "defeq-const"
+          },
+          {
+            "columns": 224,
+            "constraints": 41,
+            "height": 0,
+            "id": 157,
+            "interactions": 56,
+            "name": "defeq-eta"
+          },
+          {
+            "columns": 129,
+            "constraints": 23,
+            "height": 0,
+            "id": 158,
+            "interactions": 43,
+            "name": "defeq-irrel"
+          },
+          {
+            "columns": 108,
+            "constraints": 20,
+            "height": 16,
+            "id": 159,
+            "interactions": 23,
+            "name": "defeq-proj"
+          },
+          {
+            "columns": 56,
+            "constraints": 7,
+            "height": 16,
+            "id": 160,
+            "interactions": 14,
+            "name": "eta-fields-nil"
+          },
+          {
+            "columns": 105,
+            "constraints": 21,
+            "height": 32,
+            "id": 161,
+            "interactions": 27,
+            "name": "eta-fields-snoc"
+          },
+          {
+            "columns": 178,
+            "constraints": 18,
+            "height": 16,
+            "id": 162,
+            "interactions": 49,
+            "name": "defeq-struct"
+          },
+          {
+            "columns": 185,
+            "constraints": 20,
+            "height": 0,
+            "id": 163,
+            "interactions": 51,
+            "name": "eta-major"
+          },
+          {
+            "columns": 64,
+            "constraints": 13,
+            "height": 0,
+            "id": 164,
+            "interactions": 21,
+            "name": "eta-data"
+          },
+          {
+            "columns": 198,
+            "constraints": 23,
+            "height": 0,
+            "id": 165,
+            "interactions": 48,
+            "name": "defeq-unit"
+          },
+          {
+            "columns": 197,
+            "constraints": 30,
+            "height": 0,
+            "id": 166,
+            "interactions": 41,
+            "name": "adm-axiom"
+          },
+          {
+            "columns": 256,
+            "constraints": 38,
+            "height": 0,
+            "id": 167,
+            "interactions": 55,
+            "name": "adm-def"
+          },
+          {
+            "columns": 247,
+            "constraints": 39,
+            "height": 2,
+            "id": 168,
+            "interactions": 57,
+            "name": "adm-thm"
+          },
+          {
+            "columns": 247,
+            "constraints": 37,
+            "height": 0,
+            "id": 169,
+            "interactions": 53,
+            "name": "adm-opaque"
+          },
+          {
+            "columns": 149,
+            "constraints": 164,
+            "height": 0,
+            "id": 170,
+            "interactions": 71,
+            "name": "direct-ctor-name"
+          },
+          {
+            "columns": 148,
+            "constraints": 164,
+            "height": 0,
+            "id": 171,
+            "interactions": 71,
+            "name": "family-member-name"
+          },
+          {
+            "columns": 24,
+            "constraints": 16,
+            "height": 2,
+            "id": 172,
+            "interactions": 17,
+            "name": "admission-span"
+          },
+          {
+            "columns": 886,
+            "constraints": 235,
+            "height": 0,
+            "id": 173,
+            "interactions": 336,
+            "name": "group-family-member"
+          },
+          {
+            "columns": 472,
+            "constraints": 316,
+            "height": 0,
+            "id": 174,
+            "interactions": 285,
+            "name": "group-admission"
+          },
+          {
+            "columns": 543,
+            "constraints": 458,
+            "height": 0,
+            "id": 175,
+            "interactions": 214,
+            "name": "group-direct"
+          },
+          {
+            "columns": 374,
+            "constraints": 86,
+            "height": 0,
+            "id": 176,
+            "interactions": 200,
+            "name": "group-family-hyps"
+          },
+          {
+            "columns": 266,
+            "constraints": 60,
+            "height": 0,
+            "id": 177,
+            "interactions": 95,
+            "name": "group-telescope"
+          },
+          {
+            "columns": 177,
+            "constraints": 117,
+            "height": 0,
+            "id": 178,
+            "interactions": 171,
+            "name": "group-structural"
+          },
+          {
+            "columns": 306,
+            "constraints": 471,
+            "height": 0,
+            "id": 179,
+            "interactions": 208,
+            "name": "group-occurs"
+          },
+          {
+            "columns": 136,
+            "constraints": 78,
+            "height": 0,
+            "id": 180,
+            "interactions": 129,
+            "name": "group-inductive-helpers"
+          },
+          {
+            "columns": 286,
+            "constraints": 176,
+            "height": 512,
+            "id": 181,
+            "interactions": 250,
+            "name": "group-natural-comparison"
+          },
+          {
+            "columns": 310,
+            "constraints": 675,
+            "height": 64,
+            "id": 182,
+            "interactions": 805,
+            "name": "group-natural-difference"
+          },
+          {
+            "columns": 329,
+            "constraints": 696,
+            "height": 128,
+            "id": 183,
+            "interactions": 948,
+            "name": "group-natural-product"
+          },
+          {
+            "columns": 186,
+            "constraints": 406,
+            "height": 1024,
+            "id": 184,
+            "interactions": 302,
+            "name": "group-nat-add"
+          },
+          {
+            "columns": 134,
+            "constraints": 29,
+            "height": 32768,
+            "id": 185,
+            "interactions": 43,
+            "name": "group-reduction-helpers"
+          },
+          {
+            "columns": 164,
+            "constraints": 191,
+            "height": 0,
+            "id": 186,
+            "interactions": 266,
+            "name": "group-level-simplify"
+          },
+          {
+            "columns": 106,
+            "constraints": 60,
+            "height": 0,
+            "id": 187,
+            "interactions": 99,
+            "name": "group-block-digest"
+          },
+          {
+            "columns": 196,
+            "constraints": 150,
+            "height": 0,
+            "id": 188,
+            "interactions": 250,
+            "name": "group-family-fields"
+          },
+          {
+            "columns": 176,
+            "constraints": 83,
+            "height": 0,
+            "id": 189,
+            "interactions": 230,
+            "name": "group-nested-site"
+          },
+          {
+            "columns": 186,
+            "constraints": 105,
+            "height": 0,
+            "id": 190,
+            "interactions": 235,
+            "name": "group-nested-expand-a"
+          },
+          {
+            "columns": 303,
+            "constraints": 85,
+            "height": 0,
+            "id": 191,
+            "interactions": 239,
+            "name": "group-nested-expand-b"
+          },
+          {
+            "columns": 325,
+            "constraints": 72,
+            "height": 0,
+            "id": 192,
+            "interactions": 199,
+            "name": "group-nested-visit"
+          },
+          {
+            "columns": 245,
+            "constraints": 63,
+            "height": 0,
+            "id": 193,
+            "interactions": 193,
+            "name": "group-nested-scan"
+          },
+          {
+            "columns": 325,
+            "constraints": 60,
+            "height": 0,
+            "id": 194,
+            "interactions": 216,
+            "name": "group-nested-restore-a"
+          },
+          {
+            "columns": 204,
+            "constraints": 71,
+            "height": 0,
+            "id": 195,
+            "interactions": 171,
+            "name": "group-nested-restore-b"
+          },
+          {
+            "columns": 523,
+            "constraints": 105,
+            "height": 0,
+            "id": 196,
+            "interactions": 301,
+            "name": "group-nested-recursor"
+          },
+          {
+            "columns": 225,
+            "constraints": 71,
+            "height": 0,
+            "id": 197,
+            "interactions": 182,
+            "name": "group-nested-spec"
+          },
+          {
+            "columns": 548,
+            "constraints": 188,
+            "height": 0,
+            "id": 198,
+            "interactions": 305,
+            "name": "group-nested-seal"
+          },
+          {
+            "columns": 431,
+            "constraints": 65,
+            "height": 0,
+            "id": 199,
+            "interactions": 184,
+            "name": "group-nested-publish"
+          }
+        ],
+        "cells": 92276234,
+        "common_stacked_width": 6,
+        "load_before_prove": "8.06 19.80 23.43 8/667 3645657",
+        "load_end": "11.61 18.96 22.96 10/660 3646093",
+        "memory_peak_bytes": 8133349376,
+        "proof_bytes": 629901,
+        "prove_s": 52.24715182,
+        "setup_s": 12.317720289,
+        "stacked_width": 6,
+        "transport_s": 0.001083679,
+        "verify_s": 0.073618132,
+        "vk_soundness_bits": 100.08983133159032,
+        "measurement_driver_commit": "e630307",
+        "memory_limit_bytes": 8589934592,
+        "native_verified": true
       }
     },
     "1133": {
@@ -15851,5 +17470,491 @@
     "memory_limit_bytes": 8589934592,
     "native_verified": true,
     "measurement_commit": "6522944"
+  },
+  "link_trusted_vk_repeat": {
+    "airs": [
+      {
+        "columns": 71,
+        "constraints": 218,
+        "degree": 4,
+        "enabled_rows": null,
+        "height": 1,
+        "id": 0,
+        "interactions": 70,
+        "name": "VerifierPvsAir"
+      },
+      {
+        "columns": 25,
+        "constraints": 23,
+        "degree": 3,
+        "enabled_rows": null,
+        "height": 1,
+        "id": 1,
+        "interactions": 25,
+        "name": "StatementAir"
+      },
+      {
+        "columns": 2,
+        "constraints": 2,
+        "degree": 2,
+        "enabled_rows": null,
+        "height": 1,
+        "id": 2,
+        "interactions": 1,
+        "name": "UnsetPvsAir"
+      },
+      {
+        "columns": 36,
+        "constraints": 16,
+        "degree": 4,
+        "enabled_rows": null,
+        "height": 262144,
+        "id": 3,
+        "interactions": 26,
+        "name": "SymbolicExpressionAir<BabyBearParameters>"
+      },
+      {
+        "columns": 29,
+        "constraints": 41,
+        "degree": 4,
+        "enabled_rows": null,
+        "height": 128,
+        "id": 4,
+        "interactions": 17,
+        "name": "FractionsFolderAir"
+      },
+      {
+        "columns": 24,
+        "constraints": 46,
+        "degree": 4,
+        "enabled_rows": null,
+        "height": 64,
+        "id": 5,
+        "interactions": 14,
+        "name": "UnivariateSumcheckAir"
+      },
+      {
+        "columns": 33,
+        "constraints": 60,
+        "degree": 4,
+        "enabled_rows": null,
+        "height": 128,
+        "id": 6,
+        "interactions": 14,
+        "name": "MultilinearSumcheckAir"
+      },
+      {
+        "columns": 41,
+        "constraints": 65,
+        "degree": 4,
+        "enabled_rows": null,
+        "height": 32,
+        "id": 7,
+        "interactions": 10,
+        "name": "EqNsAir"
+      },
+      {
+        "columns": 25,
+        "constraints": 65,
+        "degree": 4,
+        "enabled_rows": null,
+        "height": 131072,
+        "id": 8,
+        "interactions": 3,
+        "name": "Eq3bAir"
+      },
+      {
+        "columns": 17,
+        "constraints": 48,
+        "degree": 4,
+        "enabled_rows": null,
+        "height": 16,
+        "id": 9,
+        "interactions": 5,
+        "name": "EqSharpUniAir"
+      },
+      {
+        "columns": 17,
+        "constraints": 25,
+        "degree": 4,
+        "enabled_rows": null,
+        "height": 16,
+        "id": 10,
+        "interactions": 3,
+        "name": "EqSharpUniReceiverAir"
+      },
+      {
+        "columns": 16,
+        "constraints": 31,
+        "degree": 4,
+        "enabled_rows": null,
+        "height": 8,
+        "id": 11,
+        "interactions": 3,
+        "name": "EqUniAir"
+      },
+      {
+        "columns": 32,
+        "constraints": 68,
+        "degree": 4,
+        "enabled_rows": null,
+        "height": 512,
+        "id": 12,
+        "interactions": 7,
+        "name": "ExpressionClaimAir"
+      },
+      {
+        "columns": 37,
+        "constraints": 94,
+        "degree": 4,
+        "enabled_rows": null,
+        "height": 32768,
+        "id": 13,
+        "interactions": 13,
+        "name": "InteractionsFoldingAir"
+      },
+      {
+        "columns": 25,
+        "constraints": 42,
+        "degree": 4,
+        "enabled_rows": null,
+        "height": 8192,
+        "id": 14,
+        "interactions": 10,
+        "name": "ConstraintsFoldingAir"
+      },
+      {
+        "columns": 40,
+        "constraints": 83,
+        "degree": 4,
+        "enabled_rows": null,
+        "height": 16,
+        "id": 15,
+        "interactions": 8,
+        "name": "EqNegAir"
+      },
+      {
+        "columns": 44,
+        "constraints": 84,
+        "degree": 4,
+        "enabled_rows": null,
+        "height": 16384,
+        "id": 16,
+        "interactions": 17,
+        "name": "TranscriptAir"
+      },
+      {
+        "columns": 301,
+        "constraints": 282,
+        "degree": 3,
+        "enabled_rows": 38654,
+        "height": 65536,
+        "id": 17,
+        "interactions": 2,
+        "name": "Poseidon2Air<BabyBearParameters>, 1>"
+      },
+      {
+        "columns": 38,
+        "constraints": 22,
+        "degree": 3,
+        "enabled_rows": null,
+        "height": 16384,
+        "id": 18,
+        "interactions": 6,
+        "name": "MerkleVerifyAir"
+      },
+      {
+        "columns": 56,
+        "constraints": 99,
+        "degree": 4,
+        "enabled_rows": null,
+        "height": 256,
+        "id": 19,
+        "interactions": 78,
+        "name": "ProofShapeAir<4, 8>"
+      },
+      {
+        "columns": 8,
+        "constraints": 18,
+        "degree": 4,
+        "enabled_rows": null,
+        "height": 16,
+        "id": 20,
+        "interactions": 4,
+        "name": "PublicValuesAir"
+      },
+      {
+        "columns": 2,
+        "constraints": 3,
+        "degree": 2,
+        "enabled_rows": null,
+        "height": 256,
+        "id": 21,
+        "interactions": 1,
+        "name": "RangeCheckerAir<8>"
+      },
+      {
+        "columns": 26,
+        "constraints": 19,
+        "degree": 4,
+        "enabled_rows": null,
+        "height": 1,
+        "id": 22,
+        "interactions": 19,
+        "name": "GkrInputAir"
+      },
+      {
+        "columns": 46,
+        "constraints": 38,
+        "degree": 4,
+        "enabled_rows": null,
+        "height": 32,
+        "id": 23,
+        "interactions": 30,
+        "name": "GkrLayerAir"
+      },
+      {
+        "columns": 45,
+        "constraints": 59,
+        "degree": 4,
+        "enabled_rows": null,
+        "height": 512,
+        "id": 24,
+        "interactions": 21,
+        "name": "GkrLayerSumcheckAir"
+      },
+      {
+        "columns": 10,
+        "constraints": 17,
+        "degree": 4,
+        "enabled_rows": null,
+        "height": 1,
+        "id": 25,
+        "interactions": 7,
+        "name": "GkrXiSamplerAir"
+      },
+      {
+        "columns": 63,
+        "constraints": 98,
+        "degree": 4,
+        "enabled_rows": null,
+        "height": 16384,
+        "id": 26,
+        "interactions": 22,
+        "name": "OpeningClaimsAir"
+      },
+      {
+        "columns": 27,
+        "constraints": 54,
+        "degree": 4,
+        "enabled_rows": null,
+        "height": 32,
+        "id": 27,
+        "interactions": 13,
+        "name": "UnivariateRoundAir"
+      },
+      {
+        "columns": 57,
+        "constraints": 69,
+        "degree": 4,
+        "enabled_rows": null,
+        "height": 32,
+        "id": 28,
+        "interactions": 21,
+        "name": "SumcheckRoundsAir"
+      },
+      {
+        "columns": 35,
+        "constraints": 57,
+        "degree": 4,
+        "enabled_rows": null,
+        "height": 2048,
+        "id": 29,
+        "interactions": 17,
+        "name": "StackingClaimsAir"
+      },
+      {
+        "columns": 51,
+        "constraints": 89,
+        "degree": 4,
+        "enabled_rows": null,
+        "height": 8,
+        "id": 30,
+        "interactions": 8,
+        "name": "EqBaseAir"
+      },
+      {
+        "columns": 16,
+        "constraints": 24,
+        "degree": 4,
+        "enabled_rows": null,
+        "height": 32768,
+        "id": 31,
+        "interactions": 5,
+        "name": "EqBitsAir"
+      },
+      {
+        "columns": 47,
+        "constraints": 30,
+        "degree": 4,
+        "enabled_rows": null,
+        "height": 4,
+        "id": 32,
+        "interactions": 31,
+        "name": "WhirRoundAir"
+      },
+      {
+        "columns": 38,
+        "constraints": 47,
+        "degree": 4,
+        "enabled_rows": null,
+        "height": 16,
+        "id": 33,
+        "interactions": 19,
+        "name": "SumcheckAir"
+      },
+      {
+        "columns": 32,
+        "constraints": 51,
+        "degree": 4,
+        "enabled_rows": null,
+        "height": 512,
+        "id": 34,
+        "interactions": 5,
+        "name": "WhirQueryAir"
+      },
+      {
+        "columns": 89,
+        "constraints": 145,
+        "degree": 4,
+        "enabled_rows": null,
+        "height": 4096,
+        "id": 35,
+        "interactions": 13,
+        "name": "InitialOpenedValuesAir"
+      },
+      {
+        "columns": 28,
+        "constraints": 42,
+        "degree": 4,
+        "enabled_rows": null,
+        "height": 4096,
+        "id": 36,
+        "interactions": 4,
+        "name": "NonInitialOpenedValuesAir"
+      },
+      {
+        "columns": 31,
+        "constraints": 15,
+        "degree": 3,
+        "enabled_rows": null,
+        "height": 8192,
+        "id": 37,
+        "interactions": 4,
+        "name": "WhirFoldingAir"
+      },
+      {
+        "columns": 34,
+        "constraints": 19,
+        "degree": 4,
+        "enabled_rows": null,
+        "height": 512,
+        "id": 38,
+        "interactions": 13,
+        "name": "FinalPolyMleEvalAir"
+      },
+      {
+        "columns": 45,
+        "constraints": 120,
+        "degree": 4,
+        "enabled_rows": 117800,
+        "height": 131072,
+        "id": 39,
+        "interactions": 5,
+        "name": "FinalPolyQueryEvalAir"
+      },
+      {
+        "columns": 4,
+        "constraints": 5,
+        "degree": 2,
+        "enabled_rows": null,
+        "height": 32,
+        "id": 40,
+        "interactions": 2,
+        "name": "PowerCheckerAir<2, 32>"
+      },
+      {
+        "columns": 16,
+        "constraints": 44,
+        "degree": 3,
+        "enabled_rows": null,
+        "height": 16384,
+        "id": 41,
+        "interactions": 2,
+        "name": "ExpBitsLenAir"
+      },
+      {
+        "columns": 52,
+        "constraints": 43,
+        "degree": 3,
+        "enabled_rows": null,
+        "height": 512,
+        "id": 42,
+        "interactions": 11,
+        "name": "ImportAir"
+      },
+      {
+        "columns": 45,
+        "constraints": 13,
+        "degree": 3,
+        "enabled_rows": null,
+        "height": 8192,
+        "id": 43,
+        "interactions": 5,
+        "name": "PathAir"
+      },
+      {
+        "columns": 27,
+        "constraints": 1,
+        "degree": 2,
+        "enabled_rows": null,
+        "height": 1,
+        "id": 44,
+        "interactions": 3,
+        "name": "LeafAir"
+      },
+      {
+        "columns": 78,
+        "constraints": 3,
+        "degree": 2,
+        "enabled_rows": null,
+        "height": 1,
+        "id": 45,
+        "interactions": 18,
+        "name": "BranchAir"
+      }
+    ],
+    "cached_dag_rows_from_vk": 139010,
+    "common_stacked_width": 20,
+    "depth": 20,
+    "exports": 1,
+    "imports": 303,
+    "load_before_prove": "11.96 18.67 22.80 12/665 3646287",
+    "load_end": "12.37 18.13 22.48 11/685 3646594",
+    "proof_bytes": 525166,
+    "prove_s": 30.044767646,
+    "stacked_width": 22,
+    "test_scope_peak_bytes": 4445417472,
+    "trace_s": 0.165504271,
+    "vk_soundness_bits": 100.01172019013156,
+    "cells": 44224035,
+    "logup_slots": 9675648,
+    "key_constraints": 2537,
+    "key_columns": 1861,
+    "key_interaction_slots": 635,
+    "certificate_index": 4650,
+    "measurement_commit": "cc7c8d4",
+    "memory_limit_bytes": 8589934592,
+    "native_verified": true
   }
 }
