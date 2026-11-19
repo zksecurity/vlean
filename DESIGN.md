@@ -563,11 +563,58 @@ Validation by the drafting agent, for the user to decide:
   constraint DAG that the parent commits. Both join keys must register them, to keep one
   frame.
 
-**Not yet specified** (Appendix E; section 14, question 21): whether maps are kept, how key
-bits are taken from address limbs if they are, the hash tags, the leaf encoding against K's
-core digest, the exact join modes and their public values, the convention for the empty
-tree, whether compaction may drop subtrees and whether it is a mode of the join or a step
-of its own, and the path length caps.
+**Fourth round with the user (2026-11-19, Appendix A rows 71 and 72).**
+
+Vision stated by the user: this is meant to become core Lean infrastructure. Nobody should
+have to coordinate where each library and each declaration sits in the tree. One takes
+proofs that others made, appends a library, and obtains a larger set of proved entries.
+Conventions can be layered on top.
+
+Decided by the user:
+
+- **One kind of plain tree** replaces the map (this supersedes rows 67 and 68). Entries are
+  tagged leaves, inner nodes are tagged, the shape is free, and leaves may sit at different
+  heights.
+- **Subtree replacement is the composition rule.** Given a proof of A → B and a proof of
+  C → D where A is the root of a subtree of D, one obtains C → F, where F is D with that
+  subtree replaced by B. Replacing the whole tree (A = D) is the special case that was
+  called Chain; Frame is the case without the proof of C → D.
+- **Pruning is allowed.** The user does not expect it to be very useful. It is the variant
+  with less logic: the rearrangement rule only checks that nothing is added, and forbidding
+  drops would need the converse openings.
+
+The rule set that results (drafting agent's formulation, sound by the argument of the
+validation above):
+
+| Rule | Premises | Conclusion |
+|---|---|---|
+| Link | one K proof; every import opens to T; T′ is T with one subtree d replaced by a tree built from d and the export leaves | T → T′ |
+| Replace | A → B; optionally C → D; a sibling path from A to D | C → F (or D → F without the second proof), F being D with B in place of A |
+| Rearrange | Q is built with tagged nodes from the empty constant and from digests that each open to P | P → Q |
+
+Rearrange covers deduplication, rebalancing, pruning and regrouping. Attaching a closed
+library Y to a tree F is F → N(F, E) by Rearrange followed by Replace with E → Y.
+
+What using someone else's proof requires (drafting agent, for the user to confirm):
+
+- A library proof is A → B, where A is the root its links looked imports up in. It can be
+  used in any tree that contains the digest A as a subtree. No placement is coordinated.
+- If A is glue over several dependency roots, the user of the proof first rearranges their
+  own tree so that this exact node exists. Rearrange is therefore the adapter that makes
+  coordination unnecessary, not only an optimisation.
+- A base that was merely assumed cannot be smuggled in: the proof is usable only where A is
+  a subtree of a tree that is itself reached from the verifier's initial root.
+- A published library needs, besides the proof and its two roots, the list of its entries
+  in leaf order with the tree shape, so that others can compute paths.
+- All proofs that are composed must be under the same four key pins. K's key is tied to one
+  Lean toolchain (decision 22), so combining libraries checked with different toolchains
+  needs a set of accepted kernel keys (section 14, question 11). This is open and matters
+  for the vision above.
+
+**Not yet specified** (Appendix E; section 14, question 21): the hash tags, the leaf
+encoding against K's core digest, the join modes and their public values, the convention
+for the empty tree, how a link keeps a library balanced, the published form of a library,
+accepted key sets, and the path length caps.
 
 ### 7.1 Tree
 
@@ -5506,20 +5553,16 @@ Measured in the pinned Init export, the longest literal has 230 scalars
     The eight-limb birthday estimate alone gives no reduction for these cases (section 10.5).
     Include the composed import and context-subtree openings of section 10.7 in this assessment.
 
-21. **Details of the chain over a tree of address-keyed maps** (2026-11-19; section 7.0,
-    decisions 66 to 70). Settled by the user: the path-compressed map, the usual split
-    update, arbitrary initial roots. Open, each for the user to decide:
-    - Whether the tree of maps (row 70) is adopted as validated in section 7.0, with Frame on
-      any subtree and a one-hash append of a closed library, or with a canonical library tree
-      and a linear merge.
-    - Whether a link's statement is between library tree roots, with imports looked up in
-      the whole tree.
-    - Whether the map is kept at all once uniqueness per address is given up, or whether one
-      kind of plain tree replaces both layers (section 7.0, third round). Rows 67 and 68 are
-      the user's and stand until the user changes them.
-    - Whether compaction may drop subtrees, and whether it is a mode of the join.
-    - How key bits are read from the BabyBear limbs of an address.
-    - The tags, the map leaf encoding, the empty library tree, compaction, path caps.
+21. **Details of the proved-entry tree and its composition rules** (2026-11-19; section 7.0,
+    decisions 66 to 72). Settled by the user: statements A → B between roots, one kind of
+    plain tree, subtree replacement as the composition rule, rearrangement with pruning
+    allowed, arbitrary initial roots. Open, each for the user to decide:
+    - The hash tags and the leaf encoding against K's core digest.
+    - The join modes (replace on either child, rearrange) and the public values.
+    - How a link appends a batch and keeps the library balanced; the path length caps.
+    - The published form of a library and any convention for the base of a library with
+      several dependencies.
+    - Accepted key sets for libraries checked by different kernel keys (question 11).
     - The zero-IV import fold of question 20 is part of K's boundary and is unaffected.
 
 ## Appendix A. Decision log
@@ -5591,10 +5634,12 @@ Measured in the pinned Init export, the longest literal has 230 scalars
 | 64 | Recorder cost priority | Run step 9 before steps 6 to 8. After step 5, 498 of 600 sampled Init units still hit a default cap. The full raised-cap Mathlib scan was estimated at 195 hours. | Coordinator, 2026-11-19 |
 | 65 | Subject of a unary join | With only the left proof present, pass through its subject and check its context or weakening path. The alternative N(X,EMPTY) adds a Merkle level at every lift and makes the planned root depend on key alignment. Pass-through preserves the ordered subject tree, theorem paths and R=N(M,D) through every lift. | Coordinator, 2026-11-19, pending user confirmation |
 | 66 | Accumulator statement | Sequential chain. A batch proof takes the accumulator root from A to B, the next from B to C, and a join composes A → B and B → C into A → C. Replaces the coverage statements with Join and Weaken of row 5 and the strata of rows 13 and 14; rows 27 and 65 no longer apply. Sections 7.1 to 7.5 and 10.5 to 10.8 are the superseded draft (section 7.0) | User, 2026-11-19 ("A batch proof takes from root A to B, then the next one takes from B to C and so on. A join proof takes A->B and B->C and proves A->C. This keeps it sequential") |
-| 67 | Accumulator structure | A sparse Merkle tree indexed by the declaration address, used as a key-value map with one entry per address. The variant and the details are open (section 14, question 21) | User, 2026-11-19 ("we should probably replace the Merkle tree with an SMT, indexed by the address. Since the hash is unique, this gives us a key-value map") |
-| 68 | Map variant and update | Path-compressed sparse Merkle tree, a leaf at the first depth where its key prefix is unique; insertion by the usual update (witness the leaf on the prefix, split, recompute the root, about log n hashes). Variable-length hash chains are witnessed in an AIR | User, 2026-11-19 |
+| 67 | Accumulator structure (superseded by row 71) | A sparse Merkle tree indexed by the declaration address, used as a key-value map with one entry per address. The variant and the details are open (section 14, question 21) | User, 2026-11-19 ("we should probably replace the Merkle tree with an SMT, indexed by the address. Since the hash is unique, this gives us a key-value map") |
+| 68 | Map variant and update (superseded by row 71) | Path-compressed sparse Merkle tree, a leaf at the first depth where its key prefix is unique; insertion by the usual update (witness the leaf on the prefix, split, recompute the root, about log n hashes). Variable-length hash chains are witnessed in an AIR | User, 2026-11-19 |
 | 69 | Initial root | A proof exposes an initial and a final root, and arbitrary initial roots are supported. `vlean-link` and `vlean-join` stay as scaffolding, the planner branch stays unmerged, and nothing is implemented while the design is open | User, 2026-11-19 |
-| 70 | Tree of maps | A dynamic Merkle tree whose leaves are tagged map roots, one map per library, so that independently proved libraries can be combined and versions can coexist; a join appends a library or updates one map in place. Validated as sound in section 7.0 with points still open (section 14, question 21) | Proposed by the user, 2026-11-19; not final |
+| 70 | Tree of maps (refined by rows 71 and 72) | A dynamic Merkle tree whose leaves are tagged map roots, one map per library, so that independently proved libraries can be combined and versions can coexist; a join appends a library or updates one map in place. Validated as sound in section 7.0 with points still open (section 14, question 21) | Proposed by the user, 2026-11-19; not final |
+| 71 | One plain tree | One kind of tagged binary tree of free shape holds the proved entries; a library is a subtree. The address-keyed map of rows 67 and 68 is dropped: it is not needed for soundness, and a new version of a library then contains the old one as a subtree | User, 2026-11-19 ("Yes, I like the approach"), on the drafting agent's recommendation |
+| 72 | Composition by subtree replacement | From A → B and C → D with A the root of a subtree of D, derive C → F with B in place of A; replacing the whole tree is the special case. A rearrangement rule rebuilds a tree from digests that open to the old one, for deduplication and rebalancing; pruning is allowed because checking for it would cost extra logic. Goal: core Lean infrastructure in which proofs made by others are appended without coordinating placement | User, 2026-11-19 |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
 Rows 19 to 21, 23 to 29, 34, 37, 39, 40, 41, 42, 43, 44, 45, 51, 52, and 57 were written into the draft without being put to the user as questions. They are the
