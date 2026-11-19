@@ -1,0 +1,304 @@
+{
+  "default": {
+    "command": "/root/vlean/target/release/vlean-coverage /root/vlean-ext/exports/mathlib.ndjson target/coverage-benchmark-2/mathlib-native --native-only --delegated-memory --working-set-mib 18432 --private-mib 1024 --seconds 300",
+    "commit": "f5739f60ce83884ae51fdbd0b3bef6cbec00c878",
+    "dirty": false,
+    "load_start": [
+      2.31640625,
+      1.47802734375,
+      1.31982421875
+    ],
+    "load_end": [
+      9.875,
+      9.7578125,
+      6.01025390625
+    ],
+    "input_sha256": "e1b400ff20d16bd0146455dc09a1c984e4c6de7b9507e2a500fcca5f80e4fdfd",
+    "declarations": 739452,
+    "units": 722128,
+    "classes": {
+      "ok": 0,
+      "uncovered": 0,
+      "recorder-defect": 0,
+      "replay-reject": 0,
+      "resource-limit": 4,
+      "kernel-reject": 0,
+      "not-attempted": 0,
+      "air-reject": 0,
+      "native-ok": 739448
+    },
+    "unit_classes": {
+      "ok": 0,
+      "uncovered": 0,
+      "recorder-defect": 0,
+      "replay-reject": 0,
+      "resource-limit": 4,
+      "kernel-reject": 0,
+      "not-attempted": 0,
+      "air-reject": 0,
+      "native-ok": 722124
+    },
+    "sub_classes": {
+      "opaque-accepted": 739448,
+      "private-mib": 4
+    },
+    "refused_steps": {},
+    "observed_steps": {
+      "native-ok": {
+        "beta": 624544,
+        "infer_constant": 739313,
+        "iota": 119500,
+        "infer_projection": 219340,
+        "delta": 583123,
+        "proj": 381196,
+        "compare_nat_literal": 16372,
+        "infer_nat_literal": 215364,
+        "beq": 22832,
+        "nat_op": 55899,
+        "Nat.succ": 30217,
+        "expand_nat_literal": 31949,
+        "zeta": 176780,
+        "zeta_fvar": 16854,
+        "proof_irrel": 149887,
+        "pow": 2128,
+        "infer_string_literal": 21366,
+        "eta": 13514,
+        "quot": 13989,
+        "quotient-reduction": 13989,
+        "land": 4059,
+        "shiftRight": 4005,
+        "sub": 14335,
+        "mul": 13764,
+        "gcd": 4872,
+        "eta_struct": 28843,
+        "mod": 2942,
+        "div": 1005,
+        "lor": 45,
+        "shiftLeft": 86,
+        "expand_string_literal": 99,
+        "string-projection-major": 94,
+        "unit_like": 788,
+        "string-iota-major": 6,
+        "xor": 25
+      }
+    },
+    "theorem_unfold_names": [],
+    "examples": {
+      "opaque-accepted": [
+        "LE",
+        "LE.mk",
+        "LE.rec",
+        "LT",
+        "LT.mk",
+        "LT.rec",
+        "LE.le",
+        "List",
+        "List.nil",
+        "List.cons",
+        "List.rec",
+        "Array",
+        "Array.mk",
+        "Array.rec",
+        "Nat",
+        "Nat.zero",
+        "Nat.succ",
+        "Nat.rec",
+        "LT.lt",
+        "Nat.le"
+      ],
+      "private-mib": [
+        "AlgebraicGeometry.Proj.away\u03b9_comp_map",
+        "CategoryTheory.GrothendieckTopology.MayerVietorisSquare.biprodAddEquiv_symm_biprodIsoProd_hom_toBiprod_apply",
+        "CategoryTheory.instIsIsoIndCoimageImageComparison",
+        "CategoryTheory.Sheaf.H.longSequence_exact"
+      ]
+    },
+    "native_checked": 739448,
+    "needs_theorem_unfolding": 0,
+    "workers": 11,
+    "rule_rows": null,
+    "largest_store_rows": null,
+    "largest_units": [],
+    "wall_seconds": 769.55,
+    "load_seconds": 359.803,
+    "peak_memory_bytes": 16913321984,
+    "memory_method": "cgroup memory.peak including charged cache and kernel memory",
+    "caps": {
+      "live_rows": 32768,
+      "wall_seconds": 300,
+      "private_mib": 1024
+    },
+    "unit_records_sha256": "5e40977d57749ae3d4226dffcfb940d64c594e1373211c700da1f7c6e67911c7",
+    "recorder_defects": {},
+    "ranked_failures": [
+      {
+        "class": "resource-limit",
+        "sub_class": "private-mib",
+        "declarations": 4
+      }
+    ]
+  },
+  "retries": {
+    "schema": 2,
+    "shard_index": 0,
+    "shard_count": 1,
+    "working_set_mib": 20480,
+    "cgroup_limit_bytes": "21474836480",
+    "command": "/root/vlean/target/release/vlean-coverage /root/vlean-ext/exports/mathlib.ndjson target/coverage-benchmark-2/native-retry --native-only --indices target/coverage-benchmark-2/native-retries.json --delegated-memory --working-set-mib 20480 --private-mib 12288 --seconds 3600",
+    "commit": "d6271beff9a17dcef76b4211151a74db9ef3508b",
+    "dirty": false,
+    "load_start": [
+      8.51025390625,
+      9.46923828125,
+      5.9560546875
+    ],
+    "load_end": [
+      1.16357421875,
+      2.908203125,
+      4.05615234375
+    ],
+    "input_sha256": "e1b400ff20d16bd0146455dc09a1c984e4c6de7b9507e2a500fcca5f80e4fdfd",
+    "declarations": 4,
+    "units": 4,
+    "classes": {
+      "ok": 0,
+      "uncovered": 0,
+      "recorder-defect": 0,
+      "replay-reject": 0,
+      "resource-limit": 0,
+      "kernel-reject": 0,
+      "not-attempted": 0,
+      "air-reject": 0,
+      "native-ok": 4
+    },
+    "unit_classes": {
+      "ok": 0,
+      "uncovered": 0,
+      "recorder-defect": 0,
+      "replay-reject": 0,
+      "resource-limit": 0,
+      "kernel-reject": 0,
+      "not-attempted": 0,
+      "air-reject": 0,
+      "native-ok": 4
+    },
+    "sub_classes": {
+      "opaque-accepted": 4
+    },
+    "refused_steps": {},
+    "observed_steps": {
+      "native-ok": {
+        "beta": 4,
+        "delta": 4,
+        "infer_constant": 4,
+        "infer_nat_literal": 4,
+        "infer_projection": 4,
+        "proj": 4,
+        "proof_irrel": 4,
+        "zeta": 4,
+        "compare_nat_literal": 1,
+        "iota": 1,
+        "quot": 1,
+        "quotient-reduction": 1
+      }
+    },
+    "theorem_unfold_names": [],
+    "examples": {
+      "opaque-accepted": [
+        "AlgebraicGeometry.Proj.away\u03b9_comp_map",
+        "CategoryTheory.GrothendieckTopology.MayerVietorisSquare.biprodAddEquiv_symm_biprodIsoProd_hom_toBiprod_apply",
+        "CategoryTheory.instIsIsoIndCoimageImageComparison",
+        "CategoryTheory.Sheaf.H.longSequence_exact"
+      ]
+    },
+    "native_checked": 4,
+    "needs_theorem_unfolding": 0,
+    "workers": 1,
+    "rule_rows": null,
+    "largest_store_rows": null,
+    "largest_units": [],
+    "wall_seconds": 465.664,
+    "load_seconds": 352.167,
+    "peak_memory_bytes": 9743962112,
+    "memory_method": "cgroup memory.peak including charged cache and kernel memory",
+    "caps": {
+      "live_rows": 32768,
+      "wall_seconds": 3600,
+      "private_mib": 12288
+    },
+    "unit_records_sha256": "ce257e5f464fd685589a9c77f405e530e1ebe0b2f83bdeb5fce81c9755913853"
+  },
+  "combined": {
+    "classes": {
+      "native-ok": 739452,
+      "ok": 0,
+      "uncovered": 0,
+      "recorder-defect": 0,
+      "replay-reject": 0,
+      "resource-limit": 0,
+      "kernel-reject": 0,
+      "not-attempted": 0,
+      "air-reject": 0
+    },
+    "unit_classes": {
+      "native-ok": 722128,
+      "ok": 0,
+      "uncovered": 0,
+      "recorder-defect": 0,
+      "replay-reject": 0,
+      "resource-limit": 0,
+      "kernel-reject": 0,
+      "not-attempted": 0,
+      "air-reject": 0
+    },
+    "inductive_blocks": {
+      "native-ok": 7130
+    },
+    "observed_steps": {
+      "native-ok": {
+        "beta": 624548,
+        "infer_constant": 739317,
+        "iota": 119501,
+        "infer_projection": 219344,
+        "delta": 583127,
+        "proj": 381200,
+        "compare_nat_literal": 16373,
+        "infer_nat_literal": 215368,
+        "beq": 22832,
+        "nat_op": 55899,
+        "Nat.succ": 30217,
+        "expand_nat_literal": 31949,
+        "zeta": 176784,
+        "zeta_fvar": 16854,
+        "proof_irrel": 149891,
+        "pow": 2128,
+        "infer_string_literal": 21366,
+        "eta": 13514,
+        "quot": 13990,
+        "quotient-reduction": 13990,
+        "land": 4059,
+        "shiftRight": 4005,
+        "sub": 14335,
+        "mul": 13764,
+        "gcd": 4872,
+        "eta_struct": 28843,
+        "mod": 2942,
+        "div": 1005,
+        "lor": 45,
+        "shiftLeft": 86,
+        "expand_string_literal": 99,
+        "string-projection-major": 94,
+        "unit_like": 788,
+        "string-iota-major": 6,
+        "xor": 25
+      }
+    },
+    "refused_steps": {},
+    "recorder_defects": {},
+    "rule_rows": null,
+    "largest_store_rows": null,
+    "ranked_failures": [],
+    "theorem_unfold_names": [],
+    "native_rejections": {}
+  }
+}

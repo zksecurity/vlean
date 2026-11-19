@@ -2645,6 +2645,16 @@ each checker (`target/release/vlean-refcheck target/h4-std-scan/*.bin` and
 Run `python3 -B scripts/test-coverage.py` after building the release binary to
 exercise the supervisor.
 
+**Mathlib native survey.** All 722,128 units passed with opaque theorems, covering
+739,452 declarations. The theorem-unfolding count is zero and the name list is empty.
+The first scan at `f5739f6` took 769.550 s (11 workers, 15.75 GiB whole-scope peak).
+Four declarations hit the 1 GiB private cap. All four passed in a one-worker retry
+with a 12 GiB private cap at `d6271be` (465.664 s including a second load, 9.07 GiB
+peak). The report contains the commands, load times, capped names and the per-step
+declaration histogram. Rebuild it with `scripts/report-coverage-init.py NATIVE
+--native-retry RETRY --output docs/reports/coverage-mathlib-native.json`.
+[Mathlib native measurements](docs/reports/coverage-mathlib-native.json)
+
 ## 12. Security checklist
 
 Items a reviewer should verify for every AIR and every rule.
@@ -2715,10 +2725,10 @@ discharged, which yields an honest conditional proof.
 
 1. **Theorem opacity and completeness.** Does any Mathlib declaration need to unfold a theorem?
    One independent checker reportedly accepts Mathlib with opaque theorems. M0 measures this
-   directly. Status 2026-11-18: not measured. The run started on 2026-11-17 loaded 722,128
-   declarations and recorded no result. All 59,979 `Init` declarations passed the opaque check
-   in section 11.15, and the earlier `Lean` run also needed no theorem unfolding. If Mathlib
-   declarations need it, they are counted, listed, and skipped, and decision 6 stays.
+   directly. Answer for pinned Mathlib `7bf7466` (2026-11-19): all 739,452 declarations
+   passed with theorems opaque, including all 7,130 inductive blocks. Zero required a
+   theorem-unfolding retry. Section 11.15 and `docs/reports/coverage-mathlib-native.json`
+   record the complete survey.
 2. **Are true normal forms ever required?** No for the base calculus: `docs/rules.md` section 11
    confirms it rule by rule. Still to be confirmed against the kernel's inductive module, where the
    analysis of 8.7 predicts the same.
@@ -2855,7 +2865,7 @@ discharged, which yields an honest conditional proof.
 | 3 | Composition | Relocatable kernel proofs, linked afterwards; final environment fixed up front for parallel proving | User |
 | 4 | Cold path | Pure custom AIRs, including inductive admission; OpenVM only for the proof system and recursion | User |
 | 5 | Accumulator | Coverage statements over subject and context roots, with Join and Weaken | User |
-| 6 | Theorem address | Statement only; theorems opaque | User |
+| 6 | Theorem address | Statement only; theorems opaque (Mathlib measurement: section 14, question 1) | User |
 | 7 | Binders | Typed, levelled free variables; no contexts, no shifting | User |
 | 8 | Fact buses | Several rule AIRs provide on one judgment bus, with the argument of 8.2 | User |
 | 9 | Expression hash | Merkle-DAG digest per node | User |

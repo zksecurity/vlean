@@ -130,8 +130,7 @@ maps C++ functions to Rust ones and lists the deviations.
 - [x] `Init`: 57,942 declarations and 604 inductive blocks, 0 failures, theorems opaque, every
       generated recursor identical to Lean's. `Lean` (with `Std`, before inductive admission was
       ported): 164,648 declarations, 0 failures, theorems opaque.
-- [ ] Mathlib with theorems opaque: running (started 2026-11-17); record the count of declarations
-      that need theorem unfolding in `DESIGN.md` (open question 1, decision 6).
+- [x] Mathlib with theorems opaque: measured on the full pinned export (section 14, question 1).
 - [x] Port `elim_nested_inductive_fn` and compare restored constructor and recursor exports.
 - [ ] Differential tests against the official checker on the `lean-kernel-arena` suite, including
       the proofs that must be rejected. Status 2026-11-18: the must-reject part is covered for
