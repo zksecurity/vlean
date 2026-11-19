@@ -1374,8 +1374,8 @@ even when another constraint implies the removed one.
 
 | Row or interaction | Raw constraints | Interactions | Covering tests |
 |---|---:|---:|---|
-| Each of the four quotient admissions | 71 | 30 | `quotient_member_constraint_and_interaction_inventory`, `quotient_admission_requires_eq_and_its_member_template`, `quotient_use_requires_an_admission_provider` |
-| Lift reduction | 118 | 77 | inventory, `quotient_lift_requires_its_sixth_argument`, `real_quotient_exports_and_axioms` |
+| Each of the four quotient admissions | 71 | 30 | `quotient_member_constraint_and_interaction_inventory`, `quotient_admission_requires_eq_and_its_member_template`, `quotient_use_requires_an_admission_provider`, `quotient_admission_requires_empty_member_and_template_axiom_sets` |
+| Lift reduction | 118 | 77 | inventory, `quotient_lift_requires_its_sixth_argument`, `quotient_lift_reduces_its_major_and_reapplies_the_tail_in_order`, `real_quotient_exports_and_axioms` |
 | Ind reduction | 116 | 76 | inventory, `quotient_reduction_checks_the_whole_spine`, `quotient_parameters_require_certified_conversion`, `quotient_reduction_requires_the_eliminator_constructor_and_function` |
 | Each of the four import openings | 76 | 11 | inventory, `quotient_imports_pin_the_core_and_the_slot` |
 | All ten selectors, their polynomial rewrites and provider guards | 556 distinct constraints in group | 317 in group | `quotient_members_select_the_standalone_rule_on_real_rows`, `an_unselected_member_counts_nothing`, group key/standalone tests and group inventory |

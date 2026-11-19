@@ -753,3 +753,64 @@ fn quotient_lift_reduces_its_major_and_reapplies_the_tail_in_order() {
         Expect::Bus(Bus::Apps),
     );
 }
+
+#[test]
+fn quotient_admission_requires_empty_member_and_template_axiom_sets() {
+    let m = Mutations::new();
+    let mut base = emit(PACKAGE, &["Quot.lift"]);
+    let row = base
+        .rules
+        .iter()
+        .find(|r| r.rule == "adm-quot-lift")
+        .unwrap();
+    let slot = number(row, "c") as usize;
+    let eq = number(row, "eq");
+    let donor = emit(IND, &["wrongQuot"]);
+    let ax = donor
+        .stores
+        .axiom_sets
+        .iter()
+        .find(|s| s.addresses.as_ref().is_some_and(|xs| xs.len() == 1))
+        .unwrap()
+        .clone();
+    assert_eq!(ax.id, 1);
+    assert_eq!(base.stores.axiom_sets.len(), 1);
+    base.stores.axiom_sets.push(ax.clone());
+    for change_type in [false, true] {
+        let mut c = base.clone();
+        if change_type {
+            // Open the same imported Eq type, with a conservative nonempty
+            // axiom set. Recompute all expression annotations bottom-up. The
+            // template digest, member axiom set, and typing proof still agree.
+            c.slots.rows[eq as usize].node.ax = ax.id;
+            c.imports.iter_mut().find(|i| i.slot == eq).unwrap().axioms = ax.digest;
+            let rows = &mut c.stores.expressions.rows;
+            for i in 0..rows.len() {
+                let ax = match rows[i].node.node {
+                    ExprNode::Bvar { .. } | ExprNode::Sort { .. } => 0,
+                    ExprNode::Const { slot, .. } => c.slots.rows[slot as usize].node.ax,
+                    ExprNode::Fvar { ty, .. } => rows[ty as usize].node.ax,
+                    ExprNode::App { function, argument } => rows[function as usize]
+                        .node
+                        .ax
+                        .max(rows[argument as usize].node.ax),
+                    ExprNode::Pi { domain, body } => rows[domain as usize]
+                        .node
+                        .ax
+                        .max(rows[body as usize].node.ax),
+                    _ => panic!("unexpected expression in the Quot.lift fixture"),
+                };
+                rows[i].node.ax = ax;
+            }
+            assert_eq!(rows[c.slots.rows[slot].node.ty as usize].node.ax, ax.id);
+        } else {
+            c.slots.rows[slot].node.ax = ax.id;
+        }
+        rejected(
+            &m,
+            &c,
+            "quotient axiom set must be empty",
+            Expect::Air("group-quotient"),
+        );
+    }
+}
