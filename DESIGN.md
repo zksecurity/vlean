@@ -2485,7 +2485,8 @@ child kinds. The pinned verifier describes which fields enter the frame.
   1…256 tagged levels per weakened child in AIR 43. Indices −1 and −2 name
   distinct slots. Link has no active occurrences in this mode.
   On b(1−v) require X=E. On a request P(X,next.X)=U and P(H(83),U)=S with
-  U=half || next.half. These two slots and the 21 above total 25.
+  U=half || next.half. The total is 20 PV receives, one consistency lookup,
+  one byte check, one Path demand and two compressions, or 25 slots.
   The physical right row of a unary join supplies E and the second half of
   U to its left neighbor. It emits no child or path interactions.
   All subsequent padding rows have every count zero.
@@ -2502,7 +2503,8 @@ child kinds. The pinned verifier describes which fields enter the frame.
   requests to the matching external-data streams with their full multiplicities.
 
 **Estimated inventory.** Slots count registrations even for a missing table.
-The 42-AIR internal baseline has 1,549 stock columns and 502 stock slots.
+AIRs 3–41 of the measured 42-AIR internal baseline have 1,549 columns and
+502 slots. Its all-AIR totals were 1,642 columns and 591 slots.
 Moving from 42 to 46 child AIRs increases ProofShape's degree-two index
 encoder from 8 columns to 9 (45 and 55 encodings respectively, one reserved).
 The cached partition count and WHIR round encoder widths stay the same.
@@ -2561,7 +2563,12 @@ padded margins 0 and 491,520. Over links FinalPolyQueryEval already occupies
 the highest allowed padded height. Over joins the largest *actual* table
 cannot be inferred from this calculation. At the reference widths both initial
 openings and final queries pad to 32,768. A different stacked width changes
-the former. In particular 46 registered AIRs and 1,861 unstacked columns versus
+the former. In the (79,1) estimate the 12-column AIR 3 cache takes one
+stacked column only through padded height 32,768. If L's DAG instead pads
+to 65,536 in J0, the cache takes two stacked columns and the 24 common AIR 3
+columns also occupy more cells. For example, at 11 common chunks plus one
+cached chunk per child the initial openings take 26,112 rows, padded to
+32,768. In particular 46 registered AIRs and 1,861 unstacked columns versus
 42 and 1,654 imply no factor of 1,861/1,654 in the final-query formula.
 
 The other stack tables can be sized from the same child census. For the
@@ -2573,7 +2580,10 @@ Thus the right column is conditional on a trace shape. For a different child
 use its own dimensions in these formulas and add the two contributions
 before padding. Write k=l_skip, m=max child log height−k and
 z=bit_length(total lifted interactions)−k. The pairs (m,z) are (14,20)
-and (17,21). All key AIRs in this inventory have ≥1 interaction.
+and (17,21). For AIRs 5–6 use the actual child maximum constraint degree,
+4 in the measured L and estimated J0 with the stock degree-four AIRs. For
+degree e their per-child counts are (e+1)(2^k−1)+1 and max(1,(e+2)m).
+All key AIRs in this inventory have ≥1 interaction.
 
 | Stack AIR | Live or reserved rows over two L | Over two J0 at the assumed shape |
 |---|---:|---:|
@@ -2771,6 +2781,24 @@ is terminal, following the stock child byte bound and spike root check.
 The production fixed point, VK-specific bits and real trace/memory margins
 are B2 implementation measurements. The assessment of typed paths with free
 siblings remains section 14 question 20.
+
+**Review record.** Claude Opus 5.5 reviewed the outline before the AIR tables.
+It called for a production fixed-point check, one actual-cache receive per
+child, per-row handling of shallow and deep J pairs, an exact maximum over
+present children, and an anchored two-slot statement. The profile table,
+AIRs 0–1 and native root checks implement these conditions. Its workflow
+objection is the first finding above. The spec retains tagged unary lifts and
+accounts for their roots and cost.
+
+The adversarial review of the completed constraints found no accepted false
+coverage statement under the assumptions above. Its six clarifications are
+recorded in the workflow qualification and shallow-root profile, explicit
+fixed-point rejection conditions, zero-filled AIR 0 padding, distinct Path
+indices, the layout rationale for the split receives, and strict descent in
+child depth. The earlier workflow text in sections 7.5 and 10.2 is qualified
+here. An independent arithmetic review corrected the slot subtotal in AIR 1
+and the scope of the stock subtotal, and identified the degree-four and
+cached-height assumptions in the size estimates.
 
 ## 11. Witness generation
 
