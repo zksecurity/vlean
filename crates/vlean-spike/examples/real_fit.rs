@@ -77,6 +77,13 @@ fn measure(
         .verify(&vk, &proof)
         .map_err(|e| eyre::eyre!("{e:?}"))?;
     report["verify_s"] = now.elapsed().as_secs_f64().into();
+    report["stacked_width"] = proof
+        .stacking_proof
+        .stacking_openings
+        .iter()
+        .map(Vec::len)
+        .sum::<usize>()
+        .into();
     let bytes = proof.encode_to_vec()?;
     report["proof_bytes"] = bytes.len().into();
     fs::write(out.with_extension("proof"), bytes)?;

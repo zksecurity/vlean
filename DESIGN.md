@@ -1521,6 +1521,80 @@ Not covered by the spike, although Appendix E listed it as "exercised in step 1"
 `Spine` and indexed lookup. The roadmap's build list for step 1 does not include it; it stays with
 step 4.
 
+### 10.4 Recursive verification of real Init proofs
+
+Measured at `600a83a` before the removal of the placeholder boundary AIR. K registered
+199 AIRs. Commit `0f8bd00` added `group-natural-comparison` after the 198-AIR inventory in section 8.13.
+Both batches were individual theorems from shard 0/100 of the pinned Init export.
+Among its 515 replayed batches, unit 36400 (`instLinearOrderPackageUSize._proof_7`)
+had the median rule count of 1,077 and unit 25900 (`List.findFinIdx?_eq_none_iff`)
+had the maximum of 32,083. Of the 586 units, 64 hit the 32,768-live-row cap,
+four reached the load-dependent 12-second deadline and three used uncovered rules.
+These quantiles describe the successful units at those caps. The latter had 92 active AIRs against 77 for the median.
+
+The CPU prover used app(24) for K, the SDK leaf preset for the unary pass-through,
+and the internal preset for two copies of the larger batch's pass-through proof.
+Each aggregation stage consumed every child public limb. The spike carries the import
+digest and compresses the export digest with EMPTY. Its leaf circuit required the
+eight placeholder limbs in the historical key to equal zero. Each proof verified
+natively. Each stage ran once with eight Rayon threads in a fresh 22 GiB cgroup on
+the shared 16-vCPU machine. Peak includes key generation, trace construction and
+serialization, including reference replay for K. Setup runs from stage entry through input
+decoding, key and trace construction, and shape accounting. For aggregation this includes
+committing the child's key. Proving and verification times cover the engine calls.
+
+| Stage and unit | Active / registered AIRs | Key columns | Max height | Padded cells | Setup s | Prove s | Verify ms | Peak GiB | Proof bytes |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| kernel-36400 | 77 / 199 | 24,605 | 65,536 | 864,610 | 0.25 | 34.53 | 59.3 | 1.68 | 501,129 |
+| link-36400 | 42 / 42 | 1,654 | 131,072 | 24,919,673 | 4.03 | 20.97 | 48.3 | 2.02 | 451,374 |
+| kernel-25900 | 92 / 199 | 24,605 | 65,536 | 7,005,482 | 1.00 | 35.64 | 64.2 | 1.85 | 513,241 |
+| link-25900 | 42 / 42 | 1,654 | 131,072 | 25,288,969 | 4.10 | 19.70 | 47.0 | 2.03 | 451,374 |
+| join-25900 | 42 / 42 | 1,642 | 524,288 | 41,300,448 | 2.26 | 29.07 | 44.4 | 3.19 | 534,398 |
+
+Cells sum height times total width (common, cached and preprocessed columns).
+Absent AIRs contribute zero. The raw [per-AIR heights, widths and load averages](docs/reports/recursion-fit-init.json)
+include every registered AIR in key order. One-minute load before proving ranged from 8.52 to 10.59.
+
+The pass-through fits. Each leaf proof used 13 stacked columns across its commitments
+(12 common plus one cached), against the leaf budget of 2,048. The circuit used 42 of 50 AIRs, 1,654 of 2,000 columns,
+at most 78 interactions and 282 constraints per AIR (limits 100 and 1,000).
+The cached child DAG and the final polynomial query AIR each reached 2^17
+rows, below the leaf bound of 2^21. An eightfold increase in K cells increased
+pass-through cells by 1.5%. Compared with section 10.3, the toy link also peaked
+at 2^17, used 1,638 to 1,648 columns, and produced a 416 KiB proof. Its 9.6 to 18.1 s timing included trace construction. The toy timings
+were minima of three runs on 16 cores under load 40 to 60, with peak process RSS
+during proving (reported as 1.3 to 1.4 GB). The real pass-through proof was 441 KiB.
+
+The two-child second level also fits. It used 42 AIRs, 1,642 columns, 80 of 512
+stacked columns (79 common plus one cached), and at most 78 interactions and
+282 constraints per AIR. Its final polynomial query AIR reached 2^19, the internal
+preset's height limit, as it did with toy children. Both join proofs were about
+522 KiB. Section 10.3 measured 21.9 to 28.7 s and 4.1 GB of proving-call RSS. Neither measurement
+includes the planned Merkle paths or export-tree logic. The backend's key-specific
+soundness estimates were 100.09 bits for K, 100.01 for the pass-through, and
+100.11 for the second level. K exceeds the SDK app preset's generic 100-AIR
+assumption. These measurements cover two observed proof shapes.
+
+Reproduction at the measurement commit (run from the checkout, with new output directories):
+
+```sh
+cargo build --release -p vlean-coverage -p vlean-spike --all-targets
+d=target/fit-reproduction
+mkdir -p "$d"
+systemd-run --user --scope -q -p Delegate=memory -p MemoryMax=22G \
+  target/release/vlean-coverage /root/vlean-ext/exports/init.ndjson "$d/shard" \
+  --delegated-memory --shard 0/100 --keep "$d/certs"
+run_stage() {
+  systemd-run --user --scope -q -p MemoryMax=22G -p MemorySwapMax=0 \
+    env RAYON_NUM_THREADS=8 target/release/examples/real_fit "$@"
+}
+for i in 36400 25900; do
+  run_stage kernel "$d/certs/$i.bin" "$d/k-$i"
+  run_stage link "$d/k-$i" "$d/link-$i"
+done
+run_stage join "$d/link-25900" "$d/join-25900"
+```
+
 ## 11. Witness generation
 
 ```

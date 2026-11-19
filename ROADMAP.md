@@ -196,10 +196,7 @@ The owner started steps 1 and 2 for `Init` on 2026-11-18.
       Higher capped indices lack a representative sample. Full Mathlib opacity check,
       2% emission shard at both caps, and 200 AIR checks complete (section 11.15).
       Full Mathlib emission is deferred until accelerated Nat operations and quotients have rules.
-- [ ] **3. Recursion fit check on the real K** (recursion track). `VerifierSubCircuit` over the
-      198-AIR key at the production presets, as a pass-through node over a real `Init` batch
-      proof. **Done when** heights, columns, time, and peak memory are in `DESIGN.md` section 10
-      and compared with the leaf preset. Early, because a bad result changes the design.
+- [x] **3. Recursion fit check.** The 199-AIR K fit the leaf preset on two Init batches (2.03 GiB peak), and the two-child second level fit at the internal height limit (section 10.4).
 - [ ] **4. Remove `prims`** (decision 22): the public value, the primitives AIR, the field in
       certificates and in both checkers, and the mentions in `DESIGN.md` sections 8.10, 8.11,
       and 10. Before the link specification, since link consumes K's public values.
