@@ -517,10 +517,57 @@ Points raised with the user, not decided:
 - Two libraries with contradictory axioms can coexist: a declaration that depends on both
   carries both in its axiom set, which the verifier reads (decision 10).
 
-**Not yet specified** (Appendix E; section 14, question 21): how key bits are taken from
-address limbs, the hash tags, the encoding of a map leaf against K's core digest, the exact
-join modes and their public values, the convention for the empty library tree, the
-compaction rule, and the path length caps.
+**Third round with the user (2026-11-19).** Statements by the user:
+
+- The tree is to stay balanced in practice. If only appending were supported, no dynamic
+  tree would be needed on top. Leaves may sit at different heights; position binding holds
+  anyway.
+- Sharing whole libraries and extending them incrementally is the point of the structure,
+  so duplicates of a shared library must be removable. Deduplication can be an optional
+  aggregation step that changes the root and compresses the tree without changing the
+  leaves. Its tables are absent from proofs that do not use it.
+- A plain append-only tree costs about two hashes per export (the leaf and one node).
+- Open question from the user: is a two-layer tree needed at all?
+
+Validation by the drafting agent, for the user to decide:
+
+- **One kind of tree suffices.** Link, Chain and Frame never look at layers, and neither
+  does the compaction rule below. With plain trees a library is any subtree, and the tree
+  above the libraries is glue made of the same tagged nodes. A second kind of tree is needed
+  only if a library root must depend on its set of entries alone, which costs about
+  2 log n node hashes per export (one chain before, one after) instead of about two hashes.
+  Both are small against the cost of verifying the K proof in a link (section 10.6), so cost
+  does not decide this.
+- **Incremental versions favour plain trees.** With plain trees a new version is
+  N(old root, new entries) and literally contains the old version, so a library built on
+  the old version and one built on the new share it by digest. A map of the new version
+  does not contain the map of the old one; maps share only if each increment is its own map.
+- **Compaction rule.** P → Q holds whenever Q is built with tagged nodes from digests that
+  each have a typed opening to P. It needs no child statement. It is sound because every
+  entry that opens to Q then opens to P. It costs one opening per kept digest plus the
+  nodes of Q, so it is linear in the number of kept subtrees, not in the number of entries.
+  It may also drop subtrees; soundness only forbids adding one. Requiring that nothing is
+  dropped would need the converse openings.
+- **Identity is by digest.** Deduplication works when both sides were built on the same
+  subtree root. Two independent proofs of one library with different batching have
+  different roots and stay as duplicates, which is sound. A deterministic planner makes the
+  root reproducible by convention.
+- **Library subtrees are stable, glue is not.** After a compaction, a proof that was linked
+  against the old root cannot be framed into the new tree, but it can be attached and
+  compacted again, because its subtrees are unchanged digests.
+- **Balance** is not a soundness property. It bounds lookup cost and must respect the path
+  cap. A link can keep a library balanced while appending a batch by opening and rebuilding
+  the right spine, about 2 log2 of the batch count node hashes per batch.
+- **Unused tables** add no trace. They still count in the key: against the preset budget
+  (the join keys use 45 of 50 AIRs and 1,704 of 2,000 columns, section 10.8) and in the
+  constraint DAG that the parent commits. Both join keys must register them, to keep one
+  frame.
+
+**Not yet specified** (Appendix E; section 14, question 21): whether maps are kept, how key
+bits are taken from address limbs if they are, the hash tags, the leaf encoding against K's
+core digest, the exact join modes and their public values, the convention for the empty
+tree, whether compaction may drop subtrees and whether it is a mode of the join or a step
+of its own, and the path length caps.
 
 ### 7.1 Tree
 
@@ -5467,9 +5514,10 @@ Measured in the pinned Init export, the longest literal has 230 scalars
       and a linear merge.
     - Whether a link's statement is between library tree roots, with imports looked up in
       the whole tree.
-    - What the map is kept for once uniqueness per address is given up: a library root that
-      depends only on its entries, against a plain append-only tree that costs about one
-      hash per export instead of about log n.
+    - Whether the map is kept at all once uniqueness per address is given up, or whether one
+      kind of plain tree replaces both layers (section 7.0, third round). Rows 67 and 68 are
+      the user's and stand until the user changes them.
+    - Whether compaction may drop subtrees, and whether it is a mode of the join.
     - How key bits are read from the BabyBear limbs of an address.
     - The tags, the map leaf encoding, the empty library tree, compaction, path caps.
     - The zero-IV import fold of question 20 is part of K's boundary and is unaffected.
