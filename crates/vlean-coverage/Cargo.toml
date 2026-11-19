@@ -16,4 +16,4 @@ vlean-spike = { path = "../vlean-spike" }
 openvm-stark-backend = { workspace = true, features = ["parallel", "test-utils"] }
 eyre.workspace = true
 serde_json.workspace = true
-libc = "0.2"
+libc.workspace = true

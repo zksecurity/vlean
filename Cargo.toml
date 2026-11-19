@@ -35,6 +35,7 @@ num-integer = "0.1"
 rustc-hash = "2"
 serde = { version = "1", features = ["derive"] }
 
+libc = "0.2"
 itertools = "0.14"
 tracing = "0.1"
 eyre = "0.6"

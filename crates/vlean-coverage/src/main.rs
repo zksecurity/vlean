@@ -179,7 +179,7 @@ impl Scan {
                 match emit_unit(&mut self.env, &mut self.boundary, d, max_rows) {
                     Err((e, hit)) => {
                         if hit {
-                            failure("resource-limit", "live-rows", max_rows)
+                            json!({"class":"resource-limit","sub_class":"live-rows","reason":max_rows})
                         } else if matches!(d,Declaration::Simple(c) if matches!(c.kind,ConstKind::Quot(_)))
                         {
                             failure("uncovered", "quotient-admission", e)
@@ -206,8 +206,9 @@ impl Scan {
                         let mut result = match checked {
                             Err(rejection) => rejection,
                             Ok(batch)
-                                if batch.export_root
-                                    != hash::to_u32s(&hash::export_tree(&expected))
+                                if batch.prims != [0; 8]
+                                    || batch.export_root
+                                        != hash::to_u32s(&hash::export_tree(&expected))
                                     || batch.imports.iter().any(|c| {
                                         !self.cores.contains(&hash::to_u32s(&hash::core(
                                             &hash::from_u32s(c.address),

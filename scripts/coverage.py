@@ -76,13 +76,11 @@ def server(args, work):
             # RSS counts shared pages in every fork. Charge only private pages to
             # this cap. Probe large workers and keep the ordinary Init path cheap.
             if args.private_mib:
-                for child in children:
+                with active_lock:
+                    attempts = list(active.values())
+                for attempt in attempts:
                     try:
-                        pid = int(child)
-                        with active_lock:
-                            attempt = active.get(pid)
-                        if attempt is None:
-                            continue
+                        pid = attempt["pid"]
                         status = Path(f"/proc/{pid}/statm").read_text().split()
                         if int(status[1]) * os.sysconf("SC_PAGE_SIZE") <= args.private_mib << 20:
                             continue
@@ -91,7 +89,7 @@ def server(args, work):
                                           if l.startswith(("Private_Dirty:", "Private_Clean:")))
                         if private_kib > args.private_mib * 1024:
                             with active_lock:
-                                if active.get(pid) is attempt:
+                                if id(attempt) in active:
                                     attempt["private_kib"] = private_kib
                                     signal.pidfd_send_signal(attempt["pidfd"], signal.SIGKILL)
                     except (FileNotFoundError, ProcessLookupError, IndexError):
@@ -106,7 +104,13 @@ def server(args, work):
         # This is a physical working-set estimate. The loader is shared and
         # every additional worker may grow to its private cap.
         loader_bytes = int(Path(f"/proc/{process.pid}/statm").read_text().split()[1]) * os.sysconf("SC_PAGE_SIZE")
-        jobs = min(args.jobs, max(1, (16 * 1024 - math.ceil(loader_bytes / 2**20)) // args.private_mib))
+        available_kib = next(int(line.split()[1]) for line in Path("/proc/meminfo").read_text().splitlines()
+                             if line.startswith("MemAvailable:"))
+        room = min(available_kib // 1024, args.working_set_mib - math.ceil(loader_bytes / 2**20))
+        jobs = min(args.jobs, room // args.private_mib)
+        if jobs < 1:
+            raise RuntimeError(f"loader left {room} MiB in the working-set budget; "
+                               f"one worker requests {args.private_mib} MiB (--working-set-mib, --private-mib)")
         yield path, rss, (active, active_lock), jobs
     finally:
         done.set()
@@ -127,8 +131,12 @@ class Worker(threading.local):
         self.sock.connect(str(path))
         self.stream = self.sock.makefile("rb")
         self.pid = int(self.stream.readline())
+        # The newly forked worker is waiting for its first request. Retain this
+        # process identity across requests, including after unexpected death.
+        self.handle = os.fdopen(os.pidfd_open(self.pid), "rb", buffering=0)
 
     def close(self):
+        self.handle.close()
         self.stream.close()
         self.sock.close()
         self.sock = None
@@ -137,17 +145,10 @@ class Worker(threading.local):
         if not self.sock:
             self.connect(path)
         active, lock = registry
-        try:
-            pidfd = os.pidfd_open(self.pid)
-        except ProcessLookupError:
-            # The previous response may already have reached the socket when
-            # that worker died. No request for this unit has been sent yet.
-            self.close()
-            self.connect(path)
-            pidfd = os.pidfd_open(self.pid)
-        attempt = {"pidfd": pidfd}
+        attempt = {"pid": self.pid, "pidfd": self.handle.fileno()}
         with lock:
-            active[self.pid] = attempt
+            active[id(attempt)] = attempt
+        lost = False
         fields = dict(steps=[], reason=None, rule_rows=None, store_rows=None)
         phase = "prefix"
         start = time.monotonic()
@@ -169,48 +170,73 @@ class Worker(threading.local):
                 signal.pidfd_send_signal(attempt["pidfd"], signal.SIGKILL)
             except ProcessLookupError:
                 pass
-            self.close()
+            lost = True
             fields.update({"class": "resource-limit", "sub_class": "wall-seconds", "reason": seconds})
         except (EOFError, ConnectionError):
-            self.close()
+            lost = True
             fields.update({"class": "not-attempted", "sub_class": "worker-exit",
                            "reason": f"worker exited during {phase}"})
         finally:
             with lock:
-                active.pop(self.pid)
-            os.close(attempt["pidfd"])
-        if "private_kib" in attempt:
-            if self.sock:
+                del active[id(attempt)]
+            if lost or "private_kib" in attempt or fields.get("sub_class") in ("reference-panic", "debugger"):
                 self.close()
+        if "private_kib" in attempt:
             fields.update({"class": "resource-limit", "sub_class": "private-mib", "reason": private_mib,
                            "observed_private_kib": attempt["private_kib"]})
         return unit | fields | {"wall_seconds": round(time.monotonic()-start, 6)}
 
 
-def ordered_rows(pool, fn, chosen, work, jobs):
-    # Spool completions while a lower index is still running. The disk-backed
-    # primary key both restores dependency order and rejects duplicate work.
-    with sqlite3.connect(work / "rows.sqlite") as db:
-        db.execute("CREATE TABLE results (id INTEGER PRIMARY KEY, row TEXT NOT NULL)")
-        pending = set()
+def ordered_rows(pool, fn, chosen, spool, jobs):
+    # Position is dense even on a sparse shard. Keep completed rows on disk and
+    # emit each contiguous prefix without blocking dispatch on an earlier gap.
+    with sqlite3.connect(spool) as db:
+        db.execute("CREATE TABLE results (position INTEGER PRIMARY KEY, id INTEGER UNIQUE, row TEXT NOT NULL)")
+        pending = {}
+        source = enumerate(chosen)
+        next_output = 0
         exhausted = False
-        while pending or not exhausted:
-            while len(pending) < 2 * jobs and not exhausted:
-                unit = next(chosen, None)
-                if unit is None:
-                    exhausted = True
-                else:
-                    pending.add(pool.submit(fn, unit))
-            if pending:
-                done, pending = wait(pending, return_when=FIRST_COMPLETED)
+        try:
+            while pending or not exhausted:
+                while len(pending) < 2 * jobs and not exhausted:
+                    item = next(source, None)
+                    if item is None:
+                        exhausted = True
+                    else:
+                        position, unit = item
+                        pending[pool.submit(fn, unit)] = position
+                if not pending:
+                    continue
+                done, _ = wait(pending, return_when=FIRST_COMPLETED)
                 for future in done:
                     row = future.result()
-                    db.execute("INSERT INTO results VALUES (?,?)", (row["index"], json.dumps(row)))
+                    db.execute("INSERT INTO results VALUES (?,?,?)",
+                               (pending.pop(future), row["index"], json.dumps(row)))
                     if db.total_changes % 1000 == 0:
                         db.commit()
                         print(f"{db.total_changes} units classified", file=sys.stderr, flush=True)
-        for (line,) in db.execute("SELECT row FROM results ORDER BY id"):
-            yield json.loads(line)
+                for position, line in db.execute("SELECT position,row FROM results WHERE position>=? ORDER BY position",
+                                                 (next_output,)):
+                    if position != next_output:
+                        break
+                    yield json.loads(line)
+                    next_output += 1
+        finally:
+            db.commit()
+
+
+def uncovered_evidence(row):
+    sub = row["sub_class"]
+    if sub in {"quotient-import", "quotient-admission", "theorem-unfolding"}:
+        return ("direct", (sub,), row["reason"])
+    return ("native observations", tuple(row["steps"]), row["reason"])
+
+
+def evidence_groups(counts):
+    return [
+        {"evidence": kind, "steps": steps, "recorder_reason": reason, "declarations": n}
+        for (kind, steps, reason), n in sorted(counts.items(), key=lambda item: (-item[1], item[0]))
+    ]
 
 
 def distribution(counts):
@@ -233,6 +259,8 @@ def main():
     parser.add_argument("--jobs", type=positive, default=16)
     parser.add_argument("--private-mib", type=positive, default=768,
                         help="sampled private resident memory cap per fork, in MiB")
+    parser.add_argument("--working-set-mib", type=positive, default=16384,
+                        help="loader plus private worker budget used to size concurrency")
     parser.add_argument("--max-rows", type=positive, default=32768)
     parser.add_argument("--seconds", type=positive, default=12)
     parser.add_argument("--shard", type=shard, default=(0, 1), metavar="I/N")
@@ -251,6 +279,7 @@ def main():
     classes = Counter(dict.fromkeys(CLASSES, 0))
     units = classes.copy()
     subclasses = Counter()
+    uncovered = Counter()
     examples = defaultdict(list)
     sizes = Counter()
     stores = Counter()
@@ -258,13 +287,14 @@ def main():
     selected = set(json.loads(args.indices.read_text())) if args.indices else None
     checked = 0
     unfold = 0
+    spool = args.output / "rows.sqlite"
     with tempfile.TemporaryDirectory(dir=args.output) as temp:
         work = Path(temp)
         with server(args, work) as (path, rss, registry, jobs), (work / "manifest").open() as manifest, \
-                (args.output / "units.ndjson").open("x") as out, ThreadPoolExecutor(jobs) as pool:
+                (args.output / "units.ndjson").open("x", buffering=1) as out, ThreadPoolExecutor(jobs) as pool:
             chosen = (u for line in manifest if (u := json.loads(line))["index"] % args.shard[1] == args.shard[0]
                       and (selected is None or u["index"] in selected))
-            for row in ordered_rows(pool, lambda u: worker.run(u, path, args.seconds, registry, args.private_mib), chosen, work, jobs):
+            for row in ordered_rows(pool, lambda u: worker.run(u, path, args.seconds, registry, args.private_mib), chosen, spool, jobs):
                 print(json.dumps(row, separators=(",", ":")), file=out)
                 key = row["class"]
                 sub = row["sub_class"]
@@ -272,6 +302,10 @@ def main():
                 units[key] += 1
                 classes[key] += n
                 subclasses[sub] += n
+                if key == "uncovered":
+                    uncovered[uncovered_evidence(row)] += n
+                if args.keep:
+                    (args.keep / f".{row['index']}.partial").unlink(missing_ok=True)
                 examples[sub].extend(row["members"][:max(0, 20-len(examples[sub]))])
                 if row.get("phase") in ("emit","replay","air") or sub in ("theorem-unfolding","native-rejection"):
                     checked += n
@@ -289,12 +323,13 @@ def main():
         digest = hashlib.file_digest(source, "sha256").hexdigest()
     result = dict(command=shlex.join(command), commit=commit, input_sha256=digest,
         declarations=sum(classes.values()), units=sum(units.values()), classes=classes, unit_classes=units,
-        sub_classes=subclasses, examples=examples, native_checked=checked, needs_theorem_unfolding=unfold, workers=jobs,
+        sub_classes=subclasses, uncovered_evidence_groups=evidence_groups(uncovered), examples=examples, native_checked=checked, needs_theorem_unfolding=unfold, workers=jobs,
         rule_rows=distribution(sizes), largest_store_rows=distribution(stores),
         largest_units=[dict(name=name,rule_rows=r,largest_store=s) for r,name,s in top],
         wall_seconds=round(time.monotonic()-start,3), sampled_peak_rss_bytes=rss[0],
         caps=dict(live_rows=args.max_rows, wall_seconds=args.seconds, private_mib=args.private_mib))
     (args.output / "summary.json").write_text(json.dumps(result,indent=2)+"\n")
+    spool.unlink()
     print(json.dumps({k:result[k] for k in ("classes","wall_seconds","sampled_peak_rss_bytes")}))
 
 
