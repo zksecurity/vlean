@@ -1,4 +1,4 @@
-//! The two public statements and the reserved table of section 10.7.
+//! The two public statements and the Rearrange item table of section 10.11.
 use openvm_continuations::circuit::inner::bus::{PvsAirConsistencyBus, PvsAirConsistencyMessage};
 use openvm_recursion_circuit::{
     bus::{
@@ -26,9 +26,14 @@ pub(crate) struct KeyAir {
 pub(crate) struct StatementAir {
     pub stock: BusInventory,
     pub consistency: PvsAirConsistencyBus,
-    pub path: PermutationCheckBus,
+    pub double: PermutationCheckBus,
+    pub item: PermutationCheckBus,
 }
-pub(crate) struct ZeroAir;
+pub(crate) struct ItemAir {
+    pub stock: BusInventory,
+    pub path: PermutationCheckBus,
+    pub item: PermutationCheckBus,
+}
 #[repr(C)]
 #[derive(AlignedBorrow)]
 pub(crate) struct KeyRow<T> {
@@ -37,21 +42,36 @@ pub(crate) struct KeyRow<T> {
     pub l: T,
     pub j: T,
     pub u: T,
-    pub inv: T,
-    pub gap: [T; 8],
     pub child: [T; 66],
 }
 #[repr(C)]
 #[derive(AlignedBorrow)]
 pub(crate) struct StatementRow<T> {
+    pub t: T,
+    pub u: T,
     pub a: T,
-    pub b: T,
-    pub v: T,
-    pub w: T,
     pub k: T,
+    pub nb: [T; 3],
+    pub a0: [T; 8],
+    pub b0: [T; 8],
+    pub a1: [T; 8],
+    pub b1: [T; 8],
+}
+#[repr(C)]
+#[derive(AlignedBorrow, Default)]
+pub(crate) struct ItemRow<T> {
+    pub empty: T,
+    pub open: T,
+    pub branch: T,
+    pub i: T,
+    pub k: T,
+    pub lb: [T; 3],
+    pub rb: [T; 3],
     pub x: [T; 8],
-    pub y: [T; 8],
-    pub half: [T; 4],
+    pub target: [T; 8],
+    pub left: [T; 8],
+    pub right: [T; 8],
+    pub mid: [T; 8],
 }
 macro_rules! layout {
     ($name:ident,$width:expr,$pvs:expr) => {
@@ -70,14 +90,7 @@ macro_rules! layout {
 }
 layout!(KeyAir, KeyRow::<u8>::width(), 66);
 layout!(StatementAir, StatementRow::<u8>::width(), 16);
-layout!(ZeroAir, 1, 0);
-
-impl<AB: AirBuilder<F = F>> Air<AB> for ZeroAir {
-    fn eval(&self, b: &mut AB) {
-        let main = b.main();
-        b.assert_zero(main.get(0, 0).unwrap());
-    }
-}
+layout!(ItemAir, ItemRow::<u8>::width(), 0);
 impl<AB: InteractionBuilder<F = F> + AirBuilderWithPublicValues> Air<AB> for KeyAir {
     fn eval(&self, b: &mut AB) {
         let main = b.main();
@@ -95,7 +108,6 @@ impl<AB: InteractionBuilder<F = F> + AirBuilderWithPublicValues> Air<AB> for Key
             b.assert_bool(bit);
         }
         b.assert_bool(h.clone());
-        b.when(AB::Expr::ONE - r.v).assert_zero(r.inv);
         b.when_first_row().assert_one(r.v);
         b.when_first_row().assert_zero(r.i);
         b.when_transition().assert_bool(r.v - n.v);
@@ -104,25 +116,15 @@ impl<AB: InteractionBuilder<F = F> + AirBuilderWithPublicValues> Air<AB> for Key
             .assert_eq(n.i, r.i + AB::Expr::ONE);
         b.when(r.v).assert_bool(r.i);
         b.assert_eq(r.v * f, r.j + AB::Expr::TWO * (r.u + h.clone()));
-        b.when(r.l + r.j).assert_zero(d);
-        b.when(r.u).assert_one(d);
-        b.assert_eq(d * (d - AB::Expr::ONE) * r.inv, h.clone());
+        b.assert_eq(r.v * d, r.u + AB::Expr::TWO * h.clone());
+        b.assert_eq(
+            r.v * Into::<AB::Expr>::into(depth),
+            r.j + AB::Expr::TWO * (r.u + h.clone()),
+        );
         b.when_transition().when(n.v).assert_eq(n.child[0], f);
         b.assert_eq(p[0], AB::Expr::from_u8(self.flag));
         let g = AB::Expr::from_u8(self.flag - 1);
         b.assert_eq(r.l, (AB::Expr::ONE - g.clone()) * r.v);
-        b.when(r.l).assert_zero(depth);
-        b.when(r.j).assert_one(depth);
-        let diff = Into::<AB::Expr>::into(depth) - g.clone() - d;
-        let other = Into::<AB::Expr>::into(depth) - g - n.child[49];
-        let mut gap = AB::Expr::ZERO;
-        for (k, bit) in r.gap.into_iter().enumerate() {
-            b.assert_bool(bit);
-            gap += bit * AB::Expr::from_usize(1 << k);
-        }
-        b.when(r.v).assert_eq(diff.clone(), gap);
-        b.when_first_row().assert_zero(diff.clone() * other);
-        b.when_first_row().assert_zero((AB::Expr::ONE - n.v) * diff);
         for (idx, &value) in c.iter().enumerate() {
             self.stock.public_values_bus.receive(
                 b,
@@ -135,14 +137,6 @@ impl<AB: InteractionBuilder<F = F> + AirBuilderWithPublicValues> Air<AB> for Key
                 r.v,
             );
         }
-        self.stock.range_checker_bus.lookup_key(
-            b,
-            RangeCheckerBusMessage {
-                value: d.into(),
-                max_bits: AB::Expr::from_u8(8),
-            },
-            r.v,
-        );
         let join = r.u + h.clone();
         for k in 0..16 {
             b.when(r.v).assert_eq(p[1 + k], c[1 + k]);
@@ -195,96 +189,145 @@ impl<AB: InteractionBuilder<F = F> + AirBuilderWithPublicValues> Air<AB> for Sta
         let r: &StatementRow<AB::Var> = (*local).borrow();
         let n: &StatementRow<AB::Var> = (*next).borrow();
         let p = b.public_values().to_vec();
-        for bit in [r.a, r.b, r.v, r.w] {
+        let v = r.t + r.u + r.a;
+        for bit in [r.t, r.u, r.a] {
             b.assert_bool(bit);
         }
-        b.assert_bool(r.a + r.b);
-        b.when_first_row().assert_one(r.a);
-        b.when_first_row().assert_zero(r.b);
-        b.when_transition().assert_zero(n.a);
-        b.when_transition().assert_eq(n.b, r.a);
-        b.when_last_row().assert_zero(r.a);
-        b.when(r.a).assert_one(r.v);
-        b.when(AB::Expr::ONE - r.a - r.b).assert_zero(r.v);
-        b.when(r.w).assert_one(r.v);
-        b.when(AB::Expr::ONE - r.w).assert_zero(r.k);
-        let empty = vlean_hash::empty();
-        for k in 0..8 {
-            b.when(r.v - r.w).assert_eq(r.y[k], p[8 + k]);
-            b.when(r.b * (AB::Expr::ONE - r.v))
-                .assert_eq(r.x[k], empty[k]);
-            b.when(r.a * (AB::Expr::ONE - n.v)).assert_eq(r.x[k], p[k]);
-        }
-        for (idx, value) in r.x.into_iter().chain(r.y).enumerate() {
-            self.stock.public_values_bus.receive(
+        b.assert_bool(v.clone());
+        b.when_first_row().assert_one(v.clone());
+        b.when_transition().assert_zero(n.t + n.u + n.a);
+        for (i, before, after, on) in [(0, r.a0, r.b0, v.clone()), (1, r.a1, r.b1, r.t.into())] {
+            for (j, x) in before.into_iter().chain(after).enumerate() {
+                self.stock.public_values_bus.receive(
+                    b,
+                    AB::Expr::from_usize(i),
+                    PublicValuesBusMessage {
+                        air_idx: AB::Expr::ONE,
+                        pv_idx: AB::Expr::from_usize(j),
+                        value: x.into(),
+                    },
+                    on.clone(),
+                );
+            }
+            self.consistency.lookup_key(
                 b,
-                r.b,
-                PublicValuesBusMessage {
-                    air_idx: AB::Expr::ONE,
-                    pv_idx: AB::Expr::from_usize(idx),
-                    value: value.into(),
+                AB::Expr::from_usize(i),
+                PvsAirConsistencyMessage {
+                    deferral_flag: AB::Expr::ZERO,
+                    has_verifier_pvs: AB::Expr::ONE,
                 },
-                r.v,
+                on,
             );
         }
-        self.consistency.lookup_key(
+        for x in r.a1.into_iter().chain(r.b1) {
+            b.when(r.u + r.a).assert_zero(x);
+        }
+        b.when(r.a).assert_zero(r.k);
+        for x in r.nb {
+            b.when(r.u + r.t).assert_zero(x);
+            byte(b, &self.stock, x, r.a);
+        }
+        for (j, x) in r.a0.into_iter().enumerate() {
+            b.when(r.t + r.a).assert_eq(x, p[j]);
+        }
+        let before: [AB::Expr; 8] = from_fn(|j| p[j].into());
+        let after: [AB::Expr; 8] = from_fn(|j| p[8 + j].into());
+        for (a, z, target, on) in [
+            (r.a1, r.b1, r.b0.map(Into::into), r.t),
+            (r.a0, r.b0, before, r.u),
+        ] {
+            self.double.send(
+                b,
+                [r.k.into()]
+                    .into_iter()
+                    .chain(a.map(Into::into))
+                    .chain(z.map(Into::into))
+                    .chain(target)
+                    .chain(after.clone()),
+                on,
+            );
+        }
+        self.item.send(
             b,
-            r.b,
-            PvsAirConsistencyMessage {
-                deferral_flag: AB::Expr::ZERO,
-                has_verifier_pvs: AB::Expr::ONE,
-            },
-            r.v,
-        );
-        self.stock.range_checker_bus.lookup_key(
-            b,
-            RangeCheckerBusMessage {
-                value: r.k - AB::Expr::ONE,
-                max_bits: AB::Expr::from_u8(8),
-            },
-            r.w,
-        );
-        self.path.send(
-            b,
-            [-AB::Expr::ONE - r.b, r.k.into()]
+            [AB::Expr::ZERO, unpack(r.nb.map(Into::into))]
                 .into_iter()
-                .chain(r.y.map(Into::into))
-                .chain(p[8..].iter().map(|x| (*x).into())),
-            r.w,
+                .chain(after)
+                .chain(r.b0.map(Into::into)),
+            r.a,
         );
-        let inner: [AB::Expr; 8] = from_fn(|k| {
-            if k < 4 {
-                r.half[k].into()
-            } else {
-                n.half[k - 4].into()
-            }
-        });
-        let on = r.a * n.v;
-        self.stock.poseidon2_compress_bus.lookup_key(
-            b,
-            Poseidon2CompressMessage {
-                input: from_fn(|k| {
-                    if k < 8 {
-                        r.x[k].into()
-                    } else {
-                        n.x[k - 8].into()
-                    }
-                }),
-                output: inner.clone(),
-            },
-            on.clone(),
-        );
-        self.stock.poseidon2_compress_bus.lookup_key(
-            b,
-            Poseidon2CompressMessage {
-                input: from_fn(|k| match k {
-                    0 => AB::Expr::from_u32(vlean_hash::tag::NODE),
-                    1..8 => AB::Expr::ZERO,
-                    _ => inner[k - 8].clone(),
-                }),
-                output: from_fn(|k| p[k].into()),
-            },
-            on,
-        );
+    }
+}
+
+fn unpack<E: PrimeCharacteristicRing>([lo, mid, hi]: [E; 3]) -> E {
+    lo + mid * E::from_u32(256) + hi * E::from_u32(65536)
+}
+fn byte<AB: InteractionBuilder>(b: &mut AB, stock: &BusInventory, x: AB::Var, on: AB::Var) {
+    stock.range_checker_bus.lookup_key(
+        b,
+        RangeCheckerBusMessage {
+            value: x.into(),
+            max_bits: AB::Expr::from_u8(8),
+        },
+        on,
+    );
+}
+
+impl<AB: InteractionBuilder<F = F>> Air<AB> for ItemAir {
+    fn eval(&self, b: &mut AB) {
+        let main = b.main();
+        let local = main.row_slice(0).unwrap();
+        let r: &ItemRow<AB::Var> = (*local).borrow();
+        let leaf = r.empty + r.open;
+        let live = leaf.clone() + r.branch;
+        for bit in [r.empty, r.open, r.branch] {
+            b.assert_bool(bit);
+        }
+        b.assert_bool(live.clone());
+        for x in r.lb.into_iter().chain(r.rb) {
+            b.when(leaf.clone()).assert_zero(x);
+            byte(b, &self.stock, x, r.branch);
+        }
+        let m = AB::Expr::ONE + unpack(r.lb.map(Into::into));
+        let q = AB::Expr::ONE + unpack(r.rb.map(Into::into));
+        let n = m.clone() + q.clone() - AB::Expr::ONE + r.branch;
+        let msg = |i: AB::Expr, n: AB::Expr, x: [AB::Var; 8]| {
+            [i, n]
+                .into_iter()
+                .chain(x.map(Into::into))
+                .chain(r.target.map(Into::into))
+        };
+        self.item.receive(b, msg(r.i.into(), n, r.x), live);
+        self.item
+            .send(b, msg(r.i.into(), m.clone(), r.left), r.branch);
+        self.item.send(b, msg(m + r.i, q, r.right), r.branch);
+        self.path.send(b, msg(r.i.into(), r.k.into(), r.x), r.open);
+        b.when(r.branch + r.empty).assert_zero(r.k);
+        for x in r.left.into_iter().chain(r.right).chain(r.mid) {
+            b.when(leaf.clone()).assert_zero(x);
+        }
+        for (x, e) in r.x.into_iter().zip(vlean_hash::empty()) {
+            b.when(r.empty).assert_eq(x, e);
+        }
+        let header: [AB::Expr; 8] =
+            from_fn(|i| AB::Expr::from_u32(if i == 0 { vlean_hash::tag::NODE } else { 0 }));
+        for (left, right, out) in [
+            (header, r.left, r.mid),
+            (r.mid.map(Into::into), r.right, r.x),
+        ] {
+            self.stock.poseidon2_compress_bus.lookup_key(
+                b,
+                Poseidon2CompressMessage {
+                    input: from_fn(|i| {
+                        if i < 8 {
+                            left[i].clone()
+                        } else {
+                            right[i - 8].into()
+                        }
+                    }),
+                    output: out.map(Into::into),
+                },
+                r.branch,
+            );
+        }
     }
 }

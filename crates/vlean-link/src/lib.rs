@@ -27,7 +27,7 @@ use openvm_stark_sdk::config::{
 };
 use openvm_verify_stark_host::pvs::VkCommit;
 use std::sync::Arc;
-pub use trace::{weakening_trace, Boundary, Level, Opening, Requests};
+pub use trace::{double_path_trace, item_paths, Boundary, Level, Opening, Requests};
 use vlean_spike::{
     agg::{AggCircuit, SubCircuit},
     Engine, F, SC,
@@ -65,9 +65,13 @@ fn buses(sub: &SubCircuit) -> Buses {
     }
 }
 
-/// Weakening table with the Path bus at next_bus_idx() + 2.
+/// Single path table with the Path bus at next_bus_idx() + 2.
 pub fn path_air(sub: &SubCircuit) -> AirRef<SC> {
     Arc::new(PathAir(buses(sub)))
+}
+
+pub fn double_path_air(sub: &SubCircuit) -> AirRef<SC> {
+    Arc::new(DoubleAir(buses(sub)))
 }
 
 fn airs(circuit: &AggCircuit) -> Vec<AirRef<SC>> {

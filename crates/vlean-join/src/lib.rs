@@ -2,7 +2,7 @@
 mod air;
 mod root;
 mod trace;
-use air::{KeyAir, StatementAir, ZeroAir};
+use air::{ItemAir, KeyAir, StatementAir};
 use eyre::{ensure, Result};
 use openvm_continuations::circuit::inner::{bus::PvsAirConsistencyBus, VerifierCircuitType};
 use openvm_recursion_circuit::system::{
@@ -17,8 +17,9 @@ use openvm_stark_backend::{
     StarkEngine, SystemParams,
 };
 use openvm_stark_sdk::config::internal_params_with_100_bits_security;
-pub use root::verify_root;
+pub use root::{verify_root, verify_theorem, Assumption, Before};
 use std::sync::Arc;
+pub use trace::{Item, Mode};
 use vlean_link::LinkProver;
 use vlean_spike::{
     agg::{AggCircuit, SubCircuit},
@@ -60,12 +61,17 @@ fn build(child: Arc<Vk>, flag: u8, params: SystemParams) -> Result<JoinKey> {
     airs[1] = Arc::new(StatementAir {
         stock: stock.clone(),
         consistency,
-        path: PermutationCheckBus::new(sub.next_bus_idx() + 2),
+        double: PermutationCheckBus::new(sub.next_bus_idx() + 4),
+        item: PermutationCheckBus::new(sub.next_bus_idx() + 5),
     });
     airs.extend([
-        Arc::new(ZeroAir) as _,
+        vlean_link::double_path_air(&sub),
         vlean_link::path_air(&sub),
-        Arc::new(ZeroAir),
+        Arc::new(ItemAir {
+            stock: stock.clone(),
+            item: PermutationCheckBus::new(sub.next_bus_idx() + 5),
+            path: PermutationCheckBus::new(sub.next_bus_idx() + 2),
+        }),
     ]);
     ensure!(airs.len() == 45, "expected 45 join AIRs");
     let engine = Engine::new(params);

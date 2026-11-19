@@ -50,7 +50,7 @@ impl Requests {
         self.bytes.push(x);
         F::from_usize(x)
     }
-    fn bytes(&mut self, x: usize) -> [F; 3] {
+    pub fn bytes(&mut self, x: usize) -> [F; 3] {
         from_fn(|i| self.byte((x >> (8 * i)) & 255))
     }
 }
@@ -201,45 +201,8 @@ pub(crate) fn traces(boundary: &Boundary<'_>) -> Result<(Ctx, [Ctx; 5], Requests
     } else {
         (ZERO, subject)
     };
-    let mut double = Rows::new(DoubleRow::<u8>::width());
-    let mut a = anchor;
-    let mut b = replacement;
-    let depth = anchor_path.len();
-    let after = anchor_path.iter().fold(replacement, |value, level| {
-        let (left, right) = level.order(value);
-        vlean_hash::node(&left, &right)
-    });
-    for (j, level) in anchor_path.iter().enumerate() {
-        let r = depth - j;
-        req.bytes.push(r - 1);
-        let (m0, o0) = level.absorb(&mut req, a);
-        let (m1, o1) = level.absorb(&mut req, b);
-        *double.push() = DoubleRow {
-            step: F::ONE,
-            done: F::ZERO,
-            r: F::from_usize(r),
-            dir: F::from_bool(level.current_on_right),
-            before: context,
-            after,
-            a,
-            b,
-            sibling: level.sibling,
-            m0,
-            m1,
-            o0,
-            o1,
-        };
-        (a, b) = (o0, o1);
-    }
-    ensure!(a == context, "anchor opening does not reach before");
-    *double.push() = DoubleRow {
-        done: F::ONE,
-        before: context,
-        after,
-        a,
-        b,
-        ..Default::default()
-    };
+    let (double, reached, after) = double_path_trace(anchor, replacement, anchor_path, &mut req)?;
+    ensure!(reached == context, "anchor opening does not reach before");
     *stmt.push() = Statement {
         v: F::ONE,
         b: F::from_bool(n != 0),
@@ -247,7 +210,7 @@ pub(crate) fn traces(boundary: &Boundary<'_>) -> Result<(Ctx, [Ctx; 5], Requests
         imports: acc,
         exports,
         append: F::from_bool(append),
-        depth: F::from_usize(depth),
+        depth: F::from_usize(anchor_path.len()),
         subtree: subject,
         anchor,
         inner,
@@ -257,7 +220,13 @@ pub(crate) fn traces(boundary: &Boundary<'_>) -> Result<(Ctx, [Ctx; 5], Requests
     let statement = stmt.finish(context.into_iter().chain(after).collect());
     Ok((
         statement,
-        [items, paths, tree.leaves, tree.branches, double].map(|t| t.finish(vec![])),
+        [
+            items.finish(vec![]),
+            paths.finish(vec![]),
+            tree.leaves.finish(vec![]),
+            tree.branches.finish(vec![]),
+            double,
+        ],
         req,
     ))
 }
@@ -317,29 +286,70 @@ fn append_path(
     Ok(())
 }
 
-/// Generate the shared table and its external requests for the two join slots.
-pub fn weakening_trace(
-    children: &[(Digest, &[Level])],
-    context: Digest,
-) -> Result<(Ctx, Requests)> {
-    ensure!(children.len() <= 2, "too many paths");
-    let mut paths = Rows::new(PathRow::<u8>::width());
-    let mut req = Requests::default();
-    for (slot, (y, levels)) in children.iter().enumerate() {
-        ensure!(levels.len() <= 256, "weakening exceeds 256 levels");
-        if levels.is_empty() {
-            ensure!(*y == context, "opening does not reach the context");
-            continue;
-        }
-        req.bytes.push(levels.len() - 1);
-        append_path(
-            &mut paths,
-            &mut req,
-            -F::from_usize(slot + 1),
-            *y,
-            context,
-            levels,
-        )?;
+/// Construct a double path with both endpoints derived from the same levels.
+pub fn double_path_trace(
+    start: Digest,
+    end: Digest,
+    levels: &[Level],
+    req: &mut Requests,
+) -> Result<(Ctx, Digest, Digest)> {
+    let mut double = Rows::new(DoubleRow::<u8>::width());
+    let mut a = start;
+    let mut b = end;
+    let depth = levels.len();
+    ensure!(depth <= 256, "path exceeds 256 levels");
+    let before = levels.iter().fold(start, |value, level| {
+        let (left, right) = level.order(value);
+        vlean_hash::node(&left, &right)
+    });
+    let after = levels.iter().fold(end, |value, level| {
+        let (left, right) = level.order(value);
+        vlean_hash::node(&left, &right)
+    });
+    for (j, level) in levels.iter().enumerate() {
+        let r = depth - j;
+        req.bytes.push(r - 1);
+        let (m0, o0) = level.absorb(req, a);
+        let (m1, o1) = level.absorb(req, b);
+        *double.push() = DoubleRow {
+            step: F::ONE,
+            done: F::ZERO,
+            r: F::from_usize(r),
+            dir: F::from_bool(level.current_on_right),
+            before,
+            after,
+            a,
+            b,
+            sibling: level.sibling,
+            m0,
+            m1,
+            o0,
+            o1,
+        };
+        (a, b) = (o0, o1);
     }
-    Ok((paths.finish(vec![]), req))
+
+    *double.push() = DoubleRow {
+        done: F::ONE,
+        before,
+        after,
+        a,
+        b,
+        ..Default::default()
+    };
+    Ok((double.finish(vec![]), before, after))
+}
+
+/// Construct the single-path rows for the indexed open items of a Rearrange.
+pub fn item_paths<'a>(
+    items: impl IntoIterator<Item = (usize, Digest, &'a [Level])>,
+    target: Digest,
+    req: &mut Requests,
+) -> Result<Ctx> {
+    let mut paths = Rows::new(PathRow::<u8>::width());
+    for (index, start, levels) in items {
+        ensure!(levels.len() <= 256, "item opening exceeds 256 levels");
+        append_path(&mut paths, req, F::from_usize(index), start, target, levels)?;
+    }
+    Ok(paths.finish(vec![]))
 }

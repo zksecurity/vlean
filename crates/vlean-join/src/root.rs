@@ -4,11 +4,105 @@ use openvm_stark_backend::proof::Proof;
 use p3_field::{PrimeCharacteristicRing, PrimeField32};
 use vlean_hash::Digest;
 use vlean_spike::{agg::ExpectedKeys, F};
+/// Postorder tree supplied by the verifier, including every accepted declaration triple.
+pub enum Assumption {
+    Empty,
+    Entry {
+        address: Digest,
+        info: Digest,
+        axiom_set: Digest,
+    },
+    Branch,
+}
+pub enum Before<'a> {
+    Empty,
+    Assumptions(&'a [Assumption]),
+    /// An independently verified transition from the empty root under the same pins.
+    Closed(&'a Proof<SC>),
+}
+
 pub fn verify_root(
     j0: &JoinKey,
     j: &JoinKey,
     proof: &Proof<SC>,
     pins: &ExpectedKeys,
+    before: Before<'_>,
+    expected: Digest,
+) -> Result<()> {
+    let accepted = match before {
+        Before::Empty => vlean_hash::empty(),
+        Before::Assumptions(items) => {
+            let mut stack = Vec::new();
+            for item in items {
+                let value = match item {
+                    Assumption::Empty => vlean_hash::empty(),
+                    Assumption::Entry {
+                        address,
+                        info,
+                        axiom_set,
+                    } => vlean_hash::leaf(&vlean_hash::core(address, info, axiom_set)),
+                    Assumption::Branch => {
+                        let right = stack
+                            .pop()
+                            .ok_or_else(|| eyre::eyre!("incomplete assumptions"))?;
+                        let left = stack
+                            .pop()
+                            .ok_or_else(|| eyre::eyre!("incomplete assumptions"))?;
+                        vlean_hash::node(&left, &right)
+                    }
+                };
+                stack.push(value);
+            }
+            ensure!(stack.len() == 1, "incomplete assumption tree");
+            stack[0]
+        }
+        Before::Closed(prior) => {
+            let root = proof
+                .public_values
+                .get(1)
+                .and_then(|s| s.get(..8))
+                .ok_or_else(|| eyre::eyre!("root PV layout"))?
+                .try_into()?;
+            verify_transition(j0, j, prior, pins, vlean_hash::empty(), root)?;
+            root
+        }
+    };
+    verify_transition(j0, j, proof, pins, accepted, expected)
+}
+
+/// Check the user's kernel-level theorem and accepted axiom list against a verified after root.
+pub fn verify_theorem(
+    root: Digest,
+    universes: u64,
+    name: Digest,
+    ty: Digest,
+    accepted_axioms: &[Digest],
+    path: &[vlean_link::Level],
+) -> Result<()> {
+    let declaration = vlean_hash::theorem(universes, &name, &ty)?;
+    let axioms = vlean_hash::axiom_set(accepted_axioms)?;
+    let mut value = vlean_hash::leaf(&vlean_hash::core(
+        &declaration.address,
+        &declaration.info,
+        &axioms,
+    ));
+    for level in path {
+        value = if level.current_on_right {
+            vlean_hash::node(&level.sibling, &value)
+        } else {
+            vlean_hash::node(&value, &level.sibling)
+        };
+    }
+    ensure!(value == root, "theorem opening");
+    Ok(())
+}
+
+fn verify_transition(
+    j0: &JoinKey,
+    j: &JoinKey,
+    proof: &Proof<SC>,
+    pins: &ExpectedKeys,
+    accepted: Digest,
     expected: Digest,
 ) -> Result<()> {
     ensure!(
@@ -23,7 +117,7 @@ pub fn verify_root(
     let (vk, layer, actual) = match (meta[0].as_canonical_u32(), depth) {
         (1, 0) => (j0, pins.join_for_link, pins.link),
         (2, 1) => (j, pins.join_recursive, pins.join_for_link),
-        (2, 2..=256) => (j, pins.join_recursive, pins.join_recursive),
+        (2, 2) => (j, pins.join_recursive, pins.join_recursive),
         _ => eyre::bail!("root flag or depth"),
     };
     let vk = vk.pk.get_vk();
@@ -62,8 +156,8 @@ pub fn verify_root(
         }
     }
     ensure!(
-        proof.public_values[1][..8] == expected && proof.public_values[1][8..] == expected,
-        "root subject or context"
+        proof.public_values[1][..8] == accepted && proof.public_values[1][8..] == expected,
+        "before or after root"
     );
     Engine::new(vk.inner.params.clone())
         .verify(&vk, proof)

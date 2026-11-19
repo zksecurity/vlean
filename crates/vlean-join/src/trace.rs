@@ -1,5 +1,5 @@
 use super::*;
-use crate::air::{KeyRow, StatementRow};
+use crate::air::{ItemRow, KeyRow, StatementRow};
 use openvm_continuations::circuit::inner::unset;
 use openvm_cpu_backend::CpuBackend;
 use openvm_recursion_circuit::system::{CachedTraceCtx, VerifierExternalData, VerifierTraceGen};
@@ -10,15 +10,100 @@ use openvm_stark_backend::{
 };
 use openvm_stark_sdk::config::baby_bear_poseidon2::default_duplex_sponge_recorder;
 use openvm_verify_stark_host::pvs::VkCommit;
-use p3_field::{Field, PrimeCharacteristicRing, PrimeField32};
+use p3_field::{PrimeCharacteristicRing, PrimeField32};
 use p3_matrix::dense::RowMajorMatrix;
 use std::borrow::BorrowMut;
 use vlean_hash::Digest;
-use vlean_link::{weakening_trace, Level};
+use vlean_link::{double_path_trace, item_paths, Level, Requests};
 use vlean_spike::F;
 type PB = CpuBackend<SC>;
 fn generator(sub: &SubCircuit) -> &impl VerifierTraceGen<PB, SC, ()> {
     sub
+}
+
+/// Postorder description of the output shape. Branch combines the last two subtrees.
+#[derive(Clone, Copy)]
+pub enum Item<'a> {
+    Empty,
+    Open(Digest, &'a [Level]),
+    Branch,
+}
+#[derive(Clone, Copy)]
+pub enum Mode<'a> {
+    Replace(&'a [Level]),
+    Rearrange(&'a [Item<'a>]),
+}
+
+struct ItemTree {
+    rows: AirProvingContext<PB>,
+    paths: AirProvingContext<PB>,
+    root: Digest,
+    size: usize,
+}
+impl ItemTree {
+    fn build(items: &[Item<'_>], target: Digest, req: &mut Requests) -> Result<Self> {
+        ensure!(
+            !items.is_empty() && items.len() <= 1 << 19,
+            "item table height"
+        );
+        let width = ItemRow::<u8>::width();
+        let mut rows = F::zero_vec(width * items.len().next_power_of_two());
+        let mut stack: Vec<(usize, usize, Digest)> = Vec::new();
+        let mut openings = Vec::new();
+        let mut leaves = 0;
+        let mut path_height = 0;
+        for (item, chunk) in items.iter().zip(rows.chunks_exact_mut(width)) {
+            let row: &mut ItemRow<F> = chunk.borrow_mut();
+            row.target = target;
+            let (index, size) = match *item {
+                Item::Branch => {
+                    let (ri, rn, right) = stack
+                        .pop()
+                        .ok_or_else(|| eyre::eyre!("missing right item"))?;
+                    let (li, ln, left) = stack
+                        .pop()
+                        .ok_or_else(|| eyre::eyre!("missing left item"))?;
+                    debug_assert_eq!(li + ln, ri);
+                    row.branch = F::ONE;
+                    row.lb = req.bytes(ln - 1);
+                    row.rb = req.bytes(rn - 1);
+                    row.left = left;
+                    row.right = right;
+                    let mut tag = vlean_hash::ZERO;
+                    tag[0] = F::from_u32(vlean_hash::tag::NODE);
+                    row.mid = req.hash(tag, left);
+                    row.x = req.hash(row.mid, right);
+                    (li, ln + rn)
+                }
+                leaf => {
+                    let index = leaves;
+                    leaves += 1;
+                    if let Item::Open(x, levels) = leaf {
+                        ensure!(levels.len() <= 256, "item opening exceeds 256 levels");
+                        path_height += levels.len() + 1;
+                        ensure!(path_height <= 1 << 19, "path table height");
+                        row.open = F::ONE;
+                        row.k = F::from_usize(levels.len());
+                        row.x = x;
+                        openings.push((index, x, levels));
+                    } else {
+                        row.empty = F::ONE;
+                        row.x = vlean_hash::empty();
+                    }
+                    (index, 1)
+                }
+            };
+            row.i = F::from_usize(index);
+            stack.push((index, size, row.x));
+        }
+        ensure!(stack.len() == 1, "detached item subtree");
+        Ok(Self {
+            rows: AirProvingContext::simple_no_pis(RowMajorMatrix::new(rows, width)),
+            paths: item_paths(openings, target, req)?,
+            root: stack[0].2,
+            size: leaves,
+        })
+    }
 }
 
 impl JoinKey {
@@ -43,12 +128,12 @@ impl JoinKey {
     pub fn proving_ctx(
         &self,
         children: &[Proof<SC>],
-        context: Digest,
-        paths: &[&[Level]],
+        mode: Mode<'_>,
     ) -> Result<ProvingContext<PB>> {
         ensure!(
-            (1..=2).contains(&children.len()) && paths.len() == children.len(),
-            "need one or two children with corresponding paths"
+            (1..=2).contains(&children.len())
+                && (children.len() == 1 || matches!(mode, Mode::Replace(_))),
+            "mode and child count disagree"
         );
         ensure!(
             children.iter().all(|p| p.public_values.len() >= 2
@@ -71,72 +156,63 @@ impl JoinKey {
         let cache = generator(&self.sub).commit_child_vk(&engine, vk);
         let mut p = meta.clone();
         p[0] = F::from_u8(self.flag);
-        let max_depth = children
-            .iter()
-            .map(|c| c.public_values[0][49].as_canonical_u32())
-            .max()
-            .unwrap();
-        ensure!(max_depth <= 255, "terminal child depth");
-        p[49] = F::from_u32(max_depth + u32::from(self.flag - 1));
+        p[49] = F::from_u32(flag);
         let offset = [17, 33, 50][flag as usize];
         p[offset..offset + 8].copy_from_slice(&cache.commitment);
         p[offset + 8..offset + 16].copy_from_slice(&vk.pre_hash);
-        let endpoints: Vec<_> = children
-            .iter()
-            .zip(paths)
-            .map(|(c, path)| (c.public_values[1][8..].try_into().unwrap(), *path))
-            .collect();
-        let (path, mut req) = weakening_trace(&endpoints, context)?;
+        let mut req = Requests::default();
         let mut keys = F::zero_vec(KeyRow::<u8>::width() * children.len());
-        let mut statements = F::zero_vec(StatementRow::<u8>::width() * 2);
-        let mut subjects = [vlean_hash::empty(); 2];
-        for (i, row) in statements
-            .as_chunks_mut::<{ StatementRow::<u8>::width() }>()
-            .0
-            .iter_mut()
+        for (i, (child, row)) in children
+            .iter()
+            .zip(keys.chunks_exact_mut(KeyRow::<u8>::width()))
             .enumerate()
         {
-            let s: &mut StatementRow<F> = row.as_mut_slice().borrow_mut();
-            s.a = F::from_bool(i == 0);
-            s.b = F::from_bool(i == 1);
-            if let Some(c) = children.get(i) {
-                let d = c.public_values[0][49];
-                let depth = d.as_canonical_u32();
-                let width = KeyRow::<u8>::width();
-                let k: &mut KeyRow<F> = keys[i * width..(i + 1) * width].borrow_mut();
-                k.i = F::from_usize(i);
-                k.v = F::ONE;
-                k.l = F::from_bool(flag == 0);
-                k.j = F::from_bool(flag == 1);
-                k.u = F::from_bool(flag == 2 && depth == 1);
-                k.inv = (d * (d - F::ONE)).try_inverse().unwrap_or(F::ZERO);
-                k.gap = std::array::from_fn(|j| F::from_u32(((max_depth - depth) >> j) & 1));
-                k.child.copy_from_slice(&c.public_values[0]);
-                req.bytes.push(depth as usize);
-                s.v = F::ONE;
-                s.w = F::from_bool(!paths[i].is_empty());
-                s.k = F::from_usize(paths[i].len());
-                subjects[i].copy_from_slice(&c.public_values[1][..8]);
-                s.y = endpoints[i].0;
-            }
-            s.x = subjects[i];
+            let k: &mut KeyRow<F> = row.borrow_mut();
+            let depth = child.public_values[0][49].as_canonical_u32();
+            ensure!(
+                matches!((flag, depth), (0 | 1, 0) | (2, 1 | 2)),
+                "child profile"
+            );
+            k.i = F::from_usize(i);
+            k.v = F::ONE;
+            k.l = F::from_bool(flag == 0);
+            k.j = F::from_bool(flag == 1);
+            k.u = F::from_bool(flag == 2 && depth == 1);
+            k.child.copy_from_slice(&child.public_values[0]);
         }
-        let subject = if children.len() == 2 {
-            let inner = req.hash(subjects[0], subjects[1]);
-            for (i, row) in statements
-                .as_chunks_mut::<{ StatementRow::<u8>::width() }>()
-                .0
-                .iter_mut()
-                .enumerate()
-            {
-                let s: &mut StatementRow<F> = row.as_mut_slice().borrow_mut();
-                s.half.copy_from_slice(&inner[4 * i..4 * i + 4]);
+        let mut statements = F::zero_vec(StatementRow::<u8>::width());
+        let row: &mut StatementRow<F> = statements.as_mut_slice().borrow_mut();
+        let roots = |child: &Proof<SC>| -> (Digest, Digest) {
+            let pv = &child.public_values[1];
+            (pv[..8].try_into().unwrap(), pv[8..].try_into().unwrap())
+        };
+        (row.a0, row.b0) = roots(&children[0]);
+        let (before, after, optional) = match mode {
+            Mode::Replace(levels) => {
+                let (a, b) = if let Some(right) = children.get(1) {
+                    row.t = F::ONE;
+                    (row.a1, row.b1) = roots(right);
+                    (row.a1, row.b1)
+                } else {
+                    row.u = F::ONE;
+                    (row.a0, row.b0)
+                };
+                row.k = F::from_usize(levels.len());
+                let (path, outer, after) = double_path_trace(a, b, levels, &mut req)?;
+                let before = if children.len() == 2 {
+                    ensure!(outer == row.b0, "Replace middle roots differ");
+                    row.a0
+                } else {
+                    outer
+                };
+                (before, after, vec![(42, path)])
             }
-            let mut tag = [F::ZERO; 8];
-            tag[0] = F::from_u32(vlean_hash::tag::NODE);
-            req.hash(tag, inner)
-        } else {
-            subjects[0]
+            Mode::Rearrange(items) => {
+                row.a = F::ONE;
+                let tree = ItemTree::build(items, row.b0, &mut req)?;
+                row.nb = req.bytes(tree.size);
+                (row.a0, tree.root, vec![(43, tree.paths), (44, tree.rows)])
+            }
         };
         let mut external = VerifierExternalData {
             poseidon2_compress_inputs: &req.compress,
@@ -159,14 +235,14 @@ impl JoinKey {
         let key = AirProvingContext::simple(RowMajorMatrix::new(keys, KeyRow::<u8>::width()), p);
         let stmt = AirProvingContext::simple(
             RowMajorMatrix::new(statements, StatementRow::<u8>::width()),
-            [subject, context].concat(),
+            [before, after].concat(),
         );
         let mut tables: Vec<_> = [key, stmt, unset::generate_proving_ctx(&[], false)]
             .into_iter()
             .chain(sub)
             .enumerate()
             .collect();
-        tables.push((43, path));
+        tables.extend(optional);
         let params = &self.pk.params;
         let mut dims = Vec::new();
         let mut slots = 0usize;
@@ -196,28 +272,8 @@ impl JoinKey {
         );
         Ok(ProvingContext::new(tables))
     }
-    /// Lift one proof, optionally extending its context opening.
-    pub fn lift(&self, child: &Proof<SC>, context: Digest, path: &[Level]) -> Result<Proof<SC>> {
-        self.prove(std::slice::from_ref(child), context, &[path])
-    }
-
-    /// Join two ordered child proofs under their common verifying key.
-    pub fn join(
-        &self,
-        children: &[Proof<SC>; 2],
-        context: Digest,
-        paths: [&[Level]; 2],
-    ) -> Result<Proof<SC>> {
-        self.prove(children, context, &paths)
-    }
-
-    pub fn prove(
-        &self,
-        children: &[Proof<SC>],
-        context: Digest,
-        paths: &[&[Level]],
-    ) -> Result<Proof<SC>> {
-        let ctx = self.proving_ctx(children, context, paths)?;
+    pub fn prove(&self, children: &[Proof<SC>], mode: Mode<'_>) -> Result<Proof<SC>> {
+        let ctx = self.proving_ctx(children, mode)?;
         let engine = Engine::new(self.pk.params.clone());
         engine
             .prove(&engine.device().transport_pk_to_device(&self.pk), ctx)
