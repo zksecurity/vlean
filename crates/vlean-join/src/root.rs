@@ -21,11 +21,20 @@ pub enum Before<'a> {
     Closed(&'a Proof<SC>),
 }
 
+/// Evidence used to authenticate the before root.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BeforeBasis {
+    Empty,
+    Assumptions,
+    Closed,
+}
+
 /// A transition authenticated under the circuit definitions in this executable.
 #[derive(Debug)]
 pub struct AuthenticatedRoots {
     before: Digest,
     after: Digest,
+    basis: BeforeBasis,
 }
 impl AuthenticatedRoots {
     pub fn before(&self) -> Digest {
@@ -34,16 +43,21 @@ impl AuthenticatedRoots {
     pub fn after(&self) -> Digest {
         self.after
     }
-    /// Check a theorem opening using the consumer's hashed kernel statement.
-    pub fn verify_theorem(
+    pub fn basis(&self) -> BeforeBasis {
+        self.basis
+    }
+    /// Bind a prehashed statement and exhibited axiom list to this authenticated root.
+    /// The caller must independently hash the statement and apply an axiom policy.
+    /// The export-level policy check is provided by the vlean-verify crate.
+    pub fn check_prehashed_opening(
         &self,
         universes: u64,
         name: Digest,
         ty: Digest,
-        accepted_axioms: &[Digest],
+        exhibited_axioms: &[Digest],
         path: &[vlean_link::Level],
     ) -> Result<()> {
-        verify_theorem(self.after, universes, name, ty, accepted_axioms, path)
+        verify_theorem(self.after, universes, name, ty, exhibited_axioms, path)
     }
 }
 /// Authenticate the requested roots under locally generated K, L, J0 and J keys.
@@ -57,8 +71,8 @@ pub fn verify_root(
     expected: Digest,
 ) -> Result<AuthenticatedRoots> {
     let pins = &generated_pins(j0, j)?;
-    let accepted = match before {
-        Before::Empty => vlean_hash::empty(),
+    let (accepted, basis) = match before {
+        Before::Empty => (vlean_hash::empty(), BeforeBasis::Empty),
         Before::Assumptions(items) => {
             let mut stack = Vec::new();
             for item in items {
@@ -82,7 +96,7 @@ pub fn verify_root(
                 stack.push(value);
             }
             ensure!(stack.len() == 1, "incomplete assumption tree");
-            stack[0]
+            (stack[0], BeforeBasis::Assumptions)
         }
         Before::Closed(prior) => {
             let root = proof
@@ -92,13 +106,14 @@ pub fn verify_root(
                 .ok_or_else(|| eyre::eyre!("root PV layout"))?
                 .try_into()?;
             verify_transition(j0, j, prior, pins, vlean_hash::empty(), root)?;
-            root
+            (root, BeforeBasis::Closed)
         }
     };
     verify_transition(j0, j, proof, pins, accepted, expected)?;
     Ok(AuthenticatedRoots {
         before: accepted,
         after: expected,
+        basis,
     })
 }
 
@@ -108,11 +123,11 @@ fn verify_theorem(
     universes: u64,
     name: Digest,
     ty: Digest,
-    accepted_axioms: &[Digest],
+    exhibited_axioms: &[Digest],
     path: &[vlean_link::Level],
 ) -> Result<()> {
     let declaration = vlean_hash::theorem(universes, &name, &ty)?;
-    let axioms = vlean_hash::axiom_set(accepted_axioms)?;
+    let axioms = vlean_hash::axiom_set(exhibited_axioms)?;
     let mut value = vlean_hash::leaf(&vlean_hash::core(
         &declaration.address,
         &declaration.info,

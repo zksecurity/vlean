@@ -163,12 +163,50 @@ fn verify_and_resume_phase_a() -> Result<()> {
             .verify(&export, &policy, &w, &right_proof, Some(&left_proof))?
             .conditional
     );
+    for invalid_prior in [&right_proof, &proof] {
+        assert_eq!(
+            verifier
+                .verify(&export, &policy, &w, &right_proof, Some(invalid_prior))
+                .err()
+                .unwrap()
+                .to_string(),
+            "before or after root"
+        );
+    }
     // An interpreted assumption whose content the consumer knows cannot stand in for the full before tree.
     policy.before.push(AcceptedNode::Entry {
         declaration: name("baseP"),
         axioms: vec![name("baseP")],
     });
     assert_eq!(reject(&policy, &w, &right_proof), "before or after root");
+    assert!(verifier
+        .verify(&export, &policy, &w, &right_proof, Some(&left_proof))
+        .err()
+        .unwrap()
+        .to_string()
+        .contains("or a closed prior"));
+    let premise = |s: &str, axioms: &[&str]| AcceptedNode::Entry {
+        declaration: name(s),
+        axioms: axioms.iter().map(|x| name(x)).collect(),
+    };
+    policy.before.extend([
+        premise("baseProof", &["baseP", "baseProof"]),
+        AcceptedNode::Branch,
+        premise("polyId", &[]),
+        AcceptedNode::Branch,
+        premise("deltaId", &[]),
+        AcceptedNode::Branch,
+    ]);
+    let conditional = verifier.verify(&export, &policy, &w, &right_proof, None)?;
+    assert!(conditional.conditional);
+    assert_eq!(conditional.assumed_triples_in_leaf_order.len(), 4);
+    for (triple, entry) in conditional
+        .assumed_triples_in_leaf_order
+        .iter()
+        .zip(m.batches[..2].iter().flatten())
+    {
+        assert_eq!((triple.address, triple.info), (entry.address, entry.info));
+    }
     policy.before.clear();
     let link = fs::read(run.join("links/0.proof"))?;
     let msg = reject(&policy, &w, &link);
@@ -180,6 +218,7 @@ fn verify_and_resume_phase_a() -> Result<()> {
     assert!(reject(&policy, &w, &other).contains("root STARK"));
     fs::rename(&left_path, run.join("withheld-join.proof"))?;
     let report = cli(&[p("run"), &input, &run])?;
+    fs::write(run.join("resume.ndjson"), &report)?;
     let created = report
         .lines()
         .map(serde_json::from_str::<serde_json::Value>)

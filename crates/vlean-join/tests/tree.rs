@@ -286,10 +286,10 @@ fn closed_init_tree() -> Result<()> {
         sibling: history[3],
         current_on_right: true,
     }];
-    authenticated.verify_theorem(slot.u, name, ty, &[], &path)?;
+    authenticated.check_prehashed_opening(slot.u, name, ty, &[], &path)?;
     assert_eq!(
         authenticated
-            .verify_theorem(slot.u, name, ty, &[], &[])
+            .check_prehashed_opening(slot.u, name, ty, &[], &[])
             .unwrap_err()
             .to_string(),
         "theorem opening"

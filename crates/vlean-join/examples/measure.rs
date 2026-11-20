@@ -165,7 +165,7 @@ fn main() -> Result<()> {
         0,
         StackedLayout::new(params.l_skip, params.log_stacked_height(), dims)?.width(),
     );
-    let mut report = json!({"tables":tables,"stacked_widths":widths,"lifted_interactions":slots,"trace_seconds":trace_s,"vk_bits":key.soundness_bits,"child_flag":flag,"child_depths":children.iter().map(|p|p.public_values[0][49].as_canonical_u32()).collect::<Vec<_>>(),"child_stacked_widths":children.iter().map(|p|p.stacking_proof.stacking_openings.iter().map(Vec::len).collect::<Vec<_>>()).collect::<Vec<_>>()});
+    let mut report = json!({"tables":tables,"stacked_widths":widths,"lifted_interactions":slots,"trace_seconds":trace_s,"vk_bits":key.soundness_bits(),"child_flag":flag,"child_depths":children.iter().map(|p|p.public_values[0][49].as_canonical_u32()).collect::<Vec<_>>(),"child_stacked_widths":children.iter().map(|p|p.stacking_proof.stacking_openings.iter().map(Vec::len).collect::<Vec<_>>()).collect::<Vec<_>>()});
     fs::write(
         out.with_extension("json"),
         serde_json::to_vec_pretty(&report)?,

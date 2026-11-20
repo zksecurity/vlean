@@ -45,7 +45,7 @@ pub struct UserPolicy {
     pub root: Words,
     pub theorem: Name,
     pub allowed_axioms: Vec<Name>,
-    /// Postorder interpreted entries. The empty vector selects the empty root.
+    /// Complete postorder assumption tree. Leave empty to select E or provide a closed prior proof.
     pub before: Vec<AcceptedNode>,
 }
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -76,7 +76,12 @@ fn axset(xs: &[Words]) -> Result<Digest> {
         &xs.iter().copied().map(digest).collect::<Result<Vec<_>>>()?,
     )?)
 }
-fn check_opening(export: &Export, policy: &UserPolicy, w: &Opening, root: Digest) -> Result<()> {
+fn check_opening<'a>(
+    export: &Export,
+    policy: &'a UserPolicy,
+    w: &Opening,
+    root: Digest,
+) -> Result<(h::AddrInfo, Vec<&'a Name>)> {
     let t = export.theorem(name(&policy.theorem)?)?;
     ensure!(t.address == digest(w.address)?, "theorem address");
     let set = axset(&w.axioms)?;
@@ -84,11 +89,18 @@ fn check_opening(export: &Export, policy: &UserPolicy, w: &Opening, root: Digest
     let allowed = policy
         .allowed_axioms
         .iter()
-        .map(|n| export.axiom(name(n)?))
-        .collect::<Result<std::collections::HashSet<_>>>()?;
-    for &a in &w.axioms {
-        ensure!(allowed.contains(&digest(a)?), "axiom outside allowlist");
-    }
+        .map(|n| Ok((export.axiom(name(n)?)?, n)))
+        .collect::<Result<std::collections::HashMap<_, _>>>()?;
+    let bound = w
+        .axioms
+        .iter()
+        .map(|&w| {
+            allowed
+                .get(&digest(w)?)
+                .copied()
+                .ok_or_else(|| eyre::eyre!("axiom outside allowlist"))
+        })
+        .collect::<Result<Vec<_>>>()?;
     let mut x = h::leaf(&h::core(&t.address, &t.info, &set));
     for level in &w.path {
         let s = digest(level.sibling)?;
@@ -99,7 +111,13 @@ fn check_opening(export: &Export, policy: &UserPolicy, w: &Opening, root: Digest
         };
     }
     ensure!(x == root, "theorem opening endpoint");
-    Ok(())
+    Ok((t, bound))
+}
+#[derive(Serialize)]
+pub struct InterpretedTriple {
+    pub address: Words,
+    pub info: Words,
+    pub axiom_set: Words,
 }
 /// A successful theorem check records all the premises on which it rests.
 #[derive(Serialize)]
@@ -109,7 +127,11 @@ pub struct Verification<'a> {
     pub conditional: bool,
     pub theorem: &'a Name,
     pub assumptions: &'a [AcceptedNode],
-    pub used_axioms: Vec<Words>,
+    pub assumed_triples_in_leaf_order: Vec<InterpretedTriple>,
+    pub address: Words,
+    pub info: Words,
+    pub allowed_axioms: &'a [Name],
+    pub axiom_bound: Vec<&'a Name>,
 }
 pub struct Verifier {
     first: JoinKey,
@@ -168,14 +190,32 @@ impl Verifier {
             }
         };
         let verified = vlean_join::verify_root(&self.first, &self.recursive, &proof, before, root)?;
-        check_opening(export, policy, opening, verified.after())?;
+        let (statement, bound) = check_opening(export, policy, opening, verified.after())?;
         Ok(Verification {
             root: h::to_u32s(&verified.after()),
             before_root: h::to_u32s(&verified.before()),
             conditional: items.iter().any(|x| matches!(x, Assumption::Entry { .. })),
             theorem: &policy.theorem,
             assumptions: &policy.before,
-            used_axioms: opening.axioms.clone(),
+            assumed_triples_in_leaf_order: items
+                .iter()
+                .filter_map(|item| match item {
+                    Assumption::Entry {
+                        address,
+                        info,
+                        axiom_set,
+                    } => Some(InterpretedTriple {
+                        address: h::to_u32s(address),
+                        info: h::to_u32s(info),
+                        axiom_set: h::to_u32s(axiom_set),
+                    }),
+                    _ => None,
+                })
+                .collect(),
+            address: h::to_u32s(&statement.address),
+            info: h::to_u32s(&statement.info),
+            allowed_axioms: &policy.allowed_axioms,
+            axiom_bound: bound,
         })
     }
 }

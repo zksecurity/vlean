@@ -18,7 +18,7 @@ use openvm_stark_backend::{
 };
 use openvm_stark_sdk::config::internal_params_with_100_bits_security;
 use openvm_verify_stark_host::pvs::VkCommit;
-pub use root::{verify_root, Assumption, AuthenticatedRoots, Before};
+pub use root::{verify_root, Assumption, AuthenticatedRoots, Before, BeforeBasis};
 use std::sync::Arc;
 pub use trace::{Item, Mode};
 use vlean_link::LinkProver;
@@ -36,7 +36,7 @@ pub struct JoinKey {
     flag: u8,
     self_child: Option<Arc<Vk>>,
     pk: MultiStarkProvingKey<SC>,
-    pub soundness_bits: f64,
+    soundness_bits: f64,
 }
 fn join_airs(sub: &Arc<SubCircuit>, flag: u8) -> Vec<openvm_stark_backend::AirRef<SC>> {
     let circuit = AggCircuit {
@@ -227,6 +227,10 @@ fn check_frame(
 }
 
 impl JoinKey {
+    pub fn soundness_bits(&self) -> f64 {
+        self.soundness_bits
+    }
+
     pub fn proving_key(&self) -> &MultiStarkProvingKey<SC> {
         &self.pk
     }
@@ -253,6 +257,8 @@ fn generated_pins(first: &JoinKey, recursive: &JoinKey) -> Result<ExpectedKeys> 
         first.flag == 1 && recursive.flag == 2 && first.pk.vk_pre_hash == recursive.child.pre_hash,
         "inconsistent join keys"
     );
+    // JoinKey has one constructor. Both layers and the recursive fixed point are
+    // deterministic from the trusted kernel, so this first key has exactly one partner.
     if let Some(pins) = first.pins.get() {
         return Ok(*pins);
     }
