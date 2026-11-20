@@ -5464,6 +5464,9 @@ includes 1.01 h planning and 11.26 h of pipeline time. This estimate omits
 implicit replay edges. In the 3,450-unit prefix it predicted 5,263 imports
 against 7,250 in the executable plan and 50.49 pipeline minutes against
 50.77 measured. For 35 units it predicted 2.09 minutes against 2.08 measured.
+Both timing comparisons are in-sample because the coefficients were fitted on
+those runs. The static import undercount probably understates full-`Init` link
+time, since L's cost includes the paths for replayed imports.
 
 On the independent study's 15 historical records and row-only caps of
 135,000, 250,000 and 607,207, Rust reproduces its 538, 300 and 124 batches.
