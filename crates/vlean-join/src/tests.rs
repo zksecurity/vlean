@@ -550,26 +550,25 @@ mod negative;
 
 #[test]
 fn link_pin_must_match_the_kernel_recorded_at_key_generation() {
-    use openvm_stark_backend::air_builders::symbolic::SymbolicExpressionNode;
     let (first, recursive) = keys();
-    let (_, mut kernel) = vlean_circuit::KernelCircuit::new().keygen(&Engine::new(
-        openvm_stark_sdk::config::app_params_with_100_bits_security(24),
+    let engine = Engine::new(openvm_stark_sdk::config::app_params_with_100_bits_security(
+        24,
     ));
-    // Keep the frame and advertised pre-hash. Only the committed constraint DAG differs.
-    let constant = kernel
-        .inner
-        .per_air
-        .iter_mut()
-        .flat_map(|air| &mut air.symbolic_constraints.constraints.nodes)
-        .find_map(|node| {
-            if let SymbolicExpressionNode::Constant(c) = node {
-                Some(c)
-            } else {
-                None
-            }
-        })
-        .unwrap();
-    *constant += F::ONE;
+    let mut airs = vlean_circuit::KernelCircuit::new().airs();
+    // A narrower range table changes its terminal constant and preserves the frame.
+    airs[0] = Arc::new(vlean_spike::kernel::airs::RangeAir { bits: 15 });
+    let mut builder = MultiStarkKeygenBuilder::new(engine.config().clone());
+    for (i, air) in airs.into_iter().enumerate() {
+        if matches!(
+            i,
+            0 | vlean_circuit::IMPORTS_AIR | vlean_circuit::EXPORTS_AIR
+        ) {
+            builder.add_required_air(air);
+        } else {
+            builder.add_air(air);
+        }
+    }
+    let kernel = builder.generate_pk().unwrap().get_vk();
     let other = LinkProver::new(Arc::new(kernel)).unwrap();
     assert_eq!(other.pk.vk_pre_hash, first.child.pre_hash);
     assert_ne!(other.kernel_pin().cached_commit, first.kernel.cached_commit);
