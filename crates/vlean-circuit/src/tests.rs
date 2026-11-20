@@ -524,6 +524,18 @@ fn rule_rows(circuit: &KernelCircuit, traces: &Traces, rule: &str) -> (usize, Ve
     (air, rows)
 }
 
+/// Map a named witness input through any selector group's column allocation.
+fn witness_column(circuit: &KernelCircuit, rule: &str, name: &str) -> usize {
+    let (air, member) = circuit.locate(rule).unwrap();
+    match &circuit.tables[air - 2] {
+        crate::Table::Single(spec) => spec.input_column(name).unwrap(),
+        crate::Table::Group(group) => {
+            let member = member.unwrap();
+            group.member_columns(member)[group.members()[member].input_column(name).unwrap()]
+        }
+    }
+}
+
 /// Remove every row of `rule`: drop a standalone AIR's trace, or zero the member's group rows.
 fn remove_rule_rows(circuit: &KernelCircuit, traces: &mut Traces, rule: &str) {
     let (air, rows) = rule_rows(circuit, traces, rule);
@@ -645,6 +657,12 @@ fn boundary_air_checks_lazy_import_bindings() {
 
     let mut traces = circuit.traces(&cert, &vk).unwrap();
     engine.debug(&circuit.airs(), &proving_ctx(&traces));
+
+    let remaining = witness_column(&circuit, "imports", "remaining");
+    let row = &mut traces[IMPORTS_AIR].as_mut().unwrap().matrix.values;
+    row[remaining] += F::ONE;
+    reject_trace(&engine, &circuit, &traces, "extra live import in the count");
+    traces[IMPORTS_AIR].as_mut().unwrap().matrix.values[remaining] -= F::ONE;
 
     // A wire certificate cannot set this flag for a non-definition. Change
     // the opening trace directly to exercise the AIR's independent guard.
@@ -1107,6 +1125,46 @@ fn direct_admission_checks_constructor_names_and_rule_order() {
         let (traces, _) = crate::witness::build(&circuit, &witness, &vk).unwrap();
         reject_trace(&engine, &circuit, &traces, label);
     }
+}
+
+#[test]
+fn recursor_and_level_prefixes_require_their_complete_headers() {
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+    for (name, expected) in [("True.rec", F::ONE), ("SmallChoice.rec", F::ZERO)] {
+        let cert = emit(INDUCTIVES, &[name]);
+        let mut traces = circuit.traces(&cert, &vk).unwrap();
+        let (air, rows) = rule_rows(&circuit, &traces, "direct-start");
+        let k = witness_column(&circuit, "direct-start", "hash-k");
+        let matrix = &mut traces[air].as_mut().unwrap().matrix;
+        let index = rows[0] * matrix.width + k;
+        assert_eq!(matrix.values[index], expected);
+        matrix.values[index] = F::ONE - expected;
+        reject_trace(&engine, &circuit, &traces, name);
+    }
+
+    let cert = emit(PHASE, PHASE_EXPORTS);
+    let mut traces = circuit.traces(&cert, &vk).unwrap();
+    let (air, rows) = rule_rows(&circuit, &traces, "digest-level-list");
+    let total = witness_column(&circuit, "digest-level-list", "total");
+    let id = witness_column(&circuit, "digest-level-list", "id");
+    let matrix = &mut traces[air].as_mut().unwrap().matrix;
+    let row = rows
+        .into_iter()
+        .find(|r| {
+            matrix.values[r * matrix.width + id] == F::ZERO
+                && matrix.values[r * matrix.width + total] != F::ZERO
+        })
+        .expect("a nonempty list uses the empty prefix");
+    // Keep the state for the original length while advertising a different length.
+    matrix.values[row * matrix.width + total] += F::ONE;
+    reject_trace(
+        &engine,
+        &circuit,
+        &traces,
+        "level prefix from another total",
+    );
 }
 
 #[test]
@@ -1807,6 +1865,21 @@ fn imported_rule_chain_rejects_an_unused_branch() {
     let (_, vk) = circuit.keygen(&engine);
     let honest = emit(INDUCTIVES, &["computedValue"]);
     let mut traces = circuit.traces(&honest, &vk).unwrap();
+    let rule = format!("import-opening-{}", crate::store::REC);
+    let (opening, rows) = rule_rows(&circuit, &traces, &rule);
+    let row = rows[0];
+    for name in ["k", "num_rules"] {
+        let col = witness_column(&circuit, &rule, name);
+        let mut bad = traces.clone();
+        let matrix = &mut bad[opening].as_mut().unwrap().matrix;
+        let input = &mut matrix.values[row * matrix.width + col];
+        *input = if name == "k" {
+            F::ONE - *input
+        } else {
+            *input + F::ONE
+        };
+        reject_trace(&engine, &circuit, &bad, name);
+    }
     let air = (0..traces.len())
         .find(|&i| circuit.air_name(i) == Some("recursor-rule-chain"))
         .unwrap();
@@ -2027,6 +2100,28 @@ fn mutual_member_opening_authenticates_its_header_and_position() {
         &traces,
         "member specifications in the wrong order",
     );
+    for n in [1, 3] {
+        let mut bad = cert.clone();
+        let Field::Digests(specs) = bad
+            .rules
+            .last_mut()
+            .unwrap()
+            .fields
+            .get_mut("specs")
+            .unwrap()
+        else {
+            unreachable!()
+        };
+        specs.resize(n, [0; 8]);
+        assert!(vlean_refcheck::check(&bad).is_err());
+        let (traces, _) = crate::witness::build(&circuit, &bad, &vk).unwrap();
+        reject_trace(
+            &engine,
+            &circuit,
+            &traces,
+            "incorrect number of member specs",
+        );
+    }
     for (key, value) in [("i", 0), ("count", 3), ("params", 0), ("u", 0)] {
         let mut bad = cert.clone();
         let row = bad.rules.last_mut().unwrap();
@@ -2957,6 +3052,23 @@ fn natural_literal_indices_bind_all_their_digits() {
     let mut cert = emit(LITERALS, &["LiteralIndex.rec"]);
     let traces = circuit.traces(&cert, &vk).unwrap();
     engine.debug(&circuit.airs(), &proving_ctx(&traces));
+    // Preserve the chunk data while supplying a different inline digit.
+    let (air, rows) = rule_rows(&circuit, &traces, "literal-chunk");
+    let start = witness_column(&circuit, "literal-chunk", "start");
+    let header = witness_column(&circuit, "literal-chunk", "header.2");
+    let mut bad = traces.clone();
+    let matrix = &mut bad[air].as_mut().unwrap().matrix;
+    let row = rows
+        .into_iter()
+        .find(|r| matrix.values[r * matrix.width + start] == F::from_usize(hash::INLINE))
+        .unwrap();
+    matrix.values[row * matrix.width + header] += F::ONE;
+    reject_trace(
+        &engine,
+        &circuit,
+        &bad,
+        "literal prefix under a different inline digit",
+    );
     let digits = cert
         .stores
         .expressions

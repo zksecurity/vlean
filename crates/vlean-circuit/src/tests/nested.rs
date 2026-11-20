@@ -350,6 +350,17 @@ fn nested_seal_mutations_are_rejected_by_the_airs() {
     let rose = emit(NESTED, ROSE);
     let traces = m.honest(&rose);
 
+    let mut cert = rose.clone();
+    let row = indices(&cert, "nested-spec-ctor-nil")[0];
+    let n = number(&cert.rules[row], "nctors");
+    set_field(&mut cert.rules[row], "nctors", n + 1);
+    assert!(vlean_refcheck::check(&cert).is_err());
+    m.reject(
+        &m.traces(&cert),
+        Expect::Bus(Bus::NestedCtorSpec),
+        "inconsistent nested constructor count",
+    );
+
     // A wrong block root in the seal's context: the specification's `NestedRoot` differs.
     let mut cert = rose.clone();
     for i in seal_rows(&cert) {

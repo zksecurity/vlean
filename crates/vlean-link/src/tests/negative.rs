@@ -475,6 +475,17 @@ fn header_last_core_does_not_open_at_a_leaf() {
 }
 
 #[test]
+fn core_leaf_binds_info_and_axioms_in_order() {
+    let mut payloads = payloads();
+    payloads[0][1] = [F::ONE; 8];
+    let root = hash::export_tree(&payloads.map(|[a, i, x]| hash::core(&a, &i, &x)));
+    let mut f = Fixture::new(2, &payloads, root);
+    let row = f.row::<LeafRow<F>>(3, 0);
+    std::mem::swap(&mut row.info, &mut row.axioms);
+    f.bad_lookup_row(3, 0, HASH);
+}
+
+#[test]
 fn header_last_export_branch_fails_the_compression_lookup() {
     let mut f = Fixture::standard();
     let row = f.row::<BranchRow<F>>(4, 0);
