@@ -22,9 +22,20 @@ impl Rule<'_> {
             &[ind.name.clone(), ty.clone()],
         );
         let rec_ty = self.s.record(Bus::ExprHash, rec.ty.clone(), &self.g);
-        let rec_info = self.s.tagged(&self.g, tag::INFO_REC,
-            &[rec.u.clone(), c(0), c(0), c(1), c(0), c(0), c(0)], &[rec_ty]);
-        self.publish_inductive((id, ind, ty), (rec_id, rec, rec_info), spec, c(0), c(0), c(0));
+        let rec_info = self.s.tagged(
+            &self.g,
+            tag::INFO_REC,
+            &[rec.u.clone(), c(0), c(0), c(1), c(0), c(0), c(0)],
+            &[rec_ty],
+        );
+        self.publish_inductive(
+            (id, ind, ty),
+            (rec_id, rec, rec_info),
+            spec,
+            c(0),
+            c(0),
+            c(0),
+        );
     }
 
     // Checks the declarations and the first (motive) binder.
@@ -255,10 +266,19 @@ impl Rule<'_> {
         let ty = self.s.record(Bus::ExprHash, ind.ty, &self.g);
         let [_, _, _, count, ..] = self.ea(self.n("ctors"));
         let k = self.s.input("hash-k");
-        let specs = self.s.tagged(&self.g, tag::IND_SPEC, std::slice::from_ref(&count), &[ind.name, ty]);
+        let specs = self.s.tagged(
+            &self.g,
+            tag::IND_SPEC,
+            std::slice::from_ref(&count),
+            &[ind.name, ty],
+        );
         let rec_ty = self.s.record(Bus::ExprHash, rec.ty, &self.g);
-        let rules = self.s.tagged(&self.g, tag::INFO_REC,
-            &[rec.u, c(0), c(0), c(1), count.clone(), k.clone(), count], &[rec_ty]);
+        let rules = self.s.tagged(
+            &self.g,
+            tag::INFO_REC,
+            &[rec.u, c(0), c(0), c(1), count.clone(), k.clone(), count],
+            &[rec_ty],
+        );
         self.give(
             Bus::DirectPrefix,
             self.direct_key(major, self.n("prop"))

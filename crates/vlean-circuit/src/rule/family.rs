@@ -339,20 +339,16 @@ impl Rule<'_> {
         self.need(Bus::LocalsAfter, [minors, bound]);
 
         let chain = self.s.digest("group-spec");
-        let initial = crate::air::header(tag::ADDR_BLOCK, &[u.clone(), nparams.clone(), count.clone()]);
+        let initial = crate::air::header(
+            tag::ADDR_BLOCK,
+            &[u.clone(), nparams.clone(), count.clone()],
+        );
         let context = self.family_group_context(chain.clone());
         let recursive = self.s.flag(&self.g, "group-recursive");
         let erasable = self.s.flag(&self.g, "group-erasable");
         self.s.provide_once(
             Bus::FamilyGroupChain,
-            Self::family_group_state(
-                &context,
-                c(0),
-                c(0),
-                [c(0), c(1)],
-                initial,
-                c(0),
-            ),
+            Self::family_group_state(&context, c(0), c(0), [c(0), c(1)], initial, c(0)),
             self.g.clone(),
         );
         let ax = self.s.input("group-axioms");
@@ -634,7 +630,12 @@ impl Rule<'_> {
         self.s.digest_eq(&self.g, &rec.name, &rec_name);
 
         let ind_block = self.relative_type(ind.ty.clone(), "ind-block");
-        let initial_spec = self.s.tagged(&self.g, tag::IND_SPEC, std::slice::from_ref(&nctors), &[ind.name.clone(), ind_block]);
+        let initial_spec = self.s.tagged(
+            &self.g,
+            tag::IND_SPEC,
+            std::slice::from_ref(&nctors),
+            &[ind.name.clone(), ind_block],
+        );
         let rec_ty = self.s.record(Bus::ExprHash, rec.ty.clone(), &self.g);
         let initial_rules = self.s.tagged(
             &self.g,

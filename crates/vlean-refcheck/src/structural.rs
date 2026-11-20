@@ -214,7 +214,11 @@ fn block_type_address(row: &RuleInstance) -> Result<vlean_hash::Digest> {
         return Err(Error("expected member specifications".into()));
     };
     require(specs.len() as u64 == count, "block opening count mismatch")?;
-    let specs = specs.iter().copied().map(crate::canonical).collect::<Result<Vec<_>>>()?;
+    let specs = specs
+        .iter()
+        .copied()
+        .map(crate::canonical)
+        .collect::<Result<Vec<_>>>()?;
     Ok(vlean_hash::block_address_from_specs(u, params, &specs)?)
 }
 

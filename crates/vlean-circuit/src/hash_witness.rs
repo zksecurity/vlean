@@ -446,7 +446,19 @@ impl<'a> Hashes<'a> {
             let nidx = array_len(rule_id(member, "indices"));
             let mut chain = FamilyState {
                 spec: hash::hash_tagged(hash::tag::IND_SPEC, &[nctors], &[spec.name, spec.ty])?,
-                rules: hash::hash_tagged(hash::tag::INFO_REC, &[rec.u, params, nidx, count, minors, rule_id(member, "has_k"), nctors], &[self.values[&Node::Expr(rec.ty)]])?,
+                rules: hash::hash_tagged(
+                    hash::tag::INFO_REC,
+                    &[
+                        rec.u,
+                        params,
+                        nidx,
+                        count,
+                        minors,
+                        rule_id(member, "has_k"),
+                        nctors,
+                    ],
+                    &[self.values[&Node::Expr(rec.ty)]],
+                )?,
                 flags: [false, true, true],
             };
             let mut states = vec![chain];
@@ -621,7 +633,12 @@ impl<'a> Hashes<'a> {
                     vec![Node::Level(left), Node::Level(right)]
                 }
             },
-            Node::Levels(id) => self.level_path(id)?.1.into_iter().map(|(_, entry)| Node::Level(entry)).collect(),
+            Node::Levels(id) => self
+                .level_path(id)?
+                .1
+                .into_iter()
+                .map(|(_, entry)| Node::Level(entry))
+                .collect(),
             Node::BlockExpr(block, expr) => match *self.expr(expr) {
                 ExprNode::Const { slot, levels } => {
                     let index = self.block_index(block, slot)?;

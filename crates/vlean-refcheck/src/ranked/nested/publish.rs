@@ -309,7 +309,11 @@ impl Replay<'_, '_> {
         Ok(Publication {
             block,
             ax: n("ax"),
-            given: vec![Link::Outer(seal, [0, 0, 0], hash::to_u32s(&hash::header(hash::tag::ADDR_BLOCK, &[u, np, types])?))],
+            given: vec![Link::Outer(
+                seal,
+                [0, 0, 0],
+                hash::to_u32s(&hash::header(hash::tag::ADDR_BLOCK, &[u, np, types])?),
+            )],
             needed: vec![Link::Outer(
                 seal,
                 [count, ctors, nminors],
@@ -402,9 +406,11 @@ impl Replay<'_, '_> {
                     hash::tag::INFO_REC,
                     &[rec.u, np, ni, count, nminors, 0, nctors],
                 )?;
-                publication
-                    .given
-                    .push(Link::Inner(seal, [i, 0, offset], hash::to_u32s(&hash::compress(&header,&rec_ty))));
+                publication.given.push(Link::Inner(
+                    seal,
+                    [i, 0, offset],
+                    hash::to_u32s(&hash::compress(&header, &rec_ty)),
+                ));
                 publication
                     .needed
                     .push(Link::Inner(seal, [i, nctors, offset], rules));

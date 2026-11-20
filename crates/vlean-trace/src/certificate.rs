@@ -68,13 +68,17 @@ impl Boundary {
                 }
             }
         }
-        let openings: Vec<_> = source.blocks.iter().map(|block| BlockOpening {
-            address: h::to_u32s(&block.address),
-            specs: block.member_specs.iter().map(h::to_u32s).collect(),
-            universes: block.universes,
-            params: block.params,
-            count: block.types as u64,
-        }).collect();
+        let openings: Vec<_> = source
+            .blocks
+            .iter()
+            .map(|block| BlockOpening {
+                address: h::to_u32s(&block.address),
+                specs: block.member_specs.iter().map(h::to_u32s).collect(),
+                universes: block.universes,
+                params: block.params,
+                count: block.types as u64,
+            })
+            .collect();
         let mut entries = BTreeMap::new();
         for d in source.decls.clone() {
             let Some(interface) = interfaces.remove(&d.name) else {
@@ -106,7 +110,8 @@ impl Boundary {
     }
     pub(crate) fn block_opening(&self, name: N) -> R<BlockOpening> {
         self.get(name)?
-            .block.clone()
+            .block
+            .clone()
             .ok_or_else(|| KernelError::operational("expected an inductive block address".into()))
     }
     pub(crate) fn digest_name(&self, name: N) -> R<h::Digest> {
@@ -202,7 +207,10 @@ impl Boundary {
             }
         }
         let u = copy.types[0].lparams.len() as u64;
-        let members = specs.iter().map(h::ind_spec).collect::<h::Result<Vec<_>>>()?;
+        let members = specs
+            .iter()
+            .map(h::ind_spec)
+            .collect::<h::Result<Vec<_>>>()?;
         let count = specs.len() as u64;
         let root = h::block_address_from_specs(u, params, &members)?;
         let block = BlockOpening {
@@ -963,7 +971,8 @@ impl<'a> Materializer<'a> {
             return error("constructor parent requested for a non-constructor");
         };
         let Some(root) = parent
-            .block.as_ref()
+            .block
+            .as_ref()
             .map(|b| b.address)
             .filter(|&d| constructor.block.as_ref().is_some_and(|b| b.address == d))
         else {

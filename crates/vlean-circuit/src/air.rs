@@ -637,7 +637,9 @@ impl Spec {
         if payload.is_empty() {
             return self.compress(gate, initial, zeros());
         }
-        payload.iter().fold(initial, |state, child| self.compress(gate, state, child.clone()))
+        payload.iter().fold(initial, |state, child| {
+            self.compress(gate, state, child.clone())
+        })
     }
 
     /// Canonical 31-bit decomposition of a field element for lexicographic digest order.

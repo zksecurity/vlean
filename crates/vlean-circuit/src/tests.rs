@@ -1301,7 +1301,12 @@ fn block_relative_hash_uses_the_first_slot_position_and_preserves_external_addre
     let mut legacy = cert.clone();
     let header = hash::header(hash::tag::EXPR_PI, &[]).unwrap();
     let legacy_digest = hash::compress(&header, &hash::compress(&second, &first));
-    legacy.rules.last_mut().unwrap().fields.insert("D".into(), Field::Digest(hash::to_u32s(&legacy_digest)));
+    legacy
+        .rules
+        .last_mut()
+        .unwrap()
+        .fields
+        .insert("D".into(), Field::Digest(hash::to_u32s(&legacy_digest)));
     assert!(vlean_refcheck::check(&legacy).is_err());
     let (traces, _) = crate::witness::build(&circuit, &legacy, &vk).unwrap();
     reject_trace(&engine, &circuit, &traces, "header-last Pi expression");
@@ -2003,11 +2008,25 @@ fn mutual_member_opening_authenticates_its_header_and_position() {
     let traces = circuit.traces(&cert, &vk).unwrap();
     engine.debug(&circuit.airs(), &proving_ctx(&traces));
     let mut wrong_specs = cert.clone();
-    let Field::Digests(specs) = wrong_specs.rules.last_mut().unwrap().fields.get_mut("specs").unwrap() else { unreachable!() };
+    let Field::Digests(specs) = wrong_specs
+        .rules
+        .last_mut()
+        .unwrap()
+        .fields
+        .get_mut("specs")
+        .unwrap()
+    else {
+        unreachable!()
+    };
     specs.swap(0, 1);
     assert!(vlean_refcheck::check(&wrong_specs).is_err());
     let (traces, _) = crate::witness::build(&circuit, &wrong_specs, &vk).unwrap();
-    reject_trace(&engine, &circuit, &traces, "member specifications in the wrong order");
+    reject_trace(
+        &engine,
+        &circuit,
+        &traces,
+        "member specifications in the wrong order",
+    );
     for (key, value) in [("i", 0), ("count", 3), ("params", 0), ("u", 0)] {
         let mut bad = cert.clone();
         let row = bad.rules.last_mut().unwrap();
@@ -2421,7 +2440,13 @@ fn nested_site_discovers_and_reuses_its_container_template() {
     );
     opening.fields.insert(
         "specs".into(),
-        Field::Digests(source_block.member_specs.iter().map(hash::to_u32s).collect()),
+        Field::Digests(
+            source_block
+                .member_specs
+                .iter()
+                .map(hash::to_u32s)
+                .collect(),
+        ),
     );
     cert.rules.push(opening);
     let mirror = simplifying_mirror(&cert);
@@ -2688,8 +2713,15 @@ fn nested_constructor_list_requires_every_source_constructor() {
     ];
     cert.rules.extend([
         {
-            let mut opening = row("block-type", &[("c", c), ("u", 0), ("i", 0), ("params", 0), ("count", 1)], None);
-            opening.fields.insert("specs".into(), Field::Digests(source.member_specs.iter().map(hash::to_u32s).collect()));
+            let mut opening = row(
+                "block-type",
+                &[("c", c), ("u", 0), ("i", 0), ("params", 0), ("count", 1)],
+                None,
+            );
+            opening.fields.insert(
+                "specs".into(),
+                Field::Digests(source.member_specs.iter().map(hash::to_u32s).collect()),
+            );
             opening
         },
         row("nested-ctors-nil", &ctx, Some(admission)),
@@ -3727,14 +3759,30 @@ fn inductive_axiom_sets_cover_every_member_of_the_block() {
     let reference = vlean_refcheck::check(&cert).unwrap();
     assert_eq!(reference.exports[0].axioms, reference.exports[1].axioms);
     let mut legacy = cert.clone();
-    let complete = legacy.stores.axiom_sets.iter_mut().find(|s| s.digest == reference.exports[0].axioms).unwrap();
+    let complete = legacy
+        .stores
+        .axiom_sets
+        .iter_mut()
+        .find(|s| s.digest == reference.exports[0].axioms)
+        .unwrap();
     let addresses = complete.addresses.as_ref().unwrap();
     assert_eq!(addresses.len(), 2);
-    let pair = hash::compress(&hash::from_u32s(addresses[0]), &hash::from_u32s(addresses[1]));
-    complete.digest = hash::to_u32s(&hash::compress(&hash::header(hash::tag::AXSET, &[2]).unwrap(), &pair));
+    let pair = hash::compress(
+        &hash::from_u32s(addresses[0]),
+        &hash::from_u32s(addresses[1]),
+    );
+    complete.digest = hash::to_u32s(&hash::compress(
+        &hash::header(hash::tag::AXSET, &[2]).unwrap(),
+        &pair,
+    ));
     assert!(vlean_refcheck::check(&legacy).is_err());
     let (traces, _) = crate::witness::build(&circuit, &legacy, &vk).unwrap();
-    reject_trace(&engine, &circuit, &traces, "header-last two-address axiom set");
+    reject_trace(
+        &engine,
+        &circuit,
+        &traces,
+        "header-last two-address axiom set",
+    );
     let mut sets: Vec<_> = cert
         .imports
         .iter()

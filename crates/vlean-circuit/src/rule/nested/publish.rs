@@ -66,7 +66,12 @@ impl Rule<'_> {
                 if form == "ctor-nil" {
                     self.eq(parent, member);
                     self.eq(slot.kind, c(IND));
-                    let chain = self.s.tagged(&self.g, tag::IND_SPEC, &[self.n("nctors")], &[slot.name, relative]);
+                    let chain = self.s.tagged(
+                        &self.g,
+                        tag::IND_SPEC,
+                        &[self.n("nctors")],
+                        &[slot.name, relative],
+                    );
                     let message = fact(
                         [i, offset, self.n("nctors"), c(0)]
                             .into_iter()
@@ -220,10 +225,7 @@ impl Rule<'_> {
         self.s.digest_eq(&self.g, &chain, &root);
         self.s.provide_once(
             Bus::NestedOuter,
-            Self::with(
-                &context,
-                [c(0), c(0), c(0)].into_iter().chain(initial),
-            ),
+            Self::with(&context, [c(0), c(0), c(0)].into_iter().chain(initial)),
             self.g.clone(),
         );
         self.need(

@@ -111,7 +111,10 @@ fn honest_batches_match_importer_commitments() {
                 (replayed.address, replayed.info, replayed.axioms)
             );
         }
-        assert_eq!(batch.import_chain, hash::to_u32s(&hash::import_fold(&ordered_imports).unwrap()));
+        assert_eq!(
+            batch.import_chain,
+            hash::to_u32s(&hash::import_fold(&ordered_imports).unwrap())
+        );
         for format in [Format::Json, Format::Bincode] {
             let mut bytes = vec![];
             cert.write(&mut bytes, format).unwrap();

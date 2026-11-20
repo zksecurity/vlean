@@ -383,7 +383,9 @@ fn payloads() -> [[Digest; 3]; 3] {
     [ZERO, [F::ONE; 8], [F::TWO; 8]].map(|address| [address, ZERO, ZERO])
 }
 fn export_root() -> Digest {
-    hash::export_tree(&payloads().map(|[address, info, axioms]| hash::core(&address, &info, &axioms)))
+    hash::export_tree(
+        &payloads().map(|[address, info, axioms]| hash::core(&address, &info, &axioms)),
+    )
 }
 #[test]
 fn honest_balances() {
@@ -562,7 +564,11 @@ fn zero_and_maximum_length_paths() {
             airs: tables(),
             traces: std::iter::once(stmt).chain(t).collect(),
         };
-        f.external(req, hash::import_fold(&[core]).unwrap(), hash::export_empty());
+        f.external(
+            req,
+            hash::import_fold(&[core]).unwrap(),
+            hash::export_empty(),
+        );
         for i in 0..6 {
             f.check_row(i);
         }
@@ -825,7 +831,11 @@ fn self_import_and_both_orders_of_mutual_import_need_an_opening_at_empty() {
             airs: tables(),
             traces: std::iter::once(s).chain(t).collect(),
         };
-        f.external(req, hash::import_fold(&[cores[import]]).unwrap(), cores[export]);
+        f.external(
+            req,
+            hash::import_fold(&[cores[import]]).unwrap(),
+            cores[export],
+        );
         f.balances(None);
         // Change the before root, import end and anchor together. Closing from
         // E requires the terminal import leaf itself to equal E.

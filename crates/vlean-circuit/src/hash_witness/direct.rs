@@ -124,7 +124,8 @@ impl DirectBlock {
             .collect::<Result<Vec<_>>>()?;
 
         let count = constructors.len() as u64;
-        let mut spec_chain = hash::hash_tagged(hash::tag::IND_SPEC, &[count], &[ind_name, ind_hash])?;
+        let mut spec_chain =
+            hash::hash_tagged(hash::tag::IND_SPEC, &[count], &[ind_name, ind_hash])?;
         let mut before = Vec::with_capacity(constructors.len());
         let mut recursive = false;
         for ctor in &constructors {

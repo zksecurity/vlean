@@ -180,7 +180,10 @@ fn oracle(id: usize, r: &[F], next: &[F], pv: &[F], first: F, last: F) -> Oracle
             }
         }
         3 => {
-            let [address, info, axioms, first, second, core, leaf] = r[2..].as_chunks::<8>().0 else { unreachable!() };
+            let [address, info, axioms, first, second, core, leaf] = r[2..].as_chunks::<8>().0
+            else {
+                unreachable!()
+            };
             o.hash(v, &tag(81), address, first);
             o.hash(v, first, info, second);
             o.hash(v, second, axioms, core);

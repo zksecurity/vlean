@@ -339,7 +339,14 @@ impl Nested<'_, '_> {
         let scope = self.copy.public_recs[0].lparams.clone();
         let mut offset = 0u64;
         let mut total = 0u64;
-        let mut spec = hash::header(hash::tag::ADDR_BLOCK, &[self.outer_scope.len() as u64, self.np as u64, types.len() as u64])?;
+        let mut spec = hash::header(
+            hash::tag::ADDR_BLOCK,
+            &[
+                self.outer_scope.len() as u64,
+                self.np as u64,
+                types.len() as u64,
+            ],
+        )?;
         for p in publications {
             let original = p.i < types.len();
             let (source, entry) = if original {
@@ -350,8 +357,19 @@ impl Nested<'_, '_> {
             let ty = self
                 .boundary
                 .digest_expression(self.tc.env, p.ty, &scope, &[])?;
-            let mut chain = hash::hash_tagged(hash::tag::INFO_REC,
-                &[scope.len() as u64, self.np as u64, p.ni, publications.len() as u64, self.shadow_ctors.len() as u64, 0, p.rules.len() as u64], &[ty])?;
+            let mut chain = hash::hash_tagged(
+                hash::tag::INFO_REC,
+                &[
+                    scope.len() as u64,
+                    self.np as u64,
+                    p.ni,
+                    publications.len() as u64,
+                    self.shadow_ctors.len() as u64,
+                    0,
+                    p.rules.len() as u64,
+                ],
+                &[ty],
+            )?;
             for (j, rule) in p.rules.iter().enumerate() {
                 let digest = hash::rec_rule(&hash::RecRule {
                     ctor: self.boundary.address(rule.ctor)?,

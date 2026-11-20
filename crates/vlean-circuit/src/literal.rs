@@ -102,7 +102,10 @@ pub(crate) fn literal_hash() -> Spec {
     s.digest_eq(&short, &chain, &inline);
     s.lookup(
         Bus::LiteralChunks,
-        [id.clone(), count].into_iter().chain(header).chain(chain.clone()),
+        [id.clone(), count]
+            .into_iter()
+            .chain(header)
+            .chain(chain.clone()),
         long,
     );
     let computed = chain;
@@ -149,13 +152,20 @@ pub(crate) fn literal_chunk() -> Spec {
     let previous = s.digest("previous");
     s.lookup(
         Bus::LiteralChunks,
-        [id.clone(), start].into_iter().chain(header.clone()).chain(previous.clone()),
+        [id.clone(), start]
+            .into_iter()
+            .chain(header.clone())
+            .chain(previous.clone()),
         more.clone(),
     );
     let acc = s.digest("chain");
     s.digest_eq(&base, &previous, &header);
     let next = s.compress(&g, previous, chunk);
     s.digest_eq(&g, &acc, &next);
-    s.provide_once(Bus::LiteralChunks, [id, end].into_iter().chain(header).chain(acc), g);
+    s.provide_once(
+        Bus::LiteralChunks,
+        [id, end].into_iter().chain(header).chain(acc),
+        g,
+    );
     s
 }

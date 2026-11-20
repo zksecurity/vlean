@@ -16,7 +16,12 @@ pub(crate) fn imports_air() -> Spec {
     s.digest_eq(&(c(1) - g.clone()), &acc, &prev);
     let remaining = s.input("remaining");
     s.range(&c(1), remaining.clone());
-    s.eq_at(Row::Transition, c(1), remaining.next(), remaining.clone() - g.clone());
+    s.eq_at(
+        Row::Transition,
+        c(1),
+        remaining.next(),
+        remaining.clone() - g.clone(),
+    );
     s.eq_at(Row::Last, c(1), remaining.clone(), g.clone());
     let empty = s.is_zero(&c(1), remaining.clone());
     let empty_digest = hash::import_fold(&[]).unwrap();

@@ -1104,8 +1104,7 @@ impl Import {
             }
         };
         let member_specs: Vec<_> = specs.iter().map(|s| vh::ind_spec(s).unwrap()).collect();
-        let block =
-            vh::block_address_from_specs(u, num_params, &member_specs).unwrap();
+        let block = vh::block_address_from_specs(u, num_params, &member_specs).unwrap();
 
         // Axiom set of the whole block: types and constructor types, own constants excluded.
         let mut ax = 0;

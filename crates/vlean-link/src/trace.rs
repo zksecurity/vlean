@@ -96,7 +96,11 @@ impl ExportTree {
             *self.leaves.push() = LeafRow {
                 v: F::ONE,
                 i: F::from_usize(i),
-                address, info, axioms, first, second,
+                address,
+                info,
+                axioms,
+                first,
+                second,
                 k,
                 subject,
             };
@@ -161,7 +165,11 @@ pub(crate) fn traces(boundary: &Boundary<'_>) -> Result<(Ctx, [Ctx; 5], Requests
     let mut paths = Rows::new(PathRow::<u8>::width());
     ensure!(anchor_path.len() <= 256, "anchor exceeds 256 levels");
     let total = F::from_usize(openings.len());
-    let mut acc = if openings.is_empty() { vlean_hash::import_fold(&[])? } else { header(tag::IMPORTS, total) };
+    let mut acc = if openings.is_empty() {
+        vlean_hash::import_fold(&[])?
+    } else {
+        header(tag::IMPORTS, total)
+    };
     for (i, opening) in openings.iter().enumerate() {
         let i = F::from_usize(i);
         let d = opening.path.len();

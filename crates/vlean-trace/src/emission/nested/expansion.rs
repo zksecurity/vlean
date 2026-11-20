@@ -460,7 +460,10 @@ impl Nested<'_, '_> {
                 ("u", opening.universes),
                 ("params", opening.params),
                 ("count", opening.count),
-            ].into_iter().map(|(key, value)| (key.into(), Field::Integer(value))).collect();
+            ]
+            .into_iter()
+            .map(|(key, value)| (key.into(), Field::Integer(value)))
+            .collect();
             fields.insert("specs".into(), Field::Digests(opening.specs.to_vec()));
             self.r.push_fields("block-type", fields, &[], false, 0)?;
             let source = self.tc.env.get(name).unwrap().clone();
@@ -634,7 +637,14 @@ impl Nested<'_, '_> {
         compiled: u64,
     ) -> R<(u64, vlean_cert::Digest)> {
         let mut rank = self.emit("nested-spec-nil", &[], &[], &[], 0)?;
-        let mut chain = hash::header(hash::tag::ADDR_BLOCK, &[self.outer_scope.len() as u64, self.np as u64, types.len() as u64])?;
+        let mut chain = hash::header(
+            hash::tag::ADDR_BLOCK,
+            &[
+                self.outer_scope.len() as u64,
+                self.np as u64,
+                types.len() as u64,
+            ],
+        )?;
         let mut offset = 0;
         let names: Vec<_> = types.iter().map(|c| c.name).collect();
         for (i, ty) in types.iter().enumerate() {
@@ -647,7 +657,11 @@ impl Nested<'_, '_> {
             let rel = self
                 .boundary
                 .digest_expression(self.tc.env, ty.ty, &ty.lparams, &names)?;
-            let mut spec = hash::hash_tagged(hash::tag::IND_SPEC, &[names_order.len() as u64], &[self.boundary.digest_name(ty.name)?, rel])?;
+            let mut spec = hash::hash_tagged(
+                hash::tag::IND_SPEC,
+                &[names_order.len() as u64],
+                &[self.boundary.digest_name(ty.name)?, rel],
+            )?;
             let entry = self.originals[i];
             let common = [
                 ("nctors", names_order.len() as u64),

@@ -29,7 +29,6 @@ fn first_import_accumulator_binds_tag_and_count() {
     // The v2 import stream began at ZERO.
     f.row::<ImportRow<F>>(1, 0).acc = ZERO;
     rejected(|| f.check_row(1), "ImportAir");
-
 }
 
 fn short_import() -> Fixture {

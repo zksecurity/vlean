@@ -304,11 +304,15 @@ impl<AB: InteractionBuilder<F = F>> Air<AB> for ImportAir {
             .when(item.clone())
             .assert_eq(z.i, a.i + AB::Expr::ONE);
         b.when(a.end).assert_eq(a.i, a.total);
-        b.when_transition().when(item.clone()).assert_eq(z.total, a.total);
+        b.when_transition()
+            .when(item.clone())
+            .assert_eq(z.total, a.total);
         let initial: D<AB::Expr> = header(tag::IMPORTS, a.total.into());
         let empty = vlean_hash::import_fold(&[]).unwrap();
         for j in 0..8 {
-            b.when_first_row().when(item.clone()).assert_eq(a.acc[j], initial[j].clone());
+            b.when_first_row()
+                .when(item.clone())
+                .assert_eq(a.acc[j], initial[j].clone());
             b.when_first_row().when(a.end).assert_eq(a.acc[j], empty[j]);
             b.when_transition()
                 .when(item.clone())
@@ -454,7 +458,13 @@ impl<AB: InteractionBuilder<F = F>> Air<AB> for LeafAir {
             a.first.map(Into::into),
             a.v,
         );
-        self.0.hash(b, a.first.map(Into::into), a.info.map(Into::into), a.second.map(Into::into), a.v);
+        self.0.hash(
+            b,
+            a.first.map(Into::into),
+            a.info.map(Into::into),
+            a.second.map(Into::into),
+            a.v,
+        );
         self.0.hash(
             b,
             a.second.map(Into::into),

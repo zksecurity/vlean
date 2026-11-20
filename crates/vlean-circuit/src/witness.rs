@@ -76,7 +76,8 @@ struct Set {
 impl Set {
     fn new(digest: Digest, opening: Option<Vec<Digest>>) -> Self {
         let opening = opening.map(|addresses| {
-            let mut chain = hash::header(hash::tag::AXSET, &[addresses.len() as u64]).expect("bounded axiom set");
+            let mut chain = hash::header(hash::tag::AXSET, &[addresses.len() as u64])
+                .expect("bounded axiom set");
             addresses
                 .into_iter()
                 .map(|address| {
@@ -294,7 +295,8 @@ impl Witness {
                     (Bus::LevelHash, id, format!("digest-level-{kind}"))
                 }
                 Node::Levels(id) => {
-                    self.records.insert((Bus::LevelsHash, integer(id)?), hash.to_vec());
+                    self.records
+                        .insert((Bus::LevelsHash, integer(id)?), hash.to_vec());
                     continue;
                 }
                 Node::Address(id) => {
@@ -363,7 +365,11 @@ impl Witness {
         for (limb, digit) in header[2..].iter_mut().zip(head) {
             *limb = F::from_u32(*digit);
         }
-        let mut chain = if tail.is_empty() {hash::compress(&header, &hash::ZERO)} else {header};
+        let mut chain = if tail.is_empty() {
+            hash::compress(&header, &hash::ZERO)
+        } else {
+            header
+        };
         for chunk in tail.chunks(8) {
             let mut row = valid();
             field(&mut row, "id", id)?;
@@ -562,7 +568,9 @@ impl Witness {
                     };
                     let root = match opened_blocks.entry((fields, specs)) {
                         std::collections::hash_map::Entry::Occupied(entry) => *entry.get(),
-                        std::collections::hash_map::Entry::Vacant(entry) => *entry.insert(self.block_spec_prefix(fields, specs)?),
+                        std::collections::hash_map::Entry::Vacant(entry) => {
+                            *entry.insert(self.block_spec_prefix(fields, specs)?)
+                        }
                     };
                     limbs(&mut row, "root", root);
                 }
@@ -797,7 +805,10 @@ impl Witness {
             ("rec", block.rec),
             ("major", block.major),
             ("prop", u64::from(block.proposition)),
-            ("hash-k", u64::from(block.proposition && block.members.len() == 1 && !block.recursive)),
+            (
+                "hash-k",
+                u64::from(block.proposition && block.members.len() == 1 && !block.recursive),
+            ),
         ] {
             field(&mut common, key, value)?;
         }
@@ -847,7 +858,11 @@ impl Witness {
 
     fn boundaries(&mut self, cert: &Certificate, hashes: &Hashes<'_>) -> Result<()> {
         let count = cert.imports.len();
-        let mut acc = if count == 0 {hash::import_fold(&[])?} else {hash::header(hash::tag::IMPORTS, &[count as u64])?};
+        let mut acc = if count == 0 {
+            hash::import_fold(&[])?
+        } else {
+            hash::header(hash::tag::IMPORTS, &[count as u64])?
+        };
         for (index, import) in cert.imports.iter().enumerate() {
             let slot = &cert.slots.rows[import.slot as usize].node;
             let addr = digest(import.address)?;
@@ -882,8 +897,17 @@ impl Witness {
                 };
                 let ty = digest(ty)?;
                 let mut fields = vec![slot.u];
-                for key in ["num_params", "num_indices", "num_motives", "num_minors", "k", "num_rules"] {
-                    let Field::Integer(n) = import.info_fields[key] else { unreachable!() };
+                for key in [
+                    "num_params",
+                    "num_indices",
+                    "num_motives",
+                    "num_minors",
+                    "k",
+                    "num_rules",
+                ] {
+                    let Field::Integer(n) = import.info_fields[key] else {
+                        unreachable!()
+                    };
                     fields.push(n);
                 }
                 let seed = hash::hash_tagged(hash::tag::INFO_REC, &fields, &[ty])?;
