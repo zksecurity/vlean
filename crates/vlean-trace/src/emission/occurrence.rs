@@ -69,7 +69,7 @@ impl Recording {
                 (rule, bit)
             }
         };
-        self.structural(rule, &fields)?;
+        self.provide_structural(tc, rule, &fields)?;
         self.memo_insert(key, bit);
         Ok(bit)
     }
@@ -97,7 +97,7 @@ impl Recording {
         } else {
             ("ind-member-nil", 0)
         };
-        self.structural(rule, &fields)?;
+        self.provide_structural(tc, rule, &fields)?;
         self.memo_insert(key, bit);
         Ok(bit)
     }

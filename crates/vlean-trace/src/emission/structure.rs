@@ -64,7 +64,7 @@ impl Recording {
         }
         let (params, fields) = terms.split_at(np);
         let (_, args) = self.record_spine(tc, expr)?;
-        self.concat(params, fields)?;
+        self.concat_with(Some(tc), params, fields)?;
         Ok(StructureApplication {
             ind,
             ctor,
@@ -92,6 +92,7 @@ impl Recording {
         ];
         let mut p = 0;
         let mut rank = self.push(
+            tc,
             "eta-fields-nil",
             &[&base[..], &[("fields", 0)]].concat(),
             &[],
@@ -112,7 +113,7 @@ impl Recording {
             ]);
             let mut premises = vec![(0, rank)];
             self.optional_eq(tc, proj, value, 1, &mut premises)?;
-            rank = self.push("eta-fields-snoc", &row, &premises, true)?;
+            rank = self.push(tc, "eta-fields-snoc", &row, &premises, true)?;
             p = xs;
         }
         Ok(rank)
@@ -127,7 +128,7 @@ impl Recording {
         premises.push((5, self.record_eta_fields(tc, s.ind, a, &s.fields, false)?));
         let mut row = s.row(self, a, b, ty_a);
         row.push(("B", ty_b as u64));
-        self.push("defeq-struct", &row, &premises, true)
+        self.push(tc, "defeq-struct", &row, &premises, true)
     }
 
     pub(super) fn record_eta_major(
@@ -169,7 +170,7 @@ impl Recording {
         )? {
             return Self::unsupported("recursor eta expansion requires a data type");
         }
-        let data = self.push("eta-data", &data_fields, &data_premises, true)?;
+        let data = self.push(tc, "eta-data", &data_fields, &data_premises, true)?;
         let fields = self.record_eta_fields(tc, s.ind, a, &s.fields, true)?;
         let mut premises = vec![
             (0, q),
@@ -185,6 +186,6 @@ impl Recording {
             ("family_head", head as u64),
             ("us", self.level_array(&us)),
         ]);
-        Ok((b, self.push("eta-major", &row, &premises, true)?))
+        Ok((b, self.push(tc, "eta-major", &row, &premises, true)?))
     }
 }

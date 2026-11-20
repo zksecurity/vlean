@@ -113,6 +113,7 @@ impl Recording {
                 let uv = self.level_leq(tc, u, 0, v, 0)?;
                 let vu = self.level_leq(tc, v, 0, u, 0)?;
                 return self.push(
+                    tc,
                     "defeq-sort",
                     &[
                         ("a", a as u64),
@@ -139,6 +140,7 @@ impl Recording {
                     "defeq-pi"
                 };
                 return self.push(
+                    tc,
                     name,
                     &[
                         ("a", a as u64),
@@ -220,6 +222,7 @@ impl Recording {
                         Ok(rank)
                     } else {
                         self.push(
+                            tc,
                             "defeq-symm",
                             &[("a", a as u64), ("b", b as u64)],
                             &[(0, rank)],
@@ -277,6 +280,7 @@ impl Recording {
         }
         if let Some(rank) = self.alternative(|r| r.structure_equality(tc, b, a))? {
             return self.push(
+                tc,
                 "defeq-symm",
                 &[("a", a as u64), ("b", b as u64)],
                 &[(0, rank)],
@@ -291,6 +295,7 @@ impl Recording {
                 let mut premises = Vec::new();
                 self.optional_eq(tc, x, y, 0, &mut premises)?;
                 return self.push(
+                    tc,
                     "defeq-proj",
                     &[
                         ("a", a as u64),
@@ -313,6 +318,7 @@ impl Recording {
             (_, ExprNode::Lam(..)) => {
                 let r = self.eta(tc, b, a)?;
                 return self.push(
+                    tc,
                     "defeq-symm",
                     &[("a", a as u64), ("b", b as u64)],
                     &[(0, r)],
@@ -394,6 +400,7 @@ impl Recording {
         self.optional_red(ty, reduced, red, 1, &mut premises)?;
         self.optional_eq(tc, reduced, other, 5, &mut premises)?;
         self.push(
+            tc,
             "defeq-unit",
             &[
                 ("a", a as u64),
@@ -424,12 +431,14 @@ impl Recording {
             let mut ps = vec![(0, br.unwrap())];
             self.optional_eq(tc, bn, an, 1, &mut ps)?;
             let r = self.push(
+                tc,
                 "defeq-red",
                 &[("a", b as u64), ("b", an as u64), ("a_prime", bn as u64)],
                 &ps,
                 true,
             )?;
             self.push(
+                tc,
                 "defeq-symm",
                 &[("a", an as u64), ("b", b as u64)],
                 &[(0, r)],
@@ -446,6 +455,7 @@ impl Recording {
             ps.push((1, inner));
         }
         self.push(
+            tc,
             "defeq-red",
             &[("a", a as u64), ("b", b as u64), ("a_prime", an as u64)],
             &ps,
@@ -473,6 +483,7 @@ impl Recording {
             let (fp, r) = self.delta_step(tc, f)?;
             let out = tc.env.store.app(fp, a);
             let r = self.push(
+                tc,
                 "red-app",
                 &[
                     ("e", e as u64),
@@ -505,6 +516,7 @@ impl Recording {
         self.optional_red(s, sort_l, red, 2, &mut ps)?;
         self.optional_eq(tc, p, q, 5, &mut ps)?;
         self.push(
+            tc,
             "defeq-irrel",
             &[
                 ("a", a as u64),
@@ -538,6 +550,7 @@ impl Recording {
                     ps.push((1, xr));
                 }
                 self.push(
+                    tc,
                     "defeq-app",
                     &[
                         ("a", a as u64),
@@ -584,6 +597,7 @@ impl Recording {
                     ps.push((0, self.reverse_arguments(tc, f, g, head_rank)?));
                 }
                 self.push(
+                    tc,
                     "defeq-app",
                     &[
                         ("a", a as u64),
@@ -611,6 +625,7 @@ impl Recording {
                 self.optional_eq(tc, f, g, 0, &mut ps)?;
                 self.optional_eq(tc, x, y, 1, &mut ps)?;
                 self.push(
+                    tc,
                     "defeq-app",
                     &[
                         ("a", a as u64),
@@ -631,6 +646,7 @@ impl Recording {
                 let u = self.level_array(&us);
                 let v = self.level_array(&vs);
                 self.push(
+                    tc,
                     "defeq-const",
                     &[
                         ("a", a as u64),
@@ -664,6 +680,7 @@ impl Recording {
         let sp = self.instantiate(tc, s, &[z], 0)?;
         self.optional_eq(tc, sp, y, 3, &mut ps)?;
         self.push(
+            tc,
             "defeq-eta",
             &[
                 ("a", a as u64),

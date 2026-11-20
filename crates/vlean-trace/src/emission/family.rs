@@ -144,8 +144,8 @@ impl Recording {
                 .collect();
             let elim = if shift == 1 { rec_universes[0] } else { ZERO };
             let universes = &rec_universes[shift..];
-            let shifted = r.record_level_params(universes, shift as u64)?;
-            let rec_levels = r.record_level_params(&rec_universes, 0)?;
+            let shifted = r.record_level_params(&tc, universes, shift as u64)?;
+            let rec_levels = r.record_level_params(&tc, &rec_universes, 0)?;
             let rec_entries: Vec<_> = sources
                 .iter()
                 .map(|s| tc.env.store.cnst(s.rec.name, &[]))
@@ -189,16 +189,16 @@ impl Recording {
                 for &(_, rank) in &recursor.premises {
                     rank_floor = rank_floor.max(rank);
                 }
-                r.ordered_locals(&recursor.indices, min_depth)?;
+                r.ordered_locals(&tc, &recursor.indices, min_depth)?;
                 recursors.push(recursor);
-                r.get_expr(rec_entries_id, i, rec_entries[i])?;
+                r.get_expr(&tc, rec_entries_id, i, rec_entries[i])?;
             }
             let level = result_level.expect("nonempty block");
             let motives: Vec<_> = recursors.iter().map(|r| r.target.motive).collect();
             let targets: Vec<_> = recursors.iter().map(|r| r.target).collect();
             let motives_id = r.expression_array(&motives);
             let params_id = r.expression_array(&params);
-            r.ordered_locals(&motives, params_depth)?;
+            r.ordered_locals(&tc, &motives, params_depth)?;
 
             let mut all_prepared = Vec::with_capacity(sources.len());
             let mut minors = Vec::with_capacity(ctors.len());
@@ -237,13 +237,13 @@ impl Recording {
                 all_prepared.push(constructors);
             }
 
-            let prefix_with_motives = r.concat(&params, &motives)?;
+            let prefix_with_motives = r.concat_with(Some(&tc), &params, &motives)?;
             let mut prefix = params.clone();
             prefix.extend(&motives);
-            let prefix_id = r.concat(&prefix, &minors)?;
+            let prefix_id = r.concat_with(Some(&tc), &prefix, &minors)?;
             prefix.extend(&minors);
             let minors_id = r.expression_array(&minors);
-            r.ordered_locals(&minors, motives_depth)?;
+            r.ordered_locals(&tc, &minors, motives_depth)?;
             let rec_apps = recursors
                 .iter()
                 .map(|rc| r.apps(&mut tc, rc.rec_const, &prefix))
@@ -280,7 +280,7 @@ impl Recording {
                 let ConstKind::Rec { k, ref rules, .. } = source.rec.kind else {
                     unreachable!("checked recursor");
                 };
-                r.get_expr(motives_id, i, shape.target.motive)?;
+                r.get_expr(&tc, motives_id, i, shape.target.motive)?;
                 let rec_body = r.close_family_rec(&mut tc, &mut shape, &prefix, source.rec.ty)?;
                 let entries: Vec<_> = constructors.iter().map(|ctor| ctor.entry).collect();
                 let mut rhses = Vec::with_capacity(entries.len());
@@ -320,9 +320,9 @@ impl Recording {
                     ("rec_applied", rec_apps[i] as u64),
                 ];
                 for (j, (ctor, rhs)) in constructors.iter_mut().zip(rhses).enumerate() {
-                    r.get_expr(ctors_id, j, ctor.entry)?;
-                    r.get_expr(minors_id, offset + j, ctor.minor)?;
-                    r.get_expr(rhses_id, j, rhs)?;
+                    r.get_expr(&tc, ctors_id, j, ctor.entry)?;
+                    r.get_expr(&tc, minors_id, offset + j, ctor.minor)?;
+                    r.get_expr(&tc, rhses_id, j, rhs)?;
                     // The constructor already carries its local block terms.
                     ctor.row.extend(
                         common.iter().filter(|(key, _)| {
@@ -365,7 +365,7 @@ impl Recording {
                     &row.premises,
                     true,
                     rank_floor,
-                    row.source_scope.as_deref(),
+                    (None, row.source_scope.as_deref()),
                 )?;
             }
             let mut end = common.to_vec();
@@ -380,7 +380,8 @@ impl Recording {
                     .fields
                     .insert("last".into(), Field::Integer(last));
             }
-            r.structural(
+            r.provide_structural(
+                &tc,
                 "admission-span",
                 &[("owner", block), ("first", first_rank), ("last", last)],
             )?;
@@ -442,7 +443,7 @@ impl Recording {
         let mut first = 0;
         for (i, ((ty, proof), &entry)) in types.iter().zip(formed).zip(members).enumerate() {
             self.set_scope(ty.lparams.clone());
-            self.get_expr(block, i, entry)?;
+            self.get_expr(tc, block, i, entry)?;
             stage.push(self.rules.len());
             first = self.push_with_floor(
                 "adm-family-type",
@@ -500,8 +501,8 @@ impl Recording {
         };
         let mut premises = vec![(2, telescope.rank)];
         self.optional_red(terminal, result_sort, red, 3, &mut premises)?;
-        self.ordered_locals(&binders, 0)?;
-        let full_indices = self.concat(params, &indices)?;
+        self.ordered_locals(tc, &binders, 0)?;
+        let full_indices = self.concat_with(Some(tc), params, &indices)?;
         let major_type = self.apps(tc, ind_const, &binders)?;
         let major = self.fresh(tc, major_type, *serial)?;
         *serial += 1;
@@ -557,7 +558,7 @@ impl Recording {
         let conclusion = tc.env.store.app(at_major, rec.major);
         let mut binders = rec.indices.clone();
         binders.push(rec.major);
-        let major_args = self.concat(&rec.indices, &[rec.major])?;
+        let major_args = self.concat_with(Some(tc), &rec.indices, &[rec.major])?;
         let body = self.close_telescope(tc, conclusion, &binders, true)?;
         if self.close_telescope(tc, body, prefix, true)? != expected {
             return Self::unsupported("constructed family recursor type differs from the export");
@@ -617,8 +618,8 @@ impl Recording {
         };
         let mut field_binders = ctx.params.to_vec();
         field_binders.extend(&fields);
-        let full_fields = self.concat(ctx.params, &fields)?;
-        let full_result_indices = self.concat(ctx.params, result_indices)?;
+        let full_fields = self.concat_with(Some(tc), ctx.params, &fields)?;
+        let full_result_indices = self.concat_with(Some(tc), ctx.params, result_indices)?;
         let telescope = self.open_telescope(
             tc,
             ctor_ty,
@@ -632,7 +633,7 @@ impl Recording {
         premises.push((3, telescope.rank));
         let mut domains = telescope.domains;
         let domain_suffix = domains.split_off(ctx.params.len());
-        let full_domains = self.concat(&domains, &domain_suffix)?;
+        let full_domains = self.concat_with(Some(tc), &domains, &domain_suffix)?;
         let params_domains = self.expression_array(&domains);
         let (erasable, field_rank) =
             self.family_fields(tc, &fields, &domain_suffix, &field_context)?;
@@ -640,8 +641,8 @@ impl Recording {
         if self.apps(tc, target.ind_const, &result_args)? != result || telescope.result != result {
             return Self::unsupported("constructor does not match the shared telescope");
         }
-        self.ordered_locals(&field_binders, 0)?;
-        self.ordered_locals(&fields, ctx.min_depth)?;
+        self.ordered_locals(tc, &field_binders, 0)?;
+        self.ordered_locals(tc, &fields, ctx.min_depth)?;
 
         let constructor = self.apps(tc, ctor_const, &field_binders)?;
         let at_result = self.apps(tc, target.motive, result_indices)?;
@@ -658,8 +659,8 @@ impl Recording {
         };
         let hypotheses = self.build_hypotheses(tc, &hyp_ctx, &fields, &domain_suffix, serial)?;
         let hyps: Vec<_> = hypotheses.iter().filter_map(Recursion::local).collect();
-        self.ordered_locals(&hyps, min_depth)?;
-        let minor_binders_id = self.concat(&fields, &hyps)?;
+        self.ordered_locals(tc, &hyps, min_depth)?;
+        let minor_binders_id = self.concat_with(Some(tc), &fields, &hyps)?;
         let mut minor_binders = fields.clone();
         minor_binders.extend(&hyps);
         let minor_ty = self.close_telescope(tc, minor_result, &minor_binders, true)?;
@@ -735,7 +736,7 @@ impl Recording {
             &ctor.hypotheses,
         )?;
         ctor.premises.push((4, rank));
-        let rhs_binders = self.concat(prefix, &ctor.fields)?;
+        let rhs_binders = self.concat_with(Some(tc), prefix, &ctor.fields)?;
         let mut binders = prefix.to_vec();
         binders.extend(&ctor.fields);
         let rhs_body = self.apps(tc, ctor.minor, &ctor.fields)?;
@@ -783,12 +784,13 @@ impl Recording {
         Ok((locals, ty))
     }
 
-    pub(super) fn ordered_locals(&mut self, xs: &[E], d: u64) -> R<()> {
-        self.structural("locals-after-nil", &[("xs", 0), ("d", d)])?;
+    pub(super) fn ordered_locals(&mut self, tc: &TypeChecker<'_>, xs: &[E], d: u64) -> R<()> {
+        self.provide_structural(tc, "locals-after-nil", &[("xs", 0), ("d", d)])?;
         let mut p = 0;
         for &x in xs {
             let xs = self.expression_snoc(p, x);
-            self.structural(
+            self.provide_structural(
+                tc,
                 "locals-after-snoc",
                 &[("xs", xs), ("p", p), ("x", x as u64), ("d", d)],
             )?;
@@ -812,14 +814,15 @@ impl Recording {
         })
     }
 
-    fn array_contains(&mut self, x: E, entries: &[E]) -> R<bool> {
+    fn array_contains(&mut self, tc: &TypeChecker<'_>, x: E, entries: &[E]) -> R<bool> {
         let mut p = 0;
         let mut found = false;
-        self.structural("contains-nil", &[("xs", p), ("x", x as u64)])?;
+        self.provide_structural(tc, "contains-nil", &[("xs", p), ("x", x as u64)])?;
         for &tail in entries {
             let xs = self.expression_snoc(p, tail);
             let bit = found || x == tail;
-            self.structural(
+            self.provide_structural(
+                tc,
                 "contains-snoc",
                 &[
                     ("xs", xs),
@@ -855,6 +858,7 @@ impl Recording {
         let mut previous_domains = 0;
         let mut erasable = true;
         let mut rank = self.push(
+            tc,
             "family-fields-nil",
             &[
                 ("block", block),
@@ -875,7 +879,7 @@ impl Recording {
             let ExprNode::Sort(field_level) = tc.env.store.node(sort) else {
                 unreachable!()
             };
-            let visible = self.array_contains(x, ctx.indices)?;
+            let visible = self.array_contains(tc, x, ctx.indices)?;
             let next_erasable = erasable && (visible || tc.normalizes_to_zero(field_level));
             premises.push((0, rank));
             if !prop {
@@ -884,6 +888,7 @@ impl Recording {
             let next = self.expression_snoc(p, x);
             let domains = self.expression_snoc(previous_domains, domain);
             rank = self.push(
+                tc,
                 form,
                 &[
                     ("block", block),

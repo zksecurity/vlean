@@ -6,17 +6,23 @@ use crate::{
 use vlean_cert::SlotKind;
 
 impl Recording {
-    pub(super) fn record_level_params(&mut self, levels: &[L], start: u64) -> R<u64> {
+    pub(super) fn record_level_params(
+        &mut self,
+        tc: &TypeChecker<'_>,
+        levels: &[L],
+        start: u64,
+    ) -> R<u64> {
         let array = self.level_array(levels);
         let mut us = array;
         while let Some((p, u)) = self.level_arrays[us as usize] {
-            self.structural(
+            self.provide_structural(
+                tc,
                 "lparams-snoc",
                 &[("us", us), ("start", start), ("p", p), ("u", u as u64)],
             )?;
             us = p;
         }
-        self.structural("lparams-nil", &[("us", us), ("start", start)])?;
+        self.provide_structural(tc, "lparams-nil", &[("us", us), ("start", start)])?;
         Ok(array)
     }
 
@@ -57,7 +63,7 @@ impl Recording {
                 .iter()
                 .map(|&p| env.store.levels.param(p))
                 .collect();
-            let levels = r.record_level_params(&original, 0)?;
+
             let self_ty = env.store.cnst(ind.name, &original);
             let mut fields = HashMap::new();
             for ctor in ctors {
@@ -77,6 +83,7 @@ impl Recording {
                 }
             }
             let mut tc = TypeChecker::new(env, opts);
+            let levels = r.record_level_params(&tc, &original, 0)?;
             let prop = if r.sign(&tc, sort, true)? {
                 false
             } else if r.sign(&tc, sort, false)? {
@@ -105,11 +112,11 @@ impl Recording {
             let rec_levels: Vec<_> = rec
                 .lparams
                 .iter()
-                .map(|&p| env.store.levels.param(p))
+                .map(|&p| tc.env.store.levels.param(p))
                 .collect();
-            let rec_const = env.store.cnst(rec.name, &rec_levels);
-            r.record_level_params(&rec_levels, 0)?;
-            r.record_level_params(&rec_levels[shift..], shift as u64)?;
+            let rec_const = tc.env.store.cnst(rec.name, &rec_levels);
+            r.record_level_params(&tc, &rec_levels, 0)?;
+            r.record_level_params(&tc, &rec_levels[shift..], shift as u64)?;
             let constants: Vec<_> = names
                 .iter()
                 .map(|&n| env.store.cnst(n, &rec_levels[shift..]))
@@ -124,7 +131,7 @@ impl Recording {
                 }
             }
             for (j, (&entry, rule)) in constants.iter().zip(rules).enumerate() {
-                r.get_expr(ctors_id, j, entry)?;
+                r.get_expr(&tc, ctors_id, j, entry)?;
                 let tail = r.record_lam_prefix(&tc, rec.ty, rule.rhs, ctors.len() as u64 + 1)?;
                 if rule.nfields == 1 && !fields.contains_key(&rule.ctor) {
                     let ExprNode::Lam(_, body) = tc.env.store.node(tail) else {
@@ -153,7 +160,7 @@ impl Recording {
                 &[],
                 true,
                 rank_floor,
-                Some(&ind.lparams),
+                (None, Some(&ind.lparams)),
             )?;
             // Native admission is last so a witness failure never leaves members installed.
             crate::inductive::add_inductive(
@@ -201,6 +208,7 @@ impl Recording {
         self.optional_red(inferred, sort, red, 1, &mut premises)?;
         premises.push((2, self.level_leq(tc, level, 0, universe, 0)?));
         self.push(
+            tc,
             "ctor-field",
             &[
                 ("c", inductive as u64),
@@ -233,9 +241,10 @@ impl Recording {
             t = tb;
             e = eb;
         }
-        self.structural("lam-prefix-nil", &[("t", t as u64), ("e", e as u64)])?;
+        self.provide_structural(tc, "lam-prefix-nil", &[("t", t as u64), ("e", e as u64)])?;
         for (t, lam, tb, eb, n) in frames.into_iter().rev() {
-            self.structural(
+            self.provide_structural(
+                tc,
                 "lam-prefix-step",
                 &[
                     ("t", t as u64),
@@ -258,7 +267,8 @@ impl Recording {
             if !matches!(tc.env.store.node(a), ExprNode::BVar(j) if u64::from(j) == i) {
                 return Self::unsupported("recursor recursive call argument");
             }
-            self.structural(
+            self.provide_structural(
+                tc,
                 "bvar-app-snoc",
                 &[
                     ("e", e as u64),
@@ -273,7 +283,7 @@ impl Recording {
         if e != head {
             return Self::unsupported("recursor recursive call head");
         }
-        self.structural("bvar-app-nil", &[("head", head as u64), ("index", n)])
+        self.provide_structural(tc, "bvar-app-nil", &[("head", head as u64), ("index", n)])
     }
 }
 
@@ -339,7 +349,7 @@ impl Recording {
                 ("params", params),
                 ("raw", u64::from(raw)),
             ];
-            let mut rank = r.push("open-tele-nil", &base, &[], true)?;
+            let mut rank = r.push(&tc, "open-tele-nil", &base, &[], true)?;
             for (index, &binder) in binders.iter().enumerate() {
                 let (pi, red) = if raw {
                     (cursor, None)
@@ -392,7 +402,7 @@ impl Recording {
                                 "telescope does not use the shared parameter",
                             );
                         }
-                        r.get_expr(params, index, local)?;
+                        r.get_expr(&tc, params, index, local)?;
                         if r.occurs(tc, domain, mode.block)? {
                             return Self::unsupported("shared parameter domain mentions the block");
                         }
@@ -418,7 +428,7 @@ impl Recording {
                         ("shared", u64::from(shared)),
                     ]);
                 }
-                rank = r.push("open-tele-snoc", &fields, &premises, true)?;
+                rank = r.push(&tc, "open-tele-snoc", &fields, &premises, true)?;
                 locals.push(local);
                 prefix = xs;
                 cursor = result;
@@ -468,10 +478,11 @@ impl Recording {
             }
             let block = r.expression_array(members);
             let parameter_array = r.expression_array(params);
-            r.get_expr(block, i, members[i])?;
+            r.get_expr(&tc, block, i, members[i])?;
             let (spine_head, whole) = r.record_spine(tc, e)?;
             debug_assert_eq!(spine_head, head);
-            r.structural(
+            r.provide_structural(
+                &tc,
                 "ind-args-base",
                 &[("params", parameter_array), ("block", block)],
             )?;
@@ -483,7 +494,8 @@ impl Recording {
                     return Self::unsupported("block occurrence in an inductive index");
                 }
                 let xs = r.expression_snoc(prefix, index);
-                r.structural(
+                r.provide_structural(
+                    &tc,
                     "ind-args-snoc",
                     &[
                         ("args", xs),
@@ -499,7 +511,8 @@ impl Recording {
                 prefix == whole || crate::lenient::skip(crate::lenient::Check::ForgeApplication)
             );
             let levels = r.level_array(universes);
-            r.structural(
+            r.provide_structural(
+                &tc,
                 "ind-app",
                 &[
                     ("e", e as u64),
@@ -524,11 +537,12 @@ impl Recording {
             frames.push((e, func, arg));
             e = func;
         }
-        self.structural_once("spine-head", &[("e", e as u64), ("as", 0)])?;
+        self.structural_once(Some(tc), "spine-head", &[("e", e as u64), ("as", 0)])?;
         let mut prefix = 0;
         for (application, func, arg) in frames.into_iter().rev() {
             let args = self.expression_snoc(prefix, arg);
             self.structural_once(
+                Some(tc),
                 "spine-app",
                 &[
                     ("e", application as u64),

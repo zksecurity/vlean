@@ -99,7 +99,7 @@ impl Recording {
             )?;
             let full_args = tc.env.store.app_args(terminal);
             let indices = full_args[ctx.params.len()..].to_vec();
-            let full_indices = self.concat(ctx.params, &indices)?;
+            let full_indices = self.concat_with(Some(tc), ctx.params, &indices)?;
             if self.apps(tc, target_type.ind_const, &full_args)? != terminal {
                 return Self::unsupported("recursive field has a different result family");
             }
@@ -162,7 +162,7 @@ impl Recording {
         }
         let mut premises = vec![(1, telescope.rank)];
         self.optional_red(cursor, terminal, red, 2, &mut premises)?;
-        self.ordered_locals(&args, ctx.min_depth)?;
+        self.ordered_locals(tc, &args, ctx.min_depth)?;
         if self.array_occurs(tc, &telescope.domains, ctx.members)?
             && !crate::lenient::skip(crate::lenient::Check::ForgeArgumentDomains)
         {
@@ -238,7 +238,7 @@ impl Recording {
             }
             form
         };
-        self.structural(form, &row)?;
+        self.provide_structural(tc, form, &row)?;
         self.memo_insert(key, 0);
         Ok(())
     }
@@ -263,7 +263,7 @@ impl Recording {
             ("hyps", hyps),
             ("calls", call_array),
         ]);
-        let mut rank = self.push("family-hyps-nil", &row, &[], true)?;
+        let mut rank = self.push(tc, "family-hyps-nil", &row, &[], true)?;
         let mut recursive = false;
         for ((&x, &domain), hypothesis) in fields.iter().zip(domains).zip(hypotheses) {
             let previous_domains = domain_array;
@@ -327,7 +327,7 @@ impl Recording {
                 }
             };
             row.extend([("hyps", hyps), ("calls", call_array)]);
-            rank = self.push(form, &row, &premises, true)?;
+            rank = self.push(tc, form, &row, &premises, true)?;
         }
         Ok((calls, recursive, rank))
     }

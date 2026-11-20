@@ -11,7 +11,7 @@ impl Recording {
         let (form, out) = if let ExprNode::Const(name, _) = tc.env.store.node(head) {
             fields.push(("c", name as u64));
             if let Some(inner) = tc.env.type_annotation(e) {
-                self.get_expr(args, 0, inner)?;
+                self.get_expr(tc, args, 0, inner)?;
                 let out = self.strip_annotations(tc, inner)?;
                 fields.extend([("inner", inner as u64), ("out", out as u64)]);
                 ("annotation-step", out)
@@ -21,7 +21,7 @@ impl Recording {
         } else {
             ("annotation-leaf", e)
         };
-        self.structural(form, &fields)?;
+        self.provide_structural(tc, form, &fields)?;
         self.memo_insert(key, out as u64);
         Ok(out)
     }
@@ -35,12 +35,13 @@ impl Recording {
         let block = self.expression_array(members);
         let mut prefix = 0;
         let mut found = false;
-        self.structural("array-occurs-nil", &[("xs", prefix), ("block", block)])?;
+        self.provide_structural(tc, "array-occurs-nil", &[("xs", prefix), ("block", block)])?;
         for &e in entries {
             let head = self.occurs(tc, e, members)?;
             let next = found || head;
             let xs = self.expression_snoc(prefix, e);
-            self.structural(
+            self.provide_structural(
+                tc,
                 "array-occurs-snoc",
                 &[
                     ("xs", xs),

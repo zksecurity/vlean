@@ -110,7 +110,7 @@ impl Recording {
         let lps = types[0].lparams.clone();
         self.set_scope(lps.clone());
         let outer_levels: Vec<_> = lps.iter().map(|&n| tc.env.store.levels.param(n)).collect();
-        let levels = self.record_level_params(&outer_levels, 0)?;
+        let levels = self.record_level_params(&tc, &outer_levels, 0)?;
         let ConstKind::Induct { num_params, .. } = types[0].kind else {
             unreachable!()
         };
@@ -212,8 +212,14 @@ impl Nested<'_, '_> {
                     .map(|(name, value)| (name.to_string(), Field::Digest(*value))),
             )
             .collect();
-        self.r
-            .push_fields(name, fields, premises, schema.ranked, floor, source)
+        self.r.push_fields(
+            name,
+            fields,
+            premises,
+            schema.ranked,
+            floor,
+            (Some(&self.tc), source),
+        )
     }
 
     fn slot_name(&self, e: E) -> N {
@@ -240,7 +246,7 @@ impl Nested<'_, '_> {
         if closed != term {
             return Recording::unsupported("nested parameter opening changed the original term");
         }
-        self.r.ordered_locals(&locals, 0)?;
+        self.r.ordered_locals(&self.tc, &locals, 0)?;
         Ok((body, locals))
     }
 
@@ -261,9 +267,11 @@ impl Nested<'_, '_> {
         } else {
             ("lam-tail-nil", "lam-tail-step")
         };
-        self.r.structural(nil, &[("t", current as u64)])?;
+        self.r
+            .provide_structural(&self.tc, nil, &[("t", current as u64)])?;
         for (cursor, body, n) in frames.into_iter().rev() {
-            self.r.structural(
+            self.r.provide_structural(
+                &self.tc,
                 step,
                 &[
                     ("t", cursor as u64),
@@ -280,12 +288,14 @@ impl Nested<'_, '_> {
         let mut reversed = Vec::new();
         let mut p = 0;
         let mut prev = 0;
-        self.r.structural("reverse-nil", &[("xs", 0)])?;
+        self.r
+            .provide_structural(&self.tc, "reverse-nil", &[("xs", 0)])?;
         for &x in xs {
             let args = self.r.expression_array(&[x]);
-            let out = self.r.concat(&[x], &reversed)?;
+            let out = self.r.concat_with(Some(&self.tc), &[x], &reversed)?;
             let xs = self.r.expression_snoc(p, x);
-            self.r.structural(
+            self.r.provide_structural(
+                &self.tc,
                 "reverse-snoc",
                 &[
                     ("xs", xs),
@@ -329,8 +339,11 @@ impl Nested<'_, '_> {
             ExprNode::FVar(_) => self.clear(self.tc.env.store.local_decl(e).unwrap().ty, hidden)?,
             _ => {}
         }
-        self.r
-            .structural("scope-clear", &[("e", e as u64), ("hidden", hidden)])?;
+        self.r.provide_structural(
+            &self.tc,
+            "scope-clear",
+            &[("e", e as u64), ("hidden", hidden)],
+        )?;
         self.r.memo_insert(key, 1);
         Ok(())
     }

@@ -53,7 +53,7 @@ impl Recording {
         };
         let (eta_target, red) = if matches!(tc.env.store.node(eta_target), ExprNode::NatLit(_)) {
             let (ctor, step) = self.expand_nat_literal(tc, eta_target)?;
-            (ctor, self.compose(major, eta_target, ctor, red, step)?)
+            (ctor, self.compose(tc, major, eta_target, ctor, red, step)?)
         } else {
             (eta_target, red)
         };
@@ -96,10 +96,10 @@ impl Recording {
         let (ctor_prefix, fields) = major_args.split_at(field_start);
         let (_, args_id) = self.record_spine(tc, e)?;
         let (_, ctor_args_id) = self.record_spine(tc, reduced)?;
-        let before = self.concat(prefix, indices)?;
+        let before = self.concat_with(Some(tc), prefix, indices)?;
         let through = self.expression_snoc(before, major);
-        self.concat(&args[..major_pos + 1], tail)?;
-        self.concat(ctor_prefix, fields)?;
+        self.concat_with(Some(tc), &args[..major_pos + 1], tail)?;
+        self.concat_with(Some(tc), ctor_prefix, fields)?;
         let prefix_app = self.apps(tc, rhs, prefix)?;
         let field_app = self.apps(tc, prefix_app, fields)?;
         let out = self.apps(tc, field_app, tail)?;
@@ -163,7 +163,14 @@ impl Recording {
             self.optional_red(major, reduced, red, 1, &mut premises)?;
             "red-iota"
         };
-        let rank = self.push_in_scope(name, &row, &premises, true, 0, Some(&info.lparams))?;
+        let rank = self.push_in_scope(
+            name,
+            &row,
+            &premises,
+            true,
+            0,
+            (Some(tc), Some(&info.lparams)),
+        )?;
         Ok((out, rank))
     }
 
@@ -213,8 +220,8 @@ impl Recording {
         let (_, ctor_args) = self.record_spine(tc, mk)?;
         let prefix = self.expression_array(&args[..position]);
         for i in 0..2 {
-            self.get_expr(prefix, i, args[i])?;
-            self.get_expr(ctor_args, i, elements[i])?;
+            self.get_expr(tc, prefix, i, args[i])?;
+            self.get_expr(tc, ctor_args, i, elements[i])?;
             self.optional_eq(tc, args[i], elements[i], 3 + i, &mut ps)?;
         }
         let ExprNode::Const(_, us) = tc.env.store.node(head) else {
@@ -231,15 +238,16 @@ impl Recording {
         }
         let through = self.expression_snoc(prefix, major);
         let rest = &args[position + 1..];
-        self.concat(&args[..=position], rest)?;
+        self.concat_with(Some(tc), &args[..=position], rest)?;
         let tail = self.expression_array(rest);
         let f = args[3];
         let x = elements[2];
-        self.get_expr(prefix, 3, f)?;
-        self.get_expr(ctor_args, 2, x)?;
+        self.get_expr(tc, prefix, 3, f)?;
+        self.get_expr(tc, ctor_args, 2, x)?;
         let fx = tc.env.store.app(f, x);
         let out = self.apps(tc, fx, rest)?;
         let rank = self.push(
+            tc,
             name,
             &[
                 ("c", info.name as u64),
@@ -290,7 +298,7 @@ impl Recording {
         let Some((parameters, indices)) = all.split_at_checked(params) else {
             return Self::unsupported("K major type is missing parameters");
         };
-        self.concat(parameters, indices)?;
+        self.concat_with(Some(tc), parameters, indices)?;
         let indices = self.expression_array(indices);
         premises.push((2, infer));
         self.optional_red(ty, family, red, 3, premises)?;

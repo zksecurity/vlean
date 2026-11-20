@@ -223,11 +223,19 @@ impl Recording {
             ExprNode::Const(c, _) => Some(tc.env.get(c).unwrap().lparams.as_slice()),
             _ => None,
         };
-        let rank = self.push_in_scope(&format!("{prefix}-{suffix}"), &fs, &ps, true, 0, source)?;
+        let rank = self.push_in_scope(
+            &format!("{prefix}-{suffix}"),
+            &fs,
+            &ps,
+            true,
+            0,
+            (Some(tc), source),
+        )?;
         Ok((ty, rank))
     }
     pub(super) fn compose(
         &mut self,
+        tc: &TypeChecker<'_>,
         e: E,
         mid: E,
         out: E,
@@ -240,6 +248,7 @@ impl Recording {
         match (first, second) {
             (Some(a), Some(b)) if e != mid && mid != out => self
                 .push(
+                    tc,
                     "red-trans",
                     &[("e", e as u64), ("e1", mid as u64), ("e2", out as u64)],
                     &[(0, a), (1, b)],
@@ -296,7 +305,7 @@ impl Recording {
                     &[(0, q), (1, q)],
                     true,
                     0,
-                    Some(&info.lparams),
+                    (Some(tc), Some(&info.lparams)),
                 )?;
                 Ok((out, Some(r)))
             }
@@ -307,6 +316,7 @@ impl Recording {
                 }
                 let out = tc.env.store.app(fp, a);
                 let rank = self.push(
+                    tc,
                     "red-app",
                     &[
                         ("e", e as u64),
@@ -378,7 +388,7 @@ impl Recording {
             let (mid, first) = self.reduce_explained(tc, e, false, stuck)?;
             if mid != e {
                 let (out, second) = self.reduce_explained(tc, mid, true, stuck)?;
-                return Ok((out, self.compose(e, mid, out, first, second)?));
+                return Ok((out, self.compose(tc, e, mid, out, first, second)?));
             }
             if let Some((out, rank)) = self.try_literal_successor(tc, e)? {
                 return Ok((out, Some(rank)));
@@ -386,7 +396,7 @@ impl Recording {
             if tc.is_delta(e).is_some() {
                 let (mid, first) = self.delta_step(tc, e)?;
                 let (out, second) = self.reduce_explained(tc, mid, true, stuck)?;
-                return Ok((out, self.compose(e, mid, out, first, second)?));
+                return Ok((out, self.compose(tc, e, mid, out, first, second)?));
             }
             if matches!(
                 tc.env.store.node(tc.env.store.app_fn(e)),
@@ -395,7 +405,7 @@ impl Recording {
                 let (mid, first) = self.unfold_recorded(tc, e, stuck)?;
                 if mid != e {
                     let (out, second) = self.reduce_explained(tc, mid, true, stuck)?;
-                    return Ok((out, self.compose(e, mid, out, first, second)?));
+                    return Ok((out, self.compose(tc, e, mid, out, first, second)?));
                 }
             }
             return Ok((e, None));
@@ -405,6 +415,7 @@ impl Recording {
                 let out = self.instantiate(tc, b, &[v], 0)?;
                 let args = self.expression_array(&[v]);
                 let r = self.push(
+                    tc,
                     "red-zeta",
                     &[
                         ("e", e as u64),
@@ -425,6 +436,7 @@ impl Recording {
                 if fp != f {
                     let out = tc.env.store.app(fp, a);
                     let r = self.push(
+                        tc,
                         "red-app",
                         &[
                             ("e", e as u64),
@@ -441,6 +453,7 @@ impl Recording {
                     let out = self.instantiate(tc, b, &[a], 0)?;
                     let args = self.expression_array(&[a]);
                     let r = self.push(
+                        tc,
                         "red-beta",
                         &[
                             ("e", e as u64),
@@ -496,7 +509,7 @@ impl Recording {
             return Ok((e, None));
         }
         let (out, second) = self.reduce_explained(tc, mid, delta, stuck)?;
-        let r = self.compose(e, mid, out, first, second)?;
+        let r = self.compose(tc, e, mid, out, first, second)?;
         Ok((out, r))
     }
 }

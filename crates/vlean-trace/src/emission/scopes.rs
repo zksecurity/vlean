@@ -104,9 +104,13 @@ impl Recording {
     }
 
     pub(crate) fn validate_scopes(&self, tc: &TypeChecker<'_>, start: usize) -> R<()> {
+        self.validate_events(tc, &self.rules[start..])
+    }
+
+    pub(super) fn validate_events(&self, tc: &TypeChecker<'_>, events: &[RecordedRule]) -> R<()> {
         // Mappings, arrays and the arena are immutable throughout this validation pass.
         let mut checked = HashSet::new();
-        for event in &self.rules[start..] {
+        for event in events {
             let schema = vlean_cert::schema::catalog()
                 .rule(&event.instance.rule)
                 .unwrap();

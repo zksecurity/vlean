@@ -30,7 +30,7 @@ impl Recording {
             let (da, db) = (digit(&ad, 0), digit(&bd, 0));
             fields.extend([("da", da), ("db", db), ("dv", digit(&vd, 0))]);
             fields.extend(limb_fields(da, db, 0, 0));
-            return self.structural("nat-product-small", &fields);
+            return self.provide_structural(tc, "nat-product-small", &fields);
         }
         let swap = ad.len() > bd.len();
         let (outer, inner, digits, bs, multiplier) = if swap {
@@ -40,7 +40,8 @@ impl Recording {
         };
         let mut value = BigUint::default();
         let mut acc = tc.env.store.nat_lit(value.clone());
-        self.structural(
+        self.provide_structural(
+            tc,
             "nat-product-start",
             &[
                 ("a", outer as u64),
@@ -64,7 +65,7 @@ impl Recording {
                 ("v", out as u64),
                 ("da", da),
             ];
-            self.structural("nat-product-inner-start", &common)?;
+            self.provide_structural(tc, "nat-product-inner-start", &common)?;
             let mut carry = 0;
             for j in 0..(prev.len() + 1).max(bs.len()).max(ds.len()) {
                 let db = digit(&bs, j);
@@ -80,17 +81,17 @@ impl Recording {
                     ("next", next),
                 ]);
                 row.extend(limb_fields(da, db, du, carry));
-                self.structural("nat-product-inner-step", &row)?;
+                self.provide_structural(tc, "nat-product-inner-step", &row)?;
                 carry = next;
             }
             let mut row = common.to_vec();
             row.extend([("a", outer as u64), ("i", i as u64)]);
-            self.structural("nat-product-step", &row)?;
+            self.provide_structural(tc, "nat-product-step", &row)?;
             acc = out;
             prev = ds;
         }
         fields.push(("swap", swap as u64));
-        self.structural("nat-product-complete", &fields)
+        self.provide_structural(tc, "nat-product-complete", &fields)
     }
 }
 
@@ -105,7 +106,7 @@ impl Recording {
         let base = tc.env.store.nats[id as usize].clone();
         let mut value = BigUint::from(1u32);
         let mut u = tc.env.store.nat_lit(value.clone());
-        self.structural("nat-power-zero", &[("a", a as u64), ("v", u as u64)])?;
+        self.provide_structural(tc, "nat-power-zero", &[("a", a as u64), ("v", u as u64)])?;
         let mut prev = 0u32;
         for i in (0..32 - k.leading_zeros()).rev() {
             let prefix = k >> i;
@@ -132,7 +133,8 @@ impl Recording {
                 sq
             };
             fields.push(("v", u as u64));
-            self.structural(
+            self.provide_structural(
+                tc,
                 if odd {
                     "nat-power-odd"
                 } else {

@@ -26,7 +26,7 @@ impl Recording {
                     let u = *ls
                         .get(i)
                         .ok_or_else(|| KernelError::operational("universe arity".into()))?;
-                    self.get_level(us, i, u)?;
+                    self.get_level(tc, us, i, u)?;
                     fs.extend([("i", i as u64), ("u", u as u64)]);
                     ("linstl-param", u)
                 }
@@ -59,19 +59,19 @@ impl Recording {
         if name != "linstl-skip" && name != "linstl-param" {
             fs.push(("l_prime", out as u64));
         }
-        self.structural_scoped(ps, name, &fs)?;
+        self.structural_scoped(tc, ps, name, &fs)?;
         Ok(out)
     }
-    pub(super) fn get_level(&mut self, a: u64, i: usize, e: L) -> R<()> {
+    pub(super) fn get_level(&mut self, tc: &TypeChecker<'_>, a: u64, i: usize, e: L) -> R<()> {
         let key = self.key("lget", &[], vec![a, i as u64, e as u64]);
         if self.memo.contains_key(&key) {
             return Ok(());
         }
-        self.get_level_uncached(a, i, e)?;
+        self.get_level_uncached(tc, a, i, e)?;
         self.memo_insert(key, 0);
         Ok(())
     }
-    fn get_level_uncached(&mut self, a: u64, i: usize, e: L) -> R<()> {
+    fn get_level_uncached(&mut self, tc: &TypeChecker<'_>, a: u64, i: usize, e: L) -> R<()> {
         let Some((p, tail)) = self.level_arrays[a as usize] else {
             return Err(KernelError::operational("level array index".into()));
         };
@@ -86,13 +86,13 @@ impl Recording {
         }
         let last = i + 1 == len;
         if !last {
-            self.get_level(p, i, e)?;
+            self.get_level(tc, p, i, e)?;
         }
         let mut fs = vec![("a", a), ("p", p), ("e", e as u64), ("i", i as u64)];
         if !last {
             fs.push(("tail", tail as u64));
         }
-        self.structural(if last { "lget-last" } else { "lget-prev" }, &fs)
+        self.provide_structural(tc, if last { "lget-last" } else { "lget-prev" }, &fs)
     }
     pub(super) fn linst_array(
         &mut self,
@@ -120,7 +120,12 @@ impl Recording {
     ) -> R<Vec<L>> {
         let us = self.level_array(ls);
         let mut out = vec![];
-        self.structural_scoped(ps, "linsta-nil", &[("vs", 0), ("us", us), ("vs_prime", 0)])?;
+        self.structural_scoped(
+            tc,
+            ps,
+            "linsta-nil",
+            &[("vs", 0), ("us", us), ("vs_prime", 0)],
+        )?;
         for (i, &u) in vs.iter().enumerate() {
             let up = self.linst(tc, u, ps, ls)?;
             let p = self.level_array(&vs[..i]);
@@ -129,6 +134,7 @@ impl Recording {
             let v = self.level_array(&vs[..=i]);
             let vp = self.level_array(&out);
             self.structural_scoped(
+                tc,
                 ps,
                 "linsta-snoc",
                 &[
@@ -195,7 +201,7 @@ impl Recording {
             }
             _ => return Ok(false),
         };
-        self.structural(name, &fs)?;
+        self.provide_structural(tc, name, &fs)?;
         Ok(true)
     }
     fn sign_value(tc: &TypeChecker<'_>, l: L) -> Option<bool> {
@@ -299,7 +305,7 @@ impl Recording {
         if matches!(name, "lsub-succ" | "lsub-max" | "lsub-imax") {
             fs.push(("l_prime", out as u64));
         }
-        self.structural(name, &fs)?;
+        self.provide_structural(tc, name, &fs)?;
         Ok(out)
     }
     /// Construct the level-order certificate, including case splits for unresolved imax.
@@ -447,7 +453,7 @@ impl Recording {
                 _ => return Err(KernelError::not_applicable("level inequality is false")),
             }
         };
-        self.push(name, &fs, &ps, true)
+        self.push(tc, name, &fs, &ps, true)
     }
     pub(super) fn level_eq_array(
         &mut self,
@@ -458,7 +464,7 @@ impl Recording {
         if us.len() != vs.len() {
             return Err(KernelError::operational("universe arity".into()));
         }
-        let mut r = self.push("lvleqa-nil", &[("us", 0), ("vs", 0)], &[], true)?;
+        let mut r = self.push(tc, "lvleqa-nil", &[("us", 0), ("vs", 0)], &[], true)?;
         for i in 0..us.len() {
             let p = self.level_array(&us[..i]);
             let pp = self.level_array(&vs[..i]);
@@ -467,6 +473,7 @@ impl Recording {
             let uv = self.level_leq(tc, us[i], 0, vs[i], 0)?;
             let vu = self.level_leq(tc, vs[i], 0, us[i], 0)?;
             r = self.push(
+                tc,
                 "lvleqa-snoc",
                 &[
                     ("us", u),

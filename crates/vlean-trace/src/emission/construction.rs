@@ -3,16 +3,25 @@ use super::*;
 impl Recording {
     /// Record concatenation of two snoc arrays in their current universe scope.
     pub fn concat(&mut self, left: &[E], right: &[E]) -> R<u64> {
+        self.concat_with(None, left, right)
+    }
+    pub(super) fn concat_with(
+        &mut self,
+        tc: Option<&TypeChecker<'_>>,
+        left: &[E],
+        right: &[E],
+    ) -> R<u64> {
         self.atomic(|r| {
             let a = r.expression_array(left);
             let mut b = 0;
             let mut out = a;
-            r.structural_once("concat-nil", &[("a", a), ("b", b)])?;
+            r.structural_once(tc, "concat-nil", &[("a", a), ("b", b)])?;
             for &x in right {
                 let (p, q) = (b, out);
                 b = r.expression_snoc(p, x);
                 out = r.expression_snoc(q, x);
                 r.structural_once(
+                    tc,
                     "concat-snoc",
                     &[
                         ("a", a),
@@ -33,12 +42,13 @@ impl Recording {
         self.atomic(|r| {
             let mut xs = 0;
             let mut out = head;
-            r.structural_once("apps-nil", &[("f", head as u64), ("xs", 0)])?;
+            r.structural_once(Some(tc), "apps-nil", &[("f", head as u64), ("xs", 0)])?;
             for &x in args {
                 let (p, g) = (xs, out);
                 xs = r.expression_snoc(p, x);
                 out = tc.env.store.app(g, x);
                 r.structural_once(
+                    Some(tc),
                     "apps-snoc",
                     &[
                         ("f", head as u64),
@@ -109,11 +119,11 @@ impl Recording {
             } else {
                 "close-lam-snoc"
             };
-            r.structural(nil_rule, &[("e", current as u64), ("xs", 0)])?;
+            r.provide_structural(tc, nil_rule, &[("e", current as u64), ("xs", 0)])?;
             for frame in frames.into_iter().rev() {
                 let mut fields = frame.to_vec();
                 fields.push(("out", current as u64));
-                r.structural(snoc_rule, &fields)?;
+                r.provide_structural(tc, snoc_rule, &fields)?;
             }
             Ok(current)
         })

@@ -152,7 +152,7 @@ impl Recording {
                 .skip(1)
                 .map(|&p| env.store.levels.param(p))
                 .collect();
-            r.record_level_params(&levels, 1)?;
+            r.record_level_params(&TypeChecker::new(env, opts), &levels, 1)?;
             let rank = r.push_with_floor(
                 "adm-empty",
                 &[("c", ind.name as u64), ("r", rec.name as u64)],
@@ -306,7 +306,13 @@ mod tests {
         let mut r = Recording::new();
         let before = r.clone();
         assert!(r
-            .push("infer-check", &[("e", 0), ("T", 0)], &[(0, u64::MAX)], true)
+            .push_with_floor(
+                "infer-check",
+                &[("e", 0), ("T", 0)],
+                &[(0, u64::MAX)],
+                true,
+                0
+            )
             .unwrap_err()
             .0
             .contains("overflow"));

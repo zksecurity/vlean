@@ -40,7 +40,7 @@ impl Recording {
         } else {
             "red-nat-zero"
         };
-        Ok((out, Some(self.push(rule, &fields, &[(0, rank)], true)?)))
+        Ok((out, Some(self.push(tc, rule, &fields, &[(0, rank)], true)?)))
     }
 
     fn literal_operand(tc: &mut TypeChecker<'_>, argument: E) -> R<(E, u32)> {
@@ -126,7 +126,10 @@ impl Recording {
             ];
             let mut premises = vec![(0, r.constant_fact_rank(info)?)];
             r.literal_equality(tc, a, pred, 1, &mut premises)?;
-            Ok((out, r.push("red-nat-succ-lit", &fields, &premises, true)?))
+            Ok((
+                out,
+                r.push(tc, "red-nat-succ-lit", &fields, &premises, true)?,
+            ))
         })
     }
 
@@ -172,7 +175,7 @@ impl Recording {
                             ("v", out as u64),
                             ("kind", kind as u64),
                         ];
-                        r.structural("nat-logic-nil", &common)?;
+                        r.provide_structural(tc, "nat-logic-nil", &common)?;
                         let ds = [m, n, v].map(|id| tc.env.store.nat_digits(id));
                         for i in 0..ds.iter().map(Vec::len).max().unwrap() {
                             let mut row = common.to_vec();
@@ -182,7 +185,7 @@ impl Recording {
                                     ds.iter().map(|d| u64::from(d.get(i).copied().unwrap_or(0))),
                                 ),
                             );
-                            r.structural("nat-logic-step", &row)?;
+                            r.provide_structural(tc, "nat-logic-step", &row)?;
                         }
                         ["red-nat-land", "red-nat-lor", "red-nat-xor"][kind]
                     } else if matches!(name, "shiftLeft" | "shiftRight") {
@@ -302,7 +305,7 @@ impl Recording {
                 r.literal_equality(tc, a, left, 0, &mut premises)?;
                 r.literal_equality(tc, b, right, 1, &mut premises)?;
                 fields.extend(aux);
-                Ok((out, r.push(rule, &fields, &premises, true)?))
+                Ok((out, r.push(tc, rule, &fields, &premises, true)?))
             });
         }
         if let Some(name @ ("ble" | "beq" | "sub")) = operation {
@@ -379,7 +382,7 @@ impl Recording {
                 fields.push(("e_prime", out as u64));
                 r.literal_equality(tc, a, left, 0, &mut premises)?;
                 r.literal_equality(tc, b, right, 1, &mut premises)?;
-                Ok((out, r.push(rule, &fields, &premises, true)?))
+                Ok((out, r.push(tc, rule, &fields, &premises, true)?))
             });
         }
         if tc.env.prims.nat_ops.get(&id) != Some(&"add") {
@@ -407,6 +410,7 @@ impl Recording {
             r.optional_red(a, left, left_red, 0, &mut premises)?;
             r.optional_red(b, right, right_red, 1, &mut premises)?;
             let rank = r.push(
+                tc,
                 "red-nat-add",
                 &[
                     ("e", e as u64),
@@ -462,7 +466,7 @@ impl Recording {
         let [[left, right, sum], [a, b, result]] =
             [literals.map(|(e, _)| e), literals.map(|(_, d)| d)];
         let fields = [("a", left as u64), ("b", right as u64), ("sum", sum as u64)];
-        self.structural("nat-add-nil", &fields)?;
+        self.provide_structural(tc, "nat-add-nil", &fields)?;
         let [a, b, result] = [a, b, result].map(|i| tc.env.store.nat_digits(i));
         let mut carry = 0;
         for i in 0..a.len().max(b.len()).max(result.len()) {
@@ -478,7 +482,7 @@ impl Recording {
                 ("carry", carry),
                 ("next", next),
             ]);
-            self.structural("nat-add-snoc", &row)?;
+            self.provide_structural(tc, "nat-add-snoc", &row)?;
             carry = next;
         }
         Ok(())

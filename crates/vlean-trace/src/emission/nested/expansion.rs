@@ -78,10 +78,14 @@ impl Nested<'_, '_> {
                         "ordered expansion differs from the native constructor",
                     );
                 }
-                self.r.get_expr(raw_id, j, raw)?;
+                self.r.get_expr(&self.tc, raw_id, j, raw)?;
                 let private_entry = self.shadow_ctors[offset + j];
-                self.r
-                    .get_expr(self.value("shadow_ctors"), offset + j, private_entry)?;
+                self.r.get_expr(
+                    &self.tc,
+                    self.value("shadow_ctors"),
+                    offset + j,
+                    private_entry,
+                )?;
                 let entry = if original {
                     self.public_ctors[offset + j]
                 } else {
@@ -94,13 +98,14 @@ impl Nested<'_, '_> {
                 };
                 if original {
                     self.r
-                        .get_expr(self.value("public_ctors"), offset + j, entry)?;
+                        .get_expr(&self.tc, self.value("public_ctors"), offset + j, entry)?;
                 } else {
                     let pos = offset - self.public_ctors.len() + j;
                     self.r
-                        .get_expr(self.value("source_ctors"), pos, source_entry)?;
-                    self.r.get_expr(sources, j, source_entry)?;
-                    self.r.get_expr(self.value("ctor_recipes"), pos, recipe)?;
+                        .get_expr(&self.tc, self.value("source_ctors"), pos, source_entry)?;
+                    self.r.get_expr(&self.tc, sources, j, source_entry)?;
+                    self.r
+                        .get_expr(&self.tc, self.value("ctor_recipes"), pos, recipe)?;
                 }
                 let params = self.r.expression_array(&params);
                 let mut step = fields.clone();
@@ -128,18 +133,23 @@ impl Nested<'_, '_> {
                     0,
                 )?;
             }
-            self.r.get_expr(self.value("shadows"), i, self.shadows[i])?;
+            self.r
+                .get_expr(&self.tc, self.value("shadows"), i, self.shadows[i])?;
             let mut premises = vec![(0, scan), (1, self.private_rank), (2, visit)];
             if original {
                 let entry = self.originals[i];
-                self.r.get_expr(self.value("block"), i, entry)?;
+                self.r.get_expr(&self.tc, self.value("block"), i, entry)?;
                 fields.extend([
                     ("c", self.slot_name(entry) as u64),
                     ("original_entry", entry as u64),
                 ]);
             } else {
-                self.r
-                    .get_expr(self.value("templates"), i - self.originals.len(), recipe)?;
+                self.r.get_expr(
+                    &self.tc,
+                    self.value("templates"),
+                    i - self.originals.len(),
+                    recipe,
+                )?;
                 premises.push((3, source_rank));
             }
             self.visits.push((scan, before, public_offset, offset));
@@ -185,8 +195,10 @@ impl Nested<'_, '_> {
                         .iter()
                         .position(|&entry| self.slot_name(entry) == name)
                         .unwrap();
-                    self.r.get_expr(self.value("block"), i, self.originals[i])?;
-                    self.r.get_expr(self.value("shadows"), i, self.shadows[i])?;
+                    self.r
+                        .get_expr(&self.tc, self.value("block"), i, self.originals[i])?;
+                    self.r
+                        .get_expr(&self.tc, self.value("shadows"), i, self.shadows[i])?;
                     let target = self.slot_name(self.shadows[i]);
                     fields.extend([
                         ("i", i as u64),
@@ -309,7 +321,7 @@ impl Nested<'_, '_> {
                 .emit("nested-site-short", &args, &[], &[(0, source_rank)], 0)
                 .map(Site::Miss);
         };
-        self.r.concat(arguments, indices)?;
+        self.r.concat_with(Some(&self.tc), arguments, indices)?;
         let arguments_id = self.r.expression_array(arguments);
         let indices_id = self.r.expression_array(indices);
         args.extend([("params", arguments_id), ("indices", indices_id)]);
@@ -341,7 +353,8 @@ impl Nested<'_, '_> {
             KernelError::operational("nested site has no compiled auxiliary".into())
         })?;
         let recipe = self.templates[i];
-        self.r.get_expr(self.value("templates"), i, recipe)?;
+        self.r
+            .get_expr(&self.tc, self.value("templates"), i, recipe)?;
         let position = all.iter().position(|&c| c == name).unwrap();
         let levels = self.tc.env.store.llist(lvls).to_vec();
         let us = self.r.level_array(&levels);
@@ -370,7 +383,8 @@ impl Nested<'_, '_> {
         };
         let target_pos = self.originals.len() + i;
         let entry = self.shadows[target_pos];
-        self.r.get_expr(self.value("shadows"), target_pos, entry)?;
+        self.r
+            .get_expr(&self.tc, self.value("shadows"), target_pos, entry)?;
         let target = self.slot_name(entry);
         let target_head = self.tc.env.store.cnst(target, &self.outer_levels);
         let applied = self.r.apps(&mut self.tc, target_head, params)?;
@@ -408,7 +422,8 @@ impl Nested<'_, '_> {
         for i in 0..self.cursor {
             let entry = self.templates[i];
             let tail = self.binder_tail(entry, self.np, false)?;
-            self.r.get_expr(self.value("templates"), i, entry)?;
+            self.r
+                .get_expr(&self.tc, self.value("templates"), i, entry)?;
             let other =
                 self.boundary
                     .digest_expression(self.tc.env, tail, &self.outer_scope, &[])?;
@@ -466,16 +481,21 @@ impl Nested<'_, '_> {
             .collect();
             fields.insert("specs".into(), Field::Digests(opening.specs.to_vec()));
             self.r
-                .push_fields("block-type", fields, &[], false, 0, None)?;
+                .push_fields("block-type", fields, &[], false, 0, (Some(&self.tc), None))?;
             let source = self.tc.env.get(name).unwrap().clone();
             let (out, checked) =
                 self.copy_member(&source, &source, i, None, levels, args, params, opening)?;
             let pos = self.cursor + i;
             let recipe = self.templates[pos];
             let entry = self.shadows[self.originals.len() + pos];
-            self.r.get_expr(self.value("templates"), pos, recipe)?;
             self.r
-                .get_expr(self.value("shadows"), self.originals.len() + pos, entry)?;
+                .get_expr(&self.tc, self.value("templates"), pos, recipe)?;
+            self.r.get_expr(
+                &self.tc,
+                self.value("shadows"),
+                self.originals.len() + pos,
+                entry,
+            )?;
             let head = self.tc.env.store.cnst(name, levels);
             let app = self.r.apps(&mut self.tc, head, args)?;
             if self.r.close_telescope(&mut self.tc, app, params, false)? != recipe {
@@ -532,8 +552,8 @@ impl Nested<'_, '_> {
             ];
             let mut copy_rank = self.emit("nested-ctors-nil", &ctx, &[], &[], 0)?;
             for j in 0..raw.len() {
-                self.r.get_expr(raw_id, j, raw[j])?;
-                self.r.get_expr(source_id, j, sources[j])?;
+                self.r.get_expr(&self.tc, raw_id, j, raw[j])?;
+                self.r.get_expr(&self.tc, source_id, j, sources[j])?;
                 let mut values = ctx.to_vec();
                 values.extend([
                     ("j", j as u64),
@@ -596,7 +616,7 @@ impl Nested<'_, '_> {
         let out = self
             .r
             .close_telescope(&mut self.tc, instance, params, true)?;
-        self.r.ordered_locals(params, 0)?;
+        self.r.ordered_locals(&self.tc, params, 0)?;
         let rank = self.r.constant_fact_rank(member)?;
         let base = [
             ("c", parent.name as u64),

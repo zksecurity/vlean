@@ -54,15 +54,18 @@ impl Nested<'_, '_> {
             .ok_or_else(|| KernelError::operational("invalid nested recursor universes".into()))?;
         let shifted = self
             .r
-            .record_level_params(&self.outer_levels, large as u64)?;
+            .record_level_params(&self.tc, &self.outer_levels, large as u64)?;
         let originals = &self.shadows[..types.len()];
         let aux_types = self.shadows[types.len()..].to_vec();
         let original_ctors = &self.shadow_ctors[..self.public_ctors.len()];
         let aux_ctors = self.shadow_ctors[self.public_ctors.len()..].to_vec();
-        self.r.concat(originals, &aux_types)?;
-        self.r.concat(original_ctors, &aux_ctors)?;
-        self.r.concat(originals, original_ctors)?;
-        self.r.concat(&self.originals, &self.public_ctors)?;
+        self.r.concat_with(Some(&self.tc), originals, &aux_types)?;
+        self.r
+            .concat_with(Some(&self.tc), original_ctors, &aux_ctors)?;
+        self.r
+            .concat_with(Some(&self.tc), originals, original_ctors)?;
+        self.r
+            .concat_with(Some(&self.tc), &self.originals, &self.public_ctors)?;
         let shadow_recs = self
             .copy
             .recs
@@ -77,13 +80,15 @@ impl Nested<'_, '_> {
             .collect::<Vec<_>>();
         let ordinary = [originals, original_ctors].concat();
         let public = [&self.originals[..], &self.public_ctors[..]].concat();
-        let alias_id = self.r.concat(&ordinary, &shadow_recs)?;
-        let public_id = self.r.concat(&public, &public_recs)?;
+        let alias_id = self
+            .r
+            .concat_with(Some(&self.tc), &ordinary, &shadow_recs)?;
+        let public_id = self.r.concat_with(Some(&self.tc), &public, &public_recs)?;
         let aliases = [&ordinary[..], &shadow_recs].concat();
         let public = [&public[..], &public_recs].concat();
         let aux_names = [&aux_types[..], &aux_ctors].concat();
-        let aux_id = self.r.concat(&aux_types, &aux_ctors)?;
-        let hidden = self.r.concat(&aliases, &aux_names)?;
+        let aux_id = self.r.concat_with(Some(&self.tc), &aux_types, &aux_ctors)?;
+        let hidden = self.r.concat_with(Some(&self.tc), &aliases, &aux_names)?;
         let ConstKind::Induct { is_rec, .. } = self.copy.types[0].kind else {
             unreachable!()
         };
@@ -148,11 +153,12 @@ impl Nested<'_, '_> {
             if rules.len() != exported.len() {
                 return Recording::unsupported("nested recursor omitted a computation rule");
             }
-            self.r.get_expr(self.value("shadows"), i, self.shadows[i])?;
             self.r
-                .get_expr(self.value("shadow_recs"), i, shadow_recs[i])?;
+                .get_expr(&self.tc, self.value("shadows"), i, self.shadows[i])?;
             self.r
-                .get_expr(self.value("public_recs"), i, public_recs[i])?;
+                .get_expr(&self.tc, self.value("shadow_recs"), i, shadow_recs[i])?;
+            self.r
+                .get_expr(&self.tc, self.value("public_recs"), i, public_recs[i])?;
             let common = vec![
                 ("i", i as u64),
                 ("parent", parent.name as u64),
@@ -204,9 +210,14 @@ impl Nested<'_, '_> {
                 } else {
                     self.value("source_ctors")
                 };
-                self.r
-                    .get_expr(self.value("shadow_ctors"), position_i, private_entry)?;
                 self.r.get_expr(
+                    &self.tc,
+                    self.value("shadow_ctors"),
+                    position_i,
+                    private_entry,
+                )?;
+                self.r.get_expr(
+                    &self.tc,
                     original,
                     if i < types.len() {
                         position_i
@@ -299,7 +310,8 @@ impl Nested<'_, '_> {
                 .fields
                 .insert("last".into(), Field::Integer(last));
         }
-        self.r.structural(
+        self.r.provide_structural(
+            &self.tc,
             "admission-span",
             &[
                 ("owner", self.value("block")),
@@ -519,8 +531,8 @@ impl Nested<'_, '_> {
             let from = names.aliases[i];
             let to = names.public[i];
             let new = self.slot_name(to);
-            self.r.get_expr(self.value("aliases"), i, from)?;
-            self.r.get_expr(self.value("targets"), i, to)?;
+            self.r.get_expr(&self.tc, self.value("aliases"), i, from)?;
+            self.r.get_expr(&self.tc, self.value("targets"), i, to)?;
             fields.extend([
                 ("i", i as u64),
                 ("from", from as u64),
@@ -597,7 +609,7 @@ impl Nested<'_, '_> {
         let Some((leading, rest)) = inputs.split_at_checked(params.len()) else {
             return Recording::unsupported("auxiliary application is missing parameters");
         };
-        self.r.concat(leading, rest)?;
+        self.r.concat_with(Some(&self.tc), leading, rest)?;
         let (array, entry, recipes, recipe) = if ctor {
             (
                 self.value("aux_ctors"),
@@ -613,11 +625,11 @@ impl Nested<'_, '_> {
                 self.templates[i],
             )
         };
-        self.r.get_expr(array, i, entry)?;
+        self.r.get_expr(&self.tc, array, i, entry)?;
         // The recipes are stored in the original block's universe scope.
         let current = self.r.scope().to_vec();
         self.r.set_scope(self.outer_scope.clone());
-        self.r.get_expr(recipes, i, recipe)?;
+        self.r.get_expr(&self.tc, recipes, i, recipe)?;
         self.r.set_scope(current);
         let instance = self.r.instantiate_lparams(
             &mut self.tc,
@@ -644,7 +656,8 @@ impl Nested<'_, '_> {
         ]);
         let (form, applied) = if ctor {
             let source = self.source_ctors[i];
-            self.r.get_expr(self.value("ctor_sources"), i, source)?;
+            self.r
+                .get_expr(&self.tc, self.value("ctor_sources"), i, source)?;
             let external = self.slot_name(source);
             let (container, arguments) = self.r.record_spine(&self.tc, app)?;
             let ExprNode::Const(_, levels) = self.tc.env.store.node(container) else {

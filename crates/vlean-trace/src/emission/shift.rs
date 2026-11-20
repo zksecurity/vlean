@@ -33,7 +33,7 @@ impl Recording {
         let inputs = [("a", left as u64), ("v", result as u64), ("q", q), ("s", s)];
         let mut nil = inputs.to_vec();
         nil.push(("dir", u64::from(right)));
-        self.structural("nat-shift-nil", &nil)?;
+        self.provide_structural(tc, "nat-shift-nil", &nil)?;
         let at =
             |i: Option<u64>| u64::from(i.and_then(|i| a.get(i as usize)).copied().unwrap_or(0));
         let end = if right { len - q } else { len + q + 1 };
@@ -55,7 +55,8 @@ impl Recording {
                 ("bl", db % split),
                 ("bh", db / split),
             ]);
-            self.structural(
+            self.provide_structural(
+                tc,
                 if right {
                     "nat-shift-right"
                 } else {

@@ -40,6 +40,7 @@ impl Recording {
             xs = tail;
         }
         let mut rank = self.push(
+            tc,
             "string-list-nil",
             &[
                 ("s", s as u64),
@@ -51,6 +52,7 @@ impl Recording {
         )?;
         for (i, (xs, tail, scalar)) in cells.into_iter().enumerate().rev() {
             rank = self.push(
+                tc,
                 "string-list-cons",
                 &[
                     ("s", s as u64),
@@ -65,6 +67,7 @@ impl Recording {
         }
         let (ty, checked) = self.infer(tc, s, false)?;
         rank = self.push(
+            tc,
             "string-expand",
             &[
                 ("s", s as u64),
@@ -106,6 +109,7 @@ impl Recording {
         self.optional_red(expanded, normalized, red, 1, &mut ps)?;
         self.optional_eq(tc, normalized, b, 2, &mut ps)?;
         self.push(
+            tc,
             "defeq-string",
             &[
                 ("a", a as u64),

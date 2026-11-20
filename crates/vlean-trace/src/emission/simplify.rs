@@ -119,7 +119,7 @@ impl Recording {
         if name != "linsts-skip" {
             fs.push(("e_prime", out as u64));
         }
-        self.structural_scoped(ps, name, &fs)?;
+        self.structural_scoped(tc, ps, name, &fs)?;
         Ok(out)
     }
 
@@ -152,7 +152,7 @@ impl Recording {
                     let u = *ls
                         .get(i)
                         .ok_or_else(|| KernelError::operational("universe arity".into()))?;
-                    self.get_level(us, i, u)?;
+                    self.get_level(tc, us, i, u)?;
                     fs.extend([("i", i as u64), ("u", u as u64)]);
                     ("linstls-param", u)
                 }
@@ -193,7 +193,7 @@ impl Recording {
         if !matches!(name, "linstls-skip" | "linstls-param") {
             fs.push(("l_prime", out as u64));
         }
-        self.structural_scoped(ps, name, &fs)?;
+        self.structural_scoped(tc, ps, name, &fs)?;
         Ok(out)
     }
 
@@ -207,7 +207,12 @@ impl Recording {
         }
         let us = self.level_array(ls);
         let mut out = vec![];
-        self.structural_scoped(ps, "linstas-nil", &[("vs", 0), ("us", us), ("vs_prime", 0)])?;
+        self.structural_scoped(
+            tc,
+            ps,
+            "linstas-nil",
+            &[("vs", 0), ("us", us), ("vs_prime", 0)],
+        )?;
         for (i, &u) in vs.iter().enumerate() {
             let up = self.linstls(tc, u, ps, ls)?;
             let p = self.level_array(&vs[..i]);
@@ -216,6 +221,7 @@ impl Recording {
             let v = self.level_array(&vs[..=i]);
             let vp = self.level_array(&out);
             self.structural_scoped(
+                tc,
                 ps,
                 "linstas-snoc",
                 &[
@@ -242,7 +248,8 @@ impl Recording {
         let (base, k) = match tc.env.store.levels.node(l) {
             LevelNode::Succ(a) => {
                 let (base, k) = self.loffset(tc, a)?;
-                self.structural(
+                self.provide_structural(
+                    tc,
                     "loffset-succ",
                     &[
                         ("l", l as u64),
@@ -254,7 +261,7 @@ impl Recording {
                 (base, k + 1)
             }
             _ => {
-                self.structural("loffset-base", &[("l", l as u64)])?;
+                self.provide_structural(tc, "loffset-base", &[("l", l as u64)])?;
                 (l, 0)
             }
         };
@@ -307,7 +314,7 @@ impl Recording {
         if case != MaxCase::Same {
             fs.push(("b", b as u64));
         }
-        self.structural(name, &fs)?;
+        self.provide_structural(tc, name, &fs)?;
         self.memo_insert(key, 0);
         Ok(out)
     }
@@ -317,7 +324,8 @@ impl Recording {
         let out = tc.env.store.levels.mk(LevelNode::Max(a, b));
         let key = self.key("lmaxs", &[], vec![a as u64, b as u64, out as u64]);
         if !self.memo.contains_key(&key) {
-            self.structural(
+            self.provide_structural(
+                tc,
                 "lmax-plain",
                 &[("a", a as u64), ("b", b as u64), ("out", out as u64)],
             )?;
@@ -363,7 +371,7 @@ impl Recording {
                 "limax-plain"
             }
         };
-        self.structural(name, &fs)?;
+        self.provide_structural(tc, name, &fs)?;
         self.memo_insert(key, 0);
         Ok(out)
     }
@@ -373,7 +381,8 @@ impl Recording {
         let out = tc.env.store.levels.mk(LevelNode::IMax(a, b));
         let key = self.key("limaxs", &[], vec![a as u64, b as u64, out as u64]);
         if !self.memo.contains_key(&key) {
-            self.structural(
+            self.provide_structural(
+                tc,
                 "limax-plain",
                 &[("a", a as u64), ("b", b as u64), ("out", out as u64)],
             )?;

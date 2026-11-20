@@ -52,7 +52,7 @@ impl Recording {
             return Self::unsupported("projection type has a different head or arity");
         }
         let (params, indices) = args.split_at(np);
-        self.concat(params, indices)?;
+        self.concat_with(Some(tc), params, indices)?;
         let shifted = self.instantiate_lparams(tc, k.ty, &k.lparams, &us)?;
 
         let mut result_fields = vec![
@@ -84,6 +84,7 @@ impl Recording {
         let mut cursor = shifted;
         let mut prefix = 0;
         let mut cursor_rank = self.push(
+            tc,
             "proj-cursor-nil",
             &[
                 &cursor_fields[..],
@@ -129,7 +130,7 @@ impl Recording {
             } else {
                 "proj-cursor-field"
             };
-            cursor_rank = self.push(form, &row, &premises, true)?;
+            cursor_rank = self.push(tc, form, &row, &premises, true)?;
             cursor = out;
             prefix = args;
         }
@@ -157,8 +158,8 @@ impl Recording {
         } else {
             "proj-result-data"
         };
-        let result_rank = self.push(form, &result_fields, &result_premises, true)?;
-        self.concat(params, &fields)?;
+        let result_rank = self.push(tc, form, &result_fields, &result_premises, true)?;
+        self.concat_with(Some(tc), params, &fields)?;
         let params = self.expression_array(params);
         let indices = self.expression_array(indices);
         let fields = self.expression_array(&fields);
@@ -202,7 +203,7 @@ impl Recording {
             &premises,
             true,
             0,
-            Some(&k.lparams),
+            (Some(tc), Some(&k.lparams)),
         )?;
         Ok((result, rank))
     }
@@ -273,7 +274,7 @@ impl Recording {
         };
         let mut premises = vec![(1, self.constant_fact_rank(k)?)];
         let (_, args) = self.record_spine(tc, major)?;
-        self.get_expr(args, index, out)?;
+        self.get_expr(tc, args, index, out)?;
         let mut row = vec![
             ("e", e as u64),
             ("x", target as u64),
@@ -298,7 +299,7 @@ impl Recording {
             self.optional_red(target, major, red, 0, &mut premises)?;
             "red-proj"
         };
-        let rank = self.push(rule, &row, &premises, true)?;
+        let rank = self.push(tc, rule, &row, &premises, true)?;
         Ok((out, rank))
     }
 }

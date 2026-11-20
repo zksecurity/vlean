@@ -34,6 +34,8 @@ mod nested;
 mod occurrence;
 mod product;
 mod projection;
+mod projection_key;
+mod providers;
 mod rollback;
 mod scopes;
 mod shift;
@@ -113,6 +115,7 @@ pub struct Recording {
     last_admission_rank: u64,
     arena_retention: Option<crate::expr::ArenaRetention>,
     certificate: bool,
+    providers: providers::Providers,
     judgments: Option<Judgments>,
     memo: HashMap<MemoKey, u64>,
     memo_arrays: HashMap<MemoKey, Vec<L>>,
@@ -169,12 +172,13 @@ impl Recording {
     }
     fn push(
         &mut self,
+        tc: &TypeChecker<'_>,
         name: &str,
         fields: &[(&str, u64)],
         premises: &[(usize, u64)],
         ranked: bool,
     ) -> R<u64> {
-        self.push_with_floor(name, fields, premises, ranked, 0)
+        self.push_in_scope(name, fields, premises, ranked, 0, (Some(tc), None))
     }
     /// Optional diagnostic resource cap; default recording remains unbounded.
     pub fn set_row_limit(&mut self, limit: Option<usize>) {
@@ -193,7 +197,7 @@ impl Recording {
         ranked: bool,
         floor: u64,
     ) -> R<u64> {
-        self.push_in_scope(name, fields, premises, ranked, floor, None)
+        self.push_in_scope(name, fields, premises, ranked, floor, (None, None))
     }
     fn push_in_scope(
         &mut self,
@@ -202,7 +206,7 @@ impl Recording {
         premises: &[(usize, u64)],
         ranked: bool,
         floor: u64,
-        source_scope: Option<&[N]>,
+        context: (Option<&TypeChecker<'_>>, Option<&[N]>),
     ) -> R<u64> {
         self.push_fields(
             name,
@@ -213,7 +217,7 @@ impl Recording {
             premises,
             ranked,
             floor,
-            source_scope,
+            context,
         )
     }
 
@@ -224,20 +228,10 @@ impl Recording {
         premises: &[(usize, u64)],
         ranked: bool,
         floor: u64,
-        source_scope: Option<&[N]>,
+        context: (Option<&TypeChecker<'_>>, Option<&[N]>),
     ) -> R<u64> {
         #[cfg(feature = "recorder-metrics")]
         metrics::update(|m| m.row_attempts += 1);
-        if self
-            .row_limit
-            .is_some_and(|limit| self.rules.len() >= limit)
-        {
-            self.row_limit_hit = true;
-            return Err(KernelError::operational(format!(
-                "recording row limit exceeded: {}",
-                self.row_limit.unwrap()
-            )));
-        }
         let rank = if ranked {
             Some(
                 premises
@@ -263,26 +257,70 @@ impl Recording {
         vlean_cert::schema::catalog()
             .validate_rule_shape(&instance)
             .map_err(|e| KernelError::operational(e.to_string()))?;
-        self.rules.push(RecordedRule {
+        let event = RecordedRule {
             instance,
             scope: self.scope.clone(),
-            source_scope: source_scope.map(<[_]>::to_vec),
-        });
+            source_scope: context.1.map(<[_]>::to_vec),
+        };
+        if let Some(tc) = context.0.filter(|_| self.certificate) {
+            let data = identity::Inputs {
+                store: &tc.env.store,
+                locals: &self.free_variables,
+                expressions: &self.expression_arrays,
+                levels: &self.level_arrays,
+            };
+            if let Some(previous) = self.providers.record(&event, &data)? {
+                self.validate_events(tc, std::slice::from_ref(&event))?;
+                return Ok(previous);
+            }
+        }
+        if self
+            .row_limit
+            .is_some_and(|limit| self.rules.len() >= limit)
+        {
+            self.row_limit_hit = true;
+            return Err(KernelError::operational(format!(
+                "recording row limit exceeded: {}",
+                self.row_limit.unwrap()
+            )));
+        }
+        self.rules.push(event);
         Ok(rank.unwrap_or(0))
     }
+    #[cfg(test)]
     fn structural(&mut self, name: &str, fields: &[(&str, u64)]) -> R<()> {
-        self.push(name, fields, &[], false).map(|_| ())
+        self.push_with_floor(name, fields, &[], false, 0)
+            .map(|_| ())
     }
-    fn structural_scoped(&mut self, source: &[N], name: &str, fields: &[(&str, u64)]) -> R<()> {
-        self.push_in_scope(name, fields, &[], false, 0, Some(source))
+    fn provide_structural(
+        &mut self,
+        tc: &TypeChecker<'_>,
+        name: &str,
+        fields: &[(&str, u64)],
+    ) -> R<()> {
+        self.push(tc, name, fields, &[], false).map(|_| ())
+    }
+    fn structural_scoped(
+        &mut self,
+        tc: &TypeChecker<'_>,
+        source: &[N],
+        name: &str,
+        fields: &[(&str, u64)],
+    ) -> R<()> {
+        self.push_in_scope(name, fields, &[], false, 0, (Some(tc), Some(source)))
             .map(|_| ())
     }
     /// Each of these deterministic structural rows provides an ordinary lookup fact.
     /// Include all fields and the universe scope in the transaction's memo key.
-    fn structural_once(&mut self, name: &'static str, fields: &[(&str, u64)]) -> R<()> {
+    fn structural_once(
+        &mut self,
+        tc: Option<&TypeChecker<'_>>,
+        name: &'static str,
+        fields: &[(&str, u64)],
+    ) -> R<()> {
         let key = self.key(name, &[], fields.iter().map(|(_, value)| *value).collect());
         if !self.memo.contains_key(&key) {
-            self.structural(name, fields)?;
+            self.push_in_scope(name, fields, &[], false, 0, (tc, None))?;
             self.memo_insert(key, 0);
         }
         Ok(())
@@ -374,6 +412,7 @@ impl Default for Recording {
             last_admission_rank: 0,
             arena_retention: None,
             certificate: false,
+            providers: Default::default(),
             judgments: None,
             memo: HashMap::new(),
             memo_arrays: HashMap::new(),

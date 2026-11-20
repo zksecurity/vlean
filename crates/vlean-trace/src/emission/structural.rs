@@ -32,7 +32,7 @@ impl Recording {
             match tc.env.store.node(e) {
                 ExprNode::BVar(i) if i >= k && ((i - k) as usize) < xs.len() => {
                     let x = xs[(i - k) as usize];
-                    self.get_expr(s, (i - k) as usize, x)?;
+                    self.get_expr(tc, s, (i - k) as usize, x)?;
                     fs.extend([("i", i as u64), ("x", x as u64)]);
                     ("inst-var", x)
                 }
@@ -101,19 +101,19 @@ impl Recording {
         if name != "inst-skip" && name != "inst-var" {
             fs.push(("e_prime", out as u64));
         }
-        self.structural(name, &fs)?;
+        self.provide_structural(tc, name, &fs)?;
         Ok(out)
     }
-    pub(super) fn get_expr(&mut self, a: u64, i: usize, e: E) -> R<()> {
+    pub(super) fn get_expr(&mut self, tc: &TypeChecker<'_>, a: u64, i: usize, e: E) -> R<()> {
         let key = self.key("get", &[], vec![a, i as u64, e as u64]);
         if self.memo.contains_key(&key) {
             return Ok(());
         }
-        self.get_expr_uncached(a, i, e)?;
+        self.get_expr_uncached(tc, a, i, e)?;
         self.memo_insert(key, 0);
         Ok(())
     }
-    fn get_expr_uncached(&mut self, a: u64, i: usize, e: E) -> R<()> {
+    fn get_expr_uncached(&mut self, tc: &TypeChecker<'_>, a: u64, i: usize, e: E) -> R<()> {
         let Some((p, tail)) = self.expression_arrays[a as usize] else {
             return Err(KernelError::operational("array index".into()));
         };
@@ -128,13 +128,13 @@ impl Recording {
         }
         let last = i + 1 == len;
         if !last {
-            self.get_expr(p, i, e)?;
+            self.get_expr(tc, p, i, e)?;
         }
         let mut fs = vec![("a", a), ("p", p), ("e", e as u64), ("i", i as u64)];
         if !last {
             fs.push(("tail", tail as u64));
         }
-        self.structural(if last { "get-last" } else { "get-prev" }, &fs)
+        self.provide_structural(tc, if last { "get-last" } else { "get-prev" }, &fs)
     }
     pub fn abstract_vars(
         &mut self,
@@ -191,7 +191,7 @@ impl Recording {
                     let ty = tc.env.store.local_decl(e).unwrap().ty;
                     fs.extend([("A", ty as u64), ("fv_level", self.fvb(tc, e)? - 1)]);
                     if let Some(j) = xs.iter().position(|&x| x == e) {
-                        self.get_expr(s, j, e)?;
+                        self.get_expr(tc, s, j, e)?;
                         fs.push(("j", j as u64));
                         ("abs-hit", tc.env.store.bvar(k + j as u32))
                     } else {
@@ -254,7 +254,7 @@ impl Recording {
         if name != "abs-skip" && name != "abs-keep" {
             fs.push(("e_prime", out as u64));
         }
-        self.structural(name, &fs)?;
+        self.provide_structural(tc, name, &fs)?;
         Ok(out)
     }
     pub fn instantiate_lparams(
@@ -371,7 +371,7 @@ impl Recording {
         if name != "linst-skip" {
             fs.push(("e_prime", out as u64));
         }
-        self.structural_scoped(ps, name, &fs)?;
+        self.structural_scoped(tc, ps, name, &fs)?;
         Ok(out)
     }
 }
