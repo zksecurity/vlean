@@ -406,6 +406,41 @@ mod tests {
         Ok(())
     }
     #[test]
+    fn explicit_after_shape_opens_batch_occurrences_and_individual_entries() -> Result<()> {
+        use tree::AfterItem;
+        let e = entry(1);
+        let x = leaf(&e);
+        let root = h::node(&x, &h::node(&x, &x));
+        let mut m = Manifest {
+            before: vec![Token::Empty],
+            before_root: h::to_u32s(&h::empty()),
+            library_base: None,
+            subtrees: vec![],
+            batches: vec![vec![e.clone()], vec![e.clone()]],
+            after: Some(vec![
+                AfterItem::Batch(0),
+                AfterItem::Entry(e),
+                AfterItem::Batch(1),
+                AfterItem::Branch,
+                AfterItem::Branch,
+            ]),
+            after_root: h::to_u32s(&root),
+        };
+        for (i, directions) in [vec![false], vec![false, true], vec![true, true]]
+            .into_iter()
+            .enumerate()
+        {
+            let (e, path) = m.leaf_opening(i)?;
+            assert_eq!(fold(leaf(&e), &path), root);
+            assert!(path.iter().map(|s| s.current_on_right).eq(directions));
+        }
+        assert_eq!(m.batch_opening(1, 0)?.len(), 2);
+        assert!(m.leaf_opening(3).is_err());
+        m.after.as_mut().unwrap()[2] = AfterItem::Batch(0);
+        assert!(m.batch_opening(0, 0).is_err());
+        Ok(())
+    }
+    #[test]
     fn manifest_must_reject_invalid_shapes_digests_and_lists() {
         use serde_json::{json, Value};
         let e = entry(1);
