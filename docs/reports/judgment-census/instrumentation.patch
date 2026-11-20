@@ -1,0 +1,565 @@
+--- a/src/boundary.rs
++++ b/src/boundary.rs
+@@ -76,7 +76,7 @@
+                 )?;
+             }
+         }
+-        let mut import_cores = Vec::with_capacity(cert.imports.len());
++        let mut import_chain = hash::ZERO;
+         let mut imports = Vec::new();
+         for import in &cert.imports {
+             let core = hash::core(
+@@ -84,7 +84,7 @@
+                 &canonical(import.info)?,
+                 &canonical(import.axioms)?,
+             );
+-            import_cores.push(core);
++            import_chain = hash::compress(&import_chain, &core);
+             imports.push(Core {
+                 address: import.address,
+                 info: import.info,
+@@ -105,7 +105,7 @@
+         }
+         Ok(CheckedBatch {
+             imports,
+-            import_chain: hash::to_u32s(&hash::import_fold(&import_cores)?),
++            import_chain: hash::to_u32s(&import_chain),
+             exports,
+             export_root: hash::to_u32s(&hash::export_tree(&cores)),
+         })
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -122,6 +122,7 @@
+     let mut facts = ranked::Facts::default();
+     let mut spans = BTreeSet::new();
+     for (index, row) in certificate.rules.iter().enumerate() {
++        trace::set(index as i64);
+         let checked = (|| {
+             catalog().validate_rule_shape(row)?;
+             let schema = catalog().rule(&row.rule).expect("checked rule name");
+@@ -171,7 +172,15 @@
+                                 seeds.segments.push((n("i"), n("offset"), n("nctors")))
+                             }
+                             "nested-spec-root" => {
+-                                seeds.root = Some(digest_field(&row.fields, "chain")?);
++                                let u = stores.level_arrays.get(n("levels"))?.len;
++                                let types = stores.expression_arrays.get(n("block"))?.len;
++                                let chain = digest_field(&row.fields, "chain")?;
++                                seeds.root = Some(hash::block_address_from_chain(
++                                    u,
++                                    n("np"),
++                                    types,
++                                    &chain,
++                                )?);
+                             }
+                             _ => seeds.arrays = Some((n("public_ctors"), n("public_recs"))),
+                         }
+@@ -195,25 +204,27 @@
+         require(previous < first, "overlapping admission spans")?;
+         previous = last;
+     }
+-    // A later family can hash an earlier nested type. Its address is a claim
+-    // checked by its publication row in ranked replay, as in the K witness.
+-    for (block, seeds) in &nested {
+-        ranked::seed_publication(&stores, &mut hashes, *block, seeds)?;
+-    }
+     blocks.sort_unstable_by_key(|&(rank, index, _)| (rank, index));
+     let families = vlean_cert::inductive::Families::new(&certificate.rules)?;
+     for (_, index, row) in blocks {
++        trace::set(index as i64);
+         let checked = match row.rule.as_str() {
+             "adm-family-block" => hashes.family_block(&stores, row, &families),
+             _ => hashes.direct_block(&stores, row),
+         };
+         checked.map_err(|error| rule_error(index, row, error))?;
+     }
++    // Nested member addresses are claims checked by their publication rows in replay.
++    for (block, seeds) in &nested {
++        ranked::seed_publication(&stores, &mut hashes, *block, seeds)?;
++    }
+     for (index, row) in unranked {
++        trace::set(index as i64);
+         structural
+             .validate(row, &stores, &mut hashes)
+             .map_err(|error| rule_error(index, row, error))?;
+     }
++    trace::set(-2);
+     boundary.bind_imports(certificate, &stores, &mut hashes, &mut facts)?;
+     // Ordinary premises use strict ranks. At the seal, replay constructors,
+     // member recursors, and then the completed block.
+@@ -226,6 +237,7 @@
+         (rank, phase, index)
+     });
+     for (rank, index, row) in ranked {
++        trace::set(index as i64);
+         facts
+             .validate(row, rank, &mut stores, &structural, &mut hashes)
+             .map_err(|error| rule_error(index, row, error))?;
+@@ -244,10 +256,6 @@
+             let _ = digest_field(&row.fields, name)?;
+             continue;
+         }
+-        if *kind == FieldType::Digests {
+-            // The block opening checks the length and canonicalizes every digest.
+-            continue;
+-        }
+         let id = number(&row.fields, name);
+         match kind {
+             FieldType::Expression => {
+@@ -271,8 +279,58 @@
+             FieldType::Natural => {
+                 natural(id)?;
+             }
+-            FieldType::Digest | FieldType::Digests => unreachable!(),
++            FieldType::Digest => unreachable!(),
+         }
+     }
+     Ok(())
+ }
++
++pub mod trace {
++    use rustc_hash::{FxHashMap, FxHashSet};
++    use std::cell::{Cell, RefCell};
++    use std::fmt::Debug;
++    use std::hash::Hash;
++    thread_local! {
++        static CUR: Cell<i64> = const { Cell::new(-1) };
++        static KEYS: RefCell<FxHashMap<String, u32>> = RefCell::new(FxHashMap::default());
++        static PROV: RefCell<Vec<i64>> = const { RefCell::new(Vec::new()) };
++        static NEED: RefCell<Vec<(i64, u32)>> = const { RefCell::new(Vec::new()) };
++    }
++    pub fn set(i: i64) { CUR.with(|c| c.set(i)); }
++    fn key(s: String) -> u32 {
++        KEYS.with(|k| {
++            let mut k = k.borrow_mut();
++            let n = k.len() as u32;
++            let id = *k.entry(s).or_insert(n);
++            if id == n { PROV.with(|p| p.borrow_mut().push(i64::MIN)); }
++            id
++        })
++    }
++    pub fn provide(s: String) {
++        let id = key(s);
++        let cur = CUR.with(|c| c.get());
++        PROV.with(|p| { let mut p = p.borrow_mut(); if p[id as usize] == i64::MIN { p[id as usize] = cur; } });
++    }
++    pub fn need(s: String) {
++        let id = key(s);
++        let cur = CUR.with(|c| c.get());
++        NEED.with(|n| n.borrow_mut().push((cur, id)));
++    }
++    pub(crate) fn jins<K: Debug + Hash + Eq>(set: &mut FxHashSet<K>, k: K) -> bool {
++        provide(format!("R{k:?}"));
++        set.insert(k)
++    }
++    pub(crate) fn jhas<K: Debug + Hash + Eq>(set: &FxHashSet<K>, k: &K) -> bool {
++        need(format!("R{k:?}"));
++        set.contains(k)
++    }
++    /// (consumer row, provider row, key is ranked). Provider -2 = import boundary; i64::MIN = none.
++    pub fn take() -> Vec<(i64, i64, bool)> {
++        let need = NEED.with(|n| std::mem::take(&mut *n.borrow_mut()));
++        let prov = PROV.with(|p| std::mem::take(&mut *p.borrow_mut()));
++        let keys = KEYS.with(|k| std::mem::take(&mut *k.borrow_mut()));
++        let mut ranked = vec![false; prov.len()];
++        for (s, id) in keys { ranked[id as usize] = s.starts_with('R'); }
++        need.into_iter().map(|(c, id)| (c, prov[id as usize], ranked[id as usize])).collect()
++    }
++}
+--- a/src/ranked/family.rs
++++ b/src/ranked/family.rs
+@@ -264,9 +264,7 @@
+             )?;
+         }
+         require(
+-            self.facts
+-                .judgments
+-                .contains(&(Fact::FamilyType(block, id, last), first)),
++            crate::trace::jhas(&self.facts.judgments, &(Fact::FamilyType(block, id, last), first)),
+             "missing staged inductive type",
+         )?;
+         self.family_entry("block", "ind_entry", id)?;
+--- a/src/ranked/nested/publish.rs
++++ b/src/ranked/nested/publish.rs
+@@ -154,9 +154,8 @@
+                 "duplicate name in the public nested block",
+             )?;
+             hashes.finish_nested_member(stores, id, info)?;
+-            self.judgments
+-                .insert((Fact::ConstType(id, slot.u, slot.ty), rank));
+-            self.judgments.insert((Fact::Admitted(id), rank));
++            crate::trace::jins(&mut self.judgments, (Fact::ConstType(id, slot.u, slot.ty), rank));
++            crate::trace::jins(&mut self.judgments, (Fact::Admitted(id), rank));
+             match interface {
+                 Interface::Inductive(data) => self.inductive(id, data, rank),
+                 Interface::Constructor(np, fields) => self.constructor(id, np, fields, rank),
+@@ -303,17 +302,13 @@
+         let types = self.stores.expression_arrays.get(block)?.len;
+         let u = self.stores.level_arrays.get(levels)?.len;
+         require(
+-            chain == hash::from_u32s(seal.root),
++            hash::block_address_from_chain(u, np, types, &chain)? == hash::from_u32s(seal.root),
+             "nested publication chain does not hash to the block root",
+         )?;
+         Ok(Publication {
+             block,
+             ax: n("ax"),
+-            given: vec![Link::Outer(
+-                seal,
+-                [0, 0, 0],
+-                hash::to_u32s(&hash::header(hash::tag::ADDR_BLOCK, &[u, np, types])?),
+-            )],
++            given: vec![Link::Outer(seal, [0, 0, 0], hash::to_u32s(&hash::ZERO))],
+             needed: vec![Link::Outer(
+                 seal,
+                 [count, ctors, nminors],
+@@ -382,11 +377,16 @@
+                         1,
+                         Fact::NestedCtorSpec(
+                             seal.block,
+-                            [i, offset, nctors, nctors],
++                            [i, offset, nctors],
+                             hash::to_u32s(&ctor_spec),
+                         ),
+                     )?;
+-                    hash::compress(&spec, &ctor_spec)
++                    let member = hash::hash_tagged(hash::tag::IND_SPEC, &[nctors], &[ctor_spec])?;
++                    if i == 0 {
++                        member
++                    } else {
++                        hash::compress(&spec, &member)
++                    }
+                 } else {
+                     spec
+                 };
+@@ -402,15 +402,9 @@
+                 ));
+                 let rec = self.stores.slots.get(r)?;
+                 let rec_ty = hashes.expr(self.stores, rec.ty)?;
+-                let header = hash::header(
+-                    hash::tag::INFO_REC,
+-                    &[rec.u, np, ni, count, nminors, 0, nctors],
+-                )?;
+-                publication.given.push(Link::Inner(
+-                    seal,
+-                    [i, 0, offset],
+-                    hash::to_u32s(&hash::compress(&header, &rec_ty)),
+-                ));
++                publication
++                    .given
++                    .push(Link::Inner(seal, [i, 0, offset], hash::to_u32s(&rec_ty)));
+                 publication
+                     .needed
+                     .push(Link::Inner(seal, [i, nctors, offset], rules));
+@@ -433,7 +427,11 @@
+                 )?;
+                 let _ =
+                     self.check_member_address(hashes, &seal, r, [hash::role::RECURSOR, i, 0])?;
+-                let info = hash::from_u32s(rules);
++                let header = hash::header(
++                    hash::tag::INFO_REC,
++                    &[rec.u, np, ni, count, nminors, 0, nctors],
++                )?;
++                let info = hash::compress(&header, &hash::from_u32s(rules));
+                 publication
+                     .members
+                     .push((r, info, Interface::Recursor(np + count + nminors, ni)));
+@@ -445,9 +443,7 @@
+                         "invalid public nested inductive slot",
+                     )?;
+                     require(
+-                        self.facts
+-                            .judgments
+-                            .contains(&(Fact::FamilyType(block, c, self.rank), seal.first)),
++                        crate::trace::jhas(&self.facts.judgments, &(Fact::FamilyType(block, c, self.rank), seal.first)),
+                         "missing staged public inductive type formation",
+                     )?;
+                     self.structural
+--- a/src/ranked/nested/spec.rs
++++ b/src/ranked/nested/spec.rs
+@@ -43,17 +43,7 @@
+         let digest = |key| crate::digest_field(&self.row.fields, key);
+         let len = |id| self.stores.expression_arrays.get(id).map(|a| a.len);
+         match form {
+-            "nil" => Ok((
+-                group(
+-                    0,
+-                    0,
+-                    hash::header(
+-                        hash::tag::ADDR_BLOCK,
+-                        &[self.stores.level_arrays.get(levels)?.len, np, len(block)?],
+-                    )?,
+-                ),
+-                Vec::new(),
+-            )),
++            "nil" => Ok((group(0, 0, hash::ZERO), Vec::new())),
+             "ctor-nil" | "ctor-step" => {
+                 let [i, offset, parent, entry, member] =
+                     ["i", "offset", "parent", "entry", "member"].map(n);
+@@ -73,24 +63,16 @@
+                         parent == member && slot.kind == SlotKind::Inductive,
+                         "wrong inductive in nested specification",
+                     )?;
+-                    let chain =
+-                        hash::hash_tagged(hash::tag::IND_SPEC, &[n("nctors")], &[name, relative])?;
++                    let chain = hash::compress(&name, &relative);
+                     Ok((
+-                        Fact::NestedCtorSpec(
+-                            context,
+-                            [i, offset, n("nctors"), 0],
+-                            hash::to_u32s(&chain),
+-                        ),
++                        Fact::NestedCtorSpec(context, [i, offset, 0], hash::to_u32s(&chain)),
+                         own,
+                     ))
+                 } else {
+                     let [j, ctor_entry] = ["j", "ctor_entry"].map(n);
+                     let previous = digest("previous")?;
+-                    let prior = Fact::NestedCtorSpec(
+-                        context,
+-                        [i, offset, n("nctors"), j],
+-                        hash::to_u32s(&previous),
+-                    );
++                    let prior =
++                        Fact::NestedCtorSpec(context, [i, offset, j], hash::to_u32s(&previous));
+                     self.premise(0, prior)?;
+                     let prior = self.spec_axioms(&prior)?;
+                     self.structural.premise(StructuralFact::Get(
+@@ -105,11 +87,7 @@
+                     )?;
+                     let chain = hash::compress(&hash::compress(&previous, &name), &relative);
+                     Ok((
+-                        Fact::NestedCtorSpec(
+-                            context,
+-                            [i, offset, n("nctors"), j + 1],
+-                            hash::to_u32s(&chain),
+-                        ),
++                        Fact::NestedCtorSpec(context, [i, offset, j + 1], hash::to_u32s(&chain)),
+                         merge(prior, &own),
+                     ))
+                 }
+@@ -128,24 +106,28 @@
+                 self.premise(1, Fact::NestedScan(context, [i, before, offset, offset]))?;
+                 let next = offset + nctors;
+                 self.premise(2, Fact::NestedScan(context, [i + 1, after, next, next]))?;
+-                let ctors = Fact::NestedCtorSpec(
+-                    context,
+-                    [i, offset, n("nctors"), nctors],
+-                    hash::to_u32s(&ctor_spec),
+-                );
++                let ctors =
++                    Fact::NestedCtorSpec(context, [i, offset, nctors], hash::to_u32s(&ctor_spec));
+                 self.premise(3, ctors)?;
+-                let chain = hash::compress(&prior, &ctor_spec);
++                let member = hash::hash_tagged(hash::tag::IND_SPEC, &[nctors], &[ctor_spec])?;
++                let chain = if i == 0 {
++                    member
++                } else {
++                    hash::compress(&prior, &member)
++                };
+                 let axioms = merge(self.spec_axioms(&previous)?, self.spec_axioms(&ctors)?);
+                 Ok((group(i + 1, next, chain), axioms))
+             }
+             "root" => {
+                 let chain = digest("chain")?;
+                 let count = len(block)?;
++                let u = self.stores.level_arrays.get(levels)?.len;
+                 self.premise(0, Fact::NestedCompiled(context))?;
+                 let complete = group(count, len(public_ctors)?, chain);
+                 self.premise(1, complete)?;
++                let root = hash::block_address_from_chain(u, np, count, &chain)?;
+                 Ok((
+-                    Fact::NestedRoot(context, hash::to_u32s(&chain)),
++                    Fact::NestedRoot(context, hash::to_u32s(&root)),
+                     self.spec_axioms(&complete)?.clone(),
+                 ))
+             }
+--- a/src/ranked.rs
++++ b/src/ranked.rs
+@@ -57,7 +57,7 @@
+     NestedTemplatesChecked(Id, Id),
+     NestedRecType([u64; 9], [u64; 8], [u64; 9], [u64; 4]),
+     NestedRecRule([u64; 9], [u64; 8], [u64; 9], [u64; 6]),
+-    NestedCtorSpec([u64; 9], [u64; 4], vlean_cert::Digest),
++    NestedCtorSpec([u64; 9], [u64; 3], vlean_cert::Digest),
+     NestedBlockSpec([u64; 9], [u64; 2], vlean_cert::Digest),
+     NestedRoot([u64; 9], vlean_cert::Digest),
+ }
+@@ -140,16 +140,15 @@
+     }
+ 
+     pub fn import_type(&mut self, id: Id, u: u64, ty: Id) {
+-        self.judgments.insert((Fact::ConstType(id, u, ty), 0));
++        crate::trace::jins(&mut self.judgments, (Fact::ConstType(id, u, ty), 0));
+     }
+ 
+     pub fn import_value(&mut self, id: Id, value: Id) {
+-        self.judgments.insert((Fact::ConstValue(id, value), 0));
++        crate::trace::jins(&mut self.judgments, (Fact::ConstValue(id, value), 0));
+     }
+ 
+     pub fn recursor(&mut self, id: Id, prefix: u64, indices: u64, rank: u64) {
+-        self.judgments
+-            .insert((Fact::RecData(id, prefix, indices), rank));
++        crate::trace::jins(&mut self.judgments, (Fact::RecData(id, prefix, indices), rank));
+     }
+ 
+     pub fn rec_item(&mut self, id: Id, index: u64, digest: hash::Digest) {
+@@ -157,20 +156,19 @@
+     }
+ 
+     pub fn rec_k(&mut self, id: Id, params: u64, rank: u64) {
+-        self.judgments.insert((Fact::RecK(id, params), rank));
++        crate::trace::jins(&mut self.judgments, (Fact::RecK(id, params), rank));
+     }
+ 
+     pub fn inductive(&mut self, id: Id, data: [u64; 4], rank: u64) {
+-        self.judgments.insert((Fact::IndData(id, data), rank));
++        crate::trace::jins(&mut self.judgments, (Fact::IndData(id, data), rank));
+     }
+ 
+     pub fn constructor(&mut self, id: Id, params: u64, fields: u64, rank: u64) {
+-        self.judgments
+-            .insert((Fact::CtorData(id, params, fields), rank));
++        crate::trace::jins(&mut self.judgments, (Fact::CtorData(id, params, fields), rank));
+     }
+ 
+     pub fn admitted(&self, id: Id, rank: u64) -> bool {
+-        self.judgments.contains(&(Fact::Admitted(id), rank))
++        crate::trace::jhas(&self.judgments, &(Fact::Admitted(id), rank))
+     }
+ 
+     pub fn ctor_field(&self, ind: Id, ctor: Id, domain: Id, rank: u64) -> Result<()> {
+@@ -263,8 +261,7 @@
+         } else if name == "adm-family-type" {
+             let (id, fact) = replay.family_type()?;
+             let slot = stores.slots.get(id)?;
+-            self.judgments
+-                .insert((Fact::ConstType(id, slot.u, slot.ty), rank));
++            crate::trace::jins(&mut self.judgments, (Fact::ConstType(id, slot.u, slot.ty), rank));
+             fact
+         } else if name == "family-ctor" {
+             let (owner, i, j, member) = replay.family_constructor()?;
+@@ -287,8 +284,7 @@
+                     .is_none(),
+                 "duplicate inductive constructor proof",
+             )?;
+-            self.judgments
+-                .insert((Fact::ConstType(id, slot.u, slot.ty), rank));
++            crate::trace::jins(&mut self.judgments, (Fact::ConstType(id, slot.u, slot.ty), rank));
+             Fact::Admitted(id)
+         } else if name == "adm-family-block" {
+             let expected = stores.axioms.get(replay.n("ax"))?.digest;
+@@ -333,9 +329,8 @@
+             }
+             for id in ids {
+                 let slot = stores.slots.get(id)?;
+-                self.judgments
+-                    .insert((Fact::ConstType(id, slot.u, slot.ty), rank));
+-                self.judgments.insert((Fact::Admitted(id), rank));
++                crate::trace::jins(&mut self.judgments, (Fact::ConstType(id, slot.u, slot.ty), rank));
++                crate::trace::jins(&mut self.judgments, (Fact::Admitted(id), rank));
+             }
+             return Ok(());
+         } else if name == "adm-empty" {
+@@ -344,9 +339,8 @@
+             self.recursor(ids[1], 1, 0, rank);
+             for id in ids {
+                 let slot = stores.slots.get(id)?;
+-                self.judgments
+-                    .insert((Fact::ConstType(id, slot.u, slot.ty), rank));
+-                self.judgments.insert((Fact::Admitted(id), rank));
++                crate::trace::jins(&mut self.judgments, (Fact::ConstType(id, slot.u, slot.ty), rank));
++                crate::trace::jins(&mut self.judgments, (Fact::Admitted(id), rank));
+             }
+             return Ok(());
+         } else if matches!(name, "adm-direct" | "adm-direct-prop") {
+@@ -354,9 +348,8 @@
+             block.validate(stores, structural, self, rank)?;
+             for (id, _, _) in block.address_roles() {
+                 let slot = stores.slots.get(id)?;
+-                self.judgments
+-                    .insert((Fact::ConstType(id, slot.u, slot.ty), rank));
+-                self.judgments.insert((Fact::Admitted(id), rank));
++                crate::trace::jins(&mut self.judgments, (Fact::ConstType(id, slot.u, slot.ty), rank));
++                crate::trace::jins(&mut self.judgments, (Fact::Admitted(id), rank));
+             }
+             let rec = block.recursor;
+             let recursive = u64::from(block.constructors.iter().any(|c| c.recursive));
+@@ -395,8 +388,7 @@
+             };
+             let id = replay.quotient_admission(index, hashes)?;
+             let slot = stores.slots.get(id)?;
+-            self.judgments
+-                .insert((Fact::ConstType(id, slot.u, slot.ty), rank));
++            crate::trace::jins(&mut self.judgments, (Fact::ConstType(id, slot.u, slot.ty), rank));
+             Fact::Admitted(id)
+         } else if name.starts_with("adm-") {
+             let id = replay.admission()?;
+@@ -415,10 +407,9 @@
+                 hash::to_u32s(&digest) == stores.axioms.get(slot.ax)?.digest,
+                 "admission axiom set mismatch",
+             )?;
+-            self.judgments
+-                .insert((Fact::ConstType(id, slot.u, slot.ty), rank));
++            crate::trace::jins(&mut self.judgments, (Fact::ConstType(id, slot.u, slot.ty), rank));
+             if slot.kind == SlotKind::Definition {
+-                self.judgments.insert((
++                crate::trace::jins(&mut self.judgments, (
+                     Fact::ConstValue(id, slot.value.expect("checked definition value")),
+                     rank,
+                 ));
+@@ -436,7 +427,7 @@
+             }
+             _ => (),
+         }
+-        self.judgments.insert((conclusion, rank));
++        crate::trace::jins(&mut self.judgments, (conclusion, rank));
+         Ok(())
+     }
+ }
+@@ -484,7 +475,7 @@
+     fn premise(&self, index: usize, fact: Fact) -> Result<()> {
+         let rank = self.premise_rank(index);
+         require(rank < self.rank, "premise rank must be strictly smaller")?;
+-        if self.facts.judgments.contains(&(fact, rank)) {
++        if crate::trace::jhas(&self.facts.judgments, &(fact, rank)) {
+             Ok(())
+         } else {
+             Err(Error(format!(
+--- a/src/structural.rs
++++ b/src/structural.rs
+@@ -210,20 +210,15 @@
+ 
+ fn block_type_address(row: &RuleInstance) -> Result<vlean_hash::Digest> {
+     let [u, params, count] = ["u", "params", "count"].map(|key| number(&row.fields, key));
+-    let vlean_cert::Field::Digests(specs) = &row.fields["specs"] else {
+-        return Err(Error("expected member specifications".into()));
+-    };
+-    require(specs.len() as u64 == count, "block opening count mismatch")?;
+-    let specs = specs
+-        .iter()
+-        .copied()
+-        .map(crate::canonical)
+-        .collect::<Result<Vec<_>>>()?;
+-    Ok(vlean_hash::block_address_from_specs(u, params, &specs)?)
++    let chain = digest_field(&row.fields, "chain")?;
++    Ok(vlean_hash::block_address_from_chain(
++        u, params, count, &chain,
++    )?)
+ }
+ 
+ impl Structural {
+     pub fn insert(&mut self, fact: Fact) {
++        crate::trace::provide(format!("S{fact:?}"));
+         self.facts.insert(fact);
+     }
+ 
+@@ -248,6 +243,7 @@
+     // substitutions to lookup and occurrence to membership, so the
+     // pre-indexed rows cannot justify a cycle.
+     pub fn premise(&self, fact: Fact) -> Result<()> {
++        crate::trace::need(format!("S{fact:?}"));
+         if self.facts.contains(&fact) {
+             Ok(())
+         } else {
