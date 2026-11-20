@@ -4819,7 +4819,15 @@ invalid `library_base` and an invalid explicit `after` tree. [Recorded results](
 References below use OpenVM commit `df4e8c5`. Paths in the first four items are relative
 to `crates/recursion/src`. The shape citations refer to `proof_shape/proof_shape/air.rs`. L and both
 joins enable continuations and L disables deferrals. All bus conclusions assume sound
-interaction balancing within the backend’s height bounds. The child frame is fixed at
+interaction balancing within the backend’s height bounds. For the child’s LogUp argument
+these are the child VK’s linear trace-height bounds, fixed by the parent’s key. In-circuit,
+the shape AIR enforces them through one strict summary-row bound: the sum over present
+child AIRs of `num_interactions[i] * max(trace_height[i], 2^l_skip)` must be below the
+child’s `logup.max_interaction_count` (shape lines 635–642, 808–876 and 1057–1095).
+At construction, `system/mod.rs:576–602` checks that each child VK constraint is implied
+by this bound: its coefficients must be at most the corresponding per-AIR interaction
+counts and its threshold at least the summary threshold. Construction panics if any check
+fails. The child frame is fixed at
 parent construction. Per-AIR metadata, preprocessed commitments, cache locations and
 the child system parameters specialize the stock modules (see `proof_shape/mod.rs:89–147`).
 The DAG cache and transcript pre-hash complete this fixed frame. The J0/J frame
@@ -4827,7 +4835,12 @@ comparison and recursive rebuild in section 10.11 permit both child profiles und
 AIR 3’s first cache has global index zero because AIRs 0 through 2 have no cache.
 
 1. **Presence.** Shape lines 226–251, 369–390 and 879–891 constrain the AIR selector,
-   per-proof permutation and summary row. Lines 299–312, 330–333 and 772–781 select
+   per-proof permutation and summary row. The sorted index can restart at zero (369–372).
+   The transcript-index chain gives exactly one shape row per child AIR: each valid row
+   sends the ending transcript position to the next AIR index (517–525), each noninitial
+   AIR receives its starting position there, and the single summary row receives at the
+   child AIR count (445–457). Balancing these per-proof counts backwards from the summary
+   gives one row at every index, including absent AIRs. Lines 299–312, 330–333 and 772–781 select
    the VK’s PV count, force required AIRs present and send a PV segment only for a present
    AIR with a positive PV count. In `proof_shape/pvs/air.rs:83–113` each segment starts at
    PV index zero, steps its index and transcript position together and consumes one
