@@ -1690,6 +1690,16 @@ fn staged_families_require_completion_and_exact_recursor_construction() {
     assert!(eq.imports.is_empty());
     assert!(prod.imports.is_empty());
 
+    let mut traces = circuit.traces(&eq, &vk).unwrap();
+    let remaining = witness_column(&circuit, "imports", "remaining");
+    traces[IMPORTS_AIR].as_mut().unwrap().matrix.values[remaining] = F::ONE;
+    reject_trace(
+        &engine,
+        &circuit,
+        &traces,
+        "nonzero count on an empty import fold",
+    );
+
     let without_rule = |mut cert: Certificate, rule: &str| {
         let before = cert.rules.len();
         cert.rules.retain(|row| row.rule != rule);

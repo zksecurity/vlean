@@ -476,6 +476,37 @@ fn string_lists_cross_the_inline_and_chunk_boundaries() {
         .map(|r| number(r, "i"))
         .collect();
     assert_eq!(lengths, [0, 1, 6, 7, 14, 15].into_iter().collect());
+    let (air, header_rows) = rule_rows(&m.circuit, &traces, "literal-hash");
+    let id_col = witness_column(&m.circuit, "literal-hash", "id");
+    let tail_col = witness_column(&m.circuit, "literal-hash", "has-tail");
+    for length in [hash::INLINE, hash::INLINE + 1] {
+        let id = c
+            .stores
+            .expressions
+            .rows
+            .iter()
+            .find_map(|row| {
+                matches!(&row.node.node, ExprNode::Str { value } if value.chars().count() == length)
+                    .then(|| row.id(c.stores.expressions.providers).unwrap())
+            })
+            .unwrap();
+        let mut bad = traces.clone();
+        let matrix = &mut bad[air].as_mut().unwrap().matrix;
+        let row = header_rows
+            .iter()
+            .copied()
+            .find(|r| matrix.values[r * matrix.width + id_col] == F::from_u64(id))
+            .unwrap();
+        let flag = &mut matrix.values[row * matrix.width + tail_col];
+        assert_eq!(*flag, F::from_bool(length > hash::INLINE));
+        *flag = F::ONE - *flag;
+        reject_trace(
+            &m.engine,
+            &m.circuit,
+            &bad,
+            "incorrect overflow at the inline boundary",
+        );
+    }
     // Every one of the scalar-providing header and overflow slots is used.
     // Delete it from the symbolic key. Honest consumers lose their matching
     // messages, including the first position of a second overflow chunk.
