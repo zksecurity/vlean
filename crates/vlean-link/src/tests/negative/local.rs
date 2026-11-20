@@ -185,6 +185,17 @@ fn import_index_starts_at_zero() {
 }
 
 #[test]
+fn import_total_agrees_with_every_item_and_the_end_index() {
+    let mut f = short_import();
+    f.check_row(1);
+    f.row::<ImportRow<F>>(1, 1).total += F::ONE;
+    rejected(|| f.check_row(1), "ImportAir");
+    f.row::<ImportRow<F>>(1, 0).total += F::ONE;
+    f.row::<ImportRow<F>>(1, 0).acc[1] += F::ONE;
+    rejected(|| f.check_row(1), "ImportAir");
+}
+
+#[test]
 fn import_item_requires_next_row() {
     let mut f = short_import();
     let matrix = &mut f.traces[1].common_main;
