@@ -196,9 +196,10 @@ fn verify_and_resume_phase_a() -> Result<()> {
         premise("deltaId", &[]),
         AcceptedNode::Branch,
     ]);
-    assert!(verifier
-        .verify(&export, &policy, &w, &right_proof, None)
-        .is_err());
+    assert_eq!(
+        reject(&policy, &w, &right_proof),
+        "theorem check rests on explicit assumptions"
+    );
     let conditional =
         verifier.verify_allow_assumptions(&export, &policy, &w, &right_proof, None)?;
     assert!(conditional.require_unconditional().is_err());

@@ -616,10 +616,13 @@ mod comparison {
     #[test]
     fn pinned_init_address_and_info() -> Result<()> {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/c3-native-init.ndjson");
-        if !path.exists() {
-            eprintln!("pinned Init export unavailable at {}", path.display());
-            return Ok(());
-        }
+        use sha2::{Digest as _, Sha256};
+        let mut hash = Sha256::new();
+        std::io::copy(&mut File::open(&path)?, &mut hash)?;
+        assert_eq!(
+            format!("{:x}", hash.finalize()),
+            "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba"
+        );
         let mut importer = vlean_import::Import::new();
         importer.read(BufReader::new(File::open(&path)?))?;
         let expected = importer

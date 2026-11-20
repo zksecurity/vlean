@@ -630,6 +630,8 @@ fn link_pin_must_match_the_kernel_recorded_at_key_generation() -> Result<()> {
         &vlean_hash::from_u32s(x.info),
         &vlean_hash::from_u32s(x.axioms),
     ));
+    assert_eq!(j0.public_values[0][1..9], other.kernel_pin().cached_commit);
+    assert_eq!(j0.public_values[0][9..17], other.kernel_pin().vk_pre_hash);
     let trusted_vk = first.pk.get_vk();
     Engine::new(trusted_vk.inner.params.clone())
         .verify(&trusted_vk, &j0)
