@@ -419,9 +419,14 @@ pub fn timed_worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<(
     let dir = Path::new("/sys/fs/cgroup").join(group.trim_start_matches('/'));
     let limit = fs::read_to_string(dir.join("memory.max"))?;
     ensure!(
-        limit.trim().parse::<u64>().is_ok_and(|n| n <= 10 << 30)
+        limit.trim().parse::<u64>().is_ok_and(|n| n
+            <= if matches!(stage, "kernel" | "certificate") {
+                load(run).map_or(0, |p| p.budget.memory_mib.saturating_mul(1 << 20))
+            } else {
+                10 << 30
+            })
             && fs::read_to_string(dir.join("memory.swap.max"))?.trim() == "0",
-        "proof worker requires a swap-free scope of at most 10 GiB"
+        "proof worker requires a swap-free scope within the stage budget"
     );
     let start = Instant::now();
     let created = worker(input, run, stage, i)?;

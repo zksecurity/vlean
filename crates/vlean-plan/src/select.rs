@@ -20,7 +20,13 @@ pub struct Budget {
 impl Budget {
     pub fn mib(self, rows: u64) -> u64 {
         // Row-only fit. Coverage records do not include padded AIR cells.
-        1780u64.saturating_add(rows.saturating_mul(10).div_ceil(1000))
+        1700u64
+            .saturating_add(rows.saturating_mul(111).div_ceil(10000))
+            .saturating_add(
+                rows.saturating_sub(700826)
+                    .saturating_mul(10)
+                    .div_ceil(1000),
+            )
     }
     fn fits(self, rows: u64) -> bool {
         rows <= self.rows && self.mib(rows) <= self.memory_mib
@@ -92,6 +98,7 @@ struct Unit {
     entries: Vec<Entry>,
     cores: Vec<Words>,
     deps: Vec<Words>,
+    simple: bool,
     rows: u64,
     reason: Option<String>,
 }
@@ -136,78 +143,6 @@ impl Source {
             decls,
             boundary,
         })
-    }
-    fn units(&mut self, records: &Coverage, budget: Budget) -> Result<Vec<Unit>> {
-        let s = &mut self.meta;
-        let indices = s
-            .decls
-            .iter()
-            .enumerate()
-            .map(|(i, d)| (d.name, i))
-            .collect::<HashMap<_, _>>();
-        let cores = &self.cores;
-        let mut units = vec![];
-        let mut counts = HashMap::new();
-        for d in &self.decls {
-            if let Some(c) = members(d).first() {
-                *counts.entry(s.name_string(c.name)).or_insert(0usize) += 1;
-            }
-        }
-        for (index, d) in self.decls.iter().enumerate() {
-            let mut entries = vec![];
-            let mut deps = BTreeSet::new();
-            let mut ids = vec![];
-            for c in members(d) {
-                let Some(&i) = indices.get(&c.name) else {
-                    continue;
-                };
-                let d = &s.decls[i];
-                let mut axs = s.axiom_sets[d.axioms as usize]
-                    .iter()
-                    .map(|&i| h::to_u32s(&s.decls[i as usize].address))
-                    .collect::<Vec<_>>();
-                axs.sort_unstable();
-                entries.push(Entry {
-                    name: s.name_string(c.name),
-                    address: h::to_u32s(&d.address),
-                    info: h::to_u32s(&d.info),
-                    axioms: axs,
-                });
-                deps.extend(d.deps.iter().map(|&j| cores[j as usize]));
-                ids.push(cores[i]);
-            }
-            if entries.is_empty() {
-                continue;
-            }
-            for id in &ids {
-                deps.remove(id);
-            }
-            let rec = records.get(
-                &entries[0].name,
-                index,
-                counts.get(&entries[0].name) == Some(&1),
-            );
-            let rows = rec.and_then(|r| r.rule_rows).unwrap_or(0);
-            let reason = match rec {
-                None => Some("uncovered".into()),
-                Some(r) if r.members.iter().ne(entries.iter().map(|x| &x.name)) => {
-                    Some("measurement members differ".into())
-                }
-                Some(r) if r.class != "ok" => Some(r.class.clone()),
-                _ if rows == 0 => Some("missing row count".into()),
-                _ if !budget.fits(rows) => Some("over budget".into()),
-                _ => None,
-            };
-            units.push(Unit {
-                index,
-                entries,
-                cores: ids,
-                deps: deps.into_iter().collect(),
-                rows,
-                reason,
-            });
-        }
-        Ok(units)
     }
     fn prefix(&mut self, index: usize) {
         if self.next > index {
@@ -268,6 +203,131 @@ impl Source {
     }
 }
 
+// Coverage indices count all declaration records except unsafe/partial definitions,
+// as in the scan loader. No term arena or certificate boundary is needed for estimates.
+fn estimate_units(path: &Path, records: &Coverage, budget: Budget) -> Result<Vec<Unit>> {
+    let mut meta = Import::new();
+    let mut groups = Vec::new();
+    for line in BufReader::new(File::open(path)?).lines() {
+        let line = line?;
+        if line.trim().is_empty() {
+            continue;
+        }
+        meta.line(&line)?;
+        let row = vlean_import::parse_line(&line)?;
+        let names = if let Some(d) = row.axiom {
+            vec![d.name]
+        } else if let Some(d) = row.def {
+            if d.safety != "safe" {
+                continue;
+            }
+            vec![d.name]
+        } else if let Some(d) = row.thm {
+            vec![d.name]
+        } else if let Some(d) = row.opaque {
+            vec![d.name]
+        } else if let Some(d) = row.quot {
+            vec![d.name]
+        } else if let Some(d) = row.inductive {
+            d.types
+                .iter()
+                .map(|x| x.name)
+                .chain(d.ctors.iter().map(|x| x.name))
+                .chain(d.recs.iter().map(|x| x.name))
+                .collect()
+        } else {
+            continue;
+        };
+        groups.push(names);
+    }
+    ensure!(
+        meta.skipped.unresolved.is_empty(),
+        "unresolved declaration address"
+    );
+    let cores = (0..meta.decls.len())
+        .map(|i| h::to_u32s(&meta.core(i as u32)))
+        .collect::<Vec<_>>();
+    units(&meta, &cores, &groups, records, budget)
+}
+
+fn units(
+    s: &Import,
+    cores: &[Words],
+    groups: &[Vec<u32>],
+    records: &Coverage,
+    budget: Budget,
+) -> Result<Vec<Unit>> {
+    let indices = s
+        .decls
+        .iter()
+        .enumerate()
+        .map(|(i, d)| (d.name, i))
+        .collect::<HashMap<_, _>>();
+
+    let mut units = vec![];
+    let mut counts = HashMap::new();
+    for d in groups {
+        if let Some(c) = d.first() {
+            *counts.entry(s.name_string(*c)).or_insert(0usize) += 1;
+        }
+    }
+    for (index, d) in groups.iter().enumerate() {
+        let mut entries = vec![];
+        let mut deps = BTreeSet::new();
+        let mut ids = vec![];
+        for c in d {
+            let Some(&i) = indices.get(c) else {
+                continue;
+            };
+            let d = &s.decls[i];
+            let mut axs = s.axiom_sets[d.axioms as usize]
+                .iter()
+                .map(|&i| h::to_u32s(&s.decls[i as usize].address))
+                .collect::<Vec<_>>();
+            axs.sort_unstable();
+            entries.push(Entry {
+                name: s.name_string(*c),
+                address: h::to_u32s(&d.address),
+                info: h::to_u32s(&d.info),
+                axioms: axs,
+            });
+            deps.extend(d.deps.iter().map(|&j| cores[j as usize]));
+            ids.push(cores[i]);
+        }
+        if entries.is_empty() {
+            continue;
+        }
+        for id in &ids {
+            deps.remove(id);
+        }
+        let rec = records.get(
+            &entries[0].name,
+            index,
+            counts.get(&entries[0].name) == Some(&1),
+        );
+        let rows = rec.and_then(|r| r.rule_rows).unwrap_or(0);
+        let reason = match rec {
+            None => Some("uncovered".into()),
+            Some(r) if r.members.iter().ne(entries.iter().map(|x| &x.name)) => {
+                Some("measurement members differ".into())
+            }
+            Some(r) if r.class != "ok" => Some(r.class.clone()),
+            _ if rows == 0 => Some("missing row count".into()),
+            _ if !budget.fits(rows) => Some("over budget".into()),
+            _ => None,
+        };
+        units.push(Unit {
+            index,
+            simple: s.decls[indices[&d[0]]].block.is_none(),
+            entries,
+            cores: ids,
+            deps: deps.into_iter().collect(),
+            rows,
+            reason,
+        });
+    }
+    Ok(units)
+}
 pub(crate) fn core(c: &vlean_refcheck::Core) -> Words {
     h::to_u32s(&h::core(
         &h::from_u32s(c.address),
@@ -408,8 +468,18 @@ fn select(
         budget.rows > 0 && budget.memory_mib > 0,
         "invalid proving budget"
     );
-    let mut source = Source::new(input)?;
-    let units = source.units(records, budget)?;
+    let mut source = (!estimate_only).then(|| Source::new(input)).transpose()?;
+    let units = match &source {
+        Some(s) => {
+            let groups = s
+                .decls
+                .iter()
+                .map(|d| members(d).iter().map(|c| c.name).collect())
+                .collect::<Vec<_>>();
+            units(&s.meta, &s.cores, &groups, records, budget)?
+        }
+        None => estimate_units(input, records, budget)?,
+    };
     let names: HashSet<_> = units
         .iter()
         .flat_map(|u| u.entries.iter().map(|e| &e.name))
@@ -472,12 +542,11 @@ fn select(
                 continue;
             }
             count += 1;
-            let multi = matches!(source.decls[u.index], Declaration::Simple(_));
-            if groups.last().is_none_or(|g| {
-                !multi
-                    || !matches!(source.decls[units[g[0]].index], Declaration::Simple(_))
-                    || !budget.fits(rows + u.rows)
-            }) {
+            let multi = u.simple;
+            if groups
+                .last()
+                .is_none_or(|g| !multi || !units[g[0]].simple || !budget.fits(rows + u.rows))
+            {
                 groups.push(vec![]);
                 rows = 0
             }
@@ -516,7 +585,10 @@ fn select(
                                 g.iter().map(|&u| units[u].rows).sum(),
                             ));
                         }
-                        let cert = source.emit(&indices)?;
+                        let cert = source
+                            .as_mut()
+                            .ok_or_eyre("missing certificate source")?
+                            .emit(&indices)?;
                         let b = vlean_refcheck::check(&cert)?;
                         ensure!(
                             b.exports.iter().map(core).eq(expected),
@@ -646,6 +718,7 @@ mod tests {
                 }],
                 cores: vec![],
                 deps: vec![],
+                simple: true,
                 rows: 1,
                 reason: None,
             })
