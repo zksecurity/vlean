@@ -1,0 +1,14 @@
+2026-11-20, recorder at a257131 with a local timing switch
+Init unit 44212, release build, RAYON_NUM_THREADS=8, CPU affinity 8–15
+One loaded export and environment prefix, one unit per emit_unit, cap 1,000,000 rows.
+emit_s includes materialization. Reference replay followed each timed emission and passed.
+candidates counts prior_typing calls that reached the oracle site, after the typed-subject
+lookup and before either the disabled return or the fresh checker. oracle_s sums time spent
+in the enabled oracle call. Rows below are in execution order.
+
+disabled=false emit_s=13.8581 candidates=0 oracle_s=0.000000 rows=295249
+disabled=true emit_s=14.2904 candidates=0 oracle_s=0.000000 rows=295249
+disabled=true emit_s=14.2109 candidates=0 oracle_s=0.000000 rows=295249
+disabled=false emit_s=14.1609 candidates=0 oracle_s=0.000000 rows=295249
+disabled=false emit_s=14.3402 candidates=0 oracle_s=0.000000 rows=295249
+disabled=true emit_s=14.4115 candidates=0 oracle_s=0.000000 rows=295249

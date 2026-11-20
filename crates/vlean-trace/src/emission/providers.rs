@@ -447,7 +447,7 @@ mod tests {
         let mut imported = vlean_import::Import::new();
         imported.read(Cursor::new(&source)).unwrap();
         let (mut env, units) = crate::env::load(Cursor::new(&source)).unwrap();
-        let boundary = Boundary::from_export(&env, &units, &mut imported).unwrap();
+        let mut boundary = Boundary::from_export(&env, &units, &mut imported).unwrap();
         let unit = |name| {
             units
                 .iter()
@@ -467,6 +467,12 @@ mod tests {
                 .filter(|r| r.rule == "lparams-nil" && r.fields["start"] == Field::Integer(1))
                 .count()
         };
+        // One new row fits. The next push hits the cap before the native rejection,
+        // so this fixture also detects admission moving its native check ahead of recording.
+        let (error, hit_cap) = crate::certificate::emit_unit(&mut env, &mut boundary, invalid, 1)
+            .expect_err("the invalid block must reach a second row");
+        assert!(hit_cap, "{error}");
+
         let mut batch = crate::certificate::Batch::new(boundary);
         batch.admit_unit(&mut env, first).unwrap();
         let before = batch.materialize(&env).unwrap();

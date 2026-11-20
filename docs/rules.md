@@ -894,7 +894,7 @@ rule has an `Infer` premise.
   `lpb` (including its context), `l.WF` holds at that count. To interpret a derivation,
   first take a count large enough for every premise. Admission bounds `lpb` of the
   admitted type and value by `u`. Instantiate with `VLevel.params u`: this fixes
-  parameters below `u` and substitutes `zero` at every higher index, leaving the
+  parameters below `u` and substitutes `zero` at every index at or above `u`, leaving the
   admitted type and value unchanged. Every replacement is well formed at `u`, so
   `IsDefEq.instL` and `HasType.instL` preserve the equality and typing judgments
   throughout the derivation, including premises that mentioned higher parameters.
