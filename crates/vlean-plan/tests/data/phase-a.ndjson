@@ -1,0 +1,10 @@
+{"name":"baseP","members":["baseP"],"class":"ok","rule_rows":3}
+{"name":"baseProof","members":["baseProof"],"class":"ok","rule_rows":5}
+{"name":"polyId","members":["polyId"],"class":"ok","rule_rows":28}
+{"name":"deltaId","members":["deltaId"],"class":"ok","rule_rows":46}
+{"name":"letId","members":["letId"],"class":"ok","rule_rows":37}
+{"name":"idProof","members":["idProof"],"class":"ok","rule_rows":32}
+{"name":"useAxiom","members":["useAxiom"],"class":"ok","rule_rows":9}
+{"name":"propAlias","members":["propAlias"],"class":"ok","rule_rows":5}
+{"name":"throughDelta","members":["throughDelta"],"class":"ok","rule_rows":12}
+{"name":"throughLet","members":["throughLet"],"class":"ok","rule_rows":15}

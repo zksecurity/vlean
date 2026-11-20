@@ -89,7 +89,7 @@ fn run() -> Result<()> {
                         .map(vlean_hash::from_u32s)
                         .collect::<Vec<_>>(),
                 )?),
-                path: m.opening(vlean_hash::to_u32s(&e.core()?))?,
+                path: m.batch_opening(batch, index)?,
             };
             println!("{}", serde_json::to_string(&w)?);
         }

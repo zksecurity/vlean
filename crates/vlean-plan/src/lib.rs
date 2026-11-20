@@ -278,3 +278,203 @@ impl Plan {
         )
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    // Independent recursive oracle storing the complete expanded tree at each step.
+    #[derive(Clone)]
+    enum Tree {
+        Tip(h::Digest),
+        Pair(Box<Tree>, Box<Tree>),
+    }
+    impl Tree {
+        fn pair(l: Tree, r: Tree) -> Self {
+            Self::Pair(Box::new(l), Box::new(r))
+        }
+        fn root(&self) -> h::Digest {
+            match self {
+                Self::Tip(x) => *x,
+                Self::Pair(l, r) => h::node(&l.root(), &r.root()),
+            }
+        }
+        fn canonical(xs: &[Tree]) -> Self {
+            match xs {
+                [] => Self::Tip(h::empty()),
+                [x] => x.clone(),
+                _ => {
+                    let k = (xs.len() - 1).next_power_of_two();
+                    let k = if k == xs.len().next_power_of_two() {
+                        k / 2
+                    } else {
+                        k
+                    };
+                    Self::pair(Self::canonical(&xs[..k]), Self::canonical(&xs[k..]))
+                }
+            }
+        }
+        fn openings(
+            &self,
+            path: &mut Vec<(h::Digest, bool)>,
+            f: &mut impl FnMut(h::Digest, &[(h::Digest, bool)]),
+        ) {
+            match self {
+                Self::Tip(x) => f(*x, path),
+                Self::Pair(l, r) => {
+                    path.push((r.root(), false));
+                    l.openings(path, f);
+                    path.pop();
+                    path.push((l.root(), true));
+                    r.openings(path, f);
+                    path.pop();
+                }
+            }
+        }
+    }
+    fn entry(i: u32) -> Entry {
+        Entry {
+            name: format!("e{i}"),
+            address: [i; 8],
+            info: [i + 1; 8],
+            axioms: vec![],
+        }
+    }
+    fn leaf(e: &Entry) -> h::Digest {
+        h::leaf(&h::core(
+            &h::from_u32s(e.address),
+            &h::from_u32s(e.info),
+            &h::axiom_set(
+                &e.axioms
+                    .iter()
+                    .copied()
+                    .map(h::from_u32s)
+                    .collect::<Vec<_>>(),
+            )
+            .unwrap(),
+        ))
+    }
+    fn fold(mut x: h::Digest, path: &[Step]) -> h::Digest {
+        for s in path {
+            let sibling = h::from_u32s(s.sibling);
+            x = if s.current_on_right {
+                h::node(&sibling, &x)
+            } else {
+                h::node(&x, &sibling)
+            }
+        }
+        x
+    }
+    #[test]
+    fn canonical_library_anchors_and_every_opening() -> Result<()> {
+        let budget = Budget {
+            rows: 500,
+            memory_mib: 2048,
+        };
+        let base = assemble(
+            budget,
+            None,
+            vec![],
+            vec![],
+            vec![Selected {
+                units: vec![],
+                entries: vec![entry(50), entry(51)],
+                rows: 2,
+                imports: vec![],
+            }],
+            vec![],
+        )?;
+        for n in 1..=9 {
+            for supplied in [None, Some(&base.manifest)] {
+                let inputs = (0..n)
+                    .map(|i| Selected {
+                        units: vec![],
+                        entries: vec![entry(2 * i), entry(2 * i + 1)],
+                        rows: 2,
+                        imports: if i > 0 {
+                            vec![h::to_u32s(&entry(2 * i - 1).core().unwrap())]
+                        } else {
+                            vec![]
+                        },
+                    })
+                    .collect();
+                let plan = assemble(budget, supplied, vec![], vec![], inputs, vec![])?;
+                let m = &plan.manifest;
+                let build_before = |tokens: &[Token]| -> Result<Tree> {
+                    let mut s = vec![];
+                    for t in tokens {
+                        match t {
+                            Token::Branch => {
+                                let r = s.pop().unwrap();
+                                let l = s.pop().unwrap();
+                                s.push(Tree::pair(l, r));
+                            }
+                            Token::Entry(e) => s.push(Tree::Tip(leaf(e))),
+                            Token::Empty => s.push(Tree::Tip(h::empty())),
+                            _ => panic!(),
+                        }
+                    }
+                    Ok(s.pop().unwrap())
+                };
+                let initial = if m.subtrees.is_empty() {
+                    build_before(&m.before)?
+                } else {
+                    let t = &m.subtrees[0];
+                    let tree = build_before(&t.tree)?;
+                    assert_eq!(h::to_u32s(&tree.root()), t.root);
+                    tree
+                };
+                let mut prefix = vec![];
+                let mut full = initial.clone();
+                let mut entries = supplied
+                    .into_iter()
+                    .flat_map(|m| m.batches.iter().flatten())
+                    .collect::<Vec<_>>();
+                for (i, b) in plan.batches.iter().enumerate() {
+                    assert_eq!(full.root(), h::from_u32s(b.before));
+                    for o in &b.imports {
+                        assert_eq!(fold(h::leaf(&h::from_u32s(o.core)), &o.path), full.root())
+                    }
+                    let x = Tree::canonical(
+                        &m.batches[i]
+                            .iter()
+                            .map(|e| Tree::Tip(leaf(e)))
+                            .collect::<Vec<_>>(),
+                    );
+                    assert_eq!(h::to_u32s(&x.root()), b.export_tree);
+                    let anchor = h::from_u32s(b.anchor);
+                    assert_eq!(fold(anchor, &b.anchor_path), full.root());
+                    let replacement = if b.append {
+                        h::node(&anchor, &x.root())
+                    } else {
+                        x.root()
+                    };
+                    prefix.push(x);
+                    let lib = Tree::canonical(&prefix);
+                    full = if supplied.is_some() {
+                        Tree::pair(initial.clone(), lib)
+                    } else {
+                        lib
+                    };
+                    assert_eq!(full.root(), fold(replacement, &b.anchor_path));
+                    assert_eq!(h::to_u32s(&full.root()), b.after);
+                    entries.extend(&m.batches[i]);
+                }
+                let root = full.root();
+                assert_eq!(h::to_u32s(&root), m.after_root);
+                full.openings(&mut vec![], &mut |v, path| {
+                    let e = entries.iter().find(|e| leaf(e) == v).unwrap();
+                    let got = m.opening(h::to_u32s(&e.core().unwrap())).unwrap();
+                    assert_eq!(got.len(), path.len());
+                    for (step, (s, r)) in got.iter().zip(path.iter().rev()) {
+                        assert_eq!(
+                            (h::from_u32s(step.sibling), step.current_on_right),
+                            (*s, *r)
+                        )
+                    }
+                    assert_eq!(fold(v, &got), root);
+                });
+            }
+        }
+        Ok(())
+    }
+}

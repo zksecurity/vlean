@@ -216,6 +216,35 @@ impl Arena {
     }
 }
 impl Manifest {
+    /// Open a specified occurrence, including when other leaves carry the same core.
+    pub fn batch_opening(&self, batch: usize, index: usize) -> Result<Vec<Step>> {
+        let xs = self.batches.get(batch).ok_or_eyre("missing batch")?;
+        ensure!(index < xs.len(), "entry position");
+        let mut a = Arena::default();
+        let r = a.read(self)?;
+        let lib = if self.before_root == h::to_u32s(&h::empty()) {
+            r
+        } else {
+            a.nodes[r].children.ok_or_eyre("library subtree")?[1]
+        };
+        let descend = |mut node: usize, mut i: usize, mut n: usize| -> usize {
+            while n > 1 {
+                let k = h::largest_power_of_two_below(n);
+                let ch = a.nodes[node].children.unwrap();
+                if i < k {
+                    node = ch[0];
+                    n = k
+                } else {
+                    node = ch[1];
+                    i -= k;
+                    n -= k
+                }
+            }
+            node
+        };
+        let b = descend(lib, batch, self.batches.len());
+        a.path(descend(b, index, xs.len()), r)
+    }
     pub fn opening(&self, core: Words) -> Result<Vec<Step>> {
         let mut a = Arena::default();
         let r = a.read(self)?;

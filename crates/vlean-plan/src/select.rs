@@ -74,6 +74,7 @@ pub(crate) struct Source {
     cores: Vec<Words>,
     meta: Import,
     env: Env,
+    next: usize,
     decls: Vec<Declaration>,
     boundary: Boundary,
 }
@@ -91,14 +92,14 @@ impl Source {
         meta.axiom_sets = std::mem::take(&mut s.axiom_sets);
         meta.blocks = std::mem::take(&mut s.blocks);
         drop(s);
-        let (mut env, decls) = env::load(read()?).map_err(eyre::Report::msg)?;
+        let (env, decls) = env::load(read()?).map_err(eyre::Report::msg)?;
         let boundary = Boundary::from_export(&env, &decls, &mut meta)?;
-        for d in &decls {
-            for c in members(d) {
-                env.add(c.clone())
-            }
-        }
+        ensure!(
+            env.consts.is_empty(),
+            "expected export with empty initial environment"
+        );
         Ok(Self {
+            next: 0,
             cores,
             meta,
             env,
@@ -168,20 +169,32 @@ impl Source {
         }
         Ok(units)
     }
-    pub fn emit(&mut self, indices: &[usize]) -> Result<vlean_cert::Certificate> {
-        let chosen = indices.iter().map(|&i| &self.decls[i]).collect::<Vec<_>>();
-        for d in &chosen {
+    fn prefix(&mut self, index: usize) {
+        if self.next > index {
+            self.env.consts.clear();
+            self.env.quot_initialized = false;
+            self.next = 0
+        }
+        for d in &self.decls[self.next..index] {
             for c in members(d) {
-                self.env.consts.remove(&c.name);
+                self.env.add(c.clone())
             }
         }
+        self.next = index;
+    }
+    pub fn emit(&mut self, indices: &[usize]) -> Result<vlean_cert::Certificate> {
+        ensure!(
+            !indices.is_empty() && indices.windows(2).all(|p| p[0] < p[1]),
+            "batch input order"
+        );
+        self.prefix(indices[0]);
         let cp = self.env.store.checkpoint();
         let result = (|| {
-            if chosen.len() == 1 {
+            if indices.len() == 1 {
                 return certificate::emit_unit(
                     &mut self.env,
                     &mut self.boundary,
-                    chosen[0],
+                    &self.decls[indices[0]],
                     1 << 24,
                 )
                 .map_err(|(e, _)| eyre!(e));
@@ -191,19 +204,24 @@ impl Source {
                 &self.decls,
                 &mut self.meta,
             )?);
-            for d in &chosen {
-                let Declaration::Simple(c) = d else {
+            for &i in indices {
+                self.prefix(i);
+                let Declaration::Simple(c) = &self.decls[i] else {
                     bail!("inductive unit needs a separate batch")
                 };
                 batch.admit(&mut self.env, c.clone())?;
+                self.next = i + 1;
             }
             Ok(batch.materialize(&self.env)?)
         })();
         self.env.store.rollback(cp);
-        for d in chosen {
-            for c in members(d) {
-                self.env.add(c.clone())
-            }
+        if result.is_err() {
+            self.env.consts.clear();
+            self.env.quot_initialized = false;
+            self.next = 0
+        } else {
+            self.next = indices[0];
+            self.prefix(indices.last().unwrap() + 1)
         }
         result
     }
@@ -451,5 +469,100 @@ pub fn plan(
             return assemble(budget, base, assumptions, excluded, chosen, cycles)
                 .wrap_err("place ordered batches");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn split_cycle_restores_unit_dependency_order() -> Result<()> {
+        // Group {A,C} depends on B through C; B depends on A.
+        let ds = [vec![], vec![0usize], vec![1]];
+        let units = (0..3)
+            .map(|i| Unit {
+                index: i,
+                entries: vec![Entry {
+                    name: i.to_string(),
+                    address: [0; 8],
+                    info: [0; 8],
+                    axioms: vec![],
+                }],
+                cores: vec![],
+                deps: vec![],
+                rows: 1,
+                reason: None,
+            })
+            .collect::<Vec<_>>();
+        let mut groups = vec![vec![0, 2], vec![1]];
+        let edges = |groups: &[Vec<usize>]| {
+            groups
+                .iter()
+                .enumerate()
+                .map(|(i, g)| {
+                    g.iter()
+                        .flat_map(|&u| &ds[u])
+                        .map(|v| groups.iter().position(|g| g.contains(v)).unwrap())
+                        .filter(|&j| i != j)
+                        .collect()
+                })
+                .collect::<Vec<_>>()
+        };
+        let (_, blocked) = order(&edges(&groups));
+        assert_eq!(blocked, vec![0, 1]);
+        let mut log = vec![];
+        split_groups(&mut groups, &blocked, &units, &mut log)?;
+        let (seq, remaining) = order(&edges(&groups));
+        assert!(remaining.is_empty());
+        assert_eq!(
+            seq.iter()
+                .flat_map(|&i| &groups[i])
+                .copied()
+                .collect::<Vec<_>>(),
+            vec![0, 1, 2]
+        );
+        assert_eq!(log, [["0", "2"]]);
+        Ok(())
+    }
+    #[test]
+    fn strict_propagates_failure_and_assume_preserves_dependents() -> Result<()> {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let src = dir.join("../../tests/lean/PhaseA.ndjson");
+        let mut r = records(&[dir.join("tests/data/phase-a.ndjson")])?;
+        r.get_mut("baseProof").unwrap().class = "resource-limit".into();
+        let budget = Budget {
+            rows: 80,
+            memory_mib: 2048,
+        };
+        let strict = plan(&src, &r, budget, Mode::Strict, None)?;
+        assert!(strict
+            .excluded
+            .iter()
+            .any(|e| e.name == "useAxiom" && e.reason == "dependency"));
+        assert!(strict.assumed.is_empty());
+        let assumed = plan(&src, &r, budget, Mode::Assume, None)?;
+        assert_eq!(assumed.assumed.len(), 1);
+        assert_eq!(assumed.assumed[0].name, "baseProof");
+        assert!(assumed.excluded.is_empty());
+        assert!(assumed
+            .manifest
+            .batches
+            .iter()
+            .flatten()
+            .any(|e| e.name == "useAxiom"));
+        let initial = assumed.manifest.before_root;
+        assert_eq!(assumed.batches[0].anchor, initial);
+        assert!(assumed.batches[0].append);
+        let delta = plan(
+            &src,
+            &records(&[dir.join("tests/data/phase-a.ndjson")])?,
+            budget,
+            Mode::Strict,
+            Some(&strict.manifest),
+        )?;
+        assert_eq!(delta.manifest.before_root, strict.manifest.after_root);
+        assert_eq!(delta.manifest.batches.iter().flatten().count(), 2);
+        assert!(delta.batches[0].append);
+        Ok(())
     }
 }
