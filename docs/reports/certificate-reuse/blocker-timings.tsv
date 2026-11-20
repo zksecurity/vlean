@@ -30,7 +30,7 @@ freed_alone	28	4552	9	_private.Init.Data.List.Nat.TakeDrop.0.List.take_append._p
 freed_alone	29	7657	9	Nat.lcm_zero_right	ok	2356	32.646670039	32.656587	ok	-	ok	2307	39.512290683	39.523649	ok	-
 freed_alone	30	8160	9	_private.Init.Data.List.Nat.Basic.0.List.length_intersperse._proof_1_2	ok	246504	25.404745133	26.240007	ok	-	ok	243761	31.877554052	32.728866	ok	-
 all_dependents	1	3566	4623	_private.Init.Data.Nat.Bitwise.Lemmas.0.Nat.two_pow_succ_sub_succ_div_two._proof_1_1	ok	831820	267.166231633	269.756832	ok	-	ok	823084	400.924726224	403.542011	ok	-
-all_dependents	2	3564	4622	_private.Init.Data.Nat.Bitwise.Lemmas.0.Nat.testBit_two_pow_sub_succ._proof_1_3	resource-limit			300.099854	wall-seconds	300	ok	402806	2172.47889308	2173.769886	ok	-
+all_dependents	2	3564	4622	_private.Init.Data.Nat.Bitwise.Lemmas.0.Nat.testBit_two_pow_sub_succ._proof_1_3	ok	407185	1459.472938551	1460.661939	ok	-	ok	402806	2172.47889308	2173.769886	ok	-
 all_dependents	3	4320	3672	_private.Init.Data.Array.Extract.0.Array.extract_eq_self_iff._proof_1_1	ok	273631	172.317741095	173.300099	ok	-	ok	270339	218.018482821	218.84135	ok	-
 all_dependents	4	4321	3672	_private.Init.Data.Array.Extract.0.Array.extract_eq_self_iff._proof_1_2	ok	269120	258.236951394	259.211815	ok	-	ok	265532	319.43620389	320.310342	ok	-
 all_dependents	5	3675	3575	_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.assemble₃._proof_3	resource-limit		29.458254372	29.468541	live-rows	3000000	resource-limit			50.725113	private-mib	8300
