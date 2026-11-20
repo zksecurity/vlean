@@ -14,3 +14,6 @@ p3-field.workspace = true
 vlean-hash = { path = "../vlean-hash" }
 vlean-spike = { path = "../vlean-spike" }
 vlean-join = { path = "../vlean-join" }
+
+[dev-dependencies]
+vlean-import = { path = "../vlean-import" }

@@ -28,6 +28,48 @@ fn variant<'a>(v: &'a Value, names: &[&'static str]) -> Result<(&'static str, &'
     Ok(first)
 }
 
+// Check declaration and term objects. Exporter metadata, mdata payloads and
+// reducibility hints do not enter the kernel statement encoding.
+fn fields(kind: &str, obj: &Value) -> Result<()> {
+    let allowed = match kind {
+        "str" => "pre str",
+        "num" => "pre i",
+        "app" => "fn arg",
+        "const" => "name us",
+        "lam" | "forallE" => "name binderInfo type body",
+        "letE" => "name type value body nondep",
+        "proj" => "typeName idx struct",
+        "axiom" => "name type levelParams isUnsafe",
+        "thm" => "name type levelParams value all",
+        "def" => "name type levelParams value all hints safety",
+        "opaque" => "name type levelParams value all isUnsafe",
+        "quot" => "name type levelParams kind",
+        "inductive" => "types ctors recs",
+        "types" => "name type levelParams numParams numIndices all ctors numNested isRec isUnsafe isReflexive",
+        "ctors" => "name type levelParams numParams numFields cidx induct isUnsafe",
+        "recs" => "name type levelParams numParams numIndices numMotives numMinors rules k isUnsafe all",
+        "rules" => "ctor nfields rhs",
+        _ => return Ok(()),
+    };
+    let obj = obj.as_object().ok_or_eyre("expected export object")?;
+    for key in obj.keys() {
+        ensure!(
+            allowed.split_ascii_whitespace().any(|f| key == f),
+            "unexpected {kind} field {key}"
+        );
+    }
+    if matches!(kind, "inductive" | "recs") {
+        for field in ["types", "ctors", "recs", "rules"] {
+            if let Some(rows) = obj.get(field) {
+                for row in array(rows)? {
+                    fields(field, row)?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 #[derive(Clone, Copy)]
 enum Decl {
     Simple(usize),
@@ -52,6 +94,7 @@ impl Export {
             if line.trim().is_empty() {
                 continue;
             }
+            serde_json::from_str::<crate::json::UniqueFields>(&line)?;
             let row: Value = serde_json::from_str(&line)?;
             let (key, v) = variant(
                 &row,
@@ -69,15 +112,18 @@ impl Export {
                 ],
             )?;
             ensure!(key == "meta" || header, "missing export header");
-            let fields = if matches!(key, "in" | "il" | "ie") {
+            let field_count = if matches!(key, "in" | "il" | "ie") {
                 2
             } else {
                 1
             };
             ensure!(
-                row.as_object().is_some_and(|o| o.len() == fields),
+                row.as_object().is_some_and(|o| o.len() == field_count),
                 "unexpected export row fields"
             );
+            for (kind, obj) in row.as_object().unwrap() {
+                fields(kind, obj)?;
+            }
             match key {
                 "meta" => {
                     ensure!(

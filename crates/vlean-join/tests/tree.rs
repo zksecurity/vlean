@@ -467,8 +467,14 @@ fn closed_init_tree() -> Result<()> {
         current_on_right: false,
     }];
     let combined = first.prove(&[links[1].clone(), independent], Mode::Replace(&left_path))?;
-    backend_check(&first, &combined)?;
     let mb = hash::node(&m, &b);
+    vlean_join::verify_root(
+        &first,
+        &recursive,
+        &combined,
+        Before::Assumptions(&assumptions[..5]),
+        hash::node(&mb, &a),
+    )?;
     assert_eq!(combined.public_values[1], [m, hash::node(&mb, &a)].concat());
 
     // Rebuild a duplicate, regroup with E, then prune and retain one occurrence.
@@ -517,7 +523,6 @@ fn closed_init_tree() -> Result<()> {
         .concat()
     );
 
-    backend_check(&first, &moved)?;
     let combined_after = hash::node(&mb, &a);
     let two = recursive.prove(&[moved.clone(), combined.clone()], Mode::Replace(&levels))?;
     let edited = hash::node(&hash::node(&m, &combined_after), &outer_sibling);
@@ -532,6 +537,13 @@ fn closed_init_tree() -> Result<()> {
         entry(&checked[3].exports[0]),
         vlean_join::Assumption::Branch,
     ];
+    vlean_join::verify_root(
+        &first,
+        &recursive,
+        &moved,
+        Before::Assumptions(&moved_before),
+        hash::node(&duplicate, &outer_sibling),
+    )?;
     vlean_join::verify_root(
         &first,
         &recursive,

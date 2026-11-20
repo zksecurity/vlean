@@ -1,5 +1,6 @@
 //! Native verification of one kernel-level theorem against a locally pinned join proof.
 mod export;
+mod json;
 pub use export::Export;
 use eyre::{ensure, Result, WrapErr};
 use openvm_stark_backend::proof::Proof;
@@ -261,6 +262,28 @@ mod tests {
         Ok(())
     }
     #[test]
+    fn interpret_real_block_interfaces() -> Result<()> {
+        for bytes in [
+            include_str!("../../../tests/lean/InductiveAdmission.ndjson"),
+            include_str!("../../../tests/lean/NestedAdmission.ndjson"),
+            include_str!("../../../tests/lean/QuotientCases.ndjson"),
+        ] {
+            let export = Export::read(Cursor::new(bytes))?;
+            let mut importer = vlean_import::Import::new();
+            importer.read(Cursor::new(bytes))?;
+            for member in importer.decls.clone() {
+                let hashes = export.interpreted(importer.name_digest(member.name))?;
+                assert_eq!(
+                    (hashes.address, hashes.info),
+                    (member.address, member.info),
+                    "{}",
+                    importer.name_string(member.name)
+                );
+            }
+        }
+        Ok(())
+    }
+    #[test]
     fn export_format_and_cycles() -> Result<()> {
         assert!(Export::read(Cursor::new("{}")).is_err());
         assert!(parsed(r#"{"in":1,"str":{"pre":0,"str":"x"},"unexpected":0}"#).is_err());
@@ -274,6 +297,8 @@ mod tests {
             .unwrap_err()
             .to_string()
             .contains("cyclic"));
+        assert!(parsed(r#"{"in":1,"str":{"pre":0,"str":"x","pre":0}}"#).is_err());
+        assert!(parsed(r#"{"in":1,"str":{"pre":0,"str":"x","address":1}}"#).is_err());
         let big = "184467440737095516161";
         let env = parsed(&format!(
             r#"{{"in":1,"num":{{"pre":0,"i":{big}}}}}

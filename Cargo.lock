@@ -2517,6 +2517,7 @@ dependencies = [
  "serde",
  "serde_json",
  "vlean-hash",
+ "vlean-import",
  "vlean-join",
  "vlean-spike",
 ]
