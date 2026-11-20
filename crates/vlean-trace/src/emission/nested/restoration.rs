@@ -363,7 +363,7 @@ impl Nested<'_, '_> {
                     scope.len() as u64,
                     self.np as u64,
                     p.ni,
-                    publications.len() as u64,
+                    self.copy.types.len() as u64,
                     self.shadow_ctors.len() as u64,
                     0,
                     p.rules.len() as u64,
