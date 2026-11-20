@@ -131,12 +131,16 @@ fn build(child: Arc<Vk>, flag: u8, params: SystemParams, kernel: VkCommit<F>) ->
             "AIR {i} exceeds preset counts"
         );
         ensure!(
-            v.symbolic_constraints
-                .interactions
-                .iter()
-                .all(|x| x.message.len() <= 127
-                    && x.count_weight <= 1
-                    && ((2..42).contains(&i) || x.count_weight == 1)),
+            v.symbolic_constraints.interactions.iter().all(|x| {
+                // AIR 0 supplies the stock consistency lookup with weight zero.
+                let weight_ok = if (2..42).contains(&i) {
+                    x.count_weight <= 1
+                } else {
+                    let provision = i == 0 && x.bus_index == sub.next_bus_idx();
+                    x.count_weight == u32::from(!provision)
+                };
+                x.message.len() <= 127 && weight_ok
+            }),
             "AIR {i} interaction bounds"
         );
     }
