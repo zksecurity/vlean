@@ -4869,7 +4869,8 @@ The retained final binaries identify the consumer and worker rechecks.
 failures and one ignored external-data link measurement. It took 1,707.85 s
 with eight Rayon threads, eight test threads and a swap-free 10 GiB scope.
 An earlier invocation shared the host with B4 reproductions and reached the
-1,796 s command limit. Format and release all-target Clippy passed.
+1,796 s command limit. The final three-package run passed all 35 tests in
+1,254.44 s. Format and release all-target Clippy passed.
 [Acceptance records](docs/reports/b4-checks.json)
 
 **Review.** Claude Opus 5.5 reviewed the trusted changes at `7271d36`.
