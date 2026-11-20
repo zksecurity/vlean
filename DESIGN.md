@@ -3949,7 +3949,7 @@ confirmed the equations and totals. Fit of the actual generated key remains a B1
 
 ### 10.11 Join specification for section 7
 
-The pins and budget figures in this section describe the pre-S1 keys.
+The historical measurements in this section use the pre-S1 keys. Section 10.18 gives the current pins and registered budgets.
 
 J0 verifies L. J verifies J0 or J. Both register required AIRs 0–41 and optional
 42–44, with PVs only at 0 and 1. AIR 2 and the verifier at 3–41 are unchanged.
@@ -4155,7 +4155,7 @@ children the measured 295,448 final-query rows already pad to the 2^19 ceiling.
 
 ### 10.12 Link implementation and measurements (B1)
 
-The pins and budget figures in this section describe the pre-S1 keys.
+The historical measurements in this section use the pre-S1 keys. Section 10.18 gives the current pins and registered budgets.
 
 **Witness.** The planner supplies a `vlean_link::Boundary` alongside one K proof.
 Its `before` and `anchor` fields are eight-limb digests. `anchor_path` is a slice of
@@ -4264,7 +4264,7 @@ the authoritative estimates.
 
 ### 10.13 Join implementation and measurements (B2)
 
-The pins and budget figures in this section describe the pre-S1 keys.
+The historical measurements in this section use the pre-S1 keys. Section 10.18 gives the current pins and registered budgets.
 
 **Construction.** This completes the join left open at B1 in the status note of
 section 10.9. J0 verifies the 47-AIR B1 link. J verifies J0 or J. AIR 0
@@ -5029,6 +5029,35 @@ typing premise, side condition and Lean judgment still refers to the same
 objects. Streaming witness rows must bind all initial header fields, including
 fields determined at the end of an admission. A prefix checked under another
 count or boolean cannot discharge the terminal demand.
+
+**Regenerated verification keys.** In column, lookup and equation order,
+the recorded B5 kernel had 203 AIRs and totals (26,285, 12,045, 10,428).
+The S1 key has 203 AIRs and totals (26,230, 12,054, 10,404). The largest
+kernel AIR width falls from 886 to 868. The largest interaction and scalar
+constraint counts remain 948 and 696. Moving compression steps between
+stream producers and consumers changes individual AIR widths and bus slots.
+The block opening shares the inductive-helper group. L42 adds one count
+column and ten equations. L44 adds 32 columns for two additional payloads
+and two intermediate digests, plus two compression slots. L totals 1,991
+of 2,000 columns (nine spare), 637 slots and 2,666 scalar equations in 47
+AIRs. Each join retains 45 AIRs, 1,834 columns, 636 slots and 2,600 equations.
+The measured bits for K, L, J0 and J respectively are 100.089831, 100.011720,
+100.107973 and 100.107973. Each clears the enforced floor of 100.
+
+| Key | Parent's cached commitment (8 canonical limbs) | VK pre-hash (8 canonical limbs) |
+|---|---|---|
+| K | `[1175624173, 101559443, 1525067590, 1141563971, 1719994109, 125051994, 25841244, 1586169315]` | `[1301247606, 1728117414, 1434642919, 1499755416, 1351707076, 1190986759, 1685803510, 1106803573]` |
+| L | `[1738184708, 202310101, 1726398280, 1548331395, 1964329313, 406246744, 1691052186, 1124509237]` | `[494656419, 131745373, 1884615812, 1777835851, 1660926646, 241754719, 1089468750, 1123589375]` |
+| J0 | `[833663489, 724510983, 345664453, 14339592, 1446547449, 881963279, 1035168600, 1012863584]` | `[243486142, 281653039, 49442631, 1407000034, 779499687, 648575077, 1856241151, 1247537483]` |
+| J | `[806430794, 1077538467, 226330282, 919309199, 353870990, 1798220518, 173972236, 1191699077]` | `[998271216, 479479737, 1591843406, 379032479, 1988819754, 1471804765, 576059015, 1327720974]` |
+
+All four pairs were regenerated. Both limb arrays changed for K, L and
+J0. J reproduces the B5 pair. Its recursion frame and verifier equations
+remain the same, and its public inputs authenticate the descendant key
+pairs. Cached expression rows for L and J0 change from 24,821 to 24,946
+and 22,377 to 22,378 respectively. J retains 22,344. K has 148,014.
+The per-AIR measurements and calculator terms are in the
+[S1 key record](docs/reports/s1-keys.json).
 
 **Independent specification review (Claude Opus 5.5).** The reviewer confirmed both
 v2 input freedoms against the AIRs, including the Nat padding qualification, and
