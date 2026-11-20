@@ -399,6 +399,111 @@ mod tests {
         Ok(())
     }
     #[test]
+    fn manifest_must_reject_invalid_shapes_digests_and_lists() {
+        use serde_json::{json, Value};
+        let e = entry(1);
+        let w = h::to_u32s(&leaf(&e));
+        let expansion = json!({"root":w,"role":"base","tree":[{"entry":e}]});
+        let valid = json!({"before":[{"subtree":w}],"subtrees":[expansion],"before_root":w,
+            "batches":[[e]],"after_root":h::to_u32s(&h::node(&leaf(&e), &leaf(&e)))});
+        let read = |doc: Value| -> Result<()> {
+            let m: Manifest = serde_json::from_value(doc)?;
+            Arena::default().read(&m)?;
+            Ok(())
+        };
+        read(valid.clone()).unwrap();
+        for (pointer, value, message) in [
+            ("/before", json!([]), "missing or unused"),
+            ("/before", json!(["branch", {"subtree":w}]), "underflow"),
+            (
+                "/before",
+                json!(["empty", {"subtree":w}]),
+                "incomplete before",
+            ),
+            ("/before/0", json!("other"), "unknown variant"),
+            (
+                "/before_root",
+                json!([10, 0, 0, 0, 0, 0, 0, 0]),
+                "manifest before root",
+            ),
+            ("/after_root", json!(w), "manifest after root"),
+            ("/subtrees", json!([]), "missing or unused"),
+            (
+                "/subtrees",
+                json!([expansion, expansion]),
+                "duplicate subtree",
+            ),
+            (
+                "/subtrees/0/tree",
+                json!([{"subtree":w}]),
+                "missing subtree expansion",
+            ),
+            ("/subtrees/0/tree", json!(["empty"]), "subtree root"),
+            ("/subtrees/0/role", json!("unknown"), "subtree role"),
+            ("/batches/0", json!([]), "empty planner batch"),
+            (
+                "/batches/0/0/address/0",
+                json!(2_013_265_921u32),
+                "noncanonical digest",
+            ),
+            ("/batches/0/0/axioms", json!([w, w]), "axiom order"),
+            (
+                "/batches/0/0/axioms",
+                json!([w, [0, 0, 0, 0, 0, 0, 0, 0]]),
+                "axiom order",
+            ),
+        ] {
+            let mut doc = valid.clone();
+            *doc.pointer_mut(pointer).unwrap() = value;
+            assert!(
+                read(doc).unwrap_err().to_string().contains(message),
+                "{pointer}: {message}"
+            );
+        }
+        let mut doc = valid.clone();
+        doc["library_base"] = json!(["empty"]);
+        assert!(read(doc.clone())
+            .unwrap_err()
+            .to_string()
+            .contains("manifest after root"));
+        doc["batches"] = json!([]);
+        assert!(read(doc).unwrap_err().to_string().contains("zero-batch"));
+        let mut zero =
+            json!({"before":[],"subtrees":[],"before_root":w,"batches":[],"after_root":w});
+        assert!(read(zero.clone())
+            .unwrap_err()
+            .to_string()
+            .contains("incomplete before"));
+        let ee = h::to_u32s(&h::node(&h::empty(), &h::empty()));
+        zero["before"] = json!([{"empty":null},"empty",{"branch":null}]);
+        zero["before_root"] = json!(ee);
+        zero["after_root"] = json!(ee);
+        read(zero).unwrap();
+    }
+
+    fn before_tree(tokens: &[Token], expansions: &[Subtree]) -> Tree {
+        let mut stack = vec![];
+        for token in tokens {
+            let tree = match token {
+                Token::Empty => Tree::Tip(h::empty()),
+                Token::Entry(e) => Tree::Tip(leaf(e)),
+                Token::Subtree(root) => {
+                    let t = expansions.iter().find(|t| t.root == *root).unwrap();
+                    let tree = before_tree(&t.tree, &[]);
+                    assert_eq!(h::to_u32s(&tree.root()), *root);
+                    tree
+                }
+                Token::Branch => {
+                    let right = stack.pop().unwrap();
+                    Tree::pair(stack.pop().unwrap(), right)
+                }
+            };
+            stack.push(tree);
+        }
+        assert_eq!(stack.len(), 1);
+        stack.pop().unwrap()
+    }
+    #[test]
     fn canonical_library_anchors_and_every_opening() -> Result<()> {
         let budget = Budget {
             rows: 500,
@@ -419,52 +524,52 @@ mod tests {
             vec![],
         )?;
         for n in 1..=9 {
-            for supplied in [None, Some(&base.manifest)] {
+            for (supplied, assume) in [
+                (None, false),
+                (None, true),
+                (Some(&base.manifest), false),
+                (Some(&base.manifest), true),
+            ] {
                 let inputs = (0..n)
                     .map(|i| Selected {
                         units: vec![],
                         indices: vec![],
-                        entries: vec![entry(2 * i), entry(2 * i + 1)],
+                        entries: vec![entry(2 * i), entry(2 * i), entry(2 * i + 1)],
                         rows: 2,
                         imports: if i > 0 {
                             vec![h::to_u32s(&entry(2 * i - 1).core().unwrap())]
                         } else {
-                            vec![]
+                            [supplied.map(|_| entry(51)), assume.then(|| entry(70))]
+                                .into_iter()
+                                .flatten()
+                                .map(|e| h::to_u32s(&e.core().unwrap()))
+                                .collect()
                         },
                     })
                     .collect();
-                let plan = assemble(budget, supplied, vec![], vec![], inputs, vec![])?;
-                let m = &plan.manifest;
-                let build_before = |tokens: &[Token]| -> Result<Tree> {
-                    let mut s = vec![];
-                    for t in tokens {
-                        match t {
-                            Token::Branch => {
-                                let r = s.pop().unwrap();
-                                let l = s.pop().unwrap();
-                                s.push(Tree::pair(l, r));
-                            }
-                            Token::Entry(e) => s.push(Tree::Tip(leaf(e))),
-                            Token::Empty => s.push(Tree::Tip(h::empty())),
-                            _ => panic!(),
-                        }
-                    }
-                    Ok(s.pop().unwrap())
-                };
-                let initial = if m.subtrees.is_empty() {
-                    build_before(&m.before)?
+                let assumptions = if assume {
+                    vec![(entry(70), "uncovered".into())]
                 } else {
-                    let t = &m.subtrees[0];
-                    let tree = build_before(&t.tree)?;
-                    assert_eq!(h::to_u32s(&tree.root()), t.root);
-                    tree
+                    vec![]
                 };
+                let plan = assemble(budget, supplied, assumptions, vec![], inputs, vec![])?;
+                let m = &plan.manifest;
+                let initial = before_tree(&m.before, &m.subtrees);
+                let mroot = h::from_u32s(base.manifest.after_root);
+                let expected = match (supplied.is_some(), assume) {
+                    (true, true) => h::node(&mroot, &leaf(&entry(70))),
+                    (true, false) => mroot,
+                    (false, true) => leaf(&entry(70)),
+                    (false, false) => h::empty(),
+                };
+                assert_eq!(expected, initial.root());
+                assert_eq!(m.before_root, h::to_u32s(&expected));
+                let base_count = usize::from(supplied.is_some()) * 2 + usize::from(assume);
+                let mut paths = (0..base_count)
+                    .map(|i| m.base_opening(i))
+                    .collect::<Result<Vec<_>>>()?;
                 let mut prefix = vec![];
                 let mut full = initial.clone();
-                let mut entries = supplied
-                    .into_iter()
-                    .flat_map(|m| m.batches.iter().flatten())
-                    .collect::<Vec<_>>();
                 for (i, b) in plan.batches.iter().enumerate() {
                     assert_eq!(full.root(), h::from_u32s(b.before));
                     for o in &b.imports {
@@ -486,20 +591,22 @@ mod tests {
                     };
                     prefix.push(x);
                     let lib = Tree::canonical(&prefix);
-                    full = if supplied.is_some() {
+                    full = if expected != h::empty() {
                         Tree::pair(initial.clone(), lib)
                     } else {
                         lib
                     };
                     assert_eq!(full.root(), fold(replacement, &b.anchor_path));
                     assert_eq!(h::to_u32s(&full.root()), b.after);
-                    entries.extend(&m.batches[i]);
+                    for j in 0..m.batches[i].len() {
+                        paths.push(m.batch_opening(i, j)?);
+                    }
                 }
                 let root = full.root();
                 assert_eq!(h::to_u32s(&root), m.after_root);
+                let mut paths = paths.into_iter();
                 full.openings(&mut vec![], &mut |v, path| {
-                    let e = entries.iter().find(|e| leaf(e) == v).unwrap();
-                    let got = m.opening(h::to_u32s(&e.core().unwrap())).unwrap();
+                    let got = paths.next().unwrap();
                     assert_eq!(got.len(), path.len());
                     for (step, (s, r)) in got.iter().zip(path.iter().rev()) {
                         assert_eq!(
@@ -509,6 +616,7 @@ mod tests {
                     }
                     assert_eq!(fold(v, &got), root);
                 });
+                assert!(paths.next().is_none());
             }
         }
         Ok(())

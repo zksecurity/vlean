@@ -790,13 +790,14 @@ string `name`, digests `address` and `info`, and `axioms`, an array of
 strictly increasing axiom addresses in section 6.4 order. Hash the list, triple
 and leaf as in sections 6.4–6.5. Use the recomputed theorem address and chosen
 axiom bound to identify an entry. Select a batch occurrence by batch and entry index. Select
-a base occurrence by its left-to-right entry index after expanding references.
+a base occurrence by its left-to-right entry index in the expanded retained
+base (`library_base` when present, otherwise `before`).
 
 The before shape is a nonempty postorder array. Push E for `"empty"`, the entry
 leaf for `{"entry":entry}`, or the named subtree root for `{"subtree":digest}`.
 For `"branch"` pop right then left and push node(left,right). Each referenced
-digest has an expansion in `subtrees` with fields `root`, `role` (the planner
-writes one of `"base"` and `"assumptions"`) and `tree` (the same postfix grammar using
+digest has an expansion in `subtrees` with fields `root`, `role` (readers require
+`"base"` or `"assumptions"`) and `tree` (the same postfix grammar using
 only empty, entry and branch). Check the expansions against their roots and the
 before shape against before_root. Reject invalid limbs, unknown tokens, missing
 expansions, stack underflow and any final stack size other than one. The expansions
@@ -813,7 +814,8 @@ node(base tree, library tree) from a nonempty base. Use `library_base` when pres
 `before` otherwise. Check after_root. Retain
 the children, select an occurrence, and read its sibling digests and direction
 bits upwards (section 7.1). A zero-batch plan has equal roots, no final proof,
-and cannot by itself be published as a proof. The planner emits no exportless batch.
+and cannot by itself be published as a proof. A zero-batch manifest must omit
+`library_base`. The planner emits no exportless batch.
 
 The plan records ordered export-file unit indices, display names, rule-row counts,
 memory estimates, exclusions and assumptions with reasons. Each batch records its
@@ -4446,8 +4448,8 @@ during certificate emission and K proving. Recursive stages use a 10 GiB limit.
 The planner materializes and replays selected certificates before producing
 the roots. It retries smaller batches when the observed row count or a
 certificate boundary requires it. A stable topological order on actual import
-occurrences supplies each link's paths. Base and assumed entries retain their
-interpretations in the manifest. Artifact keys for certificates and K proofs
+occurrences supplies each link's paths. The manifest records the address, info and axiom bound of each base and assumed
+entry. The consumer supplies its declaration interpretation independently. Artifact keys for certificates and K proofs
 are the hex limbs of compress(import chain, K export root). Each staged output
 is checked under local definitions and published by rename. A run lock protects
 the plan and artifacts. The pipeline can recover the manifest from the durable
@@ -4590,6 +4592,14 @@ the publication specification at `9e3c922`, then re-checked both at `1743625`.
   checks both shapes and the reference set, validates roles, and returns openings
   by occurrence. The composed-publication test opens both copies of a repeated
   base entry and a new library entry under the same recomputed after root.
+- The final publication review at `521deab` requested explicit base-index,
+  role and zero-batch semantics and identified missing negative tests. Sections
+  7.8 and 10.14 distinguish published digest triples from user interpretations.
+  The reader rejects a composed base on a zero-batch plan. Table-driven tests
+  cover malformed shapes, expansions, digests, axioms and root claims. The
+  independent oracle now expands both M and A, checks imports from each,
+  and opens repeated batch leaves by position. The opening CLI accepts
+  `opening MANIFEST base INDEX` for a retained base occurrence.
 
 ## 11. Witness generation
 

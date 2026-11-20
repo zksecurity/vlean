@@ -76,13 +76,19 @@ fn run() -> Result<()> {
         }
         "opening" => {
             let m: Manifest = serde_json::from_reader(File::open(arg(&mut args, "manifest")?)?)?;
-            let batch: usize = arg(&mut args, "batch")?.parse()?;
+            let position = arg(&mut args, "batch index or base")?;
             let index: usize = arg(&mut args, "entry")?.parse()?;
-            let e = m
-                .batches
-                .get(batch)
-                .and_then(|b| b.get(index))
-                .ok_or_else(|| eyre!("entry position"))?;
+            let (e, path) = if position == "base" {
+                m.base_entry_opening(index)?
+            } else {
+                let batch = position.parse::<usize>()?;
+                let entry = m
+                    .batches
+                    .get(batch)
+                    .and_then(|b| b.get(index))
+                    .ok_or_else(|| eyre!("entry position"))?;
+                (entry.clone(), m.batch_opening(batch, index)?)
+            };
             let w = vlean_verify::Opening {
                 address: e.address,
                 axioms: e.axioms.clone(),
@@ -93,7 +99,7 @@ fn run() -> Result<()> {
                         .map(vlean_hash::from_u32s)
                         .collect::<Vec<_>>(),
                 )?),
-                path: m.batch_opening(batch, index)?,
+                path,
             };
             println!("{}", serde_json::to_string(&w)?);
         }

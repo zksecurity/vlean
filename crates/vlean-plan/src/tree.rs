@@ -222,6 +222,14 @@ impl Arena {
         Ok(i)
     }
     pub fn read(&mut self, m: &Manifest) -> Result<usize> {
+        Ok(self.layout(m)?.0)
+    }
+    // Node indices for the publication root and the base retained under it.
+    fn layout(&mut self, m: &Manifest) -> Result<(usize, usize)> {
+        ensure!(
+            !m.batches.is_empty() || m.library_base.is_none(),
+            "library base on zero-batch plan"
+        );
         let before = match &m.library_base {
             Some(ts) => {
                 Arena::default().before(m)?;
@@ -245,7 +253,7 @@ impl Arena {
             }
         };
         ensure!(self.words(root) == m.after_root, "manifest after root");
-        Ok(root)
+        Ok((root, before))
     }
 }
 impl Manifest {
@@ -254,15 +262,8 @@ impl Manifest {
         let xs = self.batches.get(batch).ok_or_eyre("missing batch")?;
         ensure!(index < xs.len(), "entry position");
         let mut a = Arena::default();
-        let r = a.read(self)?;
-        let has_base = if let Some(ts) = &self.library_base {
-            let mut base = Arena::default();
-            let b = base.decode(ts, &self.subtrees)?;
-            base.nodes[b].digest != h::empty()
-        } else {
-            self.before_root != h::to_u32s(&h::empty())
-        };
-        let lib = if !has_base {
+        let (r, base) = a.layout(self)?;
+        let lib = if a.nodes[base].digest == h::empty() {
             r
         } else {
             a.nodes[r].children.ok_or_eyre("library subtree")?[1]
@@ -287,26 +288,21 @@ impl Manifest {
     }
     /// Open the index-th base entry in left-to-right leaf order under the after root.
     pub fn base_opening(&self, index: usize) -> Result<Vec<Step>> {
+        Ok(self.base_entry_opening(index)?.1)
+    }
+    /// Return the exhibited entry together with the path for this base occurrence.
+    pub fn base_entry_opening(&self, index: usize) -> Result<(Entry, Vec<Step>)> {
         let mut a = Arena::default();
-        let r = a.read(self)?;
-        let ts = self.library_base.as_ref().unwrap_or(&self.before);
-        let mut base = Arena::default();
-        let b = base.decode(ts, &self.subtrees)?;
-        ensure!(base.nodes[b].digest != h::empty(), "empty library base");
-        let root = if self.batches.is_empty() {
-            r
-        } else {
-            a.nodes[r].children.unwrap()[0]
-        };
-        let mut stack = vec![root];
+        let (r, base) = a.layout(self)?;
+        let mut stack = vec![base];
         let mut pos = 0;
         while let Some(i) = stack.pop() {
             let n = &a.nodes[i];
             if let Some([l, r]) = n.children {
                 stack.extend([r, l]);
-            } else if n.entry.is_some() {
+            } else if let Some(entry) = &n.entry {
                 if pos == index {
-                    return a.path(i, r);
+                    return Ok((entry.clone(), a.path(i, r)?));
                 }
                 pos += 1;
             }
