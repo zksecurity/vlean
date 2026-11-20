@@ -37,9 +37,13 @@ const AXIOM: &[&str] = &[
 ];
 
 fn emit(names: &[&str]) -> Certificate {
+    emit_from(NESTED, names)
+}
+
+fn emit_from(input: &str, names: &[&str]) -> Certificate {
     let mut source = vlean_import::Import::new();
-    source.read(Cursor::new(NESTED)).unwrap();
-    let (env, ds) = env::load(Cursor::new(NESTED)).unwrap();
+    source.read(Cursor::new(input)).unwrap();
+    let (env, ds) = env::load(Cursor::new(input)).unwrap();
     let boundary = Boundary::from_export(&env, &ds, &mut source).unwrap();
     let names = names.iter().map(|s| s.to_string()).collect::<Vec<_>>();
     let cert = emit_selected(env, ds, boundary, &names).unwrap();
@@ -474,4 +478,13 @@ fn provisional_type_facts_need_the_nested_seal() {
     let mut cert = emit(ROSE);
     cert.rules.remove(rows(&cert, "adm-nested-block")[0]);
     reject(&cert, "unsealed or inconsistent inductive type stage");
+}
+
+#[test]
+fn a_family_can_hash_the_type_of_an_earlier_nested_admission() {
+    // The suffix encodes the single-field family RoseBox (α : Type u),
+    // with constructor Rose α → RoseBox α, using the fixture's Rose.
+    let input = [NESTED, include_str!("data/rose-box.ndjson")].concat();
+    let cert = emit_from(&input, &["Rose", "RoseBox", "RoseBox.mk", "RoseBox.rec"]);
+    assert_eq!(cert.exports.len(), 4);
 }

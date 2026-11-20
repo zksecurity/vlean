@@ -195,6 +195,11 @@ pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result
         require(previous < first, "overlapping admission spans")?;
         previous = last;
     }
+    // A later family can hash an earlier nested type. Its address is a claim
+    // checked by its publication row in ranked replay, as in the K witness.
+    for (block, seeds) in &nested {
+        ranked::seed_publication(&stores, &mut hashes, *block, seeds)?;
+    }
     blocks.sort_unstable_by_key(|&(rank, index, _)| (rank, index));
     let families = vlean_cert::inductive::Families::new(&certificate.rules)?;
     for (_, index, row) in blocks {
@@ -203,10 +208,6 @@ pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result
             _ => hashes.direct_block(&stores, row),
         };
         checked.map_err(|error| rule_error(index, row, error))?;
-    }
-    // Nested member addresses are claims checked by their publication rows in replay.
-    for (block, seeds) in &nested {
-        ranked::seed_publication(&stores, &mut hashes, *block, seeds)?;
     }
     for (index, row) in unranked {
         structural
