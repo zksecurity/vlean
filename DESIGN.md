@@ -4465,7 +4465,7 @@ build so numeric Lean name components survive parsing exactly.
 Join key generation constructs K from local circuit definitions, records its
 pin and builds L, J0 and the recursive fixed point. The root check derives the
 three recursive pins from those keys and identifies the allowed initialized
-pairs from the layer and depth. The inspection API compares both limbs arrays
+pairs from the layer and depth. The inspection API compares both limb arrays
 of a supplied link's K pin with the recorded pair. The root check returns an
 `AuthenticatedRoots` value with the accepted before basis and both checked
 roots. Only that value has the low-level opening method. The theorem verifier
@@ -4478,7 +4478,9 @@ explicit premise of the result.
 **Init dry runs.** The 15 saved scans, their SHA-256 digests, per-reason counts,
 both roots, timings and peak RSS are in `docs/reports/b3-plan-init.json`.
 Each run accounts for 59,979 declarations. A binary join and a unary lift
-are counted separately. The depth counts edges from the final root.
+are counted separately. The depth counts edges from the final root. The four
+plans took 17.16, 27.34, 18.51 and 82.26 seconds in table order. Their peak
+RSS values were 646,448, 689,416, 646,380 and 729,340 KiB.
 
 | Mode | Row budget | K MiB | Batches / links | Covered | Excluded | Assumed | Depth | Max / median import | Max anchor | Binary joins | Lifts |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -4508,6 +4510,10 @@ The axiom bound contained `baseP` and `baseProof`. Local key generation and
 verification took 9.98 seconds, peak RSS 567,404 KiB. The same right-half
 statement also verifies with a closed prior proof or the complete four-entry
 left assumption tree. Only the latter check reports those four premises.
+A separate replan used `throughLet` as a base entry and `--failed-unit throughDelta`.
+It accounted for eight new declarations, one exclusion and one base entry. Its first
+link had a new before root. Its original K artifact passed the scoped worker check
+with `created=false` in 0.258 seconds and a 40,955,904-byte peak.
 
 **Reproduction.** Run from the checkout root with the saved Init export and
 coverage files identified in the report. The coverage inputs are read-only.
