@@ -10,6 +10,7 @@ publish.workspace = true
 vlean-hash = { path = "../vlean-hash" }
 vlean-cert = { path = "../vlean-cert" }
 vlean-import = { path = "../vlean-import" }
+indexmap = "2"
 num-bigint = { workspace = true }
 num-traits = { workspace = true }
 num-integer = { workspace = true }

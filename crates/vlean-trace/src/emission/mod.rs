@@ -22,6 +22,7 @@ pub use admission::AdmittedDeclaration;
 mod equality;
 mod family;
 mod fvars;
+pub(crate) mod identity;
 mod inductive;
 mod iota;
 pub use fvars::FreeVariable;

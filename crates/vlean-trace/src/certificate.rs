@@ -1,6 +1,9 @@
 //! Untrusted materialization of scoped recorder events into certificate v1.
 use crate::{
-    emission::Recording,
+    emission::{
+        identity::{Identities, Inputs, Sort},
+        Recording,
+    },
     env::{ConstInfo, ConstKind, Declaration, Env},
     expr::{ExprNode as KExpr, E, N},
     level::{LevelNode as KLevel, L},
@@ -338,6 +341,9 @@ struct Materializer<'a> {
     r: &'a Recording,
     b: &'a Boundary,
     cert: c::Certificate,
+    identities: Identities,
+    canonical_exprs: HashMap<u64, u64>,
+    canonical_levels: HashMap<u64, u64>,
     exprs: HashMap<(E, Vec<N>), u64>,
     levels: HashMap<(L, Vec<N>), u64>,
     ea: HashMap<(u64, Vec<N>), u64>,
@@ -386,6 +392,9 @@ impl<'a> Materializer<'a> {
                 exports: vec![],
                 rules: vec![],
             },
+            identities: Default::default(),
+            canonical_exprs: Default::default(),
+            canonical_levels: Default::default(),
             exprs: HashMap::new(),
             levels: HashMap::new(),
             ea: HashMap::new(),
@@ -427,6 +436,19 @@ impl<'a> Materializer<'a> {
         }
         self.axiom_set(addresses)
     }
+    fn identity(&mut self, sort: Sort, raw: u64, scope: &[N]) -> R<u64> {
+        self.identities.id(
+            sort,
+            raw,
+            scope,
+            &Inputs {
+                store: &self.env.store,
+                locals: self.r.free_variables(),
+                expressions: self.r.expression_arrays(),
+                levels: self.r.level_arrays(),
+            },
+        )
+    }
     fn level(&mut self, l: L, scope: &[N]) -> R<u64> {
         let scope = if self.env.store.levels.has_param(l) {
             scope
@@ -435,6 +457,11 @@ impl<'a> Materializer<'a> {
         };
         let key = (l, scope.to_vec());
         if let Some(&id) = self.levels.get(&key) {
+            return Ok(id);
+        }
+        let identity = self.identity(Sort::Level, l.into(), scope)?;
+        if let Some(&id) = self.canonical_levels.get(&identity) {
+            self.levels.insert(key, id);
             return Ok(id);
         }
         let (node, lpb) = match self.env.store.levels.node(l) {
@@ -471,6 +498,7 @@ impl<'a> Materializer<'a> {
             }
         };
         let id = append(&mut self.cert.stores.levels, c::Level { node, lpb });
+        self.canonical_levels.insert(identity, id);
         self.levels.insert(key, id);
         Ok(id)
     }
@@ -546,6 +574,11 @@ impl<'a> Materializer<'a> {
         };
         let key = (e, scope.to_vec());
         if let Some(&id) = self.exprs.get(&key) {
+            return Ok(id);
+        }
+        let identity = self.identity(Sort::Expr, e.into(), scope)?;
+        if let Some(&id) = self.canonical_exprs.get(&identity) {
+            self.exprs.insert(key, id);
             return Ok(id);
         }
         if !self.active.insert(key.clone()) {
@@ -649,6 +682,7 @@ impl<'a> Materializer<'a> {
             },
         );
         self.active.remove(&key);
+        self.canonical_exprs.insert(identity, id);
         self.exprs.insert(key, id);
         Ok(id)
     }

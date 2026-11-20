@@ -2496,6 +2496,7 @@ dependencies = [
 name = "vlean-trace"
 version = "0.0.0"
 dependencies = [
+ "indexmap",
  "num-bigint",
  "num-integer",
  "num-traits",
