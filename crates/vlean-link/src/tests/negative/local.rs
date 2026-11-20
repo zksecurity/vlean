@@ -31,6 +31,19 @@ fn first_import_accumulator_binds_tag_and_count() {
     rejected(|| f.check_row(1), "ImportAir");
 }
 
+#[test]
+fn empty_import_end_binds_the_complete_empty_fold() {
+    let mut f = Fixture::new(0, &payloads(), export_root());
+    let row = f.row::<ImportRow<F>>(1, 0);
+    assert_eq!(row.end, F::ONE);
+    assert_eq!(row.acc, hash::import_fold(&[]).unwrap());
+    f.check_row(1);
+    for seed in [hash::header(hash::tag::IMPORTS, &[0]).unwrap(), ZERO] {
+        f.row::<ImportRow<F>>(1, 0).acc = seed;
+        rejected(|| f.check_row(1), "ImportAir");
+    }
+}
+
 fn short_import() -> Fixture {
     let core = hash::core(&ZERO, &ZERO, &ZERO);
     let (statement, traces, _) = trace::traces(&Boundary {
