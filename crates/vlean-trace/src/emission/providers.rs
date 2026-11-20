@@ -267,7 +267,107 @@ mod tests {
             .unwrap();
         last.fields
             .insert("premise_0_rank".into(), Field::Integer(last.rank.unwrap()));
-        assert!(vlean_refcheck::check(&cert).is_err());
+        let error = vlean_refcheck::check(&cert).unwrap_err().to_string();
+        assert!(
+            error.contains("premise rank must be strictly smaller"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn changed_family_interface_misses_the_prior_check() {
+        use crate::env::{ConstInfo, ConstKind};
+
+        let (mut env, _) = crate::env::load(Cursor::new("")).unwrap();
+        let prop = env.store.sort(0);
+        let one = env.store.levels.one();
+        let two = env.store.levels.succ(one);
+        let type_one = env.store.sort(one);
+        let type_two = env.store.sort(two);
+        let axiom = |name, ty| ConstInfo {
+            name,
+            ty,
+            lparams: vec![],
+            kind: ConstKind::Axiom,
+        };
+        let family = env.store.cnst(1, &[]);
+        let subject = env.store.app(family, prop);
+        let interface = env.store.pi(type_one, type_one);
+        env.add(axiom(1, interface));
+        let opts = crate::tc::Options {
+            unfold_theorems: false,
+        };
+        let mut r = Recording::for_certificate();
+        r.admit_declaration(&mut env, axiom(2, subject), 2, opts)
+            .unwrap();
+        let mut tc = TypeChecker::new(&mut env, opts);
+        let first = r.prior_typing(&mut tc, subject, false).unwrap().unwrap();
+        assert_eq!(first.0, type_one);
+
+        // A new checker sees the replacement interface of the temporary family.
+        let interface = env.store.pi(type_one, type_two);
+        env.add(axiom(1, interface));
+        let mut tc = TypeChecker::new(&mut env, opts);
+        assert_eq!(tc.infer_type_core(subject, false).unwrap(), type_two);
+        assert_eq!(r.prior_typing(&mut tc, subject, false).unwrap(), None);
+        let start = r.rules.len();
+        r.admit_declaration(&mut env, axiom(3, subject), 3, opts)
+            .unwrap();
+        let row = r.rules[start..]
+            .iter()
+            .find(|r| r.instance.rule == "check-app")
+            .unwrap();
+        assert_eq!(row.instance.fields["e"], Field::Integer(subject.into()));
+        assert_eq!(row.instance.fields["R"], Field::Integer(type_two.into()));
+        assert_eq!(
+            r.rules.last().unwrap().instance.fields["premise_0_rank"],
+            Field::Integer(row.instance.rank.unwrap())
+        );
+    }
+
+    #[test]
+    fn equality_shortcut_reuses_a_provider_in_a_renamed_scope() {
+        // Sort u has type Sort (succ u), definitionally equal to Sort (max (succ u) u).
+        let source = r#"{"in":1,"str":{"pre":0,"str":"A"}}
+{"in":2,"str":{"pre":0,"str":"u"}}
+{"il":1,"param":2}
+{"il":2,"succ":1}
+{"il":3,"max":[2,1]}
+{"ie":0,"sort":1}
+{"ie":1,"sort":3}
+{"def":{"all":[1],"hints":{"regular":1},"levelParams":[2],"name":1,"safety":"safe","type":1,"value":0}}
+{"in":3,"str":{"pre":0,"str":"B"}}
+{"in":4,"str":{"pre":0,"str":"v"}}
+{"il":4,"param":4}
+{"il":5,"succ":4}
+{"il":6,"max":[5,4]}
+{"ie":2,"sort":4}
+{"ie":3,"sort":6}
+{"def":{"all":[3],"hints":{"regular":1},"levelParams":[4],"name":3,"safety":"safe","type":3,"value":2}}"#;
+        let (mut env, units) = crate::env::load(Cursor::new(source)).unwrap();
+        let [crate::env::Declaration::Simple(a), crate::env::Declaration::Simple(b)] = &units[..]
+        else {
+            panic!("expected two definitions")
+        };
+        let opts = crate::tc::Options {
+            unfold_theorems: false,
+        };
+        let mut r = Recording::for_certificate();
+        r.admit_declaration(&mut env, a.clone(), 1, opts).unwrap();
+        let rank = r.rules.last().unwrap().instance.fields["premise_3_rank"].clone();
+        r.set_scope(b.lparams.clone());
+        let mut tc = TypeChecker::new(&mut env, opts);
+        let actual = tc.infer_type_core(b.value().unwrap(), true).unwrap();
+        let prior = r.prior_equality(&tc, actual, b.ty).unwrap().unwrap();
+        assert_eq!(Field::Integer(prior), rank);
+
+        let cert = emit(source, &["A", "B"]);
+        assert_unique(&cert);
+        let admissions: Vec<_> = cert.rules.iter().filter(|r| r.rule == "adm-def").collect();
+        assert_eq!(admissions.len(), 2);
+        for admission in admissions {
+            assert_eq!(admission.fields["premise_3_rank"], rank);
+        }
     }
 
     #[test]
@@ -338,24 +438,49 @@ mod tests {
 
     #[test]
     fn invalid_intervening_declaration_leaves_the_batch_usable() {
-        let source = r#"{"in":1,"str":{"pre":0,"str":"A"}}
-{"ie":0,"sort":0}
-{"axiom":{"isUnsafe":false,"levelParams":[],"name":1,"type":0}}
-{"in":2,"str":{"pre":0,"str":"bad"}}
-{"thm":{"all":[2],"levelParams":[],"name":2,"type":0,"value":0}}
-{"in":3,"str":{"pre":0,"str":"B"}}
-{"axiom":{"isUnsafe":false,"levelParams":[],"name":3,"type":0}}"#;
+        use crate::env::Declaration;
+
+        // Empty.rec claims the type Sort 1. Empty admission records LevelParams([], 1)
+        // before the kernel compares the exported recursor with the generated one.
+        let source = include_str!("../../../../tests/lean/InductiveAdmission.ndjson")
+            .replace(r#""rules":[],"type":128}"#, r#""rules":[],"type":0}"#);
         let mut imported = vlean_import::Import::new();
-        imported.read(Cursor::new(source)).unwrap();
-        let (mut env, units) = crate::env::load(Cursor::new(source)).unwrap();
+        imported.read(Cursor::new(&source)).unwrap();
+        let (mut env, units) = crate::env::load(Cursor::new(&source)).unwrap();
         let boundary = Boundary::from_export(&env, &units, &mut imported).unwrap();
+        let unit = |name| {
+            units
+                .iter()
+                .find(|d| {
+                    let head = match d {
+                        Declaration::Simple(c) => c,
+                        Declaration::Inductive { types, .. } => &types[0],
+                    };
+                    env.name_string(head.name) == name
+                })
+                .unwrap()
+        };
+        let (first, invalid, following) = (unit("LeftDependency"), unit("Empty"), unit("False"));
+        let provider_count = |cert: &Certificate| {
+            cert.rules
+                .iter()
+                .filter(|r| r.rule == "lparams-nil" && r.fields["start"] == Field::Integer(1))
+                .count()
+        };
         let mut batch = crate::certificate::Batch::new(boundary);
-        batch.admit_unit(&mut env, &units[0]).unwrap();
+        batch.admit_unit(&mut env, first).unwrap();
         let before = batch.materialize(&env).unwrap();
-        assert!(batch.admit_unit(&mut env, &units[1]).is_err());
+        assert_eq!(provider_count(&before), 0);
+        let error = batch.admit_unit(&mut env, invalid).unwrap_err();
+        assert!(
+            error.0.contains("exported member 'Empty.rec' differs"),
+            "{error}"
+        );
         assert_eq!(batch.materialize(&env).unwrap(), before);
-        batch.admit_unit(&mut env, &units[2]).unwrap();
-        assert_unique(&batch.materialize(&env).unwrap());
+        batch.admit_unit(&mut env, following).unwrap();
+        let cert = batch.materialize(&env).unwrap();
+        assert_eq!(provider_count(&cert), 1);
+        assert_unique(&cert);
     }
 
     #[test]
