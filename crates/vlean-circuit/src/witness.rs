@@ -540,9 +540,8 @@ impl Witness {
                     let Field::Digests(specs) = &rule.fields["specs"] else {
                         return Err(eyre!("expected ordered block member specifications"));
                     };
-                    ensure!(specs.len() as u64 == count, "block member count mismatch");
                     let mut state = hash::header(hash::tag::ADDR_BLOCK, &[u, params, count])?;
-                    let fresh = opened_blocks.insert((u, params, specs));
+                    let fresh = opened_blocks.insert((u, params, count, specs));
                     let mut prefix = valid();
                     for (key, value) in [("u", u), ("params", params), ("count", count)] {
                         field(&mut prefix, key, value)?;

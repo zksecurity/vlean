@@ -965,9 +965,9 @@ impl<'a> Materializer<'a> {
             return error("constructor parent requested for a non-constructor");
         };
         let Some(root) = parent
-            .block
+            .block.as_ref()
             .map(|b| b.address)
-            .filter(|&d| constructor.block.is_some_and(|b| b.address == d))
+            .filter(|&d| constructor.block.as_ref().is_some_and(|b| b.address == d))
         else {
             return error("constructor does not belong to the parent's block");
         };

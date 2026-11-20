@@ -18,14 +18,18 @@ fn last_path_output_matches_context() {
 }
 
 #[test]
-fn first_import_accumulator_is_zero() {
+fn first_import_accumulator_binds_tag_and_count() {
     let mut f = Fixture::standard();
     f.check_row(1);
     for limb in 0..8 {
-        f.row::<ImportRow<F>>(1, 0).acc[limb] = F::ONE;
+        f.row::<ImportRow<F>>(1, 0).acc[limb] += F::ONE;
         rejected(|| f.check_row(1), "ImportAir");
-        f.row::<ImportRow<F>>(1, 0).acc[limb] = F::ZERO;
+        f.row::<ImportRow<F>>(1, 0).acc[limb] -= F::ONE;
     }
+    // The v2 import stream began at ZERO.
+    f.row::<ImportRow<F>>(1, 0).acc = ZERO;
+    rejected(|| f.check_row(1), "ImportAir");
+
 }
 
 fn short_import() -> Fixture {

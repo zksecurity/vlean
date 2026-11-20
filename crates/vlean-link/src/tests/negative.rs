@@ -465,6 +465,22 @@ fn changed_kernel_pv() {
     f.traces[6].common_main.values[3 * 5 + 4] += F::ONE;
     f.bad_bus(PV);
 }
+#[test]
+fn header_last_core_does_not_open_at_a_leaf() {
+    let payload = hash::compress(&hash::compress(&ZERO, &ZERO), &ZERO);
+    let legacy = hash::compress(&header(tag::CORE, F::ZERO), &payload);
+    reject_root_as_core(legacy);
+}
+
+#[test]
+fn header_last_export_branch_fails_the_compression_lookup() {
+    let mut f = Fixture::standard();
+    let row = f.row::<BranchRow<F>>(4, 0);
+    row.ki = hash::compress(&row.kl, &row.kr);
+    row.k = hash::compress(&header(tag::EXPORT_NODE, F::ZERO), &row.ki);
+    f.bad_lookup_row(4, 0, HASH);
+}
+
 fn reject_root_as_core(root: Digest) {
     let h = header(tag::CORE, F::ZERO);
     let q = ZERO;
@@ -546,7 +562,7 @@ fn zero_and_maximum_length_paths() {
             airs: tables(),
             traces: std::iter::once(stmt).chain(t).collect(),
         };
-        f.external(req, hash::compress(&ZERO, &core), hash::export_empty());
+        f.external(req, hash::import_fold(&[core]).unwrap(), hash::export_empty());
         for i in 0..6 {
             f.check_row(i);
         }
@@ -808,7 +824,7 @@ fn self_import_and_both_orders_of_mutual_import_need_an_opening_at_empty() {
             airs: tables(),
             traces: std::iter::once(s).chain(t).collect(),
         };
-        f.external(req, hash::compress(&ZERO, &cores[import]), cores[export]);
+        f.external(req, hash::import_fold(&[cores[import]]).unwrap(), cores[export]);
         f.balances(None);
         // Change the before root, import end and anchor together. Closing from
         // E requires the terminal import leaf itself to equal E.
@@ -864,7 +880,7 @@ fn old_alternate_children_do_not_open_the_fixed_node() {
 #[test]
 fn additional_export_does_not_match_k_root() {
     let mut qs = payloads().to_vec();
-    qs.push(ZERO);
+    qs.push([ZERO; 3]);
     Fixture::new(2, &qs, export_root()).bad_bus(TREE);
 }
 
@@ -952,7 +968,7 @@ fn fill_requires_zero_intermediate_digest() {
         airs: tables(),
         traces: std::iter::once(s).chain(t).collect(),
     };
-    f.external(req, ZERO, hash::export_empty());
+    f.external(req, hash::import_fold(&[]).unwrap(), hash::export_empty());
     f.check_row(0);
     f.row::<Statement<F>>(0, 0).inner[0] = F::ONE;
     f.balances(None);
