@@ -537,7 +537,7 @@
    "plan.json": 10436214
   },
   "final_proof": {
-   "path": "target/baseline/run/final.proof",
+   "path": "docs/reports/baseline-init-first35/run/final.proof",
    "sha256": "3942f5e5c0bd2514668376fd2e45e82ac8c5eea5602d7a6db21acc4558ee19d4",
    "manifest_sha256": "24fddb0b3f1c5c9d6ad32fc7e04671d325364840f149fc178a25b6b2473c738d"
   },
@@ -603,16 +603,16 @@
      "opening_argv": [
       "target/baseline/bin/vlean-plan",
       "opening",
-      "target/baseline/run/manifest.json",
+      "docs/reports/baseline-init-first35/run/manifest.json",
       "0",
       "1"
      ],
      "verifier_argv": [
       "target/baseline/bin/vlean-verify",
       "target/c3-native-init.ndjson",
-      "target/baseline/verify/accept-Subtype.mk.policy.json",
-      "target/baseline/verify/accept-Subtype.mk.opening.json",
-      "target/baseline/run/final.proof"
+      "docs/reports/baseline-init-first35/verify/accept-Subtype.mk.policy.json",
+      "docs/reports/baseline-init-first35/verify/accept-Subtype.mk.opening.json",
+      "docs/reports/baseline-init-first35/run/final.proof"
      ],
      "exit": 1,
      "seconds": 19.6,
@@ -628,16 +628,16 @@
      "opening_argv": [
       "target/baseline/bin/vlean-plan",
       "opening",
-      "target/baseline/run/manifest.json",
+      "docs/reports/baseline-init-first35/run/manifest.json",
       "8",
       "1"
      ],
      "verifier_argv": [
       "target/baseline/bin/vlean-verify",
       "target/c3-native-init.ndjson",
-      "target/baseline/verify/accept-IO.RealWorld.nonemptyType.policy.json",
-      "target/baseline/verify/accept-IO.RealWorld.nonemptyType.opening.json",
-      "target/baseline/run/final.proof"
+      "docs/reports/baseline-init-first35/verify/accept-IO.RealWorld.nonemptyType.policy.json",
+      "docs/reports/baseline-init-first35/verify/accept-IO.RealWorld.nonemptyType.opening.json",
+      "docs/reports/baseline-init-first35/run/final.proof"
      ],
      "exit": 1,
      "seconds": 19.86,
@@ -653,16 +653,16 @@
      "opening_argv": [
       "target/baseline/bin/vlean-plan",
       "opening",
-      "target/baseline/run/manifest.json",
+      "docs/reports/baseline-init-first35/run/manifest.json",
       "15",
       "1"
      ],
      "verifier_argv": [
       "target/baseline/bin/vlean-verify",
       "target/c3-native-init.ndjson",
-      "target/baseline/verify/accept-Nat.le.refl.policy.json",
-      "target/baseline/verify/accept-Nat.le.refl.opening.json",
-      "target/baseline/run/final.proof"
+      "docs/reports/baseline-init-first35/verify/accept-Nat.le.refl.policy.json",
+      "docs/reports/baseline-init-first35/verify/accept-Nat.le.refl.opening.json",
+      "docs/reports/baseline-init-first35/run/final.proof"
      ],
      "exit": 1,
      "seconds": 19.82,
@@ -678,16 +678,16 @@
      "opening_argv": [
       "target/baseline/bin/vlean-plan",
       "opening",
-      "target/baseline/run/manifest.json",
+      "docs/reports/baseline-init-first35/run/manifest.json",
       "24",
       "1"
      ],
      "verifier_argv": [
       "target/baseline/bin/vlean-verify",
       "target/c3-native-init.ndjson",
-      "target/baseline/verify/accept-instPowNat.policy.json",
-      "target/baseline/verify/accept-instPowNat.opening.json",
-      "target/baseline/run/final.proof"
+      "docs/reports/baseline-init-first35/verify/accept-instPowNat.policy.json",
+      "docs/reports/baseline-init-first35/verify/accept-instPowNat.opening.json",
+      "docs/reports/baseline-init-first35/run/final.proof"
      ],
      "exit": 1,
      "seconds": 20.12,
@@ -703,16 +703,16 @@
      "opening_argv": [
       "target/baseline/bin/vlean-plan",
       "opening",
-      "target/baseline/run/manifest.json",
+      "docs/reports/baseline-init-first35/run/manifest.json",
       "0",
       "1"
      ],
      "verifier_argv": [
       "target/baseline/bin/vlean-verify",
       "target/c3-native-init.ndjson",
-      "target/baseline/verify/reject-outside-Iff.mp.policy.json",
-      "target/baseline/verify/reject-outside-Iff.mp.opening.json",
-      "target/baseline/run/final.proof"
+      "docs/reports/baseline-init-first35/verify/reject-outside-Iff.mp.policy.json",
+      "docs/reports/baseline-init-first35/verify/reject-outside-Iff.mp.opening.json",
+      "docs/reports/baseline-init-first35/run/final.proof"
      ],
      "exit": 1,
      "seconds": 19.88,
@@ -728,16 +728,16 @@
      "opening_argv": [
       "target/baseline/bin/vlean-plan",
       "opening",
-      "target/baseline/run/manifest.json",
+      "docs/reports/baseline-init-first35/run/manifest.json",
       "24",
       "1"
      ],
      "verifier_argv": [
       "target/baseline/bin/vlean-verify",
       "target/c3-native-init.ndjson",
-      "target/baseline/verify/reject-outside-PProd.mk.policy.json",
-      "target/baseline/verify/reject-outside-PProd.mk.opening.json",
-      "target/baseline/run/final.proof"
+      "docs/reports/baseline-init-first35/verify/reject-outside-PProd.mk.policy.json",
+      "docs/reports/baseline-init-first35/verify/reject-outside-PProd.mk.opening.json",
+      "docs/reports/baseline-init-first35/run/final.proof"
      ],
      "exit": 1,
      "seconds": 19.67,
@@ -753,16 +753,16 @@
      "opening_argv": [
       "target/baseline/bin/vlean-plan",
       "opening",
-      "target/baseline/run/manifest.json",
+      "docs/reports/baseline-init-first35/run/manifest.json",
       "0",
       "1"
      ],
      "verifier_argv": [
       "target/baseline/bin/vlean-verify",
       "target/c3-native-init.ndjson",
-      "target/baseline/verify/reject-wrong-root-Subtype.mk.policy.json",
-      "target/baseline/verify/reject-wrong-root-Subtype.mk.opening.json",
-      "target/baseline/run/final.proof"
+      "docs/reports/baseline-init-first35/verify/reject-wrong-root-Subtype.mk.policy.json",
+      "docs/reports/baseline-init-first35/verify/reject-wrong-root-Subtype.mk.opening.json",
+      "docs/reports/baseline-init-first35/run/final.proof"
      ],
      "exit": 1,
      "seconds": 19.4,

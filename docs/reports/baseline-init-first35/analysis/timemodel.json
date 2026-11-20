@@ -1,0 +1,137 @@
+{
+ "first35_135000": {
+  "low": {
+   "certificate": 390.8,
+   "kernel": 494.1,
+   "link": 442.7,
+   "join": 574.8,
+   "final": 5.6,
+   "total_h": 0.53
+  },
+  "mid": {
+   "certificate": 390.8,
+   "kernel": 494.1,
+   "link": 443.8,
+   "join": 574.8,
+   "final": 5.6,
+   "total_h": 0.53
+  },
+  "high": {
+   "certificate": 390.8,
+   "kernel": 495.8,
+   "link": 445.2,
+   "join": 574.8,
+   "final": 5.6,
+   "total_h": 0.53
+  },
+  "batches": 25
+ },
+ "strict_135000": {
+  "low": {
+   "certificate": 25456.4,
+   "kernel": 50362.6,
+   "link": 26051.4,
+   "join": 33182.1,
+   "final": 5.6,
+   "total_h": 37.52
+  },
+  "mid": {
+   "certificate": 25456.4,
+   "kernel": 50362.6,
+   "link": 33653.4,
+   "join": 33182.1,
+   "final": 5.6,
+   "total_h": 39.63
+  },
+  "high": {
+   "certificate": 25456.4,
+   "kernel": 62517.1,
+   "link": 44607.9,
+   "join": 33182.1,
+   "final": 5.6,
+   "total_h": 46.05
+  },
+  "batches": 1471
+ },
+ "strict_30000": {
+  "low": {
+   "certificate": 44846.9,
+   "kernel": 75455.8,
+   "link": 49039.0,
+   "join": 62452.0,
+   "final": 5.6,
+   "total_h": 64.39
+  },
+  "mid": {
+   "certificate": 44846.9,
+   "kernel": 75455.8,
+   "link": 56494.8,
+   "join": 62452.0,
+   "final": 5.6,
+   "total_h": 66.46
+  },
+  "high": {
+   "certificate": 44846.9,
+   "kernel": 87376.6,
+   "link": 67238.7,
+   "join": 62452.0,
+   "final": 5.6,
+   "total_h": 72.76
+  },
+  "batches": 2769
+ },
+ "strict_135000_pack_inductives": {
+  "low": {
+   "certificate": 11382.8,
+   "kernel": 30857.0,
+   "link": 10094.7,
+   "join": 12870.5,
+   "final": 5.6,
+   "total_h": 18.11
+  },
+  "mid": {
+   "certificate": 11382.8,
+   "kernel": 30857.0,
+   "link": 17058.6,
+   "join": 12870.5,
+   "final": 5.6,
+   "total_h": 20.05
+  },
+  "high": {
+   "certificate": 11382.8,
+   "kernel": 41991.4,
+   "link": 27093.7,
+   "join": 12870.5,
+   "final": 5.6,
+   "total_h": 25.93
+  },
+  "batches": 570
+ },
+ "strict_607000_pack_inductives": {
+  "low": {
+   "certificate": 4526.8,
+   "kernel": 6792.5,
+   "link": 2213.8,
+   "join": 2829.8,
+   "final": 5.6,
+   "total_h": 4.55
+  },
+  "mid": {
+   "certificate": 4526.8,
+   "kernel": 6792.5,
+   "link": 3750.0,
+   "join": 2829.8,
+   "final": 5.6,
+   "total_h": 4.97
+  },
+  "high": {
+   "certificate": 4526.8,
+   "kernel": 9248.7,
+   "link": 5963.8,
+   "join": 2829.8,
+   "final": 5.6,
+   "total_h": 6.27
+  },
+  "batches": 125
+ }
+}

@@ -1,0 +1,50 @@
+{
+  "estimates": {
+    "after_root": [
+      1580411874,
+      1713726448,
+      1797538241,
+      1427184827,
+      1062560308,
+      1672462625,
+      1606281286,
+      1823070525
+    ],
+    "assumed": 0,
+    "assumed_reasons": {},
+    "batches": 29,
+    "before_root": [
+      561177320,
+      1701734769,
+      482510733,
+      437877422,
+      1693049846,
+      1247740528,
+      1562677254,
+      433906340
+    ],
+    "budget": {
+      "memory_mib": 10240,
+      "rows": 135000
+    },
+    "covered": 89,
+    "excluded": 59890,
+    "excluded_reasons": {
+      "not-attempted": 1,
+      "outside selection": 53710,
+      "over budget": 455,
+      "recorder-defect": 27,
+      "resource-limit": 5549,
+      "uncovered": 148
+    },
+    "imports": 63,
+    "joins": 28,
+    "lifts": 2,
+    "links": 29,
+    "max_anchor_path": 3,
+    "max_import_path": 7,
+    "median_import_path": 6.0,
+    "total_proving_seconds": 3091.7899999999995,
+    "tree_depth": 7
+  }
+}

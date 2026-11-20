@@ -1,0 +1,107 @@
+{
+ "run_wall_s": 1913.58,
+ "stages": {
+  "certificate": {
+   "jobs": 25,
+   "wall_s": 393.5,
+   "job_seconds_sum": 390.6,
+   "job_mean_s": 15.62,
+   "job_min_s": 15.17,
+   "peak_scope_bytes_max": 509603840,
+   "peak_scope_bytes_mean": 479702057,
+   "cpu_busy_pct_mean": 7.5,
+   "cpu_busy_pct_p90": 9.0,
+   "mem_available_min_mib": 17875.0,
+   "job_max_s": 16.68
+  },
+  "kernel": {
+   "jobs": 25,
+   "wall_s": 493.9,
+   "job_seconds_sum": 491.2,
+   "job_mean_s": 19.65,
+   "job_min_s": 18.87,
+   "peak_scope_bytes_max": 1816231936,
+   "peak_scope_bytes_mean": 1812526367,
+   "cpu_busy_pct_mean": 77.5,
+   "cpu_busy_pct_p90": 96.0,
+   "mem_available_min_mib": 16331.0,
+   "job_max_s": 20.31
+  },
+  "link": {
+   "jobs": 25,
+   "wall_s": 444.0,
+   "job_seconds_sum": 442.8,
+   "job_mean_s": 17.71,
+   "job_min_s": 15.74,
+   "peak_scope_bytes_max": 3811000320,
+   "peak_scope_bytes_mean": 3718718259,
+   "cpu_busy_pct_mean": 75.9,
+   "cpu_busy_pct_p90": 96.0,
+   "mem_available_min_mib": 14726.0,
+   "job_max_s": 18.7
+  },
+  "join": {
+   "jobs": 26,
+   "wall_s": 576.2,
+   "job_seconds_sum": 574.4,
+   "job_mean_s": 22.09,
+   "job_min_s": 14.25,
+   "peak_scope_bytes_max": 4349505536,
+   "peak_scope_bytes_mean": 3139522718,
+   "cpu_busy_pct_mean": 80.3,
+   "cpu_busy_pct_p90": 98.0,
+   "mem_available_min_mib": 14603.0,
+   "job_max_s": 28.83
+  },
+  "final": {
+   "jobs": 1,
+   "wall_s": 5.6,
+   "job_seconds_sum": 5.6,
+   "job_mean_s": 5.6,
+   "job_min_s": 5.6,
+   "peak_scope_bytes_max": 588566528,
+   "peak_scope_bytes_mean": 588566528,
+   "cpu_busy_pct_mean": 80.3,
+   "cpu_busy_pct_p90": 91.0,
+   "mem_available_min_mib": 17690.0,
+   "job_max_s": 5.6
+  }
+ },
+ "gaps_s": 9.0,
+ "cpu_busy_pct_mean_run": 63.4,
+ "disk_avail_min_kib": 13676552.0,
+ "mem_available_min_mib": 14603.0,
+ "sizes": {
+  "certificates": {
+   "count": 25,
+   "total": 1426549,
+   "min": 3030,
+   "max": 152922,
+   "mean": 57062
+  },
+  "kernel": {
+   "count": 25,
+   "total": 12426538,
+   "min": 433370,
+   "max": 528778,
+   "mean": 497062
+  },
+  "links": {
+   "count": 25,
+   "total": 11951266,
+   "min": 465426,
+   "max": 481730,
+   "mean": 478051
+  },
+  "joins": {
+   "count": 26,
+   "total": 13067844,
+   "min": 311034,
+   "max": 614938,
+   "mean": 502609
+  },
+  "final.proof": 333946,
+  "manifest.json": 15753,
+  "plan.json": 10436214
+ }
+}

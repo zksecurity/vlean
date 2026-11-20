@@ -1,0 +1,184 @@
+[
+  {
+    "label": "accept-Subtype.mk",
+    "theorem": "Subtype.mk",
+    "opening_of": "Subtype.mk",
+    "batch": 0,
+    "entry": 1,
+    "opening_argv": [
+      "target/baseline/bin/vlean-plan",
+      "opening",
+      "target/baseline/run/manifest.json",
+      "0",
+      "1"
+    ],
+    "verifier_argv": [
+      "target/baseline/bin/vlean-verify",
+      "target/c3-native-init.ndjson",
+      "target/baseline/verify/accept-Subtype.mk.policy.json",
+      "target/baseline/verify/accept-Subtype.mk.opening.json",
+      "target/baseline/run/final.proof"
+    ],
+    "exit": 1,
+    "seconds": 19.6,
+    "peak_rss_kib": 1341448,
+    "reply": null,
+    "stderr": "Error: expected theorem\n\nLocation:\n    crates/vlean-verify/src/export.rs:279:13\nCommand exited with non-zero status 1"
+  },
+  {
+    "label": "accept-IO.RealWorld.nonemptyType",
+    "theorem": "IO.RealWorld.nonemptyType",
+    "opening_of": "IO.RealWorld.nonemptyType",
+    "batch": 8,
+    "entry": 1,
+    "opening_argv": [
+      "target/baseline/bin/vlean-plan",
+      "opening",
+      "target/baseline/run/manifest.json",
+      "8",
+      "1"
+    ],
+    "verifier_argv": [
+      "target/baseline/bin/vlean-verify",
+      "target/c3-native-init.ndjson",
+      "target/baseline/verify/accept-IO.RealWorld.nonemptyType.policy.json",
+      "target/baseline/verify/accept-IO.RealWorld.nonemptyType.opening.json",
+      "target/baseline/run/final.proof"
+    ],
+    "exit": 1,
+    "seconds": 19.86,
+    "peak_rss_kib": 1341048,
+    "reply": null,
+    "stderr": "Error: expected theorem\n\nLocation:\n    crates/vlean-verify/src/export.rs:281:9\nCommand exited with non-zero status 1"
+  },
+  {
+    "label": "accept-Nat.le.refl",
+    "theorem": "Nat.le.refl",
+    "opening_of": "Nat.le.refl",
+    "batch": 15,
+    "entry": 1,
+    "opening_argv": [
+      "target/baseline/bin/vlean-plan",
+      "opening",
+      "target/baseline/run/manifest.json",
+      "15",
+      "1"
+    ],
+    "verifier_argv": [
+      "target/baseline/bin/vlean-verify",
+      "target/c3-native-init.ndjson",
+      "target/baseline/verify/accept-Nat.le.refl.policy.json",
+      "target/baseline/verify/accept-Nat.le.refl.opening.json",
+      "target/baseline/run/final.proof"
+    ],
+    "exit": 1,
+    "seconds": 19.82,
+    "peak_rss_kib": 1341032,
+    "reply": null,
+    "stderr": "Error: expected theorem\n\nLocation:\n    crates/vlean-verify/src/export.rs:279:13\nCommand exited with non-zero status 1"
+  },
+  {
+    "label": "accept-instPowNat",
+    "theorem": "instPowNat",
+    "opening_of": "instPowNat",
+    "batch": 24,
+    "entry": 1,
+    "opening_argv": [
+      "target/baseline/bin/vlean-plan",
+      "opening",
+      "target/baseline/run/manifest.json",
+      "24",
+      "1"
+    ],
+    "verifier_argv": [
+      "target/baseline/bin/vlean-verify",
+      "target/c3-native-init.ndjson",
+      "target/baseline/verify/accept-instPowNat.policy.json",
+      "target/baseline/verify/accept-instPowNat.opening.json",
+      "target/baseline/run/final.proof"
+    ],
+    "exit": 1,
+    "seconds": 20.12,
+    "peak_rss_kib": 1341332,
+    "reply": null,
+    "stderr": "Error: expected theorem\n\nLocation:\n    crates/vlean-verify/src/export.rs:281:9\nCommand exited with non-zero status 1"
+  },
+  {
+    "label": "reject-outside-Iff.mp",
+    "theorem": "Iff.mp",
+    "opening_of": "Subtype.mk",
+    "batch": 0,
+    "entry": 1,
+    "opening_argv": [
+      "target/baseline/bin/vlean-plan",
+      "opening",
+      "target/baseline/run/manifest.json",
+      "0",
+      "1"
+    ],
+    "verifier_argv": [
+      "target/baseline/bin/vlean-verify",
+      "target/c3-native-init.ndjson",
+      "target/baseline/verify/reject-outside-Iff.mp.policy.json",
+      "target/baseline/verify/reject-outside-Iff.mp.opening.json",
+      "target/baseline/run/final.proof"
+    ],
+    "exit": 1,
+    "seconds": 19.88,
+    "peak_rss_kib": 1340892,
+    "reply": null,
+    "stderr": "Error: theorem address\n\nLocation:\n    crates/vlean-verify/src/lib.rs:88:5\nCommand exited with non-zero status 1"
+  },
+  {
+    "label": "reject-outside-PProd.mk",
+    "theorem": "PProd.mk",
+    "opening_of": "instPowNat",
+    "batch": 24,
+    "entry": 1,
+    "opening_argv": [
+      "target/baseline/bin/vlean-plan",
+      "opening",
+      "target/baseline/run/manifest.json",
+      "24",
+      "1"
+    ],
+    "verifier_argv": [
+      "target/baseline/bin/vlean-verify",
+      "target/c3-native-init.ndjson",
+      "target/baseline/verify/reject-outside-PProd.mk.policy.json",
+      "target/baseline/verify/reject-outside-PProd.mk.opening.json",
+      "target/baseline/run/final.proof"
+    ],
+    "exit": 1,
+    "seconds": 19.67,
+    "peak_rss_kib": 1341080,
+    "reply": null,
+    "stderr": "Error: expected theorem\n\nLocation:\n    crates/vlean-verify/src/export.rs:279:13\nCommand exited with non-zero status 1"
+  },
+  {
+    "label": "reject-wrong-root-Subtype.mk",
+    "theorem": "Subtype.mk",
+    "opening_of": "Subtype.mk",
+    "batch": 0,
+    "entry": 1,
+    "opening_argv": [
+      "target/baseline/bin/vlean-plan",
+      "opening",
+      "target/baseline/run/manifest.json",
+      "0",
+      "1"
+    ],
+    "verifier_argv": [
+      "target/baseline/bin/vlean-verify",
+      "target/c3-native-init.ndjson",
+      "target/baseline/verify/reject-wrong-root-Subtype.mk.policy.json",
+      "target/baseline/verify/reject-wrong-root-Subtype.mk.opening.json",
+      "target/baseline/run/final.proof"
+    ],
+    "exit": 1,
+    "seconds": 19.4,
+    "peak_rss_kib": 1341092,
+    "reply": null,
+    "stderr": "Error: before or after root\n\nLocation:\n    crates/vlean-join/src/root.rs:239:5\nCommand exited with non-zero status 1"
+  }
+]

@@ -1,10 +1,12 @@
 # Baseline: strict proving of an `Init` prefix (run 1)
 
+
+Note added by the coordinator on 2026-11-20: the files of this run were moved from `target/baseline/` to this directory and the paths below were rewritten accordingly. The frozen executables (`target/baseline/bin/`) and the 76 intermediate kernel, link and join proofs (`target/baseline/run/{kernel,links,joins}/`, 37 MB) were not committed. The run was produced at the working directory `target/baseline/`, so the logs and saved commands still show the original paths.
 Date: 2026-11-20 (UTC). Executables: `target/baseline/bin/` at commit `0d9fcbaf1353ea83f5d83545cdebd38b87c22aa9`
 (`vlean-plan` sha256 `fae938ef…11e1`, `vlean-verify` sha256 `bae37534…ca63`). Export:
 `target/c3-native-init.ndjson` (sha256 `93b61a43…30ba`, the same as in `docs/reports/b4-plan-init.json`). The 15 coverage
 inputs match the hashes recorded there. Machine: 16 cores, 30.6 GiB RAM, no swap.
-Machine-readable companion: `target/baseline/report.json`.
+Machine-readable companion: `docs/reports/baseline-init-first35/report.json`.
 
 ## Headline (measured)
 
@@ -57,12 +59,12 @@ scan reasons ("resource-limit" 5,549, "over budget" 455, "uncovered" 148, "recor
 
 **Batches.** 15 batches are complete inductive families (3–4 declarations each). 10 batches hold 1–3 simple declarations.
 Replayed rule rows per batch range from 11 to 699, with 6,629 in total. Every K estimate was 1,702–1,711 MiB. Batch list:
-`target/baseline/run/plan.json`, summarised in `report.json`.
+`docs/reports/baseline-init-first35/run/plan.json`, summarised in `report.json`.
 
 ## Commands
 
 ```sh
-cd /root/vlean; B=target/baseline; . $B/cov.sh   # COV = 15 x --coverage <scan>/units.ndjson
+cd /root/vlean; B=docs/reports/baseline-init-first35; . $B/cov.sh   # COV = 15 x --coverage <scan>/units.ndjson
 $B/bin/vlean-plan estimate target/c3-native-init.ndjson $B/est/s135k-first35 --strict --rows 135000 --first 35 $COV
 systemd-run --scope -q -p MemoryMax=24G -p MemorySwapMax=0 /usr/bin/time -f "%e %M %U %S" \
   $B/bin/vlean-plan plan target/c3-native-init.ndjson $B/run --strict --rows 135000 --first 35 $COV
@@ -119,10 +121,10 @@ The coordinator decided not to run a second, theorem-bearing selection.
 **Where the first theorems are.** The first is `Decidable.reflects_decide`, in strict batch 44, reached with `--first 112`.
 The next four are `congrArg`, `noConfusion_of_Nat`, `Nat.zero_le` and `_private.Init.Prelude.0.noConfusion_of_Nat.aux`, all in batch 49.
 That batch needs `--first 137`. `--first 140` gives 52 batches, 211 declarations and 6 theorems (the sixth is `Nat.le.brecOn`, batch 51).
-From run 1's per-job times, that run would take about 65 min. These figures come from planning probes kept in `target/baseline/probe/` (manifests only).
+From run 1's per-job times, that run would take about 65 min. These figures come from planning probes kept in `docs/reports/baseline-init-first35/probe/` (manifests only).
 
 **What was verified instead.** All runs use `target/baseline/bin/vlean-verify target/c3-native-init.ndjson POLICY OPENING
-target/baseline/run/final.proof`, in the default unconditional mode. The opening comes from `vlean-plan opening target/baseline/run/manifest.json B E`.
+docs/reports/baseline-init-first35/run/final.proof`, in the default unconditional mode. The opening comes from `vlean-plan opening docs/reports/baseline-init-first35/run/manifest.json B E`.
 The policy holds root R, `"before": []` and `"allowed_axioms": []`. Each call took 19.4–20.1 s at a 1.28 GiB peak RSS.
 Script: `verify/check.py`; policies, openings and outputs: `verify/`, `verify/results.json`.
 
@@ -269,10 +271,10 @@ Assumptions and caveats behind these projections:
 
 ## Files
 
-- Report: `target/baseline/report.md`, `target/baseline/report.json`
-- Final proof: `target/baseline/run/final.proof`, manifest `target/baseline/run/manifest.json`, plan `target/baseline/run/plan.json`
-- Artifacts: `target/baseline/run/{certificates,kernel,links,joins}/`
-- Logs: `target/baseline/logs/`. Estimates: `target/baseline/est/`. Planning probes (manifests): `target/baseline/probe/`.
-- Verification: `target/baseline/verify/`. Analysis: `target/baseline/analysis/`.
+- Report: `docs/reports/baseline-init-first35/report.md`, `docs/reports/baseline-init-first35/report.json`
+- Final proof: `docs/reports/baseline-init-first35/run/final.proof`, manifest `docs/reports/baseline-init-first35/run/manifest.json`, plan `docs/reports/baseline-init-first35/run/plan.json`
+- Artifacts: `docs/reports/baseline-init-first35/run/certificates/` and, not committed, `target/baseline/run/{kernel,links,joins}/`
+- Logs: `docs/reports/baseline-init-first35/logs/`. Estimates: `docs/reports/baseline-init-first35/est/`. Planning probes (manifests): `docs/reports/baseline-init-first35/probe/`.
+- Verification: `docs/reports/baseline-init-first35/verify/`. Analysis: `docs/reports/baseline-init-first35/analysis/`.
 - `target/baseline/RUNNING` was deleted at about 10:58 UTC, after the pipeline and the verifier calls and before the analysis and the report.
   Nothing was committed, no cargo was invoked, and no source was edited.
