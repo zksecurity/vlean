@@ -364,6 +364,7 @@ impl Spec {
             valid: c(0),
         };
         spec.valid = spec.input("valid");
+        assert_eq!(spec.input_column("valid"), Some(0));
         spec.boolean(c(1), spec.valid.clone());
         spec
     }
@@ -456,6 +457,13 @@ impl Spec {
     }
 
     pub fn provide(&mut self, bus: Bus, message: impl IntoIterator<Item = E>, active: E) {
+        assert!(
+            active
+                .terms
+                .iter()
+                .all(|(cell, _)| matches!(cell, Cell::Local(_))),
+            "provider enable flag must be row-local"
+        );
         let mult = self.push(Column::Mult);
         self.eq(c(1) - active.clone(), mult.clone(), c(0));
         self.interactions.push(Interaction {
