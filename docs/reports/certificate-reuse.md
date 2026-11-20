@@ -61,3 +61,18 @@ Both versions replayed every successful unit against its original export commitm
 Nine of these ten shrank by 0.9–1.5%. `Lean.Grind.Ring.OfSemiring.mul_helper` (18394) shrank by 257,846 rows, or 32.4%, and its emission time fell from 19.06 to 10.40 seconds. All ten still exceed 250,000 rows. The largest blocker by declarations freed alone (1529) shrank from 261,903 to 259,173. Previous 20-second limits concealed real completions on both sides of the budget, including 5140 at 205,581 new rows and 5052 at 271,151. [Unit names, timings and cap outcomes](certificate-reuse/unit-timings.tsv).
 
 To isolate recorder time, a measurement program loaded the export once and timed `emit_batch` on each group with eight Rayon threads. The first-35 emission took 0.052 s before and 0.056 s after. The 3,450-unit selection took 54.21 s across the 20 old groups, 54.16 s using the new recorder on those **same 20 groups**, and 53.29 s on the final 17 groups. Fixed grouping alone reduced 4,084,892 rows to 2,669,424 (34.7%). Every fixed-group export commitment matched. The old emitter reproduced all 21 old serialized certificate contents. After the implementation review changes, the final emitter reproduced the exact contents of the new first-35 certificate and all 17 certificates supplied to K. [Per-batch emission observations](certificate-reuse/batch-emission.json).
+
+## Provider coverage and exclusions
+
+The exhaustive catalogue test assigns 305 of 336 rule names to ordinary conclusion projections. It covers typing in both modes, oriented equality, all reductions, level inequalities, substitution, abstraction, lookup, arithmetic, projection, eta, family, telescope and nested helpers. The remaining 31 rule names fall into the following groups.
+
+| Rule names | How their uses are handled |
+|---|---|
+| `digest`, `ctor-parent` | The materializer already emits one opening per requested wire root or constructor-parent pair. |
+| `ldigest`, `ladigest` | The recorder emits neither explicit row. |
+| `adm-axiom`, `adm-def`, `adm-thm`, `adm-opaque`, `adm-empty`, `adm-direct`, `adm-direct-prop`, `adm-quot-type`, `adm-quot-mk`, `adm-quot-lift`, `adm-quot-ind` | These rows publish the authenticated interface and admission for unique slots and establish admission order. |
+| `admission-span`, `adm-family-type`, `family-ctor`, `adm-family`, `adm-family-block` | Family stages and publications carry member facts, exact ranks and interval endpoints. |
+| `nested-map-seal`, `adm-nested-block`, `nested-publish-type`, `nested-publish-aux`, `nested-publish-ctor`, `nested-publish-rule` | Each maps or publishes a stage of a particular private or public block. The maps bind the private rank. The public stages also supply the fixed-rank chain and slot or recursor facts. |
+| `nested-spec-nil`, `nested-spec-ctor-nil`, `nested-spec-ctor-step`, `nested-spec-member`, `nested-spec-root` | A block emits each step of its specification chain once. The full facts include the accumulated axiom sets and computed digests. |
+
+The implementation review also checked the test-only rank fallbacks. The existing negative tests assert the expected rejection at the named rule or missing premise, which detects a forged case becoming valid or failing at a different check. The type shortcut copies the current native options and parameter scope and requires an existing provider of the full native result.
