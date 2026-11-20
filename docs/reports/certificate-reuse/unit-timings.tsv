@@ -1,0 +1,21 @@
+set	index	declaration	before_class	before_rows	before_emit_s	before_cap	after_class	after_rows	after_emit_s	after_cap
+largest	3566	_private.Init.Data.Nat.Bitwise.Lemmas.0.Nat.two_pow_succ_sub_succ_div_two._proof_1_1	ok	831820	267.166231633		ok	823084	400.924726224	
+largest	18394	Lean.Grind.Ring.OfSemiring.mul_helper	ok	796723	19.058864344		ok	538877	10.422540401	
+largest	44212	_private.Init.Data.List.Nat.Range.0.List.sum_range'._proof_1_6	ok	298006	10.994621187		ok	295249	14.554696587	
+largest	41518	_private.Init.Data.BitVec.Lemmas.0.BitVec.getMsbD_extractLsb'._proof_1_4	ok	294789	12.392379647		ok	292025	16.174879412	
+largest	50762	_private.Init.Data.BitVec.Lemmas.0.BitVec.ofNat_sub_ofNat_of_le._proof_1_1	ok	293109	12.217933771		ok	290386	17.517879921	
+largest	17656	Int.two_pow_trailingZeros_dvd._unary	ok	292614	8.609758451		ok	288476	10.642627715	
+largest	57763	_private.Init.Data.Vector.Lemmas.0.Vector.pop_append._proof_3	ok	291493	13.611721888		ok	288816	18.807640738	
+largest	30894	_private.Init.Data.Vector.Lemmas.0.Vector.pop_append_of_size_ne_zero._proof_1	ok	291468	14.30197859		ok	288793	19.380241609	
+largest	5172	_private.Init.Data.BitVec.Lemmas.0.BitVec.toNat_sub_of_le._proof_1_2	ok	290528	15.87058249		ok	287800	20.758422399	
+largest	13577	Int.shiftRight_trailingZeros_mod_two._unary	ok	288566	8.043435281		ok	284265	11.331282909	
+blocker	1529	_private.Init.Data.Range.Polymorphic.Nat.0.Std.PRange.instLawfulHasSizeNat._proof_2	ok	261903	15.39482004		ok	259173	21.069555044	
+blocker	5052	_private.Init.Data.List.MapIdx.0.List.getElem_mapFinIdx_go._proof_1_5	ok	273796	203.904471127		ok	271151	287.202770824	
+blocker	5140	_private.Init.Data.List.MapIdx.0.List.getElem?_mapIdx_go._proof_1_9	ok	207790	33.595464986		ok	205581	46.375403103	
+blocker	8457	Lean.Grind.CommRing.Poly.combineC._unary._proof_1	ok	279155	8.208503227		ok	276353	11.152864145	
+blocker	18394	Lean.Grind.Ring.OfSemiring.mul_helper	ok	796723	19.058864344		ok	538877	10.422540401	
+blocker	7993	_private.Init.Data.Array.Lemmas.0.Array.toList_extract._proof_1_1	ok	568487	1322.976005595		resource-limit			900
+blocker	14937	_private.Init.Data.Iterators.Lemmas.Combinators.Monadic.FilterMap.0.Std.IterM.toList_filterMapWithPostcondition_filterMapWithPostcondition'	ok	323520	16.89180361		ok	283514	17.758699965	
+blocker	7675	Nat.dvdProdDvdOfDvdProd	ok	3485	150.096006564		ok	3214	199.100509799	
+blocker	16512	Lean.Grind.Linarith.Poly.combine._unary._proof_1	ok	279784	7.664932113		ok	276888	9.382564584	
+blocker	15626	_private.Init.Data.BitVec.Lemmas.0.BitVec.sle_eq_not_slt._proof_1_5	ok	52565	36.684360642		ok	51543	51.080728209	

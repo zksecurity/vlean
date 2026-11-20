@@ -40,3 +40,22 @@ The trace tests cover the provider policy for all catalogue rules, wire-level un
 The six typical units fell from 55,785 to 53,190 rows, saving exactly 2,595. Their new certificates and the matched first-35 certificate have zero repeated wire conclusions. The largest observed rank was 232 across the six units and 216 in the first-35 certificate. The standalone reader reports each fixed publication separately and uses the block specification opening and the nested-site constant head for the two computed projections. [Sample census](certificate-reuse/sample-after-by-rule.ndjson.gz) and [reader](certificate-reuse/census.py).
 
 All 17 new S2-selection certificates have zero repeated ordinary conclusions by the standalone wire reader. Their deepest rank is 2,585 (12 bits), compared with 2,340 before. Rechecking the 20 historical packed certificates with the explicit computed projections confirms the original 190,399 repeat count. Certificate workers took 343.99 s in total across the 17 new batches, versus 395.37 s across 20 before, with eight Rayon threads. The new proof workers have eight dedicated logical CPUs while native scan workers use the other eight. [Packed census before](certificate-reuse/packed-before-by-rule.ndjson.gz) and [after](certificate-reuse/packed-after-by-rule.ndjson.gz).
+
+## Large units and blockers
+
+Both versions replayed every successful unit against its original export commitment. Each selected timing used one native coverage worker with `RAYON_NUM_THREADS=8`. The old selected run used a 4,000,000-row and 420-second cap. The new selected run used a 6,500,000-row and 900-second cap. CPU load differed between runs. The times below are the recorder and materializer's `emit_seconds`, excluding reference replay and export loading.
+
+| Unit index | Before rows | After rows | Before emit s | After emit s |
+|---:|---:|---:|---:|---:|
+| 3566 | 831,820 | 823,084 | 267.17 | 400.92 |
+| 18394 | 796,723 | 538,877 | 19.06 | 10.42 |
+| 44212 | 298,006 | 295,249 | 10.99 | 14.55 |
+| 41518 | 294,789 | 292,025 | 12.39 | 16.17 |
+| 50762 | 293,109 | 290,386 | 12.22 | 17.52 |
+| 17656 | 292,614 | 288,476 | 8.61 | 10.64 |
+| 57763 | 291,493 | 288,816 | 13.61 | 18.81 |
+| 30894 | 291,468 | 288,793 | 14.30 | 19.38 |
+| 5172 | 290,528 | 287,800 | 15.87 | 20.76 |
+| 13577 | 288,566 | 284,265 | 8.04 | 11.33 |
+
+Nine of these ten shrank by 0.9–1.5%. `Lean.Grind.Ring.OfSemiring.mul_helper` (18394) shrank by 257,846 rows, or 32.4%, and its emission time fell from 19.06 to 10.40 seconds. All ten still exceed 250,000 rows. The largest blocker by declarations freed alone (1529) shrank from 261,903 to 259,173. Previous 20-second limits concealed real completions on both sides of the budget, including 5140 at 205,581 new rows and 5052 at 271,151. [Unit names, timings and cap outcomes](certificate-reuse/unit-timings.tsv).
