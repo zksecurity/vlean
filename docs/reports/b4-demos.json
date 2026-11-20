@@ -24280,5 +24280,10 @@
         "opening_command": "target/release/vlean-plan opening target/b4/staleLift/manifest.json 0 0 > target/b4/staleLift/iff_iff_implies_and_implies.opening.json"
       }
     ]
+  },
+  "measurement_conditions": {
+    "host": "16 cores, 30 GiB, 8 Rayon threads per pipeline",
+    "concurrent_work": "R0, A and B pipelines overlapped. C overlapped compositions. D6 also overlapped proof-generating package tests. Timings include resource contention.",
+    "provenance": "The original timed pipelines launched workers from target/release/vlean-plan during development. Exact executable hashes for individual historical jobs were not captured. plan_command and worker_command describe the invocation reconstructed from run scripts and logged stage arguments. Separate fixed-executable replays record argv and hashes."
   }
 }

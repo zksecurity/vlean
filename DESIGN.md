@@ -17,6 +17,7 @@ The section 7 link is implemented in `crates/vlean-link`. Section 10.12 records 
 measurements. Section 10.13 records the section 7 join implementation and its measured fit. Decision 77 was
 confirmed by the user on 2026-11-19. The planner, scoped proving pipeline and native theorem
 verifier implement section 7.8. Section 10.14 records their measurements and independent review.
+Section 10.15 records the B4 publications on pinned Init declarations and their native checks.
 
 This document records the architecture agreed in the initial design session. It is the single
 source of truth for the design and is written to be read without access to that session. The work
@@ -878,7 +879,10 @@ leaves carry their full entries. A composed publication may contain only
 individual entries or E, with zero whole batches. The expanded before tree
 remains available independently. Rebuild both roots and compute a path by
 batch position, or by left-to-right leaf position with `opening MANIFEST leaf I`
-for the explicit after shape.
+for the explicit after shape. Batch indices belong to one publication. For example, a Lift
+whose input describes its base as individual entries retains those entries individually.
+Open them by leaf position in the lifted publication. A whole-root extension of a mixed
+base can instead retain the new library’s batch indices through `library_base`.
 
 The command lines below take publication directories containing `final.proof`
 and `manifest.json`. OUT is a fresh directory. PATH selects a subtree by a
@@ -4753,7 +4757,7 @@ trace with zero lookup multiplicities and proves `id` with this key. It proves
 L over that proof and J0 over L, verifies the J0 STARK under the production J0
 key, then requires the native root check to return `root key pair at 1`.
 L's pre-hash agrees even though the recorded kernel pair differs. The production
-key tool reproduced all four section 10.13 pairs.
+key tool reproduced the four pin pairs in the [section 10.13 key record](docs/reports/b2-join.json).
 [Native checks and pins](docs/reports/b4-checks.json)
 
 **Published proofs.** All selections are strict. Write A for the singleton leaf
@@ -4796,9 +4800,20 @@ alone would need U to be reconstructed first.
 Pipeline measurements use each worker's scope peak. Standalone composition
 commands measure process peak RSS and elapsed time including key generation
 and native validation. The rows exclude certificate jobs, cached proof
-checks, final file publication and CLI theorem checks. These are small real
+checks, final file publication and CLI theorem checks. R0, A and B pipelines
+overlapped on this 16-core host, each using eight Rayon threads. C shared the host
+with composition jobs. D6 also shared it with proof-generating package tests.
+The timings include this contention. These are small real
 selections. Whole-Init proving time, capacity for any particular large mixed
 batch, and concurrent production throughput remain unmeasured here.
+
+**A mixed before tree.** Put E and the single premise A under a branch. Embed
+Bclosed in the left slot to prove N(E,A) → T. Extend at the root with Clift
+to prove N(E,A) → N(T,C). The second manifest carries N(E,A) in `before`,
+T in `library_base` and the C batch at index 0. Each operation produced one J
+proof. The separate consumer check opens And.right in the first publication
+and C in the second with only And.left as a premise.
+[Composition inputs, proofs and consumer policies](docs/reports/b4-reproduction.json)
 
 **Recheck the publications.** Run in Bash at the repository root. The policy
 files specify the chosen roots, theorem names and allowed axioms. For a
@@ -4846,6 +4861,22 @@ the precise default rejection, and the real J0 test asserts both public
 kernel arrays. Sections 7.8, 10.13 and 10.14 distinguish the current behavior
 from the B3 measurements. The depth-zero alternative K test complements
 the key-propagation cases at the other depths in section 10.13.
+
+For the demonstrations Claude Opus 5.5 reviewed `d5ee680`, matched the 20 original
+publication files to the record, checked the 23 native calls, and regenerated
+the openings including every explicit leaf position. It found no unverified
+demonstration claim. The original planner was rebuilt during the timed pipelines
+and the report reconstructed the plan and worker commands. Individual executable
+identities for those historical jobs are unavailable. The fixed-executable
+replay records hashes and actual argument vectors. It repeats the five plans and
+sets consumer policy roots from an independent calculation on the export and the
+intended library shapes. The review also identified concurrent load, the missing
+committed output of the 15 documented rechecks, the scope of batch indices under
+Lift, and gaps in the evidence for embed and mixed-base publication. The measurement
+conditions, committed recheck output, section 7.8 opening rules, and the additional
+two proofs above address those findings. The proof-driver test checks replacement
+of a selected occurrence. The key reference now points to the complete four-pair
+record. Phase B records the demonstrated workflows. [Fixed-executable replays](docs/reports/b4-reproduction.json)
 
 ## 11. Witness generation
 
