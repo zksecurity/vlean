@@ -3902,6 +3902,8 @@ rows in this estimate use the measured section 10.6 inventory (link-fit-init.jso
 | 31 | EqBitsAir | 16 | 5 | 24 |
 | 32 | WhirRoundAir | 47 | 31 | 30 |
 | 33 | SumcheckAir | 38 | 19 | 47 |
+| 90 | Reuse derived conclusions throughout a certificate | “are we deduplicating every rule application? We should, each rule can export how many times it want in AIRs” and “this seems like an obvious optimization that saves concretely”. | User, 2026-11-20 |
+| 91 | S3 recorder identities and operation shortcuts | Translate source and target fields by position, preserve distinct ambient locals, share fresh binder-opening witnesses, and compare the complete typed result before a cross-hook shortcut. Retain the fixed-rank publications and their interval checks. | Drafting choice by the S3 worker, not reviewed by the user |
 | 34 | WhirQueryAir | 32 | 5 | 51 |
 | 35 | InitialOpenedValuesAir | 89 | 13 | 145 |
 | 36 | NonInitialOpenedValuesAir | 28 | 4 | 42 |
@@ -5511,6 +5513,66 @@ enabled. Formatting and release Clippy passed. Regenerated K, L, J0 and J
 cache/pre-hash pairs equal the four pairs in section 10.18.
 Full measurements, comparable exclusion counts and publications are in [the S2 report](docs/reports/greedy-init-s2/report.md).
 
+### 10.20 Certificate-wide reuse of derived facts (S3)
+
+Section 8.4 gives typing, reduction and equality facts their meaning through the
+terms on the bus. A free variable carries its type. Universe parameters carry
+positions. The scope used to translate a kernel handle can differ between two
+fields of one row. For example, level instantiation interprets the source
+expression in the declaration's parameter order and the result in the caller's
+order. The recorder interns these positional terms, levels and snoc arrays
+for the lifetime of the certificate. The materializer uses the same identity
+function to assign wire identifiers. Sorting out an unbound name or a carried
+type remains part of the recorder's checks.
+
+I found no implicit current declaration scope in a catalogue premise or
+conclusion. The closed substitution shortcuts test a bound on a stored node.
+The declaration interface and recursor rules bind universe bounds to their slot
+or explicit count. A completed fact can therefore serve any later consumer of
+the same tuple. Reordering two parameters can change that tuple. Renaming them
+while preserving their positions can preserve it.
+
+The recorder indexes each ordinary conclusion by its relation and all bus
+arguments. A hit supplies the first provider's rank. The consumer computes its
+rank from its actual premises and its admission floor. Strict rank differences
+and ranks fit K's 28-bit range. Section 8's free multiplicities account for all
+uses. The operation cache also distinguishes Check, Infer, one delta step and
+reduction with or without permission to unfold. Across hooks an equality
+lookup uses both operands. A typing shortcut obtains the current native type
+and matches the entire tuple. A partial reduction can carry a pending refusal,
+so the longer-lived index records its proven Red facts without treating that
+prefix as a completed reduction operation.
+
+Ambient and inductive telescope locals retain their identity. A private witness
+for opening a binder can be shared once its carried type fits below the chosen
+level and every subject has fv-bound at most that level. This freshness check
+includes the types of reachable locals. Append-only provider and identity
+indices save their lengths at a checkpoint. A failed outer attempt also drops
+the insertions of committed children. The arena-retention and frozen-interface
+checks delimit the batch. No failed search result enters either cache.
+
+Admission stages, seals, publications and spans establish slot facts or balance
+intervals at specific ranks. Nested specification rows also carry the axiom set
+for the specification chain. These rows remain in their original sequence.
+Constructor-parent openings and expression digests are emitted once by the
+materializer for the requested pairs and roots. Source scope is fixed when a
+row is constructed. The staged family interval can patch only its own retained
+rows. The independent design review by Claude Opus 5.5 identified these
+requirements, per-field translation, computed catalogue arguments, rollback at
+the row cap and the need to check the current native answer for cross-hook
+typing shortcuts. The recorder tests exercise positional renaming, reordered
+source and target scopes, a full row buffer, child commit followed by parent
+rollback, and an invalid admission between successful uses.
+
+The historical S2 planner's 20 kernel certificates contain 4,084,892 rule rows.
+Their displayed conclusion tuples repeat 190,399 times by wire identity. A
+comparison on six typical units attributes 1,925 additional structural matches
+to treating distinct local identifiers with equal descriptors as interchangeable.
+The S2 first-35 certificate shrank from 6,229 to 5,116 rows in the same strict
+selection. The independent raised-cap reference estimate is 1,369 batches,
+49,058 declarations and 63.45 hours, alongside S2's 263 batches, 37,397
+declarations and 12.26 hours. [Measurement records](docs/reports/certificate-reuse.md).
+
 ## 11. Witness generation
 
 ```
@@ -5715,15 +5777,16 @@ found 222,434 unreachable rows (70.6%) in the same
 223,787 (71.0%), since equal ranks need not provide the same fact. The substantial
 avoidable hook cost is removed at its source; all admission structural facts are retained.
 
-There is no memo for judgment conclusions and no failure cache, so derivations repeat.
+These historical certificates predate the hook-local operation cache and the
+certificate-wide provider index of section 10.20.
 An independent auditor's 80-certificate sample found 82.7% of ranked rows re-derived
 an already-derived conclusion; `IsLongestMatchAt.sliceTo` has 42,811 ranked rows
 and 1,179 distinct conclusions. These supplied measurements were not remeasured here.
 The 75 unused ranked rows measure reachability, not redundancy of reachable derivations.
 Attempt/rollback backtracking is unbounded. The row budget counts live rows, so it
 bounds neither search time nor total work; selected mode has no default budget.
-`Materializer::slot` scans every rule row once per slot. These costs are deliberately
-naive and deferred to phase D; no judgment memo or failure cache is implemented.
+`Materializer::slot` scans every rule row once per slot. Section 11.17 records later recorder measurements. Section 10.20 describes the
+current provider lifetime. The recorder does not cache failed searches.
 
 These are internal events translated by the delivered A2 materializer (section 11.8). Each
 `RecordedRule` contains a schema-checked `RuleInstance` plus `scope` (ordered universe parameter
@@ -7052,11 +7115,12 @@ attempted pushes fell from 94.14 to 43.43 million (53.9%). The final recorder at
 difference is about 94% of attempts. Materialization adds some rows, so the
 difference gives only an approximate count of discarded pushes.
 
-The judgment memo lives for one kernel reconstruction hook. Its key includes the
-ordered universe scope, kernel handles and operation mode. A checkpoint records
-the insertion count and rollback removes later providers. Reductions reuse only
-positive ranks without a pending refusal. A later hook starts with an empty
-judgment memo. Structural rows use the existing transaction journal. The type
+The operation cache introduced for this measurement lives for one kernel
+reconstruction hook. Its key includes the ordered universe scope, arena handles and
+operation mode. A checkpoint records the insertion count and rollback removes later
+entries. The reduction shortcut requires a positive rank and a completed operation
+without a pending refusal. Each hook starts with an empty operation cache. Section
+10.20 describes the separate certificate-wide index of completed conclusions. Structural rows use the existing transaction journal. The type
 and local-variable checks still run for reachable variables. Repeated field
 validation shares results only while the arena, mappings and arrays are immutable.
 The slot index records exactly the constants seen in committed `red-delta` rows.

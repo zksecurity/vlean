@@ -497,6 +497,9 @@ Sections 10.12 and 10.13 record the two implementations and their measurements.
 - [x] **S2. Greedy admission batches.** The strict 35-unit prefix proved in one batch.
   A 20-batch root authenticated three theorems, and the full strict estimate
   covers 37,397 declarations in 263 batches. [Measurements and checks](docs/reports/greedy-init-s2/report.md)
+- [ ] **S3. Reuse derived facts throughout each certificate.** Share positive
+  providers across hooks and declarations, measure the strict Init plan, and
+  verify the matched 3,450-unit root. [Measurements](docs/reports/certificate-reuse.md)
 - **Cryptographic assessment** of constructor and structured binding and the recursive
   knowledge assumption at arbitrary depth (questions 20 and 23, with the related binding issue in question 22).
 - **Padded-cell planning.** Extend S2’s mixed-batch calibration to additional AIR
