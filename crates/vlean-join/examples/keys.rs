@@ -11,19 +11,18 @@ fn main() -> Result<()> {
         .keygen(&Engine::new(app_params_with_100_bits_security(24)));
     let vk = Arc::new(vk);
     let (first, recursive) = vlean_join::generate_keys()?;
-    let link = vlean_link::LinkProver::new(vk)?;
+    let link = vlean_link::LinkProver::new(vk.clone())?;
     let pins = vlean_join::expected_keys(&link, &first, &recursive)?;
     let pair = |p: VkCommit<F>| json!({"cache":vlean_hash::to_u32s(&p.cached_commit),"pre_hash":vlean_hash::to_u32s(&p.vk_pre_hash)});
-    let terms = |key: &vlean_join::JoinKey| {
-        let s = SoundnessCalculator::calculate_from_vk(&key.proving_key().get_vk());
+    let terms = |key: &vlean_join::Vk| {
+        let s = SoundnessCalculator::calculate_from_vk(key);
         json!({"logup":s.logup_bits,"gkr_sumcheck":s.gkr_sumcheck_bits,"gkr_batching":s.gkr_batching_bits,"zerocheck":s.zerocheck_sumcheck_bits,"constraint_batching":s.constraint_batching_bits,"stacked_reduction":s.stacked_reduction_bits,"whir":s.whir_bits,"whir_ood":s.whir_details.ood_rbr_bits,"total":s.total_bits})
     };
-    let inventory = |key: &vlean_join::JoinKey| {
-        key.proving_key()
+    let inventory = |key: &vlean_join::Vk| {
+        key.inner
             .per_air
             .iter()
-            .map(|a| {
-                let v = &a.vk;
+            .map(|v| {
                 [
                     v.params.width.total_width(),
                     v.num_interactions(),
@@ -32,7 +31,7 @@ fn main() -> Result<()> {
             })
             .collect::<Vec<_>>()
     };
-    let dag_rows = |vk: vlean_join::Vk| -> usize {
+    let dag_rows = |vk: &vlean_join::Vk| -> usize {
         vk.inner
             .per_air
             .iter()
@@ -47,11 +46,24 @@ fn main() -> Result<()> {
             })
             .sum()
     };
-    println!(
-        "{}",
-        serde_json::to_string_pretty(
-            &json!({"cached_expression_rows":{"L":dag_rows(link.pk.get_vk()),"J0":dag_rows(first.proving_key().get_vk()),"J":dag_rows(recursive.proving_key().get_vk())},"K":pair(pins.kernel),"L":pair(pins.link),"J0":pair(pins.join_for_link),"J":pair(pins.join_recursive),"J0_bits":terms(&first),"J_bits":terms(&recursive),"J0_inventory":inventory(&first),"J_inventory":inventory(&recursive)})
-        )?
-    );
+    let l = link.pk.get_vk();
+    let j0 = first.proving_key().get_vk();
+    let j = recursive.proving_key().get_vk();
+    let report = json!({
+        "cached_expression_rows": {"K":dag_rows(&vk), "L":dag_rows(&l), "J0":dag_rows(&j0), "J":dag_rows(&j)},
+        "K": pair(pins.kernel),
+        "L": pair(pins.link),
+        "J0": pair(pins.join_for_link),
+        "J": pair(pins.join_recursive),
+        "K_bits": terms(&vk),
+        "L_bits": terms(&l),
+        "J0_bits": terms(&j0),
+        "J_bits": terms(&j),
+        "K_inventory": inventory(&vk),
+        "L_inventory": inventory(&l),
+        "J0_inventory": inventory(&j0),
+        "J_inventory": inventory(&j)
+    });
+    println!("{}", serde_json::to_string_pretty(&report)?);
     Ok(())
 }
