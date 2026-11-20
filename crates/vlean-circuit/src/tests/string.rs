@@ -479,15 +479,16 @@ fn string_lists_cross_the_inline_and_chunk_boundaries() {
     let (air, header_rows) = rule_rows(&m.circuit, &traces, "literal-hash");
     let id_col = witness_column(&m.circuit, "literal-hash", "id");
     let tail_col = witness_column(&m.circuit, "literal-hash", "has-tail");
+    let normalized = crate::normalize::certificate(c.clone()).unwrap();
     for length in [hash::INLINE, hash::INLINE + 1] {
-        let id = c
+        let id = normalized
             .stores
             .expressions
             .rows
             .iter()
             .find_map(|row| {
                 matches!(&row.node.node, ExprNode::Str { value } if value.chars().count() == length)
-                    .then(|| row.id(c.stores.expressions.providers).unwrap())
+                    .then(|| row.id(normalized.stores.expressions.providers).unwrap())
             })
             .unwrap();
         let mut bad = traces.clone();
