@@ -460,8 +460,8 @@ impl Member<'_> {
         let mut header = [F::ZERO; 8];
         header[0] = f(hash::tag::REC_RULE);
         header[1] = nf;
-        let chain = self.hash(addr, ty);
-        let item = self.hash(header, chain);
+        let chain = self.hash(header, addr);
+        let item = self.hash(chain, ty);
         self.need(Bus::RecItem, [r, self.inputs["j"]].into_iter().chain(item));
         self.need(Bus::LInst, self.names(["rhs", "us", "rhs_shifted"]));
         for names in [
