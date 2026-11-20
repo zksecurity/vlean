@@ -5058,6 +5058,32 @@ and 22,377 to 22,378 respectively. J retains 22,344. K has 148,014.
 The per-AIR measurements and calculator terms are in the
 [S1 key record](docs/reports/s1-keys.json).
 
+**Measured Init openings.** The B4 executable and S1 emitted fresh certificates
+for the same two units. Each unit had exactly the same count of every
+catalogue rule under both versions. The two `block-type` rows in
+`Lean.Syntax` (unit 1383) open two distinct one-member source blocks. K
+used four live prefix rows, two recursive lookups, two terminal lookups and
+two block compressions. The v2 rows also used two block compressions.
+The certificate grew from 1,433,837 to 1,433,983 bytes across all revised
+witness fields. For unit 25900, `List.findFinIdx?_eq_none_iff`, there were
+no block openings. Its 1,308,405-byte certificate retained the same size.
+
+| Init unit | Catalogue rows | Matched v2 K proof bytes | S1 K proof bytes | S1 active AIRs | S1 padded cells |
+|---|---:|---:|---:|---:|---:|
+| 1383 | 5,748 | 575,066 | 573,994 | 81 | 3,017,070 |
+| 25900 | 6,264 | 512,010 | 511,818 | 91 | 2,492,044 |
+
+Both S1 kernel proofs verified. At depth 20 the link for unit 25900 verified
+51 imports and one export. Its padded cells rose from 30,102,604 in section
+10.12 to 30,102,700 (+64 from the import count column and +32 from the leaf
+opening). Its encoded proof grew from 474,162 to 474,706 bytes. Common
+and total stacked widths remained 13 and 15. The earlier 32,083 catalogue
+rows for this theorem predate recorder improvements. The matched v2 and
+v3 counts above isolate the witness revision. Timings were measured with
+concurrent work on the host. The report includes the measured times, memory,
+proof sizes, certificate hashes, rule histograms and boundary heights.
+[Init probe measurements](docs/reports/s1-init-probes.json)
+
 **Independent specification review (Claude Opus 5.5).** The reviewer confirmed both
 v2 input freedoms against the AIRs, including the Nat padding qualification, and
 identified the v2 axiom subset consequence in question 20. No proof of a false
