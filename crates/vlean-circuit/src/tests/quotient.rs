@@ -484,11 +484,12 @@ fn quotient_reduction_requires_the_eliminator_constructor_and_function() {
         .find(|i| i.slot == n("c"))
         .unwrap()
         .bind_type = false;
+    // The disabled binding cannot provide the eliminator's ranked type.
     rejected(
         &m,
         &c,
         "missing ranked premise",
-        Expect::Air("group-quotient"),
+        Expect::Bus(Bus::ConstType),
     );
 }
 

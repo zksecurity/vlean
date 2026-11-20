@@ -464,7 +464,10 @@ fn malformed_witnesses_are_rejected_in_debug_and_cpu_proving() {
     let mut bad_address = imported.clone();
     bad_address.rules.retain(|row| row.rule != "digest");
     bad_address.imports[index].address[0] ^= 1;
-    bad_address.imports[index].bind_value = false;
+    // Keep the value provider enabled to isolate the address equation.
+    // Disabling it would also leave delta reduction without a provider.
+    assert!(bad_address.imports[index].bind_value);
+    assert!(vlean_refcheck::check(&bad_address).is_err());
     reject(
         "an incorrect definition import address",
         &bad_address,
@@ -489,7 +492,8 @@ fn malformed_witnesses_are_rejected_in_debug_and_cpu_proving() {
 
     let mut unbound = imported.clone();
     unbound.imports[index].bind_value = false;
-    reject("a missing imported value binding", &unbound, ConstraintSum);
+    assert!(vlean_refcheck::check(&unbound).is_err());
+    reject("a missing imported value binding", &unbound, LookupSum);
 
     let mut bad_value = imported;
     let definition = &mut bad_value.slots.rows[slot].node;
