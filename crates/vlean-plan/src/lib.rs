@@ -3,7 +3,7 @@ pub mod pipeline;
 mod select;
 pub mod tree;
 use eyre::{ensure, OptionExt, Result};
-pub use select::{plan, records, Budget, Mode, Record};
+pub use select::{plan, records, Budget, Coverage, Mode, Record};
 use serde::{Deserialize, Serialize};
 use tree::{Arena, Subtree};
 pub use tree::{Entry, Manifest, Step, Token, Words};

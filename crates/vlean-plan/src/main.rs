@@ -48,10 +48,7 @@ fn run() -> Result<()> {
             };
             let mut records = vlean_plan::records(&paths)?;
             for unit in failed {
-                records
-                    .get_mut(&unit)
-                    .ok_or_else(|| eyre!("unknown failed unit {unit}"))?
-                    .class = "failed proving job".into();
+                records.fail(&unit)?;
             }
             let plan = vlean_plan::plan(
                 Path::new(&input),

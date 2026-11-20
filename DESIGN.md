@@ -845,6 +845,13 @@ record to reuse K proofs with matching boundaries.
 
 The native verifier takes the consumer's selected publication root, theorem and
 kernel export, allowed axioms named in that export, the opening and final proof.
+The JSON policy has fields `root`, `theorem`, `allowed_axioms` and `before`.
+A name is a component array from the anonymous prefix outwards, with components
+`{"str":text}` or `{"num":decimal_string}`. Policy tree tokens are `"empty"`,
+`"branch"` and `{"entry":{"declaration":name,"axioms":[names…]}}`. An empty
+array selects E or the supplied prior proof. An opening contains `address`,
+`axiom_set`, sorted `axioms` and a leaf-up `path` of objects with digest
+`sibling` and boolean `current_on_right`.
 Generate the four pins locally. Authenticate both roots, then hash the theorem
 statement and its address closure, resolve the allowed axiom names, hash the
 exhibited axiom list, form the core and leaf and fold the path to the authenticated
@@ -4445,6 +4452,8 @@ The fixed part covers the small K working set measured below. Per-AIR padding an
 the mix of rules determine actual usage. A swap-free cgroup enforces the budget
 during certificate emission and K proving. Recursive stages use a 10 GiB limit.
 
+Coverage records match the export-file unit index and display name. An unindexed
+record can identify a unit by name when that spelling is unique in the export.
 The planner materializes and replays selected certificates before producing
 the roots. It retries smaller batches when the observed row count or a
 certificate boundary requires it. A stable topological order on actual import

@@ -34,22 +34,47 @@ pub enum Mode {
 }
 #[derive(Deserialize)]
 pub struct Record {
+    pub index: Option<usize>,
     pub name: String,
     pub members: Vec<String>,
     pub class: String,
     pub rule_rows: Option<u64>,
 }
-pub fn records(paths: &[PathBuf]) -> Result<HashMap<String, Record>> {
-    let mut out = HashMap::new();
+/// Indexed scan records distinguish hierarchical names with the same display spelling.
+/// Handwritten unindexed measurements apply to a uniquely named admission unit.
+#[derive(Default)]
+pub struct Coverage {
+    units: HashMap<String, HashMap<Option<usize>, Record>>,
+}
+impl Coverage {
+    fn insert(&mut self, record: Record) {
+        let records = self.units.entry(record.name.clone()).or_default();
+        if record.class == "resource-limit"
+            && records.get(&record.index).is_some_and(|r| r.class == "ok")
+        {
+            return;
+        }
+        records.insert(record.index, record);
+    }
+    fn get(&self, name: &str, index: usize, unique: bool) -> Option<&Record> {
+        let records = self.units.get(name)?;
+        records
+            .get(&Some(index))
+            .or_else(|| unique.then(|| records.get(&None)).flatten())
+    }
+    pub fn fail(&mut self, name: &str) -> Result<()> {
+        let records = self.units.get_mut(name).ok_or_eyre("unknown failed unit")?;
+        for r in records.values_mut() {
+            r.class = "failed proving job".into();
+        }
+        Ok(())
+    }
+}
+pub fn records(paths: &[PathBuf]) -> Result<Coverage> {
+    let mut out = Coverage::default();
     for p in paths {
         for l in BufReader::new(File::open(p)?).lines() {
-            let r: Record = serde_json::from_str(&l?)?;
-            if r.class == "resource-limit"
-                && out.get(&r.name).is_some_and(|x: &Record| x.class == "ok")
-            {
-                continue;
-            }
-            out.insert(r.name.clone(), r);
+            out.insert(serde_json::from_str(&l?)?);
         }
     }
     Ok(out)
@@ -112,7 +137,7 @@ impl Source {
             boundary,
         })
     }
-    fn units(&mut self, records: &HashMap<String, Record>, budget: Budget) -> Result<Vec<Unit>> {
+    fn units(&mut self, records: &Coverage, budget: Budget) -> Result<Vec<Unit>> {
         let s = &mut self.meta;
         let indices = s
             .decls
@@ -122,6 +147,12 @@ impl Source {
             .collect::<HashMap<_, _>>();
         let cores = &self.cores;
         let mut units = vec![];
+        let mut counts = HashMap::new();
+        for d in &self.decls {
+            if let Some(c) = members(d).first() {
+                *counts.entry(s.name_string(c.name)).or_insert(0usize) += 1;
+            }
+        }
         for (index, d) in self.decls.iter().enumerate() {
             let mut entries = vec![];
             let mut deps = BTreeSet::new();
@@ -151,7 +182,11 @@ impl Source {
             for id in &ids {
                 deps.remove(id);
             }
-            let rec = records.get(&entries[0].name);
+            let rec = records.get(
+                &entries[0].name,
+                index,
+                counts.get(&entries[0].name) == Some(&1),
+            );
             let rows = rec.and_then(|r| r.rule_rows).unwrap_or(0);
             let reason = match rec {
                 None => Some("uncovered".into()),
@@ -303,7 +338,7 @@ fn split_groups(
 
 pub fn plan(
     input: &Path,
-    records: &HashMap<String, Record>,
+    records: &Coverage,
     budget: Budget,
     mode: Mode,
     base: Option<&Manifest>,
@@ -471,6 +506,24 @@ pub fn plan(
 mod tests {
     use super::*;
     #[test]
+    fn coverage_distinguishes_unit_positions_with_the_same_display_name() -> Result<()> {
+        let mut coverage = Coverage::default();
+        for (index, rows) in [(Some(1), 3), (Some(7), 9), (None, 6)] {
+            coverage.insert(Record {
+                index,
+                name: "A.B".into(),
+                members: vec!["A.B".into()],
+                class: "ok".into(),
+                rule_rows: Some(rows),
+            });
+        }
+        assert_eq!(coverage.get("A.B", 1, false).unwrap().rule_rows, Some(3));
+        assert_eq!(coverage.get("A.B", 7, false).unwrap().rule_rows, Some(9));
+        assert!(coverage.get("A.B", 2, false).is_none());
+        assert_eq!(coverage.get("A.B", 2, true).unwrap().rule_rows, Some(6));
+        Ok(())
+    }
+    #[test]
     fn split_cycle_restores_unit_dependency_order() -> Result<()> {
         // Group {A,C} depends on B through C; B depends on A.
         let ds = [vec![], vec![0usize], vec![1]];
@@ -524,7 +577,7 @@ mod tests {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
         let src = dir.join("../../tests/lean/PhaseA.ndjson");
         let mut r = records(&[dir.join("tests/data/phase-a.ndjson")])?;
-        r.get_mut("baseProof").unwrap().class = "resource-limit".into();
+        r.fail("baseProof")?;
         let budget = Budget {
             rows: 80,
             memory_mib: 2048,
