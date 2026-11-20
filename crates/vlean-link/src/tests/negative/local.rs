@@ -36,11 +36,38 @@ fn empty_import_end_binds_the_complete_empty_fold() {
     let mut f = Fixture::new(0, &payloads(), export_root());
     let row = f.row::<ImportRow<F>>(1, 0);
     assert_eq!(row.end, F::ONE);
-    assert_eq!(row.acc, hash::import_fold(&[]).unwrap());
+    let empty = hash::import_fold(&[]).unwrap();
+    assert_eq!(row.acc, empty);
     f.check_row(1);
+    let dag = openvm_stark_backend::air_builders::symbolic::SymbolicConstraintsDag::from(
+        get_symbolic_builder(
+            &*f.airs[1],
+            &TraceWidth {
+                common_main: f.traces[1].common_main.width,
+                cached_mains: vec![],
+                preprocessed: None,
+            },
+        )
+        .constraints(),
+    );
     for seed in [hash::header(hash::tag::IMPORTS, &[0]).unwrap(), ZERO] {
         f.row::<ImportRow<F>>(1, 0).acc = seed;
-        rejected(|| f.check_row(1), "ImportAir");
+        let trace = &f.traces[1].common_main;
+        let values = vlean_spike::interactions::eval_all(
+            &dag.constraints.nodes,
+            &trace.row_slice(0).unwrap(),
+            &trace.row_slice(1 % trace.height()).unwrap(),
+            &[],
+            true,
+            trace.height() == 1,
+        );
+        // ImportAir has nine scalar checks, then seven equations per limb.
+        // The second equation of each limb binds the first end row to the empty fold.
+        assert_ne!(seed, empty);
+        for limb in 0..8 {
+            let constraint = dag.constraints.constraint_idx[9 + 7 * limb + 1];
+            assert_eq!(values[constraint], seed[limb] - empty[limb]);
+        }
     }
 }
 
