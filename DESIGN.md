@@ -4581,8 +4581,8 @@ The final proof again authenticated the original root. Including the withheld
 copy, the two additional proof fixtures and the resume log, the run occupied
 7,323,460 bytes of files.
 
-**Reproduction.** Run from the checkout root with the saved Init export and
-coverage files identified in the report. The coverage inputs are read-only.
+**Historical B3 reproduction.** Use revision `65ee233` for the four dry-run counts above.
+Run from the checkout root with the saved Init export and coverage files identified in the report. The coverage inputs are read-only.
 
 ```sh
 export CARGO_TARGET_DIR=/root/vlean/target CARGO_BUILD_JOBS=8 RAYON_NUM_THREADS=8
