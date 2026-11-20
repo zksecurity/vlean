@@ -46,6 +46,7 @@ impl Export {
     pub fn read(reader: impl BufRead) -> Result<Self> {
         let mut s = Self::default();
         s.names.insert(0, h::name_anon());
+        let mut header = false;
         for line in reader.lines() {
             let line = line?;
             if line.trim().is_empty() {
@@ -67,8 +68,24 @@ impl Export {
                     "inductive",
                 ],
             )?;
+            ensure!(key == "meta" || header, "missing export header");
+            let fields = if matches!(key, "in" | "il" | "ie") {
+                2
+            } else {
+                1
+            };
+            ensure!(
+                row.as_object().is_some_and(|o| o.len() == fields),
+                "unexpected export row fields"
+            );
             match key {
-                "meta" => ensure!(row["meta"]["format"]["version"] == "3.1.0", "export format"),
+                "meta" => {
+                    ensure!(
+                        !header && row["meta"]["format"]["version"] == "3.1.0",
+                        "export format"
+                    );
+                    header = true;
+                }
                 "in" => {
                     let (kind, part) = variant(&row, &["str", "num"])?;
                     let prefix = s.name(num(&part["pre"])?)?;
@@ -97,6 +114,13 @@ impl Export {
                     if key == "inductive" {
                         let types = array(&v["types"])?;
                         ensure!(!types.is_empty(), "empty block");
+                        ensure!(
+                            types
+                                .iter()
+                                .all(|t| t["levelParams"] == types[0]["levelParams"]
+                                    && t["numParams"] == types[0]["numParams"]),
+                            "inconsistent mutual block parameters"
+                        );
                         let mut expected = HashMap::new();
                         for (i, t) in types.iter().enumerate() {
                             let name = s.name(num(&t["name"])?)?;
@@ -132,6 +156,7 @@ impl Export {
                 }
             }
         }
+        ensure!(header, "missing export header");
         Ok(s)
     }
     fn bind(&mut self, n: Digest, d: Decl) -> Result<()> {
@@ -143,6 +168,16 @@ impl Export {
     }
     fn name(&self, n: u64) -> Result<Digest> {
         self.names.get(&n).copied().ok_or_eyre("unknown name")
+    }
+    pub(super) fn axiom(&self, name: Digest) -> Result<Digest> {
+        let Some(Decl::Simple(i)) = self.by_name.get(&name) else {
+            bail!("unknown accepted axiom")
+        };
+        ensure!(
+            self.declarations[*i].0 == "axiom",
+            "allowlist declaration is not an axiom"
+        );
+        Ok(Resolver::new(self).simple(*i)?.address)
     }
     pub(super) fn theorem(&self, name: Digest) -> Result<h::AddrInfo> {
         let Decl::Simple(i) = *self.by_name.get(&name).ok_or_eyre("unknown theorem")? else {

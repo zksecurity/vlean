@@ -1,7 +1,7 @@
 //! Native verification of one kernel-level theorem against a locally pinned join proof.
 mod export;
 pub use export::Export;
-use eyre::{ensure, Result};
+use eyre::{ensure, Result, WrapErr};
 use openvm_stark_backend::proof::Proof;
 use p3_field::PrimeField32;
 use serde::{Deserialize, Serialize};
@@ -12,7 +12,7 @@ use vlean_spike::SC;
 pub type Words = [u32; 8];
 /// Hierarchical name components from anonymous outwards. Numeric components use decimal strings.
 #[derive(Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Component {
     Str(String),
     Num(String),
@@ -29,22 +29,22 @@ fn name(parts: &Name) -> Result<Digest> {
     Ok(name)
 }
 #[derive(Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum AcceptedNode {
     Empty,
     Entry {
         declaration: Name,
-        axioms: Vec<Words>,
+        axioms: Vec<Name>,
     },
     Branch,
 }
-/// All fields of UserPolicy are supplied by the theorem consumer independently of publication.
+/// The consumer selects the publication root, theorem and trust policy. Names resolve in the consumer’s own export.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct UserPolicy {
     pub root: Words,
     pub theorem: Name,
-    pub allowed_axioms: Vec<Words>,
+    pub allowed_axioms: Vec<Name>,
     /// Postorder interpreted entries. The empty vector selects the empty root.
     pub before: Vec<AcceptedNode>,
 }
@@ -84,8 +84,7 @@ fn check_opening(export: &Export, policy: &UserPolicy, w: &Opening, root: Digest
     let allowed = policy
         .allowed_axioms
         .iter()
-        .copied()
-        .map(digest)
+        .map(|n| export.axiom(name(n)?))
         .collect::<Result<std::collections::HashSet<_>>>()?;
     for &a in &w.axioms {
         ensure!(allowed.contains(&digest(a)?), "axiom outside allowlist");
@@ -102,6 +101,16 @@ fn check_opening(export: &Export, policy: &UserPolicy, w: &Opening, root: Digest
     ensure!(x == root, "theorem opening endpoint");
     Ok(())
 }
+/// A successful theorem check records all the premises on which it rests.
+#[derive(Serialize)]
+pub struct Verification<'a> {
+    pub root: Words,
+    pub before_root: Words,
+    pub conditional: bool,
+    pub theorem: &'a Name,
+    pub assumptions: &'a [AcceptedNode],
+    pub used_axioms: Vec<Words>,
+}
 pub struct Verifier {
     first: JoinKey,
     recursive: JoinKey,
@@ -111,13 +120,14 @@ impl Verifier {
         let (first, recursive) = vlean_join::generate_keys()?;
         Ok(Self { first, recursive })
     }
-    pub fn verify(
+    pub fn verify<'a>(
         &self,
         export: &Export,
-        policy: &UserPolicy,
+        policy: &'a UserPolicy,
         opening: &Opening,
         proof: &[u8],
-    ) -> Result<()> {
+        prior_proof: Option<&[u8]>,
+    ) -> Result<Verification<'a>> {
         let root = digest(policy.root)?;
         let items = policy
             .before
@@ -134,20 +144,109 @@ impl Verifier {
                         Assumption::Entry {
                             address: d.address,
                             info: d.info,
-                            axiom_set: axset(axioms)?,
+                            axiom_set: h::axiom_set(
+                                &axioms
+                                    .iter()
+                                    .map(|n| export.axiom(name(n)?))
+                                    .collect::<Result<Vec<_>>>()?,
+                            )?,
                         }
                     }
                 })
             })
             .collect::<Result<Vec<_>>>()?;
-        let before = if items.is_empty() {
-            Before::Empty
-        } else {
-            Before::Assumptions(&items)
-        };
         let vk = self.first.proving_key().get_vk();
-        let proof = Proof::<SC>::decode_from_bytes_using_vk(&vk.inner, proof)?;
+        let decode = |b: &[u8]| Proof::<SC>::decode_from_bytes_using_vk(&vk.inner, b);
+        let proof = decode(proof).wrap_err("final proof does not use the join frame")?;
+        let prior = prior_proof.map(decode).transpose()?;
+        let before = match (items.is_empty(), prior.as_ref()) {
+            (true, Some(p)) => Before::Closed(p),
+            (true, None) => Before::Empty,
+            (false, None) => Before::Assumptions(&items),
+            (false, Some(_)) => {
+                eyre::bail!("select a complete assumption tree or a closed prior proof")
+            }
+        };
         let verified = vlean_join::verify_root(&self.first, &self.recursive, &proof, before, root)?;
-        check_opening(export, policy, opening, verified.after())
+        check_opening(export, policy, opening, verified.after())?;
+        Ok(Verification {
+            root: h::to_u32s(&verified.after()),
+            before_root: h::to_u32s(&verified.before()),
+            conditional: items.iter().any(|x| matches!(x, Assumption::Entry { .. })),
+            theorem: &policy.theorem,
+            assumptions: &policy.before,
+            used_axioms: opening.axioms.clone(),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Cursor;
+    const HEADER: &str = r#"{"meta":{"format":{"version":"3.1.0"}}}"#;
+    fn parsed(records: &str) -> Result<Export> {
+        Export::read(Cursor::new(format!("{HEADER}\n{records}")))
+    }
+    #[test]
+    fn statement_only_hashing_and_axiom_identity() -> Result<()> {
+        let fixture = include_str!("../../../tests/lean/PhaseA.ndjson");
+        let original = Export::read(Cursor::new(fixture))?;
+        let partial = fixture
+            .lines()
+            .filter(|l| !l.contains(r#""name":2,"type":1"#))
+            .map(|line| {
+                if line.contains(r#""thm""#) {
+                    let mut x: serde_json::Value = serde_json::from_str(line).unwrap();
+                    x["thm"].as_object_mut().unwrap().remove("value");
+                    x.to_string()
+                } else {
+                    line.to_owned()
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        let selected = h::name_str(&h::name_anon(), "useAxiom")?;
+        let a = original.theorem(selected)?;
+        assert_eq!(a, Export::read(Cursor::new(partial))?.theorem(selected)?);
+        let base = h::name_str(&h::name_anon(), "baseP")?;
+        assert_eq!(
+            original.axiom(base)?,
+            h::axiom(0, &base, &h::expr_sort(&h::level_zero()))?.address
+        );
+        assert!(original.theorem(base).is_err());
+        assert!(original.axiom(selected).is_err());
+        assert!(digest([h::F::ORDER_U32; 8]).is_err());
+        assert!(axset(&[[2; 8], [1; 8]]).is_err());
+        Ok(())
+    }
+    #[test]
+    fn export_format_and_cycles() -> Result<()> {
+        assert!(Export::read(Cursor::new("{}")).is_err());
+        assert!(parsed(r#"{"in":1,"str":{"pre":0,"str":"x"},"unexpected":0}"#).is_err());
+        let env = parsed(
+            r#"{"in":1,"str":{"pre":0,"str":"T"}}
+{"ie":0,"const":{"name":1,"us":[]}}
+{"thm":{"name":1,"levelParams":[],"type":0}}"#,
+        )?;
+        assert!(env
+            .theorem(h::name_str(&h::name_anon(), "T")?)
+            .unwrap_err()
+            .to_string()
+            .contains("cyclic"));
+        let big = "184467440737095516161";
+        let env = parsed(&format!(
+            r#"{{"in":1,"num":{{"pre":0,"i":{big}}}}}
+{{"ie":0,"sort":0}}
+{{"thm":{{"name":1,"levelParams":[],"type":0}}}}"#
+        ))?;
+        assert!(env.theorem(h::name_num(&h::name_anon(), big)?).is_ok());
+        let mut q = include_str!("../../../tests/lean/QuotientCases.ndjson").to_string();
+        q = q.replace(r#""str":"Eq""#, r#""str":"AnotherEq""#);
+        let env = Export::read(Cursor::new(q))?;
+        assert!(env
+            .interpreted(h::name_str(&h::name_anon(), "Quot")?)
+            .is_err());
+        Ok(())
     }
 }

@@ -1,22 +1,25 @@
-use eyre::{eyre, Result};
+use eyre::{ensure, Result};
 use std::{
     fs::{self, File},
     io::BufReader,
 };
 use vlean_verify::{Export, Verifier};
 fn main() -> Result<()> {
-    let [export, policy, opening, proof]: [String; 4] = std::env::args()
-        .skip(1)
-        .collect::<Vec<_>>()
-        .try_into()
-        .map_err(|_| eyre!("usage: vlean-verify EXPORT POLICY.json OPENING.json FINAL.proof"))?;
-    let export = Export::read(BufReader::new(File::open(export)?))?;
-    Verifier::local()?.verify(
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    ensure!(
+        (4..=5).contains(&args.len()),
+        "usage: vlean-verify EXPORT POLICY.json OPENING.json FINAL.proof [CLOSED-BASE.proof]"
+    );
+    let export = Export::read(BufReader::new(File::open(&args[0])?))?;
+    let policy = serde_json::from_reader(File::open(&args[1])?)?;
+    let prior = args.get(4).map(fs::read).transpose()?;
+    let result = Verifier::local()?.verify(
         &export,
-        &serde_json::from_reader(File::open(policy)?)?,
-        &serde_json::from_reader(File::open(opening)?)?,
-        &fs::read(proof)?,
+        &policy,
+        &serde_json::from_reader(File::open(&args[2])?)?,
+        &fs::read(&args[3])?,
+        prior.as_deref(),
     )?;
-    println!("verified theorem");
+    println!("{}", serde_json::to_string(&result)?);
     Ok(())
 }
