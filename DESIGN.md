@@ -3715,13 +3715,8 @@ is rejected for the number of joins below it.
 
 ### 10.10 Link specification for section 7
 
-S1 uses the boundary formulas of section 10.9 and changes K's VK. In the B1
-layout below the L42 and L44/L45 equations are historical. In S1, L42 binds the
-total import count, carries it to the end where the final index must equal it,
-and starts at H(87,count). K counts only live rows, including across padding. L counts the item rows before its end row. Both publish P(H(87,0),Z) for an empty stream. L44 opens
-the address, info and axiom-set digests through all three compressions from
-H(81). L45 uses KI=P(H(85),KL) then Kx=P(KI,KR). Each intermediate output is
-wired to the next input. Column and security measurements below precede S1.
+The boundary equations below implement decision 83. In K the remaining
+import count decreases on live rows and stays constant on padding.
 Register 0–41 as required and the remaining AIRs as optional. Only AIRs 0 and 1 have PVs.
 AIR 0 is the unchanged stock leaf verifier with the 71 columns, 70 interactions, exact
 66-limb PV profile and K key authentication of section 10.5. AIR 2 is the unchanged
@@ -3773,10 +3768,12 @@ Kx=K's empty export constant and X=E. On append look up M=P(H(83),Dg), B=P(M,X).
 On v−append set M=0 and B=X. Send Double(k,Dg,B,V,W) on v. The provider bounds k
 before any descent. Dg is free in fill subject to this opening.
 
-**L42, import stream.** Columns item,end,i,k,Vrow,A,C,B,Lf. The two flags partition
-the live rows. First live implies i=0,A=Z. On transitions next.live=item; on item
-transitions require next.i=i+1, next.A=B, next.Vrow=Vrow. Last item=0. On end
-receive End(Vrow,A) and set unused k,C,B,Lf to zero. On item look up B=P(A,C)
+**L42, import stream.** Columns item,end,total,i,k,Vrow,A,C,B,Lf. The two flags
+partition the live rows. On the first live row require i=0. A first item starts
+with A=H(87,total), and a first end starts with A=P(H(87,0),Z). Require
+next.live=item on transitions. An item carries next.i=i+1, next.A=B,
+next.Vrow=Vrow and next.total=total. The last row must have item=0. On end
+require i=total, receive End(Vrow,A) and set unused k,C,B,Lf to zero. On item look up B=P(A,C)
 and Lf=P(H(82),C), send Path(i,k,Lf,Vrow) exactly once. The single statement demand
 forces exactly one end and the prefix starts at row zero, including for zero imports.
 **B5 clarification.** The link import and tree indices and the join item indices distinguish demands. They are
@@ -3796,18 +3793,20 @@ Path(i,r−1,O,T) on step. The first matched provider can have
 only r=0 or r=1…256; all later ranks decrease by one with no field wrap. The terminal
 row performs the equality even for an opening with no levels.
 
-**L44 and L45, canonical export trees.** L44 has columns v,i,q,Kx,X. On boolean
-v look up Kx=P(H(81),q) and X=P(H(82),Kx), and receive Tree(i,1,Kx,X). L45 has
+**L44 and L45, canonical export trees.** L44 has columns v,i,address,info,
+axiom_set,C1,C2,Kx,X. On boolean v, check C1=P(H(81),address), C2=P(C1,info),
+Kx=P(C2,axiom_set) and X=P(H(82),Kx) on the compression bus, and receive
+Tree(i,1,Kx,X). L45 has
 columns v,i,e,m,nb[3],gap[3],slack[3],KL,KR,XL,XR,KI,XI,Kx,X. On boolean v
 check the nine bytes and byte(23−e), look up power(e,m) and set n=U(nb).
 **B1 clarification, 2026-11-19.** On v require U(gap)=n−m−1 and U(slack)=2m−n. Receive Tree(i,n,Kx,X) and send
-Tree(i,m,KL,XL), Tree(i+m,n−m,KR,XR). Look up KI=P(KL,KR), Kx=P(H(85),KI),
+Tree(i,m,KL,XL), Tree(i+m,n−m,KR,XR). Look up KI=P(H(85),KL), Kx=P(KI,KR),
 XI=P(H(83),XL), X=P(XI,XR), each on v. The byte and power tables force
 0≤e≤23 and m<n≤2m over integers. Paths from the single root partition [0,n)
 into ordered intervals, down to singletons. Following any provision towards its
 demand either reaches L1 or strictly increases bounded size. Thus every row belongs
 to the rooted structure with the correct multiplicity. Check 4 follows by K boundary
-binding, including the mandatory outer CORE opening.
+binding, including the three-step CORE opening at every leaf.
 
 **L46 and join42, double path.** Columns step,done,r,dir,T,S,A,B,G,M0,M1,O0,O1.
 The two flags partition the live rows. Receive Double(r,A,B,T,S) on live. On done
@@ -3941,7 +3940,7 @@ and check the two pairs now give different roots; substituting the old witness i
 path with the fixed root fails. This regression covers that construction only.
 
 **Review result.** R2 independently checked all five link requirements, including the
-shared import core, the outer CORE opening at every singleton, ordered canonical splits
+shared import core, the complete CORE opening at every export leaf, ordered canonical splits
 and both anchor folds. The bus, degree and row-count audit reproduced 1,958 columns,
 635 slots and 2,656 scalar constraints. It found no missing constraint. The review
 corrected the status in section 10.9, the optional L registrations in row 76, and
