@@ -243,7 +243,7 @@ fn link(p: &Plan, run: &Path, i: usize, b: &Batch, dest: &Path) -> Result<bool> 
 fn memory_recovery(b: &Batch) -> String {
     match b.units.as_slice() {
         [unit] => {
-            format!("repeat plan with --failed-unit {unit:?} to exclude this indivisible unit")
+            format!("repeat plan with --failed-unit {unit:?} to exclude every unit with this display name and, in strict mode, their dependents")
         }
         _ => "repeat plan with the same selection and a smaller --rows".into(),
     }

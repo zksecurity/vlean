@@ -5349,8 +5349,10 @@ working-set reserves. The 10,240 MiB default admits up to 79,953,920 actual
 padded cells. Rechecking the earlier oversized batch stopped before proving
 with a 16,679 MiB estimate. For a multi-unit memory failure, repeat the plan
 with the same inputs, selection and smaller `--rows` in the same directory.
-For an indivisible singleton, use the indicated `--failed-unit`. Then rerun
-the pipeline. Boundary-keyed artifacts are validated on reuse.
+For an indivisible singleton, the indicated `--failed-unit` matches by display
+name. It excludes every unit with that spelling, including units at other
+indices. Strict mode also excludes their dependents. Then rerun the pipeline.
+Boundary-keyed artifacts are validated on reuse.
 
 **Implementation review and witness correction.** Before implementation,
 the S2 worker’s Claude Opus 5.5 pair review traced the ranked container
@@ -7843,7 +7845,7 @@ Measured in the pinned Init export, the longest literal has 230 scalars
 | 86 | S1 boundary and vector format | Reserve tag 87 for the ordered import occurrences, bind their count in the initial header and absorb ZERO for zero occurrences. Open all three CORE steps at an L singleton. Add an imports vector kind. | Drafting choice by the S1 worker, not reviewed by the user |
 | 87 | Inline recursor metadata | Retain the seven inline INFO_REC fields and their cost. Accept the local-opening estimate in question 20 under the scoped assumption of section 7.4(c). The original figure assumed M=2^16. User, 2026-11-20, confirmed the decision after reviewing 2^92.3 at K’s M=2^28 range, 2^98.3 at M=2^16, and about 2^106.3 for a targeted second opening of an honestly admitted info. | User, 2026-11-20 ("ok whatever, document but it's fine 2^98") |
 | 88 | Greedy admission batches | “What if we construct a DAG and greedily allocate definitions that depend only on terms that are already in batches? No need to put them in order” and “I don't think there is anything wrong with checking multiple inductive declarations in the same batch”. | User, 2026-11-20 |
-| 89 | S2 placement, replay and budget | Prefer a fitting current-batch user, then export index. Replay whole public units and bisect in admission order. Budget for expression-store mix and actual padded cells under the measured reserve of section 10.19. | Drafting choice by the S2 worker, not reviewed by the user |
+| 89 | S2 placement, replay and budget | Prefer a fitting current-batch user, then export index. Replay whole public units and bisect in admission order. Budget for expression-store mix and actual padded cells under the measured reserve of section 10.19. Document display-name over-exclusion in singleton recovery and retain the existing option syntax. | Drafting choice by the S2 worker, not reviewed by the user |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
 Rows 19 to 21, 23 to 29, 34, 37, 39, 40, 41, 42, 43, 44, 45, 51, 52, 57, and 73 were written into the draft without being put to the user as questions. They are the
