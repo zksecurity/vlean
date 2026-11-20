@@ -865,6 +865,26 @@ fn additional_export_does_not_match_k_root() {
 }
 
 #[test]
+fn one_rerooted_import_disagrees_with_the_next_import() {
+    let mut f = Fixture::standard();
+    let row = f.row::<ImportRow<F>>(1, 0);
+    let leaf = row.leaf;
+    assert_ne!(row.context, leaf);
+    row.context = leaf;
+    row.d = F::ZERO;
+    // The first import has a valid zero-level opening at its leaf. The next
+    // import and the end row keep the statement's before root.
+    let paths = &mut f.traces[2].common_main;
+    paths.values[..3 * paths.width].fill(F::ZERO);
+    let done = f.row::<PathRow<F>>(2, 0);
+    done.done = F::ONE;
+    done.current = leaf;
+    done.context = leaf;
+    f.refresh_lookup_tables();
+    f.bad_row(1);
+}
+
+#[test]
 fn end_bus_binds_the_import_path_context_to_before() {
     let mut f = Fixture::standard();
     let core = f.row::<ImportRow<F>>(1, 0).core;
