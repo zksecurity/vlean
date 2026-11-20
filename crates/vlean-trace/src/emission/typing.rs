@@ -8,7 +8,10 @@ impl Recording {
                 return Ok(provider);
             }
             r.fvb(tc, e)?;
-            let (ty, rank) = r.infer_recorded(tc, e, infer_only)?;
+            let (ty, rank) = match r.prior_typing(tc, e, infer_only)? {
+                Some(provider) => provider,
+                None => r.infer_recorded(tc, e, infer_only)?,
+            };
             r.remember(query, ty, rank);
             Ok((ty, rank))
         })

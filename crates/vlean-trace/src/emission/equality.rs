@@ -99,7 +99,10 @@ impl Recording {
         if let Some((_, rank)) = self.lookup(query) {
             return Ok(rank);
         }
-        let rank = self.attempt(|s| s.defeq_core(tc, a, b))?;
+        let rank = self.attempt(|s| match s.prior_equality(tc, a, b)? {
+            Some(rank) => Ok(rank),
+            None => s.defeq_core(tc, a, b),
+        })?;
         self.remember(query, b, rank);
         Ok(rank)
     }

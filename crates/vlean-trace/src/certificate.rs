@@ -444,6 +444,7 @@ impl<'a> Materializer<'a> {
             &Inputs {
                 store: &self.env.store,
                 locals: self.r.free_variables(),
+                openings: &self.r.opening_witnesses,
                 expressions: self.r.expression_arrays(),
                 levels: self.r.level_arrays(),
             },

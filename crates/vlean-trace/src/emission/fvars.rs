@@ -165,6 +165,7 @@ impl Recording {
                 return Ok((e as E, d));
             }
             let e = r.allocate_local(tc, ty, d);
+            r.opening_witnesses.insert(e);
             r.memo_insert(key, u64::from(e));
             Ok((e, d))
         })

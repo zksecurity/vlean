@@ -23,6 +23,7 @@ enum Node {
     Max(Id, Id),
     IMax(Id, Id),
     FVar(E, u64, Id),
+    Opening(u64, Id),
     Sort(Id),
     Const(N, Id),
     App(Id, Id),
@@ -36,6 +37,7 @@ enum Node {
 pub(crate) struct Inputs<'a> {
     pub store: &'a Store,
     pub locals: &'a HashMap<E, FreeVariable>,
+    pub openings: &'a IndexSet<E, FxBuildHasher>,
     pub expressions: &'a [Option<(u64, E)>],
     pub levels: &'a [Option<(u64, L)>],
 }
@@ -86,7 +88,12 @@ impl Identities {
                     let var = data.locals.get(&(raw as E)).ok_or_else(|| {
                         KernelError::operational("unmapped kernel free variable".into())
                     })?;
-                    Node::FVar(raw as E, var.level, child(Sort::Expr, var.ty)?)
+                    let ty = child(Sort::Expr, var.ty)?;
+                    if data.openings.contains(&(raw as E)) {
+                        Node::Opening(var.level, ty)
+                    } else {
+                        Node::FVar(raw as E, var.level, ty)
+                    }
                 }
                 ExprNode::Sort(l) => Node::Sort(child(Sort::Level, l)?),
                 ExprNode::Const(n, ll) => {

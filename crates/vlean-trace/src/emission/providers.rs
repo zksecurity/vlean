@@ -56,22 +56,27 @@ pub(crate) fn conclusion(
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(super) struct Providers {
     ids: Identities,
+    typed: indexmap::IndexSet<(&'static str, u64), FxBuildHasher>,
     facts: IndexMap<Fact, u64, FxBuildHasher>,
 }
 
 impl Providers {
-    pub(super) fn mark(&self) -> ([usize; 3], usize) {
-        (self.ids.mark(), self.facts.len())
+    pub(super) fn mark(&self) -> ([usize; 3], usize, usize) {
+        (self.ids.mark(), self.facts.len(), self.typed.len())
     }
-    pub(super) fn rollback(&mut self, mark: ([usize; 3], usize)) {
+    pub(super) fn rollback(&mut self, mark: ([usize; 3], usize, usize)) {
         self.ids.rollback(mark.0);
         self.facts.truncate(mark.1);
+        self.typed.truncate(mark.2);
     }
     pub(super) fn record(&mut self, event: &RecordedRule, data: &Inputs<'_>) -> R<Option<u64>> {
         let fact = conclusion(&event.instance, |name, sort, raw| {
             self.ids.id(sort, raw, event.field_scope(name)?, data)
         })?;
         if let Some(fact) = fact {
+            if matches!(fact.0, "Check" | "Infer") {
+                self.typed.insert((fact.0, fact.1[0]));
+            }
             match self.facts.entry(fact) {
                 indexmap::map::Entry::Occupied(e) => return Ok(Some(*e.get())),
                 indexmap::map::Entry::Vacant(e) => {
@@ -80,5 +85,251 @@ impl Providers {
             }
         }
         Ok(None)
+    }
+}
+
+impl Recording {
+    fn expression_id(&mut self, tc: &TypeChecker<'_>, e: E) -> R<u64> {
+        self.providers.ids.id(
+            Sort::Expr,
+            e.into(),
+            &self.scope,
+            &Inputs {
+                store: &tc.env.store,
+                locals: &self.free_variables,
+                openings: &self.opening_witnesses,
+                expressions: &self.expression_arrays,
+                levels: &self.level_arrays,
+            },
+        )
+    }
+
+    pub(super) fn prior_equality(&mut self, tc: &TypeChecker<'_>, a: E, b: E) -> R<Option<u64>> {
+        if !self.certificate {
+            return Ok(None);
+        }
+        let fact = Fact(
+            "DefEq",
+            vec![self.expression_id(tc, a)?, self.expression_id(tc, b)?],
+        );
+        let provider = self.providers.facts.get(&fact).copied();
+        if provider.is_some() {
+            self.fvb(tc, a)?;
+            self.fvb(tc, b)?;
+            Self::operation_scope(tc, &[a, b], &[], Some(&self.scope))?;
+        }
+        Ok(provider)
+    }
+
+    pub(super) fn prior_typing(
+        &mut self,
+        tc: &mut TypeChecker<'_>,
+        e: E,
+        infer_only: bool,
+    ) -> R<Option<(E, u64)>> {
+        if !self.certificate
+            || !matches!(
+                tc.env.store.node(e),
+                ExprNode::App(..)
+                    | ExprNode::Lam(..)
+                    | ExprNode::Pi(..)
+                    | ExprNode::Let(..)
+                    | ExprNode::Proj(..)
+            )
+        {
+            return Ok(None);
+        }
+        let bus = if infer_only { "Infer" } else { "Check" };
+        let subject = self.expression_id(tc, e)?;
+        if !self.providers.typed.contains(&(bus, subject)) {
+            return Ok(None);
+        }
+        // A temporary family environment or reduction option can change the raw
+        // answer. Ask the deciding port for its answer in this operation's context.
+        let Ok(ty) = tc.oracle(|tc| tc.infer_type_core(e, infer_only)) else {
+            return Ok(None);
+        };
+        let result = self.expression_id(tc, ty)?;
+        let provider = self
+            .providers
+            .facts
+            .get(&Fact(bus, vec![subject, result]))
+            .copied();
+        if provider.is_some() {
+            self.fvb(tc, ty)?;
+            Self::operation_scope(tc, &[e, ty], &[], Some(&self.scope))?;
+        }
+        Ok(provider.map(|rank| (ty, rank)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::certificate::{emit_selected, Boundary};
+    use std::{collections::HashSet, io::Cursor};
+    use vlean_cert::Certificate;
+
+    fn emit(source: &str, names: &[&str]) -> Certificate {
+        let mut imported = vlean_import::Import::new();
+        imported.read(Cursor::new(source)).unwrap();
+        let (env, units) = crate::env::load(Cursor::new(source)).unwrap();
+        let boundary = Boundary::from_export(&env, &units, &mut imported).unwrap();
+        let names = names
+            .iter()
+            .map(|name| (*name).to_owned())
+            .collect::<Vec<_>>();
+        emit_selected(env, units, boundary, &names).unwrap()
+    }
+
+    fn assert_unique(cert: &Certificate) {
+        let mut facts = HashSet::new();
+        for row in &cert.rules {
+            if let Some(fact) = conclusion(row, |_, _, id| Ok(id)).unwrap() {
+                assert!(facts.insert(fact), "repeated conclusion on {}", row.rule);
+            }
+        }
+        vlean_refcheck::check(cert).unwrap();
+    }
+
+    #[test]
+    fn materialized_conclusions_are_unique_in_units_and_batches() {
+        let phase = include_str!("../../../../tests/lean/PhaseA.ndjson");
+        let inductive = include_str!("../../../../tests/lean/InductiveAdmission.ndjson");
+        for names in [
+            &["polyId"][..],
+            &["throughDelta"],
+            &["throughLet"],
+            &["throughDelta", "throughLet"],
+        ] {
+            assert_unique(&emit(phase, names));
+        }
+        assert_unique(&emit(
+            inductive,
+            &[
+                "Empty",
+                "Empty.rec",
+                "PEmpty",
+                "PEmpty.rec",
+                "False",
+                "False.rec",
+                "eliminateEmpty",
+            ],
+        ));
+    }
+
+    #[test]
+    fn renamed_parameters_share_a_ranked_provider_across_admissions() {
+        let source = r#"{"in":1,"str":{"pre":0,"str":"A"}}
+{"in":2,"str":{"pre":0,"str":"u"}}
+{"il":1,"param":2}
+{"ie":0,"sort":1}
+{"axiom":{"isUnsafe":false,"levelParams":[2],"name":1,"type":0}}
+{"in":3,"str":{"pre":0,"str":"B"}}
+{"in":4,"str":{"pre":0,"str":"v"}}
+{"il":2,"param":4}
+{"ie":1,"sort":2}
+{"axiom":{"isUnsafe":false,"levelParams":[4],"name":3,"type":1}}"#;
+        let mut cert = emit(source, &["A", "B"]);
+        assert_unique(&cert);
+        assert_eq!(
+            cert.rules.iter().filter(|r| r.rule == "check-sort").count(),
+            1
+        );
+        let admissions: Vec<_> = cert
+            .rules
+            .iter()
+            .filter(|r| r.rule == "adm-axiom")
+            .collect();
+        assert_eq!(admissions.len(), 2);
+        assert_eq!(
+            admissions[0].fields["premise_0_rank"],
+            admissions[1].fields["premise_0_rank"]
+        );
+        assert_ne!(admissions[0].rank, admissions[1].rank);
+        let last = cert
+            .rules
+            .iter_mut()
+            .rfind(|r| r.rule == "adm-axiom")
+            .unwrap();
+        last.fields
+            .insert("premise_0_rank".into(), Field::Integer(last.rank.unwrap()));
+        assert!(vlean_refcheck::check(&cert).is_err());
+    }
+
+    #[test]
+    fn committed_child_provider_is_removed_with_its_parent() {
+        let (mut env, _) = crate::env::load(Cursor::new("")).unwrap();
+        let e = env.store.sort(0);
+        let mut tc = TypeChecker::new(
+            &mut env,
+            crate::tc::Options {
+                unfold_theorems: false,
+            },
+        );
+        let mut r = Recording::for_certificate();
+        let parent = r.checkpoint();
+        // infer commits its own child transaction.
+        let inferred = r.infer(&mut tc, e, false).unwrap();
+        let original = r.rules.clone();
+        r.set_row_limit(Some(original.len()));
+        assert_eq!(r.infer(&mut tc, e, false).unwrap(), inferred);
+        assert_eq!(r.rules, original);
+        assert!(!r.row_limit_hit());
+        assert!(r.infer(&mut tc, e, true).is_err());
+        assert!(r.row_limit_hit());
+        r.rollback(parent);
+        assert!(r.rules.is_empty());
+        r.set_row_limit(None);
+        assert_eq!(r.infer(&mut tc, e, false).unwrap(), inferred);
+        assert_eq!(r.rules, original);
+        r.infer(&mut tc, e, true).unwrap();
+        assert_eq!(r.rules.len(), original.len() + 1);
+    }
+
+    #[test]
+    fn every_catalogue_rule_has_a_provider_policy() {
+        for schema in &vlean_cert::schema::catalog().rules {
+            let name = schema.rule.as_str();
+            let published = matches!(
+                name,
+                "digest"
+                    | "ldigest"
+                    | "ladigest"
+                    | "adm-axiom"
+                    | "adm-def"
+                    | "adm-thm"
+                    | "adm-opaque"
+                    | "adm-empty"
+                    | "adm-direct"
+                    | "adm-direct-prop"
+                    | "ctor-parent"
+                    | "nested-map-seal"
+                    | "nested-spec-nil"
+                    | "nested-spec-ctor-nil"
+                    | "nested-spec-ctor-step"
+                    | "nested-spec-member"
+                    | "nested-spec-root"
+                    | "adm-nested-block"
+                    | "nested-publish-type"
+                    | "nested-publish-aux"
+                    | "nested-publish-ctor"
+                    | "nested-publish-rule"
+                    | "admission-span"
+                    | "adm-family-type"
+                    | "adm-family"
+                    | "family-ctor"
+                    | "adm-family-block"
+                    | "adm-quot-type"
+                    | "adm-quot-mk"
+                    | "adm-quot-lift"
+                    | "adm-quot-ind"
+            );
+            assert_eq!(
+                super::super::projection_key::projection(name).is_none(),
+                published,
+                "{name}"
+            );
+        }
     }
 }

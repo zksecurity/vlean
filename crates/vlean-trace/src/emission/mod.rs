@@ -109,6 +109,7 @@ pub struct Recording {
     level_arrays: Vec<Option<(u64, L)>>,
     scope: Vec<N>,
     free_variables: HashMap<E, FreeVariable>,
+    pub(crate) opening_witnesses: indexmap::IndexSet<E, rustc_hash::FxBuildHasher>,
     /// Constant-fact ranks. Absent entries refer to imports at rank zero.
     constant_ranks: HashMap<N, u64>,
     admissions: HashMap<N, AdmittedDeclaration>,
@@ -266,6 +267,7 @@ impl Recording {
             let data = identity::Inputs {
                 store: &tc.env.store,
                 locals: &self.free_variables,
+                openings: &self.opening_witnesses,
                 expressions: &self.expression_arrays,
                 levels: &self.level_arrays,
             };
@@ -407,6 +409,7 @@ impl Default for Recording {
             level_arrays: vec![None],
             scope: Vec::new(),
             free_variables: HashMap::new(),
+            opening_witnesses: Default::default(),
             constant_ranks: HashMap::new(),
             admissions: HashMap::new(),
             last_admission_rank: 0,

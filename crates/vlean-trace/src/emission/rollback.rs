@@ -12,7 +12,8 @@ pub(super) enum Undo {
 }
 
 pub(crate) struct Checkpoint {
-    providers: ([usize; 3], usize),
+    providers: ([usize; 3], usize, usize),
+    openings: usize,
     judgments: usize,
     rules: usize,
     expression_arrays: usize,
@@ -36,6 +37,7 @@ impl Recording {
     pub(crate) fn checkpoint(&mut self) -> Checkpoint {
         let cp = Checkpoint {
             providers: self.providers.mark(),
+            openings: self.opening_witnesses.len(),
             judgments: self.judgments.as_ref().map_or(0, Judgments::len),
             rules: self.rules.len(),
             expression_arrays: self.expression_arrays.len(),
@@ -120,6 +122,7 @@ impl Recording {
             cache.rollback(cp.judgments);
         }
         self.providers.rollback(cp.providers);
+        self.opening_witnesses.truncate(cp.openings);
         self.rules.truncate(cp.rules);
         self.scope = cp.scope;
         self.last_admission_rank = cp.last_admission_rank;

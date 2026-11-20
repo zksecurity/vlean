@@ -233,7 +233,7 @@ impl<'a> TypeChecker<'a> {
 
     /// Run reconstruction sub-decisions without changing the deciding port's
     /// caches, counters, parameter scope, or eager-reduction setting.
-    fn oracle<T>(&mut self, f: impl FnOnce(&mut TypeChecker<'_>) -> R<T>) -> R<T> {
+    pub(crate) fn oracle<T>(&mut self, f: impl FnOnce(&mut TypeChecker<'_>) -> R<T>) -> R<T> {
         let mut oracle = TypeChecker::new(self.env, self.opts);
         oracle.lparams = self.lparams.clone();
         oracle.eager_reduce = self.eager_reduce;
