@@ -1,0 +1,223 @@
+//! Apply a join to publications, carrying the expanded entry tree to the result.
+use crate::{
+    pipeline::{levels, proof, publish},
+    tree::{AfterItem, Arena},
+    Entry, Manifest, Token,
+};
+use eyre::{ensure, OptionExt, Result};
+use openvm_stark_backend::{codec::Encode, proof::Proof};
+use p3_field::PrimeField32;
+use std::{collections::HashMap, fs, io::Write, path::Path};
+use vlean_hash as h;
+use vlean_join::{prehashed::Assumption, Before, Item, Mode};
+use vlean_spike::SC;
+
+struct Input {
+    manifest: Manifest,
+    proof: Proof<SC>,
+    root: usize,
+}
+
+fn load(dir: &Path, vk: &vlean_join::Vk, arena: &mut Arena) -> Result<Input> {
+    let manifest = serde_json::from_slice(&fs::read(dir.join("manifest.json"))?)?;
+    let root = arena.read(&manifest)?;
+    let proof = proof(vk, &dir.join("final.proof"))?;
+    ensure!(
+        proof.public_values.get(1).is_some_and(|pv| pv.as_slice()
+            == [
+                h::from_u32s(manifest.before_root),
+                h::from_u32s(manifest.after_root)
+            ]
+            .concat()),
+        "input manifest roots"
+    );
+    Ok(Input {
+        manifest,
+        proof,
+        root,
+    })
+}
+
+// A selector is a root-down string of L and R. The empty string selects the root.
+fn locate(a: &Arena, mut i: usize, path: &str) -> Result<usize> {
+    for ch in path.bytes() {
+        let kids = a.nodes[i].children.ok_or_eyre("path crosses a leaf")?;
+        i = match ch {
+            b'L' => kids[0],
+            b'R' => kids[1],
+            _ => eyre::bail!("invalid direction"),
+        };
+    }
+    Ok(i)
+}
+
+fn replace(a: &mut Arena, root: usize, mut from: usize, mut to: usize) -> usize {
+    while from != root {
+        let (parent, side) = a.nodes[from].parent.unwrap();
+        let mut children = a.nodes[parent].children.unwrap();
+        children[side] = to;
+        to = a.node(children[0], children[1]);
+        from = parent;
+    }
+    to
+}
+
+fn manifest(
+    a: &Arena,
+    root: usize,
+    before: Vec<Token>,
+    before_root: crate::Words,
+    known: &HashMap<h::Digest, Vec<Entry>>,
+) -> Manifest {
+    let mut after = vec![];
+    let mut batches = vec![];
+    let mut work = vec![(root, false)];
+    while let Some((i, visited)) = work.pop() {
+        let n = &a.nodes[i];
+        if visited {
+            after.push(AfterItem::Branch)
+        } else if let Some(entries) = known.get(&n.digest) {
+            after.push(AfterItem::Batch(batches.len()));
+            batches.push(entries.clone())
+        } else if let Some([l, r]) = n.children {
+            work.extend([(i, true), (r, false), (l, false)])
+        } else if let Some(e) = &n.entry {
+            after.push(AfterItem::Entry(e.clone()))
+        } else {
+            after.push(AfterItem::Empty)
+        }
+    }
+    Manifest {
+        before,
+        before_root,
+        after: Some(after),
+        batches,
+        after_root: a.words(root),
+        subtrees: vec![],
+        library_base: None,
+    }
+}
+
+pub enum Operation<'a> {
+    Lift,
+    Replace(&'a Path, &'a str),
+    Rearrange(Vec<String>),
+}
+
+pub fn compose(dir: &Path, out: &Path, op: Operation<'_>) -> Result<()> {
+    ensure!(!out.exists(), "composition output already exists");
+    let mut a = Arena::default();
+    let (first, recursive) = vlean_join::generate_keys()?;
+    let vk = first.proving_key().get_vk();
+    let left = load(dir, &vk, &mut a)?;
+    let mut b = Arena::default();
+    let before_id = b.before(&left.manifest)?;
+    let before = b.tokens(before_id);
+    let key = match left.proof.public_values[0][0].as_canonical_u32() {
+        1 | 2 => &recursive,
+        _ => eyre::bail!("expected published join"),
+    };
+    let mut known = HashMap::new();
+    let mut remember = |m: &Manifest| -> Result<()> {
+        for xs in &m.batches {
+            let mut a = Arena::default();
+            let r = a.batch(xs)?;
+            known.insert(a.nodes[r].digest, xs.clone());
+        }
+        Ok(())
+    };
+    remember(&left.manifest)?;
+    let (root, proof) = match op {
+        Operation::Lift => (left.root, key.prove(&[left.proof], Mode::Replace(&[]))?),
+        Operation::Replace(right, path) => {
+            let right = load(right, &vk, &mut a)?;
+            remember(&right.manifest)?;
+            let from = locate(&a, left.root, path)?;
+            ensure!(
+                a.words(from) == right.manifest.before_root,
+                "replacement before root"
+            );
+            let path = levels(&a.path(from, left.root)?)?;
+            let root = replace(&mut a, left.root, from, right.root);
+            (
+                root,
+                key.prove(&[left.proof, right.proof], Mode::Replace(&path))?,
+            )
+        }
+        Operation::Rearrange(tokens) => {
+            let mut stack = vec![];
+            let mut opened = vec![];
+            let mut paths = vec![];
+            for token in &tokens {
+                match token.as_str() {
+                    "empty" => stack.push(a.empty()),
+                    "branch" => {
+                        let r = stack.pop().ok_or_eyre("missing right item")?;
+                        let l = stack.pop().ok_or_eyre("missing left item")?;
+                        stack.push(a.node(l, r))
+                    }
+                    path => {
+                        let i = locate(&a, left.root, path)?;
+                        opened.push(a.nodes[i].digest);
+                        paths.push(levels(&a.path(i, left.root)?)?);
+                        // Duplicate occurrences need independent parent pointers.
+                        let copy = a.decode(&a.tokens(i), &[])?;
+                        stack.push(copy);
+                    }
+                }
+            }
+            ensure!(stack.len() == 1, "incomplete rearrangement");
+            let mut openings = opened.iter().zip(&paths);
+            let items = tokens
+                .iter()
+                .map(|s| match s.as_str() {
+                    "branch" => Item::Branch,
+                    "empty" => Item::Empty,
+                    _ => {
+                        let (x, p) = openings.next().unwrap();
+                        Item::Open(*x, p)
+                    }
+                })
+                .collect::<Vec<_>>();
+            (stack[0], key.prove(&[left.proof], Mode::Rearrange(&items))?)
+        }
+    };
+    let m = manifest(&a, root, before, left.manifest.before_root, &known);
+    Arena::default().read(&m)?;
+    let assumptions = m
+        .before
+        .iter()
+        .map(|t| {
+            Ok(match t {
+                Token::Entry(e) => Assumption::Entry {
+                    address: crate::tree::digest(e.address)?,
+                    info: crate::tree::digest(e.info)?,
+                    axiom_set: h::axiom_set(
+                        &e.axioms
+                            .iter()
+                            .copied()
+                            .map(crate::tree::digest)
+                            .collect::<Result<Vec<_>>>()?,
+                    )?,
+                },
+                Token::Empty => Assumption::Empty,
+                Token::Branch => Assumption::Branch,
+                Token::Subtree(_) => unreachable!(),
+            })
+        })
+        .collect::<Result<Vec<_>>>()?;
+    vlean_join::verify_root(
+        &first,
+        &recursive,
+        &proof,
+        Before::Assumptions(&assumptions),
+        a.nodes[root].digest,
+    )?;
+    fs::create_dir(out)?;
+    publish(&out.join("final.proof"), |w| {
+        Ok(w.write_all(&proof.encode_to_vec()?)?)
+    })?;
+    publish(&out.join("manifest.json"), |w| {
+        Ok(serde_json::to_writer(w, &m)?)
+    })
+}

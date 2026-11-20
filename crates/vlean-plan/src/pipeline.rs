@@ -57,7 +57,10 @@ fn path(p: &Plan, run: &Path, stage: &str, i: usize) -> Result<PathBuf> {
         _ => eyre::bail!("unknown stage {stage}"),
     })
 }
-fn publish(dest: &Path, f: impl FnOnce(&mut BufWriter<File>) -> Result<()>) -> Result<()> {
+pub(crate) fn publish(
+    dest: &Path,
+    f: impl FnOnce(&mut BufWriter<File>) -> Result<()>,
+) -> Result<()> {
     fs::create_dir_all(dest.parent().unwrap())?;
     let tmp = dest.with_extension(format!("partial-{}", std::process::id()));
     let mut w = BufWriter::new(File::create(&tmp)?);
@@ -94,7 +97,7 @@ fn check_cert(plan: &Plan, i: usize, c: &Certificate) -> Result<()> {
     );
     Ok(())
 }
-fn proof(vk: &Vk, p: &Path) -> Result<Proof<SC>> {
+pub(crate) fn proof(vk: &Vk, p: &Path) -> Result<Proof<SC>> {
     Ok(Proof::decode_from_bytes_using_vk(&vk.inner, &fs::read(p)?)?)
 }
 fn ensure_proof(
@@ -123,7 +126,7 @@ fn stark(vk: &Vk, p: &Proof<SC>) -> Result<()> {
         .verify(vk, p)
         .map_err(|e| eyre!("STARK: {e:?}"))
 }
-fn levels(xs: &[crate::Step]) -> Result<Vec<vlean_link::Level>> {
+pub(crate) fn levels(xs: &[crate::Step]) -> Result<Vec<vlean_link::Level>> {
     xs.iter()
         .map(|s| {
             Ok(vlean_link::Level {

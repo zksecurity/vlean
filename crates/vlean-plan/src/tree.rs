@@ -59,9 +59,20 @@ pub struct Subtree {
     pub tree: Vec<Token>,
 }
 #[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AfterItem {
+    Empty,
+    Entry(Entry),
+    Batch(usize),
+    Branch,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Manifest {
     pub before: Vec<Token>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<Vec<AfterItem>>,
     /// The base present in the after tree when a prior transition was composed at publication.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub library_base: Option<Vec<Token>>,
@@ -74,7 +85,7 @@ pub(crate) struct TreeNode {
     pub digest: h::Digest,
     pub children: Option<[usize; 2]>,
     pub(crate) parent: Option<(usize, usize)>,
-    entry: Option<Entry>,
+    pub(crate) entry: Option<Entry>,
 }
 #[derive(Default)]
 pub(crate) struct Arena {
@@ -221,11 +232,46 @@ impl Arena {
         ensure!(self.words(i) == m.before_root, "manifest before root");
         Ok(i)
     }
+    fn composed(&mut self, m: &Manifest) -> Result<(usize, Vec<usize>)> {
+        ensure!(m.library_base.is_none(), "two after shapes");
+        let mut batches = vec![];
+        let mut stack = vec![];
+        for t in m.after.as_ref().ok_or_eyre("missing composed shape")? {
+            let i = match t {
+                AfterItem::Empty => self.empty(),
+                AfterItem::Entry(e) => self.leaf(e)?,
+                AfterItem::Batch(i) => {
+                    ensure!(*i == batches.len(), "after batch order");
+                    let b = self.batch(m.batches.get(*i).ok_or_eyre("after batch index")?)?;
+                    batches.push(b);
+                    b
+                }
+                AfterItem::Branch => {
+                    let r = stack.pop().ok_or_eyre("after tree underflow")?;
+                    let l = stack.pop().ok_or_eyre("after tree underflow")?;
+                    self.node(l, r)
+                }
+            };
+            stack.push(i)
+        }
+        ensure!(
+            batches.len() == m.batches.len()
+                && stack.len() == 1
+                && self.words(stack[0]) == m.after_root,
+            "manifest after tree"
+        );
+        Ok((stack[0], batches))
+    }
     pub fn read(&mut self, m: &Manifest) -> Result<usize> {
         Ok(self.layout(m)?.0)
     }
     // Node indices for the publication root and the base retained under it.
     fn layout(&mut self, m: &Manifest) -> Result<(usize, usize)> {
+        if m.after.is_some() {
+            Arena::default().before(m)?;
+            let (r, _) = self.composed(m)?;
+            return Ok((r, r));
+        }
         ensure!(
             !m.batches.is_empty() || m.library_base.is_none(),
             "library base on zero-batch plan"
@@ -262,13 +308,7 @@ impl Manifest {
         let xs = self.batches.get(batch).ok_or_eyre("missing batch")?;
         ensure!(index < xs.len(), "entry position");
         let mut a = Arena::default();
-        let (r, base) = a.layout(self)?;
-        let lib = if a.nodes[base].digest == h::empty() {
-            r
-        } else {
-            a.nodes[r].children.ok_or_eyre("library subtree")?[1]
-        };
-        let descend = |mut node: usize, mut i: usize, mut n: usize| -> usize {
+        let descend = |a: &Arena, mut node: usize, mut i: usize, mut n: usize| -> usize {
             while n > 1 {
                 let k = h::largest_power_of_two_below(n);
                 let ch = a.nodes[node].children.unwrap();
@@ -283,8 +323,20 @@ impl Manifest {
             }
             node
         };
-        let b = descend(lib, batch, self.batches.len());
-        a.path(descend(b, index, xs.len()), r)
+        let (r, b) = if self.after.is_some() {
+            Arena::default().before(self)?;
+            let (r, ids) = a.composed(self)?;
+            (r, ids[batch])
+        } else {
+            let (r, base) = a.layout(self)?;
+            let lib = if a.nodes[base].digest == h::empty() {
+                r
+            } else {
+                a.nodes[r].children.ok_or_eyre("library subtree")?[1]
+            };
+            (r, descend(&a, lib, batch, self.batches.len()))
+        };
+        a.path(descend(&a, b, index, xs.len()), r)
     }
     /// Open the index-th base entry in left-to-right leaf order under the after root.
     pub fn base_opening(&self, index: usize) -> Result<Vec<Step>> {

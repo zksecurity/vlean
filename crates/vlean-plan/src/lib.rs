@@ -1,5 +1,6 @@
 //! Untrusted planning, from admission-unit measurements to checked proof boundaries.
 pub mod pipeline;
+pub mod publication;
 mod select;
 pub mod tree;
 use eyre::{ensure, OptionExt, Result};
@@ -139,6 +140,7 @@ fn assemble(
     }
     let mut manifest = Manifest {
         before,
+        after: None,
         library_base: None,
         subtrees,
         before_root: [0; 8],
@@ -382,6 +384,7 @@ mod tests {
         let after = h::node(&base, &leaf(&batch));
         let mut m = Manifest {
             before: vec![Token::Empty, Token::Subtree(w), Token::Branch],
+            after: None,
             library_base: Some(vec![Token::Subtree(w), Token::Subtree(w), Token::Branch]),
             subtrees: vec![Subtree {
                 root: w,

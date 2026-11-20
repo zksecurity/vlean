@@ -92,6 +92,24 @@ fn run() -> Result<()> {
                 vlean_plan::pipeline::timed_worker(&input, &run, &stage, i)?
             }
         }
+        "replace" | "rearrange" | "lift" => {
+            use vlean_plan::publication::{compose, Operation};
+            let out = PathBuf::from(arg(&mut args, "output directory")?);
+            let left = PathBuf::from(arg(&mut args, "publication")?);
+            match action.as_str() {
+                "replace" => {
+                    let right = PathBuf::from(arg(&mut args, "replacement publication")?);
+                    let path = arg(&mut args, "root-down path")?;
+                    ensure!(args.next().is_none(), "unexpected argument");
+                    compose(&left, &out, Operation::Replace(&right, &path))?;
+                }
+                "rearrange" => compose(&left, &out, Operation::Rearrange(args.collect()))?,
+                _ => {
+                    ensure!(args.next().is_none(), "unexpected argument");
+                    compose(&left, &out, Operation::Lift)?;
+                }
+            }
+        }
         "opening" => {
             let m: Manifest = serde_json::from_reader(File::open(arg(&mut args, "manifest")?)?)?;
             let position = arg(&mut args, "batch index or base")?;
