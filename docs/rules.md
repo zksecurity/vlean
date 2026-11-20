@@ -428,6 +428,31 @@ occurrence is the head of such an application with zero indices beyond the param
 the exact universe array; it is stricter than the kernel, which checks occurrences only after
 head reduction (see `FamilyHyps`, section 9.3).
 
+#### Hash-opening revisions for decision 83 (S1 draft)
+
+The following table specifies the v3 hash premises. The detailed v2 chain
+equations later in this catalogue describe the existing implementation while
+S1 is under review.
+
+| Rule or cooperating rule rows | v2 hash premise | S1 hash premise | Meaning of the conclusion |
+|---|---|---|---|
+| `block-type` | Supply one untagged spec-chain digest and wrap it with the block header. | Supply exactly count ordered member-spec digests. Fold from H(52,u,params,count) and use the result in the existing member address check. | The same member at i belongs to the block with these parameters. |
+| `adm-direct`, `adm-direct-prop` | The internal constructor stream starts the spec at the name/type compression and the rule chain at the recursor type. Wrap both terminal digests. | Start the two streams at H(53,n) and the full H(70,…,K,n), absorb the same fields, and consume both final states. Bind K at the start to the value checked by the admission. | The constructor group publishes its existing inductive, constructor and recursor facts. |
+| `adm-family-block` | Wrap the final group spec chain. | Seed the group stream with the block header and require its final state to equal root. | The same span and group seal cover the ordered members. |
+| `adm-family`, `family-ctor` | Wrap the member spec and recursor chains, and start the block chain with the first member spec. | Seed the constructor streams with their complete spec and recursor headers. Absorb each completed spec into the running block state, including member zero. | Constructor position, target, rule item and published member facts retain their meanings. |
+| `nested-spec-nil`, `nested-spec-ctor-nil`, `nested-spec-ctor-step` | Start with zero for the block and an untagged name/type pair for the member spec. | Start with the block header and the spec header carrying the full constructor count. Carry that count with the hash witness and check it at the terminal position. | Each prefix describes the same source segment and axiom union. |
+| `nested-spec-member`, `nested-spec-root` | Wrap each terminal ctor spec, special-case the first member, and wrap the final block chain. | Absorb each terminal spec directly into the block state, then consume the terminal state as the root. | Each source member contributes in the same position to the published root. |
+| `adm-nested-block` | Start publication at zero and wrap the final spec chain to compare with the earlier root. | Start at the full original block header and compare the terminal publication state directly with the earlier root. | The same source block is sealed over the same admission interval. |
+| `nested-publish-type`, `nested-publish-aux` | Wrap the member spec (original only) and completed recursor chain. Start the inner chain at the type. | Absorb the completed original spec, seed each inner chain by absorbing the type at its full recursor header, and publish the completed info. | The same restored type and rules are attributed to the same recursor. |
+| `nested-publish-ctor`, `nested-publish-rule` | Extend the recursor type/rule prefix with the current rule. | Extend the header-seeded prefix with the same rule. | The constructor, rule position, right-hand side and axiom checks are unchanged. |
+| Recursor import opening (section 10 of the catalogue) | Start at the type and wrap the terminal rule chain in the info header. | Absorb the type at the checked info header, then all numRules ordered rule digests. | The import supplies precisely the same conditional constant facts and rule items. |
+
+S1 changes the digest witness of these checks. Each existing rank, position,
+typing premise, side condition and Lean judgment still refers to the same
+objects. Streaming witness rows must bind all initial header fields, including
+fields determined at the end of an admission. A prefix checked under another
+count or boolean cannot discharge the terminal demand.
+
 #### Block member addresses
 
 ```

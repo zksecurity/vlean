@@ -1,11 +1,11 @@
 # vlean: succinct proofs of Lean 4 kernel checking
 
-Status as of 2026-11-20. Phase B and milestone M2 are complete. Sections 10.16 and 10.17
+Status as of 2026-11-20. S1 specifies hashing v3 under decision 83. The implementation, keys and measurements through B5 are for v2. Phase B and milestone M2 are complete. Sections 10.16 and 10.17
 record the stock verifier interface, the independent review and its limits. A full Init root
 remains open. Design draft v0.6 replaces coverage statements and strata with the section 7
 accumulator. Revision v0.5 bound Lean names into addresses. Roadmap step 1 results are in
 section 10.3 and the code is the throwaway crate `crates/vlean-spike`. Roadmap step 2 (hashing) is
-done: the normative encoding is `docs/hashing.md`, implemented by `crates/vlean-hash`. Roadmap
+complete for v2. The S1 draft of the normative encoding is in `docs/hashing.md`. Roadmap
 step 3 (importer) is done: `crates/vlean-import`, results in section 11.1. The base rule catalog
 is `docs/rules.md`; the tracing kernel port is in `crates/vlean-trace` (step 5 in progress). A1
 is done: the certificate format and shared codec are in section 11.2 and `crates/vlean-cert`.
@@ -316,19 +316,18 @@ Divergences are maintained as an explicit list, in the manner of lean4lean's `di
 ### 6.1 Hash primitive
 
 Poseidon2 over BabyBear, width 16, 8-element digests, as used throughout the OpenVM stack. Every
-hashed object starts with a tag that fixes its kind and arity, so encodings are injective and no
-object of one kind can be reinterpreted as another.
+hashed object starts with a header that fixes its kind and arity. Binding of the resulting digest is computational (section 7.4).
 
 The tables below fix which fields are hashed. The encoding itself is fixed by the hashing spec,
 `docs/hashing.md`, which is normative. In short (decisions 30 to 33):
 
 - `compress(a, b)` is the first 8 elements of the Poseidon2 permutation of `a || b`, the
   compression OpenVM's recursion circuit provides on its `Poseidon2CompressBus`.
-- Header-last compression: an object with header `H` (tag and small fields) and child digests
-  `D1..Dk` hashes to `compress(H, chain)`, where `chain` folds the children with `compress`. It
-  costs `max(1, k)` permutations, so two for an application or a binder.
-- The section 7 accumulator node uses `compress(compress(H(83), left), right)`, two
-  permutations per level (decision 75). K's export tree keeps its header-last branch.
+- Decision 83 uses the header as the initial carried digest. Absorb each child in order
+  by compressing the carried digest with the child. Absorb one zero digest for an empty
+  payload. This costs max(1,k) permutations for k children. The header includes the
+  count whenever arity is variable. The accumulator and K export branch use headers
+  83 and 85 respectively.
 - Nat literals are base-2^24 digits; String literals are sequences of Unicode scalar values;
   values that fit are inlined in the header.
 - Block-member infos hold only what the kernel reads when checking dependents.
@@ -449,7 +448,7 @@ what the circuits must check for this section.
 One kind of binary Merkle tree holds the proved entries, in the notation of `docs/hashing.md`:
 
 ```
-core  = hash(CORE; address, info digest, axiom set digest)       section 6.5
+core  = P(P(P(H(81), address), info digest), axiom set digest)
 leaf  = hash(LEAF; core)
 node  = P(P(H(83), left), right)
 E     = hash(EMPTY; )
@@ -535,49 +534,29 @@ from C → P and P → Q, Replace with an empty path gives C → Q.
 
 ### 7.4 Soundness
 
-**Assumptions.** (a) Assume computational collision resistance on the tagged union of
-the three accumulator constructors: given arbitrary eight-limb inputs, producing equal
-outputs with different constructor names or different input tuples is infeasible (the
-constant E has an empty input tuple). Assume also separation from incompatible completed
-typed derivations in K's zero-IV import fold, K's export tree, the core chain and the
-object hashes of `docs/hashing.md`, with the actual input freedoms of each. Intermediate
-calls can be identical across roles, as section 10.5 explains. For a node, inverting
-the last permutation at a chosen capacity gives a first half which must itself be opened
-as P(H(83),left). The inverse alone supplies no such opening. This observation removes
-the inversion shortcut of question 22. Even for a *targeted* node output, generic
-meet-in-the-middle search in the ideal-permutation model costs about 2^124 evaluations:
-match a first-step digest against the left half of an inverse evaluated on the target
-and a free output suffix. This gives no lower bound for the concrete node or for
-separation from variable object headers.
+**Assumptions.** (a) Assume computational binding of the tagged union of leaf,
+node and E on arbitrary digests, and separation from incompatible completed object
+and K boundary openings. A node absorbs at H(83) and then at the first result.
+For a fixed header, an inverse query prescribing an output needs its left input
+half to connect to that header or a reached state. For N=p^8, matching two sets of
+uniform halves has birthday scale sqrt(N), about 2^124. This reasoning does not
+give a concrete Poseidon2 security bound. A fresh uniform half can also match a
+variable header. Question 20 gives the measured domains from K's constraints.
 
-For the separation check, an accumulator opening uses the fixed headers of section
-7.1, an arbitrary core digest at a leaf, and arbitrary child digests at a node. Compare
-a completed constructor with a completed derivation in its authenticated role: the
-zero-IV fold of K-opened cores, the canonical K tree of section 10.9, or a typed object
-with the tag, arity, packed fields and digest children specified in `docs/hashing.md`.
-For example `node(l,r)` computes exactly the payload chain on (H(83),l,r), and its
-second call has the form of an import-fold step. A free sibling or raw packed input
-can equal a header. The assumption concerns an exhibited reinterpretation of a completed
-value that the checks use, including attempts to supply a *derived* address equal to
-H(83) or a chaining digest equal to a variable object header. Shared intermediate
-calls and K's intentional use of the core itself as a singleton are compatible.
+(b) Assume binding of the two K occurrence sequences, including the count in
+H(87,n), the ordered fold of K-opened imports and the canonical export tree.
+Each export singleton in L must open its complete core from H(81). Exposing only
+its final compression would leave the carried input unconstrained.
 
-(b) Assume it is infeasible to exhibit incompatible occurrence sequences for the two
-authenticated K digests under the boundary checks of section 10.9. This includes a
-nonempty import prefix returning to Z and competing export shapes with a checked outer
-CORE compression at each singleton. K's branch still needs structured binding as in
-section 10.5. Question 20 records the outstanding assessment.
-
-(c) Separately assume structured binding *within* the core chain and the address, interface
-info and axiom-set encodings of `docs/hashing.md`, including their recursively hashed
-fields. At an export the accumulator establishes equality of eight-limb cores. Connecting
-the user's hashed triple to K's checked triple requires that incompatible typed openings
-of these same object digests are infeasible. Two openings conflict if they
-disagree on a field in the normative encoding. Data absent from the encoding do not
-distinguish openings: for example, binder names, reducibility hints and the proof of
-a theorem are omitted (sections 6.2–6.3). K must still check a proof within the
-claimed axiom bound. These objects retain the header-last form. Question 20 applies even when
-the compared objects belong to the same construction.
+(c) Assume structured binding within each core, address, interface info and
+axiom set, including its recursively hashed fields. Given equal inputs to the
+last compression, strip the common block and repeat. A completed object cannot
+also be a proper prefix with the same header because the header determines arity.
+A different reachable input pair with equal output, or a carried value equal to
+another usable initial header with a compatible suffix, still needs consideration.
+Assume it is infeasible to exhibit incompatible completed openings under the
+actual checks of both consumers. Binder names, reducibility hints and theorem
+proofs do not distinguish openings. K checks the proof within the claimed axiom bound.
 
 **Lemma (openings through a fold).** Given a path π with T = fold(x, π) and a witnessed
 opening of leaf(c) to T, one can exhibit an opening under x or under a sibling of π,
@@ -829,7 +808,7 @@ and cannot by itself be published as a proof. A zero-batch manifest must omit
 The plan records ordered export-file unit indices, display names, rule-row counts,
 memory estimates, and the names, addresses and reasons for exclusions and assumptions. Each batch records its
 before and after roots, ordered import cores with paths to its before root, leaf
-digests, the canonical export root and each outer CORE payload in K export order.
+digests, the canonical export root and the address, info and axiom-set digests of each export in K order.
 Its anchor has a digest, a path and the append/fill bit of section 10.12. Batch zero
 fills E or appends to the base. Successive right-child anchors maintain the
 canonical library shape of section 7.5. Replay candidate certificates before
@@ -2176,6 +2155,8 @@ The rerun used the stage commands above with the regenerated certificate.
 [Full stage measurements and boundary regressions](docs/reports/primitive-removal.json)
 
 ### 10.5 Link specification
+
+Historical v2 hashes and pre-accumulator statement below. S1 replaces the boundary formulas and the singleton witness in sections 10.9 and 10.10.
 
 **Finding that would change the design.** In K, a singleton export is a bare core digest.
 If link accepts an arbitrary digest as a core, a witness can take K's entire nonempty internal
@@ -3619,12 +3600,12 @@ the stock AIR 0 of the link.
 
 | Quantity | Formula |
 |---|---|
-| core | P(H(81), q), with payload chain q = P(P(address, info), axiom_set_digest) |
+| core | P(P(P(H(81), address), info), axiom_set_digest) |
 | leaf | P(H(82), core) |
 | accumulator node | P(P(H(83), left), right) |
 | `E` | P(H(84), Z) |
-| K's `imports` | A[0] = Z, A[i+1] = P(A[i], a[i]), `imports` = A[u] |
-| K's `exports` | empty P(H(86), Z), singleton core, branch P(H(85), P(left, right)) |
+| K's `imports` | A[0] = H(87,u), A[i+1] = P(A[i], a[i]), output A[u] for u>0 and P(H(87,0),Z) for u=0 |
+| K's `exports` | empty P(H(86), Z), singleton core, branch P(P(H(85), left), right) |
 
 **Public values of the statement AIR (AIR 1) in L, J0 and J.**
 
@@ -3637,11 +3618,10 @@ the stock AIR 0 of the link.
 
 1. One K proof verifies under the K key, authenticated as in section 10.5. Its two public
    digests are received from the verifier sub-circuit.
-2. The import occurrences fold to K's `imports` from Z, as in section 10.5.
+2. The import occurrences fold to K's `imports` with their checked count, as above.
 3. For every import occurrence, exactly one typed opening of 0 to 256 levels takes
    `leaf(core)`, for the same core that enters the fold of step 2, to `before`.
-4. For every export occurrence, the outer `CORE` compression is opened (section 10.5,
-   "Finding that would change the design"), and the canonical tree X over the export leaves
+4. For every export occurrence, the three `CORE` compressions are opened from the address, info and axiom-set digest, and the canonical tree X over the export leaves
    is built in step with K's export tree, so that X has exactly K's export occurrences in
    K's order. X is `E` when there are none.
 5. One anchor: a digest d and a path of 0 to 256 levels. Folding d along it gives `before`.
@@ -3716,7 +3696,13 @@ is rejected for the number of joins below it.
 
 ### 10.10 Link specification for section 7
 
-Use the K-boundary formulas in section 10.9, including its singleton case. K retains its VK.
+S1 uses the boundary formulas of section 10.9 and changes K's VK. In the B1
+layout below the L42 and L44/L45 equations are historical. In S1, L42 binds the
+total import count, carries it to the end where the final index must equal it,
+and starts at H(87,count). The empty stream publishes P(H(87,0),Z). L44 opens
+the address, info and axiom-set digests through all three compressions from
+H(81). L45 uses KI=P(H(85),KL) then Kx=P(KI,KR). Each intermediate output is
+wired to the next input. Column and security measurements below precede S1.
 Register 0–41 as required and the remaining AIRs as optional. Only AIRs 0 and 1 have PVs.
 AIR 0 is the unchanged stock leaf verifier with the 71 columns, 70 interactions, exact
 66-limb PV profile and K key authentication of section 10.5. AIR 2 is the unchanged
@@ -3945,6 +3931,8 @@ confirmed the equations and totals. Fit of the actual generated key remains a B1
 
 ### 10.11 Join specification for section 7
 
+The pins and budget figures in this section describe the pre-S1 keys.
+
 J0 verifies L. J verifies J0 or J. Both register required AIRs 0–41 and optional
 42–44, with PVs only at 0 and 1. AIR 2 and the verifier at 3–41 are unchanged.
 42 takes the double path above, 43 the single path above and 44 the item tree below.
@@ -4149,6 +4137,8 @@ children the measured 295,448 final-query rows already pad to the 2^19 ceiling.
 
 ### 10.12 Link implementation and measurements (B1)
 
+The pins and budget figures in this section describe the pre-S1 keys.
+
 **Witness.** The planner supplies a `vlean_link::Boundary` alongside one K proof.
 Its `before` and `anchor` fields are eight-limb digests. `anchor_path` is a slice of
 `Level` records in order from the anchor to the before root. Each carries one sibling
@@ -4255,6 +4245,8 @@ identify the fixed bus offsets, the live-row gates, the witness representation a
 the authoritative estimates.
 
 ### 10.13 Join implementation and measurements (B2)
+
+The pins and budget figures in this section describe the pre-S1 keys.
 
 **Construction.** This completes the join left open at B1 in the status note of
 section 10.9. J0 verifies the 47-AIR B1 link. J verifies J0 or J. AIR 0
@@ -4988,6 +4980,33 @@ On 2026-11-20 the coordinator independently ran acceptance at `e86e607` on an
 otherwise idle machine. The format check and release all-target Clippy with warnings
 denied passed. The release workspace suite passed 410 tests with zero failures and
 one ignored in a 10 GiB, swap-free scope.
+
+### 10.18 S1 hashing revision (specification under review)
+
+The coordinator authorized changes to the hash-opening witnesses under decision
+83. For a block with m members the independent `block-type` opening now
+requires m spec digests and m compressions, an increase of m−1 compressions
+per distinct opening over v2. An implementation may share the checked opening
+among multiple members. Table heights and the cost on Init require measurement.
+
+| Rule or cooperating rule rows | v2 hash premise | S1 hash premise | Meaning of the conclusion |
+|---|---|---|---|
+| `block-type` | Supply one untagged spec-chain digest and wrap it with the block header. | Supply exactly count ordered member-spec digests. Fold from H(52,u,params,count) and use the result in the existing member address check. | The same member at i belongs to the block with these parameters. |
+| `adm-direct`, `adm-direct-prop` | The internal constructor stream starts the spec at the name/type compression and the rule chain at the recursor type. Wrap both terminal digests. | Start the two streams at H(53,n) and the full H(70,…,K,n), absorb the same fields, and consume both final states. Bind K at the start to the value checked by the admission. | The constructor group publishes its existing inductive, constructor and recursor facts. |
+| `adm-family-block` | Wrap the final group spec chain. | Seed the group stream with the block header and require its final state to equal root. | The same span and group seal cover the ordered members. |
+| `adm-family`, `family-ctor` | Wrap the member spec and recursor chains, and start the block chain with the first member spec. | Seed the constructor streams with their complete spec and recursor headers. Absorb each completed spec into the running block state, including member zero. | Constructor position, target, rule item and published member facts retain their meanings. |
+| `nested-spec-nil`, `nested-spec-ctor-nil`, `nested-spec-ctor-step` | Start with zero for the block and an untagged name/type pair for the member spec. | Start with the block header and the spec header carrying the full constructor count. Carry that count with the hash witness and check it at the terminal position. | Each prefix describes the same source segment and axiom union. |
+| `nested-spec-member`, `nested-spec-root` | Wrap each terminal ctor spec, special-case the first member, and wrap the final block chain. | Absorb each terminal spec directly into the block state, then consume the terminal state as the root. | Each source member contributes in the same position to the published root. |
+| `adm-nested-block` | Start publication at zero and wrap the final spec chain to compare with the earlier root. | Start at the full original block header and compare the terminal publication state directly with the earlier root. | The same source block is sealed over the same admission interval. |
+| `nested-publish-type`, `nested-publish-aux` | Wrap the member spec (original only) and completed recursor chain. Start the inner chain at the type. | Absorb the completed original spec, seed each inner chain by absorbing the type at its full recursor header, and publish the completed info. | The same restored type and rules are attributed to the same recursor. |
+| `nested-publish-ctor`, `nested-publish-rule` | Extend the recursor type/rule prefix with the current rule. | Extend the header-seeded prefix with the same rule. | The constructor, rule position, right-hand side and axiom checks are unchanged. |
+| Recursor import opening (section 10 of the catalogue) | Start at the type and wrap the terminal rule chain in the info header. | Absorb the type at the checked info header, then all numRules ordered rule digests. | The import supplies precisely the same conditional constant facts and rule items. |
+
+S1 changes the digest witness of these checks. Each existing rank, position,
+typing premise, side condition and Lean judgment still refers to the same
+objects. Streaming witness rows must bind all initial header fields, including
+fields determined at the end of an admission. A prefix checked under another
+count or boolean cannot discharge the terminal demand.
 
 ## 11. Witness generation
 
@@ -6877,8 +6896,7 @@ Items a reviewer should verify for every AIR and every rule.
    transitivity.
 10. **Hashing.** Tags distinguish the typed constructor inputs. The generic birthday estimate
     for forward hashing to eight BabyBear limbs is about 124 bits. Soundness requires binding
-    of the structured openings used by each circuit. Section 10.5 states the cases for link,
-    including the zero-IV fold and paths with free sibling digests.
+    of the structured openings used by each circuit. Section 10.9 specifies the tagged, counted import fold and paths with free sibling digests.
 11. **Pinned keys.** The verifier checks the kernel, link, and join verifying-key commitments.
     For link, the parent compares the child's actual cached DAG commitment with the propagated
     K pair. A standalone link test performs that comparison itself. Check the
@@ -7165,15 +7183,29 @@ Measured in the pinned Init export, the longest literal has 230 scalars
     decided on 2026-11-18 that it is to be written as a reviewed proposal and not implemented
     before they decide. Not yet written.
 
-20. **Security of structured Poseidon2 openings.** B1 retains the existing K key and zero-IV
-    import fold. Assess the work to produce two distinct reachable fold openings, including a
-    nonempty prefix returning to the IV, or a false typed Merkle opening with free siblings.
-    The eight-limb birthday estimate alone gives no reduction for these cases (section 10.5).
-    The sponge accumulator node is assumed to bind arbitrary child pairs and to separate
-    from variable object headers (section 7.4(a)). Assess these assumptions separately
-    from structured binding within the header-last declaration encodings (section 7.4(c)). Structured
-    openings remain relevant to K's import fold, export tree, core and object hashes, and to the
-    composed openings of the earlier section 10.7.
+20. **Binding of structured Poseidon2 openings (S1).** In v2 K's axiom-prefix
+    AIR accepts any strictly increasing sequence of canonical address digests.
+    Its address column supplies membership and has no address-opening lookup.
+    In particular the set hash alone imposes only ordering on two entries.
+    For a uniform pair the order test accepts with probability (1−1/p^8)/2.
+    This confirms the two-address observation for the opening itself. Additional
+    uses of an entry may constrain its value.
+    K's literal-chunk AIR absorbs raw blocks of eight base-2^24 digits in v2.
+    It checks each digit, final padding and the nonzero most significant digit.
+    Two blocks occur at n≥15. For 15≤n≤21 the second block has mandatory zero
+    padding. At n≥22 both first blocks are full, with an additional nonzero
+    check at n=22. Their digit-domain fraction (2^24/p)^16 is about 2^−110.5.
+    This confirms the raw-block observation with that length qualification.
+    Neither finding establishes that K accepted an invalid declaration.
+
+    In v3 every absorption starts at a header or a carried result. A uniform
+    state equals a valid INFO_REC header with probability 2(2^28)^6/p^8,
+    about 2^−78.3 (the K flag is boolean). A matching state permits a restart
+    wherever the remaining blocks meet the second header's arity and types.
+    The fraction alone gives no probability of a completed second opening.
+    Packed headers also have a large domain. Section 2 and the tag census of
+    hashing v3 give the model and the other fractions. Whether to narrow these
+    domains is an owner decision. Concrete typed binding remains open.
 
 21. **Open points of the accumulator of section 7** (2026-11-19; decisions 66, 69 and 71 to
     73). The statement, the single plain tree, the three rules and arbitrary before roots
@@ -7183,7 +7215,7 @@ Measured in the pinned Init export, the longest literal has 230 scalars
     - The drafting choices of rows 73, 76 and 78 to 81. The user accepted two of them on
       2026-11-20 and wants to revisit the others (row 85).
     - Whether object hashes and K's boundary also move to sponge mode: decided by the
-      user on 2026-11-20, they do (row 83).
+      user on 2026-11-20, they do (row 83). S1 specifies the construction in section 6.1.
     - Whether one join may combine Rearrange and Replace.
     - Whether to recommend a convention for the before root of a library with several
       dependencies (none is fixed, section 7.5). Section 7.8 specifies the manifest.
@@ -7207,8 +7239,7 @@ Measured in the pinned Init export, the longest literal has 230 scalars
       node(l, r) = P(P(H(83), l), r). The first step has a fixed first half and cannot be
       inverted this way. Section 7.4 gives the generic targeted meet-in-the-middle estimate.
       The cost remains two compressions per node. It changes decision 31 (the
-      user's) for the accumulator node only; K's export tree and all object hashes keep
-      their construction.
+      user's) for the accumulator node in B1. Row 83 subsequently applies it to all objects and K's boundary.
     - Remedy B (the reviewer's): keep `node` and require every Rearrange item to open its
       outer leaf or node tag. Section 7.4 then needs a computational argument over
       structured openings for all three rules, in the style of section 10.5.
@@ -7253,7 +7284,7 @@ Measured in the pinned Init export, the longest literal has 230 scalars
 | 27 | Closing a tree (superseded by row 66; a final proof is still a join proof) | `Cov(EMPTY, C)` rule; a final proof is always a join proof (v0.2) | Draft choice, not individually reviewed |
 | 28 | Aggregation layers | Four circuits (K, link, join-for-link, recursive join) sharing one aggregation AIR list: `VerifierPvsAir`-style key propagation at index 0, vlean's statement AIR at 1, a placeholder at 2, `VerifierSubCircuit<2>` from 3; leaf preset for link, internal preset for joins; a vlean variant of `VerifierPvsAir` that accepts children of different recursion depths (v0.3, from step 1) | Draft choice from the stack spike; the depth-tolerant variant was accepted by the user on 2026-11-17 |
 | 29 | Tree hashing | vlean writes its own Merkle path AIR on the recursion circuit's Poseidon2 bus instead of OpenVM's sub-AIRs (v0.3, from step 1) | Draft choice from the stack spike, not individually reviewed |
-| 30 | Hash mode | Header-last compression: `compress(header, chain of child digests)` (`docs/hashing.md` section 2) | User, 2026-11-17 |
+| 30 | Hash mode (superseded by row 83) | Header-last compression: `compress(header, chain of child digests)` (`docs/hashing.md` section 2) | User, 2026-11-17 |
 | 31 | Tree node hash (superseded for the accumulator node only by row 75) | Tagged: `compress(NODE, compress(left, right))`, two permutations per level | User, 2026-11-17 |
 | 32 | Literals in addresses | Nat as base-2^24 digits; String as Unicode scalar values | User, 2026-11-17 |
 | 33 | Block-member infos | Only fields the kernel reads when checking dependents; Lean's informational fields (`isReflexive`, `numNested`, `cidx`, `all`) are not hashed | User, 2026-11-17 |
@@ -7308,6 +7339,7 @@ Measured in the pinned Init export, the longest literal has 230 scalars
 | 83 | Sponge form for every hash | Every object hash of `docs/hashing.md` and K's boundary (the import fold, the export tree and the core) move to sponge form: the header is the initial carried half and each payload item is absorbed in turn, as the accumulator node already does (row 75). Supersedes the header-last form of row 30. Not yet specified or implemented | User, 2026-11-20 ("everything in sponge form") |
 | 84 | `Init` root in strict mode | The final accumulator of an `Init` run contains only proven declarations: no premises, before root `E` | User, 2026-11-20 ("strict, prove the final accumulator containing only proven terms of course") |
 | 85 | Status of rows 73, 76 and 78 to 81 | The 256-level cap of circuit paths and the absence of a convention for the before root of a library with several dependencies are accepted. The other choices of these rows are acceptable for now and stay unresolved: the user wants to revisit them | User, 2026-11-20 ("all decisions seem ok for now, but don't mark as resolved yet, I want to revisit. For sure the max 256 and no convention are fine") |
+| 86 | S1 boundary and vector format | Reserve tag 87 for the ordered import occurrences, bind their count in the initial header and absorb ZERO for zero occurrences. Open all three CORE steps at an L singleton. Add an imports vector kind. | Drafting choice by the S1 worker, not reviewed by the user |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
 Rows 19 to 21, 23 to 29, 34, 37, 39, 40, 41, 42, 43, 44, 45, 51, 52, 57, and 73 were written into the draft without being put to the user as questions. They are the
@@ -7329,7 +7361,7 @@ current design, but they can be revisited without the care owed to rows 1 to 18.
 | 10 | The recommended environment-wide axiom digest in the public values; no tracking at all. | The user wants per-declaration axiom sets, with the union logic kept cheap: skip when the two sets are the same, and keep the merge tables in optional AIRs. |
 | 11 | Hand-written AIRs for every rule group. | More plumbing and more surface for soundness bugs; the catalog would be documented separately from the code. |
 | 12 | Planning the root layer around OpenVM's BN254 config and the Halo2/KZG static verifier from the start. | Deferred. The EVM wrapper stays optional and must not constrain the design now. |
-| 13 | Header-first Merkle-Damgard chaining; a rate-8 sponge (about 1.5 times the permutations). | The user chose header-last compression (decision 30). |
+| 13 | Header-first Merkle-Damgard chaining; a rate-8 sponge (about 1.5 times the permutations). | Decision 30 originally chose header-last compression. Decision 83 supersedes it. |
 | 14 | An untagged tree node `compress(left, right)`, one permutation per level, as OpenVM's untagged Merkle sub-AIRs compute. Sound with header-last objects, because a node can equal a leaf only through a Poseidon2 preimage. | The user preferred explicit domain separation that does not depend on how leaves are encoded (decision 31). |
 | 15 | Nat as base-2^16 or base-2^8 digits; String as UTF-8 bytes. | Base 2^24 halves or thirds the permutations for large literals and recombines linearly from byte limbs; code points are what the kernel's string expansion uses (decision 32). |
 | 16 | Hashing all of Lean's exported inductive, constructor, and recursor fields. | Every hashed field must be certified; informational fields are not needed (decision 33). |

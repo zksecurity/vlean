@@ -1,7 +1,7 @@
 # vlean hashing specification
 
-Status: v2, 2026-11-17 (roadmap step 2; v2 binds Lean names into addresses, decision 2 as revised
-by the user). Implemented by `crates/vlean-hash`. Test vectors are in
+Status: v3 draft, 2026-11-20 (decision 83). The current keys and published
+vectors implement v2 until S1 completes. Vector files are in
 `crates/vlean-hash/vectors/`.
 
 This document fixes every encoding that goes into an address, an info digest, an axiom-set digest,
@@ -23,7 +23,7 @@ owner's confirmation of decision 38 (`DESIGN.md` Appendix A, row 52).
   `1 + Diag(V)` with V as documented in that crate). This is the permutation that
   `openvm_stark_sdk::config::baby_bear_poseidon2::poseidon2_perm()` returns and that the
   Poseidon2 AIR of the OpenVM recursion circuit evaluates. A known-answer vector is in
-  `vectors/primitives.json`.
+  `vectors/vectors.json`.
 - **Digest.** 8 field elements.
 - **Compression.** For digests `a` and `b`, `compress(a, b)` is the first 8 elements of
   `P(a || b)`. This is `poseidon2_compress_with_capacity(a, b).0` in `openvm-stark-sdk`, and the
@@ -36,11 +36,10 @@ Every hashed object has a **header** `H`, which is 8 field elements, and a **pay
 sequence of `k` digests `D1, ..., Dk`. Its digest is
 
 ```
-hash(H; )             = compress(H, ZERO)                          k = 0
-hash(H; D1)           = compress(H, D1)                            k = 1
-hash(H; D1, ..., Dk)  = compress(H, chain(D1, ..., Dk))            k >= 2
-chain(D1, D2)         = compress(D1, D2)
-chain(D1, ..., Dj)    = compress(chain(D1, ..., D(j-1)), Dj)        j >= 3
+hash(H; )            = compress(H, ZERO)
+S_0                  = H
+S_i                  = compress(S_(i-1), D_i)       1 <= i <= k
+hash(H; D1, ..., Dk) = S_k                          k >= 1
 ```
 
 It costs `max(1, k)` permutations.
@@ -65,15 +64,27 @@ zero.
 **Lists of digests.** A list is an object whose header holds a list tag and the length `n`, and
 whose payload is the `n` digests in order.
 
-**Header-last binding argument.** For two objects with equal digests: if their final compressions have
-different inputs, that is a collision of `compress`. Otherwise their headers are equal, so they
-have the same kind, the same small fields, and the same `k`; then their chains have equal outputs,
-and walking the chain backwards either finds a collision of `compress` or shows that the payloads
-are equal. In this encoding the final compression has the header on the left. An inner
-chain step can have a digest there. Binding and separation for the actual typed inputs are computational assumptions
-(`DESIGN.md` section 7.4 and question 20). The accumulator
-node is an exception to this header-last argument: it absorbs its left child at H(83)
-and its right child at the resulting digest (section 7 below).
+**Binding.** The first half entering each permutation is a header or the result
+of an earlier absorption. For a fixed header, arity is fixed even when its empty
+payload is represented by one zero block. A proper prefix of a longer absorption
+is an intermediate value, not a second completed encoding with that header.
+Working backwards from equal outputs, identical final inputs allow removal of
+a common suffix. Different inputs with the same truncated output require a
+collision on *reachable* inputs. If only one history runs out first, the
+other reached its header. The identical-input argument alone does not exclude
+this event.
+
+In an ideal width-16 permutation, write N = p^8. Fresh forward output halves
+collide with birthday probability of order q²/N after q queries. Inverse queries
+can prescribe the output half, so this bound alone does not apply to arbitrary
+compression inputs. A candidate inverse input must connect to a reachable
+carried half, including any allowed initial header. A fresh uniform half hits
+a set of h headers with probability h/N (up to sampling without replacement).
+Header hits do not by themselves establish a second opening. The common suffix
+must realize the other header's prescribed length, payload and use-site checks.
+Binding for completed, possibly differently typed openings of the concrete
+Poseidon2 constructions is an assumption. The backend proof-security calculator
+does not measure it.
 
 ## 3. Tags
 
@@ -124,8 +135,59 @@ and its right child at the resulting digest (section 7 below).
 | 84 | `EMPTY` | | |
 | 85 | `EXPORT_NODE` | | left, right |
 | 86 | `EXPORT_EMPTY` | | |
+| 87 | `IMPORTS` | count n | n cores in occurrence order |
 
-Tags 7 to 15, 27 to 31, 35 to 47, 57 to 63, 73 to 79, and 87 and above are reserved.
+Tags 7 to 15, 27 to 31, 35 to 47, 57 to 63, 73 to 79, and 88 and above are reserved.
+
+### Header counts and arities
+
+Divide each count below by N = p^8 for its fraction of the eight-limb space.
+These are header-format counts under scalar range checks. Store availability,
+trace-height limits, and equality to a particular declaration may further
+restrict a use site. K's `Spec::range` checks two 16-bit halves, with the
+upper half times 16 also fitting in 16 bits, hence R = 2^28. The native
+format has B = 2^30. K accepts arbitrary name digests in slots. When it constructs recursor names,
+the NAME_STR headers encode `rec` or `rec_1` through `rec_99` (100 headers).
+The general name counts in the table describe the native constructor. Quotient templates are constants in K.
+
+| Tags | Count per tag | Payload arity in table order |
+|---|---:|---|
+| 1, 2, 3, 4 | 1 | 0, 1, 2, 2 |
+| 5, 16 | R−1 | 0 (the range-checked parameter or loose-variable bound also includes index+1) |
+| 6, 80, 87 | R | n |
+| 17, 18, 19, 20, 21, 22 | 1 | 1, 2, 2, 2, 2, 3 |
+| 23, 26 | R, at most R−1 respectively | 2, 1 (self index is a position in a bounded array) |
+| 24, 25 | F(R,d,true), F(R,c,false) | blocks(n) |
+| 32 | 1 | 0 |
+| 33, 34 | F(B,c,false), F(B,d,true) | 1+blocks(n) |
+| 48, 49, 50, 51 | R | 2, 3, 2, 3 |
+| 52 | R²(R−1) for nonempty blocks | numTypes |
+| 53 | R | 2+2 numCtors |
+| 54 | R²+2R under the role and index field bounds | 1 |
+| 55, 56 | 1, 4 | 1 |
+| 64, 65, 66, 67 | R | 1, 2, 1, 1 |
+| 68, 69, 70, 71, 72 | 2R⁴, R³, 2R⁶, R, 2 | 1, 1, 1+numRules, 2, 1 |
+| 81, 82, 83, 84, 85, 86 | 1 | 3, 1, 2, 0, 2, 0 |
+
+Here blocks(n) = ceil(max(0,n−6)/8), d = 2^24 and c = 0x110000−0x800.
+F(M,a,t) counts padded inline strings by length. It is one for length zero,
+plus the sum of a^(n−1) times (a−1 if t else a) for n=1 through 6,
+plus (M−7)a^6 for 7 ≤ n < M. The nonzero final Nat digit is outside the
+header for n>6. Recursor k and inductive isRec are boolean even on import.
+The INFO_REC fraction is about 2^−78.3 in K. Scalar restrictions alone give
+no 124-bit generic separation estimate. The same count with B replacing R
+in native INFO_REC gives about 2^−66.3.
+
+Fixed arities come from constructor-specific lookups. Level arrays begin at
+length zero and each snoc adds one. Axiom prefixes count from one to the
+opened set length. Literal rows start after six inline positions, advance
+eight at a time and end exactly at n. Each block type contributes one spec,
+each constructor contributes two fields to its spec, and each rule contributes
+one digest after the recursor type. The direct, family and nested admissions
+must use the counts of these same traversals. An imported recursor binds its
+rule-chain index to numRules, even when individual rules are unused. The
+count carried into any prefix calculation must be the full object's count.
+Names follow the native traversal. Opaque digests do not certify a new opening.
 
 ## 4. Levels, expressions, names
 
@@ -157,7 +219,7 @@ own types therefore has the same digest in both modes. Outside the block content
 dependents) the same constant is an ordinary `EXPR_CONST` with the member's address.
 
 **Names.** A declaration's name is part of its address (section 5); the circuits treat a name
-digest as an opaque input and never open it, and the verifier computes it from the name. `anonymous` is
+digest as an opaque input; K also constructs recursor suffixes and the verifier computes the digest from the name. `anonymous` is
 `NAME_ANON`. `str p s` is `NAME_STR` with the code points of `s` packed as in section 2 and the
 digest of `p` as the first payload digest, before the blocks. `num p i` is `NAME_NUM` with `i` in
 base `2^24` digits as for Nat literals, and the digest of `p` first.
@@ -265,6 +327,11 @@ certificate trace numbers leaves in certificate order. Valid traces can choose a
 or repeat a core at multiple positions. The tree uses `N = EXPORT_NODE` and
 `E = hash(EXPORT_EMPTY; )`, with distinct tags for its core items and the accumulator's leaves.
 
+**Batch imports.** Hash the ordered occurrence sequence with H(87,n).
+For n=0 use compress(H(87,0), ZERO). K and L check that the initial count
+equals the number of live import occurrences. This binds arity without
+adding public limbs. For repeated cores absorb once per occurrence.
+
 **Link output.** The subtree a link proof contributes is the canonical tree over the batch's leaves,
 in the same order, with `N = NODE` and `E = EMPTY`.
 
@@ -353,3 +420,16 @@ Lean's export (`DESIGN.md` sections 8.9 and 11.13).
 ## 10. Not covered
 
 Primitive addresses used by kernel rules are specified in `DESIGN.md` section 8.10.
+
+
+## 11. Test vectors
+
+The JSON object in `vectors/vectors.json` identifies v3 in its `format` string.
+Its `cases` array gives named cases with typed inputs
+and an `expect` map. Each digest is eight canonical integers in limb order.
+A digest argument is a literal `{"digest":[...]}` or an earlier output
+`{"ref":"case/field"}`. Existing object, tree and permutation case schemas
+are in the vector directory README. The v3 `imports` case takes `items` in
+occurrence order and returns `expect.digest`. Include empty, singleton and
+multiple occurrences. Both the Rust tests and independent Python checker
+must reproduce the same outputs.
