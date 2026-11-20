@@ -239,7 +239,7 @@ fn check_batch(names: &[&str], empty_exports: bool) -> Result<()> {
 fn make_openings(
     checked: &vlean_refcheck::CheckedBatch,
     min_depth: usize,
-) -> (Vec<Opening>, Digest, Vec<Digest>) {
+) -> (Vec<Opening>, Digest, Vec<[Digest; 3]>) {
     let cores: Vec<_> = checked
         .imports
         .iter()
@@ -293,12 +293,7 @@ fn make_openings(
     let qs: Vec<_> = checked
         .exports
         .iter()
-        .map(|c| {
-            hash::compress(
-                &hash::compress(&hash::from_u32s(c.address), &hash::from_u32s(c.info)),
-                &hash::from_u32s(c.axioms),
-            )
-        })
+        .map(|c| [c.address, c.info, c.axioms].map(hash::from_u32s))
         .collect();
     (openings, leaves[0], qs)
 }

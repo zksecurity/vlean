@@ -71,6 +71,7 @@ table!(StatementAir, Statement, 16, {
 table!(ImportAir, ImportRow, 0, {
     item: T,
     end: T,
+    total: T,
     i: T,
     d: T,
     context: D<T>,
@@ -96,7 +97,11 @@ table!(PathAir, PathRow, 0, {
 table!(LeafAir, LeafRow, 0, {
     v: T,
     i: T,
-    q: D<T>,
+    address: D<T>,
+    info: D<T>,
+    axioms: D<T>,
+    first: D<T>,
+    second: D<T>,
     k: D<T>,
     subject: D<T>,
 });
@@ -298,8 +303,13 @@ impl<AB: InteractionBuilder<F = F>> Air<AB> for ImportAir {
         b.when_transition()
             .when(item.clone())
             .assert_eq(z.i, a.i + AB::Expr::ONE);
+        b.when(a.end).assert_eq(a.i, a.total);
+        b.when_transition().when(item.clone()).assert_eq(z.total, a.total);
+        let initial: D<AB::Expr> = header(tag::IMPORTS, a.total.into());
+        let empty = vlean_hash::import_fold(&[]).unwrap();
         for j in 0..8 {
-            b.when_first_row().when(live.clone()).assert_zero(a.acc[j]);
+            b.when_first_row().when(item.clone()).assert_eq(a.acc[j], initial[j].clone());
+            b.when_first_row().when(a.end).assert_eq(a.acc[j], empty[j]);
             b.when_transition()
                 .when(item.clone())
                 .assert_eq(z.acc[j], a.next_acc[j]);
@@ -440,7 +450,15 @@ impl<AB: InteractionBuilder<F = F>> Air<AB> for LeafAir {
         self.0.hash(
             b,
             header(tag::CORE, AB::Expr::ZERO),
-            a.q.map(Into::into),
+            a.address.map(Into::into),
+            a.first.map(Into::into),
+            a.v,
+        );
+        self.0.hash(b, a.first.map(Into::into), a.info.map(Into::into), a.second.map(Into::into), a.v);
+        self.0.hash(
+            b,
+            a.second.map(Into::into),
+            a.axioms.map(Into::into),
             a.k.map(Into::into),
             a.v,
         );
@@ -505,15 +523,15 @@ impl<AB: InteractionBuilder<F = F>> Air<AB> for BranchAir {
         );
         self.0.hash(
             b,
+            header(tag::EXPORT_NODE, AB::Expr::ZERO),
             a.kl.map(Into::into),
-            a.kr.map(Into::into),
             a.ki.map(Into::into),
             a.v,
         );
         self.0.hash(
             b,
-            header(tag::EXPORT_NODE, AB::Expr::ZERO),
             a.ki.map(Into::into),
+            a.kr.map(Into::into),
             a.k.map(Into::into),
             a.v,
         );

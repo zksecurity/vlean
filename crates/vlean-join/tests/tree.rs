@@ -35,11 +35,8 @@ fn batch(names: &[&str]) -> Result<vlean_cert::Certificate> {
         &names.iter().map(|s| s.to_string()).collect::<Vec<_>>(),
     )?)
 }
-fn payload(c: &vlean_refcheck::Core) -> Digest {
-    hash::compress(
-        &hash::compress(&hash::from_u32s(c.address), &hash::from_u32s(c.info)),
-        &hash::from_u32s(c.axioms),
-    )
+fn payload(c: &vlean_refcheck::Core) -> [Digest; 3] {
+    [c.address, c.info, c.axioms].map(hash::from_u32s)
 }
 fn core(c: &vlean_refcheck::Core) -> Digest {
     hash::core(

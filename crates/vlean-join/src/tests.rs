@@ -673,13 +673,7 @@ fn link_pin_must_match_the_kernel_recorded_at_key_generation() -> Result<()> {
     assert!(checked.imports.is_empty());
     assert_eq!(checked.exports.len(), 1);
     let x = &checked.exports[0];
-    let payload = vlean_hash::compress(
-        &vlean_hash::compress(
-            &vlean_hash::from_u32s(x.address),
-            &vlean_hash::from_u32s(x.info),
-        ),
-        &vlean_hash::from_u32s(x.axioms),
-    );
+    let payload = [x.address, x.info, x.axioms].map(vlean_hash::from_u32s);
     let mut traces = vlean_circuit::KernelCircuit::new().traces(&cert, &vk)?;
     // The additional range values have lookup multiplicity zero.
     let range = &mut traces[0].as_mut().unwrap().matrix;

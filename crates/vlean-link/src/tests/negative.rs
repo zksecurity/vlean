@@ -79,7 +79,7 @@ struct Fixture {
     traces: Vec<Ctx>,
 }
 impl Fixture {
-    fn new(import_count: usize, qs: &[Digest], kernel_exports: Digest) -> Self {
+    fn new(import_count: usize, qs: &[[Digest; 3]], kernel_exports: Digest) -> Self {
         let core = hash::core(&ZERO, &ZERO, &ZERO);
         let levels = vec![
             Level {
@@ -102,7 +102,7 @@ impl Fixture {
             };
             import_count
         ];
-        let fixed_imports = hash::compress(&hash::compress(&ZERO, &core), &core);
+        let fixed_imports = hash::import_fold(&[core, core]).unwrap();
         let (mut stmt, tables_ctx, req) = trace::traces(&Boundary {
             before: context,
             anchor: hash::leaf(&core),
@@ -379,11 +379,11 @@ fn rejected(f: impl FnOnce(), expected: &str) {
         .unwrap();
     assert!(msg.contains(expected), "{msg}");
 }
-fn payloads() -> [Digest; 3] {
-    [ZERO, [F::ONE; 8], [F::TWO; 8]]
+fn payloads() -> [[Digest; 3]; 3] {
+    [ZERO, [F::ONE; 8], [F::TWO; 8]].map(|address| [address, ZERO, ZERO])
 }
 fn export_root() -> Digest {
-    hash::export_tree(&payloads().map(|q| hash::compress(&header(tag::CORE, F::ZERO), &q)))
+    hash::export_tree(&payloads().map(|[address, info, axioms]| hash::core(&address, &info, &axioms)))
 }
 #[test]
 fn honest_balances() {
@@ -468,19 +468,21 @@ fn changed_kernel_pv() {
 fn reject_root_as_core(root: Digest) {
     let h = header(tag::CORE, F::ZERO);
     let q = ZERO;
-    let actual = hash::compress(&h, &q);
+    let first = hash::compress(&h, &q);
+    let second = hash::compress(&first, &q);
+    let actual = hash::compress(&second, &q);
     assert_ne!(actual, root);
     let x = hash::leaf(&root);
     // Isolate L44. Both stock provisions evaluate real compressions. The
     // substituted core's leaf and its entire singleton Tree tuple match.
     let mut data = vec![F::ONE, F::ZERO];
-    data.extend(q);
+    data.extend([q, q, q, first, second].concat());
     data.extend(root);
     data.extend(x);
     let mut f = Fixture {
         airs: vec![tables()[3].clone()],
         traces: vec![AirProvingContext::simple(
-            RowMajorMatrix::new(data, 26),
+            RowMajorMatrix::new(data, LeafRow::<u8>::width()),
             vec![],
         )],
     };
@@ -495,7 +497,9 @@ fn reject_root_as_core(root: Digest) {
         24,
         -F::ONE,
         vec![
-            [h, q, actual].concat(),
+            [h, q, first].concat(),
+            [first, q, second].concat(),
+            [second, q, actual].concat(),
             [header(tag::LEAF, F::ZERO), root, x].concat(),
         ],
     );
@@ -785,7 +789,7 @@ fn false_append_result_rejects_on_compression() {
 #[test]
 fn self_import_and_both_orders_of_mutual_import_need_an_opening_at_empty() {
     let qs = payloads();
-    let cores = qs.map(|q| hash::compress(&header(tag::CORE, F::ZERO), &q));
+    let cores = qs.map(|[address, info, axioms]| hash::core(&address, &info, &axioms));
     for (import, export) in [(0, 0), (0, 1), (1, 0)] {
         let leaf = hash::leaf(&cores[import]);
         let (s, t, req) = trace::traces(&Boundary {

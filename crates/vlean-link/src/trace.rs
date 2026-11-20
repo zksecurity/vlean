@@ -31,8 +31,8 @@ pub struct Boundary<'a> {
     /// Append places the exports on the right. Fill replaces the anchor.
     pub append: bool,
     pub imports: &'a [Opening],
-    /// CORE payload chains in K export order.
-    pub export_payloads: &'a [Digest],
+    /// Ordered address, info and axiom-set digests in K export order.
+    pub export_payloads: &'a [[Digest; 3]],
 }
 #[derive(Default)]
 pub struct Requests {
@@ -87,14 +87,16 @@ struct ExportTree {
     branches: Rows,
 }
 impl ExportTree {
-    fn build(&mut self, req: &mut Requests, i: usize, qs: &[Digest]) -> (Digest, Digest) {
-        if let [q] = qs {
-            let k = req.hash(header(tag::CORE, F::ZERO), *q);
+    fn build(&mut self, req: &mut Requests, i: usize, qs: &[[Digest; 3]]) -> (Digest, Digest) {
+        if let &[[address, info, axioms]] = qs {
+            let first = req.hash(header(tag::CORE, F::ZERO), address);
+            let second = req.hash(first, info);
+            let k = req.hash(second, axioms);
             let subject = req.hash(header(tag::LEAF, F::ZERO), k);
             *self.leaves.push() = LeafRow {
                 v: F::ONE,
                 i: F::from_usize(i),
-                q: *q,
+                address, info, axioms, first, second,
                 k,
                 subject,
             };
@@ -104,8 +106,8 @@ impl ExportTree {
         let m = vlean_hash::largest_power_of_two_below(n);
         let (kl, sl) = self.build(req, i, &qs[..m]);
         let (kr, sr) = self.build(req, i + m, &qs[m..]);
-        let ki = req.hash(kl, kr);
-        let k = req.hash(header(tag::EXPORT_NODE, F::ZERO), ki);
+        let ki = req.hash(header(tag::EXPORT_NODE, F::ZERO), kl);
+        let k = req.hash(ki, kr);
         let si = req.hash(header(tag::NODE, F::ZERO), sl);
         let subject = req.hash(si, sr);
         let e = m.ilog2() as usize;
@@ -158,7 +160,8 @@ pub(crate) fn traces(boundary: &Boundary<'_>) -> Result<(Ctx, [Ctx; 5], Requests
     let mut items = Rows::new(ImportRow::<u8>::width());
     let mut paths = Rows::new(PathRow::<u8>::width());
     ensure!(anchor_path.len() <= 256, "anchor exceeds 256 levels");
-    let mut acc = ZERO;
+    let total = F::from_usize(openings.len());
+    let mut acc = if openings.is_empty() { vlean_hash::import_fold(&[])? } else { header(tag::IMPORTS, total) };
     for (i, opening) in openings.iter().enumerate() {
         let i = F::from_usize(i);
         let d = opening.path.len();
@@ -167,6 +170,7 @@ pub(crate) fn traces(boundary: &Boundary<'_>) -> Result<(Ctx, [Ctx; 5], Requests
         let leaf = req.hash(header(tag::LEAF, F::ZERO), opening.core);
         *items.push() = ImportRow {
             item: F::ONE,
+            total,
             end: F::ZERO,
             i,
             d: F::from_usize(d),
@@ -181,6 +185,7 @@ pub(crate) fn traces(boundary: &Boundary<'_>) -> Result<(Ctx, [Ctx; 5], Requests
     }
     let end: &mut ImportRow<F> = items.push();
     end.end = F::ONE;
+    end.total = total;
     end.i = F::from_usize(openings.len());
     end.acc = acc;
     end.context = context;
