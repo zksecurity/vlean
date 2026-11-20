@@ -2,18 +2,13 @@
 //! inputs. The independent formulas use the serialized layouts in section 10.11.
 use super::*;
 use openvm_stark_backend::air_builders::symbolic::SymbolicConstraintsDag;
-use openvm_stark_sdk::config::app_params_with_100_bits_security;
 use p3_field::{PrimeCharacteristicRing, PrimeField32};
 use std::{array::from_fn, sync::OnceLock};
 use vlean_spike::{interactions::eval_all, F};
 
 fn keys() -> &'static (JoinKey, JoinKey) {
     static KEYS: OnceLock<(JoinKey, JoinKey)> = OnceLock::new();
-    KEYS.get_or_init(|| {
-        let (_, kernel) = vlean_circuit::KernelCircuit::new()
-            .keygen(&Engine::new(app_params_with_100_bits_security(24)));
-        generate_keys(Arc::new(kernel)).unwrap()
-    })
+    KEYS.get_or_init(|| generate_keys().unwrap())
 }
 #[derive(Clone)]
 struct Window {
@@ -552,3 +547,36 @@ fn inventories_match_section_10_11() {
 }
 
 mod negative;
+
+#[test]
+fn link_pin_must_match_the_kernel_recorded_at_key_generation() {
+    use openvm_stark_backend::air_builders::symbolic::SymbolicExpressionNode;
+    let (first, recursive) = keys();
+    let (_, mut kernel) = vlean_circuit::KernelCircuit::new().keygen(&Engine::new(
+        openvm_stark_sdk::config::app_params_with_100_bits_security(24),
+    ));
+    // Keep the frame and advertised pre-hash. Only the committed constraint DAG differs.
+    let constant = kernel
+        .inner
+        .per_air
+        .iter_mut()
+        .flat_map(|air| &mut air.symbolic_constraints.constraints.nodes)
+        .find_map(|node| {
+            if let SymbolicExpressionNode::Constant(c) = node {
+                Some(c)
+            } else {
+                None
+            }
+        })
+        .unwrap();
+    *constant += F::ONE;
+    let other = LinkProver::new(Arc::new(kernel)).unwrap();
+    assert_eq!(other.pk.vk_pre_hash, first.child.pre_hash);
+    assert_ne!(other.kernel_pin().cached_commit, first.kernel.cached_commit);
+    assert_eq!(
+        expected_keys(&other, first, recursive)
+            .unwrap_err()
+            .to_string(),
+        "link kernel pin"
+    );
+}

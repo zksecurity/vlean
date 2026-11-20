@@ -7,10 +7,9 @@ use openvm_stark_backend::{
     prover::{stacked_pcs::StackedLayout, DeviceDataTransporter},
     StarkEngine,
 };
-use openvm_stark_sdk::config::app_params_with_100_bits_security;
 use p3_field::{PrimeCharacteristicRing, PrimeField32};
 use serde_json::json;
-use std::{fs, path::PathBuf, sync::Arc, time::Instant};
+use std::{fs, path::PathBuf, time::Instant};
 use vlean_spike::{Engine, F, SC};
 fn main() -> Result<()> {
     let mut args = std::env::args_os().skip(1);
@@ -24,10 +23,7 @@ fn main() -> Result<()> {
         .map(|p| Ok(Proof::<SC>::decode_from_bytes(&fs::read(p)?)?))
         .collect::<Result<Vec<_>>>()?;
     ensure!((1..=2).contains(&children.len()));
-    let (_, vk) = vlean_circuit::KernelCircuit::new()
-        .keygen(&Engine::new(app_params_with_100_bits_security(24)));
-    let vk = Arc::new(vk);
-    let (first, recursive) = vlean_join::generate_keys(vk.clone())?;
+    let (first, recursive) = vlean_join::generate_keys()?;
     if let Ok(count) = std::env::var("VLEAN_CHAIN_LIFTS") {
         let count: usize = count.parse()?;
         ensure!(
@@ -35,8 +31,6 @@ fn main() -> Result<()> {
             "one recursive child per lift"
         );
         let mut proof = children.into_iter().next().unwrap();
-        let link = vlean_link::LinkProver::new(vk)?;
-        let pins = vlean_join::expected_keys(&link, &first, &recursive)?;
         let mut source = vlean_import::Import::new();
         source.read(std::io::Cursor::new(include_str!(
             "../../../tests/lean/InitSelected.ndjson"
@@ -52,14 +46,7 @@ fn main() -> Result<()> {
         }
         let after = vlean_hash::leaf_tree(&leaves);
         let check = |p: &Proof<SC>| {
-            vlean_join::verify_root(
-                &first,
-                &recursive,
-                p,
-                &pins,
-                vlean_join::Before::Empty,
-                after,
-            )
+            vlean_join::verify_root(&first, &recursive, p, vlean_join::Before::Empty, after)
         };
         check(&proof)?;
         ensure!(

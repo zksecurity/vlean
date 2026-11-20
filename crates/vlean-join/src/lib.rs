@@ -17,16 +17,20 @@ use openvm_stark_backend::{
     StarkEngine, SystemParams,
 };
 use openvm_stark_sdk::config::internal_params_with_100_bits_security;
-pub use root::{verify_root, verify_theorem, Assumption, Before};
+use openvm_verify_stark_host::pvs::VkCommit;
+pub use root::{verify_root, Assumption, AuthenticatedRoots, Before};
 use std::sync::Arc;
 pub use trace::{Item, Mode};
 use vlean_link::LinkProver;
+use vlean_spike::{agg::ExpectedKeys, F};
 use vlean_spike::{
     agg::{AggCircuit, SubCircuit},
     Engine, SC,
 };
 pub type Vk = MultiStarkVerifyingKey<SC>;
 pub struct JoinKey {
+    kernel: VkCommit<F>,
+    pins: std::sync::OnceLock<ExpectedKeys>,
     sub: Arc<SubCircuit>,
     child: Arc<Vk>,
     flag: u8,
@@ -69,7 +73,7 @@ fn join_airs(sub: &Arc<SubCircuit>, flag: u8) -> Vec<openvm_stark_backend::AirRe
     airs
 }
 
-fn build(child: Arc<Vk>, flag: u8, params: SystemParams) -> Result<JoinKey> {
+fn build(child: Arc<Vk>, flag: u8, params: SystemParams, kernel: VkCommit<F>) -> Result<JoinKey> {
     let sub = Arc::new(SubCircuit::new_with_options(
         child.clone(),
         VerifierConfig {
@@ -132,6 +136,8 @@ fn build(child: Arc<Vk>, flag: u8, params: SystemParams) -> Result<JoinKey> {
             .total_bits;
     ensure!(soundness_bits >= 100.0, "join soundness {soundness_bits}");
     Ok(JoinKey {
+        kernel,
+        pins: Default::default(),
         pk,
         soundness_bits,
         sub,
@@ -143,13 +149,20 @@ fn build(child: Arc<Vk>, flag: u8, params: SystemParams) -> Result<JoinKey> {
 
 /// Generate both join keys from the trusted kernel. Reject incompatible frames
 /// before any prover can use the recursive key to verify its own layer.
-pub fn generate_keys(kernel: Arc<Vk>) -> Result<(JoinKey, JoinKey)> {
-    let link = LinkProver::new(kernel.clone())?.pk.get_vk();
+pub fn generate_keys() -> Result<(JoinKey, JoinKey)> {
+    let (_, k) = vlean_circuit::KernelCircuit::new().keygen(&Engine::new(
+        openvm_stark_sdk::config::app_params_with_100_bits_security(24),
+    ));
+    let kernel = Arc::new(k);
+    let prover = LinkProver::new(kernel.clone())?;
+    let pin = prover.kernel_pin();
+    let link = prover.pk.get_vk();
+    drop(prover);
     let params = internal_params_with_100_bits_security();
     check_param_compatibility(&kernel.inner.params, &link.inner.params, &params);
-    let first = build(Arc::new(link.clone()), 1, params.clone())?;
-    let mut recursive = build(Arc::new(first.pk.get_vk()), 2, params.clone())?;
-    let rebuilt = build(Arc::new(recursive.pk.get_vk()), 2, params)?;
+    let first = build(Arc::new(link.clone()), 1, params.clone(), pin)?;
+    let mut recursive = build(Arc::new(first.pk.get_vk()), 2, params.clone(), pin)?;
+    let rebuilt = build(Arc::new(recursive.pk.get_vk()), 2, params, pin)?;
     let first_vk = first.pk.get_vk();
     let rec_vk = recursive.pk.get_vk();
     check_rebuild(&rec_vk, &rebuilt.pk.get_vk())?;
@@ -225,17 +238,31 @@ pub fn expected_keys(
     first: &JoinKey,
     recursive: &JoinKey,
 ) -> Result<vlean_spike::agg::ExpectedKeys> {
+    let pin = link.kernel_pin();
     ensure!(
-        link.pk.vk_pre_hash == first.child.pre_hash
-            && first.pk.vk_pre_hash == recursive.child.pre_hash,
-        "inconsistent key chain"
+        pin.cached_commit == first.kernel.cached_commit
+            && pin.vk_pre_hash == first.kernel.vk_pre_hash,
+        "link kernel pin"
     );
-    Ok(vlean_spike::agg::ExpectedKeys {
-        kernel: link.kernel_pin(),
+    ensure!(link.pk.vk_pre_hash == first.child.pre_hash, "link pre-hash");
+    generated_pins(first, recursive)
+}
+
+fn generated_pins(first: &JoinKey, recursive: &JoinKey) -> Result<ExpectedKeys> {
+    ensure!(
+        first.flag == 1 && recursive.flag == 2 && first.pk.vk_pre_hash == recursive.child.pre_hash,
+        "inconsistent join keys"
+    );
+    if let Some(pins) = first.pins.get() {
+        return Ok(*pins);
+    }
+    let pins = ExpectedKeys {
+        kernel: first.kernel,
         link: first.child_pin(0)?,
         join_for_link: recursive.child_pin(1)?,
         join_recursive: recursive.child_pin(2)?,
-    })
+    };
+    Ok(*first.pins.get_or_init(|| pins))
 }
 
 #[cfg(test)]

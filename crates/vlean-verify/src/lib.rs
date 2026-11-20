@@ -2,14 +2,12 @@
 mod export;
 pub use export::Export;
 use eyre::{ensure, Result};
-use openvm_stark_backend::{proof::Proof, StarkEngine};
-use openvm_stark_sdk::config::app_params_with_100_bits_security;
+use openvm_stark_backend::proof::Proof;
 use p3_field::PrimeField32;
 use serde::{Deserialize, Serialize};
-use std::sync::Arc;
 use vlean_hash::{self as h, Digest};
 use vlean_join::{Assumption, Before, JoinKey};
-use vlean_spike::{agg::ExpectedKeys, Engine, SC};
+use vlean_spike::SC;
 
 pub type Words = [u32; 8];
 /// Hierarchical name components from anonymous outwards. Numeric components use decimal strings.
@@ -78,7 +76,7 @@ fn axset(xs: &[Words]) -> Result<Digest> {
         &xs.iter().copied().map(digest).collect::<Result<Vec<_>>>()?,
     )?)
 }
-fn check_opening(export: &Export, policy: &UserPolicy, w: &Opening) -> Result<Digest> {
+fn check_opening(export: &Export, policy: &UserPolicy, w: &Opening, root: Digest) -> Result<()> {
     let t = export.theorem(name(&policy.theorem)?)?;
     ensure!(t.address == digest(w.address)?, "theorem address");
     let set = axset(&w.axioms)?;
@@ -101,27 +99,17 @@ fn check_opening(export: &Export, policy: &UserPolicy, w: &Opening) -> Result<Di
             h::node(&x, &s)
         };
     }
-    ensure!(x == digest(policy.root)?, "theorem opening endpoint");
-    Ok(x)
+    ensure!(x == root, "theorem opening endpoint");
+    Ok(())
 }
 pub struct Verifier {
     first: JoinKey,
     recursive: JoinKey,
-    pins: ExpectedKeys,
 }
 impl Verifier {
     pub fn local() -> Result<Self> {
-        let (_, vk) = vlean_circuit::KernelCircuit::new()
-            .keygen(&Engine::new(app_params_with_100_bits_security(24)));
-        let vk = Arc::new(vk);
-        let (first, recursive) = vlean_join::generate_keys(vk.clone())?;
-        let link = vlean_link::LinkProver::new(vk)?;
-        let pins = vlean_join::expected_keys(&link, &first, &recursive)?;
-        Ok(Self {
-            first,
-            recursive,
-            pins,
-        })
+        let (first, recursive) = vlean_join::generate_keys()?;
+        Ok(Self { first, recursive })
     }
     pub fn verify(
         &self,
@@ -130,7 +118,7 @@ impl Verifier {
         opening: &Opening,
         proof: &[u8],
     ) -> Result<()> {
-        let root = check_opening(export, policy, opening)?;
+        let root = digest(policy.root)?;
         let items = policy
             .before
             .iter()
@@ -159,13 +147,7 @@ impl Verifier {
         };
         let vk = self.first.proving_key().get_vk();
         let proof = Proof::<SC>::decode_from_bytes_using_vk(&vk.inner, proof)?;
-        vlean_join::verify_root(
-            &self.first,
-            &self.recursive,
-            &proof,
-            &self.pins,
-            before,
-            root,
-        )
+        let verified = vlean_join::verify_root(&self.first, &self.recursive, &proof, before, root)?;
+        check_opening(export, policy, opening, verified.after())
     }
 }

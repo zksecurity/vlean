@@ -1,4 +1,4 @@
-//! Native closure check. The caller supplies the expected key commitments.
+//! Native closure check. All commitments come from the locally generated circuit keys.
 use super::*;
 use openvm_stark_backend::proof::Proof;
 use p3_field::{PrimeCharacteristicRing, PrimeField32};
@@ -21,16 +21,42 @@ pub enum Before<'a> {
     Closed(&'a Proof<SC>),
 }
 
-/// Authenticate a transition ending at `expected`. For a theorem claim, pass
-/// that same digest and the accepted axiom list to [`verify_theorem`].
+/// A transition authenticated under the circuit definitions in this executable.
+#[derive(Debug)]
+pub struct AuthenticatedRoots {
+    before: Digest,
+    after: Digest,
+}
+impl AuthenticatedRoots {
+    pub fn before(&self) -> Digest {
+        self.before
+    }
+    pub fn after(&self) -> Digest {
+        self.after
+    }
+    /// Check a theorem opening using the consumer's hashed kernel statement.
+    pub fn verify_theorem(
+        &self,
+        universes: u64,
+        name: Digest,
+        ty: Digest,
+        accepted_axioms: &[Digest],
+        path: &[vlean_link::Level],
+    ) -> Result<()> {
+        verify_theorem(self.after, universes, name, ty, accepted_axioms, path)
+    }
+}
+/// Authenticate the requested roots under locally generated K, L, J0 and J keys.
+/// The consumer supplies the acceptable assumptions and expected after root. Proof
+/// metadata and serialized artifacts never select the expected key commitments.
 pub fn verify_root(
     j0: &JoinKey,
     j: &JoinKey,
     proof: &Proof<SC>,
-    pins: &ExpectedKeys,
     before: Before<'_>,
     expected: Digest,
-) -> Result<()> {
+) -> Result<AuthenticatedRoots> {
+    let pins = &generated_pins(j0, j)?;
     let accepted = match before {
         Before::Empty => vlean_hash::empty(),
         Before::Assumptions(items) => {
@@ -69,11 +95,15 @@ pub fn verify_root(
             root
         }
     };
-    verify_transition(j0, j, proof, pins, accepted, expected)
+    verify_transition(j0, j, proof, pins, accepted, expected)?;
+    Ok(AuthenticatedRoots {
+        before: accepted,
+        after: expected,
+    })
 }
 
 /// Check the user's kernel-level theorem and accepted axiom list against a verified after root.
-pub fn verify_theorem(
+fn verify_theorem(
     root: Digest,
     universes: u64,
     name: Digest,
@@ -165,4 +195,49 @@ fn verify_transition(
         .verify(&vk, proof)
         .map_err(|e| eyre::eyre!("root STARK: {e:?}"))?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use vlean_hash as hash;
+    use vlean_link::Level;
+    #[test]
+    fn native_theorem_opening_has_no_length_limit() -> Result<()> {
+        let name = hash::empty();
+        let ty = hash::node(&name, &name);
+        let th = hash::theorem(1, &name, &ty)?;
+        let axs = hash::axiom_set(&[])?;
+        let leaf = hash::leaf(&hash::core(&th.address, &th.info, &axs));
+        let mut root = leaf;
+        let mut levels = Vec::new();
+        for i in 0..300 {
+            let sibling = [F::from_usize(i); 8];
+            let right = i % 2 == 0;
+            levels.push(Level {
+                sibling,
+                current_on_right: right,
+            });
+            root = if right {
+                hash::node(&sibling, &root)
+            } else {
+                hash::node(&root, &sibling)
+            };
+        }
+        verify_theorem(root, 1, name, ty, &[], &levels)?;
+        assert_eq!(
+            verify_theorem(root, 1, name, ty, &[name], &levels)
+                .unwrap_err()
+                .to_string(),
+            "theorem opening"
+        );
+        levels[299].current_on_right = !levels[299].current_on_right;
+        assert_eq!(
+            verify_theorem(root, 1, name, ty, &[], &levels)
+                .unwrap_err()
+                .to_string(),
+            "theorem opening"
+        );
+        Ok(())
+    }
 }

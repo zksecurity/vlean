@@ -159,7 +159,7 @@ pub(super) fn check_edges(
     );
     let after = links[0].public_values[1][8..].try_into()?;
     assert_eq!(
-        vlean_join::verify_root(first, recursive, &altered, pins, Before::Empty, after)
+        vlean_join::verify_root(first, recursive, &altered, Before::Empty, after)
             .unwrap_err()
             .to_string(),
         "root cached commitment or layout"
