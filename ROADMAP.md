@@ -9,6 +9,7 @@ specified and proposed as final; the owner left decision 38 open on 2026-11-18 a
 on that encoding. The whole-export `Init` coverage baseline is complete (see "Next run"). The section 7 link and join
 are implemented and measured in `DESIGN.md` sections 10.12 and 10.13. The B3 planner,
 scoped proving pipeline and native theorem verifier are measured in section 10.14.
+The B4 publications on real Init declarations and their native theorem checks are in section 10.15.
 
 `DESIGN.md` is the source of truth for the design. This file says what to build, in what order, and
 how to tell that a step is done. Read `DESIGN.md` first, in particular its "How to read it" notes,
@@ -234,7 +235,7 @@ The coordinator moved step 9 ahead of steps 6 to 8 after the step 5 cap retries 
       historical decision 63 measurement remains open. Both earlier near-million-row
       K candidates reached 14 GiB (section 10.6). The B3 run was limited to 10 GiB.
       Measure peak memory for an exclusive-machine K proof near one million rule rows, then run its pass-through and two-child level. Repeat the link measurement at the chosen row and memory budgets. Check B2 capacity at key generation (DESIGN section 10.5, decision 63).
-- [ ] **15. Multi-batch root** (B4) on a toy environment; building on a proven set; merging.
+- [x] **15. Multi-batch root** (B4) on selected Init declarations, including extensions and merging.
 - [ ] **16. Independent soundness review of link and join** against `DESIGN.md` sections 7.4
       and 12.
 - [ ] **17. `Init` root.** A real CPU proof of every `Init` batch, each export root checked
@@ -469,9 +470,10 @@ Sections 10.12 and 10.13 record the two implementations and their measurements.
       and their re-checks, and the full workspace result.
       B3 follow-ups are complete. Section 10.15 records realistic Init estimates,
       selected plans, exact required premises, verifier opt-in and both native comparisons.
-- [ ] **B4. Demonstrations.** A library from scratch; a library on a proven root; two
+- [x] **B4. Demonstrations.** A library from scratch; a library on a proven root; two
       libraries proved independently on one root and combined by Replace; a Rearrange that
-      removes a duplicate.
+      removes a duplicate. Section 10.15 verifies the base, the independent extensions,
+      a theorem that imports from both, and reuse of a link against the old root.
 - [ ] **B5. Independent soundness review** of link and join against `DESIGN.md` sections 7.4
       and 12, item 19.
 

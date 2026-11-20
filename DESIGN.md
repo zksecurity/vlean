@@ -4876,8 +4876,10 @@ the openings including every explicit leaf position. It found no unverified
 demonstration claim. The original planner was rebuilt during the timed pipelines
 and the report reconstructed the plan and worker commands. Individual executable
 identities for those historical jobs are unavailable. The fixed-executable
-replay records hashes and actual argument vectors. It repeats the five plans and
-sets consumer policy roots from an independent calculation on the export and the
+replay records hashes and actual argument vectors. It repeats the five plans,
+authenticates all 42 saved worker artifacts and repeats all 23 original native
+checks. Only the recorded K memory estimates changed in the R0, A and B plans.
+The 25 final checks (15 unconditional and 10 conditional) set consumer policy roots from an independent calculation on the export and the
 intended library shapes. The review also identified concurrent load, the missing
 committed output of the 15 documented rechecks, the scope of batch indices under
 Lift, and gaps in the evidence for embed and mixed-base publication. The measurement
