@@ -4495,8 +4495,8 @@ premises.
 both roots, timings and peak RSS are in `docs/reports/b3-plan-init.json`.
 Each run accounts for 59,979 declarations. A binary join and a unary lift
 are counted separately. The depth counts edges from the final root. The four
-plans took 17.16, 27.34, 18.51 and 82.26 seconds in table order. Their peak
-RSS values were 646,448, 689,416, 646,380 and 729,340 KiB.
+plans took 18.28, 25.71, 18.90 and 82.03 seconds in table order. Their peak
+RSS values were 675,416, 722,420, 660,716 and 747,188 KiB.
 
 | Mode | Row budget | K MiB | Batches / links | Covered | Excluded | Assumed | Depth | Max / median import | Max anchor | Binary joins | Lifts |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|

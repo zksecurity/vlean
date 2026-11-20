@@ -47,7 +47,8 @@ pub struct Coverage {
     units: HashMap<String, HashMap<Option<usize>, Record>>,
 }
 impl Coverage {
-    fn insert(&mut self, record: Record) {
+    /// Incorporate one scan observation. A capped retry preserves an existing success.
+    pub fn insert(&mut self, record: Record) {
         let records = self.units.entry(record.name.clone()).or_default();
         if record.class == "resource-limit"
             && records.get(&record.index).is_some_and(|r| r.class == "ok")
