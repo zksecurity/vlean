@@ -1,0 +1,1125 @@
+{
+ "date": "2026-11-20",
+ "kind": "estimate: simulation from saved scan records plus a time model from existing measurements; nothing was proved",
+ "inputs": {
+  "units": "docs/reports/baseline-init-first35/analysis/units.json",
+  "coverage": "docs/reports/baseline-init-first35/analysis/cov.txt",
+  "s1_overlay": {
+   "source": "/root/vlean/target/s1/init-full/units.ndjson",
+   "records_read": 24216,
+   "prefix_sha256": "6e5a3c2f1e233c38c2a425ab42abeea82d0dc5e661612501101289399509cbc7",
+   "max_index": 24215,
+   "declarations_turned_ok": 637,
+   "units_with_new_rows": 21657,
+   "saved_ok_units_capped_in_s1_kept_saved": 522
+  }
+ },
+ "budgets": {
+  "rows135k_mem10GiB": {
+   "feasibility": "feasible: largest K at most 50 M padded cells (high), inside the measured envelope (<= 94 M cells, 8.2 GiB)",
+   "packing": {
+    "label": "rows135k_mem10GiB",
+    "rows_budget": 135000,
+    "memory_mib": 10240,
+    "batch_row_cap": 135000,
+    "mib_at_cap": 3753,
+    "batches": 538,
+    "covered": 32515,
+    "premises": 0,
+    "excluded_total": 27464,
+    "excluded": {
+     "dependency: failure": 15110,
+     "dependency: size": 6174,
+     "resource-limit": 5549,
+     "over budget": 455,
+     "uncovered": 148,
+     "recorder-defect": 27,
+     "not-attempted": 1
+    },
+    "excluded_units": {
+     "uncovered": 148,
+     "dependency: failure": 15043,
+     "over budget": 455,
+     "dependency: size": 6155,
+     "resource-limit": 5549,
+     "recorder-defect": 27,
+     "not-attempted": 1
+    },
+    "resource_limit_detail": {
+     "raised caps: live-rows": 186,
+     "raised caps: wall-seconds": 195,
+     "raised caps: private-mib": 3,
+     "default caps only: live-rows": 4705,
+     "default caps only: wall-seconds": 455,
+     "default caps only: private-mib": 5
+    },
+    "over_budget_units": 455,
+    "over_budget_rows_min": 135422,
+    "rows_total": 72606350,
+    "rows_deciles": [
+     134980,
+     134989,
+     134993,
+     134995,
+     134996,
+     134998,
+     134998,
+     134999,
+     135000
+    ],
+    "rows_mean": 134956,
+    "rows_max": 135000,
+    "rows_min": 115002,
+    "batches_over_90pct_cap": 537,
+    "decls_deciles": [
+     26,
+     35,
+     41,
+     47,
+     53,
+     59,
+     67,
+     82,
+     98
+    ],
+    "decls_mean": 60.4,
+    "decls_max": 342,
+    "mixed_batches": 201,
+    "blocks_total": 571,
+    "imports_total": 98356,
+    "imports_deciles": [
+     96,
+     117,
+     133,
+     152,
+     170,
+     189,
+     217,
+     251,
+     297
+    ],
+    "imports_mean": 182.8,
+    "imports_max": 435,
+    "path_rows_max": 6992,
+    "link_compressions_max": 15492,
+    "link_compressions_deciles": [
+     3332,
+     4077,
+     4680,
+     5398,
+     6038,
+     6760,
+     7781,
+     9094,
+     10857
+    ],
+    "exports_max": 342,
+    "scan_wall_total_s": 2479.4,
+    "scan_wall_max_batch_s": 103.7,
+    "joins": {
+     "binary J0": 269,
+     "binary J": 268,
+     "lift J0->J": 1
+    }
+   },
+   "size_as_premises": {
+    "batches": 750,
+    "covered": 38689,
+    "premises": 6004,
+    "excluded_total": 15286,
+    "excluded": {
+     "dependency: failure": 15110,
+     "uncovered": 148,
+     "recorder-defect": 27,
+     "not-attempted": 1
+    },
+    "imports_total": 139717,
+    "joins": {
+     "binary J0": 375,
+     "binary J": 374,
+     "lift J0->J": 1
+    }
+   },
+   "time_h": {
+    "low": {
+     "sequential": 12.73,
+     "parallel": {
+      "certs_overlapped": 10.06,
+      "two_proof_jobs": 8.79,
+      "ideal_cpu_fill": 7.82
+     },
+     "stages_s": {
+      "planning": 1257,
+      "certificate": 9643,
+      "kernel": 12453,
+      "link": 10345,
+      "join": 12130,
+      "final": 6
+     },
+     "max_k_cells_m": 18.9,
+     "max_k_mem_gib_linear_lower_bound": 2.1,
+     "max_k_job_s": 23.1
+    },
+    "mid": {
+     "sequential": 13.85,
+     "parallel": {
+      "certs_overlapped": 11.01,
+      "two_proof_jobs": 9.64,
+      "ideal_cpu_fill": 8.59
+     },
+     "stages_s": {
+      "planning": 1877,
+      "certificate": 10263,
+      "kernel": 14457,
+      "link": 10800,
+      "join": 12461,
+      "final": 6
+     },
+     "max_k_cells_m": 27.0,
+     "max_k_mem_gib_linear_lower_bound": 2.8,
+     "max_k_job_s": 26.9
+    },
+    "high": {
+     "sequential": 16.31,
+     "parallel": {
+      "certs_overlapped": 13.29,
+      "two_proof_jobs": 11.65,
+      "ideal_cpu_fill": 10.39
+     },
+     "stages_s": {
+      "planning": 2496,
+      "certificate": 10883,
+      "kernel": 21238,
+      "link": 11288,
+      "join": 12808,
+      "final": 6
+     },
+     "max_k_cells_m": 50.0,
+     "max_k_mem_gib_linear_lower_bound": 4.6,
+     "max_k_job_s": 39.5
+    }
+   },
+   "s1_overlay": {
+    "batches": 593,
+    "covered": 37003,
+    "excluded": {
+     "dependency: size": 17427,
+     "resource-limit": 5009,
+     "over budget": 428,
+     "uncovered": 71,
+     "dependency: failure": 33,
+     "recorder-defect": 7,
+     "not-attempted": 1
+    },
+    "size_as_premises_covered": 54430,
+    "time_h": {
+     "low": 14.06,
+     "mid": 15.33,
+     "high": 18.09
+    }
+   }
+  },
+  "rows250k_mem10GiB": {
+   "feasibility": "feasible: largest K 35-93 M padded cells, at the edge of the measured envelope",
+   "packing": {
+    "label": "rows250k_mem10GiB",
+    "rows_budget": 250000,
+    "memory_mib": 10240,
+    "batch_row_cap": 250000,
+    "mib_at_cap": 5500,
+    "batches": 300,
+    "covered": 32736,
+    "premises": 0,
+    "excluded_total": 27243,
+    "excluded": {
+     "dependency: failure": 16008,
+     "resource-limit": 5549,
+     "dependency: size": 5206,
+     "over budget": 304,
+     "uncovered": 148,
+     "recorder-defect": 27,
+     "not-attempted": 1
+    },
+    "excluded_units": {
+     "uncovered": 148,
+     "dependency: failure": 15941,
+     "over budget": 304,
+     "dependency: size": 5187,
+     "resource-limit": 5549,
+     "recorder-defect": 27,
+     "not-attempted": 1
+    },
+    "resource_limit_detail": {
+     "raised caps: live-rows": 186,
+     "raised caps: wall-seconds": 195,
+     "raised caps: private-mib": 3,
+     "default caps only: live-rows": 4705,
+     "default caps only: wall-seconds": 455,
+     "default caps only: private-mib": 5
+    },
+    "over_budget_units": 304,
+    "over_budget_rows_min": 252882,
+    "rows_total": 74766320,
+    "rows_deciles": [
+     249988,
+     249992,
+     249994,
+     249995,
+     249996,
+     249998,
+     249999,
+     249999,
+     250000
+    ],
+    "rows_mean": 249221,
+    "rows_max": 250000,
+    "rows_min": 20646,
+    "batches_over_90pct_cap": 299,
+    "decls_deciles": [
+     51,
+     67,
+     78,
+     88,
+     98,
+     107,
+     119,
+     135,
+     182
+    ],
+    "decls_mean": 109.1,
+    "decls_max": 524,
+    "mixed_batches": 145,
+    "blocks_total": 571,
+    "imports_total": 75976,
+    "imports_deciles": [
+     123,
+     158,
+     188,
+     211,
+     232,
+     261,
+     301,
+     344,
+     434
+    ],
+    "imports_mean": 253.3,
+    "imports_max": 529,
+    "path_rows_max": 8950,
+    "link_compressions_max": 20066,
+    "link_compressions_deciles": [
+     4413,
+     5753,
+     6759,
+     7535,
+     8564,
+     9522,
+     11044,
+     12564,
+     15867
+    ],
+    "exports_max": 524,
+    "scan_wall_total_s": 2574.3,
+    "scan_wall_max_batch_s": 97.1,
+    "joins": {
+     "binary J0": 150,
+     "binary J": 149
+    }
+   },
+   "size_as_premises": {
+    "batches": 395,
+    "covered": 37942,
+    "premises": 5853,
+    "excluded_total": 16184,
+    "excluded": {
+     "dependency: failure": 16008,
+     "uncovered": 148,
+     "recorder-defect": 27,
+     "not-attempted": 1
+    },
+    "imports_total": 104564,
+    "joins": {
+     "binary J0": 197,
+     "binary J": 197,
+     "lift L->J0": 1
+    }
+   },
+   "time_h": {
+    "low": {
+     "sequential": 7.74,
+     "parallel": {
+      "certs_overlapped": 6.09,
+      "two_proof_jobs": 5.34,
+      "ideal_cpu_fill": 4.77
+     },
+     "stages_s": {
+      "planning": 1304,
+      "certificate": 5973,
+      "kernel": 7863,
+      "link": 5980,
+      "join": 6748,
+      "final": 6
+     },
+     "max_k_cells_m": 35.0,
+     "max_k_mem_gib_linear_lower_bound": 3.4,
+     "max_k_job_s": 26.2
+    },
+    "mid": {
+     "sequential": 8.86,
+     "parallel": {
+      "certs_overlapped": 7.02,
+      "two_proof_jobs": 6.18,
+      "ideal_cpu_fill": 5.53
+     },
+     "stages_s": {
+      "planning": 1948,
+      "certificate": 6617,
+      "kernel": 9947,
+      "link": 6351,
+      "join": 7012,
+      "final": 6
+     },
+     "max_k_cells_m": 50.0,
+     "max_k_mem_gib_linear_lower_bound": 4.7,
+     "max_k_job_s": 33.2
+    },
+    "high": {
+     "sequential": 11.35,
+     "parallel": {
+      "certs_overlapped": 9.34,
+      "two_proof_jobs": 8.22,
+      "ideal_cpu_fill": 7.35
+     },
+     "stages_s": {
+      "planning": 2591,
+      "certificate": 7260,
+      "kernel": 16968,
+      "link": 6750,
+      "join": 7292,
+      "final": 6
+     },
+     "max_k_cells_m": 92.5,
+     "max_k_mem_gib_linear_lower_bound": 8.1,
+     "max_k_job_s": 56.7
+    }
+   },
+   "s1_overlay": {
+    "batches": 338,
+    "covered": 37432,
+    "excluded": {
+     "dependency: size": 17137,
+     "resource-limit": 5009,
+     "over budget": 289,
+     "uncovered": 71,
+     "dependency: failure": 33,
+     "recorder-defect": 7,
+     "not-attempted": 1
+    },
+    "size_as_premises_covered": 54569,
+    "time_h": {
+     "low": 8.73,
+     "mid": 9.99,
+     "high": 12.82
+    }
+   }
+  },
+  "mem10GiB": {
+   "feasibility": "conditional: K memory fits 10 GiB only if a packed batch has <= ~170 padded cells per rule row; mid (200) predicts 10.5 GiB, high (370) 19 GiB",
+   "packing": {
+    "label": "mem10GiB",
+    "rows_budget": null,
+    "memory_mib": 10240,
+    "batch_row_cap": 607207,
+    "mib_at_cap": 10240,
+    "batches": 124,
+    "covered": 32736,
+    "premises": 0,
+    "excluded_total": 27243,
+    "excluded": {
+     "dependency: failure": 16975,
+     "resource-limit": 5549,
+     "dependency: size": 4442,
+     "uncovered": 148,
+     "over budget": 101,
+     "recorder-defect": 27,
+     "not-attempted": 1
+    },
+    "excluded_units": {
+     "uncovered": 148,
+     "dependency: failure": 16908,
+     "over budget": 101,
+     "dependency: size": 4423,
+     "resource-limit": 5549,
+     "recorder-defect": 27,
+     "not-attempted": 1
+    },
+    "resource_limit_detail": {
+     "raised caps: live-rows": 186,
+     "raised caps: wall-seconds": 195,
+     "raised caps: private-mib": 3,
+     "default caps only: live-rows": 4705,
+     "default caps only: wall-seconds": 455,
+     "default caps only: private-mib": 5
+    },
+    "over_budget_units": 101,
+    "over_budget_rows_min": 608284,
+    "rows_total": 74766320,
+    "rows_deciles": [
+     607201,
+     607203,
+     607203,
+     607204,
+     607205,
+     607205,
+     607206,
+     607206,
+     607207
+    ],
+    "rows_mean": 602954,
+    "rows_max": 607207,
+    "rows_min": 80188,
+    "batches_over_90pct_cap": 123,
+    "decls_deciles": [
+     126,
+     166,
+     194,
+     213,
+     236,
+     259,
+     276,
+     305,
+     372
+    ],
+    "decls_mean": 264.0,
+    "decls_max": 1494,
+    "mixed_batches": 84,
+    "blocks_total": 571,
+    "imports_total": 52307,
+    "imports_deciles": [
+     220,
+     264,
+     312,
+     351,
+     398,
+     442,
+     500,
+     578,
+     706
+    ],
+    "imports_mean": 421.8,
+    "imports_max": 877,
+    "path_rows_max": 14296,
+    "link_compressions_max": 32710,
+    "link_compressions_deciles": [
+     8717,
+     9920,
+     11692,
+     13886,
+     14789,
+     16584,
+     19099,
+     21388,
+     26180
+    ],
+    "exports_max": 1494,
+    "scan_wall_total_s": 2574.3,
+    "scan_wall_max_batch_s": 85.6,
+    "joins": {
+     "binary J0": 62,
+     "binary J": 61
+    }
+   },
+   "size_as_premises": {
+    "batches": 156,
+    "covered": 37178,
+    "premises": 5650,
+    "excluded_total": 17151,
+    "excluded": {
+     "dependency: failure": 16975,
+     "uncovered": 148,
+     "recorder-defect": 27,
+     "not-attempted": 1
+    },
+    "imports_total": 71707,
+    "joins": {
+     "binary J0": 78,
+     "binary J": 77
+    }
+   },
+   "time_h": {
+    "low": {
+     "sequential": 3.97,
+     "parallel": {
+      "certs_overlapped": 3.08,
+      "two_proof_jobs": 2.72,
+      "ideal_cpu_fill": 2.45
+     },
+     "stages_s": {
+      "planning": 1304,
+      "certificate": 3224,
+      "kernel": 4425,
+      "link": 2536,
+      "join": 2780,
+      "final": 6
+     },
+     "max_k_cells_m": 85.0,
+     "max_k_mem_gib_linear_lower_bound": 7.5,
+     "max_k_job_s": 35.8
+    },
+    "mid": {
+     "sequential": 5.05,
+     "parallel": {
+      "certs_overlapped": 3.98,
+      "two_proof_jobs": 3.53,
+      "ideal_cpu_fill": 3.19
+     },
+     "stages_s": {
+      "planning": 1948,
+      "certificate": 3868,
+      "kernel": 6524,
+      "link": 2910,
+      "join": 2912,
+      "final": 6
+     },
+     "max_k_cells_m": 121.4,
+     "max_k_mem_gib_linear_lower_bound": 10.5,
+     "max_k_job_s": 52.8
+    },
+    "high": {
+     "sequential": 7.82,
+     "parallel": {
+      "certs_overlapped": 6.57,
+      "two_proof_jobs": 5.81,
+      "ideal_cpu_fill": 5.22
+     },
+     "stages_s": {
+      "planning": 2591,
+      "certificate": 4511,
+      "kernel": 13571,
+      "link": 4405,
+      "join": 3053,
+      "final": 6
+     },
+     "max_k_cells_m": 224.7,
+     "max_k_mem_gib_linear_lower_bound": 19.0,
+     "max_k_job_s": 110.1
+    }
+   },
+   "s1_overlay": {
+    "batches": 151,
+    "covered": 38407,
+    "excluded": {
+     "dependency: size": 16350,
+     "resource-limit": 5009,
+     "over budget": 101,
+     "uncovered": 71,
+     "dependency: failure": 33,
+     "recorder-defect": 7,
+     "not-attempted": 1
+    },
+    "size_as_premises_covered": 54757,
+    "time_h": {
+     "low": 4.87,
+     "mid": 6.21,
+     "high": 9.62
+    }
+   }
+  },
+  "mem16GiB": {
+   "feasibility": "dropped: 132-349 M cells per batch, at or beyond the 134 M-cell unit that failed at 14 GiB; no measured success above 94 M cells",
+   "packing": {
+    "label": "mem16GiB",
+    "rows_budget": null,
+    "memory_mib": 16384,
+    "batch_row_cap": 942726,
+    "mib_at_cap": 16384,
+    "batches": 80,
+    "covered": 32736,
+    "premises": 0,
+    "excluded_total": 27243,
+    "excluded": {
+     "dependency: failure": 17197,
+     "resource-limit": 5549,
+     "dependency: size": 4305,
+     "uncovered": 148,
+     "recorder-defect": 27,
+     "over budget": 16,
+     "not-attempted": 1
+    },
+    "excluded_units": {
+     "uncovered": 148,
+     "dependency: failure": 17130,
+     "over budget": 16,
+     "dependency: size": 4286,
+     "resource-limit": 5549,
+     "recorder-defect": 27,
+     "not-attempted": 1
+    },
+    "resource_limit_detail": {
+     "raised caps: live-rows": 186,
+     "raised caps: wall-seconds": 195,
+     "raised caps: private-mib": 3,
+     "default caps only: live-rows": 4705,
+     "default caps only: wall-seconds": 455,
+     "default caps only: private-mib": 5
+    },
+    "over_budget_units": 16,
+    "over_budget_rows_min": 944809,
+    "rows_total": 74766320,
+    "rows_deciles": [
+     942719,
+     942720,
+     942722,
+     942723,
+     942724,
+     942724,
+     942725,
+     942726,
+     942726
+    ],
+    "rows_mean": 934579,
+    "rows_max": 942726,
+    "rows_min": 291200,
+    "batches_over_90pct_cap": 79,
+    "decls_deciles": [
+     205,
+     266,
+     297,
+     329,
+     365,
+     410,
+     444,
+     509,
+     636
+    ],
+    "decls_mean": 409.2,
+    "decls_max": 1793,
+    "mixed_batches": 61,
+    "blocks_total": 571,
+    "imports_total": 43515,
+    "imports_deciles": [
+     286,
+     342,
+     404,
+     461,
+     528,
+     558,
+     613,
+     759,
+     904
+    ],
+    "imports_mean": 543.9,
+    "imports_max": 1055,
+    "path_rows_max": 17475,
+    "link_compressions_max": 40888,
+    "link_compressions_deciles": [
+     11110,
+     13846,
+     16147,
+     17701,
+     19759,
+     21207,
+     23282,
+     28639,
+     34336
+    ],
+    "exports_max": 1793,
+    "scan_wall_total_s": 2574.3,
+    "scan_wall_max_batch_s": 134.5,
+    "joins": {
+     "binary J0": 40,
+     "binary J": 39
+    }
+   },
+   "size_as_premises": {
+    "batches": 100,
+    "covered": 37041,
+    "premises": 5565,
+    "excluded_total": 17373,
+    "excluded": {
+     "dependency: failure": 17197,
+     "uncovered": 148,
+     "recorder-defect": 27,
+     "not-attempted": 1
+    },
+    "imports_total": 57618,
+    "joins": {
+     "binary J0": 50,
+     "binary J": 49
+    }
+   },
+   "time_h": {
+    "low": {
+     "sequential": 3.02,
+     "parallel": {
+      "certs_overlapped": 2.32,
+      "two_proof_jobs": 2.07,
+      "ideal_cpu_fill": 1.87
+     },
+     "stages_s": {
+      "planning": 1304,
+      "certificate": 2537,
+      "kernel": 3566,
+      "link": 1662,
+      "join": 1787,
+      "final": 6
+     },
+     "max_k_cells_m": 132.0,
+     "max_k_mem_gib_linear_lower_bound": 11.4,
+     "max_k_job_s": 44.8
+    },
+    "mid": {
+     "sequential": 4.12,
+     "parallel": {
+      "certs_overlapped": 3.25,
+      "two_proof_jobs": 2.9,
+      "ideal_cpu_fill": 2.63
+     },
+     "stages_s": {
+      "planning": 1948,
+      "certificate": 3180,
+      "kernel": 5668,
+      "link": 2156,
+      "join": 1883,
+      "final": 6
+     },
+     "max_k_cells_m": 188.5,
+     "max_k_mem_gib_linear_lower_bound": 16.0,
+     "max_k_job_s": 71.3
+    },
+    "high": {
+     "sequential": 6.91,
+     "parallel": {
+      "certs_overlapped": 5.86,
+      "two_proof_jobs": 5.19,
+      "ideal_cpu_fill": 4.67
+     },
+     "stages_s": {
+      "planning": 2591,
+      "certificate": 3824,
+      "kernel": 12722,
+      "link": 3732,
+      "join": 1986,
+      "final": 6
+     },
+     "max_k_cells_m": 348.8,
+     "max_k_mem_gib_linear_lower_bound": 29.2,
+     "max_k_job_s": 160.2
+    }
+   },
+   "s1_overlay": {
+    "batches": 98,
+    "covered": 38407,
+    "excluded": {
+     "dependency: size": 16435,
+     "resource-limit": 5009,
+     "uncovered": 71,
+     "dependency: failure": 33,
+     "over budget": 16,
+     "recorder-defect": 7,
+     "not-attempted": 1
+    },
+    "size_as_premises_covered": 54842,
+    "time_h": {
+     "low": 3.73,
+     "mid": 5.1,
+     "high": 8.52
+    }
+   }
+  },
+  "mem22GiB": {
+   "feasibility": "dropped: 173-457 M cells; needs an exclusive host (about 18 GiB is available next to the current residents) and is beyond any measurement",
+   "packing": {
+    "label": "mem22GiB",
+    "rows_budget": null,
+    "memory_mib": 22528,
+    "batch_row_cap": 1233926,
+    "mib_at_cap": 22528,
+    "batches": 63,
+    "covered": 32997,
+    "premises": 0,
+    "excluded_total": 26982,
+    "excluded": {
+     "dependency: failure": 17218,
+     "resource-limit": 5549,
+     "dependency: size": 4039,
+     "uncovered": 148,
+     "recorder-defect": 27,
+     "not-attempted": 1
+    },
+    "excluded_units": {
+     "uncovered": 148,
+     "dependency: failure": 17151,
+     "resource-limit": 5549,
+     "recorder-defect": 27,
+     "dependency: size": 4020,
+     "not-attempted": 1
+    },
+    "resource_limit_detail": {
+     "raised caps: live-rows": 186,
+     "raised caps: wall-seconds": 195,
+     "raised caps: private-mib": 3,
+     "default caps only: live-rows": 4705,
+     "default caps only: wall-seconds": 455,
+     "default caps only: private-mib": 5
+    },
+    "over_budget_units": 0,
+    "over_budget_rows_min": null,
+    "rows_total": 76817647,
+    "rows_deciles": [
+     1233919,
+     1233920,
+     1233922,
+     1233923,
+     1233924,
+     1233925,
+     1233925,
+     1233926,
+     1233926
+    ],
+    "rows_mean": 1219328,
+    "rows_max": 1233926,
+    "rows_min": 314405,
+    "batches_over_90pct_cap": 62,
+    "decls_deciles": [
+     288,
+     357,
+     407,
+     438,
+     467,
+     518,
+     574,
+     620,
+     796
+    ],
+    "decls_mean": 523.8,
+    "decls_max": 2063,
+    "mixed_batches": 54,
+    "blocks_total": 571,
+    "imports_total": 40178,
+    "imports_deciles": [
+     346,
+     398,
+     439,
+     518,
+     587,
+     668,
+     738,
+     929,
+     1122
+    ],
+    "imports_mean": 637.7,
+    "imports_max": 1204,
+    "path_rows_max": 19083,
+    "link_compressions_max": 44838,
+    "link_compressions_deciles": [
+     14046,
+     16450,
+     18410,
+     20068,
+     22432,
+     26454,
+     30137,
+     35396,
+     41327
+    ],
+    "exports_max": 2063,
+    "scan_wall_total_s": 2660.1,
+    "scan_wall_max_batch_s": 152.5,
+    "joins": {
+     "binary J0": 31,
+     "binary J": 31,
+     "lift L->J0": 1
+    }
+   },
+   "size_as_premises": {
+    "batches": 77,
+    "covered": 37036,
+    "premises": 5549,
+    "excluded_total": 17394,
+    "excluded": {
+     "dependency: failure": 17218,
+     "uncovered": 148,
+     "recorder-defect": 27,
+     "not-attempted": 1
+    },
+    "imports_total": 52716,
+    "joins": {
+     "binary J0": 38,
+     "binary J": 38,
+     "lift L->J0": 1,
+     "lift J0->J": 1
+    }
+   },
+   "time_h": {
+    "low": {
+     "sequential": 2.69,
+     "parallel": {
+      "certs_overlapped": 2.06,
+      "two_proof_jobs": 1.84,
+      "ideal_cpu_fill": 1.67
+     },
+     "stages_s": {
+      "planning": 1347,
+      "certificate": 2314,
+      "kernel": 3289,
+      "link": 1325,
+      "join": 1417,
+      "final": 6
+     },
+     "max_k_cells_m": 172.7,
+     "max_k_mem_gib_linear_lower_bound": 14.7,
+     "max_k_job_s": 52.6
+    },
+    "mid": {
+     "sequential": 3.84,
+     "parallel": {
+      "certs_overlapped": 3.02,
+      "two_proof_jobs": 2.7,
+      "ideal_cpu_fill": 2.46
+     },
+     "stages_s": {
+      "planning": 2012,
+      "certificate": 2979,
+      "kernel": 5450,
+      "link": 1865,
+      "join": 1499,
+      "final": 6
+     },
+     "max_k_cells_m": 246.8,
+     "max_k_mem_gib_linear_lower_bound": 20.8,
+     "max_k_job_s": 87.3
+    },
+    "high": {
+     "sequential": 6.73,
+     "parallel": {
+      "certs_overlapped": 5.74,
+      "two_proof_jobs": 5.09,
+      "ideal_cpu_fill": 4.59
+     },
+     "stages_s": {
+      "planning": 2677,
+      "certificate": 3644,
+      "kernel": 12700,
+      "link": 3628,
+      "join": 1589,
+      "final": 6
+     },
+     "max_k_cells_m": 456.6,
+     "max_k_mem_gib_linear_lower_bound": 38.0,
+     "max_k_job_s": 203.8
+    }
+   },
+   "s1_overlay": {
+    "batches": 225,
+    "covered": 40134,
+    "excluded": {
+     "dependency: size": 14724,
+     "resource-limit": 5009,
+     "uncovered": 71,
+     "dependency: failure": 33,
+     "recorder-defect": 7,
+     "not-attempted": 1
+    },
+    "size_as_premises_covered": 54858,
+    "time_h": {
+     "low": 11.92,
+     "mid": 17.15,
+     "high": 28.69
+    }
+   }
+  }
+ },
+ "time_model": {
+  "scenarios": {
+   "low": {
+    "cert_f": 0.5,
+    "k_setup": 1e-05,
+    "k_prove": 0.12,
+    "cpr": 140,
+    "l_alpha": 0.5,
+    "j_alpha": 0.0,
+    "kw": 0.0
+   },
+   "mid": {
+    "cert_f": 0.75,
+    "k_setup": 1.5e-05,
+    "k_prove": 0.2,
+    "cpr": 200,
+    "l_alpha": 0.75,
+    "j_alpha": 0.25,
+    "kw": 0.75
+   },
+   "high": {
+    "cert_f": 1.0,
+    "k_setup": 2e-05,
+    "k_prove": 0.35,
+    "cpr": 370,
+    "l_alpha": 1.0,
+    "j_alpha": 0.5,
+    "kw": 1.5
+   }
+  },
+  "calibration_against_10_6": [
+   {
+    "unit": 4385,
+    "rows": 83645,
+    "cells_m": 24.2,
+    "measured_8t_loaded_s": 56.0,
+    "converted_16t_s": 31.2,
+    "model_with_measured_cells": {
+     "low": 23.3,
+     "mid": 25.5,
+     "high": 29.4
+    }
+   },
+   {
+    "unit": 4416,
+    "rows": 146490,
+    "cells_m": 31.0,
+    "measured_8t_loaded_s": 66.6,
+    "converted_16t_s": 37.0,
+    "model_with_measured_cells": {
+     "low": 24.7,
+     "mid": 27.8,
+     "high": 33.1
+    }
+   },
+   {
+    "unit": 4419,
+    "rows": 308925,
+    "cells_m": 45.5,
+    "measured_8t_loaded_s": 49.3,
+    "converted_16t_s": 27.4,
+    "model_with_measured_cells": {
+     "low": 28.1,
+     "mid": 33.2,
+     "high": 41.4
+    }
+   },
+   {
+    "unit": 4650,
+    "rows": 437979,
+    "cells_m": 92.3,
+    "measured_8t_loaded_s": 68.1,
+    "converted_16t_s": 37.9,
+    "model_with_measured_cells": {
+     "low": 35.0,
+     "mid": 44.5,
+     "high": 60.4
+    }
+   },
+   {
+    "unit": 4014,
+    "rows": 700826,
+    "cells_m": 93.8,
+    "measured_8t_loaded_s": 70.2,
+    "converted_16t_s": 39.0,
+    "model_with_measured_cells": {
+     "low": 37.8,
+     "mid": 48.7,
+     "high": 66.1
+    }
+   }
+  ]
+ }
+}
