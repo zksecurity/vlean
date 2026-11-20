@@ -189,7 +189,8 @@ impl Source {
     }
     pub fn emit(&mut self, indices: &[usize]) -> Result<vlean_cert::Certificate> {
         ensure!(
-            indices.last().is_some_and(|&i| i < self.decls.len()) && indices.windows(2).all(|p| p[0] < p[1]),
+            indices.last().is_some_and(|&i| i < self.decls.len())
+                && indices.windows(2).all(|p| p[0] < p[1]),
             "batch input order"
         );
         self.prefix(indices[0]);

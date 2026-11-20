@@ -782,28 +782,28 @@ compute paths.
 ### 7.8 Planner, pipeline and manifest (B3)
 
 The manifest is one versionless JSON object with fields `before`, `subtrees`,
-`batches`, `before_root` and `after_root`. A digest is an array of eight
+`batches`, `before_root` and `after_root`, with an optional `library_base` shape for composition. A digest is an array of eight
 unsigned integers below 2,013,265,921, in limb order. Each entry has a display
 string `name`, digests `address` and `info`, and `axioms`, an array of
 strictly increasing axiom addresses in section 6.4 order. Hash the list, triple
 and leaf as in sections 6.4–6.5. Use the recomputed theorem address and chosen
-axiom bound to identify an entry. Its array position identifies its occurrence.
+axiom bound to identify an entry. Select a batch occurrence by batch and entry index, or a base occurrence by its left-to-right entry index after expanding references.
 
 The before shape is a nonempty postorder array. Push E for `"empty"`, the entry
 leaf for `{"entry":entry}`, or the named subtree root for `{"subtree":digest}`.
 For `"branch"` pop right then left and push node(left,right). Each referenced
 digest has an expansion in `subtrees` with fields `root`, `role` (the planner
-writes `"base"` or `"assumptions"`) and `tree` (the same postfix grammar using
+writes one of `"base"` and `"assumptions"`) and `tree` (the same postfix grammar using
 only empty, entry and branch). Check the expansions against their roots and the
 before shape against before_root. Reject invalid limbs, unknown tokens, missing
 expansions, stack underflow and any final stack size other than one. The expansions
-make base-entry paths available within this document.
+make base-entry paths available within this document. Require exactly one expansion per distinct referenced digest, counting references in both shapes. Compare decoded trees by digest. JSON whitespace and alternative JSON spellings accepted by serde carry no identity.
 
 Each batch is a nonempty array of entries in K export order. Apply the canonical
 split of `docs/hashing.md` section 7 (largest power of two strictly below the
 length, singleton unchanged) to its leaves and then to the ordered batch roots.
 For a nonempty sequence the after tree is this library tree from E, otherwise
-node(before tree, library tree) from a nonempty base. Check after_root. Retain
+node(base tree, library tree) from a nonempty base. The base tree is `library_base` when present, otherwise `before`. Check after_root. Retain
 the children, select an occurrence, and read its sibling digests and direction
 bits upwards (section 7.1). A zero-batch plan has equal roots, no final proof,
 and cannot by itself be published as a proof. The planner emits no exportless batch.
@@ -842,7 +842,7 @@ separately verified E → M proof for the entire before root M. The result lists
 premises. The manifest's role labels convey no authority. For a mixed node(M,A),
 one can explicitly accept every entry, or use unary Replace with E → M inside
 node(E,A), then Extend the resulting transition with the library proof. In the
-latter publication the consumer reconstructs node(E,A) from A alone.
+latter publication, set `before` to node(E,A), `before_root` to its digest, and `library_base` to node(M,A). The consumer reconstructs node(E,A) from A alone. The ordinary B3 plan emits the uncomposed transition, with `library_base` omitted.
 
 ## 8. The kernel circuit K
 

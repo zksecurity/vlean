@@ -2,7 +2,7 @@
 use eyre::{ensure, OptionExt, Result};
 use p3_field::PrimeField32;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use vlean_hash as h;
 pub use vlean_verify::{Step, Words};
 pub fn digest(x: Words) -> Result<h::Digest> {
@@ -62,6 +62,9 @@ pub struct Subtree {
 #[serde(deny_unknown_fields)]
 pub struct Manifest {
     pub before: Vec<Token>,
+    /// The base present in the after tree when a prior transition was composed at publication.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub library_base: Option<Vec<Token>>,
     pub subtrees: Vec<Subtree>,
     pub before_root: Words,
     pub batches: Vec<Vec<Entry>>,
@@ -190,12 +193,42 @@ impl Arena {
         Ok(stack[0])
     }
     pub fn before(&mut self, m: &Manifest) -> Result<usize> {
+        let referenced: HashSet<_> = m
+            .before
+            .iter()
+            .chain(m.library_base.iter().flatten())
+            .filter_map(|t| {
+                if let Token::Subtree(w) = t {
+                    Some(*w)
+                } else {
+                    None
+                }
+            })
+            .collect();
+        let mut available = HashSet::new();
+        for t in &m.subtrees {
+            ensure!(
+                matches!(t.role.as_str(), "base" | "assumptions"),
+                "unknown subtree role"
+            );
+            ensure!(available.insert(t.root), "duplicate subtree expansion");
+        }
+        ensure!(
+            available == referenced,
+            "missing or unused subtree expansion"
+        );
         let i = self.decode(&m.before, &m.subtrees)?;
         ensure!(self.words(i) == m.before_root, "manifest before root");
         Ok(i)
     }
     pub fn read(&mut self, m: &Manifest) -> Result<usize> {
-        let before = self.before(m)?;
+        let before = match &m.library_base {
+            Some(ts) => {
+                Arena::default().before(m)?;
+                self.decode(ts, &m.subtrees)?
+            }
+            None => self.before(m)?,
+        };
         let xs = m
             .batches
             .iter()
@@ -222,7 +255,14 @@ impl Manifest {
         ensure!(index < xs.len(), "entry position");
         let mut a = Arena::default();
         let r = a.read(self)?;
-        let lib = if self.before_root == h::to_u32s(&h::empty()) {
+        let has_base = if let Some(ts) = &self.library_base {
+            let mut base = Arena::default();
+            let b = base.decode(ts, &self.subtrees)?;
+            base.nodes[b].digest != h::empty()
+        } else {
+            self.before_root != h::to_u32s(&h::empty())
+        };
+        let lib = if !has_base {
             r
         } else {
             a.nodes[r].children.ok_or_eyre("library subtree")?[1]
@@ -245,6 +285,35 @@ impl Manifest {
         let b = descend(lib, batch, self.batches.len());
         a.path(descend(b, index, xs.len()), r)
     }
+    /// Open the index-th base entry in left-to-right leaf order under the after root.
+    pub fn base_opening(&self, index: usize) -> Result<Vec<Step>> {
+        let mut a = Arena::default();
+        let r = a.read(self)?;
+        let ts = self.library_base.as_ref().unwrap_or(&self.before);
+        let mut base = Arena::default();
+        let b = base.decode(ts, &self.subtrees)?;
+        ensure!(base.nodes[b].digest != h::empty(), "empty library base");
+        let root = if self.batches.is_empty() {
+            r
+        } else {
+            a.nodes[r].children.unwrap()[0]
+        };
+        let mut stack = vec![root];
+        let mut pos = 0;
+        while let Some(i) = stack.pop() {
+            let n = &a.nodes[i];
+            if let Some([l, r]) = n.children {
+                stack.extend([r, l]);
+            } else if n.entry.is_some() {
+                if pos == index {
+                    return a.path(i, r);
+                }
+                pos += 1;
+            }
+        }
+        eyre::bail!("base entry position")
+    }
+    /// Open any occurrence of the core. Use a positional opening to distinguish duplicates.
     pub fn opening(&self, core: Words) -> Result<Vec<Step>> {
         let mut a = Arena::default();
         let r = a.read(self)?;

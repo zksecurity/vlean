@@ -135,6 +135,7 @@ fn assemble(
     }
     let mut manifest = Manifest {
         before,
+        library_base: None,
         subtrees,
         before_root: [0; 8],
         after_root: [0; 8],
@@ -366,6 +367,36 @@ mod tests {
             }
         }
         x
+    }
+    #[test]
+    fn composed_publication_and_repeated_base_occurrences() -> Result<()> {
+        let e = entry(9);
+        let w = h::to_u32s(&leaf(&e));
+        let empty = h::empty();
+        let base = h::node(&leaf(&e), &leaf(&e));
+        let batch = entry(10);
+        let after = h::node(&base, &leaf(&batch));
+        let mut m = Manifest {
+            before: vec![Token::Empty, Token::Subtree(w), Token::Branch],
+            library_base: Some(vec![Token::Subtree(w), Token::Subtree(w), Token::Branch]),
+            subtrees: vec![Subtree {
+                root: w,
+                role: "base".into(),
+                tree: vec![Token::Entry(e.clone())],
+            }],
+            before_root: h::to_u32s(&h::node(&empty, &leaf(&e))),
+            batches: vec![vec![batch.clone()]],
+            after_root: h::to_u32s(&after),
+        };
+        for i in 0..2 {
+            let path = m.base_opening(i)?;
+            assert_eq!(path[0].current_on_right, i == 1);
+            assert_eq!(fold(leaf(&e), &path), after);
+        }
+        assert_eq!(fold(leaf(&batch), &m.batch_opening(0, 0)?), after);
+        m.subtrees[0].role = "unknown".into();
+        assert!(m.base_opening(0).is_err());
+        Ok(())
     }
     #[test]
     fn canonical_library_anchors_and_every_opening() -> Result<()> {
