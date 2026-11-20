@@ -434,7 +434,7 @@ The table records the change in hash premises. The rule displays below use hashi
 
 | Rule or cooperating rule rows | v2 hash premise | S1 hash premise | Meaning of the conclusion |
 |---|---|---|---|
-| `block-type` | C: `c`; N: `count, i, params, u`; Ds: `specs` | `BlockType(root,u,params,count,i,c)` | — |
+| `block-type` | Supply one digest for the untagged chain of member specs and wrap it in the block header. | Supply exactly count ordered member-spec digests and absorb them from H(52,u,params,count). Check the member address against the resulting root. | The same member at position i belongs to the block with these parameters. |
 | `adm-direct`, `adm-direct-prop` | The internal constructor stream starts the spec at the name/type compression and the rule chain at the recursor type. Wrap both terminal digests. | Start the two streams at H(53,n) and the full H(70,…,K,n), absorb the same fields, and consume both final states. Bind K at the start to the value checked by the admission. | The constructor group publishes its existing inductive, constructor and recursor facts. |
 | `adm-family-block` | Wrap the final group spec chain. | Seed the group stream with the block header and require its final state to equal root. | The same span and group seal cover the ordered members. |
 | `adm-family`, `family-ctor` | Wrap the member spec and recursor chains, and start the block chain with the first member spec. | Seed the constructor streams with their complete spec and recursor headers. Absorb each completed spec into the running block state, including member zero. | Constructor position, target, rule item and published member facts retain their meanings. |
@@ -3048,7 +3048,7 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `nat-add-nil` | E: `a, b, sum` | `NatAdd(a,b,sum,0,0)` | — |
 | `nat-add-snoc` | E: `a, b, sum`; N: `carry, da, db, ds, i, next` | `NatAdd(a,b,sum,i+1,next)` | — |
 | `ctor-parent` | C: `c, k`; N: `i, j`; D: `root` | `CtorOf(k,c,j)` | — |
-| `block-type` | C: `c`; N: `count, i, params, u`; D: `chain` | `BlockType(root,u,params,count,i,c)` | — |
+| `block-type` | C: `c`; N: `count, i, params, u`; Ds: `specs` | `BlockType(root,u,params,count,i,c)` | — |
 | `pi-tail-nil` | E: `t` | `PiTail(t,0,t)` | — |
 | `pi-tail-step` | E: `body, t, tail`; N: `n` | `PiTail(t,n,tail)` | — |
 | `lam-tail-nil` | E: `t` | `LamTail(t,0,t)` | — |
