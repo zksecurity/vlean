@@ -247,7 +247,8 @@ the conclusion is conditional.
    and derivations held by the admission and store rows. This is the usual knowledge
    assumption for recursive STARK composition. It rests on knowledge soundness of the
    underlying STARK with its commitments and Fiat–Shamir transcript, correct in-circuit
-   verification under authenticated keys, and efficient composition of the extractors
+   verification under authenticated keys with the presence, public-value, cache, pre-hash and
+   consistency guarantees of section 10.16, and efficient composition of the extractors
    with controlled knowledge error over the whole tree. For unbounded depth the composition
    property is assumed, not proved here (decision 74, question 23). Instantiating the
    transcript with concrete Poseidon2 is heuristic. An extraction bound polynomial in
@@ -272,6 +273,7 @@ the exported kernel statement, its axiom bound and the accepted before tree
 to the authenticated public roots (section 10.14). Local verifier key generation relies on the circuit definitions in
 `vlean-circuit`, `vlean-link` and `vlean-join`.
 
+The recursion trust boundary includes the five bus properties in section 10.16.
 The trusted base includes the knowledge and composition assumptions of layer 1 at unbounded
 depth and the constructor, cross-construction, K-boundary and declaration-binding
 assumptions of section 7.4. Extraction and semantic correctness of K's rules are
@@ -3974,6 +3976,14 @@ by the parent or at the root. Induct along the finite child derivation extracted
 section 5.3, down to J0, L and K. The saturated profile selects the key checks. A
 J-to-J edge can have depth 2 at both ends.
 
+**B5 clarification.** The native STARK check starts the induction with the locally selected
+VK. On each edge, presence and the transcript-bound public-value sends authenticate the
+profile, inherited pins and statement roots. The consistency provision couples these reads
+to the selected arity. The cached-commitment send authenticates the child’s AIR 3 DAG cache;
+the pre-hash send independently authenticates its transcript prefix. At L, K has no cached
+main of its own. L’s authenticated AIR 3 cache fixes K’s DAG, and L’s stock AIR 0 receives
+K’s pre-hash. Both halves enter the argument (section 10.16).
+
 **1, statement.** Columns t,u,a (two-child Replace, unary Replace, Rearrange),
 k,nb[3],A0,B0,A1,B1. Partition the three flags, let v=t+u+a; first v=1,
 transition next.v=0. No last condition. Receive 16 (0,1,j,value) PVs for
@@ -4915,6 +4925,40 @@ drivers record those checks separately. Five B4 must-reject cases exercise the
 mixed proof without opt-in, an incorrect policy root, an incorrect before tree,
 an invalid `library_base` and an invalid explicit `after`. All five commands
 returned failure with the expected reason. Phase B records the demonstrated workflows. [Fixed-executable replays](docs/reports/b4-reproduction.json)
+
+### 10.16 Interface of the stock verifier that the argument relies on
+
+References below use OpenVM commit `df4e8c5`. Paths in the first four items are relative
+to `crates/recursion/src`; “shape” denotes `proof_shape/proof_shape/air.rs`. L and both
+joins enable continuations and L disables deferrals. All bus conclusions assume sound
+interaction balancing within the backend’s height bounds.
+
+1. **Presence.** Shape lines 226–251, 369–390 and 879–891 constrain the AIR selector,
+   per-proof permutation and summary row. Lines 299–312, 330–333 and 772–781 select
+   the VK’s PV count, force required AIRs present and send a PV segment only for a present
+   AIR of positive width. In `proof_shape/pvs/air.rs:83–113` each segment starts at
+   PV index zero, steps its index and transcript position together and consumes one
+   matching count at its end. An absent AIR supplies no such segment.
+2. **Public values.** `proof_shape/pvs/air.rs:115–148` sends two copies in continuation
+   mode with identical proof, AIR, index and value. The observation lookup uses that
+   same value. `transcript/transcript/air.rs:138–172,176–193` advances the position,
+   sends the absorbed state limbs at their indexed positions and constrains the permutation.
+   One copy serves the DAG’s public-value node, one the application. Completeness of
+   this accounting relies on one DAG node per used public variable.
+3. **Cached commitment.** Shape lines 299–305 and 356–363 select the AIR’s cache slots
+   and their global offset. Lines 440–496 and 514–525 chain the per-AIR transcript
+   positions. Lines 498–512 receive each present cache limb as an observation; lines
+   713–740 use those very columns for the PCS commitment and the indexed continuation
+   message, with the same presence gate.
+4. **Pre-hash.** Shape lines 527–537 receive the last cache slot on the summary row as
+   eight observations at positions 0 through 7. Lines 758–767 send the same slot on
+   the same row to the pre-hash bus. This is an in-circuit equality. The separate
+   read at lines 539–548 uses positions 8 through 15 on the minimum-cache AIR row.
+   The native observation order starts with the VK pre-hash (`proof_shape/mod.rs:161`).
+5. **Consistency.** In `crates/continuations/src/circuit/inner/verifier/air.rs:97–129,322–330`,
+   disabling deferrals sets the multiplicity factor to one. Valid rows form an indexed
+   prefix and each provides its consistency tuple once. In joins vlean’s Key AIR
+   supplies the corresponding provision on each valid child row (section 10.11).
 
 ## 11. Witness generation
 
