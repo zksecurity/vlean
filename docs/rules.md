@@ -2757,8 +2757,9 @@ define rule validity. Field-shape validation alone does not establish a derivati
 
 Every base field in a row is required, including when its value could be recovered from a store.
 No other base fields are allowed. Type codes below distinguish store id spaces: `E` expression,
-`L` level, `EA` expression array, `LA` level array, `C` slot, `AX` axiom set, `N` natural, `D`
-digest. All except `D` use `Field::Integer(u64)`; `D` uses `Field::Digest([u32; 8])`. Id-space
+`L` level, `EA` expression array, `LA` level array, `C` slot, `AX` axiom set, and `N` natural.
+Those fields use `Field::Integer(u64)`. A single digest (`D`) uses `Field::Digest([u32; 8])`
+and an ordered vector of digests (`Ds`) uses `Field::Digests(Vec<[u32; 8]>)`. Id-space
 membership, canonical digest limbs, integer bounds, and store relationships are A3/A4 checks.
 Primes in the paper are `_prime`. Case matters (`A`, `a`, `S`, `s` are distinct).
 
@@ -2826,7 +2827,7 @@ Store attributes and the axiom-set merge AIR likewise introduce no rule names.
 
 The conclusion and premise strings use the paper notation for human reference. They are not
 parsed as a DSL; the inventory's field names/types and premise order/omission guards are consumed
-by the shared schema API. `Ds` denotes an ordered vector of eight-limb digests. Validity checks implement sections 2 to 10.
+by the shared schema API. Validity checks implement sections 2 to 10.
 
 | Rule | Required base fields by type | Conclusion | Ranked premises in index order |
 |---|---|---|---|
