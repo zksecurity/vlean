@@ -85,7 +85,10 @@ fn run() -> Result<()> {
             let input = PathBuf::from(arg(&mut args, "export")?);
             let run = PathBuf::from(arg(&mut args, "run directory")?);
             if action == "run" {
-                vlean_plan::pipeline::execute(&std::env::current_exe()?, &input, &run)?
+                // Workers run in Linux systemd scopes. Keep executing the same inode
+                // even if the installed binary is replaced while a run is active.
+                let executable = PathBuf::from(format!("/proc/{}/exe", std::process::id()));
+                vlean_plan::pipeline::execute(&executable, &input, &run)?
             } else {
                 let stage = arg(&mut args, "stage")?;
                 let i = arg(&mut args, "index")?.parse()?;

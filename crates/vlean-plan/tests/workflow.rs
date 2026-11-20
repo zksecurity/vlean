@@ -1,12 +1,13 @@
 //! Real kernel, link and join proofs. Run in the scope documented in section 10.14.
-use eyre::{ensure, Result};
+use eyre::{ensure, Result, WrapErr};
 use openvm_stark_backend::{
     codec::Encode, proof::Proof, prover::DeviceDataTransporter, StarkEngine,
 };
 use p3_field::PrimeCharacteristicRing;
 use std::{
     fs::{self, File},
-    io::BufReader,
+    io::{BufReader, ErrorKind},
+    os::fd::AsRawFd,
     path::{Path, PathBuf},
     process::Command,
 };
@@ -18,17 +19,31 @@ use vlean_verify::{AcceptedNode, Component, Export, Opening, UserPolicy, Verifie
 fn name(s: &str) -> Vec<Component> {
     vec![Component::Str(s.to_owned())]
 }
-fn cli(args: &[&Path]) -> Result<String> {
-    let o = Command::new(env!("CARGO_BIN_EXE_vlean-plan"))
+fn cli(binary: &Path, args: &[&Path]) -> Result<String> {
+    let o = Command::new(binary)
         .args(args)
-        .output()?;
+        .output()
+        .wrap_err_with(|| format!("launch planner {binary:?} {args:?}"))?;
     ensure!(
         o.status.success(),
-        "{}\n{}",
+        "planner {args:?} exited with {}\n{}\n{}",
+        o.status,
         String::from_utf8_lossy(&o.stdout),
         String::from_utf8_lossy(&o.stderr)
     );
     Ok(String::from_utf8(o.stdout)?)
+}
+
+fn fresh_run(target: &Path) -> Result<PathBuf> {
+    for n in 0.. {
+        let run = target.join(format!("phase-a-workflow-{}-{n}", std::process::id()));
+        match fs::create_dir(&run) {
+            Ok(()) => return Ok(run),
+            Err(err) if err.kind() == ErrorKind::AlreadyExists => continue,
+            Err(err) => return Err(err).wrap_err_with(|| format!("create test directory {run:?}")),
+        }
+    }
+    unreachable!()
 }
 fn opening(m: &Manifest, b: usize, i: usize) -> Result<Opening> {
     let e = &m.batches[b][i];
@@ -56,20 +71,6 @@ fn other_key(run: &Path, plan: &Plan) -> Result<Vec<u8>> {
     pk.vk_pre_hash[0] += F::ONE;
     let vk = pk.get_vk();
     let e = Engine::new(pk.params.clone());
-    let dest = run.join("other-key.proof");
-    let check = |p: &Proof<SC>| {
-        e.verify(&vk, p)
-            .map_err(|e| eyre::eyre!("other key: {e:?}"))
-    };
-    if let Ok(buf) = fs::read(&dest) {
-        if let Ok(p) = Proof::<SC>::decode_from_bytes_using_vk(&vk.inner, &buf) {
-            if p.public_values[1][8..] == h::from_u32s(plan.manifest.after_root)
-                && check(&p).is_ok()
-            {
-                return Ok(buf);
-            }
-        }
-    }
     let children = n
         .children
         .iter()
@@ -84,10 +85,9 @@ fn other_key(run: &Path, plan: &Plan) -> Result<Vec<u8>> {
     let p = e
         .prove(&e.device().transport_pk_to_device(&pk), ctx)
         .map_err(|e| eyre::eyre!("{e:?}"))?;
-    check(&p)?;
-    let buf = p.encode_to_vec()?;
-    fs::write(dest, &buf)?;
-    Ok(buf)
+    e.verify(&vk, &p)
+        .map_err(|err| eyre::eyre!("other key: {err:?}"))?;
+    Ok(p.encode_to_vec()?)
 }
 #[test]
 fn verify_and_resume_phase_a() -> Result<()> {
@@ -97,7 +97,38 @@ fn verify_and_resume_phase_a() -> Result<()> {
     let target = std::env::var_os("CARGO_TARGET_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| dir.join("../../target"));
-    let run = target.join("b3/phase-a");
+    for fixture in [&input, &records] {
+        ensure!(fixture.is_file(), "missing workflow fixture {fixture:?}");
+    }
+    // Cargo supplies the planner. Pin its inode for all three CLI invocations.
+    // The verifier is the library linked into this test executable.
+    let planner =
+        File::open(env!("CARGO_BIN_EXE_vlean-plan")).wrap_err("open Cargo-built planner")?;
+    let binary = PathBuf::from(format!(
+        "/proc/{}/fd/{}",
+        std::process::id(),
+        planner.as_raw_fd()
+    ));
+    let scope = Command::new("systemd-run")
+        .args([
+            "--scope",
+            "-q",
+            "-p",
+            "MemoryMax=10G",
+            "-p",
+            "MemorySwapMax=0",
+            "true",
+        ])
+        .output()
+        .wrap_err("workflow requires systemd-run and cgroup v2 memory scopes")?;
+    ensure!(
+        scope.status.success(),
+        "workflow requires permission to start a memory-limited systemd scope: {}",
+        String::from_utf8_lossy(&scope.stderr)
+    );
+    let run = fresh_run(&target)?;
+    eprintln!("PhaseA workflow artifacts: {}", run.display());
+    let cli = |args: &[&Path]| cli(&binary, args);
     let p = Path::new;
     cli(&[
         p("plan"),
@@ -248,10 +279,6 @@ fn verify_and_resume_phase_a() -> Result<()> {
         );
         Ok(())
     };
-    let sample = run.join("assumed-theorem.proof");
-    if fs::read(&sample)
-        .ok()
-        .is_none_or(|buf| self_case(&buf).is_err())
     {
         let e = Engine::new(openvm_stark_sdk::config::app_params_with_100_bits_security(
             24,
@@ -268,7 +295,6 @@ fn verify_and_resume_phase_a() -> Result<()> {
             .prove(&[last], vlean_join::Mode::Replace(&[]))?
             .encode_to_vec()?;
         self_case(&proof)?;
-        fs::write(sample, proof)?;
     }
     policy.before.clear();
     let link = fs::read(run.join("links/0.proof"))?;
@@ -278,7 +304,6 @@ fn verify_and_resume_phase_a() -> Result<()> {
     assert!(reject(&policy, &w, &other).contains("root STARK"));
     fs::rename(&left_path, run.join("withheld-join.proof"))?;
     let report = cli(&[p("run"), &input, &run])?;
-    fs::write(run.join("resume.ndjson"), &report)?;
     let created = report
         .lines()
         .map(serde_json::from_str::<serde_json::Value>)
@@ -290,5 +315,6 @@ fn verify_and_resume_phase_a() -> Result<()> {
     assert_eq!(created[0]["stage"], "join");
     assert_eq!(created[0]["index"], left);
     verifier.verify(&export, &policy, &w, &readproof()?, None)?;
+    fs::remove_dir_all(&run).wrap_err_with(|| format!("remove completed workflow {run:?}"))?;
     Ok(())
 }
