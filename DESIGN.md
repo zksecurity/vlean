@@ -834,10 +834,25 @@ before and after roots, ordered import cores with paths to its before root, leaf
 digests, the canonical export root and the address, info and axiom-set digests of each export in K order.
 Its anchor has a digest, a path and the append/fill bit of section 10.12. Batch zero
 fills E or appends to the base. Successive right-child anchors maintain the
-canonical library shape of section 7.5. Replay candidate certificates before
-proving to obtain K's exact occurrence order, including implicit imports. Order
-the batch graph, split cyclic groups into indivisible admission units and retry.
-Reject a circuit opening above 256 levels. Strict mode removes failed, missing
+canonical library shape of section 7.5. Reject a circuit opening above 256 levels.
+
+An admission unit is one plain declaration or a whole inductive block, including
+its public types, constructors and recursors. K permits selective export because
+its conclusion speaks only about the exported leaves. The planner checks the
+complete public member sequence against the input so that readiness and strict
+exclusion apply to the same indivisible unit. A nested block's private shadow
+members stay inside K.
+
+For an executable plan, select eligible units in export order and replay each
+unit to discover implicit imports. `--first N` counts eligible units in this
+order. `--name` selects the unit containing the named public member. Pack the
+selected dependency graph in batches. A unit is ready once all required cores
+are in the base, an earlier batch or the current batch. Among ready units that
+fit the remaining budget, prefer a user of a current-batch export, then the
+earliest export-file index. Close the batch when every ready unit exceeds the
+remaining space. Replay each packed sequence to obtain K's exact import order
+and check its public exports. If replay fails, bisect in admission order and
+check each half against its actual before tree. Strict mode removes failed, missing
 and oversized units and their dependents. Assume mode keeps exactly the distinct externally imported cores missing from both
 the planned exports and the base, in input unit and export order. Failed or unselected
 entries unused by the plan retain their exclusion reasons. If the tree A
@@ -4460,8 +4475,10 @@ all 32 K and L pin limbs in the saved B1 output.
 
 **Implementation.** `vlean-plan` reads the section 11.15 unit records and the
 pinned export through `vlean-import`. The input universe consists of addressed
-declarations of section 3.3. Inductive families are indivisible. For simple
-declarations, pack units up to the requested rule rows and memory estimate.
+declarations of section 3.3. B3 packed consecutive simple declarations and gave
+each inductive family a separate batch. S2 packs any mixture of admission units
+that fit the budget, using the dependency order of section 7.8. Section 10.19
+gives the current budget, its calibration and the measured effect on `Init`.
 The historical B3 estimate for K in MiB was 1,700 + ceil(88 × (1,000,000 + 340 × rows) / 2²⁰).
 The fixed part covers the small K working set measured below. Per-AIR padding and
 the mix of rules determine actual usage. A swap-free cgroup enforces the budget
@@ -4470,9 +4487,11 @@ during certificate emission and K proving. Recursive stages use a 10 GiB limit.
 Coverage records match the export-file unit index and display name. An unindexed
 record can identify a unit by name when that spelling is unique in the export.
 The planner materializes and replays selected certificates before producing
-the roots. It retries smaller batches when the observed row count or a
-certificate boundary requires it. A stable topological order on actual import
-occurrences supplies each link's paths. The manifest records the address, info and axiom bound of each base and assumed
+the roots. Singleton replay supplies implicit dependency edges for executable
+plans. After packing, replay checks the exact boundary and actual resource fit.
+Bisection preserves successful subgroups and checks their imports against
+earlier exports or the base. Estimate mode uses the importer's syntactic edges
+and measured singleton row counts. The manifest records the address, info and axiom bound of each base and assumed
 entry. The consumer supplies its declaration interpretation independently. Artifact keys for certificates and K proofs
 are the hex limbs of compress(import chain, K export root). Each staged output
 is checked under local definitions and published by rename. A run lock protects
@@ -5265,6 +5284,70 @@ Workspace formatting and release Clippy with warnings denied passed. The
 independent vector checker matched all 139 fields in 81 cases, and a fresh
 key-tool run reproduced all 64 pin limbs in the table above.
 [Workspace checks, commands and commit list](docs/reports/s1-checks.json)
+
+### 10.19 Greedy admission batches (S2)
+
+K accepts multiple ordinary, mutual and nested inductive blocks in one proof.
+The container premises of a nested site, its copied members and its constructor
+seal use the provider's admission rank, or zero for an import. The block facts
+include the block root. The v3 member opening authenticates the same address
+for either slot role. Disjoint admission spans and strict premise ranks order
+these uses. Each nested expansion allocates a fresh private namespace. The
+emitter retains the namespaces until the batch is materialized and restores
+the frozen boundary, temporary constants, names and scratch store on success
+or error. K's export selection permits private admissions. Section 7.8 gives
+the planner's whole-public-unit policy.
+
+Three production K proofs exercise a nested block using its admitted
+container, two nested blocks, and a mixed batch with a plain user. Each
+certificate passed native reference replay. A forward container premise fails
+rank checking. A partial export passes native K replay and fails whole-unit
+validation in the plan. A separate regression exposed the native checker's
+ordering of address preparation: an ordinary family whose constructor mentions
+a previously admitted nested type needs the published address while hashing
+its specification. Replay now seeds these claims before hashing the families
+and checks them at the publication rows, as K does.
+
+**Calibration.** The following measurements used eight Rayon threads, one
+swap-free job at a time on the 16-core host. With the previous 10,240 MiB
+row fit, a 607,207-row allowance produced a 504,024-rule batch of 646 units
+and 763 exports. Emission took 23.96 s and 1.73 GiB. Trace preparation took
+18.78 s and produced 140,228,470 padded cells with maximum height 2¹⁸ and
+common stacked width nine. The K scope reached its 10 GiB limit and was
+killed after 46.94 s. There was no child proof to link.
+
+| 250,000 summed-row allowance | First batch | Second batch |
+|---|---:|---:|
+| Units / exports / external imports | 439 / 548 / 0 | 142 / 148 / 192 |
+| Certificate rule rows | 225,671 | 193,215 |
+| Padded K cells / common stacked width | 71,516,816 / 5 | 60,781,310 / 4 |
+| Maximum K height | 2¹⁷ | 2¹⁷ |
+| Certificate job s / peak GiB | 18.61 / 1.01 | 18.45 / 0.92 |
+| Pipeline K job s / peak GiB | 56.83 / 7.58 | 54.59 / 7.22 |
+| L job s / peak GiB | 33.56 / 3.96 | 32.85 / 3.87 |
+
+A binary J0 proved and verified the composition of these links in 34.87 s
+at 3.66 GiB. Its final query table had 295,448 live rows padded to the 2¹⁹
+ceiling. Its stacked widths were 97 common plus one cached, within 512.
+The ordinary binary composition needed no preliminary lifts. A separate
+real `Init` batch in assume mode exercised 1,500 exports and 1,120 imports.
+Its L job took 32.45 s at 3.88 GiB. The fixed L key has nine spare registered
+columns. Every measured L trace fit its 2²¹ height ceiling.
+
+**Budget and recovery.** The default requests 250,000 catalogue rule rows
+and 10,240 MiB. For R rule rows and X expression-store rows, estimate padded
+cells as 1,000,000 + 160R + 256X and reserve 1,700 + ceil(112 × cells / 2²⁰)
+MiB. The expression term accounts for the wide expression store: its arity-two
+table alone contributed 65,011,712 cells in the failed fit. An old record
+without X uses ceil(R/2). Accumulate both counts before testing a ready unit.
+Recheck the actual counts after replay. If the projection consumes at least
+half the memory available above the fixed reserve, construct the K traces
+with one reusable local verifying key and check the reserve against their
+actual padded cells. Bisect a group that fails this check. K workers check
+actual cells before proving every fresh certificate. These are empirical
+working-set reserves. On an unexpected memory failure, repeat the plan with
+the same inputs, selection and smaller `--rows` in the same directory, then
+run the pipeline. Boundary-keyed artifacts are validated on reuse.
 
 ## 11. Witness generation
 
@@ -7622,6 +7705,8 @@ Measured in the pinned Init export, the longest literal has 230 scalars
 | 85 | Status of rows 73, 76 and 78 to 81 | The 256-level cap of circuit paths and the absence of a convention for the before root of a library with several dependencies are accepted. The other choices of these rows are acceptable for now and stay unresolved: the user wants to revisit them | User, 2026-11-20 ("all decisions seem ok for now, but don't mark as resolved yet, I want to revisit. For sure the max 256 and no convention are fine") |
 | 86 | S1 boundary and vector format | Reserve tag 87 for the ordered import occurrences, bind their count in the initial header and absorb ZERO for zero occurrences. Open all three CORE steps at an L singleton. Add an imports vector kind. | Drafting choice by the S1 worker, not reviewed by the user |
 | 87 | Inline recursor metadata | Retain the seven inline INFO_REC fields and their cost. Accept the local-opening estimate in question 20 under the scoped assumption of section 7.4(c). The original figure assumed M=2^16. User, 2026-11-20, confirmed the decision after reviewing 2^92.3 at K’s M=2^28 range, 2^98.3 at M=2^16, and about 2^106.3 for a targeted second opening of an honestly admitted info. | User, 2026-11-20 ("ok whatever, document but it's fine 2^98") |
+| 88 | Greedy admission batches | “What if we construct a DAG and greedily allocate definitions that depend only on terms that are already in batches? No need to put them in order” and “I don't think there is anything wrong with checking multiple inductive declarations in the same batch”. | User, 2026-11-20 |
+| 89 | S2 placement, replay and budget | Prefer a fitting current-batch user, then export index. Replay whole public units and bisect in admission order. Budget for expression-store mix and actual padded cells under the measured reserve of section 10.19. | Drafting choice by the S2 worker, not reviewed by the user |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
 Rows 19 to 21, 23 to 29, 34, 37, 39, 40, 41, 42, 43, 44, 45, 51, 52, 57, and 73 were written into the draft without being put to the user as questions. They are the
