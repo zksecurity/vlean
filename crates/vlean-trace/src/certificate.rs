@@ -37,10 +37,10 @@ struct Addressed {
     name: c::Digest,
     axioms: Vec<c::Digest>,
 }
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub(crate) struct BlockOpening {
     pub address: c::Digest,
-    pub chain: c::Digest,
+    pub specs: std::sync::Arc<[c::Digest]>,
     pub universes: u64,
     pub params: u64,
     pub count: u64,
@@ -87,7 +87,7 @@ impl Boundary {
                         let block = &source.blocks[i as usize];
                         BlockOpening {
                             address: h::to_u32s(&block.address),
-                            chain: h::to_u32s(&block.spec_chain),
+                            specs: block.member_specs.iter().map(h::to_u32s).collect(),
                             universes: block.universes,
                             params: block.params,
                             count: block.types as u64,
@@ -108,7 +108,7 @@ impl Boundary {
     }
     pub(crate) fn block_opening(&self, name: N) -> R<BlockOpening> {
         self.get(name)?
-            .block
+            .block.clone()
             .ok_or_else(|| KernelError::operational("expected an inductive block address".into()))
     }
     pub(crate) fn digest_name(&self, name: N) -> R<h::Digest> {
@@ -204,12 +204,12 @@ impl Boundary {
             }
         }
         let u = copy.types[0].lparams.len() as u64;
-        let chain = h::block_spec_chain(&specs)?;
+        let members = specs.iter().map(h::ind_spec).collect::<h::Result<Vec<_>>>()?;
         let count = specs.len() as u64;
-        let root = h::block_address_from_chain(u, params, count, &chain)?;
+        let root = h::block_address_from_specs(u, params, &members)?;
         let block = BlockOpening {
             address: h::to_u32s(&root),
-            chain: h::to_u32s(&chain),
+            specs: members.iter().map(h::to_u32s).collect(),
             universes: u,
             params,
             count,
@@ -225,7 +225,7 @@ impl Boundary {
                 interface: member.clone(),
                 name: h::to_u32s(&name),
                 address: h::to_u32s(&h::member_address(&root, role, i, j)?),
-                block: Some(block),
+                block: Some(block.clone()),
                 info: None,
                 axioms: axioms.clone(),
             };
