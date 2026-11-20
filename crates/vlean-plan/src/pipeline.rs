@@ -28,10 +28,8 @@ fn load(run: &Path) -> Result<Plan> {
 }
 fn boundaries(plan: &Plan, i: usize) -> Result<(h::Digest, h::Digest)> {
     let b = &plan.batches[i];
-    let mut chain = h::ZERO;
-    for p in &b.imports {
-        chain = h::compress(&chain, &digest(p.core)?)
-    }
+    let cores = b.imports.iter().map(|p| digest(p.core)).collect::<Result<Vec<_>>>()?;
+    let chain = h::import_fold(&cores)?;
     let xs = plan.manifest.batches[i]
         .iter()
         .map(|e| e.core())
@@ -229,7 +227,7 @@ fn link(p: &Plan, run: &Path, i: usize, b: &Batch, dest: &Path) -> Result<bool> 
                         .export_payloads
                         .iter()
                         .copied()
-                        .map(digest)
+                        .map(|[address, info, axioms]| Ok([digest(address)?, digest(info)?, digest(axioms)?]))
                         .collect::<Result<Vec<_>>>()?,
                 },
             )

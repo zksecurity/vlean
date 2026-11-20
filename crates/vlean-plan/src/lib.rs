@@ -31,7 +31,7 @@ pub struct Batch {
     pub estimate_mib: u64,
     pub export_leaves: Vec<Words>,
     pub export_tree: Words,
-    pub export_payloads: Vec<Words>,
+    pub export_payloads: Vec<[Words; 3]>,
     pub before: Words,
     pub after: Words,
     pub anchor: Words,
@@ -213,7 +213,7 @@ fn assemble(
             export_payloads: b
                 .entries
                 .iter()
-                .map(|e| Ok(h::to_u32s(&e.payload()?)))
+                .map(|e| Ok(e.payload()?.map(|d| h::to_u32s(&d))))
                 .collect::<Result<_>>()?,
             before,
             after,

@@ -21,7 +21,7 @@ pub struct Entry {
     pub axioms: Vec<Words>,
 }
 impl Entry {
-    pub fn payload(&self) -> Result<h::Digest> {
+    pub fn payload(&self) -> Result<[h::Digest; 3]> {
         ensure!(self.axioms.windows(2).all(|x| x[0] < x[1]), "axiom order");
         let set = h::axiom_set(
             &self
@@ -31,16 +31,11 @@ impl Entry {
                 .map(digest)
                 .collect::<Result<Vec<_>>>()?,
         )?;
-        Ok(h::compress(
-            &h::compress(&digest(self.address)?, &digest(self.info)?),
-            &set,
-        ))
+        Ok([digest(self.address)?, digest(self.info)?, set])
     }
     pub fn core(&self) -> Result<h::Digest> {
-        Ok(h::compress(
-            &h::header(h::tag::CORE, &[])?,
-            &self.payload()?,
-        ))
+        let [address, info, axioms] = self.payload()?;
+        Ok(h::core(&address, &info, &axioms))
     }
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
