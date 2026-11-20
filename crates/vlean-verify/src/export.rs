@@ -8,7 +8,8 @@ use std::{
 };
 use vlean_hash::{self as h, Digest};
 
-type Table = HashMap<u64, Value>;
+// Keep the large term DAG in export form. Parse only nodes reached by a statement.
+type Table = HashMap<u64, Box<str>>;
 fn num(v: &Value) -> Result<u64> {
     v.as_u64().ok_or_eyre("expected unsigned integer")
 }
@@ -194,7 +195,10 @@ impl Export {
                     } else {
                         &mut s.levels
                     };
-                    ensure!(table.insert(id, row).is_none(), "duplicate term index");
+                    ensure!(
+                        table.insert(id, line.into_boxed_str()).is_none(),
+                        "duplicate term index"
+                    );
                 }
                 _ => {
                     let index = s.declarations.len();
@@ -432,10 +436,8 @@ impl<'a, 'e> Terms<'a, 'e> {
             return Ok(h);
         }
         let e = self.resolver.export;
-        let (key, v) = variant(
-            e.levels.get(&id).ok_or_eyre("unknown level")?,
-            &["param", "succ", "max", "imax"],
-        )?;
+        let row = serde_json::from_str(e.levels.get(&id).ok_or_eyre("unknown level")?)?;
+        let (key, v) = variant(&row, &["param", "succ", "max", "imax"])?;
         let mut child = |x: &Value| {
             let n = num(x)?;
             ensure!(n < id, "level order");
@@ -471,10 +473,13 @@ impl<'a, 'e> Terms<'a, 'e> {
             return Ok(h);
         }
         let e = self.resolver.export;
-        let (key, v) = variant(
+        let row = serde_json::from_str(
             e.expressions
                 .get(&id)
                 .ok_or_else(|| eyre!("unknown expression {id}"))?,
+        )?;
+        let (key, v) = variant(
+            &row,
             &[
                 "bvar", "sort", "app", "const", "lam", "forallE", "letE", "proj", "natVal",
                 "strVal", "mdata",
@@ -526,19 +531,25 @@ impl<'a, 'e> Terms<'a, 'e> {
 
 impl Export {
     pub(super) fn interpreted(&self, name: Digest) -> Result<h::AddrInfo> {
-        let decl = *self
+        Resolver::new(self).interpreted(name)
+    }
+}
+impl Resolver<'_> {
+    fn interpreted(&mut self, name: Digest) -> Result<h::AddrInfo> {
+        let export = self.export;
+        let decl = *export
             .by_name
             .get(&name)
             .ok_or_eyre("unknown assumed declaration")?;
-        let mut r = Resolver::new(self);
+
         let Decl::Member(i, role, _, _) = decl else {
             let Decl::Simple(i) = decl else {
                 unreachable!()
             };
-            return r.simple(i);
+            return self.simple(i);
         };
-        let address = r.address(name)?;
-        let d = &self.declarations[i].1;
+        let address = self.address(name)?;
+        let d = &export.declarations[i].1;
         let group = match role {
             h::role::INDUCTIVE => "types",
             h::role::CONSTRUCTOR => "ctors",
@@ -548,7 +559,7 @@ impl Export {
             .iter()
             .find(|m| {
                 num(&m["name"])
-                    .and_then(|id| self.name(id))
+                    .and_then(|id| export.name(id))
                     .is_ok_and(|n| n == name)
             })
             .ok_or_eyre("missing assumed block member")?;
@@ -559,7 +570,7 @@ impl Export {
         };
         let params = numbers(params)?;
         let u = params.len() as u64;
-        let mut terms = Terms::new(&mut r, params, HashMap::new())?;
+        let mut terms = Terms::new(self, params, HashMap::new())?;
         let ty = terms.expr(num(&m["type"])?)?;
         let np = num(&m["numParams"])?;
         let info = match role {
@@ -576,7 +587,7 @@ impl Export {
                 let mut rules = vec![];
                 for rule in array(&m["rules"])? {
                     rules.push(h::RecRule {
-                        ctor: terms.resolver.address(self.name(num(&rule["ctor"])?)?)?,
+                        ctor: terms.resolver.address(export.name(num(&rule["ctor"])?)?)?,
                         nfields: num(&rule["nfields"])?,
                         rhs: terms.expr(num(&rule["rhs"])?)?,
                     });
@@ -594,5 +605,47 @@ impl Export {
             }
         };
         Ok(h::AddrInfo { address, info })
+    }
+}
+
+#[cfg(test)]
+mod comparison {
+    use super::*;
+    use std::{fs::File, io::BufReader, path::Path};
+
+    #[test]
+    fn pinned_init_address_and_info() -> Result<()> {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/c3-native-init.ndjson");
+        if !path.exists() {
+            eprintln!("pinned Init export unavailable at {}", path.display());
+            return Ok(());
+        }
+        let mut importer = vlean_import::Import::new();
+        importer.read(BufReader::new(File::open(&path)?))?;
+        let expected = importer
+            .decls
+            .clone()
+            .into_iter()
+            .map(|d| {
+                (
+                    importer.name_digest(d.name),
+                    importer.name_string(d.name),
+                    h::AddrInfo {
+                        address: d.address,
+                        info: d.info,
+                    },
+                )
+            })
+            .collect::<Vec<_>>();
+        drop(importer);
+        let export = Export::read(BufReader::new(File::open(path)?))?;
+        let mut resolver = Resolver::new(&export);
+        assert_eq!(expected.len(), 59979);
+        for (name, display, expected) in expected {
+            let actual = resolver.interpreted(name)?;
+            assert_eq!(actual, expected, "{display}");
+            resolver.addresses.insert(name, actual.address);
+        }
+        Ok(())
     }
 }
