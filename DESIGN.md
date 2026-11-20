@@ -5020,7 +5020,18 @@ question: publishing recursor data does not require opening the type.
 The owner-authored row 83 records status when decided; current status appears
 at the top of this document. The model used here carries only the truncated
 output between steps. A generic full-state sponge bound is not assumed.
-The worker's subsequent variable-count estimate awaits independent assessment.
+The independent re-check confirmed the variable-count estimate in question 20.
+It distinguished freely chosen local digests from a digest anchored by an
+admission. The empty and direct admissions (`rule/inductive.rs`), family
+admissions (`rule/family.rs`) and original and auxiliary nested recursors
+(`rule/nested/publish.rs`) require the recursor type's ExprHash. The
+`block-type` rule opens the block address and supplies no recursor info.
+Section 7.2 also permits arbitrary before roots. Any argument based on an
+anchor must account for that case. The owner may retain the inline layout
+with an explicitly scoped binding assumption, or place the six non-length
+fields in a metadata block immediately after H(70,numRules). The latter
+costs one more permutation per INFO_REC and preserves scalar ranges.
+Neither choice changes the Lean judgments. The choice is pending.
 
 ## 11. Witness generation
 
@@ -7229,10 +7240,12 @@ Measured in the pinned Init export, the longest literal has 230 scalars
     count and requiring two allowed counts to agree. The latter admits a
     birthday effect on counts. With M candidate counts and h = 2R^5
     headers per count, the expected number of equal-count pairs in q
-    uniform candidate first halves is about q(q−1) M h²/(2N²), N=p^8.
-    This matters for the first absorption at a common output with an opaque
-    type. Equal-length local openings can then have identical remaining
+    candidate first halves from inversions at a common truncated output is about q(q−1) M h²/(2N²), N=p^8.
+    This concerns unanchored local openings whose type digest is opaque. Equal-length local openings can then have identical remaining
     rule items. For M=2^16, the pair scale N/(h sqrt(M)) is about 2^98.3.
+    M here selects a subset of allowed counts. The scalar-domain figure for
+    M=2^28 is 2^92.3 before trace limits. Prescribing the same k flag also
+    costs a constant factor. Neither estimate is an end-to-end measurement.
     This is an ideal-model estimate for local openings, not evidence of
     two admissible recursors or a false theorem. The concrete typed binding
     assumption and the treatment of variable headers need owner review.
