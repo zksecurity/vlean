@@ -15,7 +15,8 @@ rejects) are in section 11.14.
 
 The section 7 link is implemented in `crates/vlean-link`. Section 10.12 records the B1
 measurements. Section 10.13 records the section 7 join implementation and its measured fit. Decision 77 was
-confirmed by the user on 2026-11-19.
+confirmed by the user on 2026-11-19. The planner, scoped proving pipeline and native theorem
+verifier implement section 7.8. Section 10.14 records their measurements and independent review.
 
 This document records the architecture agreed in the initial design session. It is the single
 source of truth for the design and is written to be read without access to that session. The work
@@ -782,12 +783,14 @@ compute paths.
 ### 7.8 Planner, pipeline and manifest (B3)
 
 The manifest is one versionless JSON object with fields `before`, `subtrees`,
-`batches`, `before_root` and `after_root`, with an optional `library_base` shape for composition. A digest is an array of eight
+`batches`, `before_root` and `after_root`, with an optional `library_base` shape for
+composition. A digest is an array of eight
 unsigned integers below 2,013,265,921, in limb order. Each entry has a display
 string `name`, digests `address` and `info`, and `axioms`, an array of
 strictly increasing axiom addresses in section 6.4 order. Hash the list, triple
 and leaf as in sections 6.4–6.5. Use the recomputed theorem address and chosen
-axiom bound to identify an entry. Select a batch occurrence by batch and entry index, or a base occurrence by its left-to-right entry index after expanding references.
+axiom bound to identify an entry. Select a batch occurrence by batch and entry index. Select
+a base occurrence by its left-to-right entry index after expanding references.
 
 The before shape is a nonempty postorder array. Push E for `"empty"`, the entry
 leaf for `{"entry":entry}`, or the named subtree root for `{"subtree":digest}`.
@@ -797,19 +800,26 @@ writes one of `"base"` and `"assumptions"`) and `tree` (the same postfix grammar
 only empty, entry and branch). Check the expansions against their roots and the
 before shape against before_root. Reject invalid limbs, unknown tokens, missing
 expansions, stack underflow and any final stack size other than one. The expansions
-make base-entry paths available within this document. Require exactly one expansion per distinct referenced digest, counting references in both shapes. Compare decoded trees by digest. JSON whitespace and alternative JSON spellings accepted by serde carry no identity.
+make base-entry paths available within this document. Require exactly one expansion
+per distinct referenced digest in the two shapes together. Writers use strings
+for empty and branch. Readers also accept `{"empty":null}` and `{"branch":null}`.
+Only the reconstructed trees enter the commitment.
 
 Each batch is a nonempty array of entries in K export order. Apply the canonical
 split of `docs/hashing.md` section 7 (largest power of two strictly below the
 length, singleton unchanged) to its leaves and then to the ordered batch roots.
 For a nonempty sequence the after tree is this library tree from E, otherwise
-node(base tree, library tree) from a nonempty base. The base tree is `library_base` when present, otherwise `before`. Check after_root. Retain
+node(base tree, library tree) from a nonempty base. Use `library_base` when present and
+`before` otherwise. Check after_root. Retain
 the children, select an occurrence, and read its sibling digests and direction
 bits upwards (section 7.1). A zero-batch plan has equal roots, no final proof,
 and cannot by itself be published as a proof. The planner emits no exportless batch.
 
-The plan records budgeted admission units, exclusions and assumptions with
-reasons, export leaves and roots, and every section 10.12 witness. Batch zero
+The plan records ordered export-file unit indices, display names, rule-row counts,
+memory estimates, exclusions and assumptions with reasons. Each batch records its
+before and after roots, ordered import cores with paths to its before root, leaf
+digests, the canonical export root and each outer CORE payload in K export order.
+Its anchor has a digest, a path and the append/fill bit of section 10.12. Batch zero
 fills E or appends to the base. Successive right-child anchors maintain the
 canonical library shape of section 7.5. Replay candidate certificates before
 proving to obtain K's exact occurrence order, including implicit imports. Order
@@ -828,8 +838,8 @@ stores certificates/ and kernel/ by K boundary commitments, links/ and joins/ by
 plan index, and final.proof. Execute one job at a time inside a swap-free memory
 scope. Check the certificate by replay and each proof natively under local keys
 against the planned statement before rename. Repeat these checks to resume.
-Record a failed unit in the coverage input and replan in the same directory to
-reuse K proofs with matching boundaries.
+Replan in the same directory with `--failed-unit NAME` or a revised coverage
+record to reuse K proofs with matching boundaries.
 
 The native verifier takes the consumer's selected publication root, theorem and
 kernel export, allowed axioms named in that export, the opening and final proof.
@@ -842,7 +852,9 @@ separately verified E → M proof for the entire before root M. The result lists
 premises. The manifest's role labels convey no authority. For a mixed node(M,A),
 one can explicitly accept every entry, or use unary Replace with E → M inside
 node(E,A), then Extend the resulting transition with the library proof. In the
-latter publication, set `before` to node(E,A), `before_root` to its digest, and `library_base` to node(M,A). The consumer reconstructs node(E,A) from A alone. The ordinary B3 plan emits the uncomposed transition, with `library_base` omitted.
+latter publication set `before` to node(E,A), `before_root` to its digest, and
+`library_base` to node(M,A). The consumer reconstructs node(E,A) from A alone.
+The ordinary B3 plan emits the uncomposed transition with `library_base` omitted.
 
 ## 8. The kernel circuit K
 
@@ -4419,6 +4431,159 @@ Rust test thread and the workspace used two. The workspace format check and
 release all-target Clippy with warnings denied passed. The Python checker
 matched all 136 fields in 78 hash vectors. The release keys example reproduced
 all 32 K and L pin limbs in the saved B1 output.
+
+### 10.14 Planner, pipeline and verifier: implementation and measurements (B3)
+
+**Implementation.** `vlean-plan` reads the section 11.15 unit records and the
+pinned export through `vlean-import`. The input universe consists of addressed
+declarations of section 3.3. Inductive families are indivisible. For simple
+declarations, pack units up to the requested rule rows and memory estimate.
+The estimate for K in MiB is 1,700 + ceil(88 × (1,000,000 + 340 × rows) / 2²⁰).
+The fixed part covers the small K working set measured below. Per-AIR padding and
+the mix of rules determine actual usage. A swap-free cgroup enforces the budget
+during certificate emission and K proving. Recursive stages use a 10 GiB limit.
+
+The planner materializes and replays selected certificates before producing
+the roots. It retries smaller batches when the observed row count or a
+certificate boundary requires it. A stable topological order on actual import
+occurrences supplies each link's paths. Base and assumed entries retain their
+interpretations in the manifest. Artifact keys for certificates and K proofs
+are the hex limbs of compress(import chain, K export root). Each staged output
+is checked under local definitions and published by rename. A run lock protects
+the plan and artifacts. The pipeline can recover the manifest from the durable
+plan and validates each existing artifact on resume.
+
+**Trust model.** The proof producer controls the plan, opening, manifest and
+proof bytes. The consumer selects the expected root, supplies the kernel-level
+export, names the allowed axioms and selects the before-root evidence.
+`vlean-verify` hashes the selected statement and its address dependencies.
+Its production dependencies exclude the importer, reference checker and planner.
+The comparative interface test uses the importer as a dev dependency only.
+Serde JSON's arbitrary-precision number feature is unified across the workspace
+build so numeric Lean name components survive parsing exactly.
+
+Join key generation constructs K from local circuit definitions, records its
+pin and builds L, J0 and the recursive fixed point. The root check derives the
+three recursive pins from those keys and identifies the allowed initialized
+pairs from the layer and depth. The inspection API compares both limbs arrays
+of a supplied link's K pin with the recorded pair. The root check returns an
+`AuthenticatedRoots` value with the accepted before basis and both checked
+roots. Only that value has the low-level opening method. The theorem verifier
+performs the export and allowlist checks itself and opens the verified after
+root. Results include the axiom upper bound by name, the policy, the computed
+statement digests, the conditional flag, the assumption-tree interpretation
+and its recomputed triples. Any assumed entry, including a theorem, is an
+explicit premise of the result.
+
+**Init dry runs.** The 15 saved scans, their SHA-256 digests, per-reason counts,
+both roots, timings and peak RSS are in `docs/reports/b3-plan-init.json`.
+Each run accounts for 59,979 declarations. A binary join and a unary lift
+are counted separately. The depth counts edges from the final root.
+
+| Mode | Row budget | K MiB | Batches / links | Covered | Excluded | Assumed | Depth | Max / median import | Max anchor | Binary joins | Lifts |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| strict | 32 | 2048 | 79 | 168 | 59,811 | 0 | 10 | 10 / 9 | 5 | 78 | 1 |
+| assume | 32 | 2048 | 562 | 761 | 0 | 59,218 | 17 | 17 / 17 | 9 | 561 | 1 |
+| strict | 128 | 4096 | 97 | 264 | 59,715 | 0 | 10 | 10 / 8 | 5 | 96 | 2 |
+| assume | 128 | 4096 | 2,715 | 3,935 | 0 | 56,044 | 17 | 17 / 17 | 11 | 2,714 | 1 |
+
+**Real proofs.** PhaseA has four batches containing 3, 1, 3 and 3 declarations.
+Their replayed rule-row counts are 33, 43, 70 and 26. They have 0, 1, 2 and 1
+imports. The library starts at E. Two J0 proofs and one J proof compose four L
+proofs. The fresh run spent 392.49 seconds in sequential jobs including native
+validation, before process-launch overhead. Peaks below are individual cgroup
+peaks in bytes. Sizes sum the encoded artifacts in each stage.
+
+| Stage | Count | Job seconds | Max scope bytes | Artifact bytes |
+|---|---:|---:|---:|---:|
+| Certificates | 4 | 0.012 | 1,564,672 | 40,601 |
+| K | 4 | 141.281 | 1,795,850,240 | 1,831,000 |
+| L | 4 | 114.503 | 3,712,323,584 | 1,893,144 |
+| J0 and J | 3 | 126.778 | 3,942,043,648 | 1,659,998 |
+| Final publication and check | 1 | 9.914 | 576,450,560 | 430,122 |
+
+With `tests/lean/PhaseA.ndjson`, the publication and the independent policy
+below, the native verifier authenticated `useAxiom` unconditionally from E.
+The axiom bound contained `baseP` and `baseProof`. Local key generation and
+verification took 9.98 seconds, peak RSS 567,404 KiB. The same right-half
+statement also verifies with a closed prior proof or the complete four-entry
+left assumption tree. Only the latter check reports those four premises.
+
+**Reproduction.** Run from the checkout root with the saved Init export and
+coverage files identified in the report. The coverage inputs are read-only.
+
+```sh
+export CARGO_TARGET_DIR=/root/vlean/target CARGO_BUILD_JOBS=8 RAYON_NUM_THREADS=8
+export RUST_TEST_THREADS=2
+free -h
+cargo build --release -p vlean-plan -p vlean-verify
+mkdir -p target/b3
+python3 scripts/b3-plan-init.py > target/b3/reproduced.json
+
+run=target/b3/phase-a
+input=tests/lean/PhaseA.ndjson
+target/release/vlean-plan plan "$input" "$run" --strict --rows 80 --memory-mib 10240 \
+  --coverage crates/vlean-plan/tests/data/phase-a.ndjson
+target/release/vlean-plan run "$input" "$run"
+target/release/vlean-plan opening "$run/manifest.json" 2 2 >target/b3/useAxiom.opening.json
+cat >target/b3/useAxiom.policy.json <<'JSON'
+{"root":[1103410160,754519716,846784983,1589530754,572656352,1544477011,741687518,462599486],"theorem":[{"str":"useAxiom"}],"allowed_axioms":[[{"str":"baseP"}],[{"str":"baseProof"}]],"before":[]}
+JSON
+target/release/vlean-verify "$input" target/b3/useAxiom.policy.json \
+  target/b3/useAxiom.opening.json "$run/final.proof"
+
+mv "$run/joins/4.proof" "$run/withheld-join.proof"
+target/release/vlean-plan run "$input" "$run" >"$run/resume.ndjson"
+cargo run --release -p vlean-join --example keys >target/b3/current-keys.json
+cmp target/b3/current-keys.json target/b2-record/verified-keys.json
+```
+
+The keys example reproduced the complete B2 key report, including all 64 pin
+limbs. A separately generated K with the same frame and a 15-bit range table
+produces a genuine link prover with a different K cache. The pin check rejects it.
+The real-proof workflow also checks a proof authenticated by a distinct transcript
+key, an L proof, an unaccepted before root, mismatched prior evidence, an address
+mismatch, an axiom digest mismatch, an axiom outside the allowlist and a path
+ending at a different root. The independent planner oracle builds the entire tree
+from the manifest, checks each intermediate root and both anchor folds, and opens
+every entry for one through nine batches with and without a base.
+
+**Review.** Claude Opus 5.5 independently read the verifier at `f4654f1` and
+the publication specification at `9e3c922`, then re-checked both at `1743625`.
+
+- The verifier review identified raw axiom digests in the policy and unreported
+  conditional premises. The verifier now resolves axiom names from the consumer's
+  export, checks their declaration kind and reports the bound alongside the
+  allowlist and the interpreted assumption tree. The selected publication root
+  remains an independent cross-check. Tests exercise canonical limbs and axiom
+  order, the three before-root routes and the must-reject cases above.
+- The re-check asked for positive conditional verification, invalid prior proofs
+  and rejection of mixed prior/assumption evidence. The real PhaseA test exercises
+  each. The interface test compares all interpreted declaration kinds in three
+  real exports, including nested inductive families and recursor rules. The
+  authenticated token records its before basis, and the prehashed opening method
+  documents its caller's responsibility for the statement and axiom policy.
+  The verifier retains the actual triples and labels its axiom list as an upper bound.
+- The verifier reviews also identified permissive input parsing, numeric name
+  precision and the pin cache's dependence on deterministic key generation.
+  The reader checks the leading format header, object fields, duplicate keys,
+  decimal names and mutual-block parameters. Kernel-irrelevant exporter metadata
+  and reducibility hints can be skipped. Numeric components use exact integers.
+  The key-generation API documents the unique partner for each generated join key
+  and exposes soundness bits through a read-only accessor.
+- The manifest review requested base-digest references, complete expansions and
+  independent verification routes for prior proofs and mixed assumptions.
+  Section 7.8 supplies the grammar and distinguishes the published before shape
+  from the base retained in a composed after tree. Empty, singleton, zero-batch
+  and duplicate-entry cases have explicit semantics. The native verifier selects
+  premises independently of role labels. The section cites the canonical split,
+  states the 256-level circuit limit and specifies root comparisons and parsing.
+- The publication re-check identified ambiguous mixed-base roots, duplicate
+  base occurrences, unused or repeated expansions and permissive role labels.
+  The optional `library_base` records the retained base. The manifest reader
+  checks both shapes and the reference set, validates roles, and returns openings
+  by occurrence. The composed-publication test opens both copies of a repeated
+  base entry and a new library entry under the same recomputed after root.
 
 ## 11. Witness generation
 
