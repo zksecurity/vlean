@@ -146,6 +146,44 @@ fn main() -> Result<()> {
         let names = (0..traces.len())
             .map(|i| circuit.air_name(i).unwrap().to_owned())
             .collect();
+        let live_rows = |rule| {
+            let (air, selector) = circuit.locate(rule).unwrap();
+            traces[air].as_ref().map_or(0, |trace| {
+                trace
+                    .matrix
+                    .values
+                    .chunks_exact(trace.matrix.width)
+                    .filter(|row| row[selector.unwrap_or(0)] == vlean_spike::F::ONE)
+                    .count()
+            })
+        };
+        let mut openings = std::collections::BTreeSet::new();
+        for row in cert.rules.iter().filter(|r| r.rule == "block-type") {
+            let [u, params, count] = ["u", "params", "count"].map(|key| match row.fields[key] {
+                vlean_cert::Field::Integer(n) => n,
+                _ => unreachable!("checked natural field"),
+            });
+            let vlean_cert::Field::Digests(specs) = &row.fields["specs"] else {
+                unreachable!("checked block opening");
+            };
+            openings.insert((u, params, count, specs));
+        }
+        let absorptions: usize = openings.iter().map(|(_, _, _, specs)| specs.len()).sum();
+        let prefix_rows = live_rows("block-spec-prefix");
+        ensure!(
+            prefix_rows == openings.len() + absorptions,
+            "block prefix row count"
+        );
+        println!(
+            "{}",
+            json!({
+                "certificate_rule_rows": cert.rules.len(),
+                "block_type_rows_and_terminal_lookups": live_rows("block-type"),
+                "distinct_block_openings": openings.len(),
+                "block_spec_prefix_rows": prefix_rows,
+                "block_spec_absorptions_and_recursive_lookups": absorptions,
+            })
+        );
         drop(cert);
         let ctx = ProvingContext::new(
             traces
