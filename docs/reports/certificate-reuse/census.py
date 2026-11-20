@@ -115,6 +115,8 @@ def count(path, schemas):
                 fact = (name, rank, tuple(sorted(fields.items())))
             else:
                 relation, args = spec
+                if relation == "NestedVisit" and fields["original"] == 1:
+                    fields["local_sources"] = fields["recipe"] = 0
                 terms = []
                 for arg in args:
                     values = [fields[x] if isinstance(x, str) else x for x in arg]

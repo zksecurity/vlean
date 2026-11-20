@@ -160,7 +160,15 @@ impl Recording {
                 return Ok((r.fresh(tc, ty, d)?, d));
             }
             r.validate_local_type(tc, ty, d)?;
-            let key = r.key("binder witness", &[], vec![u64::from(ty), d]);
+            // The kernel local carries this exact raw type, interpreted in the
+            // referring row's scope. Reuse the handle as well as the wire identity
+            // so optional premises comparing expressions in one scope agree.
+            let key = MemoKey {
+                relation: "binder witness",
+                scope: Vec::new(),
+                source_scope: Vec::new(),
+                args: vec![u64::from(ty), d],
+            };
             if let Some(&e) = r.memo.get(&key) {
                 return Ok((e as E, d));
             }

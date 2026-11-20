@@ -5564,6 +5564,28 @@ typing shortcuts. The recorder tests exercise positional renaming, reordered
 source and target scopes, a full row buffer, child commit followed by parent
 rollback, and an invalid admission between successful uses.
 
+In the implementation review, Claude Opus 5.5 checked the ordinary bus
+projections, free-variable identities, exclusions, rank floors and transaction
+ownership against reference replay. Two findings led to changes. A missed fact
+is now inserted only after its provider row is appended, including when a
+depth-zero push reaches the cap. Opening a binder with the same raw domain and
+depth now reuses the kernel local across scopes after checking that domain in
+the new scope. Every optional expression comparison uses a single field scope.
+Within that scope positional translation is injective on raw terms, since a
+parameter position identifies one name, constructors are interned and an
+opening identifies its domain and depth. Raw optional-premise decisions
+therefore agree with their wire guards. The tests cover the two-scope opening.
+
+The review also identified two masked fields of a nested visit. Both K and
+reference replay use zero for the local sources and recipe of an original
+member. The recorder and wire census now apply that mask. The nested-heavy
+fixture exercises original and copied members. The lenient inequality and
+equality switches can supply a missing rank to a must-reject case. The fallbacks
+return that rank to the calling row without inserting an invented provider.
+The existing negative tests check the named violated rule or missing premise.
+The review found the positive type shortcut copies the deciding port's options,
+eager-reduction flag and parameter context.
+
 The historical S2 planner's 20 kernel certificates contain 4,084,892 rule rows.
 Their displayed conclusion tuples repeat 190,399 times by wire identity. A
 comparison on six typical units attributes 1,925 additional structural matches
@@ -5785,7 +5807,8 @@ and 1,179 distinct conclusions. These supplied measurements were not remeasured 
 The 75 unused ranked rows measure reachability, not redundancy of reachable derivations.
 Attempt/rollback backtracking is unbounded. The row budget counts live rows, so it
 bounds neither search time nor total work; selected mode has no default budget.
-`Materializer::slot` scans every rule row once per slot. Section 11.17 records later recorder measurements. Section 10.20 describes the
+The historical `Materializer::slot` scanned every rule row once per slot. Section
+11.17 records the subsequent slot index and recorder measurements. Section 10.20 describes the
 current provider lifetime. The recorder does not cache failed searches.
 
 These are internal events translated by the delivered A2 materializer (section 11.8). Each

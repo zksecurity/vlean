@@ -18,7 +18,12 @@ pub(crate) fn conclusion(
     };
     let schema = vlean_cert::schema::catalog().rule(&row.rule).unwrap();
     let mut args = Vec::with_capacity(fields.len());
+    let original_visit = bus == "NestedVisit" && row.fields["original"] == Field::Integer(1);
     for &field in fields {
+        if original_visit && matches!(field, "local_sources" | "recipe") {
+            args.push(0);
+            continue;
+        }
         match row.fields.get(field) {
             Some(Field::Integer(n)) => {
                 let sort = match schema.fields[field] {
@@ -69,22 +74,21 @@ impl Providers {
         self.facts.truncate(mark.1);
         self.typed.truncate(mark.2);
     }
-    pub(super) fn record(&mut self, event: &RecordedRule, data: &Inputs<'_>) -> R<Option<u64>> {
-        let fact = conclusion(&event.instance, |name, sort, raw| {
+    pub(super) fn fact(&mut self, event: &RecordedRule, data: &Inputs<'_>) -> R<Option<Fact>> {
+        conclusion(&event.instance, |name, sort, raw| {
             self.ids.id(sort, raw, event.field_scope(name)?, data)
-        })?;
-        if let Some(fact) = fact {
-            if matches!(fact.0, "Check" | "Infer") {
-                self.typed.insert((fact.0, fact.1[0]));
-            }
-            match self.facts.entry(fact) {
-                indexmap::map::Entry::Occupied(e) => return Ok(Some(*e.get())),
-                indexmap::map::Entry::Vacant(e) => {
-                    e.insert(event.instance.rank.unwrap_or(0));
-                }
-            }
+        })
+    }
+
+    pub(super) fn rank(&self, fact: &Fact) -> Option<u64> {
+        self.facts.get(fact).copied()
+    }
+
+    pub(super) fn insert(&mut self, fact: Fact, rank: u64) {
+        if matches!(fact.0, "Check" | "Infer") {
+            self.typed.insert((fact.0, fact.1[0]));
         }
-        Ok(None)
+        self.facts.insert(fact, rank);
     }
 }
 
@@ -216,6 +220,15 @@ mod tests {
                 "eliminateEmpty",
             ],
         ));
+        let nested = emit(
+            include_str!("../../../../tests/lean/NestedAdmission.ndjson"),
+            &["Rose", "Repeated", "SiteRose"],
+        );
+        assert!(nested
+            .rules
+            .iter()
+            .any(|row| row.rule == "nested-visit-step"));
+        assert_unique(&nested);
     }
 
     #[test]
@@ -373,9 +386,12 @@ mod tests {
                 .instance
                 .fields
                 .insert("specs".into(), Field::Digests(vec![[limb; 8]]));
-            assert_eq!(providers.record(&event, &data).unwrap(), None);
+            let fact = providers.fact(&event, &data).unwrap().unwrap();
+            assert_eq!(providers.rank(&fact), None);
+            providers.insert(fact, 0);
         }
-        assert_eq!(providers.record(&event, &data).unwrap(), Some(0));
+        let fact = providers.fact(&event, &data).unwrap().unwrap();
+        assert_eq!(providers.rank(&fact), Some(0));
     }
 
     #[test]
@@ -401,6 +417,50 @@ mod tests {
         assert_ne!(r.expression_id(&tc, a).unwrap(), first);
         r.set_scope(vec![17]);
         assert_eq!(r.expression_id(&tc, a).unwrap(), first);
+    }
+
+    #[test]
+    fn a_refused_push_at_depth_zero_never_installs_a_provider() {
+        let (mut env, _) = crate::env::load(Cursor::new("")).unwrap();
+        let tc = TypeChecker::new(
+            &mut env,
+            crate::tc::Options {
+                unfold_theorems: false,
+            },
+        );
+        let mut r = Recording::for_certificate();
+        r.set_row_limit(Some(0));
+        let fields = &[("xs", 0), ("d", 0)];
+        assert!(r
+            .provide_structural(&tc, "locals-after-nil", fields)
+            .is_err());
+        assert!(r.providers.facts.is_empty());
+        r.set_row_limit(None);
+        r.provide_structural(&tc, "locals-after-nil", fields)
+            .unwrap();
+        assert_eq!(r.rules.len(), 1);
+    }
+
+    #[test]
+    fn a_private_witness_for_the_same_raw_domain_preserves_optional_premise_guards() {
+        let (mut env, _) = crate::env::load(Cursor::new("")).unwrap();
+        let ty = env.store.sort(0);
+        let mut tc = TypeChecker::new(
+            &mut env,
+            crate::tc::Options {
+                unfold_theorems: false,
+            },
+        );
+        let mut r = Recording::for_certificate();
+        r.set_scope(vec![17]);
+        let (a, _) = r.proof_binder(&mut tc, ty, &[ty]).unwrap();
+        r.set_scope(vec![19]);
+        let (b, _) = r.proof_binder(&mut tc, ty, &[ty]).unwrap();
+        assert_eq!(a, b);
+        let mut premises = Vec::new();
+        r.optional_eq(&mut tc, a, b, 0, &mut premises).unwrap();
+        r.optional_red(a, b, None, 1, &mut premises).unwrap();
+        assert!(premises.is_empty());
     }
 
     #[test]

@@ -263,6 +263,7 @@ impl Recording {
             scope: self.scope.clone(),
             source_scope: context.1.map(<[_]>::to_vec),
         };
+        let mut fact = None;
         if let Some(tc) = context.0.filter(|_| self.certificate) {
             let data = identity::Inputs {
                 store: &tc.env.store,
@@ -271,7 +272,8 @@ impl Recording {
                 expressions: &self.expression_arrays,
                 levels: &self.level_arrays,
             };
-            if let Some(previous) = self.providers.record(&event, &data)? {
+            fact = self.providers.fact(&event, &data)?;
+            if let Some(previous) = fact.as_ref().and_then(|f| self.providers.rank(f)) {
                 self.validate_events(tc, std::slice::from_ref(&event))?;
                 return Ok(previous);
             }
@@ -287,6 +289,9 @@ impl Recording {
             )));
         }
         self.rules.push(event);
+        if let Some(fact) = fact {
+            self.providers.insert(fact, rank.unwrap_or(0));
+        }
         Ok(rank.unwrap_or(0))
     }
     #[cfg(test)]
