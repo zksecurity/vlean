@@ -230,19 +230,18 @@ The coordinator moved step 9 ahead of steps 6 to 8 after the step 5 cap retries 
       link's actual K cache. Unary lifts with an empty path preserve both roots.
       Section 10.13 records the Init measurements, mixed depths in both orders,
       four-batch native closure, must-reject fixtures and all 940 single deletions.
-- [ ] **14. Planner and native verifier** (B3), with batches by budget (decision 57).
-      The B3 implementation and scoped PhaseA proof are complete (section 10.14). The
-      historical decision 63 measurement remains open. Both earlier near-million-row
-      K candidates reached 14 GiB (section 10.6). The B3 run was limited to 10 GiB.
-      Measure peak memory for an exclusive-machine K proof near one million rule rows, then run its pass-through and two-child level. Repeat the link measurement at the chosen row and memory budgets. Check B2 capacity at key generation (DESIGN section 10.5, decision 63).
-- [x] **15. Multi-batch root** (B4) on selected Init declarations, including extensions and merging.
-- [ ] **16. Independent soundness review of link and join** against `DESIGN.md` sections 7.4
-      and 12.
-- [ ] **17. `Init` root.** A real CPU proof of every `Init` batch, each export root checked
-      against the importer, linked and joined to one root; a sample theorem checked by the native
-      verifier against pinned key commitments. The root is provisional while decision 38 is open.
-- [ ] **18. Mathlib sample.** AIR debugger and real proofs on a sample and on the largest
-      declarations that fit; the command that proves all of Mathlib is documented, not run.
+- [ ] **14. Decision 63 sizing measurement.** Phase B3 replaced the planner and native
+      verifier part. B1/B2 measured the current recursion keys. An exclusive high-memory
+      K proof near one million rule rows and its pass-through, link and two-child measurements
+      at the selected budgets remain open. The earlier K candidates reached 14 GiB.
+- [x] **15. Multi-batch root.** Replaced by the B4 demonstrations on selected Init declarations.
+- [x] **16. Independent review.** Replaced by B5 (DESIGN sections 10.16–10.17).
+- [ ] **17. Full `Init` root.** B4 estimated partitions and proved selected declarations.
+      Proving every batch, checking each export root and checking a sample theorem against
+      the composed root remain open. The root is provisional while decision 38 is open.
+- [ ] **18. Mathlib sample.** Remains open beyond phase B. Run the AIR debugger and real
+      proofs on a sample and on the largest declarations that fit, and document the
+      command to prove all of Mathlib.
 
 Steps 12 to 16 need nothing from steps 5 to 11 and may be brought forward while a long scan
 occupies the kernel track.
@@ -478,6 +477,20 @@ Sections 10.12 and 10.13 record the two implementations and their measurements.
       and 12, item 19.
 
 **Done when** B4's demonstrations verify natively against pinned key commitments.
+
+## After phase B
+
+- **Full Init root.** The six historical plans estimate 31.7–81.8 sequential proving
+  hours in strict mode and 44.5–217.3 hours with assumptions. The fastest two use
+  the optimistic 700,826-row budget. Even these cover only 32,736 declarations in
+  strict mode or 54,180 with 3,265 premises. Completing every declaration and timing
+  the resulting root remain open. [Estimates](docs/reports/b4-plan-init.json)
+- **Kernel key sets** for libraries checked with different keys (question 11).
+- **Sponge hashing** for objects and K’s boundary (question 21).
+- **Cryptographic assessment** of constructor and structured binding and the recursive
+  knowledge assumption at arbitrary depth (questions 20 and 23; see also question 22).
+- **Padded-cell planning.** Measure the effect of AIR mix and padding on single-
+  and multi-unit batches and compare it with the current row estimate and reserve.
 
 ## Phase C. Grow the fragment
 

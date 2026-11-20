@@ -1937,8 +1937,9 @@ Reuse from OpenVM:
 - `VerifierPvsAir` can be reused unchanged for the spike, but not for vlean (section 10.3, item 4).
 - Layer parameters start from the SDK's leaf and internal presets.
 
-The final proof is a join proof with S=C=expected R. The native verifier checks it under the
-trusted join-over-links or recursive VK for its flag and depth, authenticating the root pre-hash by using that local VK. It checks the actual root cache, and compares all propagated and unset pairs as in section 10.7. No root layer
+The final proof is a join proof with S=C=expected R. The native verifier uses the
+locally generated join VK selected by flag and depth. This authenticates the root pre-hash.
+It checks the actual root cache, and compares all propagated and unset pairs as in section 10.7. No root layer
 or SNARK wrapper is planned for now.
 
 ### 10.3 Stack spike results (roadmap step 1)
@@ -4543,8 +4544,9 @@ The final proof again authenticated the original root. Including the withheld
 copy, the two additional proof fixtures and the resume log, the run occupied
 7,323,460 bytes of files. These remeasurements replaced 95.42 s, 47.92 s and
 7,323,462 bytes, respectively, when the [raw workflow record](docs/reports/b3-workflow.json)
-was committed in `a9ce911`. The workflow test revalidates saved artifacts and withholds one
-join to exercise resume. The fresh run is recorded separately.
+was committed in `a9ce911`. The B3 test revalidated saved artifacts and withheld one
+join to exercise resume. The fresh B3 run is recorded separately. Section 10.17
+describes the isolated B5 test.
 
 **Historical B3 reproduction.** Use revision `65ee233` for the four dry-run counts above.
 Run from the checkout root with the saved Init export and coverage files identified in the report. The coverage inputs are read-only.
@@ -4898,6 +4900,29 @@ layouts, weights, the opening API and compression. The stale descriptions of roo
 authentication and the opening API, executor-only comparison, ambiguous “item”
 and inventory debug dump were corrected in `32d6b0e`. The code review overlooked
 the weight-zero consistency provision specified in 10.10; `b7377f7` handles it.
+
+**Workflow failure and reproduction.** A coordinator run at `368d125` stopped
+after 248 passing tests. The workflow failed after 22.65 s at join 4, also the first
+join in the initial run. Worker stderr and its executable hash were unavailable.
+The systemd record for `run-p57878-i4264960.scope` at 04:35:33 UTC shows 4.242 s
+and a 549.8 MiB peak. The isolated rerun at `1485f03` passed in 178.87 s using
+the old shared artifacts. During a controlled recheck, replacing a private copy
+of the worker pathname with a failing executable during link 3 reproduced the
+exact parent error at join 4. Holding the old run lock instead failed at plan
+publication in 0.01 s with “run already active”. Neither reproduction identifies
+the original worker’s error. The temporary weight check corrected in `b7377f7`
+would also have failed during join key generation if that executable had been selected.
+
+The old test shared the plan, lock, manifests, certificates, K/L/join proofs, withheld
+join, and two auxiliary proofs. Cargo’s planner variable named a replaceable path in
+`target/release`; both the test and the driver repeatedly launched by pathname.
+The verifier in this test is a linked library. Commit `872b196` creates a fresh directory
+under the build target, pins the Cargo executable by open file descriptor, runs workers
+from their live parent’s executable and generates the auxiliary proofs in memory.
+Only the deliberate resume within that invocation reuses outputs. A successful test
+removes its own directory. Inputs are the two checked-in PhaseA fixtures. The host
+supplies Linux procfs, sufficient physical memory, a writable target, and working
+systemd cgroup v2 scopes with memory and swap accounting.
 
 **Review boundary.** The independent soundness reviewer stopped at K’s two public
 digests. The review did not compare the verifier’s export hashing with K, audit the
