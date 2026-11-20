@@ -117,6 +117,7 @@ pub(crate) const GROUPS: &[(&str, &[&str])] = &[
             "bvar-app-nil",
             "bvar-app-snoc",
             "block-type",
+            "block-spec-prefix",
             "ind-args-base",
             "ind-args-snoc",
             "ind-app",
