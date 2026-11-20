@@ -105,7 +105,10 @@ fn mixed_extension(
     right: &Input,
     before: &[Token],
 ) -> Result<Option<Manifest>> {
-    if left.manifest.before_root == h::to_u32s(&h::empty()) || right.manifest.batches.is_empty() {
+    if left.manifest.before_root == h::to_u32s(&h::empty())
+        || a.nodes[left.root].digest == h::empty()
+        || right.manifest.batches.is_empty()
+    {
         return Ok(None);
     }
     let mut check = Arena::default();
