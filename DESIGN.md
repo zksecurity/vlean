@@ -779,6 +779,55 @@ compute paths.
   relies on: a verifier only ever checks that an entry is under the final root.
 - **Toolchains** are not part of an entry. See section 14, question 11.
 
+### 7.8 Planner, pipeline and manifest (B3)
+
+A manifest is one versionless JSON object with fields `before`, `batches`, `before_root`,
+and `after_root`. Digests are arrays of eight canonical unsigned BabyBear integers in limb
+order. An entry has fields `name` (display string), `address`, `info`, and `axioms`
+(an array of strictly increasing axiom addresses in section 6.4 order). Hash the axiom
+array, triple and leaf as in sections 6.4–6.5. Occurrences are distinguished by position.
+The before tree is a nonempty postorder array. Each element is the string `"empty"`, an
+object `{"entry": entry}`, or the string `"branch"`. Push E or the entry leaf, respectively.
+For a branch pop right then left and push node(left,right). Require exactly one result
+and equality with before_root. An embedded base tree contains all its leaves.
+
+The batches array contains one nonempty array of entries per batch in K export order.
+Fold each array of leaves and then the array of batch roots using the canonical tree of
+section 7.1 (split at the largest power of two strictly below the length). For a nonempty
+batch sequence, the after tree is this library tree if the before tree is a single empty
+token, otherwise node(before tree, library tree). With zero batches it is the before tree
+and the plan has no new proof. Check after_root. Retaining child pointers while hashing
+gives every opening by collecting the opposite children and direction bits from leaf to root.
+
+The plan records units and their budget estimates, exclusions or assumptions with reasons,
+ordered batches, export leaves and tree roots, initial and successive roots and each section
+10.12 witness. Use the batch-zero fill or append and subsequent right-child anchors of
+section 7.5. Split a cyclic grouping into its original admission units and order the units
+before packing. Strict mode removes the dependency closure of failed, missing and oversized
+units. Assume mode puts their actual entries in the canonical tree in input unit and export
+order. On a supplied base, retain the expanded base tree and append the assumption tree on
+the right if new assumptions are necessary. This combined tree is the conditional before tree.
+A manifest supplies data for openings. Accepting assumptions is a separate verifier input.
+
+Join consecutive ranges split at the canonical split, using binary Replace with the empty
+path. Record the children in chronological order, their layers, the output layer and both
+roots. Lift the lower layer by unary empty-path Replace until both child keys match.
+Lift a single link to J0 for publication.
+
+A run directory holds plan.json, manifest.json, certificates/, kernel/, links/, joins/ and
+final.proof. Execute one job at a time in a swap-free memory scope. Check certificates by
+replay and proofs by the corresponding native verifier, including their planned public
+values. Publish completed artifacts by rename. Resume by repeating these checks before
+skipping a job. K reuse depends on the ordered import and export commitments. A failure
+identifies its batch so a new plan can exclude the failed unit and reuse matching K proofs.
+
+For a theorem the verifier reads the user's export and selected theorem, hashes its name,
+universe arity, type and referenced declaration address closure, checks the exhibited axiom
+list against the user's accepted axioms, and hashes the triple, leaf and supplied path.
+Require the expected after root. Generate all four pins from the trusted circuits and run
+the section 10.13 native root check on the final proof with this same root and either E
+or the tree recomputed from the user's complete interpreted assumptions (section 7.6).
+
 ## 8. The kernel circuit K
 
 ### 8.1 Facts, rows, and buses
@@ -6526,8 +6575,7 @@ Measured in the pinned Init export, the longest literal has 230 scalars
     - Whether object hashes and K's boundary also move to sponge mode.
     - Whether one join may combine Rearrange and Replace.
     - Whether to recommend a convention for the before root of a library with several
-      dependencies (none is fixed, section 7.5), and the file format of a manifest
-      (section 7.6).
+      dependencies (none is fixed, section 7.5). Section 7.8 specifies the manifest.
 
 22. **`node` does not bind two freely chosen children** (found by the B0 worker and
     confirmed by its independent reviewer, 2026-11-19; inversion finding resolved by row 75; binding remains open in question 20). The earlier `node(l, r)` was
@@ -6640,6 +6688,7 @@ Measured in the pinned Init export, the longest literal has 230 scalars
 | 76 | B0 circuit layout | Sections 10.10 and 10.11 fix all row layouts, zeroing and selector equations, bus indices and messages, uniform rank-zero terminal rows for both path tables, a single row for each statement with three join mode selectors, the indexed 24-bit Rearrange root size and positive free split, optional positions 42–44 in joins and 42–46 in L, and direct child/output profile equalities in AIR 0. Retain the measured presets subject to key and trace checks. If L exceeds 2,000 registered columns, narrow the layout or derive compatible parameters and recheck the affected keys (section 10.10) | Drafting choice by the B0 worker, 2026-11-19; not reviewed by the user |
 | 77 | Computational accumulator claim | Interpret P → Q by reduction of exhibited invalid triples and typed openings (sections 5.2 and 7.2). Assume efficient recursive knowledge extraction at arbitrary composition depth and structured binding of declaration encodings as well as accumulator and K-boundary binding. Judge the triples in a common declaration environment: the verifier supplies the theorem statement, K's admission supplies its proof, and the proof's dependencies count against its axiom bound. A conditional verifier authenticates its complete assumption tree (section 7.6). | User, confirmed 2026-11-19 (“heuristic knowledge soundness for recursion is a fine assumption”; “collision resistance, it's a standard assumption in all these kind of recursive systems”) |
 | 78 | B2 long-chain test execution | Keep six successive saturated recursive proofs in the ordinary suite. Run the chain exceeding 256 joins in timed, memory-limited segments with a verified proof carried between them. The accepted statement, pins and depth profile are the same at every saturated lift. | Drafting choice by the B2 worker, 2026-11-19; not reviewed by the user |
+| 79 | Planner and publication | Section 7.8 specifies the versionless manifest with expanded before tree and ordered batches, strict and assume planning, scoped resumable proof jobs and native theorem check. | Drafting choice by the B3 worker, 2026-11-19; not reviewed by the user |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
 Rows 19 to 21, 23 to 29, 34, 37, 39, 40, 41, 42, 43, 44, 45, 51, 52, 57, and 73 were written into the draft without being put to the user as questions. They are the
@@ -6871,7 +6920,7 @@ assumption elsewhere.
 | Confirmation of the nested block encoding (`docs/hashing.md` section 9, specified as implemented and proposed as final, Appendix A row 52) | the owner's confirmation of decision 38 (row 52; left open on 2026-11-18, assumed meanwhile) (non-nested blocks are fixed by `docs/hashing.md` section 5.2) |
 | General staged admission and recursor construction, inductive reduction and equality, literals, projections, and quotients | milestones M3 and M4 (current telescope opening and closing, hashing, positivity and admission rules are specified in `docs/rules.md`) |
 | Bit widths of identifiers, ranks, strata, fv-levels, and universe-parameter indices; maximum Merkle path length | real values after step 5 (the toy used 10 bits throughout, section 10.3 item 9). Strata no longer exist, and circuit paths have 0 to 256 levels (section 7.1). Section 10.5 proposed 24-bit strata and 0–256 path levels pending full-height sizing. |
-| Manifest format of a published library; a convention for the before root of a library with several dependencies | phase B planner (section 7.6; drafting choice in row 73) |
+| A recommended layout for several independent base libraries | open, section 14 question 21. Section 7.8 specifies the manifest for any shape. |
 | Kernel key sets for libraries checked under different kernel keys | the user (section 14, question 11) |
 | Library batch time/heap/row budgets beyond the explicit A2 coverage-scan cap (section 11.8) | phase D planner measurements |
 | DSL syntax | roadmap phase D |
