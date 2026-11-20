@@ -617,8 +617,9 @@ Sections 10.12 and 10.13 record the two implementations and their measurements.
   `Materializer::slot`. Live-row caps bound neither time nor total work. Selected
   mode defaults to no cap. The historical 80-certificate audit found 82.7% repeated
   ranked conclusions. `IsLongestMatchAt.sliceTo` had 42,811 ranked rows and 1,179
-  distinct conclusions. Its 75 unused ranked rows measured reachability. S3 above
-  addresses conclusion reuse across the certificate.
+  distinct conclusions. A separate full scan found 75 unused ranked rows among
+  34,808,564 rule rows, a measure of reachability. S3 above addresses conclusion
+  reuse across the certificate.
 - [ ] GPU proving.
 
 ## Milestones
