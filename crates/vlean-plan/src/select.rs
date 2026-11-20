@@ -384,6 +384,7 @@ pub fn plan(
                     if mode == Mode::Strict {
                         excluded.push(Refusal {
                             name: e.name.clone(),
+                            address: Some(e.address),
                             reason: reason.clone(),
                         })
                     } else {

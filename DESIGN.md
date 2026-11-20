@@ -818,7 +818,7 @@ and cannot by itself be published as a proof. A zero-batch manifest must omit
 `library_base`. The planner emits no exportless batch.
 
 The plan records ordered export-file unit indices, display names, rule-row counts,
-memory estimates, exclusions and assumptions with reasons. Each batch records its
+memory estimates, and the names, addresses and reasons for exclusions and assumptions. Each batch records its
 before and after roots, ordered import cores with paths to its before root, leaf
 digests, the canonical export root and each outer CORE payload in K export order.
 Its anchor has a digest, a path and the append/fill bit of section 10.12. Batch zero

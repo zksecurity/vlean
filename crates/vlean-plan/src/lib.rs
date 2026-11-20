@@ -12,6 +12,7 @@ use vlean_hash as h;
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Refusal {
     pub name: String,
+    pub address: Option<Words>,
     pub reason: String,
 }
 #[derive(Debug, Serialize, Deserialize)]
@@ -116,6 +117,7 @@ fn assemble(
         for (e, reason) in assumptions {
             assumed.push(Refusal {
                 name: e.name.clone(),
+                address: Some(e.address),
                 reason,
             });
             ids.push(a.leaf(&e)?);
