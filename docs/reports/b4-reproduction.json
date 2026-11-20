@@ -11808,7 +11808,6 @@
   ],
   "source_revision": "dbf5bdea1720389631b0bb22f49f44c41efac527",
   "recheck_script_revision": "de014fa4c7c2600ed8031508e670f90a6196edca",
-  "command": "RAYON_NUM_THREADS=8 python3 scripts/b4-recheck.py",
   "plan_replay": [
     {
       "publication": "R0",
@@ -13244,5 +13243,78 @@
     "mixed_base_native_outputs": 2,
     "original_worker_binary_identity": "unrecorded",
     "frozen_replay_checks": "The reconstructed roots are computed from the export and independently selected shapes. Plans agree except recorded historical K estimates in R0, A and B. The fixed planner authenticated all saved worker artifacts against these plans. Every native theorem result from the original 20 publications matched the original response."
-  }
+  },
+  "consumer_command": "RAYON_NUM_THREADS=8 python3 scripts/b4-recheck.py",
+  "consumer_command_output": "target/b4/consumer/results.json contains the executable and export hashes, oracle argv, roots and native checks. The plan and worker commands have a separate replay record. Source revisions describe the checkout used for the corresponding builds and scripts.",
+  "consumer_executable_hashes": "Measured at the start of the consumer run. source_revision names the checkout at the final planner build. Attribution of the historical timed jobs and the a57715f mixed publications is described separately in b4-demos.json.",
+  "must_reject_command": "RAYON_NUM_THREADS=8 python3 scripts/b4-recheck.py --must-reject",
+  "must_reject": [
+    {
+      "case": "mixed publication without opt-in",
+      "argv": [
+        "target/b4/final-bin/vlean-verify",
+        "target/c3-native-init.ndjson",
+        "target/b4/consumer/mixed-iff_iff_implies_and_implies.policy.json",
+        "target/b4/consumer/mixed-iff_iff_implies_and_implies.opening.json",
+        "target/b4/mixed/final.proof"
+      ],
+      "expected": "theorem check rests on explicit assumptions",
+      "exit_status": 1,
+      "stderr": "Error: theorem check rests on explicit assumptions\n\nLocation:\n    crates/vlean-verify/src/lib.rs:146:9"
+    },
+    {
+      "case": "wrong root in consumer policy",
+      "argv": [
+        "target/b4/final-bin/vlean-verify",
+        "--allow-conditional",
+        "target/c3-native-init.ndjson",
+        "target/b4/consumer/must-reject/wrong-root.json",
+        "target/b4/consumer/mixed-iff_iff_implies_and_implies.opening.json",
+        "target/b4/mixed/final.proof"
+      ],
+      "expected": "before or after root",
+      "exit_status": 1,
+      "stderr": "Error: before or after root\n\nLocation:\n    crates/vlean-join/src/root.rs:216:5"
+    },
+    {
+      "case": "wrong before in consumer policy",
+      "argv": [
+        "target/b4/final-bin/vlean-verify",
+        "--allow-conditional",
+        "target/c3-native-init.ndjson",
+        "target/b4/consumer/must-reject/wrong-before.json",
+        "target/b4/consumer/mixed-iff_iff_implies_and_implies.opening.json",
+        "target/b4/mixed/final.proof"
+      ],
+      "expected": "before or after root",
+      "exit_status": 1,
+      "stderr": "Error: before or after root\n\nLocation:\n    crates/vlean-join/src/root.rs:216:5"
+    },
+    {
+      "case": "invalid library_base tree",
+      "argv": [
+        "target/b4/final-bin/vlean-plan",
+        "opening",
+        "target/b4/consumer/must-reject/wrong-library_base.json",
+        "0",
+        "0"
+      ],
+      "expected": "manifest after root",
+      "exit_status": 1,
+      "stderr": "Error: manifest after root\n\nLocation:\n    crates/vlean-plan/src/tree.rs:301:9"
+    },
+    {
+      "case": "invalid after tree",
+      "argv": [
+        "target/b4/final-bin/vlean-plan",
+        "opening",
+        "target/b4/consumer/must-reject/wrong-after.json",
+        "0",
+        "0"
+      ],
+      "expected": "manifest after tree",
+      "exit_status": 1,
+      "stderr": "Error: manifest after tree\n\nLocation:\n    crates/vlean-plan/src/tree.rs:257:9"
+    }
+  ]
 }

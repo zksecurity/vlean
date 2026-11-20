@@ -4817,7 +4817,7 @@ and 26.77 s elapsed times and process peak RSS include local key generation
 and native validation. The package tests shared the machine during these runs.
 The separate consumer check opens And.right in the first publication
 and C in the second with only And.left as a premise.
-[Composition inputs, proofs and consumer policies](docs/reports/b4-reproduction.json)
+[Composition inputs and proof measurements](docs/reports/b4-demos.json) · [Consumer policies and replies](docs/reports/b4-reproduction.json)
 
 **Recheck the publications.** Run in Bash at the repository root. The policy
 files specify the chosen roots, theorem names and allowed axioms. For a
@@ -4900,7 +4900,13 @@ Lift, and gaps in the evidence for embed and mixed-base publication. The measure
 conditions, committed recheck output, section 7.8 opening rules, and the additional
 two proofs above address those findings. The proof-driver test checks replacement
 of a selected occurrence. The key reference now points to the complete four-pair
-record. Phase B records the demonstrated workflows. [Fixed-executable replays](docs/reports/b4-reproduction.json)
+record. A further independent review at `982416a` confirmed all 22 roots and 25
+policies and requested more precise executable provenance, timing conditions,
+and separation of the consumer, plan and worker reproductions. The committed
+drivers record those checks separately. Five B4 must-reject cases exercise the
+mixed proof without opt-in, an incorrect policy root, an incorrect before tree,
+an invalid `library_base` and an invalid explicit `after`. All five commands
+returned failure with the expected reason. Phase B records the demonstrated workflows. [Fixed-executable replays](docs/reports/b4-reproduction.json)
 
 ## 11. Witness generation
 
