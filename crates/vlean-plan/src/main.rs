@@ -92,16 +92,21 @@ fn run() -> Result<()> {
                 vlean_plan::pipeline::timed_worker(&input, &run, &stage, i)?
             }
         }
-        "replace" | "rearrange" | "lift" => {
+        "replace" | "embed" | "rearrange" | "lift" => {
             use vlean_plan::publication::{compose, Operation};
             let out = PathBuf::from(arg(&mut args, "output directory")?);
             let left = PathBuf::from(arg(&mut args, "publication")?);
             match action.as_str() {
-                "replace" => {
+                "replace" | "embed" => {
                     let right = PathBuf::from(arg(&mut args, "replacement publication")?);
                     let path = arg(&mut args, "root-down path")?;
                     ensure!(args.next().is_none(), "unexpected argument");
-                    compose(&left, &out, Operation::Replace(&right, &path))?;
+                    let op = if action == "embed" {
+                        Operation::Embed(&right, &path)
+                    } else {
+                        Operation::Replace(&right, &path)
+                    };
+                    compose(&left, &out, op)?;
                 }
                 "rearrange" => compose(&left, &out, Operation::Rearrange(args.collect()))?,
                 _ => {

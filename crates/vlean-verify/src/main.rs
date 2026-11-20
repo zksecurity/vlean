@@ -34,9 +34,12 @@ fn main() -> Result<()> {
     )?;
     if result.conditional {
         eprintln!(
-            "conditional result rests on {} premises; opened theorem triple among premises: {}",
+            "conditional result rests on {} premises; theorem among premises: {}",
             result.assumed_triples_in_leaf_order.len(),
-            result.theorem_assumption_index.is_some()
+            result
+                .assumed_triples_in_leaf_order
+                .iter()
+                .any(|t| t.address == result.address && t.info == result.info)
         );
     }
     println!("{}", serde_json::to_string(&result)?);

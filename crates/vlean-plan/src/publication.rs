@@ -100,6 +100,7 @@ fn manifest(
 
 pub enum Operation<'a> {
     Lift,
+    Embed(&'a Path, &'a str),
     Replace(&'a Path, &'a str),
     Rearrange(Vec<String>),
 }
@@ -112,7 +113,8 @@ pub fn compose(dir: &Path, out: &Path, op: Operation<'_>) -> Result<()> {
     let left = load(dir, &vk, &mut a)?;
     let mut b = Arena::default();
     let before_id = b.before(&left.manifest)?;
-    let before = b.tokens(before_id);
+    let mut before = b.tokens(before_id);
+    let mut before_root = left.manifest.before_root;
     let key = match left.proof.public_values[0][0].as_canonical_u32() {
         1 | 2 => &recursive,
         _ => eyre::bail!("expected published join"),
@@ -129,6 +131,21 @@ pub fn compose(dir: &Path, out: &Path, op: Operation<'_>) -> Result<()> {
     remember(&left.manifest)?;
     let (root, proof) = match op {
         Operation::Lift => (left.root, key.prove(&[left.proof], Mode::Replace(&[]))?),
+        Operation::Embed(context, path) => {
+            let context: Manifest = serde_json::from_slice(&fs::read(context)?)?;
+            remember(&context)?;
+            let outer = a.read(&context)?;
+            let from = locate(&a, outer, path)?;
+            ensure!(
+                a.words(from) == left.manifest.before_root,
+                "replacement before root"
+            );
+            let path = levels(&a.path(from, outer)?)?;
+            before = a.tokens(outer);
+            before_root = a.words(outer);
+            let root = replace(&mut a, outer, from, left.root);
+            (root, key.prove(&[left.proof], Mode::Replace(&path))?)
+        }
         Operation::Replace(right, path) => {
             let right = load(right, &vk, &mut a)?;
             remember(&right.manifest)?;
@@ -182,7 +199,7 @@ pub fn compose(dir: &Path, out: &Path, op: Operation<'_>) -> Result<()> {
             (stack[0], key.prove(&[left.proof], Mode::Rearrange(&items))?)
         }
     };
-    let m = manifest(&a, root, before, left.manifest.before_root, &known);
+    let m = manifest(&a, root, before, before_root, &known);
     Arena::default().read(&m)?;
     let assumptions = m
         .before
