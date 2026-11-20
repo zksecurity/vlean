@@ -754,6 +754,46 @@ mod tests {
         Ok(())
     }
     #[test]
+    fn selection_uses_only_required_premises() -> Result<()> {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let src = dir.join("../../tests/lean/PhaseA.ndjson");
+        let records = records(&[dir.join("tests/data/phase-a.ndjson")])?;
+        let budget = Budget {
+            rows: 80,
+            memory_mib: 2048,
+        };
+        let selection = Selection {
+            first: Some(1),
+            ..Default::default()
+        };
+        let first = plan_selected(&src, &records, budget, Mode::Strict, None, &selection)?;
+        assert_eq!(first.batches[0].indices, [0]);
+        assert_eq!(first.batches.len(), 1);
+        let selection = Selection {
+            names: HashSet::from(["useAxiom".into()]),
+            first: None,
+        };
+        let selected = plan_selected(&src, &records, budget, Mode::Assume, None, &selection)?;
+        let imports: HashSet<_> = selected.batches[0].imports.iter().map(|i| i.core).collect();
+        let before = &selected.manifest.subtrees[0].tree;
+        let assumed: HashSet<_> = before
+            .iter()
+            .filter_map(|t| {
+                if let Token::Entry(e) = t {
+                    Some(h::to_u32s(&e.core().unwrap()))
+                } else {
+                    None
+                }
+            })
+            .collect();
+        assert_eq!(assumed, imports);
+        assert_eq!(selected.assumed.len(), imports.len());
+        assert!(!selected.excluded.is_empty());
+        let stats = estimate(&src, &records, budget, Mode::Assume, None, &selection)?;
+        assert_eq!(stats["estimates"]["covered"], 1);
+        Ok(())
+    }
+    #[test]
     fn strict_propagates_failure_and_assume_preserves_dependents() -> Result<()> {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
         let src = dir.join("../../tests/lean/PhaseA.ndjson");
