@@ -508,10 +508,17 @@ fn frame_and_rebuild_are_checked_before_recursion() {
         }
     }
     let different = builder.generate_pk().unwrap();
-    assert!(check_frame(&recursive.pk, &different)
-        .unwrap_err()
-        .to_string()
-        .contains("frame differs at AIR 42"));
+    // The height bounds also depend on registration order and are compared first.
+    assert_ne!(
+        different.trace_height_constraints,
+        recursive.pk.trace_height_constraints
+    );
+    assert_eq!(
+        check_frame(&recursive.pk, &different)
+            .unwrap_err()
+            .to_string(),
+        "join system or height bounds differ"
+    );
     assert!(check_rebuild(&recursive.pk.get_vk(), &different.get_vk()).is_err());
     let mut other = recursive.pk.clone();
     check_frame(&first.pk, &other).unwrap();
