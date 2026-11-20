@@ -4855,6 +4855,58 @@ AIR 3’s first cache has global index zero because AIRs 0 through 2 have no cac
    demand (0,0,0) also fixes the stock row’s `has_verifier_pvs` to zero
    (`vlean-link/src/air.rs:192–200`).
 
+### 10.17 Independent review of phase B (B5)
+
+The coordinator commissioned six separate read-only reviews by Claude Opus 5.5,
+independent of the workers’ pair reviews. The unedited reports were committed in
+`6d12eef`. The end-to-end review at `368d125` found no case of an accepted invalid
+statement. It traced Link, Replace and Rearrange, the finite child-key induction,
+public values and multiplicities, digest construction, and native verification
+from the consumer’s before evidence through the theorem opening. The B4 reviewer
+checked the recorded demonstration evidence at the same commit.
+
+| Independent record and reviewed commit | Findings and disposition |
+|---|---|
+| [B0 specification](docs/reports/reviews/b0-specification.md), `507786b` | Fixed bus offsets, live-row gating, witness types and authoritative inventories appear in 10.10–10.13 (`4e70d54`, `00d1d6b`, `2851d5d`). “Valid core” denotes validity of an exhibited triple (Appendix C and 8.11, clarified in `0e91c33`). Row 77 was confirmed (`460f832`). The coordinator’s go-ahead is historical provenance. The scope of row 75 beyond nodes is still the user’s question 21. |
+| [B1 link](docs/reports/reviews/b1-link.md), `4a05657` | Full byte/power domains, corrected fold-occurrence names, rerooted import paths, swapped accumulator children, nonzero fill intermediate and a real multi-level append in both directions were covered in `8872e11` and `5e86389`. A changed K cache is rejected at J0 in `f3f3d26`. Section 10.12 describes the oracle comparison and the mixed-node legacy join. |
+| [B2 joins](docs/reports/reviews/b2-join.md), `3dc21a2` | B3 removed caller-selected pins, recorded K at generation and bound openings to an authenticated token (`8ee0b82`). `668cc42` verifies the common-base, asymmetric-path and cycle proofs and checks changed Rearrange PVs and simultaneous mode bits. B5 added mixed child kinds and a genuinely reordered fixture frame (`1485f03`, `7de0d1f`). Frame equality compares metadata; both DAGs are pinned and the self-rebuild checks VK bytes. The 257-lift example and 940-entry oracle have the coverage stated in 10.13. The shared double-path generator was factored in `2851d5d`; the B3 clarification in `668cc42` records the historical scope change and the row correspondence. |
+| [B3 planner and verifier](docs/reports/reviews/b3-planner-verifier.md), `65ee233` | B4 required explicit conditional opt-in (`d1cf107`), exercised an alternative K through the production root check (`7271d36`, `35f10dd`), and compared both export readers across pinned Init (`6651bc0`, `94afbb5`). B4 published the raw jobs, resume and replan, distinguished the small B3 mechanics run, recalibrated memory, estimated realistic budgets and narrowed assumption selection (`a9ce911`, `6d65a96`, `07942b6`). Section 5.4 names the local key definitions. The former test reused durable state between invocations; B5 isolates it (`872b196`). |
+| [B4 demonstrations](docs/reports/reviews/b4-demonstrations.md), `368d125` | `0e91c33` identifies the planner-produced openings and partition, importer-based expected roots, full-reader comparison, syntactic estimate dependencies, and manifest-only cases 4–5. It attributes the three updated B3 figures and distinguishes pair reviews from the six committed records. The mixed-base proof producer and consumer builds are identified in 10.15. The 25 checks include 15 unconditional and 10 conditional outcomes. Historical binary hashes identify retained files; B5 reruns the documented commands with current binaries. |
+| [B5 soundness](docs/reports/reviews/b5-soundness.md), `368d125` | Sections 5.3, 5.4, 10.11 and 10.16 trace the stock interface and key induction (`9532358`, `9a1bede`). Key generation enforces the common 100-bit bound on K; 8.13 gives its limiting term. No AIR or production pin changed. |
+
+**B4 planning evidence.** The row-only fit underestimated unit 4650 by 1,794.28 MiB.
+Commit `5a7186a` reserves memory in planning, checks host memory for new and loaded
+plans and marks the largest-budget historical estimates optimistic. Section 10.15 gives
+the data and reserve. Proving hours are sequential projections with a fixed K time per
+batch; neither time nor peak memory for a full mixed-batch Init run was measured.
+
+**B5 implementation findings.** Commit `3f09b4b` checks L’s own PV/cache layout,
+requires explicit conditional opening opt-in, removes the redundant local pre-hash
+comparison, documents the private join constructor behind the pin cache, and
+corrects the index argument. `b7377f7` enforces weight one on custom join interactions
+and weight zero on AIR 0’s consistency provision, whose row multiplicity is fixed.
+The negative test supplies a genuinely weaker K key. `32d6b0e` checks the native
+compression against the registered recursion AIR on three inputs. Section 10.16
+states the completeness condition for DAG public-variable nodes.
+
+**B5 pair reviews.** Claude Opus 5.5 read `9532358` against the pinned stock
+sources. Its six findings concerned the native preamble citation and common main
+commitment, continuations AIRs and L’s receive, the compiled child frame, child
+arity, DAG PV coverage, and exact gating and transcript terminology. Commit
+`9a1bede` addresses all six. A separate read of `3f09b4b` covered K’s bound,
+layouts, weights, the opening API and compression. The stale descriptions of root
+authentication and the opening API, executor-only comparison, ambiguous “item”
+and inventory debug dump were corrected in `32d6b0e`. The code review overlooked
+the weight-zero consistency provision specified in 10.10; `b7377f7` handles it.
+
+**Review boundary.** The independent soundness reviewer stopped at K’s two public
+digests. The review did not compare the verifier’s export hashing with K, audit the
+stock GKR/LogUp internals or the native trace-height checks, run or read the tests
+in detail, or assess questions 20, 22 (binding) and 23. It left transcript binding
+of the pre-hash unconfirmed; the subsequent source trace and pair review in 10.16
+settle that interface point. The stock verifier’s internal correctness and the
+cryptographic and recursive extraction assumptions remain premises.
+
 ## 11. Witness generation
 
 ```
@@ -6833,6 +6885,14 @@ Items a reviewer should verify for every AIR and every rule.
     that imports its own export, that try to close from the empty root. Section 10.13 records
     the B2 checks on both generated keys, the real Init proof tree and the native root.
 
+    **B5 outcome.** The [independent checklist table](docs/reports/reviews/b5-soundness.md)
+    marks items 1–4, 6, 11 and 14 and the applicable path, occurrence, leaf, arity,
+    profile, cache and depth checks satisfied. Item 5 has no stores here. The older
+    subject/context/weakening clauses do not apply. Item 10’s tags were checked;
+    cryptographic binding remains open. Fill is a placement convention. The reviewer
+    recorded the negative tests by name and could not establish the long chain by
+    source inspection. Section 10.13 separately records 257 verified saturated lifts.
+
 ## 13. Roadmap
 
 The work plan, the milestones with their exit criteria, and the current status are in
@@ -7033,9 +7093,9 @@ Measured in the pinned Init export, the longest literal has 230 scalars
 
 21. **Open points of the accumulator of section 7** (2026-11-19; decisions 66, 69 and 71 to
     73). The statement, the single plain tree, the three rules and arbitrary before roots
-    are settled by the user. Row 77 records the confirmed computational interpretation. Remaining questions:
-    - Sections 10.10 and 10.11 specify the B0 layouts and bus balances. Sections 10.12
-      and 10.13 record the implementations, generated keys, recursive fixed point and measured fit.
+    are settled by the user. Row 77 records the confirmed computational interpretation. Sections 10.12–10.17
+    record the implemented layouts, recursion fit, demonstrations and completed independent
+    review. The remaining choices are:
     - The drafting choices of row 73, which the user has not reviewed one by one.
     - Whether object hashes and K's boundary also move to sponge mode.
     - Whether one join may combine Rearrange and Replace.
@@ -7157,6 +7217,7 @@ Measured in the pinned Init export, the longest literal has 230 scalars
 | 78 | B2 long-chain test execution | Keep six successive saturated recursive proofs in the ordinary suite. Run the chain exceeding 256 joins in timed, memory-limited segments with a verified proof carried between them. The accepted statement, pins and depth profile are the same at every saturated lift. | Drafting choice by the B2 worker, 2026-11-19; not reviewed by the user |
 | 79 | Planner and publication | Section 7.8 specifies the versionless manifest with expanded before tree and ordered batches, strict and assume planning, scoped resumable proof jobs and native theorem check. | Drafting choice by the B3 worker, 2026-11-19; not reviewed by the user |
 | 80 | B4 planning and publication | Use importer-only estimates from saved scan records, a configurable K memory budget, exact external assumptions, and explicit opt-in for conditional results. Publish arbitrary composed after trees in postorder with ordered whole-batch references and expanded individual entries. Retain the closed old-root proof for the stale-link demonstration. | Drafting choice by the B4 worker, 2026-11-20; not reviewed by the user |
+| 81 | B5 review resolutions | Enforce K’s existing 100-bit target at link construction, use explicit conditional opening opt-in, reserve up to 1,800 MiB against the observed row-fit residual, and isolate the PhaseA workflow run and executable. | Drafting choice by the B5 worker, 2026-11-20; not reviewed by the user |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
 Rows 19 to 21, 23 to 29, 34, 37, 39, 40, 41, 42, 43, 44, 45, 51, 52, 57, and 73 were written into the draft without being put to the user as questions. They are the
@@ -7390,7 +7451,9 @@ assumption elsewhere.
 | Bit widths of identifiers, ranks, strata, fv-levels, and universe-parameter indices; maximum Merkle path length | real values after step 5 (the toy used 10 bits throughout, section 10.3 item 9). Strata no longer exist, and circuit paths have 0 to 256 levels (section 7.1). Section 10.5 proposed 24-bit strata and 0–256 path levels pending full-height sizing. |
 | A recommended layout for several independent base libraries | open, section 14 question 21. Section 7.8 specifies the implemented manifest format. Section 10.15 demonstrates one combined layout and duplicate removal. |
 | Kernel key sets for libraries checked under different kernel keys | the user (section 14, question 11) |
-| Library batch time/heap/row budgets beyond the explicit A2 coverage-scan cap (section 11.8) | phase D planner measurements |
+| Library batch budgets and padded-cell planning | Phase B measured selected batches and uses a row-fit reserve (10.15). Phase D planner measurements remain open. |
+| Full Init proof and decision 63’s near-million-row K measurement | After phase B (ROADMAP.md); the published full-export planning numbers are estimates. |
+| Extension of sponge hashing to objects or K’s boundary, and cryptographic assessments | Section 14 questions 20–23; section 10.17 gives the review boundary. |
 | DSL syntax | roadmap phase D |
 | Licence, CI, and repository conventions | the user |
 
