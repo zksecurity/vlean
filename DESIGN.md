@@ -1385,8 +1385,9 @@ are registered as required.
 | `imports` | import AIR | chained digest of the imported cores, in row order |
 | `exports` | export tree AIR | Merkle root over the exported cores |
 
-The kernel proof thus states: if every core in `imports` is valid, every core under `exports` is
-valid. It mentions no tree root and no position in a tree.
+The kernel proof states that validity of the exhibited declaration triples in `imports`
+implies validity of the exhibited triples under `exports`. Section 7.2’s “valid core”
+uses this meaning (Appendix C). It mentions no tree root and no position in a tree.
 
 ### 8.12 AIR inventory and budget
 
@@ -4221,32 +4222,13 @@ cache    [275264102, 488625363, 39642526, 1383566871, 1366253783, 1834163934, 19
 pre-hash [759949816, 127543777, 131902169, 1238353988, 1065106210, 1355980177, 279683713, 1495869908]
 ```
 
-**Review.** Claude Opus 5.5 independently checked the specification at `507786b`
-and reviewed the hashing changes, all link AIRs, witnesses and tests at `d0006ae`.
-It reported four findings. In the negative singleton tests the changed subtree also
-invalidated the append lookup. Commit `4e70d54` isolates L44 with a balanced Tree
-tuple and a valid leaf provision. The proof-count fixture substituted a synthetic
-provider for the stock AIR. Commit `55e308d` checks actual stock verifier rows for
-one and two copies of a K proof and checks the first-row constraint on an empty prefix.
-The legacy join's nonempty start needed its own byte request, and its empty path
-needed the endpoint comparison. Commit `00d1d6b` restores both. The fourth finding
-concerned stale implementation status in sections 7, 7.1 and 10.9. Those status
-corrections are marked in the text. The review found no missing constraint or bus.
-The single-deletion check compares the generated constraint DAG with a hand-written
-oracle on pseudo-random windows. It compares the multisets of nonzero field residuals
-and active signed messages. Removing one entry counts as detected if it changes the
-multiset on some window. This checks transcription of 202 scalar equations and 62
-interactions in the six custom AIRs. The oracle uses test bus indices. The generated-key
-inventory and real proofs cover production wiring.
-
-The final read-only recheck at `8899170` confirmed all four resolutions and the
-per-AIR measurements. It also identified the stale decision-log attribution in
-row 77, phase B status in the roadmap and the description of the legacy join.
-The decision row records the user's confirmation. The roadmap and design
-identify the legacy join statement and its shared B1 path table. Between B1 and B2
-the old join keys mixed the earlier tagged-output node in the statement AIR with
-the B1 header-first node in the path AIR. B2 implements
-join composition for the new link public values.
+**Review.** The B1 worker used Claude Opus 5.5 for pair review; the pair exchanges were
+not committed as review records. The coordinator’s independent reviews cover the
+[specification at `507786b`](docs/reports/reviews/b0-specification.md) and
+[link at `4a05657`](docs/reports/reviews/b1-link.md). The single-deletion check compares
+generated DAG residuals and signed interactions against a hand-written oracle on four
+windows. Production wiring is exercised by real proofs. Before B2, the legacy join
+statement and the shared path table used different node formulas.
 
 **Acceptance.** At `f4b7cc7` the release workspace suite passed 374 tests with
 five ignored and zero failures. The link suite passed 61 with the external-file
@@ -4412,53 +4394,11 @@ The proof tests also cover duplicate
 items, regrouping with E, pruning, both lifts, six consecutive saturated joins
 and mixed depths in both orders.
 
-**Review.** At `b9b1294` Claude Opus 5.5 traced the three modes, selected
-caches and pre-hashes, indexed child roots, item intervals, path ranks and
-native closure. It identified missing must-reject fixtures, a redundant
-cache comparison in a test, the distinction between profile windows and a
-proof chain, and native tests that accepted any error. The join fixtures
-exercise the production AIRs with a fixed child boundary, regenerate the
-stock lookup provisions and check which AIRs or buses reject before proving.
-The cache test changes the receiver inputs against a fixed sender. A real
-link advertising a changed K cache still verifies under L and fails the
-J0 LogUp sum. The native tests check specific rejection reasons and both
-parts of every initialized pin. The review also noted the split between
-root authentication and theorem opening. These are separate public operations
-for transition and theorem claims. The Eq.trans test calls both on the same
-root. Rotation was already in the serialized AIR parameters. The frame
-check now compares the registered bus indices, message lengths and weights
-as well, and must-reject fixtures exercise rotation and rebuild mismatches.
-
-At `59a1cb8` the independent review confirmed the live-row constraints,
-profile propagation and finite item structure. It noted that OpenVM's
-parameter-compatibility assertion aborts key generation on incompatible
-presets. It found that the split fixtures still checked emitted bytes only,
-several AIR 0 cases had only row-level evidence and the small backend
-fixture returned a boolean rejection. The split tests now prove with fixed
-neighbour intervals, and the four AIR 0 profiles run through the backend
-with independently supplied PVs, caches and pre-hashes at both child indices.
-The fixture distinguishes the CPU prover's nonzero LogUp sum from a native
-constraint-sum rejection. Direct real-key cases exercise the stock verifier
-for arity, terminal equality and the cache of an equivalent expression DAG
-with a commuted sum. The review also identified coupled rejection causes in
-the older link tests. They now check the other rows and buses before the
-backend rejection. The Eq.trans opening, complete assumption tree, two
-orders of the mutual dependency and zero witnesses at all three optional
-positions cover the remaining native and composition cases. Live-row counts
-read the masks at the pinned stock layouts. We compared the count derived from
-each of the three child VKs with the nonzero records in the corresponding
-committed expression trace across all thirteen measured cases. All counts agreed.
-
-At `834fcb9` the independent review found no defect in the circuits, witness
-generation or native checks. It identified a missing backend test for switching
-between unary Replace and Rearrange. The fixture now fixes the child and
-statement, switches modes in each direction and checks the specific failing
-bus or equation under both keys. The review also distinguished the fixed
-stock consistency provision (count −v, weight zero per section 10.10) from
-the counted demands of weight one described in section 10.9. The measurement
-record identifies the example by both source blob and commit. The chain
-record below follows the review's request for checkpoint continuity and an
-independent expected after root.
+**Review.** The B2 worker used Claude Opus 5.5 for pair reviews of the join,
+fixtures and measurements. The exchanges were not committed as review records.
+The coordinator’s [independent join review at `3dc21a2`](docs/reports/reviews/b2-join.md)
+covers authenticated profiles, the native API and the distinction between producing
+and verifying a proof. Section 10.17 records the resolutions.
 
 **Deviations from 10.11.** The key layouts, checks and presets implement
 section 10.11 as specified. The thirty-minute per-command limit changes
@@ -4601,7 +4541,10 @@ resumed jobs took 96.61 seconds. Fifteen validated their existing output. Only
 join 4 was regenerated, in 48.75 seconds at a 3,941,117,952-byte scope peak.
 The final proof again authenticated the original root. Including the withheld
 copy, the two additional proof fixtures and the resume log, the run occupied
-7,323,460 bytes of files.
+7,323,460 bytes of files. These remeasurements replaced 95.42 s, 47.92 s and
+7,323,462 bytes, respectively, when the [raw workflow record](docs/reports/b3-workflow.json)
+was committed in `a9ce911`. The workflow test revalidates saved artifacts and withholds one
+join to exercise resume. The fresh run is recorded separately.
 
 **Historical B3 reproduction.** Use revision `65ee233` for the four dry-run counts above.
 Run from the checkout root with the saved Init export and coverage files identified in the report. The coverage inputs are read-only.
@@ -4642,63 +4585,11 @@ ending at a different root. The independent planner oracle builds the entire tre
 from the manifest, checks each intermediate root and both anchor folds, and opens
 every entry for one through nine batches with and without a base.
 
-**Review.** Claude Opus 5.5 independently read the verifier at `f4654f1` and
-the publication specification at `9e3c922`, then re-checked both at `1743625`.
-
-- The verifier review identified raw axiom digests in the policy and unreported
-  conditional premises. The verifier now resolves axiom names from the consumer's
-  export, checks their declaration kind and reports the bound alongside the
-  allowlist and the interpreted assumption tree. The selected publication root
-  remains an independent cross-check. Tests exercise canonical limbs and axiom
-  order, the three before-root routes and the must-reject cases above.
-- The re-check asked for positive conditional verification, invalid prior proofs
-  and rejection of mixed prior/assumption evidence. The real PhaseA test exercises
-  each. The interface test compares all interpreted declaration kinds in three
-  real exports, including nested inductive families and recursor rules. The
-  authenticated token records its before basis, and the prehashed opening method
-  documents its caller's responsibility for the statement and axiom policy.
-  The verifier retains the actual triples and labels its axiom list as an upper bound.
-- The verifier reviews also identified permissive input parsing, numeric name
-  precision and the pin cache's dependence on deterministic key generation.
-  The reader checks the leading format header, object fields, duplicate keys,
-  decimal names and mutual-block parameters. Kernel-irrelevant exporter metadata
-  and reducibility hints can be skipped. Numeric components use exact integers.
-  The key-generation API documents the unique partner for each generated join key
-  and exposes soundness bits through a read-only accessor.
-- The manifest review requested base-digest references, complete expansions and
-  independent verification routes for prior proofs and mixed assumptions.
-  Section 7.8 supplies the grammar and distinguishes the published before shape
-  from the base retained in a composed after tree. Empty, singleton, zero-batch
-  and duplicate-entry cases have explicit semantics. The native verifier selects
-  premises independently of role labels. The section cites the canonical split,
-  states the 256-level circuit limit and specifies root comparisons and parsing.
-- The publication re-check identified ambiguous mixed-base roots, duplicate
-  base occurrences, unused or repeated expansions and permissive role labels.
-  The optional `library_base` records the retained base. The manifest reader
-  checks both shapes and the reference set, validates roles, and returns openings
-  by occurrence. The composed-publication test opens both copies of a repeated
-  base entry and a new library entry under the same recomputed after root.
-- The final publication review at `521deab` requested explicit base-index,
-  role and zero-batch semantics and identified missing negative tests. Sections
-  7.8 and 10.14 distinguish published digest triples from user interpretations.
-  The reader rejects a composed base on a zero-batch plan. Table-driven tests
-  cover malformed shapes, expansions, digests, axioms and root claims. The
-  independent oracle now expands both M and A, checks imports from each,
-  and opens repeated batch leaves by position. The opening CLI accepts
-  `opening MANIFEST base INDEX` for a retained base occurrence.
-- The final verifier review at `521deab` identified self-assumed theorems,
-  assumption axiom bounds, inconsistent constructor records, missing before-basis
-  information and easily confused prehashed inputs. The consumer report now
-  identifies an identical theorem premise, names inconsistent axiom-self bounds,
-  and records the basis and prior proof digest. An additional real unary lift
-  exercises self-assumption and the unconditional-only rejection. A section 7.6
-  assumption is the consumer's assertion of a particular triple, including its
-  axiom bound. Replacing that bound with one derived from a different chosen
-  proof would change the premise. Constructor parsing checks one record per
-  listed member, owner, index, shared parameters and field counts against
-  matching recursor rules. The raw digest APIs require an explicit prehashed
-  import. The tests also compare all three assumed fields and check the specific
-  47-AIR link frame rejection.
+**Review.** The B3 worker ran pair reviews of the verifier and publication format
+with Claude Opus 5.5. Their exchanges were not committed as review records.
+The coordinator’s [independent B3 review at `65ee233`](docs/reports/reviews/b3-planner-verifier.md)
+traces consumer inputs through root verification and theorem opening. Its measurement
+and API findings were addressed in B4 and B5 (sections 10.15 and 10.17).
 
 The acceptance commands use the build and Rayon settings above. Check available
 memory before starting either proof-generating suite. The systemd limits below
@@ -4732,7 +4623,8 @@ candidates reached 14 GiB during K proving. B3 ran within 10 GiB.
 budget, base and selection arguments as `plan`. It reads declaration groups
 and edges through the importer, combines saved row counts and outcome classes,
 and writes only statistics under `estimates`. It estimates one import per
-distinct external dependency core per batch. Actual replay can use implicit
+distinct external dependency core per batch. Assumption counts in estimate mode use
+the importer’s syntactic dependency edges. Actual replay can use implicit
 cores and gives the exact occurrence order, row sharing and batch splits.
 Use repeated `--name NAME` for selected units (a block stays together), or
 `--first N` for the first plannable units in export order. The remaining
@@ -4745,10 +4637,10 @@ declarations follow the same strict or assume rules. Each run counts all
 | assume | 30,000 | 7,353 | 53,048 | 3,195 | 3,736 | 217.3 |
 | strict | 135,000 | 1,471 | 32,515 | 27,464 | 0 | 43.5 |
 | assume | 135,000 | 2,583 | 53,799 | 2,637 | 3,543 | 76.3 |
-| strict | 700,826 | 1,074 | 32,736 | 27,243 | 0 | 31.7 |
-| assume | 700,826 | 1,506 | 54,180 | 2,534 | 3,265 | 44.5 |
+| strict (optimistic) | 700,826 | 1,074 | 32,736 | 27,243 | 0 | 31.7 |
+| assume (optimistic) | 700,826 | 1,506 | 54,180 | 2,534 | 3,265 | 44.5 |
 
-**K budget.** The scan records lack per-AIR padded heights. In MiB, use
+**K budget.** The scan records lack per-AIR padded heights. The historical estimate in MiB was
 1,700 + ceil(0.0111 r) + ceil(0.010 max(0, r − 700,826)) for r rule rows.
 The small-certificate intercept is based on the B3 K runs. With this
 intercept, least squares on the five completed K table entries in section
@@ -4760,7 +4652,14 @@ the largest measured success within 10 GiB. Above that point the steeper
 slope respects both 14 GiB lower bounds from incomplete proofs. The
 rebased 158,759-row run reports cells and proof size without a K memory
 peak in section 10.6. Rule mix and padding prevent a guaranteed row
-cutoff. `--memory-mib` sets the K budget and defaults to 10,240.
+cutoff. B5 adds min(1,800, ceil(0.0041 r)) MiB to the estimate used for
+packing. The reserve covers the largest completed underestimate, 1,794.28 MiB at
+437,979 rows, while preserving small-batch capacity. Units 4650 and 4014 had
+92.3M and 93.8M padded cells despite their very different row counts. At 700,826
+rows the estimate with the reserve is 11,280 MiB. The two largest-budget estimates
+above predate this reserve and are optimistic. Multi-unit packing has no measured
+upper bound. The K budget defaults to 10,240 MiB; planning and execution reject
+a budget above physical machine memory.
 
 **Native checks.** The verifier retains the export's term rows in their compact
 serialized form and decodes terms reached by a statement. Its release comparison
@@ -4782,8 +4681,8 @@ key tool reproduced the four pin pairs in the [section 10.13 key record](docs/re
 of `And.left`, B for `And.right`, C for `iff_iff_implies_and_implies` and
 N for the accumulator node. Each theorem check below used the pinned full
 `Init` export, an empty axiom allowlist and an opening computed from the
-publication manifest. The untrusted planner and its certificates were absent
-from the native theorem check. The consumer supplies the expected publication
+publication manifest. The untrusted planner computes the opening; the verifier folds
+it against the authenticated after root. The consumer supplies the expected publication
 root and any before premises. The report includes expanded manifests, exact
 commands, proof sizes and digests, batch imports, job times and peaks, and
 the native verifier's output. [Demonstration records](docs/reports/b4-demos.json)
@@ -4874,7 +4773,10 @@ To recheck every publication, including the two mixed-base proofs, run
 `cargo build --release -p vlean-plan --example b4_roots` and
 `python3 scripts/b4-recheck.py`. The script uses the retained binaries in
 `target/b4/final-bin`, the pinned export, and each publication’s manifest
-and final proof. It computes the intended roots from the export and constructs
+and final proof. The expected-root calculator uses the importer, the planner’s
+batch partition and the stated tree shapes. Its roots are independent of the proof
+bytes. The separate reader comparison checked all 59,979 addressed declarations
+([pinned comparison](docs/reports/b4-checks.json)). The recheck constructs
 the premise trees from the selected declaration names. It writes the policies,
 openings and the verifier’s complete replies under `target/b4/consumer/`.
 Run `python3 scripts/b4-recheck.py --must-reject` on those files for the B4
@@ -4891,48 +4793,16 @@ An earlier invocation shared the host with B4 reproductions and reached the
 1,254.44 s. Format and release all-target Clippy passed.
 [Acceptance records](docs/reports/b4-checks.json)
 
-**Review.** Claude Opus 5.5 reviewed the trusted changes at `7271d36`.
-It found the default API and CLI enforce section 7.6. The opt-in CLI uses
-success status for both accepted outcomes; JSON and stderr identify the
-conditional result. Any non-E root justified by the supplied tree requires
-opt-in, including a tree made of empty nodes with zero entry premises. The
-axiom allowlist applies to the opened theorem; each assumed interface and
-its asserted bound are explicit consumer premises. The historical strict
-flag is a compatibility alias. In response to the review the comparison
-requires its pinned input and checks its SHA-256, the workflow test checks
-the precise default rejection, and the real J0 test asserts both public
-kernel arrays. Sections 7.8, 10.13 and 10.14 distinguish the current behavior
-from the B3 measurements. The depth-zero alternative K test complements
-the key-propagation cases at the other depths in section 10.13.
+**Review.** The B4 worker ran pair reviews of trusted changes, demonstration
+artifacts and reproductions with Claude Opus 5.5. Those exchanges were not committed
+as review records. The coordinator’s [independent demonstration review at `368d125`](docs/reports/reviews/b4-demonstrations.md)
+checked artifact hashes and traced the claims of 25 native checks. It did not build or run
+the retained executables. [Fixed-executable replays](docs/reports/b4-reproduction.json)
 
-For the demonstrations Claude Opus 5.5 reviewed `d5ee680`, matched the 20 original
-publication files to the record, checked the 23 native calls, and regenerated
-the openings including every explicit leaf position. It found no unverified
-demonstration claim. The original planner was rebuilt during the timed pipelines
-and the report reconstructed the plan and worker commands. Individual executable
-identities for those historical jobs are unavailable. The fixed-executable
-replay records hashes and actual argument vectors. It repeats the five plans,
-authenticates all 42 saved worker artifacts and repeats all 23 original native
-checks. The R0, A and B plans used an earlier fit with a 1,780 MiB intercept.
-Only their K memory estimates changed when replanned with the 1,700 MiB intercept.
-The 25 final checks (15 unconditional and 10 conditional) set consumer policy roots directly
-from the export, the specified batch partition and the intended library shapes.
-The root calculator uses the importer and shares the hash implementation with
-the verifier. This calculation is independent of the planner, manifests and proofs.
-The pinned address comparison above checks the importer against the verifier’s
-own export reader. The review also identified concurrent load, the missing
-committed output of the 15 documented rechecks, the scope of batch indices under
-Lift, and gaps in the evidence for embed and mixed-base publication. The measurement
-conditions, committed recheck output, section 7.8 opening rules, and the additional
-two proofs above address those findings. The proof-driver test checks replacement
-of a selected occurrence. The key reference now points to the complete four-pair
-record. A further independent review at `982416a` confirmed all 22 roots and 25
-policies and requested more precise executable provenance, timing conditions,
-and separation of the consumer, plan and worker reproductions. The committed
-drivers record those checks separately. Five B4 must-reject cases exercise the
-mixed proof without opt-in, an incorrect policy root, an incorrect before tree,
-an invalid `library_base` and an invalid explicit `after`. All five commands
-returned failure with the expected reason. Phase B records the demonstrated workflows. [Fixed-executable replays](docs/reports/b4-reproduction.json)
+Of the five B4 must-reject cases, 1–3 exercise the verifier (conditional proof without
+opt-in, incorrect expected root and incorrect before tree). Cases 2 and 3 report the
+same root mismatch. Cases 4 and 5 exercise the **untrusted manifest tool** on an
+invalid `library_base` and an invalid explicit `after` tree. [Recorded results](docs/reports/b4-reproduction.json)
 
 ### 10.16 Interface of the stock verifier that the argument relies on
 
@@ -4958,7 +4828,7 @@ AIR 3’s first cache has global index zero because AIRs 0 through 2 have no cac
    sends the absorbed state limbs at their indexed positions and constrains the permutation.
    One copy serves the DAG’s public-value node, one the application. Completeness of
    this accounting requires exactly one public-variable node for every declared PV of
-   a present AIR, including declared but unused PVs (see `symbolic_expression/air.rs:352–362`
+   a present AIR, including declared but unused PVs (see `batch_constraint/expr_eval/symbolic_expression/air.rs:352–362`
    in the constraint evaluator). A missing or duplicated node affects completeness.
 3. **Cached commitment.** Shape lines 299–305 and 356–363 select the AIR’s cache slots
    and their global offset. Lines 440–496 and 514–525 chain the per-AIR transcript
