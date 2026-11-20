@@ -174,11 +174,10 @@ Components and proposed crates:
 | `vlean-circuit` | Kernel circuit K: generated rule AIRs plus hand-written stores and hashing. | Yes. |
 | `vlean-link`, `vlean-join` | Link and join circuits on top of `openvm-recursion-circuit` (proposed as `vlean-agg`; built as two crates). | Yes. |
 | `vlean-hash` | The hashing spec in plain Rust: digests, addresses, info digests, cores, leaves, tree nodes. | Yes: the verifier uses it. |
-| `vlean-verify` | Native verifier; checks one declaration against a root (section 5.2). | Yes. |
+| `vlean-verify` | Hashes a consumer’s kernel statement and verifies a theorem opening against an authenticated root (sections 5.2 and 7.6). | Yes. |
 | `vlean-import` | Reads lean4export output; computes addresses, info digests and axiom sets with `vlean-hash`. | No. |
-| `vlean-plan` | Batch planning, batch order, roots and paths. | No. |
+| `vlean-plan` | Batch selection and ordering, roots, paths, manifest and scoped proving pipeline (section 10.14). | No. |
 | `vlean-trace` | Tracing kernel that emits certificates. | No. |
-| `vlean-prove` | Trace generation and proving orchestration. | No. |
 
 ## 5. Statement and trust model
 
@@ -267,8 +266,9 @@ the conclusion is conditional.
 ### 5.4 Trusted base
 
 Trusted: the rule catalog and the DSL that compiles it; the hand-written store and hashing AIRs;
-the link and join AIRs; stark-backend's verifier and OpenVM's recursion circuit; Poseidon2; and, on the verifier's side, `vlean-hash`, which turns an exported Lean statement
-into an address.
+the link and join AIRs; stark-backend's verifier and OpenVM's recursion circuit; Poseidon2; and, on the verifier's side, `vlean-verify` and `vlean-hash`, which bind
+the exported kernel statement, its axiom bound and the accepted before tree
+to the authenticated public roots (section 10.14).
 
 The trusted base includes the knowledge and composition assumptions of layer 1 at unbounded
 depth and the constructor, cross-construction, K-boundary and declaration-binding
@@ -6777,6 +6777,7 @@ Measured in the pinned Init export, the longest literal has 230 scalars
     - Whether one join may combine Rearrange and Replace.
     - Whether to recommend a convention for the before root of a library with several
       dependencies (none is fixed, section 7.5). Section 7.8 specifies the manifest.
+      Section 10.14 records the implementation and the four Init dry runs.
 
 22. **`node` does not bind two freely chosen children** (found by the B0 worker and
     confirmed by its independent reviewer, 2026-11-19; inversion finding resolved by row 75; binding remains open in question 20). The earlier `node(l, r)` was
