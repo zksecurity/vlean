@@ -5423,6 +5423,23 @@ for the unselected `Int.mul_add` with the genuine first opening failed at
 the theorem address. The published manifest, proof, policies, sibling
 digests and verifier results are in `docs/reports/greedy-init-s2/theorems/`.
 
+
+**Eight-thread timing model.** Let R be summed scan rule rows, B the batch
+count and V each batch's projected MiB above the 1,700 MiB fixed reserve.
+Planning costs 16.8 + 0.000055R seconds, including singleton and grouped
+replay. Certificate jobs cost 15.7B + 0.000017R. A K job costs
+34.5 + 0.0030V. An L job costs 30 + 1.15 × max(ceil(V/1,792) − 1, 0) +
+0.00014 × import path rows, including each path end. These are empirical
+fits on this export. One 2²⁴-cell common stacked column corresponds to
+1,792 MiB in the working-set projection. A unary/binary J0 worker costs
+33.4/49.4 s. A recursive lift costs 18.6 s, and binary J costs 29.2 s over
+J0 or 29.3 s over J. Production J0 workers reconstruct a child link key for
+each input. The direct 34.87 s fit above measured the composition with
+decoded children. The model adds 10.1 s for the final check and 0.12 s per
+worker launch. Estimate output exposes proof-only, whole-pipeline and
+plan-plus-pipeline times separately. The historical 16-thread baseline
+omitted certificate jobs and used 54.34 s for every K and 30 s for every L.
+
 ## 11. Witness generation
 
 ```
