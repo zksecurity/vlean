@@ -615,7 +615,11 @@ mod comparison {
 
     #[test]
     fn pinned_init_address_and_info() -> Result<()> {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/c3-native-init.ndjson");
+        let path = std::env::var_os("VLEAN_INIT_EXPORT")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| {
+                Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/c3-native-init.ndjson")
+            });
         use sha2::{Digest as _, Sha256};
         let mut hash = Sha256::new();
         std::io::copy(&mut File::open(&path)?, &mut hash)?;
