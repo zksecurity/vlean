@@ -70,8 +70,8 @@ payload is represented by one zero block. A proper prefix of a longer absorption
 is an intermediate value, not a second completed encoding with that header.
 Working backwards from equal outputs, identical final inputs allow removal of
 a common suffix. Different inputs with the same truncated output require a
-collision on *reachable* inputs. If only one history runs out first, the
-other reached its header. The identical-input argument alone does not exclude
+collision on *reachable* inputs. If one history reaches its header while the other still has absorptions
+left, that header equals an intermediate state of the other history. The identical-input argument alone does not exclude
 this event.
 
 In an ideal width-16 permutation, write N = p^8. Fresh forward output halves
@@ -185,9 +185,23 @@ eight at a time and end exactly at n. Each block type contributes one spec,
 each constructor contributes two fields to its spec, and each rule contributes
 one digest after the recursor type. The direct, family and nested admissions
 must use the counts of these same traversals. An imported recursor binds its
-rule-chain index to numRules, even when individual rules are unused. The
-count carried into any prefix calculation must be the full object's count.
+rule-chain index to numRules, even when individual rules are unused. Every prefix calculation must bind the complete initial header, including
+all inline literal values and all recursor fields. A level-list prefix
+state depends on the final list length as well as the prefix array id.
+Only lists with the same header may share that prefix computation.
 Names follow the native traversal. Opaque digests do not certify a new opening.
+
+The largest K header domain by scalar checks is EXPR_NAT, approximately
+2^−75.3 of the state space. For a prescribed nonzero block count its
+fraction is at most 8d^6/N, approximately 2^−100.3. Its blocks must also
+pass the digit and padding checks. INFO_REC at a prescribed rule count has
+fraction 2R^5/N, approximately 2^−106.3. At a K recursor import the type
+digest can remain opaque: `bind-type` gates the expression lookup, while
+RecData, the rule chain and (when k=1) RecK are independent of that flag.
+A rule item is a supplied digest until a consumer opens it. Security of
+these openings cannot be justified by requiring every type to be opened.
+Section 14 question 20 of the design distinguishes fixed-count and
+variable-count comparisons.
 
 ## 4. Levels, expressions, names
 

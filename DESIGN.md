@@ -545,7 +545,7 @@ variable header. Question 20 gives the measured domains from K's constraints.
 
 (b) Assume binding of the two K occurrence sequences, including the count in
 H(87,n), the ordered fold of K-opened imports and the canonical export tree.
-Each export singleton in L must open its complete core from H(81). Exposing only
+Every L export leaf (each singleton subtree) must open its complete core from H(81). Exposing only
 its final compression would leave the carried input unconstrained.
 
 (c) Assume structured binding within each core, address, interface info and
@@ -3699,7 +3699,7 @@ is rejected for the number of joins below it.
 S1 uses the boundary formulas of section 10.9 and changes K's VK. In the B1
 layout below the L42 and L44/L45 equations are historical. In S1, L42 binds the
 total import count, carries it to the end where the final index must equal it,
-and starts at H(87,count). The empty stream publishes P(H(87,0),Z). L44 opens
+and starts at H(87,count). K counts only live rows, including across padding. L counts the item rows before its end row. Both publish P(H(87,0),Z) for an empty stream. L44 opens
 the address, info and axiom-set digests through all three compressions from
 H(81). L45 uses KI=P(H(85),KL) then Kx=P(KI,KR). Each intermediate output is
 wired to the next input. Column and security measurements below precede S1.
@@ -5007,6 +5007,20 @@ typing premise, side condition and Lean judgment still refers to the same
 objects. Streaming witness rows must bind all initial header fields, including
 fields determined at the end of an admission. A prefix checked under another
 count or boolean cannot discharge the terminal demand.
+
+**Independent specification review (Claude Opus 5.5).** The reviewer confirmed both
+v2 input freedoms against the AIRs, including the Nat padding qualification, and
+identified the v2 axiom subset consequence in question 20. No proof of a false
+declaration was produced. The revision binds every header field at stream
+initialization, scopes level-array prefix reuse by final length, distinguishes
+live K imports from padding, and requires complete core authentication for
+each L export leaf. The header census now gives the largest K domain and the
+fixed-arity fractions. The `bind-type` source check resolves the reviewer's
+question: publishing recursor data does not require opening the type.
+The owner-authored row 83 records status when decided; current status appears
+at the top of this document. The model used here carries only the truncated
+output between steps. A generic full-state sponge bound is not assumed.
+The worker's subsequent variable-count estimate awaits independent assessment.
 
 ## 11. Witness generation
 
@@ -7188,8 +7202,12 @@ Measured in the pinned Init export, the longest literal has 230 scalars
     Its address column supplies membership and has no address-opening lookup.
     In particular the set hash alone imposes only ordering on two entries.
     For a uniform pair the order test accepts with probability (1−1/p^8)/2.
-    This confirms the two-address observation for the opening itself. Additional
-    uses of an entry may constrain its value.
+    This confirms the two-address observation for the opening itself. Poseidon2 is invertible in practice. The
+    v2 union and subset checks operate on the supplied opening. Thus a
+    dependency may be attributed to a different axiom bound than the one
+    used by the imported declaration. Some uses (for example an admission
+    creating its own singleton axiom) separately constrain an address. The
+    two-address result concerns a previously committed set being reopened.
     K's literal-chunk AIR absorbs raw blocks of eight base-2^24 digits in v2.
     It checks each digit, final padding and the nonzero most significant digit.
     Two blocks occur at n≥15. For 15≤n≤21 the second block has mandatory zero
@@ -7203,9 +7221,21 @@ Measured in the pinned Init export, the longest literal has 230 scalars
     about 2^−78.3 (the K flag is boolean). A matching state permits a restart
     wherever the remaining blocks meet the second header's arity and types.
     The fraction alone gives no probability of a completed second opening.
-    Packed headers also have a large domain. Section 2 and the tag census of
-    hashing v3 give the model and the other fractions. Whether to narrow these
-    domains is an owner decision. Concrete typed binding remains open.
+    The largest K domain under scalar checks is EXPR_NAT, about 2^−75.3;
+    at a fixed block count the fraction is at most 2^−100.3. At a fixed
+    rule count INFO_REC has fraction 2^−106.3 in K. Its type lookup is
+    optional even when RecData is published. Rule items can be opaque.
+    There is a further distinction between requiring a prespecified rule
+    count and requiring two allowed counts to agree. The latter admits a
+    birthday effect on counts. With M candidate counts and h = 2R^5
+    headers per count, the expected number of equal-count pairs in q
+    uniform candidate first halves is about q(q−1) M h²/(2N²), N=p^8.
+    This matters for the first absorption at a common output with an opaque
+    type. Equal-length local openings can then have identical remaining
+    rule items. For M=2^16, the pair scale N/(h sqrt(M)) is about 2^98.3.
+    This is an ideal-model estimate for local openings, not evidence of
+    two admissible recursors or a false theorem. The concrete typed binding
+    assumption and the treatment of variable headers need owner review.
 
 21. **Open points of the accumulator of section 7** (2026-11-19; decisions 66, 69 and 71 to
     73). The statement, the single plain tree, the three rules and arbitrary before roots
