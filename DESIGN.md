@@ -4514,13 +4514,22 @@ peaks in bytes. Sizes sum the encoded artifacts in each stage.
 With `tests/lean/PhaseA.ndjson`, the publication and the independent policy
 below, the native verifier authenticated `useAxiom` unconditionally from E.
 The axiom bound contained `baseP` and `baseProof`. Local key generation and
-verification took 9.98 seconds, peak RSS 567,404 KiB. The same right-half
+verification took 10.33 seconds, peak RSS 567,568 KiB. The same right-half
 statement also verifies with a closed prior proof or the complete four-entry
 left assumption tree. Only the latter check reports those four premises.
 A separate replan used `throughLet` as a base entry and `--failed-unit throughDelta`.
 It accounted for eight new declarations, one exclusion and one base entry. Its first
 link had a new before root. Its original K artifact passed the scoped worker check
 with `created=false` in 0.258 seconds and a 40,955,904-byte peak.
+
+The scoped package suite passed 11 tests with zero failures and zero ignored in
+207.24 seconds. Its parent scope peaked at 2,580,619,264 bytes. The proof workers
+each run in their own scope. With join 4 moved out of the artifact slot, the 16
+resumed jobs took 98.06 seconds. Fifteen validated their existing output. Only
+join 4 was regenerated, in 50.33 seconds at a 3,940,499,456-byte scope peak.
+The final proof again authenticated the original root. Including the withheld
+copy, the two additional proof fixtures and the resume log, the run occupied
+7,323,463 bytes of files.
 
 **Reproduction.** Run from the checkout root with the saved Init export and
 coverage files identified in the report. The coverage inputs are read-only.
@@ -4542,7 +4551,7 @@ target/release/vlean-plan opening "$run/manifest.json" 2 2 >target/b3/useAxiom.o
 cat >target/b3/useAxiom.policy.json <<'JSON'
 {"root":[1103410160,754519716,846784983,1589530754,572656352,1544477011,741687518,462599486],"theorem":[{"str":"useAxiom"}],"allowed_axioms":[[{"str":"baseP"}],[{"str":"baseProof"}]],"before":[]}
 JSON
-target/release/vlean-verify "$input" target/b3/useAxiom.policy.json \
+target/release/vlean-verify --require-unconditional "$input" target/b3/useAxiom.policy.json \
   target/b3/useAxiom.opening.json "$run/final.proof"
 
 mv "$run/joins/4.proof" "$run/withheld-join.proof"
