@@ -1,0 +1,1282 @@
+{
+ "measured": {
+  "commit": "0d9fcbaf1353ea83f5d83545cdebd38b87c22aa9",
+  "export_sha256": "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba",
+  "selection": {
+   "mode": "strict",
+   "first": 35,
+   "rows": 135000,
+   "memory_mib": 10240,
+   "export_units": [
+    0,
+    34
+   ],
+   "covered": 70,
+   "excluded": 59909,
+   "excluded_reasons": {
+    "not-attempted": 1,
+    "outside selection": 53729,
+    "over budget": 455,
+    "recorder-defect": 27,
+    "resource-limit": 5549,
+    "uncovered": 148
+   }
+  },
+  "statement": {
+   "before_root": [
+    561177320,
+    1701734769,
+    482510733,
+    437877422,
+    1693049846,
+    1247740528,
+    1562677254,
+    433906340
+   ],
+   "after_root": [
+    1810148434,
+    130577714,
+    2004877387,
+    524687448,
+    592698039,
+    314989983,
+    992337163,
+    1593230829
+   ],
+   "before": "E",
+   "premises": 0
+  },
+  "rayon_num_threads": "unset (16)",
+  "scopes": {
+   "outer_planner_and_pipeline": "MemoryMax=24G MemorySwapMax=0",
+   "certificate_kernel_jobs": "MemoryMax=10240M MemorySwapMax=0",
+   "link_join_final_jobs": "MemoryMax=10240M MemorySwapMax=0"
+  },
+  "planning": {
+   "seconds": 17.06,
+   "peak_rss_kib": 674052,
+   "estimate_run_seconds_typical": 14.0
+  },
+  "batches": [
+   {
+    "index": 0,
+    "units": [
+     "Subtype"
+    ],
+    "declarations": [
+     "Subtype",
+     "Subtype.mk",
+     "Subtype.rec"
+    ],
+    "replayed_rows": 399,
+    "estimate_mib": 1707,
+    "imports": 0
+   },
+   {
+    "index": 1,
+    "units": [
+     "Nonempty"
+    ],
+    "declarations": [
+     "Nonempty",
+     "Nonempty.intro",
+     "Nonempty.rec"
+    ],
+    "replayed_rows": 189,
+    "estimate_mib": 1704,
+    "imports": 0
+   },
+   {
+    "index": 2,
+    "units": [
+     "NonemptyType",
+     "Subtype.val",
+     "NonemptyType.type"
+    ],
+    "declarations": [
+     "NonemptyType",
+     "Subtype.val",
+     "NonemptyType.type"
+    ],
+    "replayed_rows": 255,
+    "estimate_mib": 1705,
+    "imports": 3
+   },
+   {
+    "index": 3,
+    "units": [
+     "Inhabited"
+    ],
+    "declarations": [
+     "Inhabited",
+     "Inhabited.mk",
+     "Inhabited.rec"
+    ],
+    "replayed_rows": 202,
+    "estimate_mib": 1704,
+    "imports": 0
+   },
+   {
+    "index": 4,
+    "units": [
+     "Inhabited.default"
+    ],
+    "declarations": [
+     "Inhabited.default"
+    ],
+    "replayed_rows": 69,
+    "estimate_mib": 1702,
+    "imports": 2
+   },
+   {
+    "index": 5,
+    "units": [
+     "PUnit"
+    ],
+    "declarations": [
+     "PUnit",
+     "PUnit.unit",
+     "PUnit.rec"
+    ],
+    "replayed_rows": 88,
+    "estimate_mib": 1702,
+    "imports": 0
+   },
+   {
+    "index": 6,
+    "units": [
+     "instInhabitedNonemptyType",
+     "Void.nonemptyType",
+     "Void"
+    ],
+    "declarations": [
+     "instInhabitedNonemptyType",
+     "Void.nonemptyType",
+     "Void"
+    ],
+    "replayed_rows": 251,
+    "estimate_mib": 1705,
+    "imports": 11
+   },
+   {
+    "index": 7,
+    "units": [
+     "EST.Out"
+    ],
+    "declarations": [
+     "EST.Out",
+     "EST.Out.ok",
+     "EST.Out.error",
+     "EST.Out.rec"
+    ],
+    "replayed_rows": 699,
+    "estimate_mib": 1711,
+    "imports": 1
+   },
+   {
+    "index": 8,
+    "units": [
+     "EST",
+     "IO.RealWorld.nonemptyType",
+     "IO.RealWorld",
+     "EIO"
+    ],
+    "declarations": [
+     "EST",
+     "IO.RealWorld.nonemptyType",
+     "IO.RealWorld",
+     "EIO"
+    ],
+    "replayed_rows": 190,
+    "estimate_mib": 1704,
+    "imports": 7
+   },
+   {
+    "index": 9,
+    "units": [
+     "Option"
+    ],
+    "declarations": [
+     "Option",
+     "Option.none",
+     "Option.some",
+     "Option.rec"
+    ],
+    "replayed_rows": 270,
+    "estimate_mib": 1705,
+    "imports": 0
+   },
+   {
+    "index": 10,
+    "units": [
+     "List"
+    ],
+    "declarations": [
+     "List",
+     "List.nil",
+     "List.cons",
+     "List.rec"
+    ],
+    "replayed_rows": 406,
+    "estimate_mib": 1707,
+    "imports": 0
+   },
+   {
+    "index": 11,
+    "units": [
+     "Array"
+    ],
+    "declarations": [
+     "Array",
+     "Array.mk",
+     "Array.rec"
+    ],
+    "replayed_rows": 217,
+    "estimate_mib": 1704,
+    "imports": 1
+   },
+   {
+    "index": 12,
+    "units": [
+     "Nat"
+    ],
+    "declarations": [
+     "Nat",
+     "Nat.zero",
+     "Nat.succ",
+     "Nat.rec"
+    ],
+    "replayed_rows": 26,
+    "estimate_mib": 1702,
+    "imports": 0
+   },
+   {
+    "index": 13,
+    "units": [
+     "LT"
+    ],
+    "declarations": [
+     "LT",
+     "LT.mk",
+     "LT.rec"
+    ],
+    "replayed_rows": 232,
+    "estimate_mib": 1704,
+    "imports": 0
+   },
+   {
+    "index": 14,
+    "units": [
+     "LT.lt"
+    ],
+    "declarations": [
+     "LT.lt"
+    ],
+    "replayed_rows": 83,
+    "estimate_mib": 1702,
+    "imports": 2
+   },
+   {
+    "index": 15,
+    "units": [
+     "Nat.le"
+    ],
+    "declarations": [
+     "Nat.le",
+     "Nat.le.refl",
+     "Nat.le.step",
+     "Nat.le.rec"
+    ],
+    "replayed_rows": 513,
+    "estimate_mib": 1709,
+    "imports": 2
+   },
+   {
+    "index": 16,
+    "units": [
+     "Nat.lt",
+     "instLTNat"
+    ],
+    "declarations": [
+     "Nat.lt",
+     "instLTNat"
+    ],
+    "replayed_rows": 77,
+    "estimate_mib": 1702,
+    "imports": 5
+   },
+   {
+    "index": 17,
+    "units": [
+     "Fin"
+    ],
+    "declarations": [
+     "Fin",
+     "Fin.mk",
+     "Fin.rec"
+    ],
+    "replayed_rows": 348,
+    "estimate_mib": 1706,
+    "imports": 4
+   },
+   {
+    "index": 18,
+    "units": [
+     "outParam"
+    ],
+    "declarations": [
+     "outParam"
+    ],
+    "replayed_rows": 11,
+    "estimate_mib": 1702,
+    "imports": 0
+   },
+   {
+    "index": 19,
+    "units": [
+     "HPow"
+    ],
+    "declarations": [
+     "HPow",
+     "HPow.mk",
+     "HPow.rec"
+    ],
+    "replayed_rows": 543,
+    "estimate_mib": 1710,
+    "imports": 1
+   },
+   {
+    "index": 20,
+    "units": [
+     "HPow.hPow"
+    ],
+    "declarations": [
+     "HPow.hPow"
+    ],
+    "replayed_rows": 259,
+    "estimate_mib": 1705,
+    "imports": 3
+   },
+   {
+    "index": 21,
+    "units": [
+     "Pow"
+    ],
+    "declarations": [
+     "Pow",
+     "Pow.mk",
+     "Pow.rec"
+    ],
+    "replayed_rows": 350,
+    "estimate_mib": 1706,
+    "imports": 0
+   },
+   {
+    "index": 22,
+    "units": [
+     "Pow.pow",
+     "instHPow"
+    ],
+    "declarations": [
+     "Pow.pow",
+     "instHPow"
+    ],
+    "replayed_rows": 453,
+    "estimate_mib": 1708,
+    "imports": 5
+   },
+   {
+    "index": 23,
+    "units": [
+     "NatPow"
+    ],
+    "declarations": [
+     "NatPow",
+     "NatPow.mk",
+     "NatPow.rec"
+    ],
+    "replayed_rows": 240,
+    "estimate_mib": 1704,
+    "imports": 1
+   },
+   {
+    "index": 24,
+    "units": [
+     "NatPow.pow",
+     "instPowNat"
+    ],
+    "declarations": [
+     "NatPow.pow",
+     "instPowNat"
+    ],
+    "replayed_rows": 259,
+    "estimate_mib": 1705,
+    "imports": 5
+   }
+  ],
+  "replayed_rows_total": 6629,
+  "imports_total": 53,
+  "joins": {
+   "binary_J0": 12,
+   "binary_J": 12,
+   "lifts": 2,
+   "final": 1
+  },
+  "pipeline": {
+   "wall_seconds": 1913.58,
+   "user_cpu_s": 18831.61,
+   "sys_cpu_s": 369.65,
+   "max_rss_kib_incl_children": 4248680,
+   "cpu_busy_pct_mean": 63.4,
+   "gaps_seconds": 9.0,
+   "stages": {
+    "certificate": {
+     "jobs": 25,
+     "wall_s": 393.5,
+     "job_seconds_sum": 390.6,
+     "job_mean_s": 15.62,
+     "job_min_s": 15.17,
+     "peak_scope_bytes_max": 509603840,
+     "peak_scope_bytes_mean": 479702057,
+     "cpu_busy_pct_mean": 7.5,
+     "cpu_busy_pct_p90": 9.0,
+     "mem_available_min_mib": 17875.0,
+     "job_max_s": 16.68
+    },
+    "kernel": {
+     "jobs": 25,
+     "wall_s": 493.9,
+     "job_seconds_sum": 491.2,
+     "job_mean_s": 19.65,
+     "job_min_s": 18.87,
+     "peak_scope_bytes_max": 1816231936,
+     "peak_scope_bytes_mean": 1812526367,
+     "cpu_busy_pct_mean": 77.5,
+     "cpu_busy_pct_p90": 96.0,
+     "mem_available_min_mib": 16331.0,
+     "job_max_s": 20.31
+    },
+    "link": {
+     "jobs": 25,
+     "wall_s": 444.0,
+     "job_seconds_sum": 442.8,
+     "job_mean_s": 17.71,
+     "job_min_s": 15.74,
+     "peak_scope_bytes_max": 3811000320,
+     "peak_scope_bytes_mean": 3718718259,
+     "cpu_busy_pct_mean": 75.9,
+     "cpu_busy_pct_p90": 96.0,
+     "mem_available_min_mib": 14726.0,
+     "job_max_s": 18.7
+    },
+    "join": {
+     "jobs": 26,
+     "wall_s": 576.2,
+     "job_seconds_sum": 574.4,
+     "job_mean_s": 22.09,
+     "job_min_s": 14.25,
+     "peak_scope_bytes_max": 4349505536,
+     "peak_scope_bytes_mean": 3139522718,
+     "cpu_busy_pct_mean": 80.3,
+     "cpu_busy_pct_p90": 98.0,
+     "mem_available_min_mib": 14603.0,
+     "job_max_s": 28.83
+    },
+    "final": {
+     "jobs": 1,
+     "wall_s": 5.6,
+     "job_seconds_sum": 5.6,
+     "job_mean_s": 5.6,
+     "job_min_s": 5.6,
+     "peak_scope_bytes_max": 588566528,
+     "peak_scope_bytes_mean": 588566528,
+     "cpu_busy_pct_mean": 80.3,
+     "cpu_busy_pct_p90": 91.0,
+     "mem_available_min_mib": 17690.0,
+     "job_max_s": 5.6
+    }
+   },
+   "join_means_s": {
+    "J0_binary": 28.5,
+    "J_binary": 16.6,
+    "lift_L_to_J0": 19.2,
+    "lift_J0_to_J": 14.3
+   }
+  },
+  "sizes_bytes": {
+   "certificates": {
+    "count": 25,
+    "total": 1426549,
+    "min": 3030,
+    "max": 152922,
+    "mean": 57062
+   },
+   "kernel": {
+    "count": 25,
+    "total": 12426538,
+    "min": 433370,
+    "max": 528778,
+    "mean": 497062
+   },
+   "links": {
+    "count": 25,
+    "total": 11951266,
+    "min": 465426,
+    "max": 481730,
+    "mean": 478051
+   },
+   "joins": {
+    "count": 26,
+    "total": 13067844,
+    "min": 311034,
+    "max": 614938,
+    "mean": 502609
+   },
+   "final.proof": 333946,
+   "manifest.json": 15753,
+   "plan.json": 10436214
+  },
+  "final_proof": {
+   "path": "target/baseline/run/final.proof",
+   "sha256": "3942f5e5c0bd2514668376fd2e45e82ac8c5eea5602d7a6db21acc4558ee19d4",
+   "manifest_sha256": "24fddb0b3f1c5c9d6ad32fc7e04671d325364840f149fc178a25b6b2473c738d"
+  },
+  "estimate_vs_actual_s": {
+   "kernel": [
+    1358.5,
+    491.2
+   ],
+   "link": [
+    750.0,
+    442.8
+   ],
+   "joins": [
+    557.8,
+    574.4
+   ],
+   "certificate": [
+    null,
+    390.6
+   ],
+   "final": [
+    null,
+    5.6
+   ],
+   "total": [
+    2666.302999999999,
+    1913.58
+   ],
+   "estimate_batches": 25,
+   "estimate_imports": 43
+  },
+  "throughput": {
+   "declarations_per_hour": 131.7,
+   "kernel_rows_per_kernel_second": 13.5,
+   "rows_per_pipeline_second": 3.46
+  },
+  "verification": {
+   "theorem_check_possible": false,
+   "reason": "the 35-unit prefix has no thm declarations; vlean-verify opens only theorems (export.rs: 'expected theorem')",
+   "root_check": "passed (inferred: correct-root calls fail after verify_root, at the theorem lookup; corrupted root fails in verify_root)",
+   "first_theorems": {
+    "Decidable.reflects_decide": {
+     "batch": 44,
+     "first": 112
+    },
+    "congrArg/noConfusion_of_Nat/Nat.zero_le/noConfusion_of_Nat.aux": {
+     "batch": 49,
+     "first": 137
+    },
+    "first_140": {
+     "batches": 52,
+     "declarations": 211,
+     "theorems": 6
+    }
+   },
+   "calls": [
+    {
+     "label": "accept-Subtype.mk",
+     "theorem": "Subtype.mk",
+     "opening_of": "Subtype.mk",
+     "batch": 0,
+     "entry": 1,
+     "opening_argv": [
+      "target/baseline/bin/vlean-plan",
+      "opening",
+      "target/baseline/run/manifest.json",
+      "0",
+      "1"
+     ],
+     "verifier_argv": [
+      "target/baseline/bin/vlean-verify",
+      "target/c3-native-init.ndjson",
+      "target/baseline/verify/accept-Subtype.mk.policy.json",
+      "target/baseline/verify/accept-Subtype.mk.opening.json",
+      "target/baseline/run/final.proof"
+     ],
+     "exit": 1,
+     "seconds": 19.6,
+     "peak_rss_kib": 1341448,
+     "stderr": "Error: expected theorem\n\nLocation:\n    crates/vlean-verify/src/export.rs:279:13\nCommand exited with non-zero status 1"
+    },
+    {
+     "label": "accept-IO.RealWorld.nonemptyType",
+     "theorem": "IO.RealWorld.nonemptyType",
+     "opening_of": "IO.RealWorld.nonemptyType",
+     "batch": 8,
+     "entry": 1,
+     "opening_argv": [
+      "target/baseline/bin/vlean-plan",
+      "opening",
+      "target/baseline/run/manifest.json",
+      "8",
+      "1"
+     ],
+     "verifier_argv": [
+      "target/baseline/bin/vlean-verify",
+      "target/c3-native-init.ndjson",
+      "target/baseline/verify/accept-IO.RealWorld.nonemptyType.policy.json",
+      "target/baseline/verify/accept-IO.RealWorld.nonemptyType.opening.json",
+      "target/baseline/run/final.proof"
+     ],
+     "exit": 1,
+     "seconds": 19.86,
+     "peak_rss_kib": 1341048,
+     "stderr": "Error: expected theorem\n\nLocation:\n    crates/vlean-verify/src/export.rs:281:9\nCommand exited with non-zero status 1"
+    },
+    {
+     "label": "accept-Nat.le.refl",
+     "theorem": "Nat.le.refl",
+     "opening_of": "Nat.le.refl",
+     "batch": 15,
+     "entry": 1,
+     "opening_argv": [
+      "target/baseline/bin/vlean-plan",
+      "opening",
+      "target/baseline/run/manifest.json",
+      "15",
+      "1"
+     ],
+     "verifier_argv": [
+      "target/baseline/bin/vlean-verify",
+      "target/c3-native-init.ndjson",
+      "target/baseline/verify/accept-Nat.le.refl.policy.json",
+      "target/baseline/verify/accept-Nat.le.refl.opening.json",
+      "target/baseline/run/final.proof"
+     ],
+     "exit": 1,
+     "seconds": 19.82,
+     "peak_rss_kib": 1341032,
+     "stderr": "Error: expected theorem\n\nLocation:\n    crates/vlean-verify/src/export.rs:279:13\nCommand exited with non-zero status 1"
+    },
+    {
+     "label": "accept-instPowNat",
+     "theorem": "instPowNat",
+     "opening_of": "instPowNat",
+     "batch": 24,
+     "entry": 1,
+     "opening_argv": [
+      "target/baseline/bin/vlean-plan",
+      "opening",
+      "target/baseline/run/manifest.json",
+      "24",
+      "1"
+     ],
+     "verifier_argv": [
+      "target/baseline/bin/vlean-verify",
+      "target/c3-native-init.ndjson",
+      "target/baseline/verify/accept-instPowNat.policy.json",
+      "target/baseline/verify/accept-instPowNat.opening.json",
+      "target/baseline/run/final.proof"
+     ],
+     "exit": 1,
+     "seconds": 20.12,
+     "peak_rss_kib": 1341332,
+     "stderr": "Error: expected theorem\n\nLocation:\n    crates/vlean-verify/src/export.rs:281:9\nCommand exited with non-zero status 1"
+    },
+    {
+     "label": "reject-outside-Iff.mp",
+     "theorem": "Iff.mp",
+     "opening_of": "Subtype.mk",
+     "batch": 0,
+     "entry": 1,
+     "opening_argv": [
+      "target/baseline/bin/vlean-plan",
+      "opening",
+      "target/baseline/run/manifest.json",
+      "0",
+      "1"
+     ],
+     "verifier_argv": [
+      "target/baseline/bin/vlean-verify",
+      "target/c3-native-init.ndjson",
+      "target/baseline/verify/reject-outside-Iff.mp.policy.json",
+      "target/baseline/verify/reject-outside-Iff.mp.opening.json",
+      "target/baseline/run/final.proof"
+     ],
+     "exit": 1,
+     "seconds": 19.88,
+     "peak_rss_kib": 1340892,
+     "stderr": "Error: theorem address\n\nLocation:\n    crates/vlean-verify/src/lib.rs:88:5\nCommand exited with non-zero status 1"
+    },
+    {
+     "label": "reject-outside-PProd.mk",
+     "theorem": "PProd.mk",
+     "opening_of": "instPowNat",
+     "batch": 24,
+     "entry": 1,
+     "opening_argv": [
+      "target/baseline/bin/vlean-plan",
+      "opening",
+      "target/baseline/run/manifest.json",
+      "24",
+      "1"
+     ],
+     "verifier_argv": [
+      "target/baseline/bin/vlean-verify",
+      "target/c3-native-init.ndjson",
+      "target/baseline/verify/reject-outside-PProd.mk.policy.json",
+      "target/baseline/verify/reject-outside-PProd.mk.opening.json",
+      "target/baseline/run/final.proof"
+     ],
+     "exit": 1,
+     "seconds": 19.67,
+     "peak_rss_kib": 1341080,
+     "stderr": "Error: expected theorem\n\nLocation:\n    crates/vlean-verify/src/export.rs:279:13\nCommand exited with non-zero status 1"
+    },
+    {
+     "label": "reject-wrong-root-Subtype.mk",
+     "theorem": "Subtype.mk",
+     "opening_of": "Subtype.mk",
+     "batch": 0,
+     "entry": 1,
+     "opening_argv": [
+      "target/baseline/bin/vlean-plan",
+      "opening",
+      "target/baseline/run/manifest.json",
+      "0",
+      "1"
+     ],
+     "verifier_argv": [
+      "target/baseline/bin/vlean-verify",
+      "target/c3-native-init.ndjson",
+      "target/baseline/verify/reject-wrong-root-Subtype.mk.policy.json",
+      "target/baseline/verify/reject-wrong-root-Subtype.mk.opening.json",
+      "target/baseline/run/final.proof"
+     ],
+     "exit": 1,
+     "seconds": 19.4,
+     "peak_rss_kib": 1341092,
+     "stderr": "Error: before or after root\n\nLocation:\n    crates/vlean-join/src/root.rs:239:5\nCommand exited with non-zero status 1"
+    }
+   ]
+  },
+  "failures": [],
+  "retries": 0,
+  "cycle_splits": [],
+  "environment": {
+   "pre_run_processes": "no cargo/vlean; Claude Code agent sessions, idle rust-analyzer (1.7 GB RSS), VS Code server, T3 server",
+   "disk_avail_before_gb": 14,
+   "disk_avail_min_kib": 13676552.0,
+   "mem_available_before_mib": 18472,
+   "mem_available_min_mib": 14603.0
+  }
+ },
+ "inferred": {
+  "note": "analysis from code reading and offline replay of the planner grouping; no proving",
+  "grouping_rule": "select.rs:563-567 starts a new group unless the unit and the group's first unit are simple and rows fit; Source::emit rejects inductive units in multi-unit batches; vlean-trace emit_selected supports inductive blocks in a multi-declaration batch",
+  "fixed_cost_per_batch_s": {
+   "certificate": 15.6,
+   "kernel": 19.7,
+   "link": 17.7,
+   "join_mean": 22.6,
+   "approx_total": 76
+  },
+  "reconstruction_matches": {
+   "strict_30000": [
+    2769,
+    28449
+   ],
+   "strict_135000": [
+    1471,
+    32515
+   ]
+  },
+  "distributions": {
+   "first35_135000": {
+    "batches": 25,
+    "covered": 70,
+    "excluded": {
+     "outside selection": 53729,
+     "uncovered": 148,
+     "over budget": 455,
+     "resource-limit": 5549,
+     "recorder-defect": 27,
+     "not-attempted": 1
+    },
+    "rows_total": 6937,
+    "rows_mean": 277,
+    "rows_median": 269,
+    "rows_deciles": [
+     54,
+     90,
+     205,
+     229,
+     269,
+     282,
+     355,
+     428,
+     545
+    ],
+    "rows_max": 720,
+    "decls_mean": 2.8,
+    "decls_median": 3,
+    "decls_deciles": [
+     1,
+     2,
+     3,
+     3,
+     3,
+     3,
+     3,
+     4,
+     4
+    ],
+    "decls_max": 4,
+    "inductive_batches": 15,
+    "inductive_decls": 50,
+    "single_unit_batches": 19,
+    "batches_under_1000_rows": 25,
+    "batches_over_half_budget": 0,
+    "rows_in_batches_over_half_budget": 0
+   },
+   "strict_30000": {
+    "batches": 2769,
+    "covered": 28449,
+    "excluded": {
+     "uncovered": 148,
+     "dependency": 24599,
+     "over budget": 1206,
+     "resource-limit": 5549,
+     "recorder-defect": 27,
+     "not-attempted": 1
+    },
+    "rows_total": 50743871,
+    "rows_mean": 18326,
+    "rows_median": 24039,
+    "rows_deciles": [
+     344,
+     1197,
+     10121,
+     19527,
+     24039,
+     26653,
+     28077,
+     29005,
+     29623
+    ],
+    "rows_max": 30000,
+    "decls_mean": 10.27,
+    "decls_median": 8,
+    "decls_deciles": [
+     3,
+     3,
+     3,
+     5,
+     8,
+     11,
+     14,
+     17,
+     22
+    ],
+    "decls_max": 56,
+    "inductive_batches": 563,
+    "inductive_decls": 1893,
+    "single_unit_batches": 702,
+    "batches_under_1000_rows": 527,
+    "batches_over_half_budget": 0,
+    "rows_in_batches_over_half_budget": 0
+   },
+   "strict_135000": {
+    "batches": 1471,
+    "covered": 32515,
+    "excluded": {
+     "uncovered": 148,
+     "dependency": 21284,
+     "over budget": 455,
+     "resource-limit": 5549,
+     "recorder-defect": 27,
+     "not-attempted": 1
+    },
+    "rows_total": 72606350,
+    "rows_mean": 49358,
+    "rows_median": 8127,
+    "rows_deciles": [
+     223,
+     372,
+     637,
+     1535,
+     8127,
+     44243,
+     110217,
+     128424,
+     133400
+    ],
+    "rows_max": 134997,
+    "decls_mean": 22.1,
+    "decls_median": 7,
+    "decls_deciles": [
+     3,
+     3,
+     3,
+     4,
+     7,
+     17,
+     32,
+     48,
+     63
+    ],
+    "decls_max": 104,
+    "inductive_batches": 571,
+    "inductive_decls": 1917,
+    "single_unit_batches": 630,
+    "batches_under_1000_rows": 522,
+    "batches_over_half_budget": 535,
+    "rows_in_batches_over_half_budget": 65339397
+   },
+   "strict_700826": {
+    "batches": 1087,
+    "covered": 32736,
+    "excluded": {
+     "uncovered": 148,
+     "dependency": 21417,
+     "over budget": 101,
+     "resource-limit": 5549,
+     "recorder-defect": 27,
+     "not-attempted": 1
+    },
+    "rows_total": 74766320,
+    "rows_mean": 68782,
+    "rows_median": 1131,
+    "rows_deciles": [
+     196,
+     269,
+     412,
+     635,
+     1131,
+     2514,
+     12996,
+     64331,
+     253770
+    ],
+    "rows_max": 607150,
+    "decls_mean": 30.12,
+    "decls_median": 3,
+    "decls_deciles": [
+     3,
+     3,
+     3,
+     3,
+     3,
+     4,
+     11,
+     31,
+     94
+    ],
+    "decls_max": 378,
+    "inductive_batches": 571,
+    "inductive_decls": 1917,
+    "single_unit_batches": 625,
+    "batches_under_1000_rows": 521,
+    "batches_over_half_budget": 214,
+    "rows_in_batches_over_half_budget": 69729024
+   },
+   "strict_135000_pack_inductives": {
+    "batches": 570,
+    "covered": 32515,
+    "excluded": {
+     "uncovered": 148,
+     "dependency": 21284,
+     "over budget": 455,
+     "resource-limit": 5549,
+     "recorder-defect": 27,
+     "not-attempted": 1
+    },
+    "rows_total": 72606350,
+    "rows_mean": 127380,
+    "rows_median": 131764.5,
+    "rows_deciles": [
+     115864,
+     123267,
+     127524,
+     130029,
+     131764,
+     133152,
+     133888,
+     134447,
+     134742
+    ],
+    "rows_max": 135000,
+    "decls_mean": 57.04,
+    "decls_median": 56.0,
+    "decls_deciles": [
+     25,
+     36,
+     44,
+     50,
+     56,
+     61,
+     67,
+     74,
+     87
+    ],
+    "decls_max": 271,
+    "inductive_batches": 3,
+    "inductive_decls": 1917,
+    "single_unit_batches": 1,
+    "batches_under_1000_rows": 0,
+    "batches_over_half_budget": 564,
+    "rows_in_batches_over_half_budget": 72359893
+   },
+   "strict_607000_pack_inductives": {
+    "batches": 125,
+    "covered": 32736,
+    "excluded": {
+     "uncovered": 148,
+     "dependency": 21417,
+     "over budget": 101,
+     "resource-limit": 5549,
+     "recorder-defect": 27,
+     "not-attempted": 1
+    },
+    "rows_total": 74766320,
+    "rows_mean": 598131,
+    "rows_median": 604334,
+    "rows_deciles": [
+     587693,
+     595614,
+     600171,
+     602938,
+     604334,
+     605347,
+     605890,
+     606222,
+     606608
+    ],
+    "rows_max": 606964,
+    "decls_mean": 261.89,
+    "decls_median": 263,
+    "decls_deciles": [
+     157,
+     218,
+     239,
+     253,
+     263,
+     280,
+     290,
+     306,
+     327
+    ],
+    "decls_max": 732,
+    "inductive_batches": 2,
+    "inductive_decls": 1917,
+    "single_unit_batches": 0,
+    "batches_under_1000_rows": 0,
+    "batches_over_half_budget": 125,
+    "rows_in_batches_over_half_budget": 74766320
+   },
+   "strict_700826_pack_inductives": {
+    "batches": 125,
+    "covered": 32736,
+    "excluded": {
+     "uncovered": 148,
+     "dependency": 21417,
+     "over budget": 101,
+     "resource-limit": 5549,
+     "recorder-defect": 27,
+     "not-attempted": 1
+    },
+    "rows_total": 74766320,
+    "rows_mean": 598131,
+    "rows_median": 604247,
+    "rows_deciles": [
+     587349,
+     595614,
+     600031,
+     602683,
+     604247,
+     605428,
+     606081,
+     606565,
+     607008
+    ],
+    "rows_max": 607203,
+    "decls_mean": 261.89,
+    "decls_median": 263,
+    "decls_deciles": [
+     157,
+     218,
+     239,
+     253,
+     263,
+     280,
+     290,
+     306,
+     328
+    ],
+    "decls_max": 732,
+    "inductive_batches": 2,
+    "inductive_decls": 1917,
+    "single_unit_batches": 0,
+    "batches_under_1000_rows": 0,
+    "batches_over_half_budget": 125,
+    "rows_in_batches_over_half_budget": 74766320
+   }
+  },
+  "time_model_hours": {
+   "first35_135000": {
+    "low": {
+     "certificate": 390.8,
+     "kernel": 494.1,
+     "link": 442.7,
+     "join": 574.8,
+     "final": 5.6,
+     "total_h": 0.53
+    },
+    "mid": {
+     "certificate": 390.8,
+     "kernel": 494.1,
+     "link": 443.8,
+     "join": 574.8,
+     "final": 5.6,
+     "total_h": 0.53
+    },
+    "high": {
+     "certificate": 390.8,
+     "kernel": 495.8,
+     "link": 445.2,
+     "join": 574.8,
+     "final": 5.6,
+     "total_h": 0.53
+    },
+    "batches": 25
+   },
+   "strict_135000": {
+    "low": {
+     "certificate": 25456.4,
+     "kernel": 50362.6,
+     "link": 26051.4,
+     "join": 33182.1,
+     "final": 5.6,
+     "total_h": 37.52
+    },
+    "mid": {
+     "certificate": 25456.4,
+     "kernel": 50362.6,
+     "link": 33653.4,
+     "join": 33182.1,
+     "final": 5.6,
+     "total_h": 39.63
+    },
+    "high": {
+     "certificate": 25456.4,
+     "kernel": 62517.1,
+     "link": 44607.9,
+     "join": 33182.1,
+     "final": 5.6,
+     "total_h": 46.05
+    },
+    "batches": 1471
+   },
+   "strict_30000": {
+    "low": {
+     "certificate": 44846.9,
+     "kernel": 75455.8,
+     "link": 49039.0,
+     "join": 62452.0,
+     "final": 5.6,
+     "total_h": 64.39
+    },
+    "mid": {
+     "certificate": 44846.9,
+     "kernel": 75455.8,
+     "link": 56494.8,
+     "join": 62452.0,
+     "final": 5.6,
+     "total_h": 66.46
+    },
+    "high": {
+     "certificate": 44846.9,
+     "kernel": 87376.6,
+     "link": 67238.7,
+     "join": 62452.0,
+     "final": 5.6,
+     "total_h": 72.76
+    },
+    "batches": 2769
+   },
+   "strict_135000_pack_inductives": {
+    "low": {
+     "certificate": 11382.8,
+     "kernel": 30857.0,
+     "link": 10094.7,
+     "join": 12870.5,
+     "final": 5.6,
+     "total_h": 18.11
+    },
+    "mid": {
+     "certificate": 11382.8,
+     "kernel": 30857.0,
+     "link": 17058.6,
+     "join": 12870.5,
+     "final": 5.6,
+     "total_h": 20.05
+    },
+    "high": {
+     "certificate": 11382.8,
+     "kernel": 41991.4,
+     "link": 27093.7,
+     "join": 12870.5,
+     "final": 5.6,
+     "total_h": 25.93
+    },
+    "batches": 570
+   },
+   "strict_607000_pack_inductives": {
+    "low": {
+     "certificate": 4526.8,
+     "kernel": 6792.5,
+     "link": 2213.8,
+     "join": 2829.8,
+     "final": 5.6,
+     "total_h": 4.55
+    },
+    "mid": {
+     "certificate": 4526.8,
+     "kernel": 6792.5,
+     "link": 3750.0,
+     "join": 2829.8,
+     "final": 5.6,
+     "total_h": 4.97
+    },
+    "high": {
+     "certificate": 4526.8,
+     "kernel": 9248.7,
+     "link": 5963.8,
+     "join": 2829.8,
+     "final": 5.6,
+     "total_h": 6.27
+    },
+    "batches": 125
+   }
+  },
+  "caveats": [
+   "large-batch K/L times are single-unit 10.6 measurements",
+   "multi-unit K memory near 607k rows unmeasured",
+   "packing inductives needs a planner change and is untested",
+   "replay splits and implicit imports not modelled",
+   "sequential model; concurrency unmeasured",
+   "pending hash change supersedes these proofs"
+  ]
+ }
+}
