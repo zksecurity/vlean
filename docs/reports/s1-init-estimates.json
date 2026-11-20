@@ -1,0 +1,842 @@
+{
+  "input_sha256": "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba",
+  "basis": "Fresh v3 unit emission and native replay at the default 32768-rule cap over all of Init, with five additional high-budget fit probes and the two opening probes plus nine demonstration units. These scans supply measured catalogue row counts. Successful retries take precedence over resource limits. The B4 estimates below used 15 earlier scans with different retry populations and a previous recorder and memory reserve. Estimates predict proving time.",
+  "fresh_inputs": [
+    {
+      "path": "target/s1/init-full/units.ndjson",
+      "sha256": "ebd914613433095fe575c325ec7cd3a69c4b5fe689f4bb093d807a162c541b29",
+      "input_sha256": "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba",
+      "units": 58547,
+      "declarations": 59979,
+      "unit_classes": {
+        "ok": 54286,
+        "uncovered": 0,
+        "recorder-defect": 0,
+        "replay-reject": 0,
+        "resource-limit": 4261,
+        "kernel-reject": 0,
+        "not-attempted": 0,
+        "air-reject": 0
+      },
+      "classes": {
+        "ok": 55718,
+        "uncovered": 0,
+        "recorder-defect": 0,
+        "replay-reject": 0,
+        "resource-limit": 4261,
+        "kernel-reject": 0,
+        "not-attempted": 0,
+        "air-reject": 0
+      },
+      "wall_seconds": 2601.546,
+      "caps": {
+        "live_rows": 32768,
+        "wall_seconds": 12,
+        "private_mib": 768
+      },
+      "command": "python3 scripts/coverage.py target/c3-native-init.ndjson target/s1/init-full --jobs 6 --working-set-mib 6500 --private-mib 768 --max-rows 32768 --seconds 12"
+    },
+    {
+      "path": "target/s1/raised-budget-coverage/units.ndjson",
+      "sha256": "fb63faebe1cf3511fcefc9b2109d47d8760940553ede78ab5a6e3c5ea1211889",
+      "input_sha256": "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba",
+      "units": 5,
+      "declarations": 5,
+      "unit_classes": {
+        "ok": 5,
+        "uncovered": 0,
+        "recorder-defect": 0,
+        "replay-reject": 0,
+        "resource-limit": 0,
+        "kernel-reject": 0,
+        "not-attempted": 0,
+        "air-reject": 0
+      },
+      "classes": {
+        "ok": 5,
+        "uncovered": 0,
+        "recorder-defect": 0,
+        "replay-reject": 0,
+        "resource-limit": 0,
+        "kernel-reject": 0,
+        "not-attempted": 0,
+        "air-reject": 0
+      },
+      "wall_seconds": 58.454,
+      "caps": {
+        "live_rows": 700826,
+        "wall_seconds": 150,
+        "private_mib": 3000
+      },
+      "command": "python3 scripts/coverage.py target/c3-native-init.ndjson target/s1/raised-budget-coverage --indices target/s1/raised-budget-indices.json --jobs 2 --working-set-mib 7500 --private-mib 3000 --seconds 150 --max-rows 700826"
+    },
+    {
+      "path": "target/s1/probes/units.ndjson",
+      "sha256": "323ee9faad79d1a25eb32f28d2dd9d1c276104b85ec51b45550cd69bb03ca108",
+      "input_sha256": "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba",
+      "units": 2,
+      "declarations": 9,
+      "unit_classes": {
+        "ok": 2,
+        "uncovered": 0,
+        "recorder-defect": 0,
+        "replay-reject": 0,
+        "resource-limit": 0,
+        "kernel-reject": 0,
+        "not-attempted": 0,
+        "air-reject": 0
+      },
+      "classes": {
+        "ok": 9,
+        "uncovered": 0,
+        "recorder-defect": 0,
+        "replay-reject": 0,
+        "resource-limit": 0,
+        "kernel-reject": 0,
+        "not-attempted": 0,
+        "air-reject": 0
+      },
+      "wall_seconds": 17.229,
+      "caps": {
+        "live_rows": 200000,
+        "wall_seconds": 180,
+        "private_mib": 2048
+      },
+      "command": "python3 scripts/coverage.py target/c3-native-init.ndjson target/s1/probes --indices target/s1/probe-indices.json --keep target/s1/probe-certificates --jobs 1 --private-mib 2048 --working-set-mib 3000 --seconds 180 --max-rows 200000"
+    },
+    {
+      "path": "target/s1/coverage/units.ndjson",
+      "sha256": "a2b7174280564d5c643d53f76efa389388cf0620501b1cf5ad36832fa36b7fd3",
+      "input_sha256": "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba",
+      "units": 9,
+      "declarations": 17,
+      "unit_classes": {
+        "ok": 9,
+        "uncovered": 0,
+        "recorder-defect": 0,
+        "replay-reject": 0,
+        "resource-limit": 0,
+        "kernel-reject": 0,
+        "not-attempted": 0,
+        "air-reject": 0
+      },
+      "classes": {
+        "ok": 17,
+        "uncovered": 0,
+        "recorder-defect": 0,
+        "replay-reject": 0,
+        "resource-limit": 0,
+        "kernel-reject": 0,
+        "not-attempted": 0,
+        "air-reject": 0
+      },
+      "wall_seconds": 16.13,
+      "caps": {
+        "live_rows": 200000,
+        "wall_seconds": 180,
+        "private_mib": 2048
+      },
+      "command": "python3 scripts/coverage.py target/c3-native-init.ndjson target/s1/coverage --indices target/s1/demonstration-indices.json --keep target/s1/selected-certificates --jobs 2 --max-rows 200000 --seconds 180 --private-mib 2048 --working-set-mib 9000"
+    }
+  ],
+  "estimates": [
+    {
+      "mode": "strict",
+      "rows": 30000,
+      "command": [
+        "target/s1/final-bin/vlean-plan",
+        "estimate",
+        "target/c3-native-init.ndjson",
+        "target/s1/estimates/strict30000",
+        "--strict",
+        "--rows",
+        "30000",
+        "--coverage",
+        "target/s1/init-full/units.ndjson",
+        "--coverage",
+        "target/s1/raised-budget-coverage/units.ndjson",
+        "--coverage",
+        "target/s1/probes/units.ndjson",
+        "--coverage",
+        "target/s1/coverage/units.ndjson"
+      ],
+      "v3": {
+        "after_root": [
+          1440173799,
+          171686095,
+          127039632,
+          471254707,
+          1495738187,
+          41877961,
+          345900232,
+          1236349514
+        ],
+        "assumed": 0,
+        "assumed_reasons": {},
+        "batches": 3234,
+        "before_root": [
+          561177320,
+          1701734769,
+          482510733,
+          437877422,
+          1693049846,
+          1247740528,
+          1562677254,
+          433906340
+        ],
+        "budget": {
+          "memory_mib": 10240,
+          "rows": 30000
+        },
+        "covered": 37194,
+        "excluded": 22785,
+        "excluded_reasons": {
+          "dependency": 18417,
+          "over budget": 111,
+          "resource-limit": 4257
+        },
+        "imports": 241244,
+        "joins": 3233,
+        "lifts": 1,
+        "links": 3234,
+        "max_anchor_path": 10,
+        "max_import_path": 19,
+        "median_import_path": 14.0,
+        "total_proving_seconds": 344001.9880000235,
+        "tree_depth": 19
+      },
+      "historical_v2": {
+        "after_root": [
+          1460014228,
+          1586149898,
+          71949421,
+          557715035,
+          1863229309,
+          397232065,
+          1562690606,
+          1580234952
+        ],
+        "assumed": 0,
+        "assumed_reasons": {},
+        "batches": 2769,
+        "before_root": [
+          561177320,
+          1701734769,
+          482510733,
+          437877422,
+          1693049846,
+          1247740528,
+          1562677254,
+          433906340
+        ],
+        "budget": {
+          "memory_mib": 10240,
+          "rows": 30000
+        },
+        "covered": 28449,
+        "excluded": 31530,
+        "excluded_reasons": {
+          "dependency": 24599,
+          "not-attempted": 1,
+          "over budget": 1206,
+          "recorder-defect": 27,
+          "resource-limit": 5549,
+          "uncovered": 148
+        },
+        "imports": 159321,
+        "joins": 2768,
+        "lifts": 2,
+        "links": 2769,
+        "max_anchor_path": 10,
+        "max_import_path": 18,
+        "median_import_path": 14.0,
+        "total_proving_seconds": 294550.3849999983,
+        "tree_depth": 18
+      }
+    },
+    {
+      "mode": "assume",
+      "rows": 30000,
+      "command": [
+        "target/s1/final-bin/vlean-plan",
+        "estimate",
+        "target/c3-native-init.ndjson",
+        "target/s1/estimates/assume30000",
+        "--assume",
+        "--rows",
+        "30000",
+        "--coverage",
+        "target/s1/init-full/units.ndjson",
+        "--coverage",
+        "target/s1/raised-budget-coverage/units.ndjson",
+        "--coverage",
+        "target/s1/probes/units.ndjson",
+        "--coverage",
+        "target/s1/coverage/units.ndjson"
+      ],
+      "v3": {
+        "after_root": [
+          1850451873,
+          1227373392,
+          589872926,
+          1214430064,
+          1112651305,
+          1331398668,
+          902273778,
+          1125553116
+        ],
+        "assumed": 3280,
+        "assumed_reasons": {
+          "over budget": 84,
+          "resource-limit": 3196
+        },
+        "batches": 5926,
+        "before_root": [
+          36924840,
+          563426758,
+          296212609,
+          1111635512,
+          89471910,
+          643421904,
+          871064652,
+          1234891561
+        ],
+        "budget": {
+          "memory_mib": 10240,
+          "rows": 30000
+        },
+        "covered": 55611,
+        "excluded": 1088,
+        "excluded_reasons": {
+          "over budget": 27,
+          "resource-limit": 1061
+        },
+        "imports": 506465,
+        "joins": 5925,
+        "lifts": 1,
+        "links": 5926,
+        "max_anchor_path": 12,
+        "max_import_path": 21,
+        "median_import_path": 16.0,
+        "total_proving_seconds": 630354.7390000474,
+        "tree_depth": 21
+      },
+      "historical_v2": {
+        "after_root": [
+          1179207530,
+          1078851979,
+          1187172524,
+          531354073,
+          1845197623,
+          1266108932,
+          336975066,
+          1415675338
+        ],
+        "assumed": 3736,
+        "assumed_reasons": {
+          "not-attempted": 1,
+          "over budget": 747,
+          "recorder-defect": 5,
+          "resource-limit": 2936,
+          "uncovered": 47
+        },
+        "batches": 7353,
+        "before_root": [
+          1436175247,
+          1157240138,
+          587110919,
+          108594636,
+          1386336107,
+          317656750,
+          1683188785,
+          1826287569
+        ],
+        "budget": {
+          "memory_mib": 10240,
+          "rows": 30000
+        },
+        "covered": 53048,
+        "excluded": 3195,
+        "excluded_reasons": {
+          "over budget": 459,
+          "recorder-defect": 22,
+          "resource-limit": 2613,
+          "uncovered": 101
+        },
+        "imports": 489531,
+        "joins": 7352,
+        "lifts": 2,
+        "links": 7353,
+        "max_anchor_path": 12,
+        "max_import_path": 20,
+        "median_import_path": 16.0,
+        "total_proving_seconds": 782158.4869999937,
+        "tree_depth": 20
+      }
+    },
+    {
+      "mode": "strict",
+      "rows": 135000,
+      "command": [
+        "target/s1/final-bin/vlean-plan",
+        "estimate",
+        "target/c3-native-init.ndjson",
+        "target/s1/estimates/strict135000",
+        "--strict",
+        "--rows",
+        "135000",
+        "--coverage",
+        "target/s1/init-full/units.ndjson",
+        "--coverage",
+        "target/s1/raised-budget-coverage/units.ndjson",
+        "--coverage",
+        "target/s1/probes/units.ndjson",
+        "--coverage",
+        "target/s1/coverage/units.ndjson"
+      ],
+      "v3": {
+        "after_root": [
+          1803841354,
+          1474848218,
+          1803851160,
+          1578096184,
+          1579651520,
+          1117406433,
+          1389107854,
+          429609764
+        ],
+        "assumed": 0,
+        "assumed_reasons": {},
+        "batches": 1408,
+        "before_root": [
+          561177320,
+          1701734769,
+          482510733,
+          437877422,
+          1693049846,
+          1247740528,
+          1562677254,
+          433906340
+        ],
+        "budget": {
+          "memory_mib": 10240,
+          "rows": 135000
+        },
+        "covered": 37397,
+        "excluded": 22582,
+        "excluded_reasons": {
+          "dependency": 18324,
+          "over budget": 1,
+          "resource-limit": 4257
+        },
+        "imports": 163856,
+        "joins": 1407,
+        "lifts": 0,
+        "links": 1408,
+        "max_anchor_path": 9,
+        "max_import_path": 19,
+        "median_import_path": 14.0,
+        "total_proving_seconds": 149757.21199999304,
+        "tree_depth": 19
+      },
+      "historical_v2": {
+        "after_root": [
+          541536112,
+          550101276,
+          780833991,
+          830147756,
+          980636210,
+          920236861,
+          848632494,
+          466381130
+        ],
+        "assumed": 0,
+        "assumed_reasons": {},
+        "batches": 1471,
+        "before_root": [
+          561177320,
+          1701734769,
+          482510733,
+          437877422,
+          1693049846,
+          1247740528,
+          1562677254,
+          433906340
+        ],
+        "budget": {
+          "memory_mib": 10240,
+          "rows": 135000
+        },
+        "covered": 32515,
+        "excluded": 27464,
+        "excluded_reasons": {
+          "dependency": 21284,
+          "not-attempted": 1,
+          "over budget": 455,
+          "recorder-defect": 27,
+          "resource-limit": 5549,
+          "uncovered": 148
+        },
+        "imports": 139498,
+        "joins": 1470,
+        "lifts": 1,
+        "links": 1471,
+        "max_anchor_path": 9,
+        "max_import_path": 18,
+        "median_import_path": 14.0,
+        "total_proving_seconds": 156469.89299999076,
+        "tree_depth": 18
+      }
+    },
+    {
+      "mode": "assume",
+      "rows": 135000,
+      "command": [
+        "target/s1/final-bin/vlean-plan",
+        "estimate",
+        "target/c3-native-init.ndjson",
+        "target/s1/estimates/assume135000",
+        "--assume",
+        "--rows",
+        "135000",
+        "--coverage",
+        "target/s1/init-full/units.ndjson",
+        "--coverage",
+        "target/s1/raised-budget-coverage/units.ndjson",
+        "--coverage",
+        "target/s1/probes/units.ndjson",
+        "--coverage",
+        "target/s1/coverage/units.ndjson"
+      ],
+      "v3": {
+        "after_root": [
+          190562901,
+          1447679847,
+          1080409206,
+          1660941071,
+          646994021,
+          348078468,
+          1219883713,
+          602231100
+        ],
+        "assumed": 3255,
+        "assumed_reasons": {
+          "over budget": 1,
+          "resource-limit": 3254
+        },
+        "batches": 1974,
+        "before_root": [
+          739954424,
+          1947695696,
+          55066061,
+          271257863,
+          1120302661,
+          793026876,
+          1796756662,
+          294562272
+        ],
+        "budget": {
+          "memory_mib": 10240,
+          "rows": 135000
+        },
+        "covered": 55721,
+        "excluded": 1003,
+        "excluded_reasons": {
+          "resource-limit": 1003
+        },
+        "imports": 334861,
+        "joins": 1973,
+        "lifts": 1,
+        "links": 1974,
+        "max_anchor_path": 10,
+        "max_import_path": 19,
+        "median_import_path": 16.0,
+        "total_proving_seconds": 209973.58299998398,
+        "tree_depth": 19
+      },
+      "historical_v2": {
+        "after_root": [
+          1785370365,
+          1299190790,
+          1101991191,
+          1318133000,
+          475058386,
+          1249514464,
+          1522138607,
+          1852930674
+        ],
+        "assumed": 3543,
+        "assumed_reasons": {
+          "not-attempted": 1,
+          "over budget": 371,
+          "recorder-defect": 8,
+          "resource-limit": 3114,
+          "uncovered": 49
+        },
+        "batches": 2583,
+        "before_root": [
+          1321661004,
+          31389833,
+          1178946228,
+          1919516844,
+          329330077,
+          1527579866,
+          1607156039,
+          905265565
+        ],
+        "budget": {
+          "memory_mib": 10240,
+          "rows": 135000
+        },
+        "covered": 53799,
+        "excluded": 2637,
+        "excluded_reasons": {
+          "over budget": 84,
+          "recorder-defect": 19,
+          "resource-limit": 2435,
+          "uncovered": 99
+        },
+        "imports": 353482,
+        "joins": 2582,
+        "lifts": 1,
+        "links": 2583,
+        "max_anchor_path": 11,
+        "max_import_path": 20,
+        "median_import_path": 16.0,
+        "total_proving_seconds": 274755.2789999868,
+        "tree_depth": 20
+      }
+    },
+    {
+      "mode": "strict",
+      "rows": 700826,
+      "command": [
+        "target/s1/final-bin/vlean-plan",
+        "estimate",
+        "target/c3-native-init.ndjson",
+        "target/s1/estimates/strict700826",
+        "--strict",
+        "--rows",
+        "700826",
+        "--coverage",
+        "target/s1/init-full/units.ndjson",
+        "--coverage",
+        "target/s1/raised-budget-coverage/units.ndjson",
+        "--coverage",
+        "target/s1/probes/units.ndjson",
+        "--coverage",
+        "target/s1/coverage/units.ndjson"
+      ],
+      "v3": {
+        "after_root": [
+          701948629,
+          499472232,
+          1049896139,
+          298918217,
+          1845838179,
+          1392287173,
+          1710913746,
+          1719887935
+        ],
+        "assumed": 0,
+        "assumed_reasons": {},
+        "batches": 1084,
+        "before_root": [
+          561177320,
+          1701734769,
+          482510733,
+          437877422,
+          1693049846,
+          1247740528,
+          1562677254,
+          433906340
+        ],
+        "budget": {
+          "memory_mib": 10240,
+          "rows": 700826
+        },
+        "covered": 37397,
+        "excluded": 22582,
+        "excluded_reasons": {
+          "dependency": 18325,
+          "resource-limit": 4257
+        },
+        "imports": 120260,
+        "joins": 1083,
+        "lifts": 0,
+        "links": 1084,
+        "max_anchor_path": 9,
+        "max_import_path": 20,
+        "median_import_path": 15.0,
+        "total_proving_seconds": 115292.76499999971,
+        "tree_depth": 20
+      },
+      "historical_v2": {
+        "after_root": [
+          969661979,
+          982057725,
+          1025459156,
+          998759599,
+          71280303,
+          249056299,
+          625179735,
+          693495457
+        ],
+        "assumed": 0,
+        "assumed_reasons": {},
+        "batches": 1074,
+        "before_root": [
+          561177320,
+          1701734769,
+          482510733,
+          437877422,
+          1693049846,
+          1247740528,
+          1562677254,
+          433906340
+        ],
+        "budget": {
+          "memory_mib": 10240,
+          "rows": 700826
+        },
+        "covered": 32736,
+        "excluded": 27243,
+        "excluded_reasons": {
+          "dependency": 21444,
+          "not-attempted": 1,
+          "over budget": 74,
+          "recorder-defect": 27,
+          "resource-limit": 5549,
+          "uncovered": 148
+        },
+        "imports": 99772,
+        "joins": 1073,
+        "lifts": 1,
+        "links": 1074,
+        "max_anchor_path": 9,
+        "max_import_path": 20,
+        "median_import_path": 14.0,
+        "total_proving_seconds": 114239.00799999973,
+        "tree_depth": 20
+      }
+    },
+    {
+      "mode": "assume",
+      "rows": 700826,
+      "command": [
+        "target/s1/final-bin/vlean-plan",
+        "estimate",
+        "target/c3-native-init.ndjson",
+        "target/s1/estimates/assume700826",
+        "--assume",
+        "--rows",
+        "700826",
+        "--coverage",
+        "target/s1/init-full/units.ndjson",
+        "--coverage",
+        "target/s1/raised-budget-coverage/units.ndjson",
+        "--coverage",
+        "target/s1/probes/units.ndjson",
+        "--coverage",
+        "target/s1/coverage/units.ndjson"
+      ],
+      "v3": {
+        "after_root": [
+          1011458281,
+          821845652,
+          779468052,
+          490009533,
+          1984983458,
+          1171869345,
+          774084061,
+          1975165493
+        ],
+        "assumed": 3254,
+        "assumed_reasons": {
+          "resource-limit": 3254
+        },
+        "batches": 1225,
+        "before_root": [
+          781310423,
+          1242397815,
+          1637892204,
+          740956847,
+          1401739399,
+          321157442,
+          881106221,
+          539470481
+        ],
+        "budget": {
+          "memory_mib": 10240,
+          "rows": 700826
+        },
+        "covered": 55722,
+        "excluded": 1003,
+        "excluded_reasons": {
+          "resource-limit": 1003
+        },
+        "imports": 233475,
+        "joins": 1224,
+        "lifts": 2,
+        "links": 1225,
+        "max_anchor_path": 10,
+        "max_import_path": 21,
+        "median_import_path": 17.0,
+        "total_proving_seconds": 130312.40299999948,
+        "tree_depth": 21
+      },
+      "historical_v2": {
+        "after_root": [
+          633843904,
+          500227172,
+          341053006,
+          1147186255,
+          755080424,
+          798821649,
+          450406216,
+          1832292897
+        ],
+        "assumed": 3265,
+        "assumed_reasons": {
+          "not-attempted": 1,
+          "over budget": 62,
+          "recorder-defect": 8,
+          "resource-limit": 3145,
+          "uncovered": 49
+        },
+        "batches": 1506,
+        "before_root": [
+          1573368635,
+          1924334190,
+          441909250,
+          269348924,
+          251328847,
+          1059374251,
+          922724301,
+          396751732
+        ],
+        "budget": {
+          "memory_mib": 10240,
+          "rows": 700826
+        },
+        "covered": 54180,
+        "excluded": 2534,
+        "excluded_reasons": {
+          "over budget": 12,
+          "recorder-defect": 19,
+          "resource-limit": 2404,
+          "uncovered": 99
+        },
+        "imports": 259116,
+        "joins": 1505,
+        "lifts": 1,
+        "links": 1506,
+        "max_anchor_path": 10,
+        "max_import_path": 20,
+        "median_import_path": 16.0,
+        "total_proving_seconds": 160191.6039999895,
+        "tree_depth": 20
+      }
+    }
+  ]
+}

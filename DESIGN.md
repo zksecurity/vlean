@@ -5176,6 +5176,33 @@ of the inline boundary. The v2 pin record is labelled historical. Decision
 83 retains the owner's original date and wording, and row 86 retains the
 requested drafting attribution.
 
+#### Planner estimates from fresh v3 Init records
+
+The default scan emitted and replayed 54,286 of 58,547 admission units
+(55,718 of 59,979 declarations). The remaining 4,261 units reached a resource
+limit. The scan used six workers, 32,768 rule rows, 12 seconds and 768 MiB
+private memory per unit. It took 2,601.5 seconds on the shared host. Five
+additional fit probes succeeded with a 700,826-row cap. The six estimate
+runs used only freshly generated coverage, including the opening probes and
+demonstration units. All roots and syntactic dependencies came from the
+original Lean export under v3.
+
+| Mode | Row budget | Covered declarations | Premises | Batches | Predicted sequential proving hours |
+|---|---:|---:|---:|---:|---:|
+| strict | 30,000 | 37,194 | 0 | 3,234 | 95.6 |
+| assume | 30,000 | 55,611 | 3,280 | 5,926 | 175.1 |
+| strict | 135,000 | 37,397 | 0 | 1,408 | 41.6 |
+| assume | 135,000 | 55,721 | 3,255 | 1,974 | 58.3 |
+| strict | 700,826 | 37,397 | 0 | 1,084 | 32.0 |
+| assume | 700,826 | 55,722 | 3,254 | 1,225 | 36.2 |
+
+The B4 estimates used an earlier recorder, a different collection of
+higher-cap retries and the earlier memory reserve. Changes in coverage and
+batch count therefore include changes in the measurement inputs. The two
+matched certificate comparisons above isolate the hash-opening changes.
+The report gives both sets of estimates, including roots, exclusions,
+path depths, imports and joins. [Init estimates](docs/reports/s1-init-estimates.json)
+
 #### Demonstrations and native theorem checks under v3
 
 All six section 10.15 demonstrations published in `target/s1/`. The runs
