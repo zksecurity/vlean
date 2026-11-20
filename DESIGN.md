@@ -4848,6 +4848,14 @@ check dedup And.right 5 0
 check reused iff_iff_implies_and_implies 7 0
 ```
 
+To recheck every publication, including the two mixed-base proofs, run
+`cargo build --release -p vlean-plan --example b4_roots` and
+`python3 scripts/b4-recheck.py`. The script uses the retained binaries in
+`target/b4/final-bin`, the pinned export, and each publication’s manifest
+and final proof. It computes the intended roots from the export and constructs
+the premise trees from the selected declaration names. It writes the policies,
+openings and the verifier’s complete replies under `target/b4/consumer/`.
+
 **Review.** Claude Opus 5.5 reviewed the trusted changes at `7271d36`.
 It found the default API and CLI enforce section 7.6. The opt-in CLI uses
 success status for both accepted outcomes; JSON and stderr identify the
