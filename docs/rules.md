@@ -663,6 +663,76 @@ such a term, opened with the rule's own fresh variables; the result of a `Red` p
 term. A rule concluding `Infer`, `Red`, or `DefEq` may also use conditional premises about
 sub-terms and reducts of its own subjects. Each rule below says which case applies.
 
+### 4.1 Transport across a judgment boundary
+
+The telescope in a fact opening describes only the transitive free-variable
+support of that fact. The judgment bus still has the messages above, without
+a context argument. Give each telescope position a distinct target context
+entry. Compose that realization with the checked inverse map from each local
+fvar id to its position. Induction through carried types is well-founded by
+fv-level. At a variable occurrence both pieces translate to the same lexical
+index, at a binder both increase the depth by one, and at all other nodes
+both interpret the same constructor, literal, level or addressed declaration.
+Thus the local judgments are translations of the same open assertion. The
+support inclusion for Check, Infer and Red transports along this bijection.
+It is an assertion about the syntax even when the judgment is conditional.
+Export needs the existing rank induction and import supplies its base case.
+An unused telescope hypothesis could make a well-formedness condition vacuous;
+check exact support even for a fact with a closed first operand.
+
+**Why a plain (level, type) key is insufficient for this contract.** Consider
+two distinct ids x and y for fvar(d,A). In the current reading they can name
+different entries. A reduction of (λ z. x) x to x could then import as one
+to y. Changing the semantic reading to identify x and y requires checking
+the following rule families.
+
+- Store recursion and Inst preserve the proposed structural reading. Levels,
+  level inequalities and substitutions on closed constant types cannot inspect
+  a local id. Check/infer-fvar recover the type in the key. Sort, constant,
+  literal, application, projection and let rules read children, types or reducts;
+  substituting the rule's actual argument introduces only its support.
+- Check/infer-lam and -pi open at d above every previous support level,
+  including carried types. Hence a (level,type) key for the new local is fresh
+  even if there are duplicate ids elsewhere. The opened body has the lexical
+  translation of the old body under one additional entry. Abs matches the
+  actual id. An unmatched duplicate at d survives a keep and violates the
+  result fvb bound. ClosePi and CloseLam repeat this single-binder argument;
+  an abs-skip cannot hide such an occurrence. DefEq-lam, -pi and -eta use the
+  common fresh local over both subjects; eta also compares the domains.
+- Beta, zeta, delta and application reduction preserve that translation by
+  substitution or composition. Iota and projection select from the checked
+  constructor spine or instantiate the checked rule rhs. Nat, quotient and
+  String rules test addressed heads, digits or syntax and judgments about
+  operands. DefEq congruence, symmetry, reduction, irrelevance, structure eta
+  and unit rules only require *positive* equality matches. An exact id match
+  implies equal interpretation. Where ids differ an optional premise is still
+  needed. None of these steps licenses dropping a typing antecedent. In
+  particular substitution alone would not prove a conditional rule if collapsing
+  locals made an originally ill-typed subject well-typed.
+- Empty/direct blocks inspect closed syntax; staged OpenTele compares shared
+  parameters by positive match and opens new binders above the cursor and
+  prefix. LocalsAfter strictly separates parameters, fields, motives, minors,
+  indices, recursive arguments and hypotheses in the required sequences.
+  IndApp, Apps, LamPrefix, exact eta and nested restoration use positive
+  matches. Closing motives, minor types, recursive calls, right-hand sides
+  and nested recipes uses the same checked abstraction. ScopeClear follows
+  carried types as well as projection owners. A declaration slot, private
+  shadow or universe parameter is never compared by a free-variable key.
+- There is a negative identity observation in contains-snoc. In
+  Contains([y],x) the id test computes 0 even though the proposed reading
+  makes y the very same variable as x. FamilyFields uses this bit for
+  visibility of a field among the constructor result indices and the seal uses
+  the accumulated bit to select elimination. A false negative in isolation
+  can restrict elimination; it does not exhibit a false theorem. It does
+  invalidate the unqualified claim that the bit computes exact semantic
+  membership after contraction. More directly the proposed import rule
+  accepts the required split-id negative test by definition.
+
+Keeping the original identifier reading and committing positions avoids both
+a change to the inductive rule invariant and a restriction to certificates
+with one id per descriptor. Equal-level variables of equal type remain usable.
+No new premise is added to the old admission or binder rules.
+
 ## 5. Universe levels
 
 Decision 35 (user): certificates by case split. A split on parameter `i` replaces it by `zero` and
@@ -2673,6 +2743,37 @@ and opaque constants) and the axiom-set digest, computes address, info, and core
 Import rows provide exactly the facts the imported info states, about expressions whose digests
 match it; export rows hash exactly the admitted content.
 
+**Judgment occurrences (G1/G2).** A judgment import takes a typed opening
+as in section 14.3. Prove both directions of the scoped bijection, including
+that every listed position is reached and that every reached fvar uses its
+assigned position in all occurrences and carried types. Use a checked total
+map, for example a table unique on (occurrence, position) and on (occurrence,
+local id), with membership lookups in both directions and a traversal marking
+exactly the nodes reachable from the two roots. Unanchored mark cycles are
+excluded by strict store child order. Authenticate the public declaration
+slots in that traversal, including projection owners. Require both expression
+arguments closed under bound indices and check the result-support inclusion
+for Check, Infer and Red. Compute both operand hashes, telescope and triple
+under the same assignment.
+
+```
+import-J: live judgment occurrence; complete checked opening for J(args);
+          absorb its core at this occurrence ==> J(args) @0
+export-J: complete checked opening for J(args); J(args) @r with r>0
+          ==> its core at the selected export position
+```
+
+Only the active legal kind provides a message and every such provider is
+absorbed, even with repeated cores. A judgment occurrence provides no slot or
+admission fact. A local positive-rank row must consume strictly smaller
+ranks, including 0 for imported judgments. Export checks the full tuple
+at the specified rank. A single discriminator chooses declaration or judgment
+at each import and each export. The two branches share one order and the
+existing public hashes. Apply DESIGN.md 8.14's batch-wide block exclusion and
+public slot constraints in the checker and K. Check imported facts against
+the rank-zero declaration basis even when ordinary rules would not have
+looked up a constant (e.g. beta with an unused constant argument).
+
 ## 11. Normal forms (open question 2)
 
 No rule needs a term to be in normal form or to be stuck. Every use of `Red` asks for a positive
@@ -3211,3 +3312,21 @@ equal `num_rules`, and INFO_REC hashes the type digest followed by that vector. 
 kinds require an empty vector. These openings bind the type interface and the ordered rule
 digests to the imported commitment. The validity of the imported block-member core remains an
 assumption of the batch.
+
+### 14.3 Judgment boundary fields (G1)
+
+Extend the ordered imports to a sum Declaration(old Import) or Judgment(J),
+and exports to Declaration(slot C) or Judgment(J, provider_rank N > 0).
+J carries kind, endpoint IDs (E,E for Check, Infer, Red and DefEq, L,L
+for LvlLeq), kl and kr (zero for expression facts), and the ordered vector
+of local fvar expression IDs for its telescope. Each ID selects the actual
+store row with its level and carried type. Use the same positions throughout
+the two endpoints and all carried types. Local slot openings are the ordinary
+declaration imports or admissions of this certificate. Recompute address,
+info, empty-set digest and core from these fields. If transport includes
+cached digests compare each with its computed value. No free-form core field
+can provide a bus fact. Rank and IDs are witness fields and do not enter F.
+The old import payload, slot exports and rule rows keep their meanings.
+Use an explicitly distinguishable transport for the extended sequences;
+retain a legacy decoder for existing JSON and binary certificates. Disallow
+ambiguous or trailing inputs, unknown discriminants and partial J records.

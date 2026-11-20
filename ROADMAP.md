@@ -251,6 +251,63 @@ occupies the kernel track.
 Phase B started on 2026-11-19 on the user's go-ahead. It replaces steps 14 to 17
 of “Next run”.
 
+## Judgment entries (G0–G5, 2026-11-20)
+
+G0 specifies intermediate entries in DESIGN.md section 8.14. The following are
+acceptance gates for implementation. Named test filters and the focused driver
+are deliverables of their respective steps. Check that each filter actually runs
+its fixtures. Use existing records plus bounded, named retries. Do not run a
+full Init proof or a multi-hour scan.
+
+- [ ] **G1. Hashing, certificate and native replay.** In `crates/vlean-hash`
+  add vectors in Rust and independent Python. In `vlean-cert`, `vlean-refcheck`
+  and the field catalog implement ordered mixed boundaries, scoped open digests
+  and exact local provider lookup. Exercise old declaration-only inputs.
+  Run `cargo test -p vlean-hash -p vlean-cert -p vlean-refcheck` and
+  `python3 crates/vlean-hash/vectors/check.py crates/vlean-hash/vectors/vectors.json`. Done when all five kinds round
+  trip, closed declaration vectors agree byte for byte and replay rejects the
+  local invalid certificates in section 8.14.
+- [ ] **G2. Kernel boundary.** Implement constrained bindings, multiplicities,
+  stores, rank checks and tree input selection in `crates/vlean-circuit`. Rebuild
+  the four key pins through the existing recursion pipeline. Run
+  `cargo test -p vlean-circuit judgment_boundary` and
+  `cargo test --release -p vlean-circuit judgment_piece_proof -- --ignored`.
+  Done when valid mixed and judgment-only batches prove, AIR mutation tests
+  reject each bad local binding even with recomputed hashes, and recursive
+  key generation and fit are measured for the updated K and its parents.
+- [ ] **G3. Cut and compose.** Extend `vlean-trace`, `vlean-plan` and
+  `vlean-verify` to materialize dependency-ordered pieces, replay, cost and
+  schedule them, resume jobs by their real inputs, link to the actual before
+  tree and prune temporary entries. Recompute the final declaration manifest.
+  Run `cargo test -p vlean-plan -p vlean-verify` and
+  `cargo test --release -p vlean-plan judgment_split_e2e -- --ignored`.
+  Done when lowering the budget forces several K proofs for a small declaration,
+  their Link and Join proofs compose from E, Rearrange drops all judgment leaves
+  and the default native verifier accepts the theorem. Check mismatched before
+  openings, interrupted jobs, strict-publication and conditional-policy negatives.
+- [ ] **G4. Focused demonstrations and strict Init count.** Add a repeatable
+  `scripts/judgment-split-demo.py` driver using the G3 pipeline. Run
+  `python3 scripts/judgment-split-demo.py --small --strict` and
+  `python3 scripts/judgment-split-demo.py --indices 22756,26605,13263 --strict`
+  (injEq and two default-cap hits). Record caps, piece rows, padded cells,
+  peak memory, deadline failures, proof stages and verification outcomes.
+  Choose further retries by how many dependents they unblock. Run
+  `python3 scripts/judgment-split-demo.py --count-strict` on the saved
+  per-unit dependency graph and updated outcomes. Close over every public member,
+  counting declarations once, from E without assumptions. Report the resulting
+  evidenced count out of 59,979 against S2's 37,397 and S3's first-pass 37,664.
+  Keep sampled extrapolations, untried units, units with replay/fit evidence
+  and actual joined proof coverage identifiable. Done when the end-to-end small
+  example verifies, each targeted hard case has a measured result or identified
+  limiting operation, and DESIGN.md records the strict count, inputs and delta.
+- [ ] **G5. Independent review.** Review the committed implementation against
+  sections 5.1, 7.4, 8.14 and the rule and hashing catalogs. Re-run
+  `cargo test -p vlean-refcheck -p vlean-circuit judgment_boundary` and the G3
+  forced-split command. Inspect proof pins and reproduce the G4 count from its
+  saved inputs. Done when the review is archived in `docs/reports/reviews/`,
+  every finding has a fix or a written disposition, and the recorded acceptance
+  commands reproduce the claimed coverage.
+
 ## Phase A. One theorem, end to end (naive)
 
 **Goal.** A kernel proof, natively verified, for a small inductive-free Lean file: for example

@@ -160,7 +160,7 @@ per recursor info.
 | 86 | `EXPORT_EMPTY` | | |
 | 87 | `IMPORTS` | count n | n cores in occurrence order |
 
-Tags 7 to 15, 27 to 31, 35 to 47, 57 to 63, 73 to 79, and 88 and above are reserved.
+Tags 7 to 15, 28 to 31, 35 to 47, 58 to 63, 74 to 79, and 91 and above are reserved. Section 4.1 allocates 27, 57, 73 and 88–90 to G1.
 
 ### Header counts and arities
 
@@ -261,7 +261,7 @@ list is `hash([6, 0, 0, ...]; )`.
 
 **Expressions.** As in the tag table. Binder names, binder info, the `nondep` flag of `let`, and
 metadata nodes are not hashed: an `mdata` node has the digest of the expression it wraps. Free
-variables never occur in hashed terms. `EXPR_CONST` takes the referenced declaration's address
+variables never occur in hashed declarations. Section 4.1 defines their boundary encoding. `EXPR_CONST` takes the referenced declaration's address
 (section 5) and the digest of its universe arguments. `EXPR_PROJ` takes the address of the
 structure (an inductive type, section 5.2), the field index as exported (starting at 0), and the
 term.
@@ -286,6 +286,73 @@ digest as an opaque input; K also constructs recursor suffixes and the verifier 
 `NAME_ANON`. `str p s` is `NAME_STR` with the code points of `s` packed as in section 2 and the
 digest of `p` as the first payload digest, before the blocks. `num p i` is `NAME_NUM` with `i` in
 base `2^24` digits as for Nat literals, and the digest of `p` first.
+
+### 4.1 Open operands of judgment entries (G1 format)
+
+Use the object hash of section 2 with the following headers. Brackets give the
+small fields in order. Unused header limbs are zero. Tags and field counts
+below are normative. They extend v3 only at the judgment boundary.
+
+| Tag | Object | Fields | Payload in absorption order |
+|---|---|---|---|
+| 27 | EXPR_LOCAL | telescope position i | empty |
+| 57 | ADDR_FACT | none | fact digest |
+| 73 | INFO_FACT | none | empty |
+| 88 | LOCAL_DECL | fv-level d | open digest of carried type |
+| 89 | LOCAL_LIST | length n | n LOCAL_DECL digests in position order |
+| 90 | FACT | kind, left offset, right offset | LOCAL_LIST, left operand, right operand |
+
+FACT is a tagged fact over ordered digests. K accepts exactly kinds 1 Check,
+2 Infer, 3 Red, 4 DefEq and 5 LvlLeq. Kinds 1–4 take two expression
+digests in catalog order and require zero offsets. Kind 5 takes two ordinary
+level digests and their respective natural offsets, and requires n=0. Future
+facts require an assigned kind and checked operand schema. If they need a
+different arity, assign a new payload encoding without changing the CORE.
+All counts, offsets, levels and positions obey section 2 and the K range
+checks. The extra header domains are bounded by R for 27, 88 and 89, one
+each for 57 and 73, and 4+R² for 90 (R as in section 3). The first block is
+ZERO at 27 and 73, otherwise a checked typed digest (ZERO for an empty list).
+
+A fact has one telescope shared by both operands and all carried types.
+Positions start at zero. Order entries by nondecreasing fv-level. Ties can be
+ordered either way by the producer. The consumer uses that same order. At
+each position the local witness names one expression identifier of kind
+fvar(d,A). Bind its level and the hash of A using earlier positions, and
+require lbr(A)=0 and fvb(A)≤d. A type can thus use only strictly lower levels.
+Require a one-to-one match between positions and exactly the local fvar ids
+reachable from either operand, following fvar types recursively. Reject
+unused entries. A lookup key includes the boundary occurrence and its
+position (and the inverse by local id). Reuse of a digest computation for an
+open node must be scoped to the same assignment of positions.
+
+In judgment mode use section 4's ordinary expression and level encodings
+recursively, except that a free occurrence hashes to hash(H(27,i); empty)
+using that identifier's position. Binders still hash lexical de Bruijn
+indices. Each expression operand must have lbr=0. Projection owners and
+constants use authenticated public addresses in normal mode. No self mode,
+local id, rank, parameter name or reduction witness enters the encoding.
+Universe parameter indices refer to the same positions throughout the fact;
+every assignment is allowed. There is no ambient universe-count field. A
+consumer matches the indices literally, including those in the telescope.
+No implicit level substitution, parameter permutation or normalization occurs.
+
+Let T be hash(H(89,n); the n ordered entry digests) and F be
+hash(H(90,kind,kl,kr); T, left, right). The judgment triple is
+
+```
+address = hash(H(57); F)
+info    = hash(H(73); empty)
+axioms  = hash(H(80,0); empty)
+core    = hash(H(81); address, info, axioms)
+```
+
+Here “empty” denotes zero payload items, hence one ZERO compression under
+section 2. CORE, LEAF, both canonical trees and the counted occurrence fold
+keep their v3 encodings. Declaration address and info openings use their
+original tags and closed expression mode. G1 vectors must include a closed
+fact, an open dependent type with a same-level tie, repeated occurrences of
+one variable, changed sharing of store nodes, a changed telescope mapping,
+and LvlLeq with unequal nonzero offsets.
 
 ## 5. Declarations
 
@@ -385,7 +452,7 @@ of two strictly below `n`, `N(tree(x1..xm), tree(x(m+1)..xn))`. This is the shap
 (Certificate Transparency) Merkle trees.
 
 **Batch export tree.** The public value `exports` of a kernel proof is the canonical tree over
-the sequence of admitted cores selected by the prover through numbered export leaves. The
+the sequence of admitted declaration or exported judgment cores selected by the prover through numbered export leaves. The
 certificate trace numbers leaves in certificate order. Valid traces can choose another order
 or repeat a core at multiple positions. The tree uses `N = EXPORT_NODE` and
 `E = hash(EXPORT_EMPTY; )`, with distinct tags for its core items and the accumulator's leaves.

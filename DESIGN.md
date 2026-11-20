@@ -195,7 +195,7 @@ Components and proposed crates:
 - **Core**: the triple (address, interface info digest, axiom set digest), hashed.
 - **Entry**: a core in the accumulator tree. Its **leaf** is the core hashed with the leaf tag
   (section 7.1). Leaves are what the Merkle tree stores.
-- **Valid core**: all three of the following hold.
+- **Valid declaration core**: all three of the following hold.
   1. The declaration at that address, together with everything its address transitively refers
      to, forms an environment that the reference theory accepts (section 5.5 names the reference).
      For a theorem this is existential: some proof term of the statement is accepted. The address
@@ -207,6 +207,23 @@ Components and proposed crates:
   3. The axiom set is an upper bound: the declaration, and for a theorem the proof that was
      checked, depends on no axiom outside the set. A superset is still valid. An honest prover
      produces the exact set of section 6.4.
+
+A **valid judgment core** opens as in section 8.14. In the common well-formed,
+address-interpreted environment of section 5.2, every constant and projection owner
+in the operands and their transitive carried types denotes its authenticated public
+declaration. For every assignment to the positional universe parameters and every
+well-formed realization of the supported locals, the opened judgment holds:
+`Check(e,T)` asserts typing, `Infer(e,T)` asserts that typing of e implies it has
+type T, `Red(e,t)` asserts the catalog's conditional, type-preserving reduction,
+and `DefEq(a,b)` asserts conversion assuming both sides well-typed.
+`LvlLeq(u,i,v,j)` asserts u+i ≤ v+j. For Check, Infer and Red the second
+operand's transitive local support is included in the first's, even if a typing
+antecedent fails. Contexts may contain extra entries. The assertion holds also
+in well-formed extensions preserving the referenced declarations and their
+kernel behavior. A judgment import supplies just this assertion in the same
+interpretation. It neither introduces a constant nor authorizes an unfolding.
+A valid core is either of these two tagged cases. Read the exhibited triples
+in sections 5.2–5.3 and 7.2–7.4 in this extended sense for the G2 key.
 
 ### 5.2 What the final proof asserts
 
@@ -356,7 +373,7 @@ address is that of the declaration exactly as exported.
 | String literal | digest of the bytes |
 | self-reference (block-relative mode only) | index of the inductive within its block |
 
-Free variables are never hashed because declarations are closed. Metadata nodes are stripped at
+Declaration digests require closed terms. Section 8.14 extends hashing to judgment operands. Metadata nodes are stripped at
 import.
 
 Levels: `zero`, `succ l`, `max a b`, `imax a b`, `param i`. Universe parameters are positional.
@@ -1008,8 +1025,8 @@ a judgment fact range-checks the fact's own rank, so that every rank on a judgme
 integer. Checking only the gaps to the premises is unsound: a cycle of about p / 2^w rows whose
 gaps, each below 2^w, sum to p balances the bus and proves any fact. The stack spike's first
 version had this bug; an external review found it (section 10.3, item 1). They are part of the fact's message. Ranks and admission ranks
-share one scale. Rank 0 is reserved for imported declarations, so every judgment has rank at
-least 1. The bit width is a parameter (Appendix E).
+share one scale. Rank 0 is reserved for imports. With section 8.14 it can provide an imported
+judgment as well as a declaration interface. Every locally derived judgment has rank at least 1. The bit width is a parameter (Appendix E).
 
 Digest facts are the one family with no enforced order across declarations: the digest of a
 constant node needs the address of its slot, which needs the digest of that declaration's type. No
@@ -1376,7 +1393,7 @@ the pinned export and checks each member's info digest.
 
 ### 8.11 Batch boundary and public values
 
-**Imports.** The import AIR is required and has one row per imported declaration. A row holds a
+**Imports.** The import AIR is required and has one row per import occurrence. For a declaration the following bindings apply. A row holds a
 core and opens it into address, info digest, and axiom set digest, and opens the info into its
 fields. It provides the slot's constant facts with admission rank 0. It binds a digest to a local
 expression through a `Digest` fact only where the batch needs the expression: the type when it is
@@ -1406,7 +1423,13 @@ are registered as required.
 | `imports` | import AIR | chained digest of the imported cores, in row order |
 | `exports` | export tree AIR | Merkle root over the exported cores |
 
-The kernel proof states that validity of the exhibited declaration triples in `imports`
+With judgment entries, one gated row in the same occurrence chain binds the
+complete local judgment opening and provides precisely its tagged bus message
+at rank zero. A judgment export selects a local positive-rank provider by its
+complete message and computes the corresponding core (section 8.14). Each numbered
+export position selects exactly one kind. There are still two public digests.
+
+The kernel proof states that validity of the exhibited triples in `imports`
 implies validity of the exhibited triples under `exports`. Section 7.2’s “valid core”
 uses this meaning (Appendix C). It mentions no tree root and no position in a tree.
 
@@ -1853,6 +1876,182 @@ member counts, on any row, once its multiplicities obey their guards; a cross-ch
 member row against the member's original standalone constraints, and of single-column
 corruptions (standalone fails exactly when the group fails); the interaction-order test above;
 and the move of `nat-add-*` into `group-nat-add`.
+
+### 8.14 Judgment entries (G0 specification)
+
+A kernel proof may discharge a premise of another kernel proof. For example,
+one batch derives a long `DefEq(a,b)` and exports it. The batch checking the
+application then needs the two operands and an authenticated import. Only the
+batch admitting the declaration makes its interface available to dependents.
+
+**Evidence.** The census cut at Check, Infer, Red, DefEq and LvlLeq. The latter
+includes the catalog's two natural offsets. LvlEqA and internal helpers remain
+local. In twelve saved theorem certificates (eight Init, four Mathlib), all
+twelve fit a quarter of their original modeled row cost, with median total
+work 1.95× (range 1.31–2.33×). At that budget the share of exported facts
+containing locals ranged from about 10% to 100%, including several around 80%.
+Adding Inst gave no extra fits at that budget. The cost includes re-interning
+stores and hashing operands at both ends. It assigns unit weights to rows.
+It does not measure padded trace memory or proving time. No piece has yet been
+proved. A stratified follow-up estimated that 99.08% of Init admission units
+and 99.44% of Mathlib shard 0/50 fit or split after targeted retries at the
+report's κ = 1.5 conversion. Recorder deadlines account for most of the
+unclassified tail. At the conservative conversion some complete terms or
+blocks exceed budget. These are unit estimates before strict dependency closure.
+[Certificate measurements](docs/reports/judgment-census/twelve-certificates.md).
+[Coverage and limitations](docs/reports/judgment-census/coverage.md).
+
+**Open terms and identity.** Preserve section 8.5's locally nameless rules.
+A free variable in a piece is identified by its expression id. Distinct ids
+may have the same fv-level and the same type. The tempting encoding of just
+that pair would let a consumer read a reduction of (λ z. x) x to x as a
+reduction to a distinct y. Identifying x and y throughout the calculus also
+changes the meaning of the field membership test in inductive admission:
+Contains([y],x) reports false for unequal ids. A missed match there can
+restrict elimination. More immediately, identifying these ids would accept the
+split-variable import itself. Preserve the distinct-entry context interpretation
+and use an ordered telescope at the boundary. It is local to this fact opening;
+ordinary K rules and buses require no telescope.
+
+Order the exact transitive support of the two operands by nondecreasing
+fv-level, with a producer-chosen order within ties. For each boundary occurrence
+on each side check an injective correspondence from its positions onto exactly
+the reachable local fvar ids. Include occurrences in carried types. Require
+lbr=0 for both expression operands, and for every fvar(d,A) require lbr(A)=0
+and fvb(A)≤d. Types use earlier positions. Unused telescope entries are
+forbidden: an ill-formed extra assumption could render the assertion vacuous.
+Realize the positions as distinct entries of any well-formed target context,
+in order of levels, allowing either order at ties, and translate lexical binders
+at their original depths. Induction on level for carried types and on syntax
+for operands gives the same translation at export and import. All occurrences
+of a position use one local id. Weakening admits unrelated context entries.
+For Check, Infer and Red require every position reached from the second
+operand to be reached from the first. For DefEq use their union. The ordinary
+fresh-level, closing and support arguments are detailed in docs/rules.md §4.
+
+**Encoding.** Write H(t,...) for an eight-limb header padded with zeros;
+hash starts there and absorbs one digest per compression, or absorbs ZERO once
+for an empty payload (decision 83). Encode open terms with the normal expression
+tags, except that a local at position i is hash(H(27,i); empty). Constants,
+projection owners, lexical indices and universes retain their ordinary encodings.
+Parameters bind by position, with one assignment for both operands and all local
+types. There is no implicit instantiation at the boundary. Hash the telescope
+as T = hash(H(89,n); n ordered entries), each entry hash(H(88,d); open type).
+For the two ordered operand digests L and R set F = hash(H(90,k,a,b); T,L,R).
+Kind k is 1 Check, 2 Infer, 3 Red, 4 DefEq or 5 LvlLeq. The first four take
+expression digests and a=b=0. LvlLeq takes level digests, T empty-list digest,
+and a,b the left and right natural offsets. Reject unassigned kinds. Further
+schemas can be assigned kind codes under the same outer format.
+The address is hash(H(57); F), info is hash(H(73); empty), and the axiom field
+is the ordinary empty AXSET digest. Use CORE(address,info,axioms) and LEAF as
+in 6.5. No local id or rank is hashed. The original declaration hashes do not
+change.
+
+**Binding and scope.** For every constant or projection owner reached through
+either operand, including a local's type, bind the slot and address to an
+authenticated public declaration. On import require a declaration import for
+that slot at rank zero. On export permit such an import or a completed public
+admission available before the boundary lookup. Bare slot digests, block-relative
+self references and private nested copies cannot supply this binding. To keep the
+first circuit's scope check simple, K forbids any judgment boundary in a batch
+that admits an inductive block, including direct and nested blocks. Enforce the
+exclusion on constrained batch data shared by all relevant providers, including
+seals, not a planner flag. A batch may still use ordinary imported inductives.
+No rule concluding a judgment can treat an imported conditional result as proof
+of its antecedent. Premise typing and support obligations are those in 8.7 and 5.1.
+
+**Composition.** In the common interpretation of 5.2, perform rank induction
+inside K, starting with both kinds of rank-zero assumption. At the last step
+of a judgment export, the witnessed bus lookup supplies the local derivation
+and the opening binds its conclusion. For a conflicting import interpretation,
+compare both typed openings, including all recursively opened operands, under
+the structured binding assumption of 7.4(c), extended to the new tags. In the
+Link case of 7.4 a challenged invalid export gives an invalid import candidate
+with an opening to that link's *before* root. For Replace follow the two child
+implications in composition order. For Rearrange extend the retained item's
+opening to its input. Thus two pieces with mutually assumed conclusions cannot
+establish either from E merely by listing one another as providers. The argument
+uses the well-founded extracted proof graph and typed openings, including for
+subtree replacement. It does not assume monotonically growing or unique roots.
+An arbitrary before root gives only the conditional implication of 7.2.
+L still opens all three CORE absorptions. L and J need no new accumulator rules
+or AIR logic. K and the recursive pins must be regenerated and their fit checked.
+
+**Axioms.** A judgment supplies a checking rule premise, never a term that
+can occupy the value field. In particular importing `Check(p,P)` still
+requires the actual expression p. The admitting row holds the complete closed
+type and, for a definition, theorem or opaque constant, the complete value.
+K must bind the axiom attribute of every referenced constant slot to its
+selected declaration import or admission, including in any material checked
+wholly by judgment import. Their ordinary attribute walks see each such occurrence and obtain its
+bound from an authenticated declaration slot, independently of who proved its
+typing. This includes constants referenced only by a theorem proof, which its
+address omits. At a reference to an opaque theorem the selected declaration
+core already bounds a witnessing proof of that statement. Reduction uses the
+sound interface for the same addressed constants. Intermediate witnesses used
+to justify conversion supply no term constant to the declaration. Consequently
+the union of 6.4 (and the axiom itself for an axiom) still bounds the stored
+declaration. The judgment core's third field is a fixed encoding convention,
+not an assertion of axiom-free inhabitation. Never accept a judgment leaf as
+evidence of a constant's axiom bound. A later design admitting only a digest of
+a value or lazily opening a subtree must authenticate an axiom bound for the
+unopened material before using this argument.
+
+**Cutting.** Start with a recorded derivation or report its recorder limit.
+Index exact ranked providers and structural dependencies. Choose cuts only at
+the five allowed facts. Traverse from the admission and each selected fact
+to include every premise down to another cut. Copy shared dependencies or
+coalesce pieces. Schedule producers before consumers in the resulting DAG,
+renumber stores with their downward closures, preserve local identity, and
+recompute ranks, slot bindings, boundary hashes and import order. A piece is
+an ordinary replayable certificate. Its exported judgments must have local
+positive-rank providers. The admitting piece retains the whole declaration,
+all axiom attributes and every admission premise (local or imported).
+Account for duplicated store nodes, complete boundary witnesses, hashing on
+both sides, padded AIR cells and measured memory reserve as well as row count.
+Replay and recost each packed piece, split or repack on excess, and report an
+indivisible unit if no feasible cut is found. A failed greedy search is not
+a lower bound. Other units may proceed only when their dependencies are ready.
+A huge single substitution, a huge term that must be resident, recorder
+deadlines, missing rules and fixed field or path widths remain limits.
+
+**Publication.** Keep temporary judgment leaves reachable while any later
+piece imports them. After the last use and declaration admission, use Rearrange
+to select the retained public declaration leaves or subtrees, authenticate each
+to the old root and compose the resulting proof. Omitted items impose no new
+claim. A proof of the pruned root still traces every retained challenge back
+through the original admissions, including their judgment imports. Keep the
+ordered mixed occurrences and their typed openings in the intermediate plan.
+Publish the retained declaration layout in the manifest. For strict Init
+verify E as before root and reconstruct the *whole* after root from a complete
+declaration-only layout, checking a declaration-tagged interface opening
+under 6.3 at each leaf and binding it to its CORE. Reject a judgment, an opaque
+unexpanded subtree, an unknown kind, or a relabeled digest in this check. A
+single theorem path proves membership only. For a recomputed before root the
+native policy likewise accepts only explicitly interpreted declaration triples,
+with the whole assumption tree checked as in 7.6. A judgment encountered in
+either publication check is an error. Intermediate proof verification can
+authenticate mixed roots and compose them without accepting judgment assumptions
+from the publisher. Legacy declaration-only manifests can obtain the required
+typed openings from the verifier's declaration inputs.
+
+**Negative tests.** Remove a judgment occurrence or its before-root path,
+open it against the after root, or let two pieces assume each other's result
+from E. Export an absent fact, swap its kind, operands or LvlLeq offsets,
+or re-export a rank-zero provider as a locally derived fact. Mutate a carried
+type, split one exported variable across two local identifiers, merge distinct
+variables, or introduce unsupported locals only in a result. Substitute a
+judgment opening for a declaration core and conversely, including in a
+mixed export tree. These are tests of the checked preimages and domain
+separation under the binding assumption. No hash collision need be found.
+Try a private or provisional block type (also through a projection owner
+or carried type), a block admission importing a judgment about its own type,
+an unauthenticated constant slot, a missing proof value, and a false empty
+axiom bound on a theorem whose proof mentions an axiom. Rebuild outer hashes
+after mutations to exercise the inner checks. Test a changed occurrence count,
+a leftover or mislabeled judgment in the published layout and an assumed
+judgment in a recomputed base. Distinguish replay/AIR failures from a valid
+conditional K proof whose import has no Link opening.
 
 ## 9. The rule DSL
 
@@ -7670,6 +7869,13 @@ Items a reviewer should verify for every AIR and every rule.
     recorded the negative tests by name and could not establish the long chain by
     source inspection. Section 10.13 separately records 257 verified saturated lifts.
 
+**Judgment boundaries (G1–G5).** Check the complete opening at both ends,
+including variable identity, support, universe offsets and authenticated slots.
+Audit all rank-zero providers and positive-rank export lookups. Exercise both
+branches of the occurrence fold and export tree, sealed block isolation, full
+proof-term axiom accounting, and declaration-only publication. Section 8.14
+lists the negative tests for replay, AIRs, Link and the native verifier.
+
 ## 13. Roadmap
 
 The work plan, the milestones with their exit criteria, and the current status are in
@@ -7851,14 +8057,10 @@ Measured in the pinned Init export, the longest literal has 230 scalars
     rows, 93 M padded cells, and 13.3 GiB (Lean checks it in 5 ms); the Mathlib theorem
     `Submodule.exists_linearEquiv_restrict_eq` (14 ms in Lean) exceeded 524,288 live recorder rows
     and a 180 s budget. An audit of 80 certificates found 82.7% of ranked conclusions repeated,
-    so reuse of derived judgments in the recorder comes first. For what still does not fit, the
-    candidate extension is **judgment leaves**: a batch exports intermediate judgment facts
-    (`Check`, `DefEq`, `Red` over digests of terms with typed free variables) as accumulator
-    leaves, and a later batch imports them at rank 0. It touches the
-    accumulator, the hashing specification, and the cross-batch argument of section 7.4
-    (written against the earlier draft; the proposal has to be restated for section 7). The user
-    decided on 2026-11-18 that it is to be written as a reviewed proposal and not implemented
-    before they decide. Not yet written.
+    motivating S3 reuse. After reuse the census recorded 221,112 rule rows for
+    injEq. On 2026-11-20 the owner authorized judgment entries. Section 8.14
+    specifies the split. Real piece fit, recorder deadlines and strict closure
+    after cutting remain to be measured in G2–G4.
 
 20. **Binding of structured Poseidon2 openings (S1).** In v2 K's axiom-prefix
     AIR accepts any strictly increasing sequence of canonical address digests.
@@ -8045,6 +8247,9 @@ Measured in the pinned Init export, the longest literal has 230 scalars
 | 89 | S2 placement, replay and budget | Prefer a fitting current-batch user, then export index. Replay whole public units and bisect in admission order. Budget for expression-store mix and actual padded cells under the measured reserve of section 10.19. Use the missing Rose seal as the RoseBox must-reject case and check zero-import rejection at the individual limb equations. Document display-name over-exclusion in singleton recovery and retain the existing option syntax. | Drafting choice by the S2 worker, not reviewed by the user |
 | 90 | Reuse derived conclusions throughout a certificate | “are we deduplicating every rule application? We should, each rule can export how many times it want in AIRs” and “this seems like an obvious optimization that saves concretely”. | User, 2026-11-20 |
 | 91 | S3 recorder identities and operation shortcuts | Translate source and target fields by position, preserve distinct ambient locals, share fresh binder-opening witnesses, and compare the complete typed result before a cross-hook shortcut. Retain the fixed-rank publications and their interval checks. Reserve the largest singleton in a packing proposal and bound speculative replays against measured work. | Drafting choice by the S3 worker, not reviewed by the user |
+| 92 | Implement judgment entries and test focused splits | “instead of writing to the MT the full term, we write 'ghost temporary terms' that we use for the full type checking. For example if checking def eq of two terms is a huge derivation tree, we can do it in one recursive call, record that def eq in a leaf, and then just read it in the upper layers. This plays nicely also with forgetting subtrees, we can forget about ghost terms later once we have done the full type checking of the term.” “Implement the discussed approach. My goal is to have as much as possible Init terms proven. When testing for this, do focused tests on terms that don't fit, or reduce the batch size to split small terms into multiple batches.” Supersedes the implementation hold in row 56. | User, 2026-11-20 |
+| 93 | Judgment boundary | Keep CORE and the section 7 rules. Export the five measured kinds. Authenticate each boundary slot and retain full declaration axiom accounting in the admitting piece. | Coordinator and G0 drafting choices, 2026-11-20 |
+| 94 | Free variables across pieces | Authenticate the positions and types of the exact support telescope by a bijection with local ids at both ends. Preserve distinct-id semantics and the required split-id negative test. | G0 drafting choice after examining the coordinator’s provisional descriptor reading |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
 Rows 19 to 21, 23 to 29, 34, 37, 39, 40, 41, 42, 43, 44, 45, 51, 52, 57, and 73 were written into the draft without being put to the user as questions. They are the
@@ -8118,20 +8323,20 @@ They are not pins; the pins for the Lean side are made in roadmap step 3.
 | address | Poseidon2 digest identifying a declaration by its Lean name and its content (sections 5.1 and 6.3) |
 | admission | checking one declaration inside a batch; an admission row provides its constant facts |
 | admission rank | the rank at which a declaration is admitted; 0 for imports (sections 8.3 and 8.8) |
-| batch | the set of declarations checked by one kernel proof |
+| batch | one kernel certificate and proof, possibly proving only intermediate judgments |
 | block | a group of mutually defined inductive types with their constructors; it has an address but is not a leaf |
 | certificate | the tracer's output for one batch: store contents, slots, and rule instances. Replayable without a proof system |
 | constant fact | a fact about a slot (`ConstType`, `ConstValue`, and the block-member facts), carrying an admission rank |
 | context root C | superseded: the tree in which a coverage statement of the earlier draft looks for imports (Appendix F) |
 | core | the hash of (address, info digest, axiom set digest). Never the Lean library, which is called `Init` here |
 | coverage, `Cov(S, C)` | superseded: the statement proven by link and join proofs of the earlier draft (Appendix F) |
-| export | a declaration admitted in a batch and listed in its `exports` |
+| export | an admitted declaration or derived judgment listed in the batch exports |
 | fact | a tuple asserted by one trace row as the conclusion of one rule |
 | anchor | in a link, the subtree next to which, or in place of which, the batch's exports are put (section 7.3) |
 | before root, after root | the two public roots of a proof above K; "P → Q" (section 7.2) |
 | entry | a core in the accumulator tree (section 7.1) |
 | fv-level | the de Bruijn level of a free variable. Not a universe level |
-| import | a declaration a batch uses without admitting it; discharged by the link layer |
+| import | a declaration interface or judgment assumed by a batch and authenticated at its before root by Link |
 | info | interface info: what a dependent may observe about a declaration (section 6.3) |
 | judgment | one of `Check`, `Infer`, `Red`, `DefEq`, `LvlLeq`; its facts carry ranks |
 | K | the kernel circuit. Lean's "K" elimination is always written "K-like" |
@@ -8148,7 +8353,7 @@ They are not pins; the pins for the Lean side are made in roadmap step 3.
 | subtree, typed opening, path, under | the witness supplies siblings and directions from the exhibited digest to the root (section 7.1) |
 | trace | AIR trace matrices. The search stage is "tracing" and its output is a certificate |
 | Link, Replace, Rearrange | the three rules that produce statements (section 7.3) |
-| valid core | validity of the exhibited declaration triple, section 5.1 |
+| valid core | validity of the exhibited declaration or judgment opening, section 5.1 |
 
 ## Appendix D. Stack notes for implementers
 
@@ -8281,6 +8486,7 @@ assumption elsewhere.
 | Library batch budgets and padded-cell planning | Phase B measured selected batches and uses a row-fit reserve (10.15). Phase D planner measurements remain open. |
 | Full Init proof and decision 63’s near-million-row K measurement | After phase B (ROADMAP.md). The published full-export planning numbers are estimates. |
 | Extension of sponge hashing to objects or K’s boundary, and cryptographic assessments | Section 14 questions 20–23. Section 10.17 gives the review boundary. |
+| Measured cost of judgment boundaries, strict publication and updated eligible declaration count | G2–G4, section 8.14 |
 | DSL syntax | roadmap phase D |
 | Licence, CI, and repository conventions | the user |
 
