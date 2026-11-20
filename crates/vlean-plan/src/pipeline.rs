@@ -342,6 +342,7 @@ pub fn save_plan(run: &Path, plan: &Plan) -> Result<()> {
 pub fn execute(bin: &Path, input: &Path, run: &Path) -> Result<()> {
     let _lock = lock_run(run)?;
     let plan = load(run)?;
+    plan.budget.validate()?;
     let final_node = plan
         .nodes
         .last()

@@ -20,13 +20,34 @@ pub struct Budget {
 impl Budget {
     pub fn mib(self, rows: u64) -> u64 {
         // Row-only fit. Coverage records do not include padded AIR cells.
+        // Reserve 0.0041 MiB/row up to 1,800 MiB for the observed padding residual.
+        let margin = rows.saturating_mul(41).div_ceil(10_000).min(1800);
         1700u64
+            .saturating_add(margin)
             .saturating_add(rows.saturating_mul(111).div_ceil(10000))
             .saturating_add(
                 rows.saturating_sub(700826)
                     .saturating_mul(10)
                     .div_ceil(1000),
             )
+    }
+    pub(crate) fn validate(self) -> Result<()> {
+        ensure!(
+            self.rows > 0 && self.memory_mib > 0,
+            "invalid proving budget"
+        );
+        let meminfo = std::fs::read_to_string("/proc/meminfo")?;
+        let total_kib = meminfo
+            .lines()
+            .find_map(|line| line.strip_prefix("MemTotal:"))
+            .and_then(|value| value.trim().strip_suffix(" kB"))
+            .ok_or_else(|| eyre!("missing host MemTotal"))?
+            .parse::<u64>()?;
+        ensure!(
+            self.memory_mib <= total_kib / 1024,
+            "K budget exceeds machine memory"
+        );
+        Ok(())
     }
     fn fits(self, rows: u64) -> bool {
         rows <= self.rows && self.mib(rows) <= self.memory_mib
@@ -464,10 +485,7 @@ fn select(
     selection: &Selection,
     estimate_only: bool,
 ) -> Result<Plan> {
-    ensure!(
-        budget.rows > 0 && budget.memory_mib > 0,
-        "invalid proving budget"
-    );
+    budget.validate()?;
     let mut source = (!estimate_only).then(|| Source::new(input)).transpose()?;
     let units = match &source {
         Some(s) => {
@@ -686,6 +704,22 @@ fn select(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn memory_budget_covers_observed_padding_residual() {
+        let budget = Budget {
+            rows: 700_826,
+            memory_mib: 10_240,
+        };
+        assert!(budget.mib(437_979) >= 8357);
+        assert!(!budget.fits(700_826));
+        assert!(Budget {
+            memory_mib: u64::MAX,
+            ..budget
+        }
+        .validate()
+        .is_err());
+    }
+
     #[test]
     fn coverage_distinguishes_unit_positions_with_the_same_display_name() -> Result<()> {
         let mut coverage = Coverage::default();

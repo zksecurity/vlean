@@ -594,7 +594,8 @@
         "median_import_path": 14.0,
         "total_proving_seconds": 114239.00799999973,
         "tree_depth": 20
-      }
+      },
+      "assessment": "Optimistic at the historical 10240 MiB limit. The current margin excludes a 700826-row batch."
     },
     {
       "mode": "assume",
@@ -688,7 +689,9 @@
         "median_import_path": 16.0,
         "total_proving_seconds": 160191.6039999895,
         "tree_depth": 20
-      }
+      },
+      "assessment": "Optimistic at the historical 10240 MiB limit. The current margin excludes a 700826-row batch."
     }
-  ]
+  ],
+  "b5_planning_margin": "Historical runs precede the B5 planning reserve of min(1800, ceil(0.0041 * rule_rows)) MiB. At 437979 rows the measured peak exceeded the original estimate by 1794.28 MiB. Multi-unit packing and padding remain unmodelled."
 }
