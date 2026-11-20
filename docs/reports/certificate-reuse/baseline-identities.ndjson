@@ -1,0 +1,7 @@
+{"distinct": 1043, "file": "target/s3/certs/15127.bin", "max_rank": 19, "merge_local_descriptors": 761, "preserve_local_ids": 1043, "rule_rows": 1050}
+{"distinct": 1034, "file": "target/s3/certs/44050.bin", "max_rank": 48, "merge_local_descriptors": 960, "preserve_local_ids": 1015, "rule_rows": 1050}
+{"distinct": 6127, "file": "target/s3/certs/25684.bin", "max_rank": 127, "merge_local_descriptors": 5890, "preserve_local_ids": 6101, "rule_rows": 6212}
+{"distinct": 6129, "file": "target/s3/certs/35797.bin", "max_rank": 127, "merge_local_descriptors": 5892, "preserve_local_ids": 6103, "rule_rows": 6214}
+{"distinct": 20423, "file": "target/s3/certs/20222.bin", "max_rank": 88, "merge_local_descriptors": 19402, "preserve_local_ids": 20312, "rule_rows": 20567}
+{"distinct": 20558, "file": "target/s3/certs/30477.bin", "max_rank": 232, "merge_local_descriptors": 20285, "preserve_local_ids": 20541, "rule_rows": 20692}
+{"distinct": 5782, "file": "target/s2/first35/certificates/553f4e8350267b5347a0f31f172b9dd61398ecce35fcd6212660b88e1a5cbb01.bin", "max_rank": 229, "merge_local_descriptors": 4879, "preserve_local_ids": 5706, "rule_rows": 6229}
