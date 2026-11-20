@@ -1714,7 +1714,10 @@ Before quotients they were 201, 28, 25,454, 11,434 and 9,719. The maxima per AIR
 696 constraints. At `d80892e` K had 198 AIRs, 25 groups, 24,596 columns,
 9,349 interactions and 7,920 constraints, with maxima of 886, 336 and 471.
 K meets the local 203-AIR test bound. The key-specific calculation at a
-stacked height of 2^24 gives 100.089831 bits. Section 11.16 records the
+stacked height of 2^24 gives 100.08983133159032 bits, limited by WHIR’s
+shift/final round term (query sampling gives 100.089841). Link construction
+requires at least 100 bits from the supplied K VK, including during local join
+and native verifier key generation. Section 11.16 records the
 measured leaf shape. The nested
 specification fold and the seal are three new groups (`group-nested-spec`, `group-nested-seal`,
 `group-nested-publish`; 1,204 columns, 671 interactions, and 324 constraints in total), and
@@ -3766,8 +3769,11 @@ transitions require next.i=i+1, next.A=B, next.Vrow=Vrow. Last item=0. On end
 receive End(Vrow,A) and set unused k,C,B,Lf to zero. On item look up B=P(A,C)
 and Lf=P(H(82),C), send Path(i,k,Lf,Vrow) exactly once. The single statement demand
 forces exactly one end and the prefix starts at row zero, including for zero imports.
-The index cannot wrap at leaf-preset height. Thus checks 2 and 3 use the same C even
-for repeated cores.
+**B5 clarification.** The import, tree and item indices distinguish demands. They are
+field elements without separate range checks. Each import row uses the same C in both
+operations, even for repeated cores. Unit multiplicities, the import prefix, bounded
+path ranks and strictly decreasing bounded tree sizes justify the argument independently
+of index uniqueness.
 
 **43, single path in every key.** Columns step,done,i,r,dir,T,A,G,M,O, with G the
 sibling. The two flags partition the live rows. Receive Path(i,r,A,T) on live. On done

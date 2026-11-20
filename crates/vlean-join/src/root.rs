@@ -58,9 +58,32 @@ pub trait PrehashedOpening {
         exhibited_axioms: &[Digest],
         path: &[vlean_link::Level],
     ) -> Result<()>;
+    /// Explicitly accept an opening conditional on the authenticated before tree.
+    fn check_prehashed_opening_allow_assumptions(
+        &self,
+        universes: u64,
+        name: Digest,
+        ty: Digest,
+        exhibited_axioms: &[Digest],
+        path: &[vlean_link::Level],
+    ) -> Result<()>;
 }
 impl PrehashedOpening for AuthenticatedRoots {
     fn check_prehashed_opening(
+        &self,
+        universes: u64,
+        name: Digest,
+        ty: Digest,
+        exhibited_axioms: &[Digest],
+        path: &[vlean_link::Level],
+    ) -> Result<()> {
+        ensure!(
+            self.basis != BeforeBasis::Assumptions || self.before == vlean_hash::empty(),
+            "theorem check rests on explicit assumptions"
+        );
+        self.check_prehashed_opening_allow_assumptions(universes, name, ty, exhibited_axioms, path)
+    }
+    fn check_prehashed_opening_allow_assumptions(
         &self,
         universes: u64,
         name: Digest,
@@ -172,14 +195,14 @@ fn verify_transition(
     );
     let meta = &proof.public_values[0];
     let depth = meta[49].as_canonical_u32();
-    let (vk, layer, actual) = match (meta[0].as_canonical_u32(), depth) {
-        (1, 0) => (j0, pins.join_for_link, pins.link),
-        (2, 1) => (j, pins.join_recursive, pins.join_for_link),
-        (2, 2) => (j, pins.join_recursive, pins.join_recursive),
+    let (vk, actual) = match (meta[0].as_canonical_u32(), depth) {
+        (1, 0) => (j0, pins.link),
+        (2, 1) => (j, pins.join_for_link),
+        (2, 2) => (j, pins.join_recursive),
         _ => eyre::bail!("root flag or depth"),
     };
     let vk = vk.pk.get_vk();
-    ensure!(vk.pre_hash == layer.vk_pre_hash, "root VK pre-hash");
+    // The final STARK check uses this locally generated VK, selected by profile.
     ensure!(
         proof.trace_vdata.len() == 45
             && proof
@@ -250,6 +273,19 @@ mod tests {
                 hash::node(&root, &sibling)
             };
         }
+        let conditional = AuthenticatedRoots {
+            before: leaf,
+            after: root,
+            basis: BeforeBasis::Assumptions,
+        };
+        assert_eq!(
+            conditional
+                .check_prehashed_opening(1, name, ty, &[], &levels)
+                .unwrap_err()
+                .to_string(),
+            "theorem check rests on explicit assumptions"
+        );
+        conditional.check_prehashed_opening_allow_assumptions(1, name, ty, &[], &levels)?;
         verify_theorem(root, 1, name, ty, &[], &levels)?;
         assert_eq!(
             verify_theorem(root, 1, name, ty, &[name], &levels)

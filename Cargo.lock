@@ -2410,6 +2410,7 @@ dependencies = [
  "eyre",
  "openvm-continuations",
  "openvm-cpu-backend",
+ "openvm-poseidon2-air",
  "openvm-recursion-circuit",
  "openvm-recursion-circuit-derive",
  "openvm-stark-backend",

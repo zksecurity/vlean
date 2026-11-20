@@ -90,6 +90,13 @@ fn airs(circuit: &AggCircuit) -> Vec<AirRef<SC>> {
 }
 impl LinkProver {
     pub fn new(kernel: Arc<MultiStarkVerifyingKey<SC>>) -> Result<Self> {
+        let kernel_bits =
+            openvm_stark_backend::soundness::SoundnessCalculator::calculate_from_vk(&kernel)
+                .total_bits;
+        ensure!(
+            kernel_bits >= 100.0,
+            "kernel soundness {kernel_bits} below 100 bits"
+        );
         let child = &kernel.inner.per_air;
         ensure!(
             child.len() > vlean_circuit::EXPORTS_AIR,
@@ -134,6 +141,18 @@ impl LinkProver {
         let mut columns = 0;
         for (i, a) in pk.per_air.iter().enumerate() {
             let k = &a.vk;
+            ensure!(
+                k.params.num_public_values
+                    == match i {
+                        0 => 66,
+                        1 => 16,
+                        _ => 0,
+                    }
+                    && k.is_required == (i < 42)
+                    && k.params.width.cached_mains.len() == usize::from(i == 3)
+                    && k.params.width.preprocessed.is_none(),
+                "unexpected link PV, presence or commitment layout at AIR {i}"
+            );
             columns += k.params.width.total_width();
             let constraints = &k.symbolic_constraints;
             ensure!(

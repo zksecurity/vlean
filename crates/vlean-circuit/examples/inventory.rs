@@ -16,6 +16,7 @@ fn main() {
         "app(24) key-specific soundness: {:.6} bits",
         SoundnessCalculator::calculate_from_vk(&vk).total_bits
     );
+    println!("{:#?}", SoundnessCalculator::calculate_from_vk(&vk));
     let per_air = &vk.inner.per_air;
     let stats = |i: usize| {
         let air = &per_air[i];

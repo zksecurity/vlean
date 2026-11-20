@@ -34,6 +34,8 @@ use vlean_spike::{
     Engine, SC,
 };
 pub type Vk = MultiStarkVerifyingKey<SC>;
+/// Constructed only by the private builder through deterministic paired key generation.
+/// Caching pins on the first key relies on this API giving it exactly one partner.
 pub struct JoinKey {
     kernel: VkCommit<F>,
     pins: std::sync::OnceLock<ExpectedKeys>,
@@ -132,7 +134,9 @@ fn build(child: Arc<Vk>, flag: u8, params: SystemParams, kernel: VkCommit<F>) ->
             v.symbolic_constraints
                 .interactions
                 .iter()
-                .all(|x| x.message.len() <= 127 && x.count_weight <= 1),
+                .all(|x| x.message.len() <= 127
+                    && x.count_weight <= 1
+                    && ((2..42).contains(&i) || x.count_weight == 1)),
             "AIR {i} interaction bounds"
         );
     }
@@ -263,7 +267,7 @@ fn generated_pins(first: &JoinKey, recursive: &JoinKey) -> Result<ExpectedKeys> 
         first.flag == 1 && recursive.flag == 2 && first.pk.vk_pre_hash == recursive.child.pre_hash,
         "inconsistent join keys"
     );
-    // JoinKey has one constructor. Both layers and the recursive fixed point are
+    // JoinKey has one private constructor. Both layers and the recursive fixed point are
     // deterministic from the trusted kernel, so this first key has exactly one partner.
     if let Some(pins) = first.pins.get() {
         return Ok(*pins);

@@ -12,6 +12,35 @@ use vlean_trace::{
     env,
 };
 
+#[test]
+fn weak_kernel_key_is_rejected() {
+    let mut params = app_params_with_100_bits_security(24);
+    params.logup.pow_bits = 0;
+    let (_, vk) = vlean_circuit::KernelCircuit::new().keygen(&Engine::new(params));
+    let err = LinkProver::new(Arc::new(vk))
+        .err()
+        .expect("weak kernel key");
+    assert!(err.to_string().starts_with("kernel soundness"));
+}
+
+#[test]
+fn native_compression_matches_recursion_poseidon2() {
+    use openvm_poseidon2_air::{Poseidon2Config, Poseidon2SubChip};
+    // TranscriptModule constructs this subchip; Poseidon2Air exposes output limbs 0..8.
+    let chip = Poseidon2SubChip::<F, 1>::new(Poseidon2Config::default().constants);
+    for input in [
+        [F::ZERO; 16],
+        std::array::from_fn(F::from_usize),
+        std::array::from_fn(|i| -F::from_usize(i * i + 1)),
+    ] {
+        let native = hash::compress(
+            input[..8].try_into().unwrap(),
+            input[8..].try_into().unwrap(),
+        );
+        assert_eq!(native, chip.permute(input)[..8]);
+    }
+}
+
 fn standalone(
     trusted_vk: &MultiStarkVerifyingKey<SC>,
     proof: &Proof<SC>,
