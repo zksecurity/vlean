@@ -497,8 +497,9 @@ Sections 10.12 and 10.13 record the two implementations and their measurements.
 - [ ] **S2. Greedy admission batches.** Pack ready units, including inductive blocks, across export order. Measure mixed proofs, verify strict roots and compare the full `Init` estimate (section 10.19).
 - **Cryptographic assessment** of constructor and structured binding and the recursive
   knowledge assumption at arbitrary depth (questions 20 and 23, with the related binding issue in question 22).
-- **Padded-cell planning.** Measure the effect of AIR mix and padding on single-
-  and multi-unit batches and compare it with the current row estimate and reserve.
+- **Padded-cell planning.** Extend S2’s mixed-batch calibration to additional AIR
+  distributions. Raised-cap coverage retries on the remaining units are separate
+  follow-up work.
 
 ## Phase C. Grow the fragment
 

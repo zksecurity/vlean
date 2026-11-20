@@ -5345,9 +5345,12 @@ half the memory available above the fixed reserve, construct the K traces
 with one reusable local verifying key and check the reserve against their
 actual padded cells. Bisect a group that fails this check. K workers check
 actual cells before proving every fresh certificate. These are empirical
-working-set reserves. On an unexpected memory failure, repeat the plan with
-the same inputs, selection and smaller `--rows` in the same directory, then
-run the pipeline. Boundary-keyed artifacts are validated on reuse.
+working-set reserves. The 10,240 MiB default admits up to 79,953,920 actual
+padded cells. Rechecking the earlier oversized batch stopped before proving
+with a 16,679 MiB estimate. For a multi-unit memory failure, repeat the plan
+with the same inputs, selection and smaller `--rows` in the same directory.
+For an indivisible singleton, use the indicated `--failed-unit`. Then rerun
+the pipeline. Boundary-keyed artifacts are validated on reuse.
 
 **Implementation review and witness correction.** Before implementation,
 the S2 worker’s Claude Opus 5.5 pair review traced the ranked container
@@ -5484,8 +5487,8 @@ lean4export  ->  import  ->  plan  ->  trace  ->  certificate  ->  trace generat
   `partial` declarations, compute addresses, info digests, and axiom sets with `vlean-hash`, and
   build the declaration DAG. The export already contains the kernel-generated recursors, which
   give the canonical info of block members and which the tracer uses as hints.
-- **Plan.** Group declarations into batches that respect the per-proof budgets, typically along
-  module boundaries; order the batches; compute every root and path (section 7.5).
+- **Plan.** Pack ready admission units greedily under the row and memory budgets of section
+  10.19. Compute every batch root and import path as in section 7.5.
 - **Tracing.** A tracing kernel (a Rust port of the official kernel, decision 18) performs the actual search with the usual heuristics (lazy
   unfolding by reducibility hints, caches, failed attempts). Only the successful derivation is
   recorded, as a list of rule instances with identifiers and ranks assigned. Failed branches leave
