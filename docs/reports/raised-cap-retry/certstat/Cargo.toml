@@ -1,0 +1,12 @@
+[package]
+name = "certstat"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+# Standalone measurement tool; not a member of the vlean workspace.
+[workspace]
+
+[dependencies]
+vlean-cert = { path = "../../../../crates/vlean-cert" }
+serde_json = "=1.0.108"
