@@ -5,7 +5,8 @@ mod select;
 pub mod tree;
 use eyre::{ensure, OptionExt, Result};
 pub use select::{
-    estimate, plan, plan_selected, records, Budget, Coverage, Mode, Record, Selection, StoreRows,
+    estimate, estimate_plan, plan, plan_selected, records, Budget, Coverage, Mode, Record,
+    Selection, StoreRows,
 };
 use serde::{Deserialize, Serialize};
 use tree::{Arena, Subtree};

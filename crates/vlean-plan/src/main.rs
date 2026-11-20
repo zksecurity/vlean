@@ -18,6 +18,7 @@ fn run() -> Result<()> {
             let mut rows = None;
             let mut memory = None;
             let mut base = None;
+            let mut replay = false;
             let mut selection = vlean_plan::Selection::default();
             let mut paths = vec![];
             let mut failed = vec![];
@@ -29,6 +30,7 @@ fn run() -> Result<()> {
                     "--assume" => {
                         ensure!(mode.replace(Mode::Assume).is_none(), "select one mode");
                     }
+                    "--replay" if action == "estimate" => replay = true,
                     "--name" => {
                         selection.names.insert(arg(&mut args, "declaration")?);
                     }
@@ -57,14 +59,30 @@ fn run() -> Result<()> {
             }
             let mode = mode.ok_or_else(|| eyre!("select --strict or --assume"))?;
             if action == "estimate" {
-                let stats = vlean_plan::estimate(
-                    Path::new(&input),
-                    &records,
-                    budget,
-                    mode,
-                    base.as_ref(),
-                    &selection,
-                )?;
+                let stats = if replay {
+                    let plan = vlean_plan::plan_selected(
+                        Path::new(&input),
+                        &records,
+                        budget,
+                        mode,
+                        base.as_ref(),
+                        &selection,
+                    )?;
+                    let mut estimate = vlean_plan::estimate_plan(&plan)?;
+                    estimate["estimates"]["batch_work"] = "measured packed replay".into();
+                    estimate["estimates"]["batch_rows"] =
+                        serde_json::json!(plan.batches.iter().map(|b| b.rows).collect::<Vec<_>>());
+                    estimate
+                } else {
+                    vlean_plan::estimate(
+                        Path::new(&input),
+                        &records,
+                        budget,
+                        mode,
+                        base.as_ref(),
+                        &selection,
+                    )?
+                };
                 std::fs::create_dir_all(&run)?;
                 serde_json::to_writer_pretty(File::create(run.join("estimate.json"))?, &stats)?;
                 println!("{stats}");

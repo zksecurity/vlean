@@ -86,6 +86,15 @@ impl Work {
         )
     }
 
+    // Charge a conservative fraction of additional singleton work while proposing
+    // a refill. Only an actual replay can accept this group.
+    fn refill_charge(self) -> Self {
+        Self::new(
+            self.rows - self.rows / 4,
+            self.expressions - self.expressions / 4,
+        )
+    }
+
     fn mib(self) -> u64 {
         // Calibrated against the v3 mixed Init traces in DESIGN.md section 10.19.
         let cells = 1_000_000u64
@@ -478,7 +487,12 @@ pub(crate) fn core(c: &vlean_refcheck::Core) -> Words {
 
 // Unit indices follow export order. A newly ready unit can have an in-batch
 // dependency even when the last provider to become available lies elsewhere.
-fn pack(units: &[Unit], selected: &[usize], budget: Budget) -> Result<Vec<Vec<usize>>> {
+fn pack(
+    units: &[Unit],
+    selected: &[usize],
+    budget: Budget,
+    mut measure: impl FnMut(&[usize]) -> Option<Work>,
+) -> Result<Vec<Vec<usize>>> {
     let providers: HashMap<_, _> = selected
         .iter()
         .flat_map(|&i| units[i].cores.iter().map(move |&c| (c, i)))
@@ -506,18 +520,54 @@ fn pack(units: &[Unit], selected: &[usize], budget: Budget) -> Result<Vec<Vec<us
         let mut batch = Vec::new();
         let mut work = Work::default();
         let mut preferred = BTreeSet::new();
+        let mut confirmed = 0;
+        let mut refills = 0;
         loop {
-            let fits = |i: &usize| work.plus(units[*i].work).fits(budget);
+            let charge = |i: usize| {
+                if confirmed == 0 {
+                    units[i].work
+                } else {
+                    units[i].work.refill_charge()
+                }
+            };
+            let fits = |i: &usize| work.plus(charge(*i)).fits(budget);
             let next = preferred
                 .iter()
                 .copied()
                 .find(fits)
                 .or_else(|| ready.iter().copied().find(fits));
-            let Some(i) = next else { break };
+            let Some(i) = next else {
+                if batch.len() == confirmed {
+                    break;
+                }
+                match measure(&batch) {
+                    Some(actual) if !ready.is_empty() && refills < 2 => {
+                        // The checked prefix and its newly ready users stay together.
+                        work = actual;
+                        confirmed = batch.len();
+                        refills += 1;
+                        continue;
+                    }
+                    None if confirmed != 0 => {
+                        // The extension failed replay or padding. Keep its checked
+                        // prefix and use the suffix to start the next proposal.
+                        let tail = batch.split_off(confirmed);
+                        assigned += confirmed;
+                        batches.push(std::mem::replace(&mut batch, tail));
+                        work = batch
+                            .iter()
+                            .fold(Work::default(), |w, &i| w.plus(units[i].work));
+                        confirmed = 0;
+                        refills = 0;
+                        continue;
+                    }
+                    _ => break,
+                }
+            };
             ready.remove(&i);
             preferred.remove(&i);
             batch.push(i);
-            work = work.plus(units[i].work);
+            work = work.plus(charge(i));
             for &u in &users[i] {
                 pending[u] -= 1;
                 if pending[u] == 0 {
@@ -618,6 +668,11 @@ pub fn estimate(
     selection: &Selection,
 ) -> Result<serde_json::Value> {
     let plan = select(input, records, budget, mode, base, selection, true)?;
+    estimate_plan(&plan)
+}
+
+/// Apply the same timing model to a plan whose batches have been measured by replay.
+pub fn estimate_plan(plan: &Plan) -> Result<serde_json::Value> {
     let mut stats = plan.statistics()?;
     // Sequential eight-thread Init worker measurements. See DESIGN.md §10.19
     // for the calibrations, including the separate fixed export-loading cost.
@@ -763,7 +818,20 @@ fn select(
             available.extend(&u.cores);
         }
     }
-    let groups = pack(&units, &selected, budget)?;
+    // Keep only the last successful measurement for each starting unit. Speculative
+    // extensions neither publish imports nor consume a singleton's checked result.
+    let mut measured = HashMap::new();
+    let groups = pack(&units, &selected, budget, |group| {
+        let src = source.as_mut()?;
+        let boundary = if let [i] = group {
+            singletons.get(i)?.clone()
+        } else {
+            checked_boundary(src, &units, group, budget).ok()?
+        };
+        let work = boundary.1;
+        measured.insert(group[0], (group.to_vec(), boundary));
+        Some(work)
+    })?;
     let mut before = basecores.clone();
     for (e, _) in &assumptions {
         before.insert(h::to_u32s(&e.core()?));
@@ -776,7 +844,10 @@ fn select(
             .flat_map(|&i| units[i].cores.iter().copied())
             .collect();
         let result = if let Some(src) = &mut source {
-            if let [i] = g {
+            if let Some((_, boundary)) = measured.remove(&g[0]).filter(|(indices, _)| indices == g)
+            {
+                Ok(boundary)
+            } else if let [i] = g {
                 singletons.remove(i).ok_or_eyre("missing replayed unit")
             } else {
                 checked_boundary(src, &units, g, budget)
@@ -902,15 +973,48 @@ mod tests {
         let selected: Vec<_> = (0..units.len()).collect();
         let expected = vec![vec![1, 4, 3], vec![0, 2]];
         for indices in [&selected[..], &[4, 3, 2, 1, 0][..]] {
-            assert_eq!(pack(&units, indices, budget)?, expected);
+            assert_eq!(pack(&units, indices, budget, |_| None)?, expected);
         }
         units[3].deps.push(word(0));
-        assert!(pack(&units, &selected, budget)
+        assert!(pack(&units, &selected, budget, |_| None)
             .unwrap_err()
             .to_string()
             .contains("cycle"));
         Ok(())
     }
+    #[test]
+    fn measured_refill_keeps_the_checked_prefix_when_an_extension_exceeds_memory() -> Result<()> {
+        let units: Vec<_> = (0..8)
+            .map(|index| Unit {
+                index,
+                entries: vec![],
+                cores: vec![[index as u32; 8]],
+                deps: vec![],
+                work: Work::new(4, 0),
+                reason: None,
+            })
+            .collect();
+        let ordered: Vec<_> = (0..units.len()).collect();
+        let budget = Budget {
+            rows: 10,
+            memory_mib: 2048,
+        };
+        let mut rejected = 0;
+        let groups = pack(&units, &ordered, budget, |group| {
+            let work = Work::new(
+                3 + group.len() as u64,
+                if group.len() >= 4 { 16000 } else { 0 },
+            );
+            if !work.fits(budget) {
+                rejected += 1;
+            }
+            work.fits(budget).then_some(work)
+        })?;
+        assert!(rejected > 0);
+        assert_eq!(groups, [vec![0, 1, 2], vec![3, 4, 5], vec![6, 7]]);
+        Ok(())
+    }
+
     #[test]
     fn failed_replay_bisects_in_admission_order_and_keeps_neighbouring_groups() -> Result<()> {
         let mut accepted = Vec::new();
