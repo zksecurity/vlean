@@ -411,9 +411,21 @@ fn closed_init_tree() -> Result<()> {
     };
     let forward = conditional(&mutual_proof, &mutual, &checked[1])?;
     let backward = conditional(&rfl_proof.unwrap(), &checked[1], &mutual)?;
+    let backend_check = |key: &vlean_join::JoinKey, p: &Proof<SC>| {
+        let vk = key.proving_key().get_vk();
+        Engine::new(vk.inner.params.clone())
+            .verify(&vk, p)
+            .map_err(|e| eyre::eyre!("join STARK: {e:?}"))
+    };
+    for p in [&forward, &backward] {
+        Engine::new(link.pk.params.clone())
+            .verify(&link.pk.get_vk(), p)
+            .map_err(|e| eyre::eyre!("conditional link: {e:?}"))?;
+    }
     for pair in [[forward.clone(), backward.clone()], [backward, forward]] {
         let expected = pair[0].public_values[1][..8].try_into()?;
         let cycle = first.prove(&pair, plain)?;
+        backend_check(&first, &cycle)?;
         assert_eq!(cycle.public_values[1], [expected, expected].concat());
         // Native before-root equality rejects both orders of the cycle. The
         // proof and the requested after root are correct.
@@ -455,6 +467,7 @@ fn closed_init_tree() -> Result<()> {
         current_on_right: false,
     }];
     let combined = first.prove(&[links[1].clone(), independent], Mode::Replace(&left_path))?;
+    backend_check(&first, &combined)?;
     let mb = hash::node(&m, &b);
     assert_eq!(combined.public_values[1], [m, hash::node(&mb, &a)].concat());
 
@@ -504,6 +517,47 @@ fn closed_init_tree() -> Result<()> {
         .concat()
     );
 
+    backend_check(&first, &moved)?;
+    let combined_after = hash::node(&mb, &a);
+    let two = recursive.prove(&[moved.clone(), combined.clone()], Mode::Replace(&levels))?;
+    let edited = hash::node(&hash::node(&m, &combined_after), &outer_sibling);
+    let moved_before = [
+        entry(&eq[0]),
+        entry(&eq[1]),
+        vlean_join::Assumption::Branch,
+        entry(&eq[2]),
+        vlean_join::Assumption::Branch,
+        vlean_join::Assumption::Empty,
+        vlean_join::Assumption::Branch,
+        entry(&checked[3].exports[0]),
+        vlean_join::Assumption::Branch,
+    ];
+    vlean_join::verify_root(
+        &first,
+        &recursive,
+        &two,
+        Before::Assumptions(&moved_before),
+        edited,
+    )?;
+    // Both children are genuine and have matching middle roots; their layer flags differ.
+    let mixed_layer = [links[0].clone(), combined];
+    assert_eq!(
+        recursive
+            .proving_ctx(&mixed_layer, plain)
+            .err()
+            .unwrap()
+            .to_string(),
+        "wrong layer"
+    );
+    let reversed = [mixed_layer[1].clone(), mixed_layer[0].clone()];
+    assert_eq!(
+        recursive
+            .proving_ctx(&reversed, plain)
+            .err()
+            .unwrap()
+            .to_string(),
+        "mixed child layers"
+    );
     let lift = first.prove(&links[..1], plain)?;
     close(&lift, m)?;
     let with_zeros = prove_with_unused_tables(&first, &links[..1], plain)?;

@@ -4020,7 +4020,7 @@ frame comparison and fixed point as in section 10.7 before enabling recursion.
 and require exactly one actual cache at AIR 3 index 0, equal to L,J0,J's trusted
 cache respectively, with no caches elsewhere. Compare both halves of each
 initialized pair to the trusted pins: K,L in every profile, additionally J0 for
-flag 2 and J for depthOut=2. Require zeros in every unset pair. Verify the STARK, compare
+flag 2 (equivalently depthOut ≥ 1 among the accepted profiles) and J for depthOut=2. Require zeros in every unset pair. Verify the STARK, compare
 both statement roots with the accepted before and expected after and apply section
 7.6, including the native theorem leaf and unlimited-length path. Accept E, a
 recomputed complete assumption tree or closure through a verified proof from E
@@ -4300,7 +4300,21 @@ Grouping the Eq block with Eq.symm makes it mutually dependent with the rfl
 batch. Conditional links can chain in either order, and the native before-root
 comparison rejects closure from E in both orders. Independent rfl and id links
 from the same base M compose by editing the occurrence of M in node(M,A).
-The result contains one M. Real proofs cover asymmetric paths, duplicate
+The result contains one M. **B3 clarification.** The expanded test checks both
+conditional links and both cyclic join proofs under their backend keys. It verifies the
+common-base composition and the unary two-level Replace under J0, and verifies a
+binary two-level Replace with directions 1 then 0 against its complete before tree.
+The 257-join chain uses the measure example, real proofs and a full native root check
+after each empty-path unary lift of the same statement.
+
+B2 factored the link anchor witness loop into the shared double-path generator in
+commit `2851d5d`. On each accepted fixture of depth at most 256, the new precomputed
+before fold equals the caller's checked before root. Both loops start at the same anchor
+and replacement, request the same byte and four compressions at every level, write the
+same columns, then write the same zero-filled terminal and pad. This accounts for
+row equality including the zero-level fixture. The link AIRs and its key are unchanged.
+
+The proof tests also cover duplicate
 items, regrouping with E, pruning, both lifts, six consecutive saturated joins
 and mixed depths in both orders.
 

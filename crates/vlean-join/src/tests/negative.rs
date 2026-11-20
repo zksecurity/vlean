@@ -399,6 +399,22 @@ fn mode_selectors_are_boolean_and_partition_the_live_statement() {
 }
 
 #[test]
+fn rearrange_authenticates_after_and_rejects_a_second_mode() {
+    let mut changed = rearrange();
+    changed.children[0][1][3] += F::ONE;
+    changed.check(&[Failure::Bus(PV)]);
+    let mut two = replace(false, &[]);
+    two.rows[0].1.row[2] = F::ONE;
+    let consistency = keys().0.sub.next_bus_idx();
+    two.check(&[
+        Failure::Air(1),
+        Failure::Bus(PV),
+        Failure::Bus(consistency),
+        Failure::Bus(consistency + 5),
+    ]);
+}
+
+#[test]
 fn switching_between_rearrange_and_lift_changes_the_fixed_statement() {
     let original = rearrange();
     original.check(&[]);
