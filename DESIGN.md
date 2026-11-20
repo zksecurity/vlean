@@ -4495,8 +4495,8 @@ premises.
 both roots, timings and peak RSS are in `docs/reports/b3-plan-init.json`.
 Each run accounts for 59,979 declarations. A binary join and a unary lift
 are counted separately. The depth counts edges from the final root. The four
-plans took 18.28, 25.71, 18.90 and 82.03 seconds in table order. Their peak
-RSS values were 675,416, 722,420, 660,716 and 747,188 KiB.
+plans took 17.50, 25.29, 18.46 and 81.98 seconds in table order. Their peak
+RSS values were 684,680, 723,368, 684,484 and 724,100 KiB.
 
 | Mode | Row budget | K MiB | Batches / links | Covered | Excluded | Assumed | Depth | Max / median import | Max anchor | Binary joins | Lifts |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -4636,6 +4636,25 @@ the publication specification at `9e3c922`, then re-checked both at `1743625`.
   matching recursor rules. The raw digest APIs require an explicit prehashed
   import. The tests also compare all three assumed fields and check the specific
   47-AIR link frame rejection.
+
+The acceptance commands use the build and Rayon settings above. Check available
+memory before starting either proof-generating suite. The systemd limits below
+apply separately to each invocation.
+
+```sh
+cargo fmt --all -- --check
+cargo clippy --workspace --release --all-targets -- -D warnings
+free -h
+systemd-run --scope -q -p MemoryMax=10G -p MemorySwapMax=0 \
+  cargo test --release -p vlean-plan -p vlean-verify
+free -h
+systemd-run --scope -q -p MemoryMax=10G -p MemorySwapMax=0 \
+  cargo test --release --workspace
+```
+
+The historical step 14 sizing measurement in decision 63 uses a separate
+resource budget. Section 10.6 records that the 934,613- and 978,468-rule-row
+candidates reached 14 GiB during K proving. B3 ran within 10 GiB.
 
 ## 11. Witness generation
 

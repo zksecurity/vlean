@@ -110,8 +110,8 @@
       "median_import_path": 9.0,
       "tree_depth": 10,
       "mode": "strict",
-      "seconds": 18.28,
-      "peak_rss_kib": 675416
+      "seconds": 17.5,
+      "peak_rss_kib": 684680
     },
     {
       "after_root": [
@@ -159,8 +159,8 @@
       "median_import_path": 17.0,
       "tree_depth": 17,
       "mode": "assume",
-      "seconds": 25.71,
-      "peak_rss_kib": 722420
+      "seconds": 25.29,
+      "peak_rss_kib": 723368
     },
     {
       "after_root": [
@@ -209,8 +209,8 @@
       "median_import_path": 8.0,
       "tree_depth": 10,
       "mode": "strict",
-      "seconds": 18.9,
-      "peak_rss_kib": 660716
+      "seconds": 18.46,
+      "peak_rss_kib": 684484
     },
     {
       "after_root": [
@@ -258,8 +258,8 @@
       "median_import_path": 17.0,
       "tree_depth": 17,
       "mode": "assume",
-      "seconds": 82.03,
-      "peak_rss_kib": 747188
+      "seconds": 81.98,
+      "peak_rss_kib": 724100
     }
   ]
 }
