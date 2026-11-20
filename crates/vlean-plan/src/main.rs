@@ -72,6 +72,16 @@ fn run() -> Result<()> {
                     estimate["estimates"]["batch_work"] = "measured packed replay".into();
                     estimate["estimates"]["batch_rows"] =
                         serde_json::json!(plan.batches.iter().map(|b| b.rows).collect::<Vec<_>>());
+                    estimate["estimates"]["batch_memory_mib"] = serde_json::json!(plan
+                        .batches
+                        .iter()
+                        .map(|b| b.estimate_mib)
+                        .collect::<Vec<_>>());
+                    estimate["estimates"]["batch_indices"] = serde_json::json!(plan
+                        .batches
+                        .iter()
+                        .map(|b| &b.indices)
+                        .collect::<Vec<_>>());
                     estimate
                 } else {
                     vlean_plan::estimate(

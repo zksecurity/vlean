@@ -491,7 +491,7 @@ fn pack(
     units: &[Unit],
     selected: &[usize],
     budget: Budget,
-    mut measure: impl FnMut(&[usize]) -> Option<Work>,
+    mut measure: impl FnMut(&[usize], usize) -> Result<Option<Work>>,
 ) -> Result<Vec<Vec<usize>>> {
     let providers: HashMap<_, _> = selected
         .iter()
@@ -540,19 +540,31 @@ fn pack(
                 if batch.len() == confirmed {
                     break;
                 }
-                match measure(&batch) {
-                    Some(actual) if !ready.is_empty() && refills < 2 => {
+                match measure(&batch, confirmed) {
+                    Ok(Some(actual)) if !ready.is_empty() && refills < 2 => {
                         // The checked prefix and its newly ready users stay together.
                         work = actual;
                         confirmed = batch.len();
                         refills += 1;
                         continue;
                     }
-                    None if confirmed != 0 => {
-                        // The extension failed replay or padding. Keep its checked
-                        // prefix and use the suffix to start the next proposal.
-                        let tail = batch.split_off(confirmed);
-                        assigned += confirmed;
+                    Err(error) => {
+                        if batch.len() == 1 {
+                            return Err(error);
+                        }
+                        // Keep a checked prefix on an unsuccessful refill. A failed
+                        // first proposal is bisected here without replaying it twice.
+                        let split = if confirmed == 0 {
+                            batch.len() / 2
+                        } else {
+                            confirmed
+                        };
+                        eprintln!(
+                            "splitting {} units at {split} after packed replay: {error:#}",
+                            batch.len()
+                        );
+                        let tail = batch.split_off(split);
+                        assigned += split;
                         batches.push(std::mem::replace(&mut batch, tail));
                         work = batch
                             .iter()
@@ -612,12 +624,23 @@ fn replay_groups(
     Ok(())
 }
 
+type MeasuredBoundary = (Vec<Words>, Work);
+
+// A bisected half may start at the same unit as a previously measured parent.
+fn replay_boundary(
+    measured: &mut HashMap<Vec<usize>, MeasuredBoundary>,
+    group: &[usize],
+    replay: impl FnOnce() -> Result<MeasuredBoundary>,
+) -> Result<MeasuredBoundary> {
+    measured.remove(group).map_or_else(replay, Ok)
+}
+
 fn checked_boundary(
     source: &mut Source,
     units: &[Unit],
     group: &[usize],
     budget: Budget,
-) -> Result<(Vec<Words>, Work)> {
+) -> Result<MeasuredBoundary> {
     let indices: Vec<_> = group.iter().map(|&i| units[i].index).collect();
     let cert = source.emit(&indices, budget.recording_limit())?;
     let checked = vlean_refcheck::check(&cert)?;
@@ -668,7 +691,9 @@ pub fn estimate(
     selection: &Selection,
 ) -> Result<serde_json::Value> {
     let plan = select(input, records, budget, mode, base, selection, true)?;
-    estimate_plan(&plan)
+    let mut estimate = estimate_plan(&plan)?;
+    estimate["estimates"]["batch_work"] = "sum of singleton records".into();
+    Ok(estimate)
 }
 
 /// Apply the same timing model to a plan whose batches have been measured by replay.
@@ -821,16 +846,24 @@ fn select(
     // Keep only the last successful measurement for each starting unit. Speculative
     // extensions neither publish imports nor consume a singleton's checked result.
     let mut measured = HashMap::new();
-    let groups = pack(&units, &selected, budget, |group| {
-        let src = source.as_mut()?;
+    let groups = pack(&units, &selected, budget, |group, confirmed| {
+        let Some(src) = source.as_mut() else {
+            return Ok(None);
+        };
         let boundary = if let [i] = group {
-            singletons.get(i)?.clone()
+            singletons
+                .get(i)
+                .ok_or_eyre("missing replayed unit")?
+                .clone()
         } else {
-            checked_boundary(src, &units, group, budget).ok()?
+            checked_boundary(src, &units, group, budget)?
         };
         let work = boundary.1;
-        measured.insert(group[0], (group.to_vec(), boundary));
-        Some(work)
+        if confirmed != 0 {
+            measured.remove(&group[..confirmed]);
+        }
+        measured.insert(group.to_vec(), boundary);
+        Ok(Some(work))
     })?;
     let mut before = basecores.clone();
     for (e, _) in &assumptions {
@@ -844,14 +877,13 @@ fn select(
             .flat_map(|&i| units[i].cores.iter().copied())
             .collect();
         let result = if let Some(src) = &mut source {
-            if let Some((_, boundary)) = measured.remove(&g[0]).filter(|(indices, _)| indices == g)
-            {
-                Ok(boundary)
-            } else if let [i] = g {
-                singletons.remove(i).ok_or_eyre("missing replayed unit")
-            } else {
-                checked_boundary(src, &units, g, budget)
-            }
+            replay_boundary(&mut measured, g, || {
+                if let [i] = g {
+                    singletons.remove(i).ok_or_eyre("missing replayed unit")
+                } else {
+                    checked_boundary(src, &units, g, budget)
+                }
+            })
         } else {
             let internal: HashSet<_> = outputs.iter().copied().collect();
             let imports: BTreeSet<_> = g
@@ -973,10 +1005,10 @@ mod tests {
         let selected: Vec<_> = (0..units.len()).collect();
         let expected = vec![vec![1, 4, 3], vec![0, 2]];
         for indices in [&selected[..], &[4, 3, 2, 1, 0][..]] {
-            assert_eq!(pack(&units, indices, budget, |_| None)?, expected);
+            assert_eq!(pack(&units, indices, budget, |_, _| Ok(None))?, expected);
         }
         units[3].deps.push(word(0));
-        assert!(pack(&units, &selected, budget, |_| None)
+        assert!(pack(&units, &selected, budget, |_, _| Ok(None))
             .unwrap_err()
             .to_string()
             .contains("cycle"));
@@ -1000,18 +1032,66 @@ mod tests {
             memory_mib: 2048,
         };
         let mut rejected = 0;
-        let groups = pack(&units, &ordered, budget, |group| {
+        let groups = pack(&units, &ordered, budget, |group, _| {
             let work = Work::new(
                 3 + group.len() as u64,
                 if group.len() >= 4 { 16000 } else { 0 },
             );
             if !work.fits(budget) {
                 rejected += 1;
+                eyre::bail!("over memory budget");
             }
-            work.fits(budget).then_some(work)
+            Ok(Some(work))
         })?;
         assert!(rejected > 0);
         assert_eq!(groups, [vec![0, 1, 2], vec![3, 4, 5], vec![6, 7]]);
+        Ok(())
+    }
+
+    #[test]
+    fn a_failed_first_proposal_is_split_once_and_refills_end_at_a_checked_group() -> Result<()> {
+        let units: Vec<_> = (0..10)
+            .map(|index| Unit {
+                index,
+                entries: vec![],
+                cores: vec![[index as u32; 8]],
+                deps: vec![],
+                work: Work::new(4, 0),
+                reason: None,
+            })
+            .collect();
+        let budget = Budget {
+            rows: 10,
+            memory_mib: 2048,
+        };
+        let mut failed = 0;
+        let groups = pack(&units, &(0..10).collect::<Vec<_>>(), budget, |group, _| {
+            if group == [0, 1] {
+                failed += 1;
+                eyre::bail!("invalid packed input");
+            }
+            Ok(Some(Work::new(7, 0)))
+        })?;
+        assert_eq!(failed, 1);
+        assert_eq!(
+            groups,
+            [vec![0], vec![1, 2, 3, 4], vec![5, 6, 7, 8], vec![9]]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_bisected_half_replays_its_own_boundary() -> Result<()> {
+        let mut measured = HashMap::from([(vec![1, 2, 3], (vec![[7; 8]], Work::new(9, 0)))]);
+        let (prefix, _) = replay_boundary(&mut measured, &[1, 2], || {
+            Ok((vec![[4; 8]], Work::new(6, 0)))
+        })?;
+        assert_eq!(prefix, [[4; 8]]);
+        let (complete, _) = replay_boundary(&mut measured, &[1, 2, 3], || {
+            eyre::bail!("already measured this group")
+        })?;
+        assert_eq!(complete, [[7; 8]]);
+        assert!(measured.is_empty());
         Ok(())
     }
 
