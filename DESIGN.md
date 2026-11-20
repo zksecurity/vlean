@@ -5633,6 +5633,13 @@ half. The review also requested inspectable memory and membership records.
 each batch's indices, measured rows and projected MiB with the timing model.
 Plain `estimate` continues to identify its work as the sum of singleton records.
 
+On the matched selection the refilled planner retained all 3,450 units and
+3,911 public addresses in 12 batches, totaling 2,575,267 rule rows. Eleven
+batches used 193,581–243,798 rows. The remaining 103,030 rows formed the
+last batch. Eight larger candidate groups exceeded the 10,240 MiB padded-cell
+ceiling. Planning took 452.52 s with eight Rayon threads, compared with
+247.53 s for the 17-batch plan. [Matched batch measurements](docs/reports/certificate-reuse/matched-plans.json).
+
 ## 11. Witness generation
 
 ```
