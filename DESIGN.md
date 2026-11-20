@@ -1163,7 +1163,8 @@ Binders are always opened before a rule looks inside, and there is no typing rul
 variable. A rule whose subject is not already covered by a premise carries `lbr = 0` as a side
 condition on the stored attribute.
 
-**Meaning on terms with free variables.** A term with free variables is read in the context made
+**Meaning on terms with free variables.** Count one variable per pair of fv-level and
+recursively represented carried type (decision 94). A term with free variables is read in the context made
 of the free variables it reaches, through its own nodes and through the types those variables
 carry, ordered by fv-level, each with the type it carries. `Check(e, T)` means: in every such
 context that is well-formed, e has type T. The other judgments are read the same way. Typing a
@@ -6190,7 +6191,9 @@ maximum of their bounds. This is the honest generator's choice within the catalo
 `d >= fvb(...)` condition, not a stronger circuit rule. The new kernel variable is registered
 immediately, before instantiation or recursive inference. Neither kernel local-context indices
 nor the number of previously allocated variables contributes to `d`. Unused nested binders may
-therefore have equal levels while remaining different variables.
+therefore have equal levels on distinct recorder handles. Under decision 94
+identical carried types at that level denote the same variable. The handles
+still distinguish recorder operations and id-matched structural premises.
 
 Creation and explicit registration require `lbr(A) = 0`, all variables reached from `A` already
 mapped, `fvb(A) <= d`, and representable `d + 1`. `fvb` traverses carried types as well as expression

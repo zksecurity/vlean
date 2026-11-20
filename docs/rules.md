@@ -2742,7 +2742,7 @@ fixed the universe arities whenever the input is well typed.
 
 ## 10. Batch boundary
 
-**Import rows** (section 8.11). Each row looks up `Slot(c, kind, u, t, v)`, holds a core and its
+**Declaration import rows** (section 8.11). Each row looks up `Slot(c, kind, u, t, v)`, holds a core and its
 opened fields (address, info, axiom-set digest, and the info's fields per `docs/hashing.md`), and
 is absorbed into the `imports` chain. It provides `ConstType(c) = (u, t)` at rank 0 only if it
 binds `Digest(t)` to the info's type digest, and `ConstValue(c) = v` at rank 0 only if the kind is
@@ -2750,7 +2750,7 @@ definition and it binds `Digest(v)` to the info's value digest. A multiplicity i
 the corresponding binding is made (the flags are columns, constrained as in section 8.2,
 condition 3). The kind is fixed by the info's tag.
 
-**Export rows.** Each looks up `Admitted(c)`, binds `Digest(t)` (and `Digest(v)` for definitions
+**Declaration export rows.** Each looks up `Admitted(c)`, binds `Digest(t)` (and `Digest(v)` for definitions
 and opaque constants) and the axiom-set digest, computes address, info, and core per
 `docs/hashing.md`, and feeds the core to the export tree.
 
