@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/vlean-hash", "crates/vlean-import", "crates/vlean-spike", "crates/vlean-trace", "crates/vlean-cert", "crates/vlean-refcheck", "crates/vlean-circuit", "crates/vlean-coverage", "crates/vlean-link", "crates/vlean-join", "crates/vlean-verify"]
+members = ["crates/vlean-hash", "crates/vlean-import", "crates/vlean-spike", "crates/vlean-trace", "crates/vlean-cert", "crates/vlean-refcheck", "crates/vlean-circuit", "crates/vlean-coverage", "crates/vlean-link", "crates/vlean-join", "crates/vlean-verify", "crates/vlean-plan"]
 resolver = "2"
 
 [workspace.package]

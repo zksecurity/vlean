@@ -1,0 +1,452 @@
+use super::*;
+use eyre::{bail, eyre, WrapErr};
+use std::{
+    collections::{BTreeSet, HashMap, HashSet},
+    fs::File,
+    io::{BufRead, BufReader},
+    path::{Path, PathBuf},
+};
+use vlean_import::Import;
+use vlean_trace::{
+    certificate::{self, Boundary},
+    env::{self, ConstInfo, Declaration, Env},
+};
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub struct Budget {
+    pub rows: u64,
+    pub memory_mib: u64,
+}
+impl Budget {
+    pub fn mib(self, rows: u64) -> u64 {
+        512 + (1_000_000u64.saturating_add(rows.saturating_mul(340)))
+            .saturating_mul(88)
+            .div_ceil(1 << 20)
+    }
+    fn fits(self, rows: u64) -> bool {
+        rows <= self.rows && self.mib(rows) <= self.memory_mib
+    }
+}
+#[derive(Clone, Copy, PartialEq)]
+pub enum Mode {
+    Strict,
+    Assume,
+}
+#[derive(Deserialize)]
+pub struct Record {
+    pub name: String,
+    pub members: Vec<String>,
+    pub class: String,
+    pub rule_rows: Option<u64>,
+}
+pub fn records(paths: &[PathBuf]) -> Result<HashMap<String, Record>> {
+    let mut out = HashMap::new();
+    for p in paths {
+        for l in BufReader::new(File::open(p)?).lines() {
+            let r: Record = serde_json::from_str(&l?)?;
+            if r.class == "resource-limit"
+                && out.get(&r.name).is_some_and(|x: &Record| x.class == "ok")
+            {
+                continue;
+            }
+            out.insert(r.name.clone(), r);
+        }
+    }
+    Ok(out)
+}
+fn members(d: &Declaration) -> Vec<&ConstInfo> {
+    match d {
+        Declaration::Simple(c) => vec![c],
+        Declaration::Inductive { types, ctors, recs } => {
+            types.iter().chain(ctors).chain(recs).collect()
+        }
+    }
+}
+struct Unit {
+    index: usize,
+    entries: Vec<Entry>,
+    cores: Vec<Words>,
+    deps: Vec<Words>,
+    rows: u64,
+    reason: Option<String>,
+}
+pub(crate) struct Source {
+    meta: Import,
+    env: Env,
+    decls: Vec<Declaration>,
+    boundary: Boundary,
+}
+impl Source {
+    pub fn new(path: &Path) -> Result<Self> {
+        let read = || File::open(path).map(BufReader::new);
+        let mut s = Import::new();
+        s.read(read()?)?;
+        let mut meta = Import::new();
+        meta.decls = std::mem::take(&mut s.decls);
+        meta.names = std::mem::take(&mut s.names);
+        meta.axiom_sets = std::mem::take(&mut s.axiom_sets);
+        meta.blocks = std::mem::take(&mut s.blocks);
+        drop(s);
+        let (mut env, decls) = env::load(read()?).map_err(eyre::Report::msg)?;
+        let boundary = Boundary::from_export(&env, &decls, &mut meta)?;
+        for d in &decls {
+            for c in members(d) {
+                env.add(c.clone())
+            }
+        }
+        Ok(Self {
+            meta,
+            env,
+            decls,
+            boundary,
+        })
+    }
+    fn units(&mut self, records: &HashMap<String, Record>, budget: Budget) -> Result<Vec<Unit>> {
+        let s = &mut self.meta;
+        let indices = s
+            .decls
+            .iter()
+            .enumerate()
+            .map(|(i, d)| (d.name, i))
+            .collect::<HashMap<_, _>>();
+        let cores = (0..s.decls.len())
+            .map(|i| h::to_u32s(&s.core(i as u32)))
+            .collect::<Vec<_>>();
+        let mut units = vec![];
+        for (index, d) in self.decls.iter().enumerate() {
+            let mut entries = vec![];
+            let mut deps = BTreeSet::new();
+            let mut ids = vec![];
+            for c in members(d) {
+                let Some(&i) = indices.get(&c.name) else {
+                    continue;
+                };
+                let d = &s.decls[i];
+                let mut axs = s.axiom_sets[d.axioms as usize]
+                    .iter()
+                    .map(|&i| h::to_u32s(&s.decls[i as usize].address))
+                    .collect::<Vec<_>>();
+                axs.sort_unstable();
+                entries.push(Entry {
+                    name: s.name_string(c.name),
+                    address: h::to_u32s(&d.address),
+                    info: h::to_u32s(&d.info),
+                    axioms: axs,
+                });
+                deps.extend(d.deps.iter().map(|&j| cores[j as usize]));
+                ids.push(cores[i]);
+            }
+            if entries.is_empty() {
+                continue;
+            }
+            for id in &ids {
+                deps.remove(id);
+            }
+            let rec = records.get(&entries[0].name);
+            let rows = rec.and_then(|r| r.rule_rows).unwrap_or(0);
+            let reason = match rec {
+                None => Some("uncovered".into()),
+                Some(r) if r.members.iter().ne(entries.iter().map(|x| &x.name)) => {
+                    Some("measurement members differ".into())
+                }
+                Some(r) if r.class != "ok" => Some(r.class.clone()),
+                _ if rows == 0 => Some("missing row count".into()),
+                _ if !budget.fits(rows) => Some("over budget".into()),
+                _ => None,
+            };
+            units.push(Unit {
+                index,
+                entries,
+                cores: ids,
+                deps: deps.into_iter().collect(),
+                rows,
+                reason,
+            });
+        }
+        Ok(units)
+    }
+    pub fn emit(&mut self, indices: &[usize]) -> Result<vlean_cert::Certificate> {
+        let chosen = indices.iter().map(|&i| &self.decls[i]).collect::<Vec<_>>();
+        for d in &chosen {
+            for c in members(d) {
+                self.env.consts.remove(&c.name);
+            }
+        }
+        let cp = self.env.store.checkpoint();
+        let result = (|| {
+            if chosen.len() == 1 {
+                return certificate::emit_unit(
+                    &mut self.env,
+                    &mut self.boundary,
+                    chosen[0],
+                    1 << 24,
+                )
+                .map_err(|(e, _)| eyre!(e));
+            }
+            let mut batch = certificate::Batch::new(Boundary::from_export(
+                &self.env,
+                &self.decls,
+                &mut self.meta,
+            )?);
+            for d in &chosen {
+                let Declaration::Simple(c) = d else {
+                    bail!("inductive unit needs a separate batch")
+                };
+                batch.admit(&mut self.env, c.clone())?;
+            }
+            Ok(batch.materialize(&self.env)?)
+        })();
+        self.env.store.rollback(cp);
+        for d in chosen {
+            for c in members(d) {
+                self.env.add(c.clone())
+            }
+        }
+        result
+    }
+    pub fn indices(&self, units: &[String]) -> Result<Vec<usize>> {
+        let m = self
+            .decls
+            .iter()
+            .enumerate()
+            .map(|(i, d)| (self.env.name_string(members(d)[0].name), i))
+            .collect::<HashMap<_, _>>();
+        units
+            .iter()
+            .map(|n| m.get(n).copied().ok_or_else(|| eyre!("unknown unit {n}")))
+            .collect()
+    }
+}
+
+pub(crate) fn core(c: &vlean_refcheck::Core) -> Words {
+    h::to_u32s(&h::core(
+        &h::from_u32s(c.address),
+        &h::from_u32s(c.info),
+        &h::from_u32s(c.axioms),
+    ))
+}
+
+// Order batches by their external edges. Splitting a conflicting grouping restores the
+// dependency order of individual units, including implicit checker imports.
+fn order(edges: &[BTreeSet<usize>]) -> (Vec<usize>, Vec<usize>) {
+    let mut live = edges.iter().map(BTreeSet::len).collect::<Vec<_>>();
+    let mut users = vec![vec![]; edges.len()];
+    for (i, ds) in edges.iter().enumerate() {
+        for &d in ds {
+            users[d].push(i)
+        }
+    }
+    let mut ready = (0..edges.len())
+        .filter(|&i| live[i] == 0)
+        .collect::<BTreeSet<_>>();
+    let mut out = vec![];
+    while let Some(i) = ready.pop_first() {
+        out.push(i);
+        for &u in &users[i] {
+            live[u] -= 1;
+            if live[u] == 0 {
+                ready.insert(u);
+            }
+        }
+    }
+    (out, (0..edges.len()).filter(|&i| live[i] != 0).collect())
+}
+
+fn split_groups(
+    groups: &mut Vec<Vec<usize>>,
+    conflicts: &[usize],
+    units: &[Unit],
+    log: &mut Vec<Vec<String>>,
+) -> Result<()> {
+    let split = conflicts
+        .iter()
+        .copied()
+        .filter(|&i| groups[i].len() > 1)
+        .collect::<HashSet<_>>();
+    ensure!(
+        !split.is_empty(),
+        "cycle between indivisible admission units: {conflicts:?}"
+    );
+    *groups = std::mem::take(groups)
+        .into_iter()
+        .enumerate()
+        .flat_map(|(i, g)| {
+            if split.contains(&i) {
+                log.push(
+                    g.iter()
+                        .map(|&u| units[u].entries[0].name.clone())
+                        .collect(),
+                );
+                g.into_iter().map(|u| vec![u]).collect()
+            } else {
+                vec![g]
+            }
+        })
+        .collect();
+    Ok(())
+}
+
+pub fn plan(
+    input: &Path,
+    records: &HashMap<String, Record>,
+    budget: Budget,
+    mode: Mode,
+    base: Option<&Manifest>,
+) -> Result<Plan> {
+    ensure!(
+        budget.rows > 0 && budget.memory_mib > 0 && budget.memory_mib <= 10240,
+        "invalid proving budget"
+    );
+    let mut source = Source::new(input)?;
+    let units = source.units(records, budget)?;
+    let mut a = Arena::default();
+    if let Some(m) = base {
+        a.read(m)?;
+    }
+    let basecores = a.entries.keys().map(h::to_u32s).collect::<HashSet<_>>();
+    drop(a);
+    let mut reasons = vec![None; units.len()];
+    let mut cached: HashMap<Vec<usize>, (Vec<Words>, u64)> = HashMap::new();
+    let mut cycles = vec![];
+    loop {
+        let mut available = basecores.clone();
+        let mut excluded = vec![];
+        let mut assumptions = vec![];
+        let mut groups: Vec<Vec<usize>> = vec![];
+        let mut rows = 0;
+        for (i, u) in units.iter().enumerate() {
+            if u.cores.iter().all(|c| basecores.contains(c)) {
+                continue;
+            }
+            let dependency = u.deps.iter().any(|d| !available.contains(d));
+            let reason = u
+                .reason
+                .as_ref()
+                .or(reasons[i].as_ref())
+                .cloned()
+                .or_else(|| (mode == Mode::Strict && dependency).then(|| "dependency".into()));
+            if let Some(reason) = reason {
+                for (e, c) in u.entries.iter().zip(&u.cores) {
+                    if basecores.contains(c) {
+                        continue;
+                    }
+                    if mode == Mode::Strict {
+                        excluded.push(Refusal {
+                            name: e.name.clone(),
+                            reason: reason.clone(),
+                        })
+                    } else {
+                        assumptions.push((e.clone(), reason.clone()));
+                        available.insert(*c);
+                    }
+                }
+                continue;
+            }
+            let multi = matches!(source.decls[u.index], Declaration::Simple(_));
+            if groups.last().is_none_or(|g| {
+                !multi
+                    || !matches!(source.decls[units[g[0]].index], Declaration::Simple(_))
+                    || !budget.fits(rows + u.rows)
+            }) {
+                groups.push(vec![]);
+                rows = 0
+            }
+            groups.last_mut().unwrap().push(i);
+            rows += u.rows;
+            available.extend(&u.cores);
+        }
+        let mut restart = false;
+        loop {
+            let mut providers = HashMap::new();
+            for (i, g) in groups.iter().enumerate() {
+                for &u in g {
+                    for &c in &units[u].cores {
+                        providers.insert(c, i);
+                    }
+                }
+            }
+            let mut edges = vec![BTreeSet::new(); groups.len()];
+            let mut splits = vec![];
+            for (i, g) in groups.iter().enumerate() {
+                if !cached.contains_key(g) {
+                    let indices = g.iter().map(|&u| units[u].index).collect::<Vec<_>>();
+                    let expected = g
+                        .iter()
+                        .flat_map(|&u| units[u].cores.iter().copied())
+                        .collect::<Vec<_>>();
+                    let result = (|| {
+                        let cert = source.emit(&indices)?;
+                        let b = vlean_refcheck::check(&cert)?;
+                        ensure!(
+                            b.exports.iter().map(core).eq(expected),
+                            "export differs from plan"
+                        );
+                        let rows = cert.rules.len() as u64;
+                        ensure!(budget.fits(rows), "over budget");
+                        Ok::<_, eyre::Report>((b.imports.iter().map(core).collect(), rows))
+                    })();
+                    match result {
+                        Ok(v) => {
+                            cached.insert(g.clone(), v);
+                        }
+                        Err(e) if g.len() == 1 => {
+                            reasons[g[0]] = Some(format!("certificate: {e}"));
+                            restart = true;
+                            break;
+                        }
+                        Err(_) => {
+                            splits.push(i);
+                            continue;
+                        }
+                    }
+                }
+                for c in &cached[g].0 {
+                    if let Some(&j) = providers.get(c) {
+                        edges[i].insert(j);
+                    } else if !available.contains(c) {
+                        if g.len() > 1 {
+                            splits.push(i)
+                        } else {
+                            reasons[g[0]] = Some("dependency".into());
+                            restart = true
+                        }
+                        break;
+                    }
+                }
+            }
+            if restart {
+                break;
+            }
+            if !splits.is_empty() {
+                split_groups(&mut groups, &splits, &units, &mut vec![])?;
+                continue;
+            }
+            let (sorted, blocked) = order(&edges);
+            if !blocked.is_empty() {
+                split_groups(&mut groups, &blocked, &units, &mut cycles)?;
+                continue;
+            }
+            let chosen = sorted
+                .into_iter()
+                .map(|i| {
+                    let g = &groups[i];
+                    let (imports, rows) = cached.remove(g).unwrap();
+                    Selected {
+                        units: g
+                            .iter()
+                            .map(|&u| units[u].entries[0].name.clone())
+                            .collect(),
+                        entries: g
+                            .iter()
+                            .flat_map(|&u| units[u].entries.iter().cloned())
+                            .collect(),
+                        imports,
+                        rows,
+                    }
+                })
+                .collect();
+            return assemble(budget, base, assumptions, excluded, chosen, cycles)
+                .wrap_err("place ordered batches");
+        }
+    }
+}

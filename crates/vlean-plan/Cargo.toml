@@ -1,0 +1,25 @@
+[package]
+name = "vlean-plan"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+eyre.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+openvm-stark-backend.workspace = true
+p3-field.workspace = true
+p3-matrix.workspace = true
+openvm-stark-sdk.workspace = true
+vlean-hash = { path = "../vlean-hash" }
+vlean-spike = { path = "../vlean-spike" }
+vlean-join = { path = "../vlean-join" }
+vlean-verify = { path = "../vlean-verify" }
+vlean-import = { path = "../vlean-import" }
+vlean-trace = { path = "../vlean-trace" }
+vlean-cert = { path = "../vlean-cert" }
+vlean-refcheck = { path = "../vlean-refcheck" }
+vlean-link = { path = "../vlean-link" }
+vlean-circuit = { path = "../vlean-circuit" }

@@ -2429,6 +2429,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "vlean-plan"
+version = "0.0.0"
+dependencies = [
+ "eyre",
+ "openvm-stark-backend",
+ "openvm-stark-sdk",
+ "p3-field",
+ "p3-matrix",
+ "serde",
+ "serde_json",
+ "vlean-cert",
+ "vlean-circuit",
+ "vlean-hash",
+ "vlean-import",
+ "vlean-join",
+ "vlean-link",
+ "vlean-refcheck",
+ "vlean-spike",
+ "vlean-trace",
+ "vlean-verify",
+]
+
+[[package]]
 name = "vlean-refcheck"
 version = "0.0.0"
 dependencies = [
