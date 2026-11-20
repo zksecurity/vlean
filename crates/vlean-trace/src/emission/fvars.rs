@@ -123,6 +123,29 @@ impl Recording {
     /// Open the supplied term(s) with one new typed variable at their exact
     /// maximum fv-bound. The carried type must already fit below that bound.
     pub fn open_binder(&mut self, tc: &mut TypeChecker<'_>, ty: E, subjects: &[E]) -> R<(E, u64)> {
+        self.open_subjects(tc, ty, subjects, false)
+    }
+
+    /// Each subject, including the carried types of its locals, lies below d.
+    /// Thus a previously allocated witness at d is fresh for this opening.
+    /// Explicit ambient variables and independently allocated family locals
+    /// keep their kernel identities.
+    pub(super) fn proof_binder(
+        &mut self,
+        tc: &mut TypeChecker<'_>,
+        ty: E,
+        subjects: &[E],
+    ) -> R<(E, u64)> {
+        self.open_subjects(tc, ty, subjects, self.certificate)
+    }
+
+    fn open_subjects(
+        &mut self,
+        tc: &mut TypeChecker<'_>,
+        ty: E,
+        subjects: &[E],
+        share: bool,
+    ) -> R<(E, u64)> {
         self.atomic(|r| {
             if subjects.is_empty() {
                 return Err(KernelError::operational(
@@ -133,12 +156,26 @@ impl Recording {
             for &e in subjects {
                 d = d.max(r.fvb(tc, e)?);
             }
-            let e = r.fresh(tc, ty, d)?;
+            if !share {
+                return Ok((r.fresh(tc, ty, d)?, d));
+            }
+            r.validate_local_type(tc, ty, d)?;
+            let key = r.key("binder witness", &[], vec![u64::from(ty), d]);
+            if let Some(&e) = r.memo.get(&key) {
+                return Ok((e as E, d));
+            }
+            let e = r.allocate_local(tc, ty, d);
+            r.memo_insert(key, u64::from(e));
             Ok((e, d))
         })
     }
 
     pub(super) fn fresh(&mut self, tc: &mut TypeChecker<'_>, ty: E, d: u64) -> R<E> {
+        self.validate_local_type(tc, ty, d)?;
+        Ok(self.allocate_local(tc, ty, d))
+    }
+
+    fn validate_local_type(&self, tc: &TypeChecker<'_>, ty: E, d: u64) -> R<()> {
         // Validate before allocating a kernel local, and register before any
         // substitution or recursive inference can observe the new variable.
         if tc.env.store.lbr(ty) != 0 {
@@ -154,8 +191,12 @@ impl Recording {
             ));
         }
         Self::operation_scope(tc, &[ty], &[], Some(&self.scope))?;
+        Ok(())
+    }
+
+    fn allocate_local(&mut self, tc: &mut TypeChecker<'_>, ty: E, d: u64) -> E {
         let e = tc.env.store.mk_fvar(ty, None);
         self.fvar_insert(e, FreeVariable { level: d, ty });
-        Ok(e)
+        e
     }
 }

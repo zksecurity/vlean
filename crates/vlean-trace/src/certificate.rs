@@ -254,7 +254,7 @@ pub struct Batch {
 impl Batch {
     pub fn new(boundary: Boundary) -> Self {
         Self {
-            recording: Recording::new(),
+            recording: Recording::for_certificate(),
             boundary,
             exports: vec![],
             referenced_slots: Default::default(),
@@ -1426,7 +1426,7 @@ pub fn emit_supported_filtered(
                 let name = env.name_string(c.name);
                 let cp = env.store.checkpoint();
                 let evidence = target_evidence(&mut env, &c);
-                let mut r = Recording::new();
+                let mut r = Recording::for_certificate();
                 r.set_row_limit(max_rows);
                 let result = (|| -> R<c::Certificate> {
                     if boundary.get(c.name)?.interface != c {
@@ -1498,7 +1498,7 @@ pub fn emit_supported_filtered(
                 if !exports.is_empty() {
                     let cp = env.store.checkpoint();
                     let names = env.names.len();
-                    let mut r = Recording::new();
+                    let mut r = Recording::for_certificate();
                     r.set_row_limit(max_rows);
                     let admitted =
                         record_inductive(&mut r, &mut env, &mut boundary, &types, &ctors, &recs);

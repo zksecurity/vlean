@@ -119,7 +119,7 @@ impl Recording {
                     fs.extend([("S", s as u64), ("sort_u", sort_u as u64), ("u", ul as u64)]);
                     u = Some(ul);
                 }
-                let (x, d) = self.open_binder(tc, a, &[e])?;
+                let (x, d) = self.proof_binder(tc, a, &[e])?;
                 let args = self.expression_array(&[x]);
                 let bp = self.instantiate(tc, b, &[x], 0)?;
                 let (bt, br) = self.infer(tc, bp, infer_only)?;

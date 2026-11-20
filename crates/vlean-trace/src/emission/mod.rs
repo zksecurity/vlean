@@ -111,6 +111,7 @@ pub struct Recording {
     admissions: HashMap<N, AdmittedDeclaration>,
     last_admission_rank: u64,
     arena_retention: Option<crate::expr::ArenaRetention>,
+    certificate: bool,
     judgments: Option<Judgments>,
     memo: HashMap<MemoKey, u64>,
     memo_arrays: HashMap<MemoKey, Vec<L>>,
@@ -122,6 +123,12 @@ pub struct Recording {
 impl Recording {
     pub fn new() -> Self {
         Self::default()
+    }
+    pub(crate) fn for_certificate() -> Self {
+        Self {
+            certificate: true,
+            ..Self::default()
+        }
     }
     /// Read-only witness access keeps append-only buffers and rollback indexes coherent.
     pub fn rules(&self) -> &[RecordedRule] {
@@ -348,6 +355,7 @@ impl Default for Recording {
             admissions: HashMap::new(),
             last_admission_rank: 0,
             arena_retention: None,
+            certificate: false,
             judgments: None,
             memo: HashMap::new(),
             memo_arrays: HashMap::new(),
