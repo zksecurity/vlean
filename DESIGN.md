@@ -5054,9 +5054,31 @@ All four pairs were regenerated. Both limb arrays changed for K, L and
 J0. J reproduces the B5 pair. Its recursion frame and verifier equations
 remain the same, and its public inputs authenticate the descendant key
 pairs. Cached expression rows for L and J0 change from 24,821 to 24,946
-and 22,377 to 22,378 respectively. J retains 22,344. K has 148,014.
+and 22,377 to 22,378 respectively. J retains 22,344. K changes from 148,222 to 148,014 (including unused-variable rows).
 The per-AIR measurements and calculator terms are in the
 [S1 key record](docs/reports/s1-keys.json).
+
+The following K totals are registered columns / lookup slots / scalar
+equations. Selector groups share columns among their member rules, so their
+registered width follows the group layout.
+
+| K table or group | v2 | v3 | Change in the opening |
+|---|---|---|---|
+| imports | 35/3/42 | 40/6/48 | Bind the live occurrence count, tagged seed and empty case. |
+| axiom-set-store | 51/12/44 | 43/11/43 | Consume the terminal tagged prefix directly. |
+| digest-level-list | 53/7/33 | 47/6/33 | Carry the final length and consume its terminal prefix. |
+| literal-chunk | 274/206/252 | 282/206/252 | Carry all eight header limbs on the chunk bus. |
+| group-family-member | 886/336/235 | 868/336/217 | Seed the member and recursor streams at initialization and absorb member zero normally. |
+| group-admission | 472/285/316 | 456/283/316 | Use the completed spec and recursor states at admission. |
+| group-direct | 543/214/458 | 544/214/458 | Carry the derived K-like flag through the prefix key. |
+| group-inductive-helpers | 136/129/78 | 138/135/101 | Authenticate ordered member-spec prefixes for `block-type`. |
+| group-nested-spec | 225/182/71 | 228/188/55 | Seed both prefixes with their counts and remove the terminal wraps. |
+| group-nested-seal | 548/305/188 | 522/303/170 | Start publication at the sealed header and use its final state directly. |
+
+The smaller K trace width raises its stacked-reduction term from
+107.945610 to 107.948632 bits. The wider L lowers this term from about
+111.692 to 111.668285 bits (the batching term depends on log2 of the
+registered width). WHIR still sets the security floor for all four keys.
 
 **Measured Init openings.** The B4 executable and S1 emitted fresh certificates
 for the same two units. Each unit had exactly the same count of every

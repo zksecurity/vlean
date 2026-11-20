@@ -1966,5 +1966,22 @@
         170
       ]
     }
+  },
+  "historical_K": {
+    "source": "target/b1-k.vk, pre-hash matched against B5",
+    "cached_expression_rows": 148222,
+    "unused_variable_rows": 1373,
+    "cached_rows_excluding_unused_variables": 146849,
+    "security_bits": {
+      "logup": 102.72048395100397,
+      "gkr_sumcheck": 122.04259988457929,
+      "gkr_batching": 123.62756238530045,
+      "zerocheck": 117.72067178969193,
+      "constraint_batching": 114.14980411885657,
+      "stacked_reduction": 107.94561027084121,
+      "whir": 100.08983133159032,
+      "whir_ood": 104.62756238530045,
+      "total": 100.08983133159032
+    }
   }
 }
