@@ -1936,8 +1936,7 @@ Reuse from OpenVM:
 - Layer parameters start from the SDK's leaf and internal presets.
 
 The final proof is a join proof with S=C=expected R. The native verifier checks it under the
-trusted join-over-links or recursive VK for its flag and depth, checks the local VK pre-hash
-and actual root cache, and compares all propagated and unset pairs as in section 10.7. No root layer
+trusted join-over-links or recursive VK for its flag and depth, authenticating the root pre-hash by using that local VK. It checks the actual root cache, and compares all propagated and unset pairs as in section 10.7. No root layer
 or SNARK wrapper is planned for now.
 
 ### 10.3 Stack spike results (roadmap step 1)
@@ -3326,8 +3325,7 @@ at most 255 for every child; a terminal depth-256 root cannot be reused.
 Native B3 accepts only the exact two PV vectors of lengths 66 and 16 at
 indices 0 and 1, with zero PV limbs elsewhere. Require exactly one actual
 cached digest at AIR 3, index 0. Select a locally generated root VK for this
-profile. Compare that local VK’s pre-hash with its trusted layer pin
-(J0.pre for flag 1, J.pre for flag 2, including every D≥2). Verify the
+profile. Using that local VK authenticates the root pre-hash. Verify the
 proof under that local VK and compare complete pairs (16 limbs each) with
 the independently generated pins listed below. Require each unset slot to
 equal 16 zeroes and S=C=the supplied expected R. Reject absent or malformed
@@ -3769,7 +3767,7 @@ transitions require next.i=i+1, next.A=B, next.Vrow=Vrow. Last item=0. On end
 receive End(Vrow,A) and set unused k,C,B,Lf to zero. On item look up B=P(A,C)
 and Lf=P(H(82),C), send Path(i,k,Lf,Vrow) exactly once. The single statement demand
 forces exactly one end and the prefix starts at row zero, including for zero imports.
-**B5 clarification.** The import, tree and item indices distinguish demands. They are
+**B5 clarification.** The link import and tree indices and the join item indices distinguish demands. They are
 field elements without separate range checks. Each import row uses the same C in both
 operations, even for repeated cores. Unit multiplicities, the import prefix, bounded
 path ranks and strictly decreasing bounded tree sizes justify the argument independently
@@ -4106,8 +4104,8 @@ frame comparison and fixed point as in section 10.7 before enabling recursion.
 
 **Native verification.** Require 45 PV vectors and trace metadata entries, exactly
 66 and 16 limbs on AIRs 0 and 1 and zero PVs elsewhere. Use the trusted VK for
-(flag,depthOut)=(1,0),(2,1),(2,2) only. Respectively pin its pre-hash to J0,J,J,
-and require exactly one actual cache at AIR 3 index 0, equal to L,J0,J's trusted
+(flag,depthOut)=(1,0),(2,1),(2,2) only. Using the corresponding locally generated VK authenticates the root pre-hash.
+Require exactly one actual cache at AIR 3 index 0, equal to L,J0,J's trusted
 cache respectively, with no caches elsewhere. Compare both halves of each
 initialized pair to the trusted pins: K,L in every profile, additionally J0 for
 flag 2 (equivalently depthOut ≥ 1 among the accepted profiles) and J for depthOut=2. Require zeros in every unset pair. Verify the STARK, compare
@@ -4537,7 +4535,9 @@ pairs from the layer and depth. The inspection API compares both limb arrays
 of a supplied link's K pin with the recorded pair. The root check returns an
 `AuthenticatedRoots` value with the accepted before basis and both checked
 roots. Raw assumption triples and the opening trait on that token live under
-`vlean_join::prehashed`. The theorem verifier
+`vlean_join::prehashed`. The default `check_prehashed_opening` requires unconditional
+before evidence. Call `check_prehashed_opening_allow_assumptions` to accept an
+opening conditional on the supplied nonempty before tree. The theorem verifier
 performs the export and allowlist checks itself and opens the verified after
 root. Results include the axiom upper bound by name, the policy, the computed
 statement digests, the conditional flag, the assumption-tree interpretation

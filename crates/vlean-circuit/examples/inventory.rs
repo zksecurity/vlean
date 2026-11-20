@@ -12,11 +12,11 @@ fn main() {
     let engine = Engine::new(app_params_with_100_bits_security(24));
     let circuit = KernelCircuit::new();
     let (_, vk) = circuit.keygen(&engine);
+    let level = SoundnessCalculator::calculate_from_vk(&vk);
     println!(
-        "app(24) key-specific soundness: {:.6} bits",
-        SoundnessCalculator::calculate_from_vk(&vk).total_bits
+        "app(24) key-specific soundness: {:.6} bits (WHIR shift/final {:.6}, query {:.6})",
+        level.total_bits, level.whir_details.shift_rbr_bits, level.whir_details.query_bits
     );
-    println!("{:#?}", SoundnessCalculator::calculate_from_vk(&vk));
     let per_air = &vk.inner.per_air;
     let stats = |i: usize| {
         let air = &per_air[i];
