@@ -7031,7 +7031,7 @@ Measured in the pinned Init export, the longest literal has 230 scalars
     key. The user asked on 2026-11-19 whether every entry should be bound to the toolchain
     that checked it, whether entries of several toolchains can coexist, and what the point of
     distinguishing toolchains is when the kernel and the trusted definitions of `Init` do not
-    change. Analysis by the drafting agent; nothing here is decided.
+    change. Analysis by the drafting agent; deferred by the user (last item).
     - The proof system has no notion of toolchain. The kernel key is fixed by the rule
       catalogue, the hashing specification and the primitive addresses pinned in K's
       constraints (section 8.10, decision 22). A primitive address binds the name and the
@@ -7059,6 +7059,8 @@ Measured in the pinned Init export, the longest literal has 230 scalars
       distrust one kernel version for some theorems of a tree and not others.
     - The drafting agent's recommendation is (B), designed when a second kernel key first
       exists, with no change to the leaf.
+    - Decided by the user on 2026-11-20 (Appendix A, row 82): deferred. Every entry of a
+      tree is assumed to be checked by the same kernel key, which is candidate (A).
 12. **Whether block members should bind their derived info in the address** instead of in the leaf.
 13. **Aggregation layering.** Closed by the stack spike: two join keys, one shared AIR list of 42
     AIRs (section 10.3, item 3). The number is kept so that references stay valid.
@@ -7300,6 +7302,7 @@ Measured in the pinned Init export, the longest literal has 230 scalars
 | 79 | Planner and publication | Section 7.8 specifies the versionless manifest with expanded before tree and ordered batches, strict and assume planning, scoped resumable proof jobs and native theorem check. | Drafting choice by the B3 worker, 2026-11-19; not reviewed by the user |
 | 80 | B4 planning and publication | Use importer-only estimates from saved scan records, a configurable K memory budget, exact external assumptions, and explicit opt-in for conditional results. Publish arbitrary composed after trees in postorder with ordered whole-batch references and expanded individual entries. Retain the closed old-root proof for the stale-link demonstration. | Drafting choice by the B4 worker, 2026-11-20; not reviewed by the user |
 | 81 | B5 review resolutions | Enforce K’s existing 100-bit target at link construction, use explicit conditional opening opt-in, reserve up to 1,800 MiB against the observed row-fit residual, and isolate the PhaseA workflow run and executable. Use J0 for the second compression check, read the bus indices from the registered L Path and J0 Item lookups, and use a fixed seed for four reproducible pseudo-random inputs. | Drafting choice by the B5 worker, 2026-11-20; not reviewed by the user |
+| 82 | Kernel key sets deferred | One kernel verifying key per proof tree: every entry is assumed to be checked by the same kernel. Sets of kernel keys (question 11, candidates B and C) are left to the future | User, 2026-11-20 ("delegate to the future, now assume all terms same kernel") |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
 Rows 19 to 21, 23 to 29, 34, 37, 39, 40, 41, 42, 43, 44, 45, 51, 52, 57, and 73 were written into the draft without being put to the user as questions. They are the
