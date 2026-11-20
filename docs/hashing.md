@@ -213,7 +213,13 @@ Names follow the native traversal. Opaque digests do not certify a new opening.
 The largest K header domain by scalar checks is EXPR_NAT, approximately
 2^−75.3 of the state space. For a prescribed nonzero block count its
 fraction is at most 8d^6/N, approximately 2^−100.3. Its blocks must also
-pass the digit and padding checks. INFO_REC at a prescribed rule count has
+pass the digit and padding checks. For EXPR_STR, the corresponding fractions
+are about 2^−98.7 across all K lengths and 2^−123.7 at fixed positive block
+count. Native NAME_NUM and EXPR_NAT have header fraction about 2^−73.3,
+and native NAME_STR and EXPR_STR about 2^−96.7, since the native count bound
+is 30 bits. A valid header hit still requires compatible suffix length and
+payload fields, including the prefix name for a native name.
+INFO_REC at a prescribed rule count has
 fraction 2R^5/N, approximately 2^−106.3. At a K recursor import the type
 digest can remain opaque: `bind-type` gates the expression lookup, while
 RecData, the rule chain and (when k=1) RecK are independent of that flag.

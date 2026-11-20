@@ -4164,7 +4164,7 @@ Its `before` and `anchor` fields are eight-limb digests. `anchor_path` is a slic
 digest and a `current_on_right` bit. `append` selects node(anchor, X) when true and
 X when false. The link computes the after root. `imports` lists one `Opening` per
 K occurrence, in fold order, with its core digest and its own leaf-to-before path.
-`export_payloads` lists the eight-limb CORE payload chains in K export order.
+`export_payloads` lists the ordered triples (address, info, axiom-set digest) in K export order.
 The prover recomputes both K boundary digests and compares the indexed public values.
 A zero-level opening contributes one terminal row. The single-path table can
 also be registered by a join using the same bus offset and layout.
@@ -5000,13 +5000,17 @@ otherwise idle machine. The format check and release all-target Clippy with warn
 denied passed. The release workspace suite passed 410 tests with zero failures and
 one ignored in a 10 GiB, swap-free scope.
 
-### 10.18 S1 hashing revision (specification under review)
+### 10.18 S1 hashing revision
 
 The coordinator authorized changes to the hash-opening witnesses under decision
 83. For a block with m members the independent `block-type` opening now
 requires m spec digests and m compressions, an increase of m−1 compressions
-per distinct opening over v2. An implementation may share the checked opening
-among multiple members. Table heights and the cost on Init require measurement.
+per distinct opening over v2 when each is used once. K shares a prefix table
+across occurrences with identical (u, params, count, member specs). Each distinct
+opening contributes m+1 live rows (the base and m absorptions), m recursive
+prefix lookups and one terminal prefix lookup per occurrence. For t openings
+of that same block, v2 performed t block-header compressions and v3 performs m.
+Member-address compressions cost one per occurrence in both versions.
 
 | Rule or cooperating rule rows | v2 hash premise | S1 hash premise | Meaning of the conclusion |
 |---|---|---|---|
