@@ -98,6 +98,39 @@ fn manifest(
     }
 }
 
+// A library built on the whole edited base can retain its original batch positions.
+fn mixed_extension(
+    a: &Arena,
+    left: &Input,
+    right: &Input,
+    before: &[Token],
+) -> Result<Option<Manifest>> {
+    if left.manifest.before_root == h::to_u32s(&h::empty()) || right.manifest.batches.is_empty() {
+        return Ok(None);
+    }
+    let mut check = Arena::default();
+    let ids = right
+        .manifest
+        .batches
+        .iter()
+        .map(|xs| check.batch(xs))
+        .collect::<Result<Vec<_>>>()?;
+    let lib = check.canonical(&ids);
+    let base = &a.nodes[left.root];
+    if h::node(&base.digest, &check.nodes[lib].digest) != a.nodes[right.root].digest {
+        return Ok(None);
+    }
+    Ok(Some(Manifest {
+        before: before.to_vec(),
+        before_root: left.manifest.before_root,
+        library_base: Some(a.tokens(left.root)),
+        batches: right.manifest.batches.clone(),
+        after: None,
+        after_root: right.manifest.after_root,
+        subtrees: vec![],
+    }))
+}
+
 pub enum Operation<'a> {
     Lift,
     Embed(&'a Path, &'a str),
@@ -135,6 +168,7 @@ pub fn compose(dir: &Path, out: &Path, op: Operation<'_>) -> Result<()> {
         Ok(())
     };
     remember(&left.manifest)?;
+    let mut retained_library = None;
     let (root, proof) = match op {
         Operation::Lift => (left.root, key.prove(&[left.proof], Mode::Replace(&[]))?),
         Operation::Embed(context, path) => {
@@ -160,6 +194,9 @@ pub fn compose(dir: &Path, out: &Path, op: Operation<'_>) -> Result<()> {
                 a.words(from) == right.manifest.before_root,
                 "replacement before root"
             );
+            if path.is_empty() {
+                retained_library = mixed_extension(&a, &left, &right, &before)?;
+            }
             let path = levels(&a.path(from, left.root)?)?;
             let root = replace(&mut a, left.root, from, right.root);
             (
@@ -205,7 +242,7 @@ pub fn compose(dir: &Path, out: &Path, op: Operation<'_>) -> Result<()> {
             (stack[0], key.prove(&[left.proof], Mode::Rearrange(&items))?)
         }
     };
-    let m = manifest(&a, root, before, before_root, &known);
+    let m = retained_library.unwrap_or_else(|| manifest(&a, root, before, before_root, &known));
     Arena::default().read(&m)?;
     let assumptions = m
         .before
@@ -250,4 +287,34 @@ pub fn compose(dir: &Path, out: &Path, op: Operation<'_>) -> Result<()> {
         Ok(serde_json::to_writer(w, &m)?)
     })?;
     Ok(fs::rename(staged, out)?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn embed_edits_only_the_selected_occurrence() -> Result<()> {
+        let mut a = Arena::default();
+        let filler = a.empty();
+        let slot = a.empty();
+        let old = a.node(filler, slot);
+        let replacement = a.leaf(&Entry {
+            name: "T".into(),
+            address: [1; 8],
+            info: [2; 8],
+            axioms: vec![],
+        })?;
+        let from = locate(&a, old, "R")?;
+        assert!(locate(&a, old, "RR").is_err());
+        let edited = replace(&mut a, old, from, replacement);
+        let m = manifest(&a, edited, a.tokens(old), a.words(old), &HashMap::new());
+        let mut consumer = Arena::default();
+        let root = consumer.read(&m)?;
+        assert_eq!(
+            consumer.words(root),
+            h::to_u32s(&h::node(&h::empty(), &a.nodes[replacement].digest))
+        );
+        assert!(m.leaf_opening(0)?.1[0].current_on_right);
+        Ok(())
+    }
 }
