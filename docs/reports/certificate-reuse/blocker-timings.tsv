@@ -1,0 +1,41 @@
+ranking	position	index	freed_or_dependents	name	before_class	before_rows	before_emit_seconds	before_wall_seconds	before_cap	before_limit	after_class	after_rows	after_emit_seconds	after_wall_seconds	after_cap	after_limit
+freed_alone	1	1529	487	_private.Init.Data.Range.Polymorphic.Nat.0.Std.PRange.instLawfulHasSizeNat._proof_2	ok	261903	15.39482004	16.101454	ok		ok	259173	21.069555044	21.862439	ok	
+freed_alone	2	5052	67	_private.Init.Data.List.MapIdx.0.List.getElem_mapFinIdx_go._proof_1_5	ok	273796	203.904471127	204.750802	ok		ok	271151	287.202770824	288.000403	ok	
+freed_alone	3	5140	67	_private.Init.Data.List.MapIdx.0.List.getElem?_mapIdx_go._proof_1_9	ok	207790	33.595464986	34.1444	ok		ok	205581	46.375403103	46.9185	ok	
+freed_alone	4	8457	61	Lean.Grind.CommRing.Poly.combineC._unary._proof_1	ok	279155	8.208503227	9.011012	ok		ok	276353	11.152864145	12.080861	ok	
+freed_alone	5	18394	56	Lean.Grind.Ring.OfSemiring.mul_helper	ok	796723	19.058864344	22.238862	ok		ok	538877	10.422540401	12.485044	ok	
+freed_alone	6	7993	41	_private.Init.Data.Array.Lemmas.0.Array.toList_extract._proof_1_1	ok	568487	1322.976005595	1324.980499	ok		ok	550480	1805.408311621	1807.452603	ok	
+freed_alone	7	14937	38	_private.Init.Data.Iterators.Lemmas.Combinators.Monadic.FilterMap.0.Std.IterM.toList_filterMapWithPostcondition_filterMapWithPostcondition'	ok	323520	16.89180361	17.980575	ok		ok	283514	17.758699965	18.866891	ok	
+freed_alone	8	7675	36	Nat.dvdProdDvdOfDvdProd	ok	3485	150.096006564	150.107542	ok		ok	3214	199.100509799	199.112201	ok	
+freed_alone	9	16512	34	Lean.Grind.Linarith.Poly.combine._unary._proof_1	ok	279784	7.664932113	8.558374	ok		ok	276888	9.382564584	10.321096	ok	
+freed_alone	10	15626	27	_private.Init.Data.BitVec.Lemmas.0.BitVec.sle_eq_not_slt._proof_1_5	ok	52565	36.684360642	36.826099	ok		ok	51543	51.080728209	51.232619	ok	
+freed_alone	11	24665	27	_private.Init.Data.Range.Polymorphic.IntLemmas.0.Int.map_add_toList_rco._proof_1_1	ok	160306	185.94018129	186.410181	ok		ok	157166	245.059139604	245.596816	ok	
+freed_alone	12	4559	26	_private.Init.Data.Nat.Lemmas.0.Nat.min_eq_zero_iff._proof_1_1	ok	153330	103.639612926	104.257256	ok		ok	150784	141.074752619	141.617915	ok	
+freed_alone	13	15535	25	_private.Init.Data.List.ToArray.0.List.idxAuxOf_toArray._proof_1_3	ok	201610	24.161043965	24.698771	ok		ok	199652	37.464867772	38.046847	ok	
+freed_alone	14	16980	25	_private.Init.Data.Int.Bitwise.Lemmas.0.Int.shiftLeft_succ._proof_1_3	ok	334483	61.126914605	62.207574	ok		ok	330856	85.301638762	86.492602	ok	
+freed_alone	15	23858	22	_private.Init.Data.Range.Polymorphic.IntLemmas.0.Int.size_roc._proof_1_1	ok	109553	144.063956413	144.364976	ok		ok	106989	191.821366978	192.10984	ok	
+freed_alone	16	5607	19	_private.Init.Data.Range.Polymorphic.Internal.SignedBitVec.0.BitVec.Signed.sle_iff_rotate_le_rotate._proof_1_28	ok	231257	34.725936671	35.427196	ok		ok	228996	45.590002787	46.310132	ok	
+freed_alone	17	5172	18	_private.Init.Data.BitVec.Lemmas.0.BitVec.toNat_sub_of_le._proof_1_2	ok	290528	15.87058249	16.716485	ok		ok	287800	20.758422399	21.566286	ok	
+freed_alone	18	12819	18	_private.Init.Data.Dyadic.Basic.0.Int.trailingZeros._proof_5	ok	195764	32.935760965	33.491774	ok		ok	193233	46.469198815	47.070269	ok	
+freed_alone	19	24423	14	_private.Init.Data.Vector.Basic.0.Vector.mapFinIdxM._proof_5	ok	327188	31.865193313	32.886928	ok		ok	324141	42.829588053	43.864964	ok	
+freed_alone	20	7696	13	_private.Init.Data.Array.Lemmas.0.Array.size_reverse.go._unary	ok	207000	50.74994254	51.400737	ok		ok	203964	59.645056598	60.362859	ok	
+freed_alone	21	6833	12	_private.Init.Data.String.Lemmas.Order.0.String.Slice.Pos.sliceFrom_lt_sliceFrom_iff._proof_1_5	ok	234000	24.562842138	25.392078	ok		ok	231724	29.381416506	30.082543	ok	
+freed_alone	22	12279	12	_private.Init.Data.List.Nat.Range.0.List.pairwise_lt_range'._proof_1_4	ok	193415	27.805893898	28.348243	ok		ok	191989	38.060313475	38.675424	ok	
+freed_alone	23	7302	11	_private.Init.Data.String.Basic.0.String.Slice.utf8ByteSize_slice._proof_1_2	ok	389594	55.106631464	56.404544	ok		ok	385872	62.676967376	63.92387	ok	
+freed_alone	24	15785	10	_private.Init.Data.String.Lemmas.Order.0.String.Slice.Pos.slice_lt_slice_iff._proof_1_5	ok	234000	21.674546666	22.342869	ok		ok	231724	32.76149981	33.54911	ok	
+freed_alone	25	29423	10	_private.Init.Data.BitVec.Lemmas.0.BitVec.cpopNatRec_eq._proof_1_1	ok	148442	17.624471355	17.992779	ok		ok	146950	22.801380216	23.186076	ok	
+freed_alone	26	34655	10	_private.Init.Data.Nat.PowMod.0.Nat.powMod_def._proof_1_4	ok	214423	64.354026835	65.047572	ok		ok	211292	83.769702815	84.398241	ok	
+freed_alone	27	48835	10	_private.Init.Data.Array.BinSearch.0.Array.binInsertAux._proof_3	ok	191333	54.244224055	54.786797	ok		ok	189465	70.03270588	70.585284	ok	
+freed_alone	28	4552	9	_private.Init.Data.List.Nat.TakeDrop.0.List.take_append._proof_1_1	ok	246829	47.5887525	48.499552	ok		ok	243929	65.499828672	66.397854	ok	
+freed_alone	29	7657	9	Nat.lcm_zero_right	ok	2356	32.646670039	32.656587	ok		ok	2307	39.512290683	39.523649	ok	
+freed_alone	30	8160	9	_private.Init.Data.List.Nat.Basic.0.List.length_intersperse._proof_1_2	ok	246504	25.404745133	26.240007	ok		ok	243761	31.877554052	32.728866	ok	
+all_dependents	1	3566	4623	_private.Init.Data.Nat.Bitwise.Lemmas.0.Nat.two_pow_succ_sub_succ_div_two._proof_1_1	ok	831820	267.166231633	269.756832	ok		ok	823084	400.924726224	403.542011	ok	
+all_dependents	2	3564	4622	_private.Init.Data.Nat.Bitwise.Lemmas.0.Nat.testBit_two_pow_sub_succ._proof_1_3	resource-limit			300.099854	wall-seconds	300	resource-limit			1200.101066	wall-seconds	1200
+all_dependents	3	4320	3672	_private.Init.Data.Array.Extract.0.Array.extract_eq_self_iff._proof_1_1	ok	273631	172.317741095	173.300099	ok		resource-limit		0.249042494	0.278168	live-rows	32768
+all_dependents	4	4321	3672	_private.Init.Data.Array.Extract.0.Array.extract_eq_self_iff._proof_1_2	ok	269120	258.236951394	259.211815	ok		resource-limit		23.987058722	24.014564	live-rows	32768
+all_dependents	5	3675	3575	_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.assemble₃._proof_3	resource-limit		29.458254372	29.468541	live-rows	3000000	resource-limit			50.725113	private-mib	8300
+all_dependents	6	3676	3575	_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.assemble₃._proof_4	resource-limit		47.314448813	47.328796	live-rows	3000000	resource-limit			77.963482	private-mib	8300
+all_dependents	7	3679	3575	_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.assemble₃._proof_5	resource-limit			300.100086	wall-seconds	300	resource-limit			1200.100645	wall-seconds	1200
+all_dependents	8	3680	3575	_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.assemble₃._proof_6	resource-limit		278.930751248	278.951135	live-rows	3000000	resource-limit			395.790029	private-mib	8300
+all_dependents	9	3681	3574	ByteArray.utf8DecodeChar?.assemble₃._proof_7	resource-limit			300.100297	wall-seconds	300	resource-limit			120.101181	wall-seconds	120
+all_dependents	10	3686	3574	_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.assemble₄._proof_3	resource-limit			300.100138	wall-seconds	300	resource-limit		0.176031261	0.18119	live-rows	32768

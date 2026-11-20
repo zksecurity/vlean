@@ -14,7 +14,7 @@ blocker	5052	_private.Init.Data.List.MapIdx.0.List.getElem_mapFinIdx_go._proof_1
 blocker	5140	_private.Init.Data.List.MapIdx.0.List.getElem?_mapIdx_go._proof_1_9	ok	207790	33.595464986		ok	205581	46.375403103	
 blocker	8457	Lean.Grind.CommRing.Poly.combineC._unary._proof_1	ok	279155	8.208503227		ok	276353	11.152864145	
 blocker	18394	Lean.Grind.Ring.OfSemiring.mul_helper	ok	796723	19.058864344		ok	538877	10.422540401	
-blocker	7993	_private.Init.Data.Array.Lemmas.0.Array.toList_extract._proof_1_1	ok	568487	1322.976005595		resource-limit			900
+blocker	7993	_private.Init.Data.Array.Lemmas.0.Array.toList_extract._proof_1_1	ok	568487	1322.976005595		ok	550480	1805.408311621	
 blocker	14937	_private.Init.Data.Iterators.Lemmas.Combinators.Monadic.FilterMap.0.Std.IterM.toList_filterMapWithPostcondition_filterMapWithPostcondition'	ok	323520	16.89180361		ok	283514	17.758699965	
 blocker	7675	Nat.dvdProdDvdOfDvdProd	ok	3485	150.096006564		ok	3214	199.100509799	
 blocker	16512	Lean.Grind.Linarith.Poly.combine._unary._proof_1	ok	279784	7.664932113		ok	276888	9.382564584	
