@@ -240,6 +240,15 @@ fn link(p: &Plan, run: &Path, i: usize, b: &Batch, dest: &Path) -> Result<bool> 
         },
     )
 }
+fn memory_recovery(b: &Batch) -> String {
+    match b.units.as_slice() {
+        [unit] => {
+            format!("repeat plan with --failed-unit {unit:?} to exclude this indivisible unit")
+        }
+        _ => "repeat plan with the same selection and a smaller --rows".into(),
+    }
+}
+
 fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
     let plan = load(run)?;
     let p = &plan;
@@ -286,9 +295,12 @@ fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
                         .flatten()
                         .map(|t| t.matrix.values.len() as u64)
                         .sum();
-                    p.budget.check_padded(cells).wrap_err(
-                        "K memory preflight failed. Repeat plan with a smaller --rows in this run directory, then run again",
-                    )?;
+                    p.budget.check_padded(cells).wrap_err_with(|| {
+                        format!(
+                            "K memory preflight failed: {} in this run directory, then run again",
+                            memory_recovery(&p.batches[i])
+                        )
+                    })?;
                     vlean_spike::kernel::circuit::prove(&e, &pk, &ts)
                 },
             )
@@ -407,7 +419,7 @@ pub fn execute(bin: &Path, input: &Path, run: &Path) -> Result<()> {
             .arg(i.to_string())
             .status()?;
         if !status.success() && matches!(kind, "kernel" | "certificate") {
-            eyre::bail!("{kind} batch {i} failed ({status}). For a memory limit, repeat plan with the same selection and a smaller --rows in this run directory, then run again. Verified artifacts with matching statements can be reused");
+            eyre::bail!("{kind} batch {i} failed ({status}). For a memory limit, {} in this run directory, then run again. Verified artifacts with matching statements can be reused", memory_recovery(&plan.batches[i]));
         }
         ensure!(
             status.success(),

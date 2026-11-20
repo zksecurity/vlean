@@ -540,6 +540,28 @@ fn pack(units: &[Unit], selected: &[usize], budget: Budget) -> Result<Vec<Vec<us
     Ok(batches)
 }
 
+// Visit accepted groups in dependency order. On failure, retry each half
+// before visiting the next group; a successful prefix becomes available to
+// the remaining work immediately.
+fn replay_groups(
+    mut groups: Vec<Vec<usize>>,
+    mut visit: impl FnMut(&[usize]) -> Result<()>,
+) -> Result<()> {
+    groups.reverse();
+    while let Some(mut group) = groups.pop() {
+        if let Err(err) = visit(&group) {
+            if group.len() == 1 {
+                return Err(err);
+            }
+            eprintln!("bisecting {} units: {err:#}", group.len());
+            let second = group.split_off(group.len() / 2);
+            groups.push(second);
+            groups.push(group);
+        }
+    }
+    Ok(())
+}
+
 fn checked_boundary(
     source: &mut Source,
     units: &[Unit],
@@ -721,24 +743,23 @@ fn select(
             available.extend(&u.cores);
         }
     }
-    let mut groups = pack(&units, &selected, budget)?;
-    groups.reverse();
+    let groups = pack(&units, &selected, budget)?;
     let mut before = basecores.clone();
     for (e, _) in &assumptions {
         before.insert(h::to_u32s(&e.core()?));
     }
     let mut needed = HashSet::new();
     let mut chosen = Vec::new();
-    while let Some(g) = groups.pop() {
+    replay_groups(groups, |g| {
         let outputs: Vec<_> = g
             .iter()
             .flat_map(|&i| units[i].cores.iter().copied())
             .collect();
         let result = if let Some(src) = &mut source {
-            if let [i] = &g[..] {
+            if let [i] = g {
                 singletons.remove(i).ok_or_eyre("missing replayed unit")
             } else {
-                checked_boundary(src, &units, &g, budget)
+                checked_boundary(src, &units, g, budget)
             }
         } else {
             let internal: HashSet<_> = outputs.iter().copied().collect();
@@ -760,22 +781,8 @@ fn select(
             );
             Ok((imports, rows))
         });
-        let (imports, work) = match result {
-            Ok(data) => data,
-            Err(e) if g.len() > 1 => {
-                eprintln!(
-                    "bisecting {} units starting at {}: {e}",
-                    g.len(),
-                    units[g[0]].entries[0].name
-                );
-                let mut first = g;
-                let second = first.split_off(first.len() / 2);
-                groups.push(second);
-                groups.push(first);
-                continue;
-            }
-            Err(e) => return Err(e),
-        };
+        let (imports, work) = result
+            .wrap_err_with(|| format!("batch starting with {}", units[g[0]].entries[0].name))?;
         needed.extend(imports.iter().copied());
         before.extend(outputs);
         chosen.push(Selected {
@@ -792,7 +799,8 @@ fn select(
             rows: work.rows,
             estimate_mib: work.mib(),
         });
-    }
+        Ok(())
+    })?;
     let mut retained = Vec::new();
     for (e, reason) in assumptions {
         if needed.remove(&h::to_u32s(&e.core()?)) {
@@ -883,6 +891,33 @@ mod tests {
             .contains("cycle"));
         Ok(())
     }
+    #[test]
+    fn failed_replay_bisects_in_admission_order_and_keeps_neighbouring_groups() -> Result<()> {
+        let mut accepted = Vec::new();
+        let mut available = HashSet::new();
+        replay_groups(vec![vec![4, 0, 3, 1], vec![2, 5, 6]], |group| {
+            // Units 4 and 0 fit individually but fail together. The second
+            // half imports 0, and the neighbouring group imports 1.
+            ensure!(
+                !(group.contains(&4) && group.contains(&0)),
+                "packed replay failed"
+            );
+            if group[0] == 3 {
+                assert!(available.contains(&0));
+            }
+            if group[0] == 2 {
+                assert!(available.contains(&1));
+            }
+            for &unit in group {
+                assert!(available.insert(unit), "unit accepted twice");
+            }
+            accepted.push(group.to_vec());
+            Ok(())
+        })?;
+        assert_eq!(accepted, [vec![4], vec![0], vec![3, 1], vec![2, 5, 6]]);
+        Ok(())
+    }
+
     #[test]
     fn selection_uses_only_required_premises() -> Result<()> {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
