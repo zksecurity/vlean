@@ -86,12 +86,19 @@ impl Work {
         )
     }
 
-    // Charge a conservative fraction of additional singleton work while proposing
-    // a refill. Only an actual replay can accept this group.
-    fn refill_charge(self) -> Self {
+    fn largest(self, other: Self) -> Self {
         Self::new(
-            self.rows - self.rows / 4,
-            self.expressions - self.expressions / 4,
+            self.rows.max(other.rows),
+            self.expressions.max(other.expressions),
+        )
+    }
+
+    // The first proposal reserves its largest singleton in full. The measured
+    // S3 packs shared more than a quarter of the remaining singleton work.
+    fn proposed(self, reserve: Self) -> Self {
+        Self::new(
+            self.rows - (self.rows - reserve.rows) / 4,
+            self.expressions - (self.expressions - reserve.expressions) / 4,
         )
     }
 
@@ -487,11 +494,13 @@ pub(crate) fn core(c: &vlean_refcheck::Core) -> Words {
 
 // Unit indices follow export order. A newly ready unit can have an in-batch
 // dependency even when the last provider to become available lies elsewhere.
+type GroupProbe<'a> = dyn FnMut(&[usize], usize) -> Result<Work> + 'a;
+
 fn pack(
     units: &[Unit],
     selected: &[usize],
     budget: Budget,
-    mut measure: impl FnMut(&[usize], usize) -> Result<Option<Work>>,
+    mut measure: Option<&mut GroupProbe<'_>>,
 ) -> Result<Vec<Vec<usize>>> {
     let providers: HashMap<_, _> = selected
         .iter()
@@ -518,19 +527,24 @@ fn pack(
     let mut assigned = 0;
     while !ready.is_empty() {
         let mut batch = Vec::new();
-        let mut work = Work::default();
+        let mut base = Work::default();
+        let mut additions = Work::default();
+        let mut largest = Work::default();
         let mut preferred = BTreeSet::new();
         let mut confirmed = 0;
-        let mut refills = 0;
         loop {
-            let charge = |i: usize| {
-                if confirmed == 0 {
-                    units[i].work
-                } else {
-                    units[i].work.refill_charge()
+            let fits = |&i: &usize| {
+                let total = additions.plus(units[i].work);
+                if measure.is_none() {
+                    return total.fits(budget);
                 }
+                let reserve = if confirmed == 0 {
+                    largest.largest(units[i].work)
+                } else {
+                    Work::default()
+                };
+                base.plus(total.proposed(reserve)).fits(budget)
             };
-            let fits = |i: &usize| work.plus(charge(*i)).fits(budget);
             let next = preferred
                 .iter()
                 .copied()
@@ -540,37 +554,54 @@ fn pack(
                 if batch.len() == confirmed {
                     break;
                 }
-                match measure(&batch, confirmed) {
-                    Ok(Some(actual)) if !ready.is_empty() && refills < 2 => {
-                        // The checked prefix and its newly ready users stay together.
-                        work = actual;
+                let Some(probe) = measure.as_deref_mut() else {
+                    break;
+                };
+                match probe(&batch, confirmed) {
+                    Ok(actual) if !ready.is_empty() && confirmed == 0 => {
+                        // Use actual packed work for the base of one measured refill.
+                        base = actual;
+                        additions = Work::default();
+                        largest = Work::default();
                         confirmed = batch.len();
-                        refills += 1;
                         continue;
                     }
                     Err(error) => {
                         if batch.len() == 1 {
                             return Err(error);
                         }
-                        // Keep a checked prefix on an unsuccessful refill. A failed
-                        // first proposal is bisected here without replaying it twice.
-                        let split = if confirmed == 0 {
+                        // Try one shorter prefix before giving up the available space.
+                        // Any unchecked half still passes through the final replay.
+                        let mut split = if confirmed == 0 {
                             batch.len() / 2
                         } else {
                             confirmed
                         };
-                        eprintln!(
-                            "splitting {} units at {split} after packed replay: {error:#}",
-                            batch.len()
-                        );
+                        let shorter = if confirmed == 0 {
+                            batch.len() - batch.len().div_ceil(4)
+                        } else {
+                            confirmed + (batch.len() - confirmed) / 2
+                        };
+                        eprintln!("rejected packed trial of {} units: {error:#}", batch.len());
+                        if shorter > split {
+                            match probe(&batch[..shorter], confirmed) {
+                                Ok(_) => split = shorter,
+                                Err(err) => {
+                                    eprintln!("rejected shorter trial of {shorter} units: {err:#}")
+                                }
+                            }
+                        }
                         let tail = batch.split_off(split);
                         assigned += split;
                         batches.push(std::mem::replace(&mut batch, tail));
-                        work = batch
-                            .iter()
-                            .fold(Work::default(), |w, &i| w.plus(units[i].work));
+                        base = Work::default();
+                        additions = Work::default();
+                        largest = Work::default();
+                        for &i in &batch {
+                            additions = additions.plus(units[i].work);
+                            largest = largest.largest(units[i].work);
+                        }
                         confirmed = 0;
-                        refills = 0;
                         continue;
                     }
                     _ => break,
@@ -579,7 +610,8 @@ fn pack(
             ready.remove(&i);
             preferred.remove(&i);
             batch.push(i);
-            work = work.plus(charge(i));
+            additions = additions.plus(units[i].work);
+            largest = largest.largest(units[i].work);
             for &u in &users[i] {
                 pending[u] -= 1;
                 if pending[u] == 0 {
@@ -846,25 +878,31 @@ fn select(
     // Keep only the last successful measurement for each starting unit. Speculative
     // extensions neither publish imports nor consume a singleton's checked result.
     let mut measured = HashMap::new();
-    let groups = pack(&units, &selected, budget, |group, confirmed| {
-        let Some(src) = source.as_mut() else {
-            return Ok(None);
-        };
-        let boundary = if let [i] = group {
-            singletons
-                .get(i)
-                .ok_or_eyre("missing replayed unit")?
-                .clone()
-        } else {
-            checked_boundary(src, &units, group, budget)?
-        };
-        let work = boundary.1;
-        if confirmed != 0 {
-            measured.remove(&group[..confirmed]);
-        }
-        measured.insert(group.to_vec(), boundary);
-        Ok(Some(work))
-    })?;
+    let groups = if let Some(src) = source.as_mut() {
+        pack(
+            &units,
+            &selected,
+            budget,
+            Some(&mut |group, confirmed| {
+                let boundary = if let [i] = group {
+                    singletons
+                        .get(i)
+                        .ok_or_eyre("missing replayed unit")?
+                        .clone()
+                } else {
+                    checked_boundary(src, &units, group, budget)?
+                };
+                let work = boundary.1;
+                if confirmed != 0 {
+                    measured.remove(&group[..confirmed]);
+                }
+                measured.insert(group.to_vec(), boundary);
+                Ok(work)
+            }),
+        )?
+    } else {
+        pack(&units, &selected, budget, None)?
+    };
     let mut before = basecores.clone();
     for (e, _) in &assumptions {
         before.insert(h::to_u32s(&e.core()?));
@@ -1005,10 +1043,10 @@ mod tests {
         let selected: Vec<_> = (0..units.len()).collect();
         let expected = vec![vec![1, 4, 3], vec![0, 2]];
         for indices in [&selected[..], &[4, 3, 2, 1, 0][..]] {
-            assert_eq!(pack(&units, indices, budget, |_, _| Ok(None))?, expected);
+            assert_eq!(pack(&units, indices, budget, None)?, expected);
         }
         units[3].deps.push(word(0));
-        assert!(pack(&units, &selected, budget, |_, _| Ok(None))
+        assert!(pack(&units, &selected, budget, None)
             .unwrap_err()
             .to_string()
             .contains("cycle"));
@@ -1032,19 +1070,21 @@ mod tests {
             memory_mib: 2048,
         };
         let mut rejected = 0;
-        let groups = pack(&units, &ordered, budget, |group, _| {
-            let work = Work::new(
-                3 + group.len() as u64,
-                if group.len() >= 4 { 16000 } else { 0 },
-            );
-            if !work.fits(budget) {
-                rejected += 1;
-                eyre::bail!("over memory budget");
-            }
-            Ok(Some(work))
-        })?;
+        let groups = pack(
+            &units,
+            &ordered,
+            budget,
+            Some(&mut |group, _| {
+                let work = Work::new(2, if group.len() >= 5 { 16000 } else { 0 });
+                if !work.fits(budget) {
+                    rejected += 1;
+                    eyre::bail!("over memory budget");
+                }
+                Ok(work)
+            }),
+        )?;
         assert!(rejected > 0);
-        assert_eq!(groups, [vec![0, 1, 2], vec![3, 4, 5], vec![6, 7]]);
+        assert_eq!(groups, [vec![0, 1, 2, 3], vec![4, 5, 6, 7]]);
         Ok(())
     }
 
@@ -1065,18 +1105,20 @@ mod tests {
             memory_mib: 2048,
         };
         let mut failed = 0;
-        let groups = pack(&units, &(0..10).collect::<Vec<_>>(), budget, |group, _| {
-            if group == [0, 1] {
-                failed += 1;
-                eyre::bail!("invalid packed input");
-            }
-            Ok(Some(Work::new(7, 0)))
-        })?;
+        let groups = pack(
+            &units,
+            &(0..10).collect::<Vec<_>>(),
+            budget,
+            Some(&mut |group, _| {
+                if group == [0, 1, 2] {
+                    failed += 1;
+                    eyre::bail!("invalid packed input");
+                }
+                Ok(Work::new(7, 0))
+            }),
+        )?;
         assert_eq!(failed, 1);
-        assert_eq!(
-            groups,
-            [vec![0], vec![1, 2, 3, 4], vec![5, 6, 7, 8], vec![9]]
-        );
+        assert_eq!(groups, [vec![0, 1], vec![2, 3, 4, 5], vec![6, 7, 8, 9]]);
         Ok(())
     }
 
