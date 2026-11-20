@@ -1,5 +1,5 @@
 use super::*;
-use eyre::{bail, eyre, WrapErr};
+use eyre::{eyre, WrapErr};
 use std::{
     collections::{BTreeSet, HashMap, HashSet},
     fs::File,
@@ -48,6 +48,20 @@ impl Budget {
             "K budget exceeds machine memory"
         );
         Ok(())
+    }
+    /// Cap the live recorder even when the requested rows exceed the memory fit.
+    pub(crate) fn recording_limit(self) -> u64 {
+        let mut low = 0;
+        let mut high = self.rows.min(1 << 24);
+        while low < high {
+            let mid = low + (high - low).div_ceil(2);
+            if self.mib(mid) <= self.memory_mib {
+                low = mid;
+            } else {
+                high = mid - 1;
+            }
+        }
+        low
     }
     fn fits(self, rows: u64) -> bool {
         rows <= self.rows && self.mib(rows) <= self.memory_mib
@@ -119,7 +133,6 @@ struct Unit {
     entries: Vec<Entry>,
     cores: Vec<Words>,
     deps: Vec<Words>,
-    simple: bool,
     rows: u64,
     reason: Option<String>,
 }
@@ -147,6 +160,7 @@ impl Source {
         let mut meta = Import::new();
         meta.decls = std::mem::take(&mut s.decls);
         meta.names = std::mem::take(&mut s.names);
+        meta.by_name = std::mem::take(&mut s.by_name);
         meta.axiom_sets = std::mem::take(&mut s.axiom_sets);
         meta.blocks = std::mem::take(&mut s.blocks);
         drop(s);
@@ -178,49 +192,80 @@ impl Source {
         }
         self.next = index;
     }
-    pub fn emit(&mut self, indices: &[usize]) -> Result<vlean_cert::Certificate> {
-        ensure!(
-            indices.last().is_some_and(|&i| i < self.decls.len())
-                && indices.windows(2).all(|p| p[0] < p[1]),
-            "batch input order"
-        );
-        self.prefix(indices[0]);
-        let cp = self.env.store.checkpoint();
-        let result = (|| {
-            if indices.len() == 1 {
-                return certificate::emit_unit(
-                    &mut self.env,
-                    &mut self.boundary,
-                    &self.decls[indices[0]],
-                    1 << 24,
-                )
-                .map_err(|(e, _)| eyre!(e));
+    /// K permits a subset of its admissions as exports. A planned unit
+    /// always publishes all its public members, including auxiliary recursors.
+    pub fn check_exports(
+        &self,
+        indices: &[usize],
+        actual: impl IntoIterator<Item = Words>,
+    ) -> Result<()> {
+        let mut actual = actual.into_iter();
+        for &index in indices {
+            let d = self
+                .decls
+                .get(index)
+                .ok_or_eyre("unit index outside export")?;
+            for member in members(d) {
+                let &id = self
+                    .meta
+                    .by_name
+                    .get(&member.name)
+                    .ok_or_eyre("unaddressed public member")?;
+                ensure!(
+                    actual.next() == Some(self.cores[id as usize]),
+                    "export differs from whole admission units"
+                );
             }
-            let mut batch = certificate::Batch::new(Boundary::from_export(
-                &self.env,
-                &self.decls,
-                &mut self.meta,
-            )?);
-            for &i in indices {
-                self.prefix(i);
-                let Declaration::Simple(c) = &self.decls[i] else {
-                    bail!("inductive unit needs a separate batch")
-                };
-                batch.admit(&mut self.env, c.clone())?;
-                self.next = i + 1;
-            }
-            Ok(batch.materialize(&self.env)?)
-        })();
-        self.env.store.rollback(cp);
-        if result.is_err() {
-            self.env.consts.clear();
-            self.env.quot_initialized = false;
-            self.next = 0
-        } else {
-            self.next = indices[0];
-            self.prefix(indices.last().unwrap() + 1)
         }
-        result
+        ensure!(actual.next().is_none(), "unexpected extra export");
+        Ok(())
+    }
+    pub fn check_planned_exports(&self, plan: &Plan, i: usize) -> Result<()> {
+        let batch = plan.batches.get(i).ok_or_eyre("missing batch")?;
+        let entries = plan
+            .manifest
+            .batches
+            .get(i)
+            .ok_or_eyre("missing manifest batch")?;
+        let exports = entries
+            .iter()
+            .map(|e| Ok(h::to_u32s(&e.core()?)))
+            .collect::<Result<Vec<_>>>()?;
+        self.check_exports(&batch.indices, exports)
+    }
+    pub fn emit(&mut self, indices: &[usize], max_rows: u64) -> Result<vlean_cert::Certificate> {
+        let last = *indices.iter().max().ok_or_eyre("empty admission batch")?;
+        ensure!(last < self.decls.len(), "unit index outside export");
+        ensure!(
+            indices.iter().collect::<HashSet<_>>().len() == indices.len(),
+            "duplicate unit index"
+        );
+        // Install the external interfaces once. Withhold every selected unit,
+        // including those earlier in export order, until its admission succeeds.
+        self.prefix(last + 1);
+        let units: Vec<_> = indices.iter().map(|&i| &self.decls[i]).collect();
+        for d in &units {
+            for c in members(d) {
+                self.env.consts.remove(&c.name);
+            }
+        }
+        self.env.quot_initialized = self
+            .env
+            .prims
+            .quot
+            .is_some_and(|q| self.env.get(q).is_some());
+        let result = certificate::emit_batch(
+            &mut self.env,
+            &mut self.boundary,
+            units.iter().copied(),
+            usize::try_from(max_rows.min(1 << 24))?,
+        );
+        for d in units {
+            for c in members(d) {
+                self.env.add(c.clone());
+            }
+        }
+        result.map_err(|(e, hit)| if hit { eyre!("over budget") } else { eyre!(e) })
     }
 }
 
@@ -339,7 +384,6 @@ fn units(
         };
         units.push(Unit {
             index,
-            simple: s.decls[indices[&d[0]]].block.is_none(),
             entries,
             cores: ids,
             deps: deps.into_iter().collect(),
@@ -357,64 +401,83 @@ pub(crate) fn core(c: &vlean_refcheck::Core) -> Words {
     ))
 }
 
-// Order batches by their external edges. Splitting a conflicting grouping restores the
-// dependency order of individual units, including implicit checker imports.
-fn order(edges: &[BTreeSet<usize>]) -> (Vec<usize>, Vec<usize>) {
-    let mut live = edges.iter().map(BTreeSet::len).collect::<Vec<_>>();
-    let mut users = vec![vec![]; edges.len()];
-    for (i, ds) in edges.iter().enumerate() {
-        for &d in ds {
-            users[d].push(i)
+// Unit indices follow export order. A newly ready unit can have an in-batch
+// dependency even when the last provider to become available lies elsewhere.
+fn pack(units: &[Unit], selected: &[usize], budget: Budget) -> Result<Vec<Vec<usize>>> {
+    let providers: HashMap<_, _> = selected
+        .iter()
+        .flat_map(|&i| units[i].cores.iter().map(move |&c| (c, i)))
+        .collect();
+    let mut users = vec![Vec::new(); units.len()];
+    let mut pending = vec![0; units.len()];
+    let mut ready = BTreeSet::new();
+    for &i in selected {
+        let deps: BTreeSet<_> = units[i]
+            .deps
+            .iter()
+            .filter_map(|c| providers.get(c).copied())
+            .collect();
+        pending[i] = deps.len();
+        if deps.is_empty() {
+            ready.insert(i);
+        }
+        for d in deps {
+            users[d].push(i);
         }
     }
-    let mut ready = (0..edges.len())
-        .filter(|&i| live[i] == 0)
-        .collect::<BTreeSet<_>>();
-    let mut out = vec![];
-    while let Some(i) = ready.pop_first() {
-        out.push(i);
-        for &u in &users[i] {
-            live[u] -= 1;
-            if live[u] == 0 {
-                ready.insert(u);
+    let mut batches = Vec::new();
+    let mut assigned = 0;
+    while !ready.is_empty() {
+        let mut batch = Vec::new();
+        let mut rows = 0u64;
+        let mut preferred = BTreeSet::new();
+        loop {
+            let fits = |i: &usize| budget.fits(rows.saturating_add(units[*i].rows));
+            let next = preferred
+                .iter()
+                .copied()
+                .find(fits)
+                .or_else(|| ready.iter().copied().find(fits));
+            let Some(i) = next else { break };
+            ready.remove(&i);
+            preferred.remove(&i);
+            batch.push(i);
+            rows += units[i].rows;
+            for &u in &users[i] {
+                pending[u] -= 1;
+                if pending[u] == 0 {
+                    ready.insert(u);
+                    preferred.insert(u);
+                }
             }
         }
+        ensure!(
+            !batch.is_empty(),
+            "ready unit exceeds its individual budget"
+        );
+        assigned += batch.len();
+        batches.push(batch);
     }
-    (out, (0..edges.len()).filter(|&i| live[i] != 0).collect())
+    ensure!(
+        assigned == selected.len(),
+        "cycle between indivisible admission units"
+    );
+    Ok(batches)
 }
 
-fn split_groups(
-    groups: &mut Vec<Vec<usize>>,
-    conflicts: &[usize],
+fn checked_boundary(
+    source: &mut Source,
     units: &[Unit],
-    log: &mut Vec<Vec<String>>,
-) -> Result<()> {
-    let split = conflicts
-        .iter()
-        .copied()
-        .filter(|&i| groups[i].len() > 1)
-        .collect::<HashSet<_>>();
-    ensure!(
-        !split.is_empty(),
-        "cycle between indivisible admission units: {conflicts:?}"
-    );
-    *groups = std::mem::take(groups)
-        .into_iter()
-        .enumerate()
-        .flat_map(|(i, g)| {
-            if split.contains(&i) {
-                log.push(
-                    g.iter()
-                        .map(|&u| units[u].entries[0].name.clone())
-                        .collect(),
-                );
-                g.into_iter().map(|u| vec![u]).collect()
-            } else {
-                vec![g]
-            }
-        })
-        .collect();
-    Ok(())
+    group: &[usize],
+    budget: Budget,
+) -> Result<(Vec<Words>, u64)> {
+    let indices: Vec<_> = group.iter().map(|&i| units[i].index).collect();
+    let cert = source.emit(&indices, budget.recording_limit())?;
+    let checked = vlean_refcheck::check(&cert)?;
+    source.check_exports(&indices, checked.exports.iter().map(core))?;
+    let rows = cert.rules.len() as u64;
+    ensure!(budget.fits(rows), "over budget");
+    Ok((checked.imports.iter().map(core).collect(), rows))
 }
 
 pub fn plan(
@@ -487,7 +550,7 @@ fn select(
 ) -> Result<Plan> {
     budget.validate()?;
     let mut source = (!estimate_only).then(|| Source::new(input)).transpose()?;
-    let units = match &source {
+    let mut units = match &source {
         Some(s) => {
             let groups = s
                 .decls
@@ -516,189 +579,152 @@ fn select(
     }
     let basecores = a.entries.keys().map(h::to_u32s).collect::<HashSet<_>>();
     drop(a);
-    let mut reasons = vec![None; units.len()];
-    let mut cached: HashMap<Vec<usize>, (Vec<Words>, u64)> = HashMap::new();
-    let mut cycles = vec![];
-    loop {
-        let mut available = basecores.clone();
-        let mut excluded = vec![];
-        let mut assumptions = vec![];
-        let mut groups: Vec<Vec<usize>> = vec![];
-        let mut rows = 0;
-        let mut count = 0;
-        for (i, u) in units.iter().enumerate() {
-            if u.cores.iter().all(|c| basecores.contains(c)) {
-                continue;
-            }
-            let dependency = u.deps.iter().any(|d| !available.contains(d));
-            let outside = selection.first.is_some_and(|n| count >= n)
-                || (!selection.names.is_empty()
-                    && !u.entries.iter().any(|e| selection.names.contains(&e.name)));
-            let reason = u
-                .reason
-                .as_ref()
-                .or(reasons[i].as_ref())
-                .cloned()
-                .or_else(|| outside.then(|| "outside selection".into()))
-                .or_else(|| (mode == Mode::Strict && dependency).then(|| "dependency".into()));
-            if let Some(reason) = reason {
-                for (e, c) in u.entries.iter().zip(&u.cores) {
-                    if basecores.contains(c) {
-                        continue;
-                    }
-                    if mode == Mode::Strict {
-                        excluded.push(Refusal {
-                            name: e.name.clone(),
-                            address: Some(e.address),
-                            reason: reason.clone(),
-                        })
-                    } else {
-                        assumptions.push((e.clone(), reason.clone()));
-                        available.insert(*c);
-                    }
-                }
-                continue;
-            }
-            count += 1;
-            let multi = u.simple;
-            if groups
-                .last()
-                .is_none_or(|g| !multi || !units[g[0]].simple || !budget.fits(rows + u.rows))
-            {
-                groups.push(vec![]);
-                rows = 0
-            }
-            groups.last_mut().unwrap().push(i);
-            rows += u.rows;
-            available.extend(&u.cores);
+    let mut available = basecores.clone();
+    let mut excluded = Vec::new();
+    let mut assumptions = Vec::new();
+    let mut selected = Vec::new();
+    let mut singletons = HashMap::new();
+    // Select on the original export prefix. Its dependencies are earlier Lean
+    // declarations; single-unit replay exposes the additional kernel imports.
+    for i in 0..units.len() {
+        let u = &units[i];
+        if u.cores.iter().all(|c| basecores.contains(c)) {
+            continue;
         }
-        let mut restart = false;
-        loop {
-            let mut providers = HashMap::new();
-            for (i, g) in groups.iter().enumerate() {
-                for &u in g {
-                    for &c in &units[u].cores {
-                        providers.insert(c, i);
+        let outside = selection.first.is_some_and(|n| selected.len() >= n)
+            || (!selection.names.is_empty()
+                && !u.entries.iter().any(|e| selection.names.contains(&e.name)));
+        let mut reason = u
+            .reason
+            .clone()
+            .or_else(|| outside.then(|| "outside selection".into()))
+            .or_else(|| {
+                (mode == Mode::Strict && u.deps.iter().any(|c| !available.contains(c)))
+                    .then(|| "dependency".into())
+            });
+        if reason.is_none() {
+            if let Some(src) = &mut source {
+                match checked_boundary(src, &units, &[i], budget) {
+                    Ok((imports, _)) if imports.iter().any(|c| !available.contains(c)) => {
+                        reason = Some("dependency".into());
                     }
+                    Ok((imports, rows)) => {
+                        let u = &mut units[i];
+                        u.deps.extend_from_slice(&imports);
+                        u.deps.sort_unstable();
+                        u.deps.dedup();
+                        u.rows = rows;
+                        singletons.insert(i, (imports, rows));
+                    }
+                    Err(e) => reason = Some(format!("certificate: {e}")),
                 }
             }
-            let mut edges = vec![BTreeSet::new(); groups.len()];
-            let mut splits = vec![];
-            for (i, g) in groups.iter().enumerate() {
-                if !cached.contains_key(g) {
-                    let indices = g.iter().map(|&u| units[u].index).collect::<Vec<_>>();
-                    let expected = g
-                        .iter()
-                        .flat_map(|&u| units[u].cores.iter().copied())
-                        .collect::<Vec<_>>();
-                    let result = (|| {
-                        if estimate_only {
-                            let deps: BTreeSet<_> = g
-                                .iter()
-                                .flat_map(|&u| units[u].deps.iter().copied())
-                                .filter(|c| providers.get(c) != Some(&i))
-                                .collect();
-                            return Ok((
-                                deps.into_iter().collect(),
-                                g.iter().map(|&u| units[u].rows).sum(),
-                            ));
-                        }
-                        let cert = source
-                            .as_mut()
-                            .ok_or_eyre("missing certificate source")?
-                            .emit(&indices)?;
-                        let b = vlean_refcheck::check(&cert)?;
-                        ensure!(
-                            b.exports.iter().map(core).eq(expected),
-                            "export differs from plan"
-                        );
-                        let rows = cert.rules.len() as u64;
-                        ensure!(budget.fits(rows), "over budget");
-                        Ok::<_, eyre::Report>((b.imports.iter().map(core).collect(), rows))
-                    })();
-                    match result {
-                        Ok(v) => {
-                            cached.insert(g.clone(), v);
-                        }
-                        Err(e) if g.len() == 1 => {
-                            reasons[g[0]] = Some(format!("certificate: {e}"));
-                            restart = true;
-                            break;
-                        }
-                        Err(_) => {
-                            splits.push(i);
-                            continue;
-                        }
-                    }
+        }
+        let u = &units[i];
+        if let Some(reason) = reason {
+            for (e, c) in u.entries.iter().zip(&u.cores) {
+                if basecores.contains(c) {
+                    continue;
                 }
-                for c in &cached[g].0 {
-                    if let Some(&j) = providers.get(c) {
-                        edges[i].insert(j);
-                    } else if !available.contains(c) {
-                        if g.len() > 1 {
-                            splits.push(i)
-                        } else {
-                            reasons[g[0]] = Some("dependency".into());
-                            restart = true
-                        }
-                        break;
-                    }
-                }
-            }
-            if restart {
-                break;
-            }
-            if !splits.is_empty() {
-                split_groups(&mut groups, &splits, &units, &mut vec![])?;
-                continue;
-            }
-            let (sorted, blocked) = order(&edges);
-            if !blocked.is_empty() {
-                split_groups(&mut groups, &blocked, &units, &mut cycles)?;
-                continue;
-            }
-            let mut needed: HashSet<_> = groups
-                .iter()
-                .flat_map(|g| cached[g].0.iter().copied())
-                .filter(|c| !providers.contains_key(c) && !basecores.contains(c))
-                .collect();
-            let mut retained = Vec::new();
-            for (e, reason) in assumptions {
-                if needed.remove(&h::to_u32s(&e.core()?)) {
-                    retained.push((e, reason));
+                if mode == Mode::Assume {
+                    assumptions.push((e.clone(), reason.clone()));
+                    available.insert(*c);
                 } else {
                     excluded.push(Refusal {
-                        name: e.name,
+                        name: e.name.clone(),
                         address: Some(e.address),
-                        reason,
+                        reason: reason.clone(),
                     });
                 }
             }
-            ensure!(needed.is_empty(), "missing external premise");
-            let chosen = sorted
-                .into_iter()
-                .map(|i| {
-                    let g = &groups[i];
-                    let (imports, rows) = cached.remove(g).unwrap();
-                    Selected {
-                        indices: g.iter().map(|&u| units[u].index).collect(),
-                        units: g
-                            .iter()
-                            .map(|&u| units[u].entries[0].name.clone())
-                            .collect(),
-                        entries: g
-                            .iter()
-                            .flat_map(|&u| units[u].entries.iter().cloned())
-                            .collect(),
-                        imports,
-                        rows,
-                    }
-                })
-                .collect();
-            return assemble(budget, base, retained, excluded, chosen, cycles)
-                .wrap_err("place ordered batches");
+        } else {
+            selected.push(i);
+            available.extend(&u.cores);
         }
     }
+    let mut groups = pack(&units, &selected, budget)?;
+    groups.reverse();
+    let mut before = basecores.clone();
+    for (e, _) in &assumptions {
+        before.insert(h::to_u32s(&e.core()?));
+    }
+    let mut needed = HashSet::new();
+    let mut chosen = Vec::new();
+    while let Some(g) = groups.pop() {
+        let outputs: Vec<_> = g
+            .iter()
+            .flat_map(|&i| units[i].cores.iter().copied())
+            .collect();
+        let result = if let Some(src) = &mut source {
+            if let [i] = &g[..] {
+                singletons.remove(i).ok_or_eyre("missing replayed unit")
+            } else {
+                checked_boundary(src, &units, &g, budget)
+            }
+        } else {
+            let internal: HashSet<_> = outputs.iter().copied().collect();
+            let imports: BTreeSet<_> = g
+                .iter()
+                .flat_map(|&i| units[i].deps.iter().copied())
+                .filter(|c| !internal.contains(c))
+                .collect();
+            Ok((
+                imports.into_iter().collect(),
+                g.iter().map(|&i| units[i].rows).sum(),
+            ))
+        };
+        let result = result.and_then(|(imports, rows)| {
+            ensure!(
+                imports.iter().all(|c| before.contains(c)),
+                "unavailable external import"
+            );
+            Ok((imports, rows))
+        });
+        let (imports, rows) = match result {
+            Ok(data) => data,
+            Err(e) if g.len() > 1 => {
+                eprintln!(
+                    "bisecting {} units starting at {}: {e}",
+                    g.len(),
+                    units[g[0]].entries[0].name
+                );
+                let mut first = g;
+                let second = first.split_off(first.len() / 2);
+                groups.push(second);
+                groups.push(first);
+                continue;
+            }
+            Err(e) => return Err(e),
+        };
+        needed.extend(imports.iter().copied());
+        before.extend(outputs);
+        chosen.push(Selected {
+            indices: g.iter().map(|&i| units[i].index).collect(),
+            units: g
+                .iter()
+                .map(|&i| units[i].entries[0].name.clone())
+                .collect(),
+            entries: g
+                .iter()
+                .flat_map(|&i| units[i].entries.iter().cloned())
+                .collect(),
+            imports,
+            rows,
+        });
+    }
+    let mut retained = Vec::new();
+    for (e, reason) in assumptions {
+        if needed.remove(&h::to_u32s(&e.core()?)) {
+            retained.push((e, reason));
+        } else {
+            excluded.push(Refusal {
+                name: e.name,
+                address: Some(e.address),
+                reason,
+            });
+        }
+    }
+    assemble(budget, base, retained, excluded, chosen, vec![]).wrap_err("place ordered batches")
 }
 
 #[cfg(test)]
@@ -739,53 +765,38 @@ mod tests {
         Ok(())
     }
     #[test]
-    fn split_cycle_restores_unit_dependency_order() -> Result<()> {
-        // Group {A,C} depends on B through C; B depends on A.
-        let ds = [vec![], vec![0usize], vec![1]];
-        let units = (0..3)
-            .map(|i| Unit {
+    fn greedy_uses_ready_dependencies_and_fills_remaining_space() -> Result<()> {
+        // 0 depends on 3. Of 1 and 2, both ready, 1 is earlier. Once 1
+        // is packed its user 4 takes priority over independent unit 2.
+        // 2 cannot fit the remaining space, but 3 can, releasing 0.
+        let specs: &[(u64, &[usize])] = &[(2, &[3]), (3, &[]), (8, &[]), (2, &[]), (4, &[1])];
+        let word = |i: usize| [i as u32; 8];
+        let mut units: Vec<_> = specs
+            .iter()
+            .enumerate()
+            .map(|(i, &(rows, deps))| Unit {
                 index: i,
-                entries: vec![Entry {
-                    name: i.to_string(),
-                    address: [0; 8],
-                    info: [0; 8],
-                    axioms: vec![],
-                }],
-                cores: vec![],
-                deps: vec![],
-                simple: true,
-                rows: 1,
+                entries: vec![],
+                cores: vec![word(i)],
+                deps: deps.iter().map(|&d| word(d)).collect(),
+                rows,
                 reason: None,
             })
-            .collect::<Vec<_>>();
-        let mut groups = vec![vec![0, 2], vec![1]];
-        let edges = |groups: &[Vec<usize>]| {
-            groups
-                .iter()
-                .enumerate()
-                .map(|(i, g)| {
-                    g.iter()
-                        .flat_map(|&u| &ds[u])
-                        .map(|v| groups.iter().position(|g| g.contains(v)).unwrap())
-                        .filter(|&j| i != j)
-                        .collect()
-                })
-                .collect::<Vec<_>>()
+            .collect();
+        let budget = Budget {
+            rows: 10,
+            memory_mib: 2048,
         };
-        let (_, blocked) = order(&edges(&groups));
-        assert_eq!(blocked, vec![0, 1]);
-        let mut log = vec![];
-        split_groups(&mut groups, &blocked, &units, &mut log)?;
-        let (seq, remaining) = order(&edges(&groups));
-        assert!(remaining.is_empty());
-        assert_eq!(
-            seq.iter()
-                .flat_map(|&i| &groups[i])
-                .copied()
-                .collect::<Vec<_>>(),
-            vec![0, 1, 2]
-        );
-        assert_eq!(log, [["0", "2"]]);
+        let selected: Vec<_> = (0..units.len()).collect();
+        let expected = vec![vec![1, 4, 3], vec![0, 2]];
+        for indices in [&selected[..], &[4, 3, 2, 1, 0][..]] {
+            assert_eq!(pack(&units, indices, budget)?, expected);
+        }
+        units[3].deps.push(word(0));
+        assert!(pack(&units, &selected, budget)
+            .unwrap_err()
+            .to_string()
+            .contains("cycle"));
         Ok(())
     }
     #[test]
@@ -870,3 +881,6 @@ mod tests {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod mixed_tests;

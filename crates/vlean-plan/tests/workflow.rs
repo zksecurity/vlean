@@ -61,6 +61,54 @@ fn opening(m: &Manifest, b: usize, i: usize) -> Result<Opening> {
     })
 }
 
+fn position(manifest: &Manifest, theorem: &str) -> (usize, usize) {
+    manifest
+        .batches
+        .iter()
+        .enumerate()
+        .find_map(|(i, batch)| {
+            batch
+                .iter()
+                .position(|entry| entry.name == theorem)
+                .map(|j| (i, j))
+        })
+        .expect("theorem in fixture")
+}
+
+// Reconstruct the policy from the known PhaseA declarations and the canonical
+// tree shape. The verifier checks these assumptions against the open proof.
+fn policy_prefix(manifest: &Manifest, count: usize) -> Vec<AcceptedNode> {
+    fn tree<T>(
+        items: &[T],
+        out: &mut Vec<AcceptedNode>,
+        leaf: &impl Fn(&T, &mut Vec<AcceptedNode>),
+    ) {
+        if let [item] = items {
+            leaf(item, out);
+        } else {
+            let (l, r) = items.split_at(h::largest_power_of_two_below(items.len()));
+            tree(l, out, leaf);
+            tree(r, out, leaf);
+            out.push(AcceptedNode::Branch);
+        }
+    }
+    let mut out = Vec::new();
+    tree(&manifest.batches[..count], &mut out, &|batch, out| {
+        tree(batch, out, &|e, out| {
+            let axioms: &[&str] = match e.name.as_str() {
+                "baseP" | "throughDelta" | "throughLet" => &["baseP"],
+                "baseProof" | "useAxiom" => &["baseP", "baseProof"],
+                _ => &[],
+            };
+            out.push(AcceptedNode::Entry {
+                declaration: name(&e.name),
+                axioms: axioms.iter().map(|s| name(s)).collect(),
+            });
+        })
+    });
+    out
+}
+
 fn other_key(run: &Path, plan: &Plan) -> Result<Vec<u8>> {
     // A separate transcript key over the same AIRs and roots. Authenticate the sample
     // under that key before using it in the production verifier negative test.
@@ -136,7 +184,7 @@ fn verify_and_resume_phase_a() -> Result<()> {
         &run,
         p("--strict"),
         p("--rows"),
-        p("80"),
+        p("65"),
         p("--memory-mib"),
         p("10240"),
         p("--coverage"),
@@ -153,7 +201,8 @@ fn verify_and_resume_phase_a() -> Result<()> {
         allowed_axioms: vec![name("baseP"), name("baseProof")],
         before: vec![],
     };
-    let mut w = opening(&m, 2, 2)?;
+    let (batch, entry) = position(&m, "useAxiom");
+    let mut w = opening(&m, batch, entry)?;
     let verifier = Verifier::local()?;
     let proof = readproof()?;
     assert!(
@@ -215,34 +264,31 @@ fn verify_and_resume_phase_a() -> Result<()> {
         .unwrap()
         .to_string()
         .contains("or a closed prior"));
-    let premise = |s: &str, axioms: &[&str]| AcceptedNode::Entry {
-        declaration: name(s),
-        axioms: axioms.iter().map(|x| name(x)).collect(),
-    };
-    policy.before.extend([
-        premise("baseProof", &["baseP", "baseProof"]),
-        AcceptedNode::Branch,
-        premise("polyId", &[]),
-        AcceptedNode::Branch,
-        premise("deltaId", &[]),
-        AcceptedNode::Branch,
-    ]);
+    let prefix = h::largest_power_of_two_below(m.batches.len());
+    policy.before = policy_prefix(&m, prefix);
+    let (other_batch, other_entry) = position(&m, "idProof");
+    assert!(other_batch >= prefix);
+    let other_opening = opening(&m, other_batch, other_entry)?;
+    policy.theorem = name("idProof");
     assert_eq!(
-        reject(&policy, &w, &right_proof),
+        reject(&policy, &other_opening, &right_proof),
         "theorem check rests on explicit assumptions"
     );
     let conditional =
-        verifier.verify_allow_assumptions(&export, &policy, &w, &right_proof, None)?;
+        verifier.verify_allow_assumptions(&export, &policy, &other_opening, &right_proof, None)?;
     assert!(conditional.require_unconditional().is_err());
     assert_eq!(conditional.before_basis, "assumptions");
     assert!(conditional.theorem_assumption_index.is_none());
     assert!(conditional.assumed_axioms_missing_self.is_empty());
     assert!(conditional.conditional);
-    assert_eq!(conditional.assumed_triples_in_leaf_order.len(), 4);
+    assert_eq!(
+        conditional.assumed_triples_in_leaf_order.len(),
+        m.batches[..prefix].iter().map(Vec::len).sum::<usize>()
+    );
     for (triple, entry) in conditional
         .assumed_triples_in_leaf_order
         .iter()
-        .zip(m.batches[..2].iter().flatten())
+        .zip(m.batches[..prefix].iter().flatten())
     {
         assert_eq!((triple.address, triple.info), (entry.address, entry.info));
         assert_eq!(
@@ -257,20 +303,16 @@ fn verify_and_resume_phase_a() -> Result<()> {
             )?)
         );
     }
-    // The last link preserves a theorem already present among its seven premises.
-    // Its unary lift supplies a section 7.6 proof of that conditional transition.
-    policy.before.extend([
-        premise("letId", &[]),
-        premise("idProof", &[]),
-        AcceptedNode::Branch,
-        premise("useAxiom", &["baseP", "baseProof"]),
-        AcceptedNode::Branch,
-        AcceptedNode::Branch,
-    ]);
+    // A unary lift of the last link retains the earlier admitted theorem.
+    policy.theorem = name("useAxiom");
+    let last = m.batches.len() - 1;
+    assert!(batch < last);
+    policy.before = policy_prefix(&m, last);
+    let occurrence = m.batches[..batch].iter().map(Vec::len).sum::<usize>() + entry;
     let self_case = |bytes: &[u8]| -> Result<()> {
         let checked = verifier.verify_allow_assumptions(&export, &policy, &w, bytes, None)?;
         ensure!(
-            checked.theorem_assumption_index == Some(6),
+            checked.theorem_assumption_index == Some(occurrence),
             "assumed theorem occurrence"
         );
         ensure!(
@@ -287,7 +329,7 @@ fn verify_and_resume_phase_a() -> Result<()> {
         let l = vlean_link::LinkProver::new(std::sync::Arc::new(k))?;
         let last = Proof::<SC>::decode_from_bytes_using_vk(
             &l.pk.get_vk().inner,
-            &fs::read(run.join("links/3.proof"))?,
+            &fs::read(run.join(format!("links/{last}.proof")))?,
         )?;
         drop(l);
         let (first, _) = vlean_join::generate_keys()?;

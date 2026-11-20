@@ -246,11 +246,13 @@ fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
     let dest = path(p, run, stage, i)?;
     match stage {
         "certificate" => {
+            let mut src = Source::new(input)?;
+            let batch = &p.batches[i];
+            src.check_planned_exports(p, i)?;
             if dest.exists() && read_cert(&dest).and_then(|c| check_cert(p, i, &c)).is_ok() {
                 return Ok(false);
             }
-            let mut src = Source::new(input)?;
-            let cert = src.emit(&p.batches[i].indices)?;
+            let cert = src.emit(&batch.indices, p.budget.recording_limit())?;
             check_cert(p, i, &cert)?;
             publish(&dest, |w| Ok(cert.write(w, Format::Bincode)?))?;
             Ok(true)
