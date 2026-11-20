@@ -366,21 +366,30 @@ fn rejects_eta_without_its_domain_equality() {
     let (mut cert, _) = emit(ETA_DOMAIN, &["witness"]);
     check(&cert).unwrap();
     let eta = row_mut(&mut cert, "defeq-eta");
-    assert_ne!(n(eta, "A"), n(eta, "A_prime"));
-    let rank = eta.fields.remove("premise_2_rank").unwrap();
+    let (a, b, rank) = (n(eta, "A"), n(eta, "A_prime"), n(eta, "premise_2_rank"));
+    assert_ne!(a, b);
+    assert!(rank > 1);
+    eta.fields.remove("premise_2_rank").unwrap();
     assert!(vlean_cert::schema::catalog()
         .validate_rule_shape(eta)
         .is_err());
     reject(&cert, "missing field premise_2_rank");
-    // Keeping the rank key while removing its provider must also fail.
-    eta_restore_without_provider(&mut cert, rank);
-    reject(&cert, "missing ranked premise 2 DefEq");
-}
 
-fn eta_restore_without_provider(cert: &mut Certificate, rank: Field) {
-    let eta = row_mut(cert, "defeq-eta");
-    eta.fields.insert("premise_2_rank".into(), rank);
-    let (a, b, rank) = (n(eta, "A"), n(eta, "A_prime"), n(eta, "premise_2_rank"));
+    // Other consumers can still use the shared provider at its honest rank.
+    let eta = row_mut(&mut cert, "defeq-eta");
+    let unprovided = rank - 1;
+    eta.fields
+        .insert("premise_2_rank".into(), Field::Integer(unprovided));
+    vlean_cert::schema::catalog()
+        .validate_rule_shape(eta)
+        .unwrap();
+    reject(
+        &cert,
+        &format!("(defeq-eta): missing ranked premise 2 DefEq({a}, {b}) at {unprovided}"),
+    );
+
+    // Removing the shared provider itself must also leave an unsatisfied lookup.
+    set(row_mut(&mut cert, "defeq-eta"), "premise_2_rank", rank);
     let len = cert.rules.len();
     cert.rules.retain(|row| {
         !(row.rule.starts_with("defeq-")
@@ -392,7 +401,8 @@ fn eta_restore_without_provider(cert: &mut Certificate, rank: Field) {
                 n(row, "b")
             }) == b)
     });
-    assert!(cert.rules.len() < len);
+    assert_eq!(cert.rules.len() + 1, len);
+    reject(&cert, &format!("DefEq({a}, {b}) at {rank}"));
 }
 
 #[test]

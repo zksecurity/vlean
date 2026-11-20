@@ -621,7 +621,7 @@ fn malformed_witnesses_are_rejected_in_debug_and_cpu_proving() {
     let mut missing_domain = emit(ETA_DOMAIN, &["witness"]);
     let eta = missing_domain
         .rules
-        .iter()
+        .iter_mut()
         .find(|r| r.rule == "defeq-eta")
         .unwrap();
     let (a, b, rank) = (
@@ -630,14 +630,17 @@ fn malformed_witnesses_are_rejected_in_debug_and_cpu_proving() {
         number(eta, "premise_2_rank"),
     );
     assert_ne!(a, b);
-    let rule_count = missing_domain.rules.len();
-    missing_domain.rules.retain(|r| {
-        !(r.rule.starts_with("defeq-")
-            && r.rank == Some(rank)
-            && number(r, "a") == a
-            && number(r, if r.rule == "defeq-eta" { "f" } else { "b" }) == b)
-    });
-    assert!(missing_domain.rules.len() < rule_count);
+    assert!(rank > 1);
+    // Isolate eta's domain lookup while other rows use the shared equality.
+    let unprovided = rank - 1;
+    eta.fields
+        .insert("premise_2_rank".into(), Field::Integer(unprovided));
+    let error = vlean_refcheck::check(&missing_domain)
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains(&format!(
+        "(defeq-eta): missing ranked premise 2 DefEq({a}, {b}) at {unprovided}"
+    )));
     reject(
         "eta without its domain equality",
         &missing_domain,

@@ -5583,6 +5583,11 @@ fixture exercises original and copied members. The lenient inequality and
 equality switches can supply a missing rank to a must-reject case. The fallbacks
 return that rank to the calling row without inserting an invented provider.
 The existing negative tests check the named violated rule or missing premise.
+One such test exposed a shared domain equality between `check-app` and
+`defeq-eta`. Removing its provider makes replay stop at the earlier application.
+The eta negative tests now change only eta's domain-premise rank and require the
+missing equality at that lookup. Native replay also checks the missing field and
+removal of the shared provider.
 The review found the positive type shortcut copies the deciding port's options,
 eager-reduction flag and parameter context.
 
