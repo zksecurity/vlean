@@ -4633,6 +4633,8 @@ candidates reached 14 GiB during K proving. B3 ran within 10 GiB.
 
 ### 10.15 Demonstrations (B4)
 
+This section records the v2 run. Section 10.18 repeats all six demonstrations under the v3 keys.
+
 **Planning.** The `estimate EXPORT DIR` command accepts the same coverage,
 budget, base and selection arguments as `plan`. It reads declaration groups
 and edges through the importer, combines saved row counts and outcome classes,
@@ -5173,6 +5175,43 @@ these points. The string fixture exercises lengths 6 and 7 on opposite sides
 of the inline boundary. The v2 pin record is labelled historical. Decision
 83 retains the owner's original date and wording, and row 86 retains the
 requested drafting attribution.
+
+#### Demonstrations and native theorem checks under v3
+
+All six section 10.15 demonstrations published in `target/s1/`. The runs
+used fresh v3 certificates and an independently constructed roots oracle.
+The native verifier checked 25 theorem openings across 22 packages. Fifteen
+checks were unconditional and ten used their prescribed conditional basis.
+Every reported axiom bound was empty. The five policy and manifest
+must-reject cases returned the expected errors.
+
+| Section 10.15 demonstration | Final package | Batches | Declarations in the manifest | Encoded final proof bytes |
+|---|---|---:|---:|---:|
+| D1 | R0 | 5 | 14 | 333,946 |
+| D2 | Aclosed | 6 | 15 | 333,946 |
+| D3 | Bclosed | 6 | 15 | 333,946 |
+| D4 | combined | 7 | 16 | 333,946 |
+| D5 | finalC | 8 | 17 | 333,946 |
+| D6 | reused | 8 | 17 | 267,722 |
+
+For the five R0 batches the v3 K proof sizes decreased by 400, 704, 416,
+704 and 192 bytes in batch order. A, B and C each decreased by 192 bytes
+at K. Each measured link grew by 544 bytes. K's changed registered trace
+widths and L's extra demands affect the encoded openings. The outer frames
+retained their encoded sizes across all 22 packages, including the embedded
+and mixed-base cases. The stale-context demonstration reused C's certificate
+and K proof under v3 and performed a fresh link. All six final manifests and
+the native policies commit to the new addresses.
+
+The report records commands, timings on the shared host, proof/manifest
+checksums, the per-job v2 and v3 figures and every policy, opening and
+verification outcome. Recheck the saved packages with
+`python3 scripts/b4-recheck.py --root target/s1`, then the same command
+with `--must-reject`. The archived stale-file inventory lists 30,253
+pre-S1 witnesses and related historical output paths. The raw Lean export
+is reusable. The measurement directory was excluded from the inventory.
+[Demonstrations and consumer checks](docs/reports/s1-demonstrations.json)
+[Preserved historical artifact inventory](docs/reports/s1-stale-files.tsv.gz)
 
 ## 11. Witness generation
 
