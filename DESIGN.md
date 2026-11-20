@@ -4865,6 +4865,13 @@ directory under `target/b4/` to `python3 scripts/b4-replay-workers.py`.
 The historical 15-command run at `96b3ce7` did not capture executable hashes.
 The retained final binaries identify the consumer and worker rechecks.
 
+**Acceptance.** The final release workspace suite passed 405 tests with zero
+failures and one ignored external-data link measurement. It took 1,707.85 s
+with eight Rayon threads, eight test threads and a swap-free 10 GiB scope.
+An earlier invocation shared the host with B4 reproductions and reached the
+1,796 s command limit. Format and release all-target Clippy passed.
+[Acceptance records](docs/reports/b4-checks.json)
+
 **Review.** Claude Opus 5.5 reviewed the trusted changes at `7271d36`.
 It found the default API and CLI enforce section 7.6. The opt-in CLI uses
 success status for both accepted outcomes; JSON and stderr identify the
