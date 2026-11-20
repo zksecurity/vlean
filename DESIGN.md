@@ -4480,7 +4480,7 @@ of a supplied link's K pin with the recorded pair. The root check returns an
 roots. Raw assumption triples and the opening trait on that token live under
 `vlean_join::prehashed`. The default `check_prehashed_opening` requires unconditional
 before evidence. Call `check_prehashed_opening_allow_assumptions` to accept an
-opening conditional on the supplied nonempty before tree. The theorem verifier
+opening conditional on a supplied before tree whose root differs from E. The theorem verifier
 performs the export and allowlist checks itself and opens the verified after
 root. Results include the axiom upper bound by name, the policy, the computed
 statement digests, the conditional flag, the assumption-tree interpretation
@@ -4742,16 +4742,21 @@ and C in the second with only And.left as a premise.
 files specify the chosen roots, theorem names and allowed axioms. For a
 conditional check the policy explicitly interprets each before leaf in the
 export. The report retains those premises. The command reconstructs the
-opening from the manifest each time. It reads no intermediate proof.
+opening from the manifest each time. Build the release binaries from the revision
+under review. To reproduce the historical B4 executable selection, set
+`VLEAN_BIN_DIR=target/b4/final-bin`.
 
 ```bash
-export RAYON_NUM_THREADS=8
+set -eu
+export CARGO_TARGET_DIR="$PWD/target" CARGO_BUILD_JOBS=8 RAYON_NUM_THREADS=8
+cargo build --release -p vlean-plan -p vlean-verify
+bin_dir=${VLEAN_BIN_DIR:-target/release}
 check() {
     local dir=target/b4/$1 theorem=$2 batch=$3 entry=$4
     shift 4
-    target/b4/final-bin/vlean-verify "$@" target/c3-native-init.ndjson \
+    "$bin_dir/vlean-verify" "$@" target/c3-native-init.ndjson \
         "$dir/$theorem.policy.json" \
-        <(target/b4/final-bin/vlean-plan opening "$dir/manifest.json" "$batch" "$entry") \
+        <("$bin_dir/vlean-plan" opening "$dir/manifest.json" "$batch" "$entry") \
         "$dir/final.proof"
 }
 check R0 Iff.mp 4 1
