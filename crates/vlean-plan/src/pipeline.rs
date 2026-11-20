@@ -18,7 +18,7 @@ use std::{
 };
 use vlean_cert::{Certificate, Format};
 use vlean_hash as h;
-use vlean_join::{Assumption, Before, Mode, Vk};
+use vlean_join::{prehashed::Assumption, Before, Mode, Vk};
 use vlean_spike::{Engine, F, SC};
 
 fn load(run: &Path) -> Result<Plan> {
@@ -339,7 +339,27 @@ pub fn save_plan(run: &Path, plan: &Plan) -> Result<()> {
 pub fn execute(bin: &Path, input: &Path, run: &Path) -> Result<()> {
     let _lock = lock_run(run)?;
     let plan = load(run)?;
-    ensure!(!plan.nodes.is_empty(), "zero batches: no proof to execute");
+    let final_node = plan
+        .nodes
+        .last()
+        .ok_or_eyre("zero batches: no proof to execute")?;
+    ensure!(
+        final_node.layer != 0
+            && final_node.before == plan.manifest.before_root
+            && final_node.after == plan.manifest.after_root,
+        "planned proof and published roots disagree"
+    );
+    ensure!(
+        plan.batches.len() == plan.manifest.batches.len(),
+        "manifest batch count"
+    );
+    Arena::default().read(&plan.manifest)?;
+    for (i, node) in plan.nodes.iter().enumerate() {
+        ensure!(
+            node.children.iter().all(|&child| child < i),
+            "invalid join order"
+        );
+    }
     // A plan is the durable source from which publication can resume after a partial write.
     publish(&run.join("manifest.json"), |w| {
         Ok(serde_json::to_writer(w, &plan.manifest)?)

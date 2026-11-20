@@ -46,10 +46,21 @@ impl AuthenticatedRoots {
     pub fn basis(&self) -> BeforeBasis {
         self.basis
     }
-    /// Bind a prehashed statement and exhibited axiom list to this authenticated root.
-    /// The caller must independently hash the statement and apply an axiom policy.
-    /// The export-level policy check is provided by the vlean-verify crate.
-    pub fn check_prehashed_opening(
+}
+/// Low-level opening for a caller that has already interpreted the statement and
+/// checked its axiom policy. Use vlean-verify for consumer theorem checks.
+pub trait PrehashedOpening {
+    fn check_prehashed_opening(
+        &self,
+        universes: u64,
+        name: Digest,
+        ty: Digest,
+        exhibited_axioms: &[Digest],
+        path: &[vlean_link::Level],
+    ) -> Result<()>;
+}
+impl PrehashedOpening for AuthenticatedRoots {
+    fn check_prehashed_opening(
         &self,
         universes: u64,
         name: Digest,

@@ -6,8 +6,9 @@ use eyre::{ensure, Result, WrapErr};
 use openvm_stark_backend::proof::Proof;
 use p3_field::PrimeField32;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest as _, Sha256};
 use vlean_hash::{self as h, Digest};
-use vlean_join::{Assumption, Before, JoinKey};
+use vlean_join::{prehashed::Assumption, Before, JoinKey};
 use vlean_spike::SC;
 
 pub type Words = [u32; 8];
@@ -126,6 +127,12 @@ pub struct Verification<'a> {
     pub root: Words,
     pub before_root: Words,
     pub conditional: bool,
+    pub before_basis: &'static str,
+    pub prior_proof_sha256: Option<String>,
+    /// Position among the assumed triples when the very theorem being opened is a premise.
+    pub theorem_assumption_index: Option<usize>,
+    /// Explicit axiom premises whose asserted bound even omits their own address.
+    pub assumed_axioms_missing_self: Vec<&'a Name>,
     pub theorem: &'a Name,
     pub assumptions: &'a [AcceptedNode],
     pub assumed_triples_in_leaf_order: Vec<InterpretedTriple>,
@@ -134,6 +141,63 @@ pub struct Verification<'a> {
     pub allowed_axioms: &'a [Name],
     pub axiom_bound: Vec<&'a Name>,
 }
+impl Verification<'_> {
+    pub fn require_unconditional(&self) -> Result<()> {
+        ensure!(
+            !self.conditional,
+            "theorem check rests on explicit assumptions"
+        );
+        Ok(())
+    }
+}
+fn assumption_index(
+    items: &[InterpretedTriple],
+    statement: &h::AddrInfo,
+    set: Words,
+) -> Option<usize> {
+    items.iter().position(|t| {
+        t.address == h::to_u32s(&statement.address)
+            && t.info == h::to_u32s(&statement.info)
+            && t.axiom_set == set
+    })
+}
+
+fn interpret_before<'a>(
+    export: &Export,
+    before: &'a [AcceptedNode],
+) -> Result<(Vec<Assumption>, Vec<&'a Name>)> {
+    let mut missing_self = vec![];
+    let items = before
+        .iter()
+        .map(|x| {
+            Ok(match x {
+                AcceptedNode::Empty => Assumption::Empty,
+                AcceptedNode::Branch => Assumption::Branch,
+                AcceptedNode::Entry {
+                    declaration,
+                    axioms,
+                } => {
+                    let n = name(declaration)?;
+                    let d = export.interpreted(n)?;
+                    let addresses = axioms
+                        .iter()
+                        .map(|n| export.axiom(name(n)?))
+                        .collect::<Result<Vec<_>>>()?;
+                    if export.is_axiom(n) && !addresses.contains(&d.address) {
+                        missing_self.push(declaration);
+                    }
+                    Assumption::Entry {
+                        address: d.address,
+                        info: d.info,
+                        axiom_set: h::axiom_set(&addresses)?,
+                    }
+                }
+            })
+        })
+        .collect::<Result<Vec<_>>>()?;
+    Ok((items, missing_self))
+}
+
 pub struct Verifier {
     first: JoinKey,
     recursive: JoinKey,
@@ -152,32 +216,7 @@ impl Verifier {
         prior_proof: Option<&[u8]>,
     ) -> Result<Verification<'a>> {
         let root = digest(policy.root)?;
-        let items = policy
-            .before
-            .iter()
-            .map(|x| {
-                Ok(match x {
-                    AcceptedNode::Empty => Assumption::Empty,
-                    AcceptedNode::Branch => Assumption::Branch,
-                    AcceptedNode::Entry {
-                        declaration,
-                        axioms,
-                    } => {
-                        let d = export.interpreted(name(declaration)?)?;
-                        Assumption::Entry {
-                            address: d.address,
-                            info: d.info,
-                            axiom_set: h::axiom_set(
-                                &axioms
-                                    .iter()
-                                    .map(|n| export.axiom(name(n)?))
-                                    .collect::<Result<Vec<_>>>()?,
-                            )?,
-                        }
-                    }
-                })
-            })
-            .collect::<Result<Vec<_>>>()?;
+        let (items, missing_self) = interpret_before(export, &policy.before)?;
         let vk = self.first.proving_key().get_vk();
         let decode = |b: &[u8]| Proof::<SC>::decode_from_bytes_using_vk(&vk.inner, b);
         let proof = decode(proof).wrap_err("final proof does not use the join frame")?;
@@ -192,27 +231,36 @@ impl Verifier {
         };
         let verified = vlean_join::verify_root(&self.first, &self.recursive, &proof, before, root)?;
         let (statement, bound) = check_opening(export, policy, opening, verified.after())?;
+        let triples: Vec<_> = items
+            .iter()
+            .filter_map(|item| match item {
+                Assumption::Entry {
+                    address,
+                    info,
+                    axiom_set,
+                } => Some(InterpretedTriple {
+                    address: h::to_u32s(address),
+                    info: h::to_u32s(info),
+                    axiom_set: h::to_u32s(axiom_set),
+                }),
+                _ => None,
+            })
+            .collect();
         Ok(Verification {
             root: h::to_u32s(&verified.after()),
             before_root: h::to_u32s(&verified.before()),
             conditional: items.iter().any(|x| matches!(x, Assumption::Entry { .. })),
             theorem: &policy.theorem,
             assumptions: &policy.before,
-            assumed_triples_in_leaf_order: items
-                .iter()
-                .filter_map(|item| match item {
-                    Assumption::Entry {
-                        address,
-                        info,
-                        axiom_set,
-                    } => Some(InterpretedTriple {
-                        address: h::to_u32s(address),
-                        info: h::to_u32s(info),
-                        axiom_set: h::to_u32s(axiom_set),
-                    }),
-                    _ => None,
-                })
-                .collect(),
+            before_basis: match verified.basis() {
+                vlean_join::BeforeBasis::Empty => "empty",
+                vlean_join::BeforeBasis::Assumptions => "assumptions",
+                vlean_join::BeforeBasis::Closed => "closed_prior",
+            },
+            prior_proof_sha256: prior_proof.map(|p| format!("{:x}", Sha256::digest(p))),
+            theorem_assumption_index: assumption_index(&triples, &statement, opening.axiom_set),
+            assumed_axioms_missing_self: missing_self,
+            assumed_triples_in_leaf_order: triples,
             address: h::to_u32s(&statement.address),
             info: h::to_u32s(&statement.info),
             allowed_axioms: &policy.allowed_axioms,
@@ -281,6 +329,65 @@ mod tests {
                 );
             }
         }
+        Ok(())
+    }
+    #[test]
+    fn reject_inconsistent_constructor_records() -> Result<()> {
+        let source = include_str!("../../../tests/lean/InitSelected.ndjson");
+        let row = source
+            .lines()
+            .find(|s| s.starts_with(r#"{"inductive""#))
+            .unwrap();
+        let mut valid: serde_json::Value = serde_json::from_str(row)?;
+        let ctor = valid["inductive"]["ctors"][0].clone();
+        for (field, reason) in [
+            ("name", "unlisted"),
+            ("induct", "owner"),
+            ("cidx", "index"),
+            ("numParams", "parameters"),
+            ("numFields", "field count"),
+        ] {
+            let mut v = valid.clone();
+            v["inductive"]["ctors"][0][field] = serde_json::json!(999);
+            let e = Export::read(Cursor::new(source.replace(row, &v.to_string())))
+                .err()
+                .unwrap();
+            assert!(e.to_string().contains(reason), "{e}");
+        }
+        valid["inductive"]["ctors"]
+            .as_array_mut()
+            .unwrap()
+            .push(ctor);
+        assert!(
+            Export::read(Cursor::new(source.replace(row, &valid.to_string())))
+                .err()
+                .unwrap()
+                .to_string()
+                .contains("duplicate")
+        );
+        Ok(())
+    }
+    #[test]
+    fn identify_the_assumed_theorem_by_its_complete_triple() -> Result<()> {
+        let env = Export::read(Cursor::new(include_str!(
+            "../../../tests/lean/PhaseA.ndjson"
+        )))?;
+        let missing = [AcceptedNode::Entry {
+            declaration: vec![Component::Str("baseP".into())],
+            axioms: vec![],
+        }];
+        let (_, inconsistent) = interpret_before(&env, &missing)?;
+        assert_eq!(inconsistent.len(), 1);
+        let th = env.theorem(h::name_str(&h::name_anon(), "useAxiom")?)?;
+        let set = h::to_u32s(&h::axiom_set(&[])?);
+        let mut entries = [InterpretedTriple {
+            address: h::to_u32s(&th.address),
+            info: h::to_u32s(&th.info),
+            axiom_set: set,
+        }];
+        assert_eq!(assumption_index(&entries, &th, set), Some(0));
+        entries[0].axiom_set = [0; 8];
+        assert_eq!(assumption_index(&entries, &th, set), None);
         Ok(())
     }
     #[test]

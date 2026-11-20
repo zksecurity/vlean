@@ -4470,12 +4470,17 @@ three recursive pins from those keys and identifies the allowed initialized
 pairs from the layer and depth. The inspection API compares both limb arrays
 of a supplied link's K pin with the recorded pair. The root check returns an
 `AuthenticatedRoots` value with the accepted before basis and both checked
-roots. Only that value has the low-level opening method. The theorem verifier
+roots. Raw assumption triples and the opening trait on that token live under
+`vlean_join::prehashed`. The theorem verifier
 performs the export and allowlist checks itself and opens the verified after
 root. Results include the axiom upper bound by name, the policy, the computed
 statement digests, the conditional flag, the assumption-tree interpretation
-and its recomputed triples. Any assumed entry, including a theorem, is an
-explicit premise of the result.
+and its recomputed triples. The result records the before basis, the SHA-256 of
+a supplied prior proof, and the position of the opened theorem if it is an
+assumed triple. An assumed axiom whose asserted bound omits its own address
+is listed separately. These are explicit consumer premises under section 7.6.
+The `--require-unconditional` CLI option rejects a result resting on any such
+premises.
 
 **Init dry runs.** The 15 saved scans, their SHA-256 digests, per-reason counts,
 both roots, timings and peak RSS are in `docs/reports/b3-plan-init.json`.
@@ -4600,6 +4605,19 @@ the publication specification at `9e3c922`, then re-checked both at `1743625`.
   independent oracle now expands both M and A, checks imports from each,
   and opens repeated batch leaves by position. The opening CLI accepts
   `opening MANIFEST base INDEX` for a retained base occurrence.
+- The final verifier review at `521deab` identified self-assumed theorems,
+  assumption axiom bounds, inconsistent constructor records, missing before-basis
+  information and easily confused prehashed inputs. The consumer report now
+  identifies an identical theorem premise, names inconsistent axiom-self bounds,
+  and records the basis and prior proof digest. An additional real unary lift
+  exercises self-assumption and the unconditional-only rejection. A section 7.6
+  assumption is the consumer's assertion of a particular triple, including its
+  axiom bound. Replacing that bound with one derived from a different chosen
+  proof would change the premise. Constructor parsing checks one record per
+  listed member, owner, index, shared parameters and field counts against
+  matching recursor rules. The raw digest APIs require an explicit prehashed
+  import. The tests also compare all three assumed fields and check the specific
+  47-AIR link frame rejection.
 
 ## 11. Witness generation
 

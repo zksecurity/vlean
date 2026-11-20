@@ -5,10 +5,12 @@ use std::{
 };
 use vlean_verify::{Export, Verifier};
 fn main() -> Result<()> {
-    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    let mut args = std::env::args_os().skip(1).peekable();
+    let unconditional = args.next_if(|a| a == "--require-unconditional").is_some();
+    let args: Vec<_> = args.collect();
     ensure!(
         (4..=5).contains(&args.len()),
-        "usage: vlean-verify EXPORT POLICY.json OPENING.json FINAL.proof [CLOSED-BASE.proof]"
+        "usage: vlean-verify [--require-unconditional] EXPORT POLICY.json OPENING.json FINAL.proof [CLOSED-BASE.proof]"
     );
     let export = Export::read(BufReader::new(File::open(&args[0])?))?;
     let policy = serde_json::from_reader(File::open(&args[1])?)?;
@@ -20,6 +22,9 @@ fn main() -> Result<()> {
         &fs::read(&args[3])?,
         prior.as_deref(),
     )?;
+    if unconditional {
+        result.require_unconditional()?;
+    }
     println!("{}", serde_json::to_string(&result)?);
     Ok(())
 }

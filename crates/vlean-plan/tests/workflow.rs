@@ -158,11 +158,10 @@ fn verify_and_resume_phase_a() -> Result<()> {
     let left = plan.nodes.last().unwrap().children[0];
     let left_path = run.join(format!("joins/{left}.proof"));
     let left_proof = fs::read(&left_path)?;
-    assert!(
-        !verifier
-            .verify(&export, &policy, &w, &right_proof, Some(&left_proof))?
-            .conditional
-    );
+    let closed = verifier.verify(&export, &policy, &w, &right_proof, Some(&left_proof))?;
+    closed.require_unconditional()?;
+    assert_eq!(closed.before_basis, "closed_prior");
+    assert_eq!(closed.prior_proof_sha256.as_ref().unwrap().len(), 64);
     for invalid_prior in [&right_proof, &proof] {
         assert_eq!(
             verifier
@@ -198,6 +197,10 @@ fn verify_and_resume_phase_a() -> Result<()> {
         AcceptedNode::Branch,
     ]);
     let conditional = verifier.verify(&export, &policy, &w, &right_proof, None)?;
+    assert!(conditional.require_unconditional().is_err());
+    assert_eq!(conditional.before_basis, "assumptions");
+    assert!(conditional.theorem_assumption_index.is_none());
+    assert!(conditional.assumed_axioms_missing_self.is_empty());
     assert!(conditional.conditional);
     assert_eq!(conditional.assumed_triples_in_leaf_order.len(), 4);
     for (triple, entry) in conditional
@@ -206,14 +209,66 @@ fn verify_and_resume_phase_a() -> Result<()> {
         .zip(m.batches[..2].iter().flatten())
     {
         assert_eq!((triple.address, triple.info), (entry.address, entry.info));
+        assert_eq!(
+            triple.axiom_set,
+            h::to_u32s(&h::axiom_set(
+                &entry
+                    .axioms
+                    .iter()
+                    .copied()
+                    .map(h::from_u32s)
+                    .collect::<Vec<_>>()
+            )?)
+        );
+    }
+    // The last link preserves a theorem already present among its seven premises.
+    // Its unary lift supplies a section 7.6 proof of that conditional transition.
+    policy.before.extend([
+        premise("letId", &[]),
+        premise("idProof", &[]),
+        AcceptedNode::Branch,
+        premise("useAxiom", &["baseP", "baseProof"]),
+        AcceptedNode::Branch,
+        AcceptedNode::Branch,
+    ]);
+    let self_case = |bytes: &[u8]| -> Result<()> {
+        let checked = verifier.verify(&export, &policy, &w, bytes, None)?;
+        ensure!(
+            checked.theorem_assumption_index == Some(6),
+            "assumed theorem occurrence"
+        );
+        ensure!(
+            checked.require_unconditional().is_err(),
+            "conditional result accepted as unconditional"
+        );
+        Ok(())
+    };
+    let sample = run.join("assumed-theorem.proof");
+    if fs::read(&sample)
+        .ok()
+        .is_none_or(|buf| self_case(&buf).is_err())
+    {
+        let e = Engine::new(openvm_stark_sdk::config::app_params_with_100_bits_security(
+            24,
+        ));
+        let (_, k) = vlean_circuit::KernelCircuit::new().keygen(&e);
+        let l = vlean_link::LinkProver::new(std::sync::Arc::new(k))?;
+        let last = Proof::<SC>::decode_from_bytes_using_vk(
+            &l.pk.get_vk().inner,
+            &fs::read(run.join("links/3.proof"))?,
+        )?;
+        drop(l);
+        let (first, _) = vlean_join::generate_keys()?;
+        let proof = first
+            .prove(&[last], vlean_join::Mode::Replace(&[]))?
+            .encode_to_vec()?;
+        self_case(&proof)?;
+        fs::write(sample, proof)?;
     }
     policy.before.clear();
     let link = fs::read(run.join("links/0.proof"))?;
     let msg = reject(&policy, &w, &link);
-    assert!(
-        msg == "root PV layout" || msg == "final proof does not use the join frame",
-        "{msg}"
-    );
+    assert_eq!(msg, "final proof does not use the join frame");
     let other = other_key(&run, &plan)?;
     assert!(reject(&policy, &w, &other).contains("root STARK"));
     fs::rename(&left_path, run.join("withheld-join.proof"))?;

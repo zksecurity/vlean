@@ -12,7 +12,10 @@ use p3_field::PrimeCharacteristicRing;
 use p3_matrix::dense::RowMajorMatrix;
 use std::{io::Cursor, sync::Arc};
 use vlean_hash::{self as hash, Digest};
-use vlean_join::{Before, Item, Mode};
+use vlean_join::{
+    prehashed::{Assumption, PrehashedOpening},
+    Before, Item, Mode,
+};
 use vlean_link::{Boundary, Level, LinkProver, Opening};
 use vlean_spike::{agg::ExpectedKeys, Engine, F, SC};
 use vlean_trace::{
@@ -299,7 +302,7 @@ fn closed_init_tree() -> Result<()> {
         "before or after root"
     );
     vlean_join::verify_root(&first, &recursive, &right, Before::Closed(&left), root)?;
-    let entry = |c: &vlean_refcheck::Core| vlean_join::Assumption::Entry {
+    let entry = |c: &vlean_refcheck::Core| Assumption::Entry {
         address: hash::from_u32s(c.address),
         info: hash::from_u32s(c.info),
         axiom_set: hash::from_u32s(c.axioms),
@@ -308,11 +311,11 @@ fn closed_init_tree() -> Result<()> {
     let assumptions = [
         entry(&eq[0]),
         entry(&eq[1]),
-        vlean_join::Assumption::Branch,
+        Assumption::Branch,
         entry(&eq[2]),
-        vlean_join::Assumption::Branch,
+        Assumption::Branch,
         entry(&checked[1].exports[0]),
-        vlean_join::Assumption::Branch,
+        Assumption::Branch,
     ];
     vlean_join::verify_root(
         &first,
@@ -326,7 +329,7 @@ fn closed_init_tree() -> Result<()> {
             &first,
             &recursive,
             &right,
-            Before::Assumptions(&[vlean_join::Assumption::Empty]),
+            Before::Assumptions(&[Assumption::Empty]),
             root
         )
         .unwrap_err()
@@ -529,13 +532,13 @@ fn closed_init_tree() -> Result<()> {
     let moved_before = [
         entry(&eq[0]),
         entry(&eq[1]),
-        vlean_join::Assumption::Branch,
+        Assumption::Branch,
         entry(&eq[2]),
-        vlean_join::Assumption::Branch,
-        vlean_join::Assumption::Empty,
-        vlean_join::Assumption::Branch,
+        Assumption::Branch,
+        Assumption::Empty,
+        Assumption::Branch,
         entry(&checked[3].exports[0]),
-        vlean_join::Assumption::Branch,
+        Assumption::Branch,
     ];
     vlean_join::verify_root(
         &first,

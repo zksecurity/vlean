@@ -70,6 +70,47 @@ fn fields(kind: &str, obj: &Value) -> Result<()> {
     Ok(())
 }
 
+// Every constructor record has one owner and one place in that owner's list.
+fn constructor_records(block: &Value) -> Result<()> {
+    let mut expected = HashMap::new();
+    for t in array(&block["types"])? {
+        for (i, n) in numbers(&t["ctors"])?.into_iter().enumerate() {
+            ensure!(
+                expected.insert(n, (t, i)).is_none(),
+                "duplicate constructor membership"
+            );
+        }
+    }
+    let mut field_counts = HashMap::new();
+    for c in array(&block["ctors"])? {
+        let n = num(&c["name"])?;
+        let (owner, i) = expected
+            .remove(&n)
+            .ok_or_eyre("duplicate or unlisted constructor")?;
+        ensure!(
+            c["induct"] == owner["name"] && num(&c["cidx"])? == i as u64,
+            "constructor owner or index"
+        );
+        ensure!(
+            c["numParams"] == owner["numParams"] && c["levelParams"] == owner["levelParams"],
+            "constructor parameters"
+        );
+        field_counts.insert(n, num(&c["numFields"])?);
+    }
+    ensure!(expected.is_empty(), "missing constructor record");
+    for rec in array(&block["recs"])? {
+        for rule in array(&rec["rules"])? {
+            if let Some(&count) = field_counts.get(&num(&rule["ctor"])?) {
+                ensure!(
+                    count == num(&rule["nfields"])?,
+                    "constructor rule field count"
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
 #[derive(Clone, Copy)]
 enum Decl {
     Simple(usize),
@@ -167,6 +208,7 @@ impl Export {
                                     && t["numParams"] == types[0]["numParams"]),
                             "inconsistent mutual block parameters"
                         );
+                        constructor_records(v)?;
                         let mut expected = HashMap::new();
                         for (i, t) in types.iter().enumerate() {
                             let name = s.name(num(&t["name"])?)?;
@@ -214,6 +256,9 @@ impl Export {
     }
     fn name(&self, n: u64) -> Result<Digest> {
         self.names.get(&n).copied().ok_or_eyre("unknown name")
+    }
+    pub(super) fn is_axiom(&self, n: Digest) -> bool {
+        matches!(self.by_name.get(&n), Some(Decl::Simple(i)) if self.declarations[*i].0 == "axiom")
     }
     pub(super) fn axiom(&self, name: Digest) -> Result<Digest> {
         let Some(Decl::Simple(i)) = self.by_name.get(&name) else {

@@ -460,6 +460,14 @@ fn layer_flag_and_unused_slots() {
             }
         }
     }
+    // Isolate the adjacent-child transition in AIR 0 with two live slots.
+    let mut row = key_window(1, 0);
+    row.last = false;
+    row.next = key_window(2, 1).row;
+    row.next[0] = F::ONE;
+    assert_eq!(failures(rec, 0, &row), 1);
+    row.next[5] = F::ONE;
+    assert_eq!(failures(rec, 0, &row), 0);
     let mut link = key_window(0, 0);
     link.pv[0] = F::TWO;
     assert_ne!(failures(rec, 0, &link), 0);
