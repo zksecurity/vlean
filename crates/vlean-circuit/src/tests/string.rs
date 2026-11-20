@@ -824,13 +824,22 @@ fn literal_hash_checks_unicode_scalar_boundaries() {
     let records = Records::from_iter([((Bus::Expr, F::ZERO), expr)]);
     for digit in [0xd7ff, 0xd800, 0xdfff, 0xe000, 0x10ffff, 0x110000] {
         for high in [false, true] {
-            let inputs = Inputs::from_iter([
+            let mut inputs = Inputs::from_iter([
                 ("valid".into(), F::ONE),
                 ("used0".into(), F::ONE),
                 ("digit0".into(), F::from_u32(digit)),
                 ("high0".into(), F::from_bool(high)),
             ]);
             // Recompute every dependent witness column, including comparison limbs.
+            // Supply the full short-string commitment even for an invalid scalar.
+            // The range checks below independently decide scalar validity.
+            let chain = hash::hash_tagged(hash::tag::EXPR_STR, &[1, digit.into()], &[]).unwrap();
+            inputs.extend(
+                chain
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, limb)| (format!("chain.{i}"), limb)),
+            );
             let mut row = header.witness(&inputs, &inputs, &records, &[], true);
             let values = eval_all(&dag.constraints.nodes, &row, &row, &[], true, true);
             assert!(dag
