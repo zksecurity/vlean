@@ -292,7 +292,7 @@ pub struct Decl {
 #[derive(Clone, Debug)]
 pub struct BlockStats {
     pub address: Digest,
-    pub spec_chain: Digest,
+    pub member_specs: Vec<Digest>,
     pub universes: u64,
     pub params: u64,
     pub types: usize,
@@ -1103,9 +1103,9 @@ impl Import {
                 return;
             }
         };
-        let spec_chain = vh::block_spec_chain(&specs).unwrap();
+        let member_specs: Vec<_> = specs.iter().map(|s| vh::ind_spec(s).unwrap()).collect();
         let block =
-            vh::block_address_from_chain(u, num_params, specs.len() as u64, &spec_chain).unwrap();
+            vh::block_address_from_specs(u, num_params, &member_specs).unwrap();
 
         // Axiom set of the whole block: types and constructor types, own constants excluded.
         let mut ax = 0;
@@ -1123,7 +1123,7 @@ impl Import {
         let block_idx = self.blocks.len() as u32;
         self.blocks.push(BlockStats {
             address: block,
-            spec_chain,
+            member_specs,
             universes: u,
             params: num_params,
             types: d.types.len(),
