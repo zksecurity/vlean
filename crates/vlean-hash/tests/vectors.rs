@@ -269,17 +269,18 @@ impl Ctx {
             "node" => put("digest", node(&self.r(&c["left"]), &self.r(&c["right"]))),
             "empty" => put("digest", empty()),
             "export_empty" => put("digest", export_empty()),
-            "tree" => {
+            "tree" | "imports" => {
                 let items: Vec<Digest> = c["items"]
                     .as_array()
                     .unwrap()
                     .iter()
                     .map(|r| self.r(r))
                     .collect();
-                let d = match c["tree"].as_str().unwrap() {
-                    "leaf" => leaf_tree(&items),
-                    "export" => export_tree(&items),
-                    t => panic!("bad tree {t}"),
+                let d = match (c["kind"].as_str(), c["tree"].as_str()) {
+                    (Some("imports"), None) => import_fold(&items).unwrap(),
+                    (Some("tree"), Some("leaf")) => leaf_tree(&items),
+                    (Some("tree"), Some("export")) => export_tree(&items),
+                    _ => panic!("invalid sequence case {c}"),
                 };
                 put("digest", d);
             }
