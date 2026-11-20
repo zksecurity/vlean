@@ -4907,8 +4907,11 @@ and inventory debug dump were corrected in `32d6b0e`. The code review overlooked
 the weight-zero consistency provision specified in 10.10. Commit `b7377f7` handles it.
 
 **Workflow failure and reproduction.** A coordinator run at `368d125` stopped
-after 248 passing tests. The workflow failed after 22.65 s at join 4, also the first
-join in the initial run. Worker stderr and its executable hash were unavailable.
+after 248 passing tests. The workflow failed after 22.65 s. The systemd journal shows
+one sequence of certificate, K and L workers 0–3, then join 4. It failed on the first
+pipeline run, before the test withheld the join for resume. The diagnostic’s
+`units None` comes from indexing the four batches with join node index 4.
+Worker stderr and its executable hash were unavailable.
 The systemd record for `run-p57878-i4264960.scope` at 04:35:33 UTC shows 4.242 s
 and a 549.8 MiB peak. The isolated rerun at `1485f03` passed in 178.87 s using
 the old shared artifacts. During a controlled recheck, replacing a private copy
