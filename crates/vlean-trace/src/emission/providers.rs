@@ -288,6 +288,64 @@ mod tests {
     }
 
     #[test]
+    fn source_and_target_translate_parameters_independently() {
+        let (mut env, _) = crate::env::load(Cursor::new("")).unwrap();
+        let u = env.store.levels.mk(LevelNode::Param(17));
+        let v = env.store.levels.mk(LevelNode::Param(19));
+        let mut ids = Identities::default();
+        let data = Inputs {
+            store: &env.store,
+            locals: &Default::default(),
+            openings: &Default::default(),
+            expressions: &[None],
+            levels: &[None],
+        };
+        let row = RecordedRule {
+            instance: RuleInstance {
+                rule: "linstl-succ".into(),
+                fields: Default::default(),
+                rank: None,
+            },
+            scope: vec![17, 19],
+            source_scope: Some(vec![19, 17]),
+        };
+        let mut translate = |field, level: L| {
+            ids.id(
+                Sort::Level,
+                level.into(),
+                row.field_scope(field).unwrap(),
+                &data,
+            )
+            .unwrap()
+        };
+        assert_ne!(translate("l", u), translate("l_prime", u));
+        assert_eq!(translate("l", v), translate("l_prime", u));
+        assert_eq!(translate("l", 0), translate("l_prime", 0));
+    }
+
+    #[test]
+    fn invalid_intervening_declaration_leaves_the_batch_usable() {
+        let source = r#"{"in":1,"str":{"pre":0,"str":"A"}}
+{"ie":0,"sort":0}
+{"axiom":{"isUnsafe":false,"levelParams":[],"name":1,"type":0}}
+{"in":2,"str":{"pre":0,"str":"bad"}}
+{"thm":{"all":[2],"levelParams":[],"name":2,"type":0,"value":0}}
+{"in":3,"str":{"pre":0,"str":"B"}}
+{"axiom":{"isUnsafe":false,"levelParams":[],"name":3,"type":0}}"#;
+        let mut imported = vlean_import::Import::new();
+        imported.read(Cursor::new(source)).unwrap();
+        let (mut env, units) = crate::env::load(Cursor::new(source)).unwrap();
+        let boundary = Boundary::from_export(&env, &units, &mut imported).unwrap();
+        let mut batch = crate::certificate::Batch::new(boundary);
+        batch.admit_unit(&mut env, &units[0]).unwrap();
+        let before = batch.materialize(&env).unwrap();
+        assert!(batch.admit_unit(&mut env, &units[1]).is_err());
+        assert_eq!(batch.materialize(&env).unwrap(), before);
+        batch.admit_unit(&mut env, &units[2]).unwrap();
+        assert_unique(&batch.materialize(&env).unwrap());
+    }
+
+    #[test]
     fn every_catalogue_rule_has_a_provider_policy() {
         for schema in &vlean_cert::schema::catalog().rules {
             let name = schema.rule.as_str();

@@ -44,6 +44,7 @@ pub(crate) struct Inputs<'a> {
 
 #[derive(Clone, Default, Debug, PartialEq, Eq)]
 pub(crate) struct Identities {
+    active_locals: std::collections::HashSet<E, FxBuildHasher>,
     scopes: IndexSet<Vec<N>, FxBuildHasher>,
     nodes: IndexSet<Node, FxBuildHasher>,
     inputs: IndexMap<(Sort, u64, usize), Id, FxBuildHasher>,
@@ -88,7 +89,12 @@ impl Identities {
                     let var = data.locals.get(&(raw as E)).ok_or_else(|| {
                         KernelError::operational("unmapped kernel free variable".into())
                     })?;
-                    let ty = child(Sort::Expr, var.ty)?;
+                    if !self.active_locals.insert(raw as E) {
+                        return Err(KernelError::operational("cyclic free-variable type".into()));
+                    }
+                    let ty = self.id(Sort::Expr, var.ty.into(), scope, data);
+                    self.active_locals.remove(&(raw as E));
+                    let ty = ty?;
                     if data.openings.contains(&(raw as E)) {
                         Node::Opening(var.level, ty)
                     } else {

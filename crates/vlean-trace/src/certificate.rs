@@ -1159,14 +1159,20 @@ impl<'a> Materializer<'a> {
         roots.sort_unstable();
         roots.dedup();
         let wanted: HashSet<_> = roots.iter().copied().collect();
-        let root_keys: HashMap<_, _> = self
-            .exprs
-            .iter()
-            .filter(|(_, id)| wanted.contains(id))
-            .map(|(key, &id)| (id, key.clone()))
+        // Multiple kernel representatives can denote the same positional wire node.
+        // Pick a deterministic one for opening each requested digest.
+        let mut root_keys = HashMap::new();
+        for (key, &id) in &self.exprs {
+            if wanted.contains(&id) {
+                let chosen = root_keys.entry(id).or_insert(key);
+                *chosen = (*chosen).min(key);
+            }
+        }
+        let openings: Vec<_> = roots
+            .into_iter()
+            .map(|id| (id, root_keys[&id].clone()))
             .collect();
-        for id in roots {
-            let (e, scope) = root_keys[&id].clone();
+        for (id, (e, scope)) in openings {
             let digest = h::to_u32s(&self.digest(e, &scope)?);
             self.cert.rules.push(c::RuleInstance {
                 rule: "digest".into(),

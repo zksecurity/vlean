@@ -349,7 +349,7 @@ impl Recording {
                 ("params", params),
                 ("raw", u64::from(raw)),
             ];
-            let mut rank = r.push(&tc, "open-tele-nil", &base, &[], true)?;
+            let mut rank = r.push(tc, "open-tele-nil", &base, &[], true)?;
             for (index, &binder) in binders.iter().enumerate() {
                 let (pi, red) = if raw {
                     (cursor, None)
@@ -402,7 +402,7 @@ impl Recording {
                                 "telescope does not use the shared parameter",
                             );
                         }
-                        r.get_expr(&tc, params, index, local)?;
+                        r.get_expr(tc, params, index, local)?;
                         if r.occurs(tc, domain, mode.block)? {
                             return Self::unsupported("shared parameter domain mentions the block");
                         }
@@ -428,7 +428,7 @@ impl Recording {
                         ("shared", u64::from(shared)),
                     ]);
                 }
-                rank = r.push(&tc, "open-tele-snoc", &fields, &premises, true)?;
+                rank = r.push(tc, "open-tele-snoc", &fields, &premises, true)?;
                 locals.push(local);
                 prefix = xs;
                 cursor = result;
@@ -478,11 +478,11 @@ impl Recording {
             }
             let block = r.expression_array(members);
             let parameter_array = r.expression_array(params);
-            r.get_expr(&tc, block, i, members[i])?;
+            r.get_expr(tc, block, i, members[i])?;
             let (spine_head, whole) = r.record_spine(tc, e)?;
             debug_assert_eq!(spine_head, head);
             r.provide_structural(
-                &tc,
+                tc,
                 "ind-args-base",
                 &[("params", parameter_array), ("block", block)],
             )?;
@@ -495,7 +495,7 @@ impl Recording {
                 }
                 let xs = r.expression_snoc(prefix, index);
                 r.provide_structural(
-                    &tc,
+                    tc,
                     "ind-args-snoc",
                     &[
                         ("args", xs),
@@ -512,7 +512,7 @@ impl Recording {
             );
             let levels = r.level_array(universes);
             r.provide_structural(
-                &tc,
+                tc,
                 "ind-app",
                 &[
                     ("e", e as u64),
