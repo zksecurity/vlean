@@ -499,10 +499,12 @@ Sections 10.12 and 10.13 record the two implementations and their measurements.
   covers 37,397 declarations in 263 batches. [Measurements and checks](docs/reports/greedy-init-s2/report.md)
 - [x] **S3. Reuse derived facts throughout each certificate.** Share positive
   providers across hooks and declarations. The refilled 3,450-unit root verified
-  in 12 batches and 29.96 minutes. The first-scan strict projection gives 169
-  batches, 37,664 declarations and 8.79 hours. The coordinator stopped the
-  raised-cap tail. Slower emission on nine of the ten largest measured units
-  remains open. [Measurements](docs/reports/certificate-reuse.md)
+  in 12 batches and 29.96 minutes. Strict eligibility of 37,664 declarations comes from
+  the scan at `f62ed46`. The closing recorder reconfirmed 8,142 of its 54,474
+  successes before the coordinator’s cutoff. The measured refill projects to
+  169 batches and 8.79 hours. Slower emission on nine of the ten largest
+  measured units remains open. In six runs of unit 44212 the typing shortcut
+  never reached native re-inference, ruling it out for that unit. [Measurements](docs/reports/certificate-reuse.md)
 - **Cryptographic assessment** of constructor and structured binding and the recursive
   knowledge assumption at arbitrary depth (questions 20 and 23, with the related binding issue in question 22).
 - **Padded-cell planning.** Extend S2’s mixed-batch calibration to additional AIR
@@ -616,8 +618,7 @@ Sections 10.12 and 10.13 record the two implementations and their measurements.
       measurements in `docs/reports/recorder-profile.md` do not set those budgets.
 - [ ] Optimizations chosen from step 5's measurements: interactions per row, lazy import binding,
       cheaper digests, hot-table splitting, a restricted `DefEq` transitivity if needed.
-- [ ] Optimize attempt and rollback search and the scan of rule rows per slot in
-  `Materializer::slot`. Live-row caps bound neither time nor total work. Selected
+- [ ] Optimize attempt and rollback search. Live-row caps bound neither time nor total work. Selected
   mode defaults to no cap. The historical 80-certificate audit found 82.7% repeated
   ranked conclusions. `IsLongestMatchAt.sliceTo` had 42,811 ranked rows and 1,179
   distinct conclusions. A separate full scan found 75 unused ranked rows among

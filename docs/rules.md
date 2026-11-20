@@ -890,8 +890,15 @@ rule has an `Infer` premise.
 **Soundness against lean4lean** (by induction on derivations; `Γ` is the context of section 4):
 
 - `check-fvar`: lean4lean's `bvar` rule after reading the context as a telescope.
-- `check-sort`: `sortDF` with `l ≈ l`. lean4lean requires `l.WF uvars`; admission requires
-  `lpb <= u` for whole declarations, which bounds every level in them.
+- `check-sort`: `sortDF` with `l ≈ l`. For any parameter count at least the judgment’s own
+  `lpb` (including its context), `l.WF` holds at that count. To interpret a derivation,
+  first take a count large enough for every premise. Admission bounds `lpb` of the
+  admitted type and value by `u`. Instantiate with `VLevel.params u`: this fixes
+  parameters below `u` and substitutes `zero` at every higher index, leaving the
+  admitted type and value unchanged. Every replacement is well formed at `u`, so
+  `IsDefEq.instL` and `HasType.instL` preserve the equality and typing judgments
+  throughout the derivation, including premises that mentioned higher parameters.
+  The same argument gives each judgment at any count at least its own `lpb`.
 - `check-const`: `constDF` with `ls = ls'`; the constant fact comes from an import row (valid by
   the batch's hypothesis) or from an admission row of smaller rank (valid by induction), and
   `LInst` is `instL`.

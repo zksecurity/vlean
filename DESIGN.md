@@ -5605,7 +5605,7 @@ Keeping the old 20 groups produced 2,669,424 rows. At eight Rayon threads,
 the cold pipeline took 2,595.49 s (43.26 min) against 3,046.04 s (50.77 min).
 Planning took 247.53 s against 282.86 s. The default verifier accepted
 Nat.add_assoc, Array.ext and Bool.and_assoc with an empty before basis.
-It rejected the mismatched theorem opening. Re-emitting all 17 batches
+Re-emitting all 17 batches
 and the first-35 batch after the implementation review reproduced the exact
 certificates passed to K. [Verified root and stage timings](docs/reports/certificate-reuse/strict-proof.json).
 
@@ -5643,10 +5643,10 @@ ceiling. Planning took 452.52 s with eight Rayon threads, compared with
 The refilled cold pipeline took 1,797.41 s (29.96 min) with eight Rayon threads.
 Including the plan gives 37.50 minutes, compared with 47.38 before refill
 and 55.48 in S2. The verifier accepted the same three theorem openings under
-the default policy. The twelve certificates contained zero repeated conclusions
+the default policy and rejected the mismatched theorem opening. The twelve certificates contained zero repeated conclusions
 and reached rank 3,511. [Refilled proof record](docs/reports/certificate-reuse/refilled-strict-proof.json).
 
-The first S3 scan accepted 54,474 of 58,547 units, representing 55,906 of
+The first S3 scan at `f62ed46` accepted 54,474 of 58,547 units, representing 55,906 of
 59,979 declarations. It found 4,073 resource limits and zero rejections.
 Strict closure leaves out those 4,073 declarations and 18,242 dependents.
 The 36,314 eligible units cover 37,664 declarations. Their singleton volume
@@ -5660,8 +5660,9 @@ and 12.26 hours. The pre-S3 raised-cap records estimated 1,369 batches,
 [First-pass records and projection](docs/reports/certificate-reuse/full-estimate.json).
 
 The coordinator stopped the retries and reconfirmations on 2026-11-20.
-The 856 retained general retry records and 8,142 retained reconfirmations
-are separate from the first-pass estimate. All 30 blockers in the companion
+The closing recorder reconfirmed 8,142 of the 54,474 successes before the cutoff.
+These reconfirmations and the 856 retained general retry records are separate
+from the first-pass estimate. All 30 blockers in the companion
 report's freed-alone ranking were measured on both recorders. Nineteen fit
 and eleven exceed the default row budget on both. Nine of the ten largest
 successful units took longer to emit under the measured loads, despite row

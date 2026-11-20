@@ -41,16 +41,16 @@ The six typical units fell from 55,785 to 53,190 rows, saving exactly 2,595. The
 
 All 17 new S2-selection certificates have zero repeated ordinary conclusions by the standalone wire reader. Their deepest rank is 2,585 (12 bits), compared with 2,340 before. Rechecking the 20 historical packed certificates with the explicit computed projections confirms the original 190,399 repeat count. Certificate workers took 343.99 s in total across the 17 new batches, versus 395.37 s across 20 before, with eight Rayon threads. The new proof workers have eight dedicated logical CPUs while native scan workers use the other eight. [Packed census before](certificate-reuse/packed-before-by-rule.ndjson.gz) and [after](certificate-reuse/packed-after-by-rule.ndjson.gz).
 
-The matched planner selection confirms the companion report's finding about substitution. Term instantiation and universe instantiation together account for 979,774 of the 1,470,922 saved rows (66.6%). The counts include derivations skipped under a reused judgment and the change in batch boundaries.
+The matched planner selection confirms the companion report's finding about substitution. Term instantiation and universe instantiation together account for 977,981 of the 1,470,922 saved rows (66.5%). The counts include derivations skipped under a reused judgment and the change in batch boundaries.
 
 | Rule family on the same 3,450 units | Rows in 20 S2 batches | Rows in 17 S3 batches | Rows saved |
 |---|---:|---:|---:|
-| Term instantiation (`inst-*`) | 2,586,192 | 1,651,875 | 934,317 |
-| Universe instantiation and its level and array helpers (`linst*`) | 146,397 | 100,940 | 45,457 |
-| Reduction (`red-*`) | 478,973 | 311,648 | 167,325 |
-| Typing (`check-*`, `infer-*`) | 311,201 | 157,446 | 153,755 |
-| Abstraction (`abs-*`) | 266,224 | 187,276 | 78,948 |
-| Definitional equality (`defeq-*`) | 85,302 | 66,670 | 18,632 |
+| Term instantiation (`inst-*`) | 2,584,852 | 1,651,875 | 932,977 |
+| Universe instantiation and its level and array helpers (`linst*`) | 145,944 | 100,940 | 45,004 |
+| Reduction (`red-*`) | 478,953 | 311,648 | 167,305 |
+| Typing (`check-*`, `infer-*`) | 310,563 | 157,446 | 153,117 |
+| Abstraction (`abs-*`) | 264,597 | 187,276 | 77,321 |
+| Definitional equality (`defeq-*`) | 85,283 | 66,670 | 18,613 |
 
 ## Large units and blockers
 
@@ -75,7 +75,7 @@ The standalone wire reader counted 3,677,771 distinct ordinary or publication ro
 
 All thirty blockers ranked by declarations freed alone in the companion report completed on both recorders under higher caps. Together they fell from 7,359,123 to 6,979,368 rows (5.2%). The same 19 fit the default budget on both versions. The other 11 still exceed it. Unit 7993, `Array.toList_extract._proof_1_1`, needed a longer retry on each version. Its 568,487 rows and 1,322.98 s of emission fell to 550,480 rows and took 1,805.41 s under the new recorder. Each replay produced the same export root. The ranking by all transitive dependents also counts declarations with several blocking ancestors. [Paired blocker rows, timings and limits](certificate-reuse/blocker-timings.tsv).
 
-A raised wall limit also resolved unit 3681, `ByteArray.utf8DecodeChar?.assemble₃._proof_7`, which has 3,574 transitive dependents. It produced 22,866 rows in 1,859.70 s of emission on one coverage worker with eight Rayon threads. Unit 3564, with 4,622 transitive dependents, fell from 407,185 rows to 402,806. Emission took 1,459.47 s before and 2,172.48 s after with the same thread setting. The export roots matched. These cases fall on opposite sides of the row budget despite both timing out at 1,200 s.
+A raised wall limit also resolved unit 3681, `ByteArray.utf8DecodeChar?.assemble₃._proof_7`, which has 3,574 transitive dependents. It produced 22,866 rows in 1,859.70 s of emission on one coverage worker with eight Rayon threads. Unit 3564, with 4,622 transitive dependents, fell from 407,185 rows to 402,806. Emission took 1,459.47 s before and 2,172.48 s after with the same thread setting. The export roots matched. These cases fall on opposite sides of the row budget.
 
 
 To isolate recorder time, a measurement program loaded the export once and timed `emit_batch` on each group with eight Rayon threads. The first-35 emission took 0.052 s before and 0.056 s after. The 3,450-unit selection took 54.21 s across the 20 old groups, 54.16 s using the new recorder on those **same 20 groups**, and 53.29 s on the 17 groups packed using singleton costs. Fixed grouping alone reduced 4,084,892 rows to 2,669,424 (34.7%). Every fixed-group export commitment matched. The old emitter reproduced all 21 old serialized certificate contents. After the implementation review changes, the final emitter reproduced the exact contents of the new first-35 certificate and all 17 certificates supplied to K. [Per-batch emission observations](certificate-reuse/batch-emission.json).
@@ -99,7 +99,7 @@ The implementation review also checked the test-only rank fallbacks. The existin
 
 ## Unconditional strict root
 
-The matched 3,450 units cover 3,911 declarations. The pipeline created and verified each K, link and join artifact from an empty output directory. The final root was `[1097097418,1269071673,1556422623,753218705,1673030417,30126940,1297721935,1509228897]`. The verifier accepted `Nat.add_assoc`, `Array.ext` and `Bool.and_assoc` in default mode with an empty allowed-axiom list and empty before basis. An opening for a different theorem failed at the theorem-address check. [Proof stages, resource peaks, and verified openings](certificate-reuse/strict-proof.json).
+The matched 3,450 units cover 3,911 declarations. The pipeline created and verified each K, link and join artifact from an empty output directory. The final root was `[1097097418,1269071673,1556422623,753218705,1673030417,30126940,1297721935,1509228897]`. The verifier accepted `Nat.add_assoc`, `Array.ext` and `Bool.and_assoc` in default mode with an empty allowed-axiom list and empty before basis. [Proof stages, resource peaks, and verified openings](certificate-reuse/strict-proof.json).
 
 | Stage, wall seconds at eight Rayon threads | S2 | S3 |
 |---|---:|---:|
@@ -156,7 +156,7 @@ The summed-singleton estimate took 14.00 s. For refilled packing, the 3,450 matc
 
 The coordinator stopped the raised-cap retries and the second pass over first-pass successes. The interrupted general retry retained 856 unit records, including 670 successes, 159 wall limits and 27 live-row limits. All 8,142 retained reconfirmations on the reviewed binary matched the first pass's row count and export root. The progress log reached 10,000 classifications. The temporary SQLite spool also held out-of-order results beyond the retained prefix when the worker stopped. Those individual reconfirmation records are unavailable. Each of the 58,547 original first-pass observations is retained. The partial retries and earlier targeted high-cap runs are evidence about individual units. They do not enter the 37,664-declaration selection. [Retained pass records and summaries](certificate-reuse/scan-passes.tar.gz).
 
-**Open performance item.** Nine of the ten largest measured units took longer to emit on the new recorder, even though each produced fewer rows. Unit 3566 rose from 267.17 to 400.92 s and unit 44212 from 10.99 to 14.55 s. The exception, `Lean.Grind.Ring.OfSemiring.mul_helper`, fell from 19.06 to 10.42 s. The timings used one coverage worker with eight Rayon threads under differing host load. Separating recorder CPU costs from contention on large singletons remains open.
+**Open performance item.** Nine of the ten largest measured units took longer to emit on the new recorder, even though each produced fewer rows. Unit 3566 rose from 267.17 to 400.92 s and unit 44212 from 10.99 to 14.55 s. The exception, `Lean.Grind.Ring.OfSemiring.mul_helper`, fell from 19.06 to 10.42 s. The timings used one coverage worker with eight Rayon threads under differing host load. A follow-up timed six emissions of unit 44212 with the export loaded once, eight Rayon threads on CPUs 8–15 and no competing build or proof job. With the typing shortcut enabled, emission took 13.8581, 14.1609 and 14.3402 s. With a local switch bypassing native re-inference, it took 14.2904, 14.2109 and 14.4115 s. Each certificate had 295,249 rows and passed reference replay outside the timed interval. A counter immediately before the switch and oracle call stayed at zero in all six runs. Native re-inference therefore contributed none of this unit’s emission time. The cause of its slowdown and the cost on other units remain open.
 
 ## Closing checks
 
