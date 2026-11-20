@@ -467,6 +467,8 @@ Sections 10.12 and 10.13 record the two implementations and their measurements.
       (crate `vlean-verify`). Section 10.14 records four Init dry runs, the four-batch
       proof of PhaseA, verification of useAxiom, resume, the two independent reviews
       and their re-checks, and the full workspace result.
+      B3 follow-ups are complete. Section 10.15 records realistic Init estimates,
+      selected plans, exact required premises, verifier opt-in and both native comparisons.
 - [ ] **B4. Demonstrations.** A library from scratch; a library on a proven root; two
       libraries proved independently on one root and combined by Replace; a Rearrange that
       removes a duplicate.

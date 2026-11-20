@@ -4756,6 +4756,97 @@ L's pre-hash agrees even though the recorded kernel pair differs. The production
 key tool reproduced all four section 10.13 pairs.
 [Native checks and pins](docs/reports/b4-checks.json)
 
+**Published proofs.** All selections are strict. Write A for the singleton leaf
+of `And.left`, B for `And.right`, C for `iff_iff_implies_and_implies` and
+N for the accumulator node. Each theorem check below used the pinned full
+`Init` export, an empty axiom allowlist and an opening computed from the
+publication manifest. The untrusted planner and its certificates were absent
+from the native theorem check. The consumer supplies the expected publication
+root and any before premises. The report includes expanded manifests, exact
+commands, proof sizes and digests, batch imports, job times and peaks, and
+the native verifier's output. [Demonstration records](docs/reports/b4-demos.json)
+
+| Demo | Publication and proved transition | CLI theorem checks |
+|---|---|---|
+| D1 | `R0`, E → R0. Five batches admit Nat, And, False and Iff as four complete families, then Iff.mpr and Iff.mp together. The batches have 26, 312, 4, 348 and 257 replayed rule rows. The last imports two earlier entries. All 14 entries are proved from E. | Iff.mp and Iff.mpr |
+| D2 | `A`, R0 → N(R0,A). Its 114-row batch imports two entries. Lift the published J0 to J and extend the base proof to give `Aclosed`, E → N(R0,A). | And.left with 14 explicit premises in A, then unconditionally in Aclosed |
+| D3 | `B`, R0 → N(R0,B). Its 117-row batch imports two entries. The plan, link and proofs consume R0 independently of A. Extending R0 with B also gives `Bclosed` for the duplicate example. | And.right conditionally in B and unconditionally in Bclosed |
+| D4 | `combined`, E → T, where T = N(N(R0,B),A). Binary Replace uses B's lifted conditional proof at the left child of Aclosed. The manifest contains one complete R0. | Iff.mp, And.left and And.right, each opened in combined |
+| D5 | `C`, T → N(T,C). Its 365-row batch imports Iff, And, Iff.intro, And.intro, Iff.mp, Iff.mpr, And.left and And.right. The last two open at R and LR, respectively, from T downwards. Lift and extend to give `finalC`, E → N(T,C). | iff_iff_implies_and_implies conditionally in C and unconditionally in finalC |
+| D6 | `duplicate`, E → U = N(N(R0,A),N(R0,B)). Attach Bclosed on an empty slot beside Aclosed. Link the C batch against U to give `stale`, U → N(U,C), reusing the validated K proof and certificate. Rearrange U using items R, LR, branch to give `dedup`, E → T. | Iff.mp in duplicate, the downstream theorem in stale, and And.right in dedup |
+
+For stale-root reuse, close the already linked proof against the retained
+proof of E → U. Attach the resulting `oldClosed` beside T, then Rearrange
+with L, RR, branch to keep T and C. The resulting `reused` proof authenticates
+the same root as `finalC`, with R0 occurring once. The CLI verified
+`iff_iff_implies_and_implies` unconditionally in both publications. This uses the earlier
+link proof over U through the closed branch. The run demonstrates attachment
+with the proof of the old root available. The conditional proof of U → N(U,C)
+alone would need U to be reconstructed first.
+
+| Demo | New proofs K / L / J0 / J | Sum of proof-job seconds | Largest observed peak GiB |
+|---|---|---:|---:|
+| D1 | 5 / 5 / 3 / 3 | 637.69 | 3.69 |
+| D2 | 1 / 1 / 1 / 2 | 189.65 | 3.49 |
+| D3 | 1 / 1 / 1 / 2 | 231.58 | 3.48 |
+| D4 | 0 / 0 / 0 / 1 | 28.77 | 1.44 |
+| D5 | 1 / 1 / 1 / 2 | 208.53 | 3.49 |
+| D6 | 0 / 1 / 1 / 8 | 364.87 | 3.48 |
+
+Pipeline measurements use each worker's scope peak. Standalone composition
+commands measure process peak RSS and elapsed time including key generation
+and native validation. The rows exclude certificate jobs, cached proof
+checks, final file publication and CLI theorem checks. These are small real
+selections. Whole-Init proving time, capacity for any particular large mixed
+batch, and concurrent production throughput remain unmeasured here.
+
+**Recheck the publications.** Run in Bash at the repository root. The policy
+files specify the chosen roots, theorem names and allowed axioms. For a
+conditional check the policy explicitly interprets each before leaf in the
+export. The report retains those premises. The command reconstructs the
+opening from the manifest each time. It reads no intermediate proof.
+
+```bash
+export RAYON_NUM_THREADS=8
+check() {
+    local dir=target/b4/$1 theorem=$2 batch=$3 entry=$4
+    shift 4
+    target/release/vlean-verify "$@" target/c3-native-init.ndjson \
+        "$dir/$theorem.policy.json" \
+        <(target/release/vlean-plan opening "$dir/manifest.json" "$batch" "$entry") \
+        "$dir/final.proof"
+}
+check R0 Iff.mp 4 1
+check R0 Iff.mpr 4 0
+check A And.left 0 0 --allow-conditional
+check Aclosed And.left 5 0
+check B And.right 0 0 --allow-conditional
+check Bclosed And.right 5 0
+check combined Iff.mp 4 1
+check combined And.left 6 0
+check combined And.right 5 0
+check C iff_iff_implies_and_implies 0 0 --allow-conditional
+check finalC iff_iff_implies_and_implies 7 0
+check duplicate Iff.mp 4 1
+check stale iff_iff_implies_and_implies 0 0 --allow-conditional
+check dedup And.right 5 0
+check reused iff_iff_implies_and_implies 7 0
+```
+
+**Review.** Claude Opus 5.5 reviewed the trusted changes at `7271d36`.
+It found the default API and CLI enforce section 7.6. The opt-in CLI uses
+success status for both accepted outcomes; JSON and stderr identify the
+conditional result. Any non-E root justified by the supplied tree requires
+opt-in, including a tree made of empty nodes with zero entry premises. The
+axiom allowlist applies to the opened theorem; each assumed interface and
+its asserted bound are explicit consumer premises. The historical strict
+flag is a compatibility alias. In response to the review the comparison
+requires its pinned input and checks its SHA-256, the workflow test checks
+the precise default rejection, and the real J0 test asserts both public
+kernel arrays. Sections 7.8, 10.13 and 10.14 distinguish the current behavior
+from the B3 measurements. The depth-zero alternative K test complements
+the key-propagation cases at the other depths in section 10.13.
+
 ## 11. Witness generation
 
 ```
@@ -6942,7 +7033,8 @@ Measured in the pinned Init export, the longest literal has 230 scalars
     - Whether one join may combine Rearrange and Replace.
     - Whether to recommend a convention for the before root of a library with several
       dependencies (none is fixed, section 7.5). Section 7.8 specifies the manifest.
-      Section 10.14 records the implementation and the four Init dry runs.
+      Section 10.14 records the four B3 dry runs. Section 10.15 measures independent
+      libraries using N(N(R0,B),A) as their combined root; no layout convention is required.
 
 22. **`node` does not bind two freely chosen children** (found by the B0 worker and
     confirmed by its independent reviewer, 2026-11-19; inversion finding resolved by row 75; binding remains open in question 20). The earlier `node(l, r)` was
@@ -7056,6 +7148,7 @@ Measured in the pinned Init export, the longest literal has 230 scalars
 | 77 | Computational accumulator claim | Interpret P → Q by reduction of exhibited invalid triples and typed openings (sections 5.2 and 7.2). Assume efficient recursive knowledge extraction at arbitrary composition depth and structured binding of declaration encodings as well as accumulator and K-boundary binding. Judge the triples in a common declaration environment: the verifier supplies the theorem statement, K's admission supplies its proof, and the proof's dependencies count against its axiom bound. A conditional verifier authenticates its complete assumption tree (section 7.6). | User, confirmed 2026-11-19 (“heuristic knowledge soundness for recursion is a fine assumption”; “collision resistance, it's a standard assumption in all these kind of recursive systems”) |
 | 78 | B2 long-chain test execution | Keep six successive saturated recursive proofs in the ordinary suite. Run the chain exceeding 256 joins in timed, memory-limited segments with a verified proof carried between them. The accepted statement, pins and depth profile are the same at every saturated lift. | Drafting choice by the B2 worker, 2026-11-19; not reviewed by the user |
 | 79 | Planner and publication | Section 7.8 specifies the versionless manifest with expanded before tree and ordered batches, strict and assume planning, scoped resumable proof jobs and native theorem check. | Drafting choice by the B3 worker, 2026-11-19; not reviewed by the user |
+| 80 | B4 planning and publication | Use importer-only estimates from saved scan records, a configurable K memory budget, exact external assumptions, and explicit opt-in for conditional results. Publish arbitrary composed after trees in postorder with ordered whole-batch references and expanded individual entries. Retain the closed old-root proof for the stale-link demonstration. | Drafting choice by the B4 worker, 2026-11-20; not reviewed by the user |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
 Rows 19 to 21, 23 to 29, 34, 37, 39, 40, 41, 42, 43, 44, 45, 51, 52, 57, and 73 were written into the draft without being put to the user as questions. They are the
@@ -7287,7 +7380,7 @@ assumption elsewhere.
 | Confirmation of the nested block encoding (`docs/hashing.md` section 9, specified as implemented and proposed as final, Appendix A row 52) | the owner's confirmation of decision 38 (row 52; left open on 2026-11-18, assumed meanwhile) (non-nested blocks are fixed by `docs/hashing.md` section 5.2) |
 | General staged admission and recursor construction, inductive reduction and equality, literals, projections, and quotients | milestones M3 and M4 (current telescope opening and closing, hashing, positivity and admission rules are specified in `docs/rules.md`) |
 | Bit widths of identifiers, ranks, strata, fv-levels, and universe-parameter indices; maximum Merkle path length | real values after step 5 (the toy used 10 bits throughout, section 10.3 item 9). Strata no longer exist, and circuit paths have 0 to 256 levels (section 7.1). Section 10.5 proposed 24-bit strata and 0–256 path levels pending full-height sizing. |
-| A recommended layout for several independent base libraries | open, section 14 question 21. Section 7.8 specifies the implemented manifest format. Section 10.14 records the measured examples. |
+| A recommended layout for several independent base libraries | open, section 14 question 21. Section 7.8 specifies the implemented manifest format. Section 10.15 demonstrates one combined layout and duplicate removal. |
 | Kernel key sets for libraries checked under different kernel keys | the user (section 14, question 11) |
 | Library batch time/heap/row budgets beyond the explicit A2 coverage-scan cap (section 11.8) | phase D planner measurements |
 | DSL syntax | roadmap phase D |
