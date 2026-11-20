@@ -788,9 +788,10 @@ fn anchor_has_one_rank_for_both_running_digests() {
 #[test]
 fn swapped_roots_change_the_anchor_demand() {
     let mut f = Fixture::new(0, &payloads(), export_root());
-    f.row::<Statement<F>>(0, 0).imports = ZERO;
-    for i in 0..8 {
-        f.traces[6].common_main.values[5 * i + 4] = F::ZERO;
+    let empty = hash::import_fold(&[]).unwrap();
+    f.row::<Statement<F>>(0, 0).imports = empty;
+    for (i, limb) in empty.into_iter().enumerate() {
+        f.traces[6].common_main.values[5 * i + 4] = limb;
     }
     f.traces[0].public_values.rotate_left(8);
     f.row::<ImportRow<F>>(1, 0).context = f.traces[0].public_values[..8].try_into().unwrap();

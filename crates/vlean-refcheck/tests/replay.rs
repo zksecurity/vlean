@@ -97,7 +97,7 @@ fn honest_batches_match_importer_commitments() {
         let batch = check(&cert).unwrap();
         assert_eq!(batch.exports.len(), names.len());
         assert_eq!(batch.export_root, hash::to_u32s(&root));
-        let mut chain = hash::ZERO;
+        let mut ordered_imports = Vec::new();
         for (opened, replayed) in cert.imports.iter().zip(&batch.imports) {
             let index = importer
                 .decls
@@ -105,13 +105,13 @@ fn honest_batches_match_importer_commitments() {
                 .position(|d| hash::to_u32s(&d.address) == opened.address)
                 .unwrap();
             let imported_core = importer.core(index as u32);
-            chain = hash::compress(&chain, &imported_core);
+            ordered_imports.push(imported_core);
             assert_eq!(
                 (opened.address, opened.info, opened.axioms),
                 (replayed.address, replayed.info, replayed.axioms)
             );
         }
-        assert_eq!(batch.import_chain, hash::to_u32s(&chain));
+        assert_eq!(batch.import_chain, hash::to_u32s(&hash::import_fold(&ordered_imports).unwrap()));
         for format in [Format::Json, Format::Bincode] {
             let mut bytes = vec![];
             cert.write(&mut bytes, format).unwrap();

@@ -65,7 +65,7 @@ fn run() -> Result<()> {
         .verify(&vk, &proof)
         .map_err(|e| eyre::eyre!("verification failed: {e:?}"))?;
     ensure!(proof.public_values[EXPORTS_AIR] == expected_root);
-    ensure!(proof.public_values[IMPORTS_AIR] == vlean_hash::ZERO);
+    ensure!(proof.public_values[IMPORTS_AIR] == vlean_hash::import_fold(&[])?);
     proof.encode(&mut File::create(output)?)?;
     println!(
         "{theorem}: verified, 0 imports, {} admissions in closure",
