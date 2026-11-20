@@ -160,7 +160,7 @@ per recursor info.
 | 86 | `EXPORT_EMPTY` | | |
 | 87 | `IMPORTS` | count n | n cores in occurrence order |
 
-Tags 7 to 15, 28 to 31, 35 to 47, 58 to 63, 74 to 79, and 91 and above are reserved. Section 4.1 allocates 27, 57, 73 and 88–90 to G1.
+Tags 7 to 15, 28 to 31, 35 to 47, 58 to 63, 74 to 79, 88 to 89, and 91 and above are reserved. Section 4.1 allocates 27, 57, 73 and 90 to G1.
 
 ### Header counts and arities
 
@@ -295,49 +295,31 @@ below are normative. They extend v3 only at the judgment boundary.
 
 | Tag | Object | Fields | Payload in absorption order |
 |---|---|---|---|
-| 27 | EXPR_LOCAL | telescope position i | empty |
+| 27 | EXPR_FVAR | fv-level d | open digest of carried type |
 | 57 | ADDR_FACT | none | fact digest |
 | 73 | INFO_FACT | none | empty |
-| 88 | LOCAL_DECL | fv-level d | open digest of carried type |
-| 89 | LOCAL_LIST | length n | n LOCAL_DECL digests in position order |
-| 90 | FACT | kind, left offset, right offset | LOCAL_LIST, left operand, right operand |
+| 90 | FACT | kind, left offset, right offset | left operand, right operand |
 
 FACT is a tagged fact over ordered digests. K accepts exactly kinds 1 Check,
 2 Infer, 3 Red, 4 DefEq and 5 LvlLeq. Kinds 1–4 take two expression
 digests in catalog order and require zero offsets. Kind 5 takes two ordinary
-level digests and their respective natural offsets, and requires n=0. Future
+level digests and their respective natural offsets. Future
 facts require an assigned kind and checked operand schema. If they need a
 different arity, assign a new payload encoding without changing the CORE.
-All counts, offsets, levels and positions obey section 2 and the K range
-checks. The extra header domains are bounded by R for 27, 88 and 89, one
-each for 57 and 73, and 4+R² for 90 (R as in section 3). The first block is
-ZERO at 27 and 73, otherwise a checked typed digest (ZERO for an empty list).
+All fields obey section 2 and K's range checks. The header domains are bounded
+by R−1 for tag 27 (fvb=d+1 is checked), one each for 57 and 73, and 4+R²
+for 90. Tag 73 absorbs ZERO. The other three absorb checked digests.
 
-A fact has one telescope shared by both operands and all carried types.
-Positions start at zero. Order entries by nondecreasing fv-level. Ties can be
-ordered either way by the producer. The consumer uses that same order. At
-each position the local witness names one expression identifier of kind
-fvar(d,A). Bind its level and the hash of A using earlier positions, and
-require lbr(A)=0 and fvb(A)≤d. A type can thus use only strictly lower levels.
-Require a one-to-one match between positions and exactly the local fvar ids
-reachable from either operand, following fvar types recursively. Reject
-unused entries. A lookup key includes the boundary occurrence and its
-position (and the inverse by local id). Reuse of a digest computation for an
-open node must be scoped to the same assignment of positions.
-
-In judgment mode use section 4's ordinary expression and level encodings
-recursively, except that a free occurrence hashes to hash(H(27,i); empty)
-using that identifier's position. Binders still hash lexical de Bruijn
-indices. Each expression operand must have lbr=0. Projection owners and
-constants use authenticated public addresses in normal mode. No self mode,
-local id, rank, parameter name or reduction witness enters the encoding.
-Universe parameter indices refer to the same positions throughout the fact;
-every assignment is allowed. There is no ambient universe-count field. A
-consumer matches the indices literally, including those in the telescope.
-No implicit level substitution, parameter permutation or normalization occurs.
-
-Let T be hash(H(89,n); the n ordered entry digests) and F be
-hash(H(90,kind,kl,kr); T, left, right). The judgment triple is
+Use section 4's ordinary recursive level and expression encodings. For a
+free-variable row fvar(d,A) bind its fields by lookup and compute
+hash(H(27,d); open-digest(A)). Its carried type has lbr=0 and fvb≤d.
+Strict child order terminates hashing. Thus equal type digests bind recursively
+equal structural types under the section 2 assumption, independently of IDs.
+A closed term has its usual digest. The declaration and block digest paths
+keep their closed-term guards. No EXPR_SELF is permitted in a judgment opening.
+Both top-level expression operands have lbr=0. Universes are positional in
+both operands and the entire transitive support; no implicit instantiation or
+normalization occurs. Let F = hash(H(90,kind,kl,kr); left, right).
 
 ```
 address = hash(H(57); F)
@@ -351,7 +333,7 @@ section 2. CORE, LEAF, both canonical trees and the counted occurrence fold
 keep their v3 encodings. Declaration address and info openings use their
 original tags and closed expression mode. G1 vectors must include a closed
 fact, an open dependent type with a same-level tie, repeated occurrences of
-one variable, changed sharing of store nodes, a changed telescope mapping,
+one variable, duplicate rows for the same carried type, different levels or types,
 and LvlLeq with unequal nonzero offsets.
 
 ## 5. Declarations

@@ -1905,62 +1905,66 @@ blocks exceed budget. These are unit estimates before strict dependency closure.
 [Certificate measurements](docs/reports/judgment-census/twelve-certificates.md).
 [Coverage and limitations](docs/reports/judgment-census/coverage.md).
 
-**Open terms and identity.** Preserve section 8.5's locally nameless rules.
-A free variable in a piece is identified by its expression id. Distinct ids
-may have the same fv-level and the same type. The tempting encoding of just
-that pair would let a consumer read a reduction of (λ z. x) x to x as a
-reduction to a distinct y. Identifying x and y throughout the calculus also
-changes the meaning of the field membership test in inductive admission:
-Contains([y],x) reports false for unequal ids. A missed match there can
-restrict elimination. More immediately, identifying these ids would accept the
-split-variable import itself. Preserve the distinct-entry context interpretation
-and use an ordered telescope at the boundary. It is local to this fact opening;
-ordinary K rules and buses require no telescope.
+**Open terms and identity (decision 94).** Each store node denotes the term
+it represents structurally. An identifier selects a row and carries no meaning
+of its own. Interpret fvar(d,A) as the variable with fv-level d and the
+recursively represented type A. Thus fvar(3,5) and fvar(3,9) denote one
+variable when rows 5 and 9 represent the same type. Syntactic equality here
+uses the positional parameters and addressed declarations of section 6.
+Convertible but differently encoded types can distinguish variables. Determine
+the keys before interpreting universe parameters. Assign one context entry to
+each distinct key in the transitive support, including carried types, in order
+of fv-level, breaking ties arbitrarily. lbr(A)=0 and fvb(A)≤d put every
+dependency strictly earlier. Well-formedness requires each carried type to be
+a type in the preceding context. We quantify only over the reached support and
+allow arbitrary well-formed extensions. No context data or uniqueness check
+is added to K. The recorder can share equal nodes.
 
-Order the exact transitive support of the two operands by nondecreasing
-fv-level, with a producer-chosen order within ties. For each boundary occurrence
-on each side check an injective correspondence from its positions onto exactly
-the reachable local fvar ids. Include occurrences in carried types. Require
-lbr=0 for both expression operands, and for every fvar(d,A) require lbr(A)=0
-and fvb(A)≤d. Types use earlier positions. Unused telescope entries are
-forbidden: an ill-formed extra assumption could render the assertion vacuous.
-Realize the positions as distinct entries of any well-formed target context,
-in order of levels, allowing either order at ties, and translate lexical binders
-at their original depths. Induction on level for carried types and on syntax
-for operands gives the same translation at export and import. All occurrences
-of a position use one local id. Weakening admits unrelated context entries.
-For Check, Infer and Red require every position reached from the second
-operand to be reached from the first. For DefEq use their union. The ordinary
-fresh-level, closing and support arguments are detailed in docs/rules.md §4.
+For example the reduction of (λ z. x) x to x may be read using different
+local ids for the two occurrences of x. They still denote one variable.
+Changing the second occurrence to a different level or structural type changes
+the opening. Opening a binder uses a level above all old support; closing by
+id succeeds only if its fvb check excludes every surviving copy at that level.
+An id match always suffices for term equality. A missed match by id can cost a
+derivation. In inductive admission Contains reports exact *id* membership.
+The minor type contains every result index, and closing it over the fields
+would leave an unmatched copy at the field level. Such a copy cannot reach a
+completed seal. Section 4 of docs/rules.md gives the family-by-family argument.
+The soundness argument interprets conditional rules directly in this context:
+identifying variables can make a formerly ill-typed subject well-typed, so
+substitution into the old conditional statement alone would not suffice.
 
-**Encoding.** Write H(t,...) for an eight-limb header padded with zeros;
-hash starts there and absorbs one digest per compression, or absorbs ZERO once
-for an empty payload (decision 83). Encode open terms with the normal expression
-tags, except that a local at position i is hash(H(27,i); empty). Constants,
-projection owners, lexical indices and universes retain their ordinary encodings.
-Parameters bind by position, with one assignment for both operands and all local
-types. There is no implicit instantiation at the boundary. Hash the telescope
-as T = hash(H(89,n); n ordered entries), each entry hash(H(88,d); open type).
-For the two ordered operand digests L and R set F = hash(H(90,k,a,b); T,L,R).
-Kind k is 1 Check, 2 Infer, 3 Red, 4 DefEq or 5 LvlLeq. The first four take
-expression digests and a=b=0. LvlLeq takes level digests, T empty-list digest,
-and a,b the left and right natural offsets. Reject unassigned kinds. Further
-schemas can be assigned kind codes under the same outer format.
-The address is hash(H(57); F), info is hash(H(73); empty), and the axiom field
-is the ordinary empty AXSET digest. Use CORE(address,info,axioms) and LEAF as
-in 6.5. No local id or rank is hashed. The original declaration hashes do not
-change.
+**Encoding.** Write H(t,...) for a zero-padded eight-limb header; start there
+and absorb one digest per compression, or ZERO for zero payload items. Use
+normal expression encodings recursively. At a free variable the digest is
+hash(H(27,d); open-digest(A)), reading d and A from that expression row.
+Both expression operands have lbr=0. Lexical bound indices, addressed constants
+and projection owners, and positional universe parameters retain their ordinary
+encodings. One assignment covers both operands and their local types. The
+boundary neither substitutes nor normalizes. Let L,R be the operand digests
+in catalog order and F = hash(H(90,k,a,b); L,R). Kind k is 1 Check, 2 Infer,
+3 Red, 4 DefEq or 5 LvlLeq. The first four take expressions and a=b=0;
+LvlLeq takes ordinary level digests and a,b the natural offsets. Reject other
+kinds until their schemas are specified. The address is hash(H(57); F), info
+is hash(H(73); empty), and the axiom field is the ordinary empty AXSET digest.
+Form CORE(address,info,axioms) and LEAF as in 6.5. The outer entry format
+supports additional typed facts. Declaration encodings remain closed.
 
 **Binding and scope.** For every constant or projection owner reached through
 either operand, including a local's type, bind the slot and address to an
 authenticated public declaration. On import require a declaration import for
-that slot at rank zero. On export permit such an import or a completed public
+that slot at rank zero. Interpret the address closure in 5.2, including whole
+blocks of reached members, reached quotient packages, and the pinned primitive
+interfaces actually used by rules even when absent from a result. Extensions
+preserve the typing and computation rules of this closure. On export permit such an import or a completed public
 admission available before the boundary lookup. Bare slot digests, block-relative
 self references and private nested copies cannot supply this binding. To keep the
 first circuit's scope check simple, K forbids any judgment boundary in a batch
 that admits an inductive block, including direct and nested blocks. Enforce the
 exclusion on constrained batch data shared by all relevant providers, including
-seals, not a planner flag. A batch may still use ordinary imported inductives.
+seals, independently of planner flags. Section 9.4 quotient admission uses
+fixed public package members and point admissions, with no staged private
+types. The block exclusion does not apply to it. A batch may use imported inductives.
 No rule concluding a judgment can treat an imported conditional result as proof
 of its antecedent. Premise typing and support obligations are those in 8.7 and 5.1.
 
@@ -2043,8 +2047,10 @@ typed openings from the verifier's declaration inputs.
 open it against the after root, or let two pieces assume each other's result
 from E. Export an absent fact, swap its kind, operands or LvlLeq offsets,
 or re-export a rank-zero provider as a locally derived fact. Mutate a carried
-type, split one exported variable across two local identifiers, merge distinct
-variables, or introduce unsupported locals only in a result. Substitute a
+type (including a type reached through another local), or use two different
+levels for occurrences of one exported variable. Conversely, duplicate ids
+for structurally identical variables and duplicate type rows must pass. Require
+rejection of an open term on the closed declaration digest path. Substitute a
 judgment opening for a declaration core and conversely, including in a
 mixed export tree. These are tests of the checked preimages and domain
 separation under the binding assumption. No hash collision need be found.
@@ -2053,7 +2059,7 @@ or carried type), a block admission importing a judgment about its own type,
 an unauthenticated constant slot, a missing proof value, and a false empty
 axiom bound on a theorem whose proof mentions an axiom. Rebuild outer hashes
 after mutations to exercise the inner checks. Test a changed occurrence count,
-a loose bound index, an unused ill-formed telescope entry,
+a loose bound index,
 a leftover or mislabeled judgment in the published layout and an assumed
 judgment in a recomputed base. Distinguish replay/AIR failures from a valid
 conditional K proof whose import has no Link opening.
@@ -8254,7 +8260,7 @@ Measured in the pinned Init export, the longest literal has 230 scalars
 | 91 | S3 recorder identities and operation shortcuts | Translate source and target fields by position, preserve distinct ambient locals, share fresh binder-opening witnesses, and compare the complete typed result before a cross-hook shortcut. Retain the fixed-rank publications and their interval checks. Reserve the largest singleton in a packing proposal and bound speculative replays against measured work. | Drafting choice by the S3 worker, not reviewed by the user |
 | 92 | Implement judgment entries and test focused splits | “instead of writing to the MT the full term, we write 'ghost temporary terms' that we use for the full type checking. For example if checking def eq of two terms is a huge derivation tree, we can do it in one recursive call, record that def eq in a leaf, and then just read it in the upper layers. This plays nicely also with forgetting subtrees, we can forget about ghost terms later once we have done the full type checking of the term.” “Implement the discussed approach. My goal is to have as much as possible Init terms proven. When testing for this, do focused tests on terms that don't fit, or reduce the batch size to split small terms into multiple batches.” Supersedes the implementation hold in row 56. | User, 2026-11-20 |
 | 93 | Judgment boundary | Keep CORE and the section 7 rules. Export the five measured kinds. Authenticate each boundary slot and retain full declaration axiom accounting in the admitting piece. | Coordinator and G0 drafting choices, 2026-11-20 |
-| 94 | Free variables across pieces | Authenticate the positions and types of the exact support telescope by a bijection with local ids at both ends. Preserve distinct-id semantics and the required split-id negative test. | G0 drafting choice after examining the coordinator’s provisional descriptor reading |
+| 94 | Free variables across pieces | Structural identity throughout: the same fv-level and recursively identical carried type denote one variable irrespective of store IDs. “let's just deduplicate them and just say multiple fvar(b, type) mean the same thing”. | User, 2026-11-20 |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
 Rows 19 to 21, 23 to 29, 34, 37, 39, 40, 41, 42, 43, 44, 45, 51, 52, 57, and 73 were written into the draft without being put to the user as questions. They are the
@@ -8284,6 +8290,7 @@ current design, but they can be revisited without the care owed to rows 1 to 18.
 | 18 | Coverage statements Cov(S, C) with a stratum in every leaf, Join and Weaken (rows 5 and 13; Appendix F), with every link proved against the final root. | Replaced by the user on 2026-11-19. The order between batches had to be restored by strata; statements with a before and an after root carry it themselves, and weakening is not needed. |
 | 19 | A sparse Merkle tree keyed by address (rows 67 and 68); a tree of such maps, one per library, with a linear merge of library trees (row 70). | Proposed and then replaced by the user on 2026-11-19. Uniqueness per address is not needed for soundness, an insertion costs about 2 log n node hashes, a map of a new version does not contain the map of the old one, and the rules never look at layers (section 7.7). |
 | 20 | Forbidding pruning in Rearrange. | It needs openings in both directions and protects nothing a verifier relies on (row 72). |
+| 21 | An ordered telescope with an injective correspondence to local identifiers on both sides of each judgment boundary. | Decision 94 makes identity structural. The open-term digest already commits to the full typed support. |
 
 ## Appendix B. References
 

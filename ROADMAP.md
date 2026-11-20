@@ -261,7 +261,7 @@ full Init proof or a multi-hour scan.
 
 - [ ] **G1. Hashing, certificate and native replay.** In `crates/vlean-hash`
   add vectors in Rust and independent Python. In `vlean-cert`, `vlean-refcheck`
-  and the field catalog implement ordered mixed boundaries, scoped open digests
+  and the field catalog implement ordered mixed boundaries, structural open-term digests
   and exact local provider lookup. Exercise old declaration-only inputs.
   Run `cargo test -p vlean-hash -p vlean-cert -p vlean-refcheck` and
   `python3 crates/vlean-hash/vectors/check.py crates/vlean-hash/vectors/vectors.json`. Done when all five kinds round

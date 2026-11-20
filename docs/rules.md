@@ -601,7 +601,10 @@ canonical for an honest one" of `DESIGN.md` section 8.9.
 `ku`, `kv` are small natural offsets (decision 35); `LvlLeq(u, v)` abbreviates
 `LvlLeq(u, 0, v, 0)`.
 
-**Free variables.** A judgment about terms with free variables is read in every well-formed
+**Free variables.** A node denotes its structure. Identifiers only select rows.
+The key of fvar(d,A) is d and the structural type A, recursively, before any
+universe assignment. Duplicate expression or type ids do not create a second
+variable. Two convertible types need not have identical structure. A judgment about terms with free variables is read in every well-formed
 context that contains the variables reached from the terms of the fact through their nodes and
 carried types. Among these variables, the telescope preserves fv-level order. Variables at equal
 levels have types over strictly lower levels, so they can occur in either order. Other entries
@@ -609,7 +612,7 @@ can occur anywhere the telescope stays well-formed. Each carried type must be a 
 context below its entry. Rules create a variable only for a binder
 whose domain is known, or assumed by the reading of the conclusion, to be a type.
 
-**Context extension.** Interpret a term by mapping each free-variable identifier in its
+**Context extension.** Interpret a term by mapping each distinct structural free variable in its
 transitive support to a distinct entry of a well-formed target telescope, preserving the order
 of the used fv-levels. The support includes occurrences inside carried types. At each mapped
 entry the type is the translation of that variable's carried type using the earlier entries.
@@ -625,7 +628,7 @@ The context-extension argument is as follows.
    binder body, gives exactly the lift in lean4lean's `Ctx.LiftN` for each insertion.
    `IsDefEq.weakN` and `HasType.weakN` therefore transport judgments across these insertions.
    A premise quantified over all well-formed realizations of its support can also be applied
-   directly in an ambient telescope by restricting the identifier assignment to that support.
+   directly in an ambient telescope by restricting the structural variable assignment to that support.
 2. For a binder with domain `A`, choose `x = fvar(d, A)` with `d` at least the `fvb` of
    the binder subjects. Their support, including carried types and the domain, has levels
    strictly below `d`. Extend the target telescope by the translated domain and map `x` to
@@ -665,28 +668,21 @@ sub-terms and reducts of its own subjects. Each rule below says which case appli
 
 ### 4.1 Transport across a judgment boundary
 
-The telescope in a fact opening describes only the transitive free-variable
-support of that fact. The judgment bus still has the messages above, without
-a context argument. Give each telescope position a distinct target context
-entry. Compose that realization with the checked inverse map from each local
-fvar id to its position. Induction through carried types is well-founded by
-fv-level. At a variable occurrence both pieces translate to the same lexical
-index, at a binder both increase the depth by one, and at all other nodes
-both interpret the same constructor, literal, level or addressed declaration.
-Thus the local judgments are translations of the same open assertion. The
-support inclusion for Check, Infer and Red transports along this bijection.
-It is an assertion about the syntax even when the judgment is conditional.
-Export needs the existing rank induction and import supplies its base case.
-An unused telescope hypothesis could make a well-formedness condition vacuous;
-check exact support even for a fact with a closed first operand.
+Follow both operands into all carried types. Equality of completed typed
+openings implies structural equality of the operands and their supports
+under the binding assumption. For any well-formed realization assign equal
+keys to the same context entry in both pieces. The translation at a free
+occurrence is then the same index under the same lexical depth. This proves
+transport by induction on the nodes. The support invariant is unconditional,
+including for an ill-typed subject; rank-zero imports supply it as part of
+validity. No assumption about an unused local enters the statement.
 
-**Why a plain (level, type) key is insufficient for this contract.** Consider
-two distinct ids x and y for fvar(d,A). In the current reading they can name
-different entries. A reduction of (λ z. x) x to x could then import as one
-to y. Changing the semantic reading to identify x and y requires checking
-the following rule families.
+For each conditional rule start with a well-typed translated subject (both
+subjects for DefEq). Invert that typing in this very context. Applying the
+ordinary rank induction there avoids reasoning backwards from typing after
+identification to typing before it.
 
-- Store recursion and Inst preserve the proposed structural reading. Levels,
+- Store recursion and Inst commute with structural interpretation. Levels,
   level inequalities and substitutions on closed constant types cannot inspect
   a local id. Check/infer-fvar recover the type in the key. Sort, constant,
   literal, application, projection and let rules read children, types or reducts;
@@ -718,20 +714,39 @@ the following rule families.
   and nested recipes uses the same checked abstraction. ScopeClear follows
   carried types as well as projection owners. A declaration slot, private
   shadow or universe parameter is never compared by a free-variable key.
-- There is a negative identity observation in contains-snoc. In
-  Contains([y],x) the id test computes 0 even though the proposed reading
-  makes y the very same variable as x. FamilyFields uses this bit for
-  visibility of a field among the constructor result indices and the seal uses
-  the accumulated bit to select elimination. A false negative in isolation
-  can restrict elimination; it does not exhibit a false theorem. It does
-  invalidate the unqualified claim that the bit computes exact semantic
-  membership after contraction. More directly the proposed import rule
-  accepts the required split-id negative test by definition.
-
-Keeping the original identifier reading and committing positions avoids both
-a change to the inductive rule invariant and a restriction to certificates
-with one id per descriptor. Equal-level variables of equal type remain usable.
-No new premise is added to the old admission or binder rules.
+- Contains([y],x) returns 0 for distinct ids, even if both denote fvar(d,A).
+  Its literal contract is membership by id. The positive case of FamilyFields
+  therefore witnesses real visibility. For the converse at a completed
+  family-ctor, every result index occurs in Apps(motive,result_indices) in
+  minor_result. ClosePi over fields followed by hypotheses has to abstract
+  every occurrence of the field at d. LocalsAfter separates these binders
+  strictly by level. A distinct id y at the same level cannot be abstracted
+  by a higher hypothesis or by a different field and fails fvb≤d at x.
+  Thus id membership cannot miss a semantically equal variable among the
+  indices at an accepted seal. A standalone Contains row can miss it and
+  must never be used as a proof of structural disequality.
+- For infer-app the typing assumption on the application gives typing of
+  both children. Infer supplies the function type, Red its Pi view, and
+  Inst the translated codomain. For infer-lam and infer-pi inversion makes
+  the domain a type, so the extended context for the fresh key exists;
+  infer-let substitutes the actual typed value. Infer-proj reads the type of
+  the typed target and instantiates the authenticated constructor telescope.
+  The Check forms obtain the corresponding domain and argument facts from
+  positive premises. For defeq-irrel both types come from typed subjects;
+  reducing the first type's sort to Prop and comparing the types allows proof
+  irrelevance. Defeq-red chains through the typed reduct; defeq-app and the
+  binder rules compare typed subexpressions; structure eta checks the typed
+  fields or the zero-field case. No comparison substitutes a prover-selected
+  ill-typed middle term. Reduction starts with the translated well-typed
+  redex. Beta and zeta substitute its own argument or value; delta instantiates
+  the authenticated body. Iota instantiates the closed rule rhs with prefix,
+  fields and tail. For K-like iota no new fields enter the result; eta uses
+  projections of the target. Literal helpers produce closed literals or their
+  fixed expansions, and quotient reduction applies the subject's function
+  to its exposed representative. Transitivity of Red uses preservation at
+  the first step. These are the existing conversion and preservation
+  assumptions (section 7), applied in the realized context. No additional
+  claim about unique typing in Lean is needed.
 
 ## 5. Universe levels
 
@@ -2744,17 +2759,13 @@ Import rows provide exactly the facts the imported info states, about expression
 match it; export rows hash exactly the admitted content.
 
 **Judgment occurrences (G1/G2).** A judgment import takes a typed opening
-as in section 14.3. Prove both directions of the scoped bijection, including
-that every listed position is reached and that every reached fvar uses its
-assigned position in all occurrences and carried types. Use a checked total
-map, for example a table unique on (occurrence, position) and on (occurrence,
-local id), with membership lookups in both directions and a traversal marking
-exactly the nodes reachable from the two roots. Unanchored mark cycles are
-excluded by strict store child order. Authenticate the public declaration
-slots in that traversal, including projection owners. Require both expression
-arguments closed under bound indices and check the result-support inclusion
-for Check, Infer and Red. Compute both operand hashes, telescope and triple
-under the same assignment.
+as in section 14.3. Compute the open digest of each actual operand.
+At an fvar read its level and carried type from that same node and recurse
+on that type. Authenticate public slots including projection owners in the
+transitive traversal. Require lbr=0 on expression operands. The same hash
+works for every copy with that structure. Check, Infer and Red preserve
+structural support by section 4. This invariant is part of the imported
+assertion. No separate support table or uniqueness constraint is required.
 
 ```
 import-J: live judgment occurrence; complete checked opening for J(args);
@@ -3318,10 +3329,9 @@ assumption of the batch.
 Extend the ordered imports to a sum Declaration(old Import) or Judgment(J),
 and exports to Declaration(slot C) or Judgment(J, provider_rank N > 0).
 J carries kind, endpoint IDs (E,E for Check, Infer, Red and DefEq, L,L
-for LvlLeq), kl and kr (zero for expression facts), and the ordered vector
-of local fvar expression IDs for its telescope. Each ID selects the actual
-store row with its level and carried type. Use the same positions throughout
-the two endpoints and all carried types. Local slot openings are the ordinary
+for LvlLeq), and kl and kr (zero for expression facts). The store rows
+determine every free occurrence's level and carried type. Local slot
+openings are the ordinary
 declaration imports or admissions of this certificate. Recompute address,
 info, empty-set digest and core from these fields. If transport includes
 cached digests compare each with its computed value. No free-form core field
