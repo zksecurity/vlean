@@ -5595,6 +5595,17 @@ selection. The independent raised-cap reference estimate is 1,369 batches,
 49,058 declarations and 63.45 hours, alongside S2's 263 batches, 37,397
 declarations and 12.26 hours. [Measurement records](docs/reports/certificate-reuse.md).
 
+The matched strict 3,450-unit, 3,911-declaration selection shrank from 20
+batches and 4,084,892 rows to 17 and 2,613,970. An independent wire reader
+counted zero repeated ordinary conclusions. The deepest rank was 2,585.
+Keeping the old 20 groups produced 2,669,424 rows. At eight Rayon threads,
+the cold pipeline took 2,595.49 s (43.26 min) against 3,046.04 s (50.77 min).
+Planning took 247.53 s against 282.86 s. The default verifier accepted
+Nat.add_assoc, Array.ext and Bool.and_assoc with an empty before basis.
+It rejected the mismatched theorem opening. Re-emitting all 17 batches
+and the first-35 batch after the implementation review reproduced the exact
+certificates passed to K. [Verified root and stage timings](docs/reports/certificate-reuse/strict-proof.json).
+
 ## 11. Witness generation
 
 ```

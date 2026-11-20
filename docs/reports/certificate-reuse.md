@@ -76,3 +76,19 @@ The exhaustive catalogue test assigns 305 of 336 rule names to ordinary conclusi
 | `nested-spec-nil`, `nested-spec-ctor-nil`, `nested-spec-ctor-step`, `nested-spec-member`, `nested-spec-root` | A block emits each step of its specification chain once. The full facts include the accumulated axiom sets and computed digests. |
 
 The implementation review also checked the test-only rank fallbacks. The existing negative tests assert the expected rejection at the named rule or missing premise, which detects a forged case becoming valid or failing at a different check. The type shortcut copies the current native options and parameter scope and requires an existing provider of the full native result.
+
+## Unconditional strict root
+
+The matched 3,450 units cover 3,911 declarations. The pipeline created and verified each K, link and join artifact from an empty output directory. The final root was `[1097097418,1269071673,1556422623,753218705,1673030417,30126940,1297721935,1509228897]`. The verifier accepted `Nat.add_assoc`, `Array.ext` and `Bool.and_assoc` in default mode with an empty allowed-axiom list and empty before basis. An opening for a different theorem failed at the theorem-address check. [Proof stages, resource peaks, and verified openings](certificate-reuse/strict-proof.json).
+
+| Stage, wall seconds at eight Rayon threads | S2 | S3 |
+|---|---:|---:|
+| Plan | 282.86 | 247.53 |
+| Certificate workers | 395.37 | 343.99 |
+| K | 1,154.43 | 933.42 |
+| Link | 712.07 | 589.04 |
+| Join, including lifts | 756.99 | 705.96 |
+| Final verification job | 10.34 | 10.42 |
+| Cold pipeline including worker launches | 3,046.04 | 2,595.49 |
+
+The pipeline saved 450.55 seconds (14.8%). Its comparison excludes the separate plan and consumer-opening checks on both sides. The final S3 proof is 333,946 bytes.

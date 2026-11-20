@@ -1,0 +1,734 @@
+{
+  "rayon_threads": 8,
+  "cpu_affinity": [
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15
+  ],
+  "rows": 2613970,
+  "units": 3450,
+  "exports": 3911,
+  "batches": 17,
+  "before": [
+    561177320,
+    1701734769,
+    482510733,
+    437877422,
+    1693049846,
+    1247740528,
+    1562677254,
+    433906340
+  ],
+  "after": [
+    1097097418,
+    1269071673,
+    1556422623,
+    753218705,
+    1673030417,
+    30126940,
+    1297721935,
+    1509228897
+  ],
+  "plan_seconds": 247.53,
+  "pipeline_seconds": 2595.49,
+  "proof_bytes": 333946,
+  "stage_seconds": {
+    "certificate": 343.985300825,
+    "kernel": 933.417652536,
+    "link": 589.044895177,
+    "join": 705.9560834,
+    "final": 10.420135515
+  },
+  "stage_peak_bytes": {
+    "certificate": 1006567424,
+    "kernel": 7994277888,
+    "link": 4384268288,
+    "join": 4072112128,
+    "final": 592961536
+  },
+  "jobs": [
+    {
+      "created": true,
+      "index": 0,
+      "scope_peak_bytes": 951189504,
+      "seconds": 19.637000498,
+      "stage": "certificate"
+    },
+    {
+      "created": true,
+      "index": 1,
+      "scope_peak_bytes": 946307072,
+      "seconds": 20.038963004,
+      "stage": "certificate"
+    },
+    {
+      "created": true,
+      "index": 2,
+      "scope_peak_bytes": 879755264,
+      "seconds": 18.772584148,
+      "stage": "certificate"
+    },
+    {
+      "created": true,
+      "index": 3,
+      "scope_peak_bytes": 995467264,
+      "seconds": 19.657632081,
+      "stage": "certificate"
+    },
+    {
+      "created": true,
+      "index": 4,
+      "scope_peak_bytes": 1005363200,
+      "seconds": 20.201398544,
+      "stage": "certificate"
+    },
+    {
+      "created": true,
+      "index": 5,
+      "scope_peak_bytes": 874573824,
+      "seconds": 18.366777318,
+      "stage": "certificate"
+    },
+    {
+      "created": true,
+      "index": 6,
+      "scope_peak_bytes": 903237632,
+      "seconds": 19.142406963,
+      "stage": "certificate"
+    },
+    {
+      "created": true,
+      "index": 7,
+      "scope_peak_bytes": 906174464,
+      "seconds": 21.669300094,
+      "stage": "certificate"
+    },
+    {
+      "created": true,
+      "index": 8,
+      "scope_peak_bytes": 967057408,
+      "seconds": 22.087864928,
+      "stage": "certificate"
+    },
+    {
+      "created": true,
+      "index": 9,
+      "scope_peak_bytes": 909975552,
+      "seconds": 19.803201041,
+      "stage": "certificate"
+    },
+    {
+      "created": true,
+      "index": 10,
+      "scope_peak_bytes": 955375616,
+      "seconds": 20.75395414,
+      "stage": "certificate"
+    },
+    {
+      "created": true,
+      "index": 11,
+      "scope_peak_bytes": 999960576,
+      "seconds": 21.477727196,
+      "stage": "certificate"
+    },
+    {
+      "created": true,
+      "index": 12,
+      "scope_peak_bytes": 1006567424,
+      "seconds": 19.889638036,
+      "stage": "certificate"
+    },
+    {
+      "created": true,
+      "index": 13,
+      "scope_peak_bytes": 906887168,
+      "seconds": 22.159072981,
+      "stage": "certificate"
+    },
+    {
+      "created": true,
+      "index": 14,
+      "scope_peak_bytes": 1001697280,
+      "seconds": 19.951508655,
+      "stage": "certificate"
+    },
+    {
+      "created": true,
+      "index": 15,
+      "scope_peak_bytes": 992972800,
+      "seconds": 20.698026154,
+      "stage": "certificate"
+    },
+    {
+      "created": true,
+      "index": 16,
+      "scope_peak_bytes": 912441344,
+      "seconds": 19.678245044,
+      "stage": "certificate"
+    },
+    {
+      "created": true,
+      "index": 0,
+      "scope_peak_bytes": 4430737408,
+      "seconds": 47.198350092,
+      "stage": "kernel"
+    },
+    {
+      "created": true,
+      "index": 1,
+      "scope_peak_bytes": 7646580736,
+      "seconds": 55.88100856,
+      "stage": "kernel"
+    },
+    {
+      "created": true,
+      "index": 2,
+      "scope_peak_bytes": 4329963520,
+      "seconds": 47.340882337,
+      "stage": "kernel"
+    },
+    {
+      "created": true,
+      "index": 3,
+      "scope_peak_bytes": 7690170368,
+      "seconds": 55.175846091,
+      "stage": "kernel"
+    },
+    {
+      "created": true,
+      "index": 4,
+      "scope_peak_bytes": 7701921792,
+      "seconds": 56.308445532,
+      "stage": "kernel"
+    },
+    {
+      "created": true,
+      "index": 5,
+      "scope_peak_bytes": 4341972992,
+      "seconds": 48.405679266,
+      "stage": "kernel"
+    },
+    {
+      "created": true,
+      "index": 6,
+      "scope_peak_bytes": 7514828800,
+      "seconds": 54.7438942,
+      "stage": "kernel"
+    },
+    {
+      "created": true,
+      "index": 7,
+      "scope_peak_bytes": 7532273664,
+      "seconds": 55.959480723,
+      "stage": "kernel"
+    },
+    {
+      "created": true,
+      "index": 8,
+      "scope_peak_bytes": 7713533952,
+      "seconds": 55.93270638,
+      "stage": "kernel"
+    },
+    {
+      "created": true,
+      "index": 9,
+      "scope_peak_bytes": 7671885824,
+      "seconds": 56.97717771,
+      "stage": "kernel"
+    },
+    {
+      "created": true,
+      "index": 10,
+      "scope_peak_bytes": 7695024128,
+      "seconds": 55.858674311,
+      "stage": "kernel"
+    },
+    {
+      "created": true,
+      "index": 11,
+      "scope_peak_bytes": 7690457088,
+      "seconds": 57.397712543,
+      "stage": "kernel"
+    },
+    {
+      "created": true,
+      "index": 12,
+      "scope_peak_bytes": 7994277888,
+      "seconds": 58.787522302,
+      "stage": "kernel"
+    },
+    {
+      "created": true,
+      "index": 13,
+      "scope_peak_bytes": 7593095168,
+      "seconds": 57.165790472,
+      "stage": "kernel"
+    },
+    {
+      "created": true,
+      "index": 14,
+      "scope_peak_bytes": 7712460800,
+      "seconds": 57.312496703,
+      "stage": "kernel"
+    },
+    {
+      "created": true,
+      "index": 15,
+      "scope_peak_bytes": 7701630976,
+      "seconds": 56.865622465,
+      "stage": "kernel"
+    },
+    {
+      "created": true,
+      "index": 16,
+      "scope_peak_bytes": 7467122688,
+      "seconds": 56.106362849,
+      "stage": "kernel"
+    },
+    {
+      "created": true,
+      "index": 0,
+      "scope_peak_bytes": 4250624000,
+      "seconds": 34.624948861,
+      "stage": "link"
+    },
+    {
+      "created": true,
+      "index": 1,
+      "scope_peak_bytes": 4257824768,
+      "seconds": 34.811827681,
+      "stage": "link"
+    },
+    {
+      "created": true,
+      "index": 2,
+      "scope_peak_bytes": 4277133312,
+      "seconds": 34.515956823,
+      "stage": "link"
+    },
+    {
+      "created": true,
+      "index": 3,
+      "scope_peak_bytes": 4276723712,
+      "seconds": 34.975502158,
+      "stage": "link"
+    },
+    {
+      "created": true,
+      "index": 4,
+      "scope_peak_bytes": 4221943808,
+      "seconds": 34.269396995,
+      "stage": "link"
+    },
+    {
+      "created": true,
+      "index": 5,
+      "scope_peak_bytes": 4170579968,
+      "seconds": 34.298176151,
+      "stage": "link"
+    },
+    {
+      "created": true,
+      "index": 6,
+      "scope_peak_bytes": 4283805696,
+      "seconds": 34.534073107,
+      "stage": "link"
+    },
+    {
+      "created": true,
+      "index": 7,
+      "scope_peak_bytes": 4251930624,
+      "seconds": 33.880540692,
+      "stage": "link"
+    },
+    {
+      "created": true,
+      "index": 8,
+      "scope_peak_bytes": 4156968960,
+      "seconds": 33.655905457,
+      "stage": "link"
+    },
+    {
+      "created": true,
+      "index": 9,
+      "scope_peak_bytes": 4384268288,
+      "seconds": 37.611993916,
+      "stage": "link"
+    },
+    {
+      "created": true,
+      "index": 10,
+      "scope_peak_bytes": 4269957120,
+      "seconds": 34.930493509,
+      "stage": "link"
+    },
+    {
+      "created": true,
+      "index": 11,
+      "scope_peak_bytes": 4261912576,
+      "seconds": 35.582745874,
+      "stage": "link"
+    },
+    {
+      "created": true,
+      "index": 12,
+      "scope_peak_bytes": 4277432320,
+      "seconds": 35.205260419,
+      "stage": "link"
+    },
+    {
+      "created": true,
+      "index": 13,
+      "scope_peak_bytes": 4265152512,
+      "seconds": 34.475116602,
+      "stage": "link"
+    },
+    {
+      "created": true,
+      "index": 14,
+      "scope_peak_bytes": 4265984000,
+      "seconds": 34.367571347,
+      "stage": "link"
+    },
+    {
+      "created": true,
+      "index": 15,
+      "scope_peak_bytes": 4292718592,
+      "seconds": 34.261188231,
+      "stage": "link"
+    },
+    {
+      "created": true,
+      "index": 16,
+      "scope_peak_bytes": 4175294464,
+      "seconds": 33.044197354,
+      "stage": "link"
+    },
+    {
+      "created": true,
+      "index": 17,
+      "scope_peak_bytes": 3957497856,
+      "seconds": 50.199507169,
+      "stage": "join"
+    },
+    {
+      "created": true,
+      "index": 18,
+      "scope_peak_bytes": 3959635968,
+      "seconds": 51.480583276,
+      "stage": "join"
+    },
+    {
+      "created": true,
+      "index": 19,
+      "scope_peak_bytes": 2320195584,
+      "seconds": 29.960922448,
+      "stage": "join"
+    },
+    {
+      "created": true,
+      "index": 20,
+      "scope_peak_bytes": 3958288384,
+      "seconds": 51.211728756,
+      "stage": "join"
+    },
+    {
+      "created": true,
+      "index": 21,
+      "scope_peak_bytes": 3956961280,
+      "seconds": 50.30717325,
+      "stage": "join"
+    },
+    {
+      "created": true,
+      "index": 22,
+      "scope_peak_bytes": 2320351232,
+      "seconds": 30.148708856,
+      "stage": "join"
+    },
+    {
+      "created": true,
+      "index": 23,
+      "scope_peak_bytes": 2315988992,
+      "seconds": 29.568242288,
+      "stage": "join"
+    },
+    {
+      "created": true,
+      "index": 24,
+      "scope_peak_bytes": 4072112128,
+      "seconds": 50.143651958,
+      "stage": "join"
+    },
+    {
+      "created": true,
+      "index": 25,
+      "scope_peak_bytes": 3956236288,
+      "seconds": 50.789924569,
+      "stage": "join"
+    },
+    {
+      "created": true,
+      "index": 26,
+      "scope_peak_bytes": 2318327808,
+      "seconds": 30.61833602,
+      "stage": "join"
+    },
+    {
+      "created": true,
+      "index": 27,
+      "scope_peak_bytes": 3956760576,
+      "seconds": 50.320019984,
+      "stage": "join"
+    },
+    {
+      "created": true,
+      "index": 28,
+      "scope_peak_bytes": 3959824384,
+      "seconds": 51.061230768,
+      "stage": "join"
+    },
+    {
+      "created": true,
+      "index": 29,
+      "scope_peak_bytes": 2325422080,
+      "seconds": 30.88009738,
+      "stage": "join"
+    },
+    {
+      "created": true,
+      "index": 30,
+      "scope_peak_bytes": 2318893056,
+      "seconds": 30.087111673,
+      "stage": "join"
+    },
+    {
+      "created": true,
+      "index": 31,
+      "scope_peak_bytes": 2316066816,
+      "seconds": 30.482251153,
+      "stage": "join"
+    },
+    {
+      "created": true,
+      "index": 32,
+      "scope_peak_bytes": 2091597824,
+      "seconds": 35.742884264,
+      "stage": "join"
+    },
+    {
+      "created": true,
+      "index": 33,
+      "scope_peak_bytes": 1230041088,
+      "seconds": 25.79021266,
+      "stage": "join"
+    },
+    {
+      "created": true,
+      "index": 34,
+      "scope_peak_bytes": 1555615744,
+      "seconds": 27.163496928,
+      "stage": "join"
+    },
+    {
+      "created": true,
+      "index": 34,
+      "scope_peak_bytes": 592961536,
+      "seconds": 10.420135515,
+      "stage": "final"
+    }
+  ],
+  "theorem_checks": [
+    {
+      "name": "Nat.add_assoc",
+      "result": {
+        "root": [
+          1097097418,
+          1269071673,
+          1556422623,
+          753218705,
+          1673030417,
+          30126940,
+          1297721935,
+          1509228897
+        ],
+        "before_root": [
+          561177320,
+          1701734769,
+          482510733,
+          437877422,
+          1693049846,
+          1247740528,
+          1562677254,
+          433906340
+        ],
+        "conditional": false,
+        "before_basis": "empty",
+        "prior_proof_sha256": null,
+        "theorem_assumption_index": null,
+        "assumed_axioms_missing_self": [],
+        "theorem": [
+          {
+            "str": "Nat"
+          },
+          {
+            "str": "add_assoc"
+          }
+        ],
+        "assumptions": [],
+        "assumed_triples_in_leaf_order": [],
+        "address": [
+          484044675,
+          569967721,
+          1699243108,
+          508370197,
+          983927083,
+          408616654,
+          848644555,
+          82248702
+        ],
+        "info": [
+          1861811817,
+          1207536876,
+          157203839,
+          1389575735,
+          1221185076,
+          745268291,
+          1753977744,
+          1797843736
+        ],
+        "allowed_axioms": [],
+        "axiom_bound": []
+      }
+    },
+    {
+      "name": "Array.ext",
+      "result": {
+        "root": [
+          1097097418,
+          1269071673,
+          1556422623,
+          753218705,
+          1673030417,
+          30126940,
+          1297721935,
+          1509228897
+        ],
+        "before_root": [
+          561177320,
+          1701734769,
+          482510733,
+          437877422,
+          1693049846,
+          1247740528,
+          1562677254,
+          433906340
+        ],
+        "conditional": false,
+        "before_basis": "empty",
+        "prior_proof_sha256": null,
+        "theorem_assumption_index": null,
+        "assumed_axioms_missing_self": [],
+        "theorem": [
+          {
+            "str": "Array"
+          },
+          {
+            "str": "ext"
+          }
+        ],
+        "assumptions": [],
+        "assumed_triples_in_leaf_order": [],
+        "address": [
+          1545319677,
+          695718657,
+          302158466,
+          1567147410,
+          1887856218,
+          1402761068,
+          1474693311,
+          2011150868
+        ],
+        "info": [
+          1512552024,
+          285687752,
+          806650823,
+          1544556538,
+          605244109,
+          581886093,
+          185472903,
+          886389610
+        ],
+        "allowed_axioms": [],
+        "axiom_bound": []
+      }
+    },
+    {
+      "name": "Bool.and_assoc",
+      "result": {
+        "root": [
+          1097097418,
+          1269071673,
+          1556422623,
+          753218705,
+          1673030417,
+          30126940,
+          1297721935,
+          1509228897
+        ],
+        "before_root": [
+          561177320,
+          1701734769,
+          482510733,
+          437877422,
+          1693049846,
+          1247740528,
+          1562677254,
+          433906340
+        ],
+        "conditional": false,
+        "before_basis": "empty",
+        "prior_proof_sha256": null,
+        "theorem_assumption_index": null,
+        "assumed_axioms_missing_self": [],
+        "theorem": [
+          {
+            "str": "Bool"
+          },
+          {
+            "str": "and_assoc"
+          }
+        ],
+        "assumptions": [],
+        "assumed_triples_in_leaf_order": [],
+        "address": [
+          1668623486,
+          1752777436,
+          353519048,
+          462737194,
+          342731655,
+          716300688,
+          1691055184,
+          1815844704
+        ],
+        "info": [
+          269886735,
+          1823362660,
+          1612953148,
+          344809749,
+          748583475,
+          990071110,
+          1850585401,
+          421246368
+        ],
+        "allowed_axioms": [],
+        "axiom_bound": []
+      }
+    }
+  ]
+}
