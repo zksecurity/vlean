@@ -11822,7 +11822,7 @@
         "target/b4/final-bin/vlean-plan",
         "plan",
         "target/c3-native-init.ndjson",
-        "target/b4/replanned/R0",
+        "target/b4/replay-final/R0",
         "--strict",
         "--rows",
         "30000",
@@ -11908,7 +11908,7 @@
         "target/b4/final-bin/vlean-plan",
         "plan",
         "target/c3-native-init.ndjson",
-        "target/b4/replanned/A",
+        "target/b4/replay-final/A",
         "--strict",
         "--rows",
         "30000",
@@ -11970,7 +11970,7 @@
         "target/b4/final-bin/vlean-plan",
         "plan",
         "target/c3-native-init.ndjson",
-        "target/b4/replanned/B",
+        "target/b4/replay-final/B",
         "--strict",
         "--rows",
         "30000",
@@ -12032,7 +12032,7 @@
         "target/b4/final-bin/vlean-plan",
         "plan",
         "target/c3-native-init.ndjson",
-        "target/b4/replanned/C",
+        "target/b4/replay-final/C",
         "--strict",
         "--rows",
         "30000",
@@ -12094,7 +12094,7 @@
         "target/b4/final-bin/vlean-plan",
         "plan",
         "target/c3-native-init.ndjson",
-        "target/b4/replanned/stale",
+        "target/b4/replay-final/stale",
         "--strict",
         "--rows",
         "30000",
@@ -12158,15 +12158,15 @@
         "target/b4/final-bin/vlean-plan",
         "worker",
         "target/c3-native-init.ndjson",
-        "target/b4/replanned/R0",
+        "target/b4/replay-final/R0",
         "certificate",
         "0"
       ],
       "result": {
         "created": false,
         "index": 0,
-        "scope_peak_bytes": 11767808,
-        "seconds": 0.077290576,
+        "scope_peak_bytes": 12034048,
+        "seconds": 0.091145172,
         "stage": "certificate"
       },
       "artifact_sha256": "32d33e70c6632f1a5da25df614a61faed2028f70e3486ecc32cc23b137b60492"
@@ -12184,15 +12184,15 @@
         "target/b4/final-bin/vlean-plan",
         "worker",
         "target/c3-native-init.ndjson",
-        "target/b4/replanned/R0",
+        "target/b4/replay-final/R0",
         "certificate",
         "1"
       ],
       "result": {
         "created": false,
         "index": 1,
-        "scope_peak_bytes": 12029952,
-        "seconds": 0.075695503,
+        "scope_peak_bytes": 12115968,
+        "seconds": 0.077299436,
         "stage": "certificate"
       },
       "artifact_sha256": "60812a3bb367e7ad257056616bd58eb81ba56aac862cc774d9710dbf48b11ba8"
@@ -12210,7 +12210,7 @@
         "target/b4/final-bin/vlean-plan",
         "worker",
         "target/c3-native-init.ndjson",
-        "target/b4/replanned/R0",
+        "target/b4/replay-final/R0",
         "certificate",
         "2"
       ],
@@ -12218,7 +12218,7 @@
         "created": false,
         "index": 2,
         "scope_peak_bytes": 11767808,
-        "seconds": 0.079043947,
+        "seconds": 0.076425821,
         "stage": "certificate"
       },
       "artifact_sha256": "b24e4e534024eee380c8924b922dcbfe68ce5c8537498a240ff19463954d6873"
@@ -12236,15 +12236,15 @@
         "target/b4/final-bin/vlean-plan",
         "worker",
         "target/c3-native-init.ndjson",
-        "target/b4/replanned/R0",
+        "target/b4/replay-final/R0",
         "certificate",
         "3"
       ],
       "result": {
         "created": false,
         "index": 3,
-        "scope_peak_bytes": 12025856,
-        "seconds": 0.078908112,
+        "scope_peak_bytes": 12292096,
+        "seconds": 0.107192804,
         "stage": "certificate"
       },
       "artifact_sha256": "8b5817caa84e6de21e90e659cbeeeafe5bf7e5d484d287042a9cefee9bf77ac6"
@@ -12262,15 +12262,15 @@
         "target/b4/final-bin/vlean-plan",
         "worker",
         "target/c3-native-init.ndjson",
-        "target/b4/replanned/R0",
+        "target/b4/replay-final/R0",
         "certificate",
         "4"
       ],
       "result": {
         "created": false,
         "index": 4,
-        "scope_peak_bytes": 12029952,
-        "seconds": 0.094215957,
+        "scope_peak_bytes": 11767808,
+        "seconds": 0.075364814,
         "stage": "certificate"
       },
       "artifact_sha256": "17927244f200fc83c072fea796cb3744cb0a427b6a8a5c6ad5bb11daf3ceeee7"
@@ -12288,15 +12288,15 @@
         "target/b4/final-bin/vlean-plan",
         "worker",
         "target/c3-native-init.ndjson",
-        "target/b4/replanned/R0",
+        "target/b4/replay-final/R0",
         "kernel",
         "0"
       ],
       "result": {
         "created": false,
         "index": 0,
-        "scope_peak_bytes": 51871744,
-        "seconds": 0.327761047,
+        "scope_peak_bytes": 51089408,
+        "seconds": 0.335823752,
         "stage": "kernel"
       },
       "artifact_sha256": "d63e61a633c99859f353e2321d9152221ba834c6d48020f199957ae9ff706a18"
@@ -12314,15 +12314,15 @@
         "target/b4/final-bin/vlean-plan",
         "worker",
         "target/c3-native-init.ndjson",
-        "target/b4/replanned/R0",
+        "target/b4/replay-final/R0",
         "kernel",
         "1"
       ],
       "result": {
         "created": false,
         "index": 1,
-        "scope_peak_bytes": 51384320,
-        "seconds": 0.345323185,
+        "scope_peak_bytes": 52137984,
+        "seconds": 0.327622812,
         "stage": "kernel"
       },
       "artifact_sha256": "f1728fdc6e0f4c63ad07010e8bccd9ab17a58e47a3fa61d9138c6f49aab59478"
@@ -12340,15 +12340,15 @@
         "target/b4/final-bin/vlean-plan",
         "worker",
         "target/c3-native-init.ndjson",
-        "target/b4/replanned/R0",
+        "target/b4/replay-final/R0",
         "kernel",
         "2"
       ],
       "result": {
         "created": false,
         "index": 2,
-        "scope_peak_bytes": 51847168,
-        "seconds": 0.331019099,
+        "scope_peak_bytes": 52142080,
+        "seconds": 0.33188699,
         "stage": "kernel"
       },
       "artifact_sha256": "f47cda61a36d7ac845f98a6f8c2289a6e389bc888893233361bce536b6dd54dc"
@@ -12366,15 +12366,15 @@
         "target/b4/final-bin/vlean-plan",
         "worker",
         "target/c3-native-init.ndjson",
-        "target/b4/replanned/R0",
+        "target/b4/replay-final/R0",
         "kernel",
         "3"
       ],
       "result": {
         "created": false,
         "index": 3,
-        "scope_peak_bytes": 51613696,
-        "seconds": 0.342662587,
+        "scope_peak_bytes": 52137984,
+        "seconds": 0.338526389,
         "stage": "kernel"
       },
       "artifact_sha256": "3d38b013a5aee237ed27f89fbee35a49b5f3b75db9fd82ff5ec8177e3c5228e4"
@@ -12392,15 +12392,15 @@
         "target/b4/final-bin/vlean-plan",
         "worker",
         "target/c3-native-init.ndjson",
-        "target/b4/replanned/R0",
+        "target/b4/replay-final/R0",
         "kernel",
         "4"
       ],
       "result": {
         "created": false,
         "index": 4,
-        "scope_peak_bytes": 51609600,
-        "seconds": 0.356874209,
+        "scope_peak_bytes": 51613696,
+        "seconds": 0.340716162,
         "stage": "kernel"
       },
       "artifact_sha256": "00987f35a3717fa96bf91da3ee7abaf8a3314215d26c9a0e9c30c7fa8e99521b"
@@ -12418,15 +12418,15 @@
         "target/b4/final-bin/vlean-plan",
         "worker",
         "target/c3-native-init.ndjson",
-        "target/b4/replanned/R0",
+        "target/b4/replay-final/R0",
         "link",
         "0"
       ],
       "result": {
         "created": false,
         "index": 0,
-        "scope_peak_bytes": 587042816,
-        "seconds": 5.423241324,
+        "scope_peak_bytes": 588013568,
+        "seconds": 5.83348531,
         "stage": "link"
       },
       "artifact_sha256": "084c4b30cd00e1a582af4b25747358232dae59c0f80a16e5b3cc747840c882c9"
@@ -12444,15 +12444,15 @@
         "target/b4/final-bin/vlean-plan",
         "worker",
         "target/c3-native-init.ndjson",
-        "target/b4/replanned/R0",
+        "target/b4/replay-final/R0",
         "link",
         "1"
       ],
       "result": {
         "created": false,
         "index": 1,
-        "scope_peak_bytes": 586518528,
-        "seconds": 4.857096492,
+        "scope_peak_bytes": 587321344,
+        "seconds": 5.735540345,
         "stage": "link"
       },
       "artifact_sha256": "846ac5e29f1632382ffbdf50bb44ac856502caceb1086b86b5e604a1d21e3e27"
@@ -12470,15 +12470,15 @@
         "target/b4/final-bin/vlean-plan",
         "worker",
         "target/c3-native-init.ndjson",
-        "target/b4/replanned/R0",
+        "target/b4/replay-final/R0",
         "link",
         "2"
       ],
       "result": {
         "created": false,
         "index": 2,
-        "scope_peak_bytes": 587030528,
-        "seconds": 5.259060482,
+        "scope_peak_bytes": 587345920,
+        "seconds": 5.939265704,
         "stage": "link"
       },
       "artifact_sha256": "0990ac52eeb912d8e3c0042afad8df7861d50f502206e94ec75c3d398904d3db"
@@ -12496,15 +12496,15 @@
         "target/b4/final-bin/vlean-plan",
         "worker",
         "target/c3-native-init.ndjson",
-        "target/b4/replanned/R0",
+        "target/b4/replay-final/R0",
         "link",
         "3"
       ],
       "result": {
         "created": false,
         "index": 3,
-        "scope_peak_bytes": 587972608,
-        "seconds": 6.092266936,
+        "scope_peak_bytes": 587522048,
+        "seconds": 7.00476217,
         "stage": "link"
       },
       "artifact_sha256": "438269779c373b8f244db7370c3359a5f7a641241f7419547f814d41b70a0685"
@@ -12522,15 +12522,15 @@
         "target/b4/final-bin/vlean-plan",
         "worker",
         "target/c3-native-init.ndjson",
-        "target/b4/replanned/R0",
+        "target/b4/replay-final/R0",
         "link",
         "4"
       ],
       "result": {
         "created": false,
         "index": 4,
-        "scope_peak_bytes": 587251712,
-        "seconds": 6.352929322,
+        "scope_peak_bytes": 587534336,
+        "seconds": 4.514956909,
         "stage": "link"
       },
       "artifact_sha256": "cfa5945c6e7642ad141a408c46b82fdff4a77b0314bd3f7157c5e4a2b046b2c6"
@@ -12548,15 +12548,15 @@
         "target/b4/final-bin/vlean-plan",
         "worker",
         "target/c3-native-init.ndjson",
-        "target/b4/replanned/R0",
+        "target/b4/replay-final/R0",
         "join",
         "5"
       ],
       "result": {
         "created": false,
         "index": 5,
-        "scope_peak_bytes": 586956800,
-        "seconds": 12.430691274,
+        "scope_peak_bytes": 586969088,
+        "seconds": 10.928989524,
         "stage": "join"
       },
       "artifact_sha256": "068ded10d1d715e4a24156b6e76d6e204126b6fe89a92021a17c11d0578baa13"
@@ -12574,15 +12574,15 @@
         "target/b4/final-bin/vlean-plan",
         "worker",
         "target/c3-native-init.ndjson",
-        "target/b4/replanned/R0",
+        "target/b4/replay-final/R0",
         "join",
         "6"
       ],
       "result": {
         "created": false,
         "index": 6,
-        "scope_peak_bytes": 586870784,
-        "seconds": 15.823165508,
+        "scope_peak_bytes": 587157504,
+        "seconds": 15.140403787,
         "stage": "join"
       },
       "artifact_sha256": "4a1f57055684184b63a35aa8896c12e91dde09eae56b580ce41c32eaad49b987"
@@ -12600,15 +12600,15 @@
         "target/b4/final-bin/vlean-plan",
         "worker",
         "target/c3-native-init.ndjson",
-        "target/b4/replanned/R0",
+        "target/b4/replay-final/R0",
         "join",
         "7"
       ],
       "result": {
         "created": false,
         "index": 7,
-        "scope_peak_bytes": 587849728,
-        "seconds": 12.8695097,
+        "scope_peak_bytes": 587546624,
+        "seconds": 10.825514309,
         "stage": "join"
       },
       "artifact_sha256": "13647332b4e999930fdce15d80c6b22679ce56c1fe879936539ace8f9c136dbc"
@@ -12626,15 +12626,15 @@
         "target/b4/final-bin/vlean-plan",
         "worker",
         "target/c3-native-init.ndjson",
-        "target/b4/replanned/R0",
+        "target/b4/replay-final/R0",
         "join",
         "8"
       ],
       "result": {
         "created": false,
         "index": 8,
-        "scope_peak_bytes": 587055104,
-        "seconds": 15.062254417,
+        "scope_peak_bytes": 586805248,
+        "seconds": 13.164863587,
         "stage": "join"
       },
       "artifact_sha256": "b7331bb29203df2e90df3a2ad7c963c529f36919d2c6de46c45005116ba9439f"
@@ -12652,15 +12652,15 @@
         "target/b4/final-bin/vlean-plan",
         "worker",
         "target/c3-native-init.ndjson",
-        "target/b4/replanned/R0",
+        "target/b4/replay-final/R0",
         "join",
         "9"
       ],
       "result": {
         "created": false,
         "index": 9,
-        "scope_peak_bytes": 587259904,
-        "seconds": 12.938499571,
+        "scope_peak_bytes": 587538432,
+        "seconds": 11.762223045,
         "stage": "join"
       },
       "artifact_sha256": "e57f3737b4be5a32447d39fa4cb40b2444e61202b46efbdf69b8d1c491098101"
@@ -12678,15 +12678,15 @@
         "target/b4/final-bin/vlean-plan",
         "worker",
         "target/c3-native-init.ndjson",
-        "target/b4/replanned/R0",
+        "target/b4/replay-final/R0",
         "join",
         "10"
       ],
       "result": {
         "created": false,
         "index": 10,
-        "scope_peak_bytes": 586985472,
-        "seconds": 13.639441743,
+        "scope_peak_bytes": 587231232,
+        "seconds": 12.196183001,
         "stage": "join"
       },
       "artifact_sha256": "6262da77018c667bf5c96b5a0931f82d45489ea7eb46c43f0c1820a9cd7a7023"
@@ -12704,15 +12704,15 @@
         "target/b4/final-bin/vlean-plan",
         "worker",
         "target/c3-native-init.ndjson",
-        "target/b4/replanned/R0",
+        "target/b4/replay-final/R0",
         "final",
         "10"
       ],
       "result": {
         "created": false,
         "index": 10,
-        "scope_peak_bytes": 587558912,
-        "seconds": 13.081319272,
+        "scope_peak_bytes": 587325440,
+        "seconds": 12.749225165,
         "stage": "final"
       },
       "artifact_sha256": "6262da77018c667bf5c96b5a0931f82d45489ea7eb46c43f0c1820a9cd7a7023"
@@ -12730,15 +12730,15 @@
         "target/b4/final-bin/vlean-plan",
         "worker",
         "target/c3-native-init.ndjson",
-        "target/b4/replanned/A",
+        "target/b4/replay-final/A",
         "certificate",
         "0"
       ],
       "result": {
         "created": false,
         "index": 0,
-        "scope_peak_bytes": 12029952,
-        "seconds": 0.078470978,
+        "scope_peak_bytes": 12034048,
+        "seconds": 0.074275614,
         "stage": "certificate"
       },
       "artifact_sha256": "cf2172c8738bee7a0d9a922b19e0061f084a35aeec60b7281a60f836a6ec34ec"
@@ -12756,15 +12756,15 @@
         "target/b4/final-bin/vlean-plan",
         "worker",
         "target/c3-native-init.ndjson",
-        "target/b4/replanned/A",
+        "target/b4/replay-final/A",
         "kernel",
         "0"
       ],
       "result": {
         "created": false,
         "index": 0,
-        "scope_peak_bytes": 51351552,
-        "seconds": 0.340420648,
+        "scope_peak_bytes": 51916800,
+        "seconds": 0.332336096,
         "stage": "kernel"
       },
       "artifact_sha256": "645f00923ca6a2e96e2291a6bbb243d73e760da06c5e783fb2d2640af5135f75"
@@ -12782,15 +12782,15 @@
         "target/b4/final-bin/vlean-plan",
         "worker",
         "target/c3-native-init.ndjson",
-        "target/b4/replanned/A",
+        "target/b4/replay-final/A",
         "link",
         "0"
       ],
       "result": {
         "created": false,
         "index": 0,
-        "scope_peak_bytes": 587542528,
-        "seconds": 4.7462459809999995,
+        "scope_peak_bytes": 587792384,
+        "seconds": 5.29410159,
         "stage": "link"
       },
       "artifact_sha256": "a3290f30b1c9b422b794a4e76786cdb2bf079dcb4f5c4e56a8348d0a0705d3c8"
@@ -12808,15 +12808,15 @@
         "target/b4/final-bin/vlean-plan",
         "worker",
         "target/c3-native-init.ndjson",
-        "target/b4/replanned/A",
+        "target/b4/replay-final/A",
         "join",
         "1"
       ],
       "result": {
         "created": false,
         "index": 1,
-        "scope_peak_bytes": 586743808,
-        "seconds": 15.880370184,
+        "scope_peak_bytes": 587440128,
+        "seconds": 11.000182985,
         "stage": "join"
       },
       "artifact_sha256": "c2965189753a2b6c4677b582db988dcf0b4f933a53b92a3922f9c8f767ccd0e3"
@@ -12834,15 +12834,15 @@
         "target/b4/final-bin/vlean-plan",
         "worker",
         "target/c3-native-init.ndjson",
-        "target/b4/replanned/A",
+        "target/b4/replay-final/A",
         "final",
         "1"
       ],
       "result": {
         "created": false,
         "index": 1,
-        "scope_peak_bytes": 587079680,
-        "seconds": 12.199918503,
+        "scope_peak_bytes": 587046912,
+        "seconds": 13.89081278,
         "stage": "final"
       },
       "artifact_sha256": "c2965189753a2b6c4677b582db988dcf0b4f933a53b92a3922f9c8f767ccd0e3"
@@ -12860,15 +12860,15 @@
         "target/b4/final-bin/vlean-plan",
         "worker",
         "target/c3-native-init.ndjson",
-        "target/b4/replanned/B",
+        "target/b4/replay-final/B",
         "certificate",
         "0"
       ],
       "result": {
         "created": false,
         "index": 0,
-        "scope_peak_bytes": 11767808,
-        "seconds": 0.077573839,
+        "scope_peak_bytes": 11763712,
+        "seconds": 0.073920736,
         "stage": "certificate"
       },
       "artifact_sha256": "35578193520e9bc1c70a64bec3dc6383228ea11a81d8bc3cc19062fa4d6fa4ca"
@@ -12886,15 +12886,15 @@
         "target/b4/final-bin/vlean-plan",
         "worker",
         "target/c3-native-init.ndjson",
-        "target/b4/replanned/B",
+        "target/b4/replay-final/B",
         "kernel",
         "0"
       ],
       "result": {
         "created": false,
         "index": 0,
-        "scope_peak_bytes": 51609600,
-        "seconds": 0.335403332,
+        "scope_peak_bytes": 51871744,
+        "seconds": 0.334105056,
         "stage": "kernel"
       },
       "artifact_sha256": "ad8c6bb73ca4f8475097e0c2847706e71396e7efd67bb41085f6159851f09183"
@@ -12912,15 +12912,15 @@
         "target/b4/final-bin/vlean-plan",
         "worker",
         "target/c3-native-init.ndjson",
-        "target/b4/replanned/B",
+        "target/b4/replay-final/B",
         "link",
         "0"
       ],
       "result": {
         "created": false,
         "index": 0,
-        "scope_peak_bytes": 587399168,
-        "seconds": 5.273873867,
+        "scope_peak_bytes": 587001856,
+        "seconds": 6.337939449,
         "stage": "link"
       },
       "artifact_sha256": "9fcc798730c7af3b86bd10e67706e8ed4d6b99c8b5ea1fa7cf59b30b6089f2e0"
@@ -12938,15 +12938,15 @@
         "target/b4/final-bin/vlean-plan",
         "worker",
         "target/c3-native-init.ndjson",
-        "target/b4/replanned/B",
+        "target/b4/replay-final/B",
         "join",
         "1"
       ],
       "result": {
         "created": false,
         "index": 1,
-        "scope_peak_bytes": 586829824,
-        "seconds": 14.144751807,
+        "scope_peak_bytes": 588091392,
+        "seconds": 12.978174951,
         "stage": "join"
       },
       "artifact_sha256": "4d1e7302e27efa80d58aebd08d32c8917aa8f838248fe9350d1c08e8934ccfc5"
@@ -12964,15 +12964,15 @@
         "target/b4/final-bin/vlean-plan",
         "worker",
         "target/c3-native-init.ndjson",
-        "target/b4/replanned/B",
+        "target/b4/replay-final/B",
         "final",
         "1"
       ],
       "result": {
         "created": false,
         "index": 1,
-        "scope_peak_bytes": 587247616,
-        "seconds": 13.352628801,
+        "scope_peak_bytes": 587194368,
+        "seconds": 11.506173759,
         "stage": "final"
       },
       "artifact_sha256": "4d1e7302e27efa80d58aebd08d32c8917aa8f838248fe9350d1c08e8934ccfc5"
@@ -12990,15 +12990,15 @@
         "target/b4/final-bin/vlean-plan",
         "worker",
         "target/c3-native-init.ndjson",
-        "target/b4/replanned/C",
+        "target/b4/replay-final/C",
         "certificate",
         "0"
       ],
       "result": {
         "created": false,
         "index": 0,
-        "scope_peak_bytes": 12292096,
-        "seconds": 0.076038649,
+        "scope_peak_bytes": 12025856,
+        "seconds": 0.077810818,
         "stage": "certificate"
       },
       "artifact_sha256": "ea5c8adaaa3ca0034a09eaf1899f447f9b2c6d9082bb92dc92122aa4688f2834"
@@ -13016,15 +13016,15 @@
         "target/b4/final-bin/vlean-plan",
         "worker",
         "target/c3-native-init.ndjson",
-        "target/b4/replanned/C",
+        "target/b4/replay-final/C",
         "kernel",
         "0"
       ],
       "result": {
         "created": false,
         "index": 0,
-        "scope_peak_bytes": 51613696,
-        "seconds": 0.320042137,
+        "scope_peak_bytes": 51351552,
+        "seconds": 0.332228293,
         "stage": "kernel"
       },
       "artifact_sha256": "9d4779adc6262a2ad515399c9513174cda1452d16b703f10e9868c63cd6610dc"
@@ -13042,15 +13042,15 @@
         "target/b4/final-bin/vlean-plan",
         "worker",
         "target/c3-native-init.ndjson",
-        "target/b4/replanned/C",
+        "target/b4/replay-final/C",
         "link",
         "0"
       ],
       "result": {
         "created": false,
         "index": 0,
-        "scope_peak_bytes": 587497472,
-        "seconds": 5.395533958,
+        "scope_peak_bytes": 587063296,
+        "seconds": 5.185877424,
         "stage": "link"
       },
       "artifact_sha256": "cee73b6aa1c191adc11f2beb4c83618108d7c729fb47123c0199c30316ad828d"
@@ -13068,15 +13068,15 @@
         "target/b4/final-bin/vlean-plan",
         "worker",
         "target/c3-native-init.ndjson",
-        "target/b4/replanned/C",
+        "target/b4/replay-final/C",
         "join",
         "1"
       ],
       "result": {
         "created": false,
         "index": 1,
-        "scope_peak_bytes": 587517952,
-        "seconds": 15.408086603,
+        "scope_peak_bytes": 587046912,
+        "seconds": 13.693965007,
         "stage": "join"
       },
       "artifact_sha256": "126d6246dbcd32390998923a7902ff499aed2a06c0b8a43facdb5b18ab6a5d0b"
@@ -13094,15 +13094,15 @@
         "target/b4/final-bin/vlean-plan",
         "worker",
         "target/c3-native-init.ndjson",
-        "target/b4/replanned/C",
+        "target/b4/replay-final/C",
         "final",
         "1"
       ],
       "result": {
         "created": false,
         "index": 1,
-        "scope_peak_bytes": 587599872,
-        "seconds": 11.734755834,
+        "scope_peak_bytes": 587001856,
+        "seconds": 12.125844149,
         "stage": "final"
       },
       "artifact_sha256": "126d6246dbcd32390998923a7902ff499aed2a06c0b8a43facdb5b18ab6a5d0b"
@@ -13120,7 +13120,7 @@
         "target/b4/final-bin/vlean-plan",
         "worker",
         "target/c3-native-init.ndjson",
-        "target/b4/replanned/stale",
+        "target/b4/replay-final/stale",
         "certificate",
         "0"
       ],
@@ -13128,7 +13128,7 @@
         "created": false,
         "index": 0,
         "scope_peak_bytes": 12029952,
-        "seconds": 0.075050681,
+        "seconds": 0.076942705,
         "stage": "certificate"
       },
       "artifact_sha256": "ea5c8adaaa3ca0034a09eaf1899f447f9b2c6d9082bb92dc92122aa4688f2834"
@@ -13146,15 +13146,15 @@
         "target/b4/final-bin/vlean-plan",
         "worker",
         "target/c3-native-init.ndjson",
-        "target/b4/replanned/stale",
+        "target/b4/replay-final/stale",
         "kernel",
         "0"
       ],
       "result": {
         "created": false,
         "index": 0,
-        "scope_peak_bytes": 52137984,
-        "seconds": 0.327087053,
+        "scope_peak_bytes": 51306496,
+        "seconds": 0.333047404,
         "stage": "kernel"
       },
       "artifact_sha256": "9d4779adc6262a2ad515399c9513174cda1452d16b703f10e9868c63cd6610dc"
@@ -13172,15 +13172,15 @@
         "target/b4/final-bin/vlean-plan",
         "worker",
         "target/c3-native-init.ndjson",
-        "target/b4/replanned/stale",
+        "target/b4/replay-final/stale",
         "link",
         "0"
       ],
       "result": {
         "created": false,
         "index": 0,
-        "scope_peak_bytes": 588070912,
-        "seconds": 5.615683669,
+        "scope_peak_bytes": 586792960,
+        "seconds": 4.618066036,
         "stage": "link"
       },
       "artifact_sha256": "74402ea035bc67aa717f178544b962af7fdc72f494843827e947988526e2ba02"
@@ -13198,15 +13198,15 @@
         "target/b4/final-bin/vlean-plan",
         "worker",
         "target/c3-native-init.ndjson",
-        "target/b4/replanned/stale",
+        "target/b4/replay-final/stale",
         "join",
         "1"
       ],
       "result": {
         "created": false,
         "index": 1,
-        "scope_peak_bytes": 587280384,
-        "seconds": 14.07399833,
+        "scope_peak_bytes": 586993664,
+        "seconds": 11.721975894,
         "stage": "join"
       },
       "artifact_sha256": "d06adcec574dc589da29d37de0696d445763014d9e37a9ab515add4a7e80d256"
@@ -13224,15 +13224,15 @@
         "target/b4/final-bin/vlean-plan",
         "worker",
         "target/c3-native-init.ndjson",
-        "target/b4/replanned/stale",
+        "target/b4/replay-final/stale",
         "final",
         "1"
       ],
       "result": {
         "created": false,
         "index": 1,
-        "scope_peak_bytes": 587608064,
-        "seconds": 12.492062452,
+        "scope_peak_bytes": 587821056,
+        "seconds": 14.028589543,
         "stage": "final"
       },
       "artifact_sha256": "d06adcec574dc589da29d37de0696d445763014d9e37a9ab515add4a7e80d256"
@@ -13316,5 +13316,10 @@
       "exit_status": 1,
       "stderr": "Error: manifest after tree\n\nLocation:\n    crates/vlean-plan/src/tree.rs:257:9"
     }
-  ]
+  ],
+  "planner_sha256_before": "0792dc275b16b959fd481005aee83d84d3bb580b903ed438a248f7902d3d9e45",
+  "planner_sha256_after": "0792dc275b16b959fd481005aee83d84d3bb580b903ed438a248f7902d3d9e45",
+  "worker_command": "CARGO_BUILD_JOBS=8 CARGO_TARGET_DIR=/root/vlean/target RAYON_NUM_THREADS=8 python3 scripts/b4-replay-workers.py target/b4/replay-final",
+  "worker_script_revision": "bbee114",
+  "must_reject_script_revision": "bbee114"
 }
