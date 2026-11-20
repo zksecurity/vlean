@@ -162,7 +162,9 @@ pub fn hash(header: &Digest, payload: &[Digest]) -> Digest {
     if payload.is_empty() {
         return compress(header, &ZERO);
     }
-    payload.iter().fold(*header, |state, item| compress(&state, item))
+    payload
+        .iter()
+        .fold(*header, |state, item| compress(&state, item))
 }
 
 /// Hash with a header built from a tag and small fields.
@@ -424,55 +426,56 @@ pub fn nat_constructor_address(successor: bool) -> Digest {
 /// `crates/vlean-import/tests/pinned_addresses.rs` derives it with the importer.
 pub fn string_address() -> Digest {
     from_u32s([
-        0x73700c1c, 0x0e1a45da, 0x36790fad, 0x52955ac4, 0x263f5f8d, 0x27382de8, 0x37836db7,
-        0x48d6c1da,
+        0x1eafea05, 0x2bdfb7e5, 0x756a4ea9, 0x658f9e10, 0x7138b42b, 0x6c6d6112, 0x641af601,
+        0x353beebd,
     ])
 }
 
 /// Lean v4.36.0 Init address of Char.
 pub fn char_address() -> Digest {
     from_u32s([
-        0x0ea65db4, 0x34fadb36, 0x5e841dae, 0x59bdd903, 0x447d7a68, 0x55b59d99, 0x1142a466,
-        0x3ad5afe3,
+        0x3a687e14, 0x75d33955, 0x6396f56e, 0x2477920f, 0x5c0cb821, 0x1f6ae0a3, 0x5b073ce4,
+        0x37b14f19,
     ])
 }
 
 /// Lean v4.36.0 Init address of Char.ofNat.
 pub fn char_of_nat_address() -> Digest {
     from_u32s([
-        0x14a789ce, 0x3018b47c, 0x08fdb58a, 0x61df6c04, 0x1a00f4f4, 0x3e258961, 0x3beb1f06,
-        0x7391397a,
+        0x2e6203e3, 0x5eaa7a7c, 0x63157fdf, 0x08c51297, 0x765352ba, 0x2f242e48, 0x52c24612,
+        0x31626c16,
     ])
 }
 
 /// Lean v4.36.0 Init address of List.nil.
 pub fn list_nil_address() -> Digest {
     from_u32s([
-        0x47e01166, 0x00e4d985, 0x24025ecf, 0x4cd12b78, 0x1b4a37df, 0x2e1d9082, 0x6a95baf5,
-        0x6c5426b1,
+        0x74456b07, 0x73ef985e, 0x2bc9fee9, 0x3b5a3655, 0x469a4a0d, 0x5016c6e4, 0x56e65d3b,
+        0x3d3ac039,
     ])
 }
 
 /// Lean v4.36.0 Init address of List.cons.
 pub fn list_cons_address() -> Digest {
     from_u32s([
-        0x2e8643a0, 0x1d0d998f, 0x549cd3c3, 0x2ebc3b4e, 0x2474ff27, 0x1b58ae67, 0x10e305d3,
-        0x5cef046b,
+        0x6653277d, 0x38f39a8b, 0x4a46728a, 0x619d0235, 0x2e67ad99, 0x37e39ef7, 0x2f12376f,
+        0x12bc714c,
     ])
 }
 
 /// Lean v4.36.0 Init address of String.ofList.
 pub fn string_of_list_address() -> Digest {
     from_u32s([
-        0x75516708, 0x3a871a98, 0x10ff624d, 0x0a9ee5b0, 0x34602f1e, 0x606c8d56, 0x0225af99,
-        0x18da04a1,
+        0x0039e921, 0x6d5aa7ec, 0x62f19e3d, 0x27b23da4, 0x3e2d5868, 0x0cac440d, 0x40398dd7,
+        0x1577d491,
     ])
 }
 
 /// Address of Nat.ble, checked against Lean v4.36.0 Init in pinned_addresses.rs.
 pub fn nat_ble_address() -> Digest {
     from_u32s([
-        619357903, 1063246136, 1911902677, 1988358826, 631168926, 540882727, 552912943, 432868492,
+        0x12087644, 0x080b2f6d, 0x36161609, 0x3fcb30af, 0x17cf28e0, 0x4c3f3c3d, 0x6a8a25cf,
+        0x252a8b11,
     ])
 }
 
@@ -480,12 +483,13 @@ pub fn nat_ble_address() -> Digest {
 pub fn bool_constructor_address(value: bool) -> Digest {
     from_u32s(if value {
         [
-            800706551, 831079605, 155637091, 2169701, 282556768, 1603371504, 1253029524, 1502047259,
+            0x3149a055, 0x37c7d297, 0x6e790b55, 0x01e8a3e7, 0x0143c64d, 0x19921040, 0x568d76ba,
+            0x48517150,
         ]
     } else {
         [
-            1988124371, 114037061, 1756090106, 85558660, 1213847801, 527674986, 577456279,
-            1735100258,
+            0x563f96af, 0x66c2c19f, 0x32a2a5b9, 0x73571038, 0x6eff000f, 0x3d0b093f, 0x18dc18b5,
+            0x399354ad,
         ]
     })
 }
@@ -493,96 +497,96 @@ pub fn bool_constructor_address(value: bool) -> Digest {
 /// Pinned Lean v4.36.0 address of Nat.beq.
 pub fn nat_beq_address() -> Digest {
     from_u32s([
-        0x6ea58908, 0x2665bf11, 0x65de0c42, 0x165f9efc, 0x0161439f, 0x366c3c3e, 0x2c20cb81,
-        0x0825042b,
+        0x7790d524, 0x47780c36, 0x2d9e95e3, 0x36269ef8, 0x569c8988, 0x0282ac6c, 0x1578370a,
+        0x0359f4fe,
     ])
 }
 
 /// Pinned Lean v4.36.0 address of Nat.sub.
 pub fn nat_sub_address() -> Digest {
     from_u32s([
-        0x6572c4ce, 0x5fb4488c, 0x0fbb9eaa, 0x28b45f73, 0x733d7ff8, 0x49b86285, 0x35cffabc,
-        0x109af128,
+        0x67dd01b2, 0x23486960, 0x161592a4, 0x56a6b40b, 0x5e8d73bb, 0x7139fd22, 0x27fd7ccd,
+        0x3ec35a9a,
     ])
 }
 
 /// Pinned Lean v4.36.0 address of Nat.mul.
 pub fn nat_mul_address() -> Digest {
     from_u32s([
-        0x16ba917e, 0x0e95b0e9, 0x2b859c94, 0x18485262, 0x2ede1a4f, 0x16e35ca5, 0x5d936c49,
-        0x33a1024a,
+        0x3db2826c, 0x611f5282, 0x47dada4c, 0x604b0aa6, 0x56e0e2a5, 0x59a5029d, 0x42da3ada,
+        0x22635582,
     ])
 }
 
 /// Pinned Lean v4.36.0 address of Nat.div.
 pub fn nat_div_address() -> Digest {
     from_u32s([
-        0x35c4c7ef, 0x26729116, 0x01c5be01, 0x24a66a64, 0x57b4d4e5, 0x03553a98, 0x0137f1ea,
-        0x100b0122,
+        0x46931461, 0x08994101, 0x64c87c71, 0x379590a6, 0x5f903f22, 0x47e1a0a6, 0x4890c896,
+        0x3b9dcc0c,
     ])
 }
 
 /// Pinned Lean v4.36.0 address of Nat.mod.
 pub fn nat_mod_address() -> Digest {
     from_u32s([
-        0x1f1717ef, 0x1b076a20, 0x15409f5b, 0x2a95b5b0, 0x5ae37f8e, 0x1ee9d7bb, 0x01621c13,
-        0x0713b053,
+        0x76790804, 0x416823ff, 0x164c860e, 0x777a33f5, 0x0522a6f6, 0x3d778057, 0x4e829394,
+        0x4ba450a6,
     ])
 }
 
 /// Pinned Lean v4.36.0 address of Nat.gcd.
 pub fn nat_gcd_address() -> Digest {
     from_u32s([
-        0x604fec98, 0x649854e4, 0x6ce7eddd, 0x07b409a4, 0x5112a5a5, 0x2886db97, 0x17b9597e,
-        0x29e84d87,
+        0x413baa19, 0x246269cd, 0x5f7dde7d, 0x2cc874ee, 0x23b4581b, 0x512af91b, 0x71842405,
+        0x0d7297ab,
     ])
 }
 
 /// Pinned Lean v4.36.0 address of Nat.land.
 pub fn nat_land_address() -> Digest {
     from_u32s([
-        0x35c4e178, 0x14cc28d2, 0x6317e6f0, 0x3bd20d03, 0x1e2d0037, 0x29506123, 0x62f77aad,
-        0x0c85f542,
+        0x62cc5478, 0x4a64310c, 0x627de04b, 0x54feae5f, 0x58c646d3, 0x05d3d157, 0x73cd0480,
+        0x3d8074a9,
     ])
 }
 
 /// Pinned Lean v4.36.0 address of Nat.lor.
 pub fn nat_lor_address() -> Digest {
     from_u32s([
-        0x51cb2135, 0x2143fffd, 0x3bfaea2e, 0x0a727936, 0x262debba, 0x15dc4e26, 0x3d1eadcc,
-        0x4da7dc73,
+        0x6aeb0d6f, 0x25b12299, 0x753f7dcc, 0x559f654c, 0x71d352c4, 0x21277e10, 0x111798d1,
+        0x485f0bf4,
     ])
 }
 
 /// Pinned Lean v4.36.0 address of Nat.xor.
 pub fn nat_xor_address() -> Digest {
     from_u32s([
-        0x400f95c5, 0x22c38d12, 0x27f5ef45, 0x198de2a1, 0x6ea5032a, 0x2e45a79f, 0x470c1d9e,
-        0x211428ca,
+        0x02e7376d, 0x07c89a2f, 0x3955b9fe, 0x1c47ff50, 0x193817ac, 0x2d23329e, 0x696d1fec,
+        0x306913f9,
     ])
 }
 
 /// Pinned Lean v4.36.0 address of Nat.pow.
 pub fn nat_pow_address() -> Digest {
     from_u32s([
-        0x1e16d871, 0x2cd8eeb9, 0x06b3af88, 0x16f25a3d, 0x5674a92f, 0x0b2a78fc, 0x2c180b88,
-        0x564caf24,
+        0x72dd3740, 0x0ab6f899, 0x3c97e076, 0x5660662f, 0x5716fe59, 0x06e2c95f, 0x2fbefb20,
+        0x2953d7cf,
     ])
 }
 
 /// Pinned Lean v4.36.0 address of Nat.shiftLeft.
 pub fn nat_shift_left_address() -> Digest {
     from_u32s([
-        0x2b2e0694, 0x01483c42, 0x02d4ae2e, 0x5bbb78d1, 0x6c33eb23, 0x1499b3a3, 0x00f1e409,
-        0x26c9e537,
+        0x10230f27, 0x6aba1501, 0x2609eb5e, 0x4b4dd563, 0x3c9b865f, 0x6f53f716, 0x1dc97217,
+        0x034bba7c,
     ])
 }
 
 /// Pinned Lean v4.36.0 address of Nat.shiftRight.
 pub fn nat_shift_right_address() -> Digest {
     from_u32s([
-        0x5a60cb61, 0x60e12752, 0x744b38be, 0x3344bfb3, 0x29af79aa, 0x12169a23, 0x531c0b15,
-        0x23c8a5b6,
+        0x5adb1d32, 0x300ec29b, 0x680675e3, 0x3f6eef7d, 0x6ac8a602, 0x05bf4fe7, 0x281c6c5f,
+        0x337fa9f3,
     ])
 }
 
@@ -590,8 +594,8 @@ pub fn nat_shift_right_address() -> Digest {
 /// `crates/vlean-import/tests/pinned_addresses.rs` derives it with the importer.
 pub fn nat_add_address() -> Digest {
     from_u32s([
-        0x5c74a3f9, 0x61d98517, 0x750cbab3, 0x5a3ae8ac, 0x2d8cc78b, 0x6b6cdad1, 0x74ce07fc,
-        0x1f530daf,
+        0x1ca95a79, 0x534dec43, 0x6644aea5, 0x2b396363, 0x19113816, 0x6541568e, 0x395708fa,
+        0x142aa4e6,
     ])
 }
 

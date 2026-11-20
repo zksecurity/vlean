@@ -1,7 +1,7 @@
 # vlean hashing specification
 
-Status: v3 draft, 2026-11-20 (decision 83). The current keys and published
-vectors implement v2 until S1 completes. Vector files are in
+Version 3, 2026-11-20 (decision 83). The Rust and independent Python implementations
+agree on the 81 cases and 139 output fields in
 `crates/vlean-hash/vectors/`.
 
 This document fixes every encoding that goes into an address, an info digest, an axiom-set digest,
