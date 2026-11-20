@@ -1,1 +1,387 @@
-//! Native artifact replay and scoped proof execution.
+//! Sequential proof jobs. Only a job that passes native validation reaches its artifact path.
+use crate::{
+    select::{core, Source},
+    tree::{digest, Arena},
+    Batch, Plan, Token,
+};
+use eyre::{ensure, eyre, OptionExt, Result, WrapErr};
+use openvm_stark_backend::{codec::Encode, proof::Proof, StarkEngine};
+use openvm_stark_sdk::config::app_params_with_100_bits_security;
+use p3_field::PrimeCharacteristicRing;
+use std::{
+    fs::{self, File},
+    io::{BufReader, BufWriter, Write},
+    path::{Path, PathBuf},
+    process::Command,
+    sync::Arc,
+    time::Instant,
+};
+use vlean_cert::{Certificate, Format};
+use vlean_hash as h;
+use vlean_join::{Assumption, Before, Mode, Vk};
+use vlean_spike::{Engine, F, SC};
+
+fn load(run: &Path) -> Result<Plan> {
+    Ok(serde_json::from_reader(BufReader::new(File::open(
+        run.join("plan.json"),
+    )?))?)
+}
+fn boundaries(plan: &Plan, i: usize) -> Result<(h::Digest, h::Digest)> {
+    let b = &plan.batches[i];
+    let mut chain = h::ZERO;
+    for p in &b.imports {
+        chain = h::compress(&chain, &digest(p.core)?)
+    }
+    let xs = plan.manifest.batches[i]
+        .iter()
+        .map(|e| e.core())
+        .collect::<Result<Vec<_>>>()?;
+    Ok((chain, h::export_tree(&xs)))
+}
+fn path(p: &Plan, run: &Path, stage: &str, i: usize) -> Result<PathBuf> {
+    Ok(match stage {
+        "certificate" | "kernel" => {
+            let (a, b) = boundaries(p, i)?;
+            let key = h::to_u32s(&h::compress(&a, &b))
+                .map(|x| format!("{x:08x}"))
+                .concat();
+            if stage == "kernel" {
+                run.join("kernel").join(format!("{key}.proof"))
+            } else {
+                run.join("certificates").join(format!("{key}.bin"))
+            }
+        }
+        "link" => run.join("links").join(format!("{i}.proof")),
+        "join" => run.join("joins").join(format!("{i}.proof")),
+        "final" => run.join("final.proof"),
+        _ => eyre::bail!("unknown stage {stage}"),
+    })
+}
+fn publish(dest: &Path, f: impl FnOnce(&mut BufWriter<File>) -> Result<()>) -> Result<()> {
+    fs::create_dir_all(dest.parent().unwrap())?;
+    let tmp = dest.with_extension(format!("partial-{}", std::process::id()));
+    let mut w = BufWriter::new(File::create(&tmp)?);
+    f(&mut w)?;
+    w.flush()?;
+    drop(w);
+    fs::rename(tmp, dest)?;
+    Ok(())
+}
+fn read_cert(path: &Path) -> Result<Certificate> {
+    Ok(Certificate::read(
+        BufReader::new(File::open(path)?),
+        Format::Bincode,
+        1 << 30,
+    )?)
+}
+fn check_cert(plan: &Plan, i: usize, c: &Certificate) -> Result<()> {
+    let b = vlean_refcheck::check(c)?;
+    let (a, e) = boundaries(plan, i)?;
+    ensure!(
+        b.import_chain == h::to_u32s(&a) && b.export_root == h::to_u32s(&e),
+        "certificate commitments"
+    );
+    ensure!(
+        b.imports
+            .iter()
+            .map(core)
+            .eq(plan.batches[i].imports.iter().map(|x| x.core)),
+        "certificate import sequence"
+    );
+    ensure!(
+        c.rules.len() as u64 <= plan.budget.rows,
+        "certificate exceeds row budget"
+    );
+    Ok(())
+}
+fn proof(vk: &Vk, p: &Path) -> Result<Proof<SC>> {
+    Ok(Proof::decode_from_bytes_using_vk(&vk.inner, &fs::read(p)?)?)
+}
+fn ensure_proof(
+    dest: &Path,
+    vk: &Vk,
+    check: impl Fn(&Proof<SC>) -> Result<()>,
+    make: impl FnOnce() -> Result<Proof<SC>>,
+) -> Result<bool> {
+    if dest.exists() {
+        let old = proof(vk, dest).and_then(|p| check(&p));
+        if old.is_ok() {
+            return Ok(false);
+        }
+        eprintln!("rebuilding {} after {}", dest.display(), old.unwrap_err());
+    }
+    let p = make()?;
+    check(&p)?;
+    publish(dest, |w| {
+        w.write_all(&p.encode_to_vec()?)?;
+        Ok(())
+    })?;
+    Ok(true)
+}
+fn stark(vk: &Vk, p: &Proof<SC>) -> Result<()> {
+    Engine::new(vk.inner.params.clone())
+        .verify(vk, p)
+        .map_err(|e| eyre!("STARK: {e:?}"))
+}
+fn levels(xs: &[crate::Step]) -> Result<Vec<vlean_link::Level>> {
+    xs.iter()
+        .map(|s| {
+            Ok(vlean_link::Level {
+                sibling: digest(s.sibling)?,
+                current_on_right: s.current_on_right,
+            })
+        })
+        .collect()
+}
+fn prefix(plan: &Plan, mut i: usize) -> Result<Vec<Assumption>> {
+    while let Some(&l) = plan.nodes[i].children.first() {
+        i = l
+    }
+    let count = plan.nodes[i].batch.ok_or_eyre("missing link")?;
+    let mut a = Arena::default();
+    let mut r = a.before(&plan.manifest)?;
+    if count != 0 {
+        let ids = plan.manifest.batches[..count]
+            .iter()
+            .map(|b| a.batch(b))
+            .collect::<Result<Vec<_>>>()?;
+        let lib = a.canonical(&ids);
+        r = if a.words(r) == h::to_u32s(&h::empty()) {
+            lib
+        } else {
+            a.node(r, lib)
+        }
+    }
+    a.tokens(r)
+        .into_iter()
+        .map(|x| {
+            Ok(match x {
+                Token::Empty => Assumption::Empty,
+                Token::Branch => Assumption::Branch,
+                Token::Entry(e) => Assumption::Entry {
+                    address: digest(e.address)?,
+                    info: digest(e.info)?,
+                    axiom_set: h::axiom_set(
+                        &e.axioms
+                            .into_iter()
+                            .map(digest)
+                            .collect::<Result<Vec<_>>>()?,
+                    )?,
+                },
+                Token::Subtree(_) => unreachable!(),
+            })
+        })
+        .collect()
+}
+fn link(p: &Plan, run: &Path, i: usize, b: &Batch, dest: &Path) -> Result<bool> {
+    let (_, vk) = vlean_circuit::KernelCircuit::new()
+        .keygen(&Engine::new(app_params_with_100_bits_security(24)));
+    let vk = Arc::new(vk);
+    let l = vlean_link::LinkProver::new(vk.clone())?;
+    let l_vk = l.pk.get_vk();
+    let pin = l.kernel_pin();
+    let roots = [digest(b.before)?, digest(b.after)?].concat();
+    ensure_proof(
+        dest,
+        &l_vk,
+        |p| {
+            let mut meta = [F::ZERO; 66];
+            meta[1..9].copy_from_slice(&pin.cached_commit);
+            meta[9..17].copy_from_slice(&pin.vk_pre_hash);
+            ensure!(
+                p.public_values.first().is_some_and(|v| v == &meta)
+                    && p.public_values.get(1) == Some(&roots),
+                "link public statement"
+            );
+            ensure!(
+                p.trace_vdata
+                    .get(3)
+                    .and_then(Option::as_ref)
+                    .is_some_and(|t| t.cached_commitments.as_slice() == [pin.cached_commit]),
+                "link kernel cache"
+            );
+            stark(&l_vk, p)
+        },
+        || {
+            let child = proof(&vk, &path(p, run, "kernel", i)?)?;
+            let imports = b
+                .imports
+                .iter()
+                .map(|o| {
+                    Ok(vlean_link::Opening {
+                        core: digest(o.core)?,
+                        path: levels(&o.path)?,
+                    })
+                })
+                .collect::<Result<Vec<_>>>()?;
+            l.prove(
+                &child,
+                &vlean_link::Boundary {
+                    before: digest(b.before)?,
+                    anchor: digest(b.anchor)?,
+                    anchor_path: &levels(&b.anchor_path)?,
+                    append: b.append,
+                    imports: &imports,
+                    export_payloads: &b
+                        .export_payloads
+                        .iter()
+                        .copied()
+                        .map(digest)
+                        .collect::<Result<Vec<_>>>()?,
+                },
+            )
+        },
+    )
+}
+pub fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
+    let plan = load(run)?;
+    let p = &plan;
+    let dest = path(p, run, stage, i)?;
+    match stage {
+        "certificate" => {
+            if dest.exists() && read_cert(&dest).and_then(|c| check_cert(p, i, &c)).is_ok() {
+                return Ok(false);
+            }
+            let mut src = Source::new(input)?;
+            let ids = src.indices(&p.batches[i].units)?;
+            let cert = src.emit(&ids)?;
+            check_cert(p, i, &cert)?;
+            publish(&dest, |w| Ok(cert.write(w, Format::Bincode)?))?;
+            Ok(true)
+        }
+        "kernel" => {
+            let k = vlean_circuit::KernelCircuit::new();
+            let e = Engine::new(app_params_with_100_bits_security(24));
+            let (pk, vk) = k.keygen(&e);
+            let (a, b) = boundaries(p, i)?;
+            ensure_proof(
+                &dest,
+                &vk,
+                |x| {
+                    ensure!(
+                        x.public_values
+                            .get(vlean_circuit::IMPORTS_AIR)
+                            .is_some_and(|v| v == &a)
+                            && x.public_values
+                                .get(vlean_circuit::EXPORTS_AIR)
+                                .is_some_and(|v| v == &b),
+                        "K public commitments"
+                    );
+                    stark(&vk, x)
+                },
+                || {
+                    let cert = read_cert(&path(p, run, "certificate", i)?)?;
+                    check_cert(p, i, &cert)?;
+                    let ts = k.traces(&cert, &vk)?;
+                    vlean_spike::kernel::circuit::prove(&e, &pk, &ts)
+                },
+            )
+        }
+        "link" => link(p, run, i, &p.batches[i], &dest),
+        "join" | "final" => {
+            let (first, recursive) = vlean_join::generate_keys()?;
+            let n = &p.nodes[i];
+            let key = if n.layer == 1 { &first } else { &recursive };
+            let vk = key.proving_key().get_vk();
+            let accepted = prefix(p, i)?;
+            let check = |x: &Proof<SC>| {
+                vlean_join::verify_root(
+                    &first,
+                    &recursive,
+                    x,
+                    Before::Assumptions(&accepted),
+                    digest(n.after)?,
+                )?;
+                Ok(())
+            };
+            ensure_proof(&dest, &vk, check, || {
+                if stage == "final" {
+                    return proof(&vk, &path(p, run, "join", i)?);
+                }
+                let children = n
+                    .children
+                    .iter()
+                    .map(|&j| {
+                        let node = &p.nodes[j];
+                        let stage = if node.layer == 0 { "link" } else { "join" };
+                        let k = match node.layer {
+                            0 => {
+                                let (_, vk) = vlean_circuit::KernelCircuit::new()
+                                    .keygen(&Engine::new(app_params_with_100_bits_security(24)));
+                                vlean_link::LinkProver::new(Arc::new(vk))?.pk.get_vk()
+                            }
+                            1 => first.proving_key().get_vk(),
+                            _ => recursive.proving_key().get_vk(),
+                        };
+                        proof(&k, &path(p, run, stage, node.batch.unwrap_or(j))?)
+                    })
+                    .collect::<Result<Vec<_>>>()?;
+                key.prove(&children, Mode::Replace(&[]))
+            })
+        }
+        _ => eyre::bail!("unknown stage"),
+    }
+}
+pub fn execute(input: &Path, run: &Path) -> Result<()> {
+    let plan = load(run)?;
+    ensure!(!plan.nodes.is_empty(), "zero batches: no proof to execute");
+    let lock = File::create(run.join("run.lock"))?;
+    lock.try_lock().wrap_err("run already active")?;
+    let bin = std::env::current_exe()?;
+    let job = |kind: &str, i: usize| -> Result<()> {
+        let status = Command::new("systemd-run")
+            .args([
+                "--scope",
+                "-q",
+                "-p",
+                &format!("MemoryMax={}M", plan.budget.memory_mib.min(10240)),
+                "-p",
+                "MemorySwapMax=0",
+            ])
+            .arg(&bin)
+            .arg("worker")
+            .arg(input)
+            .arg(run)
+            .arg(kind)
+            .arg(i.to_string())
+            .status()?;
+        ensure!(
+            status.success(),
+            "{kind} {i} failed ({status}), units {:?}",
+            plan.batches.get(i).map(|b| &b.units)
+        );
+        Ok(())
+    };
+    for stage in ["certificate", "kernel", "link"] {
+        for i in 0..plan.batches.len() {
+            job(stage, i)?
+        }
+    }
+    for (i, node) in plan.nodes.iter().enumerate() {
+        if node.layer != 0 {
+            job("join", i)?
+        }
+    }
+    job("final", plan.nodes.len() - 1)
+}
+pub fn timed_worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<()> {
+    let start = Instant::now();
+    let created = worker(input, run, stage, i)?;
+    let cg = fs::read_to_string("/proc/self/cgroup")?;
+    let group = cg
+        .lines()
+        .find_map(|l| l.strip_prefix("0::"))
+        .ok_or_eyre("missing cgroup")?;
+    let peak = fs::read_to_string(
+        Path::new("/sys/fs/cgroup")
+            .join(group.trim_start_matches('/'))
+            .join("memory.peak"),
+    )?
+    .trim()
+    .parse::<u64>()?;
+    println!(
+        "{}",
+        serde_json::json!({"stage":stage,"index":i,"created":created,"seconds":start.elapsed().as_secs_f64(),"scope_peak_bytes":peak})
+    );
+    Ok(())
+}

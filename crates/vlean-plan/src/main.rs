@@ -59,6 +59,17 @@ fn run() -> Result<()> {
             write(&run.join("plan.json"), &plan)?;
             println!("{}", plan.statistics()?);
         }
+        "run" | "worker" => {
+            let input = PathBuf::from(arg(&mut args, "export")?);
+            let run = PathBuf::from(arg(&mut args, "run directory")?);
+            if action == "run" {
+                vlean_plan::pipeline::execute(&input, &run)?
+            } else {
+                let stage = arg(&mut args, "stage")?;
+                let i = arg(&mut args, "index")?.parse()?;
+                vlean_plan::pipeline::timed_worker(&input, &run, &stage, i)?
+            }
+        }
         "opening" => {
             let m: Manifest = serde_json::from_reader(File::open(arg(&mut args, "manifest")?)?)?;
             let batch: usize = arg(&mut args, "batch")?.parse()?;

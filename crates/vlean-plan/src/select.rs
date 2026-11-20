@@ -71,6 +71,7 @@ struct Unit {
     reason: Option<String>,
 }
 pub(crate) struct Source {
+    cores: Vec<Words>,
     meta: Import,
     env: Env,
     decls: Vec<Declaration>,
@@ -81,6 +82,9 @@ impl Source {
         let read = || File::open(path).map(BufReader::new);
         let mut s = Import::new();
         s.read(read()?)?;
+        let cores = (0..s.decls.len())
+            .map(|i| h::to_u32s(&s.core(i as u32)))
+            .collect();
         let mut meta = Import::new();
         meta.decls = std::mem::take(&mut s.decls);
         meta.names = std::mem::take(&mut s.names);
@@ -95,6 +99,7 @@ impl Source {
             }
         }
         Ok(Self {
+            cores,
             meta,
             env,
             decls,
@@ -109,9 +114,7 @@ impl Source {
             .enumerate()
             .map(|(i, d)| (d.name, i))
             .collect::<HashMap<_, _>>();
-        let cores = (0..s.decls.len())
-            .map(|i| h::to_u32s(&s.core(i as u32)))
-            .collect::<Vec<_>>();
+        let cores = &self.cores;
         let mut units = vec![];
         for (index, d) in self.decls.iter().enumerate() {
             let mut entries = vec![];
