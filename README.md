@@ -16,7 +16,7 @@ The main features and ideas of VLean proofs are:
 
 ## Architecture
 
-This is very WIP.
+The planner and proving pipeline produce a four-batch proof from the checked-in PhaseA export. The native verifier authenticates the proof and both public roots under locally generated circuit keys, then checks the theorem against the consumer’s export and axiom policy. Build, prove, resume and verify commands are in [DESIGN.md section 10.14](DESIGN.md#1014-planner-pipeline-and-verifier-implementation-and-measurements-b3).
 
 The kernel is written as a Plonky3 circuit, based on the [SWIRL](https://openvm.dev/swirl.pdf) proof system by OpenVM. This choice has been made because we want to build a bus-centric architecture, which suits well for expression manipulation and term checking.
 

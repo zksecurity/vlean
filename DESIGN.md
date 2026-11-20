@@ -4531,14 +4531,14 @@ It accounted for eight new declarations, one exclusion and one base entry. Its f
 link had a new before root. Its original K artifact passed the scoped worker check
 with `created=false` in 0.258 seconds and a 40,955,904-byte peak.
 
-The scoped package suite passed 11 tests with zero failures and zero ignored in
-207.24 seconds. Its parent scope peaked at 2,580,619,264 bytes. The proof workers
+The final scoped package suite passed 12 tests with zero failures and zero ignored
+in 177.23 seconds. Its parent scope peaked at 1,127,522,304 bytes. The proof workers
 each run in their own scope. With join 4 moved out of the artifact slot, the 16
-resumed jobs took 98.06 seconds. Fifteen validated their existing output. Only
-join 4 was regenerated, in 50.33 seconds at a 3,940,499,456-byte scope peak.
+resumed jobs took 95.42 seconds. Fifteen validated their existing output. Only
+join 4 was regenerated, in 47.92 seconds at a 3,938,783,232-byte scope peak.
 The final proof again authenticated the original root. Including the withheld
 copy, the two additional proof fixtures and the resume log, the run occupied
-7,323,463 bytes of files.
+7,323,462 bytes of files.
 
 **Reproduction.** Run from the checkout root with the saved Init export and
 coverage files identified in the report. The coverage inputs are read-only.
@@ -4651,6 +4651,13 @@ free -h
 systemd-run --scope -q -p MemoryMax=10G -p MemorySwapMax=0 \
   cargo test --release --workspace
 ```
+
+Format and release all-target Clippy with warnings denied passed. The release
+workspace suite passed 401 tests, with zero failures and one ignored external-data
+link measurement. It took 1,650.28 seconds with a 4,436,484,096-byte parent
+scope peak. The real Init join test took 959.23 seconds. The planner test binaries
+were refreshed before their workspace tests ran, and the separate package suite
+was repeated on the frozen sources.
 
 The historical step 14 sizing measurement in decision 63 uses a separate
 resource budget. Section 10.6 records that the 934,613- and 978,468-rule-row
@@ -7187,7 +7194,7 @@ assumption elsewhere.
 | Confirmation of the nested block encoding (`docs/hashing.md` section 9, specified as implemented and proposed as final, Appendix A row 52) | the owner's confirmation of decision 38 (row 52; left open on 2026-11-18, assumed meanwhile) (non-nested blocks are fixed by `docs/hashing.md` section 5.2) |
 | General staged admission and recursor construction, inductive reduction and equality, literals, projections, and quotients | milestones M3 and M4 (current telescope opening and closing, hashing, positivity and admission rules are specified in `docs/rules.md`) |
 | Bit widths of identifiers, ranks, strata, fv-levels, and universe-parameter indices; maximum Merkle path length | real values after step 5 (the toy used 10 bits throughout, section 10.3 item 9). Strata no longer exist, and circuit paths have 0 to 256 levels (section 7.1). Section 10.5 proposed 24-bit strata and 0–256 path levels pending full-height sizing. |
-| A recommended layout for several independent base libraries | open, section 14 question 21. Section 7.8 specifies the manifest for any shape. |
+| A recommended layout for several independent base libraries | open, section 14 question 21. Section 7.8 specifies the implemented manifest format. Section 10.14 records the measured examples. |
 | Kernel key sets for libraries checked under different kernel keys | the user (section 14, question 11) |
 | Library batch time/heap/row budgets beyond the explicit A2 coverage-scan cap (section 11.8) | phase D planner measurements |
 | DSL syntax | roadmap phase D |
