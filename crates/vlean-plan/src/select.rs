@@ -639,14 +639,14 @@ fn select(
                 split_groups(&mut groups, &blocked, &units, &mut cycles)?;
                 continue;
             }
-            let needed: HashSet<_> = groups
+            let mut needed: HashSet<_> = groups
                 .iter()
                 .flat_map(|g| cached[g].0.iter().copied())
                 .filter(|c| !providers.contains_key(c) && !basecores.contains(c))
                 .collect();
             let mut retained = Vec::new();
             for (e, reason) in assumptions {
-                if needed.contains(&h::to_u32s(&e.core()?)) {
+                if needed.remove(&h::to_u32s(&e.core()?)) {
                     retained.push((e, reason));
                 } else {
                     excluded.push(Refusal {
@@ -656,6 +656,7 @@ fn select(
                     });
                 }
             }
+            ensure!(needed.is_empty(), "missing external premise");
             let chosen = sorted
                 .into_iter()
                 .map(|i| {
