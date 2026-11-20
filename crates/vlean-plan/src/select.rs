@@ -19,7 +19,7 @@ pub struct Budget {
 }
 impl Budget {
     pub fn mib(self, rows: u64) -> u64 {
-        512 + (1_000_000u64.saturating_add(rows.saturating_mul(340)))
+        1700 + (1_000_000u64.saturating_add(rows.saturating_mul(340)))
             .saturating_mul(88)
             .div_ceil(1 << 20)
     }

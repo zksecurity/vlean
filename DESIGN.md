@@ -781,52 +781,68 @@ compute paths.
 
 ### 7.8 Planner, pipeline and manifest (B3)
 
-A manifest is one versionless JSON object with fields `before`, `batches`, `before_root`,
-and `after_root`. Digests are arrays of eight canonical unsigned BabyBear integers in limb
-order. An entry has fields `name` (display string), `address`, `info`, and `axioms`
-(an array of strictly increasing axiom addresses in section 6.4 order). Hash the axiom
-array, triple and leaf as in sections 6.4–6.5. Occurrences are distinguished by position.
-The before tree is a nonempty postorder array. Each element is the string `"empty"`, an
-object `{"entry": entry}`, or the string `"branch"`. Push E or the entry leaf, respectively.
-For a branch pop right then left and push node(left,right). Require exactly one result
-and equality with before_root. An embedded base tree contains all its leaves.
+The manifest is one versionless JSON object with fields `before`, `subtrees`,
+`batches`, `before_root` and `after_root`. A digest is an array of eight
+unsigned integers below 2,013,265,921, in limb order. Each entry has a display
+string `name`, digests `address` and `info`, and `axioms`, an array of
+strictly increasing axiom addresses in section 6.4 order. Hash the list, triple
+and leaf as in sections 6.4–6.5. Use the recomputed theorem address and chosen
+axiom bound to identify an entry. Its array position identifies its occurrence.
 
-The batches array contains one nonempty array of entries per batch in K export order.
-Fold each array of leaves and then the array of batch roots using the canonical tree of
-section 7.1 (split at the largest power of two strictly below the length). For a nonempty
-batch sequence, the after tree is this library tree if the before tree is a single empty
-token, otherwise node(before tree, library tree). With zero batches it is the before tree
-and the plan has no new proof. Check after_root. Retaining child pointers while hashing
-gives every opening by collecting the opposite children and direction bits from leaf to root.
+The before shape is a nonempty postorder array. Push E for `"empty"`, the entry
+leaf for `{"entry":entry}`, or the named subtree root for `{"subtree":digest}`.
+For `"branch"` pop right then left and push node(left,right). Each referenced
+digest has an expansion in `subtrees` with fields `root`, `role` (the planner
+writes `"base"` or `"assumptions"`) and `tree` (the same postfix grammar using
+only empty, entry and branch). Check the expansions against their roots and the
+before shape against before_root. Reject invalid limbs, unknown tokens, missing
+expansions, stack underflow and any final stack size other than one. The expansions
+make base-entry paths available within this document.
 
-The plan records units and their budget estimates, exclusions or assumptions with reasons,
-ordered batches, export leaves and tree roots, initial and successive roots and each section
-10.12 witness. Use the batch-zero fill or append and subsequent right-child anchors of
-section 7.5. Split a cyclic grouping into its original admission units and order the units
-before packing. Strict mode removes the dependency closure of failed, missing and oversized
-units. Assume mode puts their actual entries in the canonical tree in input unit and export
-order. On a supplied base, retain the expanded base tree and append the assumption tree on
-the right if new assumptions are necessary. This combined tree is the conditional before tree.
-A manifest supplies data for openings. Accepting assumptions is a separate verifier input.
+Each batch is a nonempty array of entries in K export order. Apply the canonical
+split of `docs/hashing.md` section 7 (largest power of two strictly below the
+length, singleton unchanged) to its leaves and then to the ordered batch roots.
+For a nonempty sequence the after tree is this library tree from E, otherwise
+node(before tree, library tree) from a nonempty base. Check after_root. Retain
+the children, select an occurrence, and read its sibling digests and direction
+bits upwards (section 7.1). A zero-batch plan has equal roots, no final proof,
+and cannot by itself be published as a proof. The planner emits no exportless batch.
 
-Join consecutive ranges split at the canonical split, using binary Replace with the empty
-path. Record the children in chronological order, their layers, the output layer and both
-roots. Lift the lower layer by unary empty-path Replace until both child keys match.
-Lift a single link to J0 for publication.
+The plan records budgeted admission units, exclusions and assumptions with
+reasons, export leaves and roots, and every section 10.12 witness. Batch zero
+fills E or appends to the base. Successive right-child anchors maintain the
+canonical library shape of section 7.5. Replay candidate certificates before
+proving to obtain K's exact occurrence order, including implicit imports. Order
+the batch graph, split cyclic groups into indivisible admission units and retry.
+Reject a circuit opening above 256 levels. Strict mode removes failed, missing
+and oversized units and their dependents. Assume mode collects their entries in
+input unit and export order, omitting cores already in the base. If the tree A
+of new assumptions is needed, start from A on an empty base or node(M,A) on a
+nonempty supplied base M. With no new assumptions start from the base itself.
 
-A run directory holds plan.json, manifest.json, certificates/, kernel/, links/, joins/ and
-final.proof. Execute one job at a time in a swap-free memory scope. Check certificates by
-replay and proofs by the corresponding native verifier, including their planned public
-values. Publish completed artifacts by rename. Resume by repeating these checks before
-skipping a job. K reuse depends on the ordered import and export commitments. A failure
-identifies its batch so a new plan can exclude the failed unit and reuse matching K proofs.
+Join adjacent ranges at the canonical split using binary Replace with the empty
+path. Record chronological child indices, layers and both roots. Lift the lower
+layer with unary empty-path Replace until the keys match. Lift a single link to J0.
+Check plan.json and manifest.json against the published public roots. The run
+stores certificates/ and kernel/ by K boundary commitments, links/ and joins/ by
+plan index, and final.proof. Execute one job at a time inside a swap-free memory
+scope. Check the certificate by replay and each proof natively under local keys
+against the planned statement before rename. Repeat these checks to resume.
+Record a failed unit in the coverage input and replan in the same directory to
+reuse K proofs with matching boundaries.
 
-For a theorem the verifier reads the user's export and selected theorem, hashes its name,
-universe arity, type and referenced declaration address closure, checks the exhibited axiom
-list against the user's accepted axioms, and hashes the triple, leaf and supplied path.
-Require the expected after root. Generate all four pins from the trusted circuits and run
-the section 10.13 native root check on the final proof with this same root and either E
-or the tree recomputed from the user's complete interpreted assumptions (section 7.6).
+The native verifier takes the consumer's selected publication root, theorem and
+kernel export, allowed axioms named in that export, the opening and final proof.
+Generate the four pins locally. Authenticate both roots, then hash the theorem
+statement and its address closure, resolve the allowed axiom names, hash the
+exhibited axiom list, form the core and leaf and fold the path to the authenticated
+after root, without a depth bound. For the before root use E, the consumer's full
+postorder tree of explicitly interpreted declarations and axiom bounds, or a
+separately verified E → M proof for the entire before root M. The result lists its
+premises. The manifest's role labels convey no authority. For a mixed node(M,A),
+one can explicitly accept every entry, or use unary Replace with E → M inside
+node(E,A), then Extend the resulting transition with the library proof. In the
+latter publication the consumer reconstructs node(E,A) from A alone.
 
 ## 8. The kernel circuit K
 
