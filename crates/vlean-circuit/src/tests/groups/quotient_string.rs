@@ -247,11 +247,11 @@ impl Member<'_> {
         self.digest_eq(&ax, &hash::axiom_set(&[]).unwrap());
         self.digest_eq(&slot[7..15], &m.name);
         self.digest_eq(&m.hashes.info, &info);
-        let chain = self.hash(addr, info);
-        let chain = self.hash(chain, ax);
         let mut header = [F::ZERO; 8];
         header[0] = f(hash::tag::CORE);
-        let core = self.hash(header, chain);
+        let chain = self.hash(header, addr);
+        let chain = self.hash(chain, info);
+        let core = self.hash(chain, ax);
         self.need(Bus::ImportCore, std::iter::once(id).chain(core));
         self.give(Bus::VerifiedImport, std::iter::once(id).chain(core), F::ONE);
         self.give(Bus::Address, std::iter::once(id).chain(addr), F::ONE);
