@@ -5240,6 +5240,15 @@ is reusable. The measurement directory was excluded from the inventory.
 [Demonstrations and consumer checks](docs/reports/s1-demonstrations.json)
 [Preserved historical artifact inventory](docs/reports/s1-stale-files.tsv.gz)
 
+**Acceptance.** The isolated release workspace suite passed 415 tests, five
+more than B5, with zero failures and one ignored external-data test. It took
+36 minutes 54 seconds under the 10 GiB memory limit with swap disabled.
+The ignored depth-20 link test passed separately using Init unit 25900.
+Workspace formatting and release Clippy with warnings denied passed. The
+independent vector checker matched all 139 fields in 81 cases, and a fresh
+key-tool run reproduced all 64 pin limbs in the table above.
+[Workspace checks, commands and commit list](docs/reports/s1-checks.json)
+
 ## 11. Witness generation
 
 ```

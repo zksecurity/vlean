@@ -1,0 +1,156 @@
+{
+  "source_baseline": "2390271",
+  "implementation_and_report_commits_before_this_record": [
+    "53cee13 Specify header-first object hashes and counted boundary openings",
+    "d46f175 Allow theorem rechecks in a separate publication directory",
+    "398f1fe Record the independent header and boundary review findings",
+    "cc46f68 Distinguish local recursor openings from authenticated declarations",
+    "e337ae1 Specify first-block constraints at each digest opening",
+    "646a641 Record the rule-opening review and its limits",
+    "5be6fbf Add the counted import fold to the native hash library",
+    "ce356aa Read counted import cases in the Rust vector checker",
+    "20549ed Record the decision to retain inline recursor metadata",
+    "6dea267 Absorb object payloads from the complete header",
+    "34e7d26 Retain ordered member specifications for imported blocks",
+    "85fba5b Carry ordered block specifications and constructor counts in hash witnesses",
+    "c8b6db7 Replay counted block and recursor openings from their headers",
+    "abdd507 Emit full block openings and header-seeded publication prefixes",
+    "d35dba2 Authenticate kernel digest streams from their complete headers",
+    "f6150a2 Open all three core fields at link leaves and bind import counts",
+    "eac18dc Carry complete core openings through batch planning",
+    "c2bec53 Align the rule displays and schema checks with the authenticated streams",
+    "44f6ef9 Reject legacy digest claims and inconsistent mutual block openings",
+    "3132a9f Check the counted import and full core equations in the independent link oracle",
+    "2186ea7 Record shared block opening costs and packed header densities",
+    "2f13e5d Share ordered block openings across member references",
+    "9a1a0c4 Use the counted import digest in closure and replay checks",
+    "5869ec1 Measure all four key inventories alongside their pin pairs",
+    "322c6b0 Specify the link row equations for counted imports and full core leaves",
+    "0405d07 Specify the ordered digest vector in certificate transport",
+    "b46a6fc Constrain the empty import seed with constant coefficients",
+    "80adb62 Regenerate the v3 vectors and pin primitive addresses from Lean exports",
+    "35f8571 Format the migrated hashing and opening code",
+    "f5fbc0b Keep mutual block prefixes within the kernel AIR budget",
+    "7fd0bed Record the four regenerated pin pairs and measured circuit budgets",
+    "787ac90 Seed nested recursor metadata from the sealed member count",
+    "193d2d9 Check the declared vector format in native replay",
+    "6159b3d Exercise import count continuity and termination in the link AIR",
+    "dc1b2e7 Check every streamed opening against its full header and length",
+    "4034594 Measure block opening rows and lookups on Init certificates",
+    "6e569d9 Record the independent review of the final circuit and pins",
+    "315f552 Use the v3 core in the independent quotient rule oracle",
+    "9af0787 Match the independent iota oracle to the recursor rule fold",
+    "71a5047 Record matched Init witnesses and measured kernel and link proofs",
+    "ab1a08a Exercise the empty import and inline literal length boundaries",
+    "668c143 Locate inline literal witnesses by their normalized store IDs",
+    "d615fc0 List preserved certificates and historical proof artifacts by path",
+    "21e5629 Explain each changed kernel budget and compare cached key rows",
+    "b13fcc3 Record the six v3 publications and independent native theorem checks",
+    "cfdfd46 Record six planner estimates from freshly replayed v3 Init units",
+    "9431f83 Render the ordered block witness in both rule catalogue tables",
+    "1bf4cf0 Render the nested seal with its authenticated initial block header",
+    "dd02dcc Build the positive sparse identifier case with current Eq digests",
+    "fa57b4c Keep the Unicode scalar boundary test independent of its hash witness",
+    "a6c8075 Record the verification fixture and catalogue corrections"
+  ],
+  "working_environment": {
+    "CARGO_TARGET_DIR": "/root/vlean/target",
+    "CARGO_BUILD_JOBS": 8,
+    "RAYON_NUM_THREADS": 8,
+    "RUST_TEST_THREADS": 2,
+    "TMPDIR": "/root/vlean/target/s1/tmp"
+  },
+  "format": {
+    "argv": [
+      "cargo",
+      "fmt",
+      "--all",
+      "--",
+      "--check"
+    ],
+    "passed": true,
+    "log_sha256": "ab9cde8643780d8ffe1c9d28cc327a27bbf66b06f0955801396f8a2734c01de0"
+  },
+  "clippy": {
+    "argv": [
+      "cargo",
+      "clippy",
+      "--workspace",
+      "--release",
+      "--all-targets",
+      "--",
+      "-D",
+      "warnings"
+    ],
+    "passed": true,
+    "log_sha256": "e25fb3d2f0aa0f4f9a587ffe0dc4f88cb1e1a3f725d0d9c06fdc207298388a3b"
+  },
+  "suite": {
+    "argv": [
+      "systemd-run",
+      "--scope",
+      "-q",
+      "-p",
+      "MemoryMax=10G",
+      "-p",
+      "MemorySwapMax=0",
+      "cargo",
+      "test",
+      "--release",
+      "--workspace"
+    ],
+    "passed": 415,
+    "failed": 0,
+    "ignored": 1,
+    "elapsed_seconds": 2214.48,
+    "peak_rss_kib": 4282540,
+    "log": "target/s1/workspace-pass.log",
+    "log_sha256": "e30e9f0627fd0ae163393556a794df9f8f57e3aa75c0580e41f7c95ecad5c11c",
+    "separately_exercised_ignored_test": {
+      "test": "vlean-link tests::measure_link",
+      "init_admission_unit": 25900,
+      "passed": true,
+      "log_sha256": "dfba54424171b9d71f487549f3ffcf8a3357c41f7448ffc143a1021df7278a1d"
+    },
+    "earlier_fixture_and_catalogue_corrections": [
+      "9431f83",
+      "1bf4cf0",
+      "dd02dcc",
+      "fa57b4c"
+    ]
+  },
+  "vectors": {
+    "independent_checker": "81 cases, 139 fields, 0 mismatching cases",
+    "rust_vector_test_passed": true
+  },
+  "keys": {
+    "command": "cargo run --release -p vlean-join --example keys",
+    "64_limbs_match_design": true,
+    "all_tool_fields_match_report": true,
+    "report": "docs/reports/s1-keys.json"
+  },
+  "rule_and_statement_scope": {
+    "sections_7_2_and_7_3_unchanged": true,
+    "existing_owner_rows_changed": [
+      "30 (supersession label)"
+    ],
+    "new_owner_row": "87"
+  },
+  "artifact_inventory": {
+    "count": 30253,
+    "categories": {
+      "saved certificate or binary witness": 29229,
+      "saved digest or verification record": 11,
+      "historical circuit, address or replay table": 7,
+      "proof or key": 171,
+      "historical key, plan or demonstration record (check before reuse)": 92,
+      "plan, scan, manifest or check record": 284,
+      "historical B4 executable or run record": 107,
+      "historical scan measurement": 105,
+      "historical address, circuit or scan record": 247
+    },
+    "saved_tsv": "target/s1/v2-artifacts.tsv",
+    "tsv_sha256": "b43ab4fcb447fe58fbfc7b38947c171c8d63cd117c9a59c5a41c2703e0dbe249",
+    "archived_tsv_gzip": "docs/reports/s1-stale-files.tsv.gz"
+  }
+}

@@ -491,8 +491,9 @@ Sections 10.12 and 10.13 record the two implementations and their measurements.
   The user chose strict mode on 2026-11-20 (decision 84).
 - **Kernel key sets** for libraries checked with different keys (question 11).
   Deferred by the user on 2026-11-20: one kernel key per tree for now (decision 82).
-- [ ] **S1. Sponge hashing** for objects and K’s boundary (question 21). Decided by the user on
-  2026-11-20 (decision 83); to be specified and implemented before any `Init` root run.
+- [x] **S1. Sponge hashing** for objects and K’s boundary (decision 83).
+  The workspace checks passed and all six section 10.15 demonstrations verified
+  under the regenerated keys. [Results and pin pairs](DESIGN.md#1018-s1-hashing-revision)
 - **Cryptographic assessment** of constructor and structured binding and the recursive
   knowledge assumption at arbitrary depth (questions 20 and 23, with the related binding issue in question 22).
 - **Padded-cell planning.** Measure the effect of AIR mix and padding on single-
