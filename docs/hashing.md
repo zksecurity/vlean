@@ -93,8 +93,12 @@ For one prescribed count there are h = 2(2^28)^5 possible K headers. In the
 ideal-permutation model the expected number of matching-count pairs among q
 candidate inverse first halves at a common truncated output is approximately
 q(q−1) M h²/(2N²), for M eligible counts and N=p^8. The pair scale
-N/(h sqrt(M)) is about 2^98.3 for M=2^16. The remaining rule items may agree
-in both openings. This concerns two freely chosen local openings. No second
+N/(h sqrt(M)) is about 2^98.3 if only M=2^16 rule counts are eligible.
+K does not enforce that restriction. Its 28-bit range check on numRules admits
+M=2^28 counts, giving a pair scale of about 2^92.3 before trace limits.
+Both figures concern two freely chosen local openings with equal remaining
+rule items. For a recursor info anchored by an honest admission, the ideal-model
+work scale for a targeted second opening is N/h, about 2^106.3. No second
 opening of an honestly admitted info or proof of a false declaration has been
 shown. For a recursor info authenticated by admission or a before-root
 interpretation, assume it is infeasible to supply a conflicting opening usable

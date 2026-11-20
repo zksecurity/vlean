@@ -444,12 +444,13 @@ what the circuits must check for this section.
 
 ### 7.1 Tree
 
-One kind of binary Merkle tree holds the proved entries, in the notation of `docs/hashing.md`:
+One kind of binary Merkle tree holds the proved entries. In the notation of `docs/hashing.md`,
+`compress` keeps the first eight limbs of the width-16 permutation P.
 
 ```
-core  = P(P(P(H(81), address), info digest), axiom set digest)
+core  = compress(compress(compress(H(81), address), info digest), axiom set digest)
 leaf  = hash(LEAF; core)
-node  = P(P(H(83), left), right)
+node  = compress(compress(H(83), left), right)
 E     = hash(EMPTY; )
 ```
 
@@ -564,8 +565,12 @@ For one prescribed count there are h = 2(2^28)^5 possible K headers. In the
 ideal-permutation model the expected number of matching-count pairs among q
 candidate inverse first halves at a common truncated output is approximately
 q(q−1) M h²/(2N²), for M eligible counts and N=p^8. The pair scale
-N/(h sqrt(M)) is about 2^98.3 for M=2^16. The remaining rule items may agree
-in both openings. This concerns two freely chosen local openings. No second
+N/(h sqrt(M)) is about 2^98.3 if only M=2^16 rule counts are eligible.
+K does not enforce that restriction. Its 28-bit range check on numRules admits
+M=2^28 counts, giving a pair scale of about 2^92.3 before trace limits.
+Both figures concern two freely chosen local openings with equal remaining
+rule items. For a recursor info anchored by an honest admission, the ideal-model
+work scale for a targeted second opening is N/h, about 2^106.3. No second
 opening of an honestly admitted info or proof of a false declaration has been
 shown. For a recursor info authenticated by admission or a before-root
 interpretation, assume it is infeasible to supply a conflicting opening usable
@@ -4910,6 +4915,7 @@ and committed its unedited report in `e215252`.
 | [B4 demonstrations](docs/reports/reviews/b4-demonstrations.md), `368d125` | `0e91c33` identifies the planner-produced openings and partition, importer-based expected roots, full-reader comparison, syntactic estimate dependencies, and manifest-only cases 4–5. It attributes the three updated B3 figures and distinguishes pair reviews from the six committed records. The mixed-base proof producer and consumer builds are identified in 10.15. The 25 checks include 15 unconditional and 10 conditional outcomes. Historical binary hashes identify retained files. B5 reruns the documented commands with current binaries. |
 | [B5 soundness](docs/reports/reviews/b5-soundness.md), `368d125` | Sections 5.3, 5.4, 10.11 and 10.16 trace the stock interface and key induction (`9532358`, `9a1bede`). Key generation enforces the common 100-bit bound on K. Section 8.13 gives its limiting term. No AIR or production pin changed. |
 | [B5 closing](docs/reports/reviews/b5-closing.md), `e86e607` | The reviewer found no soundness defect in trusted code and confirmed all five stock-interface properties. Commit `726d5d7` checks the compression provider against L and J0 lookups on eight inputs per key. Commit `a4ab7f7` documents the transcript-index chain and the child height premise in 10.16. This section corrects the review coverage and attributes the two acceptance runs. |
+| [S1 sponge hashing](docs/reports/reviews/s1-sponge.md), `345b4ed` | The independent reviewer checked the v3 premises, arithmetic and pins. Section 10.18 records the documentation and test findings. |
 
 **B4 planning evidence.** The row-only fit underestimated unit 4650 by 1,794.28 MiB.
 Commit `5a7186a` reserves memory in planning, checks host memory for new and loaded
@@ -5108,7 +5114,7 @@ concurrent work on the host. The report includes the measured times, memory,
 proof sizes, certificate hashes, rule histograms and boundary heights.
 [Init probe measurements](docs/reports/s1-init-probes.json)
 
-**Independent specification review (Claude Opus 5.5).** The reviewer confirmed both
+**S1 worker’s specification pair review (Claude Opus 5.5).** The reviewer confirmed both
 v2 input freedoms against the AIRs, including the Nat padding qualification, and
 identified the v2 axiom subset consequence in question 20. No proof of a false
 declaration was produced. The revision binds every header field at stream
@@ -5120,7 +5126,7 @@ question: publishing recursor data does not require opening the type.
 The owner-authored row 83 records status when decided; current status appears
 at the top of this document. The model used here carries only the truncated
 output between steps. A generic full-state sponge bound is not assumed.
-The independent re-check confirmed the variable-count estimate in question 20.
+The worker’s pair reviewer checked the variable-count estimate in question 20.
 It distinguished freely chosen local digests from a digest anchored by an
 admission. The empty and direct admissions (`rule/inductive.rs`), family
 admissions (`rule/family.rs`) and original and auxiliary nested recursors
@@ -5130,7 +5136,7 @@ Section 7.2 also permits arbitrary before roots. Any argument based on an
 anchor must account for that case. The owner retained inline metadata and its permutation cost
 (decision 87). Section 7.4(c) states the narrower assumption.
 
-The rule-opening supplement independently checked `block-type`, direct and
+The worker’s rule-opening pair review checked `block-type`, direct and
 family admission, nested spec, seal and publication, and recursor imports.
 It found no need to change a Lean judgment. A reusable block opening must
 bind (root,u,params,count), enforce exactly one increment per member spec,
@@ -5141,7 +5147,10 @@ confirmed the fixed-count versus freely chosen-count distinction and referred
 INFO_REC to the owner. Its proposed narrower counts or mandatory type opening
 would change accepted inputs and are outside the authorized hash-premise edits.
 
-For the v2 findings, the native consumer checks every allowed axiom address.
+For B4/B5 proofs pinned to the v2 keys, the native allowlist rejects the
+pseudorandom addresses in an alternative axiom-set opening. Binding of Nat
+literals with at least 22 digits relied on an assumption whose ideal-model
+work scale is about 2^110.5.
 The local set ambiguity by itself does not show acceptance under an honest
 allowlist. A collision of two different canonical Nat literals would also
 propagate to statement digests under substitution. This is a conditional
@@ -5149,7 +5158,7 @@ consequence of an estimated computation. No such literals, false theorem
 or proof were produced. For 15–21 digits the additional padding cost depends
 on the actual number of missing digits; it is not one uniform work estimate.
 
-**Independent circuit reviews (Claude Opus 5.5).** The first implementation
+**S1 worker’s circuit pair reviews (Claude Opus 5.5).** The first implementation
 review checked the native library, reference checker, tracer, K and L at
 `322c6b0`. The final review compared `2390271..7fd0bed`, including the
 regrouped prefix AIR and the four regenerated keys. Both checked the rules in
@@ -5175,6 +5184,14 @@ these points. The string fixture exercises lengths 6 and 7 on opposite sides
 of the inline boundary. The sparse identifier test preserves the archived invalid Eq certificate and emits a fresh v3 witness for the largest valid ID. The Unicode scalar test supplies each short literal’s v3 commitment so that its range checks decide the case. The independent quotient and iota test oracle follows all three core steps and both recursor rule steps. The catalogue-to-schema check also compares the rendered ordered vector and the nested seal seed. The v2 pin record is labelled historical. Decision
 83 retains the owner's original date and wording, and row 86 retains the
 requested drafting attribution.
+
+The coordinator’s independent review of the finished S1 checkout found no way
+to obtain an accepted invalid statement. It distinguished the work scales for
+chosen and anchored recursor openings, corrected the comparison of nested
+seal premises and the notation for compression, and requested direct tests
+of both incorrect zero-import seeds. The review record covers the old-key
+consequences above and identifies the earlier exchanges as pair reviews.
+[Independent S1 review](docs/reports/reviews/s1-sponge.md).
 
 #### Planner estimates from fresh v3 Init records
 
@@ -7459,8 +7476,10 @@ Measured in the pinned Init export, the longest literal has 230 scalars
     candidate first halves from inversions at a common truncated output is about q(q−1) M h²/(2N²), N=p^8.
     This concerns unanchored local openings whose type digest is opaque. Equal-length local openings can then have identical remaining
     rule items. For M=2^16, the pair scale N/(h sqrt(M)) is about 2^98.3.
-    M here selects a subset of allowed counts. The scalar-domain figure for
-    M=2^28 is 2^92.3 before trace limits. Prescribing the same k flag also
+    K does not enforce the assumed 2^16 eligible counts. Its 28-bit numRules
+    check gives M=2^28 and a pair scale of 2^92.3 before trace limits. For a
+    recursor info anchored by honest admission, the ideal-model work scale for
+    a targeted second opening is N/h, about 2^106.3. Prescribing the same k flag also
     costs a constant factor. Neither estimate is an end-to-end measurement.
     This is an ideal-model estimate for local openings, not evidence of
     two admissible recursors or a false theorem. For authenticated infos the assumption concerns a conflicting
@@ -7485,8 +7504,9 @@ Measured in the pinned Init export, the longest literal has 230 scalars
 
 22. **`node` does not bind two freely chosen children** (found by the B0 worker and
     confirmed by its independent reviewer, 2026-11-19; inversion finding resolved by row 75; binding remains open in question 20). The earlier `node(l, r)` was
-    P(H(83), P(l, r)), and P keeps the first eight limbs of a permutation F of sixteen. For
-    any honest node, write F(l ‖ r) = h ‖ s. For any s′ ≠ s, F⁻¹(h ‖ s′) = l′ ‖ r′ is a
+    compress(H(83), compress(l, r)), where compress keeps the first eight limbs of the
+    width-16 permutation P. For any honest node, write P(l ‖ r) = h ‖ s. For any
+    s′ ≠ s, P⁻¹(h ‖ s′) = l′ ‖ r′ is a
     different pair with the same inner digest h, hence the same node digest. So the earlier
     node violates assumption (a), and Rearrange, which accepts arbitrary digests as items,
     admits such pairs: `node(E, E)` has other children that open to it. Section 10.5
@@ -7497,7 +7517,7 @@ Measured in the pinned Init export, the longest literal has 230 scalars
       also faces. What is wrong is the stated assumption and the proof, not a known break.
     - Remedy A (the drafting agent's and the worker's recommendation): make the accumulator
       node bind free children, by chaining from the header:
-      node(l, r) = P(P(H(83), l), r). The first step has a fixed first half and cannot be
+      node(l, r) = compress(compress(H(83), l), r). The first step has a fixed first half and cannot be
       inverted this way. Section 7.4 gives the generic targeted meet-in-the-middle estimate.
       The cost remains two compressions per node. It changes decision 31 (the
       user's) for the accumulator node in B1. Row 83 subsequently applies it to all objects and K's boundary.
@@ -7601,7 +7621,7 @@ Measured in the pinned Init export, the longest literal has 230 scalars
 | 84 | `Init` root in strict mode | The final accumulator of an `Init` run contains only proven declarations: no premises, before root `E` | User, 2026-11-20 ("strict, prove the final accumulator containing only proven terms of course") |
 | 85 | Status of rows 73, 76 and 78 to 81 | The 256-level cap of circuit paths and the absence of a convention for the before root of a library with several dependencies are accepted. The other choices of these rows are acceptable for now and stay unresolved: the user wants to revisit them | User, 2026-11-20 ("all decisions seem ok for now, but don't mark as resolved yet, I want to revisit. For sure the max 256 and no convention are fine") |
 | 86 | S1 boundary and vector format | Reserve tag 87 for the ordered import occurrences, bind their count in the initial header and absorb ZERO for zero occurrences. Open all three CORE steps at an L singleton. Add an imports vector kind. | Drafting choice by the S1 worker, not reviewed by the user |
-| 87 | Inline recursor metadata | Retain the seven inline INFO_REC fields and their cost. Accept the local-opening estimate in question 20 under the scoped assumption of section 7.4(c). | User, 2026-11-20 ("ok whatever, document but it's fine 2^98") |
+| 87 | Inline recursor metadata | Retain the seven inline INFO_REC fields and their cost. Accept the local-opening estimate in question 20 under the scoped assumption of section 7.4(c). The figure presented to the owner assumed M=2^16. The coordinator has asked whether the decision stands for the full count range. | User, 2026-11-20 ("ok whatever, document but it's fine 2^98") |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
 Rows 19 to 21, 23 to 29, 34, 37, 39, 40, 41, 42, 43, 44, 45, 51, 52, 57, and 73 were written into the draft without being put to the user as questions. They are the
