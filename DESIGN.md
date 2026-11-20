@@ -558,6 +558,25 @@ Assume it is infeasible to exhibit incompatible completed openings under the
 actual checks of both consumers. Binder names, reducibility hints and theorem
 proofs do not distinguish openings. K checks the proof within the claimed axiom bound.
 
+**Recursor imports (decision 87).** A locally valid INFO_REC opening passes K's
+metadata, count and rule-chain checks. When the import does not bind its type,
+the first payload is an opaque digest. Unused rule items can also be opaque.
+For one prescribed count there are h = 2(2^28)^5 possible K headers. In the
+ideal-permutation model the expected number of matching-count pairs among q
+candidate inverse first halves at a common truncated output is approximately
+q(q−1) M h²/(2N²), for M eligible counts and N=p^8. The pair scale
+N/(h sqrt(M)) is about 2^98.3 for M=2^16. The remaining rule items may agree
+in both openings. This concerns two freely chosen local openings. No second
+opening of an honestly admitted info or proof of a false declaration has been
+shown. For a recursor info authenticated by admission or a before-root
+interpretation, assume it is infeasible to supply a conflicting opening usable
+by the kernel in that interpretation. Section 7.2 of the design permits
+arbitrary before roots. Local consistency alone cannot discharge that premise.
+
+The owner kept the seven inline fields. The alternative H(70,numRules)
+followed by a metadata block, the type and the rules would add one permutation
+per recursor info.
+
 **Lemma (openings through a fold).** Given a path π with T = fold(x, π) and a witnessed
 opening of leaf(c) to T, one can exhibit an opening under x or under a sibling of π,
 or exhibit a violation of (a). Compare the paths from the root down. At a common node,
@@ -5027,11 +5046,8 @@ admissions (`rule/family.rs`) and original and auxiliary nested recursors
 (`rule/nested/publish.rs`) require the recursor type's ExprHash. The
 `block-type` rule opens the block address and supplies no recursor info.
 Section 7.2 also permits arbitrary before roots. Any argument based on an
-anchor must account for that case. The owner may retain the inline layout
-with an explicitly scoped binding assumption, or place the six non-length
-fields in a metadata block immediately after H(70,numRules). The latter
-costs one more permutation per INFO_REC and preserves scalar ranges.
-Neither choice changes the Lean judgments. The choice is pending.
+anchor must account for that case. The owner retained inline metadata and its permutation cost
+(decision 87). Section 7.4(c) states the narrower assumption.
 
 The rule-opening supplement independently checked `block-type`, direct and
 family admission, nested spec, seal and publication, and recursor imports.
@@ -7266,8 +7282,10 @@ Measured in the pinned Init export, the longest literal has 230 scalars
     M=2^28 is 2^92.3 before trace limits. Prescribing the same k flag also
     costs a constant factor. Neither estimate is an end-to-end measurement.
     This is an ideal-model estimate for local openings, not evidence of
-    two admissible recursors or a false theorem. The concrete typed binding
-    assumption and the treatment of variable headers need owner review.
+    two admissible recursors or a false theorem. For authenticated infos the assumption concerns a conflicting
+    opening usable in the interpretation of section 7.2. The owner accepted
+    the inline layout (row 87). Moving the six non-length fields into a
+    metadata payload block would cost one additional permutation per info.
 
 21. **Open points of the accumulator of section 7** (2026-11-19; decisions 66, 69 and 71 to
     73). The statement, the single plain tree, the three rules and arbitrary before roots
@@ -7402,6 +7420,7 @@ Measured in the pinned Init export, the longest literal has 230 scalars
 | 84 | `Init` root in strict mode | The final accumulator of an `Init` run contains only proven declarations: no premises, before root `E` | User, 2026-11-20 ("strict, prove the final accumulator containing only proven terms of course") |
 | 85 | Status of rows 73, 76 and 78 to 81 | The 256-level cap of circuit paths and the absence of a convention for the before root of a library with several dependencies are accepted. The other choices of these rows are acceptable for now and stay unresolved: the user wants to revisit them | User, 2026-11-20 ("all decisions seem ok for now, but don't mark as resolved yet, I want to revisit. For sure the max 256 and no convention are fine") |
 | 86 | S1 boundary and vector format | Reserve tag 87 for the ordered import occurrences, bind their count in the initial header and absorb ZERO for zero occurrences. Open all three CORE steps at an L singleton. Add an imports vector kind. | Drafting choice by the S1 worker, not reviewed by the user |
+| 87 | Inline recursor metadata | Retain the seven inline INFO_REC fields and their cost. Accept the local-opening estimate in question 20 under the scoped assumption of section 7.4(c). | User, 2026-11-20 ("ok whatever, document but it's fine 2^98") |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
 Rows 19 to 21, 23 to 29, 34, 37, 39, 40, 41, 42, 43, 44, 45, 51, 52, 57, and 73 were written into the draft without being put to the user as questions. They are the

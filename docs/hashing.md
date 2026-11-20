@@ -86,6 +86,25 @@ Binding for completed, possibly differently typed openings of the concrete
 Poseidon2 constructions is an assumption. The backend proof-security calculator
 does not measure it.
 
+**Recursor imports (decision 87).** A locally valid INFO_REC opening passes K's
+metadata, count and rule-chain checks. When the import does not bind its type,
+the first payload is an opaque digest. Unused rule items can also be opaque.
+For one prescribed count there are h = 2(2^28)^5 possible K headers. In the
+ideal-permutation model the expected number of matching-count pairs among q
+candidate inverse first halves at a common truncated output is approximately
+q(q−1) M h²/(2N²), for M eligible counts and N=p^8. The pair scale
+N/(h sqrt(M)) is about 2^98.3 for M=2^16. The remaining rule items may agree
+in both openings. This concerns two freely chosen local openings. No second
+opening of an honestly admitted info or proof of a false declaration has been
+shown. For a recursor info authenticated by admission or a before-root
+interpretation, assume it is infeasible to supply a conflicting opening usable
+by the kernel in that interpretation. Section 7.2 of the design permits
+arbitrary before roots. Local consistency alone cannot discharge that premise.
+
+The owner kept the seven inline fields. The alternative H(70,numRules)
+followed by a metadata block, the type and the rules would add one permutation
+per recursor info.
+
 ## 3. Tags
 
 | Tag | Name | Header after the tag | Payload |
