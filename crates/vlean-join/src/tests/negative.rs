@@ -494,6 +494,25 @@ fn both_slots_bind_every_key_limb_and_depth_profile() {
 #[test]
 fn frame_and_rebuild_are_checked_before_recursion() {
     let (first, recursive) = keys();
+    // Generate a different frame from existing AIR definitions with the two path
+    // tables in reverse registration order. Exercise both checks on complete keys.
+    let engine = Engine::new(internal_params_with_100_bits_security());
+    let mut builder = MultiStarkKeygenBuilder::new(engine.config().clone());
+    let mut airs = join_airs(&recursive.sub, recursive.flag);
+    airs.swap(42, 43);
+    for (i, air) in airs.into_iter().enumerate() {
+        if i < 42 {
+            builder.add_required_air(air);
+        } else {
+            builder.add_air(air);
+        }
+    }
+    let different = builder.generate_pk().unwrap();
+    assert!(check_frame(&recursive.pk, &different)
+        .unwrap_err()
+        .to_string()
+        .contains("frame differs at AIR 42"));
+    assert!(check_rebuild(&recursive.pk.get_vk(), &different.get_vk()).is_err());
     let mut other = recursive.pk.clone();
     check_frame(&first.pk, &other).unwrap();
     // A rotation mismatch changes verifier frame semantics at the same width.
@@ -515,6 +534,20 @@ fn frame_and_rebuild_are_checked_before_recursion() {
         .constraint_idx
         .swap(0, 1);
     assert!(check_rebuild(&vk, &rebuilt).is_err());
+}
+
+#[test]
+fn recursive_join_rejects_children_of_different_kinds() {
+    let key = &keys().1;
+    let mut rows = [key_window(1, 0), key_window(2, 1)];
+    rows[1].row[0] = F::ONE;
+    let actual = rows
+        .clone()
+        .map(|w| (w.row[5..].to_vec(), F::zero_vec(8), F::zero_vec(8)));
+    assert_eq!(
+        backend::profile(key, &rows, &actual),
+        backend::Outcome::Equation
+    );
 }
 
 #[test]
