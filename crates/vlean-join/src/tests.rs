@@ -557,14 +557,14 @@ fn inventories_match_section_10_11() {
 mod negative;
 
 #[test]
-fn link_pin_must_match_the_kernel_recorded_at_key_generation() {
+fn link_pin_must_match_the_kernel_recorded_at_key_generation() -> Result<()> {
     let (first, recursive) = keys();
     let engine = Engine::new(openvm_stark_sdk::config::app_params_with_100_bits_security(
         24,
     ));
     let mut airs = vlean_circuit::KernelCircuit::new().airs();
-    // A narrower range table changes its terminal constant and preserves the frame.
-    airs[0] = Arc::new(vlean_spike::kernel::airs::RangeAir { bits: 15 });
+    // A wider range table changes its terminal constant and preserves the frame.
+    airs[0] = Arc::new(vlean_spike::kernel::airs::RangeAir { bits: 17 });
     let mut builder = MultiStarkKeygenBuilder::new(engine.config().clone());
     for (i, air) in airs.into_iter().enumerate() {
         if matches!(
@@ -576,8 +576,9 @@ fn link_pin_must_match_the_kernel_recorded_at_key_generation() {
             builder.add_air(air);
         }
     }
-    let kernel = builder.generate_pk().unwrap().get_vk();
-    let other = LinkProver::new(Arc::new(kernel)).unwrap();
+    let pk = builder.generate_pk()?;
+    let vk = pk.get_vk();
+    let other = LinkProver::new(Arc::new(vk.clone()))?;
     assert_eq!(other.pk.vk_pre_hash, first.child.pre_hash);
     assert_ne!(other.kernel_pin().cached_commit, first.kernel.cached_commit);
     assert_eq!(
@@ -586,4 +587,58 @@ fn link_pin_must_match_the_kernel_recorded_at_key_generation() {
             .to_string(),
         "link kernel pin"
     );
+    let fixture = include_str!("../../../tests/lean/InitSelected.ndjson");
+    let mut source = vlean_import::Import::new();
+    source.read(std::io::Cursor::new(fixture))?;
+    let (env, ds) =
+        vlean_trace::env::load(std::io::Cursor::new(fixture)).map_err(eyre::Report::msg)?;
+    let base = vlean_trace::certificate::Boundary::from_export(&env, &ds, &mut source)?;
+    let cert = vlean_trace::certificate::emit_selected(env, ds, base, &["id".into()])?;
+    let checked = vlean_refcheck::check(&cert)?;
+    assert!(checked.imports.is_empty());
+    assert_eq!(checked.exports.len(), 1);
+    let x = &checked.exports[0];
+    let payload = vlean_hash::compress(
+        &vlean_hash::compress(
+            &vlean_hash::from_u32s(x.address),
+            &vlean_hash::from_u32s(x.info),
+        ),
+        &vlean_hash::from_u32s(x.axioms),
+    );
+    let mut traces = vlean_circuit::KernelCircuit::new().traces(&cert, &vk)?;
+    // The additional range values have lookup multiplicity zero.
+    let range = &mut traces[0].as_mut().unwrap().matrix;
+    for i in (1 << 16)..(1 << 17) {
+        range.values.extend([F::from_usize(i), F::ZERO]);
+    }
+    let k = vlean_spike::kernel::circuit::prove(&engine, &pk, &traces)?;
+    let empty = vlean_hash::empty();
+    let l = other.prove(
+        &k,
+        &vlean_link::Boundary {
+            before: empty,
+            anchor: empty,
+            anchor_path: &[],
+            append: false,
+            imports: &[],
+            export_payloads: &[payload],
+        },
+    )?;
+    let j0 = first.prove(&[l], Mode::Replace(&[]))?;
+    let after = vlean_hash::leaf(&vlean_hash::core(
+        &vlean_hash::from_u32s(x.address),
+        &vlean_hash::from_u32s(x.info),
+        &vlean_hash::from_u32s(x.axioms),
+    ));
+    let trusted_vk = first.pk.get_vk();
+    Engine::new(trusted_vk.inner.params.clone())
+        .verify(&trusted_vk, &j0)
+        .map_err(|e| eyre::eyre!("J0 STARK: {e:?}"))?;
+    assert_eq!(
+        verify_root(first, recursive, &j0, Before::Empty, after)
+            .unwrap_err()
+            .to_string(),
+        "root key pair at 1"
+    );
+    Ok(())
 }
