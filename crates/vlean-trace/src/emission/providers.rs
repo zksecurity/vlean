@@ -346,6 +346,64 @@ mod tests {
     }
 
     #[test]
+    fn block_type_providers_include_the_member_specifications() {
+        let (env, _) = crate::env::load(Cursor::new("")).unwrap();
+        let data = Inputs {
+            store: &env.store,
+            locals: &Default::default(),
+            openings: &Default::default(),
+            expressions: &[None],
+            levels: &[None],
+        };
+        let mut event = RecordedRule {
+            instance: RuleInstance {
+                rule: "block-type".into(),
+                rank: None,
+                fields: [("c", 1), ("u", 0), ("params", 0), ("count", 1), ("i", 0)]
+                    .into_iter()
+                    .map(|(k, v)| (k.to_owned(), Field::Integer(v)))
+                    .collect(),
+            },
+            scope: vec![],
+            source_scope: None,
+        };
+        let mut providers = Providers::default();
+        for limb in [1, 2] {
+            event
+                .instance
+                .fields
+                .insert("specs".into(), Field::Digests(vec![[limb; 8]]));
+            assert_eq!(providers.record(&event, &data).unwrap(), None);
+        }
+        assert_eq!(providers.record(&event, &data).unwrap(), Some(0));
+    }
+
+    #[test]
+    fn positional_local_identity_preserves_ambient_variables_and_carried_types() {
+        let (mut env, _) = crate::env::load(Cursor::new("")).unwrap();
+        let u = env.store.levels.mk(LevelNode::Param(17));
+        let ty = env.store.sort(u);
+        let a = env.store.mk_fvar(ty, None);
+        let b = env.store.mk_fvar(ty, None);
+        let tc = TypeChecker::new(
+            &mut env,
+            crate::tc::Options {
+                unfold_theorems: false,
+            },
+        );
+        let mut r = Recording::for_certificate();
+        r.set_scope(vec![17, 19]);
+        r.register_fvar(&tc, a, 0).unwrap();
+        r.register_fvar(&tc, b, 0).unwrap();
+        let first = r.expression_id(&tc, a).unwrap();
+        assert_ne!(r.expression_id(&tc, b).unwrap(), first);
+        r.set_scope(vec![19, 17]);
+        assert_ne!(r.expression_id(&tc, a).unwrap(), first);
+        r.set_scope(vec![17]);
+        assert_eq!(r.expression_id(&tc, a).unwrap(), first);
+    }
+
+    #[test]
     fn every_catalogue_rule_has_a_provider_policy() {
         for schema in &vlean_cert::schema::catalog().rules {
             let name = schema.rule.as_str();
