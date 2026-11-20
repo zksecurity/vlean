@@ -1243,7 +1243,10 @@ pub(crate) fn assign_multiplicities(
     interactions::assign_multiplicities_where(vk, traces, counts, |air, k, row| {
         match air.checked_sub(2).and_then(|i| circuit.tables.get(i)) {
             Some(Table::Group(group)) => row[group.interaction_member(k)] == F::ONE,
-            _ => true,
+            // A standalone Spec puts valid in column zero. Padding can have
+            // the same message as a live provider in a later AIR.
+            Some(Table::Single(_)) => row[0] == F::ONE,
+            None => true,
         }
     });
 }

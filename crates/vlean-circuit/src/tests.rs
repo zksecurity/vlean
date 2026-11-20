@@ -4066,3 +4066,48 @@ fn certificate_identifier_widths_agree_before_repacking() {
         .rank = Some(crate::INTEGER_LIMIT.into());
     reject(&bad, "conclusion rank out of range");
 }
+
+#[test]
+fn standalone_padding_leaves_the_lookup_count_for_its_live_provider() {
+    use p3_matrix::dense::RowMajorMatrix;
+    use vlean_spike::interactions::Trace;
+
+    let circuit = KernelCircuit::new();
+    let (_, vk) = circuit.keygen(&engine());
+    let (padding, None) = circuit.locate("lsub-param-hit").unwrap() else {
+        panic!("expected standalone substitution table")
+    };
+    let (live, None) = circuit.locate("lsub-zero").unwrap() else {
+        panic!("expected standalone substitution table")
+    };
+    assert!(padding < live);
+    let mut traces = vec![None; vk.inner.per_air.len()];
+    for (i, valid) in [(padding, F::ZERO), (live, F::ONE)] {
+        let width = vk.inner.per_air[i].params.width.common_main;
+        let mut values = vec![F::ZERO; width];
+        values[0] = valid;
+        traces[i] = Some(Trace {
+            matrix: RowMajorMatrix::new(values, width),
+            public_values: vec![],
+        });
+    }
+    // Both rows encode LSubst(0, 0, 0) = 0, but only the second is active.
+    let count = F::from_u32(9);
+    let mut requests =
+        HashMap::from([((crate::air::Bus::LSubst.index(), vec![F::ZERO; 4]), count)]);
+    crate::witness::assign_multiplicities(&circuit, &vk, &mut traces, &mut requests);
+    assert!(requests.is_empty());
+    assert!(traces[padding]
+        .as_ref()
+        .unwrap()
+        .matrix
+        .values
+        .iter()
+        .all(|x| *x == F::ZERO));
+    assert!(traces[live]
+        .as_ref()
+        .unwrap()
+        .matrix
+        .values
+        .contains(&count));
+}
