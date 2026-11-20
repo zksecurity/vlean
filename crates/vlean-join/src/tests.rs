@@ -10,6 +10,81 @@ fn keys() -> &'static (JoinKey, JoinKey) {
     static KEYS: OnceLock<(JoinKey, JoinKey)> = OnceLock::new();
     KEYS.get_or_init(|| generate_keys().unwrap())
 }
+#[test]
+fn native_compression_matches_recursion_poseidon2() {
+    let (j0, j) = keys();
+    // J0 verifies L, and J was constructed over J0.
+    check_compression(&j0.child, 43); // L Path AIR
+    check_compression(&j.child, 44); // J0 Item AIR
+}
+
+fn check_compression(key: &Vk, consumer_air: usize) {
+    use openvm_recursion_circuit::batch_constraint::expr_eval::default_poseidon2_sub_chip;
+
+    // In both consumers, the two node compressions are the only 24-limb lookups.
+    let mut lookups = key.inner.per_air[consumer_air]
+        .symbolic_constraints
+        .interactions
+        .iter()
+        .filter(|slot| slot.message.len() == 24);
+    let first_lookup = lookups.next().unwrap();
+    assert_eq!(first_lookup.bus_index, lookups.next().unwrap().bus_index);
+    assert!(lookups.next().is_none());
+
+    let dag = &key.inner.per_air[17].symbolic_constraints;
+    let chip = default_poseidon2_sub_chip::<F>();
+    let mut node = from_fn(F::from_usize);
+    node[..8].copy_from_slice(&vlean_hash::header(vlean_hash::tag::NODE, &[]).unwrap());
+    let mut seed = 0x53e2_6d91_u32;
+    let random_inputs = (0..4).map(|_| {
+        from_fn(|_| {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            F::from_u32(seed)
+        })
+    });
+    for input in [
+        [F::ZERO; 16],
+        from_fn(F::from_usize),
+        from_fn(|i| -F::from_usize(i * i + 1)),
+        node,
+    ]
+    .into_iter()
+    .chain(random_inputs)
+    {
+        let native = vlean_hash::compress(
+            input[..8].try_into().unwrap(),
+            input[8..].try_into().unwrap(),
+        );
+        let mut row = chip.generate_trace(vec![input]).values;
+        row.extend([F::ZERO, F::ONE]); // one compression, zero permutation lookups
+        let values = vlean_spike::interactions::eval_all(
+            &dag.constraints.nodes,
+            &row,
+            &row,
+            &[],
+            true,
+            true,
+        );
+        assert!(dag
+            .constraints
+            .constraint_idx
+            .iter()
+            .all(|&i| values[i] == F::ZERO));
+        let mut active = dag
+            .interactions
+            .iter()
+            .filter(|slot| values[slot.count] != F::ZERO);
+        let compression = active.next().unwrap();
+        assert!(active.next().is_none());
+        assert_eq!(values[compression.count], -F::ONE);
+        assert_eq!(compression.bus_index, first_lookup.bus_index);
+        let message: Vec<_> = compression.message.iter().map(|&i| values[i]).collect();
+        assert_eq!(message, [input.as_slice(), &native].concat());
+    }
+}
+
 #[derive(Clone)]
 struct Window {
     row: Vec<F>,

@@ -23,52 +23,6 @@ fn weak_kernel_key_is_rejected() {
     assert!(err.to_string().starts_with("kernel soundness"));
 }
 
-#[test]
-fn native_compression_matches_recursion_poseidon2() -> Result<()> {
-    use openvm_poseidon2_air::{Poseidon2Config, Poseidon2SubChip};
-    let engine = Engine::new(app_params_with_100_bits_security(24));
-    let (_, kernel) = vlean_circuit::KernelCircuit::new().keygen(&engine);
-    let link = LinkProver::new(Arc::new(kernel))?;
-    let dag = &link.pk.per_air[17].vk.symbolic_constraints;
-    // Generate the witness with the stock subchip, then evaluate the registered AIR.
-    let chip = Poseidon2SubChip::<F, 1>::new(Poseidon2Config::default().constants);
-    for input in [
-        [F::ZERO; 16],
-        std::array::from_fn(F::from_usize),
-        std::array::from_fn(|i| -F::from_usize(i * i + 1)),
-    ] {
-        let native = hash::compress(
-            input[..8].try_into().unwrap(),
-            input[8..].try_into().unwrap(),
-        );
-        let mut row = chip.generate_trace(vec![input]).values;
-        row.extend([F::ZERO, F::ONE]); // one compression, zero permutation lookups
-        let values = vlean_spike::interactions::eval_all(
-            &dag.constraints.nodes,
-            &row,
-            &row,
-            &[],
-            true,
-            true,
-        );
-        assert!(dag
-            .constraints
-            .constraint_idx
-            .iter()
-            .all(|&i| values[i] == F::ZERO));
-        let mut active = dag
-            .interactions
-            .iter()
-            .filter(|slot| values[slot.count] != F::ZERO);
-        let compression = active.next().unwrap();
-        assert!(active.next().is_none());
-        assert_eq!(values[compression.count], -F::ONE);
-        let message: Vec<_> = compression.message.iter().map(|&i| values[i]).collect();
-        assert_eq!(message, [input.as_slice(), &native].concat());
-    }
-    Ok(())
-}
-
 fn standalone(
     trusted_vk: &MultiStarkVerifyingKey<SC>,
     proof: &Proof<SC>,
