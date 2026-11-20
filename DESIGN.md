@@ -5172,7 +5172,7 @@ also check the nested publication witness against its authenticated inputs.
 The review requested explicit tests of the count transitions, prefix header
 fields and L leaf payload order. The kernel and link must-reject cases cover
 these points. The string fixture exercises lengths 6 and 7 on opposite sides
-of the inline boundary. The v2 pin record is labelled historical. Decision
+of the inline boundary. The sparse identifier test preserves the archived invalid Eq certificate and emits a fresh v3 witness for the largest valid ID. The Unicode scalar test supplies each short literal’s v3 commitment so that its range checks decide the case. The independent quotient and iota test oracle follows all three core steps and both recursor rule steps. The catalogue-to-schema check also compares the rendered ordered vector and the nested seal seed. The v2 pin record is labelled historical. Decision
 83 retains the owner's original date and wording, and row 86 retains the
 requested drafting attribution.
 
