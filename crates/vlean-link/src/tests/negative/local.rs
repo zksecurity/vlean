@@ -279,7 +279,7 @@ fn signed_interactions_by_row_kind() {
     check(&f, 1, 3, &[]);
     check(&f, 2, 0, &[(2, 1), (PATH, -1), (PATH, 1), (HASH, 2)]);
     check(&f, 2, 2, &[(PATH, -1)]);
-    check(&f, 3, 0, &[(HASH, 2), (TREE, -1)]);
+    check(&f, 3, 0, &[(HASH, 4), (TREE, -1)]);
     check(&f, 3, 3, &[]);
     check(
         &f,

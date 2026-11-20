@@ -108,23 +108,29 @@ fn oracle(id: usize, r: &[F], next: &[F], pv: &[F], first: F, last: F) -> Oracle
         1 => {
             let end = r[1];
             let live = v + end;
-            let (ctx, a, c, b, l) = (&r[4..12], &r[12..20], &r[20..28], &r[28..36], &r[36..]);
+            let (total, i, depth) = (r[2], r[3], r[4]);
+            let (ctx, a, c, b, l) = (&r[5..13], &r[13..21], &r[21..29], &r[29..37], &r[37..]);
             o.equations.extend([
                 end.bool_check(),
                 live.bool_check(),
-                first * live * r[2],
+                first * live * i,
                 tr * (next[0] + next[1] - v),
                 last * v,
-                tr * v * (next[2] - r[2] - one),
-                end * r[3],
+                tr * v * (next[3] - i - one),
+                tr * v * (next[2] - total),
+                end * (i - total),
+                end * depth,
             ]);
-            o.zero(first * live, a);
-            o.equal(tr * v, &next[12..20], b);
-            o.equal(tr * v, &next[4..12], ctx);
-            o.zero(end, &r[20..]);
+            let mut counted = tag(87);
+            counted[1] = total;
+            o.equal(first * v, a, &counted);
+            o.equal(first * end, a, &hash::import_fold(&[]).unwrap());
+            o.equal(tr * v, &next[13..21], b);
+            o.equal(tr * v, &next[5..13], ctx);
+            o.zero(end, &r[21..]);
             o.hash(v, a, c, b);
             o.hash(v, &tag(82), c, l);
-            o.send(6, v, &[&r[2..4], l, ctx]);
+            o.send(6, v, &[&[i, depth], l, ctx]);
             o.send(5, -end, &[ctx, a]);
         }
         2 | 5 => {
@@ -174,9 +180,12 @@ fn oracle(id: usize, r: &[F], next: &[F], pv: &[F], first: F, last: F) -> Oracle
             }
         }
         3 => {
-            o.hash(v, &tag(81), &r[2..10], &r[10..18]);
-            o.hash(v, &tag(82), &r[10..18], &r[18..]);
-            o.send(7, -v, &[&[r[1], one], &r[10..]]);
+            let [address, info, axioms, first, second, core, leaf] = r[2..].as_chunks::<8>().0 else { unreachable!() };
+            o.hash(v, &tag(81), address, first);
+            o.hash(v, first, info, second);
+            o.hash(v, second, axioms, core);
+            o.hash(v, &tag(82), core, leaf);
+            o.send(7, -v, &[&[r[1], one], core, leaf]);
         }
         4 => {
             let (i, e, m, n) = (r[1], r[2], r[3], u(&r[4..7]));
@@ -198,8 +207,8 @@ fn oracle(id: usize, r: &[F], next: &[F], pv: &[F], first: F, last: F) -> Oracle
             o.send(7, -v, &[&[i, n], d[6], d[7]]);
             o.send(7, v, &[&[i, m], d[0], d[2]]);
             o.send(7, v, &[&[i + m, n - m], d[1], d[3]]);
-            o.hash(v, d[0], d[1], d[4]);
-            o.hash(v, &tag(85), d[4], d[6]);
+            o.hash(v, &tag(85), d[0], d[4]);
+            o.hash(v, d[4], d[1], d[6]);
             o.hash(v, &tag(83), d[2], d[5]);
             o.hash(v, d[5], d[3], d[7]);
         }
@@ -342,9 +351,9 @@ fn generated_key_inventory_matches_section_10_10() {
         (45, 5, 120),
         (4, 2, 5),
         (16, 2, 44),
-        (44, 4, 56),
+        (45, 4, 66),
         (45, 5, 38),
-        (26, 3, 1),
+        (58, 5, 1),
         (77, 18, 3),
         (76, 7, 62),
     ];
@@ -381,6 +390,6 @@ fn generated_key_inventory_matches_section_10_10() {
             }
         }
     }
-    assert_eq!(total, (1958, 635, 2656));
+    assert_eq!(total, (1991, 637, 2666));
     assert!(link.soundness_bits >= 100.);
 }
