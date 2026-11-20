@@ -46,6 +46,7 @@ pub(crate) struct BlockOpening {
     pub count: u64,
 }
 /// Frozen export interfaces. Later Env mutations cannot silently change an import.
+#[derive(Default)]
 pub struct Boundary {
     entries: BTreeMap<N, Addressed>,
 }
@@ -260,7 +261,7 @@ impl Batch {
             indexed_rules: 0,
         }
     }
-    pub fn admit(&mut self, env: &mut Env, c: ConstInfo) -> R<u64> {
+    fn check_frozen(&mut self, env: &Env) -> R<()> {
         for event in &self.recording.rules()[self.indexed_rules..] {
             let schema = c::schema::catalog().rule(&event.instance.rule).unwrap();
             for (field, ty) in &schema.fields {
@@ -278,6 +279,10 @@ impl Batch {
                 return error("frozen interface changed");
             }
         }
+        Ok(())
+    }
+    pub fn admit(&mut self, env: &mut Env, c: ConstInfo) -> R<u64> {
+        self.check_frozen(env)?;
         if self.boundary.get(c.name)?.interface != c {
             return error("declaration differs from frozen interface");
         }
@@ -292,6 +297,37 @@ impl Batch {
         )?;
         self.exports.push(c.name);
         Ok(rank)
+    }
+    fn record_block(
+        &mut self,
+        env: &mut Env,
+        types: &[ConstInfo],
+        ctors: &[ConstInfo],
+        recs: &[ConstInfo],
+    ) -> R<()> {
+        self.check_frozen(env)?;
+        record_inductive(
+            &mut self.recording,
+            env,
+            &mut self.boundary,
+            types,
+            ctors,
+            recs,
+        )
+    }
+    /// Record an entire public admission unit in the current rank sequence.
+    pub fn admit_unit(&mut self, env: &mut Env, decl: &Declaration) -> R<()> {
+        match decl {
+            Declaration::Simple(c) => {
+                self.admit(env, c.clone())?;
+            }
+            Declaration::Inductive { types, ctors, recs } => {
+                self.record_block(env, types, ctors, recs)?;
+                self.exports
+                    .extend(types.iter().chain(ctors).chain(recs).map(|c| c.name));
+            }
+        }
+        Ok(())
     }
     pub fn materialize(&self, env: &Env) -> R<c::Certificate> {
         Materializer::new(env, &self.recording, &self.boundary).finish(&self.exports)
@@ -1154,15 +1190,9 @@ pub fn emit_selected(
                         env.add(c);
                     }
                 } else {
-                    record_inductive(
-                        &mut batch.recording,
-                        &mut env,
-                        &mut batch.boundary,
-                        &types,
-                        &ctors,
-                        &recs,
-                    )
-                    .map_err(|e| KernelError::operational(format!("{}: {e}", selected[0].0)))?;
+                    batch
+                        .record_block(&mut env, &types, &ctors, &recs)
+                        .map_err(|e| KernelError::operational(format!("{}: {e}", selected[0].0)))?;
                     for (name, id) in selected {
                         found.insert(name);
                         batch.exports.push(id);
@@ -1550,52 +1580,41 @@ pub fn emit_unit(
     d: &Declaration,
     max_rows: usize,
 ) -> Result<c::Certificate, (KernelError, bool)> {
+    emit_batch(env, boundary, std::iter::once(d), max_rows)
+}
+
+/// Materialize the selected units in admission order. The caller supplies the
+/// external environment and owns the public constants. Private shadow members
+/// and scratch arena handles live until the last unit has been materialized.
+pub fn emit_batch<'a>(
+    env: &mut Env,
+    boundary: &mut Boundary,
+    units: impl IntoIterator<Item = &'a Declaration>,
+    max_rows: usize,
+) -> Result<c::Certificate, (KernelError, bool)> {
     let cp = env.store.checkpoint();
     let names = env.names.len();
-    let mut r = Recording::new();
-    r.set_row_limit(Some(max_rows));
+    let mut batch = Batch::new(std::mem::take(boundary));
+    batch.recording.set_row_limit(Some(max_rows));
     let result = (|| {
-        let exports = match d {
-            Declaration::Simple(c) => {
-                if boundary.get(c.name)?.interface != *c {
-                    return error("declaration differs from frozen interface");
-                }
-                r.admit_declaration(
-                    env,
-                    c.clone(),
-                    u64::from(c.name),
-                    Options {
-                        unfold_theorems: false,
-                    },
-                )?;
-                vec![c.name]
-            }
-            Declaration::Inductive { types, ctors, recs } => {
-                record_inductive(&mut r, env, boundary, types, ctors, recs)?;
-                types
-                    .iter()
-                    .chain(ctors)
-                    .chain(recs)
-                    .map(|c| c.name)
-                    .collect()
-            }
-        };
+        for d in units {
+            batch.admit_unit(env, d)?;
+        }
         #[cfg(feature = "recorder-metrics")]
         let start = std::time::Instant::now();
-        let result = Materializer::new(env, &r, boundary).finish(&exports);
+        let result = batch.materialize(env);
         #[cfg(feature = "recorder-metrics")]
         crate::emission::metrics::update(|m| m.materialize_ns += start.elapsed().as_nanos() as u64);
         result
     })();
-    if env.names.len() != names {
-        for name in names..env.names.len() {
-            env.consts.remove(&(name as N));
-            boundary.entries.remove(&(name as N));
-        }
-        env.names.truncate(names);
+    *boundary = batch.boundary;
+    for name in names..env.names.len() {
+        env.consts.remove(&(name as N));
+        boundary.entries.remove(&(name as N));
     }
+    env.names.truncate(names);
     env.store.rollback(cp);
-    result.map_err(|e| (e, r.row_limit_hit()))
+    result.map_err(|e| (e, batch.recording.row_limit_hit()))
 }
 
 #[cfg(test)]
