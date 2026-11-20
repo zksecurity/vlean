@@ -1,8 +1,10 @@
 # vlean roadmap
 
-Status: 2026-11-20. Steps 1 to 4 are done. Step 5 (tracer and measurements) is in progress, and
+Status as of 2026-11-20. Phase B and M2 are complete. The independent review and
+acceptance results are in DESIGN.md section 10.17. Full Init proving remains open.
+Steps 1 to 4 are done. Step 5 (tracer and measurements) is in progress, and
 the kernel port checks `Init` and `Lean`. Phase A is done, including the native CPU proofs and
-measurement baseline in A5. C1 inductive admission is in progress before Phase B. In C3, nested
+measurement baseline in A5. C1 inductive admission is in progress. In C3, nested
 inductive admission is checked in the rule catalogue and the circuit (no rule is reference-only;
 the AIR replay accepts all 1,022 blocks of the pinned `Std` scan); the nested block encoding is
 specified and proposed as final; the owner left decision 38 open on 2026-11-18 and work proceeds
@@ -465,16 +467,17 @@ Sections 10.12 and 10.13 record the two implementations and their measurements.
       and path computed before proving, manifests (crate `vlean-plan`); native verifier for
       one theorem given its address, axiom list, path, the accepted before root and the root
       (crate `vlean-verify`). Section 10.14 records four Init dry runs, the four-batch
-      proof of PhaseA, verification of useAxiom, resume, the two independent reviews
-      and their re-checks, and the full workspace result.
+      proof of PhaseA, verification of useAxiom, resume and the workspace result.
+      Section 10.17 records the independent B3 review.
       B3 follow-ups are complete. Section 10.15 records realistic Init estimates,
       selected plans, exact required premises, verifier opt-in and both native comparisons.
 - [x] **B4. Demonstrations.** A library from scratch; a library on a proven root; two
       libraries proved independently on one root and combined by Replace; a Rearrange that
       removes a duplicate. Section 10.15 verifies the base, the independent extensions,
       a theorem that imports from both, and reuse of a link against the old root.
-- [ ] **B5. Independent soundness review** of link and join against `DESIGN.md` sections 7.4
-      and 12, item 19.
+- [x] **B5. Independent soundness review.** Section 10.17 records the reviews of the
+      link, joins and native checks against section 7.4 and section 12 item 19. Section
+      10.16 traces the stock verifier interface to its pinned constraints.
 
 **Done when** B4's demonstrations verify natively against pinned key commitments.
 
@@ -608,7 +611,7 @@ Sections 10.12 and 10.13 record the two implementations and their measurements.
 |---|---|---|
 | M0 Measure | steps 2 to 5 | step 5's measurements written into `DESIGN.md`; theorem-unfolding needs counted on Mathlib |
 | M1 Base calculus | phase A | a real inductive-free Lean file proven by the naive K, natively verified |
-| M2 Composition | phase B | the demonstrations of B4 verified natively |
+| M2 Composition — complete | phase B | B4 demonstrations verified under pinned keys and B5 independent review recorded (DESIGN.md 10.17) |
 | M3 Inductives | C1, and quotients from C2 | a valid root for a self-contained fragment of `Init` |
 | M4 Full kernel | C2 literals, C3 nested inductives | a valid root for all of `Init` and `Std` |
 | M5 Scale | phase D, GPU, planner tuning | a valid root for Mathlib |

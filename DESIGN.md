@@ -1,6 +1,9 @@
 # vlean: succinct proofs of Lean 4 kernel checking
 
-Status: design draft v0.6, 2026-11-19 (v0.6: the accumulator of section 7 replaces coverage statements and strata; v0.5: Lean names bound into addresses). Roadmap step 1 (stack spike) is done; its results are in
+Status as of 2026-11-20. Phase B and milestone M2 are complete. Sections 10.16 and 10.17
+record the stock verifier interface, the independent review and its limits. A full Init root
+remains open. Design draft v0.6 replaces coverage statements and strata with the section 7
+accumulator. Revision v0.5 bound Lean names into addresses. Roadmap step 1 results are in
 section 10.3 and the code is the throwaway crate `crates/vlean-spike`. Roadmap step 2 (hashing) is
 done: the normative encoding is `docs/hashing.md`, implemented by `crates/vlean-hash`. Roadmap
 step 3 (importer) is done: `crates/vlean-import`, results in section 11.1. The base rule catalog
@@ -16,7 +19,7 @@ rejects) are in section 11.14.
 The section 7 link is implemented in `crates/vlean-link`. Section 10.12 records the B1
 measurements. Section 10.13 records the section 7 join implementation and its measured fit. Decision 77 was
 confirmed by the user on 2026-11-19. The planner, scoped proving pipeline and native theorem
-verifier implement section 7.8. Section 10.14 records their measurements and independent review.
+verifier implement section 7.8. Section 10.14 records their measurements and identifies the review records.
 Section 10.15 records the B4 publications on pinned Init declarations and their native checks.
 
 This document records the architecture agreed in the initial design session. It is the single
@@ -4109,7 +4112,7 @@ frame comparison and fixed point as in section 10.7 before enabling recursion.
 
 **Native verification.** Require 45 PV vectors and trace metadata entries, exactly
 66 and 16 limbs on AIRs 0 and 1 and zero PVs elsewhere. Use the trusted VK for
-(flag,depthOut)=(1,0),(2,1),(2,2) only. Using the corresponding locally generated VK authenticates the root pre-hash.
+(flag,depthOut)=(1,0),(2,1),(2,2) only. **B5 clarification.** Using the corresponding locally generated VK authenticates the root pre-hash.
 Require exactly one actual cache at AIR 3 index 0, equal to L,J0,J's trusted
 cache respectively, with no caches elsewhere. Compare both halves of each
 initialized pair to the trusted pins: K,L in every profile, additionally J0 for
@@ -4939,6 +4942,16 @@ in detail, or assess questions 20, 22 (binding) and 23. It left transcript bindi
 of the pre-hash unconfirmed. The subsequent source trace and pair review in 10.16
 settle that interface point. The stock verifier’s internal correctness and the
 cryptographic and recursive extraction assumptions remain premises.
+
+**Acceptance.** The release workspace suite passed 410 tests with zero failures and
+one ignored external-data link measurement, compared with 405/0/1 at B4. The 10 GiB,
+zero-swap workspace scope completed in 35 min 14.877 s with eight build jobs and
+eight Rayon and test threads. The fresh workflow passed in 548.06 s including resume.
+Two-second samples peaked at 6,483,369 file bytes in its private directory, which was
+removed on success. Formatting and release all-target Clippy with warnings denied passed.
+The key tool matched all 64 limbs in the four B2 pairs. The fifteen section 10.15
+commands reproduced the B4 replies field for field, including 11 unconditional
+and four explicitly conditional results.
 
 ## 11. Witness generation
 
