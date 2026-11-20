@@ -43,7 +43,7 @@ impl Replay<'_, '_> {
         let digest = |key| crate::digest_field(&self.row.fields, key);
         let len = |id| self.stores.expression_arrays.get(id).map(|a| a.len);
         match form {
-            "nil" => Ok((group(0, 0, hash::ZERO), Vec::new())),
+            "nil" => Ok((group(0, 0, hash::header(hash::tag::ADDR_BLOCK, &[self.stores.level_arrays.get(levels)?.len, np, len(block)?])?), Vec::new())),
             "ctor-nil" | "ctor-step" => {
                 let [i, offset, parent, entry, member] =
                     ["i", "offset", "parent", "entry", "member"].map(n);
@@ -63,16 +63,16 @@ impl Replay<'_, '_> {
                         parent == member && slot.kind == SlotKind::Inductive,
                         "wrong inductive in nested specification",
                     )?;
-                    let chain = hash::compress(&name, &relative);
+                    let chain = hash::hash_tagged(hash::tag::IND_SPEC, &[n("nctors")], &[name, relative])?;
                     Ok((
-                        Fact::NestedCtorSpec(context, [i, offset, 0], hash::to_u32s(&chain)),
+                        Fact::NestedCtorSpec(context, [i, offset, n("nctors"), 0], hash::to_u32s(&chain)),
                         own,
                     ))
                 } else {
                     let [j, ctor_entry] = ["j", "ctor_entry"].map(n);
                     let previous = digest("previous")?;
                     let prior =
-                        Fact::NestedCtorSpec(context, [i, offset, j], hash::to_u32s(&previous));
+                        Fact::NestedCtorSpec(context, [i, offset, n("nctors"), j], hash::to_u32s(&previous));
                     self.premise(0, prior)?;
                     let prior = self.spec_axioms(&prior)?;
                     self.structural.premise(StructuralFact::Get(
@@ -87,7 +87,7 @@ impl Replay<'_, '_> {
                     )?;
                     let chain = hash::compress(&hash::compress(&previous, &name), &relative);
                     Ok((
-                        Fact::NestedCtorSpec(context, [i, offset, j + 1], hash::to_u32s(&chain)),
+                        Fact::NestedCtorSpec(context, [i, offset, n("nctors"), j + 1], hash::to_u32s(&chain)),
                         merge(prior, &own),
                     ))
                 }
@@ -107,27 +107,20 @@ impl Replay<'_, '_> {
                 let next = offset + nctors;
                 self.premise(2, Fact::NestedScan(context, [i + 1, after, next, next]))?;
                 let ctors =
-                    Fact::NestedCtorSpec(context, [i, offset, nctors], hash::to_u32s(&ctor_spec));
+                    Fact::NestedCtorSpec(context, [i, offset, n("nctors"), nctors], hash::to_u32s(&ctor_spec));
                 self.premise(3, ctors)?;
-                let member = hash::hash_tagged(hash::tag::IND_SPEC, &[nctors], &[ctor_spec])?;
-                let chain = if i == 0 {
-                    member
-                } else {
-                    hash::compress(&prior, &member)
-                };
+                let chain = hash::compress(&prior, &ctor_spec);
                 let axioms = merge(self.spec_axioms(&previous)?, self.spec_axioms(&ctors)?);
                 Ok((group(i + 1, next, chain), axioms))
             }
             "root" => {
                 let chain = digest("chain")?;
                 let count = len(block)?;
-                let u = self.stores.level_arrays.get(levels)?.len;
                 self.premise(0, Fact::NestedCompiled(context))?;
                 let complete = group(count, len(public_ctors)?, chain);
                 self.premise(1, complete)?;
-                let root = hash::block_address_from_chain(u, np, count, &chain)?;
                 Ok((
-                    Fact::NestedRoot(context, hash::to_u32s(&root)),
+                    Fact::NestedRoot(context, hash::to_u32s(&chain)),
                     self.spec_axioms(&complete)?.clone(),
                 ))
             }

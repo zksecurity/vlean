@@ -303,13 +303,13 @@ impl Replay<'_, '_> {
         let types = self.stores.expression_arrays.get(block)?.len;
         let u = self.stores.level_arrays.get(levels)?.len;
         require(
-            hash::block_address_from_chain(u, np, types, &chain)? == hash::from_u32s(seal.root),
+            chain == hash::from_u32s(seal.root),
             "nested publication chain does not hash to the block root",
         )?;
         Ok(Publication {
             block,
             ax: n("ax"),
-            given: vec![Link::Outer(seal, [0, 0, 0], hash::to_u32s(&hash::ZERO))],
+            given: vec![Link::Outer(seal, [0, 0, 0], hash::to_u32s(&hash::header(hash::tag::ADDR_BLOCK, &[u, np, types])?))],
             needed: vec![Link::Outer(
                 seal,
                 [count, ctors, nminors],
@@ -378,16 +378,11 @@ impl Replay<'_, '_> {
                         1,
                         Fact::NestedCtorSpec(
                             seal.block,
-                            [i, offset, nctors],
+                            [i, offset, nctors, nctors],
                             hash::to_u32s(&ctor_spec),
                         ),
                     )?;
-                    let member = hash::hash_tagged(hash::tag::IND_SPEC, &[nctors], &[ctor_spec])?;
-                    if i == 0 {
-                        member
-                    } else {
-                        hash::compress(&spec, &member)
-                    }
+                    hash::compress(&spec, &ctor_spec)
                 } else {
                     spec
                 };
@@ -403,9 +398,13 @@ impl Replay<'_, '_> {
                 ));
                 let rec = self.stores.slots.get(r)?;
                 let rec_ty = hashes.expr(self.stores, rec.ty)?;
+                let header = hash::header(
+                    hash::tag::INFO_REC,
+                    &[rec.u, np, ni, count, nminors, 0, nctors],
+                )?;
                 publication
                     .given
-                    .push(Link::Inner(seal, [i, 0, offset], hash::to_u32s(&rec_ty)));
+                    .push(Link::Inner(seal, [i, 0, offset], hash::to_u32s(&hash::compress(&header,&rec_ty))));
                 publication
                     .needed
                     .push(Link::Inner(seal, [i, nctors, offset], rules));
@@ -428,11 +427,7 @@ impl Replay<'_, '_> {
                 )?;
                 let _ =
                     self.check_member_address(hashes, &seal, r, [hash::role::RECURSOR, i, 0])?;
-                let header = hash::header(
-                    hash::tag::INFO_REC,
-                    &[rec.u, np, ni, count, nminors, 0, nctors],
-                )?;
-                let info = hash::compress(&header, &hash::from_u32s(rules));
+                let info = hash::from_u32s(rules);
                 publication
                     .members
                     .push((r, info, Interface::Recursor(np + count + nminors, ni)));

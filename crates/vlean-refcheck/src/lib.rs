@@ -171,15 +171,7 @@ pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result
                                 seeds.segments.push((n("i"), n("offset"), n("nctors")))
                             }
                             "nested-spec-root" => {
-                                let u = stores.level_arrays.get(n("levels"))?.len;
-                                let types = stores.expression_arrays.get(n("block"))?.len;
-                                let chain = digest_field(&row.fields, "chain")?;
-                                seeds.root = Some(hash::block_address_from_chain(
-                                    u,
-                                    n("np"),
-                                    types,
-                                    &chain,
-                                )?);
+                                seeds.root = Some(digest_field(&row.fields, "chain")?);
                             }
                             _ => seeds.arrays = Some((n("public_ctors"), n("public_recs"))),
                         }
@@ -251,6 +243,10 @@ fn validate_fields(row: &RuleInstance, schema: &RuleSchema, stores: &Stores<'_>)
             let _ = digest_field(&row.fields, name)?;
             continue;
         }
+        if *kind == FieldType::Digests {
+            // The block opening checks the length and canonicalizes every digest.
+            continue;
+        }
         let id = number(&row.fields, name);
         match kind {
             FieldType::Expression => {
@@ -274,7 +270,7 @@ fn validate_fields(row: &RuleInstance, schema: &RuleSchema, stores: &Stores<'_>)
             FieldType::Natural => {
                 natural(id)?;
             }
-            FieldType::Digest => unreachable!(),
+            FieldType::Digest | FieldType::Digests => unreachable!(),
         }
     }
     Ok(())

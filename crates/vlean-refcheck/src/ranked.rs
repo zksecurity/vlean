@@ -57,7 +57,7 @@ enum Fact {
     NestedTemplatesChecked(Id, Id),
     NestedRecType([u64; 9], [u64; 8], [u64; 9], [u64; 4]),
     NestedRecRule([u64; 9], [u64; 8], [u64; 9], [u64; 6]),
-    NestedCtorSpec([u64; 9], [u64; 3], vlean_cert::Digest),
+    NestedCtorSpec([u64; 9], [u64; 4], vlean_cert::Digest),
     NestedBlockSpec([u64; 9], [u64; 2], vlean_cert::Digest),
     NestedRoot([u64; 9], vlean_cert::Digest),
 }

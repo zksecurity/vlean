@@ -76,7 +76,7 @@ impl Boundary {
                 )?;
             }
         }
-        let mut import_chain = hash::ZERO;
+        let mut import_cores = Vec::with_capacity(cert.imports.len());
         let mut imports = Vec::new();
         for import in &cert.imports {
             let core = hash::core(
@@ -84,7 +84,7 @@ impl Boundary {
                 &canonical(import.info)?,
                 &canonical(import.axioms)?,
             );
-            import_chain = hash::compress(&import_chain, &core);
+            import_cores.push(core);
             imports.push(Core {
                 address: import.address,
                 info: import.info,
@@ -105,7 +105,7 @@ impl Boundary {
         }
         Ok(CheckedBatch {
             imports,
-            import_chain: hash::to_u32s(&import_chain),
+            import_chain: hash::to_u32s(&hash::import_fold(&import_cores)?),
             exports,
             export_root: hash::to_u32s(&hash::export_tree(&cores)),
         })
