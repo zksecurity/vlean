@@ -58,7 +58,7 @@ Both versions replayed every successful unit against its original export commitm
 | 5172 | 290,528 | 287,800 | 15.87 | 20.76 |
 | 13577 | 288,566 | 284,265 | 8.04 | 11.33 |
 
-Nine of these ten shrank by 0.9–1.5%. `Lean.Grind.Ring.OfSemiring.mul_helper` (18394) shrank by 257,846 rows, or 32.4%, and its emission time fell from 19.06 to 10.40 seconds. All ten still exceed 250,000 rows. The largest blocker by declarations freed alone (1529) shrank from 261,903 to 259,173. Previous 20-second limits concealed real completions on both sides of the budget, including 5140 at 205,581 new rows and 5052 at 271,151. [Unit names, timings and cap outcomes](certificate-reuse/unit-timings.tsv).
+Nine of these ten shrank by 0.9–1.5%. `Lean.Grind.Ring.OfSemiring.mul_helper` (18394) shrank by 257,846 rows, or 32.4%, and its emission time fell from 19.06 to 10.42 seconds. All ten still exceed 250,000 rows. The largest blocker by declarations freed alone (1529) shrank from 261,903 to 259,173. Previous 20-second limits concealed real completions on both sides of the budget, including 5140 at 205,581 new rows and 5052 at 271,151. [Unit names, timings and cap outcomes](certificate-reuse/unit-timings.tsv).
 
 To isolate recorder time, a measurement program loaded the export once and timed `emit_batch` on each group with eight Rayon threads. The first-35 emission took 0.052 s before and 0.056 s after. The 3,450-unit selection took 54.21 s across the 20 old groups, 54.16 s using the new recorder on those **same 20 groups**, and 53.29 s on the final 17 groups. Fixed grouping alone reduced 4,084,892 rows to 2,669,424 (34.7%). Every fixed-group export commitment matched. The old emitter reproduced all 21 old serialized certificate contents. After the implementation review changes, the final emitter reproduced the exact contents of the new first-35 certificate and all 17 certificates supplied to K. [Per-batch emission observations](certificate-reuse/batch-emission.json).
 
@@ -90,5 +90,7 @@ The matched 3,450 units cover 3,911 declarations. The pipeline created and verif
 | Join, including lifts | 756.99 | 705.96 |
 | Final verification job | 10.34 | 10.42 |
 | Cold pipeline including worker launches | 3,046.04 | 2,595.49 |
+
+The first proved batch contains 52 distinct type-checking facts that each serve as premise zero for at least two simple admissions. For example, zero-based row 2,435 is the sole provider of `Check(267,12617)`, at rank 1. Twelve admissions use it directly, including slots 34 and 36 at ranks 129 and 136. The same batch checks the inductive blocks for `Subtype` and `Nonempty`.
 
 The pipeline saved 450.55 seconds (14.8%). Its comparison excludes the separate plan and consumer-opening checks on both sides. The final S3 proof is 333,946 bytes.
