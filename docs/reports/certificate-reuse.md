@@ -138,3 +138,7 @@ The 12-batch run took 1,797.41 s (29.96 min) with eight Rayon threads on CPUs 8â
 The independent reader found zero repeated conclusions among 2,575,267 rows. The highest rank was 3,511 (12 bits). Rerunning the recorder on these twelve groups reproduced every certificate supplied to K. Emission took 188.42 s in total on CPUs 0â€“7 with eight Rayon threads, sharing those CPUs with native coverage workers. [Per-rule census](certificate-reuse/refilled-after-by-rule.ndjson.gz) and [per-batch emission measurements](certificate-reuse/batch-emission.json).
 
 The final proof occupies 430,122 bytes. Its after root is `[247881354,1791878664,28894453,453837237,1405060766,1872678062,1207441629,1347070253]`. The public addresses match the earlier plans. The changed batch boundaries determine the new commitment tree.
+
+## Native coverage of all Init
+
+The first S3 pass used eight native workers, eight Rayon threads per worker, a 32,768-live-row cap, 120 s per unit and 1,350 MiB of private memory per worker. It classified all 58,547 units and 59,979 declarations in 10,714.24 s under concurrent CPU load. Reference replay and the original export commitment matched for 54,474 units containing 55,906 declarations. The remaining 4,073 units hit resource limits, including 3,674 on live rows, 392 on time and seven on private memory. The scan recorded zero kernel, replay or recorder failures. This pass ran from the positional recorder at `f62ed46`. The later review changes are in `6aae57c`.
