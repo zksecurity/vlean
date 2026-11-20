@@ -5668,6 +5668,14 @@ successful units took longer to emit under the measured loads, despite row
 savings. Separating recorder CPU costs from contention on these units remains
 open. [Paired timings and cutoff](docs/reports/certificate-reuse.md).
 
+The closing release workspace suite passed 437 tests with zero failures and
+one ignored, compared with 424 passed before S3. It ran with eight Rayon
+threads, one test at a time, two build jobs, a 10 GiB memory ceiling and
+swap disabled. Wall time was 2,333.06 s. Formatting and release Clippy with
+warnings denied passed. K, L, J0 and J reproduce both values of every S2
+key pin pair. [Workspace result](docs/reports/certificate-reuse/workspace-result.txt)
+and [key pins](docs/reports/certificate-reuse/key-pins.json).
+
 ## 11. Witness generation
 
 ```

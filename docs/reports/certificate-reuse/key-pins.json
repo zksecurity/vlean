@@ -88,5 +88,8 @@
       576059015,
       1327720974
     ]
-  }
+  },
+  "comparand": "docs/reports/greedy-init-s2/key-pins.json",
+  "closing_source": "a4228b8",
+  "planner_implementation": "2fdfa1c"
 }

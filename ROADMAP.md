@@ -497,7 +497,7 @@ Sections 10.12 and 10.13 record the two implementations and their measurements.
 - [x] **S2. Greedy admission batches.** The strict 35-unit prefix proved in one batch.
   A 20-batch root authenticated three theorems, and the full strict estimate
   covers 37,397 declarations in 263 batches. [Measurements and checks](docs/reports/greedy-init-s2/report.md)
-- [ ] **S3. Reuse derived facts throughout each certificate.** Share positive
+- [x] **S3. Reuse derived facts throughout each certificate.** Share positive
   providers across hooks and declarations. The refilled 3,450-unit root verified
   in 12 batches and 29.96 minutes. The first-scan strict projection gives 169
   batches, 37,664 declarations and 8.79 hours. The coordinator stopped the

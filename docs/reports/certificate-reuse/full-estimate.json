@@ -1,6 +1,5 @@
 {
   "source": "init-units.ndjson.gz",
-  "input_sha256": "f604b5da39f092010ae3fc27334099ba802622232e63a02e9907e4adbdd12f3a",
   "rayon_threads": 8,
   "native_workers": 8,
   "unit_records": 58547,
@@ -304,5 +303,7 @@
       "implementation": "f62ed46",
       "sha256": "b4283c456ddd76b684cafed92e4aae2d1552b31732de4ac4e0ffd37a52ded4c2"
     }
-  }
+  },
+  "unit_records_sha256": "f604b5da39f092010ae3fc27334099ba802622232e63a02e9907e4adbdd12f3a",
+  "lean_export_sha256": "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba"
 }

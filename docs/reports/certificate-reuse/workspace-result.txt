@@ -1,0 +1,67 @@
+Recorder implementation 6aae57c. Eta negative test f1aab7a. Refilled planner 2fdfa1c. Workspace test started at c41ffca.
+cargo fmt --all -- --check passed.
+cargo clippy --workspace --release --all-targets -- -D warnings passed.
+Both commands used CARGO_BUILD_JOBS=8 and RAYON_NUM_THREADS=8.
+The four K, L, J0 and J cache and pre_hash pairs from the closing key run matched the S2 record.
+
+CARGO_TARGET_DIR=/root/vlean/target CARGO_BUILD_JOBS=2 RAYON_NUM_THREADS=8 RUST_TEST_THREADS=1
+systemd-run --scope -q -p MemoryMax=10G -p MemorySwapMax=0 cargo test --release --workspace
+
+Cargo test target                                      passed failed ignored
+vlean-cert unittests src/lib.rs                             0      0       0
+vlean-cert tests/codec.rs                                   7      0       0
+vlean-cert tests/schema.rs                                  9      0       0
+vlean-circuit unittests src/lib.rs                        133      0       0
+vlean-coverage unittests src/main.rs                        3      0       0
+vlean-hash unittests src/lib.rs                             0      0       0
+vlean-hash tests/vectors.rs                                 5      0       0
+vlean-import unittests src/lib.rs                           0      0       0
+vlean-import unittests src/main.rs                          0      0       0
+vlean-import tests/pinned_addresses.rs                      3      0       0
+vlean-join unittests src/lib.rs                            20      0       0
+vlean-join tests/tree.rs                                    1      0       0
+vlean-link unittests src/lib.rs                            71      0       1
+vlean-plan unittests src/lib.rs                            16      0       0
+vlean-plan unittests src/main.rs                            0      0       0
+vlean-plan tests/workflow.rs                                1      0       0
+vlean-refcheck unittests src/lib.rs                         2      0       0
+vlean-refcheck unittests src/main.rs                        0      0       0
+vlean-refcheck tests/adversarial.rs                         3      0       0
+vlean-refcheck tests/nested.rs                             17      0       0
+vlean-refcheck tests/primitive_addresses.rs                 3      0       0
+vlean-refcheck tests/replay.rs                             15      0       0
+vlean-refcheck tests/simplify.rs                            1      0       0
+vlean-spike unittests src/lib.rs                            0      0       0
+vlean-spike unittests src/bin/measure.rs                    0      0       0
+vlean-spike tests/hash_compat.rs                            1      0       0
+vlean-spike tests/kernel.rs                                 2      0       0
+vlean-spike tests/negative.rs                               8      0       0
+vlean-spike tests/recursion_keys.rs                         3      0       0
+vlean-spike tests/tree.rs                                   1      0       0
+vlean-trace unittests src/lib.rs                           26      0       0
+vlean-trace unittests src/bin/vlean-certify.rs              0      0       0
+vlean-trace unittests src/bin/vlean-trace.rs                0      0       0
+vlean-trace tests/certificate.rs                           14      0       0
+vlean-trace tests/emission.rs                              37      0       0
+vlean-trace tests/fragment.rs                              11      0       0
+vlean-trace tests/inductive.rs                             10      0       0
+vlean-trace tests/lenient_unreachable.rs                    1      0       0
+vlean-trace tests/recorder_regressions.rs                   7      0       0
+vlean-verify unittests src/lib.rs                           6      0       0
+vlean-verify unittests src/main.rs                          0      0       0
+Doc-tests vlean_cert                                        0      0       0
+Doc-tests vlean_circuit                                     0      0       0
+Doc-tests vlean_hash                                        0      0       0
+Doc-tests vlean_import                                      0      0       0
+Doc-tests vlean_join                                        0      0       0
+Doc-tests vlean_link                                        0      0       0
+Doc-tests vlean_plan                                        0      0       0
+Doc-tests vlean_refcheck                                    0      0       0
+Doc-tests vlean_spike                                       0      0       0
+Doc-tests vlean_trace                                       0      0       0
+Doc-tests vlean_verify                                      0      0       0
+Total                                                     437      0       1
+
+Wall time 2333.06 s. Peak RSS reported by /usr/bin/time 4269080 KiB.
+CPU affinity 8–15. Two build jobs. Eight Rayon threads. One test at a time.
+The linker stripped debug sections from test executables. Native coverage workers ran concurrently until the coordinator stopped them at 20:45 UTC. No other build or proof job ran during the workspace test.
