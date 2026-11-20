@@ -5474,8 +5474,14 @@ expression reserve changes placement and adds 1,221 estimated imports
 against fresh row-only placement. The six previously uncovered
 quotient-related declarations, including `funext`, are successful on v3.
 Raised-cap retries of the historical 5,165 default-only failures remain
-follow-up work. Full measurements, comparable exclusion counts and
-publications are in [the S2 report](docs/reports/greedy-init-s2/report.md).
+follow-up work. The release workspace rerun passed 423 tests with zero failures
+and one ignored in 39.50 minutes (eight Rayon threads, serial tests, 10 GiB,
+swap disabled). It includes the full resume and cache workflow. After the CPU
+provider-gate correction two negative tests distinguish absent `ConstType`
+and `ConstValue` lookups from an incorrect import address with its binding
+enabled. Formatting and release Clippy passed. Regenerated K, L, J0 and J
+cache/pre-hash pairs equal the four pairs in section 10.18.
+Full measurements, comparable exclusion counts and publications are in [the S2 report](docs/reports/greedy-init-s2/report.md).
 
 ## 11. Witness generation
 

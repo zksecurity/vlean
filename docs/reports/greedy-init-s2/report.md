@@ -170,8 +170,14 @@ The [independent S1 review](../reviews/s1-sponge.md) identified six follow-ups.
 - F5. Section 10.18 describes the old axiom allowlist and the old long-Nat collision work assumption for proofs pinned to the old keys.
 - F6. Section 10.18 identifies the S1 worker’s pair reviews and separately links the independent S1 review in the review record.
 
+## Final acceptance
+
+The release workspace suite passed 423 tests with one ignored and zero failures in 39.50 minutes. It ran alone with eight Rayon threads, one Rust test at a time, at most eight build jobs, `CARGO_TARGET_DIR=/root/vlean/target`, and `systemd-run --scope -q -p MemoryMax=10G -p MemorySwapMax=0 cargo test --release --workspace`. The pipeline test `verify_and_resume_phase_a` passed after the greedy reordering. `cargo fmt --all -- --check` and `cargo clippy --workspace --release --all-targets -- -D warnings` both passed. The local key tool regenerated K, L, J0 and J. Every cache commitment and VK pre-hash equals both the S1 key record and DESIGN §10.18. A final run of the release verifier against the committed proof, policies and sibling paths reproduced all three unconditional result records and the outside-theorem rejection.
+
+The first workspace attempt found two negative tests tied to the CPU filler's older choice of provider. With a type or value binding disabled, the correct witness has an unsatisfied ranked lookup. The quotient test now checks the `ConstType` bus. The definition import address test keeps the required value binding enabled to isolate the address equation, and a separate missing-value-binding case requires a failed lookup sum. Both targeted tests and the complete rerun passed.
+
 ## Follow-up and local files
 
 The full-library plan is an estimate. The strict publications above cover the two measured selections. Raised-cap retries of the 5,165 historical default-cap cases were outside S2. The fresh S1 default scan stopped on 4,261 units, with 4,257 remaining after S1’s already completed probes. A future coverage study can retry these units separately and recompute the transitive strict exclusions.
 
-After retaining the publications and evidence here, the disposable S2 working files are under `target/s2/`. They include the failed cap scope, pilot, calibration workers, duplicated certificates, intermediate K/L/J proofs, frozen binaries, diagnostic helpers, estimate directories and draft files. No files were deleted. The pinned export and the four S1 scan inputs are needed to reproduce the plans.
+After retaining the publications and evidence here, the disposable S2 working files are under `target/s2/`. They include the failed cap scope, pilot, calibration workers, duplicated certificates, intermediate K/L/J proofs, frozen binaries, diagnostic helpers, estimate directories and draft files. S2 left the measurement and planning files in place. The pinned export and the four S1 scan inputs are needed to reproduce the plans.

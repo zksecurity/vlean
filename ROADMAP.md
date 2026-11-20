@@ -494,7 +494,9 @@ Sections 10.12 and 10.13 record the two implementations and their measurements.
 - [x] **S1. Sponge hashing** for objects and K’s boundary (decision 83).
   The workspace checks passed and all six section 10.15 demonstrations verified
   under the regenerated keys. [Results and pin pairs](DESIGN.md#1018-s1-hashing-revision)
-- [ ] **S2. Greedy admission batches.** Pack ready units, including inductive blocks, across export order. Measure mixed proofs, verify strict roots and compare the full `Init` estimate (section 10.19).
+- [x] **S2. Greedy admission batches.** The strict 35-unit prefix proved in one batch.
+  A 20-batch root authenticated three theorems, and the full strict estimate
+  covers 37,397 declarations in 263 batches. [Measurements and checks](docs/reports/greedy-init-s2/report.md)
 - **Cryptographic assessment** of constructor and structured binding and the recursive
   knowledge assumption at arbitrary depth (questions 20 and 23, with the related binding issue in question 22).
 - **Padded-cell planning.** Extend S2’s mixed-batch calibration to additional AIR
