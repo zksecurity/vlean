@@ -27,9 +27,10 @@ def compress(a,b): return permutation(list(a)+list(b))[:8]
 def obj(tag,small=(),payload=()):
     assert len(small)<=7 and all(0<=x<2**30 for x in small)
     h=[tag]+list(map(int,small))+[0]*(7-len(small))
-    d=[0]*8
-    for i,x in enumerate(payload): d=list(x) if i==0 else compress(d,x)
-    return compress(h,d)
+    state=h
+    for block in payload or [[0]*8]:
+        state=compress(state,block)
+    return state
 def digits(n):
     n=int(n); assert n>=0
     d=[]
@@ -122,6 +123,7 @@ def compute(c):
     elif k=='axset':
         xs=sorted(set(tuple(ref(x)) for x in c['addrs']));d=obj(80,[len(xs)],xs)
     elif k=='core':d=obj(81,payload=[ref(c[x]) for x in ('address','info','axset')])
+    elif k=='imports':d=obj(87,[len(c['items'])],[ref(x) for x in c['items']])
     elif k=='leaf':d=obj(82,payload=[ref(c['core'])])
     elif k=='node':d=node(ref(c['left']),ref(c['right']))
     elif k in ('empty','export_empty'):d=obj(84 if k=='empty' else 86)

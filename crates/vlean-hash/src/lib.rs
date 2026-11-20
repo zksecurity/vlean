@@ -158,25 +158,11 @@ pub fn header(tag: u32, fields: &[u64]) -> Result<Digest> {
 }
 
 /// Absorb a v3 payload from its complete object header (hashing specification §2).
-fn absorb(header: &Digest, payload: &[Digest]) -> Digest {
+pub fn hash(header: &Digest, payload: &[Digest]) -> Digest {
     if payload.is_empty() {
         return compress(header, &ZERO);
     }
     payload.iter().fold(*header, |state, item| compress(&state, item))
-}
-
-/// `hash(H; D1, ..., Dk)`.
-pub fn hash(h: &Digest, payload: &[Digest]) -> Digest {
-    match payload {
-        [] => compress(h, &ZERO),
-        [d] => compress(h, d),
-        [d1, d2, rest @ ..] => {
-            let acc = rest
-                .iter()
-                .fold(compress(d1, d2), |acc, d| compress(&acc, d));
-            compress(h, &acc)
-        }
-    }
 }
 
 /// Hash with a header built from a tag and small fields.
@@ -386,29 +372,14 @@ pub fn ind_spec(spec: &IndSpec) -> Result<Digest> {
     hash_tagged(tag::IND_SPEC, &[spec.ctors.len() as u64], &payload)
 }
 
-/// The payload committed by an inductive block address.
-pub fn block_spec_chain(specs: &[IndSpec]) -> Result<Digest> {
-    let mut specs = specs.iter().map(ind_spec);
-    let Some(first) = specs.next() else {
-        return Ok(ZERO);
-    };
-    specs.try_fold(first?, |chain, spec| Ok(compress(&chain, &spec?)))
+/// Fold the ordered member specifications from the complete block header.
+pub fn block_address_from_specs(u: u64, num_params: u64, specs: &[Digest]) -> Result<Digest> {
+    hash_tagged(tag::ADDR_BLOCK, &[u, num_params, specs.len() as u64], specs)
 }
 
-/// Hash an opened block header whose ordered specs have already been folded.
-pub fn block_address_from_chain(
-    u: u64,
-    num_params: u64,
-    num_types: u64,
-    chain: &Digest,
-) -> Result<Digest> {
-    hash_tagged(tag::ADDR_BLOCK, &[u, num_params, num_types], &[*chain])
-}
-
-/// The address of a (non-nested) inductive block.
 pub fn block_address(u: u64, num_params: u64, specs: &[IndSpec]) -> Result<Digest> {
-    let chain = block_spec_chain(specs)?;
-    block_address_from_chain(u, num_params, specs.len() as u64, &chain)
+    let members = specs.iter().map(ind_spec).collect::<Result<Vec<_>>>()?;
+    block_address_from_specs(u, num_params, &members)
 }
 
 pub fn member_address(block: &Digest, role: u64, i: u64, j: u64) -> Result<Digest> {
@@ -750,7 +721,7 @@ pub fn axiom_set(addresses: &[Digest]) -> Result<Digest> {
 /// The K import commitment includes the total count and preserves repeated occurrences.
 pub fn import_fold(cores: &[Digest]) -> Result<Digest> {
     let initial = header(tag::IMPORTS, &[cores.len() as u64])?;
-    Ok(absorb(&initial, cores))
+    Ok(hash(&initial, cores))
 }
 
 pub fn core(address: &Digest, info: &Digest, axioms: &Digest) -> Digest {

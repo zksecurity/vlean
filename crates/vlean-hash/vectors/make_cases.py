@@ -141,6 +141,8 @@ case("core_thm", "core", address=ref("thm/address"), info=ref("thm/info"), axset
 case("leaf_thm", "leaf", core=ref("core_thm/digest"))
 case("core_even", "core", address=ref("evenodd/ind.0.address"), info=ref("evenodd/ind.0.info"), axset=ref("axset_empty/digest"))
 case("leaf_even", "leaf", core=ref("core_even/digest"))
+for i, sequence in enumerate([[], ["core_thm"], ["core_thm", "core_even", "core_thm"]]):
+    case(f"imports_{i}", "imports", items=[ref(x+"/digest") for x in sequence])
 case("node", "node", left=ref("leaf_thm/digest"), right=ref("leaf_even/digest"))
 case("empty", "empty")
 case("export_empty", "export_empty")
@@ -150,6 +152,6 @@ export_items = [{"digest": [776539403, 1697342315, 1408158829, 1400831059, 10608
 for n in range(6):
     case(f"leaf_tree_{n}", "tree", tree="leaf", items=items[:n])
     case(f"export_tree_{n}", "tree", tree="export", items=export_items[:n])
-json.dump({"format": "vlean-hash test vectors v2; see docs/hashing.md and crates/vlean-hash/vectors/README.md",
+json.dump({"format": "vlean-hash test vectors v3; see docs/hashing.md and crates/vlean-hash/vectors/README.md",
            "cases": C}, open(sys.argv[1], "w"), indent=1, ensure_ascii=False)
 print(len(C), "cases")
