@@ -1,0 +1,550 @@
+{
+  "rayon_threads": 8,
+  "cpu_affinity": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+  ],
+  "before": [
+    {
+      "emit_seconds": 0.052112151,
+      "identical": true,
+      "index": 0,
+      "path": "target/s2/first35/certificates/553f4e8350267b5347a0f31f172b9dd61398ecce35fcd6212660b88e1a5cbb01.bin",
+      "previous_rows": 6229,
+      "rows": 6229,
+      "run": "target/s2/first35"
+    },
+    {
+      "emit_seconds": 2.058129211,
+      "identical": true,
+      "index": 0,
+      "path": "target/s2/theorems-final/certificates/751ceb4121844764588a331f14bc396221aaff89165addb23c3058930911ca41.bin",
+      "previous_rows": 225376,
+      "rows": 225376,
+      "run": "target/s2/theorems-final"
+    },
+    {
+      "emit_seconds": 1.81786357,
+      "identical": true,
+      "index": 1,
+      "path": "target/s2/theorems-final/certificates/0fbd2c133c06e2fa523d1ae913f6655336366fa71ab0d5e62cbcf9140da21ee9.bin",
+      "previous_rows": 224918,
+      "rows": 224918,
+      "run": "target/s2/theorems-final"
+    },
+    {
+      "emit_seconds": 1.709292494,
+      "identical": true,
+      "index": 2,
+      "path": "target/s2/theorems-final/certificates/329fa5765d702b585aaa81e00d3e252c08064f1a1c269e49055d017924297634.bin",
+      "previous_rows": 191867,
+      "rows": 191867,
+      "run": "target/s2/theorems-final"
+    },
+    {
+      "emit_seconds": 1.6739173809999999,
+      "identical": true,
+      "index": 3,
+      "path": "target/s2/theorems-final/certificates/068cd2e50a43607267fecbae0bc07af31bec75392cc50d1b3b727775636efb08.bin",
+      "previous_rows": 187049,
+      "rows": 187049,
+      "run": "target/s2/theorems-final"
+    },
+    {
+      "emit_seconds": 2.226494578,
+      "identical": true,
+      "index": 4,
+      "path": "target/s2/theorems-final/certificates/5c79684421c8895e3c2d1a583870db860ee315f0239c86bd4fbe1bea738834dc.bin",
+      "previous_rows": 224697,
+      "rows": 224697,
+      "run": "target/s2/theorems-final"
+    },
+    {
+      "emit_seconds": 4.687224223,
+      "identical": true,
+      "index": 5,
+      "path": "target/s2/theorems-final/certificates/473e3f25768b9ea0041738941d70245c2abf8caa65aeb83c0d24ec7f49b2b340.bin",
+      "previous_rows": 229514,
+      "rows": 229514,
+      "run": "target/s2/theorems-final"
+    },
+    {
+      "emit_seconds": 1.9798661800000001,
+      "identical": true,
+      "index": 6,
+      "path": "target/s2/theorems-final/certificates/26e832c540be2a0522aee69536b48780721ad8774b090ee5772c21d1307d5353.bin",
+      "previous_rows": 188097,
+      "rows": 188097,
+      "run": "target/s2/theorems-final"
+    },
+    {
+      "emit_seconds": 2.010273261,
+      "identical": true,
+      "index": 7,
+      "path": "target/s2/theorems-final/certificates/5c19b9415ee99e7413ba88d51da702c13a3795672eb7844d3b0c0b912c46e754.bin",
+      "previous_rows": 200396,
+      "rows": 200396,
+      "run": "target/s2/theorems-final"
+    },
+    {
+      "emit_seconds": 4.566404239,
+      "identical": true,
+      "index": 8,
+      "path": "target/s2/theorems-final/certificates/06613e8310a1d00d52521ab6064163995b90fffc30c81c2536e4f29e3e281056.bin",
+      "previous_rows": 202691,
+      "rows": 202691,
+      "run": "target/s2/theorems-final"
+    },
+    {
+      "emit_seconds": 2.845260976,
+      "identical": true,
+      "index": 9,
+      "path": "target/s2/theorems-final/certificates/36bbc79010591a7d6141f2c840e411ab5c282a813eec639f16992d6e214e7130.bin",
+      "previous_rows": 213736,
+      "rows": 213736,
+      "run": "target/s2/theorems-final"
+    },
+    {
+      "emit_seconds": 2.034854514,
+      "identical": true,
+      "index": 10,
+      "path": "target/s2/theorems-final/certificates/5cb1c0ed535fa76903900ec420d5ad7e1153f7f964d9e0c0446c2f2d2f92116c.bin",
+      "previous_rows": 207839,
+      "rows": 207839,
+      "run": "target/s2/theorems-final"
+    },
+    {
+      "emit_seconds": 3.263179717,
+      "identical": true,
+      "index": 11,
+      "path": "target/s2/theorems-final/certificates/70741d6006a6e3321c043889335ec9320f4b2b5f62b23353344c85c63cec45cd.bin",
+      "previous_rows": 218384,
+      "rows": 218384,
+      "run": "target/s2/theorems-final"
+    },
+    {
+      "emit_seconds": 3.102414698,
+      "identical": true,
+      "index": 12,
+      "path": "target/s2/theorems-final/certificates/3a1e17855ea836f2385aa8fd29ace4d45d79107b61f4265822a3f0bf117998c9.bin",
+      "previous_rows": 227024,
+      "rows": 227024,
+      "run": "target/s2/theorems-final"
+    },
+    {
+      "emit_seconds": 2.831857404,
+      "identical": true,
+      "index": 13,
+      "path": "target/s2/theorems-final/certificates/3f64e36936ba319d705797d469d1f52435e432e50a0a92873cebf46f6677f185.bin",
+      "previous_rows": 225620,
+      "rows": 225620,
+      "run": "target/s2/theorems-final"
+    },
+    {
+      "emit_seconds": 3.249877396,
+      "identical": true,
+      "index": 14,
+      "path": "target/s2/theorems-final/certificates/3000afcd6f540c76106d3fc45f3ee3ac0f84c50653697aaa2fe5cff320c2f8ee.bin",
+      "previous_rows": 217083,
+      "rows": 217083,
+      "run": "target/s2/theorems-final"
+    },
+    {
+      "emit_seconds": 3.498672634,
+      "identical": true,
+      "index": 15,
+      "path": "target/s2/theorems-final/certificates/3b1b7522032366161160a5e33d1ad4842a25dd7f5c68defb0b5fe74f18500fbc.bin",
+      "previous_rows": 204370,
+      "rows": 204370,
+      "run": "target/s2/theorems-final"
+    },
+    {
+      "emit_seconds": 2.610364784,
+      "identical": true,
+      "index": 16,
+      "path": "target/s2/theorems-final/certificates/55aa5d7d48e19d771d4864c8018bfd03414904fa71cfdadd3cf3653b63380059.bin",
+      "previous_rows": 223349,
+      "rows": 223349,
+      "run": "target/s2/theorems-final"
+    },
+    {
+      "emit_seconds": 4.645900181,
+      "identical": true,
+      "index": 17,
+      "path": "target/s2/theorems-final/certificates/656cf91b499d8e15251056f31a11146d02e031940c8dcba1191fa6161a56be7c.bin",
+      "previous_rows": 212969,
+      "rows": 212969,
+      "run": "target/s2/theorems-final"
+    },
+    {
+      "emit_seconds": 2.8600221279999998,
+      "identical": true,
+      "index": 18,
+      "path": "target/s2/theorems-final/certificates/43e90f6d4f561bfd31b87ccb48289f485b116da02647f4e417f255302b5fe24e.bin",
+      "previous_rows": 206475,
+      "rows": 206475,
+      "run": "target/s2/theorems-final"
+    },
+    {
+      "emit_seconds": 0.540950508,
+      "identical": true,
+      "index": 19,
+      "path": "target/s2/theorems-final/certificates/005b7a033c30203f088c91b1758597b63b13ad1c5b91bcad3416870707ec58d2.bin",
+      "previous_rows": 53438,
+      "rows": 53438,
+      "run": "target/s2/theorems-final"
+    }
+  ],
+  "original_groups_with_new_recorder": [
+    {
+      "emit_seconds": 1.540508989,
+      "identical": false,
+      "index": 0,
+      "path": "target/s2/theorems-final/certificates/751ceb4121844764588a331f14bc396221aaff89165addb23c3058930911ca41.bin",
+      "previous_rows": 225376,
+      "rows": 117469,
+      "run": "target/s2/theorems-final"
+    },
+    {
+      "emit_seconds": 1.48228908,
+      "identical": false,
+      "index": 1,
+      "path": "target/s2/theorems-final/certificates/0fbd2c133c06e2fa523d1ae913f6655336366fa71ab0d5e62cbcf9140da21ee9.bin",
+      "previous_rows": 224918,
+      "rows": 117310,
+      "run": "target/s2/theorems-final"
+    },
+    {
+      "emit_seconds": 1.292788164,
+      "identical": false,
+      "index": 2,
+      "path": "target/s2/theorems-final/certificates/329fa5765d702b585aaa81e00d3e252c08064f1a1c269e49055d017924297634.bin",
+      "previous_rows": 191867,
+      "rows": 90782,
+      "run": "target/s2/theorems-final"
+    },
+    {
+      "emit_seconds": 1.503315723,
+      "identical": false,
+      "index": 3,
+      "path": "target/s2/theorems-final/certificates/068cd2e50a43607267fecbae0bc07af31bec75392cc50d1b3b727775636efb08.bin",
+      "previous_rows": 187049,
+      "rows": 108974,
+      "run": "target/s2/theorems-final"
+    },
+    {
+      "emit_seconds": 1.771991405,
+      "identical": false,
+      "index": 4,
+      "path": "target/s2/theorems-final/certificates/5c79684421c8895e3c2d1a583870db860ee315f0239c86bd4fbe1bea738834dc.bin",
+      "previous_rows": 224697,
+      "rows": 124560,
+      "run": "target/s2/theorems-final"
+    },
+    {
+      "emit_seconds": 5.035561328,
+      "identical": false,
+      "index": 5,
+      "path": "target/s2/theorems-final/certificates/473e3f25768b9ea0041738941d70245c2abf8caa65aeb83c0d24ec7f49b2b340.bin",
+      "previous_rows": 229514,
+      "rows": 137918,
+      "run": "target/s2/theorems-final"
+    },
+    {
+      "emit_seconds": 1.9900212069999998,
+      "identical": false,
+      "index": 6,
+      "path": "target/s2/theorems-final/certificates/26e832c540be2a0522aee69536b48780721ad8774b090ee5772c21d1307d5353.bin",
+      "previous_rows": 188097,
+      "rows": 126783,
+      "run": "target/s2/theorems-final"
+    },
+    {
+      "emit_seconds": 1.880921076,
+      "identical": false,
+      "index": 7,
+      "path": "target/s2/theorems-final/certificates/5c19b9415ee99e7413ba88d51da702c13a3795672eb7844d3b0c0b912c46e754.bin",
+      "previous_rows": 200396,
+      "rows": 132667,
+      "run": "target/s2/theorems-final"
+    },
+    {
+      "emit_seconds": 5.146437311,
+      "identical": false,
+      "index": 8,
+      "path": "target/s2/theorems-final/certificates/06613e8310a1d00d52521ab6064163995b90fffc30c81c2536e4f29e3e281056.bin",
+      "previous_rows": 202691,
+      "rows": 139106,
+      "run": "target/s2/theorems-final"
+    },
+    {
+      "emit_seconds": 2.743279635,
+      "identical": false,
+      "index": 9,
+      "path": "target/s2/theorems-final/certificates/36bbc79010591a7d6141f2c840e411ab5c282a813eec639f16992d6e214e7130.bin",
+      "previous_rows": 213736,
+      "rows": 158239,
+      "run": "target/s2/theorems-final"
+    },
+    {
+      "emit_seconds": 2.009499004,
+      "identical": false,
+      "index": 10,
+      "path": "target/s2/theorems-final/certificates/5cb1c0ed535fa76903900ec420d5ad7e1153f7f964d9e0c0446c2f2d2f92116c.bin",
+      "previous_rows": 207839,
+      "rows": 148794,
+      "run": "target/s2/theorems-final"
+    },
+    {
+      "emit_seconds": 3.406178533,
+      "identical": false,
+      "index": 11,
+      "path": "target/s2/theorems-final/certificates/70741d6006a6e3321c043889335ec9320f4b2b5f62b23353344c85c63cec45cd.bin",
+      "previous_rows": 218384,
+      "rows": 147680,
+      "run": "target/s2/theorems-final"
+    },
+    {
+      "emit_seconds": 2.963283113,
+      "identical": false,
+      "index": 12,
+      "path": "target/s2/theorems-final/certificates/3a1e17855ea836f2385aa8fd29ace4d45d79107b61f4265822a3f0bf117998c9.bin",
+      "previous_rows": 227024,
+      "rows": 157455,
+      "run": "target/s2/theorems-final"
+    },
+    {
+      "emit_seconds": 2.499179677,
+      "identical": false,
+      "index": 13,
+      "path": "target/s2/theorems-final/certificates/3f64e36936ba319d705797d469d1f52435e432e50a0a92873cebf46f6677f185.bin",
+      "previous_rows": 225620,
+      "rows": 159165,
+      "run": "target/s2/theorems-final"
+    },
+    {
+      "emit_seconds": 3.58161852,
+      "identical": false,
+      "index": 14,
+      "path": "target/s2/theorems-final/certificates/3000afcd6f540c76106d3fc45f3ee3ac0f84c50653697aaa2fe5cff320c2f8ee.bin",
+      "previous_rows": 217083,
+      "rows": 151334,
+      "run": "target/s2/theorems-final"
+    },
+    {
+      "emit_seconds": 4.697284402,
+      "identical": false,
+      "index": 15,
+      "path": "target/s2/theorems-final/certificates/3b1b7522032366161160a5e33d1ad4842a25dd7f5c68defb0b5fe74f18500fbc.bin",
+      "previous_rows": 204370,
+      "rows": 162262,
+      "run": "target/s2/theorems-final"
+    },
+    {
+      "emit_seconds": 2.420799777,
+      "identical": false,
+      "index": 16,
+      "path": "target/s2/theorems-final/certificates/55aa5d7d48e19d771d4864c8018bfd03414904fa71cfdadd3cf3653b63380059.bin",
+      "previous_rows": 223349,
+      "rows": 151408,
+      "run": "target/s2/theorems-final"
+    },
+    {
+      "emit_seconds": 4.609896342,
+      "identical": false,
+      "index": 17,
+      "path": "target/s2/theorems-final/certificates/656cf91b499d8e15251056f31a11146d02e031940c8dcba1191fa6161a56be7c.bin",
+      "previous_rows": 212969,
+      "rows": 150303,
+      "run": "target/s2/theorems-final"
+    },
+    {
+      "emit_seconds": 3.0549346059999998,
+      "identical": false,
+      "index": 18,
+      "path": "target/s2/theorems-final/certificates/43e90f6d4f561bfd31b87ccb48289f485b116da02647f4e417f255302b5fe24e.bin",
+      "previous_rows": 206475,
+      "rows": 146793,
+      "run": "target/s2/theorems-final"
+    },
+    {
+      "emit_seconds": 0.533803906,
+      "identical": false,
+      "index": 19,
+      "path": "target/s2/theorems-final/certificates/005b7a033c30203f088c91b1758597b63b13ad1c5b91bcad3416870707ec58d2.bin",
+      "previous_rows": 53438,
+      "rows": 40422,
+      "run": "target/s2/theorems-final"
+    }
+  ],
+  "after": [
+    {
+      "emit_seconds": 0.056153119,
+      "identical": true,
+      "index": 0,
+      "path": "target/s4/first35/certificates/553f4e8350267b5347a0f31f172b9dd61398ecce35fcd6212660b88e1a5cbb01.bin",
+      "previous_rows": 5116,
+      "rows": 5116,
+      "run": "target/s4/first35"
+    },
+    {
+      "emit_seconds": 2.313959449,
+      "identical": true,
+      "index": 0,
+      "path": "target/s4/first3450/certificates/670056b3695910ab09f64d2b5d03109c3e8c84806e3a84595cfbc6733f8fd0b8.bin",
+      "previous_rows": 145468,
+      "rows": 145468,
+      "run": "target/s4/first3450"
+    },
+    {
+      "emit_seconds": 2.072445991,
+      "identical": true,
+      "index": 1,
+      "path": "target/s4/first3450/certificates/2ea9e34c53520efd4b5b87960e69c74776fd8ab7399f481b46f3cf7251617811.bin",
+      "previous_rows": 151299,
+      "rows": 151299,
+      "run": "target/s4/first3450"
+    },
+    {
+      "emit_seconds": 1.889836839,
+      "identical": true,
+      "index": 2,
+      "path": "target/s4/first3450/certificates/219a35663048386b022d65ec35f0e5bb0451bf6942bea7a9265a973d4523d391.bin",
+      "previous_rows": 132562,
+      "rows": 132562,
+      "run": "target/s4/first3450"
+    },
+    {
+      "emit_seconds": 2.323036628,
+      "identical": true,
+      "index": 3,
+      "path": "target/s4/first3450/certificates/1e233731441691854fdceba8466afb94093e0d7360774d4b1903f58c0311ccbc.bin",
+      "previous_rows": 155098,
+      "rows": 155098,
+      "run": "target/s4/first3450"
+    },
+    {
+      "emit_seconds": 2.961719269,
+      "identical": true,
+      "index": 4,
+      "path": "target/s4/first3450/certificates/42c654404945b19337fafdef55c490785fca632060b6cdbc6e47a19a6e648787.bin",
+      "previous_rows": 171651,
+      "rows": 171651,
+      "run": "target/s4/first3450"
+    },
+    {
+      "emit_seconds": 2.010690557,
+      "identical": true,
+      "index": 5,
+      "path": "target/s4/first3450/certificates/5a3cb18a1327c9a919a2605b35c4138d4ccd097e452f45c44fd5ce980da4fe1e.bin",
+      "previous_rows": 130009,
+      "rows": 130009,
+      "run": "target/s4/first3450"
+    },
+    {
+      "emit_seconds": 2.089865132,
+      "identical": true,
+      "index": 6,
+      "path": "target/s4/first3450/certificates/1a564295301da33924feae8b4f7e10ce6ae6c9db134635a52339eab75c1e7175.bin",
+      "previous_rows": 140477,
+      "rows": 140477,
+      "run": "target/s4/first3450"
+    },
+    {
+      "emit_seconds": 4.495625529,
+      "identical": true,
+      "index": 7,
+      "path": "target/s4/first3450/certificates/4a86e428391e9ef01c2fb2c140e2757b4c1df29a256b5aa12fc1a6fe1bd5f50c.bin",
+      "previous_rows": 144585,
+      "rows": 144585,
+      "run": "target/s4/first3450"
+    },
+    {
+      "emit_seconds": 5.623963645,
+      "identical": true,
+      "index": 8,
+      "path": "target/s4/first3450/certificates/006bf06d70ebe3e654898f9b67f4c7a925a13de553b250796b0a3e091b525e6d.bin",
+      "previous_rows": 160276,
+      "rows": 160276,
+      "run": "target/s4/first3450"
+    },
+    {
+      "emit_seconds": 2.551734711,
+      "identical": true,
+      "index": 9,
+      "path": "target/s4/first3450/certificates/594846a5401b03de24c6a30a4073299e2c9816d05dce59bd0af1d38b65e3a26a.bin",
+      "previous_rows": 161321,
+      "rows": 161321,
+      "run": "target/s4/first3450"
+    },
+    {
+      "emit_seconds": 3.537865125,
+      "identical": true,
+      "index": 10,
+      "path": "target/s4/first3450/certificates/12b732dc165058f0256ab5a22dc78d71306eaf371794d4da68dfd9323c0ede2c.bin",
+      "previous_rows": 164039,
+      "rows": 164039,
+      "run": "target/s4/first3450"
+    },
+    {
+      "emit_seconds": 3.912219987,
+      "identical": true,
+      "index": 11,
+      "path": "target/s4/first3450/certificates/749a004d53fd4f936d18ccc1608cfb9765a692a95c5ba42e6dd3cd67490cd186.bin",
+      "previous_rows": 161597,
+      "rows": 161597,
+      "run": "target/s4/first3450"
+    },
+    {
+      "emit_seconds": 2.544892972,
+      "identical": true,
+      "index": 12,
+      "path": "target/s4/first3450/certificates/44a6476b3d730fe46c188bac182ffae3619b26f14f87469146681df922c652d7.bin",
+      "previous_rows": 168113,
+      "rows": 168113,
+      "run": "target/s4/first3450"
+    },
+    {
+      "emit_seconds": 5.603383694,
+      "identical": true,
+      "index": 13,
+      "path": "target/s4/first3450/certificates/3e1c5c555418f1a10becb1444f19342d46b6dbf3718e612a40c1986d3c529bdc.bin",
+      "previous_rows": 150021,
+      "rows": 150021,
+      "run": "target/s4/first3450"
+    },
+    {
+      "emit_seconds": 2.897947589,
+      "identical": true,
+      "index": 14,
+      "path": "target/s4/first3450/certificates/29566cc04bb1616f1621a1310781895174f7c2812a2c51e84c540c4150fa03b6.bin",
+      "previous_rows": 171860,
+      "rows": 171860,
+      "run": "target/s4/first3450"
+    },
+    {
+      "emit_seconds": 3.653882947,
+      "identical": true,
+      "index": 15,
+      "path": "target/s4/first3450/certificates/552ebd6b6c3e8bc7301131300b258b135ce2202a2451e5292a3a5fd45a8b34f8.bin",
+      "previous_rows": 165569,
+      "rows": 165569,
+      "run": "target/s4/first3450"
+    },
+    {
+      "emit_seconds": 2.804799878,
+      "identical": true,
+      "index": 16,
+      "path": "target/s4/first3450/certificates/763ad2b56d922d122d8b11ee57d3d55c072ebb8975315edb101a05a06fbf7e0e.bin",
+      "previous_rows": 140025,
+      "rows": 140025,
+      "run": "target/s4/first3450"
+    }
+  ]
+}
