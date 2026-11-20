@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 
 
 ROOT = Path("target/b4")
@@ -112,5 +113,48 @@ def main():
             print(lib, theorem, flush=True)
 
 
+def must_reject():
+    """Check invalid policy or manifest inputs using the retained B4 publication."""
+    directory = OUT / "must-reject"
+    directory.mkdir(parents=True, exist_ok=True)
+    policy_file = OUT / f"mixed-{C}.policy.json"
+    opening_file = OUT / f"mixed-{C}.opening.json"
+    policy = json.loads(policy_file.read_text())
+    original = ROOT / "mixed" / "final.proof"
+    results = []
+
+    def reject(label, argv, expected):
+        argv = list(map(str, argv))
+        run = subprocess.run(argv, capture_output=True, text=True)
+        if run.returncode == 0 or expected not in run.stderr:
+            raise ValueError((label, run.returncode, run.stdout, run.stderr))
+        results.append({"case": label, "argv": argv, "expected": expected,
+                        "exit_status": run.returncode, "stderr": run.stderr.strip()})
+
+    verifier = [TOOLS / "vlean-verify"]
+    reject("mixed publication without opt-in", verifier + [EXPORT, policy_file, opening_file, original],
+           "theorem check rests on explicit assumptions")
+    roots = json.loads((OUT / "results.json").read_text())["roots"]
+    for key, value in [("root", roots["R0"]["after"]), ("before", node(["empty"], premise("And.right")))]:
+        path = directory / f"wrong-{key}.json"
+        write(path, {**policy, key: value})
+        reject(f"wrong {key} in consumer policy",
+               verifier + ["--allow-conditional", EXPORT, path, opening_file, original], "before or after root")
+
+    for lib, field, expected in [("mixed", "library_base", "manifest after root"),
+                                 ("combined", "after", "manifest after tree")]:
+        manifest = json.loads((ROOT / lib / "manifest.json").read_text())
+        manifest[field] = ["empty"]
+        path = directory / f"wrong-{field}.json"
+        write(path, manifest)
+        reject(f"invalid {field} tree", [TOOLS / "vlean-plan", "opening", path, "0", "0"], expected)
+    write(directory / "result.json", results)
+
+
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["--must-reject"]:
+        must_reject()
+    elif len(sys.argv) == 1:
+        main()
+    else:
+        raise SystemExit("usage: b4-recheck.py [--must-reject]")

@@ -24283,7 +24283,7 @@
   },
   "measurement_conditions": {
     "host": "16 cores, 30 GiB, 8 Rayon threads per pipeline",
-    "concurrent_work": "R0, A and B pipelines overlapped. C overlapped compositions. D6 also overlapped proof-generating package tests. Timings include resource contention.",
+    "concurrent_work": "A and later B each overlapped the R0 pipeline. C overlapped compositions. D6 also overlapped proof-generating package tests. Timings include resource contention.",
     "provenance": "The original timed pipelines launched workers from target/release/vlean-plan during development. Exact executable hashes for individual historical jobs were not captured. plan_command and worker_command describe the invocation reconstructed from run scripts and logged stage arguments. Separate fixed-executable replays record argv and hashes."
   },
   "supplemental_mixed_base": {
@@ -25404,6 +25404,7 @@
         "planner_sha256": "ec2cc5d61cc36a18f7d2e395aa22c366237e27cd60d68baef80ef598caa82835"
       }
     },
-    "consumer_verification": "docs/reports/b4-reproduction.json"
+    "consumer_verification": "docs/reports/b4-reproduction.json",
+    "measurement_conditions": "Both composition executions used the retained target/b4/bin/vlean-plan, built with main at a57715f. Wall time and process peak RSS include key generation and validation. The host was also running package tests. The source attribution records the working checkout at build time. No independent rebuild was used to attribute that binary."
   }
 }

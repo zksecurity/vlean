@@ -4800,8 +4800,8 @@ alone would need U to be reconstructed first.
 Pipeline measurements use each worker's scope peak. Standalone composition
 commands measure process peak RSS and elapsed time including key generation
 and native validation. The rows exclude certificate jobs, cached proof
-checks, final file publication and CLI theorem checks. R0, A and B pipelines
-overlapped on this 16-core host, each using eight Rayon threads. C shared the host
+checks, final file publication and CLI theorem checks. A and later B each
+shared this 16-core host with R0. Each pipeline used eight Rayon threads. C shared the host
 with composition jobs. D6 also shared it with proof-generating package tests.
 The timings include this contention. These are small real
 selections. Whole-Init proving time, capacity for any particular large mixed
@@ -4811,7 +4811,11 @@ batch, and concurrent production throughput remain unmeasured here.
 Bclosed in the left slot to prove N(E,A) → T. Extend at the root with Clift
 to prove N(E,A) → N(T,C). The second manifest carries N(E,A) in `before`,
 T in `library_base` and the C batch at index 0. Each operation produced one J
-proof. The separate consumer check opens And.right in the first publication
+proof. Both were produced with the retained `target/b4/bin/vlean-plan` build
+made at `a57715f`, before the final replay build at `dbf5bde`. The 22.69 s
+and 26.77 s elapsed times and process peak RSS include local key generation
+and native validation. The package tests shared the machine during these runs.
+The separate consumer check opens And.right in the first publication
 and C in the second with only And.left as a premise.
 [Composition inputs, proofs and consumer policies](docs/reports/b4-reproduction.json)
 
@@ -4826,9 +4830,9 @@ export RAYON_NUM_THREADS=8
 check() {
     local dir=target/b4/$1 theorem=$2 batch=$3 entry=$4
     shift 4
-    target/release/vlean-verify "$@" target/c3-native-init.ndjson \
+    target/b4/final-bin/vlean-verify "$@" target/c3-native-init.ndjson \
         "$dir/$theorem.policy.json" \
-        <(target/release/vlean-plan opening "$dir/manifest.json" "$batch" "$entry") \
+        <(target/b4/final-bin/vlean-plan opening "$dir/manifest.json" "$batch" "$entry") \
         "$dir/final.proof"
 }
 check R0 Iff.mp 4 1
@@ -4855,6 +4859,11 @@ To recheck every publication, including the two mixed-base proofs, run
 and final proof. It computes the intended roots from the export and constructs
 the premise trees from the selected declaration names. It writes the policies,
 openings and the verifier’s complete replies under `target/b4/consumer/`.
+Run `python3 scripts/b4-recheck.py --must-reject` on those files for the B4
+invalid-input checks. To repeat the plan and worker replay, pass a fresh output
+directory under `target/b4/` to `python3 scripts/b4-replay-workers.py`.
+The historical 15-command run at `96b3ce7` did not capture executable hashes.
+The retained final binaries identify the consumer and worker rechecks.
 
 **Review.** Claude Opus 5.5 reviewed the trusted changes at `7271d36`.
 It found the default API and CLI enforce section 7.6. The opt-in CLI uses
@@ -4878,9 +4887,14 @@ and the report reconstructed the plan and worker commands. Individual executable
 identities for those historical jobs are unavailable. The fixed-executable
 replay records hashes and actual argument vectors. It repeats the five plans,
 authenticates all 42 saved worker artifacts and repeats all 23 original native
-checks. Only the recorded K memory estimates changed in the R0, A and B plans.
-The 25 final checks (15 unconditional and 10 conditional) set consumer policy roots from an independent calculation on the export and the
-intended library shapes. The review also identified concurrent load, the missing
+checks. The R0, A and B plans used an earlier fit with a 1,780 MiB intercept.
+Only their K memory estimates changed when replanned with the 1,700 MiB intercept.
+The 25 final checks (15 unconditional and 10 conditional) set consumer policy roots directly
+from the export, the specified batch partition and the intended library shapes.
+The root calculator uses the importer and shares the hash implementation with
+the verifier. This calculation is independent of the planner, manifests and proofs.
+The pinned address comparison above checks the importer against the verifier’s
+own export reader. The review also identified concurrent load, the missing
 committed output of the 15 documented rechecks, the scope of batch indices under
 Lift, and gaps in the evidence for embed and mixed-base publication. The measurement
 conditions, committed recheck output, section 7.8 opening rules, and the additional
