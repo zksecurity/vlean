@@ -19,9 +19,8 @@ pub struct Budget {
 }
 impl Budget {
     pub fn mib(self, rows: u64) -> u64 {
-        1700 + (1_000_000u64.saturating_add(rows.saturating_mul(340)))
-            .saturating_mul(88)
-            .div_ceil(1 << 20)
+        // Row-only fit. Coverage records do not include padded AIR cells.
+        1780u64.saturating_add(rows.saturating_mul(10).div_ceil(1000))
     }
     fn fits(self, rows: u64) -> bool {
         rows <= self.rows && self.mib(rows) <= self.memory_mib
@@ -344,12 +343,85 @@ pub fn plan(
     mode: Mode,
     base: Option<&Manifest>,
 ) -> Result<Plan> {
+    plan_selected(input, records, budget, mode, base, &Selection::default())
+}
+
+#[derive(Default)]
+pub struct Selection {
+    pub names: HashSet<String>,
+    pub first: Option<usize>,
+}
+
+pub fn plan_selected(
+    input: &Path,
+    records: &Coverage,
+    budget: Budget,
+    mode: Mode,
+    base: Option<&Manifest>,
+    selection: &Selection,
+) -> Result<Plan> {
+    select(input, records, budget, mode, base, selection, false)
+}
+
+/// Only statistics leave estimate mode. No certificate or executable plan is published.
+pub fn estimate(
+    input: &Path,
+    records: &Coverage,
+    budget: Budget,
+    mode: Mode,
+    base: Option<&Manifest>,
+    selection: &Selection,
+) -> Result<serde_json::Value> {
+    let plan = select(input, records, budget, mode, base, selection, true)?;
+    let mut stats = plan.statistics()?;
+    let seconds: f64 = plan
+        .nodes
+        .iter()
+        .map(|n| {
+            if n.batch.is_some() {
+                54.34 + 30.0
+            } else {
+                match (n.layer, n.children.len()) {
+                    (1, 1) => 17.814,
+                    (1, _) => 28.585,
+                    (_, 1) => 11.227,
+                    _ if plan.nodes[n.children[0]].layer == 1 => 16.745,
+                    _ => 14.212,
+                }
+            }
+        })
+        .sum();
+    stats["total_proving_seconds"] = serde_json::json!(seconds);
+    Ok(serde_json::json!({"estimates":stats}))
+}
+
+fn select(
+    input: &Path,
+    records: &Coverage,
+    budget: Budget,
+    mode: Mode,
+    base: Option<&Manifest>,
+    selection: &Selection,
+    estimate_only: bool,
+) -> Result<Plan> {
     ensure!(
-        budget.rows > 0 && budget.memory_mib > 0 && budget.memory_mib <= 10240,
+        budget.rows > 0 && budget.memory_mib > 0,
         "invalid proving budget"
     );
     let mut source = Source::new(input)?;
     let units = source.units(records, budget)?;
+    let names: HashSet<_> = units
+        .iter()
+        .flat_map(|u| u.entries.iter().map(|e| &e.name))
+        .collect();
+    ensure!(
+        selection.names.iter().all(|n| names.contains(n)),
+        "unknown selected name"
+    );
+    ensure!(
+        selection.first.is_none() || selection.names.is_empty(),
+        "select names or first units"
+    );
     let mut a = Arena::default();
     if let Some(m) = base {
         a.read(m)?;
@@ -365,16 +437,21 @@ pub fn plan(
         let mut assumptions = vec![];
         let mut groups: Vec<Vec<usize>> = vec![];
         let mut rows = 0;
+        let mut count = 0;
         for (i, u) in units.iter().enumerate() {
             if u.cores.iter().all(|c| basecores.contains(c)) {
                 continue;
             }
             let dependency = u.deps.iter().any(|d| !available.contains(d));
+            let outside = selection.first.is_some_and(|n| count >= n)
+                || (!selection.names.is_empty()
+                    && !u.entries.iter().any(|e| selection.names.contains(&e.name)));
             let reason = u
                 .reason
                 .as_ref()
                 .or(reasons[i].as_ref())
                 .cloned()
+                .or_else(|| outside.then(|| "outside selection".into()))
                 .or_else(|| (mode == Mode::Strict && dependency).then(|| "dependency".into()));
             if let Some(reason) = reason {
                 for (e, c) in u.entries.iter().zip(&u.cores) {
@@ -394,6 +471,7 @@ pub fn plan(
                 }
                 continue;
             }
+            count += 1;
             let multi = matches!(source.decls[u.index], Declaration::Simple(_));
             if groups.last().is_none_or(|g| {
                 !multi
@@ -427,6 +505,17 @@ pub fn plan(
                         .flat_map(|&u| units[u].cores.iter().copied())
                         .collect::<Vec<_>>();
                     let result = (|| {
+                        if estimate_only {
+                            let deps: BTreeSet<_> = g
+                                .iter()
+                                .flat_map(|&u| units[u].deps.iter().copied())
+                                .filter(|c| providers.get(c) != Some(&i))
+                                .collect();
+                            return Ok((
+                                deps.into_iter().collect(),
+                                g.iter().map(|&u| units[u].rows).sum(),
+                            ));
+                        }
                         let cert = source.emit(&indices)?;
                         let b = vlean_refcheck::check(&cert)?;
                         ensure!(
@@ -478,6 +567,23 @@ pub fn plan(
                 split_groups(&mut groups, &blocked, &units, &mut cycles)?;
                 continue;
             }
+            let needed: HashSet<_> = groups
+                .iter()
+                .flat_map(|g| cached[g].0.iter().copied())
+                .filter(|c| !providers.contains_key(c) && !basecores.contains(c))
+                .collect();
+            let mut retained = Vec::new();
+            for (e, reason) in assumptions {
+                if needed.contains(&h::to_u32s(&e.core()?)) {
+                    retained.push((e, reason));
+                } else {
+                    excluded.push(Refusal {
+                        name: e.name,
+                        address: Some(e.address),
+                        reason,
+                    });
+                }
+            }
             let chosen = sorted
                 .into_iter()
                 .map(|i| {
@@ -498,7 +604,7 @@ pub fn plan(
                     }
                 })
                 .collect();
-            return assemble(budget, base, assumptions, excluded, chosen, cycles)
+            return assemble(budget, base, retained, excluded, chosen, cycles)
                 .wrap_err("place ordered batches");
         }
     }

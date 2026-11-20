@@ -373,7 +373,7 @@ pub fn execute(bin: &Path, input: &Path, run: &Path) -> Result<()> {
                 &format!(
                     "MemoryMax={}M",
                     if matches!(kind, "kernel" | "certificate") {
-                        plan.budget.memory_mib.min(10240)
+                        plan.budget.memory_mib
                     } else {
                         10240
                     }
