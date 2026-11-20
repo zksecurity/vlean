@@ -1,0 +1,27 @@
+S3 independent review resolution, 2026-11-20
+Two build jobs, eight Rayon threads, one Rust test thread.
+
+At 2512176:
+cargo test --release -p vlean-trace -p vlean-plan -- --skip verify_and_resume_phase_a
+Passed 108 vlean-trace tests and 16 vlean-plan tests, zero failures.
+The one filtered test, vlean-plan/tests/workflow.rs::verify_and_resume_phase_a,
+launches a kernel/link/join proof pipeline, outside this verification run.
+
+At 4eb7229, after strengthening the trace rollback test:
+cargo fmt --all -- --check                                      passed
+cargo clippy --workspace --release --all-targets -- -D warnings  passed
+cargo test --release -p vlean-trace                             passed
+
+vlean-trace                  passed  failed  ignored
+lib                              28       0        0
+certificate                      14       0        0
+emission                         37       0        0
+fragment                         11       0        0
+inductive                        10       0        0
+lenient_unreachable               1       0        0
+recorder_regressions              7       0        0
+binaries and doc-tests            0       0        0
+total                           108       0        0
+
+Claude Opus 5.5 reviewed a257131..2512176 and approved all ten resolutions.
+Its follow-up suggestions are covered by the one-row-cap probe and oracle-isolation.txt.

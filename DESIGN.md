@@ -5676,6 +5676,12 @@ warnings denied passed. K, L, J0 and J reproduce both values of every S2
 key pin pair. [Workspace result](docs/reports/certificate-reuse/workspace-result.txt)
 and [key pins](docs/reports/certificate-reuse/key-pins.json).
 
+The subsequent review added regression tests for a changed native typing answer,
+equality reuse across universe scopes and rollback after deriving a new provider.
+On unit 44212, six timed emissions reached the typing shortcut's native oracle
+zero times. The cause of the slowdown remains open. [Review checks](docs/reports/certificate-reuse/review-checks.txt)
+and [emission timings](docs/reports/certificate-reuse/oracle-isolation.txt).
+
 ## 11. Witness generation
 
 ```
