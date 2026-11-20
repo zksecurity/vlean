@@ -5402,7 +5402,7 @@ worker scope, except for planning, where they are process RSS.
 | Stage | Baseline first 35, s / GiB | S2 first 35, s / GiB | S2 first 3,450, s / GiB |
 |---|---:|---:|---:|
 | Planning | 17.1 / 0.64 | 17.07 / 0.58 | 282.86 / 1.92 |
-| Certificates | 393.5 / 0.47 | 15.78 / 0.44 | 395.37 / 1.07 |
+| Certificates | 393.5 / 0.47 | 15.78 / 0.44 | 395.37 / 1.06 |
 | K | 493.9 / 1.69 | 34.73 / 1.74 | 1,154.43 / 7.59 |
 | L | 444.0 / 3.55 | 30.21 / 3.57 | 712.07 / 3.99 |
 | Joins | 576.2 / 4.05 | 33.39 / 1.94 | 756.99 / 3.69 |
@@ -5439,6 +5439,40 @@ decoded children. The model adds 10.1 s for the final check and 0.12 s per
 worker launch. Estimate output exposes proof-only, whole-pipeline and
 plan-plus-pipeline times separately. The historical 16-thread baseline
 omitted certificate jobs and used 54.34 s for every K and 30 s for every L.
+
+
+**Full `Init` projection.** The fresh v3 full scan covers 58,547 admission
+units, or 59,979 addressed declarations. It records 54,286 successful units
+and 4,261 default-cap stops. Combining it with the three existing S1 probe
+files leaves 4,257 resource-limit declarations. S2 did no raised-cap retries.
+
+| Strict estimate | Batches | Covered | Excluded | Imports | Proof-only h | Planning + pipeline h |
+|---|---:|---:|---:|---:|---:|---:|
+| Previous grouping, historical records, 135k | 1,471 | 32,515 | 27,464 | 139,498 | 43.46 | – |
+| Previous grouping, fresh S1 records, 135k | 1,408 | 37,397 | 22,582 | 163,856 | 41.60 | – |
+| Greedy, fresh S1 records, 135k and S2 reserve | 487 | 37,397 | 22,582 | 112,003 | 16.23 | 19.74 |
+| Greedy, fresh S1 records, default 250k and S2 reserve | 263 | 37,397 | 22,582 | 86,968 | 9.76 | 12.26 |
+
+At the default, 18,325 declarations lose a dependency and 4,257 hit the
+scan cap. No declaration has an independent over-budget, uncovered or
+recorder-defect reason. The 135k v3 plans classify one of the 18,325 as
+over budget. The default gives 262 binary joins and one lift. The 12.26 h
+includes 1.01 h planning and 11.26 h of pipeline time. This estimate omits
+implicit replay edges. In the 3,450-unit prefix it predicted 5,263 imports
+against 7,250 in the executable plan and 50.49 pipeline minutes against
+50.77 measured. For 35 units it predicted 2.09 minutes against 2.08 measured.
+
+On the independent study's 15 historical records and row-only caps of
+135,000, 250,000 and 607,207, Rust reproduces its 538, 300 and 124 batches.
+Its 13.9/8.9/5.1-hour projections use older costs and records. With v3
+observations the row-only counts become 487/263/109. The 10 GiB experiment
+rules out the 607,207-row fit on its first batch. At 250,000 the new
+expression reserve changes placement and adds 1,221 estimated imports
+against fresh row-only placement. The six previously uncovered
+quotient-related declarations, including `funext`, are successful on v3.
+Raised-cap retries of the historical 5,165 default-only failures remain
+follow-up work. Full measurements, comparable exclusion counts and
+publications are in [the S2 report](docs/reports/greedy-init-s2/report.md).
 
 ## 11. Witness generation
 

@@ -1,0 +1,505 @@
+{
+  "old-row-135000": {
+    "after_root": [
+      1501114958,
+      54136955,
+      1741732651,
+      1843623700,
+      102696454,
+      931846186,
+      213405410,
+      713067690
+    ],
+    "assumed": 0,
+    "assumed_reasons": {},
+    "batches": 538,
+    "before_root": [
+      561177320,
+      1701734769,
+      482510733,
+      437877422,
+      1693049846,
+      1247740528,
+      1562677254,
+      433906340
+    ],
+    "budget": {
+      "memory_mib": 10240,
+      "rows": 135000
+    },
+    "covered": 32515,
+    "excluded": 27464,
+    "excluded_reasons": {
+      "dependency": 21284,
+      "not-attempted": 1,
+      "over budget": 455,
+      "recorder-defect": 27,
+      "resource-limit": 5549,
+      "uncovered": 148
+    },
+    "imports": 98560,
+    "joins": 537,
+    "lifts": 1,
+    "links": 538,
+    "max_anchor_path": 8,
+    "max_import_path": 19,
+    "median_import_path": 16.0,
+    "total_proving_seconds": 57223.74999999958,
+    "tree_depth": 19
+  },
+  "old-row-250000": {
+    "after_root": [
+      1732483912,
+      265821039,
+      1987808235,
+      1604209061,
+      1518560756,
+      1944017579,
+      1146484593,
+      284015496
+    ],
+    "assumed": 0,
+    "assumed_reasons": {},
+    "batches": 300,
+    "before_root": [
+      561177320,
+      1701734769,
+      482510733,
+      437877422,
+      1693049846,
+      1247740528,
+      1562677254,
+      433906340
+    ],
+    "budget": {
+      "memory_mib": 10240,
+      "rows": 250000
+    },
+    "covered": 32736,
+    "excluded": 27243,
+    "excluded_reasons": {
+      "dependency": 21214,
+      "not-attempted": 1,
+      "over budget": 304,
+      "recorder-defect": 27,
+      "resource-limit": 5549,
+      "uncovered": 148
+    },
+    "imports": 76132,
+    "joins": 299,
+    "lifts": 0,
+    "links": 300,
+    "max_anchor_path": 7,
+    "max_import_path": 19,
+    "median_import_path": 16.0,
+    "total_proving_seconds": 31897.312999999795,
+    "tree_depth": 19
+  },
+  "old-row-607207": {
+    "after_root": [
+      614224067,
+      543975807,
+      357140581,
+      333356517,
+      436685895,
+      1535851482,
+      1616586992,
+      1034933755
+    ],
+    "assumed": 0,
+    "assumed_reasons": {},
+    "batches": 124,
+    "before_root": [
+      561177320,
+      1701734769,
+      482510733,
+      437877422,
+      1693049846,
+      1247740528,
+      1562677254,
+      433906340
+    ],
+    "budget": {
+      "memory_mib": 10240,
+      "rows": 607207
+    },
+    "covered": 32736,
+    "excluded": 27243,
+    "excluded_reasons": {
+      "dependency": 21417,
+      "not-attempted": 1,
+      "over budget": 101,
+      "recorder-defect": 27,
+      "resource-limit": 5549,
+      "uncovered": 148
+    },
+    "imports": 52377,
+    "joins": 123,
+    "lifts": 0,
+    "links": 124,
+    "max_anchor_path": 5,
+    "max_import_path": 18,
+    "median_import_path": 16.0,
+    "total_proving_seconds": 13175.88499999997,
+    "tree_depth": 18
+  },
+  "v3-row-135000": {
+    "after_root": [
+      184548902,
+      474929408,
+      648797004,
+      899141280,
+      54134648,
+      1575081204,
+      1223386958,
+      36883255
+    ],
+    "assumed": 0,
+    "assumed_reasons": {},
+    "batches": 487,
+    "before_root": [
+      561177320,
+      1701734769,
+      482510733,
+      437877422,
+      1693049846,
+      1247740528,
+      1562677254,
+      433906340
+    ],
+    "budget": {
+      "memory_mib": 10240,
+      "rows": 135000
+    },
+    "covered": 37397,
+    "excluded": 22582,
+    "excluded_reasons": {
+      "dependency": 18324,
+      "over budget": 1,
+      "resource-limit": 4257
+    },
+    "imports": 112003,
+    "joins": 486,
+    "lifts": 1,
+    "links": 487,
+    "max_anchor_path": 7,
+    "max_import_path": 18,
+    "median_import_path": 16.0,
+    "total_proving_seconds": 51800.09099999975,
+    "tree_depth": 18
+  },
+  "v3-row-250000": {
+    "after_root": [
+      475493720,
+      1620123951,
+      1424272348,
+      1379385209,
+      1025942841,
+      805802769,
+      550961057,
+      90078228
+    ],
+    "assumed": 0,
+    "assumed_reasons": {},
+    "batches": 263,
+    "before_root": [
+      561177320,
+      1701734769,
+      482510733,
+      437877422,
+      1693049846,
+      1247740528,
+      1562677254,
+      433906340
+    ],
+    "budget": {
+      "memory_mib": 10240,
+      "rows": 250000
+    },
+    "covered": 37397,
+    "excluded": 22582,
+    "excluded_reasons": {
+      "dependency": 18325,
+      "resource-limit": 4257
+    },
+    "imports": 85747,
+    "joins": 262,
+    "lifts": 1,
+    "links": 263,
+    "max_anchor_path": 7,
+    "max_import_path": 19,
+    "median_import_path": 16.0,
+    "total_proving_seconds": 27972.818999999818,
+    "tree_depth": 19
+  },
+  "v3-row-607207": {
+    "after_root": [
+      317012590,
+      13965076,
+      1286361027,
+      977367455,
+      1451978234,
+      1800733735,
+      1356945894,
+      210541161
+    ],
+    "assumed": 0,
+    "assumed_reasons": {},
+    "batches": 109,
+    "before_root": [
+      561177320,
+      1701734769,
+      482510733,
+      437877422,
+      1693049846,
+      1247740528,
+      1562677254,
+      433906340
+    ],
+    "budget": {
+      "memory_mib": 10240,
+      "rows": 607207
+    },
+    "covered": 37397,
+    "excluded": 22582,
+    "excluded_reasons": {
+      "dependency": 18325,
+      "resource-limit": 4257
+    },
+    "imports": 61219,
+    "joins": 108,
+    "lifts": 2,
+    "links": 109,
+    "max_anchor_path": 5,
+    "max_import_path": 18,
+    "median_import_path": 16.0,
+    "total_proving_seconds": 11601.529999999973,
+    "tree_depth": 18
+  },
+  "v3-s2-135000": {
+    "after_root": [
+      184548902,
+      474929408,
+      648797004,
+      899141280,
+      54134648,
+      1575081204,
+      1223386958,
+      36883255
+    ],
+    "assumed": 0,
+    "assumed_reasons": {},
+    "batches": 487,
+    "before_root": [
+      561177320,
+      1701734769,
+      482510733,
+      437877422,
+      1693049846,
+      1247740528,
+      1562677254,
+      433906340
+    ],
+    "budget": {
+      "memory_mib": 10240,
+      "rows": 135000
+    },
+    "covered": 37397,
+    "excluded": 22582,
+    "excluded_reasons": {
+      "dependency": 18324,
+      "over budget": 1,
+      "resource-limit": 4257
+    },
+    "imports": 112003,
+    "joins": 486,
+    "lifts": 1,
+    "links": 487,
+    "max_anchor_path": 7,
+    "max_import_path": 18,
+    "median_import_path": 16.0,
+    "stage_seconds": {
+      "certificate": 8762.389382,
+      "final": 10.1,
+      "join": 19145.299999999992,
+      "kernel": 23305.416000000012,
+      "link": 15990.500239999998,
+      "planning": 3628.9715300000003,
+      "worker_launch": 233.88
+    },
+    "timing_model_threads": 8,
+    "total_pipeline_seconds": 67447.585622,
+    "total_proving_seconds": 58441.216239999994,
+    "total_wall_seconds": 71076.557152,
+    "tree_depth": 18
+  },
+  "v3-s2-default": {
+    "after_root": [
+      788371516,
+      1655923584,
+      1764606534,
+      1752627222,
+      1463591596,
+      1584280795,
+      1185278227,
+      1839164605
+    ],
+    "assumed": 0,
+    "assumed_reasons": {},
+    "batches": 263,
+    "before_root": [
+      561177320,
+      1701734769,
+      482510733,
+      437877422,
+      1693049846,
+      1247740528,
+      1562677254,
+      433906340
+    ],
+    "budget": {
+      "memory_mib": 10240,
+      "rows": 250000
+    },
+    "covered": 37397,
+    "excluded": 22582,
+    "excluded_reasons": {
+      "dependency": 18325,
+      "resource-limit": 4257
+    },
+    "imports": 86968,
+    "joins": 262,
+    "lifts": 1,
+    "links": 263,
+    "max_anchor_path": 7,
+    "max_import_path": 19,
+    "median_import_path": 16.0,
+    "stage_seconds": {
+      "certificate": 5245.589381999999,
+      "final": 10.1,
+      "join": 10336.499999999973,
+      "kernel": 15505.269000000006,
+      "link": 9300.0568,
+      "planning": 3628.9715300000003,
+      "worker_launch": 126.36
+    },
+    "timing_model_threads": 8,
+    "total_pipeline_seconds": 40523.875181999974,
+    "total_proving_seconds": 35141.82579999998,
+    "total_wall_seconds": 44152.84671199998,
+    "tree_depth": 19
+  },
+  "prefix-35": {
+    "after_root": [
+      1941844118,
+      1593778707,
+      1288404594,
+      1705677426,
+      706371335,
+      850633988,
+      1923712078,
+      1396036091
+    ],
+    "assumed": 0,
+    "assumed_reasons": {},
+    "batches": 1,
+    "before_root": [
+      561177320,
+      1701734769,
+      482510733,
+      437877422,
+      1693049846,
+      1247740528,
+      1562677254,
+      433906340
+    ],
+    "budget": {
+      "memory_mib": 10240,
+      "rows": 250000
+    },
+    "covered": 70,
+    "excluded": 59909,
+    "excluded_reasons": {
+      "outside selection": 55652,
+      "resource-limit": 4257
+    },
+    "imports": 0,
+    "joins": 0,
+    "lifts": 1,
+    "links": 1,
+    "max_anchor_path": 0,
+    "max_import_path": null,
+    "median_import_path": null,
+    "stage_seconds": {
+      "certificate": 15.813594,
+      "final": 10.1,
+      "join": 33.4,
+      "kernel": 35.415,
+      "link": 30.0,
+      "planning": 17.16751,
+      "worker_launch": 0.6
+    },
+    "timing_model_threads": 8,
+    "total_pipeline_seconds": 125.32859399999998,
+    "total_proving_seconds": 98.815,
+    "total_wall_seconds": 142.49610399999997,
+    "tree_depth": 7
+  },
+  "prefix-3450": {
+    "after_root": [
+      374988431,
+      835191532,
+      743718196,
+      134946370,
+      1582794774,
+      680325161,
+      1446713836,
+      1461811618
+    ],
+    "assumed": 0,
+    "assumed_reasons": {},
+    "batches": 20,
+    "before_root": [
+      561177320,
+      1701734769,
+      482510733,
+      437877422,
+      1693049846,
+      1247740528,
+      1562677254,
+      433906340
+    ],
+    "budget": {
+      "memory_mib": 10240,
+      "rows": 250000
+    },
+    "covered": 3911,
+    "excluded": 56068,
+    "excluded_reasons": {
+      "dependency": 535,
+      "outside selection": 51276,
+      "resource-limit": 4257
+    },
+    "imports": 5263,
+    "joins": 19,
+    "lifts": 0,
+    "links": 20,
+    "max_anchor_path": 3,
+    "max_import_path": 15,
+    "median_import_path": 12.0,
+    "stage_seconds": {
+      "certificate": 395.790757,
+      "final": 10.1,
+      "join": 757.1999999999998,
+      "kernel": 1158.45,
+      "link": 698.07952,
+      "planning": 281.41715500000004,
+      "worker_launch": 9.6
+    },
+    "timing_model_threads": 8,
+    "total_pipeline_seconds": 3029.2202769999994,
+    "total_proving_seconds": 2613.72952,
+    "total_wall_seconds": 3310.6374319999995,
+    "tree_depth": 15
+  }
+}
