@@ -1,4 +1,5 @@
 {
+  "hash_version": "v2 (historical B4 verification record)",
   "key_command": "CARGO_TARGET_DIR=/root/vlean/target CARGO_BUILD_JOBS=8 RAYON_NUM_THREADS=8 cargo run --release -p vlean-join --example keys",
   "pins": {
     "K": {

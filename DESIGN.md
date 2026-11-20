@@ -1,11 +1,10 @@
 # vlean: succinct proofs of Lean 4 kernel checking
 
-Status as of 2026-11-20. S1 specifies hashing v3 under decision 83. The implementation, keys and measurements through B5 are for v2. Phase B and milestone M2 are complete. Sections 10.16 and 10.17
+Status as of 2026-11-20. S1 implements hashing v3 under decision 83. Section 10.18 gives the current pins and circuit measurements. Measurements through B5 used v2. Phase B and milestone M2 are complete. Sections 10.16 and 10.17
 record the stock verifier interface, the independent review and its limits. A full Init root
 remains open. Design draft v0.6 replaces coverage statements and strata with the section 7
 accumulator. Revision v0.5 bound Lean names into addresses. Roadmap step 1 results are in
-section 10.3 and the code is the throwaway crate `crates/vlean-spike`. Roadmap step 2 (hashing) is
-complete for v2. The S1 draft of the normative encoding is in `docs/hashing.md`. Roadmap
+section 10.3 and the code is the throwaway crate `crates/vlean-spike`. Roadmap step 2 (hashing) has a v3 implementation and independently checked vectors. The normative encoding is in `docs/hashing.md`. Roadmap
 step 3 (importer) is done: `crates/vlean-import`, results in section 11.1. The base rule catalog
 is `docs/rules.md`; the tracing kernel port is in `crates/vlean-trace` (step 5 in progress). A1
 is done: the certificate format and shared codec are in section 11.2 and `crates/vlean-cert`.
@@ -5099,6 +5098,33 @@ propagate to statement digests under substitution. This is a conditional
 consequence of an estimated computation. No such literals, false theorem
 or proof were produced. For 15–21 digits the additional padding cost depends
 on the actual number of missing digits; it is not one uniform work estimate.
+
+**Independent circuit reviews (Claude Opus 5.5).** The first implementation
+review checked the native library, reference checker, tracer, K and L at
+`322c6b0`. The final review compared `2390271..7fd0bed`, including the
+regrouped prefix AIR and the four regenerated keys. Both checked the rules in
+the premise table above. The final review matched all eight pin arrays and
+the budgets to the key tool, including the unchanged J pin. It found no
+disagreement in the authenticated fields or Lean judgments.
+
+The vector finding was resolved by regenerating every case and checking its
+format identifier in Rust. The nested tracer now reads the motive count from
+the same sealed member list as the AIR. The block prefix base is an internal
+state. Every terminal consumer enforces a positive count and range-checks
+its natural fields. Independent prefix rows carry the full key in every
+lookup. Grouping preserves those checks on each selected row and on padding.
+The certificate catalogue gives only `block-type` a digest-vector field.
+Wire input is byte-limited, and replay checks its length before converting
+each limb. K validates the digest limbs during witness construction and checks
+the terminal state at the declared count. The existing terminal constraints
+also check the nested publication witness against its authenticated inputs.
+
+The review requested explicit tests of the count transitions, prefix header
+fields and L leaf payload order. The kernel and link must-reject cases cover
+these points. The string fixture exercises lengths 6 and 7 on opposite sides
+of the inline boundary. The v2 pin record is labelled historical. Decision
+83 retains the owner's original date and wording, and row 86 retains the
+requested drafting attribution.
 
 ## 11. Witness generation
 
