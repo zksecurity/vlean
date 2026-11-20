@@ -7180,8 +7180,10 @@ Measured in the pinned Init export, the longest literal has 230 scalars
     are settled by the user. Row 77 records the confirmed computational interpretation. Sections 10.12–10.17
     record the implemented layouts, recursion fit, demonstrations and completed independent
     review. The remaining choices are:
-    - The drafting choices of row 73, which the user has not reviewed one by one.
-    - Whether object hashes and K's boundary also move to sponge mode.
+    - The drafting choices of rows 73, 76 and 78 to 81. The user accepted two of them on
+      2026-11-20 and wants to revisit the others (row 85).
+    - Whether object hashes and K's boundary also move to sponge mode: decided by the
+      user on 2026-11-20, they do (row 83).
     - Whether one join may combine Rearrange and Replace.
     - Whether to recommend a convention for the before root of a library with several
       dependencies (none is fixed, section 7.5). Section 7.8 specifies the manifest.
@@ -7303,6 +7305,9 @@ Measured in the pinned Init export, the longest literal has 230 scalars
 | 80 | B4 planning and publication | Use importer-only estimates from saved scan records, a configurable K memory budget, exact external assumptions, and explicit opt-in for conditional results. Publish arbitrary composed after trees in postorder with ordered whole-batch references and expanded individual entries. Retain the closed old-root proof for the stale-link demonstration. | Drafting choice by the B4 worker, 2026-11-20; not reviewed by the user |
 | 81 | B5 review resolutions | Enforce K’s existing 100-bit target at link construction, use explicit conditional opening opt-in, reserve up to 1,800 MiB against the observed row-fit residual, and isolate the PhaseA workflow run and executable. Use J0 for the second compression check, read the bus indices from the registered L Path and J0 Item lookups, and use a fixed seed for four reproducible pseudo-random inputs. | Drafting choice by the B5 worker, 2026-11-20; not reviewed by the user |
 | 82 | Kernel key sets deferred | One kernel verifying key per proof tree: every entry is assumed to be checked by the same kernel. Sets of kernel keys (question 11, candidates B and C) are left to the future | User, 2026-11-20 ("delegate to the future, now assume all terms same kernel") |
+| 83 | Sponge form for every hash | Every object hash of `docs/hashing.md` and K's boundary (the import fold, the export tree and the core) move to sponge form: the header is the initial carried half and each payload item is absorbed in turn, as the accumulator node already does (row 75). Supersedes the header-last form of row 30. Not yet specified or implemented | User, 2026-11-20 ("everything in sponge form") |
+| 84 | `Init` root in strict mode | The final accumulator of an `Init` run contains only proven declarations: no premises, before root `E` | User, 2026-11-20 ("strict, prove the final accumulator containing only proven terms of course") |
+| 85 | Status of rows 73, 76 and 78 to 81 | The 256-level cap of circuit paths and the absence of a convention for the before root of a library with several dependencies are accepted. The other choices of these rows are acceptable for now and stay unresolved: the user wants to revisit them | User, 2026-11-20 ("all decisions seem ok for now, but don't mark as resolved yet, I want to revisit. For sure the max 256 and no convention are fine") |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
 Rows 19 to 21, 23 to 29, 34, 37, 39, 40, 41, 42, 43, 44, 45, 51, 52, 57, and 73 were written into the draft without being put to the user as questions. They are the
