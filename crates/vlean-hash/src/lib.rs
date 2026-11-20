@@ -90,6 +90,7 @@ pub mod tag {
     pub const EMPTY: u32 = 84;
     pub const EXPORT_NODE: u32 = 85;
     pub const EXPORT_EMPTY: u32 = 86;
+    pub const IMPORTS: u32 = 87;
 }
 
 /// Errors for inputs the specification does not encode.
@@ -154,6 +155,14 @@ pub fn header(tag: u32, fields: &[u64]) -> Result<Digest> {
         h[1 + i] = small(x)?;
     }
     Ok(h)
+}
+
+/// Absorb a v3 payload from its complete object header (hashing specification §2).
+fn absorb(header: &Digest, payload: &[Digest]) -> Digest {
+    if payload.is_empty() {
+        return compress(header, &ZERO);
+    }
+    payload.iter().fold(*header, |state, item| compress(&state, item))
 }
 
 /// `hash(H; D1, ..., Dk)`.
@@ -736,6 +745,12 @@ pub fn canonical_axioms(addresses: &[Digest]) -> Vec<Digest> {
 pub fn axiom_set(addresses: &[Digest]) -> Result<Digest> {
     let v = canonical_axioms(addresses);
     hash_tagged(tag::AXSET, &[v.len() as u64], &v)
+}
+
+/// The K import commitment includes the total count and preserves repeated occurrences.
+pub fn import_fold(cores: &[Digest]) -> Result<Digest> {
+    let initial = header(tag::IMPORTS, &[cores.len() as u64])?;
+    Ok(absorb(&initial, cores))
 }
 
 pub fn core(address: &Digest, info: &Digest, axioms: &Digest) -> Digest {
