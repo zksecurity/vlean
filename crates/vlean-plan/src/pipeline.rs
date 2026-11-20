@@ -281,6 +281,14 @@ fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
                     let cert = read_cert(&path(p, run, "certificate", i)?)?;
                     check_cert(p, i, &cert)?;
                     let ts = k.traces(&cert, &vk)?;
+                    let cells = ts
+                        .iter()
+                        .flatten()
+                        .map(|t| t.matrix.values.len() as u64)
+                        .sum();
+                    p.budget.check_padded(cells).wrap_err(
+                        "K memory preflight failed. Repeat plan with a smaller --rows in this run directory, then run again",
+                    )?;
                     vlean_spike::kernel::circuit::prove(&e, &pk, &ts)
                 },
             )
@@ -398,6 +406,9 @@ pub fn execute(bin: &Path, input: &Path, run: &Path) -> Result<()> {
             .arg(kind)
             .arg(i.to_string())
             .status()?;
+        if !status.success() && matches!(kind, "kernel" | "certificate") {
+            eyre::bail!("{kind} batch {i} failed ({status}). For a memory limit, repeat plan with the same selection and a smaller --rows in this run directory, then run again. Verified artifacts with matching statements can be reused");
+        }
         ensure!(
             status.success(),
             "{kind} {i} failed ({status}), units {:?}",

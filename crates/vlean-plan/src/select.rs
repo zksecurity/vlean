@@ -1,5 +1,6 @@
 use super::*;
 use eyre::{eyre, WrapErr};
+use openvm_stark_backend::StarkEngine;
 use std::{
     collections::{BTreeSet, HashMap, HashSet},
     fs::File,
@@ -18,19 +19,21 @@ pub struct Budget {
     pub memory_mib: u64,
 }
 impl Budget {
+    /// Approximate a legacy row-only observation with half as many expression rows.
     pub fn mib(self, rows: u64) -> u64 {
-        // Row-only fit. Coverage records do not include padded AIR cells.
-        // Reserve 0.0041 MiB/row up to 1,800 MiB for the observed padding residual.
-        let margin = rows.saturating_mul(41).div_ceil(10_000).min(1800);
-        1700u64
-            .saturating_add(margin)
-            .saturating_add(rows.saturating_mul(111).div_ceil(10000))
-            .saturating_add(
-                rows.saturating_sub(700826)
-                    .saturating_mul(10)
-                    .div_ceil(1000),
-            )
+        Work::new(rows, rows.div_ceil(2)).mib()
     }
+    /// Working-set reserve for K, including its padded traces and prover scratch.
+    pub(crate) fn padded_mib(cells: u64) -> u64 {
+        1700u64.saturating_add(cells.saturating_mul(112).div_ceil(1 << 20))
+    }
+    pub(crate) fn check_padded(self, cells: u64) -> Result<()> {
+        let reserve = Self::padded_mib(cells);
+        ensure!(reserve <= self.memory_mib,
+            "K trace has {cells} padded cells and needs an estimated {reserve} MiB within a {} MiB budget", self.memory_mib);
+        Ok(())
+    }
+
     pub(crate) fn validate(self) -> Result<()> {
         ensure!(
             self.rows > 0 && self.memory_mib > 0,
@@ -55,7 +58,7 @@ impl Budget {
         let mut high = self.rows.min(1 << 24);
         while low < high {
             let mid = low + (high - low).div_ceil(2);
-            if self.mib(mid) <= self.memory_mib {
+            if Work::new(mid, 0).mib() <= self.memory_mib {
                 low = mid;
             } else {
                 high = mid - 1;
@@ -63,10 +66,39 @@ impl Budget {
         }
         low
     }
-    fn fits(self, rows: u64) -> bool {
-        rows <= self.rows && self.mib(rows) <= self.memory_mib
+}
+
+#[derive(Clone, Copy, Default)]
+struct Work {
+    rows: u64,
+    expressions: u64,
+}
+
+impl Work {
+    fn new(rows: u64, expressions: u64) -> Self {
+        Self { rows, expressions }
+    }
+
+    fn plus(self, other: Self) -> Self {
+        Self::new(
+            self.rows.saturating_add(other.rows),
+            self.expressions.saturating_add(other.expressions),
+        )
+    }
+
+    fn mib(self) -> u64 {
+        // Calibrated against the v3 mixed Init traces in DESIGN.md section 10.19.
+        let cells = 1_000_000u64
+            .saturating_add(self.rows.saturating_mul(160))
+            .saturating_add(self.expressions.saturating_mul(256));
+        Budget::padded_mib(cells)
+    }
+
+    fn fits(self, budget: Budget) -> bool {
+        self.rows <= budget.rows && self.mib() <= budget.memory_mib
     }
 }
+
 #[derive(Clone, Copy, PartialEq)]
 pub enum Mode {
     Strict,
@@ -79,6 +111,13 @@ pub struct Record {
     pub members: Vec<String>,
     pub class: String,
     pub rule_rows: Option<u64>,
+    #[serde(default)]
+    pub store_rows: Option<StoreRows>,
+}
+
+#[derive(Deserialize)]
+pub struct StoreRows {
+    pub expressions: u64,
 }
 /// Indexed scan records distinguish hierarchical names with the same display spelling.
 /// Handwritten unindexed measurements apply to a uniquely named admission unit.
@@ -133,7 +172,7 @@ struct Unit {
     entries: Vec<Entry>,
     cores: Vec<Words>,
     deps: Vec<Words>,
-    rows: u64,
+    work: Work,
     reason: Option<String>,
 }
 pub(crate) struct Source {
@@ -143,6 +182,7 @@ pub(crate) struct Source {
     next: usize,
     decls: Vec<Declaration>,
     boundary: Boundary,
+    shape_key: Option<(vlean_circuit::KernelCircuit, vlean_join::Vk)>,
 }
 impl Source {
     pub fn new(path: &Path) -> Result<Self> {
@@ -177,7 +217,37 @@ impl Source {
             env,
             decls,
             boundary,
+            shape_key: None,
         })
+    }
+    // Check actual padding when the projection uses at least half the variable
+    // memory allowance. A single key serves every candidate and bisected half.
+    fn check_shape(
+        &mut self,
+        cert: &vlean_cert::Certificate,
+        work: Work,
+        budget: Budget,
+    ) -> Result<()> {
+        let fixed = Budget::padded_mib(0);
+        if work.mib() < fixed + budget.memory_mib.saturating_sub(fixed) / 2 {
+            return Ok(());
+        }
+        let (circuit, vk) = self.shape_key.get_or_insert_with(|| {
+            let circuit = vlean_circuit::KernelCircuit::new();
+            let engine = vlean_spike::Engine::new(
+                openvm_stark_sdk::config::app_params_with_100_bits_security(24),
+            );
+            let (_, vk) = circuit.keygen(&engine);
+            (circuit, vk)
+        });
+        let traces = circuit.traces(cert, vk)?;
+        budget.check_padded(
+            traces
+                .iter()
+                .flatten()
+                .map(|t| t.matrix.values.len() as u64)
+                .sum(),
+        )
     }
     fn prefix(&mut self, index: usize) {
         if self.next > index {
@@ -372,6 +442,11 @@ fn units(
             counts.get(&entries[0].name) == Some(&1),
         );
         let rows = rec.and_then(|r| r.rule_rows).unwrap_or(0);
+        let work = Work::new(
+            rows,
+            rec.and_then(|r| r.store_rows.as_ref())
+                .map_or(rows.div_ceil(2), |s| s.expressions),
+        );
         let reason = match rec {
             None => Some("uncovered".into()),
             Some(r) if r.members.iter().ne(entries.iter().map(|x| &x.name)) => {
@@ -379,7 +454,7 @@ fn units(
             }
             Some(r) if r.class != "ok" => Some(r.class.clone()),
             _ if rows == 0 => Some("missing row count".into()),
-            _ if !budget.fits(rows) => Some("over budget".into()),
+            _ if !work.fits(budget) => Some("over budget".into()),
             _ => None,
         };
         units.push(Unit {
@@ -387,7 +462,7 @@ fn units(
             entries,
             cores: ids,
             deps: deps.into_iter().collect(),
-            rows,
+            work,
             reason,
         });
     }
@@ -429,10 +504,10 @@ fn pack(units: &[Unit], selected: &[usize], budget: Budget) -> Result<Vec<Vec<us
     let mut assigned = 0;
     while !ready.is_empty() {
         let mut batch = Vec::new();
-        let mut rows = 0u64;
+        let mut work = Work::default();
         let mut preferred = BTreeSet::new();
         loop {
-            let fits = |i: &usize| budget.fits(rows.saturating_add(units[*i].rows));
+            let fits = |i: &usize| work.plus(units[*i].work).fits(budget);
             let next = preferred
                 .iter()
                 .copied()
@@ -442,7 +517,7 @@ fn pack(units: &[Unit], selected: &[usize], budget: Budget) -> Result<Vec<Vec<us
             ready.remove(&i);
             preferred.remove(&i);
             batch.push(i);
-            rows += units[i].rows;
+            work = work.plus(units[i].work);
             for &u in &users[i] {
                 pending[u] -= 1;
                 if pending[u] == 0 {
@@ -470,14 +545,18 @@ fn checked_boundary(
     units: &[Unit],
     group: &[usize],
     budget: Budget,
-) -> Result<(Vec<Words>, u64)> {
+) -> Result<(Vec<Words>, Work)> {
     let indices: Vec<_> = group.iter().map(|&i| units[i].index).collect();
     let cert = source.emit(&indices, budget.recording_limit())?;
     let checked = vlean_refcheck::check(&cert)?;
     source.check_exports(&indices, checked.exports.iter().map(core))?;
-    let rows = cert.rules.len() as u64;
-    ensure!(budget.fits(rows), "over budget");
-    Ok((checked.imports.iter().map(core).collect(), rows))
+    let work = Work::new(
+        cert.rules.len() as u64,
+        cert.stores.expressions.rows.len() as u64,
+    );
+    ensure!(work.fits(budget), "over budget");
+    source.check_shape(&cert, work, budget)?;
+    Ok((checked.imports.iter().map(core).collect(), work))
 }
 
 pub fn plan(
@@ -608,13 +687,13 @@ fn select(
                     Ok((imports, _)) if imports.iter().any(|c| !available.contains(c)) => {
                         reason = Some("dependency".into());
                     }
-                    Ok((imports, rows)) => {
+                    Ok((imports, work)) => {
                         let u = &mut units[i];
                         u.deps.extend_from_slice(&imports);
                         u.deps.sort_unstable();
                         u.deps.dedup();
-                        u.rows = rows;
-                        singletons.insert(i, (imports, rows));
+                        u.work = work;
+                        singletons.insert(i, (imports, work));
                     }
                     Err(e) => reason = Some(format!("certificate: {e}")),
                 }
@@ -670,7 +749,8 @@ fn select(
                 .collect();
             Ok((
                 imports.into_iter().collect(),
-                g.iter().map(|&i| units[i].rows).sum(),
+                g.iter()
+                    .fold(Work::default(), |acc, &i| acc.plus(units[i].work)),
             ))
         };
         let result = result.and_then(|(imports, rows)| {
@@ -680,7 +760,7 @@ fn select(
             );
             Ok((imports, rows))
         });
-        let (imports, rows) = match result {
+        let (imports, work) = match result {
             Ok(data) => data,
             Err(e) if g.len() > 1 => {
                 eprintln!(
@@ -709,7 +789,8 @@ fn select(
                 .flat_map(|&i| units[i].entries.iter().cloned())
                 .collect(),
             imports,
-            rows,
+            rows: work.rows,
+            estimate_mib: work.mib(),
         });
     }
     let mut retained = Vec::new();
@@ -737,7 +818,9 @@ mod tests {
             memory_mib: 10_240,
         };
         assert!(budget.mib(437_979) >= 8357);
-        assert!(!budget.fits(700_826));
+        assert!(!Work::new(700_826, 0).fits(budget));
+        assert!(Work::new(250_000, 126_029).fits(budget));
+        assert!(!Work::new(250_000, 400_000).fits(budget));
         assert!(Budget {
             memory_mib: u64::MAX,
             ..budget
@@ -756,6 +839,7 @@ mod tests {
                 members: vec!["A.B".into()],
                 class: "ok".into(),
                 rule_rows: Some(rows),
+                store_rows: None,
             });
         }
         assert_eq!(coverage.get("A.B", 1, false).unwrap().rule_rows, Some(3));
@@ -779,7 +863,7 @@ mod tests {
                 entries: vec![],
                 cores: vec![word(i)],
                 deps: deps.iter().map(|&d| word(d)).collect(),
-                rows,
+                work: Work::new(rows, 0),
                 reason: None,
             })
             .collect();

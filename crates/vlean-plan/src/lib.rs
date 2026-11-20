@@ -5,7 +5,7 @@ mod select;
 pub mod tree;
 use eyre::{ensure, OptionExt, Result};
 pub use select::{
-    estimate, plan, plan_selected, records, Budget, Coverage, Mode, Record, Selection,
+    estimate, plan, plan_selected, records, Budget, Coverage, Mode, Record, Selection, StoreRows,
 };
 use serde::{Deserialize, Serialize};
 use tree::{Arena, Subtree};
@@ -63,6 +63,7 @@ pub(crate) struct Selected {
     pub entries: Vec<Entry>,
     pub imports: Vec<Words>,
     pub rows: u64,
+    pub estimate_mib: u64,
 }
 fn join(nodes: &mut Vec<ProofNode>, children: Vec<usize>) -> usize {
     let a = &nodes[children[0]];
@@ -207,7 +208,7 @@ fn assemble(
             units: b.units,
             indices: b.indices,
             rows: b.rows,
-            estimate_mib: budget.mib(b.rows),
+            estimate_mib: b.estimate_mib,
             export_leaves: leaves,
             export_tree: a.words(x),
             export_payloads: b
@@ -561,6 +562,7 @@ mod tests {
                 indices: vec![],
                 entries: vec![entry(50), entry(51)],
                 rows: 2,
+                estimate_mib: budget.mib(2),
                 imports: vec![],
             }],
             vec![],
@@ -578,6 +580,7 @@ mod tests {
                         indices: vec![],
                         entries: vec![entry(2 * i), entry(2 * i), entry(2 * i + 1)],
                         rows: 2,
+                        estimate_mib: budget.mib(2),
                         imports: if i > 0 {
                             vec![h::to_u32s(&entry(2 * i - 1).core().unwrap())]
                         } else {

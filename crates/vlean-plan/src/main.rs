@@ -48,7 +48,7 @@ fn run() -> Result<()> {
             }
             ensure!(!paths.is_empty(), "missing coverage records");
             let budget = Budget {
-                rows: rows.ok_or_else(|| eyre!("missing --rows"))?,
+                rows: rows.unwrap_or(250_000),
                 memory_mib: memory.unwrap_or(10240),
             };
             let mut records = vlean_plan::records(&paths)?;
