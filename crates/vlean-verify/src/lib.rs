@@ -215,6 +215,19 @@ impl Verifier {
         proof: &[u8],
         prior_proof: Option<&[u8]>,
     ) -> Result<Verification<'a>> {
+        let result = self.verify_allow_assumptions(export, policy, opening, proof, prior_proof)?;
+        result.require_unconditional()?;
+        Ok(result)
+    }
+    /// Opt in to results resting on the consumer's interpreted assumption tree.
+    pub fn verify_allow_assumptions<'a>(
+        &self,
+        export: &Export,
+        policy: &'a UserPolicy,
+        opening: &Opening,
+        proof: &[u8],
+        prior_proof: Option<&[u8]>,
+    ) -> Result<Verification<'a>> {
         let root = digest(policy.root)?;
         let (items, missing_self) = interpret_before(export, &policy.before)?;
         let vk = self.first.proving_key().get_vk();
@@ -249,7 +262,8 @@ impl Verifier {
         Ok(Verification {
             root: h::to_u32s(&verified.after()),
             before_root: h::to_u32s(&verified.before()),
-            conditional: items.iter().any(|x| matches!(x, Assumption::Entry { .. })),
+            conditional: verified.basis() == vlean_join::BeforeBasis::Assumptions
+                && verified.before() != h::empty(),
             theorem: &policy.theorem,
             assumptions: &policy.before,
             before_basis: match verified.basis() {

@@ -196,7 +196,11 @@ fn verify_and_resume_phase_a() -> Result<()> {
         premise("deltaId", &[]),
         AcceptedNode::Branch,
     ]);
-    let conditional = verifier.verify(&export, &policy, &w, &right_proof, None)?;
+    assert!(verifier
+        .verify(&export, &policy, &w, &right_proof, None)
+        .is_err());
+    let conditional =
+        verifier.verify_allow_assumptions(&export, &policy, &w, &right_proof, None)?;
     assert!(conditional.require_unconditional().is_err());
     assert_eq!(conditional.before_basis, "assumptions");
     assert!(conditional.theorem_assumption_index.is_none());
@@ -232,7 +236,7 @@ fn verify_and_resume_phase_a() -> Result<()> {
         AcceptedNode::Branch,
     ]);
     let self_case = |bytes: &[u8]| -> Result<()> {
-        let checked = verifier.verify(&export, &policy, &w, bytes, None)?;
+        let checked = verifier.verify_allow_assumptions(&export, &policy, &w, bytes, None)?;
         ensure!(
             checked.theorem_assumption_index == Some(6),
             "assumed theorem occurrence"

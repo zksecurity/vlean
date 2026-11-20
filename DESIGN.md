@@ -268,7 +268,8 @@ the conclusion is conditional.
 Trusted: the rule catalog and the DSL that compiles it; the hand-written store and hashing AIRs;
 the link and join AIRs; stark-backend's verifier and OpenVM's recursion circuit; Poseidon2; and, on the verifier's side, `vlean-verify` and `vlean-hash`, which bind
 the exported kernel statement, its axiom bound and the accepted before tree
-to the authenticated public roots (section 10.14).
+to the authenticated public roots (section 10.14). Local verifier key generation relies on the circuit definitions in
+`vlean-circuit`, `vlean-link` and `vlean-join`.
 
 The trusted base includes the knowledge and composition assumptions of layer 1 at unbounded
 depth and the constructor, cross-construction, K-boundary and declaration-binding
@@ -4488,10 +4489,12 @@ and its recomputed triples. The result records the before basis, the SHA-256 of
 a supplied prior proof, and the position of the opened theorem if it is an
 assumed triple. An assumed axiom whose asserted bound omits its own address
 is listed separately. These are explicit consumer premises under section 7.6.
-The `--require-unconditional` CLI option rejects a result resting on any such
-premises.
+The CLI and the library method `verify` require an unconditional result by default.
+The explicit `--allow-conditional` flag and `verify_allow_assumptions` method accept
+a result resting on the supplied assumption tree.
 
-**Init dry runs.** The 15 saved scans, their SHA-256 digests, per-reason counts,
+**Init dry runs.** The 32- and 128-row budgets exercised the mechanics only.
+Their coverage counts do not measure coverage at realistic budgets. The 15 saved scans, their SHA-256 digests, per-reason counts,
 both roots, timings and peak RSS are in `docs/reports/b3-plan-init.json`.
 Each run accounts for 59,979 declarations. A binary join and a unary lift
 are counted separately. The depth counts edges from the final root. The four
