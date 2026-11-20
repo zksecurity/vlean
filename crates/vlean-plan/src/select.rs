@@ -83,6 +83,11 @@ impl Source {
         let read = || File::open(path).map(BufReader::new);
         let mut s = Import::new();
         s.read(read()?)?;
+        ensure!(
+            s.skipped.unresolved.is_empty(),
+            "unresolved declaration address in export: {:?}",
+            s.skipped.unresolved.first()
+        );
         let cores = (0..s.decls.len())
             .map(|i| h::to_u32s(&s.core(i as u32)))
             .collect();
@@ -184,7 +189,7 @@ impl Source {
     }
     pub fn emit(&mut self, indices: &[usize]) -> Result<vlean_cert::Certificate> {
         ensure!(
-            !indices.is_empty() && indices.windows(2).all(|p| p[0] < p[1]),
+            indices.last().is_some_and(|&i| i < self.decls.len()) && indices.windows(2).all(|p| p[0] < p[1]),
             "batch input order"
         );
         self.prefix(indices[0]);
@@ -224,18 +229,6 @@ impl Source {
             self.prefix(indices.last().unwrap() + 1)
         }
         result
-    }
-    pub fn indices(&self, units: &[String]) -> Result<Vec<usize>> {
-        let m = self
-            .decls
-            .iter()
-            .enumerate()
-            .map(|(i, d)| (self.env.name_string(members(d)[0].name), i))
-            .collect::<HashMap<_, _>>();
-        units
-            .iter()
-            .map(|n| m.get(n).copied().ok_or_else(|| eyre!("unknown unit {n}")))
-            .collect()
     }
 }
 
@@ -453,6 +446,7 @@ pub fn plan(
                     let g = &groups[i];
                     let (imports, rows) = cached.remove(g).unwrap();
                     Selected {
+                        indices: g.iter().map(|&u| units[u].index).collect(),
                         units: g
                             .iter()
                             .map(|&u| units[u].entries[0].name.clone())

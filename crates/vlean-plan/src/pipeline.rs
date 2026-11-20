@@ -233,7 +233,7 @@ fn link(p: &Plan, run: &Path, i: usize, b: &Batch, dest: &Path) -> Result<bool> 
         },
     )
 }
-pub fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
+fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
     let plan = load(run)?;
     let p = &plan;
     let dest = path(p, run, stage, i)?;
@@ -243,8 +243,7 @@ pub fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
                 return Ok(false);
             }
             let mut src = Source::new(input)?;
-            let ids = src.indices(&p.batches[i].units)?;
-            let cert = src.emit(&ids)?;
+            let cert = src.emit(&p.batches[i].indices)?;
             check_cert(p, i, &cert)?;
             publish(&dest, |w| Ok(cert.write(w, Format::Bincode)?))?;
             Ok(true)
@@ -322,23 +321,47 @@ pub fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
         _ => eyre::bail!("unknown stage"),
     }
 }
-pub fn execute(input: &Path, run: &Path) -> Result<()> {
-    let plan = load(run)?;
-    ensure!(!plan.nodes.is_empty(), "zero batches: no proof to execute");
+fn lock_run(run: &Path) -> Result<File> {
+    fs::create_dir_all(run)?;
     let lock = File::create(run.join("run.lock"))?;
     lock.try_lock().wrap_err("run already active")?;
-    let bin = std::env::current_exe()?;
+    Ok(lock)
+}
+pub fn save_plan(run: &Path, plan: &Plan) -> Result<()> {
+    let _lock = lock_run(run)?;
+    publish(&run.join("plan.json"), |w| {
+        Ok(serde_json::to_writer(w, plan)?)
+    })?;
+    publish(&run.join("manifest.json"), |w| {
+        Ok(serde_json::to_writer(w, &plan.manifest)?)
+    })
+}
+pub fn execute(bin: &Path, input: &Path, run: &Path) -> Result<()> {
+    let _lock = lock_run(run)?;
+    let plan = load(run)?;
+    ensure!(!plan.nodes.is_empty(), "zero batches: no proof to execute");
+    // A plan is the durable source from which publication can resume after a partial write.
+    publish(&run.join("manifest.json"), |w| {
+        Ok(serde_json::to_writer(w, &plan.manifest)?)
+    })?;
     let job = |kind: &str, i: usize| -> Result<()> {
         let status = Command::new("systemd-run")
             .args([
                 "--scope",
                 "-q",
                 "-p",
-                &format!("MemoryMax={}M", plan.budget.memory_mib.min(10240)),
+                &format!(
+                    "MemoryMax={}M",
+                    if matches!(kind, "kernel" | "certificate") {
+                        plan.budget.memory_mib.min(10240)
+                    } else {
+                        10240
+                    }
+                ),
                 "-p",
                 "MemorySwapMax=0",
             ])
-            .arg(&bin)
+            .arg(bin)
             .arg("worker")
             .arg(input)
             .arg(run)
@@ -365,20 +388,23 @@ pub fn execute(input: &Path, run: &Path) -> Result<()> {
     job("final", plan.nodes.len() - 1)
 }
 pub fn timed_worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<()> {
-    let start = Instant::now();
-    let created = worker(input, run, stage, i)?;
     let cg = fs::read_to_string("/proc/self/cgroup")?;
     let group = cg
         .lines()
         .find_map(|l| l.strip_prefix("0::"))
         .ok_or_eyre("missing cgroup")?;
-    let peak = fs::read_to_string(
-        Path::new("/sys/fs/cgroup")
-            .join(group.trim_start_matches('/'))
-            .join("memory.peak"),
-    )?
-    .trim()
-    .parse::<u64>()?;
+    let dir = Path::new("/sys/fs/cgroup").join(group.trim_start_matches('/'));
+    let limit = fs::read_to_string(dir.join("memory.max"))?;
+    ensure!(
+        limit.trim().parse::<u64>().is_ok_and(|n| n <= 10 << 30)
+            && fs::read_to_string(dir.join("memory.swap.max"))?.trim() == "0",
+        "proof worker requires a swap-free scope of at most 10 GiB"
+    );
+    let start = Instant::now();
+    let created = worker(input, run, stage, i)?;
+    let peak = fs::read_to_string(dir.join("memory.peak"))?
+        .trim()
+        .parse::<u64>()?;
     println!(
         "{}",
         serde_json::json!({"stage":stage,"index":i,"created":created,"seconds":start.elapsed().as_secs_f64(),"scope_peak_bytes":peak})

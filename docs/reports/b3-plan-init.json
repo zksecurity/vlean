@@ -1,0 +1,265 @@
+{
+  "export_sha256": "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba",
+  "coverage": [
+    {
+      "path": "target/coverage-final/units.ndjson",
+      "sha256": "114edfb194959403d91616f0ad87c4d5487d2f18e15e3dfc7784ab9a1f17c472"
+    },
+    {
+      "path": "target/coverage-benchmark-2/init/units.ndjson",
+      "sha256": "e8e7dbb0df593600e2177827fd1422eb86cd27db585b7bb13d2739a0065d5d36"
+    },
+    {
+      "path": "target/coverage-benchmark-2/init-raised/units.ndjson",
+      "sha256": "725efcaba77fb382fe89e9734791c7817b3bba0e6c3eba73bda0a02e7d16ef20"
+    },
+    {
+      "path": "target/coverage-benchmark-2/init-raised-sample/units.ndjson",
+      "sha256": "1fa7e87cd486b5b24bc3b7e6b14f71dfbc9e2208df13b6571fa3a14c796b8f74"
+    },
+    {
+      "path": "target/step5-final-sample/units.ndjson",
+      "sha256": "5942f18db7031eab3ce56e57070b1f340c0a8513aefc76bd31dfbec49f0704ef"
+    },
+    {
+      "path": "target/step9/final-sample600/units.ndjson",
+      "sha256": "56b9d0659ae632bdb0e8143b7ffac3f03ef67e5e269f058e3c5c905b52899fe7"
+    },
+    {
+      "path": "target/step9/raised200-0/units.ndjson",
+      "sha256": "8e95fc3d67f3aec5c7a2f6ee9c25f3d65717d45b557eb045842c9edfa75ebdea"
+    },
+    {
+      "path": "target/step9/raised200-1/units.ndjson",
+      "sha256": "08511f537902b39f9b29ddca8cd046c0e34a8e4acf770cec6e9dfa5fce5974b3"
+    },
+    {
+      "path": "target/step9/raised200-2/units.ndjson",
+      "sha256": "bc4aa0cadafd10153d19d86aff0cfe39f6f579586d46071627c5baf45156c590"
+    },
+    {
+      "path": "target/step9/raised200-3/units.ndjson",
+      "sha256": "b8ebb3a21c9d2d7b8b4408c1bde2fcb4556424fefe27fdfe2ca7f80178af0fc7"
+    },
+    {
+      "path": "target/step9/raised200-4/units.ndjson",
+      "sha256": "75f909c1e839046725014039f82598ddbf0bc740397b6770273662ff631309e0"
+    },
+    {
+      "path": "target/step9/final-init/units.ndjson",
+      "sha256": "e1869bce22166fac57bda05c627da5fdbbdf9b650bf15991da3b072e704e0b86"
+    },
+    {
+      "path": "target/step9/raised200-5/units.ndjson",
+      "sha256": "b2a8ccb88fc3fbf4093001e4ecce311beaf22a73c01700215ded4b557b842138"
+    },
+    {
+      "path": "target/step9/raised200-6/units.ndjson",
+      "sha256": "15d966a281a0f75cb7deeee1830c43ffb5fea26de2b1290c76021521ab3fff35"
+    },
+    {
+      "path": "target/step9/raised200-7/units.ndjson",
+      "sha256": "3c0ecf0f7553eba63c53cc37c314d7219d325dbb079327d94f83689337a1afac"
+    }
+  ],
+  "dry_runs": [
+    {
+      "after_root": [
+        263724298,
+        1744397891,
+        1424021968,
+        1811041889,
+        1979289351,
+        1195790751,
+        1932556897,
+        785781999
+      ],
+      "assumed": 0,
+      "assumed_reasons": {},
+      "batches": 79,
+      "before_root": [
+        561177320,
+        1701734769,
+        482510733,
+        437877422,
+        1693049846,
+        1247740528,
+        1562677254,
+        433906340
+      ],
+      "budget": {
+        "memory_mib": 2048,
+        "rows": 32
+      },
+      "covered": 168,
+      "excluded": 59811,
+      "excluded_reasons": {
+        "dependency": 593,
+        "not-attempted": 1,
+        "over budget": 53493,
+        "recorder-defect": 27,
+        "resource-limit": 5549,
+        "uncovered": 148
+      },
+      "imports": 87,
+      "joins": 78,
+      "lifts": 1,
+      "links": 79,
+      "max_anchor_path": 5,
+      "max_import_path": 10,
+      "median_import_path": 9.0,
+      "tree_depth": 10,
+      "mode": "strict",
+      "seconds": 17.0,
+      "peak_rss_kib": 646260
+    },
+    {
+      "after_root": [
+        391385910,
+        410525526,
+        669687894,
+        897644931,
+        1111657822,
+        1290386373,
+        1312066306,
+        632119023
+      ],
+      "assumed": 59218,
+      "assumed_reasons": {
+        "not-attempted": 1,
+        "over budget": 53493,
+        "recorder-defect": 27,
+        "resource-limit": 5549,
+        "uncovered": 148
+      },
+      "batches": 562,
+      "before_root": [
+        917196375,
+        1195364853,
+        597738420,
+        1347630497,
+        828908845,
+        1558616201,
+        1945209020,
+        7433820
+      ],
+      "budget": {
+        "memory_mib": 2048,
+        "rows": 32
+      },
+      "covered": 761,
+      "excluded": 0,
+      "excluded_reasons": {},
+      "imports": 2037,
+      "joins": 561,
+      "lifts": 1,
+      "links": 562,
+      "max_anchor_path": 9,
+      "max_import_path": 17,
+      "median_import_path": 17.0,
+      "tree_depth": 17,
+      "mode": "assume",
+      "seconds": 26.6,
+      "peak_rss_kib": 689304
+    },
+    {
+      "after_root": [
+        859601947,
+        1990037425,
+        340507724,
+        207024452,
+        1484288612,
+        1206363276,
+        1975795410,
+        446634629
+      ],
+      "assumed": 0,
+      "assumed_reasons": {},
+      "batches": 97,
+      "before_root": [
+        561177320,
+        1701734769,
+        482510733,
+        437877422,
+        1693049846,
+        1247740528,
+        1562677254,
+        433906340
+      ],
+      "budget": {
+        "memory_mib": 4096,
+        "rows": 128
+      },
+      "covered": 264,
+      "excluded": 59715,
+      "excluded_reasons": {
+        "dependency": 3671,
+        "not-attempted": 1,
+        "over budget": 50319,
+        "recorder-defect": 27,
+        "resource-limit": 5549,
+        "uncovered": 148
+      },
+      "imports": 222,
+      "joins": 96,
+      "lifts": 2,
+      "links": 97,
+      "max_anchor_path": 5,
+      "max_import_path": 10,
+      "median_import_path": 8.0,
+      "tree_depth": 10,
+      "mode": "strict",
+      "seconds": 19.16,
+      "peak_rss_kib": 646752
+    },
+    {
+      "after_root": [
+        1474834891,
+        1146327097,
+        648084207,
+        1698579792,
+        1944802035,
+        1034814635,
+        768270607,
+        877493109
+      ],
+      "assumed": 56044,
+      "assumed_reasons": {
+        "not-attempted": 1,
+        "over budget": 50319,
+        "recorder-defect": 27,
+        "resource-limit": 5549,
+        "uncovered": 148
+      },
+      "batches": 2715,
+      "before_root": [
+        1148942420,
+        415779027,
+        1007968924,
+        1868601103,
+        1593519786,
+        124828004,
+        1091594336,
+        577763495
+      ],
+      "budget": {
+        "memory_mib": 4096,
+        "rows": 128
+      },
+      "covered": 3935,
+      "excluded": 0,
+      "excluded_reasons": {},
+      "imports": 20876,
+      "joins": 2714,
+      "lifts": 1,
+      "links": 2715,
+      "max_anchor_path": 11,
+      "max_import_path": 17,
+      "median_import_path": 17.0,
+      "tree_depth": 17,
+      "mode": "assume",
+      "seconds": 79.08,
+      "peak_rss_kib": 727212
+    }
+  ]
+}

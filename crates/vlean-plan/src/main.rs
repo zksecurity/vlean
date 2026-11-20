@@ -1,18 +1,11 @@
 use eyre::{ensure, eyre, Result};
 use std::{
-    fs::{self, File},
-    io::BufWriter,
+    fs::File,
     path::{Path, PathBuf},
 };
 use vlean_plan::{Budget, Manifest, Mode};
 fn arg(args: &mut impl Iterator<Item = String>, what: &str) -> Result<String> {
     args.next().ok_or_else(|| eyre!("missing {what}"))
-}
-fn write(path: &Path, data: &impl serde::Serialize) -> Result<()> {
-    let mut f = BufWriter::new(File::create(path)?);
-    serde_json::to_writer(&mut f, data)?;
-    std::io::Write::flush(&mut f)?;
-    Ok(())
 }
 fn run() -> Result<()> {
     let mut args = std::env::args().skip(1);
@@ -26,10 +19,16 @@ fn run() -> Result<()> {
             let mut memory = None;
             let mut base = None;
             let mut paths = vec![];
+            let mut failed = vec![];
             while let Some(key) = args.next() {
                 match key.as_str() {
-                    "--strict" => mode = Some(Mode::Strict),
-                    "--assume" => mode = Some(Mode::Assume),
+                    "--strict" => {
+                        ensure!(mode.replace(Mode::Strict).is_none(), "select one mode");
+                    }
+                    "--assume" => {
+                        ensure!(mode.replace(Mode::Assume).is_none(), "select one mode");
+                    }
+                    "--failed-unit" => failed.push(arg(&mut args, "unit")?),
                     "--rows" => rows = Some(arg(&mut args, "rows")?.parse()?),
                     "--memory-mib" => memory = Some(arg(&mut args, "memory")?.parse()?),
                     "--base" => {
@@ -47,23 +46,28 @@ fn run() -> Result<()> {
                 rows: rows.ok_or_else(|| eyre!("missing --rows"))?,
                 memory_mib: memory.ok_or_else(|| eyre!("missing --memory-mib"))?,
             };
+            let mut records = vlean_plan::records(&paths)?;
+            for unit in failed {
+                records
+                    .get_mut(&unit)
+                    .ok_or_else(|| eyre!("unknown failed unit {unit}"))?
+                    .class = "failed proving job".into();
+            }
             let plan = vlean_plan::plan(
                 Path::new(&input),
-                &vlean_plan::records(&paths)?,
+                &records,
                 budget,
                 mode.ok_or_else(|| eyre!("select --strict or --assume"))?,
                 base.as_ref(),
             )?;
-            fs::create_dir_all(&run)?;
-            write(&run.join("manifest.json"), &plan.manifest)?;
-            write(&run.join("plan.json"), &plan)?;
+            vlean_plan::pipeline::save_plan(&run, &plan)?;
             println!("{}", plan.statistics()?);
         }
         "run" | "worker" => {
             let input = PathBuf::from(arg(&mut args, "export")?);
             let run = PathBuf::from(arg(&mut args, "run directory")?);
             if action == "run" {
-                vlean_plan::pipeline::execute(&input, &run)?
+                vlean_plan::pipeline::execute(&std::env::current_exe()?, &input, &run)?
             } else {
                 let stage = arg(&mut args, "stage")?;
                 let i = arg(&mut args, "index")?.parse()?;

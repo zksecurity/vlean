@@ -22,6 +22,7 @@ pub struct ImportPath {
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Batch {
     pub units: Vec<String>,
+    pub indices: Vec<usize>,
     pub rows: u64,
     pub estimate_mib: u64,
     pub export_leaves: Vec<Words>,
@@ -54,6 +55,7 @@ pub struct Plan {
 }
 pub(crate) struct Selected {
     pub units: Vec<String>,
+    pub indices: Vec<usize>,
     pub entries: Vec<Entry>,
     pub imports: Vec<Words>,
     pub rows: u64,
@@ -196,6 +198,7 @@ fn assemble(
         let after = a.words(root);
         batches.push(Batch {
             units: b.units,
+            indices: b.indices,
             rows: b.rows,
             estimate_mib: budget.mib(b.rows),
             export_leaves: leaves,
@@ -377,6 +380,7 @@ mod tests {
             vec![],
             vec![Selected {
                 units: vec![],
+                indices: vec![],
                 entries: vec![entry(50), entry(51)],
                 rows: 2,
                 imports: vec![],
@@ -388,6 +392,7 @@ mod tests {
                 let inputs = (0..n)
                     .map(|i| Selected {
                         units: vec![],
+                        indices: vec![],
                         entries: vec![entry(2 * i), entry(2 * i + 1)],
                         rows: 2,
                         imports: if i > 0 {
