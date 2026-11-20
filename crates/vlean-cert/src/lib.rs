@@ -24,6 +24,7 @@ pub type Fields = BTreeMap<String, Field>;
 pub enum Field {
     Integer(u64),
     Digest(Digest),
+    Digests(Vec<Digest>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

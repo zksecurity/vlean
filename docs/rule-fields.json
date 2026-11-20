@@ -4603,7 +4603,7 @@
         "params": "natural",
         "count": "natural",
         "i": "natural",
-        "chain": "digest"
+        "specs": "digests"
       },
       "ranked": false,
       "conclusion": "BlockType(root,u,params,count,i,c)",
@@ -6034,6 +6034,7 @@
         "levels": "level_array",
         "np": "natural",
         "i": "natural",
+        "nctors": "natural",
         "offset": "natural",
         "parent": "slot",
         "member": "slot",
@@ -6041,7 +6042,7 @@
         "relative": "digest"
       },
       "ranked": true,
-      "conclusion": "NestedCtorSpec(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i,offset,0,initial_spec,BlockAxioms(type(member)))",
+      "conclusion": "NestedCtorSpec(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i,offset,nctors,0,initial_spec,BlockAxioms(type(member)))",
       "premises": []
     },
     {
@@ -6057,6 +6058,7 @@
         "levels": "level_array",
         "np": "natural",
         "i": "natural",
+        "nctors": "natural",
         "offset": "natural",
         "parent": "slot",
         "member": "slot",
@@ -6067,10 +6069,10 @@
         "previous": "digest"
       },
       "ranked": true,
-      "conclusion": "NestedCtorSpec(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i,offset,j+1,updated_spec,ax_prev+BlockAxioms(type(member)))",
+      "conclusion": "NestedCtorSpec(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i,offset,nctors,j+1,updated_spec,ax_prev+BlockAxioms(type(member)))",
       "premises": [
         {
-          "fact": "NestedCtorSpec(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i,offset,j,previous,ax_prev)",
+          "fact": "NestedCtorSpec(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i,offset,nctors,j,previous,ax_prev)",
           "optional_equal": null
         }
       ]
@@ -6111,7 +6113,7 @@
           "optional_equal": null
         },
         {
-          "fact": "NestedCtorSpec(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i,offset,nctors,ctor_spec,ax_member)",
+          "fact": "NestedCtorSpec(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i,offset,nctors,nctors,ctor_spec,ax_member)",
           "optional_equal": null
         }
       ]
@@ -6242,7 +6244,7 @@
           "optional_equal": null
         },
         {
-          "fact": "NestedCtorSpec(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i,offset,nctors,ctor_spec,ax_member)",
+          "fact": "NestedCtorSpec(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i,offset,nctors,nctors,ctor_spec,ax_member)",
           "optional_equal": null
         }
       ]

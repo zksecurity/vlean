@@ -18,11 +18,15 @@ pub enum FieldType {
     AxiomSet,
     Natural,
     Digest,
+    Digests,
 }
 impl FieldType {
     fn accepts(self, field: &Field) -> bool {
-        matches!((self, field), (Self::Digest, Field::Digest(_)))
-            || (self != Self::Digest && matches!(field, Field::Integer(_)))
+        match self {
+            Self::Digest => matches!(field, Field::Digest(_)),
+            Self::Digests => matches!(field, Field::Digests(_)),
+            _ => matches!(field, Field::Integer(_)),
+        }
     }
 }
 
