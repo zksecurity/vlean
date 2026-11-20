@@ -5370,6 +5370,25 @@ row's valid flag, just as it checks a group's member selector. A regression
 places the padding provider before the live `lsub-zero` provider and checks
 where the count goes. The correction changes witness generation only.
 
+The S2 worker’s second Claude Opus 5.5 pair review examined mixed admission,
+reference replay, readiness, bisection, resource checks and the existing test
+logs. It found no change to the kernel statement or the four keys. It raised
+five points. First, a live row can carry several providers with different
+enable expressions. The host now retains each variable-multiplicity
+provider's gate as witness metadata and checks it as well as row validity or
+the member selector. The existing AIR gate, multiplicity constraints, public
+values and bus messages are identical. The regression gives two live
+level-list rows the same message and checks that only the terminal row
+receives the hash count. Second, the forward nested rank test now constructs
+a witness even with missing providers and checks specifically for the
+unbalanced 16-bit range bus at the wrapped rank difference. Third, an
+injected replay failure tests bisection order, cross-half dependency
+availability, one admission per unit and retention of neighbouring groups.
+Fourth, a memory failure on an indivisible singleton now identifies the
+unit for the existing `--failed-unit` option. A smaller `--rows` remains the
+continuation for a multi-unit batch. Fifth, the formal workspace tests
+include resume and cache validation after reordering.
+
 ## 11. Witness generation
 
 ```
