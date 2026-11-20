@@ -497,13 +497,33 @@ impl Witness {
         Ok(singletons)
     }
 
+    fn block_spec_prefix(&mut self, fields: [u64; 3], specs: &[[u32; 8]]) -> Result<Digest> {
+        let mut state = hash::header(hash::tag::ADDR_BLOCK, &fields)?;
+        let mut prefix = valid();
+        for (key, value) in ["u", "params", "count"].into_iter().zip(fields) {
+            field(&mut prefix, key, value)?;
+        }
+        limbs(&mut prefix, "state", state);
+        self.row("block-spec-prefix", prefix.clone());
+        for (i, words) in specs.iter().enumerate() {
+            let item = digest(*words)?;
+            limbs(&mut prefix, "previous", state);
+            state = hash::compress(&state, &item);
+            field(&mut prefix, "index", i as u64 + 1)?;
+            limbs(&mut prefix, "spec", item);
+            limbs(&mut prefix, "state", state);
+            self.row("block-spec-prefix", prefix.clone());
+        }
+        Ok(state)
+    }
+
     fn rules(
         &mut self,
         cert: &Certificate,
         singletons: &FxHashMap<Id, Id>,
         hashes: &Hashes<'_>,
     ) -> Result<()> {
-        let mut opened_blocks = FxHashSet::default();
+        let mut opened_blocks = FxHashMap::default();
         let mut blocks = hashes.direct.iter();
         let mut names = Vec::new();
         let mut family_names = Vec::new();
@@ -536,32 +556,15 @@ impl Witness {
             }
             match rule.rule.as_str() {
                 "block-type" => {
-                    let [u, params, count] = ["u", "params", "count"].map(|key| read_id(rule, key));
+                    let fields = ["u", "params", "count"].map(|key| read_id(rule, key));
                     let Field::Digests(specs) = &rule.fields["specs"] else {
                         return Err(eyre!("expected ordered block member specifications"));
                     };
-                    let mut state = hash::header(hash::tag::ADDR_BLOCK, &[u, params, count])?;
-                    let fresh = opened_blocks.insert((u, params, count, specs));
-                    let mut prefix = valid();
-                    for (key, value) in [("u", u), ("params", params), ("count", count)] {
-                        field(&mut prefix, key, value)?;
-                    }
-                    limbs(&mut prefix, "state", state);
-                    if fresh {
-                        self.row("block-spec-prefix", prefix.clone());
-                    }
-                    for (i, words) in specs.iter().enumerate() {
-                        let item = digest(*words)?;
-                        limbs(&mut prefix, "previous", state);
-                        state = hash::compress(&state, &item);
-                        if fresh {
-                            field(&mut prefix, "index", i as u64 + 1)?;
-                            limbs(&mut prefix, "spec", item);
-                            limbs(&mut prefix, "state", state);
-                            self.row("block-spec-prefix", prefix.clone());
-                        }
-                    }
-                    limbs(&mut row, "root", state);
+                    let root = match opened_blocks.entry((fields, specs)) {
+                        std::collections::hash_map::Entry::Occupied(entry) => *entry.get(),
+                        std::collections::hash_map::Entry::Vacant(entry) => *entry.insert(self.block_spec_prefix(fields, specs)?),
+                    };
+                    limbs(&mut row, "root", root);
                 }
                 "adm-axiom" => {
                     let slot = read_id(rule, "c");

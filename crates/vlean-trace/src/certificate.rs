@@ -68,6 +68,13 @@ impl Boundary {
                 }
             }
         }
+        let openings: Vec<_> = source.blocks.iter().map(|block| BlockOpening {
+            address: h::to_u32s(&block.address),
+            specs: block.member_specs.iter().map(h::to_u32s).collect(),
+            universes: block.universes,
+            params: block.params,
+            count: block.types as u64,
+        }).collect();
         let mut entries = BTreeMap::new();
         for d in source.decls.clone() {
             let Some(interface) = interfaces.remove(&d.name) else {
@@ -83,16 +90,7 @@ impl Boundary {
                 Addressed {
                     interface,
                     address: h::to_u32s(&d.address),
-                    block: d.block.map(|i| {
-                        let block = &source.blocks[i as usize];
-                        BlockOpening {
-                            address: h::to_u32s(&block.address),
-                            specs: block.member_specs.iter().map(h::to_u32s).collect(),
-                            universes: block.universes,
-                            params: block.params,
-                            count: block.types as u64,
-                        }
-                    }),
+                    block: d.block.map(|i| openings[i as usize].clone()),
                     info: Some(h::to_u32s(&d.info)),
                     name,
                     axioms,
