@@ -188,10 +188,10 @@ fn complete_inventory_is_consistent_and_every_field_shape_is_checked() {
             assert!(!name.starts_with("premise_"));
             fields.insert(
                 name.clone(),
-                if *kind == FieldType::Digest {
-                    Field::Digest([0; 8])
-                } else {
-                    Field::Integer(index as u64)
+                match kind {
+                    FieldType::Digest => Field::Digest([0; 8]),
+                    FieldType::Digests => Field::Digests(vec![[0; 8]]),
+                    _ => Field::Integer(index as u64),
                 },
             );
         }
@@ -221,7 +221,7 @@ fn complete_inventory_is_consistent_and_every_field_shape_is_checked() {
                 key.clone(),
                 match row.fields[key] {
                     Field::Integer(_) => Field::Digest([0; 8]),
-                    Field::Digest(_) => Field::Integer(0),
+                    Field::Digest(_) | Field::Digests(_) => Field::Integer(0),
                 },
             );
             assert!(
@@ -263,6 +263,7 @@ fn rendered_inventory_cannot_drift_from_shared_schema() {
         FieldType::AxiomSet => "AX",
         FieldType::Natural => "N",
         FieldType::Digest => "D",
+        FieldType::Digests => "Ds",
     };
     for schema in &catalog().rules {
         let line = lines

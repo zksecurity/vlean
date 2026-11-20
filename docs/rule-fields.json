@@ -6018,7 +6018,7 @@
         "np": "natural"
       },
       "ranked": true,
-      "conclusion": "NestedBlockSpec(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,0,0,zero_digest,empty)",
+      "conclusion": "NestedBlockSpec(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,0,0,block_header,empty)",
       "premises": []
     },
     {
@@ -6178,7 +6178,7 @@
         "chain": "digest"
       },
       "ranked": true,
-      "conclusion": "BlockDone(block,first,last,nested), NestedOuter(C,0,0,0,zero_digest)",
+      "conclusion": "BlockDone(block,first,last,nested), NestedOuter(C,0,0,0,block_header)",
       "premises": [
         {
           "fact": "NestedMaps(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,shadow_recs,public_recs,u,count,nminors,is_rec,large,private_rank,hidden)",
@@ -6237,7 +6237,7 @@
         "ctor_spec": "digest"
       },
       "ranked": true,
-      "conclusion": "Admitted(c), Admitted(r), NestedOuter(C,i+1,offset+nctors,total+nctors,spec+ctor_spec), NestedInner(C,i,0,offset,type(r))",
+      "conclusion": "Admitted(c), Admitted(r), NestedOuter(C,i+1,offset+nctors,total+nctors,spec+ctor_spec), NestedInner(C,i,0,offset,recursor_seed)",
       "premises": [
         {
           "fact": "NestedRecType(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,shadow_recs,public_recs,u,count,nminors,is_rec,large,private_rank,hidden,i,r,ni,nctors)",
@@ -6291,7 +6291,7 @@
         "spec": "digest"
       },
       "ranked": true,
-      "conclusion": "Admitted(r), NestedOuter(C,i+1,offset,total+nctors,spec), NestedInner(C,i,0,offset,type(r))",
+      "conclusion": "Admitted(r), NestedOuter(C,i+1,offset,total+nctors,spec), NestedInner(C,i,0,offset,recursor_seed)",
       "premises": [
         {
           "fact": "NestedRecType(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,shadow_recs,public_recs,u,count,nminors,is_rec,large,private_rank,hidden,i,r,ni,nctors)",

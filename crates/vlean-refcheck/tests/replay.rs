@@ -625,6 +625,7 @@ fn zero_row(rule: &str, rank: u64) -> RuleInstance {
         .map(|(name, kind)| {
             let value = match kind {
                 FieldType::Digest => Field::Digest([0; 8]),
+                FieldType::Digests => Field::Digests(vec![]),
                 _ => Field::Integer(0),
             };
             (name.clone(), value)

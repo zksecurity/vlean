@@ -428,21 +428,19 @@ occurrence is the head of such an application with zero indices beyond the param
 the exact universe array; it is stricter than the kernel, which checks occurrences only after
 head reduction (see `FamilyHyps`, section 9.3).
 
-#### Hash-opening revisions for decision 83 (S1 draft)
+#### Hash-opening revisions for decision 83 (S1)
 
-The following table specifies the v3 hash premises. The detailed v2 chain
-equations later in this catalogue describe the existing implementation while
-S1 is under review.
+The table records the change in hash premises. The rule displays below use hashing v3.
 
 | Rule or cooperating rule rows | v2 hash premise | S1 hash premise | Meaning of the conclusion |
 |---|---|---|---|
-| `block-type` | Supply one untagged spec-chain digest and wrap it with the block header. | Supply exactly count ordered member-spec digests. Seed with H(52,u,params,count), advance the index once per spec and require the terminal index to equal count. Bind any shared opening to (root,u,params,count). Use the result in the existing member address check. | The same member at i belongs to the block with these parameters. |
+| `block-type` | C: `c`; N: `count, i, params, u`; Ds: `specs` | `BlockType(root,u,params,count,i,c)` | — |
 | `adm-direct`, `adm-direct-prop` | The internal constructor stream starts the spec at the name/type compression and the rule chain at the recursor type. Wrap both terminal digests. | Start the two streams at H(53,n) and the full H(70,…,K,n), absorb the same fields, and consume both final states. Bind K at the start to the value checked by the admission. | The constructor group publishes its existing inductive, constructor and recursor facts. |
 | `adm-family-block` | Wrap the final group spec chain. | Seed the group stream with the block header and require its final state to equal root. | The same span and group seal cover the ordered members. |
 | `adm-family`, `family-ctor` | Wrap the member spec and recursor chains, and start the block chain with the first member spec. | Seed the constructor streams with their complete spec and recursor headers. Absorb each completed spec into the running block state, including member zero. | Constructor position, target, rule item and published member facts retain their meanings. |
 | `nested-spec-nil`, `nested-spec-ctor-nil`, `nested-spec-ctor-step` | Start with zero for the block and an untagged name/type pair for the member spec. | Start with the block header and the spec header carrying the full constructor count. Carry that count with the hash witness and check it at the terminal position. | Each prefix describes the same source segment and axiom union. |
 | `nested-spec-member`, `nested-spec-root` | Wrap each terminal ctor spec, special-case the first member, and wrap the final block chain. | Absorb each terminal spec directly into the block state, then consume the terminal state as the root. | Each source member contributes in the same position to the published root. |
-| `adm-nested-block` | Start publication at zero and wrap the final spec chain to compare with the earlier root. | Start at the full original block header and compare the terminal publication state directly with the earlier root. | The same source block is sealed over the same admission interval. |
+| `adm-nested-block` | EA: `aliases, aux_ctors, aux_types, block, ctor_recipes, ctor_sources, hidden, public_ctors, public_recs, shadow_ctors, shadow_recs, shadows, source_ctors, targets, templates`; LA: `levels, shifted`; AX: `ax`; N: `count, first, is_rec, large, nminors, np, private_rank, u`; D: `chain, root` | `BlockDone(block,first,last,nested), NestedOuter(C,0,0,0,block_header)` @r | 0: `NestedMaps(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,shadow_recs,public_recs,u,count,nminors,is_rec,large,private_rank,hidden)`; 1: `NestedRoot(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,root,ax_block)`; 2: `NestedTemplatesChecked(templates,hidden)` |
 | `nested-publish-type`, `nested-publish-aux` | Wrap the member spec (original only) and completed recursor chain. Start the inner chain at the type. | Absorb the completed original spec, seed each inner chain by absorbing the type at its full recursor header, and publish the completed info. | The same restored type and rules are attributed to the same recursor. |
 | `nested-publish-ctor`, `nested-publish-rule` | Extend the recursor type/rule prefix with the current rule. | Extend the header-seeded prefix with the same rule. | The constructor, rule position, right-hand side and axiom checks are unchanged. |
 | Recursor import opening (section 10 of the catalogue) | Start at the type and wrap the terminal rule chain in the info header. | Absorb the type at the checked info header, then all numRules ordered rule digests. | The import supplies precisely the same conditional constant facts and rule items. |
@@ -459,7 +457,7 @@ count or boolean cannot discharge the terminal demand.
 ctor-parent        kind(c) = inductive    kind(k) = constructor
                    Address(c) = ADDR_MEMBER [0, i, 0]; root
                    Address(k) = ADDR_MEMBER [1, i, j]; root                      ==>  CtorOf(k, c, j)
-block-type         root = hash(ADDR_BLOCK [u, params, count]; chain)
+block-type         len(specs) = count     root = hash(ADDR_BLOCK [u, params, count]; specs...)
                    kind(c) = inductive    u(c) = u    i < count
                    Address(c) = ADDR_MEMBER [0, i, 0]; root                      ==>  BlockType(root, u, params, count, i, c)
 ```
@@ -467,7 +465,7 @@ block-type         root = hash(ADDR_BLOCK [u, params, count]; chain)
 `Address(c)` is the address fact of slot `c`, provided by its import opening or its admission
 row (`docs/hashing.md` section 5). `CtorOf(k, c, j)` says that `k` is constructor `j` of the
 inductive `c`: both addresses are member addresses under one block root at one type position
-`i`. `BlockType` opens member `i` of an authenticated block from its specification chain `chain`
+`i`. `BlockType` opens member `i` of an authenticated block from its ordered member-spec digests `specs`
 and header (universe count, parameter count, number of types); `root` is computed, not a free
 field. Both rules apply to imported and admitted slots. By collision resistance of the address
 hash, these facts hold only for the block structure that the addresses commit to.
@@ -2371,42 +2369,43 @@ are exactly the ones the expansion visited.
 ```
 nested-spec-nil
   ------------------------------------------------------------------------------
-  NestedBlockSpec(N, 0, 0, 0̄, ∅) @r
+  NestedBlockSpec(N, 0, 0, H(52, len(levels), np, len(block)), ∅) @r
 
 nested-spec-ctor-nil
   Get(block, i) = entry   entry = const parent _   parent = member   member is an inductive
   BlockHash(block, type(member)) = rel        BlockAxioms(block, type(member)) = A
   ------------------------------------------------------------------------------
-  NestedCtorSpec(N, i, offset, 0, compress(name(member), rel), A) @r
+  NestedCtorSpec(N, i, offset, n, 0, hash(IND_SPEC [n]; name(member), rel), A) @r
 
 nested-spec-ctor-step
-  NestedCtorSpec(N, i, offset, j, previous, A) @<r
+  NestedCtorSpec(N, i, offset, n, j, previous, A) @<r
   Get(block, i) = entry   entry = const parent _
   Get(public_ctors, offset + j) = ctor_entry   ctor_entry = const member _   member is a constructor
   BlockHash(block, type(member)) = rel        BlockAxioms(block, type(member)) = B
   AxiomUnion(A', A, B)
   ------------------------------------------------------------------------------
-  NestedCtorSpec(N, i, offset, j+1, compress(compress(previous, name(member)), rel), A') @r
+  NestedCtorSpec(N, i, offset, n, j+1, compress(compress(previous, name(member)), rel), A') @r
 
 nested-spec-member
   NestedBlockSpec(N, i, offset, previous, G) @<r          i < len(block)
   NestedScan(N, i, before, offset, offset) @<r
   NestedScan(N, i+1, after, offset+n, offset+n) @<r
-  NestedCtorSpec(N, i, offset, n, s, A) @<r               AxiomUnion(G', G, A)
-  spec = hash(IND_SPEC [n]; s)      chain = spec if i = 0, else compress(previous, spec)
+  NestedCtorSpec(N, i, offset, n, n, s, A) @<r               AxiomUnion(G', G, A)
+  chain = compress(previous, s)
   ------------------------------------------------------------------------------
   NestedBlockSpec(N, i+1, offset+n, chain, G') @r
 
 nested-spec-root
   NestedCompiled(N) @<r     NestedBlockSpec(N, len(block), len(public_ctors), chain, G) @<r
-  root = hash(ADDR_BLOCK [len(levels), np, len(block)]; chain)
+  root = chain
   ------------------------------------------------------------------------------
   NestedRoot(N, root, G) @r
 ```
 
-`hash(IND_SPEC [n]; s)` is `compress(header, s)`, and `s` is the chain of the type's name and
-type followed by each constructor's name and type, so `chain` is the spec chain of section 5.2 of
-`docs/hashing.md` and `root` the block address. The accumulated axiom sets are identifiers of the
+The member fold starts at H(53,n), absorbs its name and relative type, then
+each constructor name and relative type in order. The completed member folds
+are the items of the block fold in section 5.2 of `docs/hashing.md`.
+The accumulated axiom sets are identifiers of the
 axiom-set store in the circuit (witness columns, not certificate fields); the reference checker
 keeps the list of contributing sets next to each fact.
 
@@ -2429,8 +2428,8 @@ and `AxiomUnion(ax, ax, ax(type(c)))`.
 adm-nested-block
   NestedMaps(M) @p   p < first      private_rank < first      AdmissionSpan(block, first, q)
   NestedRoot(N, root, G) @<q        NestedTemplatesChecked(templates, hidden) @<q
-  G ≡ ax        root = hash(ADDR_BLOCK [len(levels), np, len(block)]; chain)
-  provides once NestedOuter(C, 0, 0, 0, 0̄)
+  G ≡ ax        root = chain
+  provides once NestedOuter(C, 0, 0, 0, H(52, len(levels), np, len(block)))
   looks up      NestedOuter(C, count, len(public_ctors), nminors, chain)
   ------------------------------------------------------------------------------
   BlockDone(block, first, q, nested)
@@ -2438,16 +2437,16 @@ adm-nested-block
 nested-publish-type
   looks up      NestedOuter(C, i, offset, total, spec)     NestedInner(C, i, n, offset, rules)
   NestedRecType(M, i, r, ni, n) @<q                    FamilyType(block, c, q) @first
-  NestedCtorSpec(N, i, offset, n, s, A) @<q
-  member = hash(IND_SPEC [n]; s)   spec' = member if i = 0, else compress(spec, member)
+  NestedCtorSpec(N, i, offset, n, n, s, A) @<q
+  spec' = compress(spec, s)
   i < len(block)    Get(block, i) = entry    entry = const c []
   c is an inductive   u(c) = u   ScopeClear(type(c), hidden)
   name(r) = name(c).rec
   publishes c, INFO_IND [u, np, ni, n, is_rec]; H(type(c)), as (0, i, 0)
-  publishes r, compress(header INFO_REC [u(r), np, ni, count, nminors, 0, n], rules), as (2, i, 0)
+  publishes r, rules, as (2, i, 0)
   ------------------------------------------------------------------------------
   provides once NestedOuter(C, i+1, offset+n, total+n, spec')
-                NestedInner(C, i, 0, offset, H(type(r)))
+                NestedInner(C, i, 0, offset, compress(H(70, u(r), np, ni, count, nminors, 0, n), H(type(r))))
   IndData(c) = (np, ni, n, is_rec) @q        RecData(r) = (np + count + nminors, ni) @q
 
 nested-publish-aux
@@ -2455,10 +2454,10 @@ nested-publish-aux
   NestedRecType(M, i, r, ni, n) @<q
   len(block) <= i    k = i - len(block) + 1 <= 99    Get(block, 0) = entry    entry = const c []
   name(r) = name(c).rec_k  (k in decimal, without a leading zero)
-  publishes r, compress(header INFO_REC [u(r), np, ni, count, nminors, 0, n], rules), as (2, i, 0)
+  publishes r, rules, as (2, i, 0)
   ------------------------------------------------------------------------------
   provides once NestedOuter(C, i+1, offset, total+n, spec)
-                NestedInner(C, i, 0, offset, H(type(r)))
+                NestedInner(C, i, 0, offset, compress(H(70, u(r), np, ni, count, nminors, 0, n), H(type(r))))
   RecData(r) = (np + count + nminors, ni) @q
 
 nested-publish-ctor
@@ -2489,8 +2488,7 @@ its type as the restoration of the private recursor `i`'s type, `ni` and `n` as 
 the private constructor's field count, `ScopeClear(rhs, hidden)`, and `k` the public constructor
 at the scan's position for an original type or the authenticated source constructor of the
 auxiliary constructor (section 9.3 above). The info of a recursor is
-`hash(INFO_REC [..]; H(type(r)), rule_0, ..., rule_(n-1))`, which is the compression of its header
-with the completed inner chain. `K` is false for every member of a nested block, because the
+`hash(INFO_REC [..]; H(type(r)), rule_0, ..., rule_(n-1))`, which is the completed inner chain. `K` is false for every member of a nested block, because the
 auxiliary block has at least two types. The auxiliary name check spells `k` with one or two
 decimal digits (witness columns, each range-checked to `0..=9`), so a block with more than 99
 auxiliary recursors is rejected by both checkers; Lean's `I.rec_k` names are decimal numerals.
@@ -2525,7 +2523,7 @@ reference checker rejects them next to a nested completion.
    must end at `len(public_ctors)`) every public constructor is published, each at the position
    that its address encodes. The outer chain also folds each original type's constructor
    specification `NestedCtorSpec(N, i, offset, n, ..)` at the chain's own offset, and the seal
-   requires the folded chain to hash to `root`. By collision resistance the constructor count
+   requires the folded chain to equal `root`. By collision resistance the constructor count
    and the constructors' names and block-relative types at every position `(i, j)` are the ones
    that `root` commits to, so the constructor published with address `ADDR_MEMBER [1, i, j]`
    is the one at that position of the block address.
@@ -2828,7 +2826,7 @@ Store attributes and the axiom-set merge AIR likewise introduce no rule names.
 
 The conclusion and premise strings use the paper notation for human reference. They are not
 parsed as a DSL; the inventory's field names/types and premise order/omission guards are consumed
-by the shared schema API. Validity checks implement sections 2 to 10.
+by the shared schema API. `Ds` denotes an ordered vector of eight-limb digests. Validity checks implement sections 2 to 10.
 
 | Rule | Required base fields by type | Conclusion | Ranked premises in index order |
 |---|---|---|---|
@@ -3146,14 +3144,14 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | `nested-template-snoc` | E: `recipe, ty`; EA: `hidden, prefix, templates` | `NestedTemplatesChecked(templates,hidden)` @r | 0: `NestedTemplatesChecked(prefix,hidden)`; 1: `Check(recipe,ty)` |
 | `nested-recursor-type` | E: `old_entry, old_ty, rec_entry, shadow_type_entry`; EA: `aliases, aux_ctors, aux_types, block, ctor_recipes, ctor_sources, hidden, public_ctors, public_recs, shadow_ctors, shadow_recs, shadows, source_ctors, targets, templates`; LA: `levels, shifted`; C: `old, parent, r`; N: `count, i, is_rec, large, nctors, ni, nminors, np, private_rank, u` | `NestedRecType(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,shadow_recs,public_recs,u,count,nminors,is_rec,large,private_rank,hidden,i,r,ni,nctors)` @r | 0: `NestedMaps(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,shadow_recs,public_recs,u,count,nminors,is_rec,large,private_rank,hidden)`; 1: `IndData(parent,np,ni,nctors,is_rec)`; 2: `ConstType(old,u+large,old_ty)`; 3: `NestedRestored(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,np,old_ty,public_type)` |
 | `nested-recursor-rule` | E: `ctor_entry, old_entry, old_rhs, rec_entry, rhs, shadow_type_entry, source_entry`; EA: `aliases, aux_ctors, aux_types, block, ctor_recipes, ctor_sources, hidden, public_ctors, public_recs, shadow_ctors, shadow_recs, shadows, source_ctors, targets, templates`; LA: `levels, shifted`; C: `k, old, parent, r, source`; N: `before, count, i, is_rec, j, large, nctors, nfields, ni, nminors, np, offset, private_rank, shadow_offset, u` | `NestedRecRule(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,shadow_recs,public_recs,u,count,nminors,is_rec,large,private_rank,hidden,i,r,j,source,nfields,rhs)` @r | 0: `NestedMaps(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,shadow_recs,public_recs,u,count,nminors,is_rec,large,private_rank,hidden)`; 1: `IndData(parent,np,ni,nctors,is_rec)`; 2: `NestedScan(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i,before,offset,shadow_offset)`; 3: `CtorData(k,np,nfields)`; 4: `NestedRestored(aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,np,old_rhs,rhs)` |
-| `nested-spec-nil` | EA: `block, ctor_recipes, public_ctors, shadow_ctors, shadows, source_ctors, templates`; LA: `levels`; N: `np` | `NestedBlockSpec(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,0,0,zero_digest,empty)` @r | — |
-| `nested-spec-ctor-nil` | E: `entry`; EA: `block, ctor_recipes, public_ctors, shadow_ctors, shadows, source_ctors, templates`; LA: `levels`; C: `member, parent`; N: `i, np, offset`; D: `relative` | `NestedCtorSpec(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i,offset,0,initial_spec,BlockAxioms(type(member)))` @r | — |
-| `nested-spec-ctor-step` | E: `ctor_entry, entry`; EA: `block, ctor_recipes, public_ctors, shadow_ctors, shadows, source_ctors, templates`; LA: `levels`; C: `member, parent`; N: `i, j, np, offset`; D: `previous, relative` | `NestedCtorSpec(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i,offset,j+1,updated_spec,ax_prev+BlockAxioms(type(member)))` @r | 0: `NestedCtorSpec(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i,offset,j,previous,ax_prev)` |
-| `nested-spec-member` | EA: `block, ctor_recipes, public_ctors, shadow_ctors, shadows, source_ctors, templates`; LA: `levels`; N: `after, before, i, nctors, np, offset`; D: `ctor_spec, previous` | `NestedBlockSpec(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i+1,offset+nctors,updated_chain,ax_prev+ax_member)` @r | 0: `NestedBlockSpec(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i,offset,previous,ax_prev)`; 1: `NestedScan(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i,before,offset,offset)`; 2: `NestedScan(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i+1,after,offset+nctors,offset+nctors)`; 3: `NestedCtorSpec(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i,offset,nctors,ctor_spec,ax_member)` |
+| `nested-spec-nil` | EA: `block, ctor_recipes, public_ctors, shadow_ctors, shadows, source_ctors, templates`; LA: `levels`; N: `np` | `NestedBlockSpec(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,0,0,block_header,empty)` @r | — |
+| `nested-spec-ctor-nil` | E: `entry`; EA: `block, ctor_recipes, public_ctors, shadow_ctors, shadows, source_ctors, templates`; LA: `levels`; C: `member, parent`; N: `i, nctors, np, offset`; D: `relative` | `NestedCtorSpec(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i,offset,nctors,0,initial_spec,BlockAxioms(type(member)))` @r | — |
+| `nested-spec-ctor-step` | E: `ctor_entry, entry`; EA: `block, ctor_recipes, public_ctors, shadow_ctors, shadows, source_ctors, templates`; LA: `levels`; C: `member, parent`; N: `i, j, nctors, np, offset`; D: `previous, relative` | `NestedCtorSpec(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i,offset,nctors,j+1,updated_spec,ax_prev+BlockAxioms(type(member)))` @r | 0: `NestedCtorSpec(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i,offset,nctors,j,previous,ax_prev)` |
+| `nested-spec-member` | EA: `block, ctor_recipes, public_ctors, shadow_ctors, shadows, source_ctors, templates`; LA: `levels`; N: `after, before, i, nctors, np, offset`; D: `ctor_spec, previous` | `NestedBlockSpec(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i+1,offset+nctors,updated_chain,ax_prev+ax_member)` @r | 0: `NestedBlockSpec(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i,offset,previous,ax_prev)`; 1: `NestedScan(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i,before,offset,offset)`; 2: `NestedScan(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i+1,after,offset+nctors,offset+nctors)`; 3: `NestedCtorSpec(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i,offset,nctors,nctors,ctor_spec,ax_member)` |
 | `nested-spec-root` | EA: `block, ctor_recipes, public_ctors, shadow_ctors, shadows, source_ctors, templates`; LA: `levels`; N: `np`; D: `chain` | `NestedRoot(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,root,ax_block)` @r | 0: `NestedCompiled(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes)`; 1: `NestedBlockSpec(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,count,npublic_ctors,chain,ax_block)` |
 | `adm-nested-block` | EA: `aliases, aux_ctors, aux_types, block, ctor_recipes, ctor_sources, hidden, public_ctors, public_recs, shadow_ctors, shadow_recs, shadows, source_ctors, targets, templates`; LA: `levels, shifted`; AX: `ax`; N: `count, first, is_rec, large, nminors, np, private_rank, u`; D: `chain, root` | `BlockDone(block,first,last,nested), NestedOuter(C,0,0,0,zero_digest)` @r | 0: `NestedMaps(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,shadow_recs,public_recs,u,count,nminors,is_rec,large,private_rank,hidden)`; 1: `NestedRoot(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,root,ax_block)`; 2: `NestedTemplatesChecked(templates,hidden)` |
-| `nested-publish-type` | E: `entry`; EA: `aliases, aux_ctors, aux_types, block, ctor_recipes, ctor_sources, hidden, public_ctors, public_recs, shadow_ctors, shadow_recs, shadows, source_ctors, targets, templates`; LA: `levels, shifted`; C: `c, r`; AX: `ax`; N: `count, first, i, is_rec, large, nctors, ni, nminors, np, offset, private_rank, total, u`; D: `ctor_spec, root, rules, spec` | `Admitted(c), Admitted(r), NestedOuter(C,i+1,offset+nctors,total+nctors,spec+ctor_spec), NestedInner(C,i,0,offset,type(r))` @r | 0: `NestedRecType(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,shadow_recs,public_recs,u,count,nminors,is_rec,large,private_rank,hidden,i,r,ni,nctors)`; 1: `NestedCtorSpec(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i,offset,nctors,ctor_spec,ax_member)` |
-| `nested-publish-aux` | E: `entry`; EA: `aliases, aux_ctors, aux_types, block, ctor_recipes, ctor_sources, hidden, public_ctors, public_recs, shadow_ctors, shadow_recs, shadows, source_ctors, targets, templates`; LA: `levels, shifted`; C: `c, r`; AX: `ax`; N: `count, first, i, is_rec, large, nctors, ni, nminors, np, offset, private_rank, total, u`; D: `root, rules, spec` | `Admitted(r), NestedOuter(C,i+1,offset,total+nctors,spec), NestedInner(C,i,0,offset,type(r))` @r | 0: `NestedRecType(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,shadow_recs,public_recs,u,count,nminors,is_rec,large,private_rank,hidden,i,r,ni,nctors)` |
+| `nested-publish-type` | E: `entry`; EA: `aliases, aux_ctors, aux_types, block, ctor_recipes, ctor_sources, hidden, public_ctors, public_recs, shadow_ctors, shadow_recs, shadows, source_ctors, targets, templates`; LA: `levels, shifted`; C: `c, r`; AX: `ax`; N: `count, first, i, is_rec, large, nctors, ni, nminors, np, offset, private_rank, total, u`; D: `ctor_spec, root, rules, spec` | `Admitted(c), Admitted(r), NestedOuter(C,i+1,offset+nctors,total+nctors,spec+ctor_spec), NestedInner(C,i,0,offset,recursor_seed)` @r | 0: `NestedRecType(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,shadow_recs,public_recs,u,count,nminors,is_rec,large,private_rank,hidden,i,r,ni,nctors)`; 1: `NestedCtorSpec(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,i,offset,nctors,nctors,ctor_spec,ax_member)` |
+| `nested-publish-aux` | E: `entry`; EA: `aliases, aux_ctors, aux_types, block, ctor_recipes, ctor_sources, hidden, public_ctors, public_recs, shadow_ctors, shadow_recs, shadows, source_ctors, targets, templates`; LA: `levels, shifted`; C: `c, r`; AX: `ax`; N: `count, first, i, is_rec, large, nctors, ni, nminors, np, offset, private_rank, total, u`; D: `root, rules, spec` | `Admitted(r), NestedOuter(C,i+1,offset,total+nctors,spec), NestedInner(C,i,0,offset,recursor_seed)` @r | 0: `NestedRecType(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,shadow_recs,public_recs,u,count,nminors,is_rec,large,private_rank,hidden,i,r,ni,nctors)` |
 | `nested-publish-ctor` | E: `entry, rhs`; EA: `aliases, aux_ctors, aux_types, block, ctor_recipes, ctor_sources, hidden, public_ctors, public_recs, shadow_ctors, shadow_recs, shadows, source_ctors, targets, templates`; LA: `levels, shifted`; C: `k, r`; AX: `ax`; N: `count, first, i, is_rec, j, large, nfields, nminors, np, offset, private_rank, u`; D: `previous, root` | `Admitted(k), RecItem(r,j,rule), NestedInner(C,i,j+1,offset,previous+rule)` @r | 0: `NestedRecRule(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,shadow_recs,public_recs,u,count,nminors,is_rec,large,private_rank,hidden,i,r,j,k,nfields,rhs)` |
 | `nested-publish-rule` | E: `rhs`; EA: `aliases, aux_ctors, aux_types, block, ctor_recipes, ctor_sources, hidden, public_ctors, public_recs, shadow_ctors, shadow_recs, shadows, source_ctors, targets, templates`; LA: `levels, shifted`; C: `k, r`; AX: `ax`; N: `count, first, i, is_rec, j, large, nfields, nminors, np, offset, private_rank, u`; D: `previous, root` | `RecItem(r,j,rule), NestedInner(C,i,j+1,offset,previous+rule)` @r | 0: `NestedRecRule(block,shadows,templates,public_ctors,levels,np,shadow_ctors,source_ctors,ctor_recipes,aliases,targets,aux_types,templates,aux_ctors,ctor_sources,ctor_recipes,shifted,shadow_recs,public_recs,u,count,nminors,is_rec,large,private_rank,hidden,i,r,j,k,nfields,rhs)` |
 | `reverse-nil` | EA: `xs` | `ArrayReverse(xs,xs)` | — |
