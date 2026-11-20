@@ -1,0 +1,109 @@
+{
+  "key_command": "CARGO_TARGET_DIR=/root/vlean/target CARGO_BUILD_JOBS=8 RAYON_NUM_THREADS=8 cargo run --release -p vlean-join --example keys",
+  "pins": {
+    "K": {
+      "cache": [
+        275264102,
+        488625363,
+        39642526,
+        1383566871,
+        1366253783,
+        1834163934,
+        1926291706,
+        355694493
+      ],
+      "pre_hash": [
+        759949816,
+        127543777,
+        131902169,
+        1238353988,
+        1065106210,
+        1355980177,
+        279683713,
+        1495869908
+      ]
+    },
+    "L": {
+      "cache": [
+        667514504,
+        733553722,
+        1622573207,
+        68395303,
+        1384668558,
+        1850093544,
+        619777494,
+        261483136
+      ],
+      "pre_hash": [
+        892085260,
+        622999406,
+        1698641009,
+        287117949,
+        712205073,
+        92404907,
+        798047897,
+        1671240527
+      ]
+    },
+    "J0": {
+      "cache": [
+        1155600413,
+        1537384179,
+        1521237068,
+        1013413186,
+        1555452702,
+        16013359,
+        1557463807,
+        303818471
+      ],
+      "pre_hash": [
+        1929854460,
+        1704305950,
+        1379695190,
+        1826819310,
+        10825288,
+        1344508705,
+        12839905,
+        372360342
+      ]
+    },
+    "J": {
+      "cache": [
+        806430794,
+        1077538467,
+        226330282,
+        919309199,
+        353870990,
+        1798220518,
+        173972236,
+        1191699077
+      ],
+      "pre_hash": [
+        998271216,
+        479479737,
+        1591843406,
+        379032479,
+        1988819754,
+        1471804765,
+        576059015,
+        1327720974
+      ]
+    }
+  },
+  "pinned_export": {
+    "sha256": "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba",
+    "addressed_declarations": 59979,
+    "fields_compared": [
+      "address",
+      "info"
+    ],
+    "command": "cargo test --release -p vlean-verify pinned_init_address_and_info",
+    "results": "   Compiling vlean-verify v0.0.0 (/root/vlean/crates/vlean-verify)\n    Finished `release` profile [optimized + debuginfo] target(s) in 3.83s\n     Running unittests src/lib.rs (target/release/build/vlean-verify/06ee3da3ea1a8a44/out/vlean_verify-06ee3da3ea1a8a44)\n\nrunning 1 test\ntest export::comparison::pinned_init_address_and_info ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 43.71s\n\n     Running unittests src/main.rs (target/release/build/vlean-verify/d7be6fdc8e26dbe0/out/vlean_verify-d7be6fdc8e26dbe0)\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n",
+    "wall_s_including_build": 47.62,
+    "max_rss_kib": 755136
+  },
+  "alternative_kernel": {
+    "command": "systemd-run --scope -q -p MemoryMax=10G -p MemorySwapMax=0 cargo test --release -p vlean-join --lib link_pin_must_match",
+    "result": "test tests::link_pin_must_match_the_kernel_recorded_at_key_generation has been running for over 60 seconds\ntest tests::link_pin_must_match_the_kernel_recorded_at_key_generation ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 17 filtered out; finished in 88.57s\n\n"
+  }
+}

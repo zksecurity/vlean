@@ -4740,6 +4740,22 @@ rebased 158,759-row run reports cells and proof size without a K memory
 peak in section 10.6. Rule mix and padding prevent a guaranteed row
 cutoff. `--memory-mib` sets the K budget and defaults to 10,240.
 
+**Native checks.** The verifier retains the export's term rows in their compact
+serialized form and decodes terms reached by a statement. Its release comparison
+checked both the address and the info digest for all 59,979 declarations addressed
+by the importer in the pinned export, including block members. The test checks the
+file SHA-256 and took 43.71 seconds. Set `VLEAN_INIT_EXPORT` to supply the same
+file at another path. Both readers use `vlean-hash`; the comparison covers their
+mapping from export data into that encoding.
+
+The negative test widens K's range table to 17 bits, extends the honest range
+trace with zero lookup multiplicities and proves `id` with this key. It proves
+L over that proof and J0 over L, verifies the J0 STARK under the production J0
+key, then requires the native root check to return `root key pair at 1`.
+L's pre-hash agrees even though the recorded kernel pair differs. The production
+key tool reproduced all four section 10.13 pairs.
+[Native checks and pins](docs/reports/b4-checks.json)
+
 ## 11. Witness generation
 
 ```
