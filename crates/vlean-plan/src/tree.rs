@@ -344,9 +344,20 @@ impl Manifest {
     }
     /// Return the exhibited entry together with the path for this base occurrence.
     pub fn base_entry_opening(&self, index: usize) -> Result<(Entry, Vec<Step>)> {
+        ensure!(
+            self.after.is_none(),
+            "use a leaf position for an explicit after shape"
+        );
+        self.positional_opening(index, true)
+    }
+    /// Open a leaf by left-to-right position in the complete after tree.
+    pub fn leaf_opening(&self, index: usize) -> Result<(Entry, Vec<Step>)> {
+        self.positional_opening(index, false)
+    }
+    fn positional_opening(&self, index: usize, base_only: bool) -> Result<(Entry, Vec<Step>)> {
         let mut a = Arena::default();
         let (r, base) = a.layout(self)?;
-        let mut stack = vec![base];
+        let mut stack = vec![if base_only { base } else { r }];
         let mut pos = 0;
         while let Some(i) = stack.pop() {
             let n = &a.nodes[i];
@@ -359,7 +370,7 @@ impl Manifest {
                 pos += 1;
             }
         }
-        eyre::bail!("base entry position")
+        eyre::bail!("entry position")
     }
     /// Open any occurrence of the core. Use a positional opening to distinguish duplicates.
     pub fn opening(&self, core: Words) -> Result<Vec<Step>> {

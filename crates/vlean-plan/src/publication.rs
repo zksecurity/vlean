@@ -115,7 +115,13 @@ pub fn compose(dir: &Path, out: &Path, op: Operation<'_>) -> Result<()> {
     let before_id = b.before(&left.manifest)?;
     let mut before = b.tokens(before_id);
     let mut before_root = left.manifest.before_root;
-    let key = match left.proof.public_values[0][0].as_canonical_u32() {
+    let flag = left
+        .proof
+        .public_values
+        .first()
+        .and_then(|m| m.first())
+        .ok_or_eyre("missing proof layer")?;
+    let key = match flag.as_canonical_u32() {
         1 | 2 => &recursive,
         _ => eyre::bail!("expected published join"),
     };
@@ -230,11 +236,18 @@ pub fn compose(dir: &Path, out: &Path, op: Operation<'_>) -> Result<()> {
         Before::Assumptions(&assumptions),
         a.nodes[root].digest,
     )?;
-    fs::create_dir(out)?;
-    publish(&out.join("final.proof"), |w| {
+    let filename = out
+        .file_name()
+        .ok_or_eyre("missing publication directory name")?;
+    let mut staged_name = filename.to_owned();
+    staged_name.push(format!(".partial-{}", std::process::id()));
+    let staged = out.with_file_name(staged_name);
+    fs::create_dir(&staged)?;
+    publish(&staged.join("final.proof"), |w| {
         Ok(w.write_all(&proof.encode_to_vec()?)?)
     })?;
-    publish(&out.join("manifest.json"), |w| {
+    publish(&staged.join("manifest.json"), |w| {
         Ok(serde_json::to_writer(w, &m)?)
-    })
+    })?;
+    Ok(fs::rename(staged, out)?)
 }

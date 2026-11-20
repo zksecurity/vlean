@@ -119,7 +119,9 @@ fn run() -> Result<()> {
             let m: Manifest = serde_json::from_reader(File::open(arg(&mut args, "manifest")?)?)?;
             let position = arg(&mut args, "batch index or base")?;
             let index: usize = arg(&mut args, "entry")?.parse()?;
-            let (e, path) = if position == "base" {
+            let (e, path) = if position == "leaf" {
+                m.leaf_opening(index)?
+            } else if position == "base" {
                 m.base_entry_opening(index)?
             } else {
                 let batch = position.parse::<usize>()?;

@@ -877,7 +877,7 @@ whole batch occurrence it recognizes, including duplicates. Other retained
 leaves carry their full entries. A composed publication may contain only
 individual entries or E, with zero whole batches. The expanded before tree
 remains available independently. Rebuild both roots and compute a path by
-batch position, or by left-to-right leaf position with `opening MANIFEST base I`
+batch position, or by left-to-right leaf position with `opening MANIFEST leaf I`
 for the explicit after shape.
 
 The command lines below take publication directories containing `final.proof`
