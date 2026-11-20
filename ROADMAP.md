@@ -613,7 +613,12 @@ Sections 10.12 and 10.13 record the two implementations and their measurements.
       measurements in `docs/reports/recorder-profile.md` do not set those budgets.
 - [ ] Optimizations chosen from step 5's measurements: interactions per row, lazy import binding,
       cheaper digests, hot-table splitting, a restricted `DefEq` transitivity if needed.
-- [ ] Optimize repeated judgment conclusions (no judgment memo or failure cache), unbounded attempt/rollback search (live-row caps bound neither time nor total work; selected mode defaults to no cap), and `Materializer::slot` scanning every rule row per slot; 80-certificate audit: 82.7% repeated ranked conclusions, `IsLongestMatchAt.sliceTo`: 42,811 ranked rows / 1,179 distinct conclusions; 75 unused ranked rows measure reachability, not redundancy.
+- [ ] Optimize attempt and rollback search and the scan of rule rows per slot in
+  `Materializer::slot`. Live-row caps bound neither time nor total work. Selected
+  mode defaults to no cap. The historical 80-certificate audit found 82.7% repeated
+  ranked conclusions. `IsLongestMatchAt.sliceTo` had 42,811 ranked rows and 1,179
+  distinct conclusions. Its 75 unused ranked rows measured reachability. S3 above
+  addresses conclusion reuse across the certificate.
 - [ ] GPU proving.
 
 ## Milestones
