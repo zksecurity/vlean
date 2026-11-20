@@ -5033,6 +5033,25 @@ fields in a metadata block immediately after H(70,numRules). The latter
 costs one more permutation per INFO_REC and preserves scalar ranges.
 Neither choice changes the Lean judgments. The choice is pending.
 
+The rule-opening supplement independently checked `block-type`, direct and
+family admission, nested spec, seal and publication, and recursor imports.
+It found no need to change a Lean judgment. A reusable block opening must
+bind (root,u,params,count), enforce exactly one increment per member spec,
+and require its terminal index to equal count. The reference checker checks
+the same list length. Nested spec rows derive counts from their context or
+carry them explicitly from initialization to the terminal demand. The review
+confirmed the fixed-count versus freely chosen-count distinction and referred
+INFO_REC to the owner. Its proposed narrower counts or mandatory type opening
+would change accepted inputs and are outside the authorized hash-premise edits.
+
+For the v2 findings, the native consumer checks every allowed axiom address.
+The local set ambiguity by itself does not show acceptance under an honest
+allowlist. A collision of two different canonical Nat literals would also
+propagate to statement digests under substitution. This is a conditional
+consequence of an estimated computation. No such literals, false theorem
+or proof were produced. For 15–21 digits the additional padding cost depends
+on the actual number of missing digits; it is not one uniform work estimate.
+
 ## 11. Witness generation
 
 ```
