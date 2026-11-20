@@ -120,3 +120,21 @@ The pipeline saved 450.55 seconds (14.8%). Its comparison excludes the separate 
 The first S3 plan charged each unit its standalone rows and expressions. Its 17 packed batches used 130,009–171,860 rows apiece. The refilled planner produced 12 batches and 2,575,267 rows for exactly the same 3,450 units and 3,911 export addresses. Eleven batches used 193,581–243,798 rows. The last used 103,030. Eight candidate groups exceeded the 10,240 MiB ceiling on actual K trace padding, with estimates from 10,279 to 10,829 MiB. [Per-batch rows, memory estimates and rejected trials](certificate-reuse/matched-plans.json).
 
 The planner charges the full cost of the largest singleton in each dimension and three quarters of the remaining work when proposing an initial group. After a successful replay it can extend the measured group and replay once more. A failed trial can try a shorter prefix. The dependency-ordered final pass reuses checked boundaries and tests every external import. A preliminary version started from conservative singleton sums and used two refill rounds. It took 486.97 s and produced 13 batches with 2,577,077 rows. The final planner took 452.52 s with a peak RSS of 2,202,540 KiB, against 247.53 s and 1,796,108 KiB before refilling. Both S3 planner timings used eight Rayon threads on CPUs 8–15.
+
+## Cold pipeline with refilled batches
+
+The 12-batch run took 1,797.41 s (29.96 min) with eight Rayon threads on CPUs 8–15. This saved 798.08 s against the 17-batch recorder run and 1,248.63 s against S2. Including measured planning, the three wall times were 3,328.90 s for S2, 2,843.02 s for the initial S3 plan and 2,249.93 s after refilling. The largest K worker used 7.71 GiB under the 10 GiB ceiling. All jobs began with empty stage caches. The final proof and each of the three default-mode theorem openings verified with an empty before basis. The verifier rejected the mismatched theorem address. [Verified openings, timings and peak bytes](certificate-reuse/refilled-strict-proof.json).
+
+| Stage at eight Rayon threads | S2 seconds | Initial S3 seconds | Refilled S3 seconds |
+|---|---:|---:|---:|
+| Plan | 282.86 | 247.53 | 452.52 |
+| Certificate | 395.37 | 343.99 | 250.49 |
+| Kernel | 1,154.43 | 933.42 | 676.32 |
+| Link | 712.07 | 589.04 | 404.87 |
+| Join | 756.99 | 705.96 | 446.94 |
+| Final verification | 10.34 | 10.42 | 10.21 |
+| Cold pipeline | 3,046.04 | 2,595.49 | 1,797.41 |
+
+The independent reader found zero repeated conclusions among 2,575,267 rows. The highest rank was 3,511 (12 bits). Rerunning the recorder on these twelve groups reproduced every certificate supplied to K. Emission took 188.42 s in total on CPUs 0–7 with eight Rayon threads, sharing those CPUs with native coverage workers. [Per-rule census](certificate-reuse/refilled-after-by-rule.ndjson.gz) and [per-batch emission measurements](certificate-reuse/batch-emission.json).
+
+The final proof occupies 430,122 bytes. Its after root is `[247881354,1791878664,28894453,453837237,1405060766,1872678062,1207441629,1347070253]`. The public addresses match the earlier plans. The changed batch boundaries determine the new commitment tree.

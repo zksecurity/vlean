@@ -5640,6 +5640,12 @@ last batch. Eight larger candidate groups exceeded the 10,240 MiB padded-cell
 ceiling. Planning took 452.52 s with eight Rayon threads, compared with
 247.53 s for the 17-batch plan. [Matched batch measurements](docs/reports/certificate-reuse/matched-plans.json).
 
+The refilled cold pipeline took 1,797.41 s (29.96 min) with eight Rayon threads.
+Including the plan gives 37.50 minutes, compared with 47.38 before refill
+and 55.48 in S2. The verifier accepted the same three theorem openings under
+the default policy. The twelve certificates contained zero repeated conclusions
+and reached rank 3,511. [Refilled proof record](docs/reports/certificate-reuse/refilled-strict-proof.json).
+
 ## 11. Witness generation
 
 ```
