@@ -119,6 +119,7 @@ impl KernelCircuit {
         );
         specs.extend(rule::admission_airs());
         specs.push(rule::admission_spans());
+        specs.push(hash_air::block_spec_prefix());
         Self {
             tables: groups::tables(specs, groups),
             poseidon: Poseidon2SubChip::new(Poseidon2Config::default().constants),

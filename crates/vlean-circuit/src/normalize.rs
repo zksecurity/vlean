@@ -227,7 +227,7 @@ pub(crate) fn certificate(mut cert: Certificate) -> Result<Certificate> {
                 FieldType::LevelArray => &la,
                 FieldType::Slot => &sl,
                 FieldType::AxiomSet => &ax,
-                FieldType::Natural | FieldType::Digest => continue,
+                FieldType::Natural | FieldType::Digest | FieldType::Digests => continue,
             };
             let Field::Integer(value) = rule.fields.get_mut(name).expect("validated field") else {
                 unreachable!()

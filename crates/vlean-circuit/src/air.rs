@@ -79,6 +79,7 @@ pub(crate) enum Bus {
     CtorField,
     BlockHash,
     BlockIndex,
+    BlockSpecPrefix,
     IndArgs,
     IndApp,
     AdmissionSpan,
@@ -269,6 +270,13 @@ impl Sub for E {
 }
 
 pub(crate) type D = [E; 8];
+pub(crate) fn header(tag: u32, scalars: &[E]) -> D {
+    let mut out = zeros();
+    out[0] = c(tag);
+    out[1..1 + scalars.len()].clone_from_slice(scalars);
+    out
+}
+
 pub(crate) fn zeros() -> D {
     std::array::from_fn(|_| c(0))
 }
@@ -625,16 +633,11 @@ impl Spec {
     }
 
     pub fn tagged(&mut self, gate: &E, tag: u32, scalars: &[E], payload: &[D]) -> D {
-        let mut header = zeros();
-        header[0] = c(tag);
-        header[1..1 + scalars.len()].clone_from_slice(scalars);
-        let chain = match payload.split_first() {
-            None => zeros(),
-            Some((first, rest)) => rest.iter().fold(first.clone(), |acc, child| {
-                self.compress(gate, acc, child.clone())
-            }),
-        };
-        self.compress(gate, header, chain)
+        let initial = header(tag, scalars);
+        if payload.is_empty() {
+            return self.compress(gate, initial, zeros());
+        }
+        payload.iter().fold(initial, |state, child| self.compress(gate, state, child.clone()))
     }
 
     /// Canonical 31-bit decomposition of a field element for lexicographic digest order.

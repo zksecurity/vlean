@@ -11,12 +11,12 @@ mod scan;
 impl Rule<'_> {
     pub(super) fn block_type(&mut self) {
         let [ind, i, count, u, params] = ["c", "i", "count", "u", "params"].map(|key| self.n(key));
-        let chain = self.s.digest("chain");
-        let root = self.s.tagged(
-            &self.g,
-            tag::ADDR_BLOCK,
-            &[u.clone(), params.clone(), count.clone()],
-            &[chain],
+        let root = self.s.digest("root");
+        self.need(
+            Bus::BlockSpecPrefix,
+            [u.clone(), params.clone(), count.clone(), count.clone()]
+                .into_iter()
+                .chain(root.clone()),
         );
         self.lt(i.clone(), count.clone());
         let member = slot(&mut self.s, &self.g, ind.clone());

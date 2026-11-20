@@ -339,13 +339,8 @@ impl Rule<'_> {
         self.need(Bus::LocalsAfter, [minors, bound]);
 
         let chain = self.s.digest("group-spec");
-        let root = self.s.tagged(
-            &self.g,
-            tag::ADDR_BLOCK,
-            &[u.clone(), nparams.clone(), count.clone()],
-            std::slice::from_ref(&chain),
-        );
-        let context = self.family_group_context(root);
+        let initial = crate::air::header(tag::ADDR_BLOCK, &[u.clone(), nparams.clone(), count.clone()]);
+        let context = self.family_group_context(chain.clone());
         let recursive = self.s.flag(&self.g, "group-recursive");
         let erasable = self.s.flag(&self.g, "group-erasable");
         self.s.provide_once(
@@ -355,7 +350,7 @@ impl Rule<'_> {
                 c(0),
                 c(0),
                 [c(0), c(1)],
-                std::array::from_fn(|_| c(0)),
+                initial,
                 c(0),
             ),
             self.g.clone(),
@@ -550,12 +545,6 @@ impl Rule<'_> {
         let [recursive, erasable, nullary] =
             ["recursive", "erasable", "nullary"].map(|key| self.s.flag(&self.g, key));
         let [spec_chain, rule_chain] = ["spec-chain", "rule-chain"].map(|key| self.s.digest(key));
-        let spec = self.s.tagged(
-            &self.g,
-            tag::IND_SPEC,
-            std::slice::from_ref(&nctors),
-            std::slice::from_ref(&spec_chain),
-        );
         let root = self.s.digest("root");
         let group = self.family_group_context(root.clone());
         let global_rec = self.s.flag(&self.g, "group-recursive");
@@ -572,7 +561,7 @@ impl Rule<'_> {
                 &context,
                 nctors.clone(),
                 [recursive.clone(), erasable.clone(), nullary.clone()],
-                spec_chain,
+                spec_chain.clone(),
                 rule_chain.clone(),
                 member_ax.clone(),
             ),
@@ -594,13 +583,7 @@ impl Rule<'_> {
                 prior_ax.clone(),
             ),
         );
-        let is_first = self.s.is_zero(&self.g, i.clone());
-        let merged = self.s.compress(&self.g, prior_spec, spec.clone());
-        let next_spec = std::array::from_fn(|limb| {
-            let left = self.s.and(is_first.clone(), spec[limb].clone());
-            let right = self.s.and(c(1) - is_first.clone(), merged[limb].clone());
-            left + right
-        });
+        let next_spec = self.s.compress(&self.g, prior_spec, spec_chain);
         let flags = [
             self.bit_or(prior_rec, recursive),
             self.s.and(prior_erasable, erasable),
@@ -651,8 +634,22 @@ impl Rule<'_> {
         self.s.digest_eq(&self.g, &rec.name, &rec_name);
 
         let ind_block = self.relative_type(ind.ty.clone(), "ind-block");
-        let initial_spec = self.s.compress(&self.g, ind.name.clone(), ind_block);
-        let initial_rules = self.s.record(Bus::ExprHash, rec.ty.clone(), &self.g);
+        let initial_spec = self.s.tagged(&self.g, tag::IND_SPEC, std::slice::from_ref(&nctors), &[ind.name.clone(), ind_block]);
+        let rec_ty = self.s.record(Bus::ExprHash, rec.ty.clone(), &self.g);
+        let initial_rules = self.s.tagged(
+            &self.g,
+            tag::INFO_REC,
+            &[
+                rec.u.clone(),
+                nparams.clone(),
+                nidx.clone(),
+                count.clone(),
+                nminors.clone(),
+                k.clone(),
+                nctors.clone(),
+            ],
+            &[rec_ty],
+        );
         let initial_ax = self.block_axioms(ind.ty.clone());
         self.give(
             Bus::FamilyChain,
@@ -679,20 +676,7 @@ impl Rule<'_> {
             ],
             &[ih],
         );
-        let ri = self.s.tagged(
-            &self.g,
-            tag::INFO_REC,
-            &[
-                rec.u.clone(),
-                nparams.clone(),
-                nidx.clone(),
-                count.clone(),
-                nminors.clone(),
-                k.clone(),
-                nctors.clone(),
-            ],
-            &[rule_chain],
-        );
+        let ri = rule_chain;
         self.conclusion(
             Bus::RecData,
             [

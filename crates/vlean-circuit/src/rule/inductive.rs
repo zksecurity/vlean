@@ -22,7 +22,9 @@ impl Rule<'_> {
             &[ind.name.clone(), ty.clone()],
         );
         let rec_ty = self.s.record(Bus::ExprHash, rec.ty.clone(), &self.g);
-        self.publish_inductive((id, ind, ty), (rec_id, rec, rec_ty), spec, c(0), c(0), c(0));
+        let rec_info = self.s.tagged(&self.g, tag::INFO_REC,
+            &[rec.u.clone(), c(0), c(0), c(1), c(0), c(0), c(0)], &[rec_ty]);
+        self.publish_inductive((id, ind, ty), (rec_id, rec, rec_info), spec, c(0), c(0), c(0));
     }
 
     // Checks the declarations and the first (motive) binder.
@@ -73,7 +75,7 @@ impl Rule<'_> {
     fn publish_inductive(
         &mut self,
         (id, ind, ty): (E, Slot, D),
-        (rec_id, rec, rec_chain): (E, Slot, D),
+        (rec_id, rec, rec_info): (E, Slot, D),
         spec: D,
         minors: E,
         recursive: E,
@@ -94,20 +96,6 @@ impl Rule<'_> {
         self.conclusion(
             Bus::IndData,
             [id.clone(), c(0), c(0), minors.clone(), recursive],
-        );
-        let rec_info = self.s.tagged(
-            &self.g,
-            tag::INFO_REC,
-            &[
-                rec.u.clone(),
-                c(0),
-                c(0),
-                c(1),
-                minors.clone(),
-                k.clone(),
-                minors.clone(),
-            ],
-            &[rec_chain],
         );
         self.conclusion(Bus::RecData, [rec_id.clone(), minors + c(1), c(0)]);
         let has_k = self.s.and(self.g.clone(), k);
@@ -219,21 +207,15 @@ impl Rule<'_> {
             Bus::DirectPrefix,
             self.direct_key(major.clone(), c(u32::from(prop)))
                 .into_iter()
-                .chain([ctors.clone(), rules, result, recursive.clone()])
+                .chain([k.clone(), ctors.clone(), rules, result, recursive.clone()])
                 .chain(spec_chain.clone())
                 .chain(rule_chain.clone()),
         );
         let ty = self.s.record(Bus::ExprHash, ind.ty.clone(), &self.g);
-        let spec = self.s.tagged(
-            &self.g,
-            tag::IND_SPEC,
-            std::slice::from_ref(&n),
-            &[spec_chain],
-        );
         let block = self.publish_inductive(
             (id.clone(), ind, ty),
             (rec_id, rec, rule_chain),
-            spec,
+            spec_chain,
             n,
             recursive,
             k,
@@ -271,13 +253,17 @@ impl Rule<'_> {
         let [motive, cursor, _] = self.ex(rec.ty.clone(), PI, &[]).fields;
         let [major, ..] = self.ex(motive, PI, &[]).fields;
         let ty = self.s.record(Bus::ExprHash, ind.ty, &self.g);
-        let specs = self.s.compress(&self.g, ind.name, ty);
-        let rules: D = self.s.record(Bus::ExprHash, rec.ty, &self.g);
+        let [_, _, _, count, ..] = self.ea(self.n("ctors"));
+        let k = self.s.input("hash-k");
+        let specs = self.s.tagged(&self.g, tag::IND_SPEC, std::slice::from_ref(&count), &[ind.name, ty]);
+        let rec_ty = self.s.record(Bus::ExprHash, rec.ty, &self.g);
+        let rules = self.s.tagged(&self.g, tag::INFO_REC,
+            &[rec.u, c(0), c(0), c(1), count.clone(), k.clone(), count], &[rec_ty]);
         self.give(
             Bus::DirectPrefix,
             self.direct_key(major, self.n("prop"))
                 .into_iter()
-                .chain([p, p_rules, cursor, c(0)])
+                .chain([k, p, p_rules, cursor, c(0)])
                 .chain(specs)
                 .chain(rules),
         );
@@ -404,11 +390,12 @@ impl Rule<'_> {
             self.eq(prop.clone(), c(0));
         }
         let key = self.direct_key(major, prop);
+        let hash_k = self.s.input("hash-k");
         self.need(
             Bus::DirectPrefix,
             key.clone()
                 .into_iter()
-                .chain([p, pr, cursor, previous_recursive.clone()])
+                .chain([hash_k.clone(), p, pr, cursor, previous_recursive.clone()])
                 .chain(spec_chain.clone())
                 .chain(rule_chain.clone()),
         );
@@ -460,7 +447,7 @@ impl Rule<'_> {
         self.give(
             Bus::DirectPrefix,
             key.into_iter()
-                .chain([next, nr, rest, recursive])
+                .chain([hash_k, next, nr, rest, recursive])
                 .chain(spec_chain)
                 .chain(rule_chain),
         );

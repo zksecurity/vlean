@@ -33,7 +33,7 @@ pub(crate) fn build(schema: &RuleSchema) -> Option<Spec> {
     let g = s.valid.clone();
     let mut scalars = BTreeMap::new();
     for (name, kind) in &schema.fields {
-        if *kind == FieldType::Digest {
+        if matches!(kind, FieldType::Digest | FieldType::Digests) {
             continue;
         }
         let field = s.input(name);
@@ -57,7 +57,7 @@ pub(crate) fn build(schema: &RuleSchema) -> Option<Spec> {
                 s.record::<10>(Bus::AxiomSet, field.clone(), &g);
             }
             FieldType::Natural => s.range(&g, field.clone()),
-            FieldType::Digest => unreachable!(),
+            FieldType::Digest | FieldType::Digests => unreachable!(),
         }
         scalars.insert(name.as_str(), field);
     }

@@ -36,10 +36,13 @@ impl Rule<'_> {
         let fact = |extra: Vec<E>| Self::with(&context, extra);
         match form {
             "nil" => {
+                let [_, _, _, count, ..] = self.ea(block);
+                let [_, _, _, u, _] = self.la(levels);
+                let initial = crate::air::header(tag::ADDR_BLOCK, &[u, np, count]);
                 let message = fact(
                     [c(0), c(0)]
                         .into_iter()
-                        .chain([0; 8].map(c))
+                        .chain(initial)
                         .chain([c(0)])
                         .collect(),
                 );
@@ -63,9 +66,9 @@ impl Rule<'_> {
                 if form == "ctor-nil" {
                     self.eq(parent, member);
                     self.eq(slot.kind, c(IND));
-                    let chain = self.s.compress(&self.g, slot.name, relative);
+                    let chain = self.s.tagged(&self.g, tag::IND_SPEC, &[self.n("nctors")], &[slot.name, relative]);
                     let message = fact(
-                        [i, offset, c(0)]
+                        [i, offset, self.n("nctors"), c(0)]
                             .into_iter()
                             .chain(chain)
                             .chain([own])
@@ -77,7 +80,7 @@ impl Rule<'_> {
                     let previous = self.s.digest("previous");
                     let prior = self.s.input("previous-axioms");
                     let premise = fact(
-                        [i.clone(), offset.clone(), j.clone()]
+                        [i.clone(), offset.clone(), self.n("nctors"), j.clone()]
                             .into_iter()
                             .chain(previous.clone())
                             .chain([prior.clone()])
@@ -95,7 +98,7 @@ impl Rule<'_> {
                     let chain = self.s.compress(&self.g, previous, slot.name);
                     let chain = self.s.compress(&self.g, chain, relative);
                     let message = fact(
-                        [i, offset, j + c(1)]
+                        [i, offset, self.n("nctors"), j + c(1)]
                             .into_iter()
                             .chain(chain)
                             .chain([next])
@@ -139,26 +142,14 @@ impl Rule<'_> {
                     3,
                     Bus::NestedCtorSpec,
                     fact(
-                        [i.clone(), offset, nctors.clone()]
+                        [i.clone(), offset, nctors.clone(), nctors.clone()]
                             .into_iter()
                             .chain(ctor_spec.clone())
                             .chain([member_ax.clone()])
                             .collect(),
                     ),
                 );
-                let member = self.s.tagged(
-                    &self.g,
-                    tag::IND_SPEC,
-                    std::slice::from_ref(&nctors),
-                    &[ctor_spec],
-                );
-                let merged = self.s.compress(&self.g, previous, member.clone());
-                let is_first = self.s.is_zero(&self.g, i.clone());
-                let chain: D = std::array::from_fn(|limb| {
-                    let left = self.s.and(is_first.clone(), member[limb].clone());
-                    let right = self.s.and(c(1) - is_first.clone(), merged[limb].clone());
-                    left + right
-                });
+                let chain = self.s.compress(&self.g, previous, ctor_spec);
                 self.need(Bus::AxiomUnion, [next_ax.clone(), prior, member_ax, c(0)]);
                 let message = fact(
                     [i + c(1), next]
@@ -174,7 +165,6 @@ impl Rule<'_> {
                 let ax = self.s.input("block-axioms");
                 let [_, _, _, count, ..] = self.ea(block);
                 let [_, _, _, ctors, ..] = self.ea(public_ctors);
-                let [_, _, _, u, _] = self.la(levels);
                 self.premise(0, Bus::NestedCompiled, context.clone());
                 self.premise(
                     1,
@@ -187,12 +177,9 @@ impl Rule<'_> {
                             .collect(),
                     ),
                 );
-                let root = self
-                    .s
-                    .tagged(&self.g, tag::ADDR_BLOCK, &[u, np, count], &[chain]);
                 self.conclusion(
                     Bus::NestedRoot,
-                    fact(root.into_iter().chain([ax]).collect()),
+                    fact(chain.into_iter().chain([ax]).collect()),
                 );
             }
             _ => unreachable!("nested specification rule {form}"),
@@ -229,18 +216,13 @@ impl Rule<'_> {
         let chain = self.s.digest("chain");
         let [_, _, _, types, ..] = self.ea(block.clone());
         let [_, _, _, universes, _] = self.la(self.n("levels"));
-        let address = self.s.tagged(
-            &self.g,
-            tag::ADDR_BLOCK,
-            &[universes, self.n("np"), types],
-            std::slice::from_ref(&chain),
-        );
-        self.s.digest_eq(&self.g, &address, &root);
+        let initial = crate::air::header(tag::ADDR_BLOCK, &[universes, self.n("np"), types]);
+        self.s.digest_eq(&self.g, &chain, &root);
         self.s.provide_once(
             Bus::NestedOuter,
             Self::with(
                 &context,
-                [c(0), c(0), c(0)].into_iter().chain([0; 8].map(c)),
+                [c(0), c(0), c(0)].into_iter().chain(initial),
             ),
             self.g.clone(),
         );
@@ -307,25 +289,13 @@ impl Rule<'_> {
                         Bus::NestedCtorSpec,
                         Self::with(
                             &self.nested_block_context(),
-                            [i.clone(), offset.clone(), nctors.clone()]
+                            [i.clone(), offset.clone(), nctors.clone(), nctors.clone()]
                                 .into_iter()
                                 .chain(ctor_spec.clone())
                                 .chain([ctor_ax]),
                         ),
                     );
-                    let member = self.s.tagged(
-                        &self.g,
-                        tag::IND_SPEC,
-                        std::slice::from_ref(&nctors),
-                        &[ctor_spec],
-                    );
-                    let merged = self.s.compress(&self.g, spec, member.clone());
-                    let is_first = self.s.is_zero(&self.g, i.clone());
-                    let next: D = std::array::from_fn(|limb| {
-                        let left = self.s.and(is_first.clone(), member[limb].clone());
-                        let right = self.s.and(c(1) - is_first.clone(), merged[limb].clone());
-                        left + right
-                    });
+                    let next = self.s.compress(&self.g, spec, ctor_spec);
                     (offset.clone() + nctors.clone(), next)
                 } else {
                     (offset.clone(), spec)
@@ -342,11 +312,25 @@ impl Rule<'_> {
                 );
                 let rec = slot(&mut self.s, &self.g, rec_id.clone());
                 let rec_ty: D = self.s.record(Bus::ExprHash, rec.ty.clone(), &self.g);
+                let seed = self.s.tagged(
+                    &self.g,
+                    tag::INFO_REC,
+                    &[
+                        rec.u.clone(),
+                        np.clone(),
+                        ni.clone(),
+                        count.clone(),
+                        nminors.clone(),
+                        c(0),
+                        nctors.clone(),
+                    ],
+                    &[rec_ty],
+                );
                 self.s.provide_once(
                     Bus::NestedInner,
                     Self::with(
                         &context,
-                        [i.clone(), c(0), offset.clone()].into_iter().chain(rec_ty),
+                        [i.clone(), c(0), offset.clone()].into_iter().chain(seed),
                     ),
                     self.g.clone(),
                 );
@@ -372,25 +356,11 @@ impl Rule<'_> {
                     self.auxiliary_recursor_name(i.clone() - original_types + c(1), &source.name)
                 };
                 self.s.digest_eq(&self.g, &rec.name, &name);
-                let info = self.s.tagged(
-                    &self.g,
-                    tag::INFO_REC,
-                    &[
-                        rec.u.clone(),
-                        np.clone(),
-                        ni.clone(),
-                        count.clone(),
-                        nminors.clone(),
-                        c(0),
-                        nctors.clone(),
-                    ],
-                    &[rules],
-                );
                 self.conclusion(
                     Bus::RecData,
                     [rec_id.clone(), np.clone() + count + nminors, ni.clone()],
                 );
-                self.publish_family_member(rec_id, rec, 2, c(0), &root, info);
+                self.publish_family_member(rec_id, rec, 2, c(0), &root, rules);
                 if original {
                     self.eq(source.kind.clone(), c(IND));
                     self.eq(source.u.clone(), u.clone());

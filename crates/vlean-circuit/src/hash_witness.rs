@@ -22,7 +22,7 @@ pub(crate) enum Node {
 pub(crate) struct Hashes<'a> {
     pub cert: &'a Certificate,
     pub values: FxHashMap<Node, Digest>,
-    pub chains: FxHashMap<Id, Digest>,
+    pub chains: FxHashMap<(Id, u64), (Digest, Digest)>,
     pub declarations: FxHashMap<Id, AddrInfo>,
     pub direct: Vec<DirectBlock>,
     pub families: FxHashMap<(Id, u64), FamilyBlock>,
@@ -341,19 +341,7 @@ impl<'a> Hashes<'a> {
                     let Field::Digest(rules) = row.fields["rules"] else {
                         unreachable!("normalized recursor rule chain")
                     };
-                    let header = hash::header(
-                        hash::tag::INFO_REC,
-                        &[
-                            slot.u,
-                            n("np"),
-                            n("ni"),
-                            n("count"),
-                            n("nminors"),
-                            0,
-                            n("nctors"),
-                        ],
-                    )?;
-                    hash::compress(&header, &digest(rules)?)
+                    digest(rules)?
                 }
             };
             let address = self.values[&Node::Address(id)];
@@ -444,7 +432,7 @@ impl<'a> Hashes<'a> {
         }
 
         let mut state = GroupState {
-            spec: hash::ZERO,
+            spec: hash::header(hash::tag::ADDR_BLOCK, &[u, params, count])?,
             recursive: false,
             erasable: true,
         };
@@ -454,9 +442,11 @@ impl<'a> Hashes<'a> {
         for (i, (member, spec)) in members.iter().zip(specs).enumerate() {
             let rec = slot(rule_id(member, "r"));
             self.compute(Node::Expr(rec.ty))?;
+            let nctors = spec.ctors.len() as u64;
+            let nidx = array_len(rule_id(member, "indices"));
             let mut chain = FamilyState {
-                spec: hash::compress(&spec.name, &spec.ty),
-                rules: self.values[&Node::Expr(rec.ty)],
+                spec: hash::hash_tagged(hash::tag::IND_SPEC, &[nctors], &[spec.name, spec.ty])?,
+                rules: hash::hash_tagged(hash::tag::INFO_REC, &[rec.u, params, nidx, count, minors, rule_id(member, "has_k"), nctors], &[self.values[&Node::Expr(rec.ty)]])?,
                 flags: [false, true, true],
             };
             let mut states = vec![chain];
@@ -491,11 +481,7 @@ impl<'a> Hashes<'a> {
                 )?;
                 self.declarations.insert(id, AddrInfo { address, info });
             }
-            state.spec = if i == 0 {
-                spec_hash
-            } else {
-                hash::compress(&state.spec, &spec_hash)
-            };
+            state.spec = hash::compress(&state.spec, &spec_hash);
             state.recursive |= chain.flags[0];
             state.erasable &= chain.flags[1];
             group.push(state);
@@ -557,6 +543,19 @@ impl<'a> Hashes<'a> {
     }
     fn levels(&self, id: Id) -> &vlean_cert::LevelArray {
         &self.cert.stores.level_arrays.rows[id as usize].node
+    }
+
+    /// Collect the snoc path to the list's nil row, retaining store ids for lookup rows.
+    fn level_path(&self, mut id: Id) -> Result<(Id, Vec<(Id, Id)>)> {
+        let mut path = Vec::new();
+        let mut seen = FxHashSet::default();
+        while let ArrayNode::Snoc { prefix, entry } = self.levels(id).node {
+            ensure!(seen.insert(id), "cyclic level list");
+            path.push((id, entry));
+            id = prefix;
+        }
+        path.reverse();
+        Ok((id, path))
     }
 
     fn compute(&mut self, root: Node) -> Result<()> {
@@ -622,10 +621,7 @@ impl<'a> Hashes<'a> {
                     vec![Node::Level(left), Node::Level(right)]
                 }
             },
-            Node::Levels(id) => match self.levels(id).node {
-                ArrayNode::Nil => vec![],
-                ArrayNode::Snoc { prefix, entry } => vec![Node::Levels(prefix), Node::Level(entry)],
-            },
+            Node::Levels(id) => self.level_path(id)?.1.into_iter().map(|(_, entry)| Node::Level(entry)).collect(),
             Node::BlockExpr(block, expr) => match *self.expr(expr) {
                 ExprNode::Const { slot, levels } => {
                     let index = self.block_index(block, slot)?;
@@ -772,21 +768,20 @@ impl<'a> Hashes<'a> {
                 LevelNode::Imax { left, right } => hash::level_imax(l(left), l(right)),
             },
             Node::Levels(id) => {
-                let node = self.levels(id);
-                let chain = match node.node {
-                    ArrayNode::Nil => hash::ZERO,
-                    ArrayNode::Snoc { prefix, entry } => {
-                        let item = *l(entry);
-                        if self.levels(prefix).len == 0 {
-                            item
-                        } else {
-                            hash::compress(&self.chains[&prefix], &item)
-                        }
-                    }
+                let (nil, path) = self.level_path(id)?;
+                let total = self.levels(id).len;
+                let mut state = if total == 0 {
+                    hash::level_list(&[])?
+                } else {
+                    hash::header(hash::tag::LEVEL_LIST, &[total])?
                 };
-                let result = hash::hash_tagged(hash::tag::LEVEL_LIST, &[node.len], &[chain])?;
-                self.chains.insert(id, chain);
-                result
+                self.chains.insert((nil, total), (hash::ZERO, state));
+                for (prefix, item) in path {
+                    let next = hash::compress(&state, &self.values[&Node::Level(item)]);
+                    self.chains.insert((prefix, total), (state, next));
+                    state = next;
+                }
+                state
             }
         })
     }

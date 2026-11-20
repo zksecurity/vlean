@@ -98,13 +98,14 @@ pub(crate) fn literal_hash() -> Spec {
     s.lt(&long, c(INLINE as u32), count.clone());
     s.le(&short, count.clone(), c(INLINE as u32));
     let chain = s.digest("chain");
-    s.digest_eq(&short, &chain, &zeros());
+    let inline = s.compress(&short, header.clone(), zeros());
+    s.digest_eq(&short, &chain, &inline);
     s.lookup(
         Bus::LiteralChunks,
-        [id.clone(), count].into_iter().chain(chain.clone()),
+        [id.clone(), count].into_iter().chain(header).chain(chain.clone()),
         long,
     );
-    let computed = s.compress(&g, header, chain);
+    let computed = chain;
     s.lookup(
         Bus::LiteralCommit,
         std::iter::once(id.clone()).chain(computed.clone()),
@@ -144,16 +145,17 @@ pub(crate) fn literal_chunk() -> Spec {
     let first = s.is_zero(&g, start.clone() - c(INLINE as u32));
     let base = s.and(g.clone(), first);
     let more = g.clone() - base.clone();
+    let header = s.digest("header");
     let previous = s.digest("previous");
     s.lookup(
         Bus::LiteralChunks,
-        [id.clone(), start].into_iter().chain(previous.clone()),
+        [id.clone(), start].into_iter().chain(header.clone()).chain(previous.clone()),
         more.clone(),
     );
     let acc = s.digest("chain");
-    s.digest_eq(&base, &acc, &chunk);
-    let next = s.compress(&more, previous, chunk);
-    s.digest_eq(&more, &acc, &next);
-    s.provide_once(Bus::LiteralChunks, [id, end].into_iter().chain(acc), g);
+    s.digest_eq(&base, &previous, &header);
+    let next = s.compress(&g, previous, chunk);
+    s.digest_eq(&g, &acc, &next);
+    s.provide_once(Bus::LiteralChunks, [id, end].into_iter().chain(header).chain(acc), g);
     s
 }

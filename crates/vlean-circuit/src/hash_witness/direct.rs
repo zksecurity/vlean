@@ -123,7 +123,8 @@ impl DirectBlock {
             })
             .collect::<Result<Vec<_>>>()?;
 
-        let mut spec_chain = hash::compress(&ind_name, &ind_hash);
+        let count = constructors.len() as u64;
+        let mut spec_chain = hash::hash_tagged(hash::tag::IND_SPEC, &[count], &[ind_name, ind_hash])?;
         let mut before = Vec::with_capacity(constructors.len());
         let mut recursive = false;
         for ctor in &constructors {
@@ -140,9 +141,7 @@ impl DirectBlock {
             spec_chain = hash::compress(&hash::compress(&spec_chain, &ctor.name), &relative);
             recursive |= ctor.recursive;
         }
-        let count = constructors.len() as u64;
-        let spec = hash::hash_tagged(hash::tag::IND_SPEC, &[count], &[spec_chain])?;
-        let block = hash::hash_tagged(hash::tag::ADDR_BLOCK, &[ind.u, 0, 1], &[spec])?;
+        let block = hash::hash_tagged(hash::tag::ADDR_BLOCK, &[ind.u, 0, 1], &[spec_chain])?;
 
         let mut publish = |id, role, index| {
             let address = hash::member_address(&block, role, 0, index)?;
@@ -159,7 +158,12 @@ impl DirectBlock {
         }
 
         hashes.compute(rec_ty)?;
-        let mut rule_chain = hashes.values[&rec_ty];
+        let k = row.rule == "adm-direct-prop" && count == 1 && !recursive;
+        let mut rule_chain = hash::hash_tagged(
+            hash::tag::INFO_REC,
+            &[rec_slot.u, 0, 0, 1, count, u64::from(k), count],
+            &[hashes.values[&rec_ty]],
+        )?;
         let [motive, mut cursor] = pi(hashes, rec_slot.ty)?;
         let [major, _] = pi(hashes, motive)?;
         let mut members = Vec::with_capacity(constructors.len());
@@ -224,12 +228,7 @@ impl DirectBlock {
         }
 
         let ind_info = hash::inductive_info(ind.u, 0, 0, count, recursive, &ind_hash)?;
-        let k = row.rule == "adm-direct-prop" && count == 1 && !recursive;
-        let rec_info = hash::hash_tagged(
-            hash::tag::INFO_REC,
-            &[rec_slot.u, 0, 0, 1, count, u64::from(k), count],
-            &[rule_chain],
-        )?;
+        let rec_info = rule_chain;
         for (id, info) in [(id, ind_info), (rec_id, rec_info)] {
             hashes.declarations.insert(
                 id,

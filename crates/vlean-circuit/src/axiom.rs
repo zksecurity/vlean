@@ -1,6 +1,6 @@
 use vlean_hash::{self as hash, tag};
 
-use crate::air::{c, zeros, Bus, Spec, D, E};
+use crate::air::{c, header, Bus, Spec, D, E};
 
 pub(crate) fn empty() -> hash::Digest {
     hash::axiom_set(&[]).expect("constant axiom set")
@@ -33,14 +33,8 @@ pub(crate) fn set_air() -> Spec {
     let nonempty = s.and(open.clone(), c(1) - zero);
     let last = s.digest("last");
     let chain = s.digest("chain");
-    s.digest_eq(&(open.clone() - nonempty.clone()), &chain, &zeros());
-    let computed = s.tagged(
-        &open,
-        tag::AXSET,
-        std::slice::from_ref(&len),
-        std::slice::from_ref(&chain),
-    );
-    s.digest_eq(&open, &digest, &computed);
+    s.digest_eq(&(open.clone() - nonempty.clone()), &digest, &empty_limbs());
+    s.digest_eq(&nonempty, &digest, &chain);
     s.lookup(
         Bus::AxiomPrefix,
         [id.clone(), len.clone()]
@@ -66,13 +60,12 @@ pub(crate) fn prefix_air() -> Spec {
     s.lt(&g, c(0), index.clone());
     let (len, open, _) = set(&mut s, id.clone(), &g);
     s.eq(g.clone(), open, c(1));
-    s.le(&g, index.clone(), len);
+    s.le(&g, index.clone(), len.clone());
     let address = s.digest("address");
     let chain = s.digest("chain");
     let is_first = s.is_zero(&g, index.clone() - c(1));
     let first = s.and(g.clone(), is_first);
     let more = g.clone() - first.clone();
-    s.digest_eq(&first, &chain, &address);
     let prev = s.digest("previous-address");
     let prev_chain = s.digest("previous-chain");
     s.lookup(
@@ -84,8 +77,9 @@ pub(crate) fn prefix_air() -> Spec {
         more.clone(),
     );
     s.digest_lt(&more, &prev, &address);
-    let next = s.compress(&more, prev_chain, address.clone());
-    s.digest_eq(&more, &chain, &next);
+    s.digest_eq(&first, &prev_chain, &header(tag::AXSET, &[len]));
+    let next = s.compress(&g, prev_chain, address.clone());
+    s.digest_eq(&g, &chain, &next);
     s.provide(
         Bus::AxiomPrefix,
         [id.clone(), index]

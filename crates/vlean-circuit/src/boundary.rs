@@ -14,8 +14,16 @@ pub(crate) fn imports_air() -> Spec {
     let step = s.compress(&g, prev.clone(), core.clone());
     s.digest_eq(&g, &acc, &step);
     s.digest_eq(&(c(1) - g.clone()), &acc, &prev);
+    let remaining = s.input("remaining");
+    s.range(&c(1), remaining.clone());
+    s.eq_at(Row::Transition, c(1), remaining.next(), remaining.clone() - g.clone());
+    s.eq_at(Row::Last, c(1), remaining.clone(), g.clone());
+    let empty = s.is_zero(&c(1), remaining.clone());
+    let empty_digest = hash::import_fold(&[]).unwrap();
+    let initial = crate::air::header(tag::IMPORTS, &[remaining]);
     for i in 0..8 {
-        s.eq_at(Row::First, c(1), prev[i].clone(), c(0));
+        let start = initial[i].clone() + s.and(empty.clone(), E::constant(empty_digest[i]) - initial[i].clone());
+        s.eq_at(Row::First, c(1), prev[i].clone(), start);
         s.eq_at(Row::Transition, c(1), prev[i].next(), acc[i].clone());
         s.eq_at(Row::Last, c(1), acc[i].clone(), s.pv(i));
     }
@@ -112,15 +120,16 @@ pub(crate) fn import_opening(kind: u32) -> Spec {
                 );
                 let has_k = s.and(g.clone(), scalars[5].clone());
                 s.provide(Bus::RecK, [id.clone(), scalars[1].clone(), c(0)], has_k);
+                let seed = s.tagged(&g, tag::INFO_REC, &scalars, std::slice::from_ref(&ty_hash));
                 s.lookup(
                     Bus::RecChain,
                     [id.clone(), scalars[6].clone()]
                         .into_iter()
-                        .chain(ty_hash.clone())
+                        .chain(seed)
                         .chain(chain.clone()),
                     g.clone(),
                 );
-                s.tagged(&g, tag::INFO_REC, &scalars, &[chain])
+                chain
             } else {
                 let bus = if kind == IND {
                     Bus::IndData

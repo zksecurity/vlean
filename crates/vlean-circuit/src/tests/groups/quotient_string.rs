@@ -160,7 +160,7 @@ impl Member<'_> {
     }
     fn header(&mut self, name: &str) {
         for (key, kind) in &vlean_cert::schema::catalog().rule(name).unwrap().fields {
-            if *kind == FieldType::Digest {
+            if matches!(kind, FieldType::Digest | FieldType::Digests) {
                 continue;
             }
             let x = self.input(key);
@@ -184,7 +184,7 @@ impl Member<'_> {
                     let _ = self.record::<10>(Bus::AxiomSet, x);
                 }
                 FieldType::Natural => self.range(F::ONE, x),
-                FieldType::Digest => unreachable!(),
+                FieldType::Digest | FieldType::Digests => unreachable!(),
             }
         }
         let rank = self.input("rank");

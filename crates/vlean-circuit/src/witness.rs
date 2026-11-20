@@ -61,6 +61,7 @@ fn input_fields(row: &mut Inputs, fields: &vlean_cert::Fields) -> Result<()> {
                 row.insert(key.clone(), integer(n)?);
             }
             Field::Digest(d) => limbs(row, key, digest(d)?),
+            Field::Digests(_) => (),
         }
     }
     Ok(())
@@ -75,13 +76,12 @@ struct Set {
 impl Set {
     fn new(digest: Digest, opening: Option<Vec<Digest>>) -> Self {
         let opening = opening.map(|addresses| {
-            let mut chain = None;
+            let mut chain = hash::header(hash::tag::AXSET, &[addresses.len() as u64]).expect("bounded axiom set");
             addresses
                 .into_iter()
                 .map(|address| {
-                    let next = chain.map_or(address, |prev| hash::compress(&prev, &address));
-                    chain = Some(next);
-                    (address, next)
+                    chain = hash::compress(&chain, &address);
+                    (address, chain)
                 })
                 .collect()
         });
@@ -153,13 +153,13 @@ impl Witness {
                 } => [structure, index, target],
                 Nat { ref digits } => {
                     digests.push(("literal-hash", hashes.values[&Node::Expr(id)]));
-                    self.packed_literal(id, digits)?;
+                    self.packed_literal(id, hash::tag::EXPR_NAT, digits)?;
                     [digits.len() as u64, 0, 0]
                 }
                 Str { ref value } => {
                     let scalars: Vec<_> = value.chars().map(u32::from).collect();
                     digests.push(("literal-hash", hashes.values[&Node::Expr(id)]));
-                    self.packed_literal(id, &scalars)?;
+                    self.packed_literal(id, hash::tag::EXPR_STR, &scalars)?;
                     [scalars.len() as u64, 0, 0]
                 }
             };
@@ -293,7 +293,10 @@ impl Witness {
                     let kind = level_kind(&cert.stores.levels.rows[id as usize].node.node);
                     (Bus::LevelHash, id, format!("digest-level-{kind}"))
                 }
-                Node::Levels(id) => (Bus::LevelsHash, id, "digest-level-list".into()),
+                Node::Levels(id) => {
+                    self.records.insert((Bus::LevelsHash, integer(id)?), hash.to_vec());
+                    continue;
+                }
                 Node::Address(id) => {
                     self.records
                         .insert((Bus::Address, integer(id)?), hash.to_vec());
@@ -307,13 +310,15 @@ impl Witness {
             self.records.insert((bus, integer(id)?), hash.to_vec());
             let mut row = valid();
             field(&mut row, "id", id)?;
-            if matches!(node, Node::Levels(_)) {
-                let chain = hashes.chains[&id];
-                self.records
-                    .insert((Bus::LevelChain, integer(id)?), chain.to_vec());
-                limbs(&mut row, "chain", chain);
-            }
             self.row(&name, row);
+        }
+        for (&(id, total), &(prev, state)) in &hashes.chains {
+            let mut row = valid();
+            field(&mut row, "id", id)?;
+            field(&mut row, "total", total)?;
+            limbs(&mut row, "previous", prev);
+            limbs(&mut row, "chain", state);
+            self.row("digest-level-list", row);
         }
         for &(block, slot) in hashes.block_indices.keys() {
             let mut row = valid();
@@ -332,7 +337,7 @@ impl Witness {
         Ok(())
     }
 
-    fn packed_literal(&mut self, id: Id, digits: &[u32]) -> Result<()> {
+    fn packed_literal(&mut self, id: Id, tag: u32, digits: &[u32]) -> Result<()> {
         let pack = |row: &mut Inputs, width: usize, data: &[u32]| -> Result<()> {
             for i in 0..width {
                 let word = data.get(i).copied().unwrap_or(0);
@@ -354,7 +359,11 @@ impl Witness {
         field(&mut main, "has-tail", u64::from(!tail.is_empty()))?;
         pack(&mut main, hash::INLINE, head)?;
         let mut start = head.len();
-        let mut chain = hash::ZERO;
+        let mut header = hash::header(tag, &[digits.len() as u64])?;
+        for (limb, digit) in header[2..].iter_mut().zip(head) {
+            *limb = F::from_u32(*digit);
+        }
+        let mut chain = if tail.is_empty() {hash::compress(&header, &hash::ZERO)} else {header};
         for chunk in tail.chunks(8) {
             let mut row = valid();
             field(&mut row, "id", id)?;
@@ -363,11 +372,8 @@ impl Witness {
             pack(&mut row, 8, chunk)?;
             limbs(&mut row, "previous", chain);
             let word = std::array::from_fn(|i| F::from_u32(chunk.get(i).copied().unwrap_or(0)));
-            chain = if start == hash::INLINE {
-                word
-            } else {
-                hash::compress(&chain, &word)
-            };
+            limbs(&mut row, "header", header);
+            chain = hash::compress(&chain, &word);
             start += chunk.len();
             limbs(&mut row, "chain", chain);
             self.row("literal-chunk", row);
@@ -474,7 +480,7 @@ impl Witness {
             limbs(row, "last", last.0);
             limbs(row, "chain", last.1);
             if let Some(records) = set.opening {
-                let mut prev = (hash::ZERO, hash::ZERO);
+                let mut prev = (hash::ZERO, hash::header(hash::tag::AXSET, &[len])?);
                 for (index, &(address, chain)) in records.iter().enumerate() {
                     let mut row = valid();
                     field(&mut row, "set", id)?;
@@ -497,6 +503,7 @@ impl Witness {
         singletons: &FxHashMap<Id, Id>,
         hashes: &Hashes<'_>,
     ) -> Result<()> {
+        let mut opened_blocks = FxHashSet::default();
         let mut blocks = hashes.direct.iter();
         let mut names = Vec::new();
         let mut family_names = Vec::new();
@@ -528,6 +535,35 @@ impl Witness {
                 }
             }
             match rule.rule.as_str() {
+                "block-type" => {
+                    let [u, params, count] = ["u", "params", "count"].map(|key| read_id(rule, key));
+                    let Field::Digests(specs) = &rule.fields["specs"] else {
+                        return Err(eyre!("expected ordered block member specifications"));
+                    };
+                    ensure!(specs.len() as u64 == count, "block member count mismatch");
+                    let mut state = hash::header(hash::tag::ADDR_BLOCK, &[u, params, count])?;
+                    let fresh = opened_blocks.insert((u, params, specs));
+                    let mut prefix = valid();
+                    for (key, value) in [("u", u), ("params", params), ("count", count)] {
+                        field(&mut prefix, key, value)?;
+                    }
+                    limbs(&mut prefix, "state", state);
+                    if fresh {
+                        self.row("block-spec-prefix", prefix.clone());
+                    }
+                    for (i, words) in specs.iter().enumerate() {
+                        let item = digest(*words)?;
+                        limbs(&mut prefix, "previous", state);
+                        state = hash::compress(&state, &item);
+                        if fresh {
+                            field(&mut prefix, "index", i as u64 + 1)?;
+                            limbs(&mut prefix, "spec", item);
+                            limbs(&mut prefix, "state", state);
+                            self.row("block-spec-prefix", prefix.clone());
+                        }
+                    }
+                    limbs(&mut row, "root", state);
+                }
                 "adm-axiom" => {
                     let slot = read_id(rule, "c");
                     // A wrong slot kind still reaches the admission AIR.
@@ -759,6 +795,7 @@ impl Witness {
             ("rec", block.rec),
             ("major", block.major),
             ("prop", u64::from(block.proposition)),
+            ("hash-k", u64::from(block.proposition && block.members.len() == 1 && !block.recursive)),
         ] {
             field(&mut common, key, value)?;
         }
@@ -807,14 +844,16 @@ impl Witness {
     }
 
     fn boundaries(&mut self, cert: &Certificate, hashes: &Hashes<'_>) -> Result<()> {
-        let mut acc = hash::ZERO;
-        for import in &cert.imports {
+        let count = cert.imports.len();
+        let mut acc = if count == 0 {hash::import_fold(&[])?} else {hash::header(hash::tag::IMPORTS, &[count as u64])?};
+        for (index, import) in cert.imports.iter().enumerate() {
             let slot = &cert.slots.rows[import.slot as usize].node;
             let addr = digest(import.address)?;
             let info = digest(import.info)?;
             let ax = digest(import.axioms)?;
             let core = hash::core(&addr, &info, &ax);
             let mut chain = valid();
+            field(&mut chain, "remaining", (count - index) as u64)?;
             field(&mut chain, "slot", import.slot)?;
             limbs(&mut chain, "core", core);
             limbs(&mut chain, "previous", acc);
@@ -840,7 +879,13 @@ impl Witness {
                     unreachable!()
                 };
                 let ty = digest(ty)?;
-                let mut hash = ty;
+                let mut fields = vec![slot.u];
+                for key in ["num_params", "num_indices", "num_motives", "num_minors", "k", "num_rules"] {
+                    let Field::Integer(n) = import.info_fields[key] else { unreachable!() };
+                    fields.push(n);
+                }
+                let seed = hash::hash_tagged(hash::tag::INFO_REC, &fields, &[ty])?;
+                let mut hash = seed;
                 for (i, rule) in std::iter::once(Ok(hash::ZERO))
                     .chain(import.recursor_rules.iter().map(|&d| digest(d)))
                     .enumerate()
@@ -853,7 +898,7 @@ impl Witness {
                     let mut row = valid();
                     field(&mut row, "slot", import.slot)?;
                     field(&mut row, "index", i as u64)?;
-                    limbs(&mut row, "type", ty);
+                    limbs(&mut row, "type", seed);
                     limbs(&mut row, "rule", rule);
                     limbs(&mut row, "previous", prev);
                     limbs(&mut row, "chain", hash);
