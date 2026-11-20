@@ -5646,6 +5646,28 @@ and 55.48 in S2. The verifier accepted the same three theorem openings under
 the default policy. The twelve certificates contained zero repeated conclusions
 and reached rank 3,511. [Refilled proof record](docs/reports/certificate-reuse/refilled-strict-proof.json).
 
+The first S3 scan accepted 54,474 of 58,547 units, representing 55,906 of
+59,979 declarations. It found 4,073 resource limits and zero rejections.
+Strict closure leaves out those 4,073 declarations and 18,242 dependents.
+The 36,314 eligible units cover 37,664 declarations. Their singleton volume
+is 14.029 times that of the matched selection. Projecting the verified
+12-batch refill gives 169 batches and 8.79 hours including planning, at eight
+Rayon threads. Projected planning alone is 105.81 minutes. Under the
+coordinator's 20-minute limit the full refilled selection was estimated
+from the measured selection. S2 estimated 263 batches, 37,397 declarations
+and 12.26 hours. The pre-S3 raised-cap records estimated 1,369 batches,
+49,058 declarations and 63.45 hours. The eligibility inputs differ.
+[First-pass records and projection](docs/reports/certificate-reuse/full-estimate.json).
+
+The coordinator stopped the retries and reconfirmations on 2026-11-20.
+The 856 retained general retry records and 8,142 retained reconfirmations
+are separate from the first-pass estimate. All 30 blockers in the companion
+report's freed-alone ranking were measured on both recorders. Nineteen fit
+and eleven exceed the default row budget on both. Nine of the ten largest
+successful units took longer to emit under the measured loads, despite row
+savings. Separating recorder CPU costs from contention on these units remains
+open. [Paired timings and cutoff](docs/reports/certificate-reuse.md).
+
 ## 11. Witness generation
 
 ```
@@ -8008,7 +8030,7 @@ Measured in the pinned Init export, the longest literal has 230 scalars
 | 88 | Greedy admission batches | “What if we construct a DAG and greedily allocate definitions that depend only on terms that are already in batches? No need to put them in order” and “I don't think there is anything wrong with checking multiple inductive declarations in the same batch”. | User, 2026-11-20 |
 | 89 | S2 placement, replay and budget | Prefer a fitting current-batch user, then export index. Replay whole public units and bisect in admission order. Budget for expression-store mix and actual padded cells under the measured reserve of section 10.19. Use the missing Rose seal as the RoseBox must-reject case and check zero-import rejection at the individual limb equations. Document display-name over-exclusion in singleton recovery and retain the existing option syntax. | Drafting choice by the S2 worker, not reviewed by the user |
 | 90 | Reuse derived conclusions throughout a certificate | “are we deduplicating every rule application? We should, each rule can export how many times it want in AIRs” and “this seems like an obvious optimization that saves concretely”. | User, 2026-11-20 |
-| 91 | S3 recorder identities and operation shortcuts | Translate source and target fields by position, preserve distinct ambient locals, share fresh binder-opening witnesses, and compare the complete typed result before a cross-hook shortcut. Retain the fixed-rank publications and their interval checks. | Drafting choice by the S3 worker, not reviewed by the user |
+| 91 | S3 recorder identities and operation shortcuts | Translate source and target fields by position, preserve distinct ambient locals, share fresh binder-opening witnesses, and compare the complete typed result before a cross-hook shortcut. Retain the fixed-rank publications and their interval checks. Reserve the largest singleton in a packing proposal and bound speculative replays against measured work. | Drafting choice by the S3 worker, not reviewed by the user |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
 Rows 19 to 21, 23 to 29, 34, 37, 39, 40, 41, 42, 43, 44, 45, 51, 52, 57, and 73 were written into the draft without being put to the user as questions. They are the

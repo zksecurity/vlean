@@ -38,4 +38,4 @@ all_dependents	6	3676	3575	_private.Init.Data.String.Decode.0.ByteArray.utf8Deco
 all_dependents	7	3679	3575	_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.assemble₃._proof_5	resource-limit			300.100086	wall-seconds	300	resource-limit			1200.100645	wall-seconds	1200
 all_dependents	8	3680	3575	_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.assemble₃._proof_6	resource-limit		278.930751248	278.951135	live-rows	3000000	resource-limit			395.790029	private-mib	8300
 all_dependents	9	3681	3574	ByteArray.utf8DecodeChar?.assemble₃._proof_7	resource-limit			300.100297	wall-seconds	300	ok	22866	1859.701651693	1859.774927	ok	-
-all_dependents	10	3686	3574	_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.assemble₄._proof_3	resource-limit			300.100138	wall-seconds	300	resource-limit			1200.100049	wall-seconds	1200
+all_dependents	10	3686	3574	_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.assemble₄._proof_3	resource-limit			300.100138	wall-seconds	300	resource-limit			7200.100228	wall-seconds	7200

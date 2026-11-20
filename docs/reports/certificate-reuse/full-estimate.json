@@ -1,0 +1,308 @@
+{
+  "source": "init-units.ndjson.gz",
+  "input_sha256": "f604b5da39f092010ae3fc27334099ba802622232e63a02e9907e4adbdd12f3a",
+  "rayon_threads": 8,
+  "native_workers": 8,
+  "unit_records": 58547,
+  "declarations": 59979,
+  "coverage_work": {
+    "live_rows": 32768,
+    "wall_seconds": 120,
+    "private_mib": 1350
+  },
+  "eligible_units": 36314,
+  "covered": 37664,
+  "excluded_reasons": {
+    "dependency": 18242,
+    "resource-limit": 4073
+  },
+  "singleton_estimate": {
+    "after_root": [
+      1788281242,
+      1748375956,
+      1874803612,
+      1586622831,
+      700767691,
+      1462579058,
+      1964201992,
+      1735072812
+    ],
+    "assumed": 0,
+    "assumed_reasons": {},
+    "batch_work": "sum of singleton records",
+    "batches": 237,
+    "before_root": [
+      561177320,
+      1701734769,
+      482510733,
+      437877422,
+      1693049846,
+      1247740528,
+      1562677254,
+      433906340
+    ],
+    "budget": {
+      "memory_mib": 10240,
+      "rows": 250000
+    },
+    "covered": 37664,
+    "excluded": 22315,
+    "excluded_reasons": {
+      "dependency": 18242,
+      "resource-limit": 4073
+    },
+    "imports": 84562,
+    "joins": 236,
+    "lifts": 2,
+    "links": 237,
+    "max_anchor_path": 6,
+    "max_import_path": 18,
+    "median_import_path": 16.0,
+    "stage_seconds": {
+      "certificate": 4724.717444999999,
+      "final": 10.1,
+      "join": 9332.699999999977,
+      "kernel": 13985.057999999994,
+      "link": 8392.994439999999,
+      "planning": 3264.444675,
+      "worker_launch": 114.0
+    },
+    "timing_model_threads": 8,
+    "total_pipeline_seconds": 36559.56988499997,
+    "total_proving_seconds": 31710.752439999967,
+    "total_wall_seconds": 39824.01455999997,
+    "tree_depth": 18
+  },
+  "singleton_estimate_wall_seconds": 14.0,
+  "refilled_projection": {
+    "matched_units": 3450,
+    "matched_singleton_rows": 4208988,
+    "eligible_singleton_rows": 59048085,
+    "volume_ratio": 14.029045699346256,
+    "matched_measured_rows": 2575267,
+    "matched_batches": 12,
+    "matched_planning_seconds": 452.52,
+    "matched_pipeline_seconds": 1797.41,
+    "estimated_batches": 169,
+    "estimated_rows": 36128538,
+    "estimated_planning_seconds": 6348.4237598681675,
+    "estimated_pipeline_seconds": 25313.52416666667,
+    "estimated_hours": 8.794985535148566
+  },
+  "most_declarations_freed_alone": [
+    {
+      "index": 2493,
+      "name": "_private.Init.Data.Nat.Bitwise.Basic.0.Nat.bitwise._unary.eq_def",
+      "cap": "live-rows",
+      "sole_declarations": 546,
+      "transitive_dependents": 7124
+    },
+    {
+      "index": 1579,
+      "name": "LawfulMonad.mk'",
+      "cap": "live-rows",
+      "sole_declarations": 331,
+      "transitive_dependents": 7911
+    },
+    {
+      "index": 941,
+      "name": "Int.mul_add",
+      "cap": "live-rows",
+      "sole_declarations": 284,
+      "transitive_dependents": 18824
+    },
+    {
+      "index": 17588,
+      "name": "IO.Error.noConfusion",
+      "cap": "live-rows",
+      "sole_declarations": 55,
+      "transitive_dependents": 54
+    },
+    {
+      "index": 7675,
+      "name": "Nat.dvdProdDvdOfDvdProd",
+      "cap": "wall-seconds",
+      "sole_declarations": 37,
+      "transitive_dependents": 47
+    },
+    {
+      "index": 20063,
+      "name": "_private.Init.Data.Nat.ToString.0.Nat.digitChar_iff_aux",
+      "cap": "live-rows",
+      "sole_declarations": 35,
+      "transitive_dependents": 34
+    },
+    {
+      "index": 13138,
+      "name": "List.perm_inv_core",
+      "cap": "live-rows",
+      "sole_declarations": 31,
+      "transitive_dependents": 39
+    },
+    {
+      "index": 10679,
+      "name": "_private.Init.Data.List.Lex.0.List.not_lex_total.match_1_1",
+      "cap": "live-rows",
+      "sole_declarations": 28,
+      "transitive_dependents": 82
+    },
+    {
+      "index": 7535,
+      "name": "_private.Init.Data.List.Lex.0.List.lex_asymm.match_1_11",
+      "cap": "live-rows",
+      "sole_declarations": 27,
+      "transitive_dependents": 90
+    },
+    {
+      "index": 7025,
+      "name": "List.filterMap_eq_append_iff",
+      "cap": "live-rows",
+      "sole_declarations": 22,
+      "transitive_dependents": 33
+    }
+  ],
+  "coordinator_cutoff": "2026-11-20 20:45 UTC",
+  "retained_passes": {
+    "init-full": {
+      "records": 58547,
+      "unit_outcomes": {
+        "ok": 54474,
+        "live-rows": 3674,
+        "wall-seconds": 392,
+        "private-mib": 7
+      },
+      "complete": true
+    },
+    "raised-prefix": {
+      "records": 856,
+      "unit_outcomes": {
+        "ok": 670,
+        "live-rows": 27,
+        "wall-seconds": 159
+      },
+      "complete": false
+    },
+    "final-base-ok": {
+      "records": 8142,
+      "unit_outcomes": {
+        "ok": 8142
+      },
+      "complete": false
+    },
+    "inductive-final": {
+      "records": 605,
+      "unit_outcomes": {
+        "ok": 605
+      },
+      "complete": true
+    },
+    "after-selected": {
+      "records": 19,
+      "unit_outcomes": {
+        "ok": 18,
+        "wall-seconds": 1
+      },
+      "complete": true
+    },
+    "after-transitive": {
+      "records": 9,
+      "unit_outcomes": {
+        "wall-seconds": 4,
+        "private-mib": 3,
+        "ok": 2
+      },
+      "complete": true
+    },
+    "after-long": {
+      "records": 1,
+      "unit_outcomes": {
+        "ok": 1
+      },
+      "complete": true
+    },
+    "after-other-ranked": {
+      "records": 19,
+      "unit_outcomes": {
+        "ok": 19
+      },
+      "complete": true
+    },
+    "after-time-heavy": {
+      "records": 2,
+      "unit_outcomes": {
+        "ok": 1,
+        "wall-seconds": 1
+      },
+      "complete": true
+    },
+    "after-proof5": {
+      "records": 0,
+      "unit_outcomes": {},
+      "complete": false
+    },
+    "after-proof7": {
+      "records": 1,
+      "unit_outcomes": {
+        "ok": 1
+      },
+      "complete": true
+    },
+    "after-decode-long": {
+      "records": 0,
+      "unit_outcomes": {},
+      "complete": false
+    },
+    "before-selected": {
+      "records": 19,
+      "unit_outcomes": {
+        "ok": 18,
+        "wall-seconds": 1
+      },
+      "complete": true
+    },
+    "before-other-ranked": {
+      "records": 19,
+      "unit_outcomes": {
+        "ok": 19
+      },
+      "complete": true
+    },
+    "before-long": {
+      "records": 1,
+      "unit_outcomes": {
+        "ok": 1
+      },
+      "complete": true
+    },
+    "before-3564": {
+      "records": 1,
+      "unit_outcomes": {
+        "ok": 1
+      },
+      "complete": true
+    }
+  },
+  "reviewed_binary_reconfirmation": "All 8,142 retained rows match the first-pass count and export root. The log passed 10,000 classifications before stop. Additional results buffered behind an earlier index in the temporary SQLite spool were not retained individually.",
+  "binaries": {
+    "before": {
+      "path": "target/s4/coverage-before",
+      "implementation": "5ebea3f",
+      "sha256": "222961888b3f4fa4c3726774671175ad05940cc14d0cf5d602d17a7b30b0c58c"
+    },
+    "reviewed_recorder": {
+      "path": "target/release/vlean-coverage",
+      "implementation": "6aae57c",
+      "sha256": "8f3be4029d3a6cfe962173747177f8d36923a98da1609882a75f6af064640250"
+    },
+    "refilled_planner": {
+      "path": "target/release/vlean-plan",
+      "implementation": "2fdfa1c",
+      "sha256": "36f6865d1c1152078217348c171c28a316d84289cf3010e5ec6a743e3ff00c03"
+    },
+    "base_scan": {
+      "path": "target/release/vlean-coverage at launch",
+      "implementation": "f62ed46",
+      "sha256": "b4283c456ddd76b684cafed92e4aae2d1552b31732de4ac4e0ffd37a52ded4c2"
+    }
+  }
+}
