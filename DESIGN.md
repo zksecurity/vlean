@@ -268,7 +268,8 @@ the conclusion is conditional.
 ### 5.4 Trusted base
 
 Trusted: the rule catalog and the DSL that compiles it; the hand-written store and hashing AIRs;
-the link and join AIRs; stark-backend's verifier and OpenVM's recursion circuit; Poseidon2; and, on the verifier's side, `vlean-verify` and `vlean-hash`, which bind
+the link and join AIRs; stark-backend's verifier, OpenVM's recursion circuit and the continuations crate’s
+`VerifierPvsAir` (L) and `UnsetPvsAir` (L, J0 and J); Poseidon2; and, on the verifier's side, `vlean-verify` and `vlean-hash`, which bind
 the exported kernel statement, its axiom bound and the accepted before tree
 to the authenticated public roots (section 10.14). Local verifier key generation relies on the circuit definitions in
 `vlean-circuit`, `vlean-link` and `vlean-join`.
@@ -3986,7 +3987,8 @@ profile, inherited pins and statement roots. The consistency provision couples t
 to the selected arity. The cached-commitment send authenticates the child’s AIR 3 DAG cache;
 the pre-hash send independently authenticates its transcript prefix. At L, K has no cached
 main of its own. L’s authenticated AIR 3 cache fixes K’s DAG, and L’s stock AIR 0 receives
-K’s pre-hash. Both halves enter the argument (section 10.16).
+K’s pre-hash. L leaves its advertised K cache free; J0 binds it to L’s actual AIR 3 cache.
+Both halves enter the argument (section 10.16).
 
 **1, statement.** Columns t,u,a (two-child Replace, unary Replace, Rearrange),
 k,nb[3],A0,B0,A1,B1. Partition the three flags, let v=t+u+a; first v=1,
@@ -4937,34 +4939,51 @@ returned failure with the expected reason. Phase B records the demonstrated work
 References below use OpenVM commit `df4e8c5`. Paths in the first four items are relative
 to `crates/recursion/src`; “shape” denotes `proof_shape/proof_shape/air.rs`. L and both
 joins enable continuations and L disables deferrals. All bus conclusions assume sound
-interaction balancing within the backend’s height bounds.
+interaction balancing within the backend’s height bounds. The child frame is fixed at
+parent construction: per-AIR metadata, preprocessed commitments, cache locations and
+the child system parameters specialize the stock modules (see `proof_shape/mod.rs:89–147`).
+The DAG cache and transcript pre-hash complete this fixed frame. The J0/J frame
+comparison and recursive rebuild in section 10.11 permit both child profiles under J.
+AIR 3’s first cache has global index zero because AIRs 0 through 2 have no cache.
 
 1. **Presence.** Shape lines 226–251, 369–390 and 879–891 constrain the AIR selector,
    per-proof permutation and summary row. Lines 299–312, 330–333 and 772–781 select
    the VK’s PV count, force required AIRs present and send a PV segment only for a present
-   AIR of positive width. In `proof_shape/pvs/air.rs:83–113` each segment starts at
+   AIR with a positive PV count. In `proof_shape/pvs/air.rs:83–113` each segment starts at
    PV index zero, steps its index and transcript position together and consumes one
    matching count at its end. An absent AIR supplies no such segment.
 2. **Public values.** `proof_shape/pvs/air.rs:115–148` sends two copies in continuation
-   mode with identical proof, AIR, index and value. The observation lookup uses that
+   mode with identical proof, AIR, index and value. The transcript receive uses that
    same value. `transcript/transcript/air.rs:138–172,176–193` advances the position,
    sends the absorbed state limbs at their indexed positions and constrains the permutation.
    One copy serves the DAG’s public-value node, one the application. Completeness of
-   this accounting relies on one DAG node per used public variable.
+   this accounting requires exactly one public-variable node for every declared PV of
+   a present AIR, including declared but unused PVs (see `symbolic_expression/air.rs:352–362`
+   in the constraint evaluator). A missing or duplicated node affects completeness.
 3. **Cached commitment.** Shape lines 299–305 and 356–363 select the AIR’s cache slots
    and their global offset. Lines 440–496 and 514–525 chain the per-AIR transcript
    positions. Lines 498–512 receive each present cache limb as an observation; lines
    713–740 use those very columns for the PCS commitment and the indexed continuation
-   message, with the same presence gate.
+   message. The PCS count scales the presence gate by `commit_mult`; the continuation
+   send scales it by the continuations flag.
 4. **Pre-hash.** Shape lines 527–537 receive the last cache slot on the summary row as
    eight observations at positions 0 through 7. Lines 758–767 send the same slot on
    the same row to the pre-hash bus. This is an in-circuit equality. The separate
-   read at lines 539–548 uses positions 8 through 15 on the minimum-cache AIR row.
-   The native observation order starts with the VK pre-hash (`proof_shape/mod.rs:161`).
+   read at lines 539–548 binds the common main commitment at positions 8 through 15.
+   Shape lines 747–756 supply it at PCS index (0,0); the minimum-cache row has a
+   spare slot (`proof_shape/mod.rs:111–113`). The native verifier observes pre-hash then
+   common main commitment (stark-backend `a6b4761`, `crates/stark-backend/src/verifier/mod.rs:129–130`).
+   On L’s receive side, `crates/continuations/src/circuit/inner/verifier/air.rs:348,415–437`
+   fixes the leaf flag and selects the public K pre-hash, limbs 9 through 16.
 5. **Consistency.** In `crates/continuations/src/circuit/inner/verifier/air.rs:97–129,322–330`,
    disabling deferrals sets the multiplicity factor to one. Valid rows form an indexed
    prefix and each provides its consistency tuple once. In joins vlean’s Key AIR
-   supplies the corresponding provision on each valid child row (section 10.11).
+   supplies the corresponding provision on each valid child row. Each verified proof
+   sends one summary pre-hash, and each valid key row consumes one at its index
+   (`vlean-join/src/air.rs:170–181`). The statement demands one consistency tuple
+   for slot 0 and one for slot 1 exactly in binary mode (lines 212–220). At L the sole
+   demand (0,0,0) also fixes the stock row’s `has_verifier_pvs` to zero
+   (`vlean-link/src/air.rs:192–200`).
 
 ## 11. Witness generation
 
