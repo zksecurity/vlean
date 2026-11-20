@@ -539,5 +539,482 @@
         ]
       }
     }
-  ]
+  ],
+  "section_10_15_recheck": {
+    "script": "set -eu\nexport RAYON_NUM_THREADS=8\ncheck() {\n    local dir=target/b4/$1 theorem=$2 batch=$3 entry=$4\n    shift 4\n    target/release/vlean-verify \"$@\" target/c3-native-init.ndjson \\\n        \"$dir/$theorem.policy.json\" \\\n        <(target/release/vlean-plan opening \"$dir/manifest.json\" \"$batch\" \"$entry\") \\\n        \"$dir/final.proof\"\n}\ncheck R0 Iff.mp 4 1\ncheck R0 Iff.mpr 4 0\ncheck A And.left 0 0 --allow-conditional\ncheck Aclosed And.left 5 0\ncheck B And.right 0 0 --allow-conditional\ncheck Bclosed And.right 5 0\ncheck combined Iff.mp 4 1\ncheck combined And.left 6 0\ncheck combined And.right 5 0\ncheck C iff_iff_implies_and_implies 0 0 --allow-conditional\ncheck finalC iff_iff_implies_and_implies 7 0\ncheck duplicate Iff.mp 4 1\ncheck stale iff_iff_implies_and_implies 0 0 --allow-conditional\ncheck dedup And.right 5 0\ncheck reused iff_iff_implies_and_implies 7 0\n",
+    "accepted": 15,
+    "unconditional": 11,
+    "conditional": 4,
+    "checks": [
+      {
+        "theorem": [
+          {
+            "str": "Iff"
+          },
+          {
+            "str": "mp"
+          }
+        ],
+        "before_root": [
+          561177320,
+          1701734769,
+          482510733,
+          437877422,
+          1693049846,
+          1247740528,
+          1562677254,
+          433906340
+        ],
+        "after_root": [
+          304517885,
+          824168791,
+          441900469,
+          1689126074,
+          783399124,
+          650364834,
+          761638346,
+          1423078315
+        ],
+        "before_basis": "empty",
+        "premises": 0
+      },
+      {
+        "theorem": [
+          {
+            "str": "Iff"
+          },
+          {
+            "str": "mpr"
+          }
+        ],
+        "before_root": [
+          561177320,
+          1701734769,
+          482510733,
+          437877422,
+          1693049846,
+          1247740528,
+          1562677254,
+          433906340
+        ],
+        "after_root": [
+          304517885,
+          824168791,
+          441900469,
+          1689126074,
+          783399124,
+          650364834,
+          761638346,
+          1423078315
+        ],
+        "before_basis": "empty",
+        "premises": 0
+      },
+      {
+        "theorem": [
+          {
+            "str": "And"
+          },
+          {
+            "str": "left"
+          }
+        ],
+        "before_root": [
+          304517885,
+          824168791,
+          441900469,
+          1689126074,
+          783399124,
+          650364834,
+          761638346,
+          1423078315
+        ],
+        "after_root": [
+          1910335210,
+          1310128628,
+          1574269519,
+          791814318,
+          1008199002,
+          1663821254,
+          202936355,
+          1655258019
+        ],
+        "before_basis": "assumptions",
+        "premises": 14
+      },
+      {
+        "theorem": [
+          {
+            "str": "And"
+          },
+          {
+            "str": "left"
+          }
+        ],
+        "before_root": [
+          561177320,
+          1701734769,
+          482510733,
+          437877422,
+          1693049846,
+          1247740528,
+          1562677254,
+          433906340
+        ],
+        "after_root": [
+          1910335210,
+          1310128628,
+          1574269519,
+          791814318,
+          1008199002,
+          1663821254,
+          202936355,
+          1655258019
+        ],
+        "before_basis": "empty",
+        "premises": 0
+      },
+      {
+        "theorem": [
+          {
+            "str": "And"
+          },
+          {
+            "str": "right"
+          }
+        ],
+        "before_root": [
+          304517885,
+          824168791,
+          441900469,
+          1689126074,
+          783399124,
+          650364834,
+          761638346,
+          1423078315
+        ],
+        "after_root": [
+          1812504934,
+          357400488,
+          82600865,
+          644106238,
+          1532455819,
+          1798613124,
+          1039691847,
+          1368635128
+        ],
+        "before_basis": "assumptions",
+        "premises": 14
+      },
+      {
+        "theorem": [
+          {
+            "str": "And"
+          },
+          {
+            "str": "right"
+          }
+        ],
+        "before_root": [
+          561177320,
+          1701734769,
+          482510733,
+          437877422,
+          1693049846,
+          1247740528,
+          1562677254,
+          433906340
+        ],
+        "after_root": [
+          1812504934,
+          357400488,
+          82600865,
+          644106238,
+          1532455819,
+          1798613124,
+          1039691847,
+          1368635128
+        ],
+        "before_basis": "empty",
+        "premises": 0
+      },
+      {
+        "theorem": [
+          {
+            "str": "Iff"
+          },
+          {
+            "str": "mp"
+          }
+        ],
+        "before_root": [
+          561177320,
+          1701734769,
+          482510733,
+          437877422,
+          1693049846,
+          1247740528,
+          1562677254,
+          433906340
+        ],
+        "after_root": [
+          1433589290,
+          52284671,
+          112239313,
+          561779923,
+          1594699308,
+          1094298639,
+          71445327,
+          1865184230
+        ],
+        "before_basis": "empty",
+        "premises": 0
+      },
+      {
+        "theorem": [
+          {
+            "str": "And"
+          },
+          {
+            "str": "left"
+          }
+        ],
+        "before_root": [
+          561177320,
+          1701734769,
+          482510733,
+          437877422,
+          1693049846,
+          1247740528,
+          1562677254,
+          433906340
+        ],
+        "after_root": [
+          1433589290,
+          52284671,
+          112239313,
+          561779923,
+          1594699308,
+          1094298639,
+          71445327,
+          1865184230
+        ],
+        "before_basis": "empty",
+        "premises": 0
+      },
+      {
+        "theorem": [
+          {
+            "str": "And"
+          },
+          {
+            "str": "right"
+          }
+        ],
+        "before_root": [
+          561177320,
+          1701734769,
+          482510733,
+          437877422,
+          1693049846,
+          1247740528,
+          1562677254,
+          433906340
+        ],
+        "after_root": [
+          1433589290,
+          52284671,
+          112239313,
+          561779923,
+          1594699308,
+          1094298639,
+          71445327,
+          1865184230
+        ],
+        "before_basis": "empty",
+        "premises": 0
+      },
+      {
+        "theorem": [
+          {
+            "str": "iff_iff_implies_and_implies"
+          }
+        ],
+        "before_root": [
+          1433589290,
+          52284671,
+          112239313,
+          561779923,
+          1594699308,
+          1094298639,
+          71445327,
+          1865184230
+        ],
+        "after_root": [
+          543741010,
+          797783993,
+          757280077,
+          1659482546,
+          730668697,
+          1777761718,
+          1413270295,
+          1784561800
+        ],
+        "before_basis": "assumptions",
+        "premises": 16
+      },
+      {
+        "theorem": [
+          {
+            "str": "iff_iff_implies_and_implies"
+          }
+        ],
+        "before_root": [
+          561177320,
+          1701734769,
+          482510733,
+          437877422,
+          1693049846,
+          1247740528,
+          1562677254,
+          433906340
+        ],
+        "after_root": [
+          543741010,
+          797783993,
+          757280077,
+          1659482546,
+          730668697,
+          1777761718,
+          1413270295,
+          1784561800
+        ],
+        "before_basis": "empty",
+        "premises": 0
+      },
+      {
+        "theorem": [
+          {
+            "str": "Iff"
+          },
+          {
+            "str": "mp"
+          }
+        ],
+        "before_root": [
+          561177320,
+          1701734769,
+          482510733,
+          437877422,
+          1693049846,
+          1247740528,
+          1562677254,
+          433906340
+        ],
+        "after_root": [
+          1673476254,
+          1029363416,
+          253464303,
+          457619016,
+          116065370,
+          1773656546,
+          1149260216,
+          1815796071
+        ],
+        "before_basis": "empty",
+        "premises": 0
+      },
+      {
+        "theorem": [
+          {
+            "str": "iff_iff_implies_and_implies"
+          }
+        ],
+        "before_root": [
+          1673476254,
+          1029363416,
+          253464303,
+          457619016,
+          116065370,
+          1773656546,
+          1149260216,
+          1815796071
+        ],
+        "after_root": [
+          725466220,
+          1042620581,
+          1183038837,
+          1552819549,
+          492392971,
+          541526495,
+          682317737,
+          639566597
+        ],
+        "before_basis": "assumptions",
+        "premises": 30
+      },
+      {
+        "theorem": [
+          {
+            "str": "And"
+          },
+          {
+            "str": "right"
+          }
+        ],
+        "before_root": [
+          561177320,
+          1701734769,
+          482510733,
+          437877422,
+          1693049846,
+          1247740528,
+          1562677254,
+          433906340
+        ],
+        "after_root": [
+          1433589290,
+          52284671,
+          112239313,
+          561779923,
+          1594699308,
+          1094298639,
+          71445327,
+          1865184230
+        ],
+        "before_basis": "empty",
+        "premises": 0
+      },
+      {
+        "theorem": [
+          {
+            "str": "iff_iff_implies_and_implies"
+          }
+        ],
+        "before_root": [
+          561177320,
+          1701734769,
+          482510733,
+          437877422,
+          1693049846,
+          1247740528,
+          1562677254,
+          433906340
+        ],
+        "after_root": [
+          543741010,
+          797783993,
+          757280077,
+          1659482546,
+          730668697,
+          1777761718,
+          1413270295,
+          1784561800
+        ],
+        "before_basis": "empty",
+        "premises": 0
+      }
+    ],
+    "stderr": "conditional result rests on 14 premises; theorem among premises: false\nconditional result rests on 14 premises; theorem among premises: false\nconditional result rests on 16 premises; theorem among premises: false\nconditional result rests on 30 premises; theorem among premises: false\n"
+  }
 }
