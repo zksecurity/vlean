@@ -5389,6 +5389,40 @@ unit for the existing `--failed-unit` option. A smaller `--rows` remains the
 continuation for a multi-unit batch. Fifth, the formal workspace tests
 include resume and cache validation after reordering.
 
+
+**Strict publications.** The baseline prefix and S2's `--first 35` contain
+the same 35 units and 70 public declarations. It takes one packed K, one L
+and one unary J0 to go from the empty root to
+`[1941844118,1593778707,1288404594,1705677426,706371335,850633988,1923712078,1396036091]`.
+Native verification checked the empty before root explicitly. The baseline
+used 16 Rayon threads and the old keys. Both S2 runs used eight threads and
+the v3 keys. Times are sequential job seconds. Peaks are GiB charged to a
+worker scope, except for planning, where they are process RSS.
+
+| Stage | Baseline first 35, s / GiB | S2 first 35, s / GiB | S2 first 3,450, s / GiB |
+|---|---:|---:|---:|
+| Planning | 17.1 / 0.64 | 17.07 / 0.58 | 282.86 / 1.92 |
+| Certificates | 393.5 / 0.47 | 15.78 / 0.44 | 395.37 / 1.07 |
+| K | 493.9 / 1.69 | 34.73 / 1.74 | 1,154.43 / 7.59 |
+| L | 444.0 / 3.55 | 30.21 / 3.57 | 712.07 / 3.99 |
+| Joins | 576.2 / 4.05 | 33.39 / 1.94 | 756.99 / 3.69 |
+| Final check and publication | 5.6 / 0.55 | 10.14 / 0.55 | 10.34 / 0.55 |
+| Cold pipeline, including launches | 1,913.6 / 4.05 | 124.86 / 3.57 | 3,046.04 / 7.59 |
+| Batches / jobs / external imports | 25 / 102 / 53 | 1 / 5 / 0 | 20 / 80 / 7,250 |
+| Replayed K rules / covered declarations | 6,629 / 70 | 6,229 / 70 | 4,084,892 / 3,911 |
+
+The theorem-bearing root took 43.72 min in K, L and J workers and 50.77 min
+in the complete cold pipeline. Nineteen binary joins compose its 20 links.
+The after root is
+`[1495995775,1327111330,1625131371,1245605560,1539886315,933780368,1494221919,1019944281]`.
+The native verifier in default unconditional mode accepted `Nat.add_assoc`
+(batch 2, member 77), `Array.ext` (16, 2) and `Bool.and_assoc` (19, 0), all
+with an empty before tree and empty axiom allowlist. Their leaf-to-root sides
+are `RLRRLLRLLRLLL`, `LRLLLLLLLLR` and `LLLLLRRR` respectively. Asking
+for the unselected `Int.mul_add` with the genuine first opening failed at
+the theorem address. The published manifest, proof, policies, sibling
+digests and verifier results are in `docs/reports/greedy-init-s2/theorems/`.
+
 ## 11. Witness generation
 
 ```
