@@ -488,7 +488,7 @@ Sections 10.12 and 10.13 record the two implementations and their measurements.
 - **Kernel key sets** for libraries checked with different keys (question 11).
 - **Sponge hashing** for objects and K’s boundary (question 21).
 - **Cryptographic assessment** of constructor and structured binding and the recursive
-  knowledge assumption at arbitrary depth (questions 20 and 23; see also question 22).
+  knowledge assumption at arbitrary depth (questions 20 and 23, with the related binding issue in question 22).
 - **Padded-cell planning.** Measure the effect of AIR mix and padding on single-
   and multi-unit batches and compare it with the current row estimate and reserve.
 

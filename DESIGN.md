@@ -267,9 +267,10 @@ the conclusion is conditional.
 
 ### 5.4 Trusted base
 
-Trusted: the rule catalog and the DSL that compiles it; the hand-written store and hashing AIRs;
-the link and join AIRs; stark-backend's verifier, OpenVM's recursion circuit and the continuations crate’s
-`VerifierPvsAir` (L) and `UnsetPvsAir` (L, J0 and J); Poseidon2; and, on the verifier's side, `vlean-verify` and `vlean-hash`, which bind
+The trusted base includes the rule catalog and its DSL compiler, the hand-written store and
+hashing AIRs, the link and join AIRs, stark-backend's verifier, OpenVM's recursion circuit
+and Poseidon2. L uses the continuations crate’s `VerifierPvsAir`. L, J0 and J use its
+`UnsetPvsAir`. The native verifier trusts `vlean-verify` and `vlean-hash`, which bind
 the exported kernel statement, its axiom bound and the accepted before tree
 to the authenticated public roots (section 10.14). Local verifier key generation relies on the circuit definitions in
 `vlean-circuit`, `vlean-link` and `vlean-join`.
@@ -3986,10 +3987,10 @@ J-to-J edge can have depth 2 at both ends.
 **B5 clarification.** The native STARK check starts the induction with the locally selected
 VK. On each edge, presence and the transcript-bound public-value sends authenticate the
 profile, inherited pins and statement roots. The consistency provision couples these reads
-to the selected arity. The cached-commitment send authenticates the child’s AIR 3 DAG cache;
-the pre-hash send independently authenticates its transcript prefix. At L, K has no cached
+to the selected arity. The cached-commitment send authenticates the child’s AIR 3 DAG cache.
+The pre-hash send independently authenticates its transcript prefix. At L, K has no cached
 main of its own. L’s authenticated AIR 3 cache fixes K’s DAG, and L’s stock AIR 0 receives
-K’s pre-hash. L leaves its advertised K cache free; J0 binds it to L’s actual AIR 3 cache.
+K’s pre-hash. L leaves its advertised K cache free until J0 binds it to L’s actual AIR 3 cache.
 Both halves enter the argument (section 10.16).
 
 **1, statement.** Columns t,u,a (two-child Replace, unary Replace, Rearrange),
@@ -4223,8 +4224,7 @@ cache    [275264102, 488625363, 39642526, 1383566871, 1366253783, 1834163934, 19
 pre-hash [759949816, 127543777, 131902169, 1238353988, 1065106210, 1355980177, 279683713, 1495869908]
 ```
 
-**Review.** The B1 worker used Claude Opus 5.5 for pair review; the pair exchanges were
-not committed as review records. The coordinator’s independent reviews cover the
+**Review.** The B1 worker used Claude Opus 5.5 for pair review. The worker did not commit those exchanges. The coordinator’s independent reviews cover the
 [specification at `507786b`](docs/reports/reviews/b0-specification.md) and
 [link at `4a05657`](docs/reports/reviews/b1-link.md). The single-deletion check compares
 generated DAG residuals and signed interactions against a hand-written oracle on four
@@ -4660,7 +4660,7 @@ packing. The reserve covers the largest completed underestimate, 1,794.28 MiB at
 92.3M and 93.8M padded cells despite their very different row counts. At 700,826
 rows the estimate with the reserve is 11,280 MiB. The two largest-budget estimates
 above predate this reserve and are optimistic. Multi-unit packing has no measured
-upper bound. The K budget defaults to 10,240 MiB; planning and execution reject
+upper bound. The K budget defaults to 10,240 MiB. Planning and execution reject
 a budget above physical machine memory.
 
 **Native checks.** The verifier retains the export's term rows in their compact
@@ -4683,8 +4683,8 @@ key tool reproduced the four pin pairs in the [section 10.13 key record](docs/re
 of `And.left`, B for `And.right`, C for `iff_iff_implies_and_implies` and
 N for the accumulator node. Each theorem check below used the pinned full
 `Init` export, an empty axiom allowlist and an opening computed from the
-publication manifest. The untrusted planner computes the opening; the verifier folds
-it against the authenticated after root. The consumer supplies the expected publication
+publication manifest. The untrusted planner computes the opening, which the verifier folds
+against the authenticated after root. The consumer supplies the expected publication
 root and any before premises. The report includes expanded manifests, exact
 commands, proof sizes and digests, batch imports, job times and peaks, and
 the native verifier's output. [Demonstration records](docs/reports/b4-demos.json)
@@ -4814,10 +4814,10 @@ invalid `library_base` and an invalid explicit `after` tree. [Recorded results](
 ### 10.16 Interface of the stock verifier that the argument relies on
 
 References below use OpenVM commit `df4e8c5`. Paths in the first four items are relative
-to `crates/recursion/src`; “shape” denotes `proof_shape/proof_shape/air.rs`. L and both
+to `crates/recursion/src`. The shape citations refer to `proof_shape/proof_shape/air.rs`. L and both
 joins enable continuations and L disables deferrals. All bus conclusions assume sound
 interaction balancing within the backend’s height bounds. The child frame is fixed at
-parent construction: per-AIR metadata, preprocessed commitments, cache locations and
+parent construction. Per-AIR metadata, preprocessed commitments, cache locations and
 the child system parameters specialize the stock modules (see `proof_shape/mod.rs:89–147`).
 The DAG cache and transcript pre-hash complete this fixed frame. The J0/J frame
 comparison and recursive rebuild in section 10.11 permit both child profiles under J.
@@ -4839,15 +4839,15 @@ AIR 3’s first cache has global index zero because AIRs 0 through 2 have no cac
    in the constraint evaluator). A missing or duplicated node affects completeness.
 3. **Cached commitment.** Shape lines 299–305 and 356–363 select the AIR’s cache slots
    and their global offset. Lines 440–496 and 514–525 chain the per-AIR transcript
-   positions. Lines 498–512 receive each present cache limb as an observation; lines
+   positions. Lines 498–512 receive each present cache limb as an observation. Lines
    713–740 use those very columns for the PCS commitment and the indexed continuation
-   message. The PCS count scales the presence gate by `commit_mult`; the continuation
+   message. The PCS count scales the presence gate by `commit_mult`. The continuation
    send scales it by the continuations flag.
 4. **Pre-hash.** Shape lines 527–537 receive the last cache slot on the summary row as
    eight observations at positions 0 through 7. Lines 758–767 send the same slot on
    the same row to the pre-hash bus. This is an in-circuit equality. The separate
    read at lines 539–548 binds the common main commitment at positions 8 through 15.
-   Shape lines 747–756 supply it at PCS index (0,0); the minimum-cache row has a
+   Shape lines 747–756 supply it at PCS index (0,0). The minimum-cache row has a
    spare slot (`proof_shape/mod.rs:111–113`). The native verifier observes pre-hash then
    common main commitment (stark-backend `a6b4761`, `crates/stark-backend/src/verifier/mod.rs:129–130`).
    On L’s receive side, `crates/continuations/src/circuit/inner/verifier/air.rs:348,415–437`
@@ -4876,18 +4876,18 @@ checked the recorded demonstration evidence at the same commit.
 |---|---|
 | [B0 specification](docs/reports/reviews/b0-specification.md), `507786b` | Fixed bus offsets, live-row gating, witness types and authoritative inventories appear in 10.10–10.13 (`4e70d54`, `00d1d6b`, `2851d5d`). “Valid core” denotes validity of an exhibited triple (Appendix C and 8.11, clarified in `0e91c33`). Row 77 was confirmed (`460f832`). The coordinator’s go-ahead is historical provenance. The scope of row 75 beyond nodes is still the user’s question 21. |
 | [B1 link](docs/reports/reviews/b1-link.md), `4a05657` | Full byte/power domains, corrected fold-occurrence names, rerooted import paths, swapped accumulator children, nonzero fill intermediate and a real multi-level append in both directions were covered in `8872e11` and `5e86389`. B5 isolated the single rerooted occurrence from the end-row case in `69ed153`. A changed K cache is rejected at J0 in `f3f3d26`. Section 10.12 describes the oracle comparison and the mixed-node legacy join. |
-| [B2 joins](docs/reports/reviews/b2-join.md), `3dc21a2` | B3 removed caller-selected pins, recorded K at generation and bound openings to an authenticated token (`8ee0b82`). `668cc42` verifies the common-base, asymmetric-path and cycle proofs and checks changed Rearrange PVs and simultaneous mode bits. B5 added mixed child kinds and a genuinely reordered fixture frame (`1485f03`, `7de0d1f`). Frame equality compares metadata; both DAGs are pinned and the self-rebuild checks VK bytes. The 257-lift example and 940-entry oracle have the coverage stated in 10.13. The shared double-path generator was factored in `2851d5d`; the B3 clarification in `668cc42` records the historical scope change and the row correspondence. |
-| [B3 planner and verifier](docs/reports/reviews/b3-planner-verifier.md), `65ee233` | B4 required explicit conditional opt-in (`d1cf107`), exercised an alternative K through the production root check (`7271d36`, `35f10dd`), and compared both export readers across pinned Init (`6651bc0`, `94afbb5`). B4 published the raw jobs, resume and replan, distinguished the small B3 mechanics run, recalibrated memory, estimated realistic budgets and narrowed assumption selection (`a9ce911`, `6d65a96`, `07942b6`). Section 5.4 names the local key definitions. The former test reused durable state between invocations; B5 isolates it (`872b196`). |
-| [B4 demonstrations](docs/reports/reviews/b4-demonstrations.md), `368d125` | `0e91c33` identifies the planner-produced openings and partition, importer-based expected roots, full-reader comparison, syntactic estimate dependencies, and manifest-only cases 4–5. It attributes the three updated B3 figures and distinguishes pair reviews from the six committed records. The mixed-base proof producer and consumer builds are identified in 10.15. The 25 checks include 15 unconditional and 10 conditional outcomes. Historical binary hashes identify retained files; B5 reruns the documented commands with current binaries. |
-| [B5 soundness](docs/reports/reviews/b5-soundness.md), `368d125` | Sections 5.3, 5.4, 10.11 and 10.16 trace the stock interface and key induction (`9532358`, `9a1bede`). Key generation enforces the common 100-bit bound on K; 8.13 gives its limiting term. No AIR or production pin changed. |
+| [B2 joins](docs/reports/reviews/b2-join.md), `3dc21a2` | B3 removed caller-selected pins, recorded K at generation and bound openings to an authenticated token (`8ee0b82`). `668cc42` verifies the common-base, asymmetric-path and cycle proofs and checks changed Rearrange PVs and simultaneous mode bits. B5 added mixed child kinds and a genuinely reordered fixture frame (`1485f03`, `7de0d1f`). Frame equality compares metadata. Both DAGs are pinned and the self-rebuild checks VK bytes. The 257-lift example and 940-entry oracle have the coverage stated in 10.13. The shared double-path generator was factored in `2851d5d`. The B3 clarification in `668cc42` records the historical scope change and the row correspondence. |
+| [B3 planner and verifier](docs/reports/reviews/b3-planner-verifier.md), `65ee233` | B4 required explicit conditional opt-in (`d1cf107`), exercised an alternative K through the production root check (`7271d36`, `35f10dd`), and compared both export readers across pinned Init (`6651bc0`, `94afbb5`). B4 published the raw jobs, resume and replan, distinguished the small B3 mechanics run, recalibrated memory, estimated realistic budgets and narrowed assumption selection (`a9ce911`, `6d65a96`, `07942b6`). Section 5.4 names the local key definitions. The former test reused durable state between invocations. B5 isolates it (`872b196`). |
+| [B4 demonstrations](docs/reports/reviews/b4-demonstrations.md), `368d125` | `0e91c33` identifies the planner-produced openings and partition, importer-based expected roots, full-reader comparison, syntactic estimate dependencies, and manifest-only cases 4–5. It attributes the three updated B3 figures and distinguishes pair reviews from the six committed records. The mixed-base proof producer and consumer builds are identified in 10.15. The 25 checks include 15 unconditional and 10 conditional outcomes. Historical binary hashes identify retained files. B5 reruns the documented commands with current binaries. |
+| [B5 soundness](docs/reports/reviews/b5-soundness.md), `368d125` | Sections 5.3, 5.4, 10.11 and 10.16 trace the stock interface and key induction (`9532358`, `9a1bede`). Key generation enforces the common 100-bit bound on K. Section 8.13 gives its limiting term. No AIR or production pin changed. |
 
 **B4 planning evidence.** The row-only fit underestimated unit 4650 by 1,794.28 MiB.
 Commit `5a7186a` reserves memory in planning, checks host memory for new and loaded
 plans and marks the largest-budget historical estimates optimistic. Section 10.15 gives
 the data and reserve. Proving hours are sequential projections with a fixed K time per
-batch; neither time nor peak memory for a full mixed-batch Init run was measured.
+batch. A full mixed-batch Init run still lacks time and peak-memory measurements.
 
-**B5 implementation findings.** Commit `3f09b4b` checks L’s own PV/cache layout,
+**B5 implementation findings.** Commit `3f09b4b` enforces K’s VK-specific security floor, checks L’s own PV/cache layout,
 requires explicit conditional opening opt-in, removes the redundant local pre-hash
 comparison, documents the private join constructor behind the pin cache, and
 corrects the index argument. `b7377f7` enforces weight one on custom join interactions
@@ -4904,7 +4904,7 @@ arity, DAG PV coverage, and exact gating and transcript terminology. Commit
 layouts, weights, the opening API and compression. The stale descriptions of root
 authentication and the opening API, executor-only comparison, ambiguous “item”
 and inventory debug dump were corrected in `32d6b0e`. The code review overlooked
-the weight-zero consistency provision specified in 10.10; `b7377f7` handles it.
+the weight-zero consistency provision specified in 10.10. Commit `b7377f7` handles it.
 
 **Workflow failure and reproduction.** A coordinator run at `368d125` stopped
 after 248 passing tests. The workflow failed after 22.65 s at join 4, also the first
@@ -4920,7 +4920,7 @@ would also have failed during join key generation if that executable had been se
 
 The old test shared the plan, lock, manifests, certificates, K/L/join proofs, withheld
 join, and two auxiliary proofs. Cargo’s planner variable named a replaceable path in
-`target/release`; both the test and the driver repeatedly launched by pathname.
+`target/release`. Both the test and the driver repeatedly launched by pathname.
 The verifier in this test is a linked library. Commit `872b196` creates a fresh directory
 under the build target, pins the Cargo executable by open file descriptor, runs workers
 from their live parent’s executable and generates the auxiliary proofs in memory.
@@ -4933,7 +4933,7 @@ systemd cgroup v2 scopes with memory and swap accounting.
 digests. The review did not compare the verifier’s export hashing with K, audit the
 stock GKR/LogUp internals or the native trace-height checks, run or read the tests
 in detail, or assess questions 20, 22 (binding) and 23. It left transcript binding
-of the pre-hash unconfirmed; the subsequent source trace and pair review in 10.16
+of the pre-hash unconfirmed. The subsequent source trace and pair review in 10.16
 settle that interface point. The stock verifier’s internal correctness and the
 cryptographic and recursive extraction assumptions remain premises.
 
@@ -6918,8 +6918,8 @@ Items a reviewer should verify for every AIR and every rule.
     **B5 outcome.** The [independent checklist table](docs/reports/reviews/b5-soundness.md)
     marks items 1–4, 6, 11 and 14 and the applicable path, occurrence, leaf, arity,
     profile, cache and depth checks satisfied. Item 5 has no stores here. The older
-    subject/context/weakening clauses do not apply. Item 10’s tags were checked;
-    cryptographic binding remains open. Fill is a placement convention. The reviewer
+    subject/context/weakening clauses do not apply. Item 10’s tags were checked. Cryptographic binding
+    remains open. Fill is a placement convention. The reviewer
     recorded the negative tests by name and could not establish the long chain by
     source inspection. Section 10.13 separately records 257 verified saturated lifts.
 
@@ -7482,8 +7482,8 @@ assumption elsewhere.
 | A recommended layout for several independent base libraries | open, section 14 question 21. Section 7.8 specifies the implemented manifest format. Section 10.15 demonstrates one combined layout and duplicate removal. |
 | Kernel key sets for libraries checked under different kernel keys | the user (section 14, question 11) |
 | Library batch budgets and padded-cell planning | Phase B measured selected batches and uses a row-fit reserve (10.15). Phase D planner measurements remain open. |
-| Full Init proof and decision 63’s near-million-row K measurement | After phase B (ROADMAP.md); the published full-export planning numbers are estimates. |
-| Extension of sponge hashing to objects or K’s boundary, and cryptographic assessments | Section 14 questions 20–23; section 10.17 gives the review boundary. |
+| Full Init proof and decision 63’s near-million-row K measurement | After phase B (ROADMAP.md). The published full-export planning numbers are estimates. |
+| Extension of sponge hashing to objects or K’s boundary, and cryptographic assessments | Section 14 questions 20–23. Section 10.17 gives the review boundary. |
 | DSL syntax | roadmap phase D |
 | Licence, CI, and repository conventions | the user |
 
