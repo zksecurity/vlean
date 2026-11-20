@@ -203,6 +203,26 @@ these openings cannot be justified by requiring every type to be opened.
 Section 14 question 20 of the design distinguishes fixed-count and
 variable-count comparisons.
 
+The first absorbed block has the following constraints. Each entry describes
+the corresponding opening, including the weakest permitted import binding.
+
+| Tags | First block |
+|---|---|
+| 1, 5, 16, 32, 84, 86 | ZERO |
+| 2–4, 6, 17, 19–22, 26 | A level, expression or level-list digest checked through its provider (ZERO for an empty list). |
+| 18, 23 | Address authenticated for a slot. Some imported addresses are opaque. |
+| 24, 25 | ZERO for no overflow, otherwise range-checked and canonically padded digits or scalars. |
+| 33, 34 | Prefix name digest. A native name computes its prefix recursively; K accepts a prefix digest when it constructs a recursor suffix. |
+| 48–51, 53 | Name digest, opaque at a slot. |
+| 52 | Member-spec digest, computed at admission and supplied in an independent block opening. |
+| 54–56 | Block, Eq address or quotient package digest respectively. The quotient package and its members are pinned in K. |
+| 64–70 | Type digest computed at admission. Imports can carry it without binding a local expression. |
+| 71, 72 | Constructor address from a slot or a checked member address, and type of a pinned quotient respectively. |
+| 80 | Address constrained by set order, or ZERO if empty. |
+| 81, 82 | Address and core respectively. L opens the complete core at each export leaf. |
+| 83, 85 | Left child, arbitrary at an accumulator node, or authenticated by the K export-tree lookup. |
+| 87 | Verified import core, or ZERO for no imports. |
+
 ## 4. Levels, expressions, names
 
 **Levels.** `zero`, `succ l`, `max a b`, `imax a b`, `param i`, with `i` the position of the
