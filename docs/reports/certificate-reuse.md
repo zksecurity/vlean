@@ -54,7 +54,7 @@ The matched planner selection confirms the companion report's finding about subs
 
 ## Large units and blockers
 
-Both versions replayed every successful unit against its original export commitment. Each selected timing used one native coverage worker with `RAYON_NUM_THREADS=8`. The old selected run used a 4,000,000-row and 420-second cap. The new selected run used a 6,500,000-row and 900-second cap. CPU load differed between runs. The times below are the recorder and materializer's `emit_seconds`, excluding reference replay and export loading.
+The ten-unit ranking uses the successful records at commit `8376d20`. Both versions replayed every successful unit against its original export commitment. Each selected timing used one native coverage worker with `RAYON_NUM_THREADS=8`. The old selected run used a 4,000,000-row and 420-second cap. The new selected run used a 6,500,000-row and 900-second cap. CPU load differed between runs. The times below are the recorder and materializer's `emit_seconds`, excluding reference replay and export loading.
 
 | Unit index | Before rows | After rows | Before emit s | After emit s |
 |---:|---:|---:|---:|---:|
@@ -87,6 +87,8 @@ The exhaustive catalogue test assigns 305 of 336 rule names to ordinary conclusi
 | `admission-span`, `adm-family-type`, `family-ctor`, `adm-family`, `adm-family-block` | Family stages and publications carry member facts, exact ranks and interval endpoints. |
 | `nested-map-seal`, `adm-nested-block`, `nested-publish-type`, `nested-publish-aux`, `nested-publish-ctor`, `nested-publish-rule` | Each maps or publishes a stage of a particular private or public block. The maps bind the private rank. The public stages also supply the fixed-rank chain and slot or recursor facts. |
 | `nested-spec-nil`, `nested-spec-ctor-nil`, `nested-spec-ctor-step`, `nested-spec-member`, `nested-spec-root` | A block emits each step of its specification chain once. The full facts include the accumulated axiom sets and computed digests. |
+
+The first full workspace run caught an outdated assumption in the eta domain negative test. Its removed domain equality also serves an earlier `check-app`. The native test now exercises a missing field, an otherwise well-formed eta lookup at an unprovided rank, and removal of the shared provider. The circuit test isolates that same eta lookup and checks the expected lookup failure in CPU proving. The targeted replay and proving tests passed with eight Rayon threads.
 
 The implementation review also checked the test-only rank fallbacks. The existing negative tests assert the expected rejection at the named rule or missing premise, which detects a forged case becoming valid or failing at a different check. The type shortcut copies the current native options and parameter scope and requires an existing provider of the full native result.
 
