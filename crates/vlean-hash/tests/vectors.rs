@@ -349,6 +349,10 @@ impl Ctx {
 fn vectors() {
     let text = std::fs::read_to_string(PATH).unwrap();
     let mut file: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(
+        file["format"].as_str().unwrap().split(';').next(),
+        Some("vlean-hash test vectors v3")
+    );
     let bless = std::env::var("VLEAN_BLESS").is_ok();
     let mut ctx = Ctx {
         known: BTreeMap::new(),
