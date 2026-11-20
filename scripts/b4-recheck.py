@@ -1,17 +1,14 @@
 """Recheck B4 publications against independently constructed consumer policies."""
 
+import argparse
 import hashlib
 import json
 import os
 from pathlib import Path
 import subprocess
-import sys
 
 
-ROOT = Path("target/b4")
 EXPORT = Path("target/c3-native-init.ndjson")
-TOOLS = ROOT / "final-bin"
-OUT = ROOT / "consumer"
 GROUPS = [
     ["Nat", "Nat.zero", "Nat.succ", "Nat.rec"],
     ["And", "And.intro", "And.rec"],
@@ -61,9 +58,11 @@ def canonical(groups):
     return node(canonical(groups[:split]), canonical(groups[split:]))
 
 
-def main():
+def recheck(root):
+    tools = root / "final-bin"
+    out = root / "consumer"
     os.environ["RAYON_NUM_THREADS"] = "8"
-    OUT.mkdir(exist_ok=True)
+    out.mkdir(exist_ok=True)
     oracle = ["target/release/examples/b4_roots", str(EXPORT)]
     roots = json.loads(subprocess.check_output(oracle))
     r0 = canonical([canonical([premise(n) for n in group]) for group in GROUPS])
@@ -77,25 +76,25 @@ def main():
     record = {
         "oracle_argv": oracle, "oracle_sha256": sha(Path(oracle[0])),
         "export_sha256": sha(EXPORT),
-        "executables_sha256": {str(p): sha(p) for p in sorted(TOOLS.iterdir())},
+        "executables_sha256": {str(p): sha(p) for p in sorted(tools.iterdir())},
         "roots": roots, "checks": [],
     }
     for lib, theorems in CHECKS.items():
-        directory = ROOT / lib
+        directory = root / lib
         manifest = directory / "manifest.json"
         proof = directory / "final.proof"
         batches = json.loads(manifest.read_text())["batches"]
         for theorem in theorems:
             policy = {"root": roots[lib]["after"], "before": before.get(lib, []),
                       "theorem": name(theorem), "allowed_axioms": []}
-            policy_file = OUT / f"{lib}-{theorem}.policy.json"
-            opening_file = OUT / f"{lib}-{theorem}.opening.json"
+            policy_file = out / f"{lib}-{theorem}.policy.json"
+            opening_file = out / f"{lib}-{theorem}.opening.json"
             write(policy_file, policy)
             batch, entry = next((i, j) for i, xs in enumerate(batches)
                                 for j, e in enumerate(xs) if e["name"] == theorem)
-            opening = [str(TOOLS / "vlean-plan"), "opening", str(manifest), str(batch), str(entry)]
+            opening = [str(tools / "vlean-plan"), "opening", str(manifest), str(batch), str(entry)]
             opening_file.write_bytes(subprocess.check_output(opening))
-            verify = [str(TOOLS / "vlean-verify")]
+            verify = [str(tools / "vlean-verify")]
             if lib in before:
                 verify.append("--allow-conditional")
             verify.extend(map(str, [EXPORT, policy_file, opening_file, proof]))
@@ -109,18 +108,20 @@ def main():
                 "policy": policy, "manifest_sha256": sha(manifest), "proof_sha256": sha(proof),
                 "opening_sha256": sha(opening_file), "verification": answer, "stderr": result.stderr.strip(),
             })
-            write(OUT / "results.json", record)
+            write(out / "results.json", record)
             print(lib, theorem, flush=True)
 
 
-def must_reject():
+def must_reject(root):
     """Check invalid policy or manifest inputs using the retained B4 publication."""
-    directory = OUT / "must-reject"
+    tools = root / "final-bin"
+    out = root / "consumer"
+    directory = out / "must-reject"
     directory.mkdir(parents=True, exist_ok=True)
-    policy_file = OUT / f"mixed-{C}.policy.json"
-    opening_file = OUT / f"mixed-{C}.opening.json"
+    policy_file = out / f"mixed-{C}.policy.json"
+    opening_file = out / f"mixed-{C}.opening.json"
     policy = json.loads(policy_file.read_text())
-    original = ROOT / "mixed" / "final.proof"
+    original = root / "mixed" / "final.proof"
     results = []
 
     def reject(label, argv, expected):
@@ -131,10 +132,10 @@ def must_reject():
         results.append({"case": label, "argv": argv, "expected": expected,
                         "exit_status": run.returncode, "stderr": run.stderr.strip()})
 
-    verifier = [TOOLS / "vlean-verify"]
+    verifier = [tools / "vlean-verify"]
     reject("mixed publication without opt-in", verifier + [EXPORT, policy_file, opening_file, original],
            "theorem check rests on explicit assumptions")
-    roots = json.loads((OUT / "results.json").read_text())["roots"]
+    roots = json.loads((out / "results.json").read_text())["roots"]
     for key, value in [("root", roots["R0"]["after"]), ("before", node(["empty"], premise("And.right")))]:
         path = directory / f"wrong-{key}.json"
         write(path, {**policy, key: value})
@@ -143,18 +144,21 @@ def must_reject():
 
     for lib, field, expected in [("mixed", "library_base", "manifest after root"),
                                  ("combined", "after", "manifest after tree")]:
-        manifest = json.loads((ROOT / lib / "manifest.json").read_text())
+        manifest = json.loads((root / lib / "manifest.json").read_text())
         manifest[field] = ["empty"]
         path = directory / f"wrong-{field}.json"
         write(path, manifest)
-        reject(f"invalid {field} tree", [TOOLS / "vlean-plan", "opening", path, "0", "0"], expected)
+        reject(f"invalid {field} tree", [tools / "vlean-plan", "opening", path, "0", "0"], expected)
     write(directory / "result.json", results)
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["--must-reject"]:
-        must_reject()
-    elif len(sys.argv) == 1:
-        main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, default=Path("target/b4"),
+                        help="publication directory containing final-bin and the proof packages")
+    parser.add_argument("--must-reject", action="store_true")
+    args = parser.parse_args()
+    if args.must_reject:
+        must_reject(args.root)
     else:
-        raise SystemExit("usage: b4-recheck.py [--must-reject]")
+        recheck(args.root)
