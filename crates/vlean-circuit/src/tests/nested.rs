@@ -344,6 +344,31 @@ fn slot_named(cert: &Certificate, name: &str) -> usize {
 }
 
 #[test]
+fn nested_site_must_follow_its_admitted_container() {
+    let mut cert = emit(NESTED, &["NestedVector", "RankedRose"]);
+    let m = Mutations::new();
+    m.honest(&cert);
+    let row = cert
+        .rules
+        .iter_mut()
+        .find(|r| r.rule == "nested-site-replace" && number(r, "premise_0_rank") > 1)
+        .expect("site depends on admitted NestedVector");
+    row.rank = Some(number(row, "premise_0_rank") - 1);
+    let err = vlean_refcheck::check(&cert).unwrap_err().to_string();
+    assert!(
+        err.contains("nested-site-replace") && err.contains("strictly smaller"),
+        "{err}"
+    );
+    // Build even with missing lookups. The rank difference minus one wraps
+    // in the field and its scaled high limb has no 16-bit range provider.
+    m.reject(
+        &m.traces(&cert),
+        Expect::Bus(crate::air::Bus::Range),
+        "forward nested container",
+    );
+}
+
+#[test]
 fn nested_seal_mutations_are_rejected_by_the_airs() {
     use crate::air::Bus;
     let m = Mutations::new();

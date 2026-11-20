@@ -34,31 +34,6 @@ fn mixed_admissions_verify_with_the_production_kernel() -> Result<()> {
         let imports: HashSet<_> = checked.imports.iter().map(core).collect();
         assert!(checked.exports.iter().all(|e| !imports.contains(&core(e))));
         if indices == [container, user] {
-            let mut forward = cert.clone();
-            let row = forward.rules.iter_mut().find(|r| r.rule == "nested-site-replace" &&
-                matches!(r.fields["premise_0_rank"], vlean_cert::Field::Integer(q) if q > 1))
-                .expect("nested site uses an admitted container");
-            let vlean_cert::Field::Integer(provider) = row.fields["premise_0_rank"] else {
-                unreachable!()
-            };
-            row.rank = Some(provider - 1);
-            let error = vlean_refcheck::check(&forward).unwrap_err().to_string();
-            assert!(
-                error.contains("nested-site-replace") && error.contains("strictly smaller"),
-                "{error}"
-            );
-            if let Ok(invalid) = circuit.traces(&forward, &vk) {
-                let rejected = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    engine.debug(
-                        &circuit.airs(),
-                        &vlean_spike::kernel::circuit::proving_ctx(&invalid),
-                    )
-                }));
-                assert!(
-                    rejected.is_err(),
-                    "AIR debugger accepted the forward dependency"
-                );
-            }
             let mut partial = cert.clone();
             partial.exports.pop();
             let partial = vlean_refcheck::check(&partial)?;
