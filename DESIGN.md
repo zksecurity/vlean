@@ -5609,6 +5609,30 @@ It rejected the mismatched theorem opening. Re-emitting all 17 batches
 and the first-35 batch after the implementation review reproduced the exact
 certificates passed to K. [Verified root and stage timings](docs/reports/certificate-reuse/strict-proof.json).
 
+The S2 packing rule in section 10.19 initially charged the sum of singleton
+work. Certificate-wide sharing left the 17 measured batches between 130,009
+and 171,860 rows. The coordinator requested refilling against the measured
+packed work. The planner preserves the ready-unit dependency order and checks
+the exact export sequence and availability of external imports before placing
+a batch. An estimated charge can propose a replay. The returned rule and
+expression counts, memory reserve and section 10.19 padded-cell check determine
+whether the batch fits. Kernel workers also check the padding before proving.
+
+Claude Opus 5.5 independently reviewed the refill and the eta negative tests.
+It confirmed that speculative probes do not publish a boundary, that a checked
+prefix precedes its deferred suffix and that the final import check applies to
+cached results. Its findings identified silent trial failures, duplicate replay
+of a failed first group, the cost of a suffix after a split, and missing tests
+for the measurement cache. Rejected trials now report their cause. A failed
+first group is split immediately. Repricing a tail can exceed the proposal
+budget, so the tail has to pass replay before acceptance. The cache uses the
+complete ordered group as its key. Tests cover a failed first trial, a failed
+extension on memory, bounded refill and the distinct boundary of a bisected
+half. The review also requested inspectable memory and membership records.
+`vlean-plan estimate --replay` performs the actual planning pass and saves
+each batch's indices, measured rows and projected MiB with the timing model.
+Plain `estimate` continues to identify its work as the sum of singleton records.
+
 ## 11. Witness generation
 
 ```
