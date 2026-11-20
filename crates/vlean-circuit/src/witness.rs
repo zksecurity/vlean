@@ -1231,9 +1231,8 @@ pub(crate) fn build(
     Ok((traces, counts))
 }
 
-/// Fill every provider multiplicity. In a selector group, provider `k` of member `i` is eligible
-/// only on rows with `sel_i = 1`: elsewhere its message is read from another member's data, and
-/// a count there would violate `(1 - sel_i) * mult = 0`.
+/// Assign counts to enabled providers. Inactive rows may encode the same
+/// message as a live provider elsewhere in the trace.
 pub(crate) fn assign_multiplicities(
     circuit: &KernelCircuit,
     vk: &MultiStarkVerifyingKey<SC>,
@@ -1242,10 +1241,8 @@ pub(crate) fn assign_multiplicities(
 ) {
     interactions::assign_multiplicities_where(vk, traces, counts, |air, k, row| {
         match air.checked_sub(2).and_then(|i| circuit.tables.get(i)) {
-            Some(Table::Group(group)) => row[group.interaction_member(k)] == F::ONE,
-            // A standalone Spec puts valid in column zero. Padding can have
-            // the same message as a live provider in a later AIR.
-            Some(Table::Single(_)) => row[0] == F::ONE,
+            Some(Table::Group(group)) => group.provider_enabled(k, row),
+            Some(Table::Single(spec)) => spec.provider_enabled(k, row),
             None => true,
         }
     });

@@ -4111,3 +4111,41 @@ fn standalone_padding_leaves_the_lookup_count_for_its_live_provider() {
         .values
         .contains(&count));
 }
+
+#[test]
+fn only_the_terminal_level_list_row_receives_the_hash_count() {
+    use crate::air::{Bus, Inputs, Records};
+    use p3_matrix::dense::RowMajorMatrix;
+    use vlean_spike::interactions::Trace;
+
+    let circuit = KernelCircuit::new();
+    let (_, vk) = circuit.keygen(&engine());
+    let (i, None) = circuit.locate("digest-level-list").unwrap() else {
+        panic!("expected standalone list hash table")
+    };
+    let crate::Table::Single(spec) = &circuit.tables[i - 2] else {
+        unreachable!()
+    };
+    let mut rows = Vec::new();
+    for total in [1, 0] {
+        let input = Inputs::from_iter([
+            ("valid".into(), F::ONE),
+            ("total".into(), F::from_u32(total)),
+        ]);
+        // With a zero-length array, only total=0 enables LevelsHash.
+        rows.extend(spec.witness(&input, &Inputs::default(), &Records::default(), &[], false));
+    }
+    let width = spec.width();
+    let mut traces = vec![None; vk.inner.per_air.len()];
+    traces[i] = Some(Trace {
+        matrix: RowMajorMatrix::new(rows, width),
+        public_values: vec![],
+    });
+    let count = F::from_u32(9);
+    let mut requests = HashMap::from([((Bus::LevelsHash.index(), vec![F::ZERO; 9]), count)]);
+    crate::witness::assign_multiplicities(&circuit, &vk, &mut traces, &mut requests);
+    assert!(requests.is_empty());
+    let rows = &traces[i].as_ref().unwrap().matrix.values;
+    assert!(!rows[..width].contains(&count));
+    assert!(rows[width..].contains(&count));
+}

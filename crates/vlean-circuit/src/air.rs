@@ -231,6 +231,14 @@ impl E {
         })
     }
 
+    // Variable-multiplicity provider gates in K read only the current row.
+    fn enabled_on(&self, row: &[F]) -> bool {
+        self.eval(|cell| match cell {
+            Cell::Local(i) => row[i],
+            _ => unreachable!("provider enable flag must be row-local"),
+        }) == F::ONE
+    }
+
     fn symbolic<AB: AirBuilder<F = F>>(
         &self,
         local: &[AB::Var],
@@ -319,6 +327,8 @@ struct Interaction {
     bus: Bus,
     message: Vec<E>,
     count: E,
+    // CPU witness metadata. AIR evaluation uses the existing multiplicity constraint.
+    witness_gate: Option<E>,
     kind: InteractionKind,
 }
 
@@ -440,17 +450,19 @@ impl Spec {
             bus,
             message: message.into_iter().collect(),
             count,
+            witness_gate: None,
             kind: InteractionKind::Lookup,
         });
     }
 
     pub fn provide(&mut self, bus: Bus, message: impl IntoIterator<Item = E>, active: E) {
         let mult = self.push(Column::Mult);
-        self.eq(c(1) - active, mult.clone(), c(0));
+        self.eq(c(1) - active.clone(), mult.clone(), c(0));
         self.interactions.push(Interaction {
             bus,
             message: message.into_iter().collect(),
             count: mult,
+            witness_gate: Some(active),
             kind: InteractionKind::Provider,
         });
     }
@@ -462,6 +474,7 @@ impl Spec {
             bus,
             message: message.into_iter().collect(),
             count: active,
+            witness_gate: None,
             kind: InteractionKind::FixedProvider,
         });
     }
@@ -683,6 +696,15 @@ impl Spec {
         self.interactions
             .iter()
             .map(|i| (i.bus, !matches!(i.kind, InteractionKind::Lookup)))
+    }
+
+    pub(crate) fn provider_enabled(&self, k: usize, row: &[F]) -> bool {
+        row[0] == F::ONE
+            && self.interactions[k]
+                .witness_gate
+                .as_ref()
+                .unwrap()
+                .enabled_on(row)
     }
 
     pub fn witness(

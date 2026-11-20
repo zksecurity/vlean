@@ -61,6 +61,7 @@ struct GroupInteraction {
     bus: Bus,
     message: Vec<E>,
     scope: Option<usize>,
+    witness_gate: Option<E>,
     count: E,
     kind: InteractionKind,
 }
@@ -470,6 +471,10 @@ impl Group {
                 interactions.push(GroupInteraction {
                     member: i,
                     bus: interaction.bus,
+                    witness_gate: interaction
+                        .witness_gate
+                        .as_ref()
+                        .map(|e| on_member(e, &columns)),
                     message,
                     scope,
                     count,
@@ -505,6 +510,15 @@ impl Group {
     /// The member whose selector scopes the `k`-th interaction, in evaluation order.
     pub fn interaction_member(&self, k: usize) -> usize {
         self.interactions[k].member
+    }
+
+    pub fn provider_enabled(&self, k: usize, row: &[F]) -> bool {
+        row[self.interaction_member(k)] == F::ONE
+            && self.interactions[k]
+                .witness_gate
+                .as_ref()
+                .unwrap()
+                .enabled_on(row)
     }
 
     /// Place a member row, produced by the member's own `Spec::witness`, into the group layout
