@@ -5301,8 +5301,8 @@ the planner's whole-public-unit policy.
 Three production K proofs exercise a nested block using its admitted
 container, two nested blocks, and a mixed batch with a plain user. Each
 certificate passed native reference replay. A forward container premise fails
-rank checking. A partial export passes native K replay and fails whole-unit
-validation in the plan. A separate regression exposed the native checker's
+rank checking. The reference checker accepts a certificate that exports only
+part of a public block. Plan validation rejects that incomplete unit. A separate regression exposed the native checker's
 ordering of address preparation: an ordinary family whose constructor mentions
 a previously admitted nested type needs the published address while hashing
 its specification. Replay now seeds these claims before hashing the families
@@ -5348,6 +5348,27 @@ actual cells before proving every fresh certificate. These are empirical
 working-set reserves. On an unexpected memory failure, repeat the plan with
 the same inputs, selection and smaller `--rows` in the same directory, then
 run the pipeline. Boundary-keyed artifacts are validated on reuse.
+
+**Implementation review and witness correction.** Before implementation,
+the S2 worker’s Claude Opus 5.5 pair review traced the ranked container
+lookups and v3 block openings. It identified the missing admitted-container
+fixture and the need to clean private members and cap recording on failed
+attempts. The implementation covers both. The review proposed retaining per-AIR
+row vectors and import cores in scan records. Existing records contain
+expression-store counts and catalogue rows. The executable planner discovers
+the implicit cores by singleton replay and checks actual padding on the
+larger groups. Bisection follows admission order so the first half can provide
+for the second even when export indices run backwards. The L and binary J0
+measurements above address the review's recursion-fit finding.
+
+In a 3,450-unit pilot, reference replay succeeded but verification of K batch
+1 failed. CPU trace construction had assigned multiplicity nine to padding row
+10 of the standalone `lsub-param-hit` table. Its zero-valued message matched
+a request whose live provider occurred later. The existing AIR requires a zero
+multiplicity on padding. The CPU witness filler now checks the standalone
+row's valid flag, just as it checks a group's member selector. A regression
+places the padding provider before the live `lsub-zero` provider and checks
+where the count goes. The correction changes witness generation only.
 
 ## 11. Witness generation
 
