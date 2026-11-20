@@ -20,9 +20,12 @@ pub(crate) fn imports_air() -> Spec {
     s.eq_at(Row::Last, c(1), remaining.clone(), g.clone());
     let empty = s.is_zero(&c(1), remaining.clone());
     let empty_digest = hash::import_fold(&[]).unwrap();
+    let empty_header = hash::header(tag::IMPORTS, &[0]).unwrap();
+    // When empty is set, remaining is zero, so this correction is constant.
+    let correction = hash::to_u32s(&std::array::from_fn(|i| empty_digest[i] - empty_header[i]));
     let initial = crate::air::header(tag::IMPORTS, &[remaining]);
     for i in 0..8 {
-        let start = initial[i].clone() + s.and(empty.clone(), E::constant(empty_digest[i]) - initial[i].clone());
+        let start = initial[i].clone() + empty.clone().scale(correction[i]);
         s.eq_at(Row::First, c(1), prev[i].clone(), start);
         s.eq_at(Row::Transition, c(1), prev[i].next(), acc[i].clone());
         s.eq_at(Row::Last, c(1), acc[i].clone(), s.pv(i));
@@ -198,19 +201,19 @@ pub(crate) fn recursor_chain() -> Spec {
     let id = s.input("slot");
     let index = s.input("index");
     s.range(&g, index.clone());
-    let ty = s.digest("type");
+    let seed = s.digest("seed");
     let out = s.digest("chain");
     let first = s.is_zero(&g, index.clone());
     let start = s.and(g.clone(), first);
     let more = g.clone() - start.clone();
-    s.digest_eq(&start, &out, &ty);
+    s.digest_eq(&start, &out, &seed);
     let previous = s.digest("previous");
     let item = s.digest("rule");
     s.lookup(
         Bus::RecChain,
         [id.clone(), index.clone() - c(1)]
             .into_iter()
-            .chain(ty.clone())
+            .chain(seed.clone())
             .chain(previous.clone()),
         more.clone(),
     );
@@ -224,7 +227,7 @@ pub(crate) fn recursor_chain() -> Spec {
     // Every item must occur on a complete chain consumed by an import opening.
     s.provide_once(
         Bus::RecChain,
-        [id, index].into_iter().chain(ty).chain(out),
+        [id, index].into_iter().chain(seed).chain(out),
         g,
     );
     s

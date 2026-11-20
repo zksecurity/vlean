@@ -900,7 +900,7 @@ impl Witness {
                     let mut row = valid();
                     field(&mut row, "slot", import.slot)?;
                     field(&mut row, "index", i as u64)?;
-                    limbs(&mut row, "type", seed);
+                    limbs(&mut row, "seed", seed);
                     limbs(&mut row, "rule", rule);
                     limbs(&mut row, "previous", prev);
                     limbs(&mut row, "chain", hash);
