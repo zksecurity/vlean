@@ -788,3 +788,57 @@ fn nested_member_names_are_unique_in_the_name_table() {
     }
     m.reject(&traces, Expect::Air("family-member-name"), "duplicate name");
 }
+
+#[test]
+fn rose_box_uses_a_sealed_nested_address() {
+    use openvm_stark_sdk::config::app_params_with_100_bits_security;
+    use vlean_spike::kernel::circuit::prove;
+
+    let input = [
+        NESTED,
+        include_str!("../../../vlean-refcheck/tests/data/rose-box.ndjson"),
+    ]
+    .concat();
+    let mut cert = emit(&input, &["Rose", "RoseBox", "RoseBox.mk", "RoseBox.rec"]);
+    let reference = vlean_refcheck::check(&cert).unwrap();
+    let engine = Engine::new(app_params_with_100_bits_security(24));
+    let circuit = KernelCircuit::new();
+    let (pk, vk) = circuit.keygen(&engine);
+    let mut traces = circuit.traces(&cert, &vk).unwrap();
+    let proof = prove(&engine, &pk, &traces).unwrap();
+    engine.verify(&vk, &proof).unwrap();
+    assert_eq!(
+        proof.public_values[EXPORTS_AIR],
+        hash::from_u32s(reference.export_root)
+    );
+    assert_eq!(
+        proof.public_values[IMPORTS_AIR],
+        hash::from_u32s(reference.import_chain)
+    );
+
+    // Leave the address-seeding rows in place but remove the seal they require.
+    let seals = indices(&cert, "adm-nested-block");
+    assert_eq!(seals.len(), 1);
+    cert.rules.remove(seals[0]);
+    let error = vlean_refcheck::check(&cert).unwrap_err().to_string();
+    assert!(
+        error.contains("unsealed or inconsistent inductive type stage"),
+        "{error}"
+    );
+    let error = circuit.traces(&cert, &vk).expect_err("missing Rose seal");
+    assert!(
+        error.to_string().contains("missing inductive admission"),
+        "{error}"
+    );
+    let m = Mutations {
+        circuit,
+        engine,
+        vk,
+    };
+    m.remove_row(&mut traces, "adm-nested-block", 0);
+    m.reject(
+        &traces,
+        Expect::Bus(crate::air::Bus::BlockDone),
+        "RoseBox without the Rose seal",
+    );
+}
