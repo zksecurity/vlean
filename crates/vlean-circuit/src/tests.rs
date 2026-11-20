@@ -3995,23 +3995,34 @@ fn certificate_identifier_widths_agree_before_repacking() {
         change(&mut bad);
         reject(&bad, reason);
     }
-    // Reuse the preserved Eq certificate with the largest legal set id. This
-    // also puts reference-typed rule fields above the numeric payload limit.
-    let mut sparse = fixture;
-    sparse.stores.axiom_sets[0].id = LIMIT - 1;
-    for r in &mut sparse.stores.expressions.rows {
-        r.node.ax = LIMIT - 1;
-    }
-    for r in &mut sparse.slots.rows {
-        r.node.ax = LIMIT - 1;
-    }
-    for r in &mut sparse.rules {
-        for f in r.fields.values_mut() {
-            if *f == Field::Integer(LIMIT) {
-                *f = Field::Integer(LIMIT - 1);
+    // Build the positive boundary case with v3 expression digests. Only references
+    // to the axiom set move. Other fields with the same numeric value keep their IDs.
+    let with_set_id = |id| {
+        let mut sparse = emit(INDUCTIVES, &["Eq"]);
+        assert_eq!(sparse.stores.axiom_sets.len(), 1);
+        let prior = sparse.stores.axiom_sets[0].id;
+        sparse.stores.axiom_sets[0].id = id;
+        for r in &mut sparse.stores.expressions.rows {
+            assert_eq!(r.node.ax, prior);
+            r.node.ax = id;
+        }
+        for r in &mut sparse.slots.rows {
+            assert_eq!(r.node.ax, prior);
+            r.node.ax = id;
+        }
+        for r in &mut sparse.rules {
+            let schema = vlean_cert::schema::catalog().rule(&r.rule).unwrap();
+            for (key, kind) in &schema.fields {
+                if *kind == vlean_cert::schema::FieldType::AxiomSet {
+                    assert_eq!(r.fields[key], Field::Integer(prior));
+                    r.fields.insert(key.clone(), Field::Integer(id));
+                }
             }
         }
-    }
+        sparse
+    };
+    reject(&with_set_id(LIMIT), reason);
+    let sparse = with_set_id(LIMIT - 1);
     let checked = vlean_refcheck::check(&sparse).unwrap();
     let traces = circuit.traces(&sparse, &vk).unwrap();
     engine.debug(&circuit.airs(), &proving_ctx(&traces));
