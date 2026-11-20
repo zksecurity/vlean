@@ -1,0 +1,694 @@
+{
+  "export_sha256": "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba",
+  "coverage_inputs": [
+    {
+      "path": "target/coverage-final/units.ndjson",
+      "sha256": "114edfb194959403d91616f0ad87c4d5487d2f18e15e3dfc7784ab9a1f17c472"
+    },
+    {
+      "path": "target/coverage-benchmark-2/init/units.ndjson",
+      "sha256": "e8e7dbb0df593600e2177827fd1422eb86cd27db585b7bb13d2739a0065d5d36"
+    },
+    {
+      "path": "target/coverage-benchmark-2/init-raised/units.ndjson",
+      "sha256": "725efcaba77fb382fe89e9734791c7817b3bba0e6c3eba73bda0a02e7d16ef20"
+    },
+    {
+      "path": "target/coverage-benchmark-2/init-raised-sample/units.ndjson",
+      "sha256": "1fa7e87cd486b5b24bc3b7e6b14f71dfbc9e2208df13b6571fa3a14c796b8f74"
+    },
+    {
+      "path": "target/step5-final-sample/units.ndjson",
+      "sha256": "5942f18db7031eab3ce56e57070b1f340c0a8513aefc76bd31dfbec49f0704ef"
+    },
+    {
+      "path": "target/step9/final-sample600/units.ndjson",
+      "sha256": "56b9d0659ae632bdb0e8143b7ffac3f03ef67e5e269f058e3c5c905b52899fe7"
+    },
+    {
+      "path": "target/step9/raised200-0/units.ndjson",
+      "sha256": "8e95fc3d67f3aec5c7a2f6ee9c25f3d65717d45b557eb045842c9edfa75ebdea"
+    },
+    {
+      "path": "target/step9/raised200-1/units.ndjson",
+      "sha256": "08511f537902b39f9b29ddca8cd046c0e34a8e4acf770cec6e9dfa5fce5974b3"
+    },
+    {
+      "path": "target/step9/raised200-2/units.ndjson",
+      "sha256": "bc4aa0cadafd10153d19d86aff0cfe39f6f579586d46071627c5baf45156c590"
+    },
+    {
+      "path": "target/step9/raised200-3/units.ndjson",
+      "sha256": "b8ebb3a21c9d2d7b8b4408c1bde2fcb4556424fefe27fdfe2ca7f80178af0fc7"
+    },
+    {
+      "path": "target/step9/raised200-4/units.ndjson",
+      "sha256": "75f909c1e839046725014039f82598ddbf0bc740397b6770273662ff631309e0"
+    },
+    {
+      "path": "target/step9/final-init/units.ndjson",
+      "sha256": "e1869bce22166fac57bda05c627da5fdbbdf9b650bf15991da3b072e704e0b86"
+    },
+    {
+      "path": "target/step9/raised200-5/units.ndjson",
+      "sha256": "b2a8ccb88fc3fbf4093001e4ecce311beaf22a73c01700215ded4b557b842138"
+    },
+    {
+      "path": "target/step9/raised200-6/units.ndjson",
+      "sha256": "15d966a281a0f75cb7deeee1830c43ffb5fea26de2b1290c76021521ab3fff35"
+    },
+    {
+      "path": "target/step9/raised200-7/units.ndjson",
+      "sha256": "3c0ecf0f7553eba63c53cc37c314d7219d325dbb079327d94f83689337a1afac"
+    }
+  ],
+  "memory_fit": [
+    {
+      "unit": "4385",
+      "rows": 83645,
+      "padded_cells": 24194030,
+      "measured_mib": 2366.78125,
+      "completed": true,
+      "estimate_mib": 2629,
+      "error_mib": 262.21875
+    },
+    {
+      "unit": "4416",
+      "rows": 146490,
+      "padded_cells": 31018992,
+      "measured_mib": 3808.98828125,
+      "completed": true,
+      "estimate_mib": 3327,
+      "error_mib": -481.98828125
+    },
+    {
+      "unit": "4650",
+      "rows": 437979,
+      "padded_cells": 92276234,
+      "measured_mib": 8356.28125,
+      "completed": true,
+      "estimate_mib": 6562,
+      "error_mib": -1794.28125
+    },
+    {
+      "unit": "4650 repeat",
+      "rows": 437979,
+      "padded_cells": 92276234,
+      "measured_mib": 7756.56640625,
+      "completed": true,
+      "estimate_mib": 6562,
+      "error_mib": -1194.56640625
+    },
+    {
+      "unit": "1133",
+      "rows": 978468,
+      "padded_cells": 195594432,
+      "measured_mib": 14336.0,
+      "completed": false,
+      "estimate_mib": 15338,
+      "error_mib": null
+    },
+    {
+      "unit": "4419",
+      "rows": 308925,
+      "padded_cells": 45470566,
+      "measured_mib": 4360.5703125,
+      "completed": true,
+      "estimate_mib": 5130,
+      "error_mib": 769.4296875
+    },
+    {
+      "unit": "4014",
+      "rows": 700826,
+      "padded_cells": 93761814,
+      "measured_mib": 7830.69140625,
+      "completed": true,
+      "estimate_mib": 9480,
+      "error_mib": 1649.30859375
+    },
+    {
+      "unit": "4261",
+      "rows": 934613,
+      "padded_cells": 134294586,
+      "measured_mib": 14336.0,
+      "completed": false,
+      "estimate_mib": 14413,
+      "error_mib": null
+    }
+  ],
+  "method": "Counts, paths and times under estimates are predictions. External syntactic dependency cores are distinct per batch. Assumption and exclusion reason counts refer to declarations. K receives 54.34 s per proof (mean of five completed table entries in 10.6), L 30 s (rounded repeat in 10.12); unary and binary joins use measured times by input layer in 10.13. Times sum sequential CPU proof calls, excluding key generation, certificate jobs, I/O and native verification.",
+  "runs": [
+    {
+      "mode": "strict",
+      "command": [
+        "target/release/vlean-plan",
+        "estimate",
+        "target/c3-native-init.ndjson",
+        "target/b4/strict30000",
+        "--strict",
+        "--rows",
+        "30000",
+        "--coverage",
+        "target/coverage-final/units.ndjson",
+        "--coverage",
+        "target/coverage-benchmark-2/init/units.ndjson",
+        "--coverage",
+        "target/coverage-benchmark-2/init-raised/units.ndjson",
+        "--coverage",
+        "target/coverage-benchmark-2/init-raised-sample/units.ndjson",
+        "--coverage",
+        "target/step5-final-sample/units.ndjson",
+        "--coverage",
+        "target/step9/final-sample600/units.ndjson",
+        "--coverage",
+        "target/step9/raised200-0/units.ndjson",
+        "--coverage",
+        "target/step9/raised200-1/units.ndjson",
+        "--coverage",
+        "target/step9/raised200-2/units.ndjson",
+        "--coverage",
+        "target/step9/raised200-3/units.ndjson",
+        "--coverage",
+        "target/step9/raised200-4/units.ndjson",
+        "--coverage",
+        "target/step9/final-init/units.ndjson",
+        "--coverage",
+        "target/step9/raised200-5/units.ndjson",
+        "--coverage",
+        "target/step9/raised200-6/units.ndjson",
+        "--coverage",
+        "target/step9/raised200-7/units.ndjson"
+      ],
+      "estimates": {
+        "after_root": [
+          1460014228,
+          1586149898,
+          71949421,
+          557715035,
+          1863229309,
+          397232065,
+          1562690606,
+          1580234952
+        ],
+        "assumed": 0,
+        "assumed_reasons": {},
+        "batches": 2769,
+        "before_root": [
+          561177320,
+          1701734769,
+          482510733,
+          437877422,
+          1693049846,
+          1247740528,
+          1562677254,
+          433906340
+        ],
+        "budget": {
+          "memory_mib": 10240,
+          "rows": 30000
+        },
+        "covered": 28449,
+        "excluded": 31530,
+        "excluded_reasons": {
+          "dependency": 24599,
+          "not-attempted": 1,
+          "over budget": 1206,
+          "recorder-defect": 27,
+          "resource-limit": 5549,
+          "uncovered": 148
+        },
+        "imports": 159321,
+        "joins": 2768,
+        "lifts": 2,
+        "links": 2769,
+        "max_anchor_path": 10,
+        "max_import_path": 18,
+        "median_import_path": 14.0,
+        "total_proving_seconds": 294550.3849999983,
+        "tree_depth": 18
+      }
+    },
+    {
+      "mode": "assume",
+      "command": [
+        "target/release/vlean-plan",
+        "estimate",
+        "target/c3-native-init.ndjson",
+        "target/b4/assume30000",
+        "--assume",
+        "--rows",
+        "30000",
+        "--coverage",
+        "target/coverage-final/units.ndjson",
+        "--coverage",
+        "target/coverage-benchmark-2/init/units.ndjson",
+        "--coverage",
+        "target/coverage-benchmark-2/init-raised/units.ndjson",
+        "--coverage",
+        "target/coverage-benchmark-2/init-raised-sample/units.ndjson",
+        "--coverage",
+        "target/step5-final-sample/units.ndjson",
+        "--coverage",
+        "target/step9/final-sample600/units.ndjson",
+        "--coverage",
+        "target/step9/raised200-0/units.ndjson",
+        "--coverage",
+        "target/step9/raised200-1/units.ndjson",
+        "--coverage",
+        "target/step9/raised200-2/units.ndjson",
+        "--coverage",
+        "target/step9/raised200-3/units.ndjson",
+        "--coverage",
+        "target/step9/raised200-4/units.ndjson",
+        "--coverage",
+        "target/step9/final-init/units.ndjson",
+        "--coverage",
+        "target/step9/raised200-5/units.ndjson",
+        "--coverage",
+        "target/step9/raised200-6/units.ndjson",
+        "--coverage",
+        "target/step9/raised200-7/units.ndjson"
+      ],
+      "estimates": {
+        "after_root": [
+          1179207530,
+          1078851979,
+          1187172524,
+          531354073,
+          1845197623,
+          1266108932,
+          336975066,
+          1415675338
+        ],
+        "assumed": 3736,
+        "assumed_reasons": {
+          "not-attempted": 1,
+          "over budget": 747,
+          "recorder-defect": 5,
+          "resource-limit": 2936,
+          "uncovered": 47
+        },
+        "batches": 7353,
+        "before_root": [
+          1436175247,
+          1157240138,
+          587110919,
+          108594636,
+          1386336107,
+          317656750,
+          1683188785,
+          1826287569
+        ],
+        "budget": {
+          "memory_mib": 10240,
+          "rows": 30000
+        },
+        "covered": 53048,
+        "excluded": 3195,
+        "excluded_reasons": {
+          "over budget": 459,
+          "recorder-defect": 22,
+          "resource-limit": 2613,
+          "uncovered": 101
+        },
+        "imports": 489531,
+        "joins": 7352,
+        "lifts": 2,
+        "links": 7353,
+        "max_anchor_path": 12,
+        "max_import_path": 20,
+        "median_import_path": 16.0,
+        "total_proving_seconds": 782158.4869999937,
+        "tree_depth": 20
+      }
+    },
+    {
+      "mode": "strict",
+      "command": [
+        "target/release/vlean-plan",
+        "estimate",
+        "target/c3-native-init.ndjson",
+        "target/b4/strict135000",
+        "--strict",
+        "--rows",
+        "135000",
+        "--coverage",
+        "target/coverage-final/units.ndjson",
+        "--coverage",
+        "target/coverage-benchmark-2/init/units.ndjson",
+        "--coverage",
+        "target/coverage-benchmark-2/init-raised/units.ndjson",
+        "--coverage",
+        "target/coverage-benchmark-2/init-raised-sample/units.ndjson",
+        "--coverage",
+        "target/step5-final-sample/units.ndjson",
+        "--coverage",
+        "target/step9/final-sample600/units.ndjson",
+        "--coverage",
+        "target/step9/raised200-0/units.ndjson",
+        "--coverage",
+        "target/step9/raised200-1/units.ndjson",
+        "--coverage",
+        "target/step9/raised200-2/units.ndjson",
+        "--coverage",
+        "target/step9/raised200-3/units.ndjson",
+        "--coverage",
+        "target/step9/raised200-4/units.ndjson",
+        "--coverage",
+        "target/step9/final-init/units.ndjson",
+        "--coverage",
+        "target/step9/raised200-5/units.ndjson",
+        "--coverage",
+        "target/step9/raised200-6/units.ndjson",
+        "--coverage",
+        "target/step9/raised200-7/units.ndjson"
+      ],
+      "estimates": {
+        "after_root": [
+          541536112,
+          550101276,
+          780833991,
+          830147756,
+          980636210,
+          920236861,
+          848632494,
+          466381130
+        ],
+        "assumed": 0,
+        "assumed_reasons": {},
+        "batches": 1471,
+        "before_root": [
+          561177320,
+          1701734769,
+          482510733,
+          437877422,
+          1693049846,
+          1247740528,
+          1562677254,
+          433906340
+        ],
+        "budget": {
+          "memory_mib": 10240,
+          "rows": 135000
+        },
+        "covered": 32515,
+        "excluded": 27464,
+        "excluded_reasons": {
+          "dependency": 21284,
+          "not-attempted": 1,
+          "over budget": 455,
+          "recorder-defect": 27,
+          "resource-limit": 5549,
+          "uncovered": 148
+        },
+        "imports": 139498,
+        "joins": 1470,
+        "lifts": 1,
+        "links": 1471,
+        "max_anchor_path": 9,
+        "max_import_path": 18,
+        "median_import_path": 14.0,
+        "total_proving_seconds": 156469.89299999076,
+        "tree_depth": 18
+      }
+    },
+    {
+      "mode": "assume",
+      "command": [
+        "target/release/vlean-plan",
+        "estimate",
+        "target/c3-native-init.ndjson",
+        "target/b4/assume135000",
+        "--assume",
+        "--rows",
+        "135000",
+        "--coverage",
+        "target/coverage-final/units.ndjson",
+        "--coverage",
+        "target/coverage-benchmark-2/init/units.ndjson",
+        "--coverage",
+        "target/coverage-benchmark-2/init-raised/units.ndjson",
+        "--coverage",
+        "target/coverage-benchmark-2/init-raised-sample/units.ndjson",
+        "--coverage",
+        "target/step5-final-sample/units.ndjson",
+        "--coverage",
+        "target/step9/final-sample600/units.ndjson",
+        "--coverage",
+        "target/step9/raised200-0/units.ndjson",
+        "--coverage",
+        "target/step9/raised200-1/units.ndjson",
+        "--coverage",
+        "target/step9/raised200-2/units.ndjson",
+        "--coverage",
+        "target/step9/raised200-3/units.ndjson",
+        "--coverage",
+        "target/step9/raised200-4/units.ndjson",
+        "--coverage",
+        "target/step9/final-init/units.ndjson",
+        "--coverage",
+        "target/step9/raised200-5/units.ndjson",
+        "--coverage",
+        "target/step9/raised200-6/units.ndjson",
+        "--coverage",
+        "target/step9/raised200-7/units.ndjson"
+      ],
+      "estimates": {
+        "after_root": [
+          1785370365,
+          1299190790,
+          1101991191,
+          1318133000,
+          475058386,
+          1249514464,
+          1522138607,
+          1852930674
+        ],
+        "assumed": 3543,
+        "assumed_reasons": {
+          "not-attempted": 1,
+          "over budget": 371,
+          "recorder-defect": 8,
+          "resource-limit": 3114,
+          "uncovered": 49
+        },
+        "batches": 2583,
+        "before_root": [
+          1321661004,
+          31389833,
+          1178946228,
+          1919516844,
+          329330077,
+          1527579866,
+          1607156039,
+          905265565
+        ],
+        "budget": {
+          "memory_mib": 10240,
+          "rows": 135000
+        },
+        "covered": 53799,
+        "excluded": 2637,
+        "excluded_reasons": {
+          "over budget": 84,
+          "recorder-defect": 19,
+          "resource-limit": 2435,
+          "uncovered": 99
+        },
+        "imports": 353482,
+        "joins": 2582,
+        "lifts": 1,
+        "links": 2583,
+        "max_anchor_path": 11,
+        "max_import_path": 20,
+        "median_import_path": 16.0,
+        "total_proving_seconds": 274755.2789999868,
+        "tree_depth": 20
+      }
+    },
+    {
+      "mode": "strict",
+      "command": [
+        "target/release/vlean-plan",
+        "estimate",
+        "target/c3-native-init.ndjson",
+        "target/b4/strict700826",
+        "--strict",
+        "--rows",
+        "700826",
+        "--coverage",
+        "target/coverage-final/units.ndjson",
+        "--coverage",
+        "target/coverage-benchmark-2/init/units.ndjson",
+        "--coverage",
+        "target/coverage-benchmark-2/init-raised/units.ndjson",
+        "--coverage",
+        "target/coverage-benchmark-2/init-raised-sample/units.ndjson",
+        "--coverage",
+        "target/step5-final-sample/units.ndjson",
+        "--coverage",
+        "target/step9/final-sample600/units.ndjson",
+        "--coverage",
+        "target/step9/raised200-0/units.ndjson",
+        "--coverage",
+        "target/step9/raised200-1/units.ndjson",
+        "--coverage",
+        "target/step9/raised200-2/units.ndjson",
+        "--coverage",
+        "target/step9/raised200-3/units.ndjson",
+        "--coverage",
+        "target/step9/raised200-4/units.ndjson",
+        "--coverage",
+        "target/step9/final-init/units.ndjson",
+        "--coverage",
+        "target/step9/raised200-5/units.ndjson",
+        "--coverage",
+        "target/step9/raised200-6/units.ndjson",
+        "--coverage",
+        "target/step9/raised200-7/units.ndjson"
+      ],
+      "estimates": {
+        "after_root": [
+          969661979,
+          982057725,
+          1025459156,
+          998759599,
+          71280303,
+          249056299,
+          625179735,
+          693495457
+        ],
+        "assumed": 0,
+        "assumed_reasons": {},
+        "batches": 1074,
+        "before_root": [
+          561177320,
+          1701734769,
+          482510733,
+          437877422,
+          1693049846,
+          1247740528,
+          1562677254,
+          433906340
+        ],
+        "budget": {
+          "memory_mib": 10240,
+          "rows": 700826
+        },
+        "covered": 32736,
+        "excluded": 27243,
+        "excluded_reasons": {
+          "dependency": 21444,
+          "not-attempted": 1,
+          "over budget": 74,
+          "recorder-defect": 27,
+          "resource-limit": 5549,
+          "uncovered": 148
+        },
+        "imports": 99772,
+        "joins": 1073,
+        "lifts": 1,
+        "links": 1074,
+        "max_anchor_path": 9,
+        "max_import_path": 20,
+        "median_import_path": 14.0,
+        "total_proving_seconds": 114239.00799999973,
+        "tree_depth": 20
+      }
+    },
+    {
+      "mode": "assume",
+      "command": [
+        "target/release/vlean-plan",
+        "estimate",
+        "target/c3-native-init.ndjson",
+        "target/b4/assume700826",
+        "--assume",
+        "--rows",
+        "700826",
+        "--coverage",
+        "target/coverage-final/units.ndjson",
+        "--coverage",
+        "target/coverage-benchmark-2/init/units.ndjson",
+        "--coverage",
+        "target/coverage-benchmark-2/init-raised/units.ndjson",
+        "--coverage",
+        "target/coverage-benchmark-2/init-raised-sample/units.ndjson",
+        "--coverage",
+        "target/step5-final-sample/units.ndjson",
+        "--coverage",
+        "target/step9/final-sample600/units.ndjson",
+        "--coverage",
+        "target/step9/raised200-0/units.ndjson",
+        "--coverage",
+        "target/step9/raised200-1/units.ndjson",
+        "--coverage",
+        "target/step9/raised200-2/units.ndjson",
+        "--coverage",
+        "target/step9/raised200-3/units.ndjson",
+        "--coverage",
+        "target/step9/raised200-4/units.ndjson",
+        "--coverage",
+        "target/step9/final-init/units.ndjson",
+        "--coverage",
+        "target/step9/raised200-5/units.ndjson",
+        "--coverage",
+        "target/step9/raised200-6/units.ndjson",
+        "--coverage",
+        "target/step9/raised200-7/units.ndjson"
+      ],
+      "estimates": {
+        "after_root": [
+          633843904,
+          500227172,
+          341053006,
+          1147186255,
+          755080424,
+          798821649,
+          450406216,
+          1832292897
+        ],
+        "assumed": 3265,
+        "assumed_reasons": {
+          "not-attempted": 1,
+          "over budget": 62,
+          "recorder-defect": 8,
+          "resource-limit": 3145,
+          "uncovered": 49
+        },
+        "batches": 1506,
+        "before_root": [
+          1573368635,
+          1924334190,
+          441909250,
+          269348924,
+          251328847,
+          1059374251,
+          922724301,
+          396751732
+        ],
+        "budget": {
+          "memory_mib": 10240,
+          "rows": 700826
+        },
+        "covered": 54180,
+        "excluded": 2534,
+        "excluded_reasons": {
+          "over budget": 12,
+          "recorder-defect": 19,
+          "resource-limit": 2404,
+          "uncovered": 99
+        },
+        "imports": 259116,
+        "joins": 1505,
+        "lifts": 1,
+        "links": 1506,
+        "max_anchor_path": 10,
+        "max_import_path": 20,
+        "median_import_path": 16.0,
+        "total_proving_seconds": 160191.6039999895,
+        "tree_depth": 20
+      }
+    }
+  ]
+}

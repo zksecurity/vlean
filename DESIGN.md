@@ -828,8 +828,9 @@ canonical library shape of section 7.5. Replay candidate certificates before
 proving to obtain K's exact occurrence order, including implicit imports. Order
 the batch graph, split cyclic groups into indivisible admission units and retry.
 Reject a circuit opening above 256 levels. Strict mode removes failed, missing
-and oversized units and their dependents. Assume mode collects their entries in
-input unit and export order, omitting cores already in the base. If the tree A
+and oversized units and their dependents. Assume mode keeps exactly the distinct externally imported cores missing from both
+the planned exports and the base, in input unit and export order. Failed or unselected
+entries unused by the plan retain their exclusion reasons. If the tree A
 of new assumptions is needed, start from A on an empty base or node(M,A) on a
 nonempty supplied base M. With no new assumptions start from the base itself.
 
@@ -865,6 +866,37 @@ node(E,A), then Extend the resulting transition with the library proof. In the
 latter publication set `before` to node(E,A), `before_root` to its digest, and
 `library_base` to node(M,A). The consumer reconstructs node(E,A) from A alone.
 The ordinary B3 plan emits the uncomposed transition with `library_base` omitted.
+
+A composed publication can carry an explicit postorder `after` array in place
+of the implicit library layout. Its tokens are `"empty"`, `"branch"`,
+`{"entry":entry}` and `{"batch":i}`. A batch token pushes the canonical root
+of batch i; indices must enumerate all batches starting at zero in order.
+Every branch pops right then left. Require one final tree, matching
+`after_root`, and omit `library_base` for this form. The writer retains each
+whole batch occurrence it recognizes, including duplicates. Other retained
+leaves carry their full entries. A composed publication may contain only
+individual entries or E, with zero whole batches. The expanded before tree
+remains available independently. Rebuild both roots and compute a path by
+batch position, or by left-to-right leaf position with `opening MANIFEST base I`
+for the explicit after shape.
+
+The command lines below take publication directories containing `final.proof`
+and `manifest.json`. OUT is a fresh directory. PATH selects a subtree by a
+root-down string of L and R; the empty string selects the root.
+
+```text
+vlean-plan lift OUT PUBLICATION
+vlean-plan replace OUT LEFT REPLACEMENT PATH
+vlean-plan embed OUT REPLACEMENT CONTEXT-MANIFEST PATH
+vlean-plan rearrange OUT PUBLICATION ITEM...
+```
+
+Lift is unary empty-path Replace. Embed applies unary Replace inside the
+specified context. Binary Replace requires the two published proofs to have
+the same child kind; lift J0 once when combining it with J. Rearrange accepts
+postorder root-down paths, `empty` and `branch`. Each output includes its full
+manifest. The proof worker authenticates its result under local keys. A
+consumer chooses the root and before evidence separately under section 7.6.
 
 ## 8. The kernel circuit K
 
@@ -4238,6 +4270,10 @@ required flags, cache, PV and preprocessed layouts, interaction layouts,
 degrees, constraint counts, height bounds and system parameters. Regenerating J
 with J as its child reproduces the serialized VK including its pre-hash.
 All four pre-hashes are distinct. K and L reproduce the B1 pins.
+For a different K with the same frame, L's own pre-hash can stay identical.
+K is bound by the kernel pair in the public values, checked natively at
+the root and propagated and authenticated at every parent. The real
+alternative-kernel check in section 10.15 exercises this distinction.
 
 | VK-specific calculator term | Bits for J0 and J |
 |---|---:|
@@ -4448,7 +4484,7 @@ all 32 K and L pin limbs in the saved B1 output.
 pinned export through `vlean-import`. The input universe consists of addressed
 declarations of section 3.3. Inductive families are indivisible. For simple
 declarations, pack units up to the requested rule rows and memory estimate.
-The estimate for K in MiB is 1,700 + ceil(88 × (1,000,000 + 340 × rows) / 2²⁰).
+The historical B3 estimate for K in MiB was 1,700 + ceil(88 × (1,000,000 + 340 × rows) / 2²⁰).
 The fixed part covers the small K working set measured below. Per-AIR padding and
 the mix of rules determine actual usage. A swap-free cgroup enforces the budget
 during certificate emission and K proving. Recursive stages use a 10 GiB limit.
@@ -4489,11 +4525,12 @@ and its recomputed triples. The result records the before basis, the SHA-256 of
 a supplied prior proof, and the position of the opened theorem if it is an
 assumed triple. An assumed axiom whose asserted bound omits its own address
 is listed separately. These are explicit consumer premises under section 7.6.
+The historical flag `--require-unconditional` remains accepted.
 The CLI and the library method `verify` require an unconditional result by default.
 The explicit `--allow-conditional` flag and `verify_allow_assumptions` method accept
 a result resting on the supplied assumption tree.
 
-**Init dry runs.** The 32- and 128-row budgets exercised the mechanics only.
+**Historical Init dry runs at B3.** The 32- and 128-row budgets exercised the mechanics only.
 Their coverage counts do not measure coverage at realistic budgets. The 15 saved scans, their SHA-256 digests, per-reason counts,
 both roots, timings and peak RSS are in `docs/reports/b3-plan-init.json`.
 Each run accounts for 59,979 declarations. A binary join and a unary lift
@@ -4508,7 +4545,8 @@ RSS values were 684,680, 723,368, 684,484 and 724,100 KiB.
 | strict | 128 | 4096 | 97 | 264 | 59,715 | 0 | 10 | 10 / 8 | 5 | 96 | 2 |
 | assume | 128 | 4096 | 2,715 | 3,935 | 0 | 56,044 | 17 | 17 / 17 | 11 | 2,714 | 1 |
 
-**Real proofs.** PhaseA has four batches containing 3, 1, 3 and 3 declarations.
+**Real proofs.** The per-job log, manifest, artifact sizes, resume, replan,
+consumer result and suite records are in [the B3 workflow record](docs/reports/b3-workflow.json). PhaseA has four batches containing 3, 1, 3 and 3 declarations.
 Their replayed rule-row counts are 33, 43, 70 and 26. They have 0, 1, 2 and 1
 imports. The library starts at E. Two J0 proofs and one J proof compose four L
 proofs. The fresh run spent 392.49 seconds in sequential jobs including native
@@ -4537,11 +4575,11 @@ with `created=false` in 0.258 seconds and a 40,955,904-byte peak.
 The final scoped package suite passed 12 tests with zero failures and zero ignored
 in 177.23 seconds. Its parent scope peaked at 1,127,522,304 bytes. The proof workers
 each run in their own scope. With join 4 moved out of the artifact slot, the 16
-resumed jobs took 95.42 seconds. Fifteen validated their existing output. Only
-join 4 was regenerated, in 47.92 seconds at a 3,938,783,232-byte scope peak.
+resumed jobs took 96.61 seconds. Fifteen validated their existing output. Only
+join 4 was regenerated, in 48.75 seconds at a 3,941,117,952-byte scope peak.
 The final proof again authenticated the original root. Including the withheld
 copy, the two additional proof fixtures and the resume log, the run occupied
-7,323,462 bytes of files.
+7,323,460 bytes of files.
 
 **Reproduction.** Run from the checkout root with the saved Init export and
 coverage files identified in the report. The coverage inputs are read-only.
@@ -4573,8 +4611,8 @@ cmp target/b3/current-keys.json target/b2-record/verified-keys.json
 ```
 
 The keys example reproduced the complete B2 key report, including all 64 pin
-limbs. A separately generated K with the same frame and a 15-bit range table
-produces a genuine link prover with a different K cache. The pin check rejects it.
+limbs. The historical inspection test rejected a separately generated K
+with a 15-bit range table. Section 10.15 records the B4 proof-level test.
 The real-proof workflow also checks a proof authenticated by a distinct transcript
 key, an L proof, an unaccepted before root, mismatched prior evidence, an address
 mismatch, an axiom digest mismatch, an axiom outside the allowlist and a path
@@ -4665,6 +4703,42 @@ was repeated on the frozen sources.
 The historical step 14 sizing measurement in decision 63 uses a separate
 resource budget. Section 10.6 records that the 934,613- and 978,468-rule-row
 candidates reached 14 GiB during K proving. B3 ran within 10 GiB.
+
+### 10.15 Demonstrations (B4)
+
+**Planning.** The `estimate EXPORT DIR` command accepts the same coverage,
+budget, base and selection arguments as `plan`. It reads declaration groups
+and edges through the importer, combines saved row counts and outcome classes,
+and writes only statistics under `estimates`. It estimates one import per
+distinct external dependency core per batch. Actual replay can use implicit
+cores and gives the exact occurrence order, row sharing and batch splits.
+Use repeated `--name NAME` for selected units (a block stays together), or
+`--first N` for the first plannable units in export order. The remaining
+declarations follow the same strict or assume rules. Each run counts all
+59,979 addressed declarations. [Estimates, reason counts, paths, commands and timing model](docs/reports/b4-plan-init.json)
+
+| Mode | Row budget | Estimated batches | Estimated covered | Estimated excluded | Estimated assumptions | Estimated sequential proving hours |
+|---|---:|---:|---:|---:|---:|---:|
+| strict | 30,000 | 2,769 | 28,449 | 31,530 | 0 | 81.8 |
+| assume | 30,000 | 7,353 | 53,048 | 3,195 | 3,736 | 217.3 |
+| strict | 135,000 | 1,471 | 32,515 | 27,464 | 0 | 43.5 |
+| assume | 135,000 | 2,583 | 53,799 | 2,637 | 3,543 | 76.3 |
+| strict | 700,826 | 1,074 | 32,736 | 27,243 | 0 | 31.7 |
+| assume | 700,826 | 1,506 | 54,180 | 2,534 | 3,265 | 44.5 |
+
+**K budget.** The scan records lack per-AIR padded heights. In MiB, use
+1,700 + ceil(0.0111 r) + ceil(0.010 max(0, r − 700,826)) for r rule rows.
+The small-certificate intercept is based on the B3 K runs. With this
+intercept, least squares on the five completed K table entries in section
+10.6 and the repeated 4650 measurement gives 0.01107 MiB per row. The
+mean absolute error after rounding the slope is 1,025 MiB; the largest
+error is an underestimate of 1,794 MiB at 437,979 rows. At 700,826 rows
+the estimate is 9,480 MiB and the observation was 7,831 MiB. This is
+the largest measured success within 10 GiB. Above that point the steeper
+slope respects both 14 GiB lower bounds from incomplete proofs. The
+rebased 158,759-row run reports cells and proof size without a K memory
+peak in section 10.6. Rule mix and padding prevent a guaranteed row
+cutoff. `--memory-mib` sets the K budget and defaults to 10,240.
 
 ## 11. Witness generation
 
