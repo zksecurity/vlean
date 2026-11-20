@@ -105,5 +105,439 @@
   "alternative_kernel": {
     "command": "systemd-run --scope -q -p MemoryMax=10G -p MemorySwapMax=0 cargo test --release -p vlean-join --lib link_pin_must_match",
     "result": "test tests::link_pin_must_match_the_kernel_recorded_at_key_generation has been running for over 60 seconds\ntest tests::link_pin_must_match_the_kernel_recorded_at_key_generation ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 17 filtered out; finished in 88.57s\n\n"
-  }
+  },
+  "cli_self_assumption": [
+    {
+      "command": [
+        "target/release/vlean-verify",
+        "tests/lean/PhaseA.ndjson",
+        "target/b3/useAxiom.assumed-policy.json",
+        "target/b3/useAxiom.opening.json",
+        "target/b3/phase-a/assumed-theorem.proof"
+      ],
+      "status": 1,
+      "stderr": "Error: theorem check rests on explicit assumptions\n\nLocation:\n    crates/vlean-verify/src/lib.rs:146:9\n",
+      "result": null
+    },
+    {
+      "command": [
+        "target/release/vlean-verify",
+        "--allow-conditional",
+        "tests/lean/PhaseA.ndjson",
+        "target/b3/useAxiom.assumed-policy.json",
+        "target/b3/useAxiom.opening.json",
+        "target/b3/phase-a/assumed-theorem.proof"
+      ],
+      "status": 0,
+      "stderr": "conditional result rests on 7 premises; theorem among premises: true\n",
+      "result": {
+        "root": [
+          1103410160,
+          754519716,
+          846784983,
+          1589530754,
+          572656352,
+          1544477011,
+          741687518,
+          462599486
+        ],
+        "before_root": [
+          231054303,
+          1706917802,
+          777445468,
+          1005343936,
+          854976337,
+          1357422902,
+          693371862,
+          895930009
+        ],
+        "conditional": true,
+        "before_basis": "assumptions",
+        "prior_proof_sha256": null,
+        "theorem_assumption_index": 6,
+        "assumed_axioms_missing_self": [],
+        "theorem": [
+          {
+            "str": "useAxiom"
+          }
+        ],
+        "assumptions": [
+          {
+            "entry": {
+              "declaration": [
+                {
+                  "str": "baseP"
+                }
+              ],
+              "axioms": [
+                [
+                  {
+                    "str": "baseP"
+                  }
+                ]
+              ]
+            }
+          },
+          {
+            "entry": {
+              "declaration": [
+                {
+                  "str": "baseProof"
+                }
+              ],
+              "axioms": [
+                [
+                  {
+                    "str": "baseP"
+                  }
+                ],
+                [
+                  {
+                    "str": "baseProof"
+                  }
+                ]
+              ]
+            }
+          },
+          "branch",
+          {
+            "entry": {
+              "declaration": [
+                {
+                  "str": "polyId"
+                }
+              ],
+              "axioms": []
+            }
+          },
+          "branch",
+          {
+            "entry": {
+              "declaration": [
+                {
+                  "str": "deltaId"
+                }
+              ],
+              "axioms": []
+            }
+          },
+          "branch",
+          {
+            "entry": {
+              "declaration": [
+                {
+                  "str": "letId"
+                }
+              ],
+              "axioms": []
+            }
+          },
+          {
+            "entry": {
+              "declaration": [
+                {
+                  "str": "idProof"
+                }
+              ],
+              "axioms": []
+            }
+          },
+          "branch",
+          {
+            "entry": {
+              "declaration": [
+                {
+                  "str": "useAxiom"
+                }
+              ],
+              "axioms": [
+                [
+                  {
+                    "str": "baseP"
+                  }
+                ],
+                [
+                  {
+                    "str": "baseProof"
+                  }
+                ]
+              ]
+            }
+          },
+          "branch",
+          "branch"
+        ],
+        "assumed_triples_in_leaf_order": [
+          {
+            "address": [
+              1456068315,
+              1205585082,
+              1837707809,
+              791699412,
+              1851435145,
+              655510413,
+              54127405,
+              624566019
+            ],
+            "info": [
+              301150792,
+              287092761,
+              816544659,
+              701647384,
+              1127693729,
+              407387981,
+              1188355221,
+              1884077980
+            ],
+            "axiom_set": [
+              1900832837,
+              706550499,
+              1724152581,
+              1118481864,
+              267295356,
+              1149559893,
+              134655916,
+              1972021181
+            ]
+          },
+          {
+            "address": [
+              1800446591,
+              1101340668,
+              1558814276,
+              36868979,
+              231810350,
+              1565867443,
+              362226016,
+              1041081749
+            ],
+            "info": [
+              1643202860,
+              218607086,
+              1704671616,
+              33414867,
+              1525047058,
+              1973843125,
+              197946377,
+              1229474825
+            ],
+            "axiom_set": [
+              969154854,
+              1479111714,
+              1512743026,
+              1509181851,
+              562838490,
+              979374157,
+              1400363543,
+              1934647538
+            ]
+          },
+          {
+            "address": [
+              853929575,
+              211142591,
+              1089691772,
+              394258806,
+              183371734,
+              686086248,
+              1024007858,
+              897038718
+            ],
+            "info": [
+              570063429,
+              2006102664,
+              452904669,
+              826243818,
+              920839923,
+              452668098,
+              1229601648,
+              1325216792
+            ],
+            "axiom_set": [
+              1160180099,
+              417294695,
+              105959375,
+              1744901224,
+              921257313,
+              341936011,
+              1138099952,
+              154031744
+            ]
+          },
+          {
+            "address": [
+              598797440,
+              6706917,
+              1892789697,
+              1726919796,
+              199360458,
+              1404367463,
+              814228497,
+              72185818
+            ],
+            "info": [
+              1101306306,
+              496319797,
+              1606733004,
+              1507621253,
+              1204518403,
+              1295416008,
+              1856374147,
+              156500357
+            ],
+            "axiom_set": [
+              1160180099,
+              417294695,
+              105959375,
+              1744901224,
+              921257313,
+              341936011,
+              1138099952,
+              154031744
+            ]
+          },
+          {
+            "address": [
+              1824540690,
+              1140858019,
+              1808832325,
+              654577231,
+              1728796907,
+              1909489578,
+              1570017086,
+              1578241217
+            ],
+            "info": [
+              1872789390,
+              2011417741,
+              255370365,
+              987232922,
+              375295569,
+              1123730573,
+              582329652,
+              1300978404
+            ],
+            "axiom_set": [
+              1160180099,
+              417294695,
+              105959375,
+              1744901224,
+              921257313,
+              341936011,
+              1138099952,
+              154031744
+            ]
+          },
+          {
+            "address": [
+              1943327809,
+              1572056493,
+              1205962772,
+              470492124,
+              1176014253,
+              88472334,
+              1936864027,
+              1050455960
+            ],
+            "info": [
+              52549123,
+              1783379122,
+              880127400,
+              752403485,
+              1450359712,
+              1033379169,
+              1035288956,
+              1715893894
+            ],
+            "axiom_set": [
+              1160180099,
+              417294695,
+              105959375,
+              1744901224,
+              921257313,
+              341936011,
+              1138099952,
+              154031744
+            ]
+          },
+          {
+            "address": [
+              1693808203,
+              1196010754,
+              232689789,
+              200280,
+              1618449431,
+              1931378941,
+              1255823997,
+              1763917508
+            ],
+            "info": [
+              1723524992,
+              883004629,
+              1977722389,
+              387795386,
+              1006707074,
+              1904847058,
+              117840771,
+              738582288
+            ],
+            "axiom_set": [
+              969154854,
+              1479111714,
+              1512743026,
+              1509181851,
+              562838490,
+              979374157,
+              1400363543,
+              1934647538
+            ]
+          }
+        ],
+        "address": [
+          1693808203,
+          1196010754,
+          232689789,
+          200280,
+          1618449431,
+          1931378941,
+          1255823997,
+          1763917508
+        ],
+        "info": [
+          1723524992,
+          883004629,
+          1977722389,
+          387795386,
+          1006707074,
+          1904847058,
+          117840771,
+          738582288
+        ],
+        "allowed_axioms": [
+          [
+            {
+              "str": "baseP"
+            }
+          ],
+          [
+            {
+              "str": "baseProof"
+            }
+          ]
+        ],
+        "axiom_bound": [
+          [
+            {
+              "str": "baseP"
+            }
+          ],
+          [
+            {
+              "str": "baseProof"
+            }
+          ]
+        ]
+      }
+    }
+  ]
 }
