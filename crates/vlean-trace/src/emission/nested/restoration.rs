@@ -121,7 +121,6 @@ impl Nested<'_, '_> {
             &[(0, compiled), (1, self.private_rank)],
             0,
         )?;
-        self.source_scope();
 
         let names = Names {
             aliases,
@@ -181,7 +180,6 @@ impl Nested<'_, '_> {
                 ],
                 0,
             )?;
-            self.source_scope();
             let mut publication = Publication {
                 i,
                 rec: public.name,
@@ -244,7 +242,6 @@ impl Nested<'_, '_> {
                     ],
                     0,
                 )?;
-                self.source_scope();
                 publication.rules.push(PublishedRule {
                     ctor: expected.ctor,
                     entry: source_entry,
@@ -295,7 +292,6 @@ impl Nested<'_, '_> {
             &[(0, mapped), (1, root_rank), (2, recipes)],
             floor,
         )?;
-        self.source_scope();
         self.publish(types, &publications, first, root, last)?;
         for stage in stages {
             self.r.rules[stage]
@@ -403,7 +399,6 @@ impl Nested<'_, '_> {
                     &[(0, rule.checked)],
                     last - 1,
                 )?;
-                self.source_scope();
                 chain = hash::compress(&chain, &digest);
             }
             let nctors = p.rules.len() as u64;
@@ -438,17 +433,12 @@ impl Nested<'_, '_> {
                 &premises,
                 last - 1,
             )?;
-            self.source_scope();
             if original {
                 offset += nctors;
             }
             total += nctors;
         }
         Ok(())
-    }
-
-    fn source_scope(&mut self) {
-        self.r.rules.last_mut().unwrap().source_scope = Some(self.outer_scope.clone());
     }
 
     fn restore_root(&mut self, e: E, expected: E, names: &Names, pi: bool) -> R<u64> {
@@ -484,7 +474,6 @@ impl Nested<'_, '_> {
             &[(0, q)],
             0,
         )?;
-        self.source_scope();
         Ok(rank)
     }
 
@@ -591,7 +580,6 @@ impl Nested<'_, '_> {
             &premises,
             0,
         )?;
-        self.source_scope();
         Ok((out, q))
     }
 

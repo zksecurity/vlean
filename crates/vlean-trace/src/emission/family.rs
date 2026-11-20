@@ -359,8 +359,14 @@ impl Recording {
                 offset += entries.len();
             }
             for row in admissions {
-                r.push_with_floor(row.rule, &row.row, &row.premises, true, rank_floor)?;
-                r.rules.last_mut().expect("staged admission").source_scope = row.source_scope;
+                r.push_in_scope(
+                    row.rule,
+                    &row.row,
+                    &row.premises,
+                    true,
+                    rank_floor,
+                    row.source_scope.as_deref(),
+                )?;
             }
             let mut end = common.to_vec();
             end.extend([

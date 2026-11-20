@@ -465,7 +465,8 @@ impl Nested<'_, '_> {
             .map(|(key, value)| (key.into(), Field::Integer(value)))
             .collect();
             fields.insert("specs".into(), Field::Digests(opening.specs.to_vec()));
-            self.r.push_fields("block-type", fields, &[], false, 0)?;
+            self.r
+                .push_fields("block-type", fields, &[], false, 0, None)?;
             let source = self.tc.env.get(name).unwrap().clone();
             let (out, checked) =
                 self.copy_member(&source, &source, i, None, levels, args, params, opening)?;
@@ -615,7 +616,7 @@ impl Nested<'_, '_> {
             ("instance", instance as u64),
             ("out", out as u64),
         ];
-        let q = self.emit(
+        let q = self.emit_scoped(
             if j.is_some() {
                 "nested-copy-ctor"
             } else {
@@ -625,8 +626,9 @@ impl Nested<'_, '_> {
             &[("root", opening.address)],
             &[(0, rank)],
             0,
+            Some(&member.lparams),
         )?;
-        self.r.rules.last_mut().unwrap().source_scope = Some(member.lparams.clone());
+
         Ok((out, q))
     }
 

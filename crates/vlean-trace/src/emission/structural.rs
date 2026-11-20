@@ -371,8 +371,7 @@ impl Recording {
         if name != "linst-skip" {
             fs.push(("e_prime", out as u64));
         }
-        self.structural(name, &fs)?;
-        self.rules.last_mut().unwrap().source_scope = Some(ps.to_vec());
+        self.structural_scoped(ps, name, &fs)?;
         Ok(out)
     }
 }

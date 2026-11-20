@@ -59,8 +59,7 @@ impl Recording {
         if name != "linstl-skip" && name != "linstl-param" {
             fs.push(("l_prime", out as u64));
         }
-        self.structural(name, &fs)?;
-        self.rules.last_mut().unwrap().source_scope = Some(ps.to_vec());
+        self.structural_scoped(ps, name, &fs)?;
         Ok(out)
     }
     pub(super) fn get_level(&mut self, a: u64, i: usize, e: L) -> R<()> {
@@ -121,8 +120,7 @@ impl Recording {
     ) -> R<Vec<L>> {
         let us = self.level_array(ls);
         let mut out = vec![];
-        self.structural("linsta-nil", &[("vs", 0), ("us", us), ("vs_prime", 0)])?;
-        self.rules.last_mut().unwrap().source_scope = Some(ps.to_vec());
+        self.structural_scoped(ps, "linsta-nil", &[("vs", 0), ("us", us), ("vs_prime", 0)])?;
         for (i, &u) in vs.iter().enumerate() {
             let up = self.linst(tc, u, ps, ls)?;
             let p = self.level_array(&vs[..i]);
@@ -130,7 +128,8 @@ impl Recording {
             out.push(up);
             let v = self.level_array(&vs[..=i]);
             let vp = self.level_array(&out);
-            self.structural(
+            self.structural_scoped(
+                ps,
                 "linsta-snoc",
                 &[
                     ("vs", v),
@@ -142,7 +141,6 @@ impl Recording {
                     ("u_prime", up as u64),
                 ],
             )?;
-            self.rules.last_mut().unwrap().source_scope = Some(ps.to_vec());
         }
         Ok(out)
     }

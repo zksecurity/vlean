@@ -171,7 +171,7 @@ impl Recording {
             (5, result_rank),
         ];
         self.optional_red(ty, family, red, 1, &mut premises)?;
-        let rank = self.push(
+        let rank = self.push_in_scope(
             if infer_only {
                 "infer-proj"
             } else {
@@ -201,11 +201,9 @@ impl Recording {
             ],
             &premises,
             true,
+            0,
+            Some(&k.lparams),
         )?;
-        self.rules
-            .last_mut()
-            .expect("projection typing")
-            .source_scope = Some(k.lparams);
         Ok((result, rank))
     }
 

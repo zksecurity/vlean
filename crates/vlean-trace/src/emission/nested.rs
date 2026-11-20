@@ -173,6 +173,29 @@ impl Nested<'_, '_> {
         premises: &[(usize, u64)],
         floor: u64,
     ) -> R<u64> {
+        let outer = name.starts_with("nested-restore-")
+            || name.starts_with("nested-recursor-")
+            || name.starts_with("nested-publish-")
+            || matches!(name, "nested-map-seal" | "adm-nested-block");
+        self.emit_scoped(
+            name,
+            fields,
+            digests,
+            premises,
+            floor,
+            outer.then(|| self.outer_scope.clone()).as_deref(),
+        )
+    }
+
+    fn emit_scoped(
+        &mut self,
+        name: &str,
+        fields: &[(&str, u64)],
+        digests: &[(&str, vlean_cert::Digest)],
+        premises: &[(usize, u64)],
+        floor: u64,
+        source: Option<&[N]>,
+    ) -> R<u64> {
         let schema = vlean_cert::schema::catalog()
             .rule(name)
             .expect("nested proof rule");
@@ -190,7 +213,7 @@ impl Nested<'_, '_> {
             )
             .collect();
         self.r
-            .push_fields(name, fields, premises, schema.ranked, floor)
+            .push_fields(name, fields, premises, schema.ranked, floor, source)
     }
 
     fn slot_name(&self, e: E) -> N {

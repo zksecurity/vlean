@@ -136,7 +136,7 @@ impl Recording {
                     r.record_bvar_app(&tc, call, rec_const, ctors.len() as u64 + 2)?;
                 }
             }
-            let rank = r.push_with_floor(
+            let rank = r.push_in_scope(
                 if prop {
                     "adm-direct-prop"
                 } else {
@@ -153,11 +153,8 @@ impl Recording {
                 &[],
                 true,
                 rank_floor,
+                Some(&ind.lparams),
             )?;
-            r.rules
-                .last_mut()
-                .expect("just emitted admission")
-                .source_scope = Some(ind.lparams.clone());
             // Native admission is last so a witness failure never leaves members installed.
             crate::inductive::add_inductive(
                 env,

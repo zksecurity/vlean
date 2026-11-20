@@ -219,11 +219,11 @@ impl Recording {
             }
             ExprNode::BVar(_) => unreachable!("typing rejects loose variables"),
         };
-        let rank = self.push(&format!("{prefix}-{suffix}"), &fs, &ps, true)?;
-        if let ExprNode::Const(c, _) = tc.env.store.node(e) {
-            self.rules.last_mut().unwrap().source_scope =
-                Some(tc.env.get(c).unwrap().lparams.clone());
-        }
+        let source = match tc.env.store.node(e) {
+            ExprNode::Const(c, _) => Some(tc.env.get(c).unwrap().lparams.as_slice()),
+            _ => None,
+        };
+        let rank = self.push_in_scope(&format!("{prefix}-{suffix}"), &fs, &ps, true, 0, source)?;
         Ok((ty, rank))
     }
     pub(super) fn compose(
@@ -282,7 +282,7 @@ impl Recording {
                 let out = self.instantiate_lparams(tc, value, &info.lparams, &us)?;
                 let us = self.level_array(&us);
                 let q = self.constant_fact_rank(&info)?;
-                let r = self.push(
+                let r = self.push_in_scope(
                     "red-delta",
                     &[
                         ("e", e as u64),
@@ -295,8 +295,9 @@ impl Recording {
                     ],
                     &[(0, q), (1, q)],
                     true,
+                    0,
+                    Some(&info.lparams),
                 )?;
-                self.rules.last_mut().unwrap().source_scope = Some(info.lparams.clone());
                 Ok((out, Some(r)))
             }
             ExprNode::App(f, a) => {

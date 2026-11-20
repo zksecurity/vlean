@@ -163,8 +163,7 @@ impl Recording {
             self.optional_red(major, reduced, red, 1, &mut premises)?;
             "red-iota"
         };
-        let rank = self.push(name, &row, &premises, true)?;
-        self.rules.last_mut().expect("iota reduction").source_scope = Some(info.lparams);
+        let rank = self.push_in_scope(name, &row, &premises, true, 0, Some(&info.lparams))?;
         Ok((out, rank))
     }
 

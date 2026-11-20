@@ -119,8 +119,7 @@ impl Recording {
         if name != "linsts-skip" {
             fs.push(("e_prime", out as u64));
         }
-        self.structural(name, &fs)?;
-        self.rules.last_mut().unwrap().source_scope = Some(ps.to_vec());
+        self.structural_scoped(ps, name, &fs)?;
         Ok(out)
     }
 
@@ -194,8 +193,7 @@ impl Recording {
         if !matches!(name, "linstls-skip" | "linstls-param") {
             fs.push(("l_prime", out as u64));
         }
-        self.structural(name, &fs)?;
-        self.rules.last_mut().unwrap().source_scope = Some(ps.to_vec());
+        self.structural_scoped(ps, name, &fs)?;
         Ok(out)
     }
 
@@ -209,8 +207,7 @@ impl Recording {
         }
         let us = self.level_array(ls);
         let mut out = vec![];
-        self.structural("linstas-nil", &[("vs", 0), ("us", us), ("vs_prime", 0)])?;
-        self.rules.last_mut().unwrap().source_scope = Some(ps.to_vec());
+        self.structural_scoped(ps, "linstas-nil", &[("vs", 0), ("us", us), ("vs_prime", 0)])?;
         for (i, &u) in vs.iter().enumerate() {
             let up = self.linstls(tc, u, ps, ls)?;
             let p = self.level_array(&vs[..i]);
@@ -218,7 +215,8 @@ impl Recording {
             out.push(up);
             let v = self.level_array(&vs[..=i]);
             let vp = self.level_array(&out);
-            self.structural(
+            self.structural_scoped(
+                ps,
                 "linstas-snoc",
                 &[
                     ("vs", v),
@@ -230,7 +228,6 @@ impl Recording {
                     ("u_prime", up as u64),
                 ],
             )?;
-            self.rules.last_mut().unwrap().source_scope = Some(ps.to_vec());
         }
         self.memo_array_insert(key, out.clone());
         Ok(out)

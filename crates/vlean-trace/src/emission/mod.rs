@@ -192,6 +192,17 @@ impl Recording {
         ranked: bool,
         floor: u64,
     ) -> R<u64> {
+        self.push_in_scope(name, fields, premises, ranked, floor, None)
+    }
+    fn push_in_scope(
+        &mut self,
+        name: &str,
+        fields: &[(&str, u64)],
+        premises: &[(usize, u64)],
+        ranked: bool,
+        floor: u64,
+        source_scope: Option<&[N]>,
+    ) -> R<u64> {
         self.push_fields(
             name,
             fields
@@ -201,6 +212,7 @@ impl Recording {
             premises,
             ranked,
             floor,
+            source_scope,
         )
     }
 
@@ -211,6 +223,7 @@ impl Recording {
         premises: &[(usize, u64)],
         ranked: bool,
         floor: u64,
+        source_scope: Option<&[N]>,
     ) -> R<u64> {
         #[cfg(feature = "recorder-metrics")]
         metrics::update(|m| m.row_attempts += 1);
@@ -252,12 +265,16 @@ impl Recording {
         self.rules.push(RecordedRule {
             instance,
             scope: self.scope.clone(),
-            source_scope: None,
+            source_scope: source_scope.map(<[_]>::to_vec),
         });
         Ok(rank.unwrap_or(0))
     }
     fn structural(&mut self, name: &str, fields: &[(&str, u64)]) -> R<()> {
         self.push(name, fields, &[], false).map(|_| ())
+    }
+    fn structural_scoped(&mut self, source: &[N], name: &str, fields: &[(&str, u64)]) -> R<()> {
+        self.push_in_scope(name, fields, &[], false, 0, Some(source))
+            .map(|_| ())
     }
     /// Each of these deterministic structural rows provides an ordinary lookup fact.
     /// Include all fields and the universe scope in the transaction's memo key.
