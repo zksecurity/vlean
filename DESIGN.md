@@ -5394,6 +5394,29 @@ unit for the existing `--failed-unit` option. A smaller `--rows` remains the
 continuation for a multi-unit batch. Fifth, the formal workspace tests
 include resume and cache validation after reordering.
 
+The [independent S2 review](docs/reports/reviews/s2-greedy-batches.md) of
+`fe2e412` found no way for an invalid statement to be accepted. It reproduced
+the published theorem root and the three openings and reported seven findings.
+
+- F1. Reference replay accepts RoseBox, and a production K proof verifies with
+  the same import and export commitments. Removing Rose's seal leaves its
+  address claims in place. Reference replay rejects the unsealed stage, K trace
+  construction rejects the missing admission, and removing the seal row from
+  the honest trace leaves the `BlockDone` bus unbalanced.
+- F2. The [key regeneration record](docs/reports/greedy-init-s2/key-pins.json)
+  gives all four cache commitments and pre-hashes. The
+  [release suite record](docs/reports/greedy-init-s2/workspace-tests.txt)
+  gives the workspace results after these resolutions.
+- F3 and F4. The projection below identifies the in-sample timing fits and the
+  static import undercount. The S2 report accounts for the pilot proof of
+  batch 0, the retry of batch 1 and local checks of batches 2 through 19.
+- F5. Specification construction asserts that each variable-multiplicity
+  provider gate reads only current-row cells and that column zero is valid.
+  All four regenerated pin pairs match section 10.18 and the S1 key record.
+- F6. The zero-import must-reject case checks the residual of the first end
+  row's empty-fold equation for each digest limb and each invalid seed.
+- F7. The singleton recovery message and the recovery instructions above
+  describe the scope of display-name matching.
 
 **Strict publications.** The baseline prefix and S2's `--first 35` contain
 the same 35 units and 70 public declarations. It takes one packed K, one L
@@ -7845,7 +7868,7 @@ Measured in the pinned Init export, the longest literal has 230 scalars
 | 86 | S1 boundary and vector format | Reserve tag 87 for the ordered import occurrences, bind their count in the initial header and absorb ZERO for zero occurrences. Open all three CORE steps at an L singleton. Add an imports vector kind. | Drafting choice by the S1 worker, not reviewed by the user |
 | 87 | Inline recursor metadata | Retain the seven inline INFO_REC fields and their cost. Accept the local-opening estimate in question 20 under the scoped assumption of section 7.4(c). The original figure assumed M=2^16. User, 2026-11-20, confirmed the decision after reviewing 2^92.3 at K’s M=2^28 range, 2^98.3 at M=2^16, and about 2^106.3 for a targeted second opening of an honestly admitted info. | User, 2026-11-20 ("ok whatever, document but it's fine 2^98") |
 | 88 | Greedy admission batches | “What if we construct a DAG and greedily allocate definitions that depend only on terms that are already in batches? No need to put them in order” and “I don't think there is anything wrong with checking multiple inductive declarations in the same batch”. | User, 2026-11-20 |
-| 89 | S2 placement, replay and budget | Prefer a fitting current-batch user, then export index. Replay whole public units and bisect in admission order. Budget for expression-store mix and actual padded cells under the measured reserve of section 10.19. Document display-name over-exclusion in singleton recovery and retain the existing option syntax. | Drafting choice by the S2 worker, not reviewed by the user |
+| 89 | S2 placement, replay and budget | Prefer a fitting current-batch user, then export index. Replay whole public units and bisect in admission order. Budget for expression-store mix and actual padded cells under the measured reserve of section 10.19. Use the missing Rose seal as the RoseBox must-reject case and check zero-import rejection at the individual limb equations. Document display-name over-exclusion in singleton recovery and retain the existing option syntax. | Drafting choice by the S2 worker, not reviewed by the user |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
 Rows 19 to 21, 23 to 29, 34, 37, 39, 40, 41, 42, 43, 44, 45, 51, 52, 57, and 73 were written into the draft without being put to the user as questions. They are the
