@@ -1,6 +1,6 @@
 # vlean: succinct proofs of Lean 4 kernel checking
 
-Status as of 2026-11-20. S1 implements hashing v3 under decision 83. Section 10.18 gives the current pins and circuit measurements. Measurements through B5 used v2. Phase B and milestone M2 are complete. Sections 10.16 and 10.17
+Status as of 2026-11-20. Section 8.14 specifies judgment entries for G1–G5; the implemented K still has declaration-only boundaries. S1 implements hashing v3 under decision 83. Section 10.18 gives the current pins and circuit measurements. Measurements through B5 used v2. Phase B and milestone M2 are complete. Sections 10.16 and 10.17
 record the stock verifier interface, the independent review and its limits. A full Init root
 remains open. Design draft v0.6 replaces coverage statements and strata with the section 7
 accumulator. Revision v0.5 bound Lean names into addresses. Roadmap step 1 results are in
@@ -229,7 +229,7 @@ in sections 5.2–5.3 and 7.2–7.4 in this extended sense for the G2 key.
 
 Under the computational interpretation of decision 77 (confirmed on 2026-11-19) and the
 four pinned key commitments, no efficient party can exhibit an accepted proof
-of `E` → R, a declaration triple (address, interface info, axiom set) failing section 5.1,
+of `E` → R, a typed declaration or judgment triple failing section 5.1,
 and a typed opening of its leaf to R, except with negligible probability under the
 assumptions below. For an arbitrary before root P, such evidence at the after root
 reduces to an invalid triple opened at P or a violation of an assumption (section 7.2).
@@ -497,9 +497,9 @@ of its header, which held the stratum, is zero. **B1 status correction, 2026-11-
 
 Write **P → Q** for the following computational statement under the pinned keys
 (decision 77, **B1 status correction:** confirmed by the user on 2026-11-19). Quantify over any fixed interpretation of the
-before-root assertions as declarations in the environment of section 5.2, consistently
+before-root assertions as declarations or judgments in the environment of section 5.2, consistently
 extended by the witnessed admissions. In each such interpretation, from any
-efficient party that outputs an accepted proof with public roots (P,Q), a declaration
+efficient party that outputs an accepted proof with public roots (P,Q), an exhibited
 triple failing section 5.1, and a typed opening of its leaf to Q, one can efficiently
 obtain either a triple failing section 5.1 with a typed opening of its leaf to P, or a
 violation of a stated assumption. Conditional on extraction and rule soundness, the
@@ -785,6 +785,10 @@ binding fails, the path reaches a listed entry with the same core, and the tripl
 agrees with the accepted assumption under (c). Any invalidity traced to P_0 is thus
 among the assumptions the verifier explicitly accepted. This holds for the entire
 candidate list, without sampling.
+
+For strict declaration-only publication with judgment-capable keys, section 8.14
+adds a complete after-tree check. The theorem membership check above remains
+sufficient for its narrower claim.
 
 A published library consists of the proof, its before and after roots, and a manifest: the
 entries in leaf order per batch, the shape of the library's subtree, and the shape of the
@@ -2049,6 +2053,7 @@ or carried type), a block admission importing a judgment about its own type,
 an unauthenticated constant slot, a missing proof value, and a false empty
 axiom bound on a theorem whose proof mentions an axiom. Rebuild outer hashes
 after mutations to exercise the inner checks. Test a changed occurrence count,
+a loose bound index, an unused ill-formed telescope entry,
 a leftover or mislabeled judgment in the published layout and an assumed
 judgment in a recomputed base. Distinguish replay/AIR failures from a valid
 conditional K proof whose import has no Link opening.
@@ -8320,7 +8325,7 @@ They are not pins; the pins for the Lean side are made in roadmap step 3.
 
 | Term | Meaning in this document |
 |---|---|
-| address | Poseidon2 digest identifying a declaration by its Lean name and its content (sections 5.1 and 6.3) |
+| address | For a declaration, the digest of its Lean name and content (sections 5.1 and 6.3). For a judgment, the tagged digest of its fact (section 8.14). |
 | admission | checking one declaration inside a batch; an admission row provides its constant facts |
 | admission rank | the rank at which a declaration is admitted; 0 for imports (sections 8.3 and 8.8) |
 | batch | one kernel certificate and proof, possibly proving only intermediate judgments |
@@ -8337,7 +8342,7 @@ They are not pins; the pins for the Lean side are made in roadmap step 3.
 | entry | a core in the accumulator tree (section 7.1) |
 | fv-level | the de Bruijn level of a free variable. Not a universe level |
 | import | a declaration interface or judgment assumed by a batch and authenticated at its before root by Link |
-| info | interface info: what a dependent may observe about a declaration (section 6.3) |
+| info | Interface info of a declaration (section 6.3), or the fixed INFO_FACT digest for a judgment (section 8.14). |
 | judgment | one of `Check`, `Infer`, `Red`, `DefEq`, `LvlLeq`; its facts carry ranks |
 | K | the kernel circuit. Lean's "K" elimination is always written "K-like" |
 | leaf | a leaf of the accumulator tree: the hash of a core under the leaf tag (section 7.1). OpenVM's "leaf layer" is always written with "layer" or "preset"; store AIRs are "nullary", not "leaf" |
