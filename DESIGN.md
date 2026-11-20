@@ -4880,13 +4880,15 @@ AIR 3’s first cache has global index zero because AIRs 0 through 2 have no cac
 
 ### 10.17 Independent review of phase B (B5)
 
-The coordinator commissioned six separate read-only reviews by Claude Opus 5.5,
+The coordinator commissioned six initial read-only reviews by Claude Opus 5.5,
 independent of the workers’ pair reviews. The unedited reports were committed in
 `6d12eef`. The end-to-end review at `368d125` found no case of an accepted invalid
 statement. It traced Link, Replace and Rearrange, the finite child-key induction,
 public values and multiplicities, digest construction, and native verification
 from the consumer’s before evidence through the theorem opening. The B4 reviewer
-checked the recorded demonstration evidence at the same commit.
+checked the recorded demonstration evidence at the same commit. The coordinator then
+commissioned a seventh independent review of the closing changes through `e86e607`
+and committed its unedited report in `e215252`.
 
 | Independent record and reviewed commit | Findings and disposition |
 |---|---|
@@ -4896,6 +4898,7 @@ checked the recorded demonstration evidence at the same commit.
 | [B3 planner and verifier](docs/reports/reviews/b3-planner-verifier.md), `65ee233` | B4 required explicit conditional opt-in (`d1cf107`), exercised an alternative K through the production root check (`7271d36`, `35f10dd`), and compared both export readers across pinned Init (`6651bc0`, `94afbb5`). B4 published the raw jobs, resume and replan, distinguished the small B3 mechanics run, recalibrated memory, estimated realistic budgets and narrowed assumption selection (`a9ce911`, `6d65a96`, `07942b6`). Section 5.4 names the local key definitions. The former test reused durable state between invocations. B5 isolates it (`872b196`). |
 | [B4 demonstrations](docs/reports/reviews/b4-demonstrations.md), `368d125` | `0e91c33` identifies the planner-produced openings and partition, importer-based expected roots, full-reader comparison, syntactic estimate dependencies, and manifest-only cases 4–5. It attributes the three updated B3 figures and distinguishes pair reviews from the six committed records. The mixed-base proof producer and consumer builds are identified in 10.15. The 25 checks include 15 unconditional and 10 conditional outcomes. Historical binary hashes identify retained files. B5 reruns the documented commands with current binaries. |
 | [B5 soundness](docs/reports/reviews/b5-soundness.md), `368d125` | Sections 5.3, 5.4, 10.11 and 10.16 trace the stock interface and key induction (`9532358`, `9a1bede`). Key generation enforces the common 100-bit bound on K. Section 8.13 gives its limiting term. No AIR or production pin changed. |
+| [B5 closing](docs/reports/reviews/b5-closing.md), `e86e607` | The reviewer found no soundness defect in trusted code and confirmed all five stock-interface properties. Commit `726d5d7` checks the compression provider against L and J0 lookups on eight inputs per key. Commit `a4ab7f7` documents the transcript-index chain and the child height premise in 10.16. This section corrects the review coverage and attributes the two acceptance runs. |
 
 **B4 planning evidence.** The row-only fit underestimated unit 4650 by 1,794.28 MiB.
 Commit `5a7186a` reserves memory in planning, checks host memory for new and loaded
@@ -4912,15 +4915,29 @@ The negative test supplies a genuinely weaker K key. `32d6b0e` checks the native
 compression against the registered recursion AIR on three inputs. Section 10.16
 states the completeness condition for DAG public-variable nodes.
 
-**B5 pair reviews.** Claude Opus 5.5 read `9532358` against the pinned stock
+**B5 pair reviews.** The worker’s pair reviews were not committed as records.
+Claude Opus 5.5 read `9532358` against the pinned stock
 sources. Its six findings concerned the native preamble citation and common main
 commitment, continuations AIRs and L’s receive, the compiled child frame, child
 arity, DAG PV coverage, and exact gating and transcript terminology. Commit
 `9a1bede` addresses all six. A separate read of `3f09b4b` covered K’s bound,
-layouts, weights, the opening API and compression. The stale descriptions of root
+layouts, weights and the opening API. Its compression comparison used only the
+stock executor. The registered-AIR compression test first appeared in `32d6b0e`. The stale descriptions of root
 authentication and the opening API, executor-only comparison, ambiguous “item”
 and inventory debug dump were corrected in `32d6b0e`. The code review overlooked
 the weight-zero consistency provision specified in 10.10. Commit `b7377f7` handles it.
+
+**Closing review coverage.** The independent reviewer read the cumulative changes from
+`368d125` through `e86e607`. These include the two pair-reviewed revisions above
+and the following commits, for which there is no separate pair-review record:
+
+- `6d12eef` archived the six earlier independent reports.
+- `5a7186a`, `b7377f7`, `1485f03`, `32d6b0e`, `7de0d1f`, `872b196` and
+  `69ed153` changed the planner, join checks and fixtures, compression test,
+  workflow isolation and import test.
+- `9a1bede`, `0e91c33`, `6406a0b`, `6f2e679`, `3f74b2d`, `5c7b1cb`,
+  `9401357`, `6e01dc1` and `e86e607` revised the argument and recorded the
+  review dispositions, workflow evidence, theorem checks and acceptance.
 
 **Workflow failure and reproduction.** A coordinator run at `368d125` stopped
 after 248 passing tests. The workflow failed after 22.65 s. The systemd journal shows
@@ -4952,11 +4969,12 @@ systemd cgroup v2 scopes with memory and swap accounting.
 digests. The review did not compare the verifier’s export hashing with K, audit the
 stock GKR/LogUp internals or the native trace-height checks, run or read the tests
 in detail, or assess questions 20, 22 (binding) and 23. It left transcript binding
-of the pre-hash unconfirmed. The subsequent source trace and pair review in 10.16
-settle that interface point. The stock verifier’s internal correctness and the
+of the pre-hash unconfirmed. The worker traced that binding in section 10.16, and the
+independent closing reviewer confirmed each of its five properties against the
+pinned sources, including the pre-hash binding. [Closing review](docs/reports/reviews/b5-closing.md). The stock verifier’s internal correctness and the
 cryptographic and recursive extraction assumptions remain premises.
 
-**Acceptance.** The release workspace suite passed 410 tests with zero failures and
+**Acceptance.** In the worker’s run at `e86e607`, the release workspace suite passed 410 tests with zero failures and
 one ignored external-data link measurement, compared with 405/0/1 at B4. The 10 GiB,
 zero-swap workspace scope completed in 35 min 14.877 s with eight build jobs and
 eight Rayon and test threads. The fresh workflow passed in 548.06 s including resume.
@@ -4965,6 +4983,11 @@ removed on success. Formatting and release all-target Clippy with warnings denie
 The key tool matched all 64 limbs in the four B2 pairs. The fifteen section 10.15
 commands reproduced the B4 replies field for field, including 11 unconditional
 and four explicitly conditional results.
+
+On 2026-11-20 the coordinator independently ran acceptance at `e86e607` on an
+otherwise idle machine. The format check and release all-target Clippy with warnings
+denied passed. The release workspace suite passed 410 tests with zero failures and
+one ignored in a 10 GiB, swap-free scope.
 
 ## 11. Witness generation
 
