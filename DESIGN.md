@@ -6311,7 +6311,9 @@ and 55.48 in S2. The verifier accepted the same three theorem openings under
 the default policy and rejected the mismatched theorem opening. The twelve
 certificates contained zero repeated conclusions and reached rank 3,511. [Refilled proof record](docs/reports/certificate-reuse/refilled-strict-proof.json).
 
-The first S3 scan at `f62ed46` accepted 54,474 of 58,547 units, representing 55,906 of
+The S3 first-pass binary is attributed to `f62ed46` in the archived binary
+hash record. Its launch summary records a dirty checkout at `d146c59`.
+It accepted 54,474 of 58,547 units, representing 55,906 of
 59,979 declarations. It found 4,073 resource limits and zero rejections.
 Strict closure leaves out those 4,073 declarations and 18,242 dependents.
 The 36,314 eligible units cover 37,664 declarations. Their singleton volume

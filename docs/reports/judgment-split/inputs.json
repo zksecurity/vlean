@@ -37,6 +37,23 @@
       "docs/reports/raised-cap-retry/units.tar.gz",
       "docs/reports/certificate-reuse/scan-passes.tar.gz"
     ],
-    "current_prefix": "docs/reports/judgment-split/prefix.json"
+    "current_prefix": "docs/reports/judgment-split/prefix.json",
+    "historical_first_pass_launch": {
+      "commit": "d146c59e72059b03919bc15ccc5d026928dd0785",
+      "dirty": true,
+      "input_sha256": "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba",
+      "caps": {
+        "live_rows": 32768,
+        "wall_seconds": 120,
+        "private_mib": 1350
+      },
+      "units": 58547,
+      "declarations": 59979
+    },
+    "historical_first_pass_binary": {
+      "path": "target/release/vlean-coverage at launch",
+      "implementation": "f62ed46",
+      "sha256": "b4283c456ddd76b684cafed92e4aae2d1552b31732de4ac4e0ffd37a52ded4c2"
+    }
   }
 }
