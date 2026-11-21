@@ -26,3 +26,18 @@ fit and import-closure floor was 4,051, including 3,911 from S3 recordings
 replayed and costed with the current kernel. A separate G4 model gave
 40,794 assuming every first-pass success fits and every unmeasured capped
 unit fails. The conditional G4 median was 50,694.
+
+The 50 new uniform first-pass draws reproduced all 50 historical row counts
+and export roots, and all 50 fit one K. Under the unmodified G4 observation
+set, calibrating to the forecast's summed singleton inputs gave 5,303 proofs,
+60.11 proof hours and 84.06 hours with placement and publication. The 1.33
+packed-layout sensitivity gave 6,321 proofs, 75.32 proof hours and 100.80
+hours. Both calculations apply the same first-pass and graph assumptions.
+[First-pass results](../recorder-search/first-pass.md) and
+[G4 recalibration receipt](../recorder-search/g4-recalibration.json).
+
+The follow-up boundary run passed 48 circuit tests and 31 replay tests with
+one ignored. This includes the new open-expression bound test. The pin
+regeneration test passed again. The interface comparison passed on the pinned
+export. A second run on a checkout without that fixture displayed
+`SKIPPED pinned Init interface comparison` under the default test capture.
