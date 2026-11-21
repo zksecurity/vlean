@@ -25,7 +25,7 @@ read-only reviews. The tests and measurements below were run separately.
 
 | Finding | Disposition |
 |---|---|
-| 1, nonempty prefix | The PhaseA first-four admission test plans adjacent ordinary and split batches, runs static Link/prune checks, authenticates each job's prefix, and checks layer and middle-root agreement. A separate budget test stages a prune, checks each stage and compares its output to a direct prune. The single-declaration production proof run exercises the complete path from E. |
+| 1, nonempty prefix | The PhaseA first-four admission test plans adjacent ordinary and split batches, runs static Link/prune checks, authenticates each job's prefix, and checks layer and middle-root agreement. A separate budget test stages a prune, checks each stage and compares its output to a direct prune. A second production run verified the split between baseP and propAlias from E. It authenticated two retained inputs to the prune and closed all six Links in the new surrounding context. |
 | 2, publication negative | The end-to-end negative constructs the actual mixed root and all of its physical batch expansions. Every judgment is labeled with the theorem's display name. The expected error is the declaration interface mismatch. Unit cases also reject unexpanded after subtrees, a batch in the before tree and repeated subtree expansions. |
 | 3, Link negatives | Pick an actual judgment occurrence by its stored type. Supply a missing occurrence, a changed sibling, its after-root path and a stale-prefix path to the Link witness builder with the verified K proof. These exercise the host preflight. Existing Link AIR negative tests and production Link proofs exercise the unchanged constraints. |
 | 4, piece AIR checks | For the 24 saved Init certificates, one of three budgets uses actual traced costs. The other two exercise the same region builder with a rule-count callback. All three replay, glue and debug every resulting piece. The two measured mid-size Init recordings also have every piece debugged. |
@@ -34,7 +34,7 @@ read-only reviews. The tests and measurements below were run separately.
 | 7, prune constants | The stock internal VK gives width 45 for path AIR 43 and 51 for item AIR 44. The runtime compares the planned padded counts to both actual table sizes before proving and emits a structured fit record. |
 | 8, inline certificates | Inline certificates keep plan-time inputs durable with a single atomic plan write. Plan size and repeated decoding are scaling limits for G4. The ordinary declaration-only JSON format is unchanged. |
 | 9, glue independence | Glue aligns only forced junction equivalences and checks slot interfaces and declared digests. Compatible duplicate IDs may coalesce in a junction. Native replay decides whether the resulting rule sequence is admissible. The checker and the importer establish its output triple. This tests available cuts of a recorded derivation, without proving a representation theorem for arbitrary independently generated pieces. |
-| 10, interruption | The split run stops at a completed certificate job and verifies its reuse. The existing PhaseA workflow independently verifies cached production proofs and regenerates a withheld inner Join while reusing the remaining jobs. Publication uses a temporary file, flush and atomic rename. |
+| 10, interruption | The split run stops at a completed certificate job, verifies its reuse and replaces a different valid certificate stored under the next job’s key. The existing PhaseA workflow independently verifies cached production proofs and regenerates a withheld inner Join while reusing the remaining jobs. Publication uses a temporary file, flush and atomic rename. |
 | 11, observer robustness | Drop resets observation on unwind. Replay uses the calling thread. The cutter reports an error for an unranked use of a cut provider and the planner checks the admitting leaf is present in the mixed tree. |
 | 12, retry cause | The second recording is reserved for a row cap or padded-memory refusal. A missing rule, invalid replay or different exporter result keeps its own error. |
 | 13, CLI | The native command's strict mode requires an unconditional E-rooted proof and the complete declaration layout. The acceptance record includes the command on the end-to-end artifacts. |
@@ -86,3 +86,40 @@ decision 98. The single-store question for arbitrary independently generated
 pieces under different universe spellings remains separate from these cuts
 of one recording. The baseline and sampled work cannot establish an updated
 strict Init count.
+
+
+## Production results
+
+`cargo test --release -p vlean-plan judgment_split_e2e -- --ignored --nocapture`
+ran in the focused scope. Its output ended with
+
+```text
+split 4 K proofs, 4 recursive nodes, final root [361019930, 894047988, 31336967, 1605352820, 1117356637, 835892160, 1392375251, 1314140583], verified from E
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 265.33s
+elapsed=525.26 peak_kib=4185212
+```
+
+The outer elapsed time includes waiting for the release build and the
+compilation. `phase-a-workflow-852201-0/jobs.log` records four K, four L,
+three Replace and one Rearrange. The latter kept one item with three path
+rows, 231 item/path cells and 15,030,911 total padded main cells. The largest
+worker scope reached 4,283,252,736 bytes. Both verifier CLIs returned exit
+zero, unconditional from E, with no axioms. The strict command took 6.00 s
+including key loading. The neighboring-batch run in `adjacent-jobs.log`
+produced and strictly verified the separate three-declaration root in
+DESIGN §10.22. Reproduction for the single-declaration example uses
+
+```sh
+vlean-plan plan tests/lean/PhaseA.ndjson RUN --coverage crates/vlean-plan/tests/data/phase-a.ndjson --strict --rows 12 --name idProof
+vlean-plan run tests/lean/PhaseA.ndjson RUN
+vlean-plan opening RUN/manifest.json 0 0 >OPENING.json
+vlean-verify --strict-publication RUN/manifest.json tests/lean/PhaseA.ndjson POLICY.json OPENING.json RUN/final.proof
+```
+
+The policy specifies the published root, theorem `[{"str":"idProof"}]`
+and empty `allowed_axioms` and `before` arrays. For the neighboring run
+select `--name baseP --name idProof --name propAlias` and open batch 1,
+entry 0. Every saved measurement in DESIGN §10.22 passed piece replay,
+glue-back replay and the AIR debugger. The two largest measured cuts
+(at their respective row and memory budgets) each have a real K proof.
+Neither mid-sized Init recording has a Link or Join proof in this sample.

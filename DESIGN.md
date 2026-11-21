@@ -6690,6 +6690,19 @@ the same labels failed to authenticate the mixed prefix. The actual closed
 prior proof of that prefix verified. The verifier also rejected the wrong
 conditional assumption policy in the PhaseA workflow.
 
+A second E-rooted run placed idProof between the ordinary declarations
+baseP and propAlias. Four K proofs were reused by their verified public
+commitments and two new K proofs were produced. All six Links and ten Join
+jobs used the actual new prefix. The nonempty-prefix Rearrange opened two
+items with six path rows, consuming 564 padded item/path cells out of
+15,031,244 padded main cells. The resulting three-declaration manifest
+passed strict verification of idProof at
+`[108249585, 770610652, 381234456, 12220004, 459137092, 1852867502, 185558255, 500929021]`.
+The six K workers took 39.99 s in total including cache verification, the
+Links 96.26 s, the Joins 214.49 s and final publication 5.82 s. The largest
+worker scope reached 4,281,028,608 bytes. The run took 357.79 s. This covers
+later ordinary admissions retaining their original insertion anchors.
+
 **G4 inputs and limits.** The 37,397/59,979 strict S2 count and the 37,664
 S3 first-pass estimate are historical. G3 did not rescan or prove all of Init.
 For a focused retry, obtain the full declaration name from the indexed
