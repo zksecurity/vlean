@@ -606,11 +606,30 @@ def count_strict():
     proved = {tuple(a) for o in outcomes.values()
               for a in o.get("publication",{}).get("verified_members",[])}
     proven_names = {name for o in outcomes.values() for name in o.get("publication",{}).get("verified_names",[])}
+    assert len(proven_names)==len(proved) and proven_names<=planned_names
     evidenced.update(i for i,r in units.items() if set(r["members"])<=proven_names)
     fixed |= evidenced
     measured_graph = closed(fixed)
     whole = {i for i in successes if len(outcomes[i]["native"]["pieces"])==1}
     current_whole = closed((baseline-set(outcomes))|whole)
+    prior_deadlines = {i for i in whole if units[i]["sub_class"]=="wall-seconds"}
+    counted = baseline-set(outcomes)
+    attribution = {}
+    for label, additional in [
+            ("first_pass",set()),("whole_after_row_or_memory_cap",whole-prior_deadlines),
+            ("whole_after_recorder_deadline",prior_deadlines),("measured_split",successes-whole),
+            ("additional_current_packed_evidence",evidenced)]:
+        counted |= additional
+        attribution[label] = members(closed(counted))
+    def outcome_class(o):
+        if o["classification"]=="recorder failure":
+            return "recorder "+o["recorder"]["sub_class"]
+        if o["classification"]=="other failure" and o.get("limiting_operation")=="cut search deadline":
+            return "cut search deadline"
+        return o["classification"]
+    classified = collections.defaultdict(list)
+    for i,o in sorted(outcomes.items()):
+        classified[outcome_class(o)].append(i)
     # Compress equal blocker sets. Every shared failed ancestor blocks its
     # entire downstream closure in a draw.
     strata = {}
@@ -696,6 +715,7 @@ def count_strict():
                   static_upper_all_untried_fit=sum(weights.values()),projected_cost=projected_cost,
                   namespace_sensitivity=dict(median=clustered[250],interval=[clustered[12],clustered[487]]),
                   current_interface_addresses=len(interfaces),untried_capped=len(ids),
+                  class_indices=classified,conditional_attribution=attribution,
                   evidenced_in_hard_plans=members(planned),actually_proved_joined_init=len(proved),modeled_with_measured_blockers=members(measured_graph),
                   modeled_with_whole_recoveries=members(current_whole),classes=dict(collections.Counter(o["classification"] for o in outcomes.values())),
                   repacked_measured_scenario=estimate_cost(groups),
