@@ -45,6 +45,7 @@ fn fixture() -> Certificate {
     })
     .collect();
     Certificate {
+        boundary: None,
         stores: Stores {
             expressions: store(expressions),
             levels: store(
@@ -316,4 +317,46 @@ fn v1_preserves_explicit_member_kinds_and_recursor_payload() {
             );
         }
     }
+}
+
+#[test]
+fn judgment_boundary_order_and_legacy_decoding() {
+    let mut cert = fixture();
+    let imports = std::mem::take(&mut cert.imports);
+    let exports = std::mem::take(&mut cert.exports);
+    let opening = Judgment {
+        kind: JudgmentKind::Check,
+        left: 3,
+        right: 1,
+        kl: 0,
+        kr: 0,
+    };
+    let mut mixed = MixedBoundary {
+        imports: imports.into_iter().map(ImportEntry::Declaration).collect(),
+        exports: exports.into_iter().map(ExportEntry::Declaration).collect(),
+    };
+    mixed.imports.insert(
+        0,
+        ImportEntry::Judgment {
+            opening,
+            core: [1; 8],
+        },
+    );
+    mixed.exports.push(ExportEntry::Judgment {
+        opening,
+        provider_rank: 2,
+    });
+    cert.boundary = Some(mixed);
+    for format in [Format::Json, Format::Bincode] {
+        let bytes = encode(&cert, format);
+        assert_eq!(
+            Certificate::read(bytes.as_slice(), format, bytes.len() as u64).unwrap(),
+            cert
+        );
+    }
+    cert.exports.push(0);
+    assert!(matches!(
+        cert.write(Vec::new(), Format::Bincode),
+        Err(Error::BoundaryFormat)
+    ));
 }

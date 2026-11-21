@@ -173,6 +173,7 @@ impl KernelCircuit {
         certificate: &vlean_cert::Certificate,
         vk: &MultiStarkVerifyingKey<SC>,
     ) -> eyre::Result<vlean_spike::interactions::Traces> {
+        eyre::ensure!(certificate.boundary.is_none(), "judgment boundary certificates require the G2 kernel circuit");
         certificate.validate_widths()?;
         // A rule the schema marks `reference_only` has no AIR. The mechanism is kept for rules
         // that the reference checker replays before their circuit exists; since the nested seal

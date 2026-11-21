@@ -380,6 +380,7 @@ impl<'a> Materializer<'a> {
             unfolded,
             b,
             cert: c::Certificate {
+                boundary: None,
                 stores: c::Stores {
                     expressions: store(),
                     levels: store(),

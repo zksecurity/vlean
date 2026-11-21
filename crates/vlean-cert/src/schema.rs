@@ -62,6 +62,16 @@ pub struct ImportSchema {
 pub struct Catalog {
     pub rules: Vec<RuleSchema>,
     pub imports: Vec<ImportSchema>,
+    pub judgments: Vec<JudgmentSchema>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct JudgmentSchema {
+    pub kind: crate::JudgmentKind,
+    pub code: u64,
+    pub operand: FieldType,
+    pub offsets: bool,
 }
 
 pub fn catalog() -> &'static Catalog {

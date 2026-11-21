@@ -1,4 +1,11 @@
 {
+  "judgments": [
+    {"kind":"check","code":1,"operand":"expression","offsets":false},
+    {"kind":"infer","code":2,"operand":"expression","offsets":false},
+    {"kind":"red","code":3,"operand":"expression","offsets":false},
+    {"kind":"def_eq","code":4,"operand":"expression","offsets":false},
+    {"kind":"lvl_leq","code":5,"operand":"level","offsets":true}
+  ],
   "rules": [
     {
       "rule": "get-last",

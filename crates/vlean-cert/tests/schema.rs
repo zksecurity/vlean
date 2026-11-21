@@ -433,3 +433,23 @@ fn v1_import_openings_enforce_block_member_shape() {
         }
     }
 }
+
+#[test]
+fn judgment_boundary_catalog_matches_typed_endpoints() {
+    use vlean_cert::JudgmentKind::*;
+    let schemas = &catalog().judgments;
+    assert_eq!(schemas.len(), 5);
+    for (s, kind) in schemas.iter().zip([Check, Infer, Red, DefEq, LvlLeq]) {
+        assert_eq!(s.kind, kind);
+        assert_eq!(s.code, kind as u64);
+        assert_eq!(s.offsets, kind == LvlLeq);
+        assert_eq!(
+            s.operand,
+            if s.offsets {
+                FieldType::Level
+            } else {
+                FieldType::Expression
+            }
+        );
+    }
+}

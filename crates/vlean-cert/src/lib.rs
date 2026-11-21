@@ -35,6 +35,9 @@ pub struct Certificate {
     pub imports: Vec<Import>,
     pub exports: Vec<Id>,
     pub rules: Vec<RuleInstance>,
+    /// Extended occurrence sequences. Legacy lists must be empty when present.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub boundary: Option<MixedBoundary>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -45,6 +48,51 @@ pub struct Stores {
     pub expression_arrays: Store<ExpressionArray>,
     pub level_arrays: Store<LevelArray>,
     pub axiom_sets: Vec<AxiomSet>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MixedBoundary {
+    pub imports: Vec<ImportEntry>,
+    pub exports: Vec<ExportEntry>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum ImportEntry {
+    Declaration(Import),
+    Judgment { opening: Judgment, core: Digest },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum ExportEntry {
+    Declaration(Id),
+    Judgment {
+        opening: Judgment,
+        provider_rank: u64,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Judgment {
+    pub kind: JudgmentKind,
+    pub left: Id,
+    pub right: Id,
+    pub kl: u64,
+    pub kr: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[repr(u8)]
+pub enum JudgmentKind {
+    Check = 1,
+    Infer,
+    Red,
+    DefEq,
+    LvlLeq,
 }
 
 /// Rows need not be globally sorted; sequence numbers increase within each tag.
@@ -250,6 +298,7 @@ pub enum Format {
 #[derive(Debug)]
 pub enum Error {
     Io(std::io::Error),
+    BoundaryFormat,
     Json(serde_json::Error),
     Bincode(bincode::Error),
     TooLarge { limit: u64 },
@@ -257,6 +306,7 @@ pub enum Error {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::BoundaryFormat => write!(f, "ambiguous certificate boundary format"),
             Self::Io(e) => write!(f, "certificate I/O: {e}"),
             Self::Json(e) => write!(f, "certificate JSON: {e}"),
             Self::Bincode(e) => write!(f, "certificate bincode: {e}"),
@@ -280,7 +330,36 @@ fn options() -> impl Options {
         .with_little_endian()
         .reject_trailing_bytes()
 }
+// Bytes 4..12 would be an impossible legacy expression row count.
+const MIXED_MAGIC: &[u8] = b"VLCJ\xff\xff\xff\xff\xff\xff\xff\xff";
+
 impl Certificate {
+    pub fn declaration_imports(&self) -> impl Iterator<Item = &Import> {
+        self.imports
+            .iter()
+            .chain(
+                self.boundary
+                    .iter()
+                    .flat_map(|b| &b.imports)
+                    .filter_map(|entry| match entry {
+                        ImportEntry::Declaration(import) => Some(import),
+                        _ => None,
+                    }),
+            )
+    }
+
+    pub fn declaration_exports(&self) -> impl Iterator<Item = Id> + '_ {
+        self.exports.iter().copied().chain(
+            self.boundary
+                .iter()
+                .flat_map(|b| &b.exports)
+                .filter_map(|entry| match entry {
+                    ExportEntry::Declaration(slot) => Some(*slot),
+                    _ => None,
+                }),
+        )
+    }
+
     /// Read exactly one certificate. Limit counts encoded bytes, including JSON whitespace.
     pub fn read(reader: impl Read, format: Format, limit: u64) -> Result<Self, Error> {
         let mut bytes = Vec::new();
@@ -291,20 +370,54 @@ impl Certificate {
         if bytes.len() as u64 > limit {
             return Err(Error::TooLarge { limit });
         }
-        match format {
+        let cert = match format {
             Format::Json => serde_json::from_slice(&bytes).map_err(Error::Json),
-            Format::Bincode => options()
-                .with_limit(limit)
-                .deserialize(&bytes)
-                .map_err(Error::Bincode),
+            Format::Bincode => {
+                if let Some(payload) = bytes.strip_prefix(MIXED_MAGIC) {
+                    let extended: Self = options()
+                        .with_limit(limit)
+                        .deserialize(payload)
+                        .map_err(Error::Bincode)?;
+                    if extended.boundary.is_none() {
+                        return Err(Error::BoundaryFormat);
+                    }
+                    Ok(extended)
+                } else {
+                    let (stores, slots, imports, exports, rules) = options()
+                        .with_limit(limit)
+                        .deserialize(&bytes)
+                        .map_err(Error::Bincode)?;
+                    Ok(Self {
+                        stores,
+                        slots,
+                        imports,
+                        exports,
+                        rules,
+                        boundary: None,
+                    })
+                }
+            }
+        }?;
+        cert.check_boundary_format()?;
+        Ok(cert)
+    }
+
+    fn check_boundary_format(&self) -> Result<(), Error> {
+        if self.boundary.is_some() && !(self.imports.is_empty() && self.exports.is_empty()) {
+            return Err(Error::BoundaryFormat);
         }
+        Ok(())
     }
     /// Write one certificate. For file output, callers should use a `BufWriter`
     /// and explicitly flush it to observe any delayed I/O errors.
     pub fn write(&self, mut writer: impl Write, format: Format) -> Result<(), Error> {
+        self.check_boundary_format()?;
         match format {
             Format::Json => serde_json::to_writer_pretty(writer, self).map_err(Error::Json),
             Format::Bincode => {
+                if self.boundary.is_some() {
+                    writer.write_all(MIXED_MAGIC).map_err(Error::Io)?;
+                }
                 let bytes = options().serialize(self).map_err(Error::Bincode)?;
                 writer.write_all(&bytes).map_err(Error::Io)
             }

@@ -135,7 +135,33 @@ impl Certificate {
                 bounded(rank, INTEGER_LIMIT.into(), "admission rank out of range")?;
             }
         }
-        for import in &self.imports {
+        self.check_boundary_format()
+            .map_err(|err| SchemaError(err.to_string()))?;
+        if let Some(boundary) = &self.boundary {
+            let mut openings = Vec::new();
+            for entry in &boundary.imports {
+                if let crate::ImportEntry::Judgment { opening, .. } = entry {
+                    openings.push(opening);
+                }
+            }
+            for entry in &boundary.exports {
+                if let crate::ExportEntry::Judgment {
+                    opening,
+                    provider_rank,
+                } = entry
+                {
+                    natural(*provider_rank)?;
+                    openings.push(opening);
+                }
+            }
+            for opening in openings {
+                id(opening.left)?;
+                id(opening.right)?;
+                natural(opening.kl)?;
+                natural(opening.kr)?;
+            }
+        }
+        for import in self.declaration_imports() {
             id(import.slot)?;
             for value in import.info_fields.values() {
                 if let Field::Integer(n) = value {
@@ -143,7 +169,7 @@ impl Certificate {
                 }
             }
         }
-        for &export in &self.exports {
+        for export in self.declaration_exports() {
             id(export)?;
         }
         for rule in &self.rules {

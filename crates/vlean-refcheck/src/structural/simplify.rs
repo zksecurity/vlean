@@ -253,6 +253,7 @@ mod tests {
                 role: SlotRole::Imported,
             };
             Certificate {
+                boundary: None,
                 slots: store([slot]),
                 stores: vlean_cert::Stores {
                     expressions: store([vlean_cert::Expression {
