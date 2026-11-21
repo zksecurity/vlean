@@ -41,6 +41,7 @@ pub fn levels_digest(us: &[Level]) -> Result<Digest> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Expr {
     BVar(u64),
+    FVar(u64, Box<Expr>),
     Sort(Level),
     /// A constant given by its address.
     Const(Digest, Vec<Level>),
@@ -63,6 +64,8 @@ pub enum Expr {
 pub enum Mode<'a> {
     /// No block in scope: a `Member` reference is an error.
     Plain,
+    /// Section 8.14 operands use addressed constants and structural free variables.
+    Judgment,
     /// Hashing the content of the block: inductive types become `EXPR_SELF`, other members are an
     /// error (constructor and recursor types cannot mention them).
     BlockRelative,
@@ -79,9 +82,14 @@ impl Expr {
         let d = |e: &Expr| e.digest_in(mode);
         Ok(match self {
             Expr::BVar(i) => expr_bvar(*i)?,
+            Expr::FVar(level, ty) => match mode {
+                Mode::Judgment => crate::expr_fvar(*level, &d(ty)?)?,
+                _ => return Err(crate::HashError::FreeVariableInClosedHash),
+            },
             Expr::Sort(l) => expr_sort(&l.digest()?),
             Expr::Const(a, us) => expr_const(a, &levels_digest(us)?),
             Expr::Member(r, i, j, us) => match mode {
+                Mode::Judgment => return Err(crate::HashError::MemberInJudgment),
                 Mode::Plain => panic!("block member reference outside a block"),
                 Mode::BlockRelative => {
                     assert_eq!(

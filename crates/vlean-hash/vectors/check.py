@@ -49,10 +49,11 @@ outputs={}
 def ref(r):
     if 'digest' in r: return r['digest']
     c,f=r['ref'].split('/',1); return outputs[c][f]
-def expr(e,block=None,relative=False):
+def expr(e,block=None,relative=False,opened=False):
     k,v=next(iter(e.items()))
-    sub=lambda x:expr(x,block,relative)
+    sub=lambda x:expr(x,block,relative,opened)
     if k=='mdata': return sub(v)
+    if k=='fvar' and opened: return obj(27,[v[0]],[sub(v[1])])
     if k=='bvar': return obj(16,[v])
     if k=='sort': return obj(17,payload=[level(v)])
     if k=='const': return obj(18,payload=[ref(v[0]),levels(v[1])])
@@ -84,6 +85,13 @@ def compute(c):
     elif k=='level':d=level(c['level'])
     elif k=='level_list':d=levels(c['levels'])
     elif k=='expr':d=expr(c['expr'])
+    elif k=='judgment':
+        code=c['code']
+        operand=level if code==5 else lambda e:expr(e,opened=True)
+        left,right=operand(c['left']),operand(c['right'])
+        fact=obj(90,[code,c['kl'],c['kr']],[left,right])
+        address,info=obj(57,payload=[fact]),obj(73)
+        return dict(left=left,right=right,address=address,info=info,core=obj(81,payload=[address,info,obj(80,[0])]))
     elif k=='name':d=name(c['lean_name'])
     elif k in ('axiom','theorem','def','opaque'):
         a,b={'axiom':(48,64),'theorem':(50,66),'def':(49,65),'opaque':(51,67)}[k]

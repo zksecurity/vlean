@@ -62,6 +62,7 @@ pub mod tag {
     pub const EXPR_NAT: u32 = 24;
     pub const EXPR_STR: u32 = 25;
     pub const EXPR_SELF: u32 = 26;
+    pub const EXPR_FVAR: u32 = 27;
     pub const NAME_ANON: u32 = 32;
     pub const NAME_STR: u32 = 33;
     pub const NAME_NUM: u32 = 34;
@@ -74,6 +75,7 @@ pub mod tag {
     pub const ADDR_MEMBER: u32 = 54;
     pub const ADDR_QUOT_PKG: u32 = 55;
     pub const ADDR_QUOT: u32 = 56;
+    pub const ADDR_FACT: u32 = 57;
     pub const INFO_AXIOM: u32 = 64;
     pub const INFO_DEF: u32 = 65;
     pub const INFO_THM: u32 = 66;
@@ -83,6 +85,7 @@ pub mod tag {
     pub const INFO_REC: u32 = 70;
     pub const REC_RULE: u32 = 71;
     pub const INFO_QUOT: u32 = 72;
+    pub const INFO_FACT: u32 = 73;
     pub const AXSET: u32 = 80;
     pub const CORE: u32 = 81;
     pub const LEAF: u32 = 82;
@@ -91,6 +94,7 @@ pub mod tag {
     pub const EXPORT_NODE: u32 = 85;
     pub const EXPORT_EMPTY: u32 = 86;
     pub const IMPORTS: u32 = 87;
+    pub const FACT: u32 = 90;
 }
 
 /// Errors for inputs the specification does not encode.
@@ -100,6 +104,9 @@ pub enum HashError {
     SmallFieldTooLarge(u64),
     /// A Nat literal string is not a decimal numeral.
     BadNatLiteral(String),
+    FreeVariableInClosedHash,
+    MemberInJudgment,
+    InvalidJudgmentHeader,
 }
 
 impl std::fmt::Display for HashError {
@@ -211,6 +218,23 @@ pub fn level_param(i: u64) -> Result<Digest> {
 }
 pub fn level_list(levels: &[Digest]) -> Result<Digest> {
     hash_tagged(tag::LEVEL_LIST, &[levels.len() as u64], levels)
+}
+
+/// Hash a structural variable using the open digest of its carried type.
+pub fn expr_fvar(level: u64, ty: &Digest) -> Result<Digest> {
+    hash_tagged(tag::EXPR_FVAR, &[level], &[*ty])
+}
+
+/// Address and interface of a section 8.14 judgment over checked operands.
+pub fn judgment(kind: u64, kl: u64, kr: u64, left: &Digest, right: &Digest) -> Result<AddrInfo> {
+    if !matches!((kind, kl, kr), (1..=4, 0, 0) | (5, _, _)) {
+        return Err(HashError::InvalidJudgmentHeader);
+    }
+    let fact = hash_tagged(tag::FACT, &[kind, kl, kr], &[*left, *right])?;
+    Ok(AddrInfo {
+        address: hash_tagged(tag::ADDR_FACT, &[], &[fact])?,
+        info: hash_tagged(tag::INFO_FACT, &[], &[])?,
+    })
 }
 
 pub fn expr_bvar(i: u64) -> Result<Digest> {

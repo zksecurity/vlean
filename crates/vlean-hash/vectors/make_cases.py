@@ -152,6 +152,14 @@ export_items = [{"digest": [776539403, 1697342315, 1408158829, 1400831059, 10608
 for n in range(6):
     case(f"leaf_tree_{n}", "tree", tree="leaf", items=items[:n])
     case(f"export_tree_{n}", "tree", tree="export", items=export_items[:n])
+def fv(d, ty): return {"fvar": [d, ty]}
+x = fv(0, TYPE)
+y = fv(1, x)
+z = fv(1, PROP)
+for code,left,right in [(1,PROP,TYPE),(2,y,x),(3,app(lam(x,bvar(0)),y),y),
+                        (4,app(y,y),app(y,z)),(5,param(0),succ(param(0)))]:
+    case(f"judgment_boundary_{code}", "judgment", code=code, left=left, right=right,
+         kl=2 if code==5 else 0, kr=3 if code==5 else 0)
 json.dump({"format": "vlean-hash test vectors v3; see docs/hashing.md and crates/vlean-hash/vectors/README.md",
            "cases": C}, open(sys.argv[1], "w"), indent=1, ensure_ascii=False)
 print(len(C), "cases")

@@ -74,6 +74,7 @@ impl Ctx {
         let (k, x) = o.iter().next().unwrap();
         let b = |e: &Value| Box::new(self.expr(e));
         match k.as_str() {
+            "fvar" => Expr::FVar(x[0].as_u64().unwrap(), b(&x[1])),
             "bvar" => Expr::BVar(x.as_u64().unwrap()),
             "sort" => Expr::Sort(self.level(x)),
             "const" => Expr::Const(self.r(&x[0]), self.levels(&x[1])),
@@ -138,6 +139,25 @@ impl Ctx {
                 term::levels_digest(&self.levels(&c["levels"])).unwrap(),
             ),
             "expr" => put("digest", e("expr")),
+            "judgment" => {
+                let operand = |key: &str| {
+                    if u("code") == 5 {
+                        self.level(&c[key]).digest().unwrap()
+                    } else {
+                        self.expr(&c[key]).digest_in(Mode::Judgment).unwrap()
+                    }
+                };
+                let (left, right) = (operand("left"), operand("right"));
+                let ai = judgment(u("code"), u("kl"), u("kr"), &left, &right).unwrap();
+                put("left", left);
+                put("right", right);
+                put("address", ai.address);
+                put("info", ai.info);
+                put(
+                    "core",
+                    core(&ai.address, &ai.info, &axiom_set(&[]).unwrap()),
+                );
+            }
             "name" => put("digest", self.name(&c["lean_name"])),
             "axiom" => {
                 let ai = axiom(u("u"), &self.name(&c["lean_name"]), &e("type")).unwrap();
@@ -422,4 +442,27 @@ fn canonical_tree_shape() {
     assert_eq!(leaf_tree(&x[..3]), n(&n(&x[0], &x[1]), &x[2]));
     assert_eq!(leaf_tree(&x[..1]), x[0]);
     assert_eq!(leaf_tree(&[]), empty());
+}
+
+#[test]
+fn judgment_boundary_hash_domains() {
+    let variable = Expr::FVar(0, Box::new(Expr::Sort(Level::Zero)));
+    let compound = Expr::App(Box::new(variable.clone()), Box::new(variable));
+    assert!(compound.digest_in(Mode::Judgment).is_ok());
+    for mode in [Mode::Plain, Mode::BlockRelative, Mode::Normal(&ZERO)] {
+        assert_eq!(
+            compound.digest_in(mode),
+            Err(HashError::FreeVariableInClosedHash)
+        );
+    }
+    assert_eq!(
+        Expr::Member(0, 0, 0, vec![]).digest_in(Mode::Judgment),
+        Err(HashError::MemberInJudgment)
+    );
+    for (kind, kl, kr) in [(0, 0, 0), (6, 0, 0), (1, 1, 0), (4, 0, 1)] {
+        assert_eq!(
+            judgment(kind, kl, kr, &ZERO, &ZERO),
+            Err(HashError::InvalidJudgmentHeader)
+        );
+    }
 }
