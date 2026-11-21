@@ -350,7 +350,10 @@ full Init proof or a multi-hour scan.
   limiting operation, and DESIGN.md records the strict count, inputs and delta.
   Completed 2026-11-21. All three targets verified from E under the current
   proof keys. Of 59,979 Init names, 4,051 have closed replay and fit evidence,
-  50,694 are projected under the measured budgets (95% interval 46,304–52,149),
+  including 3,911 names from earlier S3 recordings replayed and costed with
+  the current kernel. The conditional projection is 50,694 (Jeffreys 95%
+  predictive interval 46,304–52,149, uniform-prior sensitivity 45,337–51,881).
+  It assumes first-pass successes still fit, 240 s recording and 120 s cut search,
   and 1,683 occur in the union of the two proved strict roots. DESIGN §10.23
   records the inputs, deadlines, comparison with S2/S3 and estimated cost.
 - [ ] **G5. Independent review.** Review the committed implementation against

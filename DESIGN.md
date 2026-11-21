@@ -6882,9 +6882,11 @@ selection and glue-back within the deadline. [Same-source comparisons](docs/repo
 | 13263 | 3 | 114,651,844 → 175,553,712 | 179,167 → 261,184 | 311 → 916 | 3,003 / 243,668 | 23 / 612,036 | 748 |
 
 These native replays cost 0.77×, 2.25× and 1.53× the unsplit padded work.
-For 22756, the fall in total padded cells outweighs the duplicated
-expressions and the doubling of Poseidon2 cells from 2,465,792 to
-4,931,584. For 26605, the seven pieces re-intern over twice as many
+For 22756 the 248-column expression table pads its 142,676 live rows to
+2¹⁸ rows. The pieces pad their expression rows to 2¹⁷ and 2¹⁵, saving
+24.38 million cells in that table. Live rule rows grow 7.6% and live
+expression rows grow 6.2%. The unsplit trace exceeds the K ceiling, so the
+0.77× ratio compares padded cells only. For 26605, the seven pieces re-intern over twice as many
 expression rows and bring in nearly six times the original declaration
 imports. Poseidon2 grows from 4,931,584 to 29,589,504 cells. For 13263
 it grows from 4,931,584 to 14,794,752. Tables of padded height at most
@@ -7003,12 +7005,18 @@ evidence. The other 3,980 names belong to 3,960 unscreened capped units and
 the 20 observed recording or cut deadlines. The evidenced count is 33,346 below the historical
 S2 projection and 33,613 below the S3 first-pass projection. Those broader
 figures use historical singleton rows, estimated costs and syntactic edges.
-The evidence index records the distinct status of every public member's unit.
+The evidence floor includes 3,911 names from S3 recordings replayed and
+costed with the current kernel. Those recordings were made with the earlier
+recorder and provide no current-key proof receipt of their own. The
+evidence index records the distinct status of every public member's unit.
 [Full evidence index](docs/reports/judgment-split/evidence-index.ndjson.gz).
 
 The median **projected** count is **50,694 of 59,979** (84.52%), an increase
 of 13,297 against S2 and 13,030 against S3. The 95% conditional predictive
-interval is **46,304–52,149** in 1,000 draws. Giving members of the same
+interval is **46,304–52,149** in 1,000 draws with the Jeffreys prior. The
+independent verifier obtained **49,488 (45,337–51,881)** with a uniform
+Beta(1,1) prior. With 8–12 random draws per stratum, uncertainty in the
+success rates accounts for most of the interval width. Giving members of the same
 namespace a shared outcome within each stratum (first two name components,
 or the module prefix before `.0.` for private names) gives a median
 of 51,497 and an interval of 47,717–52,875 in 500 draws. Of 3,969 capped
@@ -7017,6 +7025,13 @@ remain unmeasured. Under the same graph and first-pass assumptions, setting
 all unmeasured outcomes to fail gives 40,794. Setting them all to fit gives
 54,515. The observed recorder deadlines alone then block 5,382 names, and
 the cut deadlines alone block 213, with 131 in both closures.
+
+The independent verifier sampled 50 first-pass successes outside the G4
+records, including 20 uniformly, 20 from the top decile by rows and 10 from
+the slowest percentile. All 50 reproduced their rule counts and export roots
+and fit one K. In a separate sensitivity run, a 0.5% independent failure
+rate among first-pass successes lowered the median to 46,820. A failed
+prerequisite can exclude many other units. [Independent G4 verification](docs/reports/reviews/g4-independent-verification.md).
 
 This projection is conditional on 240 s for recording and 120 s for sampled
 cut search. Four recorder-deadline units have historical successful emissions
@@ -7037,7 +7052,8 @@ On the historical modelling basis the successive closures are 37,664
 (also after a first-pass recorder deadline), 40,760 (additional packed
 prerequisites) and 40,794 (also the measured splits). This order attributes
 34 additional names to measured splits after their packed prerequisites
-are included. Changing the order changes marginal contributions because
+are included. The 40,794 is a model that assumes every first-pass success
+fits and every unmeasured capped unit fails. Changing the order changes marginal contributions because
 blockers are shared. Earlier cap type identifies the retry cohort. Both
 the recorder and its deadlines changed. [Count, input hashes and attribution](docs/reports/judgment-split/count.json).
 
