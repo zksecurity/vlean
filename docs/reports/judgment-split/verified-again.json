@@ -1,0 +1,87 @@
+{
+  "22756": {
+    "proof_sha256": "f881858eba39ca0a6cfe7fd819e0f575eb5ffc83e18999af1eaaced4ba5713dd",
+    "verification": {
+      "Lean.Grind.Config.mk.injEq": {
+        "exit": 0,
+        "seconds": 24.569405040994752,
+        "deadline_seconds": 180,
+        "scope_limit_mib": 10240,
+        "load_average": [
+          2.13818359375,
+          5.1787109375,
+          6.38623046875
+        ],
+        "binaries": {
+          "target/release/vlean-verify": {
+            "sha256": "8d0c4605849360f3118019d26ad512b4d085b7f922dca4b43c718297aa0ee636",
+            "build_commit": "537af5bf12836dacdc77d6364bf60ffcdcf10280",
+            "source_changes_sha256": null
+          }
+        },
+        "active_transient_scopes_at_start": [],
+        "deadline_reached": false,
+        "peak_rss_kib": 1366268,
+        "log": "target/g-run/g4/20261121T085432658502Z/22756/0/verify.log",
+        "tail": [
+          "{\"root\":[1602701577,1000969396,1319265018,69663392,241348,867041883,1271881546,1126368887],\"before_root\":[561177320,1701734769,482510733,437877422,1693049846,1247740528,1562677254,433906340],\"conditional\":false,\"before_basis\":\"empty\",\"prior_proof_sha256\":null,\"theorem_assumption_index\":null,\"assumed_axioms_missing_self\":[],\"theorem\":[{\"str\":\"Lean\"},{\"str\":\"Grind\"},{\"str\":\"Config\"},{\"str\":\"mk\"},{\"str\":\"injEq\"}],\"assumptions\":[],\"assumed_triples_in_leaf_order\":[],\"address\":[787459245,323954600,359482975,1711587457,1207272702,1486631396,1810961919,1021293112],\"info\":[1332136660,348078878,1546857535,4016846,356156911,413722698,1181895883,1917578912],\"allowed_axioms\":[[{\"str\":\"propext\"}]],\"axiom_bound\":[[{\"str\":\"propext\"}]]}"
+        ]
+      }
+    }
+  },
+  "26605": {
+    "proof_sha256": "b2cfbf607d6474389737372cf7ae9038019a3d3f59f9f7c0d047cbfbb349d73d",
+    "verification": {
+      "_private.Init.Data.String.Lemmas.Pattern.Basic.0.String.Slice.Pattern.Model.isLongestMatchAt_iff_isLongestMatchAt_ofSliceFrom._proof_1_2": {
+        "exit": 0,
+        "seconds": 25.7173442330095,
+        "deadline_seconds": 180,
+        "scope_limit_mib": 10240,
+        "load_average": [
+          2.89990234375,
+          5.08935546875,
+          6.3232421875
+        ],
+        "binaries": {
+          "target/release/vlean-verify": {
+            "sha256": "8d0c4605849360f3118019d26ad512b4d085b7f922dca4b43c718297aa0ee636",
+            "build_commit": "537af5bf12836dacdc77d6364bf60ffcdcf10280",
+            "source_changes_sha256": null
+          }
+        },
+        "active_transient_scopes_at_start": [],
+        "deadline_reached": false,
+        "peak_rss_kib": 1366320,
+        "log": "target/g-run/g4/20261121T085432658502Z/26605/0/verify.log",
+        "tail": [
+          "{\"root\":[8373927,1020550065,1457003738,1717043518,699691205,1805257471,179600216,817818529],\"before_root\":[561177320,1701734769,482510733,437877422,1693049846,1247740528,1562677254,433906340],\"conditional\":false,\"before_basis\":\"empty\",\"prior_proof_sha256\":null,\"theorem_assumption_index\":null,\"assumed_axioms_missing_self\":[],\"theorem\":[{\"str\":\"_private\"},{\"str\":\"Init\"},{\"str\":\"Data\"},{\"str\":\"String\"},{\"str\":\"Lemmas\"},{\"str\":\"Pattern\"},{\"str\":\"Basic\"},{\"num\":\"0\"},{\"str\":\"String\"},{\"str\":\"Slice\"},{\"str\":\"Pattern\"},{\"str\":\"Model\"},{\"str\":\"isLongestMatchAt_iff_isLongestMatchAt_ofSliceFrom\"},{\"str\":\"_proof_1_2\"}],\"assumptions\":[],\"assumed_triples_in_leaf_order\":[],\"address\":[743027022,869645074,473465837,1878372424,843401829,199442096,333144838,906026941],\"info\":[755920340,898219843,1345104453,430296441,1632168241,439028026,1226335242,781510193],\"allowed_axioms\":[[{\"str\":\"Quot\"},{\"str\":\"sound\"}],[{\"str\":\"propext\"}]],\"axiom_bound\":[[{\"str\":\"propext\"}],[{\"str\":\"Quot\"},{\"str\":\"sound\"}]]}"
+        ]
+      },
+      "_private.Init.Data.List.Sort.Impl.0.List.MergeSort.Internal.splitRevInTwo'_snd._proof_1_2": {
+        "exit": 0,
+        "seconds": 25.361869114043657,
+        "deadline_seconds": 180,
+        "scope_limit_mib": 10240,
+        "load_average": [
+          3.53173828125,
+          5.0390625,
+          6.27294921875
+        ],
+        "binaries": {
+          "target/release/vlean-verify": {
+            "sha256": "8d0c4605849360f3118019d26ad512b4d085b7f922dca4b43c718297aa0ee636",
+            "build_commit": "537af5bf12836dacdc77d6364bf60ffcdcf10280",
+            "source_changes_sha256": null
+          }
+        },
+        "active_transient_scopes_at_start": [],
+        "deadline_reached": false,
+        "peak_rss_kib": 1366472,
+        "log": "target/g-run/g4/20261121T085432658502Z/26605/1/verify.log",
+        "tail": [
+          "{\"root\":[8373927,1020550065,1457003738,1717043518,699691205,1805257471,179600216,817818529],\"before_root\":[561177320,1701734769,482510733,437877422,1693049846,1247740528,1562677254,433906340],\"conditional\":false,\"before_basis\":\"empty\",\"prior_proof_sha256\":null,\"theorem_assumption_index\":null,\"assumed_axioms_missing_self\":[],\"theorem\":[{\"str\":\"_private\"},{\"str\":\"Init\"},{\"str\":\"Data\"},{\"str\":\"List\"},{\"str\":\"Sort\"},{\"str\":\"Impl\"},{\"num\":\"0\"},{\"str\":\"List\"},{\"str\":\"MergeSort\"},{\"str\":\"Internal\"},{\"str\":\"splitRevInTwo'_snd\"},{\"str\":\"_proof_1_2\"}],\"assumptions\":[],\"assumed_triples_in_leaf_order\":[],\"address\":[600256635,1533129376,1326861920,1275408728,346066162,169674184,79802155,138951703],\"info\":[1475645206,1356094379,1758224827,1023719482,1683887049,1932048560,656284713,680820929],\"allowed_axioms\":[[{\"str\":\"Quot\"},{\"str\":\"sound\"}],[{\"str\":\"propext\"}]],\"axiom_bound\":[[{\"str\":\"propext\"}],[{\"str\":\"Quot\"},{\"str\":\"sound\"}]]}"
+        ]
+      }
+    }
+  }
+}

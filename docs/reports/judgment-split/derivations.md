@@ -28,3 +28,4 @@ test compares all eight key fields, and the closing verification checks both
 saved proof objects on the identified verifier executable. Use
 `python3 scripts/judgment-split-demo.py --build-tools` to record a clean
 build commit and executable hashes before new measurements.
+The closing [Cargo build receipt](audit-build.json) names all six binaries.
