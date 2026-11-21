@@ -42,3 +42,17 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 Total: 356 passed, 1 ignored.
+
+The full-suite receipt above predates the direct G5 tests.
+G5 focused release run, direct tests at 7e36d89
+Command: cargo test --release -p vlean-refcheck -p vlean-circuit judgment_boundary -- --nocapture
+Command: cargo test --release -p vlean-join judgment_boundary_production_key_pins
+MemoryMax=10240M MemorySwapMax=0 CARGO_BUILD_JOBS=2 RAYON_NUM_THREADS=8
+Load start, after boundary tests, after pins:
+1.57 2.24 3.25 3/616 1051619
+1.83 2.13 3.05 1/596 1053202
+3.07 2.36 3.05 1/596 1054149
+test result: ok. 47 passed; 0 failed; 1 ignored; 0 measured; 133 filtered out; finished in 47.34s
+test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 15 filtered out; finished in 0.43s
+test tests::judgment_boundary_production_key_pins ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 20 filtered out; finished in 9.81s

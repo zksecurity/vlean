@@ -59,3 +59,9 @@ judgment, a noncanonical limb, a loose bound variable, a missing slot
 opening and an incomplete block. It logged no separate width refusal.
 T1 reaches the core computation directly and T4 reaches the offset range
 requests. Section 10.21 qualifies the evidence for the other intake cases.
+
+The production pin check regenerated the K, Link, base Join and recursive
+Join pins. It passed against the archived key record with SHA-256
+fc60b3dc78bb52e2fa462002f9fa007c552dc4dbe05470c1fe0781637c8ea8df.
+Commands, test totals and host loads appear in the
+[regression receipt](../recorder-search/regression.txt).
