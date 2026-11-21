@@ -541,8 +541,7 @@ fn reject_block_boundary(cert: &Certificate) {
     }
 }
 
-#[test]
-fn slot_in_carried_type_needs_strictly_prior_admission() {
+pub(super) fn carried_slot_fixture() -> (Certificate, Certificate, u64, Id, Id) {
     let (mut cert, _) = emit(PHASE, &["baseP"]);
     let ax = cert.slots.rows[0].node.ax;
     let q = row_mut(&mut cert, "adm-axiom").rank.unwrap();
@@ -577,6 +576,12 @@ fn slot_in_carried_type_needs_strictly_prior_admission() {
     mixed(&mut with_import)
         .imports
         .push(ImportEntry::Judgment { opening, core });
+    (cert, with_import, q, x, ty)
+}
+
+#[test]
+fn slot_in_carried_type_needs_strictly_prior_admission() {
+    let (cert, with_import, q, x, ty) = carried_slot_fixture();
     reject(
         &with_import,
         "judgment operand slot lacks a prior public declaration",
@@ -613,7 +618,7 @@ fn assumption_alone_cannot_supply_positive_provider() {
 }
 
 #[test]
-fn structural_support_of_conditional_result() {
+fn infer_from_underivable_conditional_check() {
     let (mut c, _) = emit(PHASE, &["baseP"]);
     c.slots.rows.clear();
     c.rules.clear();
@@ -641,7 +646,9 @@ fn structural_support_of_conditional_result() {
         opening: fact(JudgmentKind::Infer, prop, x),
         provider_rank: 1,
     });
-    reject(&c, "judgment result introduces a free variable");
+    let checked = check(&c).unwrap();
+    assert_eq!(checked.imports.len(), 1);
+    assert_eq!(checked.exports.len(), 1);
 }
 
 #[test]

@@ -8,6 +8,36 @@ mod judgment_boundary;
 #[path = "../../../vlean-refcheck/tests/replay/judgment_boundary_projection.rs"]
 mod judgment_boundary_projection;
 
+fn failing_airs(
+    circuit: &KernelCircuit,
+    vk: &openvm_stark_backend::keygen::types::MultiStarkVerifyingKey<vlean_spike::SC>,
+    traces: &Traces,
+) -> Vec<String> {
+    use p3_matrix::Matrix;
+    let mut failed = Vec::new();
+    for (i, trace) in traces.iter().enumerate().skip(2) {
+        let Some(t) = trace else { continue };
+        let dag = &vk.inner.per_air[i].symbolic_constraints.constraints;
+        let n = t.matrix.height();
+        let w = t.matrix.width;
+        let row = |i| &t.matrix.values[i * w..(i + 1) * w];
+        if (0..n).any(|i| {
+            let v = vlean_spike::interactions::eval_all(
+                &dag.nodes,
+                row(i),
+                row((i + 1) % n),
+                &t.public_values,
+                i == 0,
+                i + 1 == n,
+            );
+            dag.constraint_idx.iter().any(|&j| v[j] != F::ZERO)
+        }) {
+            failed.push(circuit.air_name(i).unwrap().to_string());
+        }
+    }
+    failed
+}
+
 fn check(cert: &Certificate) -> Result<CheckedBatch, Error> {
     let native = vlean_refcheck::check(cert);
     static CIRCUIT: OnceLock<
@@ -29,7 +59,67 @@ fn check(cert: &Certificate) -> Result<CheckedBatch, Error> {
         match cert.validate_widths() {
             Err(width) => eprintln!("boundary width refusal: {error} ({width})"),
             Ok(()) => match crate::witness::build(circuit, cert, vk) {
-                Ok((traces, _)) => {
+                Ok((traces, missing)) => {
+                    use crate::Bus;
+                    use vlean_cert::{ExportEntry, JudgmentKind};
+                    let reason = error.to_string();
+                    let bus = if reason.contains("inductive block admission") {
+                        Some(Bus::BatchMode)
+                    } else if reason.contains("positive provider rank")
+                        || reason.contains("prior public declaration")
+                        || reason.contains("carried type is open or out of scope")
+                    {
+                        Some(Bus::Range)
+                    } else if reason.contains("missing exact judgment export provider") {
+                        let kind = cert
+                            .boundary
+                            .as_ref()
+                            .unwrap()
+                            .exports
+                            .iter()
+                            .find_map(|e| match e {
+                                ExportEntry::Judgment { opening, .. } => Some(opening.kind),
+                                _ => None,
+                            })
+                            .unwrap();
+                        Some(match kind {
+                            JudgmentKind::Check => Bus::Check,
+                            JudgmentKind::Infer => Bus::Infer,
+                            JudgmentKind::Red => Bus::Red,
+                            JudgmentKind::DefEq => Bus::DefEq,
+                            JudgmentKind::LvlLeq => Bus::Leq,
+                        })
+                    } else if reason.contains("missing structural premise Get") {
+                        Some(Bus::Get)
+                    } else if reason.contains("missing ranked premise 0 Infer") {
+                        Some(Bus::Infer)
+                    } else {
+                        None
+                    };
+                    if let Some(bus) = bus {
+                        assert!(
+                            missing.keys().any(|(b, _)| *b == bus.index()),
+                            "{reason}: expected an unbalanced {bus:?}"
+                        );
+                    } else {
+                        let air = if reason.contains("import info digest mismatch") {
+                            "import-opening-1"
+                        } else if reason.contains("admitted slot needs a value") {
+                            "adm-thm"
+                        } else if reason.contains("admission axiom set mismatch") {
+                            "axiom-subset"
+                        } else if reason.contains("judgment expression has loose bound") {
+                            "judgment-export-1"
+                        } else if reason.contains("projection sort does not match") {
+                            "proj-result-proof"
+                        } else {
+                            panic!("unclassified debugger refusal: {reason}")
+                        };
+                        assert!(
+                            failing_airs(circuit, vk, &traces).iter().any(|a| a == air),
+                            "{reason}: expected failing AIR {air}"
+                        );
+                    }
                     // The debugger sees even traces with unbalanced lookup counts.
                     reject_trace(&engine(), circuit, &traces, &error.to_string());
                     eprintln!("boundary debugger refusal: {error}");
@@ -217,7 +307,7 @@ fn judgment_boundary_rebuilt_openings() {
         } else {
             &consumer
         };
-        let (traces, _) =
+        let (traces, missing) =
             crate::witness::build_with(&circuit, cert, &vk, |rows, records, public| {
                 let input =
                     |rows: &mut std::collections::BTreeMap<String, Vec<crate::air::Inputs>>,
@@ -250,17 +340,17 @@ fn judgment_boundary_rebuilt_openings() {
                         // Leave one inner lookup without the claimed preimage.
                         let opening = &rows["judgment-import-1"][0];
                         let id = opening["left"];
-                        let right = records[&(Bus::OpenExprHash, opening["right"])][2..]
+                        let right = records[&(Bus::OpenExprHash, opening["right"])][1..]
                             .try_into()
                             .unwrap();
                         let (left, offset) = if mutation == "expression offset" {
                             (
-                                records[&(Bus::OpenExprHash, id)][2..].try_into().unwrap(),
+                                records[&(Bus::OpenExprHash, id)][1..].try_into().unwrap(),
                                 1,
                             )
                         } else {
                             let left = [F::ONE; 8];
-                            records.get_mut(&(Bus::OpenExprHash, id)).unwrap()[2..]
+                            records.get_mut(&(Bus::OpenExprHash, id)).unwrap()[1..]
                                 .copy_from_slice(&left);
                             if mutation == "closed digest" {
                                 records.insert((Bus::ExprHash, id), left.to_vec());
@@ -295,8 +385,177 @@ fn judgment_boundary_rebuilt_openings() {
                 }
             })
             .unwrap();
+        let expected_bus = match mutation {
+            "unlisted assumption" | "unused occurrence" | "position" | "expression offset" => {
+                Bus::JudgmentImport
+            }
+            "scope rank" | "open digest" => Bus::OpenExprHash,
+            "mode" => Bus::BatchMode,
+            "unselected fact" => Bus::Check,
+            "closed digest" => Bus::ExprHash,
+            "wrong export rank" => Bus::Range,
+            "wrong export position" => Bus::JudgmentExport,
+            "leaf selects slot" => Bus::DeclarationExportOccurrence,
+            _ => unreachable!(),
+        };
+        assert!(
+            missing.keys().any(|(b, _)| *b == expected_bus.index()),
+            "{mutation}: missing {expected_bus:?} lookup"
+        );
         reject_trace(&e, &circuit, &traces, mutation);
     }
+}
+
+// The ordinary debugger reports one generic LogUp panic. Check the actual
+// nonzero signed multiplicity for the named bus in the completed matrices.
+fn reject_on_bus(
+    circuit: &KernelCircuit,
+    vk: &openvm_stark_backend::keygen::types::MultiStarkVerifyingKey<vlean_spike::SC>,
+    traces: &Traces,
+    bus: crate::Bus,
+    label: &str,
+) {
+    use p3_matrix::Matrix;
+    use vlean_spike::interactions::eval_all;
+    let mut net = HashMap::<Vec<F>, F>::new();
+    for (air, trace) in vk.inner.per_air.iter().zip(traces) {
+        let Some(t) = trace else { continue };
+        let dag = &air.symbolic_constraints;
+        let ports: Vec<_> = dag
+            .interactions
+            .iter()
+            .filter(|m| m.bus_index == bus.index())
+            .collect();
+        if ports.is_empty() {
+            continue;
+        }
+        let height = t.matrix.height();
+        let width = t.matrix.width;
+        let row = |i| &t.matrix.values[i * width..(i + 1) * width];
+        for i in 0..height {
+            let v = eval_all(
+                &dag.constraints.nodes,
+                row(i),
+                row((i + 1) % height),
+                &t.public_values,
+                i == 0,
+                i + 1 == height,
+            );
+            for m in &ports {
+                if v[m.count] != F::ZERO {
+                    *net.entry(m.message.iter().map(|&j| v[j]).collect())
+                        .or_default() += v[m.count];
+                }
+            }
+        }
+    }
+    assert!(
+        net.values().any(|n| *n != F::ZERO),
+        "{label}: {bus:?} balanced"
+    );
+    reject_trace(&engine(), circuit, traces, label);
+}
+
+#[test]
+fn judgment_boundary_export_rank_slot_scope_and_loose_import() {
+    use crate::Bus;
+    use judgment_boundary::{add_expr, carried_slot_fixture, fact, mixed};
+    use vlean_cert::{ExportEntry, ImportEntry, JudgmentKind};
+    let circuit = KernelCircuit::new();
+    let (_, vk) = circuit.keygen(&engine());
+    let core = |kind, left, right| {
+        let ai = hash::judgment(kind, 0, 0, &left, &right).unwrap();
+        hash::to_u32s(&hash::core(&ai.address, &ai.info, &crate::axiom::empty()))
+    };
+    let (mut c, _) = emit(PHASE, &["baseP"]);
+    let zero = c
+        .stores
+        .levels
+        .rows
+        .iter()
+        .find(|r| r.node.node == LevelNode::Zero)
+        .unwrap()
+        .seq;
+    let z = hash::level_zero();
+    let opening = fact(JudgmentKind::LvlLeq, zero, zero);
+    mixed(&mut c).imports.push(ImportEntry::Judgment {
+        opening,
+        core: core(5, z, z),
+    });
+    mixed(&mut c).exports.push(ExportEntry::Judgment {
+        opening,
+        provider_rank: 0,
+    });
+    assert!(vlean_refcheck::check(&c)
+        .unwrap_err()
+        .to_string()
+        .contains("positive provider rank"));
+    let (traces, _) = crate::witness::build(&circuit, &c, &vk).unwrap();
+    reject_on_bus(
+        &circuit,
+        &vk,
+        &traces,
+        Bus::Range,
+        "rank-zero LvlLeq re-export",
+    );
+
+    let (_, c, _, _, _) = carried_slot_fixture();
+    let (traces, _) = crate::witness::build_with(&circuit, &c, &vk, |rows, records, _| {
+        for (name, entries) in rows {
+            if name.starts_with("open-expression-") {
+                for row in entries {
+                    row.insert("bound".into(), F::ZERO);
+                }
+            }
+        }
+        for ((bus, _), fields) in records {
+            if *bus == Bus::OpenExprHash {
+                fields[0] = F::ZERO;
+            }
+        }
+    })
+    .unwrap();
+    reject_on_bus(
+        &circuit,
+        &vk,
+        &traces,
+        Bus::Range,
+        "zero bounds above a local slot",
+    );
+
+    let (mut c, _) = emit(PHASE, &["baseP"]);
+    let prop = n(row_mut(&mut c, "check-sort"), "e");
+    let loose = add_expr(&mut c, ExprNode::Bvar { index: 0 }, 1, 0, 0, 0);
+    mixed(&mut c).imports.push(ImportEntry::Judgment {
+        opening: fact(JudgmentKind::Check, loose, prop),
+        core: core(1, hash::expr_bvar(0).unwrap(), hash::expr_sort(&z)),
+    });
+    assert!(vlean_refcheck::check(&c)
+        .unwrap_err()
+        .to_string()
+        .contains("loose bound"));
+    let (traces, _) = crate::witness::build(&circuit, &c, &vk).unwrap();
+    let i = circuit.locate("judgment-import-1").unwrap().0;
+    let t = traces[i].as_ref().unwrap();
+    let dag = &vk.inner.per_air[i].symbolic_constraints.constraints;
+    let w = t.matrix.width;
+    let values = vlean_spike::interactions::eval_all(
+        &dag.nodes,
+        &t.matrix.values[..w],
+        &t.matrix.values[w..2 * w],
+        &[],
+        true,
+        false,
+    );
+    assert_eq!(
+        dag.constraint_idx
+            .iter()
+            .filter(|&&j| values[j] != F::ZERO)
+            .count(),
+        1,
+        "loose operand must violate its opening AIR"
+    );
+    reject_trace(&engine(), &circuit, &traces, "loose Check import");
 }
 
 /// Probe every emitted polynomial and signed interaction of the affected AIRs on
@@ -348,12 +607,6 @@ fn judgment_boundary_single_deletions() {
                 last,
             )
         });
-        let line = expected.next().expect("missing AIR expectation");
-        let mut fields = line.split_ascii_whitespace();
-        assert_eq!(fields.next(), Some(name));
-        let [neq, nmsg, equations, messages] =
-            std::array::from_fn(|_| fields.next().unwrap().parse::<u32>().unwrap());
-        assert!(fields.next().is_none());
         let residuals = |indices: &[usize]| {
             let sum: F = indices
                 .iter()
@@ -361,21 +614,6 @@ fn judgment_boundary_single_deletions() {
                 .sum();
             (indices.len() as u32, sum.as_canonical_u32())
         };
-        let roots = &mut dag.constraints.constraint_idx;
-        let all_equations = (neq, equations);
-        assert_eq!(residuals(roots), all_equations, "{name}");
-        for i in 0..roots.len() {
-            let old = roots.remove(i);
-            let reduced = residuals(roots);
-            if matches!(dag.constraints.nodes[old], openvm_stark_backend::air_builders::symbolic::SymbolicExpressionNode::Constant(x) if x == F::ZERO)
-            {
-                // An identically zero equation is observable only in the inventory.
-                assert_ne!(reduced, all_equations, "{name} zero equation {i}");
-            } else {
-                assert_ne!(reduced.1, equations, "{name} scalar equation {i}");
-            }
-            roots.insert(i, old);
-        }
         let packets =
             |key: &openvm_stark_backend::air_builders::symbolic::SymbolicConstraintsDag<F>| {
                 let sum = key
@@ -398,6 +636,27 @@ fn judgment_boundary_single_deletions() {
                     .sum::<F>();
                 (key.interactions.len() as u32, sum.as_canonical_u32())
             };
+        let line = expected.next().expect("missing AIR expectation");
+        let mut fields = line.split_ascii_whitespace();
+        assert_eq!(fields.next(), Some(name));
+        let [neq, nmsg, equations, messages] =
+            std::array::from_fn(|_| fields.next().unwrap().parse::<u32>().unwrap());
+        assert!(fields.next().is_none());
+        let roots = &mut dag.constraints.constraint_idx;
+        let all_equations = (neq, equations);
+        assert_eq!(residuals(roots), all_equations, "{name}");
+        for i in 0..roots.len() {
+            let old = roots.remove(i);
+            let reduced = residuals(roots);
+            if matches!(dag.constraints.nodes[old], openvm_stark_backend::air_builders::symbolic::SymbolicExpressionNode::Constant(x) if x == F::ZERO)
+            {
+                // An identically zero equation is observable only in the inventory.
+                assert_ne!(reduced, all_equations, "{name} zero equation {i}");
+            } else {
+                assert_ne!(reduced.1, equations, "{name} scalar equation {i}");
+            }
+            roots.insert(i, old);
+        }
         assert_eq!(packets(dag), (nmsg, messages), "{name}");
         for i in 0..dag.interactions.len() {
             let old = dag.interactions.remove(i);
@@ -509,6 +768,31 @@ fn judgment_boundary_open_digest_at_closed_consumers() {
 }
 
 #[test]
+fn judgment_boundary_distinct_admitted_slots_can_export_equal_cores() {
+    let (mut cert, _) = emit(PHASE, &["baseP"]);
+    assert_eq!(cert.exports, [0]);
+    let mut slot = cert.slots.rows[0].clone();
+    slot.seq = 1;
+    let mut admission = row_mut(&mut cert, "adm-axiom").clone();
+    let rank = admission.rank.unwrap() + 1;
+    slot.node.role = vlean_cert::SlotRole::Admitted { rank };
+    cert.slots.rows.push(slot);
+    set(&mut admission, "c", 1);
+    admission.rank = Some(rank);
+    cert.rules.push(admission);
+    cert.exports.push(1);
+    let result = check(&cert).unwrap(); // Native replay, K debugger and both public commitments.
+    assert_eq!(result.exports.len(), 2);
+    assert_eq!(result.exports[0], result.exports[1]);
+    eprintln!(
+        "{} rule rows; slots {:?}; equal cores {:?}",
+        cert.rules.len(),
+        cert.exports,
+        result.exports[0]
+    );
+}
+
+#[test]
 fn judgment_boundary_duplicate_declaration_occurrences() {
     use crate::air::Inputs;
     let e = engine();
@@ -598,12 +882,18 @@ fn judgment_boundary_duplicate_declaration_occurrences() {
             admitted.insert("exported".into(), F::from_bool(!has_leaf));
         })
         .unwrap();
-        reject_trace(&e, &circuit, &traces, "declaration export selection");
+        reject_on_bus(
+            &circuit,
+            &vk,
+            &traces,
+            crate::Bus::DeclarationExportOccurrence,
+            "declaration export selection",
+        );
     }
 }
 
 #[test]
-fn judgment_boundary_support_cost() {
+fn judgment_boundary_open_hash_cost() {
     use judgment_boundary::{add_expr, fact, mixed, row};
     use p3_matrix::Matrix;
     use vlean_cert::{ExportEntry, JudgmentKind};
@@ -663,7 +953,7 @@ fn judgment_boundary_support_cost() {
         vlean_refcheck::check(&c).unwrap();
         let traces = circuit.traces(&c, &vk).unwrap();
         e.debug(&circuit.airs(), &proving_ctx(&traces));
-        let mut cells = [0usize; 5];
+        let mut cells = [0usize; 6];
         let mut live = [0usize; 5];
         for (i, t) in traces.iter().enumerate() {
             let Some(t) = t else { continue };
@@ -676,11 +966,13 @@ fn judgment_boundary_support_cost() {
                 2
             } else if name.starts_with("digest-") {
                 3
-            } else {
+            } else if name == "poseidon2" {
                 4
+            } else {
+                5
             };
             cells[bin] += t.matrix.height() * t.matrix.width;
-            if bin != 4 {
+            if bin < 4 {
                 live[bin] += t
                     .matrix
                     .values
@@ -689,6 +981,6 @@ fn judgment_boundary_support_cost() {
                     .count();
             }
         }
-        eprintln!("locals={count} open/set/opening/closed/other padded cells={cells:?}, live rows in first four={:?}",&live[..4]);
+        eprintln!("locals={count} open/axiom/opening/closed/poseidon/other padded cells={cells:?}, live rows in first four={:?}",&live[..4]);
     }
 }
