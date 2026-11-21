@@ -169,6 +169,8 @@ pub(crate) enum Bus {
     JudgmentImport,
     JudgmentExport,
     BatchMode,
+    DeclarationImportOccurrence,
+    DeclarationExportOccurrence,
 }
 
 impl Bus {

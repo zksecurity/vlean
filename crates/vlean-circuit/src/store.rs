@@ -386,6 +386,10 @@ pub(crate) fn slot_air() -> Spec {
     let imported = s.is_zero(&v, slot.rank.clone());
     let im = s.and(v.clone(), imported);
     let adm = v.clone() - im.clone();
+    s.provide_once(Bus::DeclarationImportOccurrence, [id.clone()], im.clone());
+    let published = s.flag(&adm, "exported");
+    let selected = s.and(adm.clone(), published);
+    s.provide_once(Bus::DeclarationExportOccurrence, [id.clone()], selected);
     s.lookup(Bus::Imported, [id.clone()], im);
     for kind in [IND, CTOR, REC] {
         let member = s.is_zero(&adm, slot.kind.clone() - c(kind));

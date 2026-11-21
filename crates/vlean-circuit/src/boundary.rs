@@ -43,6 +43,7 @@ pub(crate) fn imports_air() -> Spec {
         std::iter::once(remaining).chain(core.clone()),
         j,
     );
+    s.lookup(Bus::DeclarationImportOccurrence, [id.clone()], g.clone());
     let message = std::iter::once(id).chain(core);
     s.lookup(Bus::VerifiedImport, message.clone(), g.clone());
     s.provide(Bus::ImportCore, message, g);
@@ -276,6 +277,11 @@ pub(crate) fn export_leaf() -> Spec {
     let judgment = s.flag(&g, "judgment");
     let j = s.and(g.clone(), judgment);
     let core = s.digest("core");
+    s.lookup(
+        Bus::DeclarationExportOccurrence,
+        [slot.clone()],
+        g.clone() - j.clone(),
+    );
     s.lookup(
         Bus::ExportCore,
         std::iter::once(slot).chain(core.clone()),

@@ -254,6 +254,7 @@ impl Witness {
                 &[],
             )?;
         }
+        let exports: FxHashSet<_> = cert.declaration_exports().collect();
         for row in &cert.slots.rows {
             let slot = &row.node;
             let rank = match slot.role {
@@ -279,6 +280,14 @@ impl Witness {
                     ("address", hashes.values[&Node::Address(row.seq)]),
                 ],
             )?;
+            if exports.contains(&row.seq) {
+                self.rows
+                    .get_mut("slot-store")
+                    .unwrap()
+                    .last_mut()
+                    .unwrap()
+                    .insert("exported".into(), F::ONE);
+            }
         }
         for (&node, &hash) in &hashes.values {
             let (bus, id, name) = match node {
