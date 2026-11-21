@@ -1,0 +1,290 @@
+{
+  "evidenced": 4051,
+  "projected": 50694,
+  "conditional_95_predictive_interval": [
+    46304,
+    52149
+  ],
+  "uniform_prior_sensitivity": {
+    "median": 49627,
+    "interval": [
+      45708,
+      51975
+    ]
+  },
+  "actually_proved_joined_init": 1683,
+  "projected_cost": {
+    "logical_batches": 1538,
+    "proving_jobs": {
+      "K": 1654,
+      "L": 1654,
+      "binary": 1653,
+      "unary": 342
+    },
+    "proofs": 5303,
+    "prune_jobs": 88,
+    "seconds_per_prune": 27.429869853,
+    "rule_rows": 382564727,
+    "stage_seconds": {
+      "kernel": 88104.45899999993,
+      "link": 55705.7838399986,
+      "join": 72598.92854706464
+    },
+    "proving_hours": 60.113658718628656,
+    "planning_pipeline_hours_excluding_cut_search": 75.21763659196198,
+    "packed_only_donors": {
+      "1133": 22289,
+      "1191": 13577,
+      "1274": 32375,
+      "1417": 18099,
+      "1506": 31939,
+      "6352": 15535,
+      "22753": 34655,
+      "22754": 41518,
+      "22755": 42646
+    },
+    "whole_donor_sensitivity": {
+      "donors": {
+        "1133": 2493,
+        "1191": 7298,
+        "1274": 40049,
+        "1417": 29423,
+        "1506": 31939,
+        "6352": 29423,
+        "22753": 13138,
+        "22754": 18099,
+        "22755": 44972
+      },
+      "proofs": 5299,
+      "proving_hours": 60.07056130751756,
+      "rule_rows": 382298507
+    },
+    "packed_only_cost_donors": [
+      1133,
+      1191,
+      1274,
+      1417,
+      1506,
+      6352,
+      22753,
+      22754,
+      22755
+    ],
+    "extra_planning_hours": 8.84252030534691,
+    "cut_search_and_glue_hours": 1.5955784010552778,
+    "excess_singleton_recording_hours": 6.688063250245337,
+    "planning_and_pipeline_hours": 84.06015689730889,
+    "packed_model_percent_sensitivity": {
+      "100": {
+        "logical_batches": 1538,
+        "proofs": 5303,
+        "proving_hours": 62.04841066307314,
+        "planning_and_pipeline_hours": 85.99490884175337
+      },
+      "130": {
+        "logical_batches": 1837,
+        "proofs": 6202,
+        "proving_hours": 73.83950549640579,
+        "planning_and_pipeline_hours": 99.12990923064156
+      },
+      "133": {
+        "logical_batches": 1878,
+        "proofs": 6321,
+        "proving_hours": 75.32081797418357,
+        "planning_and_pipeline_hours": 100.79536059730823
+      },
+      "145": {
+        "logical_batches": 2080,
+        "proofs": 6926,
+        "proving_hours": 82.35987730751692,
+        "planning_and_pipeline_hours": 108.74226437508604
+      }
+    },
+    "packed_model_calibration": {
+      "percent": 83,
+      "measured_batches": 17,
+      "median": 0.8300971926144317,
+      "minimum": 0.5400501115225217,
+      "maximum": 0.9513293423119487,
+      "packed_layout_percent": 133,
+      "packed_layout_median": 1.3327298739504463,
+      "packed_layout_minimum": 1.083470385290691,
+      "packed_layout_maximum": 1.487727307598546,
+      "singleton_percent": 115,
+      "measured_singletons": 85,
+      "singleton_median": 1.1478853552910415,
+      "batches": [
+        {
+          "batch": 8,
+          "measured_cells": 62890116,
+          "packed_rows": 160276,
+          "packed_terms": 82479,
+          "packed_estimate": 47758784,
+          "singleton_rows": 249995,
+          "singleton_terms": 143047,
+          "forecast_estimate": 77619232
+        },
+        {
+          "batch": 10,
+          "measured_cells": 64022780,
+          "packed_rows": 164039,
+          "packed_terms": 84613,
+          "packed_estimate": 48907168,
+          "singleton_rows": 249988,
+          "singleton_terms": 141128,
+          "forecast_estimate": 77126848
+        },
+        {
+          "batch": 6,
+          "measured_cells": 60914702,
+          "packed_rows": 140477,
+          "packed_terms": 70084,
+          "packed_estimate": 41417824,
+          "singleton_rows": 249987,
+          "singleton_terms": 142642,
+          "forecast_estimate": 77514272
+        },
+        {
+          "batch": 3,
+          "measured_cells": 63984576,
+          "packed_rows": 155098,
+          "packed_terms": 75836,
+          "packed_estimate": 45229696,
+          "singleton_rows": 249998,
+          "singleton_terms": 132320,
+          "forecast_estimate": 74873600
+        },
+        {
+          "batch": 2,
+          "measured_cells": 42257772,
+          "packed_rows": 132562,
+          "packed_terms": 65595,
+          "packed_estimate": 39002240,
+          "singleton_rows": 249988,
+          "singleton_terms": 145507,
+          "forecast_estimate": 78247872
+        },
+        {
+          "batch": 14,
+          "measured_cells": 63000764,
+          "packed_rows": 171860,
+          "packed_terms": 85936,
+          "packed_estimate": 50497216,
+          "singleton_rows": 249980,
+          "singleton_terms": 137063,
+          "forecast_estimate": 76084928
+        },
+        {
+          "batch": 1,
+          "measured_cells": 62884530,
+          "packed_rows": 151299,
+          "packed_terms": 70954,
+          "packed_estimate": 43372064,
+          "singleton_rows": 249999,
+          "singleton_terms": 130592,
+          "forecast_estimate": 74431392
+        },
+        {
+          "batch": 13,
+          "measured_cells": 63446264,
+          "packed_rows": 150021,
+          "packed_terms": 72750,
+          "packed_estimate": 43627360,
+          "singleton_rows": 249997,
+          "singleton_terms": 137782,
+          "forecast_estimate": 76271712
+        },
+        {
+          "batch": 4,
+          "measured_cells": 63579868,
+          "packed_rows": 171651,
+          "packed_terms": 89895,
+          "packed_estimate": 51477280,
+          "singleton_rows": 249992,
+          "singleton_terms": 140386,
+          "forecast_estimate": 76937536
+        },
+        {
+          "batch": 12,
+          "measured_cells": 72451788,
+          "packed_rows": 168113,
+          "packed_terms": 86678,
+          "packed_estimate": 50087648,
+          "singleton_rows": 249978,
+          "singleton_terms": 138204,
+          "forecast_estimate": 76376704
+        },
+        {
+          "batch": 7,
+          "measured_cells": 62160338,
+          "packed_rows": 144585,
+          "packed_terms": 72151,
+          "packed_estimate": 42604256,
+          "singleton_rows": 250000,
+          "singleton_terms": 142014,
+          "forecast_estimate": 77355584
+        },
+        {
+          "batch": 15,
+          "measured_cells": 63668976,
+          "packed_rows": 165569,
+          "packed_terms": 81307,
+          "packed_estimate": 48305632,
+          "singleton_rows": 249928,
+          "singleton_terms": 137299,
+          "forecast_estimate": 76137024
+        },
+        {
+          "batch": 9,
+          "measured_cells": 64103850,
+          "packed_rows": 161321,
+          "packed_terms": 79739,
+          "packed_estimate": 47224544,
+          "singleton_rows": 250000,
+          "singleton_terms": 141106,
+          "forecast_estimate": 77123136
+        },
+        {
+          "batch": 5,
+          "measured_cells": 43860810,
+          "packed_rows": 130009,
+          "packed_terms": 65402,
+          "packed_estimate": 38544352,
+          "singleton_rows": 249984,
+          "singleton_terms": 145069,
+          "forecast_estimate": 78135104
+        },
+        {
+          "batch": 0,
+          "measured_cells": 45685488,
+          "packed_rows": 145468,
+          "packed_terms": 64283,
+          "packed_estimate": 40731328,
+          "singleton_rows": 249999,
+          "singleton_terms": 126087,
+          "forecast_estimate": 73278112
+        },
+        {
+          "batch": 11,
+          "measured_cells": 64104904,
+          "packed_rows": 161597,
+          "packed_terms": 82988,
+          "packed_estimate": 48100448,
+          "singleton_rows": 249999,
+          "singleton_terms": 140400,
+          "forecast_estimate": 76942240
+        },
+        {
+          "batch": 16,
+          "measured_cells": 61125026,
+          "packed_rows": 140025,
+          "packed_terms": 69071,
+          "packed_estimate": 41086176,
+          "singleton_rows": 209176,
+          "singleton_terms": 116344,
+          "forecast_estimate": 64252224
+        }
+      ]
+    }
+  }
+}

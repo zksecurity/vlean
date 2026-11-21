@@ -353,9 +353,12 @@ full Init proof or a multi-hour scan.
   including 3,911 names from earlier S3 recordings replayed and costed with
   the current kernel. The conditional projection is 50,694 (Jeffreys 95%
   predictive interval 46,304–52,149, uniform-prior sensitivity 45,337–51,881).
-  It assumes first-pass successes still fit, 240 s recording and 120 s cut search,
-  and 1,683 occur in the union of the two proved strict roots. DESIGN §10.23
-  records the inputs, deadlines, comparison with S2/S3 and estimated cost.
+  It assumes first-pass successes still fit, 240 s recording and 120 s cut search.
+  The two strict roots contain 1,683 distinct names actually proved and joined
+  from E. The recalibrated G4 draw gives 5,303 proofs, 60.11 proof hours and
+  84.06 h overall (earlier 62.05 / 85.99 h). Applying the packed-layout
+  multipliers directly gives 6,202–6,926 proofs and 99.13–108.74 h overall.
+  DESIGN §10.23 gives both denominators and their limits.
 - [ ] **G5. Independent review.** Review the committed implementation against
   sections 5.1, 7.4, 8.14 and the rule and hashing catalogs. Re-run
   `cargo test -p vlean-refcheck -p vlean-circuit judgment_boundary` and the G3

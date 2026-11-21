@@ -7019,7 +7019,8 @@ The median **projected** count is **50,694 of 59,979** (84.52%), an increase
 of 13,297 against S2 and 13,030 against S3. The 95% conditional predictive
 interval is **46,304–52,149** in 1,000 draws with the Jeffreys prior. The
 independent verifier obtained **49,488 (45,337–51,881)** with a uniform
-Beta(1,1) prior. With 8–12 random draws per stratum, uncertainty in the
+Beta(1,1) prior. The archived driver's own seed gives 49,627
+(45,708–51,975) under that prior. With 8–12 random draws per stratum, uncertainty in the
 success rates accounts for most of the interval width. Giving members of the same
 namespace a shared outcome within each stratum (first two name components,
 or the module prefix before `.0.` for private names) gives a median
@@ -7102,11 +7103,17 @@ are available. At those inputs the same 17 actual cell counts were
 batch had 143,047 summed singleton expressions and 82,479 packed
 expressions. The central recalculation uses the summed-input factor for
 multi-unit batches, direct measurements for known singletons and a separate
-singleton calibration for unmeasured ones. The prefix consists of early
+singleton calibration for unmeasured ones (1.15 on 85 G4 fits). On the
+original G4 median draw the matched-input recalculation gives **5,303 proofs,
+60.11 proof hours and 84.06 h end to end**, including 8.84 h of additional
+planning. The row ceiling keeps the original logical batch count at 1,538.
+Using the packed-layout multiplier of 1.33 directly gives 6,321 proofs,
+75.32 proof hours and 100.80 h. The prefix consists of early
 Init declarations with substantial sharing. These ratios are empirical,
 and both forecast sensitivities depend on how much later batches share.
 [Independent verification](docs/reports/reviews/g4-independent-verification.md)
-and [peer review of the calibration inputs](docs/reports/reviews/g6-forecast-and-cuts.md).
+and [peer review of the calibration inputs](docs/reports/reviews/g6-forecast-and-cuts.md)
+and [recalculated original G4 draw](docs/reports/recorder-search/g4-recalibration.json).
 
 **G4 actually proved and joined 1,683 distinct Init names out of
 59,979** (2.81%). The two strict roots cover 37 and 1,674 names with 28 in
