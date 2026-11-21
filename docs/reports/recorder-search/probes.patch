@@ -1,0 +1,137 @@
+diff --git a/crates/vlean-trace/src/emission/equality.rs b/crates/vlean-trace/src/emission/equality.rs
+index 85435fa..c1b56c9 100644
+--- a/crates/vlean-trace/src/emission/equality.rs
++++ b/crates/vlean-trace/src/emission/equality.rs
+@@ -99,6 +99,8 @@ impl Recording {
+         if let Some((_, rank)) = self.lookup(query) {
+             return Ok(rank);
+         }
++        #[cfg(feature = "recorder-metrics")]
++        metrics::update(|m| m.equality_searches += 1);
+         let rank = self.attempt(|s| match s.prior_equality(tc, a, b)? {
+             Some(rank) => Ok(rank),
+             None => s.defeq_core(tc, a, b),
+diff --git a/crates/vlean-trace/src/emission/metrics.rs b/crates/vlean-trace/src/emission/metrics.rs
+index a798c65..0e9374b 100644
+--- a/crates/vlean-trace/src/emission/metrics.rs
++++ b/crates/vlean-trace/src/emission/metrics.rs
+@@ -15,6 +15,14 @@ pub struct NativeCacheHits {
+ 
+ #[derive(Clone, Debug, Default, Serialize)]
+ pub struct Metrics {
++    pub misses: u64,
++    pub repeated_misses: u64,
++    pub equality_searches: u64,
++    pub reductions: u64,
++    pub rollbacks: u64,
++    pub discarded_rows: u64,
++    pub literal_expansions: u64,
++    pub max_expanded_bits: u64,
+     pub cache_hits: NativeCacheHits,
+     pub native_events: u64,
+     pub row_attempts: u64,
+@@ -38,7 +46,45 @@ pub struct Metrics {
+     live_payload: usize,
+ }
+ thread_local! { static METRICS: RefCell<Metrics> = RefCell::new(Metrics::default()); }
++pub(super) fn discard(rows: usize) {
++    update(|m| {
++        m.rollbacks += 1;
++        m.discarded_rows += rows as u64;
++    });
++}
++
++pub(super) fn expanded(bits: u64) {
++    update(|m| {
++        m.literal_expansions += 1;
++        m.max_expanded_bits = m.max_expanded_bits.max(bits);
++    });
++}
++
++thread_local! {
++    static MISSES: RefCell<std::collections::HashSet<(super::E, bool, bool)>> = RefCell::default();
++}
++
++pub(super) fn miss(e: super::E, delta: bool, projection: bool) {
++    let fresh = MISSES.with(|keys| keys.borrow_mut().insert((e, delta, projection)));
++    update(|m| {
++        m.misses += 1;
++        m.repeated_misses += u64::from(!fresh);
++    });
++}
++
++pub(super) fn reduction(_e: super::E, _delta: bool) {
++    update(|m| {
++        m.reductions += 1;
++        if m.reductions % 32768 == 0 {
++            eprintln!("g6 {} red={} eq={} roll={} discarded={} rows={} expand={} bits={} misses={} repeated={}",
++                std::process::id(), m.reductions, m.equality_searches, m.rollbacks,
++                m.discarded_rows, m.row_attempts, m.literal_expansions, m.max_expanded_bits, m.misses, m.repeated_misses);
++        }
++    });
++}
++
+ pub fn reset() {
++    MISSES.with(|keys| keys.borrow_mut().clear());
+     METRICS.with(|m| *m.borrow_mut() = Metrics::default());
+ }
+ pub fn snapshot() -> Metrics {
+diff --git a/crates/vlean-trace/src/emission/natural.rs b/crates/vlean-trace/src/emission/natural.rs
+index 7170e9a..c95d8dc 100644
+--- a/crates/vlean-trace/src/emission/natural.rs
++++ b/crates/vlean-trace/src/emission/natural.rs
+@@ -6,6 +6,10 @@ impl Recording {
+         tc: &mut TypeChecker<'_>,
+         e: E,
+     ) -> R<(E, Option<u64>)> {
++        #[cfg(feature = "recorder-metrics")]
++        if let ExprNode::NatLit(n) = tc.env.store.node(e) {
++            metrics::expanded(tc.env.store.nats[n as usize].bits());
++        }
+         let out = tc.nat_lit_to_constructor(e)?;
+         let head = tc.env.store.app_fn(out);
+         let ExprNode::Const(c, _) = tc.env.store.node(head) else {
+diff --git a/crates/vlean-trace/src/emission/rollback.rs b/crates/vlean-trace/src/emission/rollback.rs
+index d554374..d282a34 100644
+--- a/crates/vlean-trace/src/emission/rollback.rs
++++ b/crates/vlean-trace/src/emission/rollback.rs
+@@ -65,6 +65,8 @@ impl Recording {
+ 
+     pub(crate) fn rollback(&mut self, cp: Checkpoint) {
+         assert_eq!(self.transaction_depth, cp.depth + 1, "transaction order");
++        #[cfg(feature = "recorder-metrics")]
++        metrics::discard(self.rules.len() - cp.rules);
+         while self.undo.len() > cp.undo {
+             let entry = self.undo.pop().unwrap();
+             #[cfg(feature = "recorder-metrics")]
+diff --git a/crates/vlean-trace/src/emission/typing.rs b/crates/vlean-trace/src/emission/typing.rs
+index a1c22d1..87fe8b5 100644
+--- a/crates/vlean-trace/src/emission/typing.rs
++++ b/crates/vlean-trace/src/emission/typing.rs
+@@ -347,6 +347,8 @@ impl Recording {
+         match self.attempt(|r| r.record_projection_reduction(tc, e, delta)) {
+             Ok((out, rank)) => Ok((out, Some(rank))),
+             Err(err) if err.is_not_applicable() => {
++                #[cfg(feature = "recorder-metrics")]
++                metrics::miss(e, delta, true);
+                 *stuck = err.refusal();
+                 Ok((e, None))
+             }
+@@ -363,6 +365,8 @@ impl Recording {
+         delta: bool,
+         stuck: &mut Refusal,
+     ) -> R<(E, Option<u64>)> {
++        #[cfg(feature = "recorder-metrics")]
++        metrics::reduction(e, delta);
+         *stuck = Refusal::Other;
+         self.atomic(|r| {
+             let query = Query::Reduce(e, delta);
+@@ -476,6 +480,8 @@ impl Recording {
+                     match self.attempt(|r| r.record_iota(tc, e)) {
+                         Ok((out, rank)) => (out, Some(rank)),
+                         Err(error) if error.is_not_applicable() => {
++                            #[cfg(feature = "recorder-metrics")]
++                            metrics::miss(e, delta, false);
+                             let head = tc.env.store.app_fn(e);
+                             if let ExprNode::Const(c, _) = tc.env.store.node(head) {
+                                 if matches!(
