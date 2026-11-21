@@ -214,10 +214,14 @@ def native(folder, indices, seconds=240, jobs=3, cut_seconds=120, cutters=1, rec
                 stage = "cut search deadline" if run["deadline_reached"] and any(l.startswith("cut iteration") for l in trace) else "cut or sizing"
                 unit["progress"] = [l for l in trace if l.startswith("cut iteration") or l.startswith("replayed source:")] + [l for l in trace if l.startswith("candidate ")][-1:]
                 unit.update(classification="other failure",limiting_operation=stage)
-                if any("no feasible cut" in s or "indivisible" in s for s in run["tail"]):
-                    unit["classification"] = "does not split"
-                if record["kind"] == "inductive-block" and any("expected" in s for s in run["tail"]):
-                    unit["classification"] = "inductive block over budget"
+                limiting = next((line for line in trace if "no feasible cut" in line or
+                                 "indivisible" in line),None)
+                if limiting:
+                    unit.update(classification="does not split",limiting_operation=limiting)
+                if record["kind"] == "inductive-block" and any("expected one plain admission" in s for s in trace):
+                    size = next((s for s in trace if s.startswith("replayed source:")),"")
+                    unit.update(classification="inductive block over budget",
+                                limiting_operation="indivisible admission block "+size)
             else:
                 measurement = json.loads((sub/"cut.log").read_text().splitlines()[-1])
                 assert measurement["export_root"] == record["export_root"]
@@ -380,40 +384,80 @@ def prune_estimate(pieces):
 
 
 def packing(available, graph, units, outcomes):
-    groups = []
-    pending = []
-    rows = expressions = largest_cells = 0
+    import collections
+    import heapq
 
-    def flush():
-        if pending:
-            imported = set.union(*(set(graph[i]) for i in pending))-set(pending)
-            cells = max(largest_cells,1000000+160*rows+256*expressions)
-            groups.append(dict(rows=rows,cells=[cells],imports=len(imported)))
+    groups = []
+    ordinary = []
+    work = {}
+    cell_limit = (MEMORY-1700)*1048576//112
+
+    def model(rows, expressions):
+        return 1000000+160*rows+256*expressions
+
+    def pack_ordinary(indices):
+        # Like the planner's estimate path, prefer newly released dependents
+        # within each batch. A rejected candidate cannot fit later in it.
+        population = set(indices)
+        users = collections.defaultdict(list)
+        waiting = {}
+        ready = []
+        for i in indices:
+            deps = population.intersection(graph[i])
+            waiting[i] = len(deps)
+            for provider in deps:
+                users[provider].append(i)
+            if not deps:
+                heapq.heappush(ready,i)
+        placed = 0
+        while ready:
+            batch, preferred, deferred = [], [], []
+            rows = expressions = largest = 0
+            while preferred or ready:
+                i = heapq.heappop(preferred if preferred else ready)
+                n,e,cells = work[i]
+                if rows+n>250000 or max(cells,model(rows+n,expressions+e))>cell_limit:
+                    deferred.append(i)
+                    continue
+                batch.append(i)
+                rows += n
+                expressions += e
+                largest = max(largest,cells)
+                for user in users[i]:
+                    waiting[user] -= 1
+                    if not waiting[user]:
+                        heapq.heappush(preferred,user)
+            if not batch:
+                raise ValueError(f"no fitting ready unit among {deferred}")
+            imports = {dep for i in batch for dep in graph[i]}-set(batch)
+            groups.append(dict(rows=rows,cells=[max(largest,model(rows,expressions))],
+                               imports=len(imports)))
+            ready = deferred
+            heapq.heapify(ready)
+            placed += len(batch)
+        assert placed==len(indices)
 
     for i in sorted(available):
         record = units[i]
         native = outcomes.get(i,{}).get("native")
         pieces = native["pieces"] if native else []
-        n = pieces[0]["cost"]["rows"] if pieces else record["rule_rows"]
-        e = pieces[0]["terms"] if pieces else record["store_rows"]["expressions"]
-        measured_cells = pieces[0]["cost"]["padded_cells"] if pieces else 0
-        estimated = (rows+n)*160+(expressions+e)*256+1000000
-        if len(pieces)>1 or rows+n>250000 or max(measured_cells,estimated)*112>(MEMORY-1700)*1048576:
-            flush()
-            pending = []
-            rows = expressions = largest_cells = 0
-        if len(pieces)>1:
+        rows = pieces[0]["cost"]["rows"] if pieces else record["rule_rows"]
+        terms = pieces[0]["terms"] if pieces else record["store_rows"]["expressions"]
+        cells = pieces[0]["cost"]["padded_cells"] if pieces else 0
+        isolated = len(pieces)>1 or (native and model(rows,terms)>cell_limit)
+        if isolated:
+            pack_ordinary(ordinary)
+            ordinary.clear()
+            assert len(pieces)==1 or record["kind"]!="inductive-block"
+            assert all(p["cost"]["rows"]<=250000 and p["cost"]["padded_cells"]<=cell_limit
+                       for p in pieces)
             groups.append(dict(rows=sum(p["cost"]["rows"] for p in pieces),
                                cells=[p["cost"]["padded_cells"] for p in pieces],
                                imports=sum(p["declaration_imports"] for p in pieces)+len(pieces)-1))
-        elif native and (1000000+160*n+256*e)*112>(MEMORY-1700)*1048576:
-            groups.append(dict(rows=n,cells=[measured_cells],imports=pieces[0]["declaration_imports"]))
         else:
-            pending.append(i)
-            rows += n
-            expressions += e
-            largest_cells = max(largest_cells,measured_cells)
-    flush()
+            work[i] = (rows,terms,cells)
+            ordinary.append(i)
+    pack_ordinary(ordinary)
     return groups
 
 
@@ -469,6 +513,10 @@ def count_strict():
     sample = read(REPORT/"sample.json")
     outcomes = {int(i):o for i,o in sample["units"].items()}
     outcomes.update({o["index"]:o for path in REPORT.glob("unit-*.json") if (o:=read(path))})
+    expected = set(design["ranked"]+design["paired_ranking"]+[22756,26605,13263])
+    expected.update(i for stratum in design["strata"].values() for i in stratum["sample"])
+    if set(outcomes)!=expected:
+        raise ValueError("count requires final records for the prespecified selection")
     for i,o in outcomes.items():
         graph[i] = sorted(set(graph[i]) | set(o.get("replayed_dependencies",[])))
     def closed(admissible):
