@@ -69,7 +69,43 @@ fn split(
     mixed(&mut consumer)
         .imports
         .insert(0, ImportEntry::Judgment { opening, core });
+    let glued = glue(&producer, &consumer, consumer_name, premise);
+    assert_eq!(check(&glued).unwrap(), check(cert).unwrap());
     (producer, consumer)
+}
+
+/// The cutter above retains the source ids and all structural rows. Rebuild the
+/// proof from the two pieces alone, restoring each missing provider and edge.
+fn glue(producer: &Certificate, consumer: &Certificate, rule: &str, premise: usize) -> Certificate {
+    let produced = check(producer).unwrap();
+    let mut glued = consumer.clone();
+    let ExportEntry::Judgment {
+        opening,
+        provider_rank,
+    } = producer.boundary.as_ref().unwrap().exports[0]
+    else {
+        panic!()
+    };
+    let ImportEntry::Judgment {
+        opening: assumed,
+        core,
+    } = mixed(&mut glued).imports.remove(0)
+    else {
+        panic!()
+    };
+    assert_eq!(assumed, opening);
+    assert_eq!(hash::to_u32s(&produced.exports[0].digest()), core);
+    set(
+        row_mut(&mut glued, rule),
+        &format!("premise_{premise}_rank"),
+        provider_rank,
+    );
+    for proved in &producer.rules {
+        if !glued.rules.contains(proved) {
+            glued.rules.push(proved.clone());
+        }
+    }
+    glued
 }
 
 fn round_trip(
@@ -387,6 +423,23 @@ fn structural_locals_and_carried_types() {
         });
         let checked = check(&c).unwrap();
         assert_eq!(expected.exports, checked.imports);
+        // Replay the producer's check-fvar in the consumer's store. Row 94
+        // permits different local ids and different sharing inside the Pi.
+        let mut glued = c.clone();
+        mixed(&mut glued).imports.clear();
+        let mut provider = p.rules[0].clone();
+        assert_eq!(provider.rule, "check-fvar");
+        set(&mut provider, "e", j.left);
+        set(&mut provider, "A", j.right);
+        glued.rules.push(provider);
+        let consumer = row_mut(&mut glued, "infer-check");
+        set(consumer, "premise_0_rank", 1);
+        consumer.rank = Some(2);
+        let ExportEntry::Judgment { provider_rank, .. } = &mut mixed(&mut glued).exports[0] else {
+            panic!()
+        };
+        *provider_rank = 2;
+        assert_eq!(check(&glued).unwrap().exports, checked.exports);
         if !duplicate && !distinct {
             assert_ne!(j.left, producer_j.left);
         }

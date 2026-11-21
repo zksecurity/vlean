@@ -279,6 +279,7 @@ full Init proof or a multi-hour scan.
   Done when valid mixed and judgment-only batches prove, AIR mutation tests
   reject each bad local binding even with recomputed hashes, and recursive
   key generation and fit are measured for the updated K and its parents.
+  Check that K accepts each positive piece and refuses each local negative exactly when reference replay does.
   Require the four G1 positive identity fixtures under K, the positive and
   negative Prop-family seal pair, and rejection at each closed hash use site. Check a locally admitted slot
   below, at and above its export provider rank, including inside a closed
@@ -300,7 +301,7 @@ full Init proof or a multi-hour scan.
   and the default native verifier accepts the theorem. Check mismatched before
   openings, interrupted jobs, strict-publication and conditional-policy negatives.
   Compare all three core fields to the unsplit result for every split
-  declaration. Include a polymorphic cut mentioning a universe parameter,
+  declaration. Glue the cutter’s pieces back into a certificate and replay each glued admission. Include a polymorphic cut mentioning a universe parameter,
   a definition, a cut in a theorem statement and a theorem whose imported
   Check region uses an axiom. Verify its final axiom set.
 - [ ] **G4. Focused demonstrations and strict Init count.** Add a repeatable

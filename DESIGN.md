@@ -1717,7 +1717,7 @@ The two reductions with a String major belong to the cold String group. The larg
 | `group-natural-difference` | ranked sub, beq, shifts and bitwise operations (12) | 310 | 805 | 675 |
 | `group-natural-product` | schoolbook product, division, modulus, gcd, square-and-multiply (18) | 329 | 948 | 696 |
 | `group-nat-add` | `nat-add-nil`, `nat-add-snoc` | 94 | 54 | 47 |
-| 95 | Validity of a judgment entry is derivability in the rule catalog. | “Yes of course R1 is fine, we want to split rule derivation across batches, not change how things are checked”. | User, 2026-11-21 |
+| 95 | Validity of a judgment entry is derivability in the rule catalog. | “Yes of course R1 is fine, we want to split rule derivation across batches, not change how things are checked”. “As a general principle: this should be equivalent of checking the whole term in one batch if we had enough room”. | User, 2026-11-21 |
 | `group-nat-logic-shift` | `nat-logic-*`, `nat-shift-*` (5) | 182 | 248 | 360 |
 | `group-reduction-helpers` | `concat-nil`, `-snoc`, `apps-nil`, `-snoc`, `ctor-parent` | 134 | 43 | 29 |
 | `group-block-digest` | `bldigest`, `block-digest-*` (11), `block-index-nil`, `block-index-snoc` | 106 | 99 | 60 |
@@ -1910,7 +1910,9 @@ and the move of `nat-add-*` into `group-nat-add`.
 
 Judgment entries split one rule derivation across batches. The rules check the
 same premises in the same way whether the provider was local or imported.
-Decision 95 defines validity by derivability in the existing catalog.
+Decision 95 defines validity by derivability in the existing catalog. The
+owner's criterion is “As a general principle: this should be equivalent of
+checking the whole term in one batch if we had enough room”.
 
 The independent review checked structural identity, typed judgment validity and
 the boundary rules. G1–G5 implement and test this specification.
@@ -2008,6 +2010,28 @@ fixed public package members and point admissions, with no staged private
 types. The block exclusion does not apply to it. A batch may use imported inductives.
 No rule concluding a judgment can treat an imported conditional result as proof
 of its antecedent. Premise typing and support obligations are those in 8.7 and 5.1.
+
+**Equivalence and its limits.** In the soundness direction, substitute the
+derivations along a finite chain from E. The resulting unbounded catalog
+derivation admits the same declaration with the same address, info and axiom
+set. The type, value, chosen declaration interfaces and attributed axiom sets
+in the admitting piece are unchanged by substitution. The junction in
+§8.14.3 is on equal typed openings; the unbounded derivation may retain
+distinct local witnesses for one address. Literal reassembly of arbitrary
+stores into an executable single-store certificate requires compatible
+interfaces or a further representation argument. Native glue tests exercise
+reassembly on the specified cuts of one recorded derivation.
+
+In the completeness direction a cut of a provider of any of the five kinds
+in an existing derivation can reproduce the same admission. Copy its
+prerequisites, export its conclusion and use that exact premise on the other
+side. Duplicate shared prerequisites as necessary. Retain block admissions
+whole and keep the complete type and value at admission. Enforcing slot
+availability may require moving the cut or raising ranks. Register every
+needed declaration before use. Fixed rank widths, indivisible operations,
+store capacity, recorder limits and the cost of duplication or publication
+bound feasible plans. The theorem concerns the unbounded catalog; actual
+fit and replay are separate gates.
 
 **Composition.** In the common interpretation of 5.2, perform rank induction
 inside K, starting with both kinds of rank-zero assumption. At the last step
