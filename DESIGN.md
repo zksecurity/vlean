@@ -6980,9 +6980,8 @@ the three proof targets, the per-unit minimum was 0.24–84.19 ms. For example,
 34333 checked in 0.24 ms, 56673 in 5.48 ms and 7993 in 49.46 ms. Several
 240 s recorder attempts used under 60 MiB and none reached the live-row cap.
 The 5,382 names blocked by this class in the model therefore depend on recorder
-search cost. The recording equality procedure memoises successes and retries
-speculative alternatives after rollback. Repeated failing attempts and
-structural unfolding of literal arithmetic are hypotheses awaiting profiling.
+search cost. The G6 profiles in §10.24 found that failed reduction attempts repeatedly
+built and discarded witness rows on all 17 units.
 [Native kernel measurements and controls](docs/reports/judgment-split/native-kernel-timing/report.md).
 
 The three cut deadlines were
@@ -7088,6 +7087,34 @@ changed evidence. The isolated release workspace passed 526 tests across
 52 targets in 2,521.16 s, with three ignored. The K, L, J0 and J pins and
 section 7.3 are unchanged. [Acceptance transcript](docs/reports/judgment-split/acceptance.txt)
 and [independent review dispositions](docs/reports/reviews/g4-dispositions.md).
+
+### 10.24 Recorder search on the G4 deadlines
+
+On the pinned Init export, the Rust port finished the decision for all 17
+declarations in 0.78–99.53 ms. Each G4 recording then exceeded 240 s. During
+the first 12 s of a repeat with CPU sampling, every unit spent most of its
+samples inside a speculative recursor reduction. That attempt may normalize
+a major premise, including its projections, before discovering it cannot
+select a computation rule. The enclosing transaction rolls back the witness.
+A subsequent cheap or full reduction can request the same work again.
+[Per-unit decision times and loads](docs/reports/recorder-search/baseline.ndjson).
+
+In separate 8 s runs, rollback removed over 93% of attempted rows on every
+unit, and over 98% of failed iota/projection lookups had an expression and mode
+seen earlier in the same run. Structural expansion touched literals at most
+three bits wide on 34333, six bits on 56673, three on 4275 and one on 4285.
+The measurements locate the early bottleneck in repeated reduction attempts.
+The catalogue already has digit-based rules for literal powers and arithmetic.
+[Counter measurements](docs/reports/recorder-search/counters.ndjson)
+and [sampling method](docs/reports/recorder-search/method.md).
+
+The simple-admission reconstruction oracle remembers an unchanged application
+or projection and the refusal reported by that reduction. Its key includes
+the expression handle and the delta flag. One oracle sees a single parameter
+scope, declaration environment and growing expression arena. The cache has
+no rank or row to invalidate on witness rollback. An error exits before
+insertion. A fresh oracle starts each admission, and checkers used with
+temporary family environments have this cache disabled.
 
 ## 11. Witness generation
 
