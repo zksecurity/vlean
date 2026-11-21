@@ -26,6 +26,14 @@ MEMORY = 10240
 RECORD_ROWS = 2097152
 
 
+def expected_key_record():
+    raw = (ROOT/"docs/reports/g3-keys.json").read_bytes()
+    digest = hashlib.sha256(raw).hexdigest()
+    if digest!=read(REPORT/"inputs.json")["pins"]["sha256"]:
+        raise ValueError("key record differs from the measured production keys")
+    return digest
+
+
 def read(path):
     if path.suffix==".gz":
         with gzip.open(path,"rt") as stream:
@@ -112,6 +120,7 @@ def publication(folder, export, coverage, names, target, rows, plan_seconds, exp
 def publish_planned(folder, export, names, rec):
     plan = BIN/"vlean-plan"
     run = folder/"proof"
+    rec["expected_key_record_sha256"] = expected_key_record()
     target = rec["name"]
     p = read(folder/"measurements.json")
     manifest = read(run/"manifest.json")
@@ -224,6 +233,7 @@ def native(folder, indices, seconds=240, jobs=3, cut_seconds=120, cutters=1, rec
     folder.mkdir(parents=True, exist_ok=True)
     save(folder/"indices.json", indices)
     caps = dict(live_rows=RECORD_ROWS, private_mib=3072, wall_seconds=seconds)
+    key_record = expected_key_record()
     source = recorded or folder
     if recorded:
         summary = read(recorded/"scan/summary.json")
@@ -246,7 +256,7 @@ def native(folder, indices, seconds=240, jobs=3, cut_seconds=120, cutters=1, rec
     by_index = {r["index"]:r for r in map(json.loads,scan.read_text().splitlines())} if scan.exists() else {}
     def analyze(index):
         record = by_index.get(index)
-        unit = dict(index=index, recorder_caps=caps, recorder=record)
+        unit = dict(index=index, recorder_caps=caps, recorder=record,expected_key_record_sha256=key_record)
         if not record:
             unit.update(classification="other failure",limiting_operation=recording)
         elif record["class"] != "ok":
@@ -419,6 +429,7 @@ def choose_sample():
 
 
 def prefix_evidence(folder):
+    key_record = expected_key_record()
     prior = ROOT/"target/s4/first3450"
     plan = read(prior/"plan.json")
     assert not plan["assumed"] and plan["manifest"]["before"] == ["empty"]
@@ -436,7 +447,7 @@ def prefix_evidence(folder):
         i,b = batches[tuple(map(tuple,native_result["exports"]))]
         assert native_result["import_cores"] == [x["core"] for x in b["imports"]]
         assert native_result["exports"] == [x["address"] for x in plan["manifest"]["batches"][i]]
-        rows.append(dict(batch=i,indices=b["indices"],certificate=cert.name,
+        rows.append(dict(batch=i,indices=b["indices"],certificate=cert.name,expected_key_record_sha256=key_record,
                          measured=native_result,run=run))
     save(REPORT/"prefix.json",rows)
 
@@ -599,7 +610,10 @@ def count_strict():
     sample = read(REPORT/"sample.json.gz")
     outcomes = {int(i):o for i,o in sample["units"].items()}
     outcomes.update({o["index"]:o for path in REPORT.glob("unit-*.json") if (o:=read(path))})
+    key_record = expected_key_record()
     for o in outcomes.values():
+        if o.get("native") and o.get("expected_key_record_sha256")!=key_record:
+            raise ValueError("missing matching key provenance for a fitted unit")
         if "publication_file" in o:
             o["publication"] = read(REPORT/o["publication_file"])
         pub = o.get("publication",{})
@@ -640,6 +654,7 @@ def count_strict():
                  prune_estimate(len(o["native"]["pieces"]))["fits"]}
     fixed = (baseline-set(outcomes)) | successes
     prior = read(REPORT/"prefix.json")
+    assert all(b.get("expected_key_record_sha256")==key_record for b in prior if "measured" in b)
     interfaces = {}
     for m in [b["measured"] for b in prior if "measured" in b]+[o["native"] for o in outcomes.values() if "native" in o]:
         for addresses,commitments in [(m["imports"],m["import_cores"]),(m["exports"],m["export_cores"])]:
@@ -830,7 +845,7 @@ def count_strict():
                        verified_from_empty=all(n in proven_names for n in unit["members"]))
             dest.write(json.dumps(row,separators=(",",":"))+"\n")
     temporary.replace(index_path)
-    inputs = {UNITS,GRAPH,REPORT/"sampling.json",REPORT/"sample.json.gz",
+    inputs = {UNITS,GRAPH,REPORT/"inputs.json",ROOT/"docs/reports/g3-keys.json",REPORT/"sampling.json",REPORT/"sample.json.gz",
               REPORT/"prefix.json",REPORT/"planning-300.json"}
     inputs.update(REPORT.glob("unit-*.json"))
     for o in outcomes.values():

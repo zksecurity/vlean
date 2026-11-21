@@ -6970,7 +6970,8 @@ and places split units in their own logical admissions. Costs of unsampled
 successful retries are drawn from successful peers in their stratum. Nine
 units measured only inside packed groups need singleton cost donors for
 this forecast. Summed singleton costs approximate ordinary packed stores.
-The estimated 1,538 logical batches need **5,303 proofs** across 1,654 K, 1,654
+The representative draw charges 382,564,727 rule rows across its physical
+batches. The estimated 1,538 logical batches need **5,303 proofs** across 1,654 K, 1,654
 Link, 1,653 binary Join and 342 unary Join including Rearranges. Section
 10.19's machine timings give **61.83 proof hours**. Including certificate
 generation, placement, worker overhead and publication gives **85.78 hours**.

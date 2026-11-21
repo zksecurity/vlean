@@ -6679,5 +6679,6 @@
   ],
   "outside_syntactic_closure": [],
   "publication_status": "strict plan complete, proof pending",
-  "publication_file": "publication-26605-13263.json.gz"
+  "publication_file": "publication-26605-13263.json.gz",
+  "expected_key_record_sha256": "fc60b3dc78bb52e2fa462002f9fa007c552dc4dbe05470c1fe0781637c8ea8df"
 }

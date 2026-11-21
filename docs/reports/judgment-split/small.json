@@ -455,5 +455,6 @@
       646385676
     ]
   ],
-  "proof_sha256": "01765bb92c23f574995eb5cf8d70918b0f499e86569ffdbf44a79e7d843ed24a"
+  "proof_sha256": "01765bb92c23f574995eb5cf8d70918b0f499e86569ffdbf44a79e7d843ed24a",
+  "expected_key_record_sha256": "fc60b3dc78bb52e2fa462002f9fa007c552dc4dbe05470c1fe0781637c8ea8df"
 }
