@@ -90,6 +90,8 @@ def publication(folder, export, coverage, names, target, rows, plan_seconds, exp
     manifest = read(run/"manifest.json")
     assert manifest["before"] == ["empty"]
     rec["planned_names_from_empty"] = [e["name"] for batch in manifest["batches"] for e in batch]
+    rec["planned_interfaces"] = json.loads(subprocess.check_output(
+        [plan,"manifest-cores",run/"manifest.json"]))
     target_names = [target] if isinstance(target,str) else target
     candidates = [(i,j,e) for i,b in enumerate(manifest["batches"])
                   for j,e in enumerate(b) if e["name"] in target_names]
@@ -492,7 +494,21 @@ def count_strict():
             for addr,core in zip(addresses,commitments,strict=True):
                 if interfaces.setdefault(tuple(addr),tuple(core)) != tuple(core):
                     raise ValueError("incompatible core at a shared declaration address")
+    planned_names = set()
     cores, evidenced = set(),set()
+    for o in outcomes.values():
+        pub = o.get("publication",{})
+        names = pub.get("planned_names_from_empty",[])
+        entries = pub.get("planned_interfaces",[])
+        for name,(address,core) in zip(names,entries,strict=True):
+            addr,core = tuple(address),tuple(core)
+            if interfaces.setdefault(addr,core) != core:
+                raise ValueError(f"packed plan disagrees with measured core for {name}")
+            cores.add(core)
+            planned_names.add(name)
+    planned = {i for i,r in units.items() if set(r["members"])<=planned_names}
+    assert members(planned)==len(planned_names)
+    evidenced.update(planned)
     for b in sorted((b for b in prior if "measured" in b),key=lambda b:b["batch"]):
         m = b["measured"]
         ids = set(b["indices"])
@@ -509,11 +525,6 @@ def count_strict():
             evidenced.add(i)
     proved = {tuple(a) for o in outcomes.values()
               for a in o.get("publication",{}).get("verified_members",[])}
-    planned_names = {name for o in outcomes.values()
-                     for name in o.get("publication",{}).get("planned_names_from_empty",[])}
-    planned = {i for i,r in units.items() if set(r["members"])<=planned_names}
-    assert members(planned)==len(planned_names)
-    evidenced.update(planned)
     proven_names = {name for o in outcomes.values() for name in o.get("publication",{}).get("verified_names",[])}
     evidenced.update(i for i,r in units.items() if set(r["members"])<=proven_names)
     fixed |= evidenced

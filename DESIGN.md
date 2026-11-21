@@ -6782,6 +6782,18 @@ from E. Both are fixture results and contribute zero to Init proof coverage.
 [useAxiom](docs/reports/judgment-split/small.json) and
 [idProof](docs/reports/judgment-split/id-proof.json).
 
+The strict verifier also accepted the Init theorem
+`Lean.Grind.Config.mk.injEq` from E, with the exact axiom bound {propext}.
+The declaration-only root covers 37 names. A dependency batch and the two
+theorem pieces required three K proofs, three Links and five Join workers
+including one Rearrange. The Rearrange used three postorder items, five
+path rows and 564 padded item/path cells. The K peaks were 7.60, 2.29
+and 7.30 GiB in order. Recording took 15.15 s, the separate native cut
+screen took 37.52 s, executable planning took 114.90 s, the proof pipeline
+took 494.23 s and strict verification took 26.21 s. Both theorem pieces
+imported declarations. The admitting piece also consumed the earlier
+judgment. [Proof stages, manifest members, root and theorem opening](docs/reports/judgment-split/unit-22756.json).
+
 For unit 26605 the original stride search reached the 360 s deadline.
 In an instrumented run, after scoring 224 candidates it had reduced
 439,206 reachable rows to 429,292. Many sampled providers have fewer than
@@ -9035,16 +9047,18 @@ Measured in the pinned Init export, the longest literal has 230 scalars
       certificates through both checkers and ran the nested, simplification, group, and
       adversarial tests.
 
-19. **Declarations too large for one proof** (2026-11-18; decision 56). A declaration is admitted
-    by one batch, so its whole derivation must fit one kernel proof. Measured on the 16-core,
+19. **Declarations too large for one proof** (2026-11-18, decision 56). Before judgment entries,
+    each declaration's derivation had to fit one kernel proof. Measured on the 16-core,
     30 GB machine at stacked height 2^19: `Lean.Grind.Config.mk.injEq` alone needs 261,853 rule
     rows, 93 M padded cells, and 13.3 GiB (Lean checks it in 5 ms); the Mathlib theorem
     `Submodule.exists_linearEquiv_restrict_eq` (14 ms in Lean) exceeded 524,288 live recorder rows
     and a 180 s budget. An audit of 80 certificates found 82.7% of ranked conclusions repeated,
     motivating S3 reuse. After reuse the census recorded 221,112 rule rows for
     injEq. On 2026-11-20 the owner authorized judgment entries. Section 8.14
-    specifies the split. Decision 95 makes its units finite catalog derivations. Real piece fit, recorder deadlines and strict closure
-    after cutting remain to be measured in G2–G4.
+    specifies the split. Decision 95 makes its units finite catalog derivations.
+    The strict native verifier accepted injEq with two theorem pieces from E.
+    Section 10.23 gives the raised-cap recordings, padded costs, shared dependency
+    requirements and remaining limits on Init coverage.
 
 20. **Binding of structured Poseidon2 openings (S1).** For G2, the additional
     headers 27, 57, 73 and 90, their arities, first blocks and domain counts

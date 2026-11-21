@@ -1,0 +1,12 @@
+{
+  "exit": 0,
+  "seconds": 85.292508857965,
+  "deadline_seconds": 420,
+  "scope_limit_mib": 14336,
+  "deadline_reached": false,
+  "peak_rss_kib": 463864,
+  "log": "target/g-run/g4/20261121T053119248720Z/targets/record.log",
+  "tail": [
+    "{\"classes\": {\"ok\": 3, \"uncovered\": 0, \"recorder-defect\": 0, \"replay-reject\": 0, \"resource-limit\": 0, \"kernel-reject\": 0, \"not-attempted\": 0, \"air-reject\": 0}, \"wall_seconds\": 85.168, \"peak_memory_bytes\": 3234172928}"
+  ]
+}

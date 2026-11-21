@@ -184,6 +184,17 @@ fn run() -> Result<()> {
                 }
             }
         }
+        "manifest-cores" => {
+            let m: Manifest = serde_json::from_reader(File::open(arg(&mut args, "manifest")?)?)?;
+            ensure!(args.next().is_none(), "unexpected argument");
+            let entries = m
+                .batches
+                .iter()
+                .flatten()
+                .map(|entry| Ok((entry.address, vlean_hash::to_u32s(&entry.core()?))))
+                .collect::<Result<Vec<_>>>()?;
+            serde_json::to_writer(std::io::stdout().lock(), &entries)?;
+        }
         "opening" => {
             let m: Manifest = serde_json::from_reader(File::open(arg(&mut args, "manifest")?)?)?;
             let position = arg(&mut args, "batch index or base")?;
