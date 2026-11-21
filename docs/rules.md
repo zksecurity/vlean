@@ -602,7 +602,7 @@ canonical for an honest one" of `DESIGN.md` section 8.9.
 |---|---|---|
 | `Check(e, T)` | `(e, T, r)` | `e` is well-typed and has type `T` |
 | `Infer(e, T)` | `(e, T, r)` | if `e` is well-typed, `T` is its type |
-| `Red(e, e')` | `(e, e', r)` | if `e` is well-typed, `e'` is well-typed and definitionally equal to `e`, reached by head steps |
+| `Red(e, e')` | `(e, e', r)` | if `e` is well-typed, `e'` is well-typed and definitionally equal to `e`, reached by catalog head steps at symbolic parameters (DESIGN 8.14.2) |
 | `DefEq(a, b)` | `(a, b, r)` | if `a` and `b` are well-typed, they are definitionally equal |
 | `LvlLeq(u, ku, v, kv)` | `(u, ku, v, kv, r)` | `u + ku <= v + kv` under every assignment of the universe parameters |
 | `LvlEqA(us, vs)` | `(us, vs, r)` | the level arrays have equal lengths and pairwise equivalent entries |
@@ -916,7 +916,14 @@ claim by structural induction. Thus a sort obtained from derived Infer and
 Red on a parametrically well-typed family has the kernel's zero flag, using
 unique typing and sort injectivity. A negative flag permits some assignment
 to zero out the level as well as another assignment to make it positive
-when the level is, for example, a parameter.
+when the level is, for example, a parameter. For a generically well-typed
+family, uniqueness of typing identifies this inferred sort with the owner's
+instantiated result sort. The zero test then makes the same choice as the
+symbolic kernel. For a data owner the constructor universe bound puts each
+field in a sort no larger than its result. A specialization making that result
+Prop therefore also makes each field a proof. This argument applies to the
+data-mode projection cursor and to the projections inserted by eta-data.
+It relies on the catalog's inductive-model and unique-typing obligations.
 
 ```
 check-proj
@@ -1012,8 +1019,10 @@ rule has an `Infer` premise.
   parameters below `u` and substitutes `zero` at every index at or above `u`, leaving the
   admitted type and value unchanged. Every replacement is well formed at `u`, so
   `IsDefEq.instL` and `HasType.instL` preserve the equality and typing judgments
-  throughout the derivation, including premises that mentioned higher parameters.
-  The same argument gives each judgment at any count at least its own `lpb`.
+  for closed unconditional typing and equality conclusions. Conditional open
+  judgment imports keep their positional parameters unchanged at each use.
+  Specialization can make a previously ill-formed local context well formed,
+  so this argument cannot instantiate such a conditional assumption.
 - `check-const`: `constDF` with `ls = ls'`; the constant fact comes from an import row (valid by
   the batch's hypothesis) or from an admission row of smaller rank (valid by induction), and
   `LInst` is `instL`.

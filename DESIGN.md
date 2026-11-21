@@ -2248,6 +2248,22 @@ parameter count. The branch counts do not establish the completeness cost
 of R2 across all of Init. Section 5.1 retains its original definition pending
 resolution of the directed Red claim and the choice of validity predicate.
 
+The pair review proposes **R3**, generic semantic validity. Interpret each
+conditional judgment in well-formed telescopes at a fixed symbolic parameter
+count. A consumer must preserve that positional interpretation. Substitution
+of levels into an arbitrary conditional assumption can make its formerly
+ill-formed context well formed. Under R3 the Nonempty data-projection and
+eta examples both have an empty set of eligible generic contexts. R3 would
+compose by semantic implication, using the data-owner lemma in rules §6.2,
+without requiring a syntactic gluing theorem. R1 would additionally exclude
+nonderivable assumptions. Its junction must preserve Contains, loop equality,
+type inequality and block Member tests in their own local witnesses; arbitrary
+quotienting of store ids could change their answers. Neither proposal licenses
+instantiation of a judgment boundary, and numeric level comparison retains
+its universal quantifier under both. The pair recommends R3, the independent
+verifier recommends R1. Both require the generic catalog metatheory. The owner
+has yet to choose.
+
 ## 9. The rule DSL
 
 Rules are written once, as inference rules, in a small Rust DSL. A rule declares its conclusion,

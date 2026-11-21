@@ -131,3 +131,15 @@ export operands. These remain G1 gates. Finding 7 assigns before-root paths,
 publication checks and malformed AIR hash headers to their owning layers.
 The hash helper and repeated closed-subtree work retain their earlier
 dispositions. The proposed validity wording remains for the owner.
+
+## Derivability review
+
+The pair reviewed R1, R2 and the Nonempty premise by paper argument.
+[Unedited analysis](g1-derivability-review.md).
+
+1. Sections 8.14.1–3 distinguish validity at each numeric assignment from validity in generic well-formed contexts. A conditional assumption at a junction preserves its positional parameters.
+2. The R2 table includes both data-branch sites, their consumers and measured level flags for the 541-certificate sample.
+3. Rules §§4 and 6.2 now restrict the operational Red claim and universe specialization, and state the data-owner and field bounds used by projection and eta. These inherit the model obligations of rules §7.
+4. R1 in §8.14.3 retains both valid slot witnesses at a shared address, local identifier tests and an unbounded well-founded tree. A literal store merge or substitution of universes is insufficient.
+5. The uniformity lemma needed for numeric R2 remains open. The sample measures its branch cost only.
+6. The reviewer's R3 proposal and the competing recommendations are recorded for the owner. G1 makes no selection among the three. The conditional rank-zero fixture, the singleton recursor example and genuine base membership have distinct acceptance conditions.
