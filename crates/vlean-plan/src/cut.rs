@@ -431,6 +431,7 @@ mod boundary_tests {
             ("PhaseA.ndjson", 5, "t"),
             ("PhaseA.ndjson", 6, "v"),
             ("EtaDomain.ndjson", usize::MAX, "red-app"),
+            ("QuotientCases.ndjson", 3, "quot"),
         ] {
             let mut src = Source::new(&dir.join(file))?;
             let i = if i == usize::MAX {
@@ -458,7 +459,11 @@ mod boundary_tests {
                     .unwrap()
                     .0
             } else {
-                let Field::Integer(subject) = c.rules[admitted].fields[field] else {
+                let subject = if field == "quot" {
+                    c.slots.rows[c.exports[0] as usize].node.ty
+                } else if let Field::Integer(subject) = c.rules[admitted].fields[field] {
+                    subject
+                } else {
                     unreachable!()
                 };
                 if i == 2 {

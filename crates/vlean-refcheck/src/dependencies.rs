@@ -114,7 +114,14 @@ pub fn replay(c: &Certificate) -> Result<Vec<RowDependencies>> {
         admissions.len() == 1
             && matches!(
                 admissions[0].rule.as_str(),
-                "adm-axiom" | "adm-thm" | "adm-def" | "adm-opaque"
+                "adm-axiom"
+                    | "adm-thm"
+                    | "adm-def"
+                    | "adm-opaque"
+                    | "adm-quot-type"
+                    | "adm-quot-mk"
+                    | "adm-quot-lift"
+                    | "adm-quot-ind"
             ),
         "expected one plain admission",
     )?;
