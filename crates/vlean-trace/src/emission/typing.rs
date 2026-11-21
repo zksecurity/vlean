@@ -369,12 +369,8 @@ impl Recording {
             if let Some((out, rank)) = r.lookup(query) {
                 return Ok((out, Some(rank)));
             }
-            if let Some(reason) = tc
-                .stuck_reductions
-                .as_ref()
-                .and_then(|m| m.get(&(e, delta)))
-            {
-                *stuck = *reason;
+            if let Some(reason) = tc.cached_stuck_reduction(e, delta, &r.scope) {
+                *stuck = reason;
                 return Ok((e, None));
             }
             let result = r.reduce_recorded(tc, e, delta, stuck)?;
@@ -542,35 +538,52 @@ mod tests {
     fn stuck_reduction_survives_witness_rollback_but_errors_are_retried() {
         let (mut env, _) = crate::env::load(std::io::Cursor::new("")).unwrap();
         let prop = env.store.sort(0);
-        let variable = env.store.mk_fvar(prop, None);
-        let neutral = env.store.mk(ExprNode::Proj(1, 0, variable));
+        let ty = env.store.levels.succ(0);
+        let type_ = env.store.sort(ty);
+        env.add(crate::env::ConstInfo {
+            name: 99,
+            lparams: vec![],
+            ty: type_,
+            kind: ConstKind::Thm { value: prop },
+        });
+        let theorem = env.store.cnst(99, &[]);
         let body = env.store.bvar(0);
-        let identity = env.store.lam(prop, body);
-        let redex = env.store.app(identity, prop);
-        let mut tc = TypeChecker::new(&mut env, crate::tc::Options::default());
+        let identity = env.store.lam(type_, body);
+        let redex = env.store.app(identity, theorem);
+        let projection = env.store.mk(ExprNode::Proj(1, 0, redex));
+        let mut tc = TypeChecker::new(
+            &mut env,
+            crate::tc::Options {
+                unfold_theorems: true,
+            },
+        );
         tc.stuck_reductions = Some(Default::default());
         let mut r = Recording::new();
-        let cp = r.checkpoint();
-        assert_eq!(r.reduce(&mut tc, neutral, true).unwrap(), (neutral, None));
-        r.rollback(cp);
-        assert_eq!(
-            tc.stuck_reductions.as_ref().unwrap()[&(neutral, true)],
-            Refusal::Other
-        );
-        assert_eq!(r.reduce(&mut tc, neutral, true).unwrap(), (neutral, None));
-        assert!(r.rules().is_empty());
-
         r.set_row_limit(Some(0));
-        assert!(r.reduce(&mut tc, redex, false).is_err());
+        assert!(r.reduce(&mut tc, projection, true).is_err());
         assert!(r.row_limit_hit());
-        assert!(!tc
-            .stuck_reductions
-            .as_ref()
-            .unwrap()
-            .contains_key(&(redex, false)));
+        assert_eq!(tc.cached_stuck_reduction(projection, true, &[]), None);
+
         r.set_row_limit(None);
-        let (out, rank) = r.reduce(&mut tc, redex, false).unwrap();
-        assert_eq!(out, prop);
-        assert!(rank.is_some());
+        let cp = r.checkpoint();
+        let mut reason = Refusal::Other;
+        assert_eq!(
+            r.reduce_explained(&mut tc, projection, true, &mut reason)
+                .unwrap(),
+            (projection, None)
+        );
+        assert_eq!(reason, Refusal::TheoremUnfolding);
+        r.rollback(cp);
+        // Recomputing the major's beta step would exceed this budget.
+        r.set_row_limit(Some(0));
+        reason = Refusal::Other;
+        assert_eq!(
+            r.reduce_explained(&mut tc, projection, true, &mut reason)
+                .unwrap(),
+            (projection, None)
+        );
+        assert_eq!(reason, Refusal::TheoremUnfolding);
+        assert!(!r.row_limit_hit());
+        assert!(r.rules().is_empty());
     }
 }

@@ -187,6 +187,17 @@ impl<'a> TypeChecker<'a> {
         }
     }
 
+    pub(crate) fn cached_stuck_reduction(
+        &self,
+        subject: E,
+        delta: bool,
+        scope: &[N],
+    ) -> Option<Refusal> {
+        let cache = self.stuck_reductions.as_ref()?;
+        debug_assert_eq!(scope, self.lparams.as_deref().unwrap_or_default());
+        cache.get(&(subject, delta)).copied()
+    }
+
     /// Opt-in catalogue emission. The ordinary checker path and caches are unchanged.
     pub fn new_recording(env: &'a mut Env, opts: Options) -> Self {
         Self::with_recording(env, opts, crate::emission::Recording::new())
