@@ -3,12 +3,14 @@
 import argparse
 import datetime
 import gzip
+import hashlib
 import fcntl
 import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,6 +38,7 @@ def save(path, obj):
 def scope(folder, label, command, seconds, mib, extra=()):
     folder.mkdir(parents=True, exist_ok=True)
     start = time.monotonic()
+    load_average = os.getloadavg()
     log = folder / (label + ".log")
     stats = folder / (label + ".time")
     args = ["/usr/bin/time", "-o", stats, "-f", "%M", "/usr/bin/systemd-run",
@@ -45,7 +48,7 @@ def scope(folder, label, command, seconds, mib, extra=()):
         p = subprocess.run(args, stdout=output, stderr=subprocess.STDOUT, cwd=ROOT)
     lines = log.read_text(errors="replace").splitlines()
     elapsed = time.monotonic()-start
-    return dict(exit=p.returncode, seconds=elapsed, deadline_seconds=seconds, scope_limit_mib=mib,
+    return dict(exit=p.returncode, seconds=elapsed, deadline_seconds=seconds, scope_limit_mib=mib,load_average=load_average,
                 deadline_reached=p.returncode!=0 and elapsed>=seconds,
                 peak_rss_kib=int(stats.read_text().splitlines()[-1]), log=str(log.relative_to(ROOT)),
                 tail=[line[-1500:] for line in lines[-3:]])
@@ -84,13 +87,16 @@ def publication(folder, export, coverage, names, target, rows, plan_seconds, exp
         return rec
     p = read(run / "plan.json")
     manifest = p["manifest"]
+    target_names = [target] if isinstance(target,str) else target
     candidates = [(i,j,e) for i,b in enumerate(manifest["batches"])
-                  for j,e in enumerate(b) if e["name"] == target]
-    if len(candidates) != 1:
+                  for j,e in enumerate(b) if e["name"] in target_names]
+    if {e["name"] for _,_,e in candidates} != set(target_names) or len(candidates)!=len(target_names):
         rec["exclusions"] = [x for x in p["excluded"] if x["name"] in names]
         rec["limiting_operation"] = "strict dependency selection"
         return rec
     rec["pieces"] = [dict(batch=int(i), **piece["cost"]) for i,piece in p.get("pieces", {}).items()]
+    rec["mixed_import_batches"] = [int(i) for i,piece in p.get("pieces",{}).items()
+                                  if {next(iter(o)) for o in piece["imports"]} == {"declaration","judgment"}]
     rec["prunes"] = [dict(node=i, items=len(pr["items"]), path_rows=pr["path_rows"],
                           padded_cells=pr["padded_item_and_path_cells"])
                      for i,pr in p.get("prunes", {}).items()]
@@ -115,20 +121,31 @@ exec /usr/bin/systemd-run -p "RuntimeMaxSec=$remaining" "$@"
     if rec["run"]["exit"]:
         rec["limiting_operation"] = "proof pipeline"
         return rec
-    i,j,entry = candidates[0]
-    opening = folder/"opening.json"
-    with opening.open("w") as out:
-        subprocess.run([plan,"opening",run/"manifest.json",str(i),str(j)],stdout=out,check=True)
-    # Read component identities and allowed axiom names from the same export.
-    allowed = {tuple(a) for a in entry["axioms"]}
-    ax_names = {e["name"] for b in manifest["batches"] for e in b if tuple(e["address"]) in allowed}
-    policy = folder/"policy.json"
-    save(policy,dict(root=manifest["after_root"], theorem=components(export,target),
-                     allowed_axioms=[components(export,n) for n in sorted(ax_names)], before=[]))
-    rec["verify"] = scope(folder, "verify", [BIN/"vlean-verify","--strict-publication",
-                         run/"manifest.json",export,policy,opening,run/"final.proof"],180,10240)
-    if rec["verify"]["exit"] == 0:
-        rec["verified_members"] = [e["address"] for b in manifest["batches"] for e in b]
+    for i,j,entry in candidates:
+        stem = f"{i}-{j}"
+        opening = folder/f"opening-{stem}.json"
+        with opening.open("w") as out:
+            subprocess.run([plan,"opening",run/"manifest.json",str(i),str(j)],stdout=out,check=True)
+        allowed = {tuple(a) for a in entry["axioms"]}
+        ax_names = {e["name"] for batch in manifest["batches"] for e in batch if tuple(e["address"]) in allowed}
+        policy = folder/f"policy-{stem}.json"
+        save(policy,dict(root=manifest["after_root"], theorem=components(export,entry["name"]),
+                         allowed_axioms=[components(export,n) for n in sorted(ax_names)],before=[]))
+        label = "verify-"+stem
+        result = scope(folder,label,[BIN/"vlean-verify","--strict-publication",
+                       run/"manifest.json",export,policy,opening,run/"final.proof"],180,10240)
+        rec["verify"] = result
+        if result["exit"]:
+            rec["limiting_operation"] = "strict verification"
+            return rec
+        status = read(folder/(label+".log"))
+        assert status["conditional"] is False and status["before_basis"]=="empty"
+        assert status["address"]==entry["address"] and status["root"]==manifest["after_root"]
+        rec.setdefault("target_checks",{})[entry["name"]] = status
+        rec["verifier_result"] = status
+    rec["proof_sha256"] = hashlib.sha256((run/"final.proof").read_bytes()).hexdigest()
+    rec["verified_names"] = [e["name"] for batch in manifest["batches"] for e in batch]
+    rec["verified_members"] = [e["address"] for batch in manifest["batches"] for e in batch]
     return rec
 
 
@@ -151,22 +168,26 @@ def components(export, target):
     raise ValueError(f"missing {target}")
 
 
-def native(folder, indices, seconds=240, jobs=3, cut_seconds=120):
+def native(folder, indices, seconds=240, jobs=3, cut_seconds=120, cutters=1, recorded=None):
     folder.mkdir(parents=True, exist_ok=True)
     save(folder/"indices.json", indices)
     caps = dict(live_rows=RECORD_ROWS, private_mib=3072, wall_seconds=seconds)
-    recording = scope(folder, "record", ["python3",ROOT/"scripts/coverage.py", INIT,
-                      folder/"scan", "--indices",folder/"indices.json","--keep",folder/"certs",
-                      "--max-rows",str(RECORD_ROWS),"--private-mib","3072","--seconds",str(seconds),
-                      "--jobs",str(jobs),"--working-set-mib","12288","--delegated-memory"],
-                      180+seconds*((len(indices)+jobs-1)//jobs), 14336, ["-p","Delegate=memory"])
-    scan = folder/"scan/units.ndjson"
+    source = recorded or folder
+    if recorded:
+        summary = read(recorded/"scan/summary.json")
+        assert summary["caps"] == caps and summary["input_sha256"] == "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba"
+        recording = dict(reused=str(recorded.relative_to(ROOT)),summary=summary)
+    else:
+        recording = scope(folder, "record", ["python3",ROOT/"scripts/coverage.py", INIT,
+                          folder/"scan", "--indices",folder/"indices.json","--keep",folder/"certs",
+                          "--max-rows",str(RECORD_ROWS),"--private-mib","3072","--seconds",str(seconds),
+                          "--jobs",str(jobs),"--working-set-mib","12288","--delegated-memory"],
+                          180+seconds*((len(indices)+jobs-1)//jobs), 14336, ["-p","Delegate=memory"])
+    scan = source/"scan/units.ndjson"
     by_index = {r["index"]:r for r in map(json.loads,scan.read_text().splitlines())} if scan.exists() else {}
-    result = {}
-    for index in indices:
+    def analyze(index):
         record = by_index.get(index)
         unit = dict(index=index, recorder_caps=caps, recorder=record)
-        result[index] = unit
         if not record:
             unit.update(classification="other failure",limiting_operation=recording)
         elif record["class"] != "ok":
@@ -174,11 +195,13 @@ def native(folder, indices, seconds=240, jobs=3, cut_seconds=120):
                         limiting_operation=record["sub_class"])
         else:
             sub = folder/str(index)
-            run = scope(sub,"cut",[BIN/"examples/judgment_cut",folder/"certs"/f"{index}.bin",
+            run = scope(sub,"cut",["env","VLEAN_CUT_PROGRESS=1","RAYON_NUM_THREADS=4",BIN/"examples/judgment_cut",source/"certs"/f"{index}.bin",
                                   "250000","--memory-mib",str(MEMORY),"--native"],cut_seconds,8192)
             unit["costing"] = run
             if run["exit"]:
-                stage = "cut selection or glue" if any("replayed source:" in s for s in run["tail"]) else "unsplit trace construction or replay"
+                trace = (sub/"cut.log").read_text().splitlines()
+                stage = "cut search deadline" if run["deadline_reached"] and any(l.startswith("cut iteration") for l in trace) else "cut or sizing"
+                unit["progress"] = [l for l in trace if l.startswith("cut iteration") or l.startswith("replayed source:")] + [l for l in trace if l.startswith("candidate ")][-1:]
                 unit.update(classification="other failure",limiting_operation=stage)
                 if any("no feasible cut" in s or "indivisible" in s for s in run["tail"]):
                     unit["classification"] = "does not split"
@@ -192,7 +215,9 @@ def native(folder, indices, seconds=240, jobs=3, cut_seconds=120):
                     unit["prune_model"] = prune_estimate(len(measurement["pieces"]))
                 unit["classification"] = "splits and fits K" if len(measurement["pieces"])>1 else "fits one proof"
         save(folder/str(index)/"outcome.json",unit)
-    return result, recording
+        return index, unit
+    with ThreadPoolExecutor(max_workers=cutters) as pool:
+        return dict(pool.map(analyze,indices)), recording
 
 
 def graph_inputs():
@@ -231,9 +256,9 @@ def add_replayed_dependencies(folder, graph, units, outcomes):
             graph[i] = sorted(set(graph[i])|extra)
 
 
-def hard_cases(folder, indices):
+def hard_cases(folder, indices, recorded=None):
     units, graph = graph_inputs()
-    outcomes, recorder = native(folder/"targets",indices,cut_seconds=360)
+    outcomes, recorder = native(folder/"targets",indices,cut_seconds=360,recorded=recorded)
     add_replayed_dependencies(folder,graph,units,outcomes)
     coverage = folder/"coverage.ndjson"
     with gzip.open(UNITS,"rb") as src, coverage.open("wb") as out:
@@ -241,14 +266,21 @@ def hard_cases(folder, indices):
     owner = {n:i for i,r in units.items() for n in r["members"]}
     def expand(names):
         return {units[j]["name"] for n in names for j in closure(graph,owner[n])}
-    for i,u in outcomes.items():
-        if "native" in u:
-            deps = closure(graph,i)
-            u["publication"] = publication(folder/str(i), INIT,coverage,
-                                          [units[j]["name"] for j in sorted(deps)],units[i]["name"],
-                                          250000,1200,expand)
-        save(REPORT/f"unit-{i}.json",u)
-        print(i,u["classification"],u.get("publication",{}).get("limiting_operation",u.get("limiting_operation")),flush=True)
+    groups = [[i] for i in indices if i not in (13263,26605)]
+    groups.append([i for i in indices if i in (13263,26605)])
+    for group in groups:
+        passing = [i for i in group if "native" in outcomes[i]]
+        if passing:
+            deps = set.union(*(closure(graph,i) for i in passing))
+            publication_result = publication(folder/("-".join(map(str,passing))),INIT,coverage,
+                                [units[j]["name"] for j in sorted(deps)],[units[i]["name"] for i in passing],
+                                250000,1200,expand)
+            for i in passing:
+                outcomes[i]["publication"] = publication_result
+        for i in group:
+            u = outcomes[i]
+            save(REPORT/f"unit-{i}.json",u)
+            print(i,u["classification"],u.get("publication",{}).get("limiting_operation",u.get("limiting_operation")),flush=True)
     save(REPORT/"hard-recording.json",recorder)
 
 
@@ -297,7 +329,7 @@ def prefix_evidence(folder):
     prior = ROOT/"target/s4/first3450"
     plan = read(prior/"plan.json")
     assert not plan["assumed"] and plan["manifest"]["before"] == ["empty"]
-    batches = {tuple(b["export_tree"]):(i,b) for i,b in enumerate(plan["batches"])}
+    batches = {tuple(tuple(t[0]) for t in b["export_payloads"]):(i,b) for i,b in enumerate(plan["batches"])}
     rows = []
     for cert in sorted((prior/"certificates").glob("*.bin")):
         d = folder/cert.stem
@@ -307,7 +339,7 @@ def prefix_evidence(folder):
             rows.append(dict(certificate=cert.name,run=run))
             continue
         native_result = json.loads((d/"replay.log").read_text().splitlines()[-1])
-        i,b = batches[tuple(native_result["export_root"])]
+        i,b = batches[tuple(map(tuple,native_result["exports"]))]
         assert native_result["import_cores"] == [x["core"] for x in b["imports"]]
         assert native_result["exports"] == [x["address"] for x in plan["manifest"]["batches"][i]]
         rows.append(dict(batch=i,indices=b["indices"],certificate=cert.name,
@@ -328,38 +360,85 @@ def prune_estimate(pieces):
 
 
 def packing(available, graph, units, outcomes):
-    # Conservative feasible proposals in export order. A multi-piece
-    # admission owns all its physical batches. Units include whole blocks.
     groups = []
     pending = []
-    rows = expressions = 0
-    def close():
+    rows = expressions = largest_cells = 0
+
+    def flush():
         if pending:
-            groups.append(dict(units=len(pending),pieces=1,rows=rows))
+            imported = set.union(*(set(graph[i]) for i in pending))-set(pending)
+            cells = max(largest_cells,1000000+160*rows+256*expressions)
+            groups.append(dict(rows=rows,cells=[cells],imports=len(imported)))
+
     for i in sorted(available):
-        r = units[i]
-        o = outcomes.get(i,{})
-        if o.get("native"):
-            pieces = o["native"]["pieces"]
-            # Reserve a measured singleton in full. Adding it to a modelled
-            # batch could cross a power-of-two boundary in an auxiliary AIR.
-            close()
-            groups.append(dict(units=1,pieces=len(pieces),rows=sum(x["cost"]["rows"] for x in pieces)))
+        record = units[i]
+        native = outcomes.get(i,{}).get("native")
+        pieces = native["pieces"] if native else []
+        n = pieces[0]["cost"]["rows"] if pieces else record["rule_rows"]
+        e = pieces[0]["terms"] if pieces else record["store_rows"]["expressions"]
+        measured_cells = pieces[0]["cost"]["padded_cells"] if pieces else 0
+        estimated = (rows+n)*160+(expressions+e)*256+1000000
+        if len(pieces)>1 or rows+n>250000 or max(measured_cells,estimated)*112>(MEMORY-1700)*1048576:
+            flush()
             pending = []
-            rows = expressions = 0
-            continue
-        n = r["rule_rows"]
-        e = r["store_rows"]["expressions"]
-        total = (rows+n)*160+(expressions+e)*256+1000000
-        if rows+n>250000 or 1700+(total*112+1048575)//1048576>MEMORY:
-            close()
-            pending = []
-            rows = expressions = 0
-        pending.append(i)
-        rows += n
-        expressions += e
-    close()
+            rows = expressions = largest_cells = 0
+        if len(pieces)>1:
+            groups.append(dict(rows=sum(p["cost"]["rows"] for p in pieces),
+                               cells=[p["cost"]["padded_cells"] for p in pieces],
+                               imports=sum(p["declaration_imports"] for p in pieces)+len(pieces)-1))
+        elif native and (1000000+160*n+256*e)*112>(MEMORY-1700)*1048576:
+            groups.append(dict(rows=n,cells=[measured_cells],imports=pieces[0]["declaration_imports"]))
+        else:
+            pending.append(i)
+            rows += n
+            expressions += e
+            largest_cells = max(largest_cells,measured_cells)
+    flush()
     return groups
+
+
+def estimate_cost(groups):
+    import collections
+    jobs = collections.Counter()
+    join_seconds = 0
+    def join(child,unary):
+        nonlocal join_seconds
+        jobs["unary" if unary else "binary"] += 1
+        join_seconds += (33.4 if unary else 49.4) if child==0 else (18.6 if unary else 29.2 if child==1 else 29.3)
+        return min(2,child+1)
+    def compose(layers):
+        if len(layers)==1:
+            return layers[0]
+        mid = 1<<((len(layers)-1).bit_length()-1)
+        a,b = compose(layers[:mid]),compose(layers[mid:])
+        while a<b:
+            a = join(a,True)
+        while b<a:
+            b = join(b,True)
+        return join(a,False)
+    layers = []
+    k_time = l_time = 0
+    for batch in groups:
+        n = len(batch["cells"])
+        for cells in batch["cells"]:
+            jobs["K"] += 1
+            jobs["L"] += 1
+            mib = (cells*112+1048575)//1048576
+            k_time += 34.5+.003*mib
+            l_time += 30+1.15*max(0,(mib+1791)//1792-1)
+        l_time += .00014*batch["imports"]*(1+(len(groups)-1).bit_length())
+        layer = compose([0]*n)
+        if n>1:
+            layer = join(layer, True)
+        layers.append(layer)
+    if layers:
+        compose(layers)
+    proof_s = k_time+l_time+join_seconds
+    total_rows = sum(b["rows"] for b in groups)
+    wall_s = proof_s+16.8+.000055*total_rows+15.7*jobs["K"]+.000017*total_rows+10.1+.12*(sum(jobs.values())+jobs["K"]+1)
+    return dict(logical_batches=len(groups),proving_jobs=dict(jobs),proofs=sum(jobs.values()),
+                rule_rows=total_rows,stage_seconds=dict(kernel=k_time,link=l_time,join=join_seconds),
+                proving_hours=proof_s/3600,planning_pipeline_hours_excluding_cut_search=wall_s/3600)
 
 
 def count_strict():
@@ -388,7 +467,6 @@ def count_strict():
     successes = {i for i,o in outcomes.items() if o.get("native") and
                  prune_estimate(len(o["native"]["pieces"]))["fits"]}
     fixed = (baseline-set(outcomes)) | successes
-    measured_graph = closed(fixed)
     prior = read(REPORT/"prefix.json")
     cores, evidenced = set(),set()
     for b in sorted((b for b in prior if "measured" in b),key=lambda b:b["batch"]):
@@ -407,6 +485,12 @@ def count_strict():
             evidenced.add(i)
     proved = {tuple(a) for o in outcomes.values()
               for a in o.get("publication",{}).get("verified_members",[])}
+    proven_names = {name for o in outcomes.values() for name in o.get("publication",{}).get("verified_names",[])}
+    evidenced.update(i for i,r in units.items() if set(r["members"])<=proven_names)
+    fixed |= evidenced
+    measured_graph = closed(fixed)
+    whole = {i for i in successes if len(outcomes[i]["native"]["pieces"])==1}
+    current_whole = closed((baseline-set(outcomes))|whole)
     # Compress equal blocker sets. Every shared failed ancestor blocks its
     # entire downstream closure in a draw.
     strata = {}
@@ -436,18 +520,29 @@ def count_strict():
             for i in pop:
                 if rng.random()>probability:
                     missing |= 1<<ids[i]
-        predictions.append(sum(w for mask,w in weights.items() if not mask&missing))
+        predictions.append((sum(w for mask,w in weights.items() if not mask&missing),missing))
     predictions.sort()
     groups = packing(measured_graph,graph,units,outcomes)
-    k = sum(b["pieces"] for b in groups)
-    split_jobs = sum(1 for b in groups if b["pieces"]>1)
+    predicted,missing = predictions[500]
+    allowed = {i for i,m in ancestors.items() if m>=0 and not m&missing}
+    assert members(allowed)==predicted
+    imputed = dict(outcomes)
+    for s in design["strata"].values():
+        donors = [i for i in s["sample"] if i in successes]
+        for i in sorted(set(s["population"]) & allowed - set(outcomes)):
+            if not donors:
+                # A rate above zero from an all-censored sample has no observed
+                # cost. Impute from the other successful retries and label it.
+                donors = sorted(successes)
+            imputed[i] = outcomes[rng.choice(donors)]
+    projected_cost = estimate_cost(packing(allowed,graph,units,imputed))
     result = dict(total=59979,historical_s2=37397,historical_s3=37664,
                   evidenced=members(evidenced),evidenced_units=sorted(evidenced),
-                  projected=predictions[500],conditional_95_predictive_interval=[predictions[25],predictions[974]],
+                  projected=predicted,conditional_95_predictive_interval=[predictions[25][0],predictions[974][0]],
+                  static_upper_all_untried_fit=sum(weights.values()),projected_cost=projected_cost,
                   actually_proved_joined_init=len(proved),modeled_with_measured_blockers=members(measured_graph),
-                  classes=dict(collections.Counter(o["classification"] for o in outcomes.values())),
-                  repacked_measured_scenario=dict(logical_batches=len(groups),kernels=k,links=k,
-                                                binary_joins=k-1,prunes=split_jobs),
+                  modeled_with_whole_recoveries=members(current_whole),classes=dict(collections.Counter(o["classification"] for o in outcomes.values())),
+                  repacked_measured_scenario=estimate_cost(groups),
                   stratum_counts={s:dict(unsampled=len(p),success=x,drawn=n) for s,(p,x,n) in strata.items()})
     save(REPORT/"count.json",result)
     print(json.dumps({k:v for k,v in result.items() if k!="evidenced_units"}))
@@ -461,6 +556,7 @@ def main():
     mode.add_argument("--small",action="store_true")
     mode.add_argument("--indices")
     mode.add_argument("--count-strict",action="store_true")
+    parser.add_argument("--recording",type=Path,help="Reuse a completed raised-cap scan directory and its certificates")
     parser.add_argument("--strict",action="store_true")
     args = parser.parse_args()
     os.environ["RAYON_NUM_THREADS"] = "8"
@@ -473,13 +569,15 @@ def main():
         if not args.strict:
             parser.error("--small requires --strict")
         result = publication(folder,ROOT/"tests/lean/PhaseA.ndjson",
-                             ROOT/"target/coverage-fixture-PhaseA/units.ndjson",
-                             ["idProof"],"idProof",12,180)
+                             ROOT/"crates/vlean-plan/tests/data/phase-a.ndjson",
+                             ["baseP","baseProof","useAxiom"],"useAxiom",4,180)
         save(REPORT/"small.json",result)
         print(json.dumps({k:v for k,v in result.items() if k != "jobs"}))
-        return int(not result.get("verified_members") or len(result["pieces"]) < 2)
+        required = [[{"str":"baseP"}],[{"str":"baseProof"}]]
+        return int(not result.get("verified_members") or not result["mixed_import_batches"] or
+                   sorted(result["verifier_result"]["axiom_bound"],key=str)!=sorted(required,key=str))
     if args.indices and args.strict:
-        hard_cases(folder,list(dict.fromkeys(map(int,args.indices.split(",")))))
+        hard_cases(folder,list(dict.fromkeys(map(int,args.indices.split(",")))),args.recording.resolve() if args.recording else None)
         return 0
     if args.measure_prefix:
         prefix_evidence(folder)
@@ -488,7 +586,19 @@ def main():
         design = choose_sample()
         save(REPORT/"sampling.json",design)
         selection = list(dict.fromkeys(design["ranked"]+design["paired_ranking"]+[i for s in design["strata"].values() for i in s["sample"]]))
-        results, recorder = native(folder/"sample",selection,seconds=150,cut_seconds=60)
+        results, recorder = {}, []
+        # Short groups give the proof pipeline a chance to acquire the machine
+        # between groups, and preserve the completed measurements on interruption.
+        for start in range(0,len(selection),12):
+            group = selection[start:start+12]
+            WORK.mkdir(parents=True,exist_ok=True)
+            with (WORK/"proof.lock").open("a") as lock:
+                fcntl.flock(lock,fcntl.LOCK_EX)
+                chunk,run = native(folder/f"sample-{start}",group,seconds=240,
+                                   jobs=3,cut_seconds=120,cutters=2)
+            results.update(chunk)
+            recorder.append(run)
+            save(folder/"sample-checkpoint.json",dict(units=results,recorder=recorder))
         units,graph = graph_inputs()
         add_replayed_dependencies(folder,graph,units,results)
         save(REPORT/"sample.json",dict(units=results,recorder=recorder))
