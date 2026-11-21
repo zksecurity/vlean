@@ -2114,6 +2114,42 @@ a leftover or mislabeled judgment in the published layout and an assumed
 judgment in a recomputed base. Distinguish replay/AIR failures from a valid
 conditional K proof whose import has no Link opening.
 
+#### 8.14.1 G1 stopped at a conditional projection premise
+
+The proposed validity predicate in 5.1 does not imply the batch statement
+for an arbitrary before root. Let u be a universe parameter and take the
+closed expression F(u) = Nonempty.{1} (Sort u). Nonempty.{1} expects a
+type in Sort 1. Its argument has type Sort (u+1), so F(u) is well-typed
+only at assignments making u zero. At those assignments F(u) has type
+Sort 0. Thus Infer(F(u), Sort u) satisfies 5.1, including its support and
+environment conditions. Only genuine imported declarations are needed.
+
+Take x = fvar(0,F(u)). Check-fvar supplies Check(x,F(u)). In the catalog's
+proj-result-data, the imported Infer supplies Sort u directly. A parameter's
+normalizes-to-zero flag is false. The constructor cursor consumes the one
+parameter and selects the first field, of type Sort u. Check-proj can
+therefore conclude Check(proj(Nonempty,0,x), Sort u). At u = 0 the context
+x : Nonempty Prop is well-formed. This projection would extract a proposition
+from a proof. Its field type Prop has type Type, so the kernel rejects it.
+The native checker compares the level's zero flag in projection_sort.
+The same distinction between “not identically zero” and “positive under
+this assignment” must be accounted for wherever a rule selects that branch.
+
+This refutes the implication for semantically valid assumptions at arbitrary P.
+Reachability of the Infer assumption from E is a separate question. The
+example uses one local and needs no same-level ties, block admission, hash
+collision or unauthenticated slot. Section 5.1 and the accumulator rules
+retain their specified meanings pending an owner decision.
+
+At 0cc5606 the hash encoding, mixed certificate transport, native boundary
+replay and circuit intake refusal were implemented. The three native crate
+suites passed 65 tests. Both vector runners passed, including all 81 original
+cases and five new judgment cases (164 expected fields total). Lean v4.36.0
+reported `(kernel) invalid projection` on the concrete u = 0 case. The catalog
+derivation above was checked by inspection. The split fixtures, mutation gate,
+corpus and release workspace regressions were unfinished at the stop. G1 and
+G2 remain open.
+
 ## 9. The rule DSL
 
 Rules are written once, as inference rules, in a small Rust DSL. A rule declares its conclusion,
