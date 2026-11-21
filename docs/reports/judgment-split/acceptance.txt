@@ -1,0 +1,29 @@
+cargo test -p vlean-hash -p vlean-cert -p vlean-refcheck
+Aggregate passed / failed / ignored = 98 / 0 / 0
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+elapsed=7.16 peak_kib=135788 exit=0
+
+cargo test -p vlean-circuit judgment_boundary
+Aggregate passed / failed / ignored = 42 / 0 / 1
+test result: ok. 42 passed; 0 failed; 1 ignored; 0 measured; 133 filtered out; finished in 44.43s
+
+elapsed=44.69 peak_kib=97764 exit=0
+
+cargo test --release -p vlean-join judgment_boundary_production_key_pins
+Aggregate passed / failed / ignored = 1 / 0 / 0
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
+
+elapsed=118.82 peak_kib=981928 exit=0
+
+python3 scripts/judgment-split-demo.py --small --strict
+The driver printed one JSON line. Its verifier fields follow. small.json also includes the worker records.
+Pipeline exit 0. Strict verifier exit 0.
+{"root":[1300507944,574182365,872219863,252930135,1778704794,522298706,387267033,449126939],"before_basis":"empty","conditional":false,"axiom_bound":[[{"str":"baseP"}],[{"str":"baseProof"}]]}
+
+python3 scripts/judgment-split-demo.py --indices 22756,26605,13263 --strict (original cut search)
+22756 splits and fits K None
+26605 other failure cut selection or glue
+13263 other failure cut selection or glue
+The last two outcomes were superseded after the measured cut-search change.
+

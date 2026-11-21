@@ -20,6 +20,22 @@ fn main() -> Result<()> {
         "usage: judgment_cut CERT ROWS|quarter [--memory-mib MIB] [--prove-largest | --native]";
     let file = args.next().ok_or_else(|| eyre::eyre!(usage))?;
     let row_arg = args.next().ok_or_else(|| eyre::eyre!(usage))?;
+    if row_arg == "piece-costs" {
+        ensure!(args.next().is_none(), "unexpected piece-costs argument");
+        let plan: vlean_plan::Plan = serde_json::from_reader(BufReader::new(File::open(file)?))?;
+        let costs = KernelCosts::new();
+        let mut result = vec![];
+        for (i, piece) in &plan.pieces {
+            let measured = costs.measure(&piece.certificate)?;
+            ensure!(
+                measured.padded_cells == piece.cost.padded_cells,
+                "piece trace cost changed"
+            );
+            result.push(json!({"batch":i,"logical_batch":piece.logical_batch,"cost":measured}));
+        }
+        println!("{}", json!(result));
+        return Ok(());
+    }
     let mut memory_mib = 10240;
     let mut proof = false;
     let mut native = false;
@@ -43,6 +59,10 @@ fn main() -> Result<()> {
         },
         1 << 30,
     )?;
+    if row_arg == "cost" {
+        println!("{}", json!(KernelCosts::new().measure(&c)?));
+        return Ok(());
+    }
     let rows = if row_arg == "quarter" {
         (c.rules.len() as u64).div_ceil(4)
     } else {

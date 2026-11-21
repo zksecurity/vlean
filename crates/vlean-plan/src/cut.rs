@@ -22,6 +22,9 @@ pub struct Cost {
     /// Allocation in tables with padded height at most 16 (includes live rows).
     #[serde(default)]
     pub small_table_cells: u64,
+    /// Cells on inactive rows of small standalone specs and selector groups.
+    #[serde(default)]
+    pub small_padding_cells: u64,
     pub openings: u64,
     pub open_hashes: u64,
     #[serde(default)]
@@ -60,6 +63,18 @@ impl KernelCosts {
             cost.padded_cells += cells;
             if t.matrix.values.len() / t.matrix.width <= 16 {
                 cost.small_table_cells += cells;
+                if i >= 2 {
+                    // Every standalone Spec puts valid in column 0. Groups
+                    // put each member's valid in the leading selector columns.
+                    let selectors = self.circuit.group_members(i).map_or(1, |m| m.len());
+                    let padding = t
+                        .matrix
+                        .values
+                        .chunks_exact(t.matrix.width)
+                        .filter(|row| row[..selectors].iter().all(|v| *v == vlean_hash::F::ZERO))
+                        .count();
+                    cost.small_padding_cells += (padding * t.matrix.width) as u64;
+                }
             }
             let name = self.circuit.air_name(i).unwrap();
             if name.starts_with("judgment-") {
