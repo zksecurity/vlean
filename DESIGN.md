@@ -6772,6 +6772,16 @@ anchor and final declaration. It charges a padded item table of at most
 publication uses the specific item paths and checks the actual recursive
 context before proving.
 
+At a four-row limit, the PhaseA `useAxiom` demonstration admits baseP,
+baseProof and the theorem. Two physical batches consume both entry kinds.
+Four fresh K proofs serve five K jobs, and five Links and eight Joins
+(including two Rearranges) publish the three declaration leaves. The strict
+verifier checks `before_basis = empty`, `conditional = false` and the
+bound {baseP, baseProof}. The separate 12-row idProof run again verified
+from E. Both are fixture results and contribute zero to Init proof coverage.
+[useAxiom](docs/reports/judgment-split/small.json) and
+[idProof](docs/reports/judgment-split/id-proof.json).
+
 For unit 26605 the original stride search reached the 360 s deadline.
 In an instrumented run, after scoring 224 candidates it had reduced
 439,206 reachable rows to 429,292. Many sampled providers have fewer than

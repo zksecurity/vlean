@@ -250,5 +250,65 @@
       1593417103,
       494384395
     ]
+  ],
+  "proof_sha256": "7ec3675fa3a86956f2a064a10a6297a0ad1faa278bf63a9ca4b190222b9d9817",
+  "verifier_result": {
+    "root": [
+      361019930,
+      894047988,
+      31336967,
+      1605352820,
+      1117356637,
+      835892160,
+      1392375251,
+      1314140583
+    ],
+    "before_root": [
+      561177320,
+      1701734769,
+      482510733,
+      437877422,
+      1693049846,
+      1247740528,
+      1562677254,
+      433906340
+    ],
+    "conditional": false,
+    "before_basis": "empty",
+    "prior_proof_sha256": null,
+    "theorem_assumption_index": null,
+    "assumed_axioms_missing_self": [],
+    "theorem": [
+      {
+        "str": "idProof"
+      }
+    ],
+    "assumptions": [],
+    "assumed_triples_in_leaf_order": [],
+    "address": [
+      1874133293,
+      715083940,
+      1588681287,
+      300177838,
+      1608530477,
+      53176172,
+      1593417103,
+      494384395
+    ],
+    "info": [
+      1919963951,
+      134015715,
+      1292763670,
+      1287900715,
+      366637976,
+      1444501335,
+      811981613,
+      980082512
+    ],
+    "allowed_axioms": [],
+    "axiom_bound": []
+  },
+  "verified_names": [
+    "idProof"
   ]
 }

@@ -221,3 +221,10 @@ N4 measured an executable strict plan for 300 Init units under the new K
 budget, including the real singleton and packed trace checks. It took 35.11 s,
 peaked at 1,384,144 KiB RSS, and returned one batch covering 419 declarations.
 [Inputs and output](../judgment-split/planning-300.json).
+
+T2 now runs the PhaseA theorem useAxiom from E together with its two
+axioms. At four rows per K, physical batches 2 and 4 import declarations
+and judgments. Five K and five Link jobs, including checked K reuse,
+feed two Rearranges and the other Joins. The strict native verifier
+authenticated the theorem with the explicit bound {baseP, baseProof}.
+[Worker and verifier records](../judgment-split/small.json).

@@ -88,6 +88,8 @@ def publication(folder, export, coverage, names, target, rows, plan_seconds, exp
         return rec
     p = read(folder/"measurements.json")
     manifest = read(run/"manifest.json")
+    assert manifest["before"] == ["empty"]
+    rec["planned_names_from_empty"] = [e["name"] for batch in manifest["batches"] for e in batch]
     target_names = [target] if isinstance(target,str) else target
     candidates = [(i,j,e) for i,b in enumerate(manifest["batches"])
                   for j,e in enumerate(b) if e["name"] in target_names]
@@ -501,6 +503,11 @@ def count_strict():
             evidenced.add(i)
     proved = {tuple(a) for o in outcomes.values()
               for a in o.get("publication",{}).get("verified_members",[])}
+    planned_names = {name for o in outcomes.values()
+                     for name in o.get("publication",{}).get("planned_names_from_empty",[])}
+    planned = {i for i,r in units.items() if set(r["members"])<=planned_names}
+    assert members(planned)==len(planned_names)
+    evidenced.update(planned)
     proven_names = {name for o in outcomes.values() for name in o.get("publication",{}).get("verified_names",[])}
     evidenced.update(i for i,r in units.items() if set(r["members"])<=proven_names)
     fixed |= evidenced
@@ -538,11 +545,19 @@ def count_strict():
                     missing |= 1<<ids[i]
         predictions.append((sum(w for mask,w in weights.items() if not mask&missing),missing))
     predictions.sort()
-    groups = packing(measured_graph,graph,units,outcomes)
+    # Some prerequisites were measured inside executable packed groups only.
+    # Their membership is known, but a missing singleton cost needs a donor
+    # for the independent repacking forecast.
+    costs = dict(outcomes)
+    missing_costs = sorted(i for i in measured_graph
+                           if not units[i]["rule_rows"] and not costs.get(i,{}).get("native"))
+    for i in missing_costs:
+        costs[i] = outcomes[rng.choice(sorted(successes))]
+    groups = packing(measured_graph,graph,units,costs)
     predicted,missing = predictions[500]
     allowed = {i for i,m in ancestors.items() if m>=0 and not m&missing}
     assert members(allowed)==predicted
-    imputed = dict(outcomes)
+    imputed = dict(costs)
     for s in design["strata"].values():
         donors = [i for i in s["sample"] if i in successes]
         for i in sorted(set(s["population"]) & allowed - set(outcomes)):
@@ -558,6 +573,7 @@ def count_strict():
     cut_seconds = sum(imputed[i]["native"].get("glue_seconds_including_cut",0)
                       for i in allowed if i in imputed and "native" in imputed[i])
     extra_planning = (per_unit*len(allowed)+cut_seconds)/3600
+    projected_cost["packed_only_cost_donors"] = missing_costs
     projected_cost["extra_planning_hours"] = extra_planning
     projected_cost["planning_and_pipeline_hours"] = projected_cost["planning_pipeline_hours_excluding_cut_search"]+extra_planning
     def namespace(i):
@@ -582,7 +598,7 @@ def count_strict():
                   projected=predicted,conditional_95_predictive_interval=[predictions[25][0],predictions[974][0]],
                   static_upper_all_untried_fit=sum(weights.values()),projected_cost=projected_cost,
                   namespace_sensitivity=dict(median=clustered[250],interval=[clustered[12],clustered[487]]),
-                  actually_proved_joined_init=len(proved),modeled_with_measured_blockers=members(measured_graph),
+                  evidenced_in_hard_plans=members(planned),actually_proved_joined_init=len(proved),modeled_with_measured_blockers=members(measured_graph),
                   modeled_with_whole_recoveries=members(current_whole),classes=dict(collections.Counter(o["classification"] for o in outcomes.values())),
                   repacked_measured_scenario=estimate_cost(groups),
                   stratum_counts={s:dict(unsampled=len(p),success=x,drawn=n) for s,(p,x,n) in strata.items()})
