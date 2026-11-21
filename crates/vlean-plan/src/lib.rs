@@ -301,14 +301,17 @@ impl Plan {
             }
             m
         };
-        Ok(
-            json!({"budget":self.budget,"batches":self.batches.len(),"covered":self.manifest.batches.iter().map(Vec::len).sum::<usize>(),
+        let mut stats = json!({"budget":self.budget,"batches":self.batches.len(),"covered":self.manifest.batches.iter().map(Vec::len).sum::<usize>(),
             "excluded":self.excluded.len(),"excluded_reasons":counts(&self.excluded),"assumed":self.assumed.len(),"assumed_reasons":counts(&self.assumed),
             "tree_depth":depth,"max_import_path":paths.last(),"median_import_path":median,"imports":paths.len(),
             "max_anchor_path":self.batches.iter().map(|b|b.anchor_path.len()).max(),"links":self.batches.len(),
-            "joins":self.nodes.iter().filter(|n|n.children.len()==2).count(),"lifts":self.nodes.iter().filter(|n|n.children.len()==1).count(),
-            "before_root":self.manifest.before_root,"after_root":self.manifest.after_root}),
-        )
+            "joins":self.nodes.iter().filter(|n|n.children.len()==2).count(),"lifts":self.nodes.iter().enumerate().filter(|(i,n)|n.children.len()==1 && !self.prunes.contains_key(i)).count(),
+            "before_root":self.manifest.before_root,"after_root":self.manifest.after_root});
+        if !self.prunes.is_empty() {
+            stats["prunes"] = json!(self.prunes.len());
+            stats["pieces"] = json!(self.pieces.len());
+        }
+        Ok(stats)
     }
 }
 

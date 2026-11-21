@@ -630,6 +630,13 @@ mod cut_plan {
             },
         )?;
         validate_plan(&p)?;
+        let stats = p.statistics()?;
+        assert_eq!(stats["prunes"], p.prunes.len());
+        let jobs: u64 = ["links", "joins", "lifts", "prunes"]
+            .iter()
+            .map(|k| stats[*k].as_u64().unwrap())
+            .sum();
+        assert_eq!(jobs, p.nodes.len() as u64);
         ensure!(
             p.prunes.len() >= 2 && p.pieces.len() < p.batches.len(),
             "expected plain batch followed by split admissions"
