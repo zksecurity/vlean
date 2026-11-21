@@ -44,6 +44,9 @@ fn run() -> Result<()> {
                             "base manifest",
                         )?)?)?)
                     }
+                    "--record-rows" => {
+                        selection.record_rows = Some(arg(&mut args, "recorder row limit")?.parse()?)
+                    }
                     "--coverage" => paths.push(PathBuf::from(arg(&mut args, "coverage records")?)),
                     _ => eyre::bail!("unknown argument {key}"),
                 }

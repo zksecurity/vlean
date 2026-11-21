@@ -201,6 +201,10 @@ pub(crate) struct Source {
     shape_key: Option<(vlean_circuit::KernelCircuit, vlean_join::Vk)>,
 }
 impl Source {
+    #[cfg(test)]
+    pub(crate) fn unit_count(&self) -> usize {
+        self.decls.len()
+    }
     pub fn new(path: &Path) -> Result<Self> {
         let read = || File::open(path).map(BufReader::new);
         let mut s = Import::new();
@@ -698,6 +702,7 @@ pub fn plan(
 
 #[derive(Default)]
 pub struct Selection {
+    pub record_rows: Option<u64>,
     pub names: HashSet<String>,
     pub first: Option<usize>,
 }
@@ -847,7 +852,7 @@ fn select(
                     if !may_split {
                         return Err(err);
                     }
-                    let cert = src.emit(&[u.index], 1 << 24)?;
+                    let cert = src.emit(&[u.index], selection.record_rows.unwrap_or(1_048_576))?;
                     let checked = vlean_refcheck::check(&cert)?;
                     src.check_exports(&[u.index], checked.exports.iter().map(core))?;
                     let imports = checked.imports.iter().map(core).collect::<Vec<_>>();
@@ -1216,7 +1221,7 @@ mod tests {
         assert_eq!(first.batches.len(), 1);
         let selection = Selection {
             names: HashSet::from(["useAxiom".into()]),
-            first: None,
+            ..Default::default()
         };
         let selected = plan_selected(&src, &records, budget, Mode::Assume, None, &selection)?;
         let imports: HashSet<_> = selected.batches[0].imports.iter().map(|i| i.core).collect();

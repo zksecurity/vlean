@@ -15,6 +15,7 @@ pub struct Edge {
 #[derive(Default, Debug)]
 pub struct RowDependencies {
     pub premises: Vec<Edge>,
+    pub assumptions: Vec<(usize, Judgment)>,
     pub judgment: Option<Judgment>,
 }
 
@@ -58,6 +59,11 @@ pub(crate) fn structural(f: structural::Fact) {
 }
 pub(crate) fn ranked(f: ranked::Fact, rank: u64, premise: usize) {
     observe(|s| {
+        if rank == 0 {
+            if let Some(j) = opening(f) {
+                s.rows[s.row].assumptions.push((premise, j));
+            }
+        }
         if let Some(&provider) = s.ranked.get(&(f, rank)) {
             s.rows[s.row].premises.push(Edge {
                 provider,
@@ -69,23 +75,27 @@ pub(crate) fn ranked(f: ranked::Fact, rank: u64, premise: usize) {
 pub(crate) fn conclusion(f: ranked::Fact, rank: u64) {
     observe(|s| {
         s.ranked.entry((f, rank)).or_insert(s.row);
-        use ranked::Fact::*;
-        let (kind, left, kl, right, kr) = match f {
-            Check(a, b) => (JudgmentKind::Check, a, 0, b, 0),
-            Infer(a, b) => (JudgmentKind::Infer, a, 0, b, 0),
-            Red(a, b) => (JudgmentKind::Red, a, 0, b, 0),
-            DefEq(a, b) => (JudgmentKind::DefEq, a, 0, b, 0),
-            Leq(a, k, b, l) => (JudgmentKind::LvlLeq, a, k, b, l),
-            _ => return,
-        };
-        s.rows[s.row].judgment = Some(Judgment {
-            kind,
-            left,
-            right,
-            kl,
-            kr,
-        });
+        s.rows[s.row].judgment = opening(f);
     });
+}
+
+fn opening(f: ranked::Fact) -> Option<Judgment> {
+    use ranked::Fact::*;
+    let (kind, left, kl, right, kr) = match f {
+        Check(a, b) => (JudgmentKind::Check, a, 0, b, 0),
+        Infer(a, b) => (JudgmentKind::Infer, a, 0, b, 0),
+        Red(a, b) => (JudgmentKind::Red, a, 0, b, 0),
+        DefEq(a, b) => (JudgmentKind::DefEq, a, 0, b, 0),
+        Leq(a, k, b, l) => (JudgmentKind::LvlLeq, a, k, b, l),
+        _ => return None,
+    };
+    Some(Judgment {
+        kind,
+        left,
+        right,
+        kl,
+        kr,
+    })
 }
 
 /// Read the exact successful premise lookups, including conditional shortcuts.
@@ -108,6 +118,11 @@ pub fn replay(c: &Certificate) -> Result<Vec<RowDependencies>> {
             ),
         "expected one plain admission",
     )?;
+    observe_piece(c)
+}
+
+/// Observe the premise positions that actually consume rank-zero judgments during piece replay.
+pub fn observe_piece(c: &Certificate) -> Result<Vec<RowDependencies>> {
     ACTIVE.with_borrow_mut(|o| {
         *o = Some(Observer {
             rows: (0..c.rules.len())

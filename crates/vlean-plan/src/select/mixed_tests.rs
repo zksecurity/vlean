@@ -89,7 +89,7 @@ fn partial_public_block_is_rejected_at_the_plan_boundary() -> Result<()> {
         None,
         &Selection {
             names: HashSet::from(["List".into()]),
-            first: None,
+            ..Default::default()
         },
     )?;
     assert_eq!(plan.batches.len(), 1);

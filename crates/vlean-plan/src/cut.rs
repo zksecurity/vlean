@@ -1,7 +1,9 @@
 //! Post-hoc partitioning of a checked ordinary admission. All returned pieces are replayed.
+mod glue;
 mod stores;
 use crate::{Budget, Words};
 use eyre::{ensure, Result, WrapErr};
+pub use glue::glue;
 use openvm_stark_backend::StarkEngine;
 use openvm_stark_sdk::config::app_params_with_100_bits_security;
 use serde::{Deserialize, Serialize};
@@ -171,6 +173,14 @@ impl Derivation<'_> {
 }
 
 pub fn split(source: &Certificate, budget: Budget, costs: &KernelCosts) -> Result<Vec<Piece>> {
+    split_measured(source, budget, |c| costs.measure(c))
+}
+
+fn split_measured(
+    source: &Certificate,
+    budget: Budget,
+    measure: impl Fn(&Certificate) -> Result<Cost>,
+) -> Result<Vec<Piece>> {
     let expected = vlean_refcheck::check(source)?;
     let graph = dependencies::replay(source)?;
     let admitted = source
@@ -192,7 +202,7 @@ pub fn split(source: &Certificate, budget: Budget, costs: &KernelCosts) -> Resul
             cost.rows <= budget.rows && Budget::padded_mib(cost.padded_cells) <= budget.memory_mib
         };
         if remaining.len() as u64 <= budget.rows {
-            let cost = costs.measure(&c)?;
+            let cost = measure(&c)?;
             if fits(&cost) && (!pieces.is_empty() || source.rules.len() as u64 <= budget.rows) {
                 ensure!(
                     checked.exports == expected.exports,
@@ -215,21 +225,25 @@ pub fn split(source: &Certificate, budget: Budget, costs: &KernelCosts) -> Resul
             .collect();
         let stride = candidates.len().div_ceil(32).max(1);
         let mut best = None;
-        let mut last_size = None;
+        let mut smallest: Option<(usize, BTreeSet<usize>)> = None;
         for sample in [true, false] {
             for (ix, &i) in candidates.iter().enumerate() {
                 if (ix % stride == 0) != sample {
                     continue;
                 }
                 let region = d.region(i);
+                if smallest
+                    .as_ref()
+                    .is_none_or(|(_, r)| region.len() < r.len())
+                {
+                    smallest = Some((i, region.clone()));
+                }
                 if region.len() as u64 > budget.rows {
                     continue;
                 }
                 let (candidate, checked) = d.materialize(i, &region)?;
-                let cost = costs
-                    .measure(&candidate)
-                    .wrap_err_with(|| format!("costing provider row {i}"))?;
-                last_size = Some((i, cost.clone()));
+                let cost =
+                    measure(&candidate).wrap_err_with(|| format!("costing provider row {i}"))?;
                 if !fits(&cost) {
                     continue;
                 }
@@ -256,8 +270,13 @@ pub fn split(source: &Certificate, budget: Budget, costs: &KernelCosts) -> Resul
             }
         }
         let Some((_, i, core, piece)) = best else {
-            let cost = costs.measure(&c)?;
-            eyre::bail!("no feasible cut for {}: remaining {} rule rows, {} padded cells; last costed provider {:?}, budget {} rows / {} MiB",source.rules[admitted].rule,remaining.len(),cost.padded_cells,last_size,budget.rows,budget.memory_mib);
+            let cost = measure(&c)?;
+            if let Some((i, region)) = smallest {
+                let (op, _) = d.materialize(i, &region)?;
+                let op_cost = measure(&op)?;
+                eyre::bail!("no feasible cut: smallest remaining producer row {i} ({}) with its prerequisites needs {} rule rows, {} padded cells; admitting {} needs {} rule rows, {} padded cells; budget {} rows / {} MiB",source.rules[i].rule,op_cost.rows,op_cost.padded_cells,source.rules[admitted].rule,cost.rows,cost.padded_cells,budget.rows,budget.memory_mib);
+            }
+            eyre::bail!("indivisible {} with complete declaration and local structural rows needs {} rule rows, {} padded cells; budget {} rows / {} MiB",source.rules[admitted].rule,cost.rows,cost.padded_cells,budget.rows,budget.memory_mib);
         };
         pieces.push(piece);
         d.published.insert(i, core);
@@ -287,10 +306,182 @@ mod tests {
                 &costs,
             )?;
             ensure!(pieces.len() > 1, "expected split {i}");
+            let inputs = pieces.iter().map(|p| &p.certificate).collect::<Vec<_>>();
+            let glued = glue(&inputs)?;
+            assert_eq!(
+                vlean_refcheck::check(&glued)?.exports,
+                vlean_refcheck::check(&c)?.exports
+            );
             for piece in &pieces {
                 println!(
                     "unit {i}: {:?}, imports {:?}, exports {:?}",
                     piece.cost, piece.checked.import_openings, piece.checked.export_openings
+                );
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod corpus {
+    use super::*;
+    use std::{fs::File, io::BufReader, path::Path};
+    #[test]
+    fn saved_init_piece_reassembly() -> Result<()> {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/judgment-cuts");
+        let mut files = std::fs::read_dir(dir)?
+            .map(|p| p.map(|e| e.path()))
+            .collect::<std::io::Result<Vec<_>>>()?;
+        files.sort();
+        ensure!(files.len() >= 24, "expected saved Init sample");
+        for f in files {
+            let c = Certificate::read(
+                BufReader::new(File::open(&f)?),
+                vlean_cert::Format::Bincode,
+                1 << 24,
+            )?;
+            let core = vlean_refcheck::check(&c)?.exports;
+            for rows in [
+                c.rules.len() * 2 / 3,
+                c.rules.len() * 3 / 4,
+                c.rules.len() - 1,
+            ] {
+                let pieces = split_measured(
+                    &c,
+                    Budget {
+                        rows: rows as u64,
+                        memory_mib: 10240,
+                    },
+                    |p| {
+                        Ok(Cost {
+                            rows: p.rules.len() as u64,
+                            padded_cells: 1,
+                            ..Cost::default()
+                        })
+                    },
+                )
+                .wrap_err_with(|| format!("{} at {rows} rows", f.display()))?;
+                ensure!(pieces.len() > 1, "expected multiple proofs");
+                let certs = pieces.iter().map(|p| &p.certificate).collect::<Vec<_>>();
+                ensure!(
+                    vlean_refcheck::check(&glue(&certs)?)?.exports == core,
+                    "glued core"
+                );
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod boundary_tests {
+    use super::*;
+    use crate::select::Source;
+    use vlean_cert::{ImportEntry, JudgmentKind};
+    use vlean_hash as h;
+
+    #[test]
+    fn cut_recorded_statement_value_and_open_reduction() -> Result<()> {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean");
+        let engine = vlean_spike::Engine::new(app_params_with_100_bits_security(24));
+        let costs = KernelCosts::new();
+        for (file, i, field) in [
+            ("PhaseA.ndjson", 2, "t"),
+            ("PhaseA.ndjson", 5, "t"),
+            ("PhaseA.ndjson", 6, "v"),
+            ("EtaDomain.ndjson", usize::MAX, "red-app"),
+        ] {
+            let mut src = Source::new(&dir.join(file))?;
+            let i = if i == usize::MAX {
+                src.unit_count() - 1
+            } else {
+                i
+            };
+            let c = src.emit(&[i], 100_000)?;
+            let graph = dependencies::replay(&c)?;
+            let admitted = c
+                .rules
+                .iter()
+                .position(|r| r.rule.starts_with("adm-"))
+                .unwrap();
+            let provider = if field == "red-app" {
+                graph
+                    .iter()
+                    .enumerate()
+                    .find(|(i, g)| {
+                        c.rules[*i].rule == "red-app"
+                            && g.judgment.is_some_and(|j| {
+                                c.stores.expressions.rows[j.left as usize].node.fvb > 0
+                            })
+                    })
+                    .unwrap()
+                    .0
+            } else {
+                let Field::Integer(subject) = c.rules[admitted].fields[field] else {
+                    unreachable!()
+                };
+                if i == 2 {
+                    assert!(c.stores.expressions.rows[subject as usize].node.lpb > 0);
+                }
+                graph[admitted]
+                    .premises
+                    .iter()
+                    .find(|edge| {
+                        graph[edge.provider]
+                            .judgment
+                            .is_some_and(|j| j.kind == JudgmentKind::Check && j.left == subject)
+                    })
+                    .unwrap()
+                    .provider
+            };
+            let mut d = Derivation {
+                source: &c,
+                graph,
+                admitted,
+                published: Default::default(),
+            };
+            let (p, x) = d.materialize(provider, &d.region(provider))?;
+            d.published
+                .insert(provider, h::to_u32s(&x.exports[0].digest()));
+            let (q, y) = d.materialize(admitted, &d.region(admitted))?;
+            ensure!(y.imports.contains(&x.exports[0]), "disconnected consumer");
+            let result = vlean_refcheck::check(&glue(&[&p, &q])?)?;
+            assert_eq!(result.exports, y.exports);
+            assert_eq!(result.exports, vlean_refcheck::check(&c)?.exports);
+            src.check_exports(&[i], result.exports.iter().map(crate::select::core))?;
+            if field == "v" {
+                let expected = h::axiom_set(
+                    &c.imports
+                        .iter()
+                        .map(|i| h::from_u32s(i.address))
+                        .collect::<Vec<_>>(),
+                )?;
+                assert_eq!(y.exports[0].axioms, h::to_u32s(&expected));
+                assert!(p.declaration_imports().any(|a| q
+                    .declaration_imports()
+                    .any(|b| a.address == b.address && a.slot != b.slot)));
+                let mut changed = q.clone();
+                let slot = p.declaration_imports().next().unwrap().address;
+                let opening = changed
+                    .boundary
+                    .as_mut()
+                    .unwrap()
+                    .imports
+                    .iter_mut()
+                    .find_map(|op| match op {
+                        ImportEntry::Declaration(i) if i.address == slot => Some(i),
+                        _ => None,
+                    })
+                    .unwrap();
+                opening.info = [0; 8];
+                assert!(check_import_agreement([&p, &changed]).is_err());
+            }
+            for piece in [&p, &q] {
+                let ts = costs.circuit.traces(piece, &costs.vk)?;
+                engine.debug(
+                    &costs.circuit.airs(),
+                    &vlean_spike::kernel::circuit::proving_ctx(&ts),
                 );
             }
         }

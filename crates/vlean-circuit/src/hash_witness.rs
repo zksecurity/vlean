@@ -198,6 +198,7 @@ impl<'a> Hashes<'a> {
                     roots
                         .extend(["abstracted", "matched"].map(|key| Node::Expr(rule_id(row, key))));
                 }
+                name if name.starts_with("red-iota") => roots.push(Node::Expr(rule_id(row, "rhs"))),
                 "template-absent-step" => roots.push(Node::Expr(rule_id(row, "tail"))),
                 _ => (),
             }
