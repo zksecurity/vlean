@@ -50,3 +50,5 @@ DESIGN.md section 7.3 SHA-256 at 3c49b83, c377fb6 and G4 = d49544407a501a26f161d
 A second --count-strict invocation reproduced both files byte for byte.
 63caa2d235b9b4e1213b4e3ad1505071b9ef20791855af06b814db5c9315c071  docs/reports/judgment-split/count.json
 648b51346b88f069e36d7c220fdd675d7267c4727aa744cdec90716089f4b745  docs/reports/judgment-split/evidence-index.ndjson.gz
+
+Repeated --small --strict. Pipeline exit 0 (530.08 s), strict verifier exit 0 (9.89 s). The complete verifier JSON matches the first run, including the declaration-only root, useAxiom address and axiom bound. Batches 2 and 4 import both declarations and judgments. The first measurement is retained in small-first.json.gz.
