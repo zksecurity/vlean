@@ -19,6 +19,8 @@ invocations. The first driver printed a null publication-status field for
 | `26605-cut-comparison.json` | The first deadline is in `initial-cut-deadlines.json`. The instrumented stride, unique-consumer and inclusive-size trials are `26605-profile.log`, `26605-shortlist.log` and `26605-cones.log`. The final pair score is measured on the same certificate in the 26605 native record. |
 | `id-proof.json` | A 12-row PhaseA invocation of the original small driver selected idProof. Its run, verifier and proof digest are archived. The four-row useAxiom fixture subsequently became the default small demonstration. |
 | `count.json`, `evidence-index.ndjson.gz` | Run `python3 scripts/judgment-split-demo.py --count-strict --check` from an ordinary checkout. Byte comparison uses the recorded Python version and requires no proof scratch or binaries. The command without `--check` regenerates both files. |
+| `importer-interfaces.json.gz`, `interface-audit.json` | `--measure-interfaces` uses the existing `replay --index` and `vlean-import --axioms` metadata commands on the pinned export, then joins name, address and core for every interface in the native sample and prefix. Run `python3 scripts/test-judgment-split-count.py` for the in-memory negative tests. |
+| `verified-again.json`, `early-fits-checked.json` | `--audit-publications` runs all three target openings against the saved proof bytes. `--audit-early-fits` replays and measures the five individually evidenced certificates from dirty recording groups. Both commands use the scratch paths in the archived records. |
 
 The expected key-record labels were added after the original measurements.
 They identify the pin file used for comparison. The separate production-key

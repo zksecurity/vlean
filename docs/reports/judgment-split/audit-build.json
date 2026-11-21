@@ -1,0 +1,36 @@
+{
+  "build_commit": "537af5bf12836dacdc77d6364bf60ffcdcf10280",
+  "commands": [
+    [
+      "--bins",
+      "-p",
+      "vlean-coverage",
+      "-p",
+      "vlean-plan",
+      "-p",
+      "vlean-import",
+      "-p",
+      "vlean-verify"
+    ],
+    [
+      "-p",
+      "vlean-circuit",
+      "--example",
+      "replay"
+    ],
+    [
+      "-p",
+      "vlean-plan",
+      "--example",
+      "judgment_cut"
+    ]
+  ],
+  "binaries": {
+    "target/release/vlean-coverage": "57e01de4db21e522920f9338f4de8e0f77d0731e367355f4cb45bcef45f133b9",
+    "target/release/vlean-plan": "cfe6504c99cc8b746d175d739b57cac72f7bcfff9601aa9fae213e113b6dfb62",
+    "target/release/vlean-import": "3fab13ddc8cb987aa0e239e63dcfc6a5793b78a7b779e1d20f5201e00193421e",
+    "target/release/vlean-verify": "8d0c4605849360f3118019d26ad512b4d085b7f922dca4b43c718297aa0ee636",
+    "target/release/examples/replay": "12a41b8165d9ce40704a4a5395f4d1a9aba5fe59e6608f3bb4e7fbdcb23bb935",
+    "target/release/examples/judgment_cut": "c5a93a4eba0dabd203ca47819428579d0c6c720880bfc84b05c120d462958d23"
+  }
+}

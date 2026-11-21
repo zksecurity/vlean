@@ -58,3 +58,23 @@ Aggregate passed / failed / ignored = 31 / 0 / 1
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
 elapsed=666.76 peak_kib=3858292 exit=0
+
+Isolated cargo test --release --workspace
+MemoryMax=10G MemorySwapMax=0 CARGO_TARGET_DIR=/root/vlean/target CARGO_BUILD_JOBS=2 RAYON_NUM_THREADS=8 RUST_TEST_THREADS=1, 55 minute deadline, no other builds or proof runs.
+52 targets. Aggregate passed / failed / ignored = 526 / 0 / 3
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+elapsed_seconds=2521.16 peak_kib=4271108 exit=0
+
+Closing --count-strict followed by --count-strict --check on Python 3.14.4. Both exited 0. The evidence index is unchanged from the review. The count now includes the independently indexed importer input and cost-donor sensitivity. Final SHA-256 values follow.
+4c4d734dc984147cf5ca29635e9ad7dfdaa5b4af275be12c5e77c1c77e39b66d  count.json
+648b51346b88f069e36d7c220fdd675d7267c4727aa744cdec90716089f4b745  evidence-index.ndjson.gz
+4b1f7eeaec37df2991b767ab02e981d604b486ba0d4d749453b13ba6ccf0ff8c  importer-interfaces.json.gz
+
+python3 scripts/test-judgment-split-count.py
+...
+----------------------------------------------------------------------
+Ran 3 tests in 3.129s
+
+OK

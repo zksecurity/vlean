@@ -5,6 +5,7 @@
   "input_sha256": {
     "docs/reports/certificate-reuse/init-units.ndjson.gz": "187f07ed3fc0a04ca0fbaa39371eab533aa557e4d4c451aa3c0524b977b43105",
     "docs/reports/g3-keys.json": "fc60b3dc78bb52e2fa462002f9fa007c552dc4dbe05470c1fe0781637c8ea8df",
+    "docs/reports/judgment-split/importer-interfaces.json.gz": "4b1f7eeaec37df2991b767ab02e981d604b486ba0d4d749453b13ba6ccf0ff8c",
     "docs/reports/judgment-split/inputs.json": "251dd29d84140aef60509cd4124e86c00f1b62e8a5f7405edb977c53c0bf979f",
     "docs/reports/judgment-split/manifest-22756.json.gz": "d47be179c8137f1b15a5129907b06ac542440ad646f65988e7b1ab149b49f05d",
     "docs/reports/judgment-split/manifest-26605-13263.json.gz": "dd18c31f423d8af4272b81ca86da37f1599fbfce685927aee70337dd4fe0c621",
@@ -3640,6 +3641,33 @@
     },
     "proving_hours": 62.04841066307314,
     "planning_pipeline_hours_excluding_cut_search": 77.15238853640646,
+    "packed_only_donors": {
+      "1133": 22289,
+      "1191": 13577,
+      "1274": 32375,
+      "1417": 18099,
+      "1506": 31939,
+      "6352": 15535,
+      "22753": 34655,
+      "22754": 41518,
+      "22755": 42646
+    },
+    "whole_donor_sensitivity": {
+      "donors": {
+        "1133": 2493,
+        "1191": 7298,
+        "1274": 40049,
+        "1417": 29423,
+        "1506": 31939,
+        "6352": 29423,
+        "22753": 13138,
+        "22754": 18099,
+        "22755": 44972
+      },
+      "proofs": 5299,
+      "proving_hours": 62.005267140850926,
+      "rule_rows": 382298507
+    },
     "packed_only_cost_donors": [
       1133,
       1191,

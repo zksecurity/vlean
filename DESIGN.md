@@ -6905,6 +6905,20 @@ public member address matches the packed manifest. The 3,450 units cover
 3,911 declarations and the largest batch has 72,451,788 padded cells. The
 S3 recursive proofs use older keys. [Packed replay records](docs/reports/judgment-split/prefix.json).
 
+A closing metadata pass read the pinned export with the importer and compared
+the name, address and core of every prefix export, including the 2,343 names
+outside the verified hard plans. It checked all 4,562 interfaces touched by
+prefix and individual native replays. The core commits to the declaration's
+info and axiom set. [Importer comparison](docs/reports/judgment-split/interface-audit.json).
+
+The original G4 recording groups retain their launch commits. Three groups
+and the target recording started in dirty checkouts. Their original executable
+hashes were not captured. The expected-key labels were added after the
+measurements. The production pin test regenerates the keys, and strict
+verification of the saved proof bytes authenticates the two published roots.
+The 2,368 additional names in the evidenced floor have native replay and
+padded-trace fit evidence. [Provenance and record derivations](docs/reports/judgment-split/derivations.md).
+
 The certainty set includes the top 30 by declarations freed alone in the
 S3 first pass and the earlier companion top 30, with two units in common.
 The remaining capped units are stratified by prior retries. For stratification
@@ -7031,7 +7045,9 @@ under the same row and memory ceilings, preserves whole inductive blocks,
 and places split units in their own logical admissions. Costs of unsampled
 successful retries are drawn from successful peers in their stratum. Nine
 units measured only inside packed groups need singleton cost donors for
-this forecast. Summed singleton costs approximate ordinary packed stores.
+this forecast. Restricting their donors to measured whole fits gives
+5,299 proofs and 62.01 proof hours, against 5,303 and 62.05 in the original
+draw. Summed singleton costs approximate ordinary packed stores.
 For Link timing, an ordinary batch charges its external provider units.
 A split charges repeated declaration imports and one judgment import
 per producer. The executable plan uses every actual occurrence, including

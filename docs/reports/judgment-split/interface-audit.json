@@ -1,0 +1,59 @@
+{
+  "export_sha256": "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba",
+  "addresses": {
+    "exit": 0,
+    "seconds": 10.102789541997481,
+    "deadline_seconds": 180,
+    "scope_limit_mib": 4096,
+    "load_average": [
+      2.34521484375,
+      5.3212890625,
+      6.44482421875
+    ],
+    "binaries": {
+      "target/release/vlean-import": {
+        "sha256": "3fab13ddc8cb987aa0e239e63dcfc6a5793b78a7b779e1d20f5201e00193421e",
+        "build_commit": "537af5bf12836dacdc77d6364bf60ffcdcf10280",
+        "source_changes_sha256": null
+      }
+    },
+    "active_transient_scopes_at_start": [],
+    "deadline_reached": false,
+    "peak_rss_kib": 406180,
+    "log": "target/g-run/g4/20261121T085411000216Z/addresses.log",
+    "tail": [
+      "    }",
+      "  }",
+      "}"
+    ]
+  },
+  "cores": {
+    "exit": 0,
+    "seconds": 10.069222117017489,
+    "deadline_seconds": 180,
+    "scope_limit_mib": 4096,
+    "load_average": [
+      2.58984375,
+      5.46875,
+      6.50439453125
+    ],
+    "binaries": {
+      "target/release/examples/replay": {
+        "sha256": "12a41b8165d9ce40704a4a5395f4d1a9aba5fe59e6608f3bb4e7fbdcb23bb935",
+        "build_commit": "537af5bf12836dacdc77d6364bf60ffcdcf10280",
+        "source_changes_sha256": null
+      }
+    },
+    "active_transient_scopes_at_start": [],
+    "deadline_reached": false,
+    "peak_rss_kib": 277300,
+    "log": "target/g-run/g4/20261121T085411000216Z/cores.log",
+    "tail": [
+      "_private.Init.Data.String.Lemmas.TakeDrop.0.String.toList_copy_take._simp_1_1\tTheorem\t662e1eb165521dcf6b03a39e60e2034b38156a3b534a99c7724cbea35619b65d",
+      "String.toList_copy_take\tTheorem\t06d96dfa238516e86d90f4945085034d25c15d8f37e6572f4dd1eb1800542b4a",
+      "UInt64.ofBitVec_shiftLeft\tTheorem\t2fc83d123df452892a7a000f47d58a3f75b3fe412711dc4f77cbb95d5368da62"
+    ]
+  },
+  "indexed": 4562,
+  "total_names": 59979
+}
