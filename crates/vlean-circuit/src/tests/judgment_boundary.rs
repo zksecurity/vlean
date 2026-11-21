@@ -25,26 +25,29 @@ fn check(cert: &Certificate) -> Result<CheckedBatch, Error> {
         .lock()
         .unwrap_or_else(|e| e.into_inner());
     let (circuit, vk) = &*guard;
-    match circuit.traces(cert, vk) {
-        Ok(traces) => match &native {
-            Ok(batch) => {
-                engine().debug(&circuit.airs(), &proving_ctx(&traces));
-                for (index, digest) in [
-                    (IMPORTS_AIR, batch.import_chain),
-                    (EXPORTS_AIR, batch.export_root),
-                ] {
-                    assert_eq!(
-                        traces[index].as_ref().unwrap().public_values,
-                        hash::from_u32s(digest)
-                    );
-                }
+    if let Err(error) = &native {
+        if cert.validate_widths().is_ok() {
+            // Even an unbalanced trace can be built. Run it through LogUp so a
+            // missing-provider diagnostic alone cannot pass the negative test.
+            if let Ok((traces, _)) = crate::witness::build(circuit, cert, vk) {
+                reject_trace(&engine(), circuit, &traces, &error.to_string());
             }
-            Err(e) => reject_trace(&engine(), circuit, &traces, &e.to_string()),
-        },
-        Err(e) => assert!(
-            native.is_err(),
-            "native accepted, kernel witness failed: {e}"
-        ),
+        }
+        return native;
+    }
+    let batch = native.as_ref().unwrap();
+    let traces = circuit
+        .traces(cert, vk)
+        .expect("kernel trace for positive replay case");
+    engine().debug(&circuit.airs(), &proving_ctx(&traces));
+    for (index, digest) in [
+        (IMPORTS_AIR, batch.import_chain),
+        (EXPORTS_AIR, batch.export_root),
+    ] {
+        assert_eq!(
+            traces[index].as_ref().unwrap().public_values,
+            hash::from_u32s(digest)
+        );
     }
     native
 }
@@ -375,4 +378,232 @@ fn judgment_boundary_single_deletions() {
         .unwrap();
     }
     assert_eq!(observed, include_str!("judgment-field-probes.txt"));
+}
+
+#[test]
+fn judgment_boundary_open_digest_at_closed_consumers() {
+    use crate::air::{Bus, Inputs};
+    use crate::Table;
+    let (open, j) = judgment_boundary::local_piece(false, false, true, 0);
+    let result = vlean_refcheck::check(&open).unwrap();
+    let vlean_refcheck::CheckedOpening::Judgment { left_digest, .. } = result.export_openings[0]
+    else {
+        panic!()
+    };
+    let circuit = KernelCircuit::new();
+    let e = engine();
+    let (_, vk) = circuit.keygen(&e);
+    // Each entry describes the actual number of closed lookup ports in that
+    // member, including both type and value and both matched template operands.
+    for (rule, bus, count) in [
+        ("import-opening-1", Bus::ExprHash, 2),
+        ("adm-def", Bus::ExprHash, 2),
+        ("bldigest", Bus::BlockHash, 1),
+        ("red-iota", Bus::ExprHash, 1),
+        ("nested-expand-reuse", Bus::ExprHash, 2),
+        ("nested-expand-new", Bus::ExprHash, 2),
+        ("template-absent-step", Bus::ExprHash, 1),
+    ] {
+        let (i, member) = circuit.locate(rule).unwrap();
+        let spec = match &circuit.tables[i - 2] {
+            Table::Single(s) => s,
+            Table::Group(g) => &g.members()[member.unwrap()],
+        };
+        assert_eq!(
+            spec.bus_roles().filter(|r| *r == (bus, false)).count(),
+            count,
+            "{rule}"
+        );
+        assert!(
+            spec.bus_roles().all(|(b, _)| b != Bus::OpenExprHash),
+            "{rule}"
+        );
+    }
+    for (name, bus) in [("digest", Bus::ExprHash), ("bldigest", Bus::BlockHash)] {
+        let (traces, missing) = crate::witness::build_with(&circuit, &open, &vk, |rows, _, _| {
+            let mut claim = Inputs::default();
+            claim.insert("valid".into(), F::ONE);
+            let id = rows["judgment-export-1"][0]["left"];
+            claim.insert("id".into(), id);
+            claim.insert("e".into(), id);
+            for (i, d) in hash::from_u32s(left_digest).into_iter().enumerate() {
+                claim.insert(format!("D.{i}"), d);
+            }
+            rows.entry(name.into()).or_default().push(claim);
+        })
+        .unwrap();
+        assert!(
+            missing.keys().any(|(b, _)| *b == bus.index()),
+            "{name} accepted an open digest"
+        );
+        reject_trace(&e, &circuit, &traces, name);
+    }
+    assert_eq!(j.kind, vlean_cert::JudgmentKind::Check);
+}
+
+#[test]
+fn judgment_boundary_duplicate_declaration_occurrences() {
+    use crate::air::Inputs;
+    let e = engine();
+    let circuit = KernelCircuit::new();
+    let (_, vk) = circuit.keygen(&e);
+    let (cert, _) = emit(PHASE, &["throughDelta"]);
+    let live = || Inputs::from_iter([("valid".into(), F::ONE)]);
+    let digest = |row: &mut Inputs, name: &str, d: hash::Digest| {
+        for (i, limb) in d.into_iter().enumerate() {
+            row.insert(format!("{name}.{i}"), limb);
+        }
+    };
+    for duplicate_import in [true, false] {
+        let (traces, missing) =
+            crate::witness::build_with(&circuit, &cert, &vk, |rows, _, public| {
+                if duplicate_import {
+                    let mut items = cert.imports.clone();
+                    items.push(items[0].clone());
+                    let mut chain =
+                        hash::header(hash::tag::IMPORTS, &[items.len() as u64]).unwrap();
+                    let mut table = Vec::new();
+                    for (i, item) in items.iter().enumerate() {
+                        let core = hash::core(
+                            &hash::from_u32s(item.address),
+                            &hash::from_u32s(item.info),
+                            &hash::from_u32s(item.axioms),
+                        );
+                        let mut row = live();
+                        row.insert(
+                            "slot".into(),
+                            rows["imports"][i % cert.imports.len()]["slot"],
+                        );
+                        row.insert("remaining".into(), F::from_usize(items.len() - i));
+                        digest(&mut row, "core", core);
+                        digest(&mut row, "previous", chain);
+                        chain = hash::compress(&chain, &core);
+                        digest(&mut row, "accumulator", chain);
+                        table.push(row);
+                    }
+                    table.resize(
+                        table.len().next_power_of_two(),
+                        crate::boundary::empty_import_row(chain),
+                    );
+                    rows.insert("imports".into(), table);
+                    public.insert("imports".into(), chain.to_vec());
+                } else {
+                    let leaves = rows.get_mut("export-leaf").unwrap();
+                    let mut copy = leaves[0].clone();
+                    let core = std::array::from_fn(|i| copy[&format!("core.{i}")]);
+                    copy.insert("index".into(), F::ONE);
+                    leaves.push(copy);
+                    let mut parent = live();
+                    parent.insert("count".into(), F::TWO);
+                    parent.insert("left-count".into(), F::ONE);
+                    digest(&mut parent, "left", core);
+                    digest(&mut parent, "right", core);
+                    rows.insert("export-node".into(), vec![parent]);
+                    let mut power = live();
+                    power.insert("power".into(), F::ONE);
+                    rows.insert("powers-of-two".into(), vec![power]);
+                    rows.get_mut("exports").unwrap()[0].insert("count".into(), F::TWO);
+                    public.insert("exports".into(), hash::export_node(&core, &core).to_vec());
+                }
+            })
+            .unwrap();
+        let bus = if duplicate_import {
+            crate::Bus::DeclarationImportOccurrence
+        } else {
+            crate::Bus::DeclarationExportOccurrence
+        };
+        assert!(missing.keys().any(|(b, _)| *b == bus.index()));
+        reject_trace(&e, &circuit, &traces, "repeated declaration slot");
+    }
+}
+
+#[test]
+fn judgment_boundary_support_cost() {
+    use judgment_boundary::{add_expr, fact, mixed, row};
+    use p3_matrix::Matrix;
+    use vlean_cert::{ExportEntry, JudgmentKind};
+    let e = engine();
+    let circuit = KernelCircuit::new();
+    let (_, vk) = circuit.keygen(&e);
+    for count in [1, 8, 16, 32] {
+        let (mut c, _) = emit(PHASE, &["baseP"]);
+        let sort = row_mut(&mut c, "check-sort").clone();
+        let universe = n(&sort, "T");
+        let mut ty = n(&sort, "e");
+        let ax = c.stores.expressions.rows[ty as usize].node.ax;
+        c.rules.clear();
+        c.exports.clear();
+        c.slots.rows.clear();
+        for i in 0..count {
+            let x = add_expr(
+                &mut c,
+                ExprNode::Fvar {
+                    level: i,
+                    ty: universe,
+                },
+                0,
+                i + 1,
+                0,
+                ax,
+            );
+            ty = add_expr(
+                &mut c,
+                ExprNode::Pi {
+                    domain: x,
+                    body: ty,
+                },
+                0,
+                i + 1,
+                0,
+                ax,
+            );
+        }
+        let subject = add_expr(
+            &mut c,
+            ExprNode::Fvar { level: count, ty },
+            0,
+            count + 1,
+            0,
+            ax,
+        );
+        c.rules.push(row(
+            "check-fvar",
+            &[("e", subject), ("A", ty), ("d", count)],
+            1,
+        ));
+        mixed(&mut c).exports.push(ExportEntry::Judgment {
+            opening: fact(JudgmentKind::Check, subject, ty),
+            provider_rank: 1,
+        });
+        vlean_refcheck::check(&c).unwrap();
+        let traces = circuit.traces(&c, &vk).unwrap();
+        e.debug(&circuit.airs(), &proving_ctx(&traces));
+        let mut cells = [0usize; 5];
+        let mut live = [0usize; 5];
+        for (i, t) in traces.iter().enumerate() {
+            let Some(t) = t else { continue };
+            let name = circuit.air_name(i).unwrap();
+            let bin = if name.starts_with("open-expression") {
+                0
+            } else if name.starts_with("axiom-") {
+                1
+            } else if name.starts_with("judgment-") {
+                2
+            } else if name.starts_with("digest-") {
+                3
+            } else {
+                4
+            };
+            cells[bin] += t.matrix.height() * t.matrix.width;
+            if bin != 4 {
+                live[bin] += t
+                    .matrix
+                    .values
+                    .chunks(t.matrix.width)
+                    .filter(|r| r[0] == F::ONE)
+                    .count();
+            }
+        }
+        eprintln!("locals={count} open/set/opening/closed/other padded cells={cells:?}, live rows in first four={:?}",&live[..4]);
+    }
 }

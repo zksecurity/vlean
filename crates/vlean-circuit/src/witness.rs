@@ -482,7 +482,10 @@ impl Witness {
             };
             let mut keys = Vec::new();
             for child in children {
-                let set = &self.sets[&self.supports[&child]];
+                let support = self.supports.get(&child).ok_or_else(|| {
+                    eyre!("open expression {id} references non-prior child {child}")
+                })?;
+                let set = &self.sets[support];
                 keys.extend(set.opening.as_ref().unwrap().iter().map(|p| p.0));
             }
             if matches!(node, Fvar { .. }) {

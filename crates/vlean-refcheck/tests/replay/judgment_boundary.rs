@@ -1209,3 +1209,52 @@ fn open_reduction_cut_in_recorded_eta_derivation() {
     });
     assert_eq!(check(&c).unwrap().exports, expected.exports);
 }
+
+#[test]
+fn carried_type_through_a_second_local() {
+    let (mut c, _) = emit(PHASE, &["baseP"]);
+    let sort = row_mut(&mut c, "check-sort").clone();
+    let universe = n(&sort, "T");
+    let ax = c.stores.expressions.rows[universe as usize].node.ax;
+    c.rules.clear();
+    c.slots.rows.clear();
+    c.exports.clear();
+    let x = add_expr(
+        &mut c,
+        ExprNode::Fvar {
+            level: 0,
+            ty: universe,
+        },
+        0,
+        1,
+        0,
+        ax,
+    );
+    let y = add_expr(&mut c, ExprNode::Fvar { level: 1, ty: x }, 0, 2, 0, ax);
+    c.rules
+        .push(row("check-fvar", &[("e", y), ("A", x), ("d", 1)], 1));
+    let opening = fact(JudgmentKind::Check, y, x);
+    mixed(&mut c).exports.push(ExportEntry::Judgment {
+        opening,
+        provider_rank: 1,
+    });
+    let xh = hash::expr_fvar(0, &hash::expr_sort(&hash::level_succ(&hash::level_zero()))).unwrap();
+    let yh = hash::expr_fvar(1, &xh).unwrap();
+    let j = hash::judgment(opening.kind as u64, 0, 0, &yh, &xh).unwrap();
+    let expected = hash::to_u32s(&hash::core(
+        &j.address,
+        &j.info,
+        &hash::axiom_set(&[]).unwrap(),
+    ));
+    assert_eq!(
+        hash::to_u32s(&check(&c).unwrap().exports[0].digest()),
+        expected
+    );
+    c.rules.clear();
+    mixed(&mut c).exports.clear();
+    mixed(&mut c).imports.push(ImportEntry::Judgment {
+        opening,
+        core: expected,
+    });
+    check(&c).unwrap();
+}
