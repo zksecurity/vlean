@@ -8,6 +8,7 @@ m=runpy.run_path('scripts/judgment-split-demo.py')
 report=m['REPORT']
 read=m['read']
 topologies=read(report/'proof-topology.json')
+repeated=read(report/'verified-again.json')
 output={'roots':{},'targets':{}}
 verified=set()
 for ids in ([22756],[26605,13263]):
@@ -51,6 +52,9 @@ for ids in ([22756],[26605,13263]):
         assigned_physical|=physical
         assigned_joins|=joins
         status=p['target_checks'][name]
+        receipt=repeated[str(i)]
+        assert receipt['proof_sha256']==proof_hash and list(receipt['verification'])==[name]
+        assert read(m['ROOT']/receipt['verification'][name]['log'])==status
         assert status['before_basis']=='empty' and status['conditional'] is False
         assert status['address']==u['native']['exports'][0]
         pieces=[]
