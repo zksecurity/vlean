@@ -65,3 +65,26 @@ Join pins. It passed against the archived key record with SHA-256
 fc60b3dc78bb52e2fa462002f9fa007c552dc4dbe05470c1fe0781637c8ea8df.
 Commands, test totals and host loads appear in the
 [regression receipt](../recorder-search/regression.txt).
+
+Seven isolated mutation runs used the concrete-row test binary from a
+separate copy of b9b1f11. The registered programs were generated normally.
+The test evaluator then suppressed the independently selected relation
+before checking the negative row. Each command selected one test and
+returned Cargo exit 101 with one behavioural test failure. The production
+constraint and key generators were identical across these runs.
+
+| Negative | Suppressed relation | Result |
+|---|---|---|
+| T1 opening hash steps | selected Compress request | no invalid compression remained, assertion failed |
+| T2 open-hash kind | selected equation | invalid row satisfied the remaining equations, assertion failed |
+| T2 owner address | selected Address request | no bad address remained in the requested packet list, assertion failed |
+| T2 level list | selected LevelsHash request | no bad list remained in the requested packet list, assertion failed |
+| T3 two valid exports | selected transition equation | invalid row satisfied the remaining equations, assertion failed |
+| T4 level offset | selected Range request | out-of-range packet disappeared, assertion failed |
+| G4 F2 open-expression bound | selected Range request | out-of-range packet disappeared, assertion failed |
+
+The tests that pass on the original programs select their targets with
+independent probes. Removing the sole known failing relation is a consistency
+check. Each mutation above also executed the corresponding rejection
+assertion on the modified equation or interaction list. Host loads at the
+start and end were 1.93/2.29/2.25 and 1.93/2.24/2.24.
