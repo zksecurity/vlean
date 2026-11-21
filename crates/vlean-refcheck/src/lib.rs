@@ -214,7 +214,7 @@ pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result
             .validate(row, &stores, &mut hashes)
             .map_err(|error| rule_error(index, row, error))?;
     }
-    boundary.bind_imports(certificate, &stores, &mut hashes, &mut facts)?;
+    let judgment_imports = boundary.bind_imports(certificate, &stores, &mut hashes, &mut facts)?;
     // Ordinary premises use strict ranks. At the seal, replay constructors,
     // member recursors, and then the completed block.
     ranked.sort_unstable_by_key(|&(rank, index, row)| {
@@ -231,7 +231,7 @@ pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result
             .map_err(|error| rule_error(index, row, error))?;
     }
     facts.finish_links()?;
-    boundary.finish(certificate, &stores, &mut hashes, &facts)
+    boundary.finish(certificate, &stores, &mut hashes, &facts, judgment_imports)
 }
 
 fn rule_error(index: usize, row: &RuleInstance, error: Error) -> Error {

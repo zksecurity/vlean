@@ -169,6 +169,34 @@ impl Facts {
             .insert((Fact::CtorData(id, params, fields), rank));
     }
 
+    fn boundary_fact(opening: &vlean_cert::Judgment) -> Fact {
+        use vlean_cert::JudgmentKind::*;
+        let (l, r) = (opening.left, opening.right);
+        match opening.kind {
+            Check => Fact::Check(l, r),
+            Infer => Fact::Infer(l, r),
+            Red => Fact::Red(l, r),
+            DefEq => Fact::DefEq(l, r),
+            LvlLeq => Fact::Leq(l, opening.kl, r, opening.kr),
+        }
+    }
+
+    pub fn import_judgment(&mut self, opening: &vlean_cert::Judgment) {
+        self.judgments.insert((Self::boundary_fact(opening), 0));
+    }
+
+    pub fn derived_judgment(&self, opening: &vlean_cert::Judgment, rank: u64) -> Result<()> {
+        require(
+            rank > 0,
+            "judgment export requires a positive provider rank",
+        )?;
+        require(
+            self.judgments
+                .contains(&(Self::boundary_fact(opening), rank)),
+            "missing exact judgment export provider",
+        )
+    }
+
     pub fn admitted(&self, id: Id, rank: u64) -> bool {
         self.judgments.contains(&(Fact::Admitted(id), rank))
     }

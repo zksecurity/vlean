@@ -8,6 +8,7 @@ use crate::{canonical, require, Error, Result, Stores};
 enum Node {
     Address(Id),
     Expr(Id),
+    OpenExpr(Id),
     Level(Id),
     Levels(Id),
 }
@@ -77,6 +78,45 @@ impl<'a> Digests<'a> {
 
     pub fn expr(&mut self, stores: &Stores<'_>, id: Id) -> Result<hash::Digest> {
         self.compute(stores, Node::Expr(id))
+    }
+
+    /// Authenticate the entire opening per occurrence, including types below free variables.
+    /// A prior digest cache hit does not establish availability at this rank.
+    pub fn judgment_operand(
+        &mut self,
+        stores: &Stores<'_>,
+        id: Id,
+        rank: u64,
+        facts: &crate::ranked::Facts,
+    ) -> Result<hash::Digest> {
+        require(
+            stores.expressions.get(id)?.lbr == 0,
+            "judgment expression has loose bound variables",
+        )?;
+        let mut stack = vec![(Node::OpenExpr(id), false)];
+        let mut seen = FxHashSet::default();
+        while let Some((node, _)) = stack.pop() {
+            if !seen.insert(node) {
+                continue;
+            }
+            match node {
+                Node::Address(slot) => {
+                    let available = match stores.slots.get(slot)?.role {
+                        vlean_cert::SlotRole::Imported => self.imported.contains_key(&slot),
+                        vlean_cert::SlotRole::Admitted { rank: q } => {
+                            q < rank && facts.admitted(slot, q)
+                        }
+                    };
+                    require(
+                        available,
+                        "judgment operand slot lacks a prior public declaration",
+                    )?;
+                }
+                Node::OpenExpr(_) => self.push_children(stores, node, &mut stack)?,
+                _ => (),
+            }
+        }
+        self.compute(stores, Node::OpenExpr(id))
     }
 
     pub fn address(&mut self, stores: &Stores<'_>, id: Id) -> Result<hash::Digest> {
@@ -449,6 +489,11 @@ impl<'a> Digests<'a> {
     ) -> Result<()> {
         use Node::*;
         let mut push = |child| pending.push((child, false));
+        let child_expr = if matches!(node, OpenExpr(_)) {
+            OpenExpr
+        } else {
+            Expr
+        };
         match node {
             Address(id) => {
                 if !self.imported.contains_key(&id) {
@@ -459,8 +504,9 @@ impl<'a> Digests<'a> {
                     }
                 }
             }
-            Expr(id) => match stores.expressions.get(id)?.node {
+            Expr(id) | OpenExpr(id) => match stores.expressions.get(id)?.node {
                 ExprNode::Bvar { .. } => (),
+                ExprNode::Fvar { ty, .. } if matches!(node, OpenExpr(_)) => push(OpenExpr(ty)),
                 ExprNode::Fvar { .. } => return Err(Error("cannot digest a free variable".into())),
                 ExprNode::Sort { level } => push(Level(level)),
                 ExprNode::Const { slot, levels } => {
@@ -468,23 +514,23 @@ impl<'a> Digests<'a> {
                     push(Levels(levels));
                 }
                 ExprNode::App { function, argument } => {
-                    push(Expr(function));
-                    push(Expr(argument));
+                    push(child_expr(function));
+                    push(child_expr(argument));
                 }
                 ExprNode::Lam { domain, body } | ExprNode::Pi { domain, body } => {
-                    push(Expr(domain));
-                    push(Expr(body));
+                    push(child_expr(domain));
+                    push(child_expr(body));
                 }
                 ExprNode::Let { ty, value, body } => {
-                    push(Expr(ty));
-                    push(Expr(value));
-                    push(Expr(body));
+                    push(child_expr(ty));
+                    push(child_expr(value));
+                    push(child_expr(body));
                 }
                 ExprNode::Proj {
                     structure, target, ..
                 } => {
                     push(Address(structure));
-                    push(Expr(target));
+                    push(child_expr(target));
                 }
                 ExprNode::Nat { .. } | ExprNode::Str { .. } => (),
             },
@@ -509,7 +555,12 @@ impl<'a> Digests<'a> {
     fn combine(&self, stores: &Stores<'_>, node: Node) -> Result<hash::Digest> {
         use Node::*;
         let addr = |id| &self.values[&Address(id)];
-        let expr = |id| &self.values[&Expr(id)];
+        let child_expr = if matches!(node, OpenExpr(_)) {
+            OpenExpr
+        } else {
+            Expr
+        };
+        let expr = |id| &self.values[&child_expr(id)];
         let level = |id| &self.values[&Level(id)];
         let levels = |id| &self.values[&Levels(id)];
         Ok(match node {
@@ -533,8 +584,11 @@ impl<'a> Digests<'a> {
                     .address
                 }
             }
-            Expr(id) => match stores.expressions.get(id)?.node {
+            Expr(id) | OpenExpr(id) => match stores.expressions.get(id)?.node {
                 ExprNode::Bvar { index } => hash::expr_bvar(index)?,
+                ExprNode::Fvar { level, ty } if matches!(node, OpenExpr(_)) => {
+                    hash::expr_fvar(level, expr(ty))?
+                }
                 ExprNode::Fvar { .. } => unreachable!("rejected when finding digest dependencies"),
                 ExprNode::Sort { level: id } => hash::expr_sort(level(id)),
                 ExprNode::Const { slot, levels: id } => hash::expr_const(addr(slot), levels(id)),
