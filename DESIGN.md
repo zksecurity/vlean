@@ -7061,7 +7061,7 @@ fits and every unmeasured capped unit fails. Changing the order changes marginal
 blockers are shared. Earlier cap type identifies the retry cohort. Both
 the recorder and its deadlines changed. [Count, input hashes and attribution](docs/reports/judgment-split/g4-count.json).
 
-**Cost estimate.** The representative median draw repacks ready admissions
+**Original G4 cost estimate.** The representative median draw repacks ready admissions
 under the same row and memory ceilings, preserves whole inductive blocks,
 and places split units in their own logical admissions. Costs of unsampled
 successful retries are drawn from successful peers in their stratum. Nine
@@ -7090,6 +7090,23 @@ This estimate
 covers the reachable declarations in the sampled scenario. A time to a
 59,979-member root requires recordings and fits for today's unresolved
 classes. [Machine calibration](docs/reports/judgment-split/planning-300.json).
+
+The independent review calibrated against all 17 measured prefix batches.
+After packing, the measured traces occupied 1.08–1.49 times the cell estimate
+from the packed rule and expression counts (median 1.33). Applying a
+1.30–1.45 multiplier directly to the G4 forecast gave about 6,200–6,900
+proofs, 74–82 proof hours and 99–109 hours end to end. The planner forecasts
+a batch before store interning, when only the sums of its singleton sizes
+are available. At those inputs the same 17 actual cell counts were
+0.54–0.95 times the estimate (median 0.83). For example the first prefix
+batch had 143,047 summed singleton expressions and 82,479 packed
+expressions. The central recalculation uses the summed-input factor for
+multi-unit batches, direct measurements for known singletons and a separate
+singleton calibration for unmeasured ones. The prefix consists of early
+Init declarations with substantial sharing. These ratios are empirical,
+and both forecast sensitivities depend on how much later batches share.
+[Independent verification](docs/reports/reviews/g4-independent-verification.md)
+and [peer review of the calibration inputs](docs/reports/reviews/g6-forecast-and-cuts.md).
 
 **G4 actually proved and joined 1,683 distinct Init names out of
 59,979** (2.81%). The two strict roots cover 37 and 1,674 names with 28 in
