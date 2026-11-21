@@ -37,3 +37,14 @@ the driver with the indices from each profile, --jobs 3 --seconds 12
 target/g6/stacks and the output of `nm -nCS --defined-only` on the sampled
 binary in target/g6/symbols. Pass target/g6 followed by the units.ndjson
 paths to summarize.py. Do not preload the sampler for regression timings.
+
+The separate 8 s counter runs used the same 17 indices and memory scopes.
+counters.ndjson records the last complete 32,768-call snapshot for each worker.
+Across all 17 runs, rollback discarded 1.73–2.88 million rows by that snapshot,
+over 93% of all row attempts in every run. Between 98.2% and 99.9% of failed
+iota/projection lookups repeated an earlier expression, mode and operation.
+The largest natural literal passed to constructor expansion in the arithmetic
+targets had 3 bits (34333), 6 bits (56673), 3 bits (4275) and 1 bit (4285).
+The initial bottleneck is constructing and discarding reduction witnesses.
+These samples give no evidence of structural iteration over a 64-bit modulus.
+A later phase of a previously censored run can have different costs.

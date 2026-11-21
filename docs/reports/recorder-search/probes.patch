@@ -16,7 +16,7 @@ index a798c65..0e9374b 100644
 --- a/crates/vlean-trace/src/emission/metrics.rs
 +++ b/crates/vlean-trace/src/emission/metrics.rs
 @@ -15,6 +15,14 @@ pub struct NativeCacheHits {
- 
+
  #[derive(Clone, Debug, Default, Serialize)]
  pub struct Metrics {
 +    pub misses: u64,
@@ -96,7 +96,7 @@ index d554374..d282a34 100644
 --- a/crates/vlean-trace/src/emission/rollback.rs
 +++ b/crates/vlean-trace/src/emission/rollback.rs
 @@ -65,6 +65,8 @@ impl Recording {
- 
+
      pub(crate) fn rollback(&mut self, cp: Checkpoint) {
          assert_eq!(self.transaction_depth, cp.depth + 1, "transaction order");
 +        #[cfg(feature = "recorder-metrics")]

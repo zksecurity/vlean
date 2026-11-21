@@ -5,12 +5,12 @@ index 56d2148..1b93ba4 100644
 @@ -20,7 +20,7 @@ import tempfile
  import threading
  import time
- 
+
 -ROOT = Path(__file__).resolve().parents[1]
 +ROOT = Path(__file__).resolve().parents[2]
  CLASSES = ("ok", "uncovered", "recorder-defect", "replay-reject", "resource-limit",
             "kernel-reject", "not-attempted", "air-reject")
- 
+
 @@ -182,7 +182,7 @@ class Worker(threading.local):
          with lock:
              active[id(attempt)] = attempt
