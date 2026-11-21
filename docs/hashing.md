@@ -181,6 +181,7 @@ The general name counts in the table describe the native constructor. Quotient t
 | 17, 18, 19, 20, 21, 22 | 1 | 1, 2, 2, 2, 2, 3 |
 | 23, 26 | R, at most R−1 respectively | 2, 1 (self index is a position in a bounded array) |
 | 24, 25 | F(R,d,true), F(R,c,false) | blocks(n) |
+| 27 (G1) | R−1 | 1 |
 | 32 | 1 | 0 |
 | 33, 34 | F(B,c,false), F(B,d,true) | 1+blocks(n) |
 | 48, 49, 50, 51 | R | 2, 3, 2, 3 |
@@ -191,6 +192,8 @@ The general name counts in the table describe the native constructor. Quotient t
 | 64, 65, 66, 67 | R | 1, 2, 1, 1 |
 | 68, 69, 70, 71, 72 | 2R⁴, R³, 2R⁶, R, 2 | 1, 1, 1+numRules, 2, 1 |
 | 81, 82, 83, 84, 85, 86 | 1 | 3, 1, 2, 0, 2, 0 |
+| 57, 73 (G1) | 1 each | 1, 0 |
+| 90 (G1) | 4+R² | 2 |
 
 Here blocks(n) = ceil(max(0,n−6)/8), d = 2^24 and c = 0x110000−0x800.
 F(M,a,t) counts padded inline strings by length. It is one for length zero,
@@ -251,6 +254,10 @@ the corresponding opening, including the weakest permitted import binding.
 | 81, 82 | Address and core respectively. L opens the complete core at each export leaf. |
 | 83, 85 | Left child, arbitrary at an accumulator node, or authenticated by the K export-tree lookup. |
 | 87 | Verified import core, or ZERO for no imports. |
+| 27 (G1) | Checked open digest of the very fvar row’s carried type. |
+| 57 (G1) | Checked fact digest. |
+| 73 (G1) | ZERO. |
+| 90 (G1) | Checked left expression or level digest for the selected kind. |
 
 ## 4. Levels, expressions, names
 
@@ -315,8 +322,8 @@ free-variable row fvar(d,A) bind its fields by lookup and compute
 hash(H(27,d); open-digest(A)). Its carried type has lbr=0 and fvb≤d.
 Strict child order terminates hashing. Thus equal type digests bind recursively
 equal structural types under the section 2 assumption, independently of IDs.
-A closed term has its usual digest. The declaration and block digest paths
-keep their closed-term guards. No EXPR_SELF is permitted in a judgment opening.
+A closed term has its usual digest. Only OpenExprHash provides the tag-27
+case. ExprHash and BlockHash cannot consume an OpenExprHash result. No EXPR_SELF is permitted in a judgment opening.
 Both top-level expression operands have lbr=0. Universes are positional in
 both operands and the entire transitive support; no implicit instantiation or
 normalization occurs. Let F = hash(H(90,kind,kl,kr); left, right).

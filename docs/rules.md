@@ -250,6 +250,15 @@ are closed; bound variables do hash). A constant hashes with the address of its 
 provided by the slot's import or admission row). A projection hashes its owner's address, its
 field index, and its target's digest. Below, `H(e)` always means this normal-mode digest.
 
+G2 adds OpenExprHash on its own bus for section 10. Recursing into a carried
+type or any expression child uses the same open relation. EXPR_FVAR has no
+provider on ExprHash or BlockHash. Closed reuse goes in one direction:
+a checked expression row with fvb=0 and ExprHash(e,D) may provide
+OpenExprHash(e,D). The occurrence still authenticates every reached public
+slot to the correct import or admission basis. Native replay uses the same
+two domains, including when memoizing results. A cached open digest cannot
+satisfy a closed-mode lookup.
+
 `BH(block, e)` uses the same nodes and level digests, except that a constant whose slot occurs
 in `block` hashes as `EXPR_SELF [p]; LADigest(us)` with `p` the first position of that slot in
 `block` (universe arguments do not affect the match). A constant absent from `block` keeps its
@@ -609,8 +618,10 @@ context that contains the variables reached from the terms of the fact through t
 carried types. Among these variables, the telescope preserves fv-level order. Variables at equal
 levels have types over strictly lower levels, so they can occur in either order. Other entries
 can occur anywhere the telescope stays well-formed. Each carried type must be a type in the
-context below its entry. Rules create a variable only for a binder
-whose domain is known, or assumed by the reading of the conclusion, to be a type.
+context below its entry. The typing and comparison rules open binders whose
+domains are known, or assumed by the conclusion, to be types. Admission also
+constructs locals for motives, minors, major premises and induction hypotheses;
+their types come from the checked recursor construction in section 9.
 
 **Context extension.** Interpret a term by mapping each distinct structural free variable in its
 transitive support to a distinct entry of a well-formed target telescope, preserving the order

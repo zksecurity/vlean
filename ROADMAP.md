@@ -223,8 +223,9 @@ The coordinator moved step 9 ahead of steps 6 to 8 after the step 5 cap retries 
 - [ ] **10. Mathlib failure classes**, largest first. **Done when** every Mathlib declaration
       emits and replays, or is on a list with its cause (theorem unfolding, or too large for one
       proof with its measured size).
-- [ ] **11. Judgment-leaf proposal** (decision 56, open question 19): written into `DESIGN.md`
-      and independently reviewed. Not implemented.
+- [x] **11. Judgment-entry proposal.** G0 specified and independently reviewed the
+      proposal in DESIGN.md section 8.14 (decisions 92–94). Implementation and
+      real split proofs remain G1–G5 acceptance gates below.
 - [x] **12. Link** (B1). The 46-AIR implementation of section 10.5 verifies real K proofs for empty, singleton and multi-export batches. Section 10.6 lists the AIR checks exercised by the fixtures and their coverage limits.
       Section 10.6 records the largest single certificate proved (700,826 rule rows and 93,761,814 padded cells), the two larger K attempts that reached the 14 GiB cap, and the measured 295,448 live query rows for two leaf-preset children. Step 14 owns the remaining measurements and B2 capacity check.
 - [x] **13. Join** (B2). Both 45-AIR keys fit the internal preset at 100.10797 bits.
@@ -267,7 +268,9 @@ full Init proof or a multi-hour scan.
   Run `cargo test -p vlean-hash -p vlean-cert -p vlean-refcheck` and
   `python3 crates/vlean-hash/vectors/check.py crates/vlean-hash/vectors/vectors.json`. Done when all five kinds round
   trip, closed declaration vectors agree byte for byte and replay rejects the
-  local invalid certificates in section 8.14.
+  local invalid certificates in section 8.14. Replay must accept different local
+  ids across pieces, duplicate carried-type rows, same-level variables with
+  distinct carried types, and repeated occurrences of one variable.
 - [ ] **G2. Kernel boundary.** Implement constrained bindings, multiplicities,
   stores, rank checks and tree input selection in `crates/vlean-circuit`. Rebuild
   the four key pins through the existing recursion pipeline. Run
@@ -276,6 +279,8 @@ full Init proof or a multi-hour scan.
   Done when valid mixed and judgment-only batches prove, AIR mutation tests
   reject each bad local binding even with recomputed hashes, and recursive
   key generation and fit are measured for the updated K and its parents.
+  Require the four G1 positive identity fixtures under K, the positive and
+  negative Prop-family seal pair, and rejection at each closed hash use site.
 - [ ] **G3. Cut and compose.** Extend `vlean-trace`, `vlean-plan` and
   `vlean-verify` to materialize dependency-ordered pieces, replay, cost and
   schedule them, resume jobs by their real inputs, link to the actual before

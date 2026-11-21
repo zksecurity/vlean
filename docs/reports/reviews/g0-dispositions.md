@@ -41,3 +41,25 @@ The G1 test naming, row 56 attribution, hashing version label, definition
 of an unauthenticated slot address, export rank policy, strict publication
 audit and S2/S3 key incompatibility are stated at their use sites. The strict
 root decision is row 84. Row 85 records unresolved decisions.
+
+## Independent review of structural identity at d03ec854
+
+The [final G0 review](g0-structural-identity.md) found no soundness defect
+in decision 94. Its findings have the following dispositions.
+
+| Finding | Disposition |
+|---|---|
+| 1. Implicit closedness of the existing hash bus | G2 uses a separate OpenExprHash relation, and native replay distinguishes the same domains. Closed reuse requires fvb=0 and flows from ExprHash to OpenExprHash. Slot eligibility still covers the entire subtree. Tests cover import type/value, export, BlockHash, recursor rhs and nested-template consumers. |
+| 2. Interpretation closure | Section 5.1 requires both well-formedness of the checking closure and truth of the judgment in that environment. A bad primitive interface used by the producer can invalidate its judgment even if the consumer never opens that primitive. |
+| 3. Typed conversion | Section 5.1 gives the typed IsDefEq reading, including equal types up to conversion, and the typed preservation statement for Red. |
+| 4. Positive gates | G1 and G2 require successful checks with different local ids across pieces, duplicate type rows, different types at the same level, and repeated variables. |
+| 5. Field membership | The Prop-family fixture in section 8.14 requires successful large elimination in the original certificate and rejection of a duplicate-id result-index mutation. Either the exact opening or checked closing can catch the mutation. |
+| 6. Subtree pruning | Publication selects judgment-free retained subtrees and verifies the complete strict after layout. |
+| 7. Export slot availability | Require an imported slot or a completed public admission strictly below the positive judgment provider rank. This conservative choice permits a direct induction and may require reranking or moving a piece. |
+| 8. Remaining terminology | Section 8.14 now quantifies over every ordering within a level, specifies a universe-parameter assignment, and distinguishes structural variable identity from id sharing required by Abs. |
+| 9. Tag domains | Both summary tables in hashing.md §3 include 27, 57, 73 and 90. Question 20 records the binding assumption and where to find the domain counts. |
+| 10. Creation of admission locals | Rules §4 distinguishes the typing/comparison premise from the justification of recursor locals by the checked construction. |
+| 11. Indivisible blocks | The cutter's limits explicitly include inductive block admission. G4 must account for this when measuring the repacked strict graph. |
+
+G0 closes the paper specification. No real split proof, new verifier key,
+or revised strict coverage count was produced in this step.

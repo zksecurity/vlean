@@ -208,14 +208,21 @@ Components and proposed crates:
      checked, depends on no axiom outside the set. A superset is still valid. An honest prover
      produces the exact set of section 6.4.
 
-A **valid judgment core** opens as in section 8.14. In the common well-formed,
-address-interpreted environment of section 5.2, every constant and projection owner
+A **valid judgment core** opens as in section 8.14. Its interpretation closure
+in the common environment of section 5.2 must itself be well-formed. This
+includes the addressed dependencies of its operands and the authenticated
+interfaces used to justify the fact (including blocks and pinned primitives).
+An invalid declaration in that closure invalidates the judgment. The producer
+discharges the closure condition by valid imports and completed admissions.
+An import of the judgment inherits it. Every constant and projection owner
 in the operands and their transitive carried types denotes its authenticated public
 declaration. For every assignment to the positional universe parameters and every
 well-formed realization of the supported locals, the opened judgment holds:
 `Check(e,T)` asserts typing, `Infer(e,T)` asserts that typing of e implies it has
-type T, `Red(e,t)` asserts the catalog's conditional, type-preserving reduction,
-and `DefEq(a,b)` asserts conversion assuming both sides well-typed.
+type T. For `Red(e,t)`, if Γ ⊢ e : A then the catalog reduction yields
+Γ ⊢ t : A and Γ ⊢ e ≡ t : A. For `DefEq(a,b)`, if both are well-typed then
+Γ ⊢ a ≡ b : A for some A (the typed IsDefEq judgment). In particular their
+types agree up to conversion, as K-like iota requires.
 `LvlLeq(u,i,v,j)` asserts u+i ≤ v+j. For Check, Infer and Red the second
 operand's transitive local support is included in the first's, even if a typing
 antecedent fails. Contexts may contain extra entries. The assertion holds also
@@ -1887,6 +1894,10 @@ and the move of `nat-add-*` into `group-nat-add`.
 
 ### 8.14 Judgment entries (G0 specification)
 
+The independent review checked structural identity, typed judgment validity and
+the boundary rules. G1–G5 implement and test this specification.
+[Review and dispositions](docs/reports/reviews/g0-dispositions.md).
+
 A kernel proof may discharge a premise of another kernel proof. For example,
 one batch derives a long `DefEq(a,b)` and exports it. The batch checking the
 application then needs the two operands and an authenticated import. Only the
@@ -1918,7 +1929,7 @@ uses the positional parameters and addressed declarations of section 6.
 Convertible but differently encoded types can distinguish variables. Determine
 the keys before interpreting universe parameters. Assign one context entry to
 each distinct key in the transitive support, including carried types, in order
-of fv-level, breaking ties arbitrarily. lbr(A)=0 and fvb(A)≤d put every
+of fv-level, quantifying over every order within ties. lbr(A)=0 and fvb(A)≤d put every
 dependency strictly earlier. Well-formedness requires each carried type to be
 a type in the preceding context. We quantify only over the reached support and
 allow arbitrary well-formed extensions. No context data or uniqueness check
@@ -1944,7 +1955,7 @@ normal expression encodings recursively. At a free variable the digest is
 hash(H(27,d); open-digest(A)), reading d and A from that expression row.
 Both expression operands have lbr=0. Lexical bound indices, addressed constants
 and projection owners, and positional universe parameters retain their ordinary
-encodings. One assignment covers both operands and their local types. The
+encodings. One universe-parameter assignment covers both operands and their local types. The
 boundary neither substitutes nor normalizes. Let L,R be the operand digests
 in catalog order and F = hash(H(90,k,a,b); L,R). Kind k is 1 Check, 2 Infer,
 3 Red, 4 DefEq or 5 LvlLeq. The first four take expressions and a=b=0;
@@ -1952,7 +1963,12 @@ LvlLeq takes ordinary level digests and a,b the natural offsets. Reject other
 kinds until their schemas are specified. The address is hash(H(57); F), info
 is hash(H(73); empty), and the axiom field is the ordinary empty AXSET digest.
 Form CORE(address,info,axioms) and LEAF as in 6.5. The outer entry format
-supports additional typed facts. Declaration encodings remain closed.
+supports additional typed facts. Use a separate OpenExprHash relation for
+judgments. EXPR_FVAR provides only on that bus. Ordinary ExprHash and BlockHash
+have no fvar provider, including under recursion. A bridge may consume
+ExprHash for a node with checked fvb=0 to provide its open digest. Such reuse
+still requires the public-slot checks below throughout the closed subtree.
+Never bridge an open digest back to the closed buses.
 
 **Binding and scope.** For every constant or projection owner reached through
 either operand, including a local's type, bind the slot and address to an
@@ -1961,7 +1977,10 @@ that slot at rank zero. Interpret the address closure in 5.2, including whole
 blocks of reached members, reached quotient packages, and the pinned primitive
 interfaces actually used by rules even when absent from a result. Extensions
 preserve the typing and computation rules of this closure. On export permit such an import or a completed public
-admission available before the boundary lookup. An address supplied without an import or completed admission, block-relative
+admission of the slot at a rank strictly below the exported judgment's
+provider rank. The cutter may raise a provider rank consistently with its
+consumers or move the piece after the declaration. This ordering also applies
+when the deriving rule inspects only constant syntax. An address supplied without an import or completed admission, block-relative
 self references and private nested copies cannot supply this binding. To keep the
 first circuit's scope check simple, K forbids any judgment boundary in a batch
 that admits an inductive block, including direct and nested blocks. Enforce the
@@ -2016,7 +2035,8 @@ Index exact ranked providers and structural dependencies. Choose cuts only at
 the five allowed facts. Traverse from the admission and each selected fact
 to include every premise down to another cut. Copy shared dependencies or
 coalesce pieces. Schedule producers before consumers in the resulting DAG,
-renumber stores with their downward closures, preserve local identity, and
+renumber stores with their downward closures, preserve each local’s level,
+carried-type structure and the within-piece id sharing used by Abs, and
 recompute ranks, slot bindings, boundary hashes and import order. A piece is
 an ordinary replayable certificate. Its exported judgments must have local
 positive-rank providers. This export policy gives the cutter a local provider
@@ -2028,11 +2048,12 @@ Replay and recost each packed piece, split or repack on excess, and report an
 indivisible unit if no feasible cut is found. A failed greedy search is not
 a lower bound. Other units may proceed only when their dependencies are ready.
 A huge single substitution, a huge term that must be resident, recorder
-deadlines, missing rules and fixed field or path widths remain limits.
+deadlines, indivisible inductive admissions, missing rules and fixed field or
+path widths remain limits.
 
 **Publication.** Keep temporary judgment leaves reachable while any later
 piece imports them. After the last use and declaration admission, use Rearrange
-to select the retained public declaration leaves or subtrees, authenticate each
+to select the retained public declaration leaves or judgment-free subtrees, authenticate each
 to the old root and compose the resulting proof. Omitted items impose no new
 claim. A proof of the pruned root still traces every retained challenge back
 through the original admissions, including their judgment imports. Keep the
@@ -2070,7 +2091,15 @@ or re-export a rank-zero provider as a locally derived fact. Mutate a carried
 type (including a type reached through another local), or use two different
 levels for occurrences of one exported variable. Conversely, duplicate ids
 for structurally identical variables and duplicate type rows must pass. Require
-rejection of an open term on the closed declaration digest path. Substitute a
+rejection of an open term at each closed digest use: declaration import type
+and value binding, export binding, BlockHash, a REC_RULE right-hand side,
+and nested recipe hashes (abstracted, matched and TemplateAbsent).
+For a single-constructor Prop family with a non-Prop field visible as an
+index, mutate that index to a duplicate id for the field. The exact-id Inst
+output or the minor's ClosePi obligation must fail. With the original field id
+the seal must succeed with large=1. Also accept distinct same-level locals
+with different types, repeated uses of a single variable and fresh local ids
+on the other side of a boundary. Substitute a
 judgment opening for a declaration core and conversely, including in a
 mixed export tree. These are tests of the checked preimages and domain
 separation under the binding assumption. No hash collision need be found.
