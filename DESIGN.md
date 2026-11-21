@@ -6509,6 +6509,38 @@ still uses 75 and 80. Each distinct operand node is charged once per piece.
 Ordinary declaration AXSET accounting remains. Judgment support tables
 contribute zero rows and zero compressions.
 
+**Decision 98 measurements.** On the same Pi spine the only AXSET work
+left is the ordinary declaration axiom store. The tables below count padded
+main field cells, including Poseidon2. Each sample had four closed digest
+rows, one export opening, five live declaration AXSET rows and zero support
+rows. There are two closed sort bridge lookups in this fixture.
+
+| Domains | Distinct open nodes | Open hashes | Declaration AXSET | Opening | Closed digests | Poseidon2 | Other | Total |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 5 | 214 | 1,676 | 192 | 138 | 4,816 | 132,870 | 139,906 |
+| 8 | 19 | 988 | 1,676 | 192 | 138 | 19,264 | 139,814 | 162,072 |
+| 16 | 35 | 1,932 | 1,676 | 192 | 138 | 19,264 | 147,750 | 170,952 |
+| 32 | 67 | 3,820 | 1,676 | 192 | 138 | 38,528 | 163,622 | 207,976 |
+
+At 32 domains the total fell from 830,528 to 207,976 cells. The review's
+149,752 refers to the historical **one**-domain control with support enabled.
+The previous 354,240 counts only the five set tables at 32 domains.
+
+| Revised-key control | Padded main cells | Proving seconds | Scope peak bytes | Proof bytes |
+|---|---:|---:|---:|---:|
+| 1383 | 3,017,474 | 25.08 | 1,845,018,624 | 574,592 |
+| 25900 | 2,492,884 | 24.69 | 1,843,036,160 | 512,416 |
+| L | 30,102,956 | 18.41 | 3,803,103,232 | 474,738 |
+| J0 | 26,187,728 | 15.85 | 2,069,585,920 | 408,442 |
+| J | 15,030,756 | 9.50 | 1,204,727,808 | 311,034 |
+
+Both K controls and the full 25900 K → L → J0 → J chain verified. With the
+revised K the closed producer, consumer, mixed export and open producer
+proved in 19.20, 24.12, 24.18 and 21.28 s. They used 137,714, 144,122, 144,502
+and 139,972 padded cells and reached process peaks of 1,794,524, 1,877,972,
+1,911,152 and 1,943,348 KiB respectively. Each proof verified both public
+commitments against replay.
+
 ### 10.22 Recorded cuts and strict publication
 
 For a single plain admission, observe the reference checker's successful
@@ -6539,6 +6571,9 @@ is diagnosed with its rule, remaining rows, padded cells and budget. Failure
 of this search does not establish an optimal lower bound. The implementation
 needs the complete recorded certificate in memory before it can select a cut.
 
+An executable G3 plan also measures the actual padded singleton and packed
+traces before accepting them. A small rule or store count can hide large
+auxiliary relations. The estimate-only command retains the S3 projection.
 The planner replays every piece. The glue check takes just the piece files,
 matches judgment imports by typed commitments, equates their structurally
 corresponding operands, merges compatible declaration slot interfaces and
