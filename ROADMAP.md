@@ -320,7 +320,12 @@ full Init proof or a multi-hour scan.
   `scripts/judgment-split-demo.py` driver using the G3 pipeline. Run
   `python3 scripts/judgment-split-demo.py --small --strict` and
   `python3 scripts/judgment-split-demo.py --indices 22756,26605,13263 --strict`
-  (injEq and two default-cap hits). Record caps, piece rows, padded cells,
+  (injEq and two default-cap hits). Use the executable planner’s separate
+  `--record-rows` and K `--rows` budgets. Select a dependency closure from
+  E or extend a proved strict base, compose the extension and audit the whole
+  resulting manifest with `--strict-publication`. Verify target membership
+  because a strict plan can exclude an unavailable unit. DESIGN §10.22 gives
+  the focused command and the measured small-piece costs. Record caps, piece rows, padded cells,
   peak memory, deadline failures, prune item counts and fit, proof stages and verification outcomes.
   Choose further retries by how many dependents they unblock. Run
   `python3 scripts/judgment-split-demo.py --count-strict` on the saved

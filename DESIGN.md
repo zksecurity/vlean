@@ -6584,6 +6584,106 @@ the address, info and axiom-set digest with the unsplit replay and checks the
 export against the importer's independent result. This check applies to cuts
 of a single recording. The mixed-interface case in §8.14.3 remains open.
 
+**Measured cuts.** The replay/debugger sample uses two saved Init v3
+certificates from the passing 0/100 shard. Unit 3100 is
+`_private.Init.Prelude.0.Fin.eq_of_val_eq.match_1_1` and 3400 is
+`ByteArray.extract_same`. In the memory-bound runs the
+normal limit of 250,000 rule rows is available but the K estimate is limited
+to 1,828 MiB, equivalent to at most 1,198,372 padded cells at 112 bytes per
+cell above a 1,700 MiB reserve. The quarter-row runs have 10,240 MiB. Neither
+Init statement was linked into a published library by this experiment.
+Every listed piece passed reference replay and the AIR debugger. Every
+reassembled ordinary certificate passed replay with the original triple.
+
+| Source | Budget | Unsplit rule rows / padded cells | Pieces | Sum of rule rows / padded cells | Padded work ratio | Cut selection, s |
+|---|---|---:|---:|---:|---:|---:|
+| idProof | 12 rows | 27 / 148,800 | 4 | 29 / 589,354 | 3.96× | 0.19 |
+| 3100 | 1,828 MiB | 3,188 / 1,280,756 | 3 | 3,607 / 2,918,380 | 2.28× | 1.92 |
+| 3400 | 1,828 MiB | 2,902 / 1,663,222 | 2 | 2,882 / 2,381,202 | 1.43× | 1.64 |
+| 3100 | 797 rows | 3,188 / 1,280,756 | 9 | 4,089 / 5,430,318 | 4.24× | 4.83 |
+| 3400 | 726 rows | 2,902 / 1,663,222 | 10 | 3,863 / 7,011,912 | 4.22× | 8.80 |
+
+| Source / budget | Piece | Rule rows | Total padded cells | Opening cells | Open nodes / padded open cells | Closed bridges / padded closed digest cells | Poseidon2 cells |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| idProof / 12 rows | 0 | 6 | 140,296 | 192 | 5 / 362 | 2 / 126 | 4,816 |
+| idProof / 12 rows | 1 | 9 | 146,904 | 192 | 6 / 192 | 4 / 258 | 9,632 |
+| idProof / 12 rows | 2 | 9 | 147,024 | 374 | 10 / 570 | 3 / 126 | 9,632 |
+| idProof / 12 rows | 3 | 5 | 155,130 | 182 | 8 / 296 | 4 / 344 | 19,264 |
+| 3100 / 1,828 MiB | 0 | 1,508 | 896,576 | 192 | 184 / 17,732 | 8 / 7,602 | 308,224 |
+| 3100 / 1,828 MiB | 1 | 1,155 | 844,790 | 374 | 341 / 19,572 | 12 / 7,754 | 308,224 |
+| 3100 / 1,828 MiB | 2 | 944 | 1,177,014 | 182 | 234 / 19,374 | 12 / 32,052 | 616,448 |
+| 3400 / 1,828 MiB | 0 | 1,788 | 1,183,748 | 192 | 34 / 2,374 | 2 / 23,680 | 308,224 |
+| 3400 / 1,828 MiB | 1 | 1,094 | 1,197,454 | 182 | 34 / 2,374 | 2 / 34,770 | 616,448 |
+| 3100 / 797 rows | 0 | 462 | 483,892 | 192 | 92 / 5,484 | 4 / 6,226 | 154,112 |
+| 3100 / 797 rows | 1 | 614 | 510,918 | 374 | 168 / 9,700 | 5 / 6,226 | 154,112 |
+| 3100 / 797 rows | 2 | 512 | 646,526 | 374 | 170 / 9,700 | 5 / 7,602 | 308,224 |
+| 3100 / 797 rows | 3 | 134 | 265,234 | 192 | 40 / 2,792 | 3 / 2,570 | 77,056 |
+| 3100 / 797 rows | 4 | 523 | 663,914 | 374 | 229 / 17,996 | 8 / 7,602 | 308,224 |
+| 3100 / 797 rows | 5 | 768 | 815,678 | 374 | 335 / 19,572 | 12 / 7,754 | 308,224 |
+| 3100 / 797 rows | 6 | 90 | 263,454 | 374 | 57 / 4,708 | 5 / 2,842 | 77,056 |
+| 3100 / 797 rows | 7 | 230 | 626,446 | 374 | 276 / 19,572 | 13 / 7,918 | 308,224 |
+| 3100 / 797 rows | 8 | 756 | 1,154,256 | 182 | 235 / 19,374 | 13 / 32,216 | 616,448 |
+| 3400 / 726 rows | 0 | 311 | 633,380 | 192 | 48 / 3,222 | 1 / 16,252 | 308,224 |
+| 3400 / 726 rows | 1 | 199 | 304,566 | 192 | 21 / 1,718 | 1 / 3,172 | 77,056 |
+| 3400 / 726 rows | 2 | 413 | 482,062 | 374 | 82 / 5,856 | 8 / 9,096 | 154,112 |
+| 3400 / 726 rows | 3 | 691 | 805,740 | 374 | 45 / 3,118 | 1 / 17,628 | 308,224 |
+| 3400 / 726 rows | 4 | 100 | 264,084 | 192 | 9 / 776 | 0 / 3,618 | 77,056 |
+| 3400 / 726 rows | 5 | 435 | 483,272 | 192 | 53 / 4,678 | 1 / 8,630 | 154,112 |
+| 3400 / 726 rows | 6 | 180 | 628,756 | 374 | 30 / 2,434 | 1 / 17,628 | 308,224 |
+| 3400 / 726 rows | 7 | 725 | 1,142,988 | 738 | 133 / 11,656 | 8 / 23,508 | 616,448 |
+| 3400 / 726 rows | 8 | 676 | 1,165,740 | 556 | 137 / 9,542 | 3 / 34,770 | 616,448 |
+| 3400 / 726 rows | 9 | 133 | 1,101,324 | 182 | 100 / 9,290 | 2 / 34,770 | 616,448 |
+
+The closed bridge count is the number of open BVAR, SORT, NAT and STR
+rows that request a closed expression digest. Closed digest cells include
+any ordinary declaration work sharing those tables. Poseidon2 also serves
+both ordinary work and the boundary. Support-specific tables cost zero in
+every row. The cost includes each table's padding and the fixed required
+kernel tables. The quarter-row runs cost more than the census median of
+1.95× at a quarter-size budget. Its model counted rule/store/hash work,
+used a different selection of certificates and allowed several exports
+per piece. The measured ratio counts actual padded K cells, including each
+repeated fixed table. The memory-bound cuts use fewer pieces. The measured
+greedy choices establish feasible cuts, without an optimality claim.
+
+Reproduce a row with
+`cargo run --release -p vlean-plan --example judgment_cut -- CERT quarter`
+or use `250000 --memory-mib 1828` in place of `quarter`. Adding
+`--prove-largest` proves and verifies the piece with the most padded cells.
+In the quarter-row runs that piece was 3400 piece 8. Its 508,880-byte
+production K proof verified both commitments in 19.82 s.
+
+**G4 inputs and limits.** The 37,397/59,979 strict S2 count and the 37,664
+S3 first-pass estimate are historical. G3 did not rescan or prove all of Init.
+For a focused retry, obtain the full declaration name from the indexed
+coverage record, include its recorded and replay-discovered prerequisites
+in the selection, or start from a proved declaration-only base containing
+them. Repeat `--name` for the required units. The planner reports exclusions,
+including missing proof-only dependencies and failed recording limits.
+Use a bounded memory scope and deadline around planning as well as the
+existing per-proof workers.
+
+```sh
+vlean-plan plan EXPORT RUN --coverage COVERAGE --strict --name NAME \
+  --base BASE/manifest.json --rows 250000 --record-rows 2097152 --memory-mib 10240
+vlean-plan run EXPORT RUN
+```
+
+From E, omit `--base` and select the required closure. With a proved base,
+compose its E-rooted transition with the extension at the root using the
+§7.8 Replace driver and any required layer lifts. Audit the composed manifest
+with the strict verifier. A coverage record or base manifest alone supplies
+no unconditional proof. Inspect the selected declaration in the output
+manifest because a strict plan can complete with exclusions. Unit 22756
+(`Lean.Grind.Config.mk.injEq`) has a saved 221,112-row recording dominated by
+structural substitution. The raised-cap 26605 and 13263 recordings have
+444,282 and 391,362 rows. The census found cuttable judgment providers in
+all three. Full type/value residency, an indivisible structural operation,
+the price of scoring many candidate cones and recorder timeouts can still
+limit them. The figures above measure pieces with at most 1.2 million
+padded cells. Larger candidates need their own bounded fit measurement.
+[Saved census and cut candidates](docs/reports/judgment-census/twelve-certificates.md).
+
 ## 11. Witness generation
 
 ```
