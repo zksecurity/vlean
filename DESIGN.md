@@ -877,6 +877,50 @@ Its anchor has a digest, a path and the append/fill bit of section 10.12. Batch 
 fills E or appends to the base. Successive right-child anchors maintain the
 canonical library shape of section 7.5. Reject a circuit opening above 256 levels.
 
+A split plan distinguishes physical K batches from logical declaration
+batches. The optional `pieces` map indexes physical batches. Each record
+contains the ordinary extended certificate with its independent stores, its
+logical batch index, measured cost and ordered typed import and export
+occurrences. A judgment occurrence identifies its local operands, kind,
+offsets, operand digests and triple. Its map key and sequence index locate
+the opening in the saved certificate. Declaration occurrences refer to its
+slots. Each physical batch carries its actual Link paths. The optional
+`prunes` map indexes unary Join nodes and records their postorder retained
+items, bottom-up paths, path row count and padded item/path cells. Plans
+without splits omit both maps. The publication manifest uses logical batch
+indices throughout. Its canonical root contains the complete declared
+interfaces of the selected units.
+
+For a split logical batch B → A, plan each producer, then the admitting
+piece, as consecutive ordinary Links starting from B. Reconstruct every
+before root from the logical prefix and the earlier physical exports.
+Rearrange the mixed output to exactly A before the next logical batch.
+The right-spine siblings of the logical insertion, its retained anchor
+when appending, and the newly admitted leaf suffice. If the padded item
+or path table exceeds its budget, first keep B and the admitted leaf,
+then rebuild the suffix bottom up with B still available for the next
+opening. The final stage drops that extra copy of B. Check each stage's
+openings and computed root. `--prune-rows` defaults to the internal
+preset limit of 524,288 per table. The worker constructs the actual
+recursive proving context and checks backend fit before proving.
+
+Plan-time replay and cutting precede every proof. `--record-rows` sets
+the separate row cap for recording an oversized unit (default 1,048,576,
+hard cap 2²⁴). Supplying it also permits a recorded resource-limit unit
+to be retried. Workers load saved pieces from the durable plan. A
+certificate or K proof can be reused after validating its actual boundary,
+and Link and Join outputs must verify under current keys at the planned
+endpoints. Resume validates every Link path and every prune witness.
+The ordinary theorem verifier accepts a closed prior proof of a mixed
+intermediate root. For strict publication use
+`vlean-verify --strict-publication MANIFEST EXPORT POLICY OPENING PROOF`.
+The verifier requires an empty policy before list, a proof from E and a
+complete declaration-only layout at the policy root. It recomputes address
+and info for each declaration from the consumer's export. The display name
+is a lookup hint and the proof authenticates the opened axiom bound. It
+rejects an unknown or mislabeled judgment leaf, an unexpanded subtree
+and a recomputed policy with a judgment assumption.
+
 An admission unit is one plain declaration or a whole inductive block, including
 its public types, constructors and recursors. K permits selective export because
 its conclusion speaks only about the exported leaves. The planner checks the
@@ -1437,7 +1481,8 @@ absorbed.
 leaves look up these cores by admitted slot at prover-selected indices. The required export
 AIR exposes `exports`, the root of the canonical tree over those indices. The circuit
 certifies an admitted core at each position. The certificate trace uses the supplied export
-order. A trace can reorder exports. Each selected admitted slot occurs exactly once.
+order. A trace can reorder exports. Each selected admitted slot occurs exactly once. Distinct slots can admit the same
+declaration and therefore export equal core values (decision 54).
 Separate judgment openings can repeat a judgment core. Link uses the committed order.
 
 **Public values.** In this backend public values belong to individual AIRs. Both AIRs below
@@ -2464,6 +2509,11 @@ and range tables and provider counts after changing openings. An inventory finge
 in the affected tables, including the two seal groups. Behavioral mutation checks
 use concrete invalid traces. The annotated test table
 and the scope of each check are in the [G2 dispositions](docs/reports/reviews/g2-dispositions.md).
+
+The positive control for declaration occurrences admits the same PhaseA baseP
+axiom in two different slots and exports each once. Both core values agree in
+all three fields. A second occurrence of the same slot fails the occurrence
+bus. The distinction matters when interpreting decision 54.
 
 ## 9. The rule DSL
 
@@ -6434,6 +6484,71 @@ piece proofs and the external-input Link measurement, passed separately.
 The [acceptance record and mutation table](docs/reports/reviews/g2-dispositions.md)
 include commands, observed refusal stages and output tails.
 
+**Decision 98 key regeneration.** The preceding tables record the historical
+G2 keys. The revised K has 224 AIRs, 27,643 registered columns, 12,410
+interactions, 10,556 scalar constraints and 153,918 cached expression rows.
+Its largest table widths, interaction counts and equation counts remain
+868, 948 and 696 respectively. L retains 1,992 columns and 47 AIRs.
+Each Join retains 1,834 columns and 45 AIRs. All four keys satisfy their
+VK-specific 100-bit floors. The J0 and J pins reproduce G2 because their
+verifier inventories are unchanged and the child pins travel as checked
+metadata. The old pairs appear above. New pairs and their measured security
+levels follow. [Per-AIR key and security record](docs/reports/g3-keys.json).
+
+| Layer | Cached commitment | VK pre-hash | Bits |
+|---|---|---|---:|
+| K | `[1993652955, 1456955960, 958621303, 402068833, 889829171, 972286818, 1814580443, 1018419490]` | `[420285056, 747108267, 1672040726, 1665732133, 568830762, 215068841, 1232727542, 347990927]` | 100.089831 |
+| L | `[46626093, 426850937, 595126794, 164872565, 1958879495, 1531318526, 1732521459, 1934121154]` | `[1544626518, 115731052, 1402554227, 954913935, 1801354669, 1170411617, 1689215049, 535345251]` | 100.011720 |
+| J0 | `[1718166424, 1687492513, 1253794183, 1383800397, 1194759339, 706531949, 1519843813, 485424261]` | `[622562332, 855038905, 1670662613, 868394345, 1854867981, 268845133, 1360643289, 1920647462]` | 100.107973 |
+| J | `[806430794, 1077538467, 226330282, 919309199, 353870990, 1798220518, 173972236, 1191699077]` | `[998271216, 479479737, 1591843406, 379032479, 1988819754, 1471804765, 576059015, 1327720974]` | 100.107973 |
+
+The current open-expression widths in BVAR, FVAR, SORT, CONST, APP, LAM,
+PI, LET, PROJ, NAT, STR order are 22, 33, 22, 71, 52, 52, 52, 71, 74, 22,
+22. Expression opening widths are 91 on import and 96 on export. LvlLeq
+still uses 75 and 80. Each distinct operand node is charged once per piece.
+Ordinary declaration AXSET accounting remains. Judgment support tables
+contribute zero rows and zero compressions.
+
+### 10.22 Recorded cuts and strict publication
+
+For a single plain admission, observe the reference checker's successful
+ranked and structural premise lookups. Start from the admission and traverse
+the exact provider cone, stopping at providers already published. Select
+only a Check, Infer, Red, DefEq or LvlLeq provider. For each candidate, copy
+its remaining cone and the transitive store closure of its local rule fields
+and boundary operands. This includes free-variable carried types, projection
+owners, referenced slots with their interfaces, and axiom attributes. The last
+piece keeps the complete type and value. Compact each store independently,
+remap local ranks in increasing order, and replace the selected premise
+rank by zero. A piece may import proof-only constants. All pieces must agree
+on the full triple for every shared declaration address. An inductive block
+always stays whole, with no judgment opening.
+
+Choose a feasible candidate maximizing the number of rule rows removed
+from the admitting cone per padded cell in the candidate. The implementation
+samples at most 32 evenly spaced providers per iteration and tries the
+remaining providers if none fit. It constructs actual padded kernel traces
+for the candidates under consideration. It charges all tables, including
+shared open DAG nodes and the compression table. Unused source rule rows
+can disappear. Ordinary store and structural work can be repeated. This is
+a greedy heuristic. Repeatedly cloning the source and constructing candidate
+traces takes time, and carrying whole referenced slot interfaces adds rows.
+One judgment export per producer and one K per piece simplify placement but
+can add fixed proving costs. An over-budget single operation or final admission
+is diagnosed with its rule, remaining rows, padded cells and budget. Failure
+of this search does not establish an optimal lower bound. The implementation
+needs the complete recorded certificate in memory before it can select a cut.
+
+The planner replays every piece. The glue check takes just the piece files,
+matches judgment imports by typed commitments, equates their structurally
+corresponding operands, merges compatible declaration slot interfaces and
+allocates fresh store IDs in dependency order. It shifts the pieces' ranks
+and rewires consuming premise ranks to the earlier local providers. Native
+replay must accept the assembled ordinary certificate. The planner compares
+the address, info and axiom-set digest with the unsplit replay and checks the
+export against the importer's independent result. This check applies to cuts
+of a single recording. The mixed-interface case in §8.14.3 remains open.
+
 ## 11. Witness generation
 
 ```
@@ -8437,6 +8552,12 @@ branches of the occurrence fold and export tree, sealed block isolation, full
 proof-term axiom accounting, and declaration-only publication. Section 8.14
 lists the negative tests for replay, AIRs, Link and the native verifier.
 
+For strict publication, verify the entire leaf layout against the consumer's
+declaration export, both computation roots against the policy and proof, and
+the initial E basis. Audit the conditional verifier separately with a closed
+prior proof and an explicitly interpreted declaration-only assumption tree.
+A theorem membership path alone cannot certify other leaves in the layout.
+
 ## 13. Roadmap
 
 The work plan, the milestones with their exit criteria, and the current status are in
@@ -8825,7 +8946,7 @@ Measured in the pinned Init export, the longest literal has 230 scalars
 | 95 | Validity of a judgment entry is derivability in the rule catalog. | “Yes of course R1 is fine, we want to split rule derivation across batches, not change how things are checked”. “As a general principle: this should be equivalent of checking the whole term in one batch if we had enough room”. | User, 2026-11-21 |
 | 96 | Scope of single-store realization | Accept G1 on the abstract derivation induction of §8.14.3 and its single-store result for recorded cuts and agreeing slot witnesses. Track the mixed-interface representation theorem as open question 24. | Coordinator, awaiting owner acknowledgment, 2026-11-21 |
 | 97 | Kernel AIR inventory at G2 | Use separate row-local AIRs per opening direction and kind and per open expression constructor. Set the measured inventory target to 224 under the hard 256 limit. | Implementation choice by the G2 worker, awaiting owner confirmation, 2026-11-21 |
-| 98 | Structural result support | Remove the explicit support-containment check from K and replay. For valid imports, inclusion follows from catalog derivability. G2 initially retained the check without recording a decision. The independent verification measured its cost and found no soundness dependence. Report this decision to the owner. | Coordinator, 2026-11-21 |
+| 98 | Structural result support | Remove the explicit support-containment check from K and replay. For valid imports, inclusion follows from catalog derivability. G2 initially retained the check without recording a decision. The independent verification measured its cost and found no soundness dependence. Report this decision to the owner for acknowledgment. | Coordinator, 2026-11-21 |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
 Coordinator note on row 92. This decision supersedes the implementation hold in row 56.

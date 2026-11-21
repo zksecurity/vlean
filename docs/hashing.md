@@ -439,7 +439,7 @@ of two strictly below `n`, `N(tree(x1..xm), tree(x(m+1)..xn))`. This is the shap
 
 **Batch export tree.** The public value `exports` of a kernel proof is the canonical tree over
 the sequence of admitted declaration or exported judgment cores selected by the prover through numbered export leaves. The
-certificate trace numbers leaves in certificate order. Valid traces can choose another order. Each selected admitted slot supplies exactly one leaf. Separate judgment openings can repeat a judgment core. The tree uses `N = EXPORT_NODE` and
+certificate trace numbers leaves in certificate order. Valid traces can choose another order. Each selected admitted slot supplies exactly one leaf. Distinct admitted slots may carry equal declaration core values. Separate judgment openings can repeat a judgment core. The tree uses `N = EXPORT_NODE` and
 `E = hash(EXPORT_EMPTY; )`, with distinct tags for its core items and the accumulator's leaves.
 
 **Batch imports.** Hash the ordered occurrence sequence with H(87,n).

@@ -702,6 +702,8 @@ pub fn plan(
 
 #[derive(Default)]
 pub struct Selection {
+    /// Maximum padded height of either optional Rearrange table.
+    pub prune_rows: Option<usize>,
     pub record_rows: Option<u64>,
     pub names: HashSet<String>,
     pub first: Option<usize>,
@@ -1034,7 +1036,7 @@ fn select(
     }
     let logical = assemble(budget, base, retained, excluded, chosen, vec![])
         .wrap_err("place ordered batches")?;
-    crate::pieces::refine(logical, splits)
+    crate::pieces::refine(logical, splits, selection.prune_rows.unwrap_or(1 << 19))
 }
 
 #[cfg(test)]

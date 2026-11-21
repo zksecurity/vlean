@@ -44,6 +44,10 @@ fn run() -> Result<()> {
                             "base manifest",
                         )?)?)?)
                     }
+                    "--prune-rows" => {
+                        selection.prune_rows =
+                            Some(arg(&mut args, "prune table row limit")?.parse()?)
+                    }
                     "--record-rows" => {
                         selection.record_rows = Some(arg(&mut args, "recorder row limit")?.parse()?)
                     }

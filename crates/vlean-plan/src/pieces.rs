@@ -197,7 +197,15 @@ fn pruning_jobs(
     Ok(jobs)
 }
 
-pub(super) fn refine(mut p: Plan, mut groups: BTreeMap<usize, Vec<Piece>>) -> Result<Plan> {
+pub(super) fn refine(
+    mut p: Plan,
+    mut groups: BTreeMap<usize, Vec<Piece>>,
+    prune_rows: usize,
+) -> Result<Plan> {
+    ensure!(
+        (1..=1 << 19).contains(&prune_rows),
+        "prune row limit must fit the internal preset"
+    );
     if groups.is_empty() {
         return Ok(p);
     }
@@ -313,7 +321,7 @@ pub(super) fn refine(mut p: Plan, mut groups: BTreeMap<usize, Vec<Piece>>) -> Re
                     digest: a.words(last),
                     path: a.path(last, mixed)?,
                 },
-                p.budget.rows.min(1 << 19) as usize,
+                prune_rows,
             )?;
             ensure!(
                 jobs.last().map(|j| j.0) == Some(batch.after),

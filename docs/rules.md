@@ -669,7 +669,7 @@ The context-extension argument is as follows.
    `k` and the body at `k + 1`; erasing a let by substitution commutes with this translation.
 
 For availability of the premise contexts, `Check(e,T)`, `Infer(e,T)` and `Red(e,T)`
-each preserve the inclusion `support(T) ⊆ support(e)` in a derivation from valid declarations. This is a corollary of rank induction.
+each preserve the inclusion `support(T) ⊆ support(e)` in a derivation without judgment assumptions, or when its judgment assumptions satisfy the same inclusion. The structural claim uses closed declaration interfaces. Validity of declarations is needed for the semantic typing argument. Inclusion follows by rank induction.
 Constant types and values are closed before universe substitution. Application and zeta
 substitute a subterm, and head reduction preserves support by its premise or composes two
 support-preserving steps. Typing a variable reads its carried type. Sort and pi produce a sort.
