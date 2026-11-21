@@ -25,13 +25,19 @@ RECORD_ROWS = 2097152
 
 
 def read(path):
+    if path.suffix==".gz":
+        with gzip.open(path,"rt") as stream:
+            return json.load(stream)
     return json.loads(path.read_bytes())
 
 
 def save(path, obj):
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(obj, indent=2) + "\n")
+    if path.suffix==".gz":
+        tmp.write_bytes(gzip.compress(json.dumps(obj,separators=(",",":")).encode(),mtime=0))
+    else:
+        tmp.write_text(json.dumps(obj, indent=2) + "\n")
     tmp.replace(path)
 
 
@@ -542,7 +548,7 @@ def count_strict():
     import random
     units, graph = graph_inputs()
     design = read(REPORT/"sampling.json")
-    sample = read(REPORT/"sample.json")
+    sample = read(REPORT/"sample.json.gz")
     outcomes = {int(i):o for i,o in sample["units"].items()}
     outcomes.update({o["index"]:o for path in REPORT.glob("unit-*.json") if (o:=read(path))})
     expected = set(design["ranked"]+design["paired_ranking"]+[22756,26605,13263])
@@ -688,9 +694,20 @@ def count_strict():
     per_unit = max(0,(calibration["seconds"]-16.8-.000055*measured_rows)/calibration["units"])
     cut_seconds = sum(imputed[i]["native"].get("glue_seconds_including_cut",0)
                       for i in allowed if i in imputed and "native" in imputed[i])
-    extra_planning = (per_unit*len(allowed)+cut_seconds)/3600
+    # The historical row slope does not capture search time on difficult
+    # low-row recordings. Charge the observed excess for one singleton pass.
+    recorder_excess = 0
+    for i in allowed:
+        if i not in imputed or not imputed[i].get("native"):
+            continue
+        observation = imputed[i]["recorder"]
+        row_charge = per_unit+.000055*observation["rule_rows"]
+        recorder_excess += max(0,observation["wall_seconds"]-row_charge)
+    extra_planning = (per_unit*len(allowed)+cut_seconds+recorder_excess)/3600
     projected_cost["packed_only_cost_donors"] = missing_costs
     projected_cost["extra_planning_hours"] = extra_planning
+    projected_cost["cut_search_and_glue_hours"] = cut_seconds/3600
+    projected_cost["excess_singleton_recording_hours"] = recorder_excess/3600
     projected_cost["planning_and_pipeline_hours"] = projected_cost["planning_pipeline_hours_excluding_cut_search"]+extra_planning
     def namespace(i):
         name = units[i]["name"]
@@ -782,7 +799,7 @@ def main():
             save(folder/"sample-checkpoint.json",dict(units=results,recorder=recorder))
         units,graph = graph_inputs()
         add_replayed_dependencies(folder,graph,units,results)
-        save(REPORT/"sample.json",dict(units=results,recorder=recorder))
+        save(REPORT/"sample.json.gz",dict(units=results,recorder=recorder))
         return 0
     parser.error("select a measurement mode")
 
