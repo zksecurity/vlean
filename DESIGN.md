@@ -6949,8 +6949,19 @@ inductive blocks passed the first-pass recorder.
 
 The 17 recorder deadline indices were 3564, 3566, 3679, 4275, 4285,
 4321, 5052, 7249, 7993, 17648, 18841, 24665, 34333, 46862, 50717,
-50785 and 56673. They need more recording time or cheaper recorder search
-before their piece sizes can be established. The three cut deadlines were
+50785 and 56673. A separate Lean v4.36.0 C++ kernel measurement ran
+`Kernel.Environment.addDeclCore` seven times per unit with fresh caches and
+checked negative controls. Across these 17 units, the three cut deadlines and
+the three proof targets, the per-unit minimum was 0.24–84.19 ms. For example,
+34333 checked in 0.24 ms, 56673 in 5.48 ms and 7993 in 49.46 ms. Several
+240 s recorder attempts used under 60 MiB and none reached the live-row cap.
+The 5,382 names blocked by this class in the model therefore depend on recorder
+search cost. The recording equality procedure memoises successes and retries
+speculative alternatives after rollback. Repeated failing attempts and
+structural unfolding of literal arithmetic are hypotheses awaiting profiling.
+[Native kernel measurements and controls](docs/reports/judgment-split/native-kernel-timing/report.md).
+
+The three cut deadlines were
 7302 (385,872 source rows), 18394 (538,877) and 24423 (324,141). The last
 complete iteration reported 263,296, 444,721 and 264,764 remaining rows.
 The record for 18394 includes a second 120 s screen with the revised cutter.

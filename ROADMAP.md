@@ -356,6 +356,10 @@ full Init proof or a multi-hour scan.
   every finding has a fix or a written disposition, and the recorded acceptance
   commands reproduce the claimed coverage.
 
+After G5, profile and fix the recorder's search cost on the 17 units that
+reached 240 seconds. Compare recorder search with the native kernel timings
+in DESIGN §10.23, keeping every admission replayable against its export.
+
 ## Phase A. One theorem, end to end (naive)
 
 **Goal.** A kernel proof, natively verified, for a small inductive-free Lean file: for example
