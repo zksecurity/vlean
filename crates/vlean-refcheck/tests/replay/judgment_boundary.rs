@@ -277,3 +277,182 @@ fn mixed_order_and_repeated_occurrences() {
         ))
     );
 }
+
+fn row(name: &str, fields: &[(&str, u64)], rank: u64) -> RuleInstance {
+    RuleInstance {
+        rule: name.to_owned(),
+        rank: Some(rank),
+        fields: fields
+            .iter()
+            .map(|(k, v)| (k.to_string(), Field::Integer(*v)))
+            .collect(),
+    }
+}
+
+fn add_expr(c: &mut Certificate, node: ExprNode, lbr: u64, fvb: u64, lpb: u64, ax: Id) -> Id {
+    let store = &mut c.stores.expressions;
+    assert_eq!(store.providers, 1);
+    let seq = store.rows.last().map_or(0, |r| r.seq + 1);
+    store.rows.push(Row {
+        seq,
+        tag: 0,
+        node: vlean_cert::Expression {
+            node,
+            lbr,
+            fvb,
+            lpb,
+            ax,
+        },
+    });
+    seq
+}
+
+// The carried Pi can use one variable twice, distinct IDs for the same variable,
+// or two genuinely different variables at the same level.
+fn local_piece(
+    consumer: bool,
+    duplicate: bool,
+    distinct: bool,
+    level: Id,
+) -> (Certificate, Judgment) {
+    let (mut c, _) = emit(PHASE, &["baseP"]);
+    let sort = row_mut(&mut c, "check-sort").clone();
+    let (prop, univ) = (n(&sort, "e"), n(&sort, "T"));
+    c.slots.rows.clear();
+    c.rules.clear();
+    c.exports.clear();
+    let ax = c.stores.expressions.rows[prop as usize].node.ax;
+    let mut second_ty = if distinct { prop } else { univ };
+    if consumer || duplicate {
+        let copy = c.stores.expressions.rows[second_ty as usize].node.clone();
+        second_ty = add_expr(&mut c, copy.node, copy.lbr, copy.fvb, copy.lpb, copy.ax);
+    }
+    let left = add_expr(&mut c, ExprNode::Fvar { level: 0, ty: univ }, 0, 1, 0, ax);
+    let right = if duplicate || distinct || consumer {
+        add_expr(
+            &mut c,
+            ExprNode::Fvar {
+                level,
+                ty: second_ty,
+            },
+            0,
+            level + 1,
+            0,
+            ax,
+        )
+    } else {
+        left
+    };
+    let pi = add_expr(
+        &mut c,
+        ExprNode::Pi {
+            domain: left,
+            body: right,
+        },
+        0,
+        level + 1,
+        0,
+        ax,
+    );
+    let x = add_expr(&mut c, ExprNode::Fvar { level: 2, ty: pi }, 0, 3, 0, ax);
+    let j = fact(JudgmentKind::Check, x, pi);
+    let kind = if consumer {
+        c.rules.push(row(
+            "infer-check",
+            &[("e", x), ("T", pi), ("premise_0_rank", 0)],
+            1,
+        ));
+        JudgmentKind::Infer
+    } else {
+        c.rules
+            .push(row("check-fvar", &[("e", x), ("A", pi), ("d", 2)], 1));
+        JudgmentKind::Check
+    };
+    mixed(&mut c).exports.push(ExportEntry::Judgment {
+        opening: fact(kind, x, pi),
+        provider_rank: 1,
+    });
+    (c, j)
+}
+
+#[test]
+fn structural_locals_and_carried_types() {
+    for (duplicate, distinct) in [(false, false), (true, false), (true, true)] {
+        let (p, producer_j) = local_piece(false, duplicate, distinct, 0);
+        let expected = check(&p).unwrap();
+        let (mut c, j) = local_piece(true, duplicate, distinct, 0);
+        mixed(&mut c).imports.push(ImportEntry::Judgment {
+            opening: j,
+            core: hash::to_u32s(&expected.exports[0].digest()),
+        });
+        let checked = check(&c).unwrap();
+        assert_eq!(expected.exports, checked.imports);
+        if !duplicate && !distinct {
+            assert_ne!(j.left, producer_j.left);
+        }
+        for (different_type, level) in [(!distinct, 0), (distinct, 1)] {
+            let (mut altered, opening) = local_piece(true, true, different_type, level);
+            mixed(&mut altered).imports.push(ImportEntry::Judgment {
+                opening,
+                core: hash::to_u32s(&expected.exports[0].digest()),
+            });
+            reject(&altered, "judgment import core mismatch");
+        }
+    }
+}
+
+#[test]
+fn loose_index_and_level_offset() {
+    let (_, mut c) = sort_split();
+    let ax = c.stores.expressions.rows[0].node.ax;
+    let loose = add_expr(&mut c, ExprNode::Bvar { index: 0 }, 1, 0, 0, ax);
+    import(&mut c).0.right = loose;
+    reject(&c, "judgment expression has loose bound variables");
+    let (cert, _) = emit(PHASE, &["idProof"]);
+    let r = cert.rules.iter().find(|r| r.rule == "leq-imax-l0").unwrap();
+    let (mut p, mut c) = split(
+        &cert,
+        "leq-imax-l0",
+        fact(JudgmentKind::LvlLeq, n(r, "u"), n(r, "v")),
+        "adm-thm",
+        4,
+    );
+    import(&mut c).0.kl = 1;
+    reject(&c, "judgment import core mismatch");
+    let ExportEntry::Judgment { opening, .. } = &mut mixed(&mut p).exports[0] else {
+        panic!()
+    };
+    opening.kr = 1;
+    reject(&p, "missing exact judgment export provider");
+}
+
+#[test]
+fn declaration_and_judgment_core_domains() {
+    let (p, mut c) = sort_split();
+    let (mut decl, _) = emit(PHASE, &["throughDelta"]);
+    let declared = check(&decl).unwrap();
+    *import(&mut c).1 = hash::to_u32s(&declared.imports[0].digest());
+    reject(&c, "judgment import core mismatch");
+    let judged = check(&p).unwrap().exports[0];
+    let entry = &mut decl.imports[0];
+    entry.info = judged.info;
+    reject(&decl, "import info digest mismatch");
+}
+
+#[test]
+fn both_boundary_directions_exclude_block_admissions() {
+    let (p, c) = sort_split();
+    let (cert, _) = emit(INDUCTIVES, &["NatBox", "NatBox.mk", "NatBox.rec"]);
+    for imported in [true, false] {
+        let mut batch = cert.clone();
+        let b = mixed(&mut batch);
+        if imported {
+            b.imports
+                .push(c.boundary.as_ref().unwrap().imports[0].clone());
+        } else {
+            b.exports
+                .push(p.boundary.as_ref().unwrap().exports[0].clone());
+        }
+        reject(&batch, "judgment boundary in an inductive block admission");
+    }
+}
