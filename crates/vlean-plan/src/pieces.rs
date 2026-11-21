@@ -204,6 +204,7 @@ pub(super) fn refine(mut p: Plan, mut groups: BTreeMap<usize, Vec<Piece>>) -> Re
                 items,
                 path_rows,
             };
+            prune.check(a.words(mixed), batch.after)?;
             let base_id = p.nodes.len();
             for n in &mut segment.nodes {
                 if let Some(i) = &mut n.batch {
@@ -238,4 +239,84 @@ pub(super) fn refine(mut p: Plan, mut groups: BTreeMap<usize, Vec<Piece>>) -> Re
     }
     ensure!(groups.is_empty(), "unscheduled split declaration");
     Ok(p)
+}
+
+fn fold(mut value: h::Digest, path: &[Step]) -> Result<h::Digest> {
+    ensure!(path.len() <= 256, "circuit path exceeds 256 levels");
+    for step in path {
+        let sibling = tree::digest(step.sibling)?;
+        value = if step.current_on_right {
+            h::node(&sibling, &value)
+        } else {
+            h::node(&value, &sibling)
+        };
+    }
+    Ok(value)
+}
+
+impl Batch {
+    /// Authenticate the stored paths even when a resumed Link needs no new proof.
+    pub fn check_paths(&self) -> Result<()> {
+        let before = tree::digest(self.before)?;
+        for i in &self.imports {
+            ensure!(
+                fold(h::leaf(&tree::digest(i.core)?), &i.path)? == before,
+                "import opening does not reach before root"
+            );
+        }
+        let leaves = self
+            .export_payloads
+            .iter()
+            .map(|d| {
+                Ok(h::leaf(&h::core(
+                    &tree::digest(d[0])?,
+                    &tree::digest(d[1])?,
+                    &tree::digest(d[2])?,
+                )))
+            })
+            .collect::<Result<Vec<_>>>()?;
+        let x = h::leaf_tree(&leaves);
+        ensure!(
+            self.export_leaves
+                .iter()
+                .copied()
+                .eq(leaves.iter().map(h::to_u32s))
+                && h::to_u32s(&x) == self.export_tree,
+            "batch export tree"
+        );
+        let anchor = tree::digest(self.anchor)?;
+        ensure!(
+            fold(anchor, &self.anchor_path)? == before,
+            "anchor before root"
+        );
+        let replacement = if self.append { h::node(&anchor, &x) } else { x };
+        ensure!(
+            fold(replacement, &self.anchor_path)? == tree::digest(self.after)?,
+            "anchor after root"
+        );
+        Ok(())
+    }
+}
+
+impl Prune {
+    pub(crate) fn check(&self, old: Words, new: Words) -> Result<()> {
+        let mut stack = vec![];
+        for item in &self.items {
+            let d = match item {
+                Item::Open { digest, path } => {
+                    let d = tree::digest(*digest)?;
+                    ensure!(fold(d, path)? == tree::digest(old)?, "prune opening");
+                    d
+                }
+                Item::Branch => {
+                    let r = stack.pop().ok_or_eyre("missing right subtree")?;
+                    let l = stack.pop().ok_or_eyre("missing left subtree")?;
+                    h::node(&l, &r)
+                }
+            };
+            stack.push(d);
+        }
+        ensure!(stack.as_slice() == [tree::digest(new)?], "pruned tree root");
+        Ok(())
+    }
 }

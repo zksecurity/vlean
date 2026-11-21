@@ -488,3 +488,102 @@ mod boundary_tests {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod cycle {
+    use super::*;
+    use crate::select::Source;
+    use vlean_cert::{ExprNode, Judgment, JudgmentKind, RuleInstance};
+    use vlean_hash as h;
+    #[test]
+    fn mutually_assumed_judgments_have_no_first_link() -> Result<()> {
+        let path =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
+        let mut c = Source::new(&path)?.emit(&[0], 100)?;
+        let row = c.rules.iter().find(|r| r.rule == "check-sort").unwrap();
+        let [Field::Integer(a), Field::Integer(b)] =
+            [row.fields["e"].clone(), row.fields["T"].clone()]
+        else {
+            unreachable!()
+        };
+        assert!(matches!(
+            c.stores.expressions.rows[a as usize].node.node,
+            ExprNode::Sort { .. }
+        ));
+        c.slots.rows.clear();
+        c.exports.clear();
+        let z = h::level_zero();
+        let (x, y) = (h::expr_sort(&z), h::expr_sort(&h::level_succ(&z)));
+        let mut pieces = vec![];
+        let costs = KernelCosts::new();
+        let eng = vlean_spike::Engine::new(app_params_with_100_bits_security(24));
+        for (a, b, x, y) in [(a, b, x, y), (b, a, y, x)] {
+            let j = Judgment {
+                kind: JudgmentKind::DefEq,
+                left: a,
+                right: b,
+                kl: 0,
+                kr: 0,
+            };
+            let claim = h::judgment(4, 0, 0, &y, &x)?;
+            let core = h::to_u32s(&h::core(&claim.address, &claim.info, &h::axiom_set(&[])?));
+            let mut piece = c.clone();
+            piece.rules = vec![RuleInstance {
+                rule: "defeq-symm".into(),
+                rank: Some(1),
+                fields: [
+                    ("a".into(), Field::Integer(a)),
+                    ("b".into(), Field::Integer(b)),
+                    ("premise_0_rank".into(), Field::Integer(0)),
+                ]
+                .into(),
+            }];
+            piece.boundary = Some(MixedBoundary {
+                imports: vec![ImportEntry::Judgment {
+                    opening: Judgment {
+                        left: b,
+                        right: a,
+                        ..j
+                    },
+                    core,
+                }],
+                exports: vec![ExportEntry::Judgment {
+                    opening: j,
+                    provider_rank: 1,
+                }],
+            });
+            let checked = vlean_refcheck::check(&piece)?;
+            let ts = costs.circuit.traces(&piece, &costs.vk)?;
+            eng.debug(
+                &costs.circuit.airs(),
+                &vlean_spike::kernel::circuit::proving_ctx(&ts),
+            );
+            pieces.push(checked);
+        }
+        for i in 0..2 {
+            assert_eq!(pieces[i].imports, pieces[1 - i].exports);
+            let batch = crate::Selected {
+                units: vec![],
+                indices: vec![],
+                entries: vec![],
+                imports: pieces[i].imports.iter().map(crate::select::core).collect(),
+                rows: 1,
+                estimate_mib: 1800,
+            };
+            let err = crate::assemble(
+                Budget {
+                    rows: 1,
+                    memory_mib: 2048,
+                },
+                None,
+                vec![],
+                vec![],
+                vec![batch],
+                vec![],
+            )
+            .unwrap_err();
+            assert!(err.to_string().contains("missing earlier import"));
+        }
+        Ok(())
+    }
+}

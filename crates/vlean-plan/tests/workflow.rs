@@ -435,6 +435,115 @@ fn judgment_split_e2e() -> Result<()> {
     verifier
         .verify_publication(&export, &policy, &open, &proof, &publication)?
         .require_unconditional()?;
+    // The last two links extend the first two. Their unpruned root contains the
+    // theorem. A closed proof of the mixed prefix discharges its assumptions.
+    let end = plan.nodes[plan.prunes.keys().next().copied().unwrap()].children[0];
+    let [left, right] = plan.nodes[end].children.as_slice() else {
+        eyre::bail!("expected balanced split tree")
+    };
+    let prior = fs::read(run.join(format!("joins/{left}.proof")))?;
+    let extension = fs::read(run.join(format!("joins/{right}.proof")))?;
+    let mut mixed_policy = policy;
+    mixed_policy.root = plan.nodes[*right].after;
+    let mut mixed_open = open;
+    let [vlean_plan::pieces::Item::Open { path, .. }] =
+        plan.prunes.values().next().unwrap().items.as_slice()
+    else {
+        eyre::bail!("expected theorem leaf")
+    };
+    mixed_open.path = path.clone();
+    verifier
+        .verify(
+            &export,
+            &mixed_policy,
+            &mixed_open,
+            &extension,
+            Some(&prior),
+        )?
+        .require_unconditional()?;
+    assert!(publication
+        .check_layout(&export, mixed_policy.root)
+        .is_err());
+    // Send corrupted and missing judgment openings to Link with the actual K proof.
+    let (_, vk) = vlean_circuit::KernelCircuit::new().keygen(&Engine::new(
+        openvm_stark_sdk::config::app_params_with_100_bits_security(24),
+    ));
+    let batch = plan.batches.last().unwrap();
+    let all = batch
+        .imports
+        .iter()
+        .map(|o| vlean_hash::from_u32s(o.core))
+        .collect::<Vec<_>>();
+    let imports = h::import_fold(&all)?;
+    let cores = batch
+        .export_payloads
+        .iter()
+        .map(|d| {
+            h::core(
+                &h::from_u32s(d[0]),
+                &h::from_u32s(d[1]),
+                &h::from_u32s(d[2]),
+            )
+        })
+        .collect::<Vec<_>>();
+    let key = h::to_u32s(&h::compress(&imports, &h::export_tree(&cores)))
+        .map(|x| format!("{x:08x}"))
+        .concat();
+    let child = Proof::<SC>::decode_from_bytes_using_vk(
+        &vk.inner,
+        &fs::read(run.join(format!("kernel/{key}.proof")))?,
+    )?;
+    let link = vlean_link::LinkProver::new(std::sync::Arc::new(vk))?;
+    let convert = |path: &[vlean_plan::Step]| {
+        path.iter()
+            .map(|s| vlean_link::Level {
+                sibling: h::from_u32s(s.sibling),
+                current_on_right: s.current_on_right,
+            })
+            .collect::<Vec<_>>()
+    };
+    let anchor_path = convert(&batch.anchor_path);
+    let mut paths = batch
+        .imports
+        .iter()
+        .map(|i| convert(&i.path))
+        .collect::<Vec<_>>();
+    let payloads = batch
+        .export_payloads
+        .iter()
+        .map(|p| p.map(h::from_u32s))
+        .collect::<Vec<_>>();
+    let check = |paths: &[Vec<vlean_link::Level>]| {
+        let openings = paths
+            .iter()
+            .zip(&all)
+            .map(|(path, &core)| vlean_link::Opening {
+                path: path.clone(),
+                core,
+            })
+            .collect::<Vec<_>>();
+        link.proving_ctx(
+            &child,
+            &vlean_link::Boundary {
+                before: h::from_u32s(batch.before),
+                anchor: h::from_u32s(batch.anchor),
+                anchor_path: &anchor_path,
+                append: batch.append,
+                imports: &openings,
+                export_payloads: &payloads,
+            },
+        )
+        .err()
+    };
+    assert!(check(&paths[..paths.len() - 1])
+        .unwrap()
+        .to_string()
+        .contains("boundary mismatch"));
+    paths[0][0].sibling = h::empty();
+    assert!(check(&paths)
+        .unwrap()
+        .to_string()
+        .contains("opening does not reach"));
     println!(
         "split {} K proofs, {} recursive nodes, final root {:?}, verified from E; jobs {}",
         plan.pieces.len(),

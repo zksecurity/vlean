@@ -913,30 +913,34 @@ fn select(
     // Keep only the last successful measurement for each starting unit. Speculative
     // extensions neither publish imports nor consume a singleton's checked result.
     let mut measured = HashMap::new();
-    let groups = if !splits.is_empty() {
-        selected.iter().map(|&i| vec![i]).collect()
-    } else if let Some(src) = source.as_mut() {
-        pack(
-            &units,
-            &selected,
-            budget,
-            Some(&mut |group, confirmed| {
-                let boundary = if let [i] = group {
-                    singletons
-                        .get(i)
-                        .ok_or_eyre("missing replayed unit")?
-                        .clone()
-                } else {
-                    checked_boundary(src, &units, group, budget)?
-                };
-                let work = boundary.1;
-                if confirmed != 0 {
-                    measured.remove(&group[..confirmed]);
-                }
-                measured.insert(group.to_vec(), boundary);
-                Ok(work)
-            }),
-        )?
+    let groups = if let Some(src) = source.as_mut() {
+        let mut probe = |group: &[usize], confirmed: usize| {
+            let boundary = if let [i] = group {
+                singletons
+                    .get(i)
+                    .ok_or_eyre("missing replayed unit")?
+                    .clone()
+            } else {
+                checked_boundary(src, &units, group, budget)?
+            };
+            let work = boundary.1;
+            if confirmed != 0 {
+                measured.remove(&group[..confirmed]);
+            }
+            measured.insert(group.to_vec(), boundary);
+            Ok(work)
+        };
+        let mut groups = vec![];
+        for range in selected.chunk_by(|a, b| {
+            !splits.contains_key(&units[*a].index) && !splits.contains_key(&units[*b].index)
+        }) {
+            if range.len() == 1 && splits.contains_key(&units[range[0]].index) {
+                groups.push(range.to_vec());
+            } else {
+                groups.extend(pack(&units, range, budget, Some(&mut probe))?);
+            }
+        }
+        groups
     } else {
         pack(&units, &selected, budget, None)?
     };

@@ -435,7 +435,25 @@ fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
                             }
                         })
                         .collect::<Vec<_>>();
-                    key.prove(&children, Mode::Rearrange(&items))
+                    use openvm_stark_backend::prover::DeviceDataTransporter;
+                    let ctx = key.proving_ctx(&children, Mode::Rearrange(&items))?;
+                    let pk = key.proving_key();
+                    let cells = ctx
+                        .per_trace
+                        .iter()
+                        .map(|(i, t)| {
+                            let w = &pk.per_air[*i].vk.params.width;
+                            t.height() * (w.common_main + w.cached_mains.iter().sum::<usize>())
+                        })
+                        .sum::<usize>();
+                    eprintln!(
+                        "prune {i} padded main cells {cells}, item and path cells {}",
+                        prune.padded_item_and_path_cells
+                    );
+                    let engine = Engine::new(pk.params.clone());
+                    engine
+                        .prove(&engine.device().transport_pk_to_device(pk), ctx)
+                        .map_err(|e| eyre!("Rearrange proof: {e:?}"))
                 } else {
                     key.prove(&children, Mode::Replace(&[]))
                 }
@@ -478,11 +496,18 @@ pub fn execute(bin: &Path, input: &Path, run: &Path) -> Result<()> {
         "manifest batch count"
     );
     Arena::default().read(&plan.manifest)?;
+    for b in &plan.batches {
+        b.check_paths()?;
+    }
     for (i, node) in plan.nodes.iter().enumerate() {
         ensure!(
             node.children.iter().all(|&child| child < i),
             "invalid join order"
         );
+        if let Some(prune) = plan.prunes.get(&i) {
+            ensure!(node.children.len() == 1, "prune needs one child");
+            prune.check(plan.nodes[node.children[0]].after, node.after)?;
+        }
     }
     // A plan is the durable source from which publication can resume after a partial write.
     publish(&run.join("manifest.json"), |w| {
