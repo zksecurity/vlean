@@ -153,3 +153,36 @@ cardinalities, hash permutations and independent power-of-two table padding.
 The real proofs cover small application K statements and one declaration-only
 recursive pipeline. G3 owns scheduling, composing and dropping intermediate
 judgments from the final accumulator.
+
+
+## Isolated release workspace regression
+
+The final source and tests are at e6753d9. Subsequent commits update
+documents. This run had its own 10 GiB scope and no other builds or proof
+runs in the checkout.
+
+```sh
+/usr/bin/time -f 'elapsed_seconds=%e exit=%x' -o target/g-run/g2/workspace.time \
+  timeout --kill-after=10s 55m systemd-run --scope -q \
+  -p MemoryMax=10G -p MemorySwapMax=0 \
+  env CARGO_TARGET_DIR=/root/vlean/target CARGO_BUILD_JOBS=2 \
+  RAYON_NUM_THREADS=8 RUST_TEST_THREADS=1 cargo test --release --workspace \
+  >target/g-run/g2/workspace.log 2>&1
+```
+
+Across 52 targets, 513 passed, zero failed and two were ignored. The
+four-proof K test and the external-input Link test both passed separately.
+The circuit target passed 170 with one ignored, the Join target passed 21,
+and the Link target passed 71 with one ignored. The selected Eq tree and
+the production verify-and-resume workflow both passed. The final target
+and timer reported
+
+```text
+   Doc-tests vlean_verify
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+elapsed_seconds=2719.51 exit=0
+```

@@ -276,7 +276,7 @@ full Init proof or a multi-hour scan.
   certificate is open when one address has different valid interfaces.
   The coordinator recorded this representation question separately from G1 acceptance
   (DESIGN §§8.14.3, 14 question 24 and Appendix A decision 96).
-- [ ] **G2. Kernel boundary.** Implement constrained bindings, multiplicities,
+- [x] **G2. Kernel boundary.** Implement constrained bindings, multiplicities,
   stores, rank checks and tree input selection in `crates/vlean-circuit`. Rebuild
   the four key pins through the existing recursion pipeline. Run
   `cargo test -p vlean-circuit judgment_boundary` and
@@ -291,6 +291,11 @@ full Init proof or a multi-hour scan.
   subtree of an open operand. Exercise the bridge if implemented, recording
   separate closed and open hash row costs. Check unrelated judgment imports
   and exports alongside direct, staged and nested block admissions.
+  Completed 2026-11-21. Four production K piece proofs verified. All four
+  key pins reproduced, and a reference K proof passed through L, J0 and J.
+  The boundary suite passed 37 tests and the isolated release workspace passed
+  513. DESIGN §§8.14.5 and 10.21 record the constraints, mutation coverage,
+  declaration-only cost change and per-occurrence measurements.
 - [ ] **G3. Cut and compose.** Extend `vlean-trace`, `vlean-plan` and
   `vlean-verify` to materialize dependency-ordered pieces, replay, cost and
   schedule them, resume jobs by their real inputs, link to the actual before

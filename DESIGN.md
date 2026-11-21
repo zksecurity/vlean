@@ -6424,6 +6424,17 @@ cost actual support sizes, sharing and per-AIR padding before choosing a
 cut. A fixed charge per fact misses the dominant term in the largest sample.
 The sample measured traces only. It used no full Init proof or coverage scan.
 
+**Regression.** Native replay reproduced the complete G1 baseline outputs
+on 1,022 Std, 544 Init and 29 other v3 certificates, and all 1,563 retained
+pre-v3 refusal messages. The AIR debugger matched every v3 export root. The
+focused boundary command passed 37 tests and the three native packages
+passed 98. The isolated release workspace run passed 513 tests across 52
+targets in 2,719.51 seconds, including the small Eq recursive integration
+and the verify-and-resume workflow. Its two ignored tests, the four K
+piece proofs and the external-input Link measurement, passed separately.
+The [acceptance record and mutation table](docs/reports/reviews/g2-dispositions.md)
+include commands, observed refusal stages and output tails.
+
 ## 11. Witness generation
 
 ```
