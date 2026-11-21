@@ -27,3 +27,35 @@ branches. The cost recurrence in the design review illustrates possible
 growth. The measured operation counts establish repeated work on these units
 without assuming a particular asymptotic growth rate. The acceptance
 comparison uses replay against the pinned importer and before/after row counts.
+
+## Committed recorder and tests
+
+1. The revised rollback fixture first rejects a projection whose major needs
+   a beta row under a zero-row limit. After lifting the limit it returns
+   TheoremUnfolding. After witness rollback a cache hit restores that refusal
+   under the zero-row limit. Recomputing the major would fail. This tests the
+   initial operational error, retry and hit on the same expression. The
+   real-unit sampling and counter runs supply the nested-work measurements.
+2. Both sets of 30 observations and the build identity are archived. Every
+   control matched the stored certificate bytes using SHA-256.
+3. Unit 3679 exhausted its private-memory allowance inside a recorded iota
+   attempt. The final sample window identifies major substitution, bound
+   computation and structural row building. Section 10.24 records all 17
+   outcomes and links the measurements.
+4. The unsealed-stage test now names the missing completion lookup. Its
+   positive-rank span also fails, as explained in the G5 dispositions.
+5. The row-local tests select the target port or equation with an independent
+   probe, then evaluate the negative. Each compression check identifies its
+   specific output digest. The address and level fixtures use native digests.
+   The deletion result applies within the tested relation class.
+6. The full suite receipt identifies its commit. The later focused circuit
+   and reference-checker runs and regenerated key-pin check are recorded
+   separately. Both recorder and reference-checker suites passed after the
+   rollback fixture was strengthened.
+7. Cache lookup now asserts the recording scope equals the oracle's fixed
+   parameter scope in debug builds. The admission path sets both from the
+   checked declaration.
+
+[Regression receipts](../recorder-search/regression.txt),
+[control certificate hashes](../recorder-search/control-certificates.ndjson)
+and [G5 dispositions](g5-dispositions.md).

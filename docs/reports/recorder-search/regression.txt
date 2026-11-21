@@ -56,3 +56,24 @@ test result: ok. 47 passed; 0 failed; 1 ignored; 0 measured; 133 filtered out; f
 test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 15 filtered out; finished in 0.43s
 test tests::judgment_boundary_production_key_pins ... ok
 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 20 filtered out; finished in 9.81s
+
+Recorder and reference-checker suites after the strengthened rollback test
+Command: cargo test --release -p vlean-trace -p vlean-refcheck
+Load start / revision / load end:
+2.79 2.59 3.07 4/579 1055176
+4650aa6488fd76dff4a2a9cd1b1ee20b43151797
+2.82 2.73 3.08 1/577 1057193
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.90s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.36s
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.60s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.42s
+test result: ok. 46 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.25s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+test emission::typing::tests::stuck_reduction_survives_witness_rollback_but_errors_are_retried ... ok
+test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+test result: ok. 37 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.42s
