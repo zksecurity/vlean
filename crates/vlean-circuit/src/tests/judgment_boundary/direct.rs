@@ -1,5 +1,6 @@
 //! Concrete rows evaluated against the polynomial and interaction programs from
-//! production keygen. Each negative has a single targeted failed relation.
+//! production keygen. Local probes check a specified equation or lookup.
+//! The unsealed-stage case additionally submits a full trace to the debugger.
 use super::*;
 use crate::air::{Bus, Inputs, Records, Spec};
 use openvm_stark_backend::air_builders::symbolic::SymbolicConstraintsDag;
@@ -44,11 +45,33 @@ fn failed_lookups(dag: &Dag, values: &[F], bus: Bus, accepts: impl Fn(&[F]) -> b
         .collect()
 }
 
-fn assert_lookup_rejects(dag: &Dag, values: &[F], bus: Bus, accepts: impl Fn(&[F]) -> bool) {
-    let failures = failed_lookups(dag, values, bus, &accepts);
-    assert_eq!(failures.len(), 1, "{bus:?} negative");
+// Select the mutation from an honest independent probe, before examining
+// the negative row. A different failed port must not satisfy the negative.
+fn lookup_port(dag: &Dag, values: &[F], bus: Bus, matches: impl Fn(&[F]) -> bool) -> usize {
+    let found = failed_lookups(dag, values, bus, |m| !matches(m));
+    assert_eq!(found.len(), 1, "ambiguous reference packet on {bus:?}");
+    found[0]
+}
+
+fn assert_lookup_rejects(
+    dag: &Dag,
+    values: &[F],
+    bus: Bus,
+    port: usize,
+    accepts: impl Fn(&[F]) -> bool,
+) {
+    assert!(dag
+        .constraints
+        .constraint_idx
+        .iter()
+        .all(|&i| values[i] == F::ZERO));
+    assert_eq!(
+        failed_lookups(dag, values, bus, &accepts),
+        [port],
+        "{bus:?} negative"
+    );
     let mut mutant = dag.clone();
-    mutant.interactions.remove(failures[0]);
+    mutant.interactions.remove(port);
     assert!(failed_lookups(&mutant, values, bus, accepts).is_empty());
 }
 
@@ -97,27 +120,34 @@ fn judgment_boundary_opening_hash_steps_reject_invalid_outputs() {
                 let col = original.windows(8).position(|w| w == digest).unwrap();
                 let mut invalid = original.clone();
                 invalid[col..].copy_from_slice(&alternate[col..]);
-                assert_lookup_rejects(dag, &evaluate(&invalid), Bus::Compress, accepts);
+                let port = lookup_port(dag, &evaluate(&original), Bus::Compress, |m| {
+                    m[16..] == digest
+                });
+                assert_lookup_rejects(dag, &evaluate(&invalid), Bus::Compress, port, accepts);
             }
         }
     }
 }
 
-fn assert_equation_rejects(dag: &Dag, values: &[F]) {
-    let fails = |d: &Dag| {
-        d.constraints
-            .constraint_idx
-            .iter()
-            .filter(|&&i| values[i] != F::ZERO)
-            .count()
-    };
-    assert_eq!(fails(dag), 1);
+fn assert_equation_rejects(dag: &Dag, probe: &[F], values: &[F]) {
+    let roots = &dag.constraints.constraint_idx;
+    let selected: Vec<_> = roots
+        .iter()
+        .copied()
+        .filter(|&i| probe[i] != F::ZERO)
+        .collect();
+    assert_eq!(selected.len(), 1);
     let mut mutant = dag.clone();
     mutant
         .constraints
         .constraint_idx
-        .retain(|&i| values[i] == F::ZERO);
-    assert_eq!(fails(&mutant), 0);
+        .retain(|&i| i != selected[0]);
+    assert!(mutant
+        .constraints
+        .constraint_idx
+        .iter()
+        .all(|&i| values[i] == F::ZERO));
+    assert_ne!(values[selected[0]], F::ZERO);
 }
 
 #[test]
@@ -149,16 +179,33 @@ fn judgment_boundary_open_hash_checks_constructor_and_digest_records() {
             } else {
                 &[Bus::Address][..]
             } {
-                let table_accepts = |m: &[F]| m == [F::ZERO; 9];
-                assert!(failed_lookups(dag, &valid, *bus, table_accepts).is_empty());
+                let committed = if *bus == Bus::LevelsHash {
+                    hash::level_list(&[]).unwrap()
+                } else {
+                    hash::axiom(
+                        0,
+                        &hash::name_str(&hash::name_anon(), "Owner").unwrap(),
+                        &hash::expr_sort(&hash::level_zero()),
+                    )
+                    .unwrap()
+                    .address
+                };
+                records.insert((*bus, F::ZERO), committed.to_vec());
+                let table_accepts = |m: &[F]| m[0] == F::ZERO && m[1..] == committed;
+                let honest = evaluate(&records);
+                let port = lookup_port(dag, &honest, *bus, table_accepts);
+                assert!(failed_lookups(dag, &honest, *bus, table_accepts).is_empty());
                 records.insert((*bus, F::ZERO), vec![F::ONE; 8]);
-                assert_lookup_rejects(dag, &evaluate(&records), *bus, table_accepts);
+                assert_lookup_rejects(dag, &evaluate(&records), *bus, port, table_accepts);
                 records.remove(&(*bus, F::ZERO));
             }
         }
+        node[0] = F::from_u32(17);
+        records.insert((Bus::Expr, F::ONE), node.clone());
+        let probe = evaluate(&records);
         node[0] = F::from_u32(if kind == APP { FVAR } else { APP });
         records.insert((Bus::Expr, F::ONE), node);
-        assert_equation_rejects(dag, &evaluate(&records));
+        assert_equation_rejects(dag, &probe, &evaluate(&records));
     }
 }
 
@@ -181,7 +228,8 @@ fn judgment_boundary_exports_rejects_two_valid_mode_rows() {
         .constraint_idx
         .iter()
         .all(|&i| evaluate(&padding)[i] == F::ZERO));
-    assert_equation_rejects(dag, &evaluate(&next));
+    let ordinary_next = spec.witness(&ordinary, &empty, &Records::default(), &public, true);
+    assert_equation_rejects(dag, &evaluate(&ordinary_next), &evaluate(&next));
 }
 
 #[test]
@@ -203,13 +251,16 @@ fn judgment_boundary_level_offsets_reach_the_range_table() {
                 eval_all(&dag.constraints.nodes, &r, &r, &[], true, true)
             };
             assert!(failed_lookups(dag, &evaluate((1 << 28) - 1), Bus::Range, accepts).is_empty());
-            assert_lookup_rejects(dag, &evaluate(1 << 28), Bus::Range, accepts);
+            let port = lookup_port(dag, &evaluate(3 << 16), Bus::Range, |m| {
+                m == [F::from_u32(48)]
+            });
+            assert_lookup_rejects(dag, &evaluate(1 << 28), Bus::Range, port, accepts);
         }
     }
 }
 
 #[test]
-fn judgment_boundary_unsealed_family_stage_needs_completion_with_an_imported_slot() {
+fn judgment_boundary_unsealed_family_stage_has_a_missing_completion_lookup() {
     use judgment_boundary::{fact, mixed};
     use vlean_cert::{ImportEntry, JudgmentKind};
     let (mut cert, _) = emit(INDUCTIVES, &["eliminateEmpty"]);
