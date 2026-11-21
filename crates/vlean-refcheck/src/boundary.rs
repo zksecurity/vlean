@@ -221,31 +221,8 @@ fn judgment_core(
             j.kl == 0 && j.kr == 0,
             "expression judgment has nonzero offsets",
         )?;
-        let check_support = rank > 0
-            && matches!(
-                j.kind,
-                JudgmentKind::Check | JudgmentKind::Infer | JudgmentKind::Red
-            );
-        let mut left_support = FxHashSet::default();
-        let mut right_support = FxHashSet::default();
-        let left = hashes.judgment_operand(
-            stores,
-            j.left,
-            rank,
-            facts,
-            check_support.then_some(&mut left_support),
-        )?;
-        let right = hashes.judgment_operand(
-            stores,
-            j.right,
-            rank,
-            facts,
-            check_support.then_some(&mut right_support),
-        )?;
-        require(
-            right_support.is_subset(&left_support),
-            "judgment result introduces a free variable",
-        )?;
+        let left = hashes.judgment_operand(stores, j.left, rank, facts)?;
+        let right = hashes.judgment_operand(stores, j.right, rank, facts)?;
         (left, right)
     };
     let ai = hash::judgment(j.kind as u64, j.kl, j.kr, &left, &right)?;

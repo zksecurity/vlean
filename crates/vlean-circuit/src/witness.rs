@@ -96,8 +96,6 @@ struct Witness {
     records: Records,
     public: BTreeMap<String, Vec<F>>,
     sets: FxHashMap<Id, Set>,
-    supports: FxHashMap<Id, Id>,
-    local_singletons: FxHashMap<Id, Id>,
     block_axioms: FxHashMap<(Id, Id), Id>,
     family_axioms: FxHashMap<(Id, u64), family_axioms::FamilyAxioms>,
     nested_axioms: FxHashMap<Id, family_axioms::NestedAxioms>,
@@ -298,17 +296,9 @@ impl Witness {
                     let mut row = valid();
                     field(&mut row, "id", id)?;
                     field(&mut row, "bound", bound)?;
-                    let support = self.supports[&id];
-                    field(&mut row, "support", support)?;
-                    if let Some(&singleton) = self.local_singletons.get(&id) {
-                        field(&mut row, "singleton", singleton)?;
-                    }
                     self.records.insert(
                         (Bus::OpenExprHash, integer(id)?),
-                        [integer(bound)?, integer(support)?]
-                            .into_iter()
-                            .chain(hash)
-                            .collect(),
+                        [integer(bound)?].into_iter().chain(hash).collect(),
                     );
                     self.row(&format!("open-expression-{kind}"), row);
                     continue;
@@ -463,62 +453,6 @@ impl Witness {
         Ok(())
     }
 
-    fn support_sets(&mut self, hashes: &Hashes<'_>) -> Result<()> {
-        let mut ids: Vec<_> = hashes.slot_bounds.keys().copied().collect();
-        ids.sort_unstable();
-        let mut known = FxHashMap::from_iter([(Vec::new(), 0)]);
-        for id in ids {
-            let node = &hashes.cert.stores.expressions.rows[(id / 4) as usize]
-                .node
-                .node;
-            use ExprNode::*;
-            let children = match *node {
-                Fvar { ty, .. } => vec![ty],
-                Proj { target, .. } => vec![target],
-                App { function, argument } => vec![function, argument],
-                Pi { domain, body } | Lam { domain, body } => vec![domain, body],
-                Let { ty, value, body } => vec![ty, value, body],
-                _ => vec![],
-            };
-            let mut keys = Vec::new();
-            for child in children {
-                let support = self.supports.get(&child).ok_or_else(|| {
-                    eyre!("open expression {id} references non-prior child {child}")
-                })?;
-                let set = &self.sets[support];
-                keys.extend(set.opening.as_ref().unwrap().iter().map(|p| p.0));
-            }
-            if matches!(node, Fvar { .. }) {
-                let key = hashes.values[&Node::Open(id)];
-                let set = self.intern_support(&mut known, vec![key])?;
-                self.local_singletons.insert(id, set);
-                let mut row = valid();
-                field(&mut row, "set", set)?;
-                limbs(&mut row, "address", key);
-                self.row("axiom-singleton", row);
-                keys.push(key);
-            }
-            let support = self.intern_support(&mut known, hash::canonical_axioms(&keys))?;
-            self.supports.insert(id, support);
-        }
-        Ok(())
-    }
-
-    fn intern_support(
-        &mut self,
-        known: &mut FxHashMap<Vec<Digest>, Id>,
-        keys: Vec<Digest>,
-    ) -> Result<Id> {
-        if let Some(id) = known.get(&keys) {
-            return Ok(*id);
-        }
-        let id = self.sets.len() as Id;
-        self.sets
-            .insert(id, Set::new(hash::axiom_set(&keys)?, Some(keys.clone())));
-        known.insert(keys, id);
-        Ok(id)
-    }
-
     fn axiom_sets(&mut self, cert: &Certificate, hashes: &Hashes<'_>) -> Result<FxHashMap<Id, Id>> {
         self.sets
             .insert(0, Set::new(crate::axiom::empty(), Some(vec![])));
@@ -547,7 +481,6 @@ impl Witness {
             limbs(&mut data, "address", addr);
             self.row("axiom-singleton", data);
         }
-        self.support_sets(hashes)?;
         let mut sets: Vec<_> = self.sets.keys().copied().collect();
         sets.sort_unstable();
         for id in sets {

@@ -1437,8 +1437,8 @@ absorbed.
 leaves look up these cores by admitted slot at prover-selected indices. The required export
 AIR exposes `exports`, the root of the canonical tree over those indices. The circuit
 certifies an admitted core at each position. The certificate trace uses the supplied export
-order. Another valid trace may reorder or repeat cores, so linking treats the committed
-sequence as given.
+order. A trace can reorder exports. Each selected admitted slot occurs exactly once.
+Separate judgment openings can repeat a judgment core. Link uses the committed order.
 
 **Public values.** In this backend public values belong to individual AIRs. Both AIRs below
 are registered as required.
@@ -2359,7 +2359,8 @@ The hash library implements the four headers. Both vector runners retain all
 carry ordered discriminated imports and exports. Legacy decoding retains its
 five-field layout. Replay recomputes opened judgment cores, binds operands and
 their transitive declaration slots, looks up exact positive-rank export
-providers and checks structural support on Check, Infer and Red exports.
+providers and, at G1, checked structural support on Check, Infer and Red exports.
+Decision 98 removed the latter check from replay and K.
 CheckedBatch exposes the typed openings at their sequence indices. The G1 circuit accepted extended declaration-only transport and refused judgment
 occurrences. Section 8.14.5 records the subsequent kernel implementation.
 
@@ -2432,8 +2433,7 @@ require mode zero. This covers orphan seals, helpers requiring completion,
 direct blocks and private nested copies. The slot condition applies only to
 admitted members. Quotient point admissions retain their existing checks.
 
-An OpenExprHash record contains the node id, a slot-rank bound, a structural
-support set id and eight digest limbs. Each child bound is at most the
+An OpenExprHash record contains the node id, a slot-rank bound and eight digest limbs. Each child bound is at most the
 parent bound, including the carried type child of a free variable. A constant
 or projection additionally reads its authenticated slot rank and address.
 An import demands a root bound of zero. An export at rank q demands a bound
@@ -2446,16 +2446,12 @@ a checked zero free-variable bound. Open traversal continues through every
 compound node, even a closed one. No closed derivation consumes an open
 record. Level and level-array digest relations retain their existing schemas.
 
-Support sets contain exactly the open digests of reached free variables.
-At an fvar the set includes its own singleton and the support of its type.
-At every other constructor it combines the child supports. Internal set ids
-use the existing sorted AXSET prefix, singleton and exact-union relations.
-For Check, Infer and Red exports, `union(left,left,right,empty)` checks
-containment. This extra check gives replay parity on arbitrary conditional
-pieces whose assumptions may themselves lack support. It uses the structured
-binding of completed AXSET openings on canonical lists of fvar digests wherever
-set equality takes a digest shortcut (§7.4(c)). Internal support never enters
-the judgment triple. Each declaration still walks the axiom attributes of
+For derivations from valid declarations, result support inclusion follows from
+the catalog induction in rules §4. An arbitrary conditional piece can assume
+an underivable Check and use infer-check to export its corresponding Infer.
+Link must discharge the Check before a composition from E can use the result.
+Decision 98 removed the redundant check and the witness's internal fvar-key
+sets. Each declaration still walks the axiom attributes of
 its complete stored terms. The C1 condition in the native review concerns
 publication scheduling, which is separate from completion of a slot.
 
@@ -2463,10 +2459,10 @@ The parity tests replay the same certificate fixtures through both checkers.
 Independent sparse-store pieces also glue by matching imported triples and
 translating rule fields. The local provider of a recorded open red-app cuts
 at the defeq-red consumer. Negative certificate tests exercise conditional
-projection, transitive support and slot scope. Trace mutations rebuild hash
-and range tables and provider counts after changing openings. The deletion
-probes cover every registered scalar constraint and interaction in the
-affected tables, including the two seal groups. The annotated test table
+projection, carried types and slot scope. Trace mutations rebuild hash
+and range tables and provider counts after changing openings. An inventory fingerprint detects changes to registered equations and interactions
+in the affected tables, including the two seal groups. Behavioral mutation checks
+use concrete invalid traces. The annotated test table
 and the scope of each check are in the [G2 dispositions](docs/reports/reviews/g2-dispositions.md).
 
 ## 9. The rule DSL
@@ -6381,7 +6377,7 @@ The table gives CPU prove-call wall time and per-piece process peak RSS
 | Mixed exports | 144,506 | 32.44 | 1,876,600 |
 | Open producer | 151,770 | 32.24 | 1,877,752 |
 
-**Budgeting a cut.** Charge one opening row per occurrence and one open-hash
+**G2 cost before decision 98.** Charge one opening row per occurrence and one open-hash
 row per distinct operand node shared in the piece. Charge the reached level
 and level-list hashes, the closed leaf bridges, the commitment compressions
 and the support unions and subset walks. Padding rounds each active table
@@ -6419,10 +6415,13 @@ set tables, the judgment opening and the closed digest tables, respectively.
 | 16 | 35 / 610 / 1 / 4 | 2,076 / 108,000 / 196 / 138 | 224,806 |
 | 32 | 67 / 1,978 / 1 / 4 | 4,108 / 354,240 / 196 / 138 | 471,846 |
 
-Distinct growing supports on a spine can require quadratic work. G3 must
-cost actual support sizes, sharing and per-AIR padding before choosing a
-cut. A fixed charge per fact misses the dominant term in the largest sample.
-The sample measured traces only. It used no full Init proof or coverage scan.
+The removed check generated quadratically many support entries on this
+spine. Its AXSET rows also added Poseidon2 compressions, included in the
+remaining padded cells column. G3 costs the current per-AIR padded traces,
+including every compression. The expression DAG still includes free-variable
+types and recursively checks slot availability. The old inventory fingerprint
+covered 734 equation roots and 1,001 interaction slots. Those counts measure
+inventory coverage only. Behavioral evidence comes from invalid trace tests.
 
 **Regression.** Native replay reproduced the complete G1 baseline outputs
 on 1,022 Std, 544 Init and 29 other v3 certificates, and all 1,563 retained
@@ -8332,7 +8331,7 @@ Items a reviewer should verify for every AIR and every rule.
    transitivity.
 10. **Hashing.** Tags distinguish the typed constructor inputs. The generic birthday estimate
     for forward hashing to eight BabyBear limbs is about 124 bits. Soundness requires binding
-    of the structured openings used by each circuit. This includes completed AXSET openings on sorted sets of EXPR_FVAR digests at the internal support equality checks (§8.14.5). Section 10.9 specifies the tagged, counted import fold and paths with free sibling digests.
+    of the structured openings used by each circuit. Section 10.9 specifies the tagged, counted import fold and paths with free sibling digests.
 11. **Pinned keys.** The verifier checks the kernel, link, and join verifying-key commitments.
     For link, the parent compares the child's actual cached DAG commitment with the propagated
     K pair. A standalone link test performs that comparison itself. Check the
@@ -8429,9 +8428,7 @@ Items a reviewer should verify for every AIR and every rule.
     recorded the negative tests by name and could not establish the long chain by
     source inspection. Section 10.13 separately records 257 verified saturated lifts.
 
-**Judgment boundaries (G1–G5).** G2 also checks the internal AXSET union of
-canonical fvar-key digest sets, including the digest-equality paths of §8.14.5.
-The slot and judgment occurrence buses use the fixed and variable multiplicities
+**Judgment boundaries (G1–G5).** The slot and judgment occurrence buses use the fixed and variable multiplicities
 described there. The two public AIRs retain their required positions.
 Check the complete opening at both ends,
 including variable identity, support, universe offsets and authenticated slots.
@@ -8827,7 +8824,8 @@ Measured in the pinned Init export, the longest literal has 230 scalars
 | 94 | Free variables across pieces | “let's just deduplicate them and just say multiple fvar(b, type) mean the same thing”. | User, 2026-11-20 |
 | 95 | Validity of a judgment entry is derivability in the rule catalog. | “Yes of course R1 is fine, we want to split rule derivation across batches, not change how things are checked”. “As a general principle: this should be equivalent of checking the whole term in one batch if we had enough room”. | User, 2026-11-21 |
 | 96 | Scope of single-store realization | Accept G1 on the abstract derivation induction of §8.14.3 and its single-store result for recorded cuts and agreeing slot witnesses. Track the mixed-interface representation theorem as open question 24. | Coordinator, awaiting owner acknowledgment, 2026-11-21 |
-| 97 | Kernel AIR inventory at G2 | Use separate row-local AIRs per opening direction and kind and per open expression constructor. Set the measured inventory target to 224 under the hard 256 limit. | G2 implementation choice, awaiting owner confirmation, 2026-11-21 |
+| 97 | Kernel AIR inventory at G2 | Use separate row-local AIRs per opening direction and kind and per open expression constructor. Set the measured inventory target to 224 under the hard 256 limit. | Implementation choice by the G2 worker, awaiting owner confirmation, 2026-11-21 |
+| 98 | Structural result support | Remove the explicit support-containment check from K and replay. For valid imports, inclusion follows from catalog derivability. G2 initially retained the check without recording a decision. The independent verification measured its cost and found no soundness dependence. Report this decision to the owner. | Coordinator, 2026-11-21 |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
 Coordinator note on row 92. This decision supersedes the implementation hold in row 56.

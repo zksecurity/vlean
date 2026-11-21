@@ -717,7 +717,7 @@ fn link_pin_must_match_the_kernel_recorded_at_key_generation() -> Result<()> {
 #[test]
 fn judgment_boundary_production_key_pins() -> Result<()> {
     let record: serde_json::Value =
-        serde_json::from_str(include_str!("../../../docs/reports/g2-keys.json"))?;
+        serde_json::from_str(include_str!("../../../docs/reports/g3-keys.json"))?;
     let (first, recursive) = keys();
     let pins = generated_pins(first, recursive)?;
     for (name, pair) in [

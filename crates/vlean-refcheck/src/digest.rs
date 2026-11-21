@@ -88,7 +88,6 @@ impl<'a> Digests<'a> {
         id: Id,
         rank: u64,
         facts: &crate::ranked::Facts,
-        mut support: Option<&mut FxHashSet<vlean_cert::Digest>>,
     ) -> Result<hash::Digest> {
         require(
             stores.expressions.get(id)?.lbr == 0,
@@ -113,14 +112,7 @@ impl<'a> Digests<'a> {
                         "judgment operand slot lacks a prior public declaration",
                     )?;
                 }
-                Node::OpenExpr(id) => {
-                    if matches!(stores.expressions.get(id)?.node, ExprNode::Fvar { .. }) {
-                        if let Some(keys) = support.as_deref_mut() {
-                            keys.insert(hash::to_u32s(&self.compute(stores, node)?));
-                        }
-                    }
-                    self.push_children(stores, node, &mut stack)?;
-                }
+                Node::OpenExpr(_) => self.push_children(stores, node, &mut stack)?,
                 _ => (),
             }
         }

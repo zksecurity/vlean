@@ -669,7 +669,7 @@ The context-extension argument is as follows.
    `k` and the body at `k + 1`; erasing a let by substitution commutes with this translation.
 
 For availability of the premise contexts, `Check(e,T)`, `Infer(e,T)` and `Red(e,T)`
-each preserve the inclusion `support(T) ⊆ support(e)`. This follows by rank induction.
+each preserve the inclusion `support(T) ⊆ support(e)` in a derivation from valid declarations. This is a corollary of rank induction.
 Constant types and values are closed before universe substitution. Application and zeta
 substitute a subterm, and head reduction preserves support by its premise or composes two
 support-preserving steps. Typing a variable reads its carried type. Sort and pi produce a sort.
@@ -2816,7 +2816,7 @@ At an fvar read its level and carried type from that same node and recurse
 on that type. Authenticate public slots including projection owners in the
 transitive traversal. Require lbr=0 on expression operands. The same hash
 works for every copy with that structure. Check, Infer and Red preserve
-structural support by section 4. Derivability of the imported judgment entails this invariant. Import openings need no separate support table or uniqueness constraint. To match replay on conditional exports of Check, Infer and Red, K checks result support containment using the existing canonical AXSET union relation over structural fvar digests (DESIGN §8.14.5).
+structural support by section 4. Derivability of the imported judgment entails this invariant. The boundary authenticates the structural operands and their slots. A positive-rank export uses its ordinary catalog provider. Neither replay nor K computes support sets (DESIGN §8.14.5, decision 98).
 
 ```
 import-J: live judgment occurrence; complete checked opening for J(args);

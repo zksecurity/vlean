@@ -21,7 +21,9 @@ pub struct Cost {
     pub openings: u64,
     pub open_hashes: u64,
     pub closed_hashes: u64,
-    pub set_tables: u64,
+    /// Declaration axiom accounting, including ordinary store attributes.
+    pub axiom_tables: u64,
+    pub poseidon: u64,
 }
 
 pub struct KernelCosts {
@@ -53,7 +55,9 @@ impl KernelCosts {
             } else if name.starts_with("open-expression-") {
                 cost.open_hashes += cells;
             } else if name.starts_with("axiom-") {
-                cost.set_tables += cells;
+                cost.axiom_tables += cells;
+            } else if name == "poseidon2" {
+                cost.poseidon += cells;
             } else if name.starts_with("digest-expression-") || name.starts_with("digest-level-") {
                 cost.closed_hashes += cells;
             }
