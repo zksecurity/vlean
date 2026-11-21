@@ -2,7 +2,7 @@ use super::*;
 use vlean_cert::{ExportEntry, Id, ImportEntry, Judgment, JudgmentKind, MixedBoundary, SlotRole};
 use vlean_refcheck::CheckedOpening;
 
-fn mixed(cert: &mut Certificate) -> &mut MixedBoundary {
+pub(super) fn mixed(cert: &mut Certificate) -> &mut MixedBoundary {
     cert.boundary.get_or_insert_with(|| MixedBoundary {
         imports: std::mem::take(&mut cert.imports)
             .into_iter()
@@ -15,7 +15,7 @@ fn mixed(cert: &mut Certificate) -> &mut MixedBoundary {
     })
 }
 
-fn fact(kind: JudgmentKind, left: Id, right: Id) -> Judgment {
+pub(super) fn fact(kind: JudgmentKind, left: Id, right: Id) -> Judgment {
     Judgment {
         kind,
         left,
@@ -314,7 +314,7 @@ fn mixed_order_and_repeated_occurrences() {
     );
 }
 
-fn row(name: &str, fields: &[(&str, u64)], rank: u64) -> RuleInstance {
+pub(super) fn row(name: &str, fields: &[(&str, u64)], rank: u64) -> RuleInstance {
     RuleInstance {
         rule: name.to_owned(),
         rank: Some(rank),
@@ -325,7 +325,14 @@ fn row(name: &str, fields: &[(&str, u64)], rank: u64) -> RuleInstance {
     }
 }
 
-fn add_expr(c: &mut Certificate, node: ExprNode, lbr: u64, fvb: u64, lpb: u64, ax: Id) -> Id {
+pub(super) fn add_expr(
+    c: &mut Certificate,
+    node: ExprNode,
+    lbr: u64,
+    fvb: u64,
+    lpb: u64,
+    ax: Id,
+) -> Id {
     let store = &mut c.stores.expressions;
     assert_eq!(store.providers, 1);
     let seq = store.rows.last().map_or(0, |r| r.seq + 1);

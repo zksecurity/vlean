@@ -687,3 +687,6 @@ fn family_rows_reject_a_nested_seal_without_panicking() {
 
 #[path = "replay/judgment_boundary.rs"]
 mod judgment_boundary;
+
+#[path = "replay/judgment_boundary_projection.rs"]
+mod judgment_boundary_projection;
