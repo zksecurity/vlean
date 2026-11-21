@@ -1,0 +1,23 @@
+# G5 independent review dispositions
+
+The archived review covers e5f66f1. Its conclusion was that it found no
+soundness issue. The following changes address its coverage and documentation
+findings.
+
+| Finding | Change |
+|---|---|
+| T1 | Run each opening AIR from the production key on a concrete row. For each of the six compression steps, take the prefix from one consistent chain and the suffix from another. Check every active Compress request against the compression function. The changed step must be the sole invalid request. Repeat for all five kinds in both directions. |
+| T2 | Supply an expression record with a different constructor to each of the eleven open-expression AIRs. Check the resulting equation residual. For CONST and PROJ, compare the address packet to a fixed record. Repeat for the CONST level-list packet. |
+| T3 | Compare a valid exports row followed by padding with two valid exports rows carrying different modes. Evaluate the first transition in the registered exports AIR with the same empty export root. |
+| T4 | For both LvlLeq directions and each offset, check the issued range requests at 2²⁸−1 and 2²⁸ against the range16 table. |
+| Parity harness | Section 10.21 now distinguishes circuit evidence from certificate-width and witness-construction refusals. The G5 tests submit rows directly to the registered equation and interaction programs. |
+| D1, D6 | Restored decision 56 verbatim from the parent of 0159439. The topic cell for decision 92 carries the supersession note. The Appendix A diff from 3c49b83 contains only additions for User rows. All 30 pre-existing rows with a User source match. Section 7.3 matches byte for byte. |
+| D2 | Section 12 item 7 now describes the support inclusion derived from the catalog and the discharge of conditional assumptions. |
+| D3, D4 | The vector README specifies the open fvar input and judgment inputs and outputs. The hashing document gives the current totals. The independent Python implementation checked 86 cases and 164 output fields with zero mismatches. |
+| D5 | Section 8.11 describes the accumulator through invalid rows. Section 10.2 gives the G2 inventory of 224 AIRs. |
+
+The negative tests evaluate the registered K programs on row-local fixtures.
+For the deletion controls they omit one interaction or equation in a
+test-local copy of that program. The production AIR and keys are shared with
+the existing suite. The fixtures isolate the dependency so a failure elsewhere
+in the certificate intake cannot pass the negative test.
