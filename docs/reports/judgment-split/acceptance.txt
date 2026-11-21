@@ -27,3 +27,9 @@ python3 scripts/judgment-split-demo.py --indices 22756,26605,13263 --strict (ori
 13263 other failure cut selection or glue
 The last two outcomes were superseded after the measured cut-search change.
 
+
+cargo test -p vlean-plan -p vlean-verify
+Aggregate passed / failed / ignored = 31 / 0 / 1
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+elapsed=789.46 peak_kib=3854868 exit=0

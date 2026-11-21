@@ -6794,6 +6794,10 @@ took 494.23 s and strict verification took 26.21 s. Both theorem pieces
 imported declarations. The admitting piece also consumed the earlier
 judgment. [Proof stages, manifest members, root and theorem opening](docs/reports/judgment-split/unit-22756.json).
 
+The reservation formula predicted 3,276 and 7,230 MiB for the two pieces.
+Their workers used 2,345 and 7,470 MiB. The larger piece exceeded its point
+estimate by 240 MiB and stayed 2,770 MiB below the scope limit.
+
 Targets 26605 and 13263 recorded in 68.21 s and 61.06 s with sampled
 private peaks of 1,149 and 1,001 MiB. The separate native screens took
 181.88 s and 115.62 s, including source replay, padded sizing and glue-back.
@@ -6850,7 +6854,11 @@ expression rows and bring in nearly six times the original declaration
 imports. Poseidon2 grows from 4,931,584 to 29,589,504 cells. For 13263
 it grows from 4,931,584 to 14,794,752. Tables of padded height at most
 16 occupy 31,028, 239,880 and 130,064 cells across the respective cuts,
-including their live rows. These allocations overlap the relation-specific
+including their live rows. Counting rows with no active selector in these
+small tables gives 8,578, 62,657 and 37,927 actual padding cells. The same
+counts before cutting are 3,941, 8,663 and 12,272. All twelve physical
+piece sizes reproduced from the durable plans. [Small-table padding by piece](docs/reports/judgment-split/small-table-padding.json).
+These allocations overlap the relation-specific
 totals. Materialized store rows count repeated work across pieces. The
 timings do not isolate the cost of each repeated import. [Whole traces and all piece costs](docs/reports/judgment-split/hard-cut-costs.json).
 
