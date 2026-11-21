@@ -1,6 +1,6 @@
 # Recording and replay on the G4 deadlines
 
-Native times are archived Lean medians. Port times come from the baseline
+Native times are archived Lean medians. The historical native harness did not log host load. Port times come from the baseline
 decision interval. G4 stopped every recorder at 240 s. Emit seconds exclude
 replay. The load column gives the one-minute load at dispatch for the
 baseline port measurement and the new recording. Each NDJSON record also
@@ -25,3 +25,5 @@ contains the five- and fifteen-minute loads.
 | 50717 | 27.32 | 40.00 | ≥240 | 5.388 | 351473 | equal core | 6.99 / 3.40 | cut search deadline |
 | 50785 | 28.73 | 45.37 | ≥240 | 5.140 | 297348 | equal core | 6.99 / 3.40 | 2 K pieces |
 | 56673 | 5.54 | 12.26 | ≥240 | 0.893 | 3997 | equal core | 6.43 / 3.45 | one K |
+
+The 16 completed emissions took 61–240 times their measured port decision interval. Each result carries a checked derivation with 2,379–823,084 rule rows.
