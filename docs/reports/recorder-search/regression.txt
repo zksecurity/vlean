@@ -103,3 +103,15 @@ vlean-circuit: 181 passed, 1 ignored
 Total: 362 passed, 0 failed, 1 ignored.
 A subsequent separately selected vlean-verify invocation with no environment override
 reported SKIPPED. Its executable had been built in the fixture-free test checkout.
+
+Closing count reproduction and negative tests
+Commands: python3 scripts/judgment-split-demo.py --count-strict
+          python3 scripts/judgment-split-demo.py --count-strict --check
+          python3 scripts/judgment-split-demo.py --calibrate-g4 --check
+          python3 scripts/test-judgment-split-count.py
+The regenerated and checked outputs matched byte for byte. The historical
+recalibration check passed and all three invalid-evidence tests passed.
+Loads at start and end: 2.90/2.95/2.46 and 2.13/2.75/2.41.
+SHA-256 of G6 count.json: 27925a7b8e8335c3ec2dc8f477ec8c367a933d9a5804532c0a4cc536718d362b
+SHA-256 of G6 evidence-index.ndjson.gz: e0419a184604abea817ba7ba8d0d8f2bea5ab4217d4caab4eb5514afe9f92a92
+SHA-256 of g4-recalibration.json: b99696ad5be348590c9c4b8d877c60b3d64cc6e0c09f054d940ec39ae2e9303f

@@ -7206,8 +7206,12 @@ original executable plans.
 
 The replay-and-fit floor includes 3,911 names from earlier S3 recordings
 replayed and sized with the current kernel. The proof count comes from the
-same two verified roots. G6 ran native replay, cut, sizing and glue-back
-on the recovered units. The conditional 95% predictive interval moved from
+same two verified roots. Among the 14 newly fitting units, 3564 and 4321
+have fully evidenced prerequisite closures. Including the target, these
+contain at least 1,480 and 1,367 admission units respectively in the
+syntactic graph augmented by measured G6 imports. G6 stopped at replay,
+sizing and glue-back for these units. A strict run from E had no measured
+plan within the 15-minute demonstration budget. The conditional 95% predictive interval moved from
 46,304–52,149 to **47,107–53,970** (+803 and +1,821 at the endpoints).
 It assumes that first-pass successes still fit and uses the 240 s recording
 and 120 s cut screens for the failure strata. The uniform-prior median is
