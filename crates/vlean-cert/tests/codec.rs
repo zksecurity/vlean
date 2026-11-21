@@ -360,3 +360,79 @@ fn judgment_boundary_order_and_legacy_decoding() {
         Err(Error::BoundaryFormat)
     ));
 }
+
+#[test]
+fn judgment_boundary_requires_complete_unambiguous_records() {
+    let mut cert = fixture();
+    cert.imports.clear();
+    cert.exports.clear();
+    cert.boundary = Some(MixedBoundary {
+        imports: vec![],
+        exports: vec![ExportEntry::Judgment {
+            opening: Judgment {
+                kind: JudgmentKind::LvlLeq,
+                left: 0,
+                right: 0,
+                kl: 2,
+                kr: 3,
+            },
+            provider_rank: 4,
+        }],
+    });
+    let wire = serde_json::to_value(&cert).unwrap();
+    for (field, value, reason) in [
+        (
+            "kind",
+            Some(serde_json::json!("unknown_kind")),
+            "unknown variant",
+        ),
+        ("right", None, "missing field `right`"),
+        ("extra", Some(serde_json::json!(0)), "unknown field `extra`"),
+    ] {
+        let mut invalid = wire.clone();
+        let opening = invalid["boundary"]["exports"][0]["judgment"]["opening"]
+            .as_object_mut()
+            .unwrap();
+        if let Some(value) = value {
+            opening.insert(field.into(), value);
+        } else {
+            opening.remove(field);
+        }
+        let bytes = serde_json::to_vec(&invalid).unwrap();
+        let error =
+            Certificate::read(bytes.as_slice(), Format::Json, bytes.len() as u64).unwrap_err();
+        assert!(error.to_string().contains(reason), "{error}");
+    }
+    let mut ambiguous = wire;
+    ambiguous["exports"] = serde_json::json!([0]);
+    let bytes = serde_json::to_vec(&ambiguous).unwrap();
+    assert!(matches!(
+        Certificate::read(bytes.as_slice(), Format::Json, bytes.len() as u64),
+        Err(Error::BoundaryFormat)
+    ));
+    for field in ["left", "right", "kl", "kr", "provider_rank"] {
+        let mut invalid = cert.clone();
+        let ExportEntry::Judgment {
+            opening,
+            provider_rank,
+        } = &mut invalid.boundary.as_mut().unwrap().exports[0]
+        else {
+            panic!()
+        };
+        match field {
+            "left" => opening.left = 1 << 30,
+            "right" => opening.right = 1 << 30,
+            "kl" => opening.kl = 1 << 28,
+            "kr" => opening.kr = 1 << 28,
+            _ => *provider_rank = 1 << 28,
+        }
+        assert_eq!(
+            invalid.validate_widths().unwrap_err().to_string(),
+            if matches!(field, "left" | "right") {
+                "certificate identifier exceeds 30 bits"
+            } else {
+                "certificate natural exceeds 28 bits"
+            }
+        );
+    }
+}
