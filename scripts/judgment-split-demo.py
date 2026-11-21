@@ -638,6 +638,10 @@ def save_sample(folder, results, recorder, finished=None):
          total_wall_seconds_including_lock_waits=end-started.timestamp()))
 
 
+def estimated_cells(rows, expressions):
+    return 1000000+160*rows+256*expressions
+
+
 def packing(available, graph, units, outcomes, model_percent):
     import collections
     import heapq
@@ -648,7 +652,7 @@ def packing(available, graph, units, outcomes, model_percent):
     cell_limit = (MEMORY-1700)*1048576//112
 
     def model(rows, expressions):
-        return ((1000000+160*rows+256*expressions)*model_percent+99)//100
+        return (estimated_cells(rows,expressions)*model_percent+99)//100
 
     def pack_ordinary(indices):
         # Like the planner's estimate path, prefer newly released dependents
@@ -814,7 +818,7 @@ def count_strict(check=False, historical=False):
     baseline = {i for i,r in units.items() if r["class"]=="ok"}
     # The static cost model is only used in the projection.
     baseline = {i for i in baseline if units[i]["rule_rows"]<=250000 and
-                (1000000+160*units[i]["rule_rows"]+256*units[i]["store_rows"]["expressions"])*112
+                estimated_cells(units[i]["rule_rows"],units[i]["store_rows"]["expressions"])*112
                 <= (MEMORY-1700)*1048576}
     successes = {i for i,o in outcomes.items() if o.get("native") and
                  prune_estimate(len(o["native"]["pieces"]))["fits"]}
@@ -948,14 +952,36 @@ def count_strict(check=False, historical=False):
         donor = rng.choice(sorted(successes))
         packed_donors[i] = donor
         costs[i] = outcomes[donor]
-    # Calibrate packed estimates from actual G4 prefix trace layouts.
-    prefix_ratios = []
+    # Packing receives the sum of singleton sizes. A second calculation
+    # uses terms measured *after* the packed stores have been shared.
+    calibration_batches = []
     for batch in prior:
-        if "measured" in batch:
-            source = batch["measured"]["unsplit"]
-            cost = source["cost"]
-            prefix_ratios.append(cost["padded_cells"]/(1000000+160*cost["rows"]+256*source["terms"]))
-    packed_percent = round(100*statistics.median(prefix_ratios))
+        if "measured" not in batch:
+            continue
+        source = batch["measured"]["unsplit"]
+        cells = source["cost"]["padded_cells"]
+        packed = estimated_cells(source["cost"]["rows"],source["terms"])
+        singleton_rows = singleton_terms = 0
+        largest = 0
+        for i in batch["indices"]:
+            native = costs.get(i,{}).get("native")
+            if native:
+                assert len(native["pieces"])==1
+                piece = native["pieces"][0]
+                singleton_rows += piece["cost"]["rows"]
+                singleton_terms += piece["terms"]
+                largest = max(largest,piece["cost"]["padded_cells"])
+            else:
+                singleton_rows += units[i]["rule_rows"]
+                singleton_terms += units[i]["store_rows"]["expressions"]
+        forecast = max(largest,estimated_cells(singleton_rows,singleton_terms))
+        calibration_batches.append(dict(batch=batch["batch"],measured_cells=cells,
+            packed_rows=source["cost"]["rows"],packed_terms=source["terms"],packed_estimate=packed,
+            singleton_rows=singleton_rows,singleton_terms=singleton_terms,forecast_estimate=forecast))
+    forecast_ratios = [b["measured_cells"]/b["forecast_estimate"] for b in calibration_batches]
+    layout_ratios = [b["measured_cells"]/b["packed_estimate"] for b in calibration_batches]
+    packed_percent = round(100*statistics.median(forecast_ratios))
+    layout_percent = round(100*statistics.median(layout_ratios))
     groups = packing(measured_graph,graph,units,costs,packed_percent)
     predicted,missing = predictions[500]
     allowed = {i for i,m in ancestors.items() if m>=0 and not m&missing}
@@ -1011,15 +1037,18 @@ def count_strict(check=False, historical=False):
     # The G4 packed prefix measurements typically used 1.30–1.45 times
     # the static estimate. Measured singleton and split piece cells stay exact.
     calibrated = {}
-    for scale in [100,130,145]:
+    for scale in sorted({100,130,layout_percent,145}):
         cost = estimate_cost(packing(allowed,graph,units,imputed,scale),prune_seconds)
         calibrated[str(scale)] = dict(logical_batches=cost["logical_batches"],proofs=cost["proofs"],
             proving_hours=cost["proving_hours"],
             planning_and_pipeline_hours=cost["planning_pipeline_hours_excluding_cut_search"]+extra_planning)
     projected_cost["packed_model_percent_sensitivity"] = calibrated
     projected_cost["packed_model_calibration"] = dict(percent=packed_percent,
-        measured_batches=len(prefix_ratios),median=statistics.median(prefix_ratios),
-        minimum=min(prefix_ratios),maximum=max(prefix_ratios))
+        measured_batches=len(calibration_batches),median=statistics.median(forecast_ratios),
+        minimum=min(forecast_ratios),maximum=max(forecast_ratios),
+        packed_layout_percent=layout_percent,packed_layout_median=statistics.median(layout_ratios),
+        packed_layout_minimum=min(layout_ratios),packed_layout_maximum=max(layout_ratios),
+        batches=calibration_batches)
     def namespace(i):
         name = units[i]["name"]
         return name.split(".0.")[0] if name.startswith("_private.") else ".".join(name.split(".")[:2])
