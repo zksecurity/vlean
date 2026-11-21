@@ -280,6 +280,20 @@ impl Witness {
         }
         for (&node, &hash) in &hashes.values {
             let (bus, id, name) = match node {
+                Node::Open(id) => {
+                    let kind =
+                        expr_kind(&cert.stores.expressions.rows[(id / 4) as usize].node.node);
+                    let bound = hashes.slot_bounds[&id];
+                    let mut row = valid();
+                    field(&mut row, "id", id)?;
+                    field(&mut row, "bound", bound)?;
+                    self.records.insert(
+                        (Bus::OpenExprHash, integer(id)?),
+                        std::iter::once(integer(bound)?).chain(hash).collect(),
+                    );
+                    self.row(&format!("open-expression-{kind}"), row);
+                    continue;
+                }
                 Node::Expr(id) => {
                     let kind =
                         expr_kind(&cert.stores.expressions.rows[(id / 4) as usize].node.node);
@@ -856,14 +870,75 @@ impl Witness {
         Ok(())
     }
 
+    fn judgment(
+        &mut self,
+        hashes: &Hashes<'_>,
+        j: &vlean_cert::Judgment,
+        position: u64,
+        rank: Option<u64>,
+    ) -> Result<Digest> {
+        let mut row = valid();
+        for (key, value) in [
+            ("position", position),
+            ("left", j.left),
+            ("right", j.right),
+            ("rank", rank.unwrap_or(0)),
+            ("kl", j.kl),
+            ("kr", j.kr),
+        ] {
+            field(&mut row, key, value)?;
+        }
+        let node = if j.kind == vlean_cert::JudgmentKind::LvlLeq {
+            Node::Level
+        } else {
+            Node::Open
+        };
+        let opening = hash::judgment(
+            j.kind as u64,
+            j.kl,
+            j.kr,
+            &hashes.values[&node(j.left)],
+            &hashes.values[&node(j.right)],
+        )?;
+        let dir = if rank.is_some() { "export" } else { "import" };
+        self.row(&format!("judgment-{dir}-{}", j.kind as u64), row);
+        Ok(hash::core(
+            &opening.address,
+            &opening.info,
+            &crate::axiom::empty(),
+        ))
+    }
+
     fn boundaries(&mut self, cert: &Certificate, hashes: &Hashes<'_>) -> Result<()> {
-        let count = cert.imports.len();
+        use vlean_cert::{ExportEntry, ImportEntry};
+        let boundary = cert.boundary.as_ref();
+        let count = boundary.map_or(cert.imports.len(), |b| b.imports.len());
+        let mut mode = false;
         let mut acc = if count == 0 {
             hash::import_fold(&[])?
         } else {
             hash::header(hash::tag::IMPORTS, &[count as u64])?
         };
-        for (index, import) in cert.imports.iter().enumerate() {
+        for index in 0..count {
+            let import = match boundary.map(|b| &b.imports[index]) {
+                None => &cert.imports[index],
+                Some(ImportEntry::Declaration(i)) => i,
+                Some(ImportEntry::Judgment { opening, core }) => {
+                    mode = true;
+                    let position = (count - index) as u64;
+                    let computed = self.judgment(hashes, opening, position, None)?;
+                    ensure!(computed == digest(*core)?, "judgment import core mismatch");
+                    let mut chain = valid();
+                    field(&mut chain, "remaining", position)?;
+                    field(&mut chain, "judgment", 1)?;
+                    limbs(&mut chain, "core", computed);
+                    limbs(&mut chain, "previous", acc);
+                    acc = hash::compress(&acc, &computed);
+                    limbs(&mut chain, "accumulator", acc);
+                    self.row("imports", chain);
+                    continue;
+                }
+            };
             let slot = &cert.slots.rows[import.slot as usize].node;
             let addr = digest(import.address)?;
             let info = digest(import.info)?;
@@ -945,7 +1020,26 @@ impl Witness {
 
         let mut cores = Vec::new();
         let mut seen = FxHashSet::default();
-        for (index, &id) in cert.exports.iter().enumerate() {
+        for index in 0..boundary.map_or(cert.exports.len(), |b| b.exports.len()) {
+            let id = match boundary.map(|b| &b.exports[index]) {
+                None => cert.exports[index],
+                Some(ExportEntry::Declaration(id)) => *id,
+                Some(ExportEntry::Judgment {
+                    opening,
+                    provider_rank,
+                }) => {
+                    mode = true;
+                    let core =
+                        self.judgment(hashes, opening, index as u64, Some(*provider_rank))?;
+                    cores.push(core);
+                    let mut row = valid();
+                    field(&mut row, "index", index as u64)?;
+                    field(&mut row, "judgment", 1)?;
+                    limbs(&mut row, "core", core);
+                    self.row("export-leaf", row);
+                    continue;
+                }
+            };
             ensure!(seen.insert(id), "duplicate export slot");
             let slot = &cert.slots.rows[id as usize].node;
             let declared = hashes
@@ -960,6 +1054,7 @@ impl Witness {
             let mut row = valid();
             field(&mut row, "slot", id)?;
             field(&mut row, "index", index as u64)?;
+            limbs(&mut row, "core", core);
             self.row("export-leaf", row);
         }
         let mut powers = FxHashSet::default();
@@ -970,6 +1065,7 @@ impl Witness {
             self.row("powers-of-two", row);
         }
         let mut exports = valid();
+        field(&mut exports, "judgment-mode", mode.into())?;
         field(&mut exports, "count", cores.len() as u64)?;
         self.row("exports", exports);
         self.public.insert("exports".into(), root.to_vec());

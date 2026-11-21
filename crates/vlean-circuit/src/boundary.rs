@@ -28,13 +28,21 @@ pub(crate) fn imports_air() -> Spec {
     let empty_header = hash::header(tag::IMPORTS, &[0]).unwrap();
     // When empty is set, remaining is zero, so this correction is constant.
     let correction = hash::to_u32s(&std::array::from_fn(|i| empty_digest[i] - empty_header[i]));
-    let initial = crate::air::header(tag::IMPORTS, &[remaining]);
+    let initial = crate::air::header(tag::IMPORTS, &[remaining.clone()]);
     for i in 0..8 {
         let start = initial[i].clone() + empty.clone().scale(correction[i]);
         s.eq_at(Row::First, c(1), prev[i].clone(), start);
         s.eq_at(Row::Transition, c(1), prev[i].next(), acc[i].clone());
         s.eq_at(Row::Last, c(1), acc[i].clone(), s.pv(i));
     }
+    let judgment = s.flag(&g, "judgment");
+    let j = s.and(g.clone(), judgment);
+    let g = g - j.clone();
+    s.lookup(
+        Bus::JudgmentImport,
+        std::iter::once(remaining).chain(core.clone()),
+        j,
+    );
     let message = std::iter::once(id).chain(core);
     s.lookup(Bus::VerifiedImport, message.clone(), g.clone());
     s.provide(Bus::ImportCore, message, g);
@@ -243,6 +251,8 @@ pub(crate) fn exports_air() -> Spec {
     let g = s.valid.clone();
     s.eq_at(Row::First, c(1), g.clone(), c(1));
     s.eq_at(Row::Transition, c(1), g.next(), c(0));
+    let mode = s.flag(&g, "judgment-mode");
+    s.provide(Bus::BatchMode, [mode], g.clone());
     let n = s.input("count");
     s.range(&g, n.clone());
     let wanted: [_; 8] = std::array::from_fn(|i| s.pv(i));
@@ -263,7 +273,19 @@ pub(crate) fn export_leaf() -> Spec {
     let index = s.input("index");
     s.range(&g, index.clone());
     let slot = s.input("slot");
-    let core = s.record::<8>(Bus::ExportCore, slot, &g);
+    let judgment = s.flag(&g, "judgment");
+    let j = s.and(g.clone(), judgment);
+    let core = s.digest("core");
+    s.lookup(
+        Bus::ExportCore,
+        std::iter::once(slot).chain(core.clone()),
+        g.clone() - j.clone(),
+    );
+    s.lookup(
+        Bus::JudgmentExport,
+        std::iter::once(index.clone()).chain(core.clone()),
+        j,
+    );
     s.provide(Bus::ExportTree, [index, c(1)].into_iter().chain(core), g);
     s
 }

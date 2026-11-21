@@ -6,6 +6,7 @@ mod boundary;
 mod groups;
 mod hash_air;
 mod hash_witness;
+mod judgment;
 mod literal;
 mod normalize;
 mod rule;
@@ -104,6 +105,13 @@ impl KernelCircuit {
             hash_air::digest_claim("ldigest", Bus::LevelHash),
             hash_air::digest_claim("ladigest", Bus::LevelsHash),
         ];
+        specs.extend(
+            [BVAR, FVAR, SORT, CONST, APP, LAM, PI, LET, PROJ, NAT, STR].map(judgment::open_hash),
+        );
+        for kind in 1..=5 {
+            specs.push(judgment::opening(true, kind));
+            specs.push(judgment::opening(false, kind));
+        }
         specs.extend((0..4).map(expression_air));
         specs.extend((AXIOM..=QUOT_IND).map(boundary::import_opening));
         specs.extend([BVAR, SORT, CONST, APP, LAM, PI, LET, PROJ].map(hash_air::expression_hash));

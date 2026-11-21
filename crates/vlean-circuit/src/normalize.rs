@@ -116,21 +116,6 @@ pub(crate) fn digest(d: vlean_cert::Digest) -> Result<vlean_hash::Digest> {
 }
 
 pub(crate) fn certificate(mut cert: Certificate) -> Result<Certificate> {
-    if let Some(boundary) = cert.boundary.take() {
-        // Width validation has already checked that the legacy lists were empty.
-        for entry in boundary.imports {
-            let vlean_cert::ImportEntry::Declaration(import) = entry else {
-                eyre::bail!("judgment boundary certificates require the G2 kernel circuit");
-            };
-            cert.imports.push(import);
-        }
-        for entry in boundary.exports {
-            let vlean_cert::ExportEntry::Declaration(slot) = entry else {
-                eyre::bail!("judgment boundary certificates require the G2 kernel circuit");
-            };
-            cert.exports.push(slot);
-        }
-    }
     let ex = pack(&mut cert.stores.expressions, 4, |e| arity(&e.node))?;
     let lv = pack(&mut cert.stores.levels, 1, |_| 0)?;
     let ea = pack(&mut cert.stores.expression_arrays, 1, |_| 0)?;
@@ -230,6 +215,34 @@ pub(crate) fn certificate(mut cert: Certificate) -> Result<Certificate> {
     }
     for export in &mut cert.exports {
         *export = id(&sl, *export)?;
+    }
+    if let Some(boundary) = &mut cert.boundary {
+        let remap = |j: &mut vlean_cert::Judgment| -> Result<()> {
+            let m = if j.kind == vlean_cert::JudgmentKind::LvlLeq {
+                &lv
+            } else {
+                &ex
+            };
+            j.left = id(m, j.left)?;
+            j.right = id(m, j.right)?;
+            Ok(())
+        };
+        for item in &mut boundary.imports {
+            match item {
+                vlean_cert::ImportEntry::Declaration(i) => {
+                    i.slot = id(&sl, i.slot)?;
+                    catalog()
+                        .validate_import_shape(&cert.slots.rows[i.slot as usize].node.kind, i)?;
+                }
+                vlean_cert::ImportEntry::Judgment { opening, .. } => remap(opening)?,
+            }
+        }
+        for item in &mut boundary.exports {
+            match item {
+                vlean_cert::ExportEntry::Declaration(slot) => *slot = id(&sl, *slot)?,
+                vlean_cert::ExportEntry::Judgment { opening, .. } => remap(opening)?,
+            }
+        }
     }
     for rule in &mut cert.rules {
         catalog().validate_rule_shape(rule)?;

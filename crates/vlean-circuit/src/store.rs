@@ -387,6 +387,11 @@ pub(crate) fn slot_air() -> Spec {
     let im = s.and(v.clone(), imported);
     let adm = v.clone() - im.clone();
     s.lookup(Bus::Imported, [id.clone()], im);
+    for kind in [IND, CTOR, REC] {
+        let member = s.is_zero(&adm, slot.kind.clone() - c(kind));
+        let gate = s.and(adm.clone(), member);
+        s.lookup(Bus::BatchMode, [c(0)], gate);
+    }
     s.lookup(Bus::Admitted, [id.clone(), slot.rank], adm);
     s.provide(Bus::Slot, std::iter::once(id).chain(row), v);
     s

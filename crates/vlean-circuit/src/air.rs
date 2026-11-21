@@ -165,6 +165,10 @@ pub(crate) enum Bus {
     StringScalar,
     StringList,
     StringExpansion,
+    OpenExprHash,
+    JudgmentImport,
+    JudgmentExport,
+    BatchMode,
 }
 
 impl Bus {

@@ -13,6 +13,7 @@ pub(crate) use direct::DirectBlock;
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub(crate) enum Node {
     Expr(Id),
+    Open(Id),
     Level(Id),
     Levels(Id),
     Address(Id),
@@ -22,6 +23,7 @@ pub(crate) enum Node {
 pub(crate) struct Hashes<'a> {
     pub cert: &'a Certificate,
     pub values: FxHashMap<Node, Digest>,
+    pub slot_bounds: FxHashMap<Id, u64>,
     pub chains: FxHashMap<(Id, u64), (Digest, Digest)>,
     pub declarations: FxHashMap<Id, AddrInfo>,
     pub direct: Vec<DirectBlock>,
@@ -78,7 +80,7 @@ impl<'a> Hashes<'a> {
                 .map(|row| Node::Expr(row.id(4).expect("normalized expression id"))),
         );
         let mut values = FxHashMap::default();
-        for import in &cert.imports {
+        for import in cert.declaration_imports() {
             let slot = &cert.slots.rows[import.slot as usize].node;
             ensure!(
                 slot.role == SlotRole::Imported,
@@ -132,6 +134,7 @@ impl<'a> Hashes<'a> {
         }
         let mut hashes = Self {
             cert,
+            slot_bounds: FxHashMap::default(),
             values,
             chains: FxHashMap::default(),
             declarations: FxHashMap::default(),
@@ -243,6 +246,24 @@ impl<'a> Hashes<'a> {
                     hashes.values.contains_key(&Node::Address(id as Id)),
                     "slot lacks import opening"
                 );
+            }
+        }
+        if let Some(boundary) = &cert.boundary {
+            let inputs = boundary.imports.iter().filter_map(|item| match item {
+                vlean_cert::ImportEntry::Judgment { opening, .. } => Some(opening),
+                _ => None,
+            });
+            let outputs = boundary.exports.iter().filter_map(|item| match item {
+                vlean_cert::ExportEntry::Judgment { opening, .. } => Some(opening),
+                _ => None,
+            });
+            for j in inputs.chain(outputs) {
+                let node = if j.kind == vlean_cert::JudgmentKind::LvlLeq {
+                    Node::Level
+                } else {
+                    Node::Open
+                };
+                roots.extend([node(j.left), node(j.right)]);
             }
         }
         for root in roots {
@@ -603,29 +624,44 @@ impl<'a> Hashes<'a> {
                 }
                 children
             }
-            Node::Expr(id) => match *self.expr(id) {
-                ExprNode::Bvar { .. } => vec![],
-                ExprNode::Fvar { .. } => {
-                    return Err(eyre!("free variable has no expression digest"))
+            Node::Expr(id) | Node::Open(id) => {
+                let open = matches!(node, Node::Open(_));
+                let e = if open { Node::Open } else { Node::Expr };
+                match *self.expr(id) {
+                    ExprNode::Sort { .. }
+                    | ExprNode::Nat { .. }
+                    | ExprNode::Str { .. }
+                    | ExprNode::Bvar { .. }
+                        if open =>
+                    {
+                        vec![Node::Expr(id)]
+                    }
+                    ExprNode::Fvar { ty, .. } if open => vec![e(ty)],
+                    ExprNode::Bvar { .. } => vec![],
+                    ExprNode::Fvar { .. } => {
+                        return Err(eyre!("free variable has no expression digest"))
+                    }
+                    ExprNode::Sort { level } => vec![Node::Level(level)],
+                    ExprNode::Const { slot, levels } => {
+                        vec![Node::Address(slot), Node::Levels(levels)]
+                    }
+                    ExprNode::App { function, argument } => {
+                        vec![e(function), e(argument)]
+                    }
+                    ExprNode::Lam { domain, body } | ExprNode::Pi { domain, body } => {
+                        vec![e(domain), e(body)]
+                    }
+                    ExprNode::Let { ty, value, body } => {
+                        vec![e(ty), e(value), e(body)]
+                    }
+                    ExprNode::Proj {
+                        structure, target, ..
+                    } => {
+                        vec![Node::Address(structure), e(target)]
+                    }
+                    ExprNode::Nat { .. } | ExprNode::Str { .. } => vec![],
                 }
-                ExprNode::Sort { level } => vec![Node::Level(level)],
-                ExprNode::Const { slot, levels } => vec![Node::Address(slot), Node::Levels(levels)],
-                ExprNode::App { function, argument } => {
-                    vec![Node::Expr(function), Node::Expr(argument)]
-                }
-                ExprNode::Lam { domain, body } | ExprNode::Pi { domain, body } => {
-                    vec![Node::Expr(domain), Node::Expr(body)]
-                }
-                ExprNode::Let { ty, value, body } => {
-                    vec![Node::Expr(ty), Node::Expr(value), Node::Expr(body)]
-                }
-                ExprNode::Proj {
-                    structure, target, ..
-                } => {
-                    vec![Node::Address(structure), Node::Expr(target)]
-                }
-                ExprNode::Nat { .. } | ExprNode::Str { .. } => vec![],
-            },
+            }
             Node::Level(id) => match *self.level(id) {
                 LevelNode::Zero | LevelNode::Param { .. } => vec![],
                 LevelNode::Succ { level } => vec![Node::Level(level)],
@@ -750,33 +786,61 @@ impl<'a> Hashes<'a> {
                     _ => *e(id),
                 }
             }
-            Node::Expr(id) => match *self.expr(id) {
-                ExprNode::Bvar { index } => hash::expr_bvar(index)?,
-                ExprNode::Fvar { .. } => unreachable!(),
-                ExprNode::Sort { level } => hash::expr_sort(l(level)),
-                ExprNode::Const { slot, levels } => hash::expr_const(
-                    &self.values[&Node::Address(slot)],
-                    &self.values[&Node::Levels(levels)],
-                ),
-                ExprNode::App { function, argument } => hash::expr_app(e(function), e(argument)),
-                ExprNode::Lam { domain, body } => hash::expr_lam(e(domain), e(body)),
-                ExprNode::Pi { domain, body } => hash::expr_pi(e(domain), e(body)),
-                ExprNode::Let { ty, value, body } => hash::expr_let(e(ty), e(value), e(body)),
-                ExprNode::Proj {
-                    structure,
-                    index,
-                    target,
-                } => hash::expr_proj(&self.values[&Node::Address(structure)], index, e(target))?,
-                ExprNode::Nat { ref digits } => {
-                    ensure!(
-                        digits.last() != Some(&0)
-                            && digits.iter().all(|&d| d < 1 << hash::NAT_BASE_BITS),
-                        "natural literal digits are not canonical"
-                    );
-                    hash::expr_nat_digits(digits)?
+            Node::Expr(id) | Node::Open(id) => {
+                let open = matches!(node, Node::Open(_));
+                if open {
+                    let deps = self.children(node)?;
+                    let bound = deps
+                        .iter()
+                        .filter_map(|n| match *n {
+                            Node::Open(child) => Some(self.slot_bounds[&child]),
+                            Node::Address(slot) => {
+                                Some(match self.cert.slots.rows[slot as usize].node.role {
+                                    SlotRole::Imported => 0,
+                                    SlotRole::Admitted { rank } => rank,
+                                })
+                            }
+                            _ => None,
+                        })
+                        .max()
+                        .unwrap_or(0);
+                    self.slot_bounds.insert(id, bound);
                 }
-                ExprNode::Str { ref value } => hash::expr_str(value)?,
-            },
+                let e = |id| &self.values[&if open { Node::Open(id) } else { Node::Expr(id) }];
+                let l = |id| &self.values[&Node::Level(id)];
+                match *self.expr(id) {
+                    ExprNode::Fvar { level, ty } if open => hash::expr_fvar(level, e(ty))?,
+                    ExprNode::Bvar { index } => hash::expr_bvar(index)?,
+                    ExprNode::Fvar { .. } => unreachable!(),
+                    ExprNode::Sort { level } => hash::expr_sort(l(level)),
+                    ExprNode::Const { slot, levels } => hash::expr_const(
+                        &self.values[&Node::Address(slot)],
+                        &self.values[&Node::Levels(levels)],
+                    ),
+                    ExprNode::App { function, argument } => {
+                        hash::expr_app(e(function), e(argument))
+                    }
+                    ExprNode::Lam { domain, body } => hash::expr_lam(e(domain), e(body)),
+                    ExprNode::Pi { domain, body } => hash::expr_pi(e(domain), e(body)),
+                    ExprNode::Let { ty, value, body } => hash::expr_let(e(ty), e(value), e(body)),
+                    ExprNode::Proj {
+                        structure,
+                        index,
+                        target,
+                    } => {
+                        hash::expr_proj(&self.values[&Node::Address(structure)], index, e(target))?
+                    }
+                    ExprNode::Nat { ref digits } => {
+                        ensure!(
+                            digits.last() != Some(&0)
+                                && digits.iter().all(|&d| d < 1 << hash::NAT_BASE_BITS),
+                            "natural literal digits are not canonical"
+                        );
+                        hash::expr_nat_digits(digits)?
+                    }
+                    ExprNode::Str { ref value } => hash::expr_str(value)?,
+                }
+            }
             Node::Level(id) => match *self.level(id) {
                 LevelNode::Zero => hash::level_zero(),
                 LevelNode::Param { index } => hash::level_param(index)?,

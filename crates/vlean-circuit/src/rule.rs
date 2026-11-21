@@ -31,6 +31,9 @@ pub(crate) fn build(schema: &RuleSchema) -> Option<Spec> {
     }
     let mut s = Spec::new(rule, 0);
     let g = s.valid.clone();
+    if matches!(rule, "adm-family-block" | "adm-nested-block") {
+        s.lookup(Bus::BatchMode, [c(0)], g.clone());
+    }
     let mut scalars = BTreeMap::new();
     for (name, kind) in &schema.fields {
         if matches!(kind, FieldType::Digest | FieldType::Digests) {
