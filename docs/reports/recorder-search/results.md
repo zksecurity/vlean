@@ -6,11 +6,11 @@ replay. The fit column uses both initial screens and the four deadline retries w
 original G4 recording group, baseline port measurement and new recording. The G4 load was logged at group start. Each NDJSON record also
 contains the five- and fifteen-minute loads.
 
-| Unit | Lean ms | Port ms | G4 s | New emit s | Rows | Replay | 1-min load (G4 group / port / new) | Current fit |
+| Unit | Lean ms | Port ms | G4 s | New emit s | Rows | Replay | 1-min load (G4 group / port / new) | Fit (G4 cutter or G6 deadline retry) |
 |---:|---:|---:|---:|---:|---:|---|---|---|
 | 3564 | 30.17 | 45.95 | ≥240 | 5.365 | 402806 | equal core | 2.95 / 4.65 / 3.43 | 4 K pieces |
 | 3566 | 47.95 | 99.53 | ≥240 | 11.678 | 823084 | equal core | 2.95 / 4.65 / 3.43 | cut search deadline |
-| 3679 | 8.21 | 18.43 | ≥240 | — | — | private memory at 22.67 s | 2.32 / 4.65 / 3.43 | private-mib |
+| 3679 | 8.21 | 18.43 | ≥240 | — | — | private memory at 22.67 s | 2.32 / 4.65 / 3.43 | retained certificate exceeds size caps |
 | 4275 | 1.09 | 2.55 | ≥240 | 0.329 | 12808 | equal core | 2.32 / 5.88 / 3.37 | one K |
 | 4285 | 1.95 | 4.44 | ≥240 | 0.429 | 24930 | equal core | 2.32 / 5.88 / 3.37 | one K |
 | 4321 | 23.13 | 38.21 | ≥240 | 4.146 | 265532 | equal core | 2.95 / 5.61 / 3.37 | 2 K pieces |
@@ -27,6 +27,8 @@ contains the five- and fifteen-minute loads.
 | 56673 | 5.54 | 12.26 | ≥240 | 0.893 | 3997 | equal core | 2.19 / 6.43 / 3.45 | one K |
 
 The 16 completed emissions took 61–240 times their measured port decision interval. Each result carries a checked derivation with 2,379–823,084 rule rows.
+
+The independent verifier raised the limits for 3679 to 8 GiB private memory and 8,388,608 live rows. It recorded 2,455,939 rows in 50 s at 6.39 GB peak and replayed with equal import and export cores. Memory tracked the retained certificate. The measured size exceeds both standard recorder budgets, including the 2,097,152-row cap. The cutter also exhausted its 8 GiB scope. The standard-budget classification remains a failure. [Verifier’s measurement, §G](../reviews/g6-independent-verification.md).
 
 ## G4 cut-search deadlines
 

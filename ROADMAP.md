@@ -382,15 +382,24 @@ full Init proof or a multi-hour scan.
   their deltas, planning cost and remaining limits in DESIGN §10.24.
   Completed 2026-11-21. Sixteen of 17 formerly timed-out declarations now
   record and replay with equal cores. Seven fit whole and seven split. Two
-  reach the cut deadline. Unit 3679 reaches the recorder memory cap while
-  reducing a recursor major. All 30 control recordings match the earlier bytes.
+  reach the cut deadline. Unit 3679 reaches the recorder size limits. At raised caps the
+  verifier recorded 2,455,939 rows in 50 s at 6.39 GB peak, replayed equal
+  cores, and exhausted the separate 8 GiB cut scope. All 30 control recordings match the earlier bytes.
   The evidence floor is 4,071 (+20), the conditional projection is 52,316
   (+1,622, Jeffreys 95% interval 47,107–53,970), and 1,683 were actually
-  proved and joined from E (+0). The median draw costs 97.45 proof hours
-  and 127.46 h end to end, including 8.21 h of additional planning.
+  proved and joined from E (+0). One donor draw gives 9,111 proofs. Resampling per stratum gives
+  6,512–11,905 (median 8,669), about 97 proof-hours (75–124) and about
+  127 h end to end (roughly 100–160), including 8.21 h of additional planning.
   [Measurements](docs/reports/recorder-search/results.md),
   [count](docs/reports/judgment-split/count.json) and
   [review dispositions](docs/reports/reviews/g6-dispositions.md).
+
+Open follow-ups, all unstarted
+
+- [ ] Reduce recording time on the recovered units. Emission still costs 61–240 times the port's decision time.
+- [ ] Investigate cut search on 3566 and 7993 and the cutter's memory use on 3679.
+- [ ] Measure the remaining 3,920 untried capped units.
+- [ ] A strict `Init` root run is the owner's decision. No run is planned.
 
 ## Phase A. One theorem, end to end (naive)
 

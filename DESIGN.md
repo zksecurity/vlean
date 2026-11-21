@@ -7168,17 +7168,25 @@ pinned importer with equal cores. Seven fit one K proof. Seven split into two to
 Units 3566 and 7993 still reach the 120 s cut-search deadline. Two of the
 successful splits needed the revised selector, including 3564, the former
 deadline with 4,623 downstream names in the G4 single-blocker scenario.
-Unit 3679 reaches the 3,072 MiB recorder limit during recorded iota. On a
-sampled repeat all 100 final CPU samples were under that attempt and 65
-included substitution while reducing the major premise. No new rule follows
-from this observation. All 30 control certificates matched their stored bytes.
+Unit 3679 exceeds the recorder's size budgets. The verifier raised the
+private-memory limit to 8 GiB and the live-row limit to 8,388,608. Emission
+took 50 s and retained 2,455,939 rule rows at a sampled peak of 6.39 GB.
+Replay matched the pinned import and export cores. Memory tracked the retained
+derivation, whose row count alone exceeds the standard 2,097,152-row cap.
+The cutter exhausted its separate 8 GiB memory scope on that certificate.
+The count retains the failure under the standard 3,072 MiB recorder cap.
+[Independent verification, §G](docs/reports/reviews/g6-independent-verification.md).
+
+All 30 control certificates matched their stored bytes.
 [Per-unit results and loads](docs/reports/recorder-search/results.md),
 [control comparisons](docs/reports/recorder-search/controls.md) and
 [memory-limit samples](docs/reports/recorder-search/memory-limit.ndjson).
 
 The revised selector evaluated one top-ranked provider per scale before
 trying neighbouring alternatives. With exact replay, sizing and glue-back,
-the three original cut deadlines all fit. Among forty new fixed-seed draws
+the three original cut deadlines all fit. On the verifier’s run, 18394 took
+108 s, only 12 s inside the 120 s deadline. Its classification is sensitive
+to host load. Among forty new fixed-seed draws
 from the prior failure strata, sixteen of twenty long failures and fourteen
 of twenty short failures fit. The other ten reached four cut deadlines and
 five recorder private-memory limits, or exited during emission (one unit).
@@ -7224,17 +7232,22 @@ other unit fits, the six current cut deadlines block 5,152 names and the
 six recorder memory limits block 3,596. Their closures can overlap.
 [Count and input identities](docs/reports/judgment-split/count.json).
 
-The median G6 draw has 1,861 logical batches and **9,111 proofs**. Applying
-the measured packing factor of 0.83 to summed singleton inputs and the G6
-singleton factor of 1.06 gives **97.45 proof hours and 127.46 h end to end**.
-The additional planning allowance is 8.21 h, down from 8.84 h on the
-recalibrated G4 draw. Cut search and glue rise from 1.60 to 4.60 h as
-more units split. Excess singleton recording falls from 6.69 to 3.04 h.
-The rest of the allowance covers per-unit planning. Applying the verifier's
-1.30–1.45 packed-layout multipliers directly gives 10,085–10,759 proofs
-and 143.61–152.85 h end to end. Both estimates use observed piece costs
-as donors for unmeasured recoveries. They cost a projected population.
-[Cost and sensitivity calculations](docs/reports/judgment-split/count.json).
+For the projected population of 52,316, one draw of costs borrowed from
+measured units gives 1,861 logical batches and **9,111 proofs**. Resampling
+each stratum's donor pool gives **6,512–11,905 proofs**, with median 8,669
+over 30 fixed seeds. The single draw costs about **97 proof-hours (75–124)**
+and **127 hours end to end (roughly 100–160)**. The time ranges use the
+second through twenty-ninth ordered results and hold the additional planning
+allowance fixed. The proof-count range uses all thirty results.
+The cost rose from G4 because the projected population includes more recovered
+units whose borrowed costs require more pieces (1,654 to 2,679 K jobs), while
+the 250,000-row cap governs placement in all 17 measured calibration batches.
+Their cell counts fit below the ceiling. The packing factor is 0.83 on summed
+singleton inputs and the singleton factor is 1.06. Additional planning falls
+from 8.84 to 8.21 h, including 4.60 h for cut search and glue and 3.04 h for
+excess singleton recording.
+[Cost and fixed-seed draws](docs/reports/judgment-split/count.json) and
+[independent cost calculation](docs/reports/reviews/g6-independent-verification.md).
 
 ## 11. Witness generation
 
