@@ -77,3 +77,17 @@ test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fin
 test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.42s
+
+G4 verification follow-up at ff24a8e, production programs unchanged
+Command: cargo test --locked --release -p vlean-circuit -p vlean-refcheck judgment_boundary
+Command: cargo test --locked --release -p vlean-join judgment_boundary_production_key_pins
+Dispatch load 3.79 2.39 2.17 2/577 1069738
+test tests::judgment_boundary::direct::judgment_boundary_open_expression_bound_reaches_the_range_table ... ok
+test result: ok. 48 passed; 0 failed; 1 ignored; 0 measured; 133 filtered out; finished in 47.52s
+test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 15 filtered out; finished in 0.45s
+test tests::judgment_boundary_production_key_pins ... ok
+
+Command: cargo test --release -p vlean-plan cut::tests
+Loads at start and end of the serialized cut-control and test run: 2.82 2.73 3.08 3/576 1057197 / 2.17 1.91 2.50 1/597 1061117
+test cut::tests::cut_recorded_phase_a_derivations ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 22 filtered out; finished in 2.66s
