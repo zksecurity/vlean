@@ -160,3 +160,14 @@ Cargo path-package products from the historical comparison. The disposable
 source snapshots are `target/g-run/g3/g2-plan-source/` and
 `target/g-run/g3/mutation-source/`. The other acceptance logs and proof run
 directories contain the observations cited above.
+
+The final `cargo test -p vlean-plan -p vlean-verify` run passed 30 tests.
+The separately run production split test is its only ignored test. The
+nonempty target and outer timer lines were
+
+```text
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 103.61s
+test result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 296.82s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 48.53s
+elapsed=451.09 peak_kib=4189464
+```
