@@ -293,3 +293,41 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
 elapsed_seconds=2324.06 exit=0
 ```
+
+## Independent verification at 6ffce7c
+
+The coordinator accepted G1 with changes to the fixtures and the paper
+argument. The trusted replay algorithm passed the independent check.
+[Independent report, unedited](g1-independent-verification.md).
+
+| Finding | Resolution in G2 |
+|---|---|
+| T1 | The committed sparse-id producer for throughDelta and its Rust test exercise Red and DefEq cuts. The DefEq consumer contains none of the producer's digest, red-delta, defeq-red or defeq-symm rows. It checks its own declaration at shifted ranks. Glue matches the imported triple, maps the slot, type, value, constant head and level array into the consumer store, translates the rule fields and restores the positive-rank premise. The native checker and K debugger accept the independent pieces and the glued declarations and compare the complete output triples with the recorded declaration. |
+| T2 | The carried-type negative hashes the actual type, with its slot inside a closed Pi. Both the private-shadow and block-self-type cases use the recorded type digest and the honest judgment core. Direct, empty, family and nested block controls use an independent LvlLeq(0,0), derived by leq-zero for the export. Results of repeated single-check mutations appear below. |
+| T3 | The codec test passes mixed magic followed by a body with no boundary. The imported-slot membership test after Boundary::new is an equivalent mutation, as is the completed-admission lookup after the all-slots check. |
+| T4 | The two-local fixture checks and imports y : x with x itself a local carrying a type. The rank fixture places the slot under a closed Pi in an open operand. A recorded eta derivation supplies an open red-app provider and a defeq-red consumer. All three run in native replay and the K debugger. |
+| T5 | The Python checker explicitly raises ValueError for a free variable outside judgment mode. Previously its final unknown-kind branch raised a generic ValueError. The vector runner still agrees on all 164 expected fields. |
+| W1 | DESIGN §8.14.3 identifies the rules §3.10 LInstS level-equivalence lemma and the pre-existing use in cross-batch declaration proofs. Compatible slot witnesses and cuts of one recording have a single-store realization. Question 24 retains the stronger mixed-interface representation statement. G3 checks one core per shared address in each split plan. |
+| W2 | Appendix A row 92 contains the owner's quotation. The note about row 56 follows the table under coordinator attribution. |
+| C1 | Both replay and K accept a reached ordinary declaration admitted strictly below the provider, whether or not that batch selects it for export. The consumer must authenticate the declaration separately. DESIGN §8.14 states both obligations. |
+
+### Revised mutation results
+
+These rows amend the mutation table above. Each source mutation ran in the
+scratch native package, against the revised fixture and its honest core.
+
+| Mutation | Test | Observation |
+|---|---|---|
+| M3, omit the FVAR type child from the slot walk | slot_in_carried_type_needs_strictly_prior_admission | The invalid import passed replay. The test failed at unwrap_err on Ok(CheckedBatch). |
+| M5, omit admitted block-member slots from the exclusion predicate | both_boundary_directions_exclude_block_admissions | The direct block with an unrelated judgment passed replay. The test failed at unwrap_err on Ok(CheckedBatch). |
+| Disable the complete block exclusion predicate | private_shadow_and_block_self_types_cannot_cross_a_boundary | The honest-core nested negative passed replay. Both the seal and slot predicates apply to this complete block. |
+| U4, permit mixed magic with no boundary | judgment_boundary codec tests | The committed fixture checks the explicit representation refusal. |
+| U6 and U9 | Slot presence and completed admission | Equivalent single deletions on reachable native states. Boundary::new and the complete admitted-slot pass supply the respective facts. |
+| U7, omit the explicit loose-bvar guard | Loose operand fixtures | The review also observed a later core mismatch or missing provider. This diagnostic alone does not isolate the guard. K separately rejects a loose export trace. |
+| U8, omit replay's zero-offset guard | Expression judgment offsets | Defence in depth. The hash-header constructor rejects the same input. K has literal zero expression offsets. |
+| Omit the nested-template early free-variable tests | TemplateAbsent and both matched operands | Defence in depth. The closed expression hasher independently refuses the free variable. |
+
+The G2 acceptance run passed 98 native tests. The scratch logs for the first
+three mutation reruns are `target/g-run/g2/slot_in_carried_type_needs_strictly_prior_admission.mutation.log`,
+`both_boundary_directions_exclude_block_admissions.mutation.log` and
+`nested-block.mutation.log` in the same directory.
