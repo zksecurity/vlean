@@ -27,3 +27,15 @@ contains the five- and fifteen-minute loads.
 | 56673 | 5.54 | 12.26 | ≥240 | 0.893 | 3997 | equal core | 6.43 / 3.45 | one K |
 
 The 16 completed emissions took 61–240 times their measured port decision interval. Each result carries a checked derivation with 2,379–823,084 rule rows.
+
+## G4 cut-search deadlines
+
+Each original G4 cut search stopped at 120 s. Each new screen used the same row and memory limits and checked the glued declaration core. The load column gives the 1-minute averages for old emission, new emission and new cut at dispatch.
+
+| Unit | Lean ms | Port ms | Old emit s | New emit s | Rows | New cut and sizing s | Fit | Load |
+|---:|---:|---:|---:|---:|---:|---:|---|---|
+| 7302 | 19.53 | 32.46 | 63.33 | 5.75 | 385872 | 96.59 | 4 K pieces | 5.80 / 1.71 / 1.54 |
+| 18394 | 90.63 | 150.55 | 10.83 | 9.52 | 538877 | 107.06 | 5 K pieces | 5.80 / 1.71 / 1.20 |
+| 24423 | 18.49 | 28.97 | 40.16 | 4.04 | 324141 | 84.83 | 7 K pieces | 5.36 / 2.15 / 2.39 |
+
+The release cutter built with the selection change at f0f832f has SHA-256 c9e193380465106d4f41fa59046318f24172ea14283db26845083eb22ce75b99. The initial G6 screen of the 17 recorder deadlines used the G4 cutter c5a93a4eba0dabd203ca47819428579d0c6c720880bfc84b05c120d462958d23. Raw cutter receipts retain the dispatch loads, binary digests, piece layouts and row budgets.
