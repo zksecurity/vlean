@@ -453,6 +453,22 @@ def prune_estimate(pieces):
                 fits=max(items,path_rows)<=2**19)
 
 
+def save_sample(folder, results, recorder, finished=None):
+    started = datetime.datetime.strptime(folder.name,"%Y%m%dT%H%M%S%fZ").replace(tzinfo=datetime.timezone.utc)
+    end = finished or time.time()
+    for observation in recorder:
+        if "scan" in observation:
+            continue
+        summary = read((ROOT/observation["log"]).parent/"scan/summary.json")
+        observation["scan"] = {k:summary[k] for k in (
+            "command","commit","dirty","input_sha256","caps","workers","wall_seconds",
+            "peak_memory_bytes","unit_classes","load_start","load_end")}
+    save(REPORT/"sample.json.gz",dict(units=results,recorder=recorder,
+         started_utc=started.isoformat(),
+         finished_utc=datetime.datetime.fromtimestamp(end,datetime.timezone.utc).isoformat(),
+         total_wall_seconds_including_lock_waits=end-started.timestamp()))
+
+
 def packing(available, graph, units, outcomes):
     import collections
     import heapq
@@ -905,7 +921,7 @@ def main():
             save(folder/"sample-checkpoint.json",dict(units=results,recorder=recorder))
         units,graph = graph_inputs()
         add_replayed_dependencies(folder,graph,units,results)
-        save(REPORT/"sample.json.gz",dict(units=results,recorder=recorder))
+        save_sample(folder,results,recorder)
         return 0
     parser.error("select a measurement mode")
 
