@@ -1,0 +1,46 @@
+{
+  "26605": {
+    "index": 26605,
+    "recorder_caps": {
+      "live_rows": 2097152,
+      "private_mib": 3072,
+      "wall_seconds": 240
+    },
+    "costing": {
+      "exit": 143,
+      "seconds": 360.17917444201885,
+      "deadline_seconds": 360,
+      "scope_limit_mib": 8192,
+      "deadline_reached": true,
+      "peak_rss_kib": 2451000,
+      "log": "target/g-run/g4/20261121T053119248720Z/targets/26605/cut.log",
+      "tail": [
+        "replayed source: 439733 rows, 119479664 padded cells"
+      ]
+    },
+    "classification": "other failure",
+    "limiting_operation": "cut selection or glue"
+  },
+  "13263": {
+    "index": 13263,
+    "recorder_caps": {
+      "live_rows": 2097152,
+      "private_mib": 3072,
+      "wall_seconds": 240
+    },
+    "costing": {
+      "exit": 143,
+      "seconds": 360.2811168069602,
+      "deadline_seconds": 360,
+      "scope_limit_mib": 8192,
+      "deadline_reached": true,
+      "peak_rss_kib": 2250856,
+      "log": "target/g-run/g4/20261121T053119248720Z/targets/13263/cut.log",
+      "tail": [
+        "replayed source: 387588 rows, 114651844 padded cells"
+      ]
+    },
+    "classification": "other failure",
+    "limiting_operation": "cut selection or glue"
+  }
+}

@@ -486,6 +486,12 @@ def count_strict():
                  prune_estimate(len(o["native"]["pieces"]))["fits"]}
     fixed = (baseline-set(outcomes)) | successes
     prior = read(REPORT/"prefix.json")
+    interfaces = {}
+    for m in [b["measured"] for b in prior if "measured" in b]+[o["native"] for o in outcomes.values() if "native" in o]:
+        for addresses,commitments in [(m["imports"],m["import_cores"]),(m["exports"],m["export_cores"])]:
+            for addr,core in zip(addresses,commitments,strict=True):
+                if interfaces.setdefault(tuple(addr),tuple(core)) != tuple(core):
+                    raise ValueError("incompatible core at a shared declaration address")
     cores, evidenced = set(),set()
     for b in sorted((b for b in prior if "measured" in b),key=lambda b:b["batch"]):
         m = b["measured"]
@@ -598,6 +604,7 @@ def count_strict():
                   projected=predicted,conditional_95_predictive_interval=[predictions[25][0],predictions[974][0]],
                   static_upper_all_untried_fit=sum(weights.values()),projected_cost=projected_cost,
                   namespace_sensitivity=dict(median=clustered[250],interval=[clustered[12],clustered[487]]),
+                  current_interface_addresses=len(interfaces),untried_capped=len(ids),
                   evidenced_in_hard_plans=members(planned),actually_proved_joined_init=len(proved),modeled_with_measured_blockers=members(measured_graph),
                   modeled_with_whole_recoveries=members(current_whole),classes=dict(collections.Counter(o["classification"] for o in outcomes.values())),
                   repacked_measured_scenario=estimate_cost(groups),

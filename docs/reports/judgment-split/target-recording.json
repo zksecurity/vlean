@@ -1,0 +1,104 @@
+{
+  "schema": 2,
+  "shard_index": 0,
+  "shard_count": 1,
+  "working_set_mib": 12288,
+  "cgroup_limit_bytes": "15032385536",
+  "command": "python3 /root/vlean/scripts/coverage.py /root/vlean/target/c3-native-init.ndjson /root/vlean/target/g-run/g4/20261121T053119248720Z/targets/scan --indices /root/vlean/target/g-run/g4/20261121T053119248720Z/targets/indices.json --keep /root/vlean/target/g-run/g4/20261121T053119248720Z/targets/certs --max-rows 2097152 --private-mib 3072 --seconds 240 --jobs 3 --working-set-mib 12288 --delegated-memory",
+  "commit": "228570589d25754af640300c45a9c0600f695454",
+  "dirty": true,
+  "load_start": [
+    27.9951171875,
+    22.4697265625,
+    14.22802734375
+  ],
+  "load_end": [
+    21.46923828125,
+    21.6728515625,
+    14.671875
+  ],
+  "input_sha256": "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba",
+  "declarations": 3,
+  "units": 3,
+  "classes": {
+    "ok": 3,
+    "uncovered": 0,
+    "recorder-defect": 0,
+    "replay-reject": 0,
+    "resource-limit": 0,
+    "kernel-reject": 0,
+    "not-attempted": 0,
+    "air-reject": 0
+  },
+  "unit_classes": {
+    "ok": 3,
+    "uncovered": 0,
+    "recorder-defect": 0,
+    "replay-reject": 0,
+    "resource-limit": 0,
+    "kernel-reject": 0,
+    "not-attempted": 0,
+    "air-reject": 0
+  },
+  "sub_classes": {
+    "ok": 3
+  },
+  "refused_steps": {},
+  "observed_steps": {
+    "ok": {
+      "Nat.succ": 2,
+      "beq": 2,
+      "gcd": 2,
+      "mul": 2,
+      "sub": 2,
+      "div": 1
+    }
+  },
+  "theorem_unfold_names": [],
+  "examples": {
+    "ok": [
+      "_private.Init.Data.String.Lemmas.Pattern.Basic.0.String.Slice.Pattern.Model.isLongestMatchAt_iff_isLongestMatchAt_ofSliceFrom._proof_1_2",
+      "Lean.Grind.Config.mk.injEq",
+      "_private.Init.Data.List.Sort.Impl.0.List.MergeSort.Internal.splitRevInTwo'_snd._proof_1_2"
+    ]
+  },
+  "native_checked": 3,
+  "needs_theorem_unfolding": 0,
+  "workers": 3,
+  "rule_rows": {
+    "median": 387588,
+    "p99": 439733,
+    "maximum": 439733
+  },
+  "largest_store_rows": {
+    "median": 179167,
+    "p99": 202411,
+    "maximum": 202411
+  },
+  "largest_units": [
+    {
+      "name": "_private.Init.Data.List.Sort.Impl.0.List.MergeSort.Internal.splitRevInTwo'_snd._proof_1_2",
+      "rule_rows": 439733,
+      "largest_store": 202411
+    },
+    {
+      "name": "_private.Init.Data.String.Lemmas.Pattern.Basic.0.String.Slice.Pattern.Model.isLongestMatchAt_iff_isLongestMatchAt_ofSliceFrom._proof_1_2",
+      "rule_rows": 387588,
+      "largest_store": 179167
+    },
+    {
+      "name": "Lean.Grind.Config.mk.injEq",
+      "rule_rows": 204256,
+      "largest_store": 142676
+    }
+  ],
+  "wall_seconds": 85.168,
+  "load_seconds": 16.394,
+  "peak_memory_bytes": 3234172928,
+  "memory_method": "cgroup memory.peak including charged cache and kernel memory",
+  "caps": {
+    "live_rows": 2097152,
+    "wall_seconds": 240,
+    "private_mib": 3072
+  }
+}
