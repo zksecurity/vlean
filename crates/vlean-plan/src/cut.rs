@@ -336,11 +336,11 @@ fn split_measured(
                 start.elapsed().as_secs_f64()
             );
         }
-        let (c, checked) = d.materialize(admitted, &remaining)?;
         let fits = |cost: &Cost| {
             cost.rows <= budget.rows && Budget::padded_mib(cost.padded_cells) <= budget.memory_mib
         };
         if remaining.len() as u64 <= budget.rows {
+            let (c, checked) = d.materialize(admitted, &remaining)?;
             let cost = measure(&c)?;
             if fits(&cost) && (!pieces.is_empty() || source.rules.len() as u64 <= budget.rows) {
                 ensure!(
@@ -366,9 +366,11 @@ fn split_measured(
         let mut best = None;
         let mut smallest: Option<(usize, BTreeSet<usize>)> = None;
         let mut shortlist = Vec::new();
+        let mut runners_up = Vec::new();
         // Large trees may have thousands of tiny equality providers between
-        // successive substantial cuts. Try eight candidates near half of
-        // the remaining work before sampling the original provider order.
+        // successive substantial cuts. Compare the highest-ranked candidate
+        // at each scale first. Adjacent providers often have nearly equal
+        // cones and each exact measurement can rebuild the whole consumer.
         if candidates.len() > 4096 && source.rules.len() as u64 > budget.rows {
             let exclusive = d.exclusive_sizes(&remaining);
             let inclusive = d.cone_sizes();
@@ -387,7 +389,9 @@ fn split_measured(
                         i,
                     )
                 });
-                shortlist.extend(options.into_iter().take(2));
+                let mut ranked = options.into_iter();
+                shortlist.extend(ranked.next());
+                runners_up.extend(ranked.next());
             }
         }
         let sampled = candidates
@@ -396,7 +400,7 @@ fn split_measured(
             .copied()
             .collect::<Vec<_>>();
         let mut tried_rows = BTreeSet::new();
-        for group in [&shortlist, &sampled, &candidates] {
+        for group in [&shortlist, &runners_up, &sampled, &candidates] {
             for &i in group {
                 if !tried_rows.insert(i) {
                     continue;
@@ -426,7 +430,8 @@ fn split_measured(
                 d.published.insert(i, core);
                 let residual = d.region(admitted);
                 let saved = remaining.len() - residual.len();
-                let final_cells = if shortlist.contains(&i) && residual.len() as u64 <= budget.rows
+                let final_cells = if (shortlist.contains(&i) || runners_up.contains(&i))
+                    && residual.len() as u64 <= budget.rows
                 {
                     let (admission, _) = d.materialize(admitted, &residual)?;
                     let residual_cost = measure(&admission)?;
@@ -458,6 +463,7 @@ fn split_measured(
             }
         }
         let Some((_, i, core, piece)) = best else {
+            let (c, _) = d.materialize(admitted, &remaining)?;
             let cost = measure(&c)?;
             if let Some((i, region)) = smallest {
                 let (op, _) = d.materialize(i, &region)?;
