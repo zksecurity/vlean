@@ -15,12 +15,22 @@ use vlean_spike::{
 };
 
 fn main() -> Result<()> {
-    let args = std::env::args().skip(1).collect::<Vec<_>>();
-    ensure!(
-        (2..=3).contains(&args.len()),
-        "usage: judgment_cut CERT ROWS|quarter [--prove-largest]"
-    );
-    let path = Path::new(&args[0]);
+    let mut args = std::env::args().skip(1);
+    let usage = "usage: judgment_cut CERT ROWS|quarter [--memory-mib MIB] [--prove-largest]";
+    let file = args.next().ok_or_else(|| eyre::eyre!(usage))?;
+    let row_arg = args.next().ok_or_else(|| eyre::eyre!(usage))?;
+    let mut memory_mib = 10240;
+    let mut proof = false;
+    while let Some(flag) = args.next() {
+        match flag.as_str() {
+            "--prove-largest" => proof = true,
+            "--memory-mib" => {
+                memory_mib = args.next().ok_or_else(|| eyre::eyre!(usage))?.parse()?
+            }
+            _ => eyre::bail!("{usage}"),
+        }
+    }
+    let path = Path::new(&file);
     let c = Certificate::read(
         BufReader::new(File::open(path)?),
         if path.extension().is_some_and(|s| s == "bin") {
@@ -30,23 +40,15 @@ fn main() -> Result<()> {
         },
         1 << 30,
     )?;
-    let rows = if args[1] == "quarter" {
+    let rows = if row_arg == "quarter" {
         (c.rules.len() as u64).div_ceil(4)
     } else {
-        args[1].parse()?
+        row_arg.parse()?
     };
-    let proof = args.get(2).is_some_and(|s| s == "--prove-largest");
     let costs = KernelCosts::new();
     let full = costs.measure(&c)?;
     let start = Instant::now();
-    let pieces = split(
-        &c,
-        Budget {
-            rows,
-            memory_mib: 10240,
-        },
-        &costs,
-    )?;
+    let pieces = split(&c, Budget { rows, memory_mib }, &costs)?;
     let cut_seconds = start.elapsed().as_secs_f64();
     let certs = pieces.iter().map(|p| &p.certificate).collect::<Vec<_>>();
     let combined = glue(&certs)?;
@@ -89,7 +91,7 @@ fn main() -> Result<()> {
     }
     println!(
         "{}",
-        json!({"source":args[0],"unsplit":full,"budget_rows":rows,"cut_seconds":cut_seconds,"pieces":samples})
+        json!({"source":file, "memory_mib":memory_mib,"unsplit":full,"budget_rows":rows,"cut_seconds":cut_seconds,"pieces":samples})
     );
     Ok(())
 }
