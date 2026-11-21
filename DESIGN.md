@@ -6996,8 +6996,8 @@ The three cut deadlines were
 7302 (385,872 source rows), 18394 (538,877) and 24423 (324,141). The last
 complete iteration reported 263,296, 444,721 and 264,764 remaining rows.
 The record for 18394 includes a second 120 s screen with the revised cutter.
-Longer or cheaper cut search would establish the next result for these
-three. No observed failure establishes a need for a new judgment kind.
+The G6 selector subsequently found fitting splits for all three within the
+same 120 s deadline (§10.24). No observed failure establishes a need for a new judgment kind.
 [Per-unit observations, caps, peers and elapsed times](docs/reports/judgment-split/sample.json.gz).
 
 **Strict coverage.** Current replay and fit evidenced **4,051 of 59,979**
@@ -7161,10 +7161,23 @@ two or three fitting pieces. Four reach the 120 s cut-search deadline.
 Unit 3679 reaches the 3,072 MiB recorder limit during recorded iota. On a
 sampled repeat all 100 final CPU samples were under that attempt and 65
 included substitution while reducing the major premise. No new rule follows
-from this observation. All 30 controls replayed with identical rule counts.
+from this observation. All 30 control certificates matched their stored bytes.
 [Per-unit results and loads](docs/reports/recorder-search/results.md),
 [control comparisons](docs/reports/recorder-search/controls.md) and
 [memory-limit samples](docs/reports/recorder-search/memory-limit.ndjson).
+
+The revised selector evaluated one top-ranked provider per scale before
+trying neighbouring alternatives. With exact replay, sizing and glue-back,
+the three original cut deadlines all fit. Among forty new fixed-seed draws
+from the prior failure strata, sixteen of twenty long failures and fourteen
+of twenty short failures fit. The other ten reached four cut deadlines and
+five recorder private-memory limits, or exited during emission (one unit).
+A separate uniform sample of fifty historical-only units reproduced every
+first-pass export root and rule count. All fifty fit one K. These observations
+enter the count with their actual native interfaces.
+[Cut and timing comparisons](docs/reports/recorder-search/results.md),
+[additional failure strata](docs/reports/recorder-search/extension.md) and
+[first-pass sample](docs/reports/recorder-search/first-pass.md).
 
 ## 11. Witness generation
 
