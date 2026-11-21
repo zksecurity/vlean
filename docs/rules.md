@@ -610,6 +610,8 @@ canonical for an honest one" of `DESIGN.md` section 8.9.
 `ku`, `kv` are small natural offsets (decision 35); `LvlLeq(u, v)` abbreviates
 `LvlLeq(u, 0, v, 0)`.
 
+Decision 95 defines validity of an exported judgment by finite derivability from constant facts of valid declarations in the catalog of the tree’s kernel key. The readings in the table, typed DefEq and structural support inclusion are corollaries of that derivability.
+
 The unsplit typing and conversion argument uses positional universe parameters
 as variables at a count covering every level in the finite derivation and in
 its support. LvlLeq quantifies over natural assignments. For Check and Infer
@@ -2785,6 +2787,15 @@ fixed the universe arities whenever the input is well typed.
 
 ## 10. Batch boundary
 
+At equal typed openings, substitute the producer's finite catalog derivation
+for the consumer's rank-zero judgment leaf. The interpretation preserves
+structural locals and the two pieces' valid declaration interfaces at each
+address. Ranks witness local decreases; the composed tree needs only
+well-foundedness. Ordinary rule checks apply identically to both provider
+sources. After all such substitutions, a declaration admission has the
+ordinary boundary-free judgment derivation to which the catalog argument
+applies. Only declarations may remain in a published root.
+
 **Declaration import rows** (section 8.11). Each row looks up `Slot(c, kind, u, t, v)`, holds a core and its
 opened fields (address, info, axiom-set digest, and the info's fields per `docs/hashing.md`), and
 is absorbed into the `imports` chain. It provides `ConstType(c) = (u, t)` at rank 0 only if it
@@ -2807,8 +2818,7 @@ At an fvar read its level and carried type from that same node and recurse
 on that type. Authenticate public slots including projection owners in the
 transitive traversal. Require lbr=0 on expression operands. The same hash
 works for every copy with that structure. Check, Infer and Red preserve
-structural support by section 4. This invariant is part of the imported
-assertion. No separate support table or uniqueness constraint is required.
+structural support by section 4. Derivability of the imported judgment entails this invariant. No separate support table or uniqueness constraint is required.
 
 ```
 import-J: live judgment occurrence; complete checked opening for J(args);

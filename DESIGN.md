@@ -208,29 +208,31 @@ Components and proposed crates:
      checked, depends on no axiom outside the set. A superset is still valid. An honest prover
      produces the exact set of section 6.4.
 
-The judgment case below is under revision pending the owner’s decision. Section 8.14.1 records the projection counterexample.
+A **valid judgment core** has the typed opening of section 8.14. Its judgment
+has a finite derivation in the rule catalog of this tree's kernel key
+(decisions 82 and 95). Every rank-zero leaf is a constant fact of a valid
+declaration in the common interpretation of section 5.2. This basis includes
+the interfaces of blocks, recursors, quotient packages and pinned primitives
+used anywhere in checking. Each reached constant and projection owner,
+including through carried types, denotes its authenticated public declaration.
+Read variables by structural level and carried type (decision 94).
 
-A **valid judgment core** opens as in section 8.14. Its interpretation closure
-in the common environment of section 5.2 must itself be well-formed. This
-includes the addressed dependencies of its operands and the authenticated
-interfaces used to justify the fact (including blocks and pinned primitives).
-An invalid declaration in that closure invalidates the judgment. The producer
-discharges the closure condition by valid imports and completed admissions.
-An import of the judgment inherits it. Every constant and projection owner
-in the operands and their transitive carried types denotes its authenticated public
-declaration. For every assignment to the positional universe parameters and every
-well-formed realization of the supported locals, the opened judgment holds:
-`Check(e,T)` asserts typing, `Infer(e,T)` asserts that typing of e implies it has
-type T. For `Red(e,t)`, if Γ ⊢ e : A then the catalog reduction yields
-Γ ⊢ t : A and Γ ⊢ e ≡ t : A. For `DefEq(a,b)`, if both are well-typed then
-Γ ⊢ a ≡ b : A for some A (the typed IsDefEq judgment). In particular their
-types agree up to conversion, as K-like iota requires.
-`LvlLeq(u,i,v,j)` asserts u+i ≤ v+j. For Check, Infer and Red the second
-operand's transitive local support is included in the first's, even if a typing
-antecedent fails. Contexts may contain extra entries. The assertion holds also
-in well-formed extensions preserving the referenced declarations and their
-kernel behavior. A judgment import supplies just this assertion in the same
-interpretation. It neither introduces a constant nor authorizes an unfolding.
+The abstract derivation has well-founded premise edges and local witnesses for
+each rule. It has no global store, rank width or total-size limit. Equal typed
+openings identify represented judgments in the same interpretation, preserving
+the positional universe parameters. Section 8.14.3 explains the junction.
+
+The semantic consequences follow from the catalog argument. In any supported
+well-formed telescope at a symbolic parameter count, Check gives typing, Infer
+gives typing conditional on a typed subject, Red preserves the type and gives
+conversion on a typed subject, and DefEq on typed subjects gives equality at
+one common type. LvlLeq gives its offset inequality at every numeric
+assignment. Check, Infer and Red preserve transitive structural support even
+when a typing antecedent fails. The same derivations have these consequences
+in well-formed extensions preserving the checking closure. A judgment import
+assumes the derivation and supplies its exact conclusion as a premise.
+Publication removes every judgment entry (sections 7.8 and 8.14).
+
 A valid core is either of these two tagged cases. Read the exhibited triples
 in sections 5.2–5.3 and 7.2–7.4 in this extended sense for the G2 key.
 
@@ -508,7 +510,9 @@ Write **P → Q** for the following computational statement under the pinned key
 (decision 77, **B1 status correction:** confirmed by the user on 2026-11-19). Quantify over any fixed interpretation of the
 before-root assertions as declarations or judgments in the environment of section 5.2, consistently
 extended by the witnessed admissions. Section 8.14 gives the two kinds of
-core opening used by a judgment-capable K. In each such interpretation, from any
+core opening used by a judgment-capable K. Judgment validity here means
+finite derivability relative to that K's catalog. Substitution of the derivations
+assumed at the before root into the local proof gives derivations of its exports. In each such interpretation, from any
 efficient party that outputs an accepted proof with public roots (P,Q), an exhibited
 triple failing section 5.1, and a typed opening of its leaf to Q, one can efficiently
 obtain either a triple failing section 5.1 with a typed opening of its leaf to P, or a
@@ -577,6 +581,10 @@ its final compression would leave the carried input unconstrained.
 
 (c) The G2 statement also requires structured binding of the completed open-term
 and tagged-fact encodings in section 8.14 (draft choice, decision 93).
+Equal typed openings identify the ends of a derivation edge in the common
+interpretation. Failure of judgment validity means absence of the finite
+derivation of §5.1. At a Link the conditional K argument either supplies that
+derivation or identifies an invalid before-root assumption.
 Assume structured binding within each core, address, interface info and
 axiom set, including its recursively hashed fields. Given equal inputs to the
 last compression, strip the common block and repeat. A completed object cannot
@@ -1448,7 +1456,10 @@ export position selects exactly one kind. There are still two public digests.
 
 The kernel proof states that validity of the exhibited triples in `imports`
 implies validity of the exhibited triples under `exports`. Section 7.2’s “valid core”
-uses this meaning (Appendix C). It mentions no tree root and no position in a tree.
+uses this meaning (Appendix C). A rank-zero judgment supplies the same catalog
+premise as a local provider. Substituting its assumed finite derivation gives
+the ordinary unsplit derivation of each declaration admission; the catalog
+soundness argument then establishes declaration validity. It mentions no tree root and no position in a tree.
 
 ### 8.12 AIR inventory and budget
 
@@ -1706,6 +1717,7 @@ The two reductions with a String major belong to the cold String group. The larg
 | `group-natural-difference` | ranked sub, beq, shifts and bitwise operations (12) | 310 | 805 | 675 |
 | `group-natural-product` | schoolbook product, division, modulus, gcd, square-and-multiply (18) | 329 | 948 | 696 |
 | `group-nat-add` | `nat-add-nil`, `nat-add-snoc` | 94 | 54 | 47 |
+| 95 | Validity of a judgment entry is derivability in the rule catalog. | “Yes of course R1 is fine, we want to split rule derivation across batches, not change how things are checked”. | User, 2026-11-21 |
 | `group-nat-logic-shift` | `nat-logic-*`, `nat-shift-*` (5) | 182 | 248 | 360 |
 | `group-reduction-helpers` | `concat-nil`, `-snoc`, `apps-nil`, `-snoc`, `ctor-parent` | 134 | 43 | 29 |
 | `group-block-digest` | `bldigest`, `block-digest-*` (11), `block-index-nil`, `block-index-snoc` | 106 | 99 | 60 |
@@ -1896,6 +1908,10 @@ and the move of `nat-add-*` into `group-nat-add`.
 
 ### 8.14 Judgment entries (G0 specification)
 
+Judgment entries split one rule derivation across batches. The rules check the
+same premises in the same way whether the provider was local or imported.
+Decision 95 defines validity by derivability in the existing catalog.
+
 The independent review checked structural identity, typed judgment validity and
 the boundary rules. G1–G5 implement and test this specification.
 [Review and dispositions](docs/reports/reviews/g0-dispositions.md).
@@ -1957,7 +1973,7 @@ normal expression encodings recursively. At a free variable the digest is
 hash(H(27,d); open-digest(A)), reading d and A from that expression row.
 Both expression operands have lbr=0. Lexical bound indices, addressed constants
 and projection owners, and positional universe parameters retain their ordinary
-encodings. One universe-parameter assignment covers both operands and their local types. The
+encodings. One positional universe-parameter interpretation covers both operands and their local types. The
 boundary neither substitutes nor normalizes. Let L,R be the operand digests
 in catalog order and F = hash(H(90,k,a,b); L,R). Kind k is 1 Check, 2 Infer,
 3 Red, 4 DefEq or 5 LvlLeq. The first four take expressions and a=b=0;
@@ -2116,14 +2132,14 @@ a leftover or mislabeled judgment in the published layout and an assumed
 judgment in a recomputed base. Distinguish replay/AIR failures from a valid
 conditional K proof whose import has no Link opening.
 
-#### 8.14.1 G1 stopped at a conditional projection premise
+#### 8.14.1 Conditional projection and the resolution of the validity question
 
-The proposed validity predicate in 5.1 does not imply the batch statement
+The former pointwise semantic predicate did not imply the batch statement
 for an arbitrary before root. Let u be a universe parameter and take the
 closed expression F(u) = Nonempty.{1} (Sort u). Nonempty.{1} expects a
 type in Sort 1. Its argument has type Sort (u+1), so F(u) is well-typed
 only at assignments making u zero. At those assignments F(u) has type
-Sort 0. Thus Infer(F(u), Sort u) satisfies 5.1, including its support and
+Sort 0. Thus Infer(F(u), Sort u) satisfies the former predicate, including its support and
 environment conditions. Only genuine imported declarations are needed.
 
 Take x = fvar(0,F(u)). Check-fvar supplies Check(x,F(u)). In the catalog's
@@ -2137,11 +2153,13 @@ The native checker compares the level's zero flag in projection_sort.
 The same distinction between “not identically zero” and “positive under
 this assignment” must be accounted for wherever a rule selects that branch.
 
-This refutes the implication for semantically valid assumptions at arbitrary P.
-Reachability of the Infer assumption from E is a separate question. The
-example uses one local and needs no same-level ties, block admission, hash
-collision or unauthenticated slot. Section 5.1 and the accumulator rules
-retain their specified meanings pending an owner decision.
+Decision 95 resolves the finding by defining judgment validity as derivability.
+The conditional piece may use the assumption. No derivation from the genuine
+Nonempty interface supplies this Infer: infer-app returns Prop, and infer-check
+would require the impossible universal comparison u+1 ≤ 1. Consequently no
+chain from the empty root can discharge that leaf. The eta-data branch uses
+the same negative zero test and has the same resolution. Neither consuming
+rule distinguishes how its premise was supplied.
 
 At 0cc5606 the hash encoding, mixed certificate transport, native boundary
 replay and circuit intake refusal were implemented. The three native crate
@@ -2187,9 +2205,9 @@ irrelevance on PUnit.{0}, congruence and the constructor equation. The
 finding concerns the operational clause of Red. It supplies no false
 typing conclusion or invalid declaration.
 
-#### 8.14.3 Proposed validity repairs, awaiting the owner
+#### 8.14.3 Junction of derivations and alternatives considered
 
-**R1.** Define validity relative to the tree's pinned catalog, one key per
+**Derivability (R1, decision 95).** The following elaboration is drafting. Define validity relative to the tree's pinned catalog, one key per
 tree (row 82). In the common environment there must exist a finite
 well-founded derivation of the opened judgment. Its basis consists of valid
 declaration interfaces supporting its constant facts, including the
@@ -2224,7 +2242,7 @@ step at each specialization. Typed conversion has its own substitution
 argument and existing metatheoretic assumptions. Nothing here establishes a
 new proof of lean4lean's admitted lemmas.
 
-**R2.** Keeping the numeric validity predicate requires justification of a
+**Alternative R2.** Keeping the numeric validity predicate requires justification of a
 data branch at every assignment at which it is used. Requiring a universally
 positive level is a conservative option. The counts below are occurrences
 in the 541 saved Init shard certificates in target/step9/shard-certs,
@@ -2241,12 +2259,9 @@ decoded without replay. This sample is separate from G1's corpus regression.
 | infer-app, defeq-eta, red-iota, red-proj | Inversion, typed conversion and authenticated constructor shapes justify conditional premises for typed subjects. Observed 1,194, 4, 889 and 2,111 rows. |
 | FamilyFields, large and K flags | Block admission establishes these locally. The exclusion prevents judgment imports reaching provisional block checks. Six adm-family rows occurred. |
 
-R1 is the recommended composition predicate pending owner approval. It keeps
-the exact derivation used by each consumer. A numeric R2 would also need a
-separate route from pointwise typing to a declaration judgment at a symbolic
-parameter count. The branch counts do not establish the completeness cost
-of R2 across all of Init. Section 5.1 retains its original definition pending
-resolution of the directed Red claim and the choice of validity predicate.
+The owner chose R1. A numeric R2 would also need a route from pointwise
+typing to a declaration judgment at a symbolic parameter count. The sample
+does not establish the coverage cost of R2 across all of Init.
 
 The pair review proposes **R3**, generic semantic validity. Interpret each
 conditional judgment in well-formed telescopes at a fixed symbolic parameter
@@ -2261,8 +2276,7 @@ type inequality and block Member tests in their own local witnesses; arbitrary
 quotienting of store ids could change their answers. Neither proposal licenses
 instantiation of a judgment boundary, and numeric level comparison retains
 its universal quantifier under both. The pair recommends R3, the independent
-verifier recommends R1. Both require the generic catalog metatheory. The owner
-has yet to choose.
+verifier recommends R1. Both require the generic catalog metatheory. Decision 95 selects R1.
 
 ## 9. The rule DSL
 
@@ -8088,7 +8102,7 @@ Items a reviewer should verify for every AIR and every rule.
 
 **Judgment boundaries (G1–G5).** Check the complete opening at both ends,
 including variable identity, support, universe offsets and authenticated slots.
-Audit all rank-zero providers and positive-rank export lookups. Exercise both
+Audit all rank-zero providers and positive-rank export lookups. Compare each consuming rule with a local provider and the identical imported conclusion. Verify the junction of equal openings uses the same catalog and preserves both sides’ slot witnesses. Exercise both
 branches of the occurrence fold and export tree, sealed block isolation, full
 proof-term axiom accounting, and declaration-only publication. Section 8.14
 lists the negative tests for replay, AIRs, Link and the native verifier.
@@ -8276,7 +8290,7 @@ Measured in the pinned Init export, the longest literal has 230 scalars
     and a 180 s budget. An audit of 80 certificates found 82.7% of ranked conclusions repeated,
     motivating S3 reuse. After reuse the census recorded 221,112 rule rows for
     injEq. On 2026-11-20 the owner authorized judgment entries. Section 8.14
-    specifies the split. Real piece fit, recorder deadlines and strict closure
+    specifies the split. Decision 95 makes its units finite catalog derivations. Real piece fit, recorder deadlines and strict closure
     after cutting remain to be measured in G2–G4.
 
 20. **Binding of structured Poseidon2 openings (S1).** For G2, the additional
@@ -8560,6 +8574,7 @@ They are not pins; the pins for the Lean side are made in roadmap step 3.
 | fv-level | the de Bruijn level of a free variable. Not a universe level |
 | import | a declaration interface or judgment assumed by a batch and authenticated at its before root by Link |
 | info | Interface info of a declaration (section 6.3), or the fixed INFO_FACT digest for a judgment (section 8.14). |
+| valid judgment entry | a typed opening with a finite derivation in the tree kernel key’s catalog from valid declaration interfaces, under structural variable identity (section 5.1) |
 | judgment | one of `Check`, `Infer`, `Red`, `DefEq`, `LvlLeq`; its facts carry ranks |
 | K | the kernel circuit. Lean's "K" elimination is always written "K-like" |
 | leaf | a leaf of the accumulator tree: the hash of a core under the leaf tag (section 7.1). OpenVM's "leaf layer" is always written with "layer" or "preset"; store AIRs are "nullary", not "leaf" |
