@@ -1918,7 +1918,7 @@ proved. A stratified follow-up estimated that 99.08% of Init admission units
 and 99.44% of Mathlib shard 0/50 fit or split after targeted retries at the
 report's κ = 1.5 conversion. Recorder deadlines account for most of the
 unclassified tail. At the conservative conversion some complete terms or
-blocks exceed budget. These are unit estimates before strict dependency closure.
+blocks exceed budget. These unit estimates precede strict dependency closure, authentication of all reached slots, and rank ordering.
 [Certificate measurements](docs/reports/judgment-census/twelve-certificates.md).
 [Coverage and limitations](docs/reports/judgment-census/coverage.md).
 
@@ -2037,7 +2037,7 @@ Index exact ranked providers and structural dependencies. Choose cuts only at
 the five allowed facts. Traverse from the admission and each selected fact
 to include every premise down to another cut. Copy shared dependencies or
 coalesce pieces. Schedule producers before consumers in the resulting DAG,
-renumber stores with their downward closures, preserve each local’s level,
+renumber stores with their downward closures, share structurally equal expression rows where compatible with the original binder witnesses to avoid extra optional premises, preserve each local’s level,
 carried-type structure and the within-piece id sharing used by Abs, and
 recompute ranks, slot bindings, boundary hashes and import order. A piece is
 an ordinary replayable certificate. Its exported judgments must have local
@@ -2151,6 +2151,102 @@ reported `(kernel) invalid projection` on the concrete u = 0 case. The catalog
 derivation above was checked by inspection. The split fixtures, mutation gate,
 corpus and release workspace regressions were unfinished at the stop. G1 and
 G2 remain open.
+
+#### 8.14.2 An unsplit reduction under universe specialization
+
+The table in rules §4 includes directed head reachability in the meaning of
+Red. That clause fails under the numeric assignments of §5.1 even for an
+ordinary derivation with only declaration imports. Let x : PUnit.{u} and set
+
+```lean
+def G1UnitWitness (x : PUnit.{u}) : PUnit.rec (motive := fun _ => Type) Nat x := (0 : Nat)
+```
+
+Lean v4.36.0 accepted this definition. The exporter and native recorder
+produced one legacy certificate with 144 rule rows and seven declaration
+imports. Native replay accepted its sole export. Write e for the recursor
+application in the displayed type. With u symbolic, Infer on PUnit.{u}
+returns Sort u. Its level has zero flag false. EtaData holds, the field list
+is empty, and EtaMajor relates x to PUnit.unit.{u}. The recursor's ordinary
+rule for that constructor selects its minor Nat. In the emitted certificate
+(zero-based row indices), eta-data is row 105 at rank 2, eta-major is row
+108 at rank 3, red-iota-eta is row 121 at rank 4 and red-trans is row 129
+at rank 5, concluding Red(e, Nat). Every premise is local or comes from
+the genuine PUnit and other declaration interfaces.
+
+Specialize to u = 0, retaining an arbitrary local x : PUnit.{0}. The pinned
+kernel type-checked e at both levels. Its Kernel.whnf returned Nat at the
+symbolic level and the original application at zero. PUnit.rec has K flag
+false in both instances. The major x has no head step, the recursor and
+its partially applied prefixes cannot delta-reduce, and x is neither a
+constructor nor a literal. At zero the family is a proposition, excluding
+EtaData. Thus no catalog head step starts from the specialized e. This
+rules out any head sequence to Nat independently of the kernel's search
+strategy. The well-typed endpoints are still definitionally equal by proof
+irrelevance on PUnit.{0}, congruence and the constructor equation. The
+finding concerns the operational clause of Red. It supplies no false
+typing conclusion or invalid declaration.
+
+#### 8.14.3 Proposed validity repairs, awaiting the owner
+
+**R1.** Define validity relative to the tree's pinned catalog, one key per
+tree (row 82). In the common environment there must exist a finite
+well-founded derivation of the opened judgment. Its basis consists of valid
+declaration interfaces supporting its constant facts, including the
+transitive block, quotient, recursor and pinned primitive dependencies
+actually used. Syntax that inspects an address also requires the eligible
+operand basis of §8.14. Existential choice of a basis makes validity a
+property of the opening even when two derivations use different primitives.
+
+At a junction identify the represented terms and levels under the structured
+binding assumption, mapping each local to the same structural variable in
+both interpretations. Take one parameter count covering the finite derivation
+and all carried types. Retain each side's slot witnesses. Two valid
+interfaces or axiom upper bounds for the same address can differ. The common
+environment interprets each at that address. An abstract proof can therefore
+substitute a producer derivation at the consumer's leaf without requiring a
+literal merger of slot rows. Local id witnesses and binder checks stay in
+the piece where the rule was applied. Rank bounds constrain the pieces.
+The substituted tree needs only well-foundedness and can share subderivations.
+Memoisation has no logical force. Reached local point admissions supply
+declaration facts only after completion. A sealed block can supply public
+members as declaration assumptions. The block exclusion keeps provisional
+types and same-rank private machinery away from judgment junctions.
+
+For an arbitrary before root, take one such derivation for each assumed
+judgment and substitute it at its uses. From E the graph induction and the
+typed openings of §7.4 justify the assumptions. Declaration admissions still
+need the catalog's parametric typing and conversion argument, including typed
+DefEq and structural support inclusion. The operational observation in
+§8.14.2 bounds the corollary one can claim for Red. A proof that a catalog
+step occurred at the original symbolic parameters does not give a directed
+step at each specialization. Typed conversion has its own substitution
+argument and existing metatheoretic assumptions. Nothing here establishes a
+new proof of lean4lean's admitted lemmas.
+
+**R2.** Keeping the numeric validity predicate requires justification of a
+data branch at every assignment at which it is used. Requiring a universally
+positive level is a conservative option. The counts below are occurrences
+in the 541 saved Init shard certificates in target/step9/shard-certs,
+decoded without replay. This sample is separate from G1's corpus regression.
+
+| Rule or use | R2 audit and observed use |
+|---|---|
+| proj-result-data | A negative zero flag on conditional Infer/Red selects the data path. Require uniform evidence. All 63 occurrences (25 certificates) had a universally positive level. |
+| proj-cursor-field | The selected data mode bypasses the proof-mode dependency check. Bind it to an eligible result mode. The sample had 41 cursor-field rows. |
+| eta-data | The same negative test authorizes an eta expansion. All 20 occurrences (10 certificates) had universally positive levels. |
+| eta-major and red-iota-eta | Both consume that authorization transitively. The sample had 20 rows of each. Section 8.14.2 gives a valid symbolic use excluded by a uniformly positive gate. |
+| proj-result-proof, proj-cursor-proof, defeq-irrel, adm-thm | Positive zero evidence is valid at every assignment. Observed respectively 9, 0, 77 and 372 rows. |
+| defeq-struct, defeq-unit, red-iota-k | Use typed equality and genuine structure, constructor and recursor interfaces. They impose no independent negative sort test. Observed 92, 0 and 0 rows. |
+| infer-app, defeq-eta, red-iota, red-proj | Inversion, typed conversion and authenticated constructor shapes justify conditional premises for typed subjects. Observed 1,194, 4, 889 and 2,111 rows. |
+| FamilyFields, large and K flags | Block admission establishes these locally. The exclusion prevents judgment imports reaching provisional block checks. Six adm-family rows occurred. |
+
+R1 is the recommended composition predicate pending owner approval. It keeps
+the exact derivation used by each consumer. A numeric R2 would also need a
+separate route from pointwise typing to a declaration judgment at a symbolic
+parameter count. The branch counts do not establish the completeness cost
+of R2 across all of Init. Section 5.1 retains its original definition pending
+resolution of the directed Red claim and the choice of validity predicate.
 
 ## 9. The rule DSL
 
@@ -7867,6 +7963,10 @@ Items a reviewer should verify for every AIR and every rule.
    rank; a range-checked difference alone does not bound either side (section 8.3).
 7. **Binders.** Fresh fv-level at every opening; `lbr` zero for every substituted value and every
    judgment subject; the `fvb` check after every abstraction.
+   Check freshness against every subject related by an opening. Positive id matches can witness
+   equality. An id mismatch cannot establish structural inequality. The family seal discharges the
+   exact-id Contains obligation through checked closing. Check, Infer and Red providers must
+   preserve transitive structural support from the first operand to the second.
 8. **Declarations are closed** and use only declared universe parameters.
 9. **Conditional judgments.** `Infer`, `Red`, and `DefEq` are conditional on well-typedness. A rule
    concluding `Check` may use them only under the criterion of section 8.7. No general
@@ -8165,7 +8265,7 @@ Measured in the pinned Init export, the longest literal has 230 scalars
 
 20. **Binding of structured Poseidon2 openings (S1).** For G2, the additional
     headers 27, 57, 73 and 90, their arities, first blocks and domain counts
-    are specified in docs/hashing.md §4.1. Binding is assumed for completed
+    are specified in docs/hashing.md §§3 and 4.1. Binding is assumed for completed
     openings under the actual checks. These domain counts give no independent
     concrete security estimate. In v2 K's axiom-prefix
     AIR accepts any strictly increasing sequence of canonical address digests.
@@ -8353,8 +8453,8 @@ Measured in the pinned Init export, the longest literal has 230 scalars
 | 90 | Reuse derived conclusions throughout a certificate | “are we deduplicating every rule application? We should, each rule can export how many times it want in AIRs” and “this seems like an obvious optimization that saves concretely”. | User, 2026-11-20 |
 | 91 | S3 recorder identities and operation shortcuts | Translate source and target fields by position, preserve distinct ambient locals, share fresh binder-opening witnesses, and compare the complete typed result before a cross-hook shortcut. Retain the fixed-rank publications and their interval checks. Reserve the largest singleton in a packing proposal and bound speculative replays against measured work. | Drafting choice by the S3 worker, not reviewed by the user |
 | 92 | Implement judgment entries and test focused splits | “instead of writing to the MT the full term, we write 'ghost temporary terms' that we use for the full type checking. For example if checking def eq of two terms is a huge derivation tree, we can do it in one recursive call, record that def eq in a leaf, and then just read it in the upper layers. This plays nicely also with forgetting subtrees, we can forget about ghost terms later once we have done the full type checking of the term.” “Implement the discussed approach. My goal is to have as much as possible Init terms proven. When testing for this, do focused tests on terms that don't fit, or reduce the batch size to split small terms into multiple batches.” Supersedes the implementation hold in row 56. | User, 2026-11-20 |
-| 93 | Judgment boundary | Keep CORE and the section 7 rules. Export the five measured kinds. Authenticate each boundary slot and retain full declaration axiom accounting in the admitting piece. Extend §7.4(c) to the four new typed headers under the same structured-binding assumption (drafting choice, awaiting confirmation). | Coordinator and G0 drafting choices, 2026-11-20 |
-| 94 | Free variables across pieces | Structural identity throughout: the same fv-level and recursively identical carried type denote one variable irrespective of store IDs. “let's just deduplicate them and just say multiple fvar(b, type) mean the same thing”. | User, 2026-11-20 |
+| 93 | Judgment boundary | Retain CORE and the section 7 rules. Use tags 27, 57, 73 and 90, fixed INFO_FACT and empty AXSET. Authenticate every reached slot at zero on import and below the local positive provider rank on export. Exclude block admissions from judgment batches. Retain full axiom accounting and audit the whole strict after root. Extend §7.4(c) to the four typed headers. The one-key policy of row 82 prevents composing old S2/S3 proofs with G2 proofs. | Coordinator and G0 drafting choices and consequences, awaiting owner confirmation, 2026-11-20 |
+| 94 | Free variables across pieces | “let's just deduplicate them and just say multiple fvar(b, type) mean the same thing”. The drafter interprets this throughout the catalog using recursively represented types, with no uniqueness constraint on store rows. | User, 2026-11-20 |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
 Rows 19 to 21, 23 to 29, 34, 37, 39, 40, 41, 42, 43, 44, 45, 51, 52, 57, and 73 were written into the draft without being put to the user as questions. They are the

@@ -70,3 +70,48 @@ therefore leaves the arbitrary-before-root counterexample open.
 
 The G1 checkbox remains open. The review introduced no change to the trusted
 code or accumulator statement.
+
+## Independent G0 verification and resumed G1
+
+The original report, including the coordinator's Nonempty addendum, was
+copied byte-for-byte from target/g-run/g0-verification.md at c7c4ab5.
+[Independent G0 verification](g0-independent-verification.md).
+
+| Finding | Disposition |
+|---|---|
+| S1 and X.1. Numeric assignments | Section 5.1 now flags the judgment case for revision. Section 8.14.1 records the arbitrary-root Nonempty counterexample. Sections 4 and 6.2 of the catalog state the parametric argument for unsplit typing. |
+| S2. Hidden interfaces | R1 in §8.14.3 existentially quantifies the derivation and its finite valid declaration basis in the common environment, including every primitive and block interface it uses. This proposal awaits the owner. |
+| P1.1 and P1.2. Rank and bridge | The G2 gate now requires positive and negative export-rank tests including slots behind a closed subtree. G1 currently walks even the closed subtrees separately. Native rank-order and carried-type slot tests remain due. |
+| P1.3. Block exclusion | 84f0793 checks admitted block-member slot kinds and explicit seals. The native direct-block fixture tests both directions. Staged and nested coverage remains due. The G2 gate names all three. |
+| P1.4–P1.6. Split outputs | The native suite compares final declaration triples and export roots for cuts of all five kinds. It includes a cut in an axiom's statement, a theorem and definitions. The G3 gate now requires a theorem-statement cut, a universe parameter in the opening and positive axiom accounting inside an imported Check region. Those additional native cases are outstanding. |
+| P1.7. Scope of refusal | Replay checks local schema, bound operands, positive providers, ranks, reached slots and the block exclusion. Missing before-root paths are Link failures. Assumptions and strict-root layout are publication checks. G1 has no claim on either later gate. |
+| P2. Support | Accept the proposed explicit structural support-inclusion check for native Check, Infer and Red exports. It remains outstanding at the unsplit stop. The current rank argument and §12 require this invariant; it must use structural keys through carried types. |
+| C1. Census costs | Section 8.14 now explicitly names the missing slot-authentication and rank-order costs. |
+| C2. Bridge costs | G2 records open and closed hash row costs separately when measuring the bridge. |
+| C3. Duplicate rows | Section 8.14 now recommends sharing equal nodes on renumbering when compatible with local binder witnesses. Duplicate rows remain valid under row 94. |
+| W1–W3. Decisions | Row 93 now attributes the uncovered boundary choices to the drafters pending confirmation. Row 94 separates the owner's original words from their elaboration. The implementation authorization in row 92 accounts for the earlier row 56 hold. |
+| W4–W6. Paper argument | Question 20 now cites both hashing sections. Rules §4.1 cites its metatheoretic dependencies. Section 12 records freshness for all subjects, the restrictions on id inequality, and support preservation. |
+| X.2. Negative sort tests | Rules §§4 and 6.2 and the eta section give the zero lemma at symbolic parameters. Section 8.14.3 gives the branch audit and counts from 541 saved Init certificates. |
+| X.3. R1 and R2 | Section 8.14.3 records the proposed junction in a common interpretation, abstract ranks, finite basis, and the limitation of numeric R2. The independent report's statement that no unsplit conclusion is false needs qualification for directed Red. Section 8.14.2 gives a checked example. |
+| X.3. Conditional replay fixtures | The positive conditional Nonempty input and the companion honest proof-mode refusal remain outstanding. R1 would require an E-rooted producer for the offending assumption, which genuine Nonempty interfaces cannot supply. |
+
+### Unsplit stop
+
+The recorder emitted a declaration-only certificate from a source accepted
+by Lean. Native replay checked one export conditional on seven declaration
+imports, with 75 expressions and 144 rule rows. The export root was
+`1c36ec1c618b93a133ced92d063cead92d03609365f485b33ac8d6d959714635`.
+The pinned kernel checks in the fixture succeed at both levels. The final
+application reduces to Nat at the parameter and is stuck at zero. Section
+8.14.2 traces the exact local Red provider and gives the catalog inversion
+argument at zero. [Lean fixture](../../../tests/lean/JudgmentSpecialization.lean).
+
+At 0390ac4 eleven native tests selected by `cargo test -p vlean-refcheck
+judgment_boundary` passed, with zero failures. They cover round trips of all
+five kinds, structural variables, mixed ordering, digest and provider
+mismatches, legacy equivalence, and a direct block. The mutation and
+remaining fixture gates are incomplete. The old retained Std files also
+need the appropriate hashing epoch for an acceptance comparison: a
+pre-G1 v3 binary already rejected the first retained step9/std-final file
+at its structural digest. No final corpus or release workspace regression
+was claimed. G1 remains unchecked.

@@ -280,7 +280,11 @@ full Init proof or a multi-hour scan.
   reject each bad local binding even with recomputed hashes, and recursive
   key generation and fit are measured for the updated K and its parents.
   Require the four G1 positive identity fixtures under K, the positive and
-  negative Prop-family seal pair, and rejection at each closed hash use site.
+  negative Prop-family seal pair, and rejection at each closed hash use site. Check a locally admitted slot
+  below, at and above its export provider rank, including inside a closed
+  subtree of an open operand. Exercise the bridge if implemented, recording
+  separate closed and open hash row costs. Check unrelated judgment imports
+  and exports alongside direct, staged and nested block admissions.
 - [ ] **G3. Cut and compose.** Extend `vlean-trace`, `vlean-plan` and
   `vlean-verify` to materialize dependency-ordered pieces, replay, cost and
   schedule them, resume jobs by their real inputs, link to the actual before
@@ -295,6 +299,10 @@ full Init proof or a multi-hour scan.
   their Link and Join proofs compose from E, Rearrange drops all judgment leaves
   and the default native verifier accepts the theorem. Check mismatched before
   openings, interrupted jobs, strict-publication and conditional-policy negatives.
+  Compare all three core fields to the unsplit result for every split
+  declaration. Include a polymorphic cut mentioning a universe parameter,
+  a definition, a cut in a theorem statement and a theorem whose imported
+  Check region uses an axiom. Verify its final axiom set.
 - [ ] **G4. Focused demonstrations and strict Init count.** Add a repeatable
   `scripts/judgment-split-demo.py` driver using the G3 pipeline. Run
   `python3 scripts/judgment-split-demo.py --small --strict` and

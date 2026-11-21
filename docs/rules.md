@@ -610,6 +610,14 @@ canonical for an honest one" of `DESIGN.md` section 8.9.
 `ku`, `kv` are small natural offsets (decision 35); `LvlLeq(u, v)` abbreviates
 `LvlLeq(u, 0, v, 0)`.
 
+The unsplit typing and conversion argument uses positional universe parameters
+as variables at a count covering every level in the finite derivation and in
+its support. LvlLeq quantifies over natural assignments. For Check and Infer
+the claimed typing is parametric, and DefEq on typed subjects has a common
+type. Level substitution transports the typed judgments under the assumptions
+of §7. A directed head step can depend on the symbolic zero flag. Its
+specialization need not be a head step (DESIGN §8.14.2).
+
 **Free variables.** A node denotes its structure. Identifiers only select rows.
 The key of fvar(d,A) is d and the structural type A, recursively, before any
 universe assignment. Duplicate expression or type ids do not create a second
@@ -679,7 +687,7 @@ sub-terms and reducts of its own subjects. Each rule below says which case appli
 
 ### 4.1 Transport across a judgment boundary
 
-Follow both operands into all carried types. Equality of completed typed
+This paper argument uses the metatheory assumptions and sorry-dependent lemmas listed in the A3 audit in §7. Follow both operands into all carried types. Equality of completed typed
 openings implies structural equality of the operands and their supports
 under the binding assumption. For any well-formed realization assign equal
 keys to the same context entry in both pieces. The translation at a free
@@ -898,6 +906,17 @@ environment. This is the kernel's `infer_lit`, `mk_constant(Nat)` or `mk_constan
 
 Write `np = len(params)`, `ni = len(indices)`, and `zero(l)` for the level store's
 `normalizes_to_zero` attribute (section 2.1).
+
+The zero flag is complete for equivalence to zero at the given symbolic
+parameter count. Zero has the flag. A successor is positive and a parameter
+can be assigned one. A max is identically zero exactly when both arguments
+are. An imax is identically zero exactly when its right argument is, since
+a positive right argument is a lower bound for its value. This proves the
+claim by structural induction. Thus a sort obtained from derived Infer and
+Red on a parametrically well-typed family has the kernel's zero flag, using
+unique typing and sort injectivity. A negative flag permits some assignment
+to zero out the level as well as another assignment to make it positive
+when the level is, for example, a parameter.
 
 ```
 check-proj
@@ -1467,6 +1486,10 @@ defeq-unit
   ------------------------------------------------------------------------------
   DefEq(a, b) @r
 ```
+
+The `eta-data` test uses the same completeness lemma as §6.2 at the original
+parameter count. Its negative flag can change upon specialization. DESIGN
+§8.14.2 records a measured instance for a fieldless structure.
 
 `EtaFields(c, a, fields, exact)` says that entry `n` of `fields` equals `proj(c, n, a)`:
 definitionally when `exact = 0`, as the same identifier when `exact = 1`. In `eta-major`, the
