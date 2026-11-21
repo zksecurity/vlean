@@ -260,6 +260,31 @@ fn judgment_boundary_level_offsets_reach_the_range_table() {
 }
 
 #[test]
+fn judgment_boundary_open_expression_bound_reaches_the_range_table() {
+    use crate::store::BVAR;
+    use p3_field::PrimeField32;
+    let circuit = KernelCircuit::new();
+    let (_, vk) = circuit.keygen(&engine());
+    let spec = crate::judgment::open_hash(BVAR);
+    let dag = program(&circuit, &vk, &spec);
+    let mut records = Records::default();
+    let mut node = vec![F::ZERO; 8];
+    node[0] = F::from_u32(BVAR);
+    records.insert((Bus::Expr, F::ONE), node);
+    let evaluate = |bound| {
+        let input = inputs(&[("valid", 1), ("id", 1), ("bound", bound)]);
+        let r = row(&spec, &input, &records);
+        eval_all(&dag.constraints.nodes, &r, &r, &[], true, true)
+    };
+    let accepts = |m: &[F]| m[0].as_canonical_u32() < 65536;
+    assert!(failed_lookups(dag, &evaluate((1 << 28) - 1), Bus::Range, accepts).is_empty());
+    let port = lookup_port(dag, &evaluate(3 << 16), Bus::Range, |m| {
+        m == [F::from_u32(48)]
+    });
+    assert_lookup_rejects(dag, &evaluate(1 << 28), Bus::Range, port, accepts);
+}
+
+#[test]
 fn judgment_boundary_unsealed_family_stage_has_a_missing_completion_lookup() {
     use judgment_boundary::{fact, mixed};
     use vlean_cert::{ImportEntry, JudgmentKind};
