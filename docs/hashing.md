@@ -1,7 +1,7 @@
 # vlean hashing specification
 
 Implemented version 3, 2026-11-20 (decision 83). Section 4.1 defines the G1 extension. Five judgment vectors supplement the original 81 v3 cases. The Rust and independent Python implementations
-agree on the 81 cases and 139 output fields in
+agree on the 86 cases and 164 output fields in
 `crates/vlean-hash/vectors/`.
 
 This document fixes every encoding that goes into an address, an info digest, an axiom-set digest,

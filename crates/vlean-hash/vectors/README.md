@@ -19,6 +19,8 @@
   5.2), `{"app": [E, E]}`, `{"lam": [type, body]}`, `{"pi": [type, body]}`,
   `{"let": [type, value, body]}`, `{"proj": [REF, idx, E]}` (structure address, field index,
   term), `{"nat": "decimal"}`, `{"str": "text"}`, `{"mdata": E}`.
+  An open judgment operand can also contain `{"fvar": [d, type]}`. Its hash uses
+  tag 27, the free-variable level `d`, and the recursively opened type digest.
   In block content (types of inductives and constructors) a `member` with role 0 is the
   self-reference `EXPR_SELF`; elsewhere a `member` is `EXPR_CONST` of the member's address.
 - **Lean name**: a list of components, outermost first; a string is `Name.str`,
@@ -33,6 +35,7 @@
 | `level` | `level` | `digest` |
 | `level_list` | `levels` | `digest` |
 | `expr` | `expr` | `digest` (normal mode) |
+| `judgment` | `code` (1 Check, 2 Infer, 3 Red, 4 DefEq, 5 LvlLeq), `left`, `right`, `kl`, `kr`. Codes 1–4 take open expressions and zero offsets. LvlLeq takes levels and 28-bit offsets. | `left`, `right` operand digests, `address` of the typed fact, `info` (INFO_FACT), `core` using the empty axiom set. See hashing §4.1. |
 | `name` | `lean_name` | `digest` |
 | `axiom`, `theorem` | `u`, `type` | `address`, `info` |
 | `def`, `opaque` | `u`, `type`, `value` | `address`, `info` |

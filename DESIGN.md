@@ -1473,7 +1473,7 @@ The import list is complete by construction, without relying on a bus. (In the s
 row passes the accumulator through unchanged, so valid rows need not come first; section 10.3,
 item 2.) The rows form a chain: a
 running hash absorbs the core of each valid row, the step is a transition constraint between
-consecutive rows, valid rows come first, and the value on the last row is the AIR's public value
+consecutive rows, and the value on the last row is the AIR's public value
 `imports`. A row can provide constant facts only if it is valid, and a valid row is always
 absorbed.
 
@@ -2604,7 +2604,7 @@ Known constraints:
   45-AIR frame, including cached-trace and public-value layouts. Key generation must
   reproduce the recursive VK, including its pre-hash, when rebuilt over itself (section 10.7).
   A required AIR exposes the layer flag (section 12, item 3).
-- A child may have at most 256 AIRs. K has 201, after grouping its cold-path rules (section 8.13).
+- A child may have at most 256 AIRs. K has 224 at G2, including the grouped cold-path rules and judgment boundary AIRs (sections 8.13 and 10.21).
 - The recursion circuit enforces one bound on its child: the sum over AIRs of interactions per row
   times max(height, 2^l_skip) is below `max_interaction_count`. At construction it panics on any
   child key with a height constraint this bound does not imply. Every per-bus constraint of K is
@@ -6489,7 +6489,9 @@ targets in 2,719.51 seconds, including the small Eq recursive integration
 and the verify-and-resume workflow. Its two ignored tests, the four K
 piece proofs and the external-input Link measurement, passed separately.
 The [acceptance record and mutation table](docs/reports/reviews/g2-dispositions.md)
-include commands, observed refusal stages and output tails.
+include commands, observed refusal stages and output tails. The parity harness exercised K
+on negatives that reached trace construction. Certificate width and witness-construction
+refusals establish intake behavior only.
 
 **Decision 98 key regeneration.** The preceding tables record the historical
 G2 keys. The revised K has 224 AIRs, 27,643 registered columns, 12,410
@@ -9005,8 +9007,9 @@ Items a reviewer should verify for every AIR and every rule.
    judgment subject; the `fvb` check after every abstraction.
    Check freshness against every subject related by an opening. Positive id matches can witness
    equality. An id mismatch cannot establish structural inequality. The family seal discharges the
-   exact-id Contains obligation through checked closing. Check, Infer and Red providers must
-   preserve transitive structural support from the first operand to the second.
+   exact-id Contains obligation through checked closing. For catalog-derived Check, Infer and
+   Red judgments, support of the second operand lies within transitive structural support of
+   the first. Conditional pieces may assume imported judgments pending discharge (decision 98).
 8. **Declarations are closed** and use only declared universe parameters.
 9. **Conditional judgments.** `Infer`, `Red`, and `DefEq` are conditional on well-typedness. A rule
    concluding `Check` may use them only under the criterion of section 8.7. No general
@@ -9473,7 +9476,7 @@ Measured in the pinned Init export, the longest literal has 230 scalars
 | 53 | Certificate version | Certificates carry no version. The `version` field of `Certificate`, the `VERSION` constant, the codec, reference-checker, circuit, and tracer version checks, and the `version` key of `docs/rule-fields.json` are removed; a certificate must be replayed with the catalogue it was emitted for. A research prototype needs no format compatibility | User, 2026-11-18 |
 | 54 | Duplicate derivations | A fact on a bus is correct by induction over its providers, whatever derivation provides it and however many rows provide it. Soundness requires only that no rule row can be forged; it does not require a derivation to be unique. The circuit therefore does not reject duplicate rows or duplicate admission chains, and the reference checker's duplicate rejections are not ported. The efficiency requirement is the converse: a judgment is derived once and reused by any number of consumers through the free provider multiplicity (section 8.2) | User, 2026-11-18 |
 | 55 | Target of the Init and Mathlib run | `Init`: a real CPU proof of every batch, aggregated to one root. Mathlib: every declaration emits a certificate that the reference checker replays, with the AIR debugger and real proofs on a sample and on the largest declarations; proving all of Mathlib is left as one command to launch (at the measured rate for easy theorems it takes at least 55 hours on the 16-core, 30 GB machine, before the heavy tail) | User, 2026-11-18 |
-| 56 | Declarations too large for one proof (implementation hold superseded by row 92) | Reduce the derivation first (reuse of derived judgments in the recorder), measure the tail, then list and skip what still does not fit. Splitting one declaration across proofs (a batch exports intermediate judgment facts as accumulator leaves and a later batch imports them) is written up as a reviewed proposal only; it is not implemented before the user decides (section 14, question 19) | User, 2026-11-18 |
+| 56 | Declarations too large for one proof | Reduce the derivation first (reuse of derived judgments in the recorder), measure the tail, then list and skip what still does not fit. Splitting one declaration across proofs (a batch exports intermediate judgment facts as accumulator leaves and a later batch imports them) is written up as a reviewed proposal only; it is not implemented before the user decides (section 14, question 19) | User, 2026-11-18 |
 | 57 | Batch granularity | Batches are cut by row and memory budget, not one per module: one `Init` declaration alone reaches 261,853 rule rows and 13.3 GiB, and 160 to 256 easy theorems fill 15 to 16 GiB (measurements of 2026-11-18, in the stashed throughput report). Strata follow the dependency order of the batches | Drafting choice by the orchestrating agent, shown to the user in the plan of 2026-11-18; not a user decision |
 | 58 | Coverage baseline order | Split step 2 into the `Init` baseline and the Mathlib baseline so that refusal classification could be checked on known cases before measuring the larger export. | Coordinator, 2026-11-19 |
 | 59 | Full Mathlib emission | Defer it until accelerated Nat and quotients have rules. The shard implies about 4.5 hours at default caps and 195 hours at raised caps. Cap hits and quotient refusals dominated the shard failures, and 4,541 default-capped Init declarations observed accelerated Nat operations beyond succ and beq. | Coordinator, 2026-11-19 |
@@ -9519,7 +9522,7 @@ Measured in the pinned Init export, the longest literal has 230 scalars
 | 99 | G6 sequencing | Begin G6 before G5 closes. G6 changes only the untrusted recorder and retains the same replay and export-core checks. G5 proceeds independently. | Coordinator, 2026-11-21 |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
-Coordinator note on row 92. This decision supersedes the implementation hold in row 56.
+Coordinator note for decision 92. Decision 92 supersedes the implementation hold recorded in decision 56.
 
 Rows 19 to 21, 23 to 29, 34, 37, 39, 40, 41, 42, 43, 44, 45, 51, 52, 57, and 73 were written into the draft without being put to the user as questions. They are the
 current design, but they can be revisited without the care owed to rows 1 to 18.
