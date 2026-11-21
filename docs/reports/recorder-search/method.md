@@ -48,3 +48,14 @@ targets had 3 bits (34333), 6 bits (56673), 3 bits (4275) and 1 bit (4285).
 The initial bottleneck is constructing and discarding reduction witnesses.
 These samples give no evidence of structural iteration over a 64-bit modulus.
 A later phase of a previously censored run can have different costs.
+
+The measured G6 worker has SHA-256
+a378c69c92ef6f2ca51b071905f196155475d96ef6b974c133b3680f56176e52.
+Build the recorder source at 5a3062a with
+`cargo build --release -p vlean-coverage` (default features, release profile).
+memo-worker was a copy of target/release/vlean-coverage. The measurement used
+the driver changes in coverage-driver.patch without the sampler or counter
+features, and the same systemd settings with a 240 s per-unit budget. The
+driver command, input hash, load averages and caps appear in
+recordings-summary.json. Its commit field identifies the checkout at launch;
+intervening commits after the build changed documentation only.
