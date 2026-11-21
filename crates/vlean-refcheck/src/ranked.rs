@@ -15,7 +15,7 @@ use crate::structural::{Fact as StructuralFact, LevelShape, Structural};
 use crate::{canonical, natural, number, require, Error, Result, Stores};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-enum Fact {
+pub(crate) enum Fact {
     Check(Id, Id),
     Infer(Id, Id),
     Red(Id, Id),
@@ -464,6 +464,7 @@ impl Facts {
             }
             _ => (),
         }
+        crate::dependencies::conclusion(conclusion, rank);
         self.judgments.insert((conclusion, rank));
         Ok(())
     }
@@ -513,6 +514,7 @@ impl Replay<'_, '_> {
         let rank = self.premise_rank(index);
         require(rank < self.rank, "premise rank must be strictly smaller")?;
         if self.facts.judgments.contains(&(fact, rank)) {
+            crate::dependencies::ranked(fact, rank, index);
             Ok(())
         } else {
             Err(Error(format!(

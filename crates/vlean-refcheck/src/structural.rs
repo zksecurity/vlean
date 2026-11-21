@@ -224,6 +224,7 @@ fn block_type_address(row: &RuleInstance) -> Result<vlean_hash::Digest> {
 
 impl Structural {
     pub fn insert(&mut self, fact: Fact) {
+        crate::dependencies::index(fact);
         self.facts.insert(fact);
     }
 
@@ -249,6 +250,7 @@ impl Structural {
     // pre-indexed rows cannot justify a cycle.
     pub fn premise(&self, fact: Fact) -> Result<()> {
         if self.facts.contains(&fact) {
+            crate::dependencies::structural(fact);
             Ok(())
         } else {
             Err(Error(format!("missing structural premise {fact:?}")))

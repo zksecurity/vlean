@@ -3,6 +3,7 @@
 //! Success establishes the conditional batch statement given by the returned
 //! commitments. Callers must authenticate the imports.
 mod boundary;
+pub mod dependencies;
 mod digest;
 mod direct;
 mod ranked;
@@ -139,6 +140,7 @@ pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result
     let mut facts = ranked::Facts::default();
     let mut spans = BTreeSet::new();
     for (index, row) in certificate.rules.iter().enumerate() {
+        dependencies::row(index);
         let checked = (|| {
             catalog().validate_rule_shape(row)?;
             let schema = catalog().rule(&row.rule).expect("checked rule name");
@@ -227,6 +229,7 @@ pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result
         checked.map_err(|error| rule_error(index, row, error))?;
     }
     for (index, row) in unranked {
+        dependencies::row(index);
         structural
             .validate(row, &stores, &mut hashes)
             .map_err(|error| rule_error(index, row, error))?;
@@ -243,6 +246,7 @@ pub fn check_with_rank_bits(certificate: &Certificate, rank_bits: u32) -> Result
         (rank, phase, index)
     });
     for (rank, index, row) in ranked {
+        dependencies::row(index);
         facts
             .validate(row, rank, &mut stores, &structural, &mut hashes)
             .map_err(|error| rule_error(index, row, error))?;

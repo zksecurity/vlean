@@ -1,0 +1,125 @@
+//! Optional observation of ordinary single-admission replay for the untrusted cutter.
+//! Observations never participate in a premise check.
+use crate::{ranked, structural, Certificate, Error, Result};
+use rustc_hash::FxHashMap;
+use std::cell::RefCell;
+use vlean_cert::{Judgment, JudgmentKind};
+
+#[derive(Clone, Copy, Debug)]
+pub struct Edge {
+    pub provider: usize,
+    /// Ranked premise field to redirect when importing its provider.
+    pub premise: Option<usize>,
+}
+
+#[derive(Default, Debug)]
+pub struct RowDependencies {
+    pub premises: Vec<Edge>,
+    pub judgment: Option<Judgment>,
+}
+
+#[derive(Default)]
+struct Observer {
+    row: usize,
+    rows: Vec<RowDependencies>,
+    structural: FxHashMap<structural::Fact, usize>,
+    ranked: FxHashMap<(ranked::Fact, u64), usize>,
+}
+
+thread_local! {
+    static ACTIVE: RefCell<Option<Observer>> = const { RefCell::new(None) };
+}
+
+fn observe(f: impl FnOnce(&mut Observer)) {
+    ACTIVE.with_borrow_mut(|state| {
+        if let Some(s) = state {
+            f(s)
+        }
+    });
+}
+
+pub(crate) fn row(i: usize) {
+    observe(|s| s.row = i);
+}
+pub(crate) fn index(f: structural::Fact) {
+    observe(|s| {
+        s.structural.entry(f).or_insert(s.row);
+    });
+}
+pub(crate) fn structural(f: structural::Fact) {
+    observe(|s| {
+        if let Some(&provider) = s.structural.get(&f) {
+            s.rows[s.row].premises.push(Edge {
+                provider,
+                premise: None,
+            });
+        }
+    });
+}
+pub(crate) fn ranked(f: ranked::Fact, rank: u64, premise: usize) {
+    observe(|s| {
+        if let Some(&provider) = s.ranked.get(&(f, rank)) {
+            s.rows[s.row].premises.push(Edge {
+                provider,
+                premise: Some(premise),
+            });
+        }
+    });
+}
+pub(crate) fn conclusion(f: ranked::Fact, rank: u64) {
+    observe(|s| {
+        s.ranked.entry((f, rank)).or_insert(s.row);
+        use ranked::Fact::*;
+        let (kind, left, kl, right, kr) = match f {
+            Check(a, b) => (JudgmentKind::Check, a, 0, b, 0),
+            Infer(a, b) => (JudgmentKind::Infer, a, 0, b, 0),
+            Red(a, b) => (JudgmentKind::Red, a, 0, b, 0),
+            DefEq(a, b) => (JudgmentKind::DefEq, a, 0, b, 0),
+            Leq(a, k, b, l) => (JudgmentKind::LvlLeq, a, k, b, l),
+            _ => return,
+        };
+        s.rows[s.row].judgment = Some(Judgment {
+            kind,
+            left,
+            right,
+            kl,
+            kr,
+        });
+    });
+}
+
+/// Read the exact successful premise lookups, including conditional shortcuts.
+/// Family seals and local declaration interfaces are outside the cut domain.
+pub fn replay(c: &Certificate) -> Result<Vec<RowDependencies>> {
+    crate::require(
+        c.boundary.is_none() && c.exports.len() == 1,
+        "expected ordinary single admission",
+    )?;
+    let admissions = c
+        .rules
+        .iter()
+        .filter(|r| r.rule.starts_with("adm-"))
+        .collect::<Vec<_>>();
+    crate::require(
+        admissions.len() == 1
+            && matches!(
+                admissions[0].rule.as_str(),
+                "adm-axiom" | "adm-thm" | "adm-def" | "adm-opaque"
+            ),
+        "expected one plain admission",
+    )?;
+    ACTIVE.with_borrow_mut(|o| {
+        *o = Some(Observer {
+            rows: (0..c.rules.len())
+                .map(|_| RowDependencies::default())
+                .collect(),
+            ..Observer::default()
+        });
+    });
+    let result = crate::check(c);
+    let observations = ACTIVE
+        .take()
+        .ok_or_else(|| Error("missing replay observations".into()))?;
+    result?;
+    Ok(observations.rows)
+}
