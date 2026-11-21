@@ -1034,15 +1034,19 @@ def count_strict(check=False, historical=False):
     predicted,missing = predictions[500]
     allowed = {i for i,m in ancestors.items() if m>=0 and not m&missing}
     assert members(allowed)==predicted
-    imputed = dict(costs)
-    for s in design["strata"].values():
-        donors = [i for i in s["sample"] if i in successes]
-        for i in sorted(set(s["population"]) & allowed - set(outcomes)):
-            if not donors:
-                # A rate above zero from an all-censored sample has no observed
-                # cost. Impute from the other successful retries and label it.
-                donors = sorted(successes)
-            imputed[i] = outcomes[rng.choice(donors)]
+    def borrow_costs(draw_rng, bootstrap=False):
+        imputed = dict(costs)
+        for stratum in design["strata"].values():
+            donors = [i for i in stratum["sample"] if i in successes]
+            if bootstrap and donors:
+                donors = draw_rng.choices(donors,k=len(donors))
+            # An all-censored stratum can only borrow from other recoveries.
+            donors = donors or sorted(successes)
+            for i in sorted(set(stratum["population"]) & allowed - set(outcomes)):
+                imputed[i] = outcomes[draw_rng.choice(donors)]
+        return imputed
+
+    imputed = borrow_costs(rng)
     measured_prunes = {}
     calibrations = [o.get("publication",{}) for o in outcomes.values()]
     for pub in calibrations:
@@ -1082,6 +1086,24 @@ def count_strict(check=False, historical=False):
     projected_cost["cut_search_and_glue_hours"] = cut_seconds/3600
     projected_cost["excess_singleton_recording_hours"] = recorder_excess/3600
     projected_cost["planning_and_pipeline_hours"] = projected_cost["planning_pipeline_hours_excluding_cut_search"]+extra_planning
+    if not historical:
+        # Hold the reachable population and extra planning allowance fixed.
+        # Independent streams preserve the coverage and central cost draws.
+        draws = []
+        for seed in range(1,31):
+            borrowed = borrow_costs(random.Random(seed),bootstrap=True)
+            batches = packing(allowed,graph,units,borrowed,packed_percent,singleton_percent)
+            cost = estimate_cost(batches,prune_seconds)
+            draws.append(dict(seed=seed,proofs=cost["proofs"],proving_hours=cost["proving_hours"],
+                end_to_end_hours=cost["planning_pipeline_hours_excluding_cut_search"]+extra_planning))
+        proof_counts = sorted(draw["proofs"] for draw in draws)
+        hours = {}
+        for metric in ("proving_hours","end_to_end_hours"):
+            values = sorted(draw[metric] for draw in draws)
+            hours[metric] = dict(second=values[1],median=statistics.median(values),penultimate=values[-2])
+        projected_cost["stratified_donor_bootstrap"] = dict(draws=draws,
+            fixed_extra_planning_hours=extra_planning, hours=hours,
+            proofs=dict(minimum=proof_counts[0],median=statistics.median(proof_counts),maximum=proof_counts[-1]))
     # Reproduce the verifier's G4 sensitivity with the original singleton
     # policy. The central forecast above treats one-unit batches separately.
     calibrated = {}

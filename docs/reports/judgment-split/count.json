@@ -3714,6 +3714,208 @@
     "cut_search_and_glue_hours": 4.598692928188611,
     "excess_singleton_recording_hours": 3.0387892767685165,
     "planning_and_pipeline_hours": 127.46057306197837,
+    "stratified_donor_bootstrap": {
+      "draws": [
+        {
+          "seed": 1,
+          "proofs": 7666,
+          "proving_hours": 83.1334857490638,
+          "end_to_end_hours": 110.5835857315209
+        },
+        {
+          "seed": 2,
+          "proofs": 9148,
+          "proving_hours": 98.23411786205553,
+          "end_to_end_hours": 128.65066183340153
+        },
+        {
+          "seed": 3,
+          "proofs": 10391,
+          "proving_hours": 110.08675938341783,
+          "end_to_end_hours": 142.32235262587497
+        },
+        {
+          "seed": 4,
+          "proofs": 6512,
+          "proving_hours": 71.53113225698776,
+          "end_to_end_hours": 96.72905815277822
+        },
+        {
+          "seed": 5,
+          "proofs": 9940,
+          "proving_hours": 105.56977206683297,
+          "end_to_end_hours": 136.93055491151233
+        },
+        {
+          "seed": 6,
+          "proofs": 8333,
+          "proving_hours": 90.59273662369613,
+          "end_to_end_hours": 119.77113349948658
+        },
+        {
+          "seed": 7,
+          "proofs": 8356,
+          "proving_hours": 90.7553269535153,
+          "end_to_end_hours": 119.9962597559724
+        },
+        {
+          "seed": 8,
+          "proofs": 8236,
+          "proving_hours": 89.06644181871232,
+          "end_to_end_hours": 117.6529898278361
+        },
+        {
+          "seed": 9,
+          "proofs": 10588,
+          "proving_hours": 111.6357568821108,
+          "end_to_end_hours": 144.01145515567902
+        },
+        {
+          "seed": 10,
+          "proofs": 7096,
+          "proving_hours": 76.96202784277354,
+          "end_to_end_hours": 102.93232679634174
+        },
+        {
+          "seed": 11,
+          "proofs": 11905,
+          "proving_hours": 125.52816850751897,
+          "end_to_end_hours": 160.662259078865
+        },
+        {
+          "seed": 12,
+          "proofs": 9807,
+          "proving_hours": 105.37528629448711,
+          "end_to_end_hours": 137.2907433858331
+        },
+        {
+          "seed": 13,
+          "proofs": 10111,
+          "proving_hours": 108.51740300425173,
+          "end_to_end_hours": 141.10703481337552
+        },
+        {
+          "seed": 14,
+          "proofs": 7137,
+          "proving_hours": 76.52940986560692,
+          "end_to_end_hours": 101.98103024139738
+        },
+        {
+          "seed": 15,
+          "proofs": 8172,
+          "proving_hours": 89.47563371752676,
+          "end_to_end_hours": 118.66347321109501
+        },
+        {
+          "seed": 16,
+          "proofs": 9431,
+          "proving_hours": 100.41378109236422,
+          "end_to_end_hours": 130.77775836371023
+        },
+        {
+          "seed": 17,
+          "proofs": 6691,
+          "proving_hours": 75.16560823174133,
+          "end_to_end_hours": 101.9314136986429
+        },
+        {
+          "seed": 18,
+          "proofs": 8685,
+          "proving_hours": 93.08929388803412,
+          "end_to_end_hours": 122.15750468604679
+        },
+        {
+          "seed": 19,
+          "proofs": 8868,
+          "proving_hours": 95.29328441703663,
+          "end_to_end_hours": 124.91377491060487
+        },
+        {
+          "seed": 20,
+          "proofs": 11497,
+          "proving_hours": 120.29753401152311,
+          "end_to_end_hours": 153.92124810286913
+        },
+        {
+          "seed": 21,
+          "proofs": 6970,
+          "proving_hours": 76.78966357920979,
+          "end_to_end_hours": 103.37324190833357
+        },
+        {
+          "seed": 22,
+          "proofs": 9576,
+          "proving_hours": 103.52127652778118,
+          "end_to_end_hours": 135.34519260579387
+        },
+        {
+          "seed": 23,
+          "proofs": 7480,
+          "proving_hours": 81.69598481389183,
+          "end_to_end_hours": 109.01579469857117
+        },
+        {
+          "seed": 24,
+          "proofs": 7189,
+          "proving_hours": 78.88796839497822,
+          "end_to_end_hours": 105.83181742187978
+        },
+        {
+          "seed": 25,
+          "proofs": 11728,
+          "proving_hours": 123.46921851797698,
+          "end_to_end_hours": 158.18302078487852
+        },
+        {
+          "seed": 26,
+          "proofs": 8652,
+          "proving_hours": 95.15733297675929,
+          "end_to_end_hours": 125.76203141477195
+        },
+        {
+          "seed": 27,
+          "proofs": 9332,
+          "proving_hours": 98.0912647359924,
+          "end_to_end_hours": 127.43478827400506
+        },
+        {
+          "seed": 28,
+          "proofs": 7793,
+          "proving_hours": 84.25661273627733,
+          "end_to_end_hours": 111.81434819873444
+        },
+        {
+          "seed": 29,
+          "proofs": 9856,
+          "proving_hours": 105.7354325243484,
+          "end_to_end_hours": 137.4867029556944
+        },
+        {
+          "seed": 30,
+          "proofs": 7802,
+          "proving_hours": 84.63011636973181,
+          "end_to_end_hours": 112.17354026996671
+        }
+      ],
+      "fixed_extra_planning_hours": 8.21474159579046,
+      "hours": {
+        "proving_hours": {
+          "second": 75.16560823174133,
+          "median": 94.12331343239671,
+          "penultimate": 123.46921851797698
+        },
+        "end_to_end_hours": {
+          "second": 101.9314136986429,
+          "median": 123.53563979832583,
+          "penultimate": 158.18302078487852
+        }
+      },
+      "proofs": {
+        "minimum": 6512,
+        "median": 8668.5,
+        "maximum": 11905
+      }
+    },
     "packed_model_percent_sensitivity": {
       "100": {
         "logical_batches": 1861,
