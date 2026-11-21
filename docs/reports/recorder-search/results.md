@@ -2,13 +2,13 @@
 
 Native times are archived Lean medians. The historical native harness did not log host load. Port times come from the baseline
 decision interval. G4 stopped every recorder at 240 s. Emit seconds exclude
-replay. The load column gives the one-minute load at dispatch for the
+replay. The fit column uses both initial screens and the four deadline retries with the revised cutter. The load column gives the one-minute load at dispatch for the
 baseline port measurement and the new recording. Each NDJSON record also
 contains the five- and fifteen-minute loads.
 
 | Unit | Lean ms | Port ms | G4 s | New emit s | Rows | Replay | Load (port / new) | G4 fit |
 |---:|---:|---:|---:|---:|---:|---|---|---|
-| 3564 | 30.17 | 45.95 | ≥240 | 5.365 | 402806 | equal core | 4.65 / 3.43 | cut search deadline |
+| 3564 | 30.17 | 45.95 | ≥240 | 5.365 | 402806 | equal core | 4.65 / 3.43 | 4 K pieces |
 | 3566 | 47.95 | 99.53 | ≥240 | 11.678 | 823084 | equal core | 4.65 / 3.43 | cut search deadline |
 | 3679 | 8.21 | 18.43 | ≥240 | — | — | private memory at 22.67 s | 4.65 / 3.43 | private-mib |
 | 4275 | 1.09 | 2.55 | ≥240 | 0.329 | 12808 | equal core | 5.88 / 3.37 | one K |
@@ -22,7 +22,7 @@ contains the five- and fifteen-minute loads.
 | 24665 | 17.28 | 35.64 | ≥240 | 2.165 | 157166 | equal core | 6.99 / 3.43 | one K |
 | 34333 | 0.26 | 0.78 | ≥240 | 0.130 | 2379 | equal core | 5.88 / 3.40 | one K |
 | 46862 | 2.83 | 5.39 | ≥240 | 0.837 | 53960 | equal core | 6.43 / 3.40 | one K |
-| 50717 | 27.32 | 40.00 | ≥240 | 5.388 | 351473 | equal core | 6.99 / 3.40 | cut search deadline |
+| 50717 | 27.32 | 40.00 | ≥240 | 5.388 | 351473 | equal core | 6.99 / 3.40 | 13 K pieces |
 | 50785 | 28.73 | 45.37 | ≥240 | 5.140 | 297348 | equal core | 6.99 / 3.40 | 2 K pieces |
 | 56673 | 5.54 | 12.26 | ≥240 | 0.893 | 3997 | equal core | 6.43 / 3.45 | one K |
 
@@ -30,7 +30,7 @@ The 16 completed emissions took 61–240 times their measured port decision inte
 
 ## G4 cut-search deadlines
 
-Each original G4 cut search stopped at 120 s. Each new screen used the same row and memory limits and checked the glued declaration core. The load column gives the 1-minute averages for old emission, new emission and new cut at dispatch.
+Each original G4 cut search stopped at 120 s. Each new screen used the same row and memory limits and checked the glued declaration core. The fit column uses both initial screens and the four deadline retries with the revised cutter. The load column gives the 1-minute averages for old emission, new emission and new cut at dispatch.
 
 | Unit | Lean ms | Port ms | Old emit s | New emit s | Rows | New cut and sizing s | Fit | Load |
 |---:|---:|---:|---:|---:|---:|---:|---|---|

@@ -7163,8 +7163,10 @@ insertion. A fresh oracle starts each admission, and checkers used with
 temporary family environments have this cache disabled.
 
 Sixteen of the 17 admissions now emit in 0.13–16.61 s and replay against the
-pinned importer with equal cores. Seven fit one K proof. Five split into
-two or three fitting pieces. Four reach the 120 s cut-search deadline.
+pinned importer with equal cores. Seven fit one K proof. Seven split into two to thirteen fitting pieces.
+Units 3566 and 7993 still reach the 120 s cut-search deadline. Two of the
+successful splits needed the revised selector, including 3564, the former
+deadline with 4,623 downstream names in the G4 single-blocker scenario.
 Unit 3679 reaches the 3,072 MiB recorder limit during recorded iota. On a
 sampled repeat all 100 final CPU samples were under that attempt and 65
 included substitution while reducing the major premise. No new rule follows
