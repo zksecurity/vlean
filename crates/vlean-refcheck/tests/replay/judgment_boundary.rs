@@ -864,3 +864,109 @@ fn imported_block_members_and_quotient_admissions_allow_judgments() {
         assert_eq!(check(&cert).unwrap().exports, expected.exports);
     }
 }
+
+#[test]
+fn seal_without_admitted_slot_data() {
+    let (p, _) = sort_split();
+    for name in ["adm-family-block", "adm-nested-block"] {
+        let mut c = p.clone();
+        c.rules.push(zero_row(name, 1));
+        reject(&c, "judgment boundary in an inductive block admission");
+    }
+}
+
+#[test]
+fn missing_declaration_opening_for_projection_owner() {
+    let (mut c, _) = emit(INDUCTIVES, &["eliminateEmpty"]);
+    check(&c).unwrap();
+    let owner = c
+        .slots
+        .rows
+        .iter()
+        .find(|r| r.node.kind == SlotKind::Inductive && r.node.role == SlotRole::Imported)
+        .unwrap()
+        .seq;
+    let prop = c
+        .stores
+        .expressions
+        .rows
+        .iter()
+        .find(|r| r.node.lpb == 0 && r.node.ax == 0 && matches!(r.node.node, ExprNode::Sort { .. }))
+        .unwrap()
+        .seq;
+    let projection = add_expr(
+        &mut c,
+        ExprNode::Proj {
+            structure: owner,
+            index: 0,
+            target: prop,
+        },
+        0,
+        0,
+        0,
+        0,
+    );
+    let x = add_expr(
+        &mut c,
+        ExprNode::Fvar {
+            level: 0,
+            ty: projection,
+        },
+        0,
+        1,
+        0,
+        0,
+    );
+    let opening = fact(JudgmentKind::Check, x, projection);
+    c.rules.push(row(
+        "check-fvar",
+        &[("e", x), ("A", projection), ("d", 0)],
+        1,
+    ));
+    mixed(&mut c).exports.push(ExportEntry::Judgment {
+        opening,
+        provider_rank: 1,
+    });
+    let produced = check(&c).unwrap();
+    let checked = *produced.exports.last().unwrap();
+    mixed(&mut c).imports.push(ImportEntry::Judgment {
+        opening,
+        core: hash::to_u32s(&checked.digest()),
+    });
+    check(&c).unwrap();
+    mixed(&mut c)
+        .imports
+        .retain(|e| !matches!(e,ImportEntry::Declaration(d) if d.slot==owner));
+    reject(&c, "imported slot lacks a boundary opening");
+}
+
+#[test]
+fn private_shadow_and_block_self_types_cannot_cross_a_boundary() {
+    let (cert, _) = emit(
+        NESTED,
+        &["Rose", "Rose.leaf", "Rose.node", "Rose.rec", "Rose.rec_1"],
+    );
+    check(&cert).unwrap();
+    let public = cert.exports[0];
+    let private = cert
+        .slots
+        .rows
+        .iter()
+        .find(|r| {
+            r.node.kind == SlotKind::Inductive
+                && matches!(r.node.role, SlotRole::Admitted { .. })
+                && !cert.exports.contains(&r.seq)
+        })
+        .unwrap()
+        .seq;
+    for &slot in &[public, private] {
+        let mut c = cert.clone();
+        let ty = c.slots.rows.iter().find(|r| r.seq == slot).unwrap().node.ty;
+        let j = fact(JudgmentKind::Infer, ty, ty);
+        mixed(&mut c).imports.push(ImportEntry::Judgment {
+            opening: j,
+            core: [0; 8],
+        });
+        reject(&c, "judgment boundary in an inductive block admission");
+    }
+}

@@ -1009,7 +1009,7 @@ gives the dependent result type.
 **Conditional premises.** `check-app`: `F` is the type of the checked `f`, `P` a reduct of `F`, `A`
 a sub-term of `P`, `A'` the type of the checked `a`. `check-lam`, `check-pi`: `S` and `S'` are types
 of checked terms. `check-let`: `V` is the type of the checked `v`, `A` is a checked type. No `Check`
-rule has an `Infer` premise.
+rule in the basic typing group has an `Infer` premise. The projection extension consumes Infer through ProjResult (§6.2).
 
 **Soundness against lean4lean** (by induction on derivations; `Γ` is the context of section 4):
 
