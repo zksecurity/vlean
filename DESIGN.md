@@ -6579,7 +6579,10 @@ needs the complete recorded certificate in memory before it can select a cut.
 An executable G3 plan also measures the actual padded singleton and packed
 traces before accepting them. A small rule or store count can hide large
 auxiliary relations. The estimate-only command retains the S3 projection.
-The planner replays every piece. The glue check takes just the piece files,
+Assume mode can treat an over-budget declaration with a missing prerequisite
+as an assumption. It attempts the cut only when the recording's imports are
+available. Strict mode excludes the dependent unit and introduces zero
+assumptions. The planner replays every piece. The glue check takes just the piece files,
 matches judgment imports by typed commitments, equates their structurally
 corresponding operands, merges compatible declaration slot interfaces and
 allocates fresh store IDs in dependency order. It shifts the pieces' ranks
@@ -9138,7 +9141,7 @@ Measured in the pinned Init export, the longest literal has 230 scalars
 | 95 | Validity of a judgment entry is derivability in the rule catalog. | “Yes of course R1 is fine, we want to split rule derivation across batches, not change how things are checked”. “As a general principle: this should be equivalent of checking the whole term in one batch if we had enough room”. | User, 2026-11-21 |
 | 96 | Scope of single-store realization | Accept G1 on the abstract derivation induction of §8.14.3 and its single-store result for recorded cuts and agreeing slot witnesses. Track the mixed-interface representation theorem as open question 24. | Coordinator, awaiting owner acknowledgment, 2026-11-21 |
 | 97 | Kernel AIR inventory at G2 | Use separate row-local AIRs per opening direction and kind and per open expression constructor. Set the measured inventory target to 224 under the hard 256 limit. | Implementation choice by the G2 worker, awaiting owner confirmation, 2026-11-21 |
-| 98 | Structural result support | Remove the explicit support-containment check from K and replay. For valid imports, inclusion follows from catalog derivability. G2 initially retained the check without recording a decision. The independent verification measured its cost and found no soundness dependence. Report this decision to the owner for acknowledgment. | Coordinator, 2026-11-21 |
+| 98 | Structural result support | Remove the explicit support-containment check from K and replay. For valid imports, inclusion follows from catalog derivability. G2 initially retained the check without recording a decision. The independent verification measured its cost and found no soundness dependence. Report this decision to the owner for acknowledgment. | Coordinator, 2026-11-21, awaiting owner acknowledgment |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
 Coordinator note on row 92. This decision supersedes the implementation hold in row 56.

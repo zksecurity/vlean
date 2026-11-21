@@ -662,6 +662,10 @@ mod comparison {
             .unwrap_or_else(|| {
                 Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/c3-native-init.ndjson")
             });
+        if std::env::var_os("VLEAN_INIT_EXPORT").is_none() && !path.exists() {
+            eprintln!("skipping pinned Init interface comparison: set VLEAN_INIT_EXPORT to the pinned export");
+            return Ok(());
+        }
         use sha2::{Digest as _, Sha256};
         let mut hash = Sha256::new();
         std::io::copy(&mut File::open(&path)?, &mut hash)?;

@@ -64,7 +64,7 @@ host.
 
 | Regression | Result |
 |---|---|
-| Source rules §7.3 compared with aef7c59 | Byte-identical, SHA-256 d49544407a501a26f161d30ece00a1f77c07fa937d590b7fad2b1a07643fbace |
+| Source rules §7.3 compared with aef7c59 and 3c49b83 | Byte-identical, SHA-256 d49544407a501a26f161d30ece00a1f77c07fa937d590b7fad2b1a07643fbace |
 | PhaseA strict 65-row unsplit plan from aef7c59 and G3 | Three batches. Identical plan bytes, SHA-256 b9a7c7c0ab57fe14eb0128ec192fb6dabc136ed1c260f3775173d06fcc6999b3 |
 | Same unsplit manifest | Identical bytes, SHA-256 de3da7e6f5896f5a07fddd7ada36aa8d555cf4057b7b4086e58970b069cb38f3 |
 | Native replay | 1,022 Std, 544 Init and 29 other v3 results byte-identical. All 1,563 historical-format refusals byte-identical. The four SHA-256 values match the G2 disposition table. |
@@ -198,3 +198,13 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
 elapsed_seconds=2406.80 peak_kib=4194496 exit=0
 ```
+
+
+## Independent verification at c377fb6
+
+The [independent report](g3-independent-verification.md) accepts G3 with
+required coverage changes. N1 is recorded in the boundary behaviour table.
+N2 skips the external Init comparison in a fresh worktree when its default
+input is absent. An explicit `VLEAN_INIT_EXPORT` still has to exist and
+match the pinned SHA-256. N3 is documented in §10.22. W1 clarifies the
+status column of row 98. W2 adds the gate commit to the §7.3 comparison.

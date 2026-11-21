@@ -22,6 +22,12 @@ submits the full trace and records the retained (row, column) pairs.
 Original semantic fixtures take priority
 in this table when both kinds of test cover an index.
 
+The closed-leaf open-expression equation `fvb = 0` is redundant defence in
+depth. The checked expression store already fixes that field for these tags.
+Deleting the equation changes the inventory fingerprint. The surviving store
+constraints still reject a closed leaf with nonzero `fvb`. See mutation M5
+in the [G3 independent verification](g3-independent-verification.md).
+
 The test harness also requires the real debugger to reject each submitted
 trace and checks the expected AIR or bus. Some fixtures stop before trace
 construction. Groups include inherited constraints unrelated to the judgment
