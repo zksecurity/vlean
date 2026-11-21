@@ -123,3 +123,40 @@ entry 0. Every saved measurement in DESIGN §10.22 passed piece replay,
 glue-back replay and the AIR debugger. The two largest measured cuts
 (at their respective row and memory budgets) each have a real K proof.
 Neither mid-sized Init recording has a Link or Join proof in this sample.
+
+## Focused regression tails
+
+The native package command `cargo test -p vlean-hash -p vlean-cert -p
+vlean-refcheck` passed 98 tests, with zero failures and zero ignored.
+The final nonempty integration target reported
+
+```text
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+```
+
+`cargo test -p vlean-circuit judgment_boundary` reported
+
+```text
+test result: ok. 42 passed; 0 failed; 1 ignored; 0 measured; 133 filtered out; finished in 53.53s
+```
+
+The ignored four-proof production test passed separately. The optional
+concrete-trace audit of the same 42 tests passed in 165.44 s. All 733
+nonconstant equations and all 992 interactions in the boundary inventory
+have a named rejected trace and a measured residual. The remaining imports
+equation is the constant zero. This evidence is separate from acceptance
+under an isolated source deletion. [Behavioral table](g2-boundary-behavior.md).
+
+The standalone corpus comparison reads each baseline's exact pathname list,
+replays in that order, checks exit status and compares stdout and stderr
+bytes. The results and their full-output SHA-256 values are in
+`target/g-run/g3/native-identical.log`. The regenerated production key record
+has SHA-256 fc60b3dc78bb52e2fa462002f9fa007c552dc4dbe05470c1fe0781637c8ea8df.
+`cargo fmt --all -- --check` and `git diff --check` passed.
+
+No scratch files were deleted. For eventual space reclamation,
+`target/g-run/g3/scratch-build-artifacts/` holds about 18 GiB of superseded
+Cargo path-package products from the historical comparison. The disposable
+source snapshots are `target/g-run/g3/g2-plan-source/` and
+`target/g-run/g3/mutation-source/`. The other acceptance logs and proof run
+directories contain the observations cited above.
