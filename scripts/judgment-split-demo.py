@@ -77,6 +77,10 @@ def scope(folder, label, command, seconds, mib, extra=()):
     folder.mkdir(parents=True, exist_ok=True)
     start = time.monotonic()
     load_average = os.getloadavg()
+    active = subprocess.run(["systemctl","list-units","--type=scope","--state=running",
+                             "--no-legend","--plain","--no-pager","run-*.scope"],
+                            capture_output=True,text=True)
+    scopes = [line.split()[0] for line in active.stdout.splitlines() if line.strip()]
     log = folder / (label + ".log")
     stats = folder / (label + ".time")
     args = ["/usr/bin/time", "-o", stats, "-f", "%M", "/usr/bin/systemd-run",
@@ -87,6 +91,7 @@ def scope(folder, label, command, seconds, mib, extra=()):
     lines = log.read_text(errors="replace").splitlines()
     elapsed = time.monotonic()-start
     return dict(exit=p.returncode, seconds=elapsed, deadline_seconds=seconds, scope_limit_mib=mib,load_average=load_average,
+                active_transient_scopes_at_start=scopes if active.returncode==0 else None,
                 deadline_reached=p.returncode!=0 and elapsed>=seconds,
                 peak_rss_kib=int(stats.read_text().splitlines()[-1]), log=str(log.relative_to(ROOT)),
                 tail=[line[-1500:] for line in lines[-3:]])

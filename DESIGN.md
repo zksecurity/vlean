@@ -6889,6 +6889,12 @@ uses a separate Jeffreys beta posterior in each stratum. Unmeasured
 proof-only imports and a systematic change in recorder behaviour are
 outside that interval. [Frames and selected units](docs/reports/judgment-split/sampling.json).
 
+Every import address recovered from the individually fitted targets and
+sample had a provider in that unit's syntactic transitive closure. The
+published count also checks agreement of measured core digests at shared
+addresses. The first-pass singleton files lack that per-import comparison
+for the rest of the graph.
+
 The earlier census estimated that 98.9% of individual Init units would
 record and fit or split under a converted rule/store budget. A strict
 declaration count also needs every prerequisite and the actual padded
@@ -6970,6 +6976,10 @@ and places split units in their own logical admissions. Costs of unsampled
 successful retries are drawn from successful peers in their stratum. Nine
 units measured only inside packed groups need singleton cost donors for
 this forecast. Summed singleton costs approximate ordinary packed stores.
+For Link timing, an ordinary batch charges its external provider units.
+A split charges repeated declaration imports and one judgment import
+per producer. The executable plan uses every actual occurrence, including
+additional uses of a judgment or members of the same block.
 The representative draw charges 382,564,727 rule rows across its physical
 batches. The estimated 1,538 logical batches need **5,303 proofs** across 1,654 K, 1,654
 Link, 1,653 binary Join and 342 unary Join including 88 Rearranges. The
