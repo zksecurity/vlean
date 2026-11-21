@@ -141,6 +141,9 @@ pub struct TypeChecker<'a> {
     success: FxHashSet<(E, E)>,
     failure: FxHashSet<(E, E)>,
     eager_reduce: bool,
+    // Only the reconstruction oracle for one simple admission enables this map.
+    // Its declaration environment, parameter scope and arena handles are fixed.
+    pub(crate) stuck_reductions: Option<FxHashMap<(E, bool), Refusal>>,
 }
 
 #[derive(PartialEq, Eq, Clone, Copy)]
@@ -180,6 +183,7 @@ impl<'a> TypeChecker<'a> {
             success: FxHashSet::default(),
             failure: FxHashSet::default(),
             eager_reduce: false,
+            stuck_reductions: None,
         }
     }
 
@@ -2093,6 +2097,7 @@ impl<'a> TypeChecker<'a> {
                     // counters. It cannot affect the kernel's decision/report.
                     let mut oracle = TypeChecker::new(tc.env, tc.opts);
                     oracle.lparams = tc.lparams.clone();
+                    oracle.stuck_reductions = Some(FxHashMap::default());
                     r.emit_admission(&mut oracle, c, axioms)
                 })
             },

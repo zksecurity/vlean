@@ -369,7 +369,24 @@ impl Recording {
             if let Some((out, rank)) = r.lookup(query) {
                 return Ok((out, Some(rank)));
             }
+            if let Some(reason) = tc
+                .stuck_reductions
+                .as_ref()
+                .and_then(|m| m.get(&(e, delta)))
+            {
+                *stuck = *reason;
+                return Ok((e, None));
+            }
             let result = r.reduce_recorded(tc, e, delta, stuck)?;
+            // A stuck application or projection has no Red provider to retain.
+            // Its refusal survives rollback of the speculative witness rows.
+            if result == (e, None)
+                && matches!(tc.env.store.node(e), ExprNode::App(..) | ExprNode::Proj(..))
+            {
+                if let Some(cache) = &mut tc.stuck_reductions {
+                    cache.insert((e, delta), *stuck);
+                }
+            }
             // Preserve any refusal explaining where normalization stopped.
             if let (Some(rank), Refusal::Other) = (result.1, *stuck) {
                 r.remember(query, result.0, rank);
