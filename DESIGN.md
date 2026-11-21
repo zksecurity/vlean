@@ -7078,6 +7078,17 @@ estimated eligible declarations. The small PhaseA proofs do not contribute
 to the Init numerator. [First strict manifest](docs/reports/judgment-split/manifest-22756.json.gz)
 and [shared strict manifest](docs/reports/judgment-split/manifest-26605-13263.json.gz).
 
+**Acceptance.** The separately identified build reverified both proof hashes
+and all three strict openings. It also replayed and fitted the five
+individually evidenced admissions from the early dirty recording groups.
+Unit 1529 again needed two pieces. Units 1579, 1712, 2493 and 5140 fit whole.
+All five reproduced their original import and export cores. The read-only
+count check reproduced both outputs, and three negative tests rejected
+changed evidence. The isolated release workspace passed 526 tests across
+52 targets in 2,521.16 s, with three ignored. The K, L, J0 and J pins and
+section 7.3 are unchanged. [Acceptance transcript](docs/reports/judgment-split/acceptance.txt)
+and [independent review dispositions](docs/reports/reviews/g4-dispositions.md).
+
 ## 11. Witness generation
 
 ```

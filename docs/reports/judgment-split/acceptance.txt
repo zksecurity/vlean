@@ -83,3 +83,7 @@ OK
 Lean.Grind.Config.mk.injEq  24.57 s  exit 0  proof_sha256=f881858eba39ca0a6cfe7fd819e0f575eb5ffc83e18999af1eaaced4ba5713dd
 _private.Init.Data.String.Lemmas.Pattern.Basic.0.String.Slice.Pattern.Model.isLongestMatchAt_iff_isLongestMatchAt_ofSliceFrom._proof_1_2  25.72 s  exit 0  proof_sha256=b2cfbf607d6474389737372cf7ae9038019a3d3f59f9f7c0d047cbfbb349d73d
 _private.Init.Data.List.Sort.Impl.0.List.MergeSort.Internal.splitRevInTwo'_snd._proof_1_2  25.36 s  exit 0  proof_sha256=b2cfbf607d6474389737372cf7ae9038019a3d3f59f9f7c0d047cbfbb349d73d
+
+--audit-early-fits. Five saved certificates replayed in 105.76 worker seconds. All five matched their original interfaces and fit; 1529 split into two pieces.
+cargo fmt --all -- --check and git diff --check passed.
+Retained target/g-run/g4 = 4,370,253,600 apparent bytes (4.1 GiB on disk). The retained sample certificates and final runs support reproduction. The obsolete original-cut binary, diagnostic probe logs and driver-bytecode cache are eligible for cleanup.

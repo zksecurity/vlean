@@ -55,3 +55,11 @@ can also choose longer recording or cut budgets. The 17 recorder timeouts
 are an explicit post-G5 profiling item. T2 is exercised by the accepted
 real-proof driver alternative. The initial three-index command and the
 shared rerun from its saved recordings are both in the acceptance transcript.
+
+The closing verifier at clean source 537af5b accepted all three target
+openings and reproduced the full original verifier outputs. The native
+binary from the same build repeated the five early fits (1529, 1579, 1712,
+2493 and 5140) in 105.76 s of scope time. These repeated measurements use
+the saved certificates and are outside the original 84.78-minute sample.
+[Repeated verification](../judgment-split/verified-again.json) and
+[repeated fits](../judgment-split/early-fits-checked.json).

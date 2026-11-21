@@ -327,7 +327,7 @@ full Init proof or a multi-hour scan.
   passed at three budgets. The isolated release workspace passed 525 tests.
   DESIGN §10.22 records both strict roots, native verifier outcomes, revised
   costs and the separately proved mid-sized pieces. [Acceptance and review dispositions](docs/reports/reviews/g3-dispositions.md).
-- [ ] **G4. Focused demonstrations and strict Init count.** Add a repeatable
+- [x] **G4. Focused demonstrations and strict Init count.** Add a repeatable
   `scripts/judgment-split-demo.py` driver using the G3 pipeline. Run
   `python3 scripts/judgment-split-demo.py --small --strict` and
   `python3 scripts/judgment-split-demo.py --indices 22756,26605,13263 --strict`
@@ -348,6 +348,11 @@ full Init proof or a multi-hour scan.
   and actual joined proof coverage identifiable. Done when the end-to-end small
   example verifies, each targeted hard case has a measured result or identified
   limiting operation, and DESIGN.md records the strict count, inputs and delta.
+  Completed 2026-11-21. All three targets verified from E under the current
+  proof keys. Of 59,979 Init names, 4,051 have closed replay and fit evidence,
+  50,694 are projected under the measured budgets (95% interval 46,304–52,149),
+  and 1,683 occur in the union of the two proved strict roots. DESIGN §10.23
+  records the inputs, deadlines, comparison with S2/S3 and estimated cost.
 - [ ] **G5. Independent review.** Review the committed implementation against
   sections 5.1, 7.4, 8.14 and the rule and hashing catalogs. Re-run
   `cargo test -p vlean-refcheck -p vlean-circuit judgment_boundary` and the G3

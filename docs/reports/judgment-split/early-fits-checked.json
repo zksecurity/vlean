@@ -1,0 +1,285 @@
+{
+  "1529": {
+    "certificate_sha256": "96e59b0fa6a33f1172201dbb44f722c7f8bbb6cf106c41c471bf2b066fd594b9",
+    "export_root": [
+      2025484,
+      1006368413,
+      1334194170,
+      629990928,
+      1257828356,
+      1077733009,
+      1030396153,
+      365604999
+    ],
+    "pieces": [
+      {
+        "axiom_tables": 1186,
+        "closed_bridges": 2,
+        "closed_hashes": 104134,
+        "open_hashes": 9104,
+        "open_nodes": 133,
+        "openings": 192,
+        "padded_cells": 14760480,
+        "poseidon": 1232896,
+        "rows": 41167,
+        "small_padding_cells": 3679,
+        "small_table_cells": 14656
+      },
+      {
+        "axiom_tables": 9848,
+        "closed_bridges": 2,
+        "closed_hashes": 204012,
+        "open_hashes": 9104,
+        "open_nodes": 133,
+        "openings": 182,
+        "padded_cells": 62547818,
+        "poseidon": 4931584,
+        "rows": 245742,
+        "small_padding_cells": 8845,
+        "small_table_cells": 40970
+      }
+    ],
+    "run": {
+      "exit": 0,
+      "seconds": 91.3694942240254,
+      "deadline_seconds": 120,
+      "scope_limit_mib": 8192,
+      "load_average": [
+        4.1982421875,
+        5.0556640625,
+        6.24462890625
+      ],
+      "binaries": {
+        "target/release/examples/judgment_cut": {
+          "sha256": "c5a93a4eba0dabd203ca47819428579d0c6c720880bfc84b05c120d462958d23",
+          "build_commit": "537af5bf12836dacdc77d6364bf60ffcdcf10280",
+          "source_changes_sha256": null
+        }
+      },
+      "active_transient_scopes_at_start": [],
+      "deadline_reached": false,
+      "peak_rss_kib": 2267040,
+      "log": "target/g-run/g4/20261121T085524790785Z/1529/fit.log",
+      "tail": [
+        "replayed source: 259173 rows, 66144932 padded cells",
+        "1049842754,853820698,156184686,1875260899],[484116828,1884265101,199217893,1270441772,180010839,1883761308,441036103,313205968],[1958350934,1708292927,717603642,1877801024,1238924248,1058618016,873388323,174197398],[1426472893,1341576202,1616763262,832038275,265051439,866457814,877227488,1484673626],[1738226290,533148085,1590797039,1281715469,600166586,660270660,1126367741,502096485],[787917148,986523566,674307432,705411869,1737059526,364860888,1467300803,864896961],[1712628939,1817097318,1216346254,901914187,502747447,1383228442,872278182,1325461295],[287846340,282011634,386560328,1240582956,1365475736,1557192955,43412694,671752217]],\"memory_mib\":10240,\"pieces\":[{\"cost\":{\"axiom_tables\":1186,\"closed_bridges\":2,\"closed_hashes\":104134,\"open_hashes\":9104,\"open_nodes\":133,\"openings\":192,\"padded_cells\":14760480,\"poseidon\":1232896,\"rows\":41167,\"small_padding_cells\":3679,\"small_table_cells\":14656},\"declaration_imports\":125,\"terms\":20406},{\"cost\":{\"axiom_tables\":9848,\"closed_bridges\":2,\"closed_hashes\":204012,\"open_hashes\":9104,\"open_nodes\":133,\"openings\":182,\"padded_cells\":62547818,\"poseidon\":4931584,\"rows\":245742,\"small_padding_cells\":8845,\"small_table_cells\":40970},\"declaration_imports\":299,\"terms\":115641}],\"unsplit\":{\"cost\":{\"axiom_tables\":9848,\"closed_bridges\":0,\"closed_hashes\":292076,\"open_hashes\":0,\"open_nodes\":0,\"openings\":0,\"padded_cells\":66144932,\"poseidon\":4931584,\"rows\":259173,\"small_padding_cells\":10534,\"small_table_cells\":38148},\"declaration_imports\":299,\"terms\":121413}}"
+      ]
+    }
+  },
+  "1579": {
+    "certificate_sha256": "9713199974b75e3d436ed4390fc7960b9d89e262ffa3a88748c4b6256240e99b",
+    "export_root": [
+      1673840642,
+      874402672,
+      653308386,
+      2009068719,
+      29688385,
+      175652776,
+      583421532,
+      411760152
+    ],
+    "pieces": [
+      {
+        "axiom_tables": 10224,
+        "closed_bridges": 0,
+        "closed_hashes": 229046,
+        "open_hashes": 0,
+        "open_nodes": 0,
+        "openings": 0,
+        "padded_cells": 14641036,
+        "poseidon": 2465792,
+        "rows": 34248,
+        "small_padding_cells": 6245,
+        "small_table_cells": 28972
+      }
+    ],
+    "run": {
+      "exit": 0,
+      "seconds": 1.7775507209589705,
+      "deadline_seconds": 120,
+      "scope_limit_mib": 8192,
+      "load_average": [
+        1.78369140625,
+        3.97900390625,
+        5.74072265625
+      ],
+      "binaries": {
+        "target/release/examples/judgment_cut": {
+          "sha256": "c5a93a4eba0dabd203ca47819428579d0c6c720880bfc84b05c120d462958d23",
+          "build_commit": "537af5bf12836dacdc77d6364bf60ffcdcf10280",
+          "source_changes_sha256": null
+        }
+      },
+      "active_transient_scopes_at_start": [],
+      "deadline_reached": false,
+      "peak_rss_kib": 284360,
+      "log": "target/g-run/g4/20261121T085524790785Z/1579/fit.log",
+      "tail": [
+        "replayed source: 34248 rows, 14641036 padded cells",
+        "1768836373,187260665,447268349,957795060,854063249,1404508179,508648351],[1248877998,515941373,1656219847,346528083,1898303551,1329644949,1853471048,1994152528],[446136205,312389085,913498097,293034536,1313762862,238051804,1903963075,1021744237],[280523874,1297940683,1369276610,172235962,1710166415,871221393,1722207302,294949554],[1538432782,650831253,404629216,585188694,786040222,1275958649,671049462,488046815],[432047588,1095909994,876036440,2320048,107975033,1527402156,75070457,1279286828],[1271989101,881955579,1740576627,201232233,566290413,1753190103,1999959607,671385131],[98541468,1894999843,1187980799,1499254226,1951767977,224321273,250696711,1285479562],[749798146,552929234,739104739,94694731,821357337,1020458029,1900950894,1153716749],[1962138801,1181607694,737216245,1884952993,988971248,1467330956,654874421,688712063],[656339959,950135943,1915532479,1588325431,1018496422,134661972,1117693681,1345338237]],\"memory_mib\":10240,\"pieces\":[{\"cost\":{\"axiom_tables\":10224,\"closed_bridges\":0,\"closed_hashes\":229046,\"open_hashes\":0,\"open_nodes\":0,\"openings\":0,\"padded_cells\":14641036,\"poseidon\":2465792,\"rows\":34248,\"small_padding_cells\":6245,\"small_table_cells\":28972},\"declaration_imports\":52,\"terms\":18883}],\"unsplit\":{\"cost\":{\"axiom_tables\":10224,\"closed_bridges\":0,\"closed_hashes\":229046,\"open_hashes\":0,\"open_nodes\":0,\"openings\":0,\"padded_cells\":14641036,\"poseidon\":2465792,\"rows\":34248,\"small_padding_cells\":6245,\"small_table_cells\":28972},\"declaration_imports\":52,\"terms\":18883}}"
+      ]
+    }
+  },
+  "1712": {
+    "certificate_sha256": "f30be1157e6f571588949d225ba951f1788f9257448bb1c247111fc5f13914c6",
+    "export_root": [
+      409919084,
+      1615925588,
+      1131615515,
+      626396817,
+      553884335,
+      666817142,
+      1102021475,
+      944729603
+    ],
+    "pieces": [
+      {
+        "axiom_tables": 10224,
+        "closed_bridges": 0,
+        "closed_hashes": 510240,
+        "open_hashes": 0,
+        "open_nodes": 0,
+        "openings": 0,
+        "padded_cells": 20678870,
+        "poseidon": 4931584,
+        "rows": 56827,
+        "small_padding_cells": 7556,
+        "small_table_cells": 28054
+      }
+    ],
+    "run": {
+      "exit": 0,
+      "seconds": 2.8001610329956748,
+      "deadline_seconds": 120,
+      "scope_limit_mib": 8192,
+      "load_average": [
+        1.78369140625,
+        3.97900390625,
+        5.74072265625
+      ],
+      "binaries": {
+        "target/release/examples/judgment_cut": {
+          "sha256": "c5a93a4eba0dabd203ca47819428579d0c6c720880bfc84b05c120d462958d23",
+          "build_commit": "537af5bf12836dacdc77d6364bf60ffcdcf10280",
+          "source_changes_sha256": null
+        }
+      },
+      "active_transient_scopes_at_start": [],
+      "deadline_reached": false,
+      "peak_rss_kib": 416712,
+      "log": "target/g-run/g4/20261121T085524790785Z/1712/fit.log",
+      "tail": [
+        "replayed source: 56827 rows, 20678870 padded cells",
+        "8126317,272534099,1992537678,1037253262,66272832,1068867158,1925821096],[79215587,1761121929,424116644,1962465783,159715803,119820237,1534403652,71322994],[1781334102,901748790,703171546,1896106423,82127464,981996955,785716592,1613673736],[453573348,1043343649,2405337,1709028506,1670081380,885718237,1316959796,1083118759],[91908011,255956205,1370037923,1659940057,1896255744,769942442,903801131,839264386],[535795810,1195056169,1693557881,1504695120,1217648202,1664189488,1126132013,689287082],[1724786495,1768836373,187260665,447268349,957795060,854063249,1404508179,508648351],[579580537,534805228,804527352,1090843053,716394915,1958823826,1556679789,1344574782],[1305055192,1242052520,586533273,1308162645,706166333,604051611,1489418708,405334872],[1235003360,1557894979,967883743,1587913123,1999734330,1297147618,1666015678,20597070],[484116828,1884265101,199217893,1270441772,180010839,1883761308,441036103,313205968]],\"memory_mib\":10240,\"pieces\":[{\"cost\":{\"axiom_tables\":10224,\"closed_bridges\":0,\"closed_hashes\":510240,\"open_hashes\":0,\"open_nodes\":0,\"openings\":0,\"padded_cells\":20678870,\"poseidon\":4931584,\"rows\":56827,\"small_padding_cells\":7556,\"small_table_cells\":28054},\"declaration_imports\":121,\"terms\":30947}],\"unsplit\":{\"cost\":{\"axiom_tables\":10224,\"closed_bridges\":0,\"closed_hashes\":510240,\"open_hashes\":0,\"open_nodes\":0,\"openings\":0,\"padded_cells\":20678870,\"poseidon\":4931584,\"rows\":56827,\"small_padding_cells\":7556,\"small_table_cells\":28054},\"declaration_imports\":121,\"terms\":30947}}"
+      ]
+    }
+  },
+  "2493": {
+    "certificate_sha256": "8ccaed8386ad05a39e35540d277bd27eee268533b8d8eaa9cb0e8b7019864f7c",
+    "export_root": [
+      168323938,
+      1707911814,
+      1112114972,
+      740254095,
+      558197376,
+      1685839183,
+      1796595214,
+      1585086221
+    ],
+    "pieces": [
+      {
+        "axiom_tables": 10224,
+        "closed_bridges": 0,
+        "closed_hashes": 152010,
+        "open_hashes": 0,
+        "open_nodes": 0,
+        "openings": 0,
+        "padded_cells": 10281056,
+        "poseidon": 2465792,
+        "rows": 32903,
+        "small_padding_cells": 6283,
+        "small_table_cells": 36192
+      }
+    ],
+    "run": {
+      "exit": 0,
+      "seconds": 1.5673510130145587,
+      "deadline_seconds": 120,
+      "scope_limit_mib": 8192,
+      "load_average": [
+        1.720703125,
+        3.92919921875,
+        5.71484375
+      ],
+      "binaries": {
+        "target/release/examples/judgment_cut": {
+          "sha256": "c5a93a4eba0dabd203ca47819428579d0c6c720880bfc84b05c120d462958d23",
+          "build_commit": "537af5bf12836dacdc77d6364bf60ffcdcf10280",
+          "source_changes_sha256": null
+        }
+      },
+      "active_transient_scopes_at_start": [],
+      "deadline_reached": false,
+      "peak_rss_kib": 239240,
+      "log": "target/g-run/g4/20261121T085524790785Z/2493/fit.log",
+      "tail": [
+        "replayed source: 32903 rows, 10281056 padded cells",
+        "894999843,1187980799,1499254226,1951767977,224321273,250696711,1285479562],[315290149,1508516237,1263218899,826298362,720196815,200187238,1983854433,1209438448],[1694099800,629393156,1454572855,484154237,369674888,273644085,1695201993,166121925],[41538173,825356502,298062458,1577760401,1393091486,882206503,1700741111,528693422],[1229306258,1492194781,795144615,1503797198,1056575506,197107409,924216415,1828888079],[1294213901,1465720310,1930001228,916894814,1890304010,592011951,1874621212,164456184],[750356075,1344726516,202207380,857553059,205292513,1998233583,1991689383,870933945],[91908011,255956205,1370037923,1659940057,1896255744,769942442,903801131,839264386],[546261831,1823607565,1630694518,1681755630,1431168994,840440915,424968017,1598987420],[413744215,315629589,621867761,435759562,1775150155,968983924,626727887,511177490],[372925712,622304257,249896563,420482897,504181276,924415160,959014234,654669415]],\"memory_mib\":10240,\"pieces\":[{\"cost\":{\"axiom_tables\":10224,\"closed_bridges\":0,\"closed_hashes\":152010,\"open_hashes\":0,\"open_nodes\":0,\"openings\":0,\"padded_cells\":10281056,\"poseidon\":2465792,\"rows\":32903,\"small_padding_cells\":6283,\"small_table_cells\":36192},\"declaration_imports\":141,\"terms\":16272}],\"unsplit\":{\"cost\":{\"axiom_tables\":10224,\"closed_bridges\":0,\"closed_hashes\":152010,\"open_hashes\":0,\"open_nodes\":0,\"openings\":0,\"padded_cells\":10281056,\"poseidon\":2465792,\"rows\":32903,\"small_padding_cells\":6283,\"small_table_cells\":36192},\"declaration_imports\":141,\"terms\":16272}}"
+      ]
+    }
+  },
+  "5140": {
+    "certificate_sha256": "2ea240069828da9bfd556f6c2a18ea95331c31a34036c19401b501fda0b27685",
+    "export_root": [
+      1117624453,
+      1659210397,
+      371145080,
+      204606303,
+      925909931,
+      43236530,
+      1070897828,
+      320322911
+    ],
+    "pieces": [
+      {
+        "axiom_tables": 9848,
+        "closed_bridges": 0,
+        "closed_hashes": 292076,
+        "open_hashes": 0,
+        "open_nodes": 0,
+        "openings": 0,
+        "padded_cells": 60618366,
+        "poseidon": 4931584,
+        "rows": 205581,
+        "small_padding_cells": 8989,
+        "small_table_cells": 39070
+      }
+    ],
+    "run": {
+      "exit": 0,
+      "seconds": 8.242491251032334,
+      "deadline_seconds": 120,
+      "scope_limit_mib": 8192,
+      "load_average": [
+        1.720703125,
+        3.92919921875,
+        5.71484375
+      ],
+      "binaries": {
+        "target/release/examples/judgment_cut": {
+          "sha256": "c5a93a4eba0dabd203ca47819428579d0c6c720880bfc84b05c120d462958d23",
+          "build_commit": "537af5bf12836dacdc77d6364bf60ffcdcf10280",
+          "source_changes_sha256": null
+        }
+      },
+      "active_transient_scopes_at_start": [],
+      "deadline_reached": false,
+      "peak_rss_kib": 1205436,
+      "log": "target/g-run/g4/20261121T085524790785Z/5140/fit.log",
+      "tail": [
+        "replayed source: 205581 rows, 60618366 padded cells",
+        "6,530796983,1645335209,567355291,241080137,1886867198,675580330],[1653741785,1743461360,1899823054,1366964029,93660800,1002242911,2007251039,1232820338],[1462588957,1236605965,895457692,593229676,1049842754,853820698,156184686,1875260899],[484116828,1884265101,199217893,1270441772,180010839,1883761308,441036103,313205968],[1958350934,1708292927,717603642,1877801024,1238924248,1058618016,873388323,174197398],[1426472893,1341576202,1616763262,832038275,265051439,866457814,877227488,1484673626],[1738226290,533148085,1590797039,1281715469,600166586,660270660,1126367741,502096485],[787917148,986523566,674307432,705411869,1737059526,364860888,1467300803,864896961],[1712628939,1817097318,1216346254,901914187,502747447,1383228442,872278182,1325461295],[287846340,282011634,386560328,1240582956,1365475736,1557192955,43412694,671752217],[1178423244,1415572377,1901348449,1550521159,1015978437,422172200,245231810,614885137]],\"memory_mib\":10240,\"pieces\":[{\"cost\":{\"axiom_tables\":9848,\"closed_bridges\":0,\"closed_hashes\":292076,\"open_hashes\":0,\"open_nodes\":0,\"openings\":0,\"padded_cells\":60618366,\"poseidon\":4931584,\"rows\":205581,\"small_padding_cells\":8989,\"small_table_cells\":39070},\"declaration_imports\":300,\"terms\":97298}],\"unsplit\":{\"cost\":{\"axiom_tables\":9848,\"closed_bridges\":0,\"closed_hashes\":292076,\"open_hashes\":0,\"open_nodes\":0,\"openings\":0,\"padded_cells\":60618366,\"poseidon\":4931584,\"rows\":205581,\"small_padding_cells\":8989,\"small_table_cells\":39070},\"declaration_imports\":300,\"terms\":97298}}"
+      ]
+    }
+  }
+}
