@@ -6,7 +6,7 @@ replay. The fit column uses both initial screens and the four deadline retries w
 baseline port measurement and the new recording. Each NDJSON record also
 contains the five- and fifteen-minute loads.
 
-| Unit | Lean ms | Port ms | G4 s | New emit s | Rows | Replay | Load (port / new) | G4 fit |
+| Unit | Lean ms | Port ms | G4 s | New emit s | Rows | Replay | Load (port / new) | Current fit |
 |---:|---:|---:|---:|---:|---:|---|---|---|
 | 3564 | 30.17 | 45.95 | ≥240 | 5.365 | 402806 | equal core | 4.65 / 3.43 | 4 K pieces |
 | 3566 | 47.95 | 99.53 | ≥240 | 11.678 | 823084 | equal core | 4.65 / 3.43 | cut search deadline |
@@ -30,7 +30,7 @@ The 16 completed emissions took 61–240 times their measured port decision inte
 
 ## G4 cut-search deadlines
 
-Each original G4 cut search stopped at 120 s. Each new screen used the same row and memory limits and checked the glued declaration core. The fit column uses both initial screens and the four deadline retries with the revised cutter. The load column gives the 1-minute averages for old emission, new emission and new cut at dispatch.
+Each original G4 cut search stopped at 120 s. Each new screen used the revised cutter with the same row and memory limits and checked the glued declaration core. The load column gives the 1-minute averages for old emission, new emission and new cut at dispatch.
 
 | Unit | Lean ms | Port ms | Old emit s | New emit s | Rows | New cut and sizing s | Fit | Load |
 |---:|---:|---:|---:|---:|---:|---:|---|---|
