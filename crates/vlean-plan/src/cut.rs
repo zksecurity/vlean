@@ -128,6 +128,82 @@ impl Derivation<'_> {
         }
         region
     }
+    /// Count rows that must disappear with a provider because they have a
+    /// single surviving consumer. Shared subgraphs are charged conservatively.
+    fn exclusive_sizes(&self, region: &BTreeSet<usize>) -> Vec<usize> {
+        let n = self.graph.len();
+        let mut parent = vec![None; n];
+        for &consumer in region {
+            for edge in &self.graph[consumer].premises {
+                if self.published.contains_key(&edge.provider) {
+                    continue;
+                }
+                let owner = &mut parent[edge.provider];
+                if *owner != Some(consumer) {
+                    *owner = Some(if owner.is_some() { n } else { consumer });
+                }
+            }
+        }
+        let mut children = vec![0usize; n];
+        for &i in region {
+            if let Some(p) = parent[i].filter(|&p| p < n) {
+                children[p] += 1;
+            }
+        }
+        let mut leaves: Vec<_> = region
+            .iter()
+            .copied()
+            .filter(|&i| children[i] == 0)
+            .collect();
+        let mut sizes = vec![1; n];
+        while let Some(i) = leaves.pop() {
+            if let Some(p) = parent[i].filter(|&p| p < n) {
+                sizes[p] += sizes[i];
+                children[p] -= 1;
+                if children[p] == 0 {
+                    leaves.push(p);
+                }
+            }
+        }
+        sizes
+    }
+    /// Approximate inclusive cone cardinalities with a unionable 32-register
+    /// HyperLogLog sketch. Only the shortlist uses these estimates. Each
+    /// selected cone is still materialized, replayed and charged at actual cost.
+    fn cone_sizes(&self) -> Vec<usize> {
+        let mut stack = vec![(self.admitted, false)];
+        let mut seen = vec![false; self.graph.len()];
+        let mut registers = vec![[0u8; 32]; self.graph.len()];
+        let mut sizes = vec![0; self.graph.len()];
+        while let Some((i, post)) = stack.pop() {
+            if self.published.contains_key(&i) {
+                continue;
+            }
+            if !post {
+                if std::mem::replace(&mut seen[i], true) {
+                    continue;
+                }
+                stack.push((i, true));
+                stack.extend(self.graph[i].premises.iter().map(|e| (e.provider, false)));
+                continue;
+            }
+            let mut h = (i as u64).wrapping_add(0x9e3779b97f4a7c15);
+            h = (h ^ (h >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+            h = (h ^ (h >> 27)).wrapping_mul(0x94d049bb133111eb);
+            h ^= h >> 31;
+            let mut sketch = [0u8; 32];
+            sketch[(h & 31) as usize] = (h | 31).leading_zeros() as u8 + 1;
+            for e in &self.graph[i].premises {
+                for (r, child) in sketch.iter_mut().zip(&registers[e.provider]) {
+                    *r = (*r).max(*child);
+                }
+            }
+            let inverse_sum: f64 = sketch.iter().map(|&r| 2f64.powi(-i32::from(r))).sum();
+            sizes[i] = (0.697 * 32.0 * 32.0 / inverse_sum) as usize;
+            registers[i] = sketch;
+        }
+        sizes
+    }
     fn materialize(
         &self,
         root: usize,
@@ -274,9 +350,40 @@ fn split_measured(
         let stride = candidates.len().div_ceil(32).max(1);
         let mut best = None;
         let mut smallest: Option<(usize, BTreeSet<usize>)> = None;
-        for sample in [true, false] {
-            for (ix, &i) in candidates.iter().enumerate() {
-                if (ix % stride == 0) != sample {
+        let mut shortlist = Vec::new();
+        // Large trees may have thousands of tiny equality providers between
+        // successive substantial cuts. Try eight candidates near half of
+        // the remaining work before sampling the original provider order.
+        if candidates.len() > 4096 && source.rules.len() as u64 > budget.rows {
+            let exclusive = d.exclusive_sizes(&remaining);
+            let inclusive = d.cone_sizes();
+            let target = remaining.len().div_ceil(2).min(budget.rows as usize);
+            for scale in [4, 3, 2, 1] {
+                let limit = target * scale / 4;
+                let mut options: Vec<_> = candidates
+                    .iter()
+                    .copied()
+                    .filter(|&i| inclusive[i] <= limit)
+                    .collect();
+                options.sort_unstable_by_key(|&i| {
+                    (
+                        std::cmp::Reverse(exclusive[i]),
+                        std::cmp::Reverse(inclusive[i]),
+                        i,
+                    )
+                });
+                shortlist.extend(options.into_iter().take(2));
+            }
+        }
+        let sampled = candidates
+            .iter()
+            .step_by(stride)
+            .copied()
+            .collect::<Vec<_>>();
+        let mut tried_rows = BTreeSet::new();
+        for group in [&shortlist, &sampled, &candidates] {
+            for &i in group {
+                if !tried_rows.insert(i) {
                     continue;
                 }
                 let region = d.region(i);
@@ -302,9 +409,22 @@ fn split_measured(
                 }
                 let core = vlean_hash::to_u32s(&checked.exports[0].digest());
                 d.published.insert(i, core);
-                let saved = remaining.len() - d.region(admitted).len();
+                let residual = d.region(admitted);
+                let saved = remaining.len() - residual.len();
+                let final_cells = if shortlist.contains(&i) && residual.len() as u64 <= budget.rows
+                {
+                    let (admission, _) = d.materialize(admitted, &residual)?;
+                    let residual_cost = measure(&admission)?;
+                    fits(&residual_cost).then_some(std::cmp::Reverse(
+                        cost.padded_cells + residual_cost.padded_cells,
+                    ))
+                } else {
+                    None
+                };
                 d.published.remove(&i);
-                let score = (saved as u128 * 1_000_000_000) / u128::from(cost.padded_cells.max(1));
+                let efficiency =
+                    (saved as u128 * 1_000_000_000) / u128::from(cost.padded_cells.max(1));
+                let score = (final_cells, efficiency);
                 if best.as_ref().is_none_or(|(s, _, _, _)| score > *s) {
                     best = Some((
                         score,
@@ -408,6 +528,70 @@ mod corpus {
     use super::*;
     use std::{fs::File, io::BufReader, path::Path};
     #[test]
+    fn five_cut_kinds_from_recorded_theorem() -> Result<()> {
+        use vlean_cert::JudgmentKind::*;
+        let file =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/bytearray-extract-same.bin");
+        let c = Certificate::read(
+            BufReader::new(File::open(file)?),
+            vlean_cert::Format::Bincode,
+            1 << 24,
+        )?;
+        let expected = vlean_refcheck::check(&c)?.exports;
+        let graph = dependencies::replay(&c)?;
+        let admitted = c.rules.iter().position(|r| r.rule == "adm-thm").unwrap();
+        let mut d = Derivation {
+            source: &c,
+            graph,
+            admitted,
+            published: Default::default(),
+        };
+        let rows = d.region(admitted);
+        let costs = KernelCosts::new();
+        let engine = vlean_spike::Engine::new(app_params_with_100_bits_security(24));
+        for kind in [Check, Infer, Red, DefEq, LvlLeq] {
+            let id = *rows
+                .iter()
+                .find(|&&i| d.graph[i].judgment.is_some_and(|j| j.kind == kind))
+                .ok_or_else(|| eyre::eyre!("missing recorded {kind:?}"))?;
+            let (producer, checked) = d.materialize(id, &d.region(id))?;
+            d.published
+                .insert(id, vlean_hash::to_u32s(&checked.exports[0].digest()));
+            let (consumer, result) = d.materialize(admitted, &d.region(admitted))?;
+            ensure!(
+                result.imports.contains(&checked.exports[0]),
+                "unused {kind:?} cut"
+            );
+            for piece in [&producer, &consumer] {
+                let traces = costs.circuit.traces(piece, &costs.vk)?;
+                engine.debug(
+                    &costs.circuit.airs(),
+                    &vlean_spike::kernel::circuit::proving_ctx(&traces),
+                );
+            }
+            assert_eq!(
+                vlean_refcheck::check(&glue(&[&producer, &consumer])?)?.exports,
+                expected
+            );
+            d.published.clear();
+        }
+        let pieces = split(
+            &c,
+            Budget {
+                rows: 726,
+                memory_mib: 10240,
+            },
+            &costs,
+        )?;
+        assert!(
+            pieces.len() >= 4,
+            "multi-piece theorem lost its cut coverage"
+        );
+        let inputs = pieces.iter().map(|p| &p.certificate).collect::<Vec<_>>();
+        assert_eq!(vlean_refcheck::check(&glue(&inputs)?)?.exports, expected);
+        Ok(())
+    }
+    #[test]
     fn saved_init_piece_reassembly() -> Result<()> {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/judgment-cuts");
         let mut files = std::fs::read_dir(dir)?
@@ -417,6 +601,9 @@ mod corpus {
         ensure!(files.len() >= 24, "expected saved Init sample");
         let costs = KernelCosts::new();
         let engine = vlean_spike::Engine::new(app_params_with_100_bits_security(24));
+        let mut open_cases = 0;
+        let mut polymorphic_cases = 0;
+        let mut pieces_total = 0;
         for f in files {
             let c = Certificate::read(
                 BufReader::new(File::open(&f)?),
@@ -429,6 +616,8 @@ mod corpus {
                 c.rules.len() * 3 / 4,
                 c.rules.len() - 1,
             ] {
+                let mut open = false;
+                let mut polymorphic = false;
                 let trace_cost = rows == c.rules.len() * 2 / 3;
                 let pieces = split_measured(
                     &c,
@@ -450,6 +639,24 @@ mod corpus {
                 .wrap_err_with(|| format!("{} at {rows} rows", f.display()))?;
                 ensure!(pieces.len() > 1, "expected multiple proofs");
                 for piece in &pieces {
+                    pieces_total += 1;
+                    for op in &piece.checked.export_openings {
+                        if let vlean_refcheck::CheckedOpening::Judgment { opening, .. } = op {
+                            if opening.kind != vlean_cert::JudgmentKind::LvlLeq {
+                                let store = &piece.certificate.stores.expressions;
+                                for id in [opening.left, opening.right] {
+                                    let e = &store
+                                        .rows
+                                        .iter()
+                                        .find(|r| r.id(store.providers) == Some(id))
+                                        .unwrap()
+                                        .node;
+                                    open |= e.fvb > 0;
+                                    polymorphic |= e.lpb > 0;
+                                }
+                            }
+                        }
+                    }
                     let traces = costs
                         .circuit
                         .traces(&piece.certificate, &costs.vk)
@@ -464,8 +671,19 @@ mod corpus {
                     vlean_refcheck::check(&glue(&certs)?)?.exports == core,
                     "glued core"
                 );
+                open_cases += usize::from(open);
+                polymorphic_cases += usize::from(polymorphic);
             }
         }
+        assert!(pieces_total >= 145, "{pieces_total} pieces");
+        assert!(
+            open_cases >= 11,
+            "{open_cases} cut cases with open boundaries"
+        );
+        assert!(
+            polymorphic_cases >= 12,
+            "{polymorphic_cases} cut cases with universe parameters"
+        );
         Ok(())
     }
 }
