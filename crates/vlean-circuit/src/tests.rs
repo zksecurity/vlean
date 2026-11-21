@@ -4153,7 +4153,7 @@ fn only_the_terminal_level_list_row_receives_the_hash_count() {
 
 #[test]
 fn judgment_boundary_kernel_intake() {
-    use vlean_cert::{ExportEntry, ImportEntry, Judgment, JudgmentKind, MixedBoundary};
+    use vlean_cert::{ExportEntry, ImportEntry, MixedBoundary};
     let circuit = KernelCircuit::new();
     let (_, vk) = circuit.keygen(&engine());
     let mut cert = emit(PHASE, &["throughDelta"]);
@@ -4174,28 +4174,5 @@ fn judgment_boundary_kernel_intake() {
             old[air].as_ref().unwrap().public_values,
             new[air].as_ref().unwrap().public_values
         );
-    }
-    let opening = Judgment {
-        kind: JudgmentKind::Check,
-        left: 0,
-        right: 0,
-        kl: 0,
-        kr: 0,
-    };
-    for imported in [true, false] {
-        let mut c = cert.clone();
-        let b = c.boundary.as_mut().unwrap();
-        if imported {
-            b.imports.push(ImportEntry::Judgment {
-                opening,
-                core: [0; 8],
-            });
-        } else {
-            b.exports.push(ExportEntry::Judgment {
-                opening,
-                provider_rank: 1,
-            });
-        }
-        assert!(circuit.traces(&c, &vk).is_err());
     }
 }

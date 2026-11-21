@@ -502,14 +502,22 @@ fn declaration_and_judgment_core_domains() {
 #[test]
 fn both_boundary_directions_exclude_block_admissions() {
     let (cert, _) = emit(INDUCTIVES, &["NatBox", "NatBox.mk", "NatBox.rec"]);
-    let lv = cert
-        .stores
-        .levels
-        .rows
-        .iter()
-        .find(|r| r.node.node == LevelNode::Zero)
-        .unwrap()
-        .seq;
+    reject_block_boundary(&cert);
+}
+
+fn reject_block_boundary(cert: &Certificate) {
+    let mut cert = cert.clone();
+    assert_eq!(cert.stores.levels.providers, 1);
+    let levels = &mut cert.stores.levels.rows;
+    let lv = levels.last().map_or(0, |r| r.seq + 1);
+    levels.push(Row {
+        seq: lv,
+        tag: 0,
+        node: vlean_cert::Level {
+            node: LevelNode::Zero,
+            lpb: 0,
+        },
+    });
     let j = fact(JudgmentKind::LvlLeq, lv, lv);
     let core = equal_operand_core(j.kind, hash::level_zero());
     for imported in [true, false] {
@@ -834,7 +842,6 @@ fn nested_template_absence_and_matching_require_closed_operands() {
 
 #[test]
 fn empty_family_and_nested_seals_exclude_judgment_occurrences() {
-    let (p, c) = sort_split();
     for (source, names) in [
         (INDUCTIVES, &["Empty", "Empty.rec"][..]),
         (
@@ -848,19 +855,7 @@ fn empty_family_and_nested_seals_exclude_judgment_occurrences() {
     ] {
         let (cert, _) = emit(source, names);
         check(&cert).unwrap();
-        for imported in [true, false] {
-            let mut batch = cert.clone();
-            if imported {
-                mixed(&mut batch)
-                    .imports
-                    .push(c.boundary.as_ref().unwrap().imports[0].clone());
-            } else {
-                mixed(&mut batch)
-                    .exports
-                    .push(p.boundary.as_ref().unwrap().exports[0].clone());
-            }
-            reject(&batch, "judgment boundary in an inductive block admission");
-        }
+        reject_block_boundary(&cert);
     }
 }
 

@@ -26,12 +26,16 @@ fn check(cert: &Certificate) -> Result<CheckedBatch, Error> {
         .unwrap_or_else(|e| e.into_inner());
     let (circuit, vk) = &*guard;
     if let Err(error) = &native {
-        if cert.validate_widths().is_ok() {
-            // Even an unbalanced trace can be built. Run it through LogUp so a
-            // missing-provider diagnostic alone cannot pass the negative test.
-            if let Ok((traces, _)) = crate::witness::build(circuit, cert, vk) {
-                reject_trace(&engine(), circuit, &traces, &error.to_string());
-            }
+        match cert.validate_widths() {
+            Err(width) => eprintln!("boundary width refusal: {error} ({width})"),
+            Ok(()) => match crate::witness::build(circuit, cert, vk) {
+                Ok((traces, _)) => {
+                    // The debugger sees even traces with unbalanced lookup counts.
+                    reject_trace(&engine(), circuit, &traces, &error.to_string());
+                    eprintln!("boundary debugger refusal: {error}");
+                }
+                Err(witness) => eprintln!("boundary witness refusal: {error} ({witness})"),
+            },
         }
         return native;
     }
@@ -198,6 +202,7 @@ fn judgment_boundary_rebuilt_openings() {
         "scope rank",
         "mode",
         "unselected fact",
+        "expression offset",
         "open digest",
         "closed digest",
         "wrong export rank",
@@ -240,24 +245,38 @@ fn judgment_boundary_rebuilt_openings() {
                         let import = rows.remove("judgment-import-1").unwrap();
                         rows.insert("judgment-import-2".into(), import);
                     }
-                    "open digest" | "closed digest" => {
+                    "expression offset" | "open digest" | "closed digest" => {
                         // Commit the altered core all the way through the public import fold.
                         // Leave one inner lookup without the claimed preimage.
                         let opening = &rows["judgment-import-1"][0];
                         let id = opening["left"];
-                        let left = [F::ONE; 8];
-                        let right: hash::Digest = records[&(Bus::OpenExprHash, opening["right"])]
-                            [2..]
+                        let right = records[&(Bus::OpenExprHash, opening["right"])][2..]
                             .try_into()
                             .unwrap();
-                        let bad = hash::judgment(1, 0, 0, &left, &right).unwrap();
-                        let core = hash::core(&bad.address, &bad.info, &crate::axiom::empty());
+                        let (left, offset) = if mutation == "expression offset" {
+                            (
+                                records[&(Bus::OpenExprHash, id)][2..].try_into().unwrap(),
+                                1,
+                            )
+                        } else {
+                            let left = [F::ONE; 8];
+                            records.get_mut(&(Bus::OpenExprHash, id)).unwrap()[2..]
+                                .copy_from_slice(&left);
+                            if mutation == "closed digest" {
+                                records.insert((Bus::ExprHash, id), left.to_vec());
+                            }
+                            (left, 0)
+                        };
+                        // Construct the header directly: the public hash API also refuses
+                        // an expression judgment with a nonzero offset.
+                        let fact =
+                            hash::hash_tagged(hash::tag::FACT, &[1, offset, 0], &[left, right])
+                                .unwrap();
+                        let address =
+                            hash::hash_tagged(hash::tag::ADDR_FACT, &[], &[fact]).unwrap();
+                        let info = hash::hash_tagged(hash::tag::INFO_FACT, &[], &[]).unwrap();
+                        let core = hash::core(&address, &info, &crate::axiom::empty());
                         let fold = hash::import_fold(&[core]).unwrap();
-                        records.get_mut(&(Bus::OpenExprHash, id)).unwrap()[2..]
-                            .copy_from_slice(&left);
-                        if mutation == "closed digest" {
-                            records.insert((Bus::ExprHash, id), left.to_vec());
-                        }
                         for i in 0..8 {
                             input(rows, "imports", &format!("core.{i}"), core[i]);
                             for row in rows.get_mut("imports").unwrap() {
@@ -286,11 +305,10 @@ fn judgment_boundary_rebuilt_openings() {
 #[test]
 fn judgment_boundary_single_deletions() {
     use p3_field::PrimeField32;
-    use std::fmt::Write;
     use vlean_spike::interactions::eval_all;
     let circuit = KernelCircuit::new();
-    let (_, vk) = circuit.keygen(&engine());
-    let mut observed = String::new();
+    let (_, mut vk) = circuit.keygen(&engine());
+    let mut expected = include_str!("judgment-field-probes.txt").lines();
     let mut state = 13_u64;
     let mut words = |n| -> Vec<F> {
         (0..n)
@@ -302,7 +320,7 @@ fn judgment_boundary_single_deletions() {
             })
             .collect()
     };
-    for (i, air) in vk.inner.per_air.iter().enumerate() {
+    for (i, air) in vk.inner.per_air.iter_mut().enumerate() {
         let name = circuit.air_name(i).unwrap();
         if !name.starts_with("open-expression-")
             && !name.starts_with("judgment-")
@@ -318,66 +336,76 @@ fn judgment_boundary_single_deletions() {
         {
             continue;
         }
-        let dag = &air.symbolic_constraints;
-        let eq = &dag.constraints.constraint_idx;
-        let mut residuals = vec![F::ZERO; eq.len()];
-        let mut packets = vec![F::ZERO; dag.interactions.len()];
-        for (first, last) in [(true, false), (false, false), (false, true)] {
-            let w = air.params.width.total_width();
-            let vals = eval_all(
+        let dag = &mut air.symbolic_constraints;
+        let w = air.params.width.total_width();
+        let windows = [(true, false), (false, false), (false, true)].map(|(first, last)| {
+            eval_all(
                 &dag.constraints.nodes,
                 &words(w),
                 &words(w),
                 &words(air.params.num_public_values),
                 first,
                 last,
-            );
-            for (out, idx) in residuals.iter_mut().zip(eq) {
-                *out += vals[*idx];
+            )
+        });
+        let line = expected.next().expect("missing AIR expectation");
+        let mut fields = line.split_ascii_whitespace();
+        assert_eq!(fields.next(), Some(name));
+        let [neq, nmsg, equations, messages] =
+            std::array::from_fn(|_| fields.next().unwrap().parse::<u32>().unwrap());
+        assert!(fields.next().is_none());
+        let residuals = |indices: &[usize]| {
+            let sum: F = indices
+                .iter()
+                .map(|&j| windows.iter().map(|row| row[j]).sum::<F>())
+                .sum();
+            (indices.len() as u32, sum.as_canonical_u32())
+        };
+        let roots = &mut dag.constraints.constraint_idx;
+        let all_equations = (neq, equations);
+        assert_eq!(residuals(roots), all_equations, "{name}");
+        for i in 0..roots.len() {
+            let old = roots.remove(i);
+            let reduced = residuals(roots);
+            if matches!(dag.constraints.nodes[old], openvm_stark_backend::air_builders::symbolic::SymbolicExpressionNode::Constant(x) if x == F::ZERO)
+            {
+                // An identically zero equation is observable only in the inventory.
+                assert_ne!(reduced, all_equations, "{name} zero equation {i}");
+            } else {
+                assert_ne!(reduced.1, equations, "{name} scalar equation {i}");
             }
-            for (out, x) in packets.iter_mut().zip(&dag.interactions) {
-                let seed = F::from_u32(1 + u32::from(x.bus_index)) * F::from_u32(31)
-                    + F::from_u32(x.count_weight);
-                let packed = x
-                    .message
+            roots.insert(i, old);
+        }
+        let packets =
+            |key: &openvm_stark_backend::air_builders::symbolic::SymbolicConstraintsDag<F>| {
+                let sum = key
+                    .interactions
                     .iter()
-                    .fold(seed, |acc, idx| acc * F::from_u32(65537) + vals[*idx]);
-                *out += packed * vals[x.count];
-            }
+                    .map(|x| {
+                        let seed = F::from_u32(1 + u32::from(x.bus_index)) * F::from_u32(31)
+                            + F::from_u32(x.count_weight);
+                        windows
+                            .iter()
+                            .map(|row| {
+                                let packed = x
+                                    .message
+                                    .iter()
+                                    .fold(seed, |acc, &j| acc * F::from_u32(65537) + row[j]);
+                                packed * row[x.count]
+                            })
+                            .sum::<F>()
+                    })
+                    .sum::<F>();
+                (key.interactions.len() as u32, sum.as_canonical_u32())
+            };
+        assert_eq!(packets(dag), (nmsg, messages), "{name}");
+        for i in 0..dag.interactions.len() {
+            let old = dag.interactions.remove(i);
+            assert_ne!(packets(dag).1, messages, "{name} interaction {i}");
+            dag.interactions.insert(i, old);
         }
-        let total = |xs: &[F]| -> F { xs.iter().copied().sum() };
-        let e = total(&residuals);
-        let m = total(&packets);
-        for (kind, values, baseline) in
-            [("constraint", &residuals, e), ("interaction", &packets, m)]
-        {
-            for (j, contribution) in values.iter().enumerate() {
-                if kind == "constraint" && *contribution == F::ZERO {
-                    // Keygen may retain the zero polynomial (e.g. boolean(1)).
-                    assert!(
-                        matches!(dag.constraints.nodes[eq[j]],openvm_stark_backend::air_builders::symbolic::SymbolicExpressionNode::Constant(x) if x==F::ZERO),
-                        "{name} {kind} {j} has an unobserved residual"
-                    );
-                    continue;
-                }
-                assert_ne!(
-                    baseline - *contribution,
-                    baseline,
-                    "{name} {kind} {j} deletion"
-                );
-            }
-        }
-        writeln!(
-            observed,
-            "{name} {} {} {} {}",
-            eq.len(),
-            packets.len(),
-            e.as_canonical_u32(),
-            m.as_canonical_u32()
-        )
-        .unwrap();
     }
-    assert_eq!(observed, include_str!("judgment-field-probes.txt"));
+    assert!(expected.next().is_none());
 }
 
 #[test]
@@ -419,22 +447,61 @@ fn judgment_boundary_open_digest_at_closed_consumers() {
             "{rule}"
         );
     }
-    for (name, bus) in [("digest", Bus::ExprHash), ("bldigest", Bus::BlockHash)] {
-        let (traces, missing) = crate::witness::build_with(&circuit, &open, &vk, |rows, _, _| {
-            let mut claim = Inputs::default();
-            claim.insert("valid".into(), F::ONE);
-            let id = rows["judgment-export-1"][0]["left"];
-            claim.insert("id".into(), id);
-            claim.insert("e".into(), id);
-            for (i, d) in hash::from_u32s(left_digest).into_iter().enumerate() {
-                claim.insert(format!("D.{i}"), d);
-            }
-            rows.entry(name.into()).or_default().push(claim);
-        })
-        .unwrap();
+    for (name, operand) in [
+        ("digest", "id"),
+        ("bldigest", "e"),
+        ("import-opening-1", "type"),
+        ("import-opening-1", "value"),
+        ("adm-def", "type"),
+        ("adm-def", "value"),
+        ("red-iota", "rhs"),
+        ("nested-expand-reuse", "abstracted"),
+        ("nested-expand-reuse", "matched"),
+        ("nested-expand-new", "abstracted"),
+        ("nested-expand-new", "matched"),
+        ("template-absent-step", "tail"),
+    ] {
+        let bus = if name == "bldigest" {
+            Bus::BlockHash
+        } else {
+            Bus::ExprHash
+        };
+        let digest = hash::from_u32s(left_digest);
+        let mut expected = vec![];
+        let (traces, missing) =
+            crate::witness::build_with(&circuit, &open, &vk, |rows, records, _| {
+                let id = rows["judgment-export-1"][0]["left"];
+                expected = vec![id];
+                if bus == Bus::BlockHash {
+                    expected.insert(0, F::ZERO);
+                }
+                expected.extend(digest);
+                let mut claim =
+                    Inputs::from_iter([("valid".into(), F::ONE), ("rank".into(), F::ONE)]);
+                // Supply the actual open digest to every field the consumer uses.
+                // Assert the missing exact tuple in addition to running the debugger:
+                // an unrelated constraint failure cannot satisfy this test.
+                if matches!(operand, "type" | "value") {
+                    let mut slot = vec![F::ZERO; 23];
+                    slot[if operand == "type" { 2 } else { 3 }] = id;
+                    slot[4] = F::ONE;
+                    records.insert((Bus::Slot, F::ZERO), slot);
+                    claim.insert(format!("bind-{operand}"), F::ONE);
+                } else {
+                    claim.insert(operand.into(), id);
+                }
+                records.insert((Bus::ExprHash, id), digest.to_vec());
+                for field in ["D", "entry-digest", "type", "value-digest"] {
+                    for (i, limb) in digest.iter().enumerate() {
+                        claim.insert(format!("{field}.{i}"), *limb);
+                    }
+                }
+                rows.entry(name.into()).or_default().push(claim);
+            })
+            .unwrap();
         assert!(
-            missing.keys().any(|(b, _)| *b == bus.index()),
-            "{name} accepted an open digest"
+            missing.contains_key(&(bus.index(), expected)),
+            "{name} {operand} lost its closed lookup"
         );
         reject_trace(&e, &circuit, &traces, name);
     }
@@ -514,6 +581,24 @@ fn judgment_boundary_duplicate_declaration_occurrences() {
         };
         assert!(missing.keys().any(|(b, _)| *b == bus.index()));
         reject_trace(&e, &circuit, &traces, "repeated declaration slot");
+    }
+    // Change only the slot selector. Keep the actual export tree intact.
+    for has_leaf in [true, false] {
+        let mut c = cert.clone();
+        if !has_leaf {
+            c.exports.clear();
+        }
+        let (traces, _) = crate::witness::build_with(&circuit, &c, &vk, |rows, _, _| {
+            let admitted = rows
+                .get_mut("slot-store")
+                .unwrap()
+                .iter_mut()
+                .find(|r| r["rank"] != F::ZERO)
+                .unwrap();
+            admitted.insert("exported".into(), F::from_bool(!has_leaf));
+        })
+        .unwrap();
+        reject_trace(&e, &circuit, &traces, "declaration export selection");
     }
 }
 
