@@ -6935,7 +6935,9 @@ three. No observed failure establishes a need for a new judgment kind.
 declarations. The union of the packed prefix and the two current hard plans
 contains 4,026. Another 25 have compatible available import cores and a
 measured fitting admission. Fifty-six further local fits still lack a
-confirmed prerequisite. The evidenced count is 33,346 below the historical
+confirmed prerequisite, and 51,892 names have only historical first-pass
+evidence. The other 3,980 names belong to 3,960 unscreened capped units and
+the 20 observed recording or cut deadlines. The evidenced count is 33,346 below the historical
 S2 projection and 33,613 below the S3 first-pass projection. Those broader
 figures use historical singleton rows, estimated costs and syntactic edges.
 The evidence index records the distinct status of every public member's unit.
