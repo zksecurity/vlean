@@ -41,3 +41,32 @@ one ignored. This includes the new open-expression bound test. The pin
 regeneration test passed again. The interface comparison passed on the pinned
 export. A second run on a checkout without that fixture displayed
 `SKIPPED pinned Init interface comparison` under the default test capture.
+
+## N-e verification of key bytes
+
+All eight serialized proving and verifying keys match e5f66f1 byte for
+byte. Separate release checkouts generated the G4 and G6 keys. The final
+G6 run compiled the key-producing crates from b9b1f11 into an empty target
+directory. The only subsequent Rust edits affected test code. The earlier
+regeneration mentioned in f80fb24 ran the pin comparison. The equality
+check below also compared the complete serialized objects using `cmp`.
+
+| Key | Bytes in each build | SHA-256 in both builds |
+|---|---:|---|
+| K.pk | 2,779,838 | 09260c40e562b84d1da5e37ec719c818e212e528a4e454b1a4a8e695ec1b173b |
+| K.vk | 2,776,852 | 6133c6cba90a69245b7e1c4bb8b7a32bf25a999f7ea712a773b2a46210ab4d2a |
+| L.pk | 621,390 | 43f8d79e8bf03261d14bfd9a35017d70807b6d95e77954ea3075c6e76239988f |
+| L.vk | 620,225 | e160911ad85b031210aeb1e01cc359e7974aed0536500492b5fdf744d52ceede |
+| J0.pk | 549,794 | cc8bccf5964033e13da62d4c142c97f3345d536dd87750258078d82ee68dec18 |
+| J0.vk | 548,673 | 1e77cedad79e4c1cca4db8b2ea9a2aaf426a013cd2de44c57c62d86a7a6e4d7e |
+| J.pk | 549,142 | da3dc6e22bd8b3a82a71bf80136c24c2277ae6c5a9e7065f14bb4bb982ed70a5 |
+| J.vk | 548,021 | f793091b781457870ae9c3a9a4ca63b6372ce29be416a641a77634f125882780 |
+
+The generator used the K engine with app_params_with_100_bits_security(24),
+passed its verifying key to LinkProver::new, and called vlean_join::generate_keys
+for J0 and J. It serialized each proving key and its get_vk() result with
+bincode 1.3.3. The G4 build started at load 1.51/1.63/1.93. The isolated
+G6 build ran at 2.13/2.75/2.41 through 4.58/3.46/2.73. The archived pin
+file has SHA-256 fc60b3dc78bb52e2fa462002f9fa007c552dc4dbe05470c1fe0781637c8ea8df
+in both revisions. The production pin test regenerated those pins after the
+new circuit negatives were added.
