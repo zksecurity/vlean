@@ -1,6 +1,6 @@
 # vlean: succinct proofs of Lean 4 kernel checking
 
-Status as of 2026-11-21. Section 8.14 specifies judgment entries for G1–G5 and records native replay measurements. K accepts ordered declaration and judgment boundaries. Sections 8.14.5 and 10.21 record the circuit and its measurements. S1 implements hashing v3 under decision 83. Section 10.18 gives the S1 baseline and section 10.21 gives the G2 pins. Measurements through B5 used v2. Phase B and milestone M2 are complete. Sections 10.16 and 10.17
+Status as of 2026-11-21. Section 8.14 specifies judgment entries for G1–G5 and records native replay measurements. K accepts ordered declaration and judgment boundaries. Sections 8.14.5 and 10.21 record the circuit and its measurements. Section 10.22 records G3 cut planning, production proofs from E and strict publication. S1 implements hashing v3 under decision 83. Section 10.18 gives the S1 baseline and section 10.21 gives the G2 pins. Measurements through B5 used v2. Phase B and milestone M2 are complete. Sections 10.16 and 10.17
 record the stock verifier interface, the independent review and its limits. A full Init root
 remains open. Design draft v0.6 replaces coverage statements and strata with the section 7
 accumulator. Revision v0.5 bound Lean names into addresses. Roadmap step 1 results are in
@@ -6702,6 +6702,13 @@ The six K workers took 39.99 s in total including cache verification, the
 Links 96.26 s, the Joins 214.49 s and final publication 5.82 s. The largest
 worker scope reached 4,281,028,608 bytes. The run took 357.79 s. This covers
 later ordinary admissions retaining their original insertion anchors.
+
+**Regression.** The focused planner and verifier command passed 30 tests.
+The circuit boundary command passed 42, the three native packages passed
+98 and the isolated release workspace passed 525 across 52 targets in
+2,406.80 s. Native corpus output matched the historical baseline byte for
+byte. The 65-row PhaseA unsplit plan and manifest reproduced the pre-G3
+files byte for byte. [Acceptance tails and review dispositions](docs/reports/reviews/g3-dispositions.md).
 
 **G4 inputs and limits.** The 37,397/59,979 strict S2 count and the 37,664
 S3 first-pass estimate are historical. G3 did not rescan or prove all of Init.

@@ -171,3 +171,30 @@ test result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; fini
 test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 48.53s
 elapsed=451.09 peak_kib=4189464
 ```
+
+## Isolated release regression
+
+All 52 targets finished. **525 passed, zero failed and 3 were
+ignored.** The ignored production split, four-piece K proof and external-input
+Link measurements passed separately. The regression used the release
+workspace command below with no simultaneous builds or proof runs. The
+source and tests are at b9754d6. Later commits update documents.
+
+```sh
+/usr/bin/time -o target/g-run/g3/workspace.time -f 'elapsed_seconds=%e peak_kib=%M exit=%x' \
+  timeout --kill-after=10s 55m systemd-run --scope -q \
+  -p MemoryMax=10G -p MemorySwapMax=0 \
+  env CARGO_TARGET_DIR=/root/vlean/target CARGO_BUILD_JOBS=2 \
+  RAYON_NUM_THREADS=8 RUST_TEST_THREADS=1 cargo test --release --workspace \
+  >target/g-run/g3/workspace.log 2>&1
+```
+
+```text
+   Doc-tests vlean_verify
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+elapsed_seconds=2406.80 peak_kib=4194496 exit=0
+```

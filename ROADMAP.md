@@ -296,7 +296,7 @@ full Init proof or a multi-hour scan.
   The boundary suite passed 37 tests and the isolated release workspace passed
   513. DESIGN §§8.14.5 and 10.21 record the constraints, mutation coverage,
   declaration-only cost change and per-occurrence measurements.
-- [ ] **G3. Cut and compose.** Extend `vlean-trace`, `vlean-plan` and
+- [x] **G3. Cut and compose.** Extend `vlean-trace`, `vlean-plan` and
   `vlean-verify` to materialize dependency-ordered pieces, replay, cost and
   schedule them, resume jobs by their real inputs, link to the actual before
   tree and prune temporary entries. Place blocks in batches without judgment
@@ -316,6 +316,12 @@ full Init proof or a multi-hour scan.
   declaration. Glue the cutter’s pieces back into a certificate and replay each glued admission. Include disjoint local stores, different slot ids for one imported core, and a rank shift. Include a polymorphic cut mentioning a universe parameter,
   a definition, a cut in a theorem statement and a theorem whose imported
   Check region uses an axiom. Verify its final axiom set.
+  Completed 2026-11-21. The four-piece idProof transition verified from E
+  with one declaration-only leaf. A second real proof verified idProof
+  between two ordinary admissions. All 24 saved small Init recordings
+  passed at three budgets. The isolated release workspace passed 525 tests.
+  DESIGN §10.22 records both strict roots, native verifier outcomes, revised
+  costs and the separately proved mid-sized pieces. [Acceptance and review dispositions](docs/reports/reviews/g3-dispositions.md).
 - [ ] **G4. Focused demonstrations and strict Init count.** Add a repeatable
   `scripts/judgment-split-demo.py` driver using the G3 pipeline. Run
   `python3 scripts/judgment-split-demo.py --small --strict` and
