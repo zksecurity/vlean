@@ -19,6 +19,9 @@ use vlean_refcheck::{
 pub struct Cost {
     pub rows: u64,
     pub padded_cells: u64,
+    /// Allocation in tables with padded height at most 16 (includes live rows).
+    #[serde(default)]
+    pub small_table_cells: u64,
     pub openings: u64,
     pub open_hashes: u64,
     #[serde(default)]
@@ -55,6 +58,9 @@ impl KernelCosts {
             let Some(t) = t else { continue };
             let cells = t.matrix.values.len() as u64;
             cost.padded_cells += cells;
+            if t.matrix.values.len() / t.matrix.width <= 16 {
+                cost.small_table_cells += cells;
+            }
             let name = self.circuit.air_name(i).unwrap();
             if name.starts_with("judgment-") {
                 cost.openings += cells;
@@ -127,17 +133,25 @@ impl Derivation<'_> {
         root: usize,
         region: &BTreeSet<usize>,
     ) -> Result<(Certificate, CheckedBatch)> {
-        let mut c = self.source.clone();
+        let source = self.source;
+        let mut c = Certificate {
+            stores: source.stores.clone(),
+            slots: source.slots.clone(),
+            imports: source.imports.clone(),
+            exports: source.exports.clone(),
+            rules: Vec::with_capacity(region.len()),
+            boundary: None,
+        };
         let mut imported = BTreeSet::new();
         let ranks: BTreeMap<_, _> = region
             .iter()
-            .filter_map(|&i| c.rules[i].rank)
+            .filter_map(|&i| source.rules[i].rank)
             .collect::<BTreeSet<_>>()
             .into_iter()
             .enumerate()
             .map(|(i, r)| (r, i as u64 + 1))
             .collect();
-        let original = std::mem::take(&mut c.rules);
+        let original = &source.rules;
         for &i in region {
             let mut r = original[i].clone();
             r.rank = r.rank.map(|rank| ranks[&rank]);
@@ -217,8 +231,20 @@ fn split_measured(
         published: BTreeMap::new(),
     };
     let mut pieces = vec![];
+    let report = std::env::var_os("VLEAN_CUT_PROGRESS").is_some();
+    let start = std::time::Instant::now();
+    let mut tried = 0usize;
     loop {
         let remaining = d.region(admitted);
+        if report {
+            eprintln!(
+                "cut iteration {} remaining {} tried {} elapsed {:.2}",
+                pieces.len(),
+                remaining.len(),
+                tried,
+                start.elapsed().as_secs_f64()
+            );
+        }
         let (c, checked) = d.materialize(admitted, &remaining)?;
         let fits = |cost: &Cost| {
             cost.rows <= budget.rows && Budget::padded_mib(cost.padded_cells) <= budget.memory_mib
@@ -263,9 +289,14 @@ fn split_measured(
                 if region.len() as u64 > budget.rows {
                     continue;
                 }
+                tried += 1;
+                let tick = std::time::Instant::now();
                 let (candidate, checked) = d.materialize(i, &region)?;
                 let cost =
                     measure(&candidate).wrap_err_with(|| format!("costing provider row {i}"))?;
+                if report {
+                    eprintln!("candidate {tried} row {i} rule_rows {} cells {} materialize_and_cost_seconds {:.3}", cost.rows,cost.padded_cells,tick.elapsed().as_secs_f64());
+                }
                 if !fits(&cost) {
                     continue;
                 }

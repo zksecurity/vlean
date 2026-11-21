@@ -111,7 +111,7 @@ exec /usr/bin/systemd-run -p "RuntimeMaxSec=$remaining" "$@"
                             "PATH="+str(wrapper.parent)+":"+os.environ["PATH"],
                             plan, "run", export, run],3600,14336)
     rec["jobs"] = [json.loads(line) for line in (folder/"run.log").read_text().splitlines()
-                   if line.startswith('{"created"')]
+                   if line.startswith("{") and "stage" in json.loads(line)]
     if rec["run"]["exit"]:
         rec["limiting_operation"] = "proof pipeline"
         return rec
@@ -253,18 +253,43 @@ def hard_cases(folder, indices):
 
 
 def choose_sample():
+    import csv
     import random
+    import tarfile
     rng = random.Random(2026112104)
     with gzip.open(ROOT/"docs/reports/certificate-reuse/first-scan-blockers.ndjson.gz","rt") as f:
         ranked = list(map(json.loads,f))
+    frames = ROOT/"docs/reports"
+    prior = {}
+    for archive in [frames/"raised-cap-retry/units.tar.gz",frames/"certificate-reuse/scan-passes.tar.gz"]:
+        with tarfile.open(archive) as t:
+            for member in t:
+                if not member.name.endswith("/units.ndjson"):
+                    continue
+                for r in map(json.loads,t.extractfile(member)):
+                    i = r["index"]
+                    if r["class"]=="ok":
+                        prior[i] = ("large" if r["rule_rows"]>250000 else "whole",r["wall_seconds"])
+                    elif i not in prior or prior[i][0]=="failure":
+                        prior[i] = ("failure",max(r["wall_seconds"],prior.get(i,("",0))[1]))
     targets = {22756,26605,13263}
-    top = sorted(ranked,key=lambda r:(-r["sole_declarations"],r["index"]))[:30]
-    fixed = targets | {r["index"] for r in top}
-    design = {"seed":2026112104,"ranked":[r["index"] for r in top],"strata":{}}
-    for cap in sorted({r["cap"] for r in ranked}):
-        population = sorted(r["index"] for r in ranked if r["index"] not in fixed and r["cap"]==cap)
-        if population:
-            design["strata"][cap] = dict(size=len(population),sample=rng.sample(population,min(10,len(population))))
+    top = [r["index"] for r in sorted(ranked,key=lambda r:(-r["sole_declarations"],r["index"]))[:30]]
+    with (frames/"certificate-reuse/blocker-timings.tsv").open() as f:
+        companion = [int(r["index"]) for r in csv.DictReader(f,delimiter="\t") if r["ranking"]=="freed_alone"]
+    fixed = targets|set(top)|set(companion)
+    populations = {}
+    for r in ranked:
+        i = r["index"]
+        if i in fixed:
+            continue
+        state,seconds = prior.get(i,("untried",0))
+        if state=="failure":
+            state = "short_failure" if seconds<60 else "long_failure"
+        populations.setdefault(state,[]).append(i)
+    design = dict(seed=2026112104,ranked=top,paired_ranking=companion,strata={})
+    for label,pop in sorted(populations.items()):
+        size = min(len(pop),8 if label=="long_failure" else 12)
+        design["strata"][label] = dict(size=len(pop),population=sorted(pop),sample=rng.sample(sorted(pop),size))
     return design
 
 
@@ -387,7 +412,7 @@ def count_strict():
     strata = {}
     for cap,s in design["strata"].items():
         random_sample = s["sample"]
-        unseen = sorted(i for i,r in units.items() if r["sub_class"]==cap and i not in outcomes)
+        unseen = sorted(set(s["population"])-set(outcomes))
         assert len(unseen)+len(random_sample)==s["size"]
         strata[cap] = (unseen,sum(i in successes for i in random_sample),len(random_sample))
     ids = {i:j for j,i in enumerate(i for pop,_,_ in strata.values() for i in pop)}
@@ -462,7 +487,7 @@ def main():
     if args.measure_sample:
         design = choose_sample()
         save(REPORT/"sampling.json",design)
-        selection = list(dict.fromkeys(design["ranked"]+[i for s in design["strata"].values() for i in s["sample"]]))
+        selection = list(dict.fromkeys(design["ranked"]+design["paired_ranking"]+[i for s in design["strata"].values() for i in s["sample"]]))
         results, recorder = native(folder/"sample",selection,seconds=150,cut_seconds=60)
         units,graph = graph_inputs()
         add_replayed_dependencies(folder,graph,units,results)
