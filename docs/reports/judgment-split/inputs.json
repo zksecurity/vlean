@@ -1,0 +1,42 @@
+{
+  "export": {
+    "path": "target/c3-native-init.ndjson",
+    "sha256": "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba"
+  },
+  "pins": {
+    "path": "docs/reports/g3-keys.json",
+    "sha256": "fc60b3dc78bb52e2fa462002f9fa007c552dc4dbe05470c1fe0781637c8ea8df",
+    "regenerated_by": "cargo test --release -p vlean-join judgment_boundary_production_key_pins",
+    "compared_fields": [
+      "K.cache",
+      "K.pre_hash",
+      "L.cache",
+      "L.pre_hash",
+      "J0.cache",
+      "J0.pre_hash",
+      "J.cache",
+      "J.pre_hash"
+    ]
+  },
+  "budget": {
+    "live_rows": 2097152,
+    "recorder_seconds": 240,
+    "recorder_private_mib": 3072,
+    "kernel_rows": 250000,
+    "kernel_mib": 10240,
+    "reserve_mib": 1700,
+    "bytes_per_cell": 112,
+    "max_padded_cells": 79953920,
+    "sample_cut_seconds": 120,
+    "target_cut_seconds": 360
+  },
+  "provenance": {
+    "first_pass": "docs/reports/certificate-reuse/init-units.ndjson.gz",
+    "dependency_graph": "docs/reports/judgment-split/syntactic-dependencies.json.gz",
+    "historical_priors": [
+      "docs/reports/raised-cap-retry/units.tar.gz",
+      "docs/reports/certificate-reuse/scan-passes.tar.gz"
+    ],
+    "current_prefix": "docs/reports/judgment-split/prefix.json"
+  }
+}
