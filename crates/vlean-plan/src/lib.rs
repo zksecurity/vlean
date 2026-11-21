@@ -1,4 +1,5 @@
 //! Untrusted planning, from admission-unit measurements to checked proof boundaries.
+pub mod cut;
 pub mod pipeline;
 pub mod publication;
 mod select;

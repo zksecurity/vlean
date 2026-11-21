@@ -222,3 +222,10 @@ impl KernelCircuit {
         (pk, vk)
     }
 }
+
+/// Repack a restricted certificate into dense local stores, updating every occurrence.
+pub fn repack_stores(
+    certificate: vlean_cert::Certificate,
+) -> eyre::Result<vlean_cert::Certificate> {
+    normalize::certificate(certificate)
+}
