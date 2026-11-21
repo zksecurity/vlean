@@ -1,5 +1,6 @@
 use super::*;
 mod coverage;
+mod direct;
 use std::sync::{Mutex, OnceLock};
 use vlean_cert::{ArrayNode, ExpressionArray, Fields, Format};
 use vlean_refcheck::{CheckedBatch, Error};
