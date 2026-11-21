@@ -20,6 +20,7 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 WORK = ROOT / "target/g-run/g4"
 REPORT = ROOT / "docs/reports/judgment-split"
+RECORDER_REPORT = ROOT / "docs/reports/recorder-search"
 BIN = ROOT / "target/release"
 INIT = ROOT / "target/c3-native-init.ndjson"
 UNITS = ROOT / "docs/reports/certificate-reuse/init-units.ndjson.gz"
@@ -551,6 +552,7 @@ def audit_interfaces(folder):
     sample = read(REPORT/"sample.json.gz")["units"]
     measured = [o["measured"] for o in selected if "measured" in o]
     measured += [o["native"] for o in list(sample.values())+[read(p) for p in REPORT.glob("unit-*.json")] if "native" in o]
+    measured += [o["native"] for o in read(RECORDER_REPORT/"outcomes.json.gz").values() if "native" in o]
     needed = {tuple(a) for m in measured for a in m["imports"]+m["exports"]}
     table = []
     for line in addresses.read_text().splitlines():
@@ -782,7 +784,25 @@ def count_strict(check=False, historical=False):
     sample = read(REPORT/"sample.json.gz")
     outcomes = {int(i):o for i,o in sample["units"].items()}
     outcomes.update({o["index"]:o for path in REPORT.glob("unit-*.json") if (o:=read(path))})
-    recorder_report = ROOT/"docs/reports/recorder-search"
+    first_pass = {"sample":[]} if historical else read(RECORDER_REPORT/"first-pass-selection.json")
+    if not historical:
+        repeat_ids = {22756,26605,13263}
+        repeat_ids.update(i for i,o in outcomes.items() if o.get("limiting_operation") in
+                          ("wall-seconds","cut search deadline"))
+        repeats = read(RECORDER_REPORT/"outcomes.json.gz")
+        for i, observation in repeats.items():
+            assert int(i) == observation["index"] == observation["recorder"]["index"]
+            outcomes[int(i)] = observation
+        additional = read(RECORDER_REPORT/"extension.json")
+        draw_rng = random.Random(additional["seed"])
+        for label, draws in additional["strata"].items():
+            frame = design["strata"][label]
+            remaining = sorted(set(frame["population"])-set(frame["sample"]))
+            assert draws == draw_rng.sample(remaining,len(draws))
+            frame["sample"].extend(draws)
+            repeat_ids.update(draws)
+        repeat_ids.update(first_pass["sample"])
+        assert repeat_ids==set(map(int,repeats)), "incomplete G6 screen"
     key_record = expected_key_record()
     for o in outcomes.values():
         if o.get("native") and o.get("expected_key_record_sha256")!=key_record:
@@ -807,6 +827,22 @@ def count_strict(check=False, historical=False):
                                       and c["root"]==manifest["after_root"] and c["address"]==by_name[name]
                                       for name,c in checks.items())
     expected = set(design["ranked"]+design["paired_ranking"]+[22756,26605,13263])
+    if not historical:
+        frozen_frame = REPORT/"g4-evidence-index.ndjson.gz"
+        assert hashlib.sha256(frozen_frame.read_bytes()).hexdigest()==first_pass["frame_file_sha256"]
+        with gzip.open(frozen_frame,"rt") as src:
+            population = sorted(r["index"] for r in map(json.loads,src)
+                                if r["evidence"]=="historical first-pass replay only")
+        assert len(population)==first_pass["frame_units"]
+        assert random.Random(first_pass["seed"]).sample(population,50)==first_pass["sample"]
+    for i in first_pass["sample"]:
+        old = units[i]
+        current = outcomes[i]
+        assert old["class"] == "ok"
+        if current["recorder"]["class"] == "ok":
+            assert current["recorder"]["export_root"] == old["export_root"]
+        assert i not in expected
+        expected.add(i)
     expected.update(i for stratum in design["strata"].values() for i in stratum["sample"])
     if set(outcomes)!=expected:
         raise ValueError("count requires final records for the prespecified selection")
@@ -1086,7 +1122,7 @@ def count_strict(check=False, historical=False):
             conditional_95_predictive_interval=[predictions[25][0],predictions[974][0]],
             uniform_prior_sensitivity=dict(median=uniform[500][0],interval=[uniform[25][0],uniform[974][0]]),
             actually_proved_joined_init=len(proved),projected_cost=projected_cost)
-        dest = recorder_report/"g4-recalibration.json"
+        dest = RECORDER_REPORT/"g4-recalibration.json"
         if check:
             assert dest.read_bytes()==(json.dumps(result,indent=2)+"\n").encode()
         else:
@@ -1134,6 +1170,8 @@ def count_strict(check=False, historical=False):
     inputs = {UNITS,GRAPH,REPORT/"inputs.json",ROOT/"docs/reports/g3-keys.json",REPORT/"sampling.json",REPORT/"sample.json.gz",
               REPORT/"prefix.json",REPORT/"planning-300.json",REPORT/"importer-interfaces.json.gz"}
     inputs.update(REPORT.glob("unit-*.json"))
+    inputs.add(REPORT/"g4-evidence-index.ndjson.gz")
+    inputs.update(RECORDER_REPORT/name for name in ("outcomes.json.gz","extension.json","first-pass-selection.json"))
     for o in outcomes.values():
         if "publication_file" in o:
             inputs.add(REPORT/o["publication_file"])

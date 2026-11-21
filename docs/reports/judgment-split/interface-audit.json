@@ -54,6 +54,7 @@
       "UInt64.ofBitVec_shiftLeft\tTheorem\t2fc83d123df452892a7a000f47d58a3f75b3fe412711dc4f77cbb95d5368da62"
     ]
   },
-  "indexed": 4562,
-  "total_names": 59979
+  "indexed": 5176,
+  "total_names": 59979,
+  "g6_supplement": "New G6 imports and exports use the same pinned address and core logs."
 }
