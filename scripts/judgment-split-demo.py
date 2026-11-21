@@ -35,6 +35,16 @@ def save(path, obj):
     tmp.replace(path)
 
 
+def archive_manifest(job, indices, publication):
+    source = job/"proof/manifest.json"
+    if source.exists():
+        raw = source.read_bytes()
+        path = REPORT/("manifest-"+"-".join(map(str,indices))+".json.gz")
+        path.write_bytes(gzip.compress(raw,mtime=0))
+        publication["manifest"] = str(path.relative_to(ROOT))
+        publication["manifest_sha256"] = hashlib.sha256(raw).hexdigest()
+
+
 def scope(folder, label, command, seconds, mib, extra=()):
     folder.mkdir(parents=True, exist_ok=True)
     start = time.monotonic()
@@ -86,6 +96,14 @@ def publication(folder, export, coverage, names, target, rows, plan_seconds, exp
     if rec["plan"]["exit"]:
         rec["limiting_operation"] = "strict planning"
         return rec
+    save(folder/"plan-outcome.json",rec)
+    return publish_planned(folder,export,names,rec)
+
+
+def publish_planned(folder, export, names, rec):
+    plan = BIN/"vlean-plan"
+    run = folder/"proof"
+    target = rec["name"]
     p = read(folder/"measurements.json")
     manifest = read(run/"manifest.json")
     assert manifest["before"] == ["empty"]
@@ -145,6 +163,7 @@ exec /usr/bin/systemd-run -p "RuntimeMaxSec=$remaining" "$@"
         label = "verify-"+stem
         result = scope(folder,label,[BIN/"vlean-verify","--strict-publication",
                        run/"manifest.json",export,policy,opening,run/"final.proof"],180,10240)
+        rec.setdefault("verification_jobs",{})[entry["name"]] = result
         rec["verify"] = result
         if result["exit"]:
             rec["limiting_operation"] = "strict verification"
@@ -274,9 +293,14 @@ def add_replayed_dependencies(folder, graph, units, outcomes):
             graph[i] = sorted(set(graph[i])|extra)
 
 
-def hard_cases(folder, indices, recorded=None):
+def hard_cases(folder, indices, recorded=None, resume=False):
     units, graph = graph_inputs()
-    outcomes, recorder = native(folder/"targets",indices,cut_seconds=360,recorded=recorded)
+    if resume:
+        outcomes = {i:read(folder/"targets"/str(i)/"outcome.json") for i in indices}
+        recorder = read(folder/"recording.json")
+    else:
+        outcomes, recorder = native(folder/"targets",indices,cut_seconds=360,recorded=recorded)
+        save(folder/"recording.json",recorder)
     add_replayed_dependencies(folder,graph,units,outcomes)
     coverage = folder/"coverage.ndjson"
     with gzip.open(UNITS,"rb") as src, coverage.open("wb") as out:
@@ -290,9 +314,17 @@ def hard_cases(folder, indices, recorded=None):
         passing = [i for i in group if "native" in outcomes[i]]
         if passing:
             deps = set.union(*(closure(graph,i) for i in passing))
-            publication_result = publication(folder/("-".join(map(str,passing))),INIT,coverage,
-                                [units[j]["name"] for j in sorted(deps)],[units[i]["name"] for i in passing],
-                                250000,1200,expand)
+            job = folder/("-".join(map(str,passing)))
+            names = [units[j]["name"] for j in sorted(deps)]
+            targets = [units[i]["name"] for i in passing]
+            if resume:
+                rec = read(job/"plan-outcome.json")
+                if rec["name"]!=targets or rec["plan"]["exit"]!=0:
+                    raise ValueError("saved plan does not match the successful target selection")
+                publication_result = publish_planned(job,INIT,names,rec)
+            else:
+                publication_result = publication(job,INIT,coverage,names,targets,250000,1200,expand)
+            archive_manifest(job,passing,publication_result)
             for i in passing:
                 if units[i]["name"] in publication_result.get("unavailable_targets",[]):
                     outcomes[i]["publication"] = {k:v for k,v in publication_result.items()
@@ -681,6 +713,7 @@ def main():
     mode.add_argument("--indices")
     mode.add_argument("--count-strict",action="store_true")
     parser.add_argument("--recording",type=Path,help="Reuse a completed raised-cap scan directory and its certificates")
+    parser.add_argument("--resume",type=Path,help="Resume a completed strict target plan in this run directory")
     parser.add_argument("--strict",action="store_true")
     args = parser.parse_args()
     os.environ["RAYON_NUM_THREADS"] = "8"
@@ -701,7 +734,11 @@ def main():
         return int(not result.get("verified_members") or not result["mixed_import_batches"] or
                    sorted(result["verifier_result"]["axiom_bound"],key=str)!=sorted(required,key=str))
     if args.indices and args.strict:
-        hard_cases(folder,list(dict.fromkeys(map(int,args.indices.split(",")))),args.recording.resolve() if args.recording else None)
+        if args.resume and args.recording:
+            parser.error("choose either a prior recording or a completed plan")
+        hard_cases(args.resume.resolve() if args.resume else folder,
+                   list(dict.fromkeys(map(int,args.indices.split(",")))),
+                   args.recording.resolve() if args.recording else None, bool(args.resume))
         return 0
     if args.measure_prefix:
         prefix_evidence(folder)

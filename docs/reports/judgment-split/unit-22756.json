@@ -2013,7 +2013,9 @@
       "pieces": 2,
       "prunes": 1,
       "tree_depth": 7
-    }
+    },
+    "manifest": "docs/reports/judgment-split/manifest-22756.json.gz",
+    "manifest_sha256": "0f7d60f977fc64d4ee4ef69582be8e28264fbb3443edfb0d867af0ab52ff8cc3"
   },
   "outside_syntactic_closure": []
 }
