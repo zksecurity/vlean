@@ -50,3 +50,23 @@ inspection. The missing replay fixtures and mutation evidence remain G1 gates.
 The extended binary marker and legacy decoder are in place. An explicit JSON
 null selects the legacy spelling. In-memory validation also rejects simultaneous
 legacy lists with entries and an extended boundary.
+
+## Committed-code review at 0cc5606
+
+The reviewer inspected the three implementation commits and followed the
+rank, hash, slot, and block-seal checks in source. The review did not test
+the conditional projection premise documented later at e611124. Its verdict
+therefore leaves the arbitrary-before-root counterexample open.
+[Unedited committed-code review](g1-committed-code.md).
+
+| Finding | Disposition |
+|---|---|
+| 1. Native replay coverage | Open at the soundness stop. The design-review dispositions identify the missing positive fixtures, specific refusals and mutation checks. The codec and vector tests exercise transport and hashing only. |
+| 2. Block exclusion | The reviewer traced each current block admission to a listed rule or a required seal. Accept the suggested admitted-slot check for hardening when implementation resumes. Test admitted inductives, constructors and recursors, including nested members, alongside positive imported-member and quotient cases. |
+| 3. Typed replay results | Open. Preserve the occurrence kind and its checked opening through the section 7.8 plan boundary before consuming mixed output in publication. |
+| 4. Empty boundary spellings | Omission or JSON null selects the legacy lists. An explicit empty mixed boundary selects empty sequences and requires empty legacy lists. Each accepted encoding determines one ordered pair of sequences. The circuit currently refuses every explicit mixed boundary. The paired native equivalence test from design finding 8 is still due. |
+| 5. Hashing malformed expression trees | The term helper computes encodings. Trusted replay checks carried-type scope in Stores and endpoint loose bounds in judgment_operand. Callers validating an entry need both checks. Negative fixtures for those preconditions remain due. |
+| 6. Duplicate offset check and closed-subtree work | Keep the native diagnostic and the public hash helper's header check. Open hashing currently revisits closed subtrees and checks slots at every occurrence's rank. Reusing a cached digest would still require that availability check. |
+
+The G1 checkbox remains open. The review introduced no change to the trusted
+code or accumulator statement.
