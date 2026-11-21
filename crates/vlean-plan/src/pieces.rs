@@ -47,7 +47,7 @@ pub(crate) fn occurrences(
         })
         .collect()
 }
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Item {
     Open { digest: Words, path: Vec<Step> },
@@ -79,6 +79,122 @@ fn retained(a: &Arena, root: usize, path: &[Step], append: bool) -> Result<Vec<u
         keep.push(i);
     }
     Ok(keep)
+}
+
+impl Prune {
+    fn new(items: Vec<Item>) -> Self {
+        // Stock Join main widths (ItemRow and PathRow). Neither table pads
+        // a singleton to height two. proving_ctx checks the complete trace.
+        let path_rows = items
+            .iter()
+            .map(|item| match item {
+                Item::Open { path, .. } => path.len() + 1,
+                Item::Branch => 0,
+            })
+            .sum::<usize>();
+        Self {
+            padded_item_and_path_cells: 51 * items.len().next_power_of_two()
+                + 45 * path_rows.next_power_of_two(),
+            path_rows,
+            items,
+        }
+    }
+    fn fits(&self, rows: usize) -> bool {
+        self.items.len().next_power_of_two() <= rows && self.path_rows.next_power_of_two() <= rows
+    }
+}
+
+fn node_words(l: Words, r: Words) -> Result<Words> {
+    Ok(h::to_u32s(&h::node(&tree::digest(l)?, &tree::digest(r)?)))
+}
+
+/// Extract the declaration and rebuild the logical append bottom-up. In a
+/// staged job the left child keeps the original base, so a later stage can
+/// still authenticate every remaining left sibling.
+fn pruning_jobs(
+    base: Words,
+    mixed: Words,
+    right: Words,
+    left: Vec<Item>,
+    end: Item,
+    rows: usize,
+) -> Result<Vec<(Words, Prune)>> {
+    let Item::Open {
+        digest: declaration,
+        ..
+    } = end
+    else {
+        unreachable!()
+    };
+    let mut after = declaration;
+    for item in left.iter().rev() {
+        let Item::Open { digest, .. } = item else {
+            unreachable!()
+        };
+        after = node_words(*digest, after)?;
+    }
+    let build = |mut opens: Vec<Item>| {
+        let joins = opens.len() - 1;
+        opens.extend((0..joins).map(|_| Item::Branch));
+        Prune::new(opens)
+    };
+    let direct = build(left.iter().cloned().chain([end.clone()]).collect());
+    if direct.fits(rows) {
+        direct.check(mixed, after)?;
+        return Ok(vec![(after, direct)]);
+    }
+    ensure!(
+        !left.is_empty(),
+        "indivisible prune needs {} path rows, {} padded item/path cells (row limit {rows})",
+        direct.path_rows,
+        direct.padded_item_and_path_cells
+    );
+    let base_item = |right| Item::Open {
+        digest: base,
+        path: vec![Step {
+            sibling: right,
+            current_on_right: false,
+        }],
+    };
+    let first = build(vec![base_item(right), end]);
+    let mut root = node_words(base, declaration)?;
+    ensure!(first.fits(rows), "indivisible prune opening needs {} path rows, {} padded item/path cells (row limit {rows})", first.path_rows,first.padded_item_and_path_cells);
+    first.check(mixed, root)?;
+    let mut jobs = vec![(root, first)];
+    let mut suffix = declaration;
+    for (i, item) in left.into_iter().enumerate().rev() {
+        let Item::Open { digest, mut path } = item else {
+            unreachable!()
+        };
+        path.last_mut()
+            .ok_or_eyre("missing base path step")?
+            .sibling = suffix;
+        let mut opens = vec![];
+        if i > 0 {
+            opens.push(base_item(suffix));
+        }
+        opens.push(Item::Open { digest, path });
+        opens.push(Item::Open {
+            digest: suffix,
+            path: vec![Step {
+                sibling: base,
+                current_on_right: true,
+            }],
+        });
+        let stage = build(opens);
+        ensure!(stage.fits(rows), "indivisible prune stage needs {} path rows, {} padded item/path cells (row limit {rows})",stage.path_rows,stage.padded_item_and_path_cells);
+        suffix = node_words(digest, suffix)?;
+        let next = if i > 0 {
+            node_words(base, suffix)?
+        } else {
+            suffix
+        };
+        stage.check(root, next)?;
+        jobs.push((next, stage));
+        root = next;
+    }
+    ensure!(root == after, "staged prune changed declaration layout");
+    Ok(jobs)
 }
 
 pub(super) fn refine(mut p: Plan, mut groups: BTreeMap<usize, Vec<Piece>>) -> Result<Plan> {
@@ -176,35 +292,33 @@ pub(super) fn refine(mut p: Plan, mut groups: BTreeMap<usize, Vec<Piece>>) -> Re
                     path,
                 });
             }
-            let last = a.entries[&p.manifest.batches[index][0].core()?];
+            let last = *a
+                .entries
+                .get(&p.manifest.batches[index][0].core()?)
+                .ok_or_eyre("missing declaration in mixed root")?;
             ensure!(
                 has_base || items.is_empty(),
                 "empty base retained during prune"
             );
-            let branches = items.len();
-            items.push(Item::Open {
-                digest: a.words(last),
-                path: a.path(last, mixed)?,
-            });
-            items.extend((0..branches).map(|_| Item::Branch));
-            let path_rows = items
-                .iter()
-                .map(|x| match x {
-                    Item::Open { path, .. } => path.len() + 1,
-                    _ => 0,
-                })
-                .sum::<usize>();
-            ensure!(
-                items.len() <= 1 << 19 && path_rows <= 1 << 19,
-                "prune exceeds item or path capacity"
-            );
-            let prune = Prune {
-                padded_item_and_path_cells: 51 * items.len().next_power_of_two()
-                    + 45 * path_rows.next_power_of_two(),
+            let right = a.nodes[mixed]
+                .children
+                .map(|children| a.words(children[1]))
+                .unwrap_or_else(|| a.words(mixed));
+            let jobs = pruning_jobs(
+                batch.before,
+                a.words(mixed),
+                right,
                 items,
-                path_rows,
-            };
-            prune.check(a.words(mixed), batch.after)?;
+                Item::Open {
+                    digest: a.words(last),
+                    path: a.path(last, mixed)?,
+                },
+                p.budget.rows.min(1 << 19) as usize,
+            )?;
+            ensure!(
+                jobs.last().map(|j| j.0) == Some(batch.after),
+                "prune logical root"
+            );
             let base_id = p.nodes.len();
             for n in &mut segment.nodes {
                 if let Some(i) = &mut n.batch {
@@ -216,10 +330,12 @@ pub(super) fn refine(mut p: Plan, mut groups: BTreeMap<usize, Vec<Piece>>) -> Re
             }
             p.nodes.extend(segment.nodes);
             p.batches.extend(segment.batches);
-            let child = p.nodes.len() - 1;
-            let end = join(&mut p.nodes, vec![child]);
-            p.nodes[end].after = batch.after;
-            p.prunes.insert(end, prune);
+            let mut end = p.nodes.len() - 1;
+            for (after, prune) in jobs {
+                end = join(&mut p.nodes, vec![end]);
+                p.nodes[end].after = after;
+                p.prunes.insert(end, prune);
+            }
             ends.push(end);
         } else {
             ends.push(p.nodes.len());
@@ -317,6 +433,63 @@ impl Prune {
             stack.push(d);
         }
         ensure!(stack.as_slice() == [tree::digest(new)?], "pruned tree root");
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn split_a_prune_at_the_padded_path_budget() -> Result<()> {
+        let tips: Vec<_> = (1..=8).map(|i| [i; 8]).collect();
+        let mut suffixes = tips.clone();
+        for i in (0..tips.len() - 1).rev() {
+            suffixes[i] = node_words(tips[i], suffixes[i + 1])?;
+        }
+        let base = suffixes[0];
+        let declaration = [42; 8];
+        let mixed = node_words(base, declaration)?;
+        let mut left = Vec::new();
+        for (i, &digest) in tips.iter().enumerate() {
+            let mut path = Vec::new();
+            if let Some(&sibling) = suffixes.get(i + 1) {
+                path.push(Step {
+                    sibling,
+                    current_on_right: false,
+                });
+            }
+            for &sibling in tips[..i].iter().rev() {
+                path.push(Step {
+                    sibling,
+                    current_on_right: true,
+                });
+            }
+            path.push(Step {
+                sibling: declaration,
+                current_on_right: false,
+            });
+            left.push(Item::Open { digest, path });
+        }
+        let end = Item::Open {
+            digest: declaration,
+            path: vec![Step {
+                sibling: base,
+                current_on_right: true,
+            }],
+        };
+        let direct = pruning_jobs(base, mixed, declaration, left.clone(), end.clone(), 128)?;
+        let staged = pruning_jobs(base, mixed, declaration, left, end, 16)?;
+        assert_eq!(direct.len(), 1);
+        assert!(staged.len() > 1);
+        assert_eq!(direct[0].0, staged.last().unwrap().0);
+        let mut old = mixed;
+        for (new, job) in staged {
+            assert!(job.fits(16));
+            job.check(old, new)?;
+            old = new;
+        }
         Ok(())
     }
 }

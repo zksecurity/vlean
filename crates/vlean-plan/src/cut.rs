@@ -135,7 +135,9 @@ impl Derivation<'_> {
             }
             for edge in &self.graph[i].premises {
                 if self.published.contains_key(&edge.provider) {
-                    let j = edge.premise.expect("only ranked premises can be cut");
+                    let j = edge.premise.ok_or_else(|| {
+                        eyre::eyre!("unranked use of cut provider {}", edge.provider)
+                    })?;
                     imported.insert(edge.provider);
                     r.fields
                         .insert(format!("premise_{j}_rank"), Field::Integer(0));
@@ -339,6 +341,8 @@ mod corpus {
             .collect::<std::io::Result<Vec<_>>>()?;
         files.sort();
         ensure!(files.len() >= 24, "expected saved Init sample");
+        let costs = KernelCosts::new();
+        let engine = vlean_spike::Engine::new(app_params_with_100_bits_security(24));
         for f in files {
             let c = Certificate::read(
                 BufReader::new(File::open(&f)?),
@@ -351,6 +355,7 @@ mod corpus {
                 c.rules.len() * 3 / 4,
                 c.rules.len() - 1,
             ] {
+                let debug = rows == c.rules.len() * 2 / 3;
                 let pieces = split_measured(
                     &c,
                     Budget {
@@ -358,6 +363,9 @@ mod corpus {
                         memory_mib: 10240,
                     },
                     |p| {
+                        if debug {
+                            return costs.measure(p);
+                        }
                         Ok(Cost {
                             rows: p.rules.len() as u64,
                             padded_cells: 1,
@@ -367,6 +375,18 @@ mod corpus {
                 )
                 .wrap_err_with(|| format!("{} at {rows} rows", f.display()))?;
                 ensure!(pieces.len() > 1, "expected multiple proofs");
+                if debug {
+                    for piece in &pieces {
+                        let traces = costs
+                            .circuit
+                            .traces(&piece.certificate, &costs.vk)
+                            .wrap_err_with(|| format!("trace generation for {}", f.display()))?;
+                        engine.debug(
+                            &costs.circuit.airs(),
+                            &vlean_spike::kernel::circuit::proving_ctx(&traces),
+                        );
+                    }
+                }
                 let certs = pieces.iter().map(|p| &p.certificate).collect::<Vec<_>>();
                 ensure!(
                     vlean_refcheck::check(&glue(&certs)?)?.exports == core,

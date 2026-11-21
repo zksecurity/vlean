@@ -31,6 +31,12 @@ fn cli(binary: &Path, args: &[&Path]) -> Result<String> {
         String::from_utf8_lossy(&o.stdout),
         String::from_utf8_lossy(&o.stderr)
     );
+    for line in String::from_utf8_lossy(&o.stderr)
+        .lines()
+        .filter(|line| line.contains("padded main cells"))
+    {
+        eprintln!("{line}");
+    }
     Ok(String::from_utf8(o.stdout)?)
 }
 
@@ -461,9 +467,39 @@ fn judgment_split_e2e() -> Result<()> {
             Some(&prior),
         )?
         .require_unconditional()?;
-    assert!(publication
+    // Authenticate the same mixed root and its complete physical leaf layout.
+    // Give every judgment a real declaration's display name to test typed openings.
+    let mixed_manifest = |count: usize| -> Result<vlean_plan::Manifest> {
+        let mut m: Manifest = serde_json::from_value(serde_json::to_value(&plan.manifest)?)?;
+        m.after_root = plan.batches[count - 1].after;
+        m.batches = plan.batches[..count]
+            .iter()
+            .map(|b| {
+                b.export_payloads
+                    .iter()
+                    .map(|p| vlean_plan::Entry {
+                        name: "idProof".into(),
+                        address: p[0],
+                        info: p[1],
+                        axioms: vec![],
+                    })
+                    .collect()
+            })
+            .collect();
+        Ok(m)
+    };
+    let physical = mixed_manifest(plan.batches.len())?;
+    let mixed_publication: vlean_verify::Publication =
+        serde_json::from_value(serde_json::to_value(&physical)?)?;
+    ensure!(
+        physical.after_root == mixed_policy.root,
+        "unexpected mixed endpoint"
+    );
+    assert!(mixed_publication
         .check_layout(&export, mixed_policy.root)
-        .is_err());
+        .unwrap_err()
+        .to_string()
+        .contains("interface mismatch"));
     // Send corrupted and missing judgment openings to Link with the actual K proof.
     let (_, vk) = vlean_circuit::KernelCircuit::new().keygen(&Engine::new(
         openvm_stark_sdk::config::app_params_with_100_bits_security(24),
@@ -539,7 +575,35 @@ fn judgment_split_e2e() -> Result<()> {
         .unwrap()
         .to_string()
         .contains("boundary mismatch"));
-    paths[0][0].sibling = h::empty();
+    let j = plan.pieces[&(plan.batches.len() - 1)]
+        .imports
+        .iter()
+        .position(|o| matches!(o, vlean_plan::pieces::Occurrence::Judgment { .. }))
+        .unwrap();
+    let producer = plan
+        .batches
+        .iter()
+        .position(|b| b.export_leaves.contains(&h::to_u32s(&h::leaf(&all[j]))))
+        .unwrap();
+    let correct = paths[j].clone();
+    paths[j] = convert(&physical.batch_opening(producer, 0)?);
+    assert!(check(&paths)
+        .unwrap()
+        .to_string()
+        .contains("opening does not reach"));
+    // Attempt to reuse the producer's own path just after its insertion. If it
+    // was the last producer, take an earlier tree where the fact is absent.
+    if producer + 1 < plan.batches.len() - 1 {
+        paths[j] = convert(&mixed_manifest(producer + 1)?.batch_opening(producer, 0)?);
+    } else {
+        paths[j] = convert(&mixed_manifest(1)?.batch_opening(0, 0)?);
+    }
+    assert!(check(&paths)
+        .unwrap()
+        .to_string()
+        .contains("opening does not reach"));
+    paths[j] = correct;
+    paths[j][0].sibling = h::empty();
     assert!(check(&paths)
         .unwrap()
         .to_string()

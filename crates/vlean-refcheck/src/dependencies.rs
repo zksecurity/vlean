@@ -123,6 +123,14 @@ pub fn replay(c: &Certificate) -> Result<Vec<RowDependencies>> {
 
 /// Observe the premise positions that actually consume rank-zero judgments during piece replay.
 pub fn observe_piece(c: &Certificate) -> Result<Vec<RowDependencies>> {
+    // Restore thread-local state even if a caller catches an unwinding replay.
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            ACTIVE.take();
+        }
+    }
+    let _reset = Reset;
     ACTIVE.with_borrow_mut(|o| {
         *o = Some(Observer {
             rows: (0..c.rules.len())

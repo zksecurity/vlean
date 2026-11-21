@@ -840,7 +840,11 @@ fn select(
         let mut reason = u
             .reason
             .clone()
-            .filter(|r| !(may_split && r == "over budget"))
+            .filter(|r| {
+                !(may_split
+                    && (r == "over budget"
+                        || (selection.record_rows.is_some() && r == "resource-limit")))
+            })
             .or_else(|| outside.then(|| "outside selection".into()))
             .or_else(|| {
                 (mode == Mode::Strict && u.deps.iter().any(|c| !available.contains(c)))
@@ -849,7 +853,10 @@ fn select(
         if reason.is_none() {
             if let Some(src) = &mut source {
                 let measured = checked_boundary(src, &units, &[i], budget).or_else(|err| {
-                    if !may_split {
+                    if !may_split
+                        || !(err.to_string() == "over budget"
+                            || err.to_string().starts_with("K trace has "))
+                    {
                         return Err(err);
                     }
                     let cert = src.emit(&[u.index], selection.record_rows.unwrap_or(1_048_576))?;
@@ -862,6 +869,16 @@ fn select(
                             budget,
                             costs.get_or_insert_with(crate::cut::KernelCosts::new),
                         )?;
+                        let inputs = pieces.iter().map(|p| &p.certificate).collect::<Vec<_>>();
+                        let glued =
+                            crate::cut::glue(&inputs).wrap_err("reassembling cut declaration")?;
+                        let replay = vlean_refcheck::check(&glued)
+                            .wrap_err("replaying reassembled declaration")?;
+                        ensure!(
+                            replay.exports == checked.exports,
+                            "reassembled declaration changed its triple"
+                        );
+                        src.check_exports(&[u.index], replay.exports.iter().map(core))?;
                         splits.insert(u.index, pieces);
                     }
                     Ok((

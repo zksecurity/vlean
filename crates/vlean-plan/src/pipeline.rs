@@ -477,9 +477,7 @@ pub fn save_plan(run: &Path, plan: &Plan) -> Result<()> {
         Ok(serde_json::to_writer(w, &plan.manifest)?)
     })
 }
-pub fn execute(bin: &Path, input: &Path, run: &Path) -> Result<()> {
-    let _lock = lock_run(run)?;
-    let plan = load(run)?;
+fn validate_plan(plan: &Plan) -> Result<()> {
     plan.budget.validate()?;
     let final_node = plan
         .nodes
@@ -509,6 +507,12 @@ pub fn execute(bin: &Path, input: &Path, run: &Path) -> Result<()> {
             prune.check(plan.nodes[node.children[0]].after, node.after)?;
         }
     }
+    Ok(())
+}
+pub fn execute(bin: &Path, input: &Path, run: &Path) -> Result<()> {
+    let _lock = lock_run(run)?;
+    let plan = load(run)?;
+    validate_plan(&plan)?;
     // A plan is the durable source from which publication can resume after a partial write.
     publish(&run.join("manifest.json"), |w| {
         Ok(serde_json::to_writer(w, &plan.manifest)?)
@@ -587,4 +591,65 @@ pub fn timed_worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<(
         serde_json::json!({"stage":stage,"index":i,"created":created,"seconds":start.elapsed().as_secs_f64(),"scope_peak_bytes":peak})
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod cut_plan {
+    use super::*;
+    use crate::{plan_selected, records, Budget, Selection};
+
+    #[test]
+    fn check_piece_prefixes_and_prunes_among_neighbouring_batches() -> Result<()> {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let coverage = records(&[dir.join("tests/data/phase-a.ndjson")])?;
+        let input = dir.join("../../tests/lean/PhaseA.ndjson");
+        let p = plan_selected(
+            &input,
+            &coverage,
+            Budget {
+                rows: 12,
+                memory_mib: 10240,
+            },
+            crate::Mode::Strict,
+            None,
+            &Selection {
+                first: Some(4),
+                ..Default::default()
+            },
+        )?;
+        validate_plan(&p)?;
+        ensure!(
+            p.prunes.len() >= 2 && p.pieces.len() < p.batches.len(),
+            "expected plain batch followed by split admissions"
+        );
+        ensure!(
+            p.prunes.values().all(|j| j.items.len() > 1),
+            "expected retained prefix"
+        );
+        let source = Source::new(&input)?;
+        for (i, n) in p.nodes.iter().enumerate() {
+            let _ = prefix(&p, i)?;
+            if let Some(b) = n.batch {
+                if let Some(piece) = p.pieces.get(&b) {
+                    check_cert(&p, b, &piece.certificate)?;
+                } else {
+                    source.check_planned_exports(&p, b)?;
+                }
+            } else if !p.prunes.contains_key(&i) {
+                let first = &p.nodes[n.children[0]];
+                let last = &p.nodes[*n.children.last().unwrap()];
+                ensure!(
+                    first.before == n.before && last.after == n.after,
+                    "joined endpoints"
+                );
+                if n.children.len() == 2 {
+                    ensure!(
+                        first.after == last.before && first.layer == last.layer,
+                        "middle or layer mismatch"
+                    );
+                }
+            }
+        }
+        Ok(())
+    }
 }
