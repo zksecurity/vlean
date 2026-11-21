@@ -6794,6 +6794,22 @@ took 494.23 s and strict verification took 26.21 s. Both theorem pieces
 imported declarations. The admitting piece also consumed the earlier
 judgment. [Proof stages, manifest members, root and theorem opening](docs/reports/judgment-split/unit-22756.json).
 
+Targets 26605 and 13263 recorded in 68.21 s and 61.06 s with sampled
+private peaks of 1,149 and 1,001 MiB. The separate native screens took
+181.88 s and 115.62 s, including source replay, padded sizing and glue-back.
+The shared strict plan covered 1,674 declaration names in nine logical
+admissions from E. Both target names occur in the manifest. The planner
+repacked two over-budget trials (611 and 72 units). It took approximately
+1,092 s and reached 4,305,868 KiB RSS. Seven ordinary dependency batches
+and ten theorem pieces give 17 physical K jobs. The final two logical
+admissions retain each theorem's complete type and value. The seven pieces
+of 26605 have 104,495, 95,269, 192,095, 28,438, 137,124, 52,404 and
+249,611 rule rows. The three pieces of 13263 have 163,910, 153,905 and
+231,802. The original 360 s cut deadlines and the improved measurements
+are saved separately. [Original limits](docs/reports/judgment-split/initial-cut-deadlines.json),
+[26605](docs/reports/judgment-split/unit-26605.json) and
+[13263](docs/reports/judgment-split/unit-13263.json).
+
 For unit 26605 the original stride search reached the 360 s deadline.
 In an instrumented run, after scoring 224 candidates it had reduced
 439,206 reachable rows to 429,292. Many sampled providers have fewer than
