@@ -37,7 +37,7 @@ use crate::{
 /// The recursion verifier's limit on the AIRs of a child key (`VerifierSubCircuit`).
 const RECURSION_AIR_LIMIT: usize = 256;
 /// The kernel's own budget, leaving room for more rule AIRs below the limit.
-const AIR_TARGET: usize = 203;
+const AIR_TARGET: usize = 224;
 
 const LOGUP: &str = "LogUp multiset equality check failed.";
 

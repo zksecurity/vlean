@@ -194,7 +194,7 @@ fn declared_only_legacy_and_extended_spellings() {
     }
 }
 
-fn sort_split() -> (Certificate, Certificate) {
+pub(super) fn sort_split() -> (Certificate, Certificate) {
     let (cert, _) = emit(PHASE, &["baseP"]);
     let r = cert.rules.iter().find(|r| r.rule == "check-sort").unwrap();
     split(

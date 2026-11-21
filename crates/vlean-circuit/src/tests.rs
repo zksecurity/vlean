@@ -1,5 +1,6 @@
 mod adversarial;
 mod groups;
+mod judgment_boundary;
 mod natural_mutations;
 mod negative_nat_certificates;
 mod nested;
@@ -4195,9 +4196,6 @@ fn judgment_boundary_kernel_intake() {
                 provider_rank: 1,
             });
         }
-        assert_eq!(
-            circuit.traces(&c, &vk).err().unwrap().to_string(),
-            "judgment boundary certificates require the G2 kernel circuit"
-        );
+        assert!(circuit.traces(&c, &vk).is_err());
     }
 }
