@@ -2,26 +2,26 @@
 
 Native times are archived Lean medians. Port times come from the baseline
 decision interval. G4 stopped every recorder at 240 s. Emit seconds exclude
-replay. The final column gives the one-minute load at dispatch for the
+replay. The load column gives the one-minute load at dispatch for the
 baseline port measurement and the new recording. Each NDJSON record also
 contains the five- and fifteen-minute loads.
 
-| Unit | Lean ms | Port ms | G4 s | New emit s | Rows | Replay | Load (port / new) |
-|---:|---:|---:|---:|---:|---:|---|---|
-| 3564 | 30.17 | 45.95 | ≥240 | 5.365 | 402806 | equal core | 4.65 / 3.43 |
-| 3566 | 47.95 | 99.53 | ≥240 | 11.678 | 823084 | equal core | 4.65 / 3.43 |
-| 3679 | 8.21 | 18.43 | ≥240 | — | — | private memory at 22.67 s | 4.65 / 3.43 |
-| 4275 | 1.09 | 2.55 | ≥240 | 0.329 | 12808 | equal core | 5.88 / 3.37 |
-| 4285 | 1.95 | 4.44 | ≥240 | 0.429 | 24930 | equal core | 5.88 / 3.37 |
-| 4321 | 23.13 | 38.21 | ≥240 | 4.146 | 265532 | equal core | 5.61 / 3.37 |
-| 5052 | 14.20 | 29.67 | ≥240 | 5.124 | 271151 | equal core | 5.61 / 3.42 |
-| 7249 | 10.55 | 17.58 | ≥240 | 2.697 | 204456 | equal core | 5.61 / 3.42 |
-| 7993 | 52.42 | 69.22 | ≥240 | 16.612 | 550480 | equal core | 6.45 / 3.38 |
-| 17648 | 41.11 | 50.21 | ≥240 | 5.030 | 322402 | equal core | 6.45 / 3.38 |
-| 18841 | 13.51 | 26.19 | ≥240 | 3.627 | 258812 | equal core | 6.45 / 3.43 |
-| 24665 | 17.28 | 35.64 | ≥240 | 2.165 | 157166 | equal core | 6.99 / 3.43 |
-| 34333 | 0.26 | 0.78 | ≥240 | 0.130 | 2379 | equal core | 5.88 / 3.40 |
-| 46862 | 2.83 | 5.39 | ≥240 | 0.837 | 53960 | equal core | 6.43 / 3.40 |
-| 50717 | 27.32 | 40.00 | ≥240 | 5.388 | 351473 | equal core | 6.99 / 3.40 |
-| 50785 | 28.73 | 45.37 | ≥240 | 5.140 | 297348 | equal core | 6.99 / 3.40 |
-| 56673 | 5.54 | 12.26 | ≥240 | 0.893 | 3997 | equal core | 6.43 / 3.45 |
+| Unit | Lean ms | Port ms | G4 s | New emit s | Rows | Replay | Load (port / new) | G4 fit |
+|---:|---:|---:|---:|---:|---:|---|---|---|
+| 3564 | 30.17 | 45.95 | ≥240 | 5.365 | 402806 | equal core | 4.65 / 3.43 | cut search deadline |
+| 3566 | 47.95 | 99.53 | ≥240 | 11.678 | 823084 | equal core | 4.65 / 3.43 | cut search deadline |
+| 3679 | 8.21 | 18.43 | ≥240 | — | — | private memory at 22.67 s | 4.65 / 3.43 | private-mib |
+| 4275 | 1.09 | 2.55 | ≥240 | 0.329 | 12808 | equal core | 5.88 / 3.37 | one K |
+| 4285 | 1.95 | 4.44 | ≥240 | 0.429 | 24930 | equal core | 5.88 / 3.37 | one K |
+| 4321 | 23.13 | 38.21 | ≥240 | 4.146 | 265532 | equal core | 5.61 / 3.37 | 2 K pieces |
+| 5052 | 14.20 | 29.67 | ≥240 | 5.124 | 271151 | equal core | 5.61 / 3.42 | 2 K pieces |
+| 7249 | 10.55 | 17.58 | ≥240 | 2.697 | 204456 | equal core | 5.61 / 3.42 | one K |
+| 7993 | 52.42 | 69.22 | ≥240 | 16.612 | 550480 | equal core | 6.45 / 3.38 | cut search deadline |
+| 17648 | 41.11 | 50.21 | ≥240 | 5.030 | 322402 | equal core | 6.45 / 3.38 | 3 K pieces |
+| 18841 | 13.51 | 26.19 | ≥240 | 3.627 | 258812 | equal core | 6.45 / 3.43 | 3 K pieces |
+| 24665 | 17.28 | 35.64 | ≥240 | 2.165 | 157166 | equal core | 6.99 / 3.43 | one K |
+| 34333 | 0.26 | 0.78 | ≥240 | 0.130 | 2379 | equal core | 5.88 / 3.40 | one K |
+| 46862 | 2.83 | 5.39 | ≥240 | 0.837 | 53960 | equal core | 6.43 / 3.40 | one K |
+| 50717 | 27.32 | 40.00 | ≥240 | 5.388 | 351473 | equal core | 6.99 / 3.40 | cut search deadline |
+| 50785 | 28.73 | 45.37 | ≥240 | 5.140 | 297348 | equal core | 6.99 / 3.40 | 2 K pieces |
+| 56673 | 5.54 | 12.26 | ≥240 | 0.893 | 3997 | equal core | 6.43 / 3.45 | one K |
