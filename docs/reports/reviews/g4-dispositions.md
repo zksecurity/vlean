@@ -18,3 +18,16 @@ The [design review](g4-design.md) was commissioned at c377fb6. During the review
 | 10, shared host | Each G4 proof worker runs in a swap-free memory scope. A worker deadline is bounded by both its own ten-minute limit and the remaining whole-pipeline time. G4 sample groups and proof runs acquire a common filesystem lock. This lock cannot serialize other independent checkouts. Treat timings as host observations. |
 | 11, graph and counts | Archive the exact syntactic graph and baseline records. Add replay-discovered dependencies and expand a focused plan when the planner reports a missing prerequisite. Require every member of a packed unit. The pinned Init export has 59,979 distinct public names and 59,979 distinct address values in the current importer's address table. |
 | Pruning and policy | The native screen gives a conservative item/path fit per split in a bounded canonical prefix. An executable plan supplies the actual postorder items and worker trace fit. The strict verifier authenticates the complete final layout, target and axiom bound. |
+
+The historical first pass has both a launch checkout stamp and a separate
+binary hash attribution. Its 8,142 reconfirmed rows, older raised-cap
+successes and retries without a commit stamp supply no current padded-trace
+evidence. G4 retains the raw graph, measured core interfaces and publication
+manifests so that these tiers can be counted separately. [Input provenance](../judgment-split/inputs.json).
+
+The 22756 admission exceeded its point memory estimate by 240 MiB and fit
+its 10,240 MiB worker scope. The larger joint plan serializes 346 MiB of
+piece certificates. After checking its own certificate against the planned
+statement, a K worker releases the plan before allocating the proof and
+releases the certificate once it has built the traces. Worker scope limits,
+actual padded-cell preflight and production key pins are preserved.

@@ -219,13 +219,17 @@ The coordinator moved step 9 ahead of steps 6 to 8 after the step 5 cap retries 
       non-nested admission" in C1). **Done when** the `Init` scan has no failure and the AIR
       debugger accepts the whole corpus.
       The structure-eta recorder now uses the certified family. All eleven original Init failures replay and pass AIR (section 11.19).
+      G4 samples the remaining resource limits at raised caps and records separate
+      recorder and cut-search deadlines in DESIGN §10.23. The whole-corpus AIR
+      debugger gate remains open.
 - [x] **9. Recorder cost.** Rule rows fell 68.6% on 37 paired raised-cap diagnostics and 34.6% / 27.4% on prior default Init / Mathlib successes. Section 11.17 reports replays and 100 ms worker-memory samples (6,958 of 11,858 Mathlib successes).
 - [ ] **10. Mathlib failure classes**, largest first. **Done when** every Mathlib declaration
       emits and replays, or is on a list with its cause (theorem unfolding, or too large for one
       proof with its measured size).
 - [x] **11. Judgment-entry proposal.** G0 specified and independently reviewed the
-      proposal in DESIGN.md section 8.14 (decisions 92–94). Implementation and
-      real split proofs remain G1–G5 acceptance gates below.
+      proposal in DESIGN.md section 8.14 (decisions 92–94). Sections 10.21–10.23
+      now cover the implementation, the verified split theorem and the focused
+      Init measurements. G5 below owns the independent series review.
 - [x] **12. Link** (B1). The 46-AIR implementation of section 10.5 verifies real K proofs for empty, singleton and multi-export batches. Section 10.6 lists the AIR checks exercised by the fixtures and their coverage limits.
       Section 10.6 records the largest single certificate proved (700,826 rule rows and 93,761,814 padded cells), the two larger K attempts that reached the 14 GiB cap, and the measured 295,448 live query rows for two leaf-preset children. Step 14 owns the remaining measurements and B2 capacity check.
 - [x] **13. Join** (B2). Both 45-AIR keys fit the internal preset at 100.10797 bits.
@@ -242,6 +246,7 @@ The coordinator moved step 9 ahead of steps 6 to 8 after the step 5 cap retries 
 - [ ] **17. Full `Init` root.** B4 estimated partitions and proved selected declarations.
       Proving every batch, checking each export root and checking a sample theorem against
       the composed root remain open. The root is provisional while decision 38 is open.
+      Section 10.23 estimates the reachable strict root from bounded measurements.
 - [ ] **18. Mathlib sample.** Remains open beyond phase B. Run the AIR debugger and real
       proofs on a sample and on the largest declarations that fit, and document the
       command to prove all of Mathlib.
