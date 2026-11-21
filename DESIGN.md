@@ -1997,7 +1997,7 @@ that slot at rank zero. Interpret the address closure in 5.2, including whole
 blocks of reached members, reached quotient packages, and the pinned primitive
 interfaces actually used by rules even when absent from a result. Extensions
 preserve the typing and computation rules of this closure. On export permit such an import or a completed public
-admission of the slot at a rank strictly below the exported judgment's
+admission of the slot, whether or not selected for export, at a rank strictly below the exported judgment's
 provider rank. The cutter may raise a provider rank consistently with its
 consumers or move the piece after the declaration. This ordering also applies
 when the deriving rule inspects only constant syntax. An address supplied without an import or completed admission, block-relative
@@ -2246,8 +2246,11 @@ At a junction identify the represented terms and levels under the structured
 binding assumption, mapping each local to the same structural variable in
 both interpretations. Take one parameter count covering the finite derivation
 and all carried types. Retain each side's slot witnesses. Two valid
-interfaces or axiom upper bounds for the same address can differ. The common
-environment interprets each at that address. An abstract proof can therefore
+interfaces or axiom upper bounds for the same address can differ. For nested
+recursors the level-equivalence lemma for LInstS in docs/rules.md §3.10
+identifies the restored interface types up to definitional equality. Ordinary
+declaration import already uses this lemma across batches. The common
+environment gives the constant one type up to that equality. An abstract proof can therefore
 substitute a producer derivation at the consumer's leaf without requiring a
 literal merger of slot rows. Local id witnesses and binder checks stay in
 the piece where the rule was applied. Rank bounds constrain the pieces.
@@ -8612,12 +8615,14 @@ Measured in the pinned Init export, the longest literal has 230 scalars
 | 89 | S2 placement, replay and budget | Prefer a fitting current-batch user, then export index. Replay whole public units and bisect in admission order. Budget for expression-store mix and actual padded cells under the measured reserve of section 10.19. Use the missing Rose seal as the RoseBox must-reject case and check zero-import rejection at the individual limb equations. Document display-name over-exclusion in singleton recovery and retain the existing option syntax. | Drafting choice by the S2 worker, not reviewed by the user |
 | 90 | Reuse derived conclusions throughout a certificate | “are we deduplicating every rule application? We should, each rule can export how many times it want in AIRs” and “this seems like an obvious optimization that saves concretely”. | User, 2026-11-20 |
 | 91 | S3 recorder identities and operation shortcuts | Translate source and target fields by position, preserve distinct ambient locals, share fresh binder-opening witnesses, and compare the complete typed result before a cross-hook shortcut. Retain the fixed-rank publications and their interval checks. Reserve the largest singleton in a packing proposal and bound speculative replays against measured work. | Drafting choice by the S3 worker, not reviewed by the user |
-| 92 | Implement judgment entries and test focused splits | “instead of writing to the MT the full term, we write 'ghost temporary terms' that we use for the full type checking. For example if checking def eq of two terms is a huge derivation tree, we can do it in one recursive call, record that def eq in a leaf, and then just read it in the upper layers. This plays nicely also with forgetting subtrees, we can forget about ghost terms later once we have done the full type checking of the term.” “Implement the discussed approach. My goal is to have as much as possible Init terms proven. When testing for this, do focused tests on terms that don't fit, or reduce the batch size to split small terms into multiple batches.” Supersedes the implementation hold in row 56. | User, 2026-11-20 |
+| 92 | Implement judgment entries and test focused splits | “instead of writing to the MT the full term, we write 'ghost temporary terms' that we use for the full type checking. For example if checking def eq of two terms is a huge derivation tree, we can do it in one recursive call, record that def eq in a leaf, and then just read it in the upper layers. This plays nicely also with forgetting subtrees, we can forget about ghost terms later once we have done the full type checking of the term.” “Implement the discussed approach. My goal is to have as much as possible Init terms proven. When testing for this, do focused tests on terms that don't fit, or reduce the batch size to split small terms into multiple batches.” | User, 2026-11-20 |
 | 93 | Judgment boundary | Retain CORE and the section 7 rules. Use tags 27, 57, 73 and 90, fixed INFO_FACT and empty AXSET. Authenticate every reached slot at zero on import and below the local positive provider rank on export. Exclude block admissions from judgment batches. Retain full axiom accounting and audit the whole strict after root. Extend §7.4(c) to the four typed headers. The one-key policy of row 82 prevents composing old S2/S3 proofs with G2 proofs. | Coordinator and G0 drafting choices and consequences, awaiting owner confirmation, 2026-11-20 |
 | 94 | Free variables across pieces | “let's just deduplicate them and just say multiple fvar(b, type) mean the same thing”. | User, 2026-11-20 |
 | 95 | Validity of a judgment entry is derivability in the rule catalog. | “Yes of course R1 is fine, we want to split rule derivation across batches, not change how things are checked”. “As a general principle: this should be equivalent of checking the whole term in one batch if we had enough room”. | User, 2026-11-21 |
 | 96 | Scope of single-store realization | Accept G1 on the abstract derivation induction of §8.14.3 and its single-store result for recorded cuts and agreeing slot witnesses. Track the mixed-interface representation theorem as open question 24. | Coordinator, 2026-11-21 |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
+
+Coordinator note on row 92. This decision supersedes the implementation hold in row 56.
 
 Rows 19 to 21, 23 to 29, 34, 37, 39, 40, 41, 42, 43, 44, 45, 51, 52, 57, and 73 were written into the draft without being put to the user as questions. They are the
 current design, but they can be revisited without the care owed to rows 1 to 18.

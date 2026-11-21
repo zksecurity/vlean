@@ -53,7 +53,9 @@ def expr(e,block=None,relative=False,opened=False):
     k,v=next(iter(e.items()))
     sub=lambda x:expr(x,block,relative,opened)
     if k=='mdata': return sub(v)
-    if k=='fvar' and opened: return obj(27,[v[0]],[sub(v[1])])
+    if k=='fvar':
+        if not opened: raise ValueError('free variable in closed expression')
+        return obj(27,[v[0]],[sub(v[1])])
     if k=='bvar': return obj(16,[v])
     if k=='sort': return obj(17,payload=[level(v)])
     if k=='const': return obj(18,payload=[ref(v[0]),levels(v[1])])

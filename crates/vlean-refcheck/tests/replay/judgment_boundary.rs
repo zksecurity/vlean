@@ -352,7 +352,7 @@ pub(super) fn add_expr(
 
 // The carried Pi can use one variable twice, distinct IDs for the same variable,
 // or two genuinely different variables at the same level.
-fn local_piece(
+pub(super) fn local_piece(
     consumer: bool,
     duplicate: bool,
     distinct: bool,
@@ -501,17 +501,33 @@ fn declaration_and_judgment_core_domains() {
 
 #[test]
 fn both_boundary_directions_exclude_block_admissions() {
-    let (p, c) = sort_split();
     let (cert, _) = emit(INDUCTIVES, &["NatBox", "NatBox.mk", "NatBox.rec"]);
+    let lv = cert
+        .stores
+        .levels
+        .rows
+        .iter()
+        .find(|r| r.node.node == LevelNode::Zero)
+        .unwrap()
+        .seq;
+    let j = fact(JudgmentKind::LvlLeq, lv, lv);
+    let core = equal_operand_core(j.kind, hash::level_zero());
     for imported in [true, false] {
         let mut batch = cert.clone();
-        let b = mixed(&mut batch);
         if imported {
-            b.imports
-                .push(c.boundary.as_ref().unwrap().imports[0].clone());
+            mixed(&mut batch)
+                .imports
+                .push(ImportEntry::Judgment { opening: j, core });
         } else {
-            b.exports
-                .push(p.boundary.as_ref().unwrap().exports[0].clone());
+            batch.rules.push(row(
+                "leq-zero",
+                &[("u", lv), ("v", lv), ("ku", 0), ("kv", 0)],
+                1,
+            ));
+            mixed(&mut batch).exports.push(ExportEntry::Judgment {
+                opening: j,
+                provider_rank: 1,
+            });
         }
         reject(&batch, "judgment boundary in an inductive block admission");
     }
@@ -530,14 +546,29 @@ fn slot_in_carried_type_needs_strictly_prior_admission() {
         0,
         ax,
     );
+    let prop = n(row_mut(&mut cert, "check-sort"), "e");
+    let ty = add_expr(
+        &mut cert,
+        ExprNode::Pi {
+            domain: ty,
+            body: prop,
+        },
+        0,
+        0,
+        0,
+        ax,
+    );
     let x = add_expr(&mut cert, ExprNode::Fvar { level: 0, ty }, 0, 1, 0, ax);
     // The imported equality mentions the constant exclusively inside x's carried type.
     let opening = fact(JudgmentKind::DefEq, x, x);
+    let addr = check(&cert).unwrap().exports[0].address;
+    let hty = hash::expr_const(&hash::from_u32s(addr), &hash::level_list(&[]).unwrap());
+    let hty = hash::expr_pi(&hty, &hash::expr_sort(&hash::level_zero()));
+    let core = equal_operand_core(opening.kind, hash::expr_fvar(0, &hty).unwrap());
     let mut with_import = cert.clone();
-    mixed(&mut with_import).imports.push(ImportEntry::Judgment {
-        opening,
-        core: [0; 8],
-    });
+    mixed(&mut with_import)
+        .imports
+        .push(ImportEntry::Judgment { opening, core });
     reject(
         &with_import,
         "judgment operand slot lacks a prior public declaration",
@@ -963,10 +994,218 @@ fn private_shadow_and_block_self_types_cannot_cross_a_boundary() {
         let mut c = cert.clone();
         let ty = c.slots.rows.iter().find(|r| r.seq == slot).unwrap().node.ty;
         let j = fact(JudgmentKind::Infer, ty, ty);
+        let h = c
+            .rules
+            .iter()
+            .find_map(|r| {
+                if r.rule != "digest" || n(r, "e") != ty {
+                    return None;
+                }
+                match r.fields["D"] {
+                    Field::Digest(d) => Some(hash::from_u32s(d)),
+                    _ => None,
+                }
+            })
+            .expect("recorded digest of member type");
         mixed(&mut c).imports.push(ImportEntry::Judgment {
             opening: j,
-            core: [0; 8],
+            core: equal_operand_core(j.kind, h),
         });
         reject(&c, "judgment boundary in an inductive block admission");
     }
+}
+
+fn equal_operand_core(kind: JudgmentKind, h: hash::Digest) -> vlean_cert::Digest {
+    let j = hash::judgment(kind as u64, 0, 0, &h, &h).unwrap();
+    hash::to_u32s(&hash::core(
+        &j.address,
+        &j.info,
+        &hash::axiom_set(&[]).unwrap(),
+    ))
+}
+
+#[test]
+fn disjoint_delta_glues_without_producer_rows_in_the_consumer() {
+    use vlean_cert::schema::{catalog, FieldType};
+    let (original, _) = emit(PHASE, &["throughDelta"]);
+    let expected = check(&original).unwrap();
+    for cut_equality in [false, true] {
+        let bytes = include_bytes!("disjoint-delta.json").as_slice();
+        let mut p = Certificate::read(bytes, Format::Json, bytes.len() as u64).unwrap();
+        let delta = p
+            .rules
+            .iter()
+            .find(|r| r.rule == "red-delta")
+            .unwrap()
+            .clone();
+        let (src, dst) = (n(&delta, "e"), n(&delta, "e_prime"));
+        let mut c = original.clone();
+        let use_rule = if cut_equality { "adm-def" } else { "defeq-red" };
+        let edge = if cut_equality { 3 } else { 0 };
+        let consumer_delta = row_mut(&mut c, "red-delta").clone();
+        let (source, target) = (n(&consumer_delta, "e"), n(&consumer_delta, "e_prime"));
+        let mut kind = JudgmentKind::Red;
+        let (mut l, mut r) = (source, target);
+        if cut_equality {
+            p.rules.push(row(
+                "defeq-red",
+                &[
+                    ("a", src),
+                    ("a_prime", dst),
+                    ("b", dst),
+                    ("premise_0_rank", 7),
+                ],
+                8,
+            ));
+            p.rules.push(row(
+                "defeq-symm",
+                &[("a", dst), ("b", src), ("premise_0_rank", 8)],
+                9,
+            ));
+            kind = JudgmentKind::DefEq;
+            mixed(&mut p).exports[0] = ExportEntry::Judgment {
+                opening: fact(kind, dst, src),
+                provider_rank: 9,
+            };
+            (l, r) = (target, source);
+        }
+        let provided = check(&p).unwrap();
+        c.rules.retain(|x| {
+            x.rule != "red-delta"
+                && x.rule != "digest"
+                && !(cut_equality && matches!(x.rule.as_str(), "defeq-symm" | "defeq-red"))
+        });
+        for imp in &mut c.imports {
+            imp.bind_value = false;
+        }
+        // The consumer has its own declaration checks and no producer-only reductions.
+        for rule in &mut c.rules {
+            if let Some(rank) = &mut rule.rank {
+                *rank += 12;
+            }
+            for (key, value) in &mut rule.fields {
+                if key.ends_with("_rank") {
+                    if let Field::Integer(v) = value {
+                        if *v > 0 {
+                            *v += 12;
+                        }
+                    }
+                }
+            }
+        }
+        for s in &mut c.slots.rows {
+            if let SlotRole::Admitted { rank } = &mut s.node.role {
+                *rank += 12;
+            }
+        }
+        let edge_name = format!("premise_{edge}_rank");
+        set(row_mut(&mut c, use_rule), &edge_name, 0);
+        mixed(&mut c).imports.push(ImportEntry::Judgment {
+            opening: fact(kind, l, r),
+            core: hash::to_u32s(&provided.exports[0].digest()),
+        });
+        let received = check(&c).unwrap();
+        assert_eq!(received.exports, expected.exports);
+        assert_eq!(received.imports.last(), provided.exports.first());
+        // Glue using only the pieces. Unify the constant slot via the opened
+        // declaration triple, then bind type, value and levels in the target store.
+        let mut glued = c.clone();
+        let b = glued.boundary.take().unwrap();
+        glued.imports = b
+            .imports
+            .into_iter()
+            .filter_map(|i| match i {
+                ImportEntry::Declaration(i) => Some(i),
+                _ => None,
+            })
+            .collect();
+        glued.exports = b
+            .exports
+            .into_iter()
+            .map(|e| match e {
+                ExportEntry::Declaration(c) => c,
+                _ => panic!(),
+            })
+            .collect();
+        let old = p.declaration_imports().next().unwrap();
+        let new = glued
+            .imports
+            .iter_mut()
+            .find(|i| (i.address, i.info, i.axioms) == (old.address, old.info, old.axioms))
+            .unwrap();
+        new.bind_value = old.bind_value;
+        let new_slot = new.slot;
+        assert_ne!(new_slot, old.slot);
+        let slot = &glued.slots.rows[new_slot as usize].node;
+        let (head, levels) = glued
+            .stores
+            .expressions
+            .rows
+            .iter()
+            .find_map(|e| match e.node.node {
+                ExprNode::Const { slot, levels } if slot == new_slot => Some((e.seq, levels)),
+                _ => None,
+            })
+            .unwrap();
+        let pslot = &p.slots.rows[0].node;
+        let expr = std::collections::HashMap::from([
+            (src, head),
+            (pslot.ty, slot.ty),
+            (pslot.value.unwrap(), slot.value.unwrap()),
+        ]);
+        for rule in &p.rules {
+            let mut translated = rule.clone();
+            let schema = catalog().rule(&rule.rule).unwrap();
+            for (name, ty) in &schema.fields {
+                let value = match ty {
+                    FieldType::Slot => new_slot,
+                    FieldType::Expression => expr[&n(rule, name)],
+                    FieldType::LevelArray => levels,
+                    FieldType::Natural => continue,
+                    _ => panic!("unexpected delta fixture operand"),
+                };
+                set(&mut translated, name, value);
+            }
+            if !glued.rules.contains(&translated) {
+                glued.rules.push(translated);
+            }
+        }
+        let ExportEntry::Judgment { provider_rank, .. } = mixed(&mut p).exports[0] else {
+            panic!()
+        };
+        set(row_mut(&mut glued, use_rule), &edge_name, provider_rank);
+        assert_eq!(check(&glued).unwrap().exports, expected.exports);
+    }
+}
+
+#[test]
+fn open_reduction_cut_in_recorded_eta_derivation() {
+    let (mut c, _) = emit(ETA_DOMAIN, &["witness"]);
+    let provider = row_mut(&mut c, "red-app").clone();
+    let (l, r) = (n(&provider, "e"), n(&provider, "e_prime"));
+    assert!(c.stores.expressions.rows[l as usize].node.fvb > 0);
+    let mut p = c.clone();
+    p.rules
+        .retain(|s| s.rank.is_none() || s.rank <= provider.rank);
+    p.slots.rows.retain(|s| s.node.role == SlotRole::Imported);
+    p.exports.clear();
+    let opening = fact(JudgmentKind::Red, l, r);
+    mixed(&mut p).exports.push(ExportEntry::Judgment {
+        opening,
+        provider_rank: provider.rank.unwrap(),
+    });
+    let export = check(&p).unwrap().exports[0];
+    let expected = check(&c).unwrap();
+    c.rules.retain(|s| s != &provider);
+    let user = c
+        .rules
+        .iter_mut()
+        .find(|s| s.rule == "defeq-red" && n(s, "a") == l && n(s, "a_prime") == r)
+        .unwrap();
+    set(user, "premise_0_rank", 0);
+    mixed(&mut c).imports.push(ImportEntry::Judgment {
+        opening,
+        core: hash::to_u32s(&export.digest()),
+    });
+    assert_eq!(check(&c).unwrap().exports, expected.exports);
 }

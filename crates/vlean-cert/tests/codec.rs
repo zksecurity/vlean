@@ -436,3 +436,16 @@ fn judgment_boundary_requires_complete_unambiguous_records() {
         );
     }
 }
+
+#[test]
+fn judgment_boundary_prefix_requires_a_present_boundary() {
+    // Legacy encoding has the first five fields. Add the bincode Option::None
+    // byte explicitly since legacy writers elide this field.
+    let mut bytes = b"VLCJ\xff\xff\xff\xff\xff\xff\xff\xff".to_vec();
+    bytes.extend(encode(&fixture(), Format::Bincode));
+    bytes.push(0);
+    assert!(matches!(
+        Certificate::read(bytes.as_slice(), Format::Bincode, bytes.len() as u64),
+        Err(Error::BoundaryFormat)
+    ));
+}

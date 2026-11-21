@@ -299,6 +299,8 @@ full Init proof or a multi-hour scan.
   its consumer. Cost Rearrange with the actual retained-item count, paths and
   padded cells; record fit and split a pruning job if necessary. Recompute
   the final declaration manifest.
+  Assert that pieces cut from one recorded declaration import the same core for
+  every shared declaration address. This is a planner invariant.
   Run `cargo test -p vlean-plan -p vlean-verify` and
   `cargo test --release -p vlean-plan judgment_split_e2e -- --ignored`.
   Done when lowering the budget forces several K proofs for a small declaration,
