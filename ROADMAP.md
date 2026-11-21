@@ -262,7 +262,8 @@ full Init proof or a multi-hour scan.
 - [ ] **G1. Hashing, certificate and native replay.** In `crates/vlean-hash`
   add vectors in Rust and independent Python. In `vlean-cert`, `vlean-refcheck`
   and the field catalog implement ordered mixed boundaries, structural open-term digests
-  and exact local provider lookup. Exercise old declaration-only inputs.
+  and exact local provider lookup. Name replay boundary fixtures `judgment_boundary`
+  for the G5 check. Exercise old declaration-only inputs.
   Run `cargo test -p vlean-hash -p vlean-cert -p vlean-refcheck` and
   `python3 crates/vlean-hash/vectors/check.py crates/vlean-hash/vectors/vectors.json`. Done when all five kinds round
   trip, closed declaration vectors agree byte for byte and replay rejects the
@@ -278,7 +279,11 @@ full Init proof or a multi-hour scan.
 - [ ] **G3. Cut and compose.** Extend `vlean-trace`, `vlean-plan` and
   `vlean-verify` to materialize dependency-ordered pieces, replay, cost and
   schedule them, resume jobs by their real inputs, link to the actual before
-  tree and prune temporary entries. Recompute the final declaration manifest.
+  tree and prune temporary entries. Place blocks in batches without judgment
+  boundaries. Export all declaration dependencies of a judgment import before
+  its consumer. Cost Rearrange with the actual retained-item count, paths and
+  padded cells; record fit and split a pruning job if necessary. Recompute
+  the final declaration manifest.
   Run `cargo test -p vlean-plan -p vlean-verify` and
   `cargo test --release -p vlean-plan judgment_split_e2e -- --ignored`.
   Done when lowering the budget forces several K proofs for a small declaration,
@@ -290,10 +295,11 @@ full Init proof or a multi-hour scan.
   `python3 scripts/judgment-split-demo.py --small --strict` and
   `python3 scripts/judgment-split-demo.py --indices 22756,26605,13263 --strict`
   (injEq and two default-cap hits). Record caps, piece rows, padded cells,
-  peak memory, deadline failures, proof stages and verification outcomes.
+  peak memory, deadline failures, prune item counts and fit, proof stages and verification outcomes.
   Choose further retries by how many dependents they unblock. Run
   `python3 scripts/judgment-split-demo.py --count-strict` on the saved
-  per-unit dependency graph and updated outcomes. Close over every public member,
+  per-unit dependency graph and updated outcomes, recomputing readiness and fit
+  after repacking under the new slot and block constraints. Close over every public member,
   counting declarations once, from E without assumptions. Report the resulting
   evidenced count out of 59,979 against S2's 37,397 and S3's first-pass 37,664.
   Keep sampled extrapolations, untried units, units with replay/fit evidence

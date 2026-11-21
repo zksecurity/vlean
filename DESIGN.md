@@ -498,7 +498,8 @@ of its header, which held the stratum, is zero. **B1 status correction, 2026-11-
 Write **P → Q** for the following computational statement under the pinned keys
 (decision 77, **B1 status correction:** confirmed by the user on 2026-11-19). Quantify over any fixed interpretation of the
 before-root assertions as declarations or judgments in the environment of section 5.2, consistently
-extended by the witnessed admissions. In each such interpretation, from any
+extended by the witnessed admissions. Section 8.14 gives the two kinds of
+core opening used by a judgment-capable K. In each such interpretation, from any
 efficient party that outputs an accepted proof with public roots (P,Q), an exhibited
 triple failing section 5.1, and a typed opening of its leaf to Q, one can efficiently
 obtain either a triple failing section 5.1 with a typed opening of its leaf to P, or a
@@ -565,7 +566,9 @@ H(87,n), the ordered fold of K-opened imports and the canonical export tree.
 Every L export leaf (each singleton subtree) must open its complete core from H(81). Exposing only
 its final compression would leave the carried input unconstrained.
 
-(c) Assume structured binding within each core, address, interface info and
+(c) The G2 statement also requires structured binding of the completed open-term
+and tagged-fact encodings in section 8.14 (draft choice, decision 93).
+Assume structured binding within each core, address, interface info and
 axiom set, including its recursively hashed fields. Given equal inputs to the
 last compression, strip the common block and repeat. A completed object cannot
 also be a proper prefix with the same header because the header determines arity.
@@ -1958,7 +1961,7 @@ that slot at rank zero. Interpret the address closure in 5.2, including whole
 blocks of reached members, reached quotient packages, and the pinned primitive
 interfaces actually used by rules even when absent from a result. Extensions
 preserve the typing and computation rules of this closure. On export permit such an import or a completed public
-admission available before the boundary lookup. Bare slot digests, block-relative
+admission available before the boundary lookup. An address supplied without an import or completed admission, block-relative
 self references and private nested copies cannot supply this binding. To keep the
 first circuit's scope check simple, K forbids any judgment boundary in a batch
 that admits an inductive block, including direct and nested blocks. Enforce the
@@ -1985,6 +1988,8 @@ subtree replacement. It does not assume monotonically growing or unique roots.
 An arbitrary before root gives only the conditional implication of 7.2.
 L still opens all three CORE absorptions. L and J need no new accumulator rules
 or AIR logic. K and the recursive pins must be regenerated and their fit checked.
+Under the one-K-key policy of decision 82, existing S2/S3 proofs cannot be
+children in a G2 tree; declaration addresses remain reusable.
 
 **Axioms.** A judgment supplies a checking rule premise, never a term that
 can occupy the value field. In particular importing `Check(p,P)` still
@@ -2014,7 +2019,8 @@ coalesce pieces. Schedule producers before consumers in the resulting DAG,
 renumber stores with their downward closures, preserve local identity, and
 recompute ranks, slot bindings, boundary hashes and import order. A piece is
 an ordinary replayable certificate. Its exported judgments must have local
-positive-rank providers. The admitting piece retains the whole declaration,
+positive-rank providers. This export policy gives the cutter a local provider
+to identify; an identity implication would itself be sound. The admitting piece retains the whole declaration,
 all axiom attributes and every admission premise (local or imported).
 Account for duplicated store nodes, complete boundary witnesses, hashing on
 both sides, padded AIR cells and measured memory reserve as well as row count.
@@ -2031,6 +2037,19 @@ to the old root and compose the resulting proof. Omitted items impose no new
 claim. A proof of the pruned root still traces every retained challenge back
 through the original admissions, including their judgment imports. Keep the
 ordered mixed occurrences and their typed openings in the intermediate plan.
+At the section 7.8 plan boundary, each occurrence is a discriminated union:
+Declaration retains its existing entry record; Judgment records kind, left and
+right digests, kl, kr, the computed triple and a reference to the piece
+certificate and boundary index that opens those operands. Imports additionally
+carry before-tree paths. Bind the tagged records back to their certificate
+occurrences and recompute each mixed batch root in order. Prefer contiguous
+declaration-only subtrees when placing exports. A mixed batch remains legal;
+expand it to its retained subtrees or leaves at pruning. A strict manifest
+may use a whole-batch token only if its expansion is declaration-only. Track
+retained-item count, path lengths and padded join cells before selecting the
+prune. If the rearrangement exceeds budget, prune smaller subtrees with
+composable local proofs or prune earlier in stages, checking the actual
+input paths and fit at every step. Report a planning failure if no layout fits.
 Publish the retained declaration layout in the manifest. For strict Init
 verify E as before root and reconstruct the *whole* after root from a complete
 declaration-only layout, checking a declaration-tagged interface opening
@@ -2060,7 +2079,8 @@ or carried type), a block admission importing a judgment about its own type,
 an unauthenticated constant slot, a missing proof value, and a false empty
 axiom bound on a theorem whose proof mentions an axiom. Rebuild outer hashes
 after mutations to exercise the inner checks. Test a changed occurrence count,
-a loose bound index,
+a loose bound index, a nonzero expression-fact offset, a level or carried
+type in an EXPR_FVAR header/payload that disagrees with its store row,
 a leftover or mislabeled judgment in the published layout and an assumed
 judgment in a recomputed base. Distinguish replay/AIR failures from a valid
 conditional K proof whose import has no Link opening.
@@ -8076,7 +8096,11 @@ Measured in the pinned Init export, the longest literal has 230 scalars
     specifies the split. Real piece fit, recorder deadlines and strict closure
     after cutting remain to be measured in G2–G4.
 
-20. **Binding of structured Poseidon2 openings (S1).** In v2 K's axiom-prefix
+20. **Binding of structured Poseidon2 openings (S1).** For G2, the additional
+    headers 27, 57, 73 and 90, their arities, first blocks and domain counts
+    are specified in docs/hashing.md §4.1. Binding is assumed for completed
+    openings under the actual checks. These domain counts give no independent
+    concrete security estimate. In v2 K's axiom-prefix
     AIR accepts any strictly increasing sequence of canonical address digests.
     Its address column supplies membership and has no address-opening lookup.
     In particular the set hash alone imposes only ordering on two entries.
@@ -8225,7 +8249,7 @@ Measured in the pinned Init export, the longest literal has 230 scalars
 | 53 | Certificate version | Certificates carry no version. The `version` field of `Certificate`, the `VERSION` constant, the codec, reference-checker, circuit, and tracer version checks, and the `version` key of `docs/rule-fields.json` are removed; a certificate must be replayed with the catalogue it was emitted for. A research prototype needs no format compatibility | User, 2026-11-18 |
 | 54 | Duplicate derivations | A fact on a bus is correct by induction over its providers, whatever derivation provides it and however many rows provide it. Soundness requires only that no rule row can be forged; it does not require a derivation to be unique. The circuit therefore does not reject duplicate rows or duplicate admission chains, and the reference checker's duplicate rejections are not ported. The efficiency requirement is the converse: a judgment is derived once and reused by any number of consumers through the free provider multiplicity (section 8.2) | User, 2026-11-18 |
 | 55 | Target of the Init and Mathlib run | `Init`: a real CPU proof of every batch, aggregated to one root. Mathlib: every declaration emits a certificate that the reference checker replays, with the AIR debugger and real proofs on a sample and on the largest declarations; proving all of Mathlib is left as one command to launch (at the measured rate for easy theorems it takes at least 55 hours on the 16-core, 30 GB machine, before the heavy tail) | User, 2026-11-18 |
-| 56 | Declarations too large for one proof | Reduce the derivation first (reuse of derived judgments in the recorder), measure the tail, then list and skip what still does not fit. Splitting one declaration across proofs (a batch exports intermediate judgment facts as accumulator leaves and a later batch imports them) is written up as a reviewed proposal only; it is not implemented before the user decides (section 14, question 19) | User, 2026-11-18 |
+| 56 | Declarations too large for one proof (implementation hold superseded by row 92) | Reduce the derivation first (reuse of derived judgments in the recorder), measure the tail, then list and skip what still does not fit. Splitting one declaration across proofs (a batch exports intermediate judgment facts as accumulator leaves and a later batch imports them) is written up as a reviewed proposal only; it is not implemented before the user decides (section 14, question 19) | User, 2026-11-18 |
 | 57 | Batch granularity | Batches are cut by row and memory budget, not one per module: one `Init` declaration alone reaches 261,853 rule rows and 13.3 GiB, and 160 to 256 easy theorems fill 15 to 16 GiB (measurements of 2026-11-18, in the stashed throughput report). Strata follow the dependency order of the batches | Drafting choice by the orchestrating agent, shown to the user in the plan of 2026-11-18; not a user decision |
 | 58 | Coverage baseline order | Split step 2 into the `Init` baseline and the Mathlib baseline so that refusal classification could be checked on known cases before measuring the larger export. | Coordinator, 2026-11-19 |
 | 59 | Full Mathlib emission | Defer it until accelerated Nat and quotients have rules. The shard implies about 4.5 hours at default caps and 195 hours at raised caps. Cap hits and quotient refusals dominated the shard failures, and 4,541 default-capped Init declarations observed accelerated Nat operations beyond succ and beq. | Coordinator, 2026-11-19 |
@@ -8262,7 +8286,7 @@ Measured in the pinned Init export, the longest literal has 230 scalars
 | 90 | Reuse derived conclusions throughout a certificate | “are we deduplicating every rule application? We should, each rule can export how many times it want in AIRs” and “this seems like an obvious optimization that saves concretely”. | User, 2026-11-20 |
 | 91 | S3 recorder identities and operation shortcuts | Translate source and target fields by position, preserve distinct ambient locals, share fresh binder-opening witnesses, and compare the complete typed result before a cross-hook shortcut. Retain the fixed-rank publications and their interval checks. Reserve the largest singleton in a packing proposal and bound speculative replays against measured work. | Drafting choice by the S3 worker, not reviewed by the user |
 | 92 | Implement judgment entries and test focused splits | “instead of writing to the MT the full term, we write 'ghost temporary terms' that we use for the full type checking. For example if checking def eq of two terms is a huge derivation tree, we can do it in one recursive call, record that def eq in a leaf, and then just read it in the upper layers. This plays nicely also with forgetting subtrees, we can forget about ghost terms later once we have done the full type checking of the term.” “Implement the discussed approach. My goal is to have as much as possible Init terms proven. When testing for this, do focused tests on terms that don't fit, or reduce the batch size to split small terms into multiple batches.” Supersedes the implementation hold in row 56. | User, 2026-11-20 |
-| 93 | Judgment boundary | Keep CORE and the section 7 rules. Export the five measured kinds. Authenticate each boundary slot and retain full declaration axiom accounting in the admitting piece. | Coordinator and G0 drafting choices, 2026-11-20 |
+| 93 | Judgment boundary | Keep CORE and the section 7 rules. Export the five measured kinds. Authenticate each boundary slot and retain full declaration axiom accounting in the admitting piece. Extend §7.4(c) to the four new typed headers under the same structured-binding assumption (drafting choice, awaiting confirmation). | Coordinator and G0 drafting choices, 2026-11-20 |
 | 94 | Free variables across pieces | Structural identity throughout: the same fv-level and recursively identical carried type denote one variable irrespective of store IDs. “let's just deduplicate them and just say multiple fvar(b, type) mean the same thing”. | User, 2026-11-20 |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 

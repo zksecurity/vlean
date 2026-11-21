@@ -1,6 +1,6 @@
 # vlean hashing specification
 
-Version 3, 2026-11-20 (decision 83). The Rust and independent Python implementations
+Implemented version 3, 2026-11-20 (decision 83). Section 4.1 specifies the G1 extension; its vectors are still to be implemented. The Rust and independent Python implementations
 agree on the 81 cases and 139 output fields in
 `crates/vlean-hash/vectors/`.
 

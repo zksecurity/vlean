@@ -23,3 +23,21 @@ assumptions.
 
 The cost of open hashing is per distinct stored computation, with the same
 encoding across occurrences. G2 measures this cost in actual padded traces.
+
+## Independent review of the initial specification at 1636b92
+
+The [committed-draft review](g0-first-specification.md) predates decision 94.
+
+| Finding | Disposition |
+|---|---|
+| F1. One local id could supply two positions | Decision 94 removes position selection entirely. EXPR_FVAR absorbs the checked type of that exact store row. Two parent lookups for the same row must yield the same structural encoding under binding. A changed level or type must fail to match the producer. |
+| F2. Cost of pruning | G3 and G4 record item count, paths, padded cells and fit. The planner prefers homogeneous subtrees; the circuit still accepts mixed batches. Partial or early pruning must itself fit and compose. |
+| F3. Mixed entry transport | Section 8.14 defines the intermediate plan occurrence record and forbids whole mixed-batch tokens in a strict publication. |
+| F4. Repacking | G3 segregates block admissions and schedules the rank-zero declaration basis before judgment consumers. G4 counts fit under those constraints. |
+| F5. Negative tests | Section 8.14 covers loose bounds, nonzero offsets for expression facts and a mutated EXPR_FVAR opening. LvlLeq takes only levels. Position vectors do not exist in the selected format. |
+| F6. Scope of binding | Sections 7.2, 7.4(c), question 20 and decision 93 now identify the extension. The computational assumption remains explicit. |
+
+The G1 test naming, row 56 attribution, hashing version label, definition
+of an unauthenticated slot address, export rank policy, strict publication
+audit and S2/S3 key incompatibility are stated at their use sites. The strict
+root decision is row 84. Row 85 records unresolved decisions.
