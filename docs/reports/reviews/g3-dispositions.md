@@ -1,0 +1,88 @@
+# G3 review dispositions
+
+The initial design review examined 8e73376, the committed-code review examined
+a580ed5, and the support-removal review examined ece0041. All three were
+read-only reviews. The tests and measurements below were run separately.
+[Design review](g3-design.md). [Committed-code review](g3-committed-code.md).
+[Support-removal review](g3-support-removal.md).
+
+## Cutter and planner design
+
+| Finding | Disposition |
+|---|---|
+| F1, recorder cap | The executable planner uses a second recording budget for an oversized plain admission. An explicit `--record-rows` also retries coverage records marked resource-limit. Recorder exhaustion remains possible before the cutter receives a certificate. |
+| F2, reproducible pieces | Each physical piece has a saved extended certificate in the plan. Its worker checks the consumer export, typed occurrence order, complete public boundaries and row count. The K job authenticates reused proofs against the current VK and commitments. |
+| F3, two layouts | The plan records typed physical occurrences and temporary roots. The manifest lists logical declaration batches. Strict publication independently opens every leaf, including every expanded batch. |
+| F4, prune placement | Each split replaces precisely one planned B → A insertion. After linking its pieces, Rearrange restores A. Later insertions use their original declaration paths. When either optional table exceeds its padded row budget, staged Rearranges keep the base and rebuild the suffix bottom-up. Every stage is opened against its actual input. The worker checks the item/path cost against Join's proving context and records total cells. |
+| F5, packing | Each producer exports a single judgment. The admitting piece exports the declaration. Both occupy their own K batch. Ordinary admissions between splits retain greedy packing. Piece boundaries do not permit inductive admission. |
+| F6, reassembly | Glue reads the ordered piece certificates alone. It compares declaration cores and slot interfaces, aligns junction operands structurally and translates IDs and ranks. Replaying the resulting ordinary certificate and comparing its three fields with both the recorded admission and the importer is mandatory at plan time. |
+| F7, closure | Only single ordinary admissions enter the cutter. Whole units become available together. Actual replay discovers implicit and proof-only imports. The declaration policy is the only source of assumed entries. |
+| F8, costs | Every scored candidate and chosen piece is measured with the production K VK and per-table padding. Shared downward closures and compression tables count. Decision 98 removed all support-specific set rows. |
+| F9, observer | The observer only records successful lookups. Store closure separately follows rule fields, arrays, operands and carried types. Glue separately records rank-zero uses and resolves their producer by commitment. An unwind guard clears the thread-local observer. |
+| F10, negative tests | Native tests check the policy, whole layout, declared interfaces, shared-address agreement and glue. Link tests use real K public values and check host refusal on wrong and missing paths. Two locally replayable and AIR-valid symmetry pieces cannot schedule from E. The conditional positive control authenticates a closed prior proof with mixed leaves. |
+
+## Committed-code review
+
+| Finding | Disposition |
+|---|---|
+| 1, nonempty prefix | The PhaseA first-four admission test plans adjacent ordinary and split batches, runs static Link/prune checks, authenticates each job's prefix, and checks layer and middle-root agreement. A separate budget test stages a prune, checks each stage and compares its output to a direct prune. The single-declaration production proof run exercises the complete path from E. |
+| 2, publication negative | The end-to-end negative constructs the actual mixed root and all of its physical batch expansions. Every judgment is labeled with the theorem's display name. The expected error is the declaration interface mismatch. Unit cases also reject unexpanded after subtrees, a batch in the before tree and repeated subtree expansions. |
+| 3, Link negatives | Pick an actual judgment occurrence by its stored type. Supply a missing occurrence, a changed sibling, its after-root path and a stale-prefix path to the Link witness builder with the verified K proof. These exercise the host preflight. Existing Link AIR negative tests and production Link proofs exercise the unchanged constraints. |
+| 4, piece AIR checks | For the 24 saved Init certificates, one of three budgets uses actual traced costs. The other two exercise the same region builder with a rule-count callback. All three replay, glue and debug every resulting piece. The two measured mid-size Init recordings also have every piece debugged. |
+| 5, glue in planning | The planner now glues and replays every selected split and checks the importer again before creating jobs. |
+| 6, self-contained specification | DESIGN §§7.8, 8.14, 10.21, 10.22 and 12 describe plan encoding, pruning, publication, costs and the separation between K, recording and Rearrange budgets. |
+| 7, prune constants | The stock internal VK gives width 45 for path AIR 43 and 51 for item AIR 44. The runtime compares the planned padded counts to both actual table sizes before proving and emits a structured fit record. |
+| 8, inline certificates | Inline certificates keep plan-time inputs durable with a single atomic plan write. Plan size and repeated decoding are scaling limits for G4. The ordinary declaration-only JSON format is unchanged. |
+| 9, glue independence | Glue aligns only forced junction equivalences and checks slot interfaces and declared digests. Compatible duplicate IDs may coalesce in a junction. Native replay decides whether the resulting rule sequence is admissible. The checker and the importer establish its output triple. This tests available cuts of a recorded derivation, without proving a representation theorem for arbitrary independently generated pieces. |
+| 10, interruption | The split run stops at a completed certificate job and verifies its reuse. The existing PhaseA workflow independently verifies cached production proofs and regenerates a withheld inner Join while reusing the remaining jobs. Publication uses a temporary file, flush and atomic rename. |
+| 11, observer robustness | Drop resets observation on unwind. Replay uses the calling thread. The cutter reports an error for an unranked use of a cut provider and the planner checks the admitting leaf is present in the mixed tree. |
+| 12, retry cause | The second recording is reserved for a row cap or padded-memory refusal. A missing rule, invalid replay or different exporter result keeps its own error. |
+| 13, CLI | The native command's strict mode requires an unconditional E-rooted proof and the complete declaration layout. The acceptance record includes the command on the end-to-end artifacts. |
+
+## Review of removing support containment
+
+| Finding | Disposition |
+|---|---|
+| R1 | The shared conditional fixture now accepts the infer-check consequence of the underivable Check assumption. Rebuilt openings read the shorter digest record. The regenerated inventory fingerprint matches the changed key. |
+| R2, R3 | DESIGN §10.21 records the old and regenerated key pairs, widths, security, actual table costs and four local-count measurements. Both declaration controls and the full recursive chain were rerun. |
+| R4 | Appendix A row 98 attributes the removal to the coordinator for reporting to the owner. The G2 dispositions distinguish historical retention and the current decision. |
+| R5 | Rules §4 distinguishes the structural induction for an assumption-free judgment derivation from the semantic use of valid declaration interfaces. |
+
+The G2 independent review findings, behavioral mutation evidence and the
+two-slot exception to W1 are recorded separately. [G2 dispositions](g2-dispositions.md).
+
+## Acceptance environment
+
+The production proof runs use the pinned app(24), leaf and internal presets.
+Each proof runs sequentially under systemd with swap disabled. The focused
+runner uses 16 Rayon threads in a 30 GiB scope. The workflow also applies
+its per-worker memory limit. The isolated release workspace uses eight
+Rayon threads, one test thread, two Cargo jobs and a 10 GiB scope. Every
+run has a deadline under an hour. Measurements use the fresh workers' scope
+peaks or the specified process RSS measurement. They are wall times on this
+host.
+
+| Regression | Result |
+|---|---|
+| Source rules §7.3 compared with aef7c59 | Byte-identical, SHA-256 d49544407a501a26f161d30ece00a1f77c07fa937d590b7fad2b1a07643fbace |
+| PhaseA strict 65-row unsplit plan from aef7c59 and G3 | Three batches. Identical plan bytes, SHA-256 b9a7c7c0ab57fe14eb0128ec192fb6dabc136ed1c260f3775173d06fcc6999b3 |
+| Same unsplit manifest | Identical bytes, SHA-256 de3da7e6f5896f5a07fddd7ada36aa8d555cf4057b7b4086e58970b069cb38f3 |
+| Native replay | 1,022 Std, 544 Init and 29 other v3 results byte-identical. All 1,563 historical-format refusals byte-identical. The four SHA-256 values match the G2 disposition table. |
+| `cargo test --release -p vlean-circuit judgment_piece_proof -- --ignored --nocapture` | One test passed, four verified K proofs, 90.21 s in the test |
+| `cargo test --release -p vlean-join judgment_boundary_production_key_pins` | One passed, zero failed, 5.67 s in the pin test |
+| Revised production fit | Both original declaration-only K controls verified. The unit 25900 proof verified through L, J0 and J. See DESIGN §10.21 for cells, security, seconds and peak bytes. |
+
+A preliminary comparison built a historical source snapshot in the shared
+Cargo target. Some shared path-package products then referred to that snapshot.
+The current production crates were rebuilt from this checkout, and the
+unsplit plan and manifest were generated and compared again. Preliminary
+test results using those stale products are excluded. The independent
+single-source-deletion tests were run in scratch copies. Their changed keys
+are absent from the production checkout.
+
+All three Opus reports are preserved unedited. The remaining owner items are
+confirmation of the 224-AIR implementation target and acknowledgment of
+decision 98. The single-store question for arbitrary independently generated
+pieces under different universe spellings remains separate from these cuts
+of one recording. The baseline and sampled work cannot establish an updated
+strict Init count.
