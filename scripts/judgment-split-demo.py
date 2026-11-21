@@ -8,6 +8,7 @@ import fcntl
 import io
 import json
 import os
+import platform
 from pathlib import Path
 import shutil
 import subprocess
@@ -788,7 +789,18 @@ def count_strict():
                        verified_from_empty=all(n in proven_names for n in unit["members"]))
             dest.write(json.dumps(row,separators=(",",":"))+"\n")
     temporary.replace(index_path)
+    inputs = {UNITS,GRAPH,REPORT/"sampling.json",REPORT/"sample.json.gz",
+              REPORT/"prefix.json",REPORT/"planning-300.json"}
+    inputs.update(REPORT.glob("unit-*.json"))
+    for o in outcomes.values():
+        if "publication_file" in o:
+            inputs.add(REPORT/o["publication_file"])
+        if "manifest" in o.get("publication",{}):
+            inputs.add(ROOT/o["publication"]["manifest"])
     result = dict(total=59979,historical_s2=37397,historical_s3=37664,
+                  input_sha256={str(p.relative_to(ROOT)):hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(inputs)},
+                  simulation=dict(python=platform.python_version(),seed=design["seed"]+1,
+                                  independent_draws=1000,namespace_draws=500),
                   evidenced=members(evidenced),evidenced_units=sorted(evidenced),
                   projected=predicted,conditional_95_predictive_interval=[predictions[25][0],predictions[974][0]],
                   static_upper_all_untried_fit=sum(weights.values()),projected_cost=projected_cost,
