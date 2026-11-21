@@ -1,4 +1,6 @@
 //! Native verification of one kernel-level theorem against a locally pinned join proof.
+mod publication;
+pub use publication::Publication;
 mod export;
 mod json;
 pub use export::Export;

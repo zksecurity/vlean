@@ -6,6 +6,14 @@ use std::{
 use vlean_verify::{Export, Verifier};
 fn main() -> Result<()> {
     let mut args = std::env::args_os().skip(1).peekable();
+    let strict = if args.next_if(|a| a == "--strict-publication").is_some() {
+        Some(
+            args.next()
+                .ok_or_else(|| eyre::eyre!("missing manifest path"))?,
+        )
+    } else {
+        None
+    };
     let allow = args.next_if(|a| a == "--allow-conditional").is_some();
     if !allow {
         args.next_if(|a| a == "--require-unconditional");
@@ -13,7 +21,7 @@ fn main() -> Result<()> {
     let args: Vec<_> = args.collect();
     ensure!(
         (4..=5).contains(&args.len()),
-        "usage: vlean-verify [--allow-conditional] EXPORT POLICY.json OPENING.json FINAL.proof [CLOSED-BASE.proof]"
+        "usage: vlean-verify [--strict-publication MANIFEST | --allow-conditional] EXPORT POLICY.json OPENING.json FINAL.proof [CLOSED-BASE.proof]"
     );
     let export = Export::read(BufReader::new(File::open(&args[0])?))?;
     let policy = serde_json::from_reader(File::open(&args[1])?)?;
@@ -24,14 +32,22 @@ fn main() -> Result<()> {
     } else {
         Verifier::verify
     };
-    let result = verify(
-        &verifier,
-        &export,
-        &policy,
-        &serde_json::from_reader(File::open(&args[2])?)?,
-        &fs::read(&args[3])?,
-        prior.as_deref(),
-    )?;
+    let opening = serde_json::from_reader(File::open(&args[2])?)?;
+    let proof = fs::read(&args[3])?;
+    let result = if let Some(path) = strict {
+        ensure!(!allow && prior.is_none(), "strict publication requires E");
+        let manifest = serde_json::from_reader(File::open(path)?)?;
+        verifier.verify_publication(&export, &policy, &opening, &proof, &manifest)?
+    } else {
+        verify(
+            &verifier,
+            &export,
+            &policy,
+            &opening,
+            &proof,
+            prior.as_deref(),
+        )?
+    };
     if result.conditional {
         eprintln!(
             "conditional result rests on {} premises; theorem among premises: {}",

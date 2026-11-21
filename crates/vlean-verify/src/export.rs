@@ -124,12 +124,14 @@ pub struct Export {
     expressions: Table,
     declarations: Vec<(String, Value)>,
     by_name: HashMap<Digest, Decl>,
+    display_names: HashMap<String, Vec<Digest>>,
 }
 
 impl Export {
     pub fn read(reader: impl BufRead) -> Result<Self> {
         let mut s = Self::default();
         s.names.insert(0, h::name_anon());
+        let mut display = HashMap::from([(0, String::new())]);
         let mut header = false;
         for line in reader.lines() {
             let line = line?;
@@ -182,6 +184,18 @@ impl Export {
                     } else {
                         h::name_num(&prefix, &part["i"].to_string())?
                     };
+                    let prefix = &display[&num(&part["pre"])?];
+                    let component = if kind == "str" {
+                        string(&part["str"])?.to_owned()
+                    } else {
+                        part["i"].to_string()
+                    };
+                    let spelling = if prefix.is_empty() {
+                        component
+                    } else {
+                        format!("{prefix}.{component}")
+                    };
+                    display.insert(num(v)?, spelling);
                     ensure!(
                         s.names.insert(num(v)?, digest).is_none(),
                         "duplicate name index"
@@ -249,6 +263,12 @@ impl Export {
             }
         }
         ensure!(header, "missing export header");
+        for (id, spelling) in display {
+            let digest = s.name(id)?;
+            if s.by_name.contains_key(&digest) {
+                s.display_names.entry(spelling).or_default().push(digest);
+            }
+        }
         Ok(s)
     }
     fn bind(&mut self, n: Digest, d: Decl) -> Result<()> {
@@ -530,6 +550,26 @@ impl<'a, 'e> Terms<'a, 'e> {
 }
 
 impl Export {
+    pub(super) fn check_interface(
+        &self,
+        spelling: &str,
+        address: Digest,
+        info: Digest,
+    ) -> Result<()> {
+        let names = self
+            .display_names
+            .get(spelling)
+            .ok_or_eyre("missing publication declaration")?;
+        for name in names {
+            if self
+                .interpreted(*name)
+                .is_ok_and(|ai| ai.address == address && ai.info == info)
+            {
+                return Ok(());
+            }
+        }
+        bail!("publication declaration interface mismatch for {spelling}")
+    }
     pub(super) fn interpreted(&self, name: Digest) -> Result<h::AddrInfo> {
         Resolver::new(self).interpreted(name)
     }
