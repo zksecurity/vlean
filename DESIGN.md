@@ -6651,7 +6651,39 @@ Reproduce a row with
 or use `250000 --memory-mib 1828` in place of `quarter`. Adding
 `--prove-largest` proves and verifies the piece with the most padded cells.
 In the quarter-row runs that piece was 3400 piece 8. Its 508,880-byte
-production K proof verified both commitments in 19.82 s.
+production K proof verified both commitments in 19.82 s. Under the memory
+bound, 3400 piece 1 was the largest at 1,197,454 cells. Its 527,200-byte K
+proof verified in 20.14 s including proving and both commitment checks.
+Peak RSS for that sample process was 1,822,672 KiB.
+
+**Production proof from E.** At a limit of 12 rule rows, idProof required
+four K proofs. The accepting worker found one completed certificate and
+replaced a second, valid certificate left under the wrong input key.
+The same real K commitments supplied four Links. Two J0 Replace proofs
+and a recursive Replace composed the mixed transition. A unary recursive
+Rearrange opened only the theorem leaf with its two siblings and dropped
+all three temporary entries. One item and three path rows used 231 padded
+item/path cells. The actual complete Rearrange context used 15,030,911
+padded main cells. The final proof occupied 311,402 bytes.
+
+| Job | Count | Worker seconds, in order | Largest worker scope peak, bytes |
+|---|---:|---|---:|
+| K | 4 | 20.51, 20.38, 19.68, 19.28 | 1,798,291,456 |
+| L | 4 | 16.65, 17.30, 17.89, 17.64 | 2,319,138,816 |
+| J0 Replace | 2 | 33.57, 33.22 | 4,283,252,736 |
+| J Replace | 1 | 19.23 | 2,300,710,912 |
+| J Rearrange | 1 | 14.50 | 1,198,055,424 |
+| Final verification and publication | 1 | 5.76 | 581,332,992 |
+
+The release end-to-end test took 265.33 s. Its final root is
+`[361019930, 894047988, 31336967, 1605352820, 1117356637, 835892160, 1392375251, 1314140583]`.
+The default native command and the strict-publication command both reported
+`before_basis = empty`, `conditional = false` and an empty axiom bound for
+idProof. The complete mixed layout with judgment leaves relabeled idProof
+failed the strict interface check. A recomputed before policy filled with
+the same labels failed to authenticate the mixed prefix. The actual closed
+prior proof of that prefix verified. The verifier also rejected the wrong
+conditional assumption policy in the PhaseA workflow.
 
 **G4 inputs and limits.** The 37,397/59,979 strict S2 count and the 37,664
 S3 first-pass estimate are historical. G3 did not rescan or prove all of Init.
