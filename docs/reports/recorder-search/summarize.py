@@ -1,12 +1,16 @@
 """Summarize G6 x86-64 stack samples, using nm -nCS --defined-only output."""
 from bisect import bisect_right
 from collections import Counter
+import argparse
 import json
 from pathlib import Path
 import struct
-import sys
-
-folder = Path(sys.argv[1])
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("folder", type=Path)
+parser.add_argument("scans", nargs="+", type=Path)
+parser.add_argument("--last", type=int, help="summarize only the final N CPU samples")
+args = parser.parse_args()
+folder = args.folder
 symbols = []
 for line in (folder / "symbols").read_text().splitlines():
     fields = line.split(None, 3)
@@ -24,11 +28,15 @@ def symbol(pc):
     return None
 
 
-for scan in sys.argv[2:]:
-    for line in Path(scan).read_text().splitlines():
+for scan in args.scans:
+    for line in scan.read_text().splitlines():
         row = json.loads(line)
         inclusive, leaves = Counter(), Counter()
         samples = (folder / "stacks" / f"{row['pid']}.pcs").read_bytes()
+        if args.last is not None:
+            if args.last < 1:
+                parser.error("--last requires a positive sample count")
+            samples = samples[-520 * args.last:]
         for pcs in struct.iter_unpack("=65Q", samples):
             names = [s for pc in pcs if pc and (s := symbol(pc))]
             inclusive.update(set(names))

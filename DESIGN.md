@@ -7118,6 +7118,17 @@ no rank or row to invalidate on witness rollback. An error exits before
 insertion. A fresh oracle starts each admission, and checkers used with
 temporary family environments have this cache disabled.
 
+Sixteen of the 17 admissions now emit in 0.13–16.61 s and replay against the
+pinned importer with equal cores. Seven fit one K proof. Five split into
+two or three fitting pieces. Four reach the 120 s cut-search deadline.
+Unit 3679 reaches the 3,072 MiB recorder limit during recorded iota. On a
+sampled repeat all 100 final CPU samples were under that attempt and 65
+included substitution while reducing the major premise. No new rule follows
+from this observation. All 30 controls replayed with identical rule counts.
+[Per-unit results and loads](docs/reports/recorder-search/results.md),
+[control comparisons](docs/reports/recorder-search/controls.md) and
+[memory-limit samples](docs/reports/recorder-search/memory-limit.ndjson).
+
 ## 11. Witness generation
 
 ```

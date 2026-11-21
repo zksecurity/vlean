@@ -59,3 +59,15 @@ features, and the same systemd settings with a 240 s per-unit budget. The
 driver command, input hash, load averages and caps appear in
 recordings-summary.json. Its commit field identifies the checkout at launch;
 intervening commits after the build changed documentation only.
+
+The full-duration retry of 3679 used the measured G6 worker with the CPU
+sampler and one worker. It reached 3,161,264 KiB private at 22.74 s with a
+1/5/15-minute dispatch load of 1.76/2.33/3.31. All 100 final samples were
+inside the recorded iota attempt. Sixty-five included structural substitution
+(instantiate_memo), 30 computed free-variable bounds and 28 constructed rule
+fields. The full run had 1,125 samples. The failure occurred while reducing
+the recursor's major argument and building its structural witnesses, before
+certificate serialization or replay. CPU samples locate the active operation,
+but do not attribute retained bytes to individual allocations.
+memory-limit.ndjson contains the full and final-100 summaries, in that order.
+The second uses the same command as the first with --last 100.
