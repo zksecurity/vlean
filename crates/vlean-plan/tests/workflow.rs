@@ -31,12 +31,6 @@ fn cli(binary: &Path, args: &[&Path]) -> Result<String> {
         String::from_utf8_lossy(&o.stdout),
         String::from_utf8_lossy(&o.stderr)
     );
-    for line in String::from_utf8_lossy(&o.stderr)
-        .lines()
-        .filter(|line| line.contains("padded main cells"))
-    {
-        eprintln!("{line}");
-    }
     Ok(String::from_utf8(o.stdout)?)
 }
 

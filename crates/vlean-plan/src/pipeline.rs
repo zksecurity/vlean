@@ -446,9 +446,21 @@ fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
                             t.height() * (w.common_main + w.cached_mains.iter().sum::<usize>())
                         })
                         .sum::<usize>();
-                    eprintln!(
-                        "prune {i} padded main cells {cells}, item and path cells {}",
-                        prune.padded_item_and_path_cells
+                    let actual_optional = ctx
+                        .per_trace
+                        .iter()
+                        .filter(|(air, _)| matches!(air, 43 | 44))
+                        .map(|(air, t)| t.height() * pk.per_air[*air].vk.params.width.total_width())
+                        .sum::<usize>();
+                    ensure!(
+                        actual_optional == prune.padded_item_and_path_cells,
+                        "planned prune table cost differs from Join context"
+                    );
+                    println!(
+                        "{}",
+                        serde_json::json!({"stage":"prune_fit","index":i,"retained_items":opened.len(),
+                        "path_rows":prune.path_rows,"item_and_path_cells":actual_optional,"padded_main_cells":cells,
+                        "before":p.nodes[n.children[0]].after,"after":n.after})
                     );
                     let engine = Engine::new(pk.params.clone());
                     engine
