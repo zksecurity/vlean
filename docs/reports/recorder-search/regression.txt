@@ -1,0 +1,44 @@
+Commit bb77f3549cf2877caed0d2694440eb5c93e0f2d0
+Command: cargo test --release -p vlean-trace -p vlean-refcheck -p vlean-circuit
+MemoryMax=10240M MemorySwapMax=0 RUST_TEST_THREADS=1 RAYON_NUM_THREADS=8
+Load start 3.33 4.73 4.79 2/638 1029428
+Load end 3.12 3.26 3.91 2/635 1037931
+     Running unittests src/lib.rs (target/release/build/vlean-circuit/d24483ecc90c0bbe/out/vlean_circuit-d24483ecc90c0bbe)
+test result: ok. 175 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 337.48s
+     Running unittests src/lib.rs (target/release/build/vlean-refcheck/c6c633ed821a1c87/out/vlean_refcheck-c6c633ed821a1c87)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.87s
+     Running unittests src/main.rs (target/release/build/vlean-refcheck/de3ff47946d860ca/out/vlean_refcheck-de3ff47946d860ca)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/adversarial.rs (target/release/build/vlean-refcheck/c091ba58fa2e6ee8/out/adversarial-c091ba58fa2e6ee8)
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.36s
+     Running tests/nested.rs (target/release/build/vlean-refcheck/05183d3ae3ebff81/out/nested-05183d3ae3ebff81)
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.63s
+     Running tests/primitive_addresses.rs (target/release/build/vlean-refcheck/4c57d88cd6428077/out/primitive_addresses-4c57d88cd6428077)
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.41s
+     Running tests/replay.rs (target/release/build/vlean-refcheck/6c5d6b46668e6d32/out/replay-6c5d6b46668e6d32)
+test result: ok. 46 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.26s
+     Running tests/simplify.rs (target/release/build/vlean-refcheck/69fe9375de6f24a8/out/simplify-69fe9375de6f24a8)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+     Running unittests src/lib.rs (target/release/build/vlean-trace/cba5fb33e1a9dd71/out/vlean_trace-cba5fb33e1a9dd71)
+test emission::typing::tests::stuck_reduction_survives_witness_rollback_but_errors_are_retried ... ok
+test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s
+     Running unittests src/bin/vlean-certify.rs (target/release/build/vlean-trace/ec698071df65a32d/out/vlean_certify-ec698071df65a32d)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/bin/vlean-trace.rs (target/release/build/vlean-trace/f2301126306f8c75/out/vlean_trace-f2301126306f8c75)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/certificate.rs (target/release/build/vlean-trace/eac846554a825550/out/certificate-eac846554a825550)
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+     Running tests/emission.rs (target/release/build/vlean-trace/234c452ed5668bcd/out/emission-234c452ed5668bcd)
+test result: ok. 37 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/fragment.rs (target/release/build/vlean-trace/9d77dec3f0acf8ac/out/fragment-9d77dec3f0acf8ac)
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+     Running tests/inductive.rs (target/release/build/vlean-trace/f53269cb039b50ff/out/inductive-f53269cb039b50ff)
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+     Running tests/lenient_unreachable.rs (target/release/build/vlean-trace/a50aba86cb027a5a/out/lenient_unreachable-a50aba86cb027a5a)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/recorder_regressions.rs (target/release/build/vlean-trace/0a14092d2bcbe059/out/recorder_regressions-0a14092d2bcbe059)
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.39s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+Total: 356 passed, 1 ignored.
