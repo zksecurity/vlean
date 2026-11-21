@@ -574,7 +574,8 @@ def audit_publications(folder):
             job = (ROOT/pub["plan"]["log"]).parent
             proof = job/"proof/final.proof"
             assert binary_identity(proof)==pub["proof_sha256"]
-            checks = {}
+            owners = {read(REPORT/f"unit-{i}.json")["recorder"]["name"]:i
+                      for i in ([22756] if first==22756 else [26605,13263])}
             for number,(name,expected) in enumerate(pub["target_checks"].items()):
                 old = pub.get("verification_jobs",{}).get(name,pub["verify"])
                 suffix = Path(old["log"]).stem.removeprefix("verify")
@@ -583,8 +584,7 @@ def audit_publications(folder):
                             job/"proof/manifest.json",INIT,job/f"policy{suffix}.json",
                             job/f"opening{suffix}.json",proof],180,10240)
                 assert rec["exit"]==0 and read(ROOT/rec["log"])==expected
-                checks[name] = rec
-            results[str(first)] = dict(proof_sha256=pub["proof_sha256"],verification=checks)
+                results[str(owners[name])] = dict(proof_sha256=pub["proof_sha256"],verification={name:rec})
     save(REPORT/"verified-again.json",results)
 
 

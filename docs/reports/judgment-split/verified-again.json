@@ -29,7 +29,7 @@
       }
     }
   },
-  "26605": {
+  "13263": {
     "proof_sha256": "b2cfbf607d6474389737372cf7ae9038019a3d3f59f9f7c0d047cbfbb349d73d",
     "verification": {
       "_private.Init.Data.String.Lemmas.Pattern.Basic.0.String.Slice.Pattern.Model.isLongestMatchAt_iff_isLongestMatchAt_ofSliceFrom._proof_1_2": {
@@ -56,7 +56,12 @@
         "tail": [
           "{\"root\":[8373927,1020550065,1457003738,1717043518,699691205,1805257471,179600216,817818529],\"before_root\":[561177320,1701734769,482510733,437877422,1693049846,1247740528,1562677254,433906340],\"conditional\":false,\"before_basis\":\"empty\",\"prior_proof_sha256\":null,\"theorem_assumption_index\":null,\"assumed_axioms_missing_self\":[],\"theorem\":[{\"str\":\"_private\"},{\"str\":\"Init\"},{\"str\":\"Data\"},{\"str\":\"String\"},{\"str\":\"Lemmas\"},{\"str\":\"Pattern\"},{\"str\":\"Basic\"},{\"num\":\"0\"},{\"str\":\"String\"},{\"str\":\"Slice\"},{\"str\":\"Pattern\"},{\"str\":\"Model\"},{\"str\":\"isLongestMatchAt_iff_isLongestMatchAt_ofSliceFrom\"},{\"str\":\"_proof_1_2\"}],\"assumptions\":[],\"assumed_triples_in_leaf_order\":[],\"address\":[743027022,869645074,473465837,1878372424,843401829,199442096,333144838,906026941],\"info\":[755920340,898219843,1345104453,430296441,1632168241,439028026,1226335242,781510193],\"allowed_axioms\":[[{\"str\":\"Quot\"},{\"str\":\"sound\"}],[{\"str\":\"propext\"}]],\"axiom_bound\":[[{\"str\":\"propext\"}],[{\"str\":\"Quot\"},{\"str\":\"sound\"}]]}"
         ]
-      },
+      }
+    }
+  },
+  "26605": {
+    "proof_sha256": "b2cfbf607d6474389737372cf7ae9038019a3d3f59f9f7c0d047cbfbb349d73d",
+    "verification": {
       "_private.Init.Data.List.Sort.Impl.0.List.MergeSort.Internal.splitRevInTwo'_snd._proof_1_2": {
         "exit": 0,
         "seconds": 25.361869114043657,
