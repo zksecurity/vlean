@@ -49,7 +49,7 @@ fn failed_lookups(dag: &Dag, values: &[F], bus: Bus, accepts: impl Fn(&[F]) -> b
 // the negative row. A different failed port must not satisfy the negative.
 fn lookup_port(dag: &Dag, values: &[F], bus: Bus, matches: impl Fn(&[F]) -> bool) -> usize {
     let found = failed_lookups(dag, values, bus, |m| !matches(m));
-    assert_eq!(found.len(), 1, "ambiguous reference packet on {bus:?}");
+    assert_eq!(found.len(), 1, "expected one reference packet on {bus:?}");
     found[0]
 }
 

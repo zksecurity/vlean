@@ -6866,6 +6866,10 @@ fit decide every candidate. When a shortlisted candidate leaves a final
 admission within both limits, choose the pair with the fewest total padded
 cells. Otherwise use the previous removed-rows-per-cell score. The stride
 and exhaustive fallback still apply if the shortlist has no feasible cut.
+This describes the G4 cutter. In G6 the first pass evaluates the top candidate
+at each scale. It evaluates each scale's runner-up only if none of the first
+candidates fits. It also defers rebuilding the remaining admission while its
+rule-row count alone exceeds the budget.
 The estimates affect selection only. Candidate construction now copies
 only the selected rule rows.
 
