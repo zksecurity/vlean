@@ -6,6 +6,7 @@ use eyre::{ensure, Result, WrapErr};
 pub use glue::glue;
 use openvm_stark_backend::StarkEngine;
 use openvm_stark_sdk::config::app_params_with_100_bits_security;
+use p3_field::PrimeCharacteristicRing;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use vlean_cert::{Certificate, ExportEntry, Field, ImportEntry, MixedBoundary, SlotRole};
@@ -20,6 +21,11 @@ pub struct Cost {
     pub padded_cells: u64,
     pub openings: u64,
     pub open_hashes: u64,
+    #[serde(default)]
+    pub open_nodes: u64,
+    /// Closed leaf digest lookups from distinct open-expression rows.
+    #[serde(default)]
+    pub closed_bridges: u64,
     pub closed_hashes: u64,
     /// Declaration axiom accounting, including ordinary store attributes.
     pub axiom_tables: u64,
@@ -52,8 +58,18 @@ impl KernelCosts {
             let name = self.circuit.air_name(i).unwrap();
             if name.starts_with("judgment-") {
                 cost.openings += cells;
-            } else if name.starts_with("open-expression-") {
+            } else if let Some(kind) = name.strip_prefix("open-expression-") {
                 cost.open_hashes += cells;
+                let live = t
+                    .matrix
+                    .values
+                    .chunks_exact(t.matrix.width)
+                    .filter(|r| r[0] == vlean_hash::F::ONE)
+                    .count() as u64;
+                cost.open_nodes += live;
+                if matches!(kind, "0" | "2" | "9" | "10") {
+                    cost.closed_bridges += live;
+                }
             } else if name.starts_with("axiom-") {
                 cost.axiom_tables += cells;
             } else if name == "poseidon2" {
