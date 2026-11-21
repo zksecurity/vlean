@@ -32,3 +32,30 @@ The scoped report's claim about removing all judgment openings requires a
 qualification: consumers can rely on those imported judgments. The conclusion
 about inert block helpers follows from the provider analysis without removing
 the judgment openings.
+
+## Circuit test results
+
+The focused release run of the test code at 7e36d89 passed 47 circuit tests and 31 replay
+tests. One circuit test was ignored. The five new direct tests passed,
+including the full mode-1 trace with an unsealed family stage. Its debugger
+also reports an unsatisfied stage equation. The test checks the missing
+BlockDone packet and the balanced BatchMode bus. An imported member fixes
+last to zero, so the positive admission span cannot hold in this fixture.
+
+For each row-local mutation the test first selected the equation or port
+using an independent probe. The registered relation rejected the negative.
+Omitting that relation in a test-local copy removed its residual. The cases
+covered 60 opening compression ports, 11 constructor equations, two address
+lookups, one level-list lookup, the exports transition equation and four
+offset range ports. The lookup tests also evaluated every row polynomial.
+These are scoped checks of the named relation. The full debugger coverage
+comes from the separate trace fixtures.
+
+The parity run logged 28 debugger refusals and 26 witness-builder refusals.
+The latter comprised 11 import-core mismatches, four open declaration
+expressions, three nested-template digest cases, two digest-rule cases, one
+red-iota-k declaration expression, a nonzero offset on an expression
+judgment, a noncanonical limb, a loose bound variable, a missing slot
+opening and an incomplete block. It logged no separate width refusal.
+T1 reaches the core computation directly and T4 reaches the offset range
+requests. Section 10.21 qualifies the evidence for the other intake cases.
