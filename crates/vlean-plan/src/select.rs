@@ -1,6 +1,5 @@
 use super::*;
 use eyre::{eyre, WrapErr};
-use openvm_stark_backend::StarkEngine;
 use std::{
     collections::{BTreeSet, HashMap, HashSet},
     fs::File,
@@ -198,7 +197,7 @@ pub(crate) struct Source {
     next: usize,
     decls: Vec<Declaration>,
     boundary: Boundary,
-    shape_key: Option<(vlean_circuit::KernelCircuit, vlean_join::Vk)>,
+    costs: Option<crate::cut::KernelCosts>,
 }
 impl Source {
     #[cfg(test)]
@@ -237,37 +236,12 @@ impl Source {
             env,
             decls,
             boundary,
-            shape_key: None,
+            costs: None,
         })
     }
-    // Check actual padding when the projection uses at least half the variable
-    // memory allowance. A single key serves every candidate and bisected half.
-    fn check_shape(
-        &mut self,
-        cert: &vlean_cert::Certificate,
-        work: Work,
-        budget: Budget,
-    ) -> Result<()> {
-        let fixed = Budget::padded_mib(0);
-        if work.mib() < fixed + budget.memory_mib.saturating_sub(fixed) / 2 {
-            return Ok(());
-        }
-        let (circuit, vk) = self.shape_key.get_or_insert_with(|| {
-            let circuit = vlean_circuit::KernelCircuit::new();
-            let engine = vlean_spike::Engine::new(
-                openvm_stark_sdk::config::app_params_with_100_bits_security(24),
-            );
-            let (_, vk) = circuit.keygen(&engine);
-            (circuit, vk)
-        });
-        let traces = circuit.traces(cert, vk)?;
-        budget.check_padded(
-            traces
-                .iter()
-                .flatten()
-                .map(|t| t.matrix.values.len() as u64)
-                .sum(),
-        )
+    // A small rule/store count can still generate a large structural trace.
+    fn costs(&mut self) -> &crate::cut::KernelCosts {
+        self.costs.get_or_insert_with(crate::cut::KernelCosts::new)
     }
     fn prefix(&mut self, index: usize) {
         if self.next > index {
@@ -686,7 +660,7 @@ fn checked_boundary(
         cert.stores.expressions.rows.len() as u64,
     );
     ensure!(work.fits(budget), "over budget");
-    source.check_shape(&cert, work, budget)?;
+    budget.check_padded(source.costs().measure(&cert)?.padded_cells)?;
     Ok((checked.imports.iter().map(core).collect(), work))
 }
 
@@ -825,7 +799,6 @@ fn select(
     let mut selected = Vec::new();
     let mut singletons = HashMap::new();
     let mut splits = std::collections::BTreeMap::new();
-    let mut costs = None;
     // Select on the original export prefix. Its dependencies are earlier Lean
     // declarations; single-unit replay exposes the additional kernel imports.
     for i in 0..units.len() {
@@ -861,7 +834,14 @@ fn select(
                     {
                         return Err(err);
                     }
-                    let cert = src.emit(&[u.index], selection.record_rows.unwrap_or(1_048_576))?;
+                    let limit = selection.record_rows.unwrap_or(1_048_576).min(1 << 24);
+                    let cert = src.emit(&[u.index], limit).map_err(|e| {
+                        if e.to_string() == "over budget" {
+                            eyre!("whole derivation of {} exceeded the recording limit of {limit} rule rows before cutting", u.entries[0].name)
+                        } else {
+                            e
+                        }
+                    })?;
                     let checked = vlean_refcheck::check(&cert)?;
                     src.check_exports(&[u.index], checked.exports.iter().map(core))?;
                     let imports = checked.imports.iter().map(core).collect::<Vec<_>>();
@@ -869,7 +849,7 @@ fn select(
                         let pieces = crate::cut::split(
                             &cert,
                             budget,
-                            costs.get_or_insert_with(crate::cut::KernelCosts::new),
+                            src.costs(),
                         )?;
                         let inputs = pieces.iter().map(|p| &p.certificate).collect::<Vec<_>>();
                         let glued =
