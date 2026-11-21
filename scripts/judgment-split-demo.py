@@ -78,20 +78,27 @@ def binary_identity(path):
 def build_tools():
     """Associate hashes with a checkout explicitly built by Cargo."""
     sources = ["Cargo.toml","Cargo.lock",".cargo","rust-toolchain.toml","crates"]
-    subprocess.run(["git","diff","--exit-code","HEAD","--",*sources],cwd=ROOT,check=True)
-    commit = subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip()
     commands = [["--bins","-p","vlean-coverage","-p","vlean-plan","-p","vlean-import","-p","vlean-verify"],
                 ["-p","vlean-circuit","--example","replay"],["-p","vlean-plan","--example","judgment_cut"]]
     with machine_slot():
-        if subprocess.check_output(["git","status","--porcelain","--",*sources],cwd=ROOT):
-            raise ValueError("binary provenance requires a clean Cargo source tree")
+        commit = subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip()
+        def changes():
+            tracked = subprocess.check_output(["git","diff","--binary",commit,"--",*sources],cwd=ROOT)
+            untracked = subprocess.check_output(["git","ls-files","--others","--exclude-standard","-z","--",*sources],cwd=ROOT)
+            digest = hashlib.sha256(tracked)
+            for name in untracked.split(b"\0"):
+                if name:
+                    digest.update(name+b"\0"+binary_identity(ROOT/os.fsdecode(name)).encode())
+            return digest.hexdigest() if tracked or untracked else None
+        dirty = changes()
         for args in commands:
             subprocess.run(["systemd-run","--scope","-q","-p","MemoryMax=10G","-p","MemorySwapMax=0",
-                            "-p","RuntimeMaxSec=1200","env","CARGO_BUILD_JOBS=2",
+                            "-p","RuntimeMaxSec=1200","env","CARGO_BUILD_JOBS=2",f"CARGO_TARGET_DIR={ROOT/'target'}",
                             "cargo","build","--locked","--release",*args],cwd=ROOT,check=True)
-        subprocess.run(["git","diff","--exit-code",commit,"--",*sources],cwd=ROOT,check=True)
+        if changes()!=dirty:
+            raise ValueError("Cargo sources changed during the build")
         paths = ["vlean-coverage","vlean-plan","vlean-import","vlean-verify","examples/replay","examples/judgment_cut"]
-        save(WORK/"build-identity.json",dict(build_commit=commit,commands=commands,
+        save(WORK/"build-identity.json",dict(build_commit=commit,source_changes_sha256=dirty,commands=commands,
              binaries={str((BIN/name).relative_to(ROOT)):binary_identity(BIN/name) for name in paths}))
 
 
@@ -105,8 +112,9 @@ def scope_binaries(command):
     for path in sorted(paths):
         label = str(path.relative_to(ROOT)) if path.is_relative_to(ROOT) else str(path)
         digest = binary_identity(path)
-        result[label] = dict(sha256=digest,build_commit=build.get("build_commit")
-                             if build.get("binaries",{}).get(label)==digest else None)
+        matched = build.get("binaries",{}).get(label)==digest
+        result[label] = dict(sha256=digest,build_commit=build.get("build_commit") if matched else None,
+                             source_changes_sha256=build.get("source_changes_sha256") if matched else None)
     return result
 
 def archive_manifest(job, indices, publication):
@@ -405,6 +413,10 @@ def hard_cases(folder, indices, recorded=None, resume=False):
     if resume:
         outcomes = {i:read(folder/"targets"/str(i)/"outcome.json") for i in indices}
         recorder = read(folder/"recording.json")
+        label = expected_key_record()
+        for outcome in outcomes.values():
+            if outcome.setdefault("expected_key_record_sha256",label)!=label:
+                raise ValueError("resumed measurement carries a different expected key record")
     else:
         with machine_slot():
             outcomes, recorder = native(folder/"targets",indices,cut_seconds=360,recorded=recorded)
@@ -1105,6 +1117,11 @@ def main():
     if args.build_tools:
         build_tools()
         return 0
+    receipt = WORK/"build-identity.json"
+    recorded = read(receipt).get("binaries",{}) if receipt.exists() else {}
+    if not recorded or any(not (ROOT/path).is_file() or binary_identity(ROOT/path)!=digest
+                           for path,digest in recorded.items()):
+        build_tools()
     if args.measure_interfaces:
         audit_interfaces(folder)
         return 0
