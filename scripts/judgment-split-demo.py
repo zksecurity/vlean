@@ -10,6 +10,7 @@ import json
 import os
 import platform
 from pathlib import Path
+from contextlib import contextmanager
 import shutil
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
@@ -24,6 +25,17 @@ UNITS = ROOT / "docs/reports/certificate-reuse/init-units.ndjson.gz"
 GRAPH = REPORT / "syntactic-dependencies.json.gz"
 MEMORY = 10240
 RECORD_ROWS = 2097152
+
+
+@contextmanager
+def machine_slot():
+    WORK.mkdir(parents=True,exist_ok=True)
+    shared = Path("/run/lock")/f"vlean-g4-{os.getuid()}.lock"
+    with shared.open("a") as host, (WORK/"proof.lock").open("a") as checkout:
+        fcntl.flock(host,fcntl.LOCK_EX)
+        # The package regression commands also use the checkout lock.
+        fcntl.flock(checkout,fcntl.LOCK_EX)
+        yield
 
 
 def expected_key_record():
@@ -89,26 +101,30 @@ def publication(folder, export, coverage, names, target, rows, plan_seconds, exp
             "--report", folder/"measurements.json"]
     for name in names:
         args.extend(["--name", name])
-    deadline = time.monotonic()+plan_seconds
-    names = set(names)
-    rec["closure_rounds"] = []
-    while True:
-        left = max(1,int(deadline-time.monotonic()))
-        rec["plan"] = scope(folder, "plan-"+str(len(rec["closure_rounds"])), args,left,14336)
-        if rec["plan"]["exit"] or expand is None:
-            break
-        missing = set()
-        prefix = "missing selected prerequisites "
-        for line in (ROOT/rec["plan"]["log"]).read_text().splitlines():
-            if line.startswith(prefix):
-                missing.update(json.loads(line[len(prefix):]))
-        additional = expand(missing)-names
-        if not additional:
-            break
-        rec["closure_rounds"].append(dict(plan=rec["plan"],added=sorted(additional)))
-        names.update(additional)
-        for name in sorted(additional):
-            args.extend(["--name",name])
+    folder.mkdir(parents=True,exist_ok=True)
+    queued = time.monotonic()
+    with machine_slot():
+        rec["plan_lock_wait_seconds"] = time.monotonic()-queued
+        deadline = time.monotonic()+plan_seconds
+        names = set(names)
+        rec["closure_rounds"] = []
+        while True:
+            left = max(1,int(deadline-time.monotonic()))
+            rec["plan"] = scope(folder, "plan-"+str(len(rec["closure_rounds"])), args,left,14336)
+            if rec["plan"]["exit"] or expand is None:
+                break
+            missing = set()
+            prefix = "missing selected prerequisites "
+            for line in (ROOT/rec["plan"]["log"]).read_text().splitlines():
+                if line.startswith(prefix):
+                    missing.update(json.loads(line[len(prefix):]))
+            additional = expand(missing)-names
+            if not additional:
+                break
+            rec["closure_rounds"].append(dict(plan=rec["plan"],added=sorted(additional)))
+            names.update(additional)
+            for name in sorted(additional):
+                args.extend(["--name",name])
     if rec["plan"]["exit"]:
         rec["limiting_operation"] = "strict planning"
         return rec
@@ -158,8 +174,7 @@ remaining=$((G4_PROOF_DEADLINE - $(date +%s)))
 exec /usr/bin/systemd-run -p "RuntimeMaxSec=$remaining" "$@"
 ''')
     wrapper.chmod(0o755)
-    with (WORK/"proof.lock").open("a") as lock:
-        fcntl.flock(lock,fcntl.LOCK_EX)
+    with machine_slot():
         rec["run"] = scope(folder, "run", ["env","G4_PROOF_DEADLINE="+str(int(time.time())+3595),
                             "PATH="+str(wrapper.parent)+":"+os.environ["PATH"],
                             plan, "run", export, run],3600,14336)
@@ -338,7 +353,8 @@ def hard_cases(folder, indices, recorded=None, resume=False):
         outcomes = {i:read(folder/"targets"/str(i)/"outcome.json") for i in indices}
         recorder = read(folder/"recording.json")
     else:
-        outcomes, recorder = native(folder/"targets",indices,cut_seconds=360,recorded=recorded)
+        with machine_slot():
+            outcomes, recorder = native(folder/"targets",indices,cut_seconds=360,recorded=recorded)
         save(folder/"recording.json",recorder)
     add_replayed_dependencies(folder,graph,units,outcomes)
     coverage = folder/"coverage.ndjson"
@@ -914,7 +930,8 @@ def main():
                    args.recording.resolve() if args.recording else None, bool(args.resume))
         return 0
     if args.measure_prefix:
-        prefix_evidence(folder)
+        with machine_slot():
+            prefix_evidence(folder)
         return 0
     if args.measure_sample:
         design = choose_sample()
@@ -933,13 +950,11 @@ def main():
             group = selection[start:start+12]
             if all(i in results for i in group):
                 continue
-            WORK.mkdir(parents=True,exist_ok=True)
             sample_folder = folder/f"sample-{start}"
             if sample_folder.exists():
                 # Preserve a partially completed group when resuming.
                 sample_folder = folder/f"sample-{start}-{stamp}"
-            with (WORK/"proof.lock").open("a") as lock:
-                fcntl.flock(lock,fcntl.LOCK_EX)
+            with machine_slot():
                 chunk,run = native(sample_folder,group,seconds=240,
                                    jobs=5,cut_seconds=120,cutters=3)
             results.update(chunk)
