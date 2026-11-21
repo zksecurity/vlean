@@ -412,6 +412,18 @@ fn judgment_split_e2e() -> Result<()> {
         .args(["certificate", "0"])
         .status()?;
     ensure!(interrupted.success(), "initial certificate worker");
+    // A valid producer certificate from a different job cannot be resumed as piece one.
+    let expected = vlean_refcheck::check(&plan.pieces[&1].certificate)?;
+    let key = h::to_u32s(&h::compress(
+        &h::from_u32s(expected.import_chain),
+        &h::from_u32s(expected.export_root),
+    ))
+    .map(|x| format!("{x:08x}"))
+    .concat();
+    let stale = run.join(format!("certificates/{key}.bin"));
+    plan.pieces[&0]
+        .certificate
+        .write(File::create(&stale)?, vlean_cert::Format::Bincode)?;
     let output = cli(bin, &[Path::new("run"), &input, &run])?;
     fs::write(run.join("jobs.log"), &output)?;
     ensure!(
@@ -420,6 +432,15 @@ fn judgment_split_e2e() -> Result<()> {
             .filter_map(|s| serde_json::from_str::<serde_json::Value>(s).ok())
             .any(|x| x["stage"] == "certificate" && x["index"] == 0 && x["created"] == false),
         "first job was not resumed"
+    );
+    let replaced = vlean_cert::Certificate::read(
+        BufReader::new(File::open(stale)?),
+        vlean_cert::Format::Bincode,
+        1 << 24,
+    )?;
+    ensure!(
+        vlean_refcheck::check(&replaced)?.exports == expected.exports,
+        "stale piece survived resume"
     );
     let export = Export::read(BufReader::new(File::open(&input)?))?;
     let policy = UserPolicy {
@@ -483,6 +504,17 @@ fn judgment_split_e2e() -> Result<()> {
         Ok(m)
     };
     let physical = mixed_manifest(plan.batches.len())?;
+    mixed_policy.before =
+        policy_prefix(&physical, h::largest_power_of_two_below(plan.batches.len()));
+    assert_eq!(
+        verifier
+            .verify_allow_assumptions(&export, &mixed_policy, &mixed_open, &extension, None)
+            .err()
+            .unwrap()
+            .to_string(),
+        "before or after root"
+    );
+    mixed_policy.before.clear();
     let mixed_publication: vlean_verify::Publication =
         serde_json::from_value(serde_json::to_value(&physical)?)?;
     ensure!(
