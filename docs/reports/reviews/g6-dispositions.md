@@ -59,3 +59,42 @@ comparison uses replay against the pinned importer and before/after row counts.
 [Regression receipts](../recorder-search/regression.txt),
 [control certificate hashes](../recorder-search/control-certificates.ndjson)
 and [G5 dispositions](g5-dispositions.md).
+
+## Forecast and cutter follow-up
+
+1. The 17 measured prefix batches are now compared with the inputs the
+   forecast has when it places a declaration. Their summed singleton rows
+   and terms give a median ratio of 0.83. The median from already packed
+   layouts is 1.33. Section 10.23 and the G4 recalibration receipt show
+   both denominators and the results of applying each. Measured standalone
+   units use their native size. Unmeasured singletons have a separate
+   calibration. If a future ready set has no fitting singleton, the driver
+   reports its unit IDs and stops. All current and historical placements
+   completed.
+2. The G4 count and evidence index are frozen under their own filenames.
+   The default command now writes the G6 count and index. A separate
+   historical mode recalculates the cost on the original G4 population.
+   Each mode has its own checked receipt. Both priors have explicit
+   parameters. Sections 10.23 and 10.24 identify the original G4 estimate,
+   its recalibration and the G6 estimate.
+3. With the revised selector, unit 13263 reproduces its three-piece costs.
+   Unit 26605 fits in eight pieces, one more than G4, with 5,182,852 fewer
+   padded cells in total. The count uses the new layouts for prospective
+   work. The earlier verification receipts identify the actual layouts
+   proved. Section 10.23 describes both shortlist policies. The planner
+   regression and timed native runs are in the linked receipts.
+4. The row-local deletion check confirms the selected relation is the residual
+   in its class. The separate mutation runs executed the rejection assertions
+   on seven modified programs and each test failed as expected. The later
+   focused receipt includes the open-expression bound. The unsealed-stage
+   test checks its missing completion request. The span premise fails too.
+5. The rekeyed verification receipt preserves the existing opening results
+   and measured execution times. The summary driver checks those results
+   against their corresponding proof hashes and live verifier logs.
+   A missing probe now reports that it expected one reference packet.
+
+[Unedited review](g6-forecast-and-cuts.md),
+[comparison on both G4 proof targets](../recorder-search/hard-recut.md),
+[G4 calibration](../recorder-search/g4-recalibration.json),
+[updated count](../judgment-split/count.json) and
+[regression receipts](../recorder-search/regression.txt).
