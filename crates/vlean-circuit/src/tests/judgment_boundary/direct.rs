@@ -102,3 +102,108 @@ fn judgment_boundary_opening_hash_steps_reject_invalid_outputs() {
         }
     }
 }
+
+fn assert_equation_rejects(dag: &Dag, values: &[F]) {
+    let fails = |d: &Dag| {
+        d.constraints
+            .constraint_idx
+            .iter()
+            .filter(|&&i| values[i] != F::ZERO)
+            .count()
+    };
+    assert_eq!(fails(dag), 1);
+    let mut mutant = dag.clone();
+    mutant
+        .constraints
+        .constraint_idx
+        .retain(|&i| values[i] == F::ZERO);
+    assert_eq!(fails(&mutant), 0);
+}
+
+#[test]
+fn judgment_boundary_open_hash_checks_constructor_and_digest_records() {
+    use crate::store::{APP, BVAR, CONST, FVAR, LAM, LET, NAT, PI, PROJ, SORT, STR};
+    let circuit = KernelCircuit::new();
+    let (_, vk) = circuit.keygen(&engine());
+    for kind in [APP, BVAR, CONST, FVAR, LAM, LET, NAT, PI, PROJ, SORT, STR] {
+        let spec = crate::judgment::open_hash(kind);
+        let dag = program(&circuit, &vk, &spec);
+        let input = inputs(&[("valid", 1), ("id", 1)]);
+        let mut records = Records::default();
+        let mut node = vec![F::ZERO; 8];
+        let evaluate = |records: &Records| {
+            let r = row(&spec, &input, records);
+            eval_all(&dag.constraints.nodes, &r, &r, &[], true, true)
+        };
+        node[0] = F::from_u32(kind);
+        records.insert((Bus::Expr, F::ONE), node.clone());
+        let valid = evaluate(&records);
+        assert!(dag
+            .constraints
+            .constraint_idx
+            .iter()
+            .all(|&i| valid[i] == F::ZERO));
+        if kind == CONST || kind == PROJ {
+            for bus in if kind == CONST {
+                &[Bus::Address, Bus::LevelsHash][..]
+            } else {
+                &[Bus::Address][..]
+            } {
+                let table_accepts = |m: &[F]| m == [F::ZERO; 9];
+                assert!(failed_lookups(dag, &valid, *bus, table_accepts).is_empty());
+                records.insert((*bus, F::ZERO), vec![F::ONE; 8]);
+                assert_lookup_rejects(dag, &evaluate(&records), *bus, table_accepts);
+                records.remove(&(*bus, F::ZERO));
+            }
+        }
+        node[0] = F::from_u32(if kind == APP { FVAR } else { APP });
+        records.insert((Bus::Expr, F::ONE), node);
+        assert_equation_rejects(dag, &evaluate(&records));
+    }
+}
+
+#[test]
+fn judgment_boundary_exports_rejects_two_valid_mode_rows() {
+    let circuit = KernelCircuit::new();
+    let (_, vk) = circuit.keygen(&engine());
+    let spec = crate::boundary::exports_air();
+    let dag = program(&circuit, &vk, &spec);
+    let public = hash::export_empty();
+    let ordinary = inputs(&[("valid", 1)]);
+    let judgment = inputs(&[("valid", 1), ("judgment-mode", 1)]);
+    let empty = Inputs::default();
+    let first = spec.witness(&ordinary, &judgment, &Records::default(), &public, false);
+    let next = spec.witness(&judgment, &empty, &Records::default(), &public, true);
+    let padding = spec.witness(&empty, &empty, &Records::default(), &public, true);
+    let evaluate = |r: &[F]| eval_all(&dag.constraints.nodes, &first, r, &public, true, false);
+    assert!(dag
+        .constraints
+        .constraint_idx
+        .iter()
+        .all(|&i| evaluate(&padding)[i] == F::ZERO));
+    assert_equation_rejects(dag, &evaluate(&next));
+}
+
+#[test]
+fn judgment_boundary_level_offsets_reach_the_range_table() {
+    use p3_field::PrimeField32;
+    let circuit = KernelCircuit::new();
+    let (_, vk) = circuit.keygen(&engine());
+    for import in [true, false] {
+        let spec = crate::judgment::opening(import, 5);
+        let dag = program(&circuit, &vk, &spec);
+        for offset in ["kl", "kr"] {
+            let accepts = |m: &[F]| m[0].as_canonical_u32() < 65536;
+            let evaluate = |x| {
+                let r = row(
+                    &spec,
+                    &inputs(&[("valid", 1), ("rank", 1), (offset, x)]),
+                    &Records::default(),
+                );
+                eval_all(&dag.constraints.nodes, &r, &r, &[], true, true)
+            };
+            assert!(failed_lookups(dag, &evaluate((1 << 28) - 1), Bus::Range, accepts).is_empty());
+            assert_lookup_rejects(dag, &evaluate(1 << 28), Bus::Range, accepts);
+        }
+    }
+}
