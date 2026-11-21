@@ -88,13 +88,30 @@ pub struct Core {
     pub axioms: Digest,
 }
 
+/// Typed witness at an import-chain or export-tree index of the checked certificate.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CheckedOpening {
+    Declaration {
+        slot: vlean_cert::Id,
+    },
+    Judgment {
+        opening: vlean_cert::Judgment,
+        left_digest: Digest,
+        right_digest: Digest,
+    },
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CheckedBatch {
     /// Cores in the certificate's import-chain order.
     pub imports: Vec<Core>,
+    /// Same occurrence indices as `imports`.
+    pub import_openings: Vec<CheckedOpening>,
     pub import_chain: Digest,
     /// Cores in the certificate's export-tree order.
     pub exports: Vec<Core>,
+    /// Same occurrence indices as `exports`.
+    pub export_openings: Vec<CheckedOpening>,
     pub export_root: Digest,
 }
 

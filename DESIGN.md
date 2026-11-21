@@ -208,6 +208,8 @@ Components and proposed crates:
      checked, depends on no axiom outside the set. A superset is still valid. An honest prover
      produces the exact set of section 6.4.
 
+The judgment case below is under revision pending the owner’s decision. Section 8.14.1 records the projection counterexample.
+
 A **valid judgment core** opens as in section 8.14. Its interpretation closure
 in the common environment of section 5.2 must itself be well-formed. This
 includes the addressed dependencies of its operands and the authenticated

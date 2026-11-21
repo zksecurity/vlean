@@ -8,7 +8,8 @@ use vlean_hash as hash;
 use crate::digest::{declaration_hash, Digests};
 use crate::ranked::Facts;
 use crate::{
-    canonical, catalog, digest_field, number, require, CheckedBatch, Core, Error, Result, Stores,
+    canonical, catalog, digest_field, number, require, CheckedBatch, CheckedOpening, Core, Error,
+    Result, Stores,
 };
 
 pub(crate) struct Boundary {
@@ -26,21 +27,21 @@ impl Boundary {
                     .exports
                     .iter()
                     .any(|e| matches!(e, ExportEntry::Judgment { .. }));
-            require(
-                !has_judgment
-                    || !cert.rules.iter().any(|r| {
-                        matches!(
-                            r.rule.as_str(),
-                            "adm-empty"
-                                | "adm-direct"
-                                | "adm-direct-prop"
-                                | "adm-family-block"
-                                | "adm-nested-block"
-                                | "adm-family"
-                                | "adm-family-type"
-                                | "family-ctor"
+            let admits_block_member = || {
+                stores.slots.iter().any(|(_, slot)| {
+                    matches!(slot.role, SlotRole::Admitted { .. })
+                        && matches!(
+                            slot.kind,
+                            SlotKind::Inductive | SlotKind::Constructor | SlotKind::Recursor
                         )
-                    }),
+                })
+            };
+            require(
+                !(has_judgment
+                    && (admits_block_member()
+                        || cert.rules.iter().any(|r| {
+                            matches!(r.rule.as_str(), "adm-family-block" | "adm-nested-block")
+                        }))),
                 "judgment boundary in an inductive block admission",
             )?;
         }
@@ -82,7 +83,7 @@ impl Boundary {
         stores: &Stores<'_>,
         hashes: &mut Digests<'_>,
         facts: &mut Facts,
-    ) -> Result<Vec<Core>> {
+    ) -> Result<Vec<(Core, CheckedOpening)>> {
         for import in cert.declaration_imports() {
             let slot = stores.slots.get(import.slot)?;
             check_import(import, slot, stores, hashes, facts)
@@ -94,7 +95,7 @@ impl Boundary {
                 if let ImportEntry::Judgment { opening, core } = entry {
                     let computed = judgment_core(opening, 0, stores, hashes, facts)?;
                     require(
-                        computed.digest() == canonical(*core)?,
+                        computed.0.digest() == canonical(*core)?,
                         "judgment import core mismatch",
                     )?;
                     facts.import_judgment(opening);
@@ -111,7 +112,7 @@ impl Boundary {
         stores: &Stores<'_>,
         hashes: &mut Digests<'_>,
         facts: &Facts,
-        judgment_imports: Vec<Core>,
+        judgment_imports: Vec<(Core, CheckedOpening)>,
     ) -> Result<CheckedBatch> {
         for (id, slot) in stores.slots.iter() {
             if let SlotRole::Admitted { rank } = slot.role {
@@ -121,16 +122,27 @@ impl Boundary {
                 )?;
             }
         }
-        let imported = |i: &Import| Core {
-            address: i.address,
-            info: i.info,
-            axioms: i.axioms,
+        let imported = |i: &Import| {
+            (
+                Core {
+                    address: i.address,
+                    info: i.info,
+                    axioms: i.axioms,
+                },
+                CheckedOpening::Declaration { slot: i.slot },
+            )
         };
-        let imports: Vec<Core>;
-        let mut exports: Vec<Core> = Vec::new();
+        let declaration_export = |hashes: &mut Digests<'_>, id| -> Result<_> {
+            Ok((
+                declaration_core(stores, hashes, id)?,
+                CheckedOpening::Declaration { slot: id },
+            ))
+        };
+        let (imports, import_openings): (Vec<_>, Vec<_>);
+        let mut export_entries = Vec::new();
         if let Some(boundary) = &cert.boundary {
             let mut judgments = judgment_imports.into_iter();
-            imports = boundary
+            (imports, import_openings) = boundary
                 .imports
                 .iter()
                 .map(|entry| match entry {
@@ -139,39 +151,34 @@ impl Boundary {
                         judgments.next().expect("bound import occurrence")
                     }
                 })
-                .collect();
+                .unzip();
             for entry in &boundary.exports {
-                match entry {
-                    ExportEntry::Declaration(id) => {
-                        exports.push(declaration_core(stores, hashes, *id)?)
-                    }
+                export_entries.push(match entry {
+                    ExportEntry::Declaration(id) => declaration_export(hashes, *id)?,
                     ExportEntry::Judgment {
                         opening,
                         provider_rank,
                     } => {
                         facts.derived_judgment(opening, *provider_rank)?;
-                        exports.push(judgment_core(
-                            opening,
-                            *provider_rank,
-                            stores,
-                            hashes,
-                            facts,
-                        )?);
+                        judgment_core(opening, *provider_rank, stores, hashes, facts)?
                     }
-                }
+                });
             }
         } else {
-            imports = cert.imports.iter().map(imported).collect();
+            (imports, import_openings) = cert.imports.iter().map(imported).unzip();
             for &id in &cert.exports {
-                exports.push(declaration_core(stores, hashes, id)?);
+                export_entries.push(declaration_export(hashes, id)?);
             }
         }
+        let (exports, export_openings): (Vec<_>, Vec<_>) = export_entries.into_iter().unzip();
         let import_cores: Vec<_> = imports.iter().map(Core::digest).collect();
         let cores: Vec<_> = exports.iter().map(Core::digest).collect();
         Ok(CheckedBatch {
             imports,
+            import_openings,
             import_chain: hash::to_u32s(&hash::import_fold(&import_cores)?),
             exports,
+            export_openings,
             export_root: hash::to_u32s(&hash::export_tree(&cores)),
         })
     }
@@ -201,7 +208,7 @@ fn judgment_core(
     stores: &Stores<'_>,
     hashes: &mut Digests<'_>,
     facts: &Facts,
-) -> Result<Core> {
+) -> Result<(Core, CheckedOpening)> {
     let mut operand = |id| {
         if j.kind == JudgmentKind::LvlLeq {
             hashes.level(stores, id)
@@ -213,18 +220,20 @@ fn judgment_core(
             hashes.judgment_operand(stores, id, rank, facts)
         }
     };
-    let ai = hash::judgment(
-        j.kind as u64,
-        j.kl,
-        j.kr,
-        &operand(j.left)?,
-        &operand(j.right)?,
-    )?;
-    Ok(Core {
-        address: hash::to_u32s(&ai.address),
-        info: hash::to_u32s(&ai.info),
-        axioms: hash::to_u32s(&hash::axiom_set(&[])?),
-    })
+    let (left, right) = (operand(j.left)?, operand(j.right)?);
+    let ai = hash::judgment(j.kind as u64, j.kl, j.kr, &left, &right)?;
+    Ok((
+        Core {
+            address: hash::to_u32s(&ai.address),
+            info: hash::to_u32s(&ai.info),
+            axioms: hash::to_u32s(&hash::axiom_set(&[])?),
+        },
+        CheckedOpening::Judgment {
+            opening: *j,
+            left_digest: hash::to_u32s(&left),
+            right_digest: hash::to_u32s(&right),
+        },
+    ))
 }
 
 fn check_import(
