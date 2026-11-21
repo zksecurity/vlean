@@ -260,7 +260,7 @@ are deliverables of their respective steps. Check that each filter actually runs
 its fixtures. Use existing records plus bounded, named retries. Do not run a
 full Init proof or a multi-hour scan.
 
-- [ ] **G1. Hashing, certificate and native replay.** In `crates/vlean-hash`
+- [x] **G1. Hashing, certificate and native replay.** In `crates/vlean-hash`
   add vectors in Rust and independent Python. In `vlean-cert`, `vlean-refcheck`
   and the field catalog implement ordered mixed boundaries, structural open-term digests
   and exact local provider lookup. Name replay boundary fixtures `judgment_boundary`
@@ -274,7 +274,8 @@ full Init proof or a multi-hour scan.
   The native gates and the release regression passed (DESIGN §8.14.4).
   For decision 95, the existence of an equivalent ordinary single-store
   certificate is open when one address has different valid interfaces.
-  Section 8.14.3 gives the proved scope and the remaining obligation.
+  The coordinator recorded this representation question separately from G1 acceptance
+  (DESIGN §§8.14.3, 14 question 24 and Appendix A decision 96).
 - [ ] **G2. Kernel boundary.** Implement constrained bindings, multiplicities,
   stores, rank checks and tree input selection in `crates/vlean-circuit`. Rebuild
   the four key pins through the existing recursion pipeline. Run

@@ -2020,7 +2020,9 @@ in the admitting piece are unchanged by substitution. The junction in
 distinct local witnesses for one address. Literal reassembly of arbitrary
 stores into an executable single-store certificate requires compatible
 interfaces or a further representation argument. Native glue tests exercise
-reassembly on the specified cuts of one recorded derivation.
+reassembly on the specified cuts of one recorded derivation. The coordinator
+accepted this scope for G1. Section 14 question 24 records the remaining
+representation question for independently produced pieces.
 
 In the completeness direction a cut of a provider of any of the five kinds
 in an existing derivation can reproduce the same admission. Copy its
@@ -8509,6 +8511,13 @@ Measured in the pinned Init export, the longest literal has 230 scalars
     bound must cover extraction with shared references as in sections 5.3 and 7.4. A per-proof
     soundness estimate alone does not establish this assumption for decision 74.
 
+24. **Single-store realization across mixed interfaces.** Decision 52 allows two
+    valid nested-recursor interfaces at one address to use different universe
+    spellings. Can every abstract derivation using both be realized by one
+    executable certificate admitting the same declaration core? Section 8.14.3
+    establishes realization for cuts of one recorded derivation and for compatible
+    slot witnesses. Its soundness induction uses the local witnesses of each piece.
+
 ## Appendix A. Decision log
 
 | # | Decision | Chosen | Decided by |
@@ -8607,6 +8616,7 @@ Measured in the pinned Init export, the longest literal has 230 scalars
 | 93 | Judgment boundary | Retain CORE and the section 7 rules. Use tags 27, 57, 73 and 90, fixed INFO_FACT and empty AXSET. Authenticate every reached slot at zero on import and below the local positive provider rank on export. Exclude block admissions from judgment batches. Retain full axiom accounting and audit the whole strict after root. Extend §7.4(c) to the four typed headers. The one-key policy of row 82 prevents composing old S2/S3 proofs with G2 proofs. | Coordinator and G0 drafting choices and consequences, awaiting owner confirmation, 2026-11-20 |
 | 94 | Free variables across pieces | “let's just deduplicate them and just say multiple fvar(b, type) mean the same thing”. | User, 2026-11-20 |
 | 95 | Validity of a judgment entry is derivability in the rule catalog. | “Yes of course R1 is fine, we want to split rule derivation across batches, not change how things are checked”. “As a general principle: this should be equivalent of checking the whole term in one batch if we had enough room”. | User, 2026-11-21 |
+| 96 | Scope of single-store realization | Accept G1 on the abstract derivation induction of §8.14.3 and its single-store result for recorded cuts and agreeing slot witnesses. Track the mixed-interface representation theorem as open question 24. | Coordinator, 2026-11-21 |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
 Rows 19 to 21, 23 to 29, 34, 37, 39, 40, 41, 42, 43, 44, 45, 51, 52, 57, and 73 were written into the draft without being put to the user as questions. They are the
