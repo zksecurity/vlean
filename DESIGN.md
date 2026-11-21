@@ -6889,6 +6889,12 @@ uses a separate Jeffreys beta posterior in each stratum. Unmeasured
 proof-only imports and a systematic change in recorder behaviour are
 outside that interval. [Frames and selected units](docs/reports/judgment-split/sampling.json).
 
+The earlier census estimated that 98.9% of individual Init units would
+record and fit or split under a converted rule/store budget. A strict
+declaration count also needs every prerequisite and the actual padded
+cost of each K. Each shared blocker is counted once when drawing a
+scenario and can exclude many dependent declarations. [Earlier per-unit census](docs/reports/judgment-census/coverage.md).
+
 ## 11. Witness generation
 
 ```

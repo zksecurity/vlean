@@ -104,6 +104,7 @@ def publication(folder, export, coverage, names, target, rows, plan_seconds, exp
     if rec["plan"]["exit"]:
         rec["limiting_operation"] = "strict planning"
         return rec
+    rec["plan_statistics"] = json.loads((ROOT/rec["plan"]["log"]).read_text().splitlines()[-1])
     save(folder/"plan-outcome.json",rec)
     return publish_planned(folder,export,names,rec)
 
@@ -156,7 +157,19 @@ exec /usr/bin/systemd-run -p "RuntimeMaxSec=$remaining" "$@"
     rec["jobs"] = [json.loads(line) for line in (folder/"run.log").read_text().splitlines()
                    if line.startswith("{") and "stage" in json.loads(line)]
     if rec["run"]["exit"]:
-        rec["limiting_operation"] = "proof pipeline"
+        stages = [("certificate",rec["plan_statistics"]["batches"]),
+                  ("kernel",rec["plan_statistics"]["batches"]),
+                  ("link",rec["plan_statistics"]["batches"])]
+        operation = "recursive composition or final publication"
+        for stage,required in stages:
+            completed = sum(j["stage"]==stage for j in rec["jobs"])
+            if completed<required:
+                operation = f"{stage} batch {completed}"
+                break
+        rec["limiting_operation"] = operation
+        log_lines = (folder/"run.log").read_text(errors="replace").splitlines()
+        rec["worker_errors"] = [line[-1200:] for line in log_lines if
+            any(word in line.lower() for word in ("failed","error","killed","memory limit"))][-10:]
         return rec
     for i,j,entry in candidates:
         stem = f"{i}-{j}"
@@ -223,6 +236,12 @@ def native(folder, indices, seconds=240, jobs=3, cut_seconds=120, cutters=1, rec
                           "--max-rows",str(RECORD_ROWS),"--private-mib","3072","--seconds",str(seconds),
                           "--jobs",str(jobs),"--working-set-mib",str(working_set),"--delegated-memory"],
                           180+seconds*((len(indices)+jobs-1)//jobs), working_set+2048, ["-p","Delegate=memory"])
+        summary_path = source/"scan/summary.json"
+        if summary_path.exists():
+            summary = read(summary_path)
+            recording["scan"] = {k:summary[k] for k in (
+                "command","commit","dirty","input_sha256","caps","workers",
+                "wall_seconds","peak_memory_bytes","unit_classes","load_start","load_end")}
     scan = source/"scan/units.ndjson"
     by_index = {r["index"]:r for r in map(json.loads,scan.read_text().splitlines())} if scan.exists() else {}
     def analyze(index):
