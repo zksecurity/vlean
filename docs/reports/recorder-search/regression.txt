@@ -91,3 +91,15 @@ Command: cargo test --release -p vlean-plan cut::tests
 Loads at start and end of the serialized cut-control and test run: 2.82 2.73 3.08 3/576 1057197 / 2.17 1.91 2.50 1/597 1061117
 test cut::tests::cut_recorded_phase_a_derivations ... ok
 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 22 filtered out; finished in 2.66s
+
+Final full suites with the production sources and new circuit negatives at 6f7c1a1
+Command: cargo test --locked --release -p vlean-trace -p vlean-refcheck -p vlean-circuit
+Dispatch load: 1.66 1.81 2.06 6/552 1076594
+Completion load: 2.90 2.95 2.46 1/551 1080172
+RUST_TEST_THREADS=1, RAYON_NUM_THREADS=8, systemd memory limit 10240 MiB
+vlean-trace: 109 passed
+vlean-refcheck: 72 passed
+vlean-circuit: 181 passed, 1 ignored
+Total: 362 passed, 0 failed, 1 ignored.
+A subsequent separately selected vlean-verify invocation with no environment override
+reported SKIPPED. Its executable had been built in the fixture-free test checkout.
