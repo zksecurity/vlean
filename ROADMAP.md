@@ -257,7 +257,7 @@ occupies the kernel track.
 Phase B started on 2026-11-19 on the user's go-ahead. It replaces steps 14 to 17
 of “Next run”.
 
-## Judgment entries (G0–G5, 2026-11-20)
+## Judgment entries (G0–G6, 2026-11-20 to 2026-11-21)
 
 G0 specifies intermediate entries in DESIGN.md section 8.14. The following are
 acceptance gates for implementation. Named test filters and the focused driver
@@ -371,7 +371,7 @@ full Init proof or a multi-hour scan.
   now exercise the reviewed relations. All eight full serialized keys match
   the G4 build. [G5 dispositions](docs/reports/reviews/g5-dispositions.md)
   and [G4 verification dispositions](docs/reports/reviews/g4-verification-dispositions.md).
-- [ ] **G6. Recorder search.** The coordinator started G6 before G5 closed
+- [x] **G6. Recorder search.** The coordinator started G6 before G5 closed
   because its implementation changes only the untrusted recorder. Measure the
   port decision and rebuild for all 17 G4 recording deadlines. Each must finish
   within 240 s or have a measured limiting operation. Replay every new result
@@ -380,6 +380,17 @@ full Init proof or a multi-hour scan.
   increases above 5%. Pass recorder, replay and K negative tests. Archive both
   independent reviews and their dispositions. Publish the three strict counts,
   their deltas, planning cost and remaining limits in DESIGN §10.24.
+  Completed 2026-11-21. Sixteen of 17 formerly timed-out declarations now
+  record and replay with equal cores. Seven fit whole and seven split. Two
+  reach the cut deadline. Unit 3679 reaches the recorder memory cap while
+  reducing a recursor major. All 30 control recordings match the earlier bytes.
+  The evidence floor is 4,071 (+20), the conditional projection is 52,316
+  (+1,622, Jeffreys 95% interval 47,107–53,970), and 1,683 were actually
+  proved and joined from E (+0). The median draw costs 97.45 proof hours
+  and 127.46 h end to end, including 8.21 h of additional planning.
+  [Measurements](docs/reports/recorder-search/results.md),
+  [count](docs/reports/judgment-split/count.json) and
+  [review dispositions](docs/reports/reviews/g6-dispositions.md).
 
 ## Phase A. One theorem, end to end (naive)
 
