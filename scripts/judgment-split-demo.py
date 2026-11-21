@@ -657,9 +657,11 @@ def count_strict():
             if pub.get("verified_members"):
                 assert pub["verified_members"]==[e["address"] for e in entries]
                 assert pub["verified_names"]==pub["planned_names_from_empty"]
+                by_name = {e["name"]:e["address"] for e in entries}
                 checks = pub["target_checks"]
                 assert checks and all(c["before_basis"]=="empty" and c["conditional"] is False
-                                      and c["root"]==manifest["after_root"] for c in checks.values())
+                                      and c["root"]==manifest["after_root"] and c["address"]==by_name[name]
+                                      for name,c in checks.items())
     expected = set(design["ranked"]+design["paired_ranking"]+[22756,26605,13263])
     expected.update(i for stratum in design["strata"].values() for i in stratum["sample"])
     if set(outcomes)!=expected:
@@ -686,12 +688,15 @@ def count_strict():
     assert all(b.get("expected_key_record_sha256")==key_record for b in prior if "measured" in b)
     interfaces = {}
     for m in [b["measured"] for b in prior if "measured" in b]+[o["native"] for o in outcomes.values() if "native" in o]:
+        assert m["pieces"] and all(
+            p["cost"]["rows"]<=250000 and p["cost"]["padded_cells"]*112<=(MEMORY-1700)*1048576
+            for p in m["pieces"])
         for addresses,commitments in [(m["imports"],m["import_cores"]),(m["exports"],m["export_cores"])]:
             for addr,core in zip(addresses,commitments,strict=True):
                 if interfaces.setdefault(tuple(addr),tuple(core)) != tuple(core):
                     raise ValueError("incompatible core at a shared declaration address")
     planned_names = set()
-    cores, evidenced = set(),set()
+    available_addresses, evidenced = set(),set()
     for o in outcomes.values():
         pub = o.get("publication",{})
         names = pub.get("planned_names_from_empty",[])
@@ -700,7 +705,7 @@ def count_strict():
             addr,core = tuple(address),tuple(core)
             if interfaces.setdefault(addr,core) != core:
                 raise ValueError(f"packed plan disagrees with measured core for {name}")
-            cores.add(core)
+            available_addresses.add(addr)
             planned_names.add(name)
     planned = {i for i,r in units.items() if set(r["members"])<=planned_names}
     assert members(planned)==len(planned_names)
@@ -708,16 +713,16 @@ def count_strict():
     for b in sorted((b for b in prior if "measured" in b),key=lambda b:b["batch"]):
         m = b["measured"]
         ids = set(b["indices"])
-        if all(tuple(c) in cores for c in m["import_cores"]) and all(
+        if all(tuple(a) in available_addresses for a in m["imports"]) and all(
                 set(graph[i]) <= evidenced|ids for i in ids):
             assert len(m["export_cores"]) == members(ids)
-            cores.update(map(tuple,m["export_cores"]))
+            available_addresses.update(map(tuple,m["exports"]))
             evidenced.update(ids)
     for i in sorted(successes-evidenced):
         m = outcomes[i]["native"]
-        if all(tuple(c) in cores for c in m["import_cores"]) and set(graph[i])<=evidenced:
+        if all(tuple(a) in available_addresses for a in m["imports"]) and set(graph[i])<=evidenced:
             assert len(m["export_cores"]) == len(units[i]["members"])
-            cores.update(map(tuple,m["export_cores"]))
+            available_addresses.update(map(tuple,m["exports"]))
             evidenced.add(i)
     proved = {tuple(a) for o in outcomes.values()
               for a in o.get("publication",{}).get("verified_members",[])}
