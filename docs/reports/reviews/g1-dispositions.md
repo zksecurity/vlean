@@ -16,12 +16,13 @@ projection from its argument. The kernel reported `(kernel) invalid projection`
 on `x.1`. At the same pinned version, `Nonempty.{1} Prop` elaborated and
 `Nonempty.{1} Type` failed the argument-universe check.
 
-The committed implementation is partial. At 0cc5606 the joint native test
+At the initial stop (0cc5606) the implementation was partial. The joint native test
 command passed 65 tests with zero failures. The independent Python vector
 checker reported `86 cases, 164 fields, 0 mismatching cases`. The new
 replay round trips and mutation tests had not been written. No G1 corpus
 comparison, release workspace regression, or key-pin result was obtained.
-The circuit intake refuses extended boundary certificates.
+The circuit intake at that commit refused all extended boundary certificates.
+The native evidence below and DESIGN §8.14.4 record the results after resumption.
 
 ## Design review at f139d6a
 
@@ -80,7 +81,7 @@ copied byte-for-byte from target/g-run/g0-verification.md at c7c4ab5.
 | Finding | Disposition |
 |---|---|
 | S1 and X.1. Numeric assignments | Section 5.1 now flags the judgment case for revision. Section 8.14.1 records the arbitrary-root Nonempty counterexample. Sections 4 and 6.2 of the catalog state the parametric argument for unsplit typing. |
-| S2. Hidden interfaces | R1 in §8.14.3 existentially quantifies the derivation and its finite valid declaration basis in the common environment, including every primitive and block interface it uses. This proposal awaits the owner. |
+| S2. Hidden interfaces | R1 in §8.14.3 existentially quantifies the derivation and its finite valid declaration basis in the common environment, including every primitive and block interface it uses. Decision 95 adopted R1. |
 | P1.1 and P1.2. Rank and bridge | The G2 gate now requires positive and negative export-rank tests including slots behind a closed subtree. G1 currently walks even the closed subtrees separately. Native rank-order and carried-type slot tests remain due. |
 | P1.3. Block exclusion | 84f0793 checks admitted block-member slot kinds and explicit seals. The native direct-block fixture tests both directions. Staged and nested coverage remains due. The G2 gate names all three. |
 | P1.4–P1.6. Split outputs | The native suite compares final declaration triples and export roots for cuts of all five kinds. It includes a cut in an axiom's statement, a theorem and definitions. The G3 gate now requires a theorem-statement cut, a universe parameter in the opening and positive axiom accounting inside an imported Check region. Those additional native cases are outstanding. |

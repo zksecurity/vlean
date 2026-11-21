@@ -2383,7 +2383,11 @@ checkers gave byte-identical results. SHA-256 of the complete stdout was
 770a502467094642a1985a7c5b0cf0c044678abb564eab788c606605bcabe79b for Std and
 d90509b1dc572c0a0a0428d73aa50aa61164cd8ceb6ecf1c90c80ba968d05250 for Init.
 The old step-9 files use the preceding hashing epoch. Both v3 binaries gave
-identical refusals on all 1,563 retained files. The current four-key report
+identical refusals on all 1,563 retained files. Both accepted all 29 retained
+v3 certificates from the selected S1 certificates and the final S2 theorem
+corpus, with identical output (SHA-256
+86ac17be4982a34d529115222836d38e226887f790776fca890740aa4b45729e).
+The current four-key report
 reproduced the pinned file byte for byte (SHA-256
 ae8946cd4b062761d693f94d964c5d6fed626055833fd966ba501e76b112bf82).
 
