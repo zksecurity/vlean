@@ -179,9 +179,10 @@ exec /usr/bin/systemd-run -p "RuntimeMaxSec=$remaining" "$@"
         assert status["address"]==entry["address"] and status["root"]==manifest["after_root"]
         rec.setdefault("target_checks",{})[entry["name"]] = status
         rec["verifier_result"] = status
-    rec["proof_sha256"] = hashlib.sha256((run/"final.proof").read_bytes()).hexdigest()
-    rec["verified_names"] = [e["name"] for batch in manifest["batches"] for e in batch]
-    rec["verified_members"] = [e["address"] for batch in manifest["batches"] for e in batch]
+        if "verified_members" not in rec:
+            rec["proof_sha256"] = hashlib.sha256((run/"final.proof").read_bytes()).hexdigest()
+            rec["verified_names"] = [e["name"] for batch in manifest["batches"] for e in batch]
+            rec["verified_members"] = [e["address"] for batch in manifest["batches"] for e in batch]
     return rec
 
 
@@ -331,17 +332,26 @@ def hard_cases(folder, indices, recorded=None, resume=False):
             else:
                 publication_result = publication(job,INIT,coverage,names,targets,250000,1200,expand)
             archive_manifest(job,passing,publication_result)
+            shared = "publication-"+job.name+".json.gz" if len(passing)>1 else None
+            if shared:
+                save(REPORT/shared,publication_result)
             for i in passing:
-                if units[i]["name"] in publication_result.get("unavailable_targets",[]):
-                    outcomes[i]["publication"] = {k:v for k,v in publication_result.items()
-                                                  if k not in ("verified_members","verified_names")}
-                    outcomes[i]["publication"]["limiting_operation"] = "strict dependency selection"
+                if shared:
+                    outcomes[i]["publication_file"] = shared
                 else:
                     outcomes[i]["publication"] = publication_result
+                name = units[i]["name"]
+                if name in publication_result.get("target_checks",{}):
+                    outcomes[i]["publication_status"] = "strictly verified from empty"
+                else:
+                    outcomes[i]["publication_status"] = "unverified"
+                    outcomes[i]["limiting_operation"] = (
+                        "strict dependency selection" if name in publication_result.get("unavailable_targets",[])
+                        else publication_result.get("limiting_operation","target verification"))
         for i in group:
             u = outcomes[i]
             save(REPORT/f"unit-{i}.json",u)
-            print(i,u["classification"],u.get("publication",{}).get("limiting_operation",u.get("limiting_operation")),flush=True)
+            print(i,u["classification"],u.get("publication_status","unverified"),u.get("limiting_operation",""),flush=True)
     save(REPORT/"hard-recording.json",recorder)
 
 
@@ -551,6 +561,9 @@ def count_strict():
     sample = read(REPORT/"sample.json.gz")
     outcomes = {int(i):o for i,o in sample["units"].items()}
     outcomes.update({o["index"]:o for path in REPORT.glob("unit-*.json") if (o:=read(path))})
+    for o in outcomes.values():
+        if "publication_file" in o:
+            o["publication"] = read(REPORT/o["publication_file"])
     expected = set(design["ranked"]+design["paired_ranking"]+[22756,26605,13263])
     expected.update(i for stratum in design["strata"].values() for i in stratum["sample"])
     if set(outcomes)!=expected:
