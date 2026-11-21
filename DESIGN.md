@@ -6895,6 +6895,91 @@ declaration count also needs every prerequisite and the actual padded
 cost of each K. Each shared blocker is counted once when drawing a
 scenario and can exclude many dependent declarations. [Earlier per-unit census](docs/reports/judgment-census/coverage.md).
 
+**Measured units.** The 102-unit native campaign took 84.78 minutes wall
+time including lock waits. The first 48 used three recorder workers and
+the remaining 54 used five. All had the same per-unit limits. The three
+target demonstrations bring the total screened to 105, including one
+historical first-pass success in the companion ranking. The table counts
+admission units. Fit includes glue-back and prune-table sizing for cuts.
+
+| Selection | Units | Fit whole | Split and fit | Recorder 240 s | Cut search 120 s |
+|---|---:|---:|---:|---:|---:|
+| Union of the two top-30 rankings | 58 | 46 | 6 | 3 | 3 |
+| Prior whole success, draw from 2,705 | 12 | 12 | 0 | 0 | 0 |
+| Prior large success, draw from 24 | 12 | 0 | 9 | 3 | 0 |
+| Prior failure under 60 s, draw from 1,127 | 12 | 4 | 1 | 7 | 0 |
+| Prior failure at least 60 s, draw from 157 | 8 | 4 | 0 | 4 | 0 |
+| Three named hard targets | 3 | 0 | 3 | 0 | 0 |
+| **Total** | **105** | **66** | **19** | **17** | **3** |
+
+The S3 top 30 alone gave 29 whole fits and one cut deadline. The companion
+top 30 gave 18 whole fits, six split fits, three recorder deadlines and
+three cut deadlines. No screened unit exhausted its raised live-row or
+private-memory cap, demonstrated an indivisible over-budget rule, exceeded
+the inductive-block budget, or failed for another cause. The first-pass
+capped population contains 4,049 theorems and 24 definitions. The 605
+inductive blocks passed the first-pass recorder.
+
+The 17 recorder deadline indices were 3564, 3566, 3679, 4275, 4285,
+4321, 5052, 7249, 7993, 17648, 18841, 24665, 34333, 46862, 50717,
+50785 and 56673. They need more recording time or cheaper recorder search
+before their piece sizes can be established. The three cut deadlines were
+7302 (385,872 source rows), 18394 (538,877) and 24423 (324,141). The last
+complete iteration reported 263,296, 444,721 and 264,764 remaining rows.
+The record for 18394 includes a second 120 s screen with the revised cutter.
+Longer or cheaper cut search would establish the next result for these
+three. No observed failure establishes a need for a new judgment kind.
+[Per-unit observations, caps, peers and elapsed times](docs/reports/judgment-split/sample.json.gz).
+
+**Strict coverage.** Current replay and fit evidenced **4,051 of 59,979**
+declarations. The union of the packed prefix and the two current hard plans
+contains 4,026. Another 25 have compatible available import cores and a
+measured fitting admission. Fifty-six further local fits still lack a
+confirmed prerequisite. The evidenced count is 33,346 below the historical
+S2 projection and 33,613 below the S3 first-pass projection. Those broader
+figures use historical singleton rows, estimated costs and syntactic edges.
+The evidence index records the distinct status of every public member's unit.
+[Full evidence index](docs/reports/judgment-split/evidence-index.ndjson.gz).
+
+The median **projected** count is **50,694 of 59,979** (84.52%), an increase
+of 13,297 against S2 and 13,030 against S3. The 95% conditional predictive
+interval is **46,304–52,149** in 1,000 draws. Giving members of the same
+namespace a shared outcome within each stratum (first two name components,
+or the module prefix before `.0.` for private names) gives a median
+of 51,497 and an interval of 47,717–52,875 in 500 draws. Of 3,969 capped
+units outside the individual screen, nine have packed evidence and 3,960
+remain unmeasured. Under the same graph and first-pass assumptions, setting
+all unmeasured outcomes to fail gives 40,794. Setting them all to fit gives
+54,515. The observed recorder deadlines alone then block 5,382 names, and
+the cut deadlines alone block 213, with 131 in both closures.
+
+On the historical modelling basis the successive closures are 37,664
+(first pass), 40,104 (whole admissions after row or memory caps), 40,146
+(also after a first-pass recorder deadline), 40,760 (additional packed
+prerequisites) and 40,794 (also the measured splits). This order attributes
+34 additional names to measured splits after their packed prerequisites
+are included. Changing the order changes marginal contributions because
+blockers are shared. Earlier cap type identifies the retry cohort. Both
+the recorder and its deadlines changed. [Count, input hashes and attribution](docs/reports/judgment-split/count.json).
+
+**Cost estimate.** The representative median draw repacks ready admissions
+under the same row and memory ceilings, preserves whole inductive blocks,
+and places split units in their own logical admissions. Costs of unsampled
+successful retries are drawn from successful peers in their stratum. Nine
+units measured only inside packed groups need singleton cost donors for
+this forecast. Summed singleton costs approximate ordinary packed stores.
+The estimated 1,538 logical batches need **5,303 proofs** across 1,654 K, 1,654
+Link, 1,653 binary Join and 342 unary Join including Rearranges. Section
+10.19's machine timings give **61.83 proof hours**. Including certificate
+generation, placement, worker overhead and publication gives **85.78 hours**.
+The additional planning allowance uses the 35.11 s, 300-unit strict slice,
+1.60 hours of estimated cut and glue work and 6.69 hours of recorder search
+above the historic row charge. Repeated search in speculative packed trials
+and unobserved proof-only edges remain sources of uncertainty. This estimate
+covers the reachable declarations in the sampled scenario. A time to a
+59,979-member root requires recordings and fits for today's unresolved
+classes. [Machine calibration](docs/reports/judgment-split/planning-300.json).
+
 ## 11. Witness generation
 
 ```

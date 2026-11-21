@@ -685,12 +685,13 @@ def count_strict():
     whole = {i for i in successes if len(outcomes[i]["native"]["pieces"])==1}
     current_whole = closed((baseline-set(outcomes))|whole)
     prior_deadlines = {i for i in whole if units[i]["sub_class"]=="wall-seconds"}
-    counted = baseline-set(outcomes)
+    counted = baseline-(set(outcomes)-whole)
     attribution = {}
     for label, additional in [
             ("first_pass",set()),("whole_after_row_or_memory_cap",whole-prior_deadlines),
-            ("whole_after_recorder_deadline",prior_deadlines),("measured_split",successes-whole),
-            ("additional_current_packed_evidence",evidenced)]:
+            ("whole_after_recorder_deadline",prior_deadlines),
+            ("other_current_packed_evidence",evidenced-successes),
+            ("measured_split",successes-whole)]:
         counted |= additional
         attribution[label] = members(closed(counted))
     def outcome_class(o):
@@ -702,6 +703,11 @@ def count_strict():
     classified = collections.defaultdict(list)
     for i,o in sorted(outcomes.items()):
         classified[outcome_class(o)].append(i)
+    all_units = set(units)
+    blocked_if_others_fit = {
+        label:59979-members(closed(all_units-(set(indices)-fixed)))
+        for label,indices in classified.items()
+        if any(i not in fixed for i in indices)}
     # Compress equal blocker sets. Every shared failed ancestor blocks its
     # entire downstream closure in a draw.
     strata = {}
@@ -840,13 +846,18 @@ def count_strict():
                   projected=predicted,conditional_95_predictive_interval=[predictions[25][0],predictions[974][0]],
                   static_upper_all_untried_fit=sum(weights.values()),projected_cost=projected_cost,
                   namespace_sensitivity=dict(median=clustered[250],interval=[clustered[12],clustered[487]]),
-                  current_interface_addresses=len(interfaces),untried_capped=len(ids),
+                  current_interface_addresses=len(interfaces),untried_capped=len(set(ids)-fixed),
+                  outside_individual_screen=len(ids),packed_without_individual_screen=sorted(set(ids)&fixed),
                   class_indices=classified,conditional_attribution=attribution,
+                  blocked_by_class_if_all_others_fit=blocked_if_others_fit,
                   evidence_by_declarations=coverage_reasons,
+                  current_prefix_members=members(prefix_ids),
+                  union_of_prefix_and_plans=members(prefix_ids|planned),
                   evidenced_in_hard_plans=members(planned),actually_proved_joined_init=len(proved),modeled_with_measured_blockers=members(measured_graph),
                   modeled_with_whole_recoveries=members(current_whole),classes=dict(collections.Counter(o["classification"] for o in outcomes.values())),
                   repacked_measured_scenario=estimate_cost(groups),
-                  stratum_counts={s:dict(unsampled=len(p),success=x,drawn=n) for s,(p,x,n) in strata.items()})
+                  stratum_counts={s:dict(unsampled=len(p),known_packed=len(set(p)&fixed),
+                                         success=x,drawn=n) for s,(p,x,n) in strata.items()})
     save(REPORT/"count.json",result)
     print(json.dumps({k:v for k,v in result.items() if k!="evidenced_units"}))
 
