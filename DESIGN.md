@@ -1458,8 +1458,9 @@ The kernel proof states that validity of the exhibited triples in `imports`
 implies validity of the exhibited triples under `exports`. Section 7.2’s “valid core”
 uses this meaning (Appendix C). A rank-zero judgment supplies the same catalog
 premise as a local provider. Substituting its assumed finite derivation gives
-the ordinary unsplit derivation of each declaration admission; the catalog
-soundness argument then establishes declaration validity. It mentions no tree root and no position in a tree.
+a finite derivation of each admission, with local slot witnesses as in
+§8.14.3. The induction there gives declaration validity. K's statement has
+no tree positions.
 
 ### 8.12 AIR inventory and budget
 
@@ -2265,6 +2266,46 @@ step at each specialization. Typed conversion has its own substitution
 argument and existing metatheoretic assumptions. Nothing here establishes a
 new proof of lean4lean's admitted lemmas.
 
+**Catalog induction with local slot witnesses.** Fix a common interpretation
+of the valid basis and proceed upwards in the substituted tree. Each leaf
+supplies the facts of its chosen interface and valid axiom bound. At a
+junction the producer's judgment has the same kind, offsets, represented
+operands and structural locals as the consumer's premise. The induction
+hypothesis therefore applies at precisely the consumer's symbolic parameter
+interpretation. An ordinary node uses its own checked local store, its
+structural premises and these hypotheses. The catalog's per-rule argument
+gives its conclusion. An admission still checks its own type, complete value
+and axiom union using its own slots. These facts establish the three clauses
+of declaration validity. This is a semantic induction on a finite catalog
+derivation; it uses no global functional map from addresses to slot records.
+
+**Single-store realization.** For cuts of one recorded derivation the
+original certificate is such a realization. More generally, at junctions
+where slot witnesses needed for the same syntax agree, rename the slots
+and translate syntax bottom-up. Share a variable with the same structural
+key at each positive id equality forced by the rules. Optional premises
+made redundant by an equality may be omitted. Abs already checks that a
+successfully closed subject has no remaining occurrence at or above the
+binder level. Keep exclusions and negative membership checks inside their
+original, uncut block admissions. Recompute attributes in the chosen store,
+retaining the admitting piece's dependency bounds, and place consumers after
+the producers in rank order. The new edges can then be ordinary local
+premises. The G1 disjoint-store experiment in §8.14.4 checks one such case.
+
+Decision 52 permits two restored nested-recursor interfaces at the same
+address, with different but equivalent universe spellings. Suppose the
+producer obtains a check-const premise from the first interface and the
+consumer obtains another check-const premise for the same expression id
+from the second. Literal substitution can require one slot to carry two
+different type ids. Keeping separate slots loses the required id match.
+This obstructs direct splicing. No counterexample to the existence of
+another ordinary certificate for the final declaration core is known here.
+The missing argument would have to transport the necessary typing,
+directed reduction and equality premises across the different interfaces,
+preserving the admitting piece's axiom bound. The abstract induction above
+does not establish that stronger representation theorem. The G3 cutter
+starts from a single recorded derivation and has its original slot witnesses.
+
 **Alternative R2.** Keeping the numeric validity predicate requires justification of a
 data branch at every assignment at which it is used. Requiring a universally
 positive level is a conservative option. The counts below are occurrences
@@ -2322,6 +2363,15 @@ control replay the cases in §8.14.1. Native replay refuses the data field in
 proof mode. The historical Lean experiment separately checked its refusal at
 u=0. Seventeen native source mutations each failed their selected test.
 [Check and test table](docs/reports/reviews/g1-dispositions.md).
+
+In a separate native experiment, the throughDelta producer and consumer
+had disjoint expression, level, array, slot and axiom-set ids. The join
+matched imported cores, mapped structural keys, raised consumer ranks and
+replayed red-delta from producer slot 704 using consumer slot 1. The local
+premise edge was rank 7 to 9 and the admission rank was 11. The producer's
+singleton core matched the independent Python encoding. Both ordinary and
+glued declaration roots were
+262c0ea44cf5218040a747e7478323812be23173321002761967d3b3022d8938.
 
 For the corpus regression, the pre-G1 v3 emitter regenerated the 1,022 pinned
 Std indices and the 544 passing Init shard-0/100 units. The Std manifest

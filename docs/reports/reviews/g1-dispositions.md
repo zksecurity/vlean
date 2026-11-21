@@ -222,3 +222,18 @@ Rank-zero imports cannot satisfy a strict earlier admission rank. Removing
 only this redundant lookup is consequently an equivalent mutation on reachable
 replay states. The test for the strict ordering and authorization is reported
 above. Imported-slot presence is independently enforced by Boundary::new.
+
+## Final committed-code review at f958955
+
+[Unedited final review](g1-final-native-review.md).
+
+| Finding | Disposition |
+|---|---|
+| F1 | Sections 8.11 and rules §10 now specify the finite derivation with local slot witnesses. Section 8.14.3 states the induction on this derivation and the separate single-store construction for compatible witnesses. |
+| F2 | Section 8.14.3 records the incompatible nested-recursor type witnesses allowed by decision 52. Neither literal replacement nor semantic validity proves the existence of a different ordinary one-store certificate in this case. The final reviewer found no counterexample to that existence statement. This is an open representation obligation for the stronger reading of the owner's criterion. |
+| F3 | The filtered split-and-glue fixtures use common ids except for the structural-local fixture. An additional native experiment independently renumbered every store, including the slot for propAlias, and restored the red-delta provider using a structural map and shifted ranks. Section 8.14.4 records the result. G3 must exercise this in its own cutter. |
+| F4 | Row 95 is now in Appendix A and contains both owner quotations. Row 94 contains the original quotation. Its elaboration is marked as drafting in §8.14. |
+| F5 | The focused q−1/q/q+1 fixture measures replay's rank boundary. Reordering or raising ranks for actual planner cuts is a G3 measurement. |
+| F6 | Declaration and recursor RHS cases exercise the earlier store closedness check. Structural digest and bldigest directly exercise rejection by the closed hasher. The new template checks run before structural joins. G2 must test its actual hash bus constraints. |
+| F7 | At 1539bd4 the seal-only negative separately triggered the explicit seal guard. Single mutations 1 and 2 each failed their named test. |
+| N1–N4 | Empty encodings have one interpretation each. K intake at 934282f allows extended declaration-only inputs. The certificate test checks the catalog against the enum. Rules §6 distinguishes direct premises from Infer through ProjResult. |

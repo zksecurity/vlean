@@ -301,7 +301,7 @@ full Init proof or a multi-hour scan.
   and the default native verifier accepts the theorem. Check mismatched before
   openings, interrupted jobs, strict-publication and conditional-policy negatives.
   Compare all three core fields to the unsplit result for every split
-  declaration. Glue the cutter’s pieces back into a certificate and replay each glued admission. Include a polymorphic cut mentioning a universe parameter,
+  declaration. Glue the cutter’s pieces back into a certificate and replay each glued admission. Include disjoint local stores, different slot ids for one imported core, and a rank shift. Include a polymorphic cut mentioning a universe parameter,
   a definition, a cut in a theorem statement and a theorem whose imported
   Check region uses an axiom. Verify its final axiom set.
 - [ ] **G4. Focused demonstrations and strict Init count.** Add a repeatable

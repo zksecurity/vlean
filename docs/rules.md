@@ -2792,9 +2792,7 @@ for the consumer's rank-zero judgment leaf. The interpretation preserves
 structural locals and the two pieces' valid declaration interfaces at each
 address. Ranks witness local decreases; the composed tree needs only
 well-foundedness. Ordinary rule checks apply identically to both provider
-sources. After all such substitutions, a declaration admission has the
-ordinary boundary-free judgment derivation to which the catalog argument
-applies. Only declarations may remain in a published root.
+sources. After substitution there is a finite catalog derivation with local slot witnesses and no judgment assumptions. DESIGN §8.14.3 gives the induction and the separate conditions for realizing it in a single store. Only declarations may remain in a published root.
 
 **Declaration import rows** (section 8.11). Each row looks up `Slot(c, kind, u, t, v)`, holds a core and its
 opened fields (address, info, axiom-set digest, and the info's fields per `docs/hashing.md`), and
