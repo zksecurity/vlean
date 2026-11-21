@@ -1367,6 +1367,15 @@ pub(crate) fn build(
     certificate: &Certificate,
     vk: &MultiStarkVerifyingKey<SC>,
 ) -> Result<(Traces, interactions::LookupCounts)> {
+    build_with(circuit, certificate, vk, |_, _, _| ())
+}
+
+pub(crate) fn build_with(
+    circuit: &KernelCircuit,
+    certificate: &Certificate,
+    vk: &MultiStarkVerifyingKey<SC>,
+    edit: impl FnOnce(&mut BTreeMap<String, Vec<Inputs>>, &mut Records, &mut BTreeMap<String, Vec<F>>),
+) -> Result<(Traces, interactions::LookupCounts)> {
     let cert = normalize::certificate(certificate.clone())?;
     let hashes = Hashes::build(&cert)?;
     let mut witness = Witness::default();
@@ -1374,6 +1383,7 @@ pub(crate) fn build(
     witness.stores(&cert, &hashes)?;
     witness.rules(&cert, &singletons, &hashes)?;
     witness.boundaries(&cert, &hashes)?;
+    edit(&mut witness.rows, &mut witness.records, &mut witness.public);
 
     let mut traces = witness.collect(circuit);
     let counts = interactions::collect_lookups(vk, &traces);
