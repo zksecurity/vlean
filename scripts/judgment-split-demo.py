@@ -642,7 +642,7 @@ def estimated_cells(rows, expressions):
     return 1000000+160*rows+256*expressions
 
 
-def packing(available, graph, units, outcomes, model_percent):
+def packing(available, graph, units, outcomes, model_percent, singleton_percent=None):
     import collections
     import heapq
 
@@ -675,13 +675,18 @@ def packing(available, graph, units, outcomes, model_percent):
             while preferred or ready:
                 i = heapq.heappop(preferred if preferred else ready)
                 n,e,cells = work[i]
-                if rows+n>250000 or max(cells,model(rows+n,expressions+e))>cell_limit:
+                charged = max(largest,cells,model(rows+n,expressions+e))
+                if not batch and singleton_percent is not None:
+                    # No interning across declarations in a one-unit batch.
+                    charged = cells or (estimated_cells(n,e)*singleton_percent+99)//100
+                if rows+n>250000 or charged>cell_limit:
                     deferred.append(i)
                     continue
                 batch.append(i)
                 rows += n
                 expressions += e
                 largest = max(largest,cells)
+                batch_cells = charged
                 for user in users[i]:
                     waiting[user] -= 1
                     if not waiting[user]:
@@ -689,7 +694,7 @@ def packing(available, graph, units, outcomes, model_percent):
             if not batch:
                 raise ValueError(f"no fitting ready unit among {deferred}")
             imports = {dep for i in batch for dep in graph[i]}-set(batch)
-            groups.append(dict(rows=rows,cells=[max(largest,model(rows,expressions))],
+            groups.append(dict(rows=rows,cells=[batch_cells],
                                imports=len(imports)))
             ready = deferred
             heapq.heapify(ready)
@@ -928,12 +933,12 @@ def count_strict(check=False, historical=False):
         if mask>=0:
             weights[mask] += len(units[i]["members"])
     rng = random.Random(design["seed"]+1)
-    def predictive(draw_rng, prior):
+    def predictive(draw_rng, prior_shape):
         draws = []
         for _ in range(1000):
             missing = 0
             for pop,x,n in strata.values():
-                probability = draw_rng.betavariate(x+prior,n-x+prior)
+                probability = draw_rng.betavariate(x+prior_shape,n-x+prior_shape)
                 for i in pop:
                     if draw_rng.random()>probability:
                         missing |= 1<<ids[i]
@@ -980,9 +985,16 @@ def count_strict(check=False, historical=False):
             singleton_rows=singleton_rows,singleton_terms=singleton_terms,forecast_estimate=forecast))
     forecast_ratios = [b["measured_cells"]/b["forecast_estimate"] for b in calibration_batches]
     layout_ratios = [b["measured_cells"]/b["packed_estimate"] for b in calibration_batches]
+    singleton_ratios = []
+    for observation in outcomes.values():
+        if "native" in observation:
+            source = observation["native"]["unsplit"]
+            layout = source["cost"]
+            singleton_ratios.append(layout["padded_cells"]/estimated_cells(layout["rows"],source["terms"]))
+    singleton_percent = round(100*statistics.median(singleton_ratios))
     packed_percent = round(100*statistics.median(forecast_ratios))
     layout_percent = round(100*statistics.median(layout_ratios))
-    groups = packing(measured_graph,graph,units,costs,packed_percent)
+    groups = packing(measured_graph,graph,units,costs,packed_percent,singleton_percent)
     predicted,missing = predictions[500]
     allowed = {i for i,m in ancestors.items() if m>=0 and not m&missing}
     assert members(allowed)==predicted
@@ -1004,13 +1016,13 @@ def count_strict(check=False, historical=False):
                 if job["stage"]=="join" and job["index"] in prunes and job["created"]:
                     measured_prunes[(pub["proof_sha256"],job["index"])] = job["seconds"]
     prune_seconds = statistics.median(measured_prunes.values()) if measured_prunes else 18.6
-    projected_cost = estimate_cost(packing(allowed,graph,units,imputed,packed_percent),prune_seconds)
+    projected_cost = estimate_cost(packing(allowed,graph,units,imputed,packed_percent,singleton_percent),prune_seconds)
     # These nine units were seen inside ordinary batches. Vary only their
     # donors to measure the effect of imputing a split or a large singleton.
     donor_rng = random.Random(design["seed"]+2)
     whole_donors = {i:donor_rng.choice(sorted(whole)) for i in missing_costs}
     alternate = {**imputed,**{i:outcomes[d] for i,d in whole_donors.items()}}
-    sensitivity = estimate_cost(packing(allowed,graph,units,alternate,packed_percent),prune_seconds)
+    sensitivity = estimate_cost(packing(allowed,graph,units,alternate,packed_percent,singleton_percent),prune_seconds)
     projected_cost["packed_only_donors"] = packed_donors
     projected_cost["whole_donor_sensitivity"] = dict(donors=whole_donors,
         proofs=sensitivity["proofs"],proving_hours=sensitivity["proving_hours"],rule_rows=sensitivity["rule_rows"])
@@ -1034,8 +1046,8 @@ def count_strict(check=False, historical=False):
     projected_cost["cut_search_and_glue_hours"] = cut_seconds/3600
     projected_cost["excess_singleton_recording_hours"] = recorder_excess/3600
     projected_cost["planning_and_pipeline_hours"] = projected_cost["planning_pipeline_hours_excluding_cut_search"]+extra_planning
-    # The G4 packed prefix measurements typically used 1.30–1.45 times
-    # the static estimate. Measured singleton and split piece cells stay exact.
+    # Reproduce the verifier's G4 sensitivity with the original singleton
+    # policy. The central forecast above treats one-unit batches separately.
     calibrated = {}
     for scale in sorted({100,130,layout_percent,145}):
         cost = estimate_cost(packing(allowed,graph,units,imputed,scale),prune_seconds)
@@ -1048,7 +1060,8 @@ def count_strict(check=False, historical=False):
         minimum=min(forecast_ratios),maximum=max(forecast_ratios),
         packed_layout_percent=layout_percent,packed_layout_median=statistics.median(layout_ratios),
         packed_layout_minimum=min(layout_ratios),packed_layout_maximum=max(layout_ratios),
-        batches=calibration_batches)
+        singleton_percent=singleton_percent,measured_singletons=len(singleton_ratios),
+        singleton_median=statistics.median(singleton_ratios),batches=calibration_batches)
     def namespace(i):
         name = units[i]["name"]
         return name.split(".0.")[0] if name.startswith("_private.") else ".".join(name.split(".")[:2])
