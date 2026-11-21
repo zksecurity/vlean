@@ -36,3 +36,8 @@ three load averages at dispatch and the end-to-end time including replay.
 | 55500 | 0.00021 | 0.00016 | 13 | 13 |
 | 55600 | 0.00043 | 0.00034 | 34 | 34 |
 | 56600 | 0.00102 | 0.00076 | 50 | 50 |
+
+A separate run saved the emitted certificate bytes for every control. All 30
+matched the stored pre-G6 files byte for byte. The comparison includes the
+24 checked-in fixtures and the six G4 worker outputs.
+[File paths and SHA-256 pairs](control-certificates.ndjson).
