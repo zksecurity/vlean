@@ -2507,7 +2507,12 @@ at the defeq-red consumer. Negative certificate tests exercise conditional
 projection, carried types and slot scope. Trace mutations rebuild hash
 and range tables and provider counts after changing openings. An inventory fingerprint detects changes to registered equations and interactions
 in the affected tables, including the two seal groups. Behavioral mutation checks
-use concrete invalid traces. The annotated test table
+use concrete invalid traces. After decision 98, concrete rejected matrices
+give a nonzero residual at every one of the 733 nonconstant equations and
+all 992 interaction slots across the 27 affected AIRs. The remaining equation
+is a literal zero in the imports VK. A residual demonstrates the particular
+witness fails at that index. Separate one-line source deletions test whether
+a weaker circuit accepts the witness. The annotated test table
 and the scope of each check are in the [G2 dispositions](docs/reports/reviews/g2-dispositions.md).
 
 The positive control for declaration occurrences admits the same PhaseA baseP

@@ -128,10 +128,11 @@ fn check(cert: &Certificate) -> Result<CheckedBatch, Error> {
         return native;
     }
     let batch = native.as_ref().unwrap();
-    let traces = circuit
+    let mut traces = circuit
         .traces(cert, vk)
         .expect("kernel trace for positive replay case");
     engine().debug(&circuit.airs(), &proving_ctx(&traces));
+    coverage::probe_cells(circuit, vk, &mut traces);
     for (index, digest) in [
         (IMPORTS_AIR, batch.import_chain),
         (EXPORTS_AIR, batch.export_root),
@@ -478,6 +479,30 @@ fn assert_bus_imbalance(
 fn conditional_core(kind: u64, left: hash::Digest, right: hash::Digest) -> vlean_cert::Digest {
     let ai = hash::judgment(kind, 0, 0, &left, &right).unwrap();
     hash::to_u32s(&hash::core(&ai.address, &ai.info, &crate::axiom::empty()))
+}
+
+#[test]
+fn judgment_boundary_closed_literal_bridges() {
+    use judgment_boundary::{add_expr, fact, mixed};
+    use vlean_cert::{ImportEntry, JudgmentKind};
+    let (mut c, _) = emit(PHASE, &["baseP"]);
+    for (node, digest) in [
+        (
+            ExprNode::Nat { digits: vec![17] },
+            hash::expr_nat("17").unwrap(),
+        ),
+        (
+            ExprNode::Str { value: "α".into() },
+            hash::expr_str("α").unwrap(),
+        ),
+    ] {
+        let id = add_expr(&mut c, node, 0, 0, 0, 0);
+        mixed(&mut c).imports.push(ImportEntry::Judgment {
+            opening: fact(JudgmentKind::DefEq, id, id),
+            core: conditional_core(4, digest, digest),
+        });
+    }
+    check(&c).unwrap();
 }
 
 #[test]
