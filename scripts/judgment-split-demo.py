@@ -638,7 +638,7 @@ def save_sample(folder, results, recorder, finished=None):
          total_wall_seconds_including_lock_waits=end-started.timestamp()))
 
 
-def packing(available, graph, units, outcomes):
+def packing(available, graph, units, outcomes, model_percent):
     import collections
     import heapq
 
@@ -648,7 +648,7 @@ def packing(available, graph, units, outcomes):
     cell_limit = (MEMORY-1700)*1048576//112
 
     def model(rows, expressions):
-        return 1000000+160*rows+256*expressions
+        return ((1000000+160*rows+256*expressions)*model_percent+99)//100
 
     def pack_ordinary(indices):
         # Like the planner's estimate path, prefer newly released dependents
@@ -764,7 +764,7 @@ def estimate_cost(groups, prune_seconds):
                 proving_hours=proof_s/3600,planning_pipeline_hours_excluding_cut_search=wall_s/3600)
 
 
-def count_strict(check=False):
+def count_strict(check=False, historical=False):
     import collections
     import random
     import statistics
@@ -773,6 +773,7 @@ def count_strict(check=False):
     sample = read(REPORT/"sample.json.gz")
     outcomes = {int(i):o for i,o in sample["units"].items()}
     outcomes.update({o["index"]:o for path in REPORT.glob("unit-*.json") if (o:=read(path))})
+    recorder_report = ROOT/"docs/reports/recorder-search"
     key_record = expected_key_record()
     for o in outcomes.values():
         if o.get("native") and o.get("expected_key_record_sha256")!=key_record:
@@ -923,18 +924,19 @@ def count_strict(check=False):
         if mask>=0:
             weights[mask] += len(units[i]["members"])
     rng = random.Random(design["seed"]+1)
-    predictions = []
-    for _ in range(1000):
-        missing = 0
-        for pop,x,n in strata.values():
-            # Conditional predictive interval, exchangeable Bernoulli outcomes
-            # in each cap stratum with a Jeffreys prior on its success rate.
-            probability = rng.betavariate(x+.5,n-x+.5)
-            for i in pop:
-                if rng.random()>probability:
-                    missing |= 1<<ids[i]
-        predictions.append((sum(w for mask,w in weights.items() if not mask&missing),missing))
-    predictions.sort()
+    def predictive(draw_rng, prior):
+        draws = []
+        for _ in range(1000):
+            missing = 0
+            for pop,x,n in strata.values():
+                probability = draw_rng.betavariate(x+prior,n-x+prior)
+                for i in pop:
+                    if draw_rng.random()>probability:
+                        missing |= 1<<ids[i]
+            draws.append((sum(w for mask,w in weights.items() if not mask&missing),missing))
+        return sorted(draws)
+    predictions = predictive(rng,.5)
+    uniform = predictive(random.Random(design["seed"]+1),1)
     # Some prerequisites were measured inside executable packed groups only.
     # Their membership is known, but a missing singleton cost needs a donor
     # for the independent repacking forecast.
@@ -946,7 +948,15 @@ def count_strict(check=False):
         donor = rng.choice(sorted(successes))
         packed_donors[i] = donor
         costs[i] = outcomes[donor]
-    groups = packing(measured_graph,graph,units,costs)
+    # Calibrate packed estimates from actual G4 prefix trace layouts.
+    prefix_ratios = []
+    for batch in prior:
+        if "measured" in batch:
+            source = batch["measured"]["unsplit"]
+            cost = source["cost"]
+            prefix_ratios.append(cost["padded_cells"]/(1000000+160*cost["rows"]+256*source["terms"]))
+    packed_percent = round(100*statistics.median(prefix_ratios))
+    groups = packing(measured_graph,graph,units,costs,packed_percent)
     predicted,missing = predictions[500]
     allowed = {i for i,m in ancestors.items() if m>=0 and not m&missing}
     assert members(allowed)==predicted
@@ -968,13 +978,13 @@ def count_strict(check=False):
                 if job["stage"]=="join" and job["index"] in prunes and job["created"]:
                     measured_prunes[(pub["proof_sha256"],job["index"])] = job["seconds"]
     prune_seconds = statistics.median(measured_prunes.values()) if measured_prunes else 18.6
-    projected_cost = estimate_cost(packing(allowed,graph,units,imputed),prune_seconds)
+    projected_cost = estimate_cost(packing(allowed,graph,units,imputed,packed_percent),prune_seconds)
     # These nine units were seen inside ordinary batches. Vary only their
     # donors to measure the effect of imputing a split or a large singleton.
     donor_rng = random.Random(design["seed"]+2)
     whole_donors = {i:donor_rng.choice(sorted(whole)) for i in missing_costs}
     alternate = {**imputed,**{i:outcomes[d] for i,d in whole_donors.items()}}
-    sensitivity = estimate_cost(packing(allowed,graph,units,alternate),prune_seconds)
+    sensitivity = estimate_cost(packing(allowed,graph,units,alternate,packed_percent),prune_seconds)
     projected_cost["packed_only_donors"] = packed_donors
     projected_cost["whole_donor_sensitivity"] = dict(donors=whole_donors,
         proofs=sensitivity["proofs"],proving_hours=sensitivity["proving_hours"],rule_rows=sensitivity["rule_rows"])
@@ -998,6 +1008,18 @@ def count_strict(check=False):
     projected_cost["cut_search_and_glue_hours"] = cut_seconds/3600
     projected_cost["excess_singleton_recording_hours"] = recorder_excess/3600
     projected_cost["planning_and_pipeline_hours"] = projected_cost["planning_pipeline_hours_excluding_cut_search"]+extra_planning
+    # The G4 packed prefix measurements typically used 1.30–1.45 times
+    # the static estimate. Measured singleton and split piece cells stay exact.
+    calibrated = {}
+    for scale in [100,130,145]:
+        cost = estimate_cost(packing(allowed,graph,units,imputed,scale),prune_seconds)
+        calibrated[str(scale)] = dict(logical_batches=cost["logical_batches"],proofs=cost["proofs"],
+            proving_hours=cost["proving_hours"],
+            planning_and_pipeline_hours=cost["planning_pipeline_hours_excluding_cut_search"]+extra_planning)
+    projected_cost["packed_model_percent_sensitivity"] = calibrated
+    projected_cost["packed_model_calibration"] = dict(percent=packed_percent,
+        measured_batches=len(prefix_ratios),median=statistics.median(prefix_ratios),
+        minimum=min(prefix_ratios),maximum=max(prefix_ratios))
     def namespace(i):
         name = units[i]["name"]
         return name.split(".0.")[0] if name.startswith("_private.") else ".".join(name.split(".")[:2])
@@ -1015,6 +1037,20 @@ def count_strict(check=False):
                     missing |= 1<<ids[i]
         clustered.append(sum(weight for mask,weight in weights.items() if not mask&missing))
     clustered.sort()
+    if historical:
+        # Reuse the original G4 selection, donor sequence and closure. Only
+        # the cost calibration and the alternate prior are new observations.
+        result = dict(evidenced=members(evidenced),projected=predicted,
+            conditional_95_predictive_interval=[predictions[25][0],predictions[974][0]],
+            uniform_prior_sensitivity=dict(median=uniform[500][0],interval=[uniform[25][0],uniform[974][0]]),
+            actually_proved_joined_init=len(proved),projected_cost=projected_cost)
+        dest = recorder_report/"g4-recalibration.json"
+        if check:
+            assert dest.read_bytes()==(json.dumps(result,indent=2)+"\n").encode()
+        else:
+            save(dest,result)
+        print(json.dumps(result))
+        return
     prefix_ids = {i for b in prior if "measured" in b for i in b["indices"]}
     by_stratum = {i:s for s,frame in design["strata"].items() for i in frame["population"]}
     coverage_reasons = collections.Counter()
@@ -1067,6 +1103,7 @@ def count_strict(check=False):
                                   independent_draws=1000,namespace_draws=500),
                   evidenced=members(evidenced),evidenced_units=sorted(evidenced),
                   projected=predicted,conditional_95_predictive_interval=[predictions[25][0],predictions[974][0]],
+                  uniform_prior_sensitivity=dict(median=uniform[500][0],interval=[uniform[25][0],uniform[974][0]]),
                   static_upper_all_untried_fit=sum(weights.values()),projected_cost=projected_cost,
                   namespace_sensitivity=dict(median=clustered[250],interval=[clustered[12],clustered[487]]),
                   current_interface_addresses=len(interfaces),untried_capped=len(set(ids)-fixed),
@@ -1077,7 +1114,7 @@ def count_strict(check=False):
                   current_prefix_members=members(prefix_ids),
                   union_of_prefix_and_plans=members(prefix_ids|planned),
                   evidenced_in_hard_plans=members(planned),actually_proved_joined_init=len(proved),modeled_with_measured_blockers=members(measured_graph),
-                  modeled_with_whole_recoveries=members(current_whole),classes=dict(collections.Counter(o["classification"] for o in outcomes.values())),
+                  modeled_with_whole_recoveries=members(current_whole),classes=dict(collections.Counter(outcome_class(o) for o in outcomes.values())),
                   repacked_measured_scenario=estimate_cost(groups,prune_seconds),
                   stratum_counts={s:dict(unsampled=len(p),known_packed=len(set(p)&fixed),
                                          success=x,drawn=n) for s,(p,x,n) in strata.items()})
@@ -1101,6 +1138,7 @@ def main():
     mode.add_argument("--small",action="store_true")
     mode.add_argument("--indices")
     mode.add_argument("--count-strict",action="store_true")
+    mode.add_argument("--calibrate-g4",action="store_true",help="Apply the packed calibration to the original G4 sample")
     parser.add_argument("--recording",type=Path,help="Reuse a completed raised-cap scan directory and its certificates")
     parser.add_argument("--resume",type=Path,help="Resume a completed target plan or a checkpointed native sample")
     parser.add_argument("--strict",action="store_true")
@@ -1109,10 +1147,10 @@ def main():
     os.environ["RAYON_NUM_THREADS"] = "8"
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     folder = WORK / stamp
-    if args.check and not args.count_strict:
-        parser.error("--check requires --count-strict")
-    if args.count_strict:
-        count_strict(args.check)
+    if args.check and not (args.count_strict or args.calibrate_g4):
+        parser.error("--check requires --count-strict or --calibrate-g4")
+    if args.count_strict or args.calibrate_g4:
+        count_strict(args.check,args.calibrate_g4)
         return 0
     if args.build_tools:
         build_tools()
