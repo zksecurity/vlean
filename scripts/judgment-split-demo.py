@@ -91,8 +91,13 @@ def publication(folder, export, coverage, names, target, rows, plan_seconds, exp
     target_names = [target] if isinstance(target,str) else target
     candidates = [(i,j,e) for i,b in enumerate(manifest["batches"])
                   for j,e in enumerate(b) if e["name"] in target_names]
-    if {e["name"] for _,_,e in candidates} != set(target_names) or len(candidates)!=len(target_names):
+    present = {e["name"] for _,_,e in candidates}
+    if len(present) != len(candidates):
+        raise ValueError("ambiguous theorem selection")
+    if present != set(target_names):
+        rec["unavailable_targets"] = sorted(set(target_names)-present)
         rec["exclusions"] = [x for x in p["excluded"] if x["name"] in names]
+    if not present:
         rec["limiting_operation"] = "strict dependency selection"
         return rec
     rec["pieces"] = [dict(batch=int(i), **piece["cost"]) for i,piece in p.get("pieces", {}).items()]
@@ -228,6 +233,8 @@ def graph_inputs():
     with gzip.open(GRAPH,"rt") as f:
         graph = dict(json.load(f)["units"])
     assert set(units) == set(graph) and len(units) == 58547
+    assert len({name for r in units.values() for name in r["members"]}) == 59979
+    assert all(d<i for i,deps in graph.items() for d in deps)
     return units, graph
 
 
@@ -279,7 +286,12 @@ def hard_cases(folder, indices, recorded=None):
                                 [units[j]["name"] for j in sorted(deps)],[units[i]["name"] for i in passing],
                                 250000,1200,expand)
             for i in passing:
-                outcomes[i]["publication"] = publication_result
+                if units[i]["name"] in publication_result.get("unavailable_targets",[]):
+                    outcomes[i]["publication"] = {k:v for k,v in publication_result.items()
+                                                  if k not in ("verified_members","verified_names")}
+                    outcomes[i]["publication"]["limiting_operation"] = "strict dependency selection"
+                else:
+                    outcomes[i]["publication"] = publication_result
         for i in group:
             u = outcomes[i]
             save(REPORT/f"unit-{i}.json",u)
