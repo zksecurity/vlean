@@ -29,3 +29,12 @@ saved proof objects on the identified verifier executable. Use
 `python3 scripts/judgment-split-demo.py --build-tools` to record a clean
 build commit and executable hashes before new measurements.
 The closing [Cargo build receipt](audit-build.json) names all six binaries.
+
+The frozen G4 count and compressed evidence index are retained as
+g4-count.json and g4-evidence-index.ndjson.gz. They match the files at
+e5f66f1 byte for byte. The current count.json and evidence-index.ndjson.gz
+also consume the G6 sample and first-pass check. The strict count verifies
+the new draws against their frames and the measured interfaces against the
+pinned importer. The --calibrate-g4 mode reapplies the current cost model
+to the original G4 selection. Its --check form compares the G4 recalibration
+receipt without writing it. [G6 measurements and method](../recorder-search/method.md).
