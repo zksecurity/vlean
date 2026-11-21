@@ -116,6 +116,21 @@ pub(crate) fn digest(d: vlean_cert::Digest) -> Result<vlean_hash::Digest> {
 }
 
 pub(crate) fn certificate(mut cert: Certificate) -> Result<Certificate> {
+    if let Some(boundary) = cert.boundary.take() {
+        // Width validation has already checked that the legacy lists were empty.
+        for entry in boundary.imports {
+            let vlean_cert::ImportEntry::Declaration(import) = entry else {
+                eyre::bail!("judgment boundary certificates require the G2 kernel circuit");
+            };
+            cert.imports.push(import);
+        }
+        for entry in boundary.exports {
+            let vlean_cert::ExportEntry::Declaration(slot) = entry else {
+                eyre::bail!("judgment boundary certificates require the G2 kernel circuit");
+            };
+            cert.exports.push(slot);
+        }
+    }
     let ex = pack(&mut cert.stores.expressions, 4, |e| arity(&e.node))?;
     let lv = pack(&mut cert.stores.levels, 1, |_| 0)?;
     let ea = pack(&mut cert.stores.expression_arrays, 1, |_| 0)?;

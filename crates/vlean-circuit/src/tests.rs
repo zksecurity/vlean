@@ -4149,3 +4149,55 @@ fn only_the_terminal_level_list_row_receives_the_hash_count() {
     assert!(!rows[..width].contains(&count));
     assert!(rows[width..].contains(&count));
 }
+
+#[test]
+fn judgment_boundary_kernel_intake() {
+    use vlean_cert::{ExportEntry, ImportEntry, Judgment, JudgmentKind, MixedBoundary};
+    let circuit = KernelCircuit::new();
+    let (_, vk) = circuit.keygen(&engine());
+    let mut cert = emit(PHASE, &["throughDelta"]);
+    let old = circuit.traces(&cert, &vk).unwrap();
+    cert.boundary = Some(MixedBoundary {
+        imports: std::mem::take(&mut cert.imports)
+            .into_iter()
+            .map(ImportEntry::Declaration)
+            .collect(),
+        exports: std::mem::take(&mut cert.exports)
+            .into_iter()
+            .map(ExportEntry::Declaration)
+            .collect(),
+    });
+    let new = circuit.traces(&cert, &vk).unwrap();
+    for air in [IMPORTS_AIR, EXPORTS_AIR] {
+        assert_eq!(
+            old[air].as_ref().unwrap().public_values,
+            new[air].as_ref().unwrap().public_values
+        );
+    }
+    let opening = Judgment {
+        kind: JudgmentKind::Check,
+        left: 0,
+        right: 0,
+        kl: 0,
+        kr: 0,
+    };
+    for imported in [true, false] {
+        let mut c = cert.clone();
+        let b = c.boundary.as_mut().unwrap();
+        if imported {
+            b.imports.push(ImportEntry::Judgment {
+                opening,
+                core: [0; 8],
+            });
+        } else {
+            b.exports.push(ExportEntry::Judgment {
+                opening,
+                provider_rank: 1,
+            });
+        }
+        assert_eq!(
+            circuit.traces(&c, &vk).err().unwrap().to_string(),
+            "judgment boundary certificates require the G2 kernel circuit"
+        );
+    }
+}
