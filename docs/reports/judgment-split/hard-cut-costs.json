@@ -1,0 +1,344 @@
+{
+  "22756": {
+    "unsplit": {
+      "axiom_tables": 2776,
+      "closed_bridges": 0,
+      "closed_hashes": 213358,
+      "open_hashes": 0,
+      "open_nodes": 0,
+      "openings": 0,
+      "padded_cells": 86911386,
+      "poseidon": 2465792,
+      "rows": 204256,
+      "small_table_cells": 15194,
+      "terms": 142676,
+      "declaration_imports": 12
+    },
+    "split": {
+      "axiom_tables": 5552,
+      "closed_bridges": 20,
+      "closed_hashes": 85468,
+      "open_hashes": 450808,
+      "open_nodes": 6912,
+      "openings": 374,
+      "padded_cells": 66521396,
+      "poseidon": 4931584,
+      "rows": 219789,
+      "small_table_cells": 31028,
+      "terms": 151457,
+      "declaration_imports": 24
+    },
+    "piece_costs": [
+      {
+        "cost": {
+          "axiom_tables": 2776,
+          "closed_bridges": 10,
+          "closed_hashes": 37230,
+          "open_hashes": 225404,
+          "open_nodes": 3456,
+          "openings": 192,
+          "padded_cells": 14754182,
+          "poseidon": 2465792,
+          "rows": 42634,
+          "small_table_cells": 18182
+        },
+        "declaration_imports": 12,
+        "terms": 22094
+      },
+      {
+        "cost": {
+          "axiom_tables": 2776,
+          "closed_bridges": 10,
+          "closed_hashes": 48238,
+          "open_hashes": 225404,
+          "open_nodes": 3456,
+          "openings": 182,
+          "padded_cells": 51767214,
+          "poseidon": 2465792,
+          "rows": 177155,
+          "small_table_cells": 12846
+        },
+        "declaration_imports": 12,
+        "terms": 129363
+      }
+    ],
+    "cut_and_glue_seconds": 27.565218115,
+    "scope": {
+      "exit": 0,
+      "seconds": 37.518059687979985,
+      "deadline_seconds": 360,
+      "scope_limit_mib": 8192,
+      "deadline_reached": false,
+      "peak_rss_kib": 1782432,
+      "log": "target/g-run/g4/20261121T053119248720Z/targets/22756/cut.log",
+      "tail": [
+        "replayed source: 204256 rows, 86911386 padded cells",
+        "40738218,952148585,598871000],[374979761,526817099,1819479612,640080168,1045773464,326326456,118307162,681266495],[1687629092,904319124,454138644,10644667,1682874192,861590346,249386029,596740753],[1957435036,1820029135,1760436828,1427980631,1310694088,845448460,1388072664,1031676353],[1967540464,259816497,838685062,1465016906,1071939382,1674427553,1156514031,1787784392],[1087654894,749695726,1937311007,1298448778,683059280,621560121,882120089,549378418],[1484377555,556295795,1174987401,1105180519,1909615358,1189514469,1389154456,1910759261],[1694099800,629393156,1454572855,484154237,369674888,273644085,1695201993,166121925],[1603831403,225696172,1461885774,339442185,1017366991,1924137612,1983288025,1531735893]],\"memory_mib\":10240,\"pieces\":[{\"cost\":{\"axiom_tables\":2776,\"closed_bridges\":10,\"closed_hashes\":37230,\"open_hashes\":225404,\"open_nodes\":3456,\"openings\":192,\"padded_cells\":14754182,\"poseidon\":2465792,\"rows\":42634,\"small_table_cells\":18182},\"declaration_imports\":12,\"terms\":22094},{\"cost\":{\"axiom_tables\":2776,\"closed_bridges\":10,\"closed_hashes\":48238,\"open_hashes\":225404,\"open_nodes\":3456,\"openings\":182,\"padded_cells\":51767214,\"poseidon\":2465792,\"rows\":177155,\"small_table_cells\":12846},\"declaration_imports\":12,\"terms\":129363}],\"unsplit\":{\"cost\":{\"axiom_tables\":2776,\"closed_bridges\":0,\"closed_hashes\":213358,\"open_hashes\":0,\"open_nodes\":0,\"openings\":0,\"padded_cells\":86911386,\"poseidon\":2465792,\"rows\":204256,\"small_table_cells\":15194},\"declaration_imports\":12,\"terms\":142676}}"
+      ]
+    }
+  },
+  "26605": {
+    "unsplit": {
+      "axiom_tables": 9848,
+      "closed_bridges": 0,
+      "closed_hashes": 512236,
+      "open_hashes": 0,
+      "open_nodes": 0,
+      "openings": 0,
+      "padded_cells": 119479664,
+      "poseidon": 4931584,
+      "rows": 439733,
+      "small_table_cells": 35728,
+      "terms": 202411,
+      "declaration_imports": 375
+    },
+    "split": {
+      "axiom_tables": 55874,
+      "closed_bridges": 45,
+      "closed_hashes": 1956232,
+      "open_hashes": 402924,
+      "open_nodes": 5567,
+      "openings": 2062,
+      "padded_cells": 268937064,
+      "poseidon": 29589504,
+      "rows": 859436,
+      "small_table_cells": 239880,
+      "terms": 418369,
+      "declaration_imports": 2203
+    },
+    "piece_costs": [
+      {
+        "cost": {
+          "axiom_tables": 9848,
+          "closed_bridges": 6,
+          "closed_hashes": 292076,
+          "open_hashes": 36228,
+          "open_nodes": 546,
+          "openings": 192,
+          "padded_cells": 33051364,
+          "poseidon": 4931584,
+          "rows": 104495,
+          "small_table_cells": 40100
+        },
+        "declaration_imports": 339,
+        "terms": 51576
+      },
+      {
+        "cost": {
+          "axiom_tables": 9848,
+          "closed_bridges": 5,
+          "closed_hashes": 292076,
+          "open_hashes": 36228,
+          "open_nodes": 538,
+          "openings": 192,
+          "padded_cells": 32837076,
+          "poseidon": 4931584,
+          "rows": 95269,
+          "small_table_cells": 45364
+        },
+        "declaration_imports": 339,
+        "terms": 47558
+      },
+      {
+        "cost": {
+          "axiom_tables": 9848,
+          "closed_bridges": 7,
+          "closed_hashes": 336108,
+          "open_hashes": 62940,
+          "open_nodes": 1059,
+          "openings": 374,
+          "padded_cells": 60274230,
+          "poseidon": 4931584,
+          "rows": 192095,
+          "small_table_cells": 35606
+        },
+        "declaration_imports": 367,
+        "terms": 91347
+      },
+      {
+        "cost": {
+          "axiom_tables": 1186,
+          "closed_bridges": 5,
+          "closed_hashes": 170870,
+          "open_hashes": 15996,
+          "open_nodes": 183,
+          "openings": 192,
+          "padded_cells": 9860224,
+          "poseidon": 2465792,
+          "rows": 28438,
+          "small_table_cells": 12544
+        },
+        "declaration_imports": 195,
+        "terms": 15386
+      },
+      {
+        "cost": {
+          "axiom_tables": 9848,
+          "closed_bridges": 8,
+          "closed_hashes": 336108,
+          "open_hashes": 116632,
+          "open_nodes": 1329,
+          "openings": 374,
+          "padded_cells": 52751496,
+          "poseidon": 4931584,
+          "rows": 137124,
+          "small_table_cells": 39080
+        },
+        "declaration_imports": 374,
+        "terms": 67017
+      },
+      {
+        "cost": {
+          "axiom_tables": 5448,
+          "closed_bridges": 6,
+          "closed_hashes": 192886,
+          "open_hashes": 18268,
+          "open_nodes": 312,
+          "openings": 192,
+          "padded_cells": 16664236,
+          "poseidon": 2465792,
+          "rows": 52404,
+          "small_table_cells": 26892
+        },
+        "declaration_imports": 214,
+        "terms": 26603
+      },
+      {
+        "cost": {
+          "axiom_tables": 9848,
+          "closed_bridges": 8,
+          "closed_hashes": 336108,
+          "open_hashes": 116632,
+          "open_nodes": 1600,
+          "openings": 546,
+          "padded_cells": 63498438,
+          "poseidon": 4931584,
+          "rows": 249611,
+          "small_table_cells": 40294
+        },
+        "declaration_imports": 375,
+        "terms": 118882
+      }
+    ],
+    "cut_and_glue_seconds": 167.007529357,
+    "scope": {
+      "exit": 0,
+      "seconds": 181.87973164900905,
+      "deadline_seconds": 360,
+      "scope_limit_mib": 8192,
+      "load_average": [
+        4.30859375,
+        6.6728515625,
+        10.10791015625
+      ],
+      "deadline_reached": false,
+      "peak_rss_kib": 3049524,
+      "log": "target/g-run/g4/20261121T054632377384Z/targets/26605/cut.log",
+      "tail": [
+        "candidate 33 row 408240 rule_rows 35863 cells 14988426 materialize_and_cost_seconds 1.443",
+        "cut iteration 6 remaining 249611 tried 33 elapsed 146.28",
+        "58},{\"cost\":{\"axiom_tables\":9848,\"closed_bridges\":7,\"closed_hashes\":336108,\"open_hashes\":62940,\"open_nodes\":1059,\"openings\":374,\"padded_cells\":60274230,\"poseidon\":4931584,\"rows\":192095,\"small_table_cells\":35606},\"declaration_imports\":367,\"terms\":91347},{\"cost\":{\"axiom_tables\":1186,\"closed_bridges\":5,\"closed_hashes\":170870,\"open_hashes\":15996,\"open_nodes\":183,\"openings\":192,\"padded_cells\":9860224,\"poseidon\":2465792,\"rows\":28438,\"small_table_cells\":12544},\"declaration_imports\":195,\"terms\":15386},{\"cost\":{\"axiom_tables\":9848,\"closed_bridges\":8,\"closed_hashes\":336108,\"open_hashes\":116632,\"open_nodes\":1329,\"openings\":374,\"padded_cells\":52751496,\"poseidon\":4931584,\"rows\":137124,\"small_table_cells\":39080},\"declaration_imports\":374,\"terms\":67017},{\"cost\":{\"axiom_tables\":5448,\"closed_bridges\":6,\"closed_hashes\":192886,\"open_hashes\":18268,\"open_nodes\":312,\"openings\":192,\"padded_cells\":16664236,\"poseidon\":2465792,\"rows\":52404,\"small_table_cells\":26892},\"declaration_imports\":214,\"terms\":26603},{\"cost\":{\"axiom_tables\":9848,\"closed_bridges\":8,\"closed_hashes\":336108,\"open_hashes\":116632,\"open_nodes\":1600,\"openings\":546,\"padded_cells\":63498438,\"poseidon\":4931584,\"rows\":249611,\"small_table_cells\":40294},\"declaration_imports\":375,\"terms\":118882}],\"unsplit\":{\"cost\":{\"axiom_tables\":9848,\"closed_bridges\":0,\"closed_hashes\":512236,\"open_hashes\":0,\"open_nodes\":0,\"openings\":0,\"padded_cells\":119479664,\"poseidon\":4931584,\"rows\":439733,\"small_table_cells\":35728},\"declaration_imports\":375,\"terms\":202411}}"
+      ]
+    }
+  },
+  "13263": {
+    "unsplit": {
+      "axiom_tables": 9848,
+      "closed_bridges": 0,
+      "closed_hashes": 292076,
+      "open_hashes": 0,
+      "open_nodes": 0,
+      "openings": 0,
+      "padded_cells": 114651844,
+      "poseidon": 4931584,
+      "rows": 387588,
+      "small_table_cells": 39748,
+      "terms": 179167,
+      "declaration_imports": 311
+    },
+    "split": {
+      "axiom_tables": 29544,
+      "closed_bridges": 23,
+      "closed_hashes": 612036,
+      "open_hashes": 243668,
+      "open_nodes": 3003,
+      "openings": 748,
+      "padded_cells": 175553712,
+      "poseidon": 14794752,
+      "rows": 549617,
+      "small_table_cells": 130064,
+      "terms": 261184,
+      "declaration_imports": 916
+    },
+    "piece_costs": [
+      {
+        "cost": {
+          "axiom_tables": 9848,
+          "closed_bridges": 7,
+          "closed_hashes": 204012,
+          "open_hashes": 63132,
+          "open_nodes": 739,
+          "openings": 192,
+          "padded_cells": 58103896,
+          "poseidon": 4931584,
+          "rows": 163910,
+          "small_table_cells": 39768
+        },
+        "declaration_imports": 294,
+        "terms": 77063
+      },
+      {
+        "cost": {
+          "axiom_tables": 9848,
+          "closed_bridges": 8,
+          "closed_hashes": 204012,
+          "open_hashes": 117152,
+          "open_nodes": 1143,
+          "openings": 374,
+          "padded_cells": 55196814,
+          "poseidon": 4931584,
+          "rows": 153905,
+          "small_table_cells": 40750
+        },
+        "declaration_imports": 311,
+        "terms": 73237
+      },
+      {
+        "cost": {
+          "axiom_tables": 9848,
+          "closed_bridges": 8,
+          "closed_hashes": 204012,
+          "open_hashes": 63384,
+          "open_nodes": 1121,
+          "openings": 182,
+          "padded_cells": 62253002,
+          "poseidon": 4931584,
+          "rows": 231802,
+          "small_table_cells": 49546
+        },
+        "declaration_imports": 311,
+        "terms": 110884
+      }
+    ],
+    "cut_and_glue_seconds": 101.725932966,
+    "scope": {
+      "exit": 0,
+      "seconds": 115.61811850295635,
+      "deadline_seconds": 360,
+      "scope_limit_mib": 8192,
+      "load_average": [
+        5.59130859375,
+        6.00439453125,
+        9.23193359375
+      ],
+      "deadline_reached": false,
+      "peak_rss_kib": 2708836,
+      "log": "target/g-run/g4/20261121T054632377384Z/targets/13263/cut.log",
+      "tail": [
+        "candidate 16 row 82085 rule_rows 47347 cells 15167574 materialize_and_cost_seconds 1.536",
+        "cut iteration 2 remaining 231802 tried 16 elapsed 85.75",
+        "63157,1194723373,1432811305,251729497],[1864853099,581993292,1852610299,1484075326,1817694686,437366673,1780057325,113769835],[367277330,155535280,1451350255,1227092604,798996287,1915414111,1749273606,1988329183],[550251601,412009415,1361332741,728155841,1526835590,262770630,420522087,1737470245],[287846340,282011634,386560328,1240582956,1365475736,1557192955,43412694,671752217],[1712628939,1817097318,1216346254,901914187,502747447,1383228442,872278182,1325461295]],\"memory_mib\":10240,\"pieces\":[{\"cost\":{\"axiom_tables\":9848,\"closed_bridges\":7,\"closed_hashes\":204012,\"open_hashes\":63132,\"open_nodes\":739,\"openings\":192,\"padded_cells\":58103896,\"poseidon\":4931584,\"rows\":163910,\"small_table_cells\":39768},\"declaration_imports\":294,\"terms\":77063},{\"cost\":{\"axiom_tables\":9848,\"closed_bridges\":8,\"closed_hashes\":204012,\"open_hashes\":117152,\"open_nodes\":1143,\"openings\":374,\"padded_cells\":55196814,\"poseidon\":4931584,\"rows\":153905,\"small_table_cells\":40750},\"declaration_imports\":311,\"terms\":73237},{\"cost\":{\"axiom_tables\":9848,\"closed_bridges\":8,\"closed_hashes\":204012,\"open_hashes\":63384,\"open_nodes\":1121,\"openings\":182,\"padded_cells\":62253002,\"poseidon\":4931584,\"rows\":231802,\"small_table_cells\":49546},\"declaration_imports\":311,\"terms\":110884}],\"unsplit\":{\"cost\":{\"axiom_tables\":9848,\"closed_bridges\":0,\"closed_hashes\":292076,\"open_hashes\":0,\"open_nodes\":0,\"openings\":0,\"padded_cells\":114651844,\"poseidon\":4931584,\"rows\":387588,\"small_table_cells\":39748},\"declaration_imports\":311,\"terms\":179167}}"
+      ]
+    }
+  }
+}

@@ -19,6 +19,7 @@ fn run() -> Result<()> {
             let mut memory = None;
             let mut base = None;
             let mut replay = false;
+            let mut report_path = None;
             let mut selection = vlean_plan::Selection::default();
             let mut paths = vec![];
             let mut failed = vec![];
@@ -31,6 +32,9 @@ fn run() -> Result<()> {
                         ensure!(mode.replace(Mode::Assume).is_none(), "select one mode");
                     }
                     "--replay" if action == "estimate" => replay = true,
+                    "--report" if action == "plan" => {
+                        report_path = Some(arg(&mut args, "measurement report")?)
+                    }
                     "--name" => {
                         selection.names.insert(arg(&mut args, "declaration")?);
                     }
@@ -114,6 +118,33 @@ fn run() -> Result<()> {
                 &selection,
             )?;
             vlean_plan::pipeline::save_plan(&run, &plan)?;
+            if let Some(path) = report_path {
+                // Omit the piece certificate bodies so a measurement driver
+                // can inspect large plans without decoding the stores again.
+                let pieces = plan
+                    .pieces
+                    .iter()
+                    .map(|(i, p)| {
+                        (
+                            i,
+                            serde_json::json!({
+                                "cost":p.cost,"imports":p.imports
+                            }),
+                        )
+                    })
+                    .collect::<std::collections::BTreeMap<_, _>>();
+                let excluded = plan
+                    .excluded
+                    .iter()
+                    .filter(|e| selection.names.contains(&e.name))
+                    .collect::<Vec<_>>();
+                serde_json::to_writer(
+                    File::create(path)?,
+                    &serde_json::json!({
+                        "pieces":pieces,"prunes":plan.prunes,"excluded":excluded
+                    }),
+                )?;
+            }
             println!("{}", plan.statistics()?);
         }
         "run" | "worker" => {

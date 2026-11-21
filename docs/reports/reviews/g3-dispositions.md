@@ -208,3 +208,16 @@ N2 skips the external Init comparison in a fresh worktree when its default
 input is absent. An explicit `VLEAN_INIT_EXPORT` still has to exist and
 match the pinned SHA-256. N3 is documented in §10.22. W1 clarifies the
 status column of row 98. W2 adds the gate commit to the §7.3 comparison.
+
+T1 adds the 2,902-row theorem recording `ByteArray.extract_same` to the
+committed corpus. From its observed provider graph the new test cuts a
+consumed provider of each of Check, Infer, Red, DefEq and LvlLeq. Each pair
+passes the debugger and its glued replay reproduces the original core. The
+same theorem at 726 rows must need at least four pieces. Across the older
+72 cases the regression now requires at least 145 pieces, eleven cases with
+open boundaries and twelve with universe parameters. Both focused tests pass.
+
+N4 measured an executable strict plan for 300 Init units under the new K
+budget, including the real singleton and packed trace checks. It took 35.11 s,
+peaked at 1,384,144 KiB RSS, and returned one batch covering 419 declarations.
+[Inputs and output](../judgment-split/planning-300.json).

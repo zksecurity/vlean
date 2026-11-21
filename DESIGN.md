@@ -6151,7 +6151,7 @@ At the default, 18,325 declarations lose a dependency and 4,257 hit the
 scan cap. No declaration has an independent over-budget, uncovered or
 recorder-defect reason. The 135k v3 plans classify one of the 18,325 as
 over budget. The default gives 262 binary joins and one lift. The 12.26 h
-includes 1.01 h planning and 11.26 h of pipeline time. This estimate omits
+includes 1.01 h planning and 11.26 h of pipeline time. Section 10.23 measures the stronger evidence required by executable judgment cuts. This estimate omits
 implicit replay edges. In the 3,450-unit prefix it predicted 5,263 imports
 against 7,250 in the executable plan and 50.49 pipeline minutes against
 50.77 measured. For 35 units it predicted 2.09 minutes against 2.08 measured.
@@ -6321,7 +6321,7 @@ Rayon threads. Projected planning alone is 105.81 minutes. Under the
 coordinator's 20-minute limit the full refilled selection was estimated
 from the measured selection. S2 estimated 263 batches, 37,397 declarations
 and 12.26 hours. The pre-S3 raised-cap records estimated 1,369 batches,
-49,058 declarations and 63.45 hours. The eligibility inputs differ.
+49,058 declarations and 63.45 hours. The eligibility inputs differ. Section 10.23 retains the first-pass graph as a projection input and separately audits packed replay from E.
 [First-pass records and projection](docs/reports/certificate-reuse/full-estimate.json).
 
 The coordinator stopped the retries and reconfirmations on 2026-11-20.
@@ -6562,9 +6562,10 @@ on the full triple for every shared declaration address. An inductive block
 always stays whole, with no judgment opening.
 
 Choose a feasible candidate maximizing the number of rule rows removed
-from the admitting cone per padded cell in the candidate. The implementation
-samples at most 32 evenly spaced providers per iteration and tries the
-remaining providers if none fit. It constructs actual padded kernel traces
+from the admitting cone per padded cell in the candidate. G3
+sampled at most 32 evenly spaced providers per iteration and tried the
+remaining providers if none fit. Section 10.23 adds a shortlist for large
+row-limited sources. The cutter constructs actual padded kernel traces
 for the candidates under consideration. It charges all tables, including
 shared open DAG nodes and the compression table. Unused source rule rows
 can disappear. Ordinary store and structural work can be repeated. This is
@@ -6735,14 +6736,110 @@ compose its E-rooted transition with the extension at the root using the
 with the strict verifier. A coverage record or base manifest alone supplies
 no unconditional proof. Inspect the selected declaration in the output
 manifest because a strict plan can complete with exclusions. Unit 22756
-(`Lean.Grind.Config.mk.injEq`) has a saved 221,112-row recording dominated by
-structural substitution. The raised-cap 26605 and 13263 recordings have
+(`Lean.Grind.Config.mk.injEq`) had a pre-S3 census recording of 221,112 rows dominated by
+structural substitution. The pre-S3 raised-cap 26605 and 13263 recordings had
 444,282 and 391,362 rows. The census found cuttable judgment providers in
 all three. Full type/value residency, an indivisible structural operation,
 the price of scoring many candidate cones and recorder timeouts can still
 limit them. The figures above measure pieces with at most 1.2 million
 padded cells. Larger candidates need their own bounded fit measurement.
 [Saved census and cut candidates](docs/reports/judgment-census/twelve-certificates.md).
+
+### 10.23 Focused Init recordings and strict coverage
+
+The measurement uses the pinned 59,979-declaration Init export (58,547
+admission units). The current recorder emits 204,256 rule rows for 22756,
+439,733 for 26605 and 387,588 for 13263. Each completed native replay
+matched the source export commitment. The two limits are 2,097,152 live
+recorder rows and 250,000 rows per K. Recording each target gets 240 s and
+3,072 MiB private memory. A K worker gets 10,240 MiB with swap disabled.
+At 112 bytes per padded cell above the 1,700 MiB reserve this permits
+79,953,920 cells. The three unsplit traces use 86,911,386, 119,479,664 and
+114,651,844 cells respectively. An actual K proof remains the calibration
+of the reserve for the table mix of its piece.
+
+The focused driver starts from E, records the separate resource limits and
+reconstructs strict membership in the declaration-only output. Proof workers
+run consecutively in bounded scopes. The native-only sample measures a
+certificate against its source export root, every cut piece against the
+actual padded K tables, and the replay of the reassembled ordinary
+certificate against the original triple. Per-unit success here still needs
+a dependency-closed placement. For a split the direct pruning model reserves
+up to 18 openings in a 59,979-unit canonical tree, including the retained
+anchor and final declaration. It charges a padded item table of at most
+35 items before padding and bounds the path rows by 18 times
+(19 plus the ceiling of log base two of the piece count). Executable
+publication uses the specific item paths and checks the actual recursive
+context before proving.
+
+For unit 26605 the original stride search reached the 360 s deadline.
+In an instrumented run, after scoring 224 candidates it had reduced
+439,206 reachable rows to 429,292. Many sampled providers have fewer than
+100 rows while large structural cones survive. Ranking solely by rows with
+a unique consumer also repeatedly proposed cones above the row limit.
+The revised cutter computes a conservative removable subtree size by
+charging a provider only to its unique consumer, and estimates inclusive
+cone sizes with 32-register HyperLogLog sketches over the observed
+premise graph. At four sizes up to half the remaining work or the K row
+limit, whichever is smaller, it tries the two largest exclusive subtrees
+whose estimated inclusive size is within that threshold. The shortlist is
+used for sources over the K row limit with more than 4,096 remaining
+judgment providers. Materialization, native replay and actual padded
+fit decide every candidate. When a shortlisted candidate leaves a final
+admission within both limits, choose the pair with the fewest total padded
+cells. Otherwise use the previous removed-rows-per-cell score. The stride
+and exhaustive fallback still apply if the shortlist has no feasible cut.
+The estimates affect selection only. Candidate construction now copies
+only the selected rule rows.
+
+With inclusive and exclusive size estimates, 26605 completed in seven
+pieces using 269,159,572 padded cells. Including the fitting admission
+in the score retained seven pieces and used 268,937,064 cells, a reduction
+of 222,508 (0.08%). The larger measured benefit was completing cut
+selection and glue-back within the deadline. [Same-source comparisons](docs/reports/judgment-split/26605-cut-comparison.json).
+
+| Unit | Pieces | Padded K cells, whole → split | Expression rows, whole → split | Declaration imports, whole → split | Open nodes / padded cells | Closed bridges / padded closed digest cells | Opening cells |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 22756 | 2 | 86,911,386 → 66,521,396 | 142,676 → 151,457 | 12 → 24 | 6,912 / 450,808 | 20 / 85,468 | 374 |
+| 26605 | 7 | 119,479,664 → 268,937,064 | 202,411 → 418,369 | 375 → 2,203 | 5,567 / 402,924 | 45 / 1,956,232 | 2,062 |
+| 13263 | 3 | 114,651,844 → 175,553,712 | 179,167 → 261,184 | 311 → 916 | 3,003 / 243,668 | 23 / 612,036 | 748 |
+
+These native replays cost 0.77×, 2.25× and 1.53× the unsplit padded work.
+For 22756, the fall in total padded cells outweighs the duplicated
+expressions and the doubling of Poseidon2 cells from 2,465,792 to
+4,931,584. For 26605, the seven pieces re-intern over twice as many
+expression rows and bring in nearly six times the original declaration
+imports. Poseidon2 grows from 4,931,584 to 29,589,504 cells. For 13263
+it grows from 4,931,584 to 14,794,752. Tables of padded height at most
+16 occupy 31,028, 239,880 and 130,064 cells across the respective cuts,
+including their live rows. These allocations overlap the relation-specific
+totals. Materialized store rows count repeated work across pieces. The
+timings do not isolate the cost of each repeated import. [Whole traces and all piece costs](docs/reports/judgment-split/hard-cut-costs.json).
+
+The S3 records carry rule and store counts and export roots. Their saved
+graph tracks syntactic references. Both omit the per-import triples required
+to replay a strict packed plan from E. Recomputing the first-pass closure
+reproduces 37,664. For a current lower bound, all 17 archived S3 packed
+certificates in the matched prefix were replayed and costed with the current
+kernel. Each import core is available from earlier packed exports, and each
+public member address matches the packed manifest. The 3,450 units cover
+3,911 declarations and the largest batch has 72,451,788 padded cells. The
+S3 recursive proofs use older keys. [Packed replay records](docs/reports/judgment-split/prefix.json).
+
+The certainty set includes the top 30 by declarations freed alone in the
+S3 first pass and the earlier companion top 30, with two units in common.
+The remaining capped units are stratified by prior retries. For stratification
+each unit is labelled by the last observed successful size in the archived
+passes if any, and otherwise by whether its longest failed attempt lasted
+at least 60 s. Selection uses Python's `Random(2026112104)` and sorted
+populations. These historical measurements only select the sample. Coverage
+can share a failed ancestor across thousands of declarations, so each model
+draw assigns one outcome per untried unit, then closes the graph. The model
+conditions on the first-pass successes fitting, and on the graph augmented
+by the replay imports actually measured here. The 95% predictive interval
+uses a separate Jeffreys beta posterior in each stratum. Unmeasured
+proof-only imports and a systematic change in recorder behaviour are
+outside that interval. [Frames and selected units](docs/reports/judgment-split/sampling.json).
 
 ## 11. Witness generation
 

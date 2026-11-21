@@ -59,7 +59,8 @@ def publication(folder, export, coverage, names, target, rows, plan_seconds, exp
     run = folder / "proof"
     rec = dict(name=target, record_rows=RECORD_ROWS, proof_rows=rows, memory_mib=MEMORY)
     args = [plan, "plan", export, run, "--coverage", coverage, "--strict",
-            "--rows", str(rows), "--record-rows", str(RECORD_ROWS), "--memory-mib", str(MEMORY)]
+            "--rows", str(rows), "--record-rows", str(RECORD_ROWS), "--memory-mib", str(MEMORY),
+            "--report", folder/"measurements.json"]
     for name in names:
         args.extend(["--name", name])
     deadline = time.monotonic()+plan_seconds
@@ -85,8 +86,8 @@ def publication(folder, export, coverage, names, target, rows, plan_seconds, exp
     if rec["plan"]["exit"]:
         rec["limiting_operation"] = "strict planning"
         return rec
-    p = read(run / "plan.json")
-    manifest = p["manifest"]
+    p = read(folder/"measurements.json")
+    manifest = read(run/"manifest.json")
     target_names = [target] if isinstance(target,str) else target
     candidates = [(i,j,e) for i,b in enumerate(manifest["batches"])
                   for j,e in enumerate(b) if e["name"] in target_names]
@@ -100,6 +101,7 @@ def publication(folder, export, coverage, names, target, rows, plan_seconds, exp
     rec["prunes"] = [dict(node=i, items=len(pr["items"]), path_rows=pr["path_rows"],
                           padded_cells=pr["padded_item_and_path_cells"])
                      for i,pr in p.get("prunes", {}).items()]
+    del p
     # The pipeline starts a fresh systemd scope per worker. Bound its lifetime
     # independently of both the Python caller and the parent pipeline scope.
     wrapper = folder / "bin" / "systemd-run"
@@ -253,6 +255,7 @@ def add_replayed_dependencies(folder, graph, units, outcomes):
             extra = {by_address["".join(f"{w:08x}" for w in addr)]
                      for addr in u["native"]["imports"]}
             u["replayed_dependencies"] = sorted(extra)
+            u["outside_syntactic_closure"] = sorted(extra-closure(graph,i))
             graph[i] = sorted(set(graph[i])|extra)
 
 
@@ -339,6 +342,7 @@ def prefix_evidence(folder):
             rows.append(dict(certificate=cert.name,run=run))
             continue
         native_result = json.loads((d/"replay.log").read_text().splitlines()[-1])
+        run["tail"] = run["tail"][:1]
         i,b = batches[tuple(map(tuple,native_result["exports"]))]
         assert native_result["import_cores"] == [x["core"] for x in b["imports"]]
         assert native_result["exports"] == [x["address"] for x in plan["manifest"]["batches"][i]]
@@ -536,10 +540,36 @@ def count_strict():
                 donors = sorted(successes)
             imputed[i] = outcomes[rng.choice(donors)]
     projected_cost = estimate_cost(packing(allowed,graph,units,imputed))
+    calibration = read(REPORT/"planning-300.json")
+    measured_rows = calibration["rows"]
+    per_unit = max(0,(calibration["seconds"]-16.8-.000055*measured_rows)/calibration["units"])
+    cut_seconds = sum(imputed[i]["native"].get("glue_seconds_including_cut",0)
+                      for i in allowed if i in imputed and "native" in imputed[i])
+    extra_planning = (per_unit*len(allowed)+cut_seconds)/3600
+    projected_cost["extra_planning_hours"] = extra_planning
+    projected_cost["planning_and_pipeline_hours"] = projected_cost["planning_pipeline_hours_excluding_cut_search"]+extra_planning
+    def namespace(i):
+        name = units[i]["name"]
+        return name.split(".0.")[0] if name.startswith("_private.") else ".".join(name.split(".")[:2])
+    clustered = []
+    for _ in range(500):
+        missing = 0
+        for pop,x,n in strata.values():
+            probability = rng.betavariate(x+.5,n-x+.5)
+            draws = {}
+            for i in pop:
+                key = namespace(i)
+                if key not in draws:
+                    draws[key] = rng.random()
+                if draws[key]>probability:
+                    missing |= 1<<ids[i]
+        clustered.append(sum(weight for mask,weight in weights.items() if not mask&missing))
+    clustered.sort()
     result = dict(total=59979,historical_s2=37397,historical_s3=37664,
                   evidenced=members(evidenced),evidenced_units=sorted(evidenced),
                   projected=predicted,conditional_95_predictive_interval=[predictions[25][0],predictions[974][0]],
                   static_upper_all_untried_fit=sum(weights.values()),projected_cost=projected_cost,
+                  namespace_sensitivity=dict(median=clustered[250],interval=[clustered[12],clustered[487]]),
                   actually_proved_joined_init=len(proved),modeled_with_measured_blockers=members(measured_graph),
                   modeled_with_whole_recoveries=members(current_whole),classes=dict(collections.Counter(o["classification"] for o in outcomes.values())),
                   repacked_measured_scenario=estimate_cost(groups),
