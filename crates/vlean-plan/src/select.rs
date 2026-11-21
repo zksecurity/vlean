@@ -793,6 +793,31 @@ fn select(
     }
     let basecores = a.entries.keys().map(h::to_u32s).collect::<HashSet<_>>();
     drop(a);
+    let names_by_core: HashMap<_, _> = units
+        .iter()
+        .flat_map(|u| {
+            u.cores
+                .iter()
+                .copied()
+                .zip(u.entries.iter().map(|e| e.name.clone()))
+        })
+        .collect();
+    let report_missing = |imports: &[Words], available: &HashSet<Words>| {
+        if !selection.names.is_empty() {
+            let missing = imports
+                .iter()
+                .filter(|c| !available.contains(*c))
+                .filter_map(|c| names_by_core.get(c))
+                .collect::<BTreeSet<_>>();
+            if !missing.is_empty() {
+                eprintln!(
+                    "missing selected prerequisites {}",
+                    serde_json::to_string(&missing)?
+                );
+            }
+        }
+        Ok::<_, eyre::Report>(())
+    };
     let mut available = basecores.clone();
     let mut excluded = Vec::new();
     let mut assumptions = Vec::new();
@@ -825,6 +850,9 @@ fn select(
                 (mode == Mode::Strict && u.deps.iter().any(|c| !available.contains(c)))
                     .then(|| "dependency".into())
             });
+        if !outside && reason.as_deref() == Some("dependency") {
+            report_missing(&u.deps, &available)?;
+        }
         if reason.is_none() {
             if let Some(src) = &mut source {
                 let measured = checked_boundary(src, &units, &[i], budget).or_else(|err| {
@@ -873,6 +901,7 @@ fn select(
                 });
                 match measured {
                     Ok((imports, _)) if imports.iter().any(|c| !available.contains(c)) => {
+                        report_missing(&imports, &available)?;
                         reason = Some("dependency".into());
                     }
                     Ok((imports, work)) => {
