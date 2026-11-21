@@ -216,11 +216,12 @@ def native(folder, indices, seconds=240, jobs=3, cut_seconds=120, cutters=1, rec
         assert summary["caps"] == caps and summary["input_sha256"] == "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba"
         recording = dict(reused=str(recorded.relative_to(ROOT)),summary=summary)
     else:
+        working_set = max(12288,3072*jobs+2048)
         recording = scope(folder, "record", ["python3",ROOT/"scripts/coverage.py", INIT,
                           folder/"scan", "--indices",folder/"indices.json","--keep",folder/"certs",
                           "--max-rows",str(RECORD_ROWS),"--private-mib","3072","--seconds",str(seconds),
-                          "--jobs",str(jobs),"--working-set-mib","12288","--delegated-memory"],
-                          180+seconds*((len(indices)+jobs-1)//jobs), 14336, ["-p","Delegate=memory"])
+                          "--jobs",str(jobs),"--working-set-mib",str(working_set),"--delegated-memory"],
+                          180+seconds*((len(indices)+jobs-1)//jobs), working_set+2048, ["-p","Delegate=memory"])
     scan = source/"scan/units.ndjson"
     by_index = {r["index"]:r for r in map(json.loads,scan.read_text().splitlines())} if scan.exists() else {}
     def analyze(index):
@@ -812,7 +813,7 @@ def main():
     mode.add_argument("--indices")
     mode.add_argument("--count-strict",action="store_true")
     parser.add_argument("--recording",type=Path,help="Reuse a completed raised-cap scan directory and its certificates")
-    parser.add_argument("--resume",type=Path,help="Resume a completed strict target plan in this run directory")
+    parser.add_argument("--resume",type=Path,help="Resume a completed target plan or a checkpointed native sample")
     parser.add_argument("--strict",action="store_true")
     args = parser.parse_args()
     os.environ["RAYON_NUM_THREADS"] = "8"
@@ -847,15 +848,27 @@ def main():
         save(REPORT/"sampling.json",design)
         selection = list(dict.fromkeys(design["ranked"]+design["paired_ranking"]+[i for s in design["strata"].values() for i in s["sample"]]))
         results, recorder = {}, []
+        if args.resume:
+            folder = args.resume.resolve()
+            previous = read(folder/"sample-checkpoint.json")
+            results = {int(i):o for i,o in previous["units"].items()}
+            recorder = previous["recorder"]
+            assert set(results)==set(selection[:len(results)])
         # Short groups give the proof pipeline a chance to acquire the machine
         # between groups, and preserve the completed measurements on interruption.
         for start in range(0,len(selection),12):
             group = selection[start:start+12]
+            if all(i in results for i in group):
+                continue
             WORK.mkdir(parents=True,exist_ok=True)
+            sample_folder = folder/f"sample-{start}"
+            if sample_folder.exists():
+                # Preserve a partially completed group when resuming.
+                sample_folder = folder/f"sample-{start}-{stamp}"
             with (WORK/"proof.lock").open("a") as lock:
                 fcntl.flock(lock,fcntl.LOCK_EX)
-                chunk,run = native(folder/f"sample-{start}",group,seconds=240,
-                                   jobs=3,cut_seconds=120,cutters=2)
+                chunk,run = native(sample_folder,group,seconds=240,
+                                   jobs=5,cut_seconds=120,cutters=3)
             results.update(chunk)
             recorder.append(run)
             save(folder/"sample-checkpoint.json",dict(units=results,recorder=recorder))
