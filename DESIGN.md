@@ -6987,9 +6987,10 @@ checked negative controls. Across these 17 units, the three cut deadlines and
 the three proof targets, the per-unit minimum was 0.24–84.19 ms. For example,
 34333 checked in 0.24 ms, 56673 in 5.48 ms and 7993 in 49.46 ms. Several
 240 s recorder attempts used under 60 MiB and none reached the live-row cap.
-The 5,382 names blocked by this class in the model therefore depend on recorder
-search cost. The G6 profiles in §10.24 found that failed reduction attempts repeatedly
-built and discarded witness rows on all 17 units.
+In the G4 model these recorder deadlines blocked 5,382 names when all other
+units were assumed to fit. G6 located repeated construction and rollback
+of witness rows on all 17 units. The revised recorder finished 16 of them.
+Section 10.24 gives the measured memory and cut limits that remain.
 [Native kernel measurements and controls](docs/reports/judgment-split/native-kernel-timing/report.md).
 
 The three cut deadlines were
@@ -7213,7 +7214,11 @@ and 120 s cut screens for the failure strata. The uniform-prior median is
 50,687 (46,032–53,596). Across the original and additional draws, 23 of
 28 long-failure units and 26 of 32 short-failure units fit. Shared
 prerequisites and uncertainty about the other strata still affect the
-interval. [Count and input identities](docs/reports/judgment-split/count.json).
+interval. Outside the 4,071-name floor, 133 names have a measured fit but
+still lack an evidenced prerequisite. In separate scenarios where every
+other unit fits, the six current cut deadlines block 5,152 names and the
+six recorder memory limits block 3,596. Their closures can overlap.
+[Count and input identities](docs/reports/judgment-split/count.json).
 
 The median G6 draw has 1,861 logical batches and **9,111 proofs**. Applying
 the measured packing factor of 0.83 to summed singleton inputs and the G6
