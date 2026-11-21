@@ -5,17 +5,16 @@ relations against 6ffce7c and the working implementation. The second review
 examined the committed constraints at ade46c7. The third examined the changes
 through 8c1204b, including the two declaration occurrence buses. None found a
 soundness defect. The later commits change fixtures, measurements, reports
-and the witness diagnostic for an out-of-order child. The key and the trusted
-constraints are those of 8636618.
+and the witness diagnostic for an out-of-order child. The historical G2 key and constraints are those of 8636618. Decision 98 revised the boundary at ece0041.
 [Design review](g2-design-review.md).
 [Committed constraints review](g2-committed-code.md).
 [Final delta review](g2-final-delta.md).
 
-## Review findings
+## Historical G2 review findings
 
 | Design finding | Disposition |
 |---|---|
-| F1, result support | K enforces replay's positive-rank Check/Infer/Red support containment even for conditional imports with an underivable hypothesis. Internal fvar-key sets use AXSET's exact union and singleton relations. The conditional negative reached the AIR debugger. DESIGN §10.21 measures the quadratic cost on a spine. |
+| F1, result support | G2 enforced replay's positive-rank Check/Infer/Red support containment even for conditional imports with an underivable hypothesis. Decision 98 removed the check and its internal fvar-key sets. Before that removal they used AXSET's exact union and singleton relations. The conditional negative reached the AIR debugger. DESIGN §10.21 measures the quadratic cost on a spine. |
 | F2, slot availability | A shared node provides an upper bound on the admitted ranks below it. Every child, including a carried type, must fit the parent bound. The witness uses the exact maximum. |
 | F3, block exclusion | The required exports row supplies the single batch mode. Admitted block-member slots and both seal rules look up zero. The remaining admission helpers must complete against these slots or seals under checklist item 13. Adding checks to every helper would change the local replay predicate for incomplete witnesses. Empty, direct, staged, nested and seal-only controls exercise the chosen predicate. |
 | F4, occurrences | A live import step consumes exactly one judgment opening keyed by position and core. The opening is a fixed provider. The export leaf consumes its selected positive-rank opening. Duplicating a judgment core at different import positions succeeds. |
@@ -31,7 +30,7 @@ constraints are those of 8636618.
 | F2 | The current inventory, four pins, registered budgets and real recursion measurements are in DESIGN §§8.13 and 10.21. The Link test inventory changed by one generated verifier column and one equation. |
 | F3 | The semantic mutation table below covers the indicated cases with native replay, trace construction and debugger outcomes recorded separately. |
 | F4 | DESIGN §8.14.4 dates the G1 refusal and §8.14.5 describes the implemented K. |
-| F5 | DESIGN §§8.14.5 and 12 item 10 record binding for canonical internal AXSET lists of structural EXPR_FVAR digests. Support ids never enter a public judgment hash. |
+| F5 | G2 used an AXSET binding assumption for support. Decision 98 removes it from §12 item 10. |
 | F6 | Row 96 records the coordinator decision and its pending owner acknowledgment. Row 93 retains its original attribution. Mixed-interface single-store realization is question 24. |
 | F7 | K's trace generator may issue an early encoding or hash error. A successfully built trace must pass the AIRs even without running native replay first. Each test run logs where each certificate-level refusal occurred. |
 | F8 | The position is included in JudgmentExport. A leaf fixes it to its selected index. Changing that position alone produces a missing lookup. Unused export openings provide no local assumptions. |
@@ -44,7 +43,7 @@ constraints are those of 8636618.
 | D4 | Removed the generic filler-error assertions from the transport parity test. Dedicated tests check core mismatches, missing providers and the ranked export lookup. |
 | D5 | Each invalid certificate now logs the native reason and whether rejection occurred in width checks, the witness or the AIR debugger. Negative post-generation tests separately target the occurrence, header, digest and closed-consumer relations. |
 
-## Mutation table
+## Historical G2 negative fixtures and inventory
 
 The parity harness executes the native replay fixtures inside the circuit
 test binary. On a positive it runs the AIR debugger and compares both public
@@ -62,13 +61,13 @@ and multiplicity traces are finalized.
 | Change a Check header to a nonzero offset | Rebuilt openings compute the invalid header with the primitive hash, then rebuild the address, core and public fold. The fixed zero-offset opening cannot serve the occurrence. |
 | Change a free variable's type or level | Structural-local cases compare the recomputed core with the honest opening. Repeated variables, duplicate type rows, fresh ids and same-level locals of distinct types pass. A second reached local includes the digest of its own type. Altered open or closed digest records with matching rebuilt public hashes fail the debugger. |
 | Change a reached rank or insert a local slot into an imported judgment | The zero-bound case and the q−1, q, q+1 comparison go through a closed Pi under the open operand. The debugger rejects locally admitted import dependencies and exports at or before the slot rank. An independently changed open-hash bound also fails. |
-| Export a new right-hand free variable via a conditional Check/Infer | structural_support_of_conditional_result fails the debugger. Support includes the carried type at each local. |
+| Export a new right-hand free variable via a conditional Check/Infer | The G2 support test failed the debugger. Decision 98 makes this conditional example a positive control. |
 | Substitute an open digest at a closed port | Declaration type, value and export, block-relative digest, REC_RULE RHS and nested abstracted/matched/TemplateAbsent ports are audited at their compiled rule members. Twelve post-generation mutations feed a genuine open digest to the named ports, including the separate plain and block-relative claims. Each requires the exact missing closed (id,digest) or (block,id,digest) tuple as well as debugger refusal. Shared reference fixtures also exercise each consumer with an open operand. |
 | Select the wrong branch of an occurrence or tree leaf | An import info/core swap fails. A judgment leaf switched to a declaration and a changed export index each fail the debugger. The four real K proofs include both a mixed tree and a judgment-only tree. |
 | Combine unrelated judgment entries with an inductive admission, or change the single mode | Empty, direct, staged and nested batches exercise import and export. The seal-only control also exercises the native guard. The mode mutation and authentic whole-block cases fail the circuit. Imported inductive members and a quotient point admission pass. |
 | Duplicate a field id at the Prop-family seal | The original JudgmentIndex has large=1 and passes. Replacing the exact Inst result by its structural duplicate loses Get and fails the debugger. |
 | Supply the conditional Nonempty Infer, remove it, or use honest proof mode | The conditional piece passes K under its declared assumption. Removing the import leaves a missing Infer. Honest proof mode refuses the non-Prop projected result. The test exercises the existing projector unchanged. |
-| Remove any scalar constraint root or registered interaction from a touched AIR | single_deletions removes and restores each compiled entry in turn on three deterministic field windows. Each nonzero equation deletion changes the field residual sum, each message deletion changes the bus/weight/payload/count field sum, and deleting a constant zero changes the registered count. |
+| Remove any scalar constraint root or registered interaction from a touched AIR | The historical inventory fingerprint removes and restores each compiled entry in turn on three deterministic field windows. Each nonzero equation deletion changes the field residual sum, each message deletion changes the bus/weight/payload/count field sum, and deleting a constant zero changes the registered count. |
 
 The expected field sums and counts are frozen measurements from the reviewed
 DAG. They detect missing entries and are supplemented by the semantic tests
@@ -186,3 +185,37 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
 elapsed_seconds=2719.51 exit=0
 ```
+
+
+## Independent verification and G3 dispositions
+
+The independent verification of aef7c59 accepted the G2 soundness argument
+and requested changes to the check, attribution and test evidence. The
+subsequent read-only removal review examined ece0041. [Independent
+verification](g2-independent-verification.md). [Removal review](g3-support-removal.md).
+
+| Finding | Resolution |
+|---|---|
+| C1, P1 | Decision 98 records the coordinator's 2026-11-21 removal for owner acknowledgment. G2 had retained support containment without a decision row. K and replay now omit it together. Carried-type traversal, slot scope and declaration AXSET accounting still apply. Rules §§4 and 10 give the catalog induction. Section 12 no longer assumes binding for internal structural support sets. |
+| T1 | Three fresh witnesses reach K's named failure with every other relevant binding rebuilt. Each of the three individual one-line deletions was applied to a scratch copy and made its specific trace pass the production debugger. Every buildable judgment-boundary negative using the rejection helper now checks an AIR or bus as well as backend rejection. Outside this suite the older generic helper also serves negative smoke tests for Nat, strings, seals, primitives and other rule groups. Their acceptance of any debugger refusal supplies no single-deletion evidence for judgment constraints. |
+| T2 | The frozen field-window test checks inventory. G2 had 734 equations and 1,001 ports across the touched AIRs. G3 has 734 and 992. Per-index observations on concrete rejected traces, including indices without observed residuals, appear in the linked table. |
+| P2 | Appendix A row 97 attributes the 224-AIR target to the implementation, pending confirmation by the owner. |
+| W1 | 8636618 enforces one occurrence for every selected declaration slot. Different slots can export the same declaration core. The four-row PhaseA baseP control admits the identical axiom in two slots with separate ranks, exports each once, and passes replay and K's debugger. DESIGN and the hashing catalog state the per-slot rule and decision 54 still allows equal core values. |
+
+[Per-constraint observations on concrete traces](g2-boundary-behavior.md). [Revised key inventories](../g3-keys.json).
+
+| Single source mutation | Trace | Result and provenance |
+|---|---|---|
+| M1, remove positive export rank | `lvlleq_export_rank_must_be_positive`, rank-zero LvlLeq import re-exported | Unmodified K rejects on the strict comparison. Isolated G3 deletion accepts. |
+| M2, remove owner-rank bound | `local_slot_rejected_with_zero_bounds`, import reaches a locally admitted slot with every recursive bound zero | Unmodified K rejects the owner comparison. Isolated G3 deletion accepts. |
+| M3, remove recursive bound comparisons | `slot_in_carried_type_needs_strictly_prior_admission` | Independent G2 reviewer observed acceptance of the forbidden import after deletion. Comparisons retained. |
+| M4, remove admitted-member mode lookups | `both_boundary_directions_exclude_block_admissions` and seal cases | Independent G2 reviewer observed the mixed-block negative tests fail after deletion. |
+| M5, change fixed import occurrence multiplicity to variable | `rebuilt_openings`, unlisted assumption | Independent G2 reviewer observed the negative test fail after replacement. |
+| M6, remove conditional-export support union | Conditional Check followed by infer-check | Intentionally accepted after decision 98. Link still has to discharge its premise in a proof from E. |
+| M7, remove root loose-variable guard | `loose_check_import`, Check(bvar 0, Prop) | Unmodified K rejects the opening AIR equation. Isolated G3 deletion accepts. |
+| M8, remove opening mode lookup | `rebuilt_openings`, mode | Independent G2 reviewer observed the negative test fail after deletion. |
+
+The support removal changed K and L pins. J0 and J regenerated identically.
+At 32 local domains the entire padded K trace fell from 830,528 to 207,976
+cells. The 149,752 figure in the independent report is the G2 one-domain
+control. Current fit and the four repeated K proofs are in DESIGN §10.21.
