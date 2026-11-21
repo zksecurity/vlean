@@ -9,6 +9,7 @@ import io
 import json
 import os
 import platform
+from functools import lru_cache
 from pathlib import Path
 from contextlib import contextmanager
 import shutil
@@ -63,6 +64,51 @@ def save(path, obj):
     tmp.replace(path)
 
 
+@lru_cache(maxsize=64)
+def executable_hash(path, size, modified_ns):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream,"sha256").hexdigest()
+
+
+def binary_identity(path):
+    stat = path.stat()
+    return executable_hash(path,stat.st_size,stat.st_mtime_ns)
+
+
+def build_tools():
+    """Associate hashes with a checkout explicitly built by Cargo."""
+    sources = ["Cargo.toml","Cargo.lock",".cargo","rust-toolchain.toml","crates"]
+    subprocess.run(["git","diff","--exit-code","HEAD","--",*sources],cwd=ROOT,check=True)
+    commit = subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip()
+    commands = [["--bins","-p","vlean-coverage","-p","vlean-plan","-p","vlean-import","-p","vlean-verify"],
+                ["-p","vlean-circuit","--example","replay"],["-p","vlean-plan","--example","judgment_cut"]]
+    with machine_slot():
+        if subprocess.check_output(["git","status","--porcelain","--",*sources],cwd=ROOT):
+            raise ValueError("binary provenance requires a clean Cargo source tree")
+        for args in commands:
+            subprocess.run(["systemd-run","--scope","-q","-p","MemoryMax=10G","-p","MemorySwapMax=0",
+                            "-p","RuntimeMaxSec=1200","env","CARGO_BUILD_JOBS=2",
+                            "cargo","build","--locked","--release",*args],cwd=ROOT,check=True)
+        subprocess.run(["git","diff","--exit-code",commit,"--",*sources],cwd=ROOT,check=True)
+        paths = ["vlean-coverage","vlean-plan","vlean-import","vlean-verify","examples/replay","examples/judgment_cut"]
+        save(WORK/"build-identity.json",dict(build_commit=commit,commands=commands,
+             binaries={str((BIN/name).relative_to(ROOT)):binary_identity(BIN/name) for name in paths}))
+
+
+def scope_binaries(command):
+    paths = {Path(arg) for arg in map(str,command) if arg.startswith(str(BIN)+"/")}
+    if ROOT/"scripts/coverage.py" in command:
+        paths.add(Path(os.environ.get("VLEAN_COVERAGE_BINARY",BIN/"vlean-coverage")).resolve())
+    receipt = WORK/"build-identity.json"
+    build = read(receipt) if receipt.exists() else {}
+    result = {}
+    for path in sorted(paths):
+        label = str(path.relative_to(ROOT)) if path.is_relative_to(ROOT) else str(path)
+        digest = binary_identity(path)
+        result[label] = dict(sha256=digest,build_commit=build.get("build_commit")
+                             if build.get("binaries",{}).get(label)==digest else None)
+    return result
+
 def archive_manifest(job, indices, publication):
     source = job/"proof/manifest.json"
     if source.exists():
@@ -75,6 +121,7 @@ def archive_manifest(job, indices, publication):
 
 def scope(folder, label, command, seconds, mib, extra=()):
     folder.mkdir(parents=True, exist_ok=True)
+    binaries = scope_binaries(command)
     start = time.monotonic()
     load_average = os.getloadavg()
     active = subprocess.run(["systemctl","list-units","--type=scope","--state=running",
@@ -91,6 +138,7 @@ def scope(folder, label, command, seconds, mib, extra=()):
     lines = log.read_text(errors="replace").splitlines()
     elapsed = time.monotonic()-start
     return dict(exit=p.returncode, seconds=elapsed, deadline_seconds=seconds, scope_limit_mib=mib,load_average=load_average,
+                binaries=binaries,
                 active_transient_scopes_at_start=scopes if active.returncode==0 else None,
                 deadline_reached=p.returncode!=0 and elapsed>=seconds,
                 peak_rss_kib=int(stats.read_text().splitlines()[-1]), log=str(log.relative_to(ROOT)),
@@ -476,6 +524,58 @@ def prefix_evidence(folder):
     save(REPORT/"prefix.json",rows)
 
 
+def audit_interfaces(folder):
+    """Read declaration metadata from the pinned export; no kernel recording."""
+    digest = read(REPORT/"inputs.json")["export"]["sha256"]
+    assert binary_identity(INIT)==digest
+    addresses = folder/"addresses.tsv"
+    with machine_slot():
+        cores = scope(folder,"cores",[BIN/"examples/replay","--index",INIT],180,4096)
+        addr = scope(folder,"addresses",[BIN/"vlean-import",INIT,"--axioms",addresses],180,4096)
+    assert cores["exit"]==addr["exit"]==0
+    by_name = {name:core for name,_,core in (line.split("\t") for line in
+               (ROOT/cores["log"]).read_text().splitlines() if "\t" in line)}
+    selected = read(REPORT/"prefix.json")
+    sample = read(REPORT/"sample.json.gz")["units"]
+    measured = [o["measured"] for o in selected if "measured" in o]
+    measured += [o["native"] for o in list(sample.values())+[read(p) for p in REPORT.glob("unit-*.json")] if "native" in o]
+    needed = {tuple(a) for m in measured for a in m["imports"]+m["exports"]}
+    table = []
+    for line in addresses.read_text().splitlines():
+        name,_,address,_ = line.split("\t")
+        words = [int(address[i:i+8],16) for i in range(0,64,8)]
+        if tuple(words) in needed:
+            core = by_name[name]
+            table.append([name,words,[int(core[i:i+8],16) for i in range(0,64,8)]])
+    assert len(table)==len(needed)
+    save(REPORT/"importer-interfaces.json.gz",table)
+    save(REPORT/"interface-audit.json",dict(export_sha256=digest,addresses=addr,cores=cores,
+                                            indexed=len(table),total_names=len(by_name)))
+
+
+def audit_publications(folder):
+    results = {}
+    with machine_slot():
+        for first in (22756,26605):
+            outcome = read(REPORT/f"unit-{first}.json")
+            pub = read(REPORT/outcome["publication_file"]) if "publication_file" in outcome else outcome["publication"]
+            job = (ROOT/pub["plan"]["log"]).parent
+            proof = job/"proof/final.proof"
+            assert binary_identity(proof)==pub["proof_sha256"]
+            checks = {}
+            for number,(name,expected) in enumerate(pub["target_checks"].items()):
+                old = pub.get("verification_jobs",{}).get(name,pub["verify"])
+                suffix = Path(old["log"]).stem.removeprefix("verify")
+                output = folder/str(first)/str(number)
+                rec = scope(output,"verify",[BIN/"vlean-verify","--strict-publication",
+                            job/"proof/manifest.json",INIT,job/f"policy{suffix}.json",
+                            job/f"opening{suffix}.json",proof],180,10240)
+                assert rec["exit"]==0 and read(ROOT/rec["log"])==expected
+                checks[name] = rec
+            results[str(first)] = dict(proof_sha256=pub["proof_sha256"],verification=checks)
+    save(REPORT/"verified-again.json",results)
+
+
 def prune_estimate(pieces):
     # At most 59,979 logical inserts. A right-spine insertion keeps at
     # most 16 left siblings, the anchor and the final declaration. The
@@ -630,7 +730,7 @@ def estimate_cost(groups, prune_seconds):
                 proving_hours=proof_s/3600,planning_pipeline_hours_excluding_cut_search=wall_s/3600)
 
 
-def count_strict():
+def count_strict(check=False):
     import collections
     import random
     import statistics
@@ -642,7 +742,7 @@ def count_strict():
     key_record = expected_key_record()
     for o in outcomes.values():
         if o.get("native") and o.get("expected_key_record_sha256")!=key_record:
-            raise ValueError("missing matching key provenance for a fitted unit")
+            raise ValueError("unexpected key-record label for a fitted unit")
         if "publication_file" in o:
             o["publication"] = read(REPORT/o["publication_file"])
         pub = o.get("publication",{})
@@ -686,6 +786,17 @@ def count_strict():
     fixed = (baseline-set(outcomes)) | successes
     prior = read(REPORT/"prefix.json")
     assert all(b.get("expected_key_record_sha256")==key_record for b in prior if "measured" in b)
+    pinned = {tuple(a):(name,tuple(c)) for name,a,c in read(REPORT/"importer-interfaces.json.gz")}
+    for batch in prior:
+        if "measured" in batch:
+            assert len(batch["measured"]["pieces"])==1
+            names = {pinned[tuple(a)][0] for a in batch["measured"]["exports"]}
+            assert names=={name for i in batch["indices"] for name in units[i]["members"]}
+    for i in successes:
+        native_result = outcomes[i]["native"]
+        expected_class = "fits one proof" if len(native_result["pieces"])==1 else "splits and fits K"
+        assert outcomes[i]["classification"]==expected_class
+        assert {pinned[tuple(a)][0] for a in native_result["exports"]}==set(units[i]["members"])
     interfaces = {}
     for m in [b["measured"] for b in prior if "measured" in b]+[o["native"] for o in outcomes.values() if "native" in o]:
         assert m["pieces"] and all(
@@ -693,6 +804,8 @@ def count_strict():
             for p in m["pieces"])
         for addresses,commitments in [(m["imports"],m["import_cores"]),(m["exports"],m["export_cores"])]:
             for addr,core in zip(addresses,commitments,strict=True):
+                if pinned.get(tuple(addr),(None,None))[1]!=tuple(core):
+                    raise ValueError("measured interface differs from pinned importer")
                 if interfaces.setdefault(tuple(addr),tuple(core)) != tuple(core):
                     raise ValueError("incompatible core at a shared declaration address")
     planned_names = set()
@@ -794,8 +907,11 @@ def count_strict():
     costs = dict(outcomes)
     missing_costs = sorted(i for i in measured_graph
                            if not units[i]["rule_rows"] and not costs.get(i,{}).get("native"))
+    packed_donors = {}
     for i in missing_costs:
-        costs[i] = outcomes[rng.choice(sorted(successes))]
+        donor = rng.choice(sorted(successes))
+        packed_donors[i] = donor
+        costs[i] = outcomes[donor]
     groups = packing(measured_graph,graph,units,costs)
     predicted,missing = predictions[500]
     allowed = {i for i,m in ancestors.items() if m>=0 and not m&missing}
@@ -819,6 +935,15 @@ def count_strict():
                     measured_prunes[(pub["proof_sha256"],job["index"])] = job["seconds"]
     prune_seconds = statistics.median(measured_prunes.values()) if measured_prunes else 18.6
     projected_cost = estimate_cost(packing(allowed,graph,units,imputed),prune_seconds)
+    # These nine units were seen inside ordinary batches. Vary only their
+    # donors to measure the effect of imputing a split or a large singleton.
+    donor_rng = random.Random(design["seed"]+2)
+    whole_donors = {i:donor_rng.choice(sorted(whole)) for i in missing_costs}
+    alternate = {**imputed,**{i:outcomes[d] for i,d in whole_donors.items()}}
+    sensitivity = estimate_cost(packing(allowed,graph,units,alternate),prune_seconds)
+    projected_cost["packed_only_donors"] = packed_donors
+    projected_cost["whole_donor_sensitivity"] = dict(donors=whole_donors,
+        proofs=sensitivity["proofs"],proving_hours=sensitivity["proving_hours"],rule_rows=sensitivity["rule_rows"])
     calibration = read(REPORT/"planning-300.json")
     measured_rows = calibration["rows"]
     per_unit = max(0,(calibration["seconds"]-16.8-.000055*measured_rows)/calibration["units"])
@@ -860,8 +985,8 @@ def count_strict():
     by_stratum = {i:s for s,frame in design["strata"].items() for i in frame["population"]}
     coverage_reasons = collections.Counter()
     index_path = REPORT/"evidence-index.ndjson.gz"
-    temporary = index_path.with_suffix(".tmp")
-    with temporary.open("wb") as raw, gzip.GzipFile(filename="",fileobj=raw,mode="wb",mtime=0) as binary, io.TextIOWrapper(binary,encoding="utf-8") as dest:
+    encoded_index = io.BytesIO()
+    with gzip.GzipFile(filename="",fileobj=encoded_index,mode="wb",mtime=0) as binary, io.TextIOWrapper(binary,encoding="utf-8") as dest:
         for i,unit in sorted(units.items()):
             origin = []
             if i in prefix_ids:
@@ -887,9 +1012,15 @@ def count_strict():
                        representative_projected_root=i in allowed,
                        verified_from_empty=all(n in proven_names for n in unit["members"]))
             dest.write(json.dumps(row,separators=(",",":"))+"\n")
-    temporary.replace(index_path)
+    if check:
+        if encoded_index.getvalue()!=index_path.read_bytes():
+            raise ValueError("archived evidence index differs from recomputation")
+    else:
+        temporary = index_path.with_suffix(".tmp")
+        temporary.write_bytes(encoded_index.getvalue())
+        temporary.replace(index_path)
     inputs = {UNITS,GRAPH,REPORT/"inputs.json",ROOT/"docs/reports/g3-keys.json",REPORT/"sampling.json",REPORT/"sample.json.gz",
-              REPORT/"prefix.json",REPORT/"planning-300.json"}
+              REPORT/"prefix.json",REPORT/"planning-300.json",REPORT/"importer-interfaces.json.gz"}
     inputs.update(REPORT.glob("unit-*.json"))
     for o in outcomes.values():
         if "publication_file" in o:
@@ -916,7 +1047,11 @@ def count_strict():
                   repacked_measured_scenario=estimate_cost(groups,prune_seconds),
                   stratum_counts={s:dict(unsampled=len(p),known_packed=len(set(p)&fixed),
                                          success=x,drawn=n) for s,(p,x,n) in strata.items()})
-    save(REPORT/"count.json",result)
+    if check:
+        if (json.dumps(result,indent=2)+"\n").encode()!=(REPORT/"count.json").read_bytes():
+            raise ValueError("archived count differs from recomputation")
+    else:
+        save(REPORT/"count.json",result)
     print(json.dumps({k:v for k,v in result.items() if k!="evidenced_units"}))
 
 
@@ -924,6 +1059,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--measure-prefix",action="store_true")
+    mode.add_argument("--measure-interfaces",action="store_true")
+    mode.add_argument("--audit-publications",action="store_true")
+    mode.add_argument("--build-tools",action="store_true")
     mode.add_argument("--measure-sample",action="store_true")
     mode.add_argument("--small",action="store_true")
     mode.add_argument("--indices")
@@ -931,12 +1069,24 @@ def main():
     parser.add_argument("--recording",type=Path,help="Reuse a completed raised-cap scan directory and its certificates")
     parser.add_argument("--resume",type=Path,help="Resume a completed target plan or a checkpointed native sample")
     parser.add_argument("--strict",action="store_true")
+    parser.add_argument("--check",action="store_true",help="Compare --count-strict outputs byte for byte without writing")
     args = parser.parse_args()
     os.environ["RAYON_NUM_THREADS"] = "8"
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     folder = WORK / stamp
+    if args.check and not args.count_strict:
+        parser.error("--check requires --count-strict")
     if args.count_strict:
-        count_strict()
+        count_strict(args.check)
+        return 0
+    if args.build_tools:
+        build_tools()
+        return 0
+    if args.measure_interfaces:
+        audit_interfaces(folder)
+        return 0
+    if args.audit_publications:
+        audit_publications(folder)
         return 0
     if args.small:
         if not args.strict:
