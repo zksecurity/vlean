@@ -533,3 +533,44 @@ impl Recording {
         Ok((out, r))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stuck_reduction_survives_witness_rollback_but_errors_are_retried() {
+        let (mut env, _) = crate::env::load(std::io::Cursor::new("")).unwrap();
+        let prop = env.store.sort(0);
+        let variable = env.store.mk_fvar(prop, None);
+        let neutral = env.store.mk(ExprNode::Proj(1, 0, variable));
+        let body = env.store.bvar(0);
+        let identity = env.store.lam(prop, body);
+        let redex = env.store.app(identity, prop);
+        let mut tc = TypeChecker::new(&mut env, crate::tc::Options::default());
+        tc.stuck_reductions = Some(Default::default());
+        let mut r = Recording::new();
+        let cp = r.checkpoint();
+        assert_eq!(r.reduce(&mut tc, neutral, true).unwrap(), (neutral, None));
+        r.rollback(cp);
+        assert_eq!(
+            tc.stuck_reductions.as_ref().unwrap()[&(neutral, true)],
+            Refusal::Other
+        );
+        assert_eq!(r.reduce(&mut tc, neutral, true).unwrap(), (neutral, None));
+        assert!(r.rules().is_empty());
+
+        r.set_row_limit(Some(0));
+        assert!(r.reduce(&mut tc, redex, false).is_err());
+        assert!(r.row_limit_hit());
+        assert!(!tc
+            .stuck_reductions
+            .as_ref()
+            .unwrap()
+            .contains_key(&(redex, false)));
+        r.set_row_limit(None);
+        let (out, rank) = r.reduce(&mut tc, redex, false).unwrap();
+        assert_eq!(out, prop);
+        assert!(rank.is_some());
+    }
+}
