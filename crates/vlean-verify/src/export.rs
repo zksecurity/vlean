@@ -303,14 +303,14 @@ impl Export {
     }
 }
 
-struct Resolver<'a> {
+pub(super) struct Resolver<'a> {
     export: &'a Export,
     addresses: HashMap<Digest, Digest>,
     blocks: HashMap<usize, Digest>,
     active: HashSet<usize>,
 }
 impl<'a> Resolver<'a> {
-    fn new(export: &'a Export) -> Self {
+    pub(super) fn new(export: &'a Export) -> Self {
         Self {
             export,
             addresses: HashMap::new(),
@@ -549,27 +549,29 @@ impl<'a, 'e> Terms<'a, 'e> {
     }
 }
 
-impl Export {
+impl Resolver<'_> {
     pub(super) fn check_interface(
-        &self,
+        &mut self,
         spelling: &str,
         address: Digest,
         info: Digest,
     ) -> Result<()> {
         let names = self
+            .export
             .display_names
             .get(spelling)
             .ok_or_eyre("missing publication declaration")?;
         for name in names {
-            if self
-                .interpreted(*name)
-                .is_ok_and(|ai| ai.address == address && ai.info == info)
-            {
+            let result = self.interpreted(*name);
+            self.active.clear();
+            if result.is_ok_and(|ai| ai.address == address && ai.info == info) {
                 return Ok(());
             }
         }
         bail!("publication declaration interface mismatch for {spelling}")
     }
+}
+impl Export {
     pub(super) fn interpreted(&self, name: Digest) -> Result<h::AddrInfo> {
         Resolver::new(self).interpreted(name)
     }

@@ -12,7 +12,7 @@ struct Entry {
 }
 
 impl Entry {
-    fn leaf(&self, export: &Export) -> Result<Digest> {
+    fn leaf(&self, export: &mut super::export::Resolver) -> Result<Digest> {
         let address = digest(self.address)?;
         let info = digest(self.info)?;
         export.check_interface(&self.name, address, info)?;
@@ -51,7 +51,7 @@ pub struct Publication {
 }
 
 fn fold(
-    export: &Export,
+    export: &mut super::export::Resolver,
     tokens: &[Token],
     reference: &mut impl FnMut(&Token) -> Result<Digest>,
 ) -> Result<Digest> {
@@ -88,6 +88,7 @@ impl Publication {
             self.after_root == expected,
             "publication root differs from policy"
         );
+        let export = &mut super::export::Resolver::new(export);
         let mut expansions = HashMap::new();
         for sub in &self.subtrees {
             ensure!(
