@@ -6342,6 +6342,13 @@ The observed memory differences include run-to-run variation.
 | 1383, Lean.Syntax | 3,017,070 → 3,017,474 | +404 | 1,840,185,344 → 1,844,092,928 | 37.35 |
 | 25900, List.findFinIdx?_eq_none_iff | 2,492,044 → 2,492,884 | +840 | 1,838,321,664 → 1,841,283,072 | 38.46 |
 
+The four widened tables account for the entire increase on both controls.
+Imports, exports and export-leaf each gained two columns. The slot store
+grew from 67 to 78 columns. At the observed padded heights these contributed
+32, 4, 16 and 352 extra cells on unit 1383, and 128, 4, 4 and 704 on unit
+25900. All 21 new judgment and open-expression AIRs were absent in both
+declaration-only traces.
+
 The stock recursion pipeline took the unit 25900 K proof through L, then
 through a one-child J0 Replace and a one-child J Replace at the root. Each
 production proof verified. Measured main trace cells use the registered
