@@ -576,6 +576,28 @@ def audit_publications(folder):
     save(REPORT/"verified-again.json",results)
 
 
+def audit_early_fits(folder):
+    """Repeat the five individually evidenced fits from dirty recording groups."""
+    sample = read(REPORT/"sample.json.gz")["units"]
+    results = {}
+    with machine_slot():
+        for index in (1529,1579,1712,2493,5140):
+            unit = sample[str(index)]
+            certificate = (ROOT/unit["costing"]["log"]).parents[1]/"certs"/f"{index}.bin"
+            run = scope(folder/str(index),"fit",["env","RAYON_NUM_THREADS=4",
+                        BIN/"examples/judgment_cut",certificate,"250000","--memory-mib",
+                        str(MEMORY),"--native"],120,8192)
+            assert run["exit"]==0
+            native = json.loads((ROOT/run["log"]).read_text().splitlines()[-1])
+            for field in ("imports","exports","import_cores","export_cores","export_root"):
+                assert native[field]==unit["native"][field]
+            pieces = [piece["cost"] for piece in native["pieces"]]
+            assert all(p["rows"]<=250000 and p["padded_cells"]*112<=(MEMORY-1700)*1048576 for p in pieces)
+            results[index] = dict(certificate_sha256=binary_identity(certificate),
+                export_root=native["export_root"],pieces=pieces,run=run)
+    save(REPORT/"early-fits-checked.json",results)
+
+
 def prune_estimate(pieces):
     # At most 59,979 logical inserts. A right-spine insertion keeps at
     # most 16 left siblings, the anchor and the final declaration. The
@@ -1061,6 +1083,7 @@ def main():
     mode.add_argument("--measure-prefix",action="store_true")
     mode.add_argument("--measure-interfaces",action="store_true")
     mode.add_argument("--audit-publications",action="store_true")
+    mode.add_argument("--audit-early-fits",action="store_true")
     mode.add_argument("--build-tools",action="store_true")
     mode.add_argument("--measure-sample",action="store_true")
     mode.add_argument("--small",action="store_true")
@@ -1087,6 +1110,9 @@ def main():
         return 0
     if args.audit_publications:
         audit_publications(folder)
+        return 0
+    if args.audit_early_fits:
+        audit_early_fits(folder)
         return 0
     if args.small:
         if not args.strict:

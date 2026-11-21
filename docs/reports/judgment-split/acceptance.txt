@@ -52,3 +52,9 @@ A second --count-strict invocation reproduced both files byte for byte.
 648b51346b88f069e36d7c220fdd675d7267c4727aa744cdec90716089f4b745  docs/reports/judgment-split/evidence-index.ndjson.gz
 
 Repeated --small --strict. Pipeline exit 0 (530.08 s), strict verifier exit 0 (9.89 s). The complete verifier JSON matches the first run, including the declaration-only root, useAxiom address and axiom bound. Batches 2 and 4 import both declarations and judgments. The first measurement is retained in small-first.json.gz.
+
+Repeated cargo test -p vlean-plan -p vlean-verify at final Rust source ec991a6.
+Aggregate passed / failed / ignored = 31 / 0 / 1
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+elapsed=666.76 peak_kib=3858292 exit=0

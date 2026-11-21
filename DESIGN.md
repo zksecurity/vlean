@@ -6830,12 +6830,22 @@ Rearrange. Peak is the maximum inside that theorem segment.
 | 26605 | 7 / 7 / 8 | 342.54 | 239.63 | 321.57 | 8.12 | 25.67 |
 | 13263 | 3 / 3 / 4 | 167.37 | 102.52 | 152.06 | 8.12 | 25.48 |
 
-The 26605 Rearrange used three items and six path rows (564 padded item/path
-cells). The 13263 Rearrange used seven items and 14 path rows (1,128 cells).
+The 26605 Rearrange used three planned postorder items and six path rows (564
+padded item/path cells). The 13263 Rearrange used seven planned postorder
+items and 14 path rows (1,128 cells). The worker retained two openings for
+22756, two for 26605 and four for 13263.
 The worker measured 15,031,244 and 15,031,808 total padded main cells
 respectively. Both verifications returned `before_basis = empty` and
 `conditional = false`. Five batches of the shared plan proved mixed
 declaration and judgment imports. [Per-piece workers, proof SHA-256 and strict verifier output](docs/reports/judgment-split/proof-summary.json).
+
+Across the hard plans the K scope peak minus the reservation estimate
+ranged from −1,661 to +786 MiB. Shared batch 0 used 8,365 MiB against
+7,579 MiB estimated. The highest observed K peak was 8,993 MiB. The
+margin for an estimate close to 10,240 MiB is unmeasured. The joint
+planner overlapped the 22756 pipeline and its verification. The target
+recording started with 1/5/15-minute load averages around 28/22/14 on
+16 cores. The earlier 22756 plan and proof lack load samples.
 
 For unit 26605 the original stride search reached the 360 s deadline.
 In an instrumented run, after scoring 224 candidates it had reduced
@@ -6993,6 +7003,20 @@ all unmeasured outcomes to fail gives 40,794. Setting them all to fit gives
 54,515. The observed recorder deadlines alone then block 5,382 names, and
 the cut deadlines alone block 213, with 131 in both closures.
 
+This projection is conditional on 240 s for recording and 120 s for sampled
+cut search. Four recorder-deadline units have historical successful emissions
+longer than 240 s. These took 1,460.7 s (3564), 1,325.0 s (7993), 320.3 s
+(4321) and 269.8 s (3566). The common deadline measures availability at a
+single operating budget. Those four exclude 5,183 names if all other units
+fit. In the reviewer's 400-draw sensitivity study the median moved from
+50,409 to 51,139 when those four were assumed to fit, and to 51,529 when
+all 12 sampled prior-large units were assumed to fit. These scenarios add
+no current replay evidence. The two reported medians use the upper middle
+order statistic. A different seed and 2,000 independent draws gave 50,738
+with interval 46,179–52,190. Namespace sensitivity uses the same posteriors
+and does not account for a smaller effective sample size under clustering.
+[Independent derivations and deadline sensitivity](docs/reports/reviews/g4-results.md).
+
 On the historical modelling basis the successive closures are 37,664
 (first pass), 40,104 (whole admissions after row or memory caps), 40,146
 (also after a first-pass recorder deadline), 40,760 (additional packed
@@ -7021,7 +7045,11 @@ generation, placement, worker overhead and publication gives **about 86 hours**.
 The additional planning allowance uses the 35.11 s, 300-unit strict slice,
 1.60 hours of estimated cut and glue work and 6.69 hours of recorder search
 above the historic row charge. Repeated search in speculative packed trials
-and unobserved proof-only edges remain sources of uncertainty. This estimate
+and unobserved proof-only edges remain sources of uncertainty. On the shared
+1,478-unit plan a lower-bound application of the planning model gives about
+536 s compared with 1,092 s under the observed contention. The planning
+component of the 86-hour forecast could differ by roughly a factor of two.
+This estimate
 covers the reachable declarations in the sampled scenario. A time to a
 59,979-member root requires recordings and fits for today's unresolved
 classes. [Machine calibration](docs/reports/judgment-split/planning-300.json).
