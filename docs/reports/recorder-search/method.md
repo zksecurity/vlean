@@ -71,3 +71,27 @@ certificate serialization or replay. CPU samples locate the active operation,
 but do not attribute retained bytes to individual allocations.
 memory-limit.ndjson contains the full and final-100 summaries, in that order.
 The second uses the same command as the first with --last 100.
+
+For the cut screens, native() from scripts/judgment-split-demo.py read the
+saved coverage scan and certificate directory. It ran judgment_cut CERT
+250000 --memory-mib 10240 --native with 120 s per candidate declaration,
+including the initial full trace, search and glue-back. A successful split
+also replays the glued certificate. The screen runs inside an 8 GiB process
+scope and charges prospective K workers against the 10 GiB budget. The three
+original cut deadlines were rescreened sequentially. Groups of new recordings
+used two cutter processes under the common cross-checkout lock.
+
+The extended sample uses twenty new draws in each of the long_failure and
+short_failure strata. extension.json specifies the populations through the
+original G4 frame, draw order and seed. The fifty-unit first-pass check uses
+a separate seed and a simple random sample of the 50,923 historical-only
+units in the frozen G4 index. first-pass-selection.json identifies the frame
+by commit and SHA-256. The historical graph has 58,547 admission units and
+59,979 names. The two samples measure distinct populations.
+
+Each group used the measured G6 release worker, the 240 s / 3,072 MiB private
+recorder cap, three recorder workers, the G4 native cut screen and the pinned
+export. Archive each resulting unit with its recorder timings and load,
+classification, cutter receipt and measured interfaces. The importer address
+index maps measured imports back to their owning declarations. The strict
+count rechecks paired addresses and core digests against the pinned metadata.
