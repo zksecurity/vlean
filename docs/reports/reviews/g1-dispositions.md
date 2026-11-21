@@ -238,3 +238,58 @@ above. Imported-slot presence is independently enforced by Boundary::new.
 | F6 | Declaration and recursor RHS cases exercise the earlier store closedness check. Structural digest and bldigest directly exercise rejection by the closed hasher. The new template checks run before structural joins. G2 must test its actual hash bus constraints. |
 | F7 | At 1539bd4 the seal-only negative separately triggered the explicit seal guard. Single mutations 1 and 2 each failed their named test. |
 | N1–N4 | Empty encodings have one interpretation each. K intake at 934282f allows extended declaration-only inputs. The certificate test checks the catalog against the enum. Rules §6 distinguishes direct premises from Infer through ProjResult. |
+
+## Acceptance results
+
+The native package command ran 94 tests across all binaries. Rust's final
+three result lines are empty doc-test targets. The counts below give the
+nonempty targets so the named filters can be checked.
+
+| Command | Output |
+|---|---|
+| `cargo test -p vlean-hash -p vlean-cert -p vlean-refcheck` | 94 passed, 0 failed, 0 ignored (cert 19, hash 6, refcheck 69) |
+| `python3 crates/vlean-hash/vectors/check.py crates/vlean-hash/vectors/vectors.json` | `86 cases, 164 fields, 0 mismatching cases`; the original 81 vector records agree with f139d6a |
+| `cargo test -p vlean-refcheck judgment_boundary` | `28 passed; 0 failed; 0 ignored; 0 measured; 15 filtered out` in the replay integration target |
+| `cargo test -p vlean-hash judgment_boundary` | `1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out` |
+| `cargo test -p vlean-cert judgment_boundary` | Codec: 2 passed, 7 filtered out. Schema: 1 passed, 9 filtered out. |
+| `cargo test -p vlean-circuit judgment_boundary` | `1 passed; 0 failed; 0 ignored; 0 measured; 133 filtered out` |
+| `cargo fmt --all --check` | Exit 0 |
+
+The native regression compared each input's complete pre-G1 and G1 replay
+output. Scratch files are under `target/g-run/g1/`. Both
+`cmp std-baseline.log std-final.log` and `cmp init-baseline.log init-g1.log`
+there returned zero. Std's last line was `9996.bin: checked 1 exports conditional
+on 1 imports; export root 38a3c23844bdf40d54c85b9b3613073f28f460d74b7740ad5c3af1c24d8646fb`.
+Init's was `9800.bin: checked 1 exports conditional on 216 imports; export root
+551eab4a4ddd50eb6d0516ce1a553b1518072300100bbf6e21998f4e3d5b0ba2`.
+The paths are shortened here. The full-output digests, counts and separate
+retained-file comparisons are in DESIGN §8.14.4. The Init comparison uses the
+passing unit indices of shard 0/100. Its 42 previously capped units are
+outside the saved passing corpus. The K, L, J0 and J key report compared
+equal to `target/s1/final-keys.json` with `cmp`.
+
+The workspace command ran once in isolation with the final code and tests
+at 5c6070a. Later commits change documents only.
+
+```sh
+/usr/bin/time -f 'elapsed_seconds=%e exit=%x' -o target/g-run/g1/workspace.time \
+  timeout --kill-after=10s 40m systemd-run --scope -q \
+  -p MemoryMax=10G -p MemorySwapMax=0 \
+  env CARGO_TARGET_DIR=/root/vlean/target CARGO_BUILD_JOBS=2 \
+  RAYON_NUM_THREADS=8 RUST_TEST_THREADS=1 cargo test --release --workspace \
+  >target/g-run/g1/workspace.log 2>&1
+```
+
+Across 52 targets, 472 passed, zero failed, and one was ignored. The ignored
+test was the existing `measure_link`, which requires an emitted Init
+certificate and its real_fit proof. The last target and timer reported
+
+```text
+   Doc-tests vlean_verify
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+elapsed_seconds=2324.06 exit=0
+```

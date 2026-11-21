@@ -2391,6 +2391,14 @@ The current four-key report
 reproduced the pinned file byte for byte (SHA-256
 ae8946cd4b062761d693f94d964c5d6fed626055833fd966ba501e76b112bf82).
 
+The native package suite passed 94 tests. The judgment_boundary filter
+selected 28 tests in refcheck, three in cert, one in hash and one in circuit.
+The isolated release workspace suite at the final code revision 5c6070a ran
+once in 2,324.06 seconds: 472 passed, zero failed and one ignored. The
+ignored measure_link test requires an emitted Init certificate and its K
+proof. The run used the §10.20 settings with a 40-minute time limit.
+[Commands and output tails](docs/reports/reviews/g1-dispositions.md#acceptance-results).
+
 ## 9. The rule DSL
 
 Rules are written once, as inference rules, in a small Rust DSL. A rule declares its conclusion,

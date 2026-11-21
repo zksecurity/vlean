@@ -271,6 +271,10 @@ full Init proof or a multi-hour scan.
   local invalid certificates in section 8.14. Replay must accept different local
   ids across pieces, duplicate carried-type rows, same-level variables with
   distinct carried types, and repeated occurrences of one variable.
+  The native gates and the release regression passed (DESIGN §8.14.4).
+  For decision 95, the existence of an equivalent ordinary single-store
+  certificate is open when one address has different valid interfaces.
+  Section 8.14.3 gives the proved scope and the remaining obligation.
 - [ ] **G2. Kernel boundary.** Implement constrained bindings, multiplicities,
   stores, rank checks and tree input selection in `crates/vlean-circuit`. Rebuild
   the four key pins through the existing recursion pipeline. Run
