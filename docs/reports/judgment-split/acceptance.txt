@@ -33,3 +33,16 @@ Aggregate passed / failed / ignored = 31 / 0 / 1
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
 elapsed=789.46 peak_kib=3854868 exit=0
+
+python3 scripts/judgment-split-demo.py --indices 26605,13263 --strict --recording target/g-run/g4/20261121T053119248720Z/targets
+The controller stopped after both native screens and the shared plan completed, while waiting for the proof lock. The resumed command used that saved plan.
+python3 scripts/judgment-split-demo.py --indices 26605,13263 --strict --resume target/g-run/g4/20261121T054632377384Z
+26605 splits and fits K strictly verified from empty
+13263 splits and fits K strictly verified from empty
+
+python3 scripts/judgment-split-demo.py --count-strict
+The output is a single JSON line. Selected fields from the archived full count follow.
+{"total":59979,"evidenced":4051,"projected":50694,"conditional_95_predictive_interval":[46304,52149],"actually_proved_joined_init":1683,"untried_capped":3960}
+
+Production key cache and pre_hash checks passed for K, L, J0 and J. The comparison test reads docs/reports/g3-keys.json.
+DESIGN.md section 7.3 SHA-256 at 3c49b83, c377fb6 and G4 = d49544407a501a26f161d30ece00a1f77c07fa937d590b7fad2b1a07643fbace

@@ -404,7 +404,10 @@ def hard_cases(folder, indices, recorded=None, resume=False):
         for i in group:
             u = outcomes[i]
             save(REPORT/f"unit-{i}.json",u)
-            print(i,u["classification"],u.get("publication_status","unverified"),u.get("limiting_operation",""),flush=True)
+            fields = [i,u["classification"],u.get("publication_status","unverified")]
+            if u.get("limiting_operation"):
+                fields.append(u["limiting_operation"])
+            print(*fields,flush=True)
     save(REPORT/"hard-recording.json",recorder)
 
 

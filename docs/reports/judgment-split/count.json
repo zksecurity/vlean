@@ -10,13 +10,13 @@
     "docs/reports/judgment-split/manifest-26605-13263.json.gz": "dd18c31f423d8af4272b81ca86da37f1599fbfce685927aee70337dd4fe0c621",
     "docs/reports/judgment-split/planning-300.json": "c1f34c13dd748b643b5190cacfcf620978397bb80da6da5a05b8cb057e889eac",
     "docs/reports/judgment-split/prefix.json": "86e744764253f847e70e77a732f7dd9e0d409a490ceb814767b45dc4333d541f",
-    "docs/reports/judgment-split/publication-26605-13263.json.gz": "40962e8b114510e8c8299a65b20edd40ad89dafe04c7e41dc07d8978486c9022",
+    "docs/reports/judgment-split/publication-26605-13263.json.gz": "beeaa932286ef95d6fa1e0b698336b1d2e4c0999989a7942a6a3735dd0eaf275",
     "docs/reports/judgment-split/sample.json.gz": "13f971ee483422d7d56c289a54b380d5c7a4bfbc14cca84962e42c5353104e1f",
     "docs/reports/judgment-split/sampling.json": "f9da6ab4a146385a4f11f610318235d2fb8de1dbb8aee7b329729e048164da63",
     "docs/reports/judgment-split/syntactic-dependencies.json.gz": "fba3bc9f324b9d5fcd1e8c6bcb5f06b3622191f127aedb3caa5293c323bb8090",
-    "docs/reports/judgment-split/unit-13263.json": "6f3c4e1fe7a93179dae003b365323f0ff715312a9eca06f31d901ea1fd56dd78",
-    "docs/reports/judgment-split/unit-22756.json": "e10cb42a76ab16e453e61438daa710b08f2d8a04af74bd7505267e4468adf747",
-    "docs/reports/judgment-split/unit-26605.json": "8bedcc49c904f573379c8b77439f0c1217f172e0699f2bc1c04f85ee3fa8280c"
+    "docs/reports/judgment-split/unit-13263.json": "f84599b02a458ce6d2de59e5ff9aff4b5c16ba8277857d4f8a080a1d9957dc56",
+    "docs/reports/judgment-split/unit-22756.json": "42543388deae9c57c04fa1afdfc38a88ec5f420ab9a6ac26a8c336f89cd21c49",
+    "docs/reports/judgment-split/unit-26605.json": "8656a0c7e129816dd7574c7a8cce7ff84ed8a8c4c1cafe10aa43441d29ceaf33"
   },
   "simulation": {
     "python": "3.14.4",
@@ -3631,15 +3631,15 @@
     },
     "proofs": 5303,
     "prune_jobs": 88,
-    "seconds_per_prune": 24.530300294,
+    "seconds_per_prune": 27.429869853,
     "rule_rows": 382564727,
     "stage_seconds": {
       "kernel": 93550.41600000014,
       "link": 57224.933839998506,
-      "join": 72343.76642587264
+      "join": 72598.92854706464
     },
-    "proving_hours": 61.97753229607535,
-    "planning_pipeline_hours_excluding_cut_search": 77.08151016940867,
+    "proving_hours": 62.04841066307314,
+    "planning_pipeline_hours_excluding_cut_search": 77.15238853640646,
     "packed_only_cost_donors": [
       1133,
       1191,
@@ -3654,7 +3654,7 @@
     "extra_planning_hours": 8.84252030534691,
     "cut_search_and_glue_hours": 1.5955784010552778,
     "excess_singleton_recording_hours": 6.688063250245337,
-    "planning_and_pipeline_hours": 85.92403047475558
+    "planning_and_pipeline_hours": 85.99490884175337
   },
   "namespace_sensitivity": {
     "median": 51497,
@@ -3814,7 +3814,7 @@
   "current_prefix_members": 3911,
   "union_of_prefix_and_plans": 4026,
   "evidenced_in_hard_plans": 1683,
-  "actually_proved_joined_init": 37,
+  "actually_proved_joined_init": 1683,
   "modeled_with_measured_blockers": 40794,
   "modeled_with_whole_recoveries": 40146,
   "classes": {
@@ -3833,15 +3833,15 @@
     },
     "proofs": 1219,
     "prune_jobs": 19,
-    "seconds_per_prune": 24.530300294,
+    "seconds_per_prune": 27.429869853,
     "rule_rows": 86963455,
     "stage_seconds": {
       "kernel": 21611.169000000027,
       "link": 13190.41780000006,
-      "join": 16630.67570558594
+      "join": 16685.767527206943
     },
-    "proving_hours": 14.286739584885007,
-    "planning_pipeline_hours_excluding_cut_search": 17.744036462662784
+    "proving_hours": 14.302042868668618,
+    "planning_pipeline_hours_excluding_cut_search": 17.759339746446397
   },
   "stratum_counts": {
     "large": {

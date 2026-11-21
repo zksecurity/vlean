@@ -2016,8 +2016,12 @@
     },
     "manifest": "docs/reports/judgment-split/manifest-22756.json.gz",
     "manifest_sha256": "0f7d60f977fc64d4ee4ef69582be8e28264fbb3443edfb0d867af0ab52ff8cc3",
-    "expected_key_record_sha256": "fc60b3dc78bb52e2fa462002f9fa007c552dc4dbe05470c1fe0781637c8ea8df"
+    "expected_key_record_sha256": "fc60b3dc78bb52e2fa462002f9fa007c552dc4dbe05470c1fe0781637c8ea8df",
+    "mixed_import_batches": [
+      2
+    ]
   },
   "outside_syntactic_closure": [],
-  "expected_key_record_sha256": "fc60b3dc78bb52e2fa462002f9fa007c552dc4dbe05470c1fe0781637c8ea8df"
+  "expected_key_record_sha256": "fc60b3dc78bb52e2fa462002f9fa007c552dc4dbe05470c1fe0781637c8ea8df",
+  "publication_status": "strictly verified from empty"
 }

@@ -228,3 +228,8 @@ and judgments. Five K and five Link jobs, including checked K reuse,
 feed two Rearranges and the other Joins. The strict native verifier
 authenticated the theorem with the explicit bound {baseP, baseProof}.
 [Worker and verifier records](../judgment-split/small.json).
+
+The three focused Init recordings also exercised mixed declaration and
+judgment imports with real K and Link proofs. The injEq plan uses both
+kinds in physical batch 2. In the shared plan they occur in batches 8
+and 9 of unit 13263 and batches 12, 14 and 16 of unit 26605.

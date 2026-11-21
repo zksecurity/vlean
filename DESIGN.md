@@ -6816,6 +6816,27 @@ are saved separately. [Original limits](docs/reports/judgment-split/initial-cut-
 [26605](docs/reports/judgment-split/unit-26605.json) and
 [13263](docs/reports/judgment-split/unit-13263.json).
 
+Both target openings verified against the same declaration-only root from E
+with the exact axiom bound {propext, Quot.sound}. Its proof pipeline took
+2,993.29 s (49.89 min) and reached 8.78 GiB in its largest worker. It
+produced 17 K, 17 Link and 23 Join proofs. The table separates each theorem
+segment from prerequisite batches and the joins composing the whole root.
+Stage times sum the actual workers. The Join column includes each theorem's
+Rearrange. Peak is the maximum inside that theorem segment.
+
+| Init unit | K / Link / Join | K seconds | Link seconds | Join seconds | Peak GiB | Strict verifier seconds |
+|---|---:|---:|---:|---:|---:|---:|
+| 22756 | 2 / 2 / 2 | 94.57 | 62.27 | 75.47 | 7.30 | 26.21 |
+| 26605 | 7 / 7 / 8 | 342.54 | 239.63 | 321.57 | 8.12 | 25.67 |
+| 13263 | 3 / 3 / 4 | 167.37 | 102.52 | 152.06 | 8.12 | 25.48 |
+
+The 26605 Rearrange used three items and six path rows (564 padded item/path
+cells). The 13263 Rearrange used seven items and 14 path rows (1,128 cells).
+The worker measured 15,031,244 and 15,031,808 total padded main cells
+respectively. Both verifications returned `before_basis = empty` and
+`conditional = false`. Five batches of the shared plan proved mixed
+declaration and judgment imports. [Per-piece workers, proof SHA-256 and strict verifier output](docs/reports/judgment-split/proof-summary.json).
+
 For unit 26605 the original stride search reached the 360 s deadline.
 In an instrumented run, after scoring 224 candidates it had reduced
 439,206 reachable rows to 429,292. Many sampled providers have fewer than
@@ -6993,6 +7014,14 @@ and unobserved proof-only edges remain sources of uncertainty. This estimate
 covers the reachable declarations in the sampled scenario. A time to a
 59,979-member root requires recordings and fits for today's unresolved
 classes. [Machine calibration](docs/reports/judgment-split/planning-300.json).
+
+**G4 actually proved and joined 1,683 distinct Init names out of
+59,979** (2.81%). The two strict roots cover 37 and 1,674 names with 28 in
+common. This is the union of two verified publications. Its numerical
+differences from S2 and S3 are −35,714 and −35,981. Those historical counts
+estimated eligible declarations. The small PhaseA proofs do not contribute
+to the Init numerator. [First strict manifest](docs/reports/judgment-split/manifest-22756.json.gz)
+and [shared strict manifest](docs/reports/judgment-split/manifest-26605-13263.json.gz).
 
 ## 11. Witness generation
 
