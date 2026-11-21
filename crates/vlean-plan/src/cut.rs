@@ -371,7 +371,7 @@ mod corpus {
                 c.rules.len() * 3 / 4,
                 c.rules.len() - 1,
             ] {
-                let debug = rows == c.rules.len() * 2 / 3;
+                let trace_cost = rows == c.rules.len() * 2 / 3;
                 let pieces = split_measured(
                     &c,
                     Budget {
@@ -379,7 +379,7 @@ mod corpus {
                         memory_mib: 10240,
                     },
                     |p| {
-                        if debug {
+                        if trace_cost {
                             return costs.measure(p);
                         }
                         Ok(Cost {
@@ -391,17 +391,15 @@ mod corpus {
                 )
                 .wrap_err_with(|| format!("{} at {rows} rows", f.display()))?;
                 ensure!(pieces.len() > 1, "expected multiple proofs");
-                if debug {
-                    for piece in &pieces {
-                        let traces = costs
-                            .circuit
-                            .traces(&piece.certificate, &costs.vk)
-                            .wrap_err_with(|| format!("trace generation for {}", f.display()))?;
-                        engine.debug(
-                            &costs.circuit.airs(),
-                            &vlean_spike::kernel::circuit::proving_ctx(&traces),
-                        );
-                    }
+                for piece in &pieces {
+                    let traces = costs
+                        .circuit
+                        .traces(&piece.certificate, &costs.vk)
+                        .wrap_err_with(|| format!("trace generation for {}", f.display()))?;
+                    engine.debug(
+                        &costs.circuit.airs(),
+                        &vlean_spike::kernel::circuit::proving_ctx(&traces),
+                    );
                 }
                 let certs = pieces.iter().map(|p| &p.certificate).collect::<Vec<_>>();
                 ensure!(
