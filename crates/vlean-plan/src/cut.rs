@@ -317,6 +317,7 @@ mod tests {
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseA.ndjson");
         let mut s = Source::new(&path)?;
         let costs = KernelCosts::new();
+        let engine = vlean_spike::Engine::new(app_params_with_100_bits_security(24));
         for (i, rows) in [(0, 1), (2, 12), (5, 12), (6, 4)] {
             let c = s.emit(&[i], 100_000)?;
             let pieces = split(
@@ -335,11 +336,37 @@ mod tests {
                 vlean_refcheck::check(&c)?.exports
             );
             for piece in &pieces {
+                let traces = costs.circuit.traces(&piece.certificate, &costs.vk)?;
+                engine.debug(
+                    &costs.circuit.airs(),
+                    &vlean_spike::kernel::circuit::proving_ctx(&traces),
+                );
                 println!(
                     "unit {i}: {:?}, imports {:?}, exports {:?}",
                     piece.cost, piece.checked.import_openings, piece.checked.export_openings
                 );
             }
+        }
+        let c = s.emit(&[0], 100)?;
+        let error = split(
+            &c,
+            Budget {
+                rows: 1,
+                memory_mib: 1700,
+            },
+            &costs,
+        )
+        .err()
+        .expect("no room for even a single provider")
+        .to_string();
+        for detail in [
+            "check-sort",
+            "adm-axiom",
+            "rule rows",
+            "padded cells",
+            "1700 MiB",
+        ] {
+            assert!(error.contains(detail), "{error}");
         }
         Ok(())
     }
