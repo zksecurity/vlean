@@ -354,18 +354,23 @@ fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
                     stark(&vk, x)
                 },
                 || {
-                    let cert = read_cert(&path(p, run, "certificate", i)?)?;
-                    check_cert(p, i, &cert)?;
+                    let cert = read_cert(&path(&plan, run, "certificate", i)?)?;
+                    check_cert(&plan, i, &cert)?;
+                    let budget = plan.budget;
+                    let recovery = memory_recovery(&plan.batches[i]);
+                    // A large split plan embeds all other piece stores. Once
+                    // this statement is checked, K only needs its own traces.
+                    drop(plan);
                     let ts = k.traces(&cert, &vk)?;
+                    drop(cert);
                     let cells = ts
                         .iter()
                         .flatten()
                         .map(|t| t.matrix.values.len() as u64)
                         .sum();
-                    p.budget.check_padded(cells).wrap_err_with(|| {
+                    budget.check_padded(cells).wrap_err_with(|| {
                         format!(
-                            "K memory preflight failed: {} in this run directory, then run again",
-                            memory_recovery(&p.batches[i])
+                            "K memory preflight failed: {recovery} in this run directory, then run again"
                         )
                     })?;
                     vlean_spike::kernel::circuit::prove(&e, &pk, &ts)
