@@ -143,3 +143,82 @@ The pair reviewed R1, R2 and the Nonempty premise by paper argument.
 4. R1 in §8.14.3 retains both valid slot witnesses at a shared address, local identifier tests and an unbounded well-founded tree. A literal store merge or substitution of universes is insufficient.
 5. The uniformity lemma needed for numeric R2 remains open. The sample measures its branch cost only.
 6. The reviewer's R3 proposal and the competing recommendations are recorded for the owner. G1 makes no selection among the three. The conditional rank-zero fixture, the singleton recursor example and genuine base membership have distinct acceptance conditions.
+
+## Native test evidence and dispositions after decision 95
+
+Decision 95 supersedes the proposals above. Sections 5.1 and 8.14 now define
+validity by finite catalog derivability under the tree's kernel key. Section
+7.3 was compared byte for byte with f139d6a. Its contents agree.
+
+The split helper removes a selected provider, redirects its consumer to rank
+zero, opens the producer core in the second piece and checks both. Its glue
+helper takes the two certificates, reinstates missing producer rows and the
+positive-rank edge, and replays the result. It compares all three declaration
+core fields and the commitment with the original. The structural-local fixture
+also reinstates check-fvar in a store with different local ids and sharing.
+These tests cover one cut at a time. Reassembly of genuinely different
+interfaces at one address has the limitation recorded in §8.14.3.
+
+| Review finding | Native evidence |
+|---|---|
+| Exact import and export bindings, both kinds of opening | All five kinds round-trip. Wrong kind, swapped operands, offsets, incorrect core limbs and exact provider-rank changes have distinct assertions. Mixed repetitions occupy separate positions. Each validated core has a parallel typed occurrence. |
+| Slot eligibility through syntax | A constant inside a local's carried type fails at rank zero when it names an admitted slot. Exporting fails below or at its admission and passes above it. Removing the declaration opening for a projection owner fails. |
+| Local identity and support | Accept duplicated type rows, repeated occurrences, two equivalent store ids in one piece, fresh ids across pieces, and distinct same-level locals. Refuse changes to recursive type or level, loose endpoints, invalid carried-type scope and a conditional result that adds a free variable. |
+| Block isolation | Constructor-free, direct, family and nested blocks refuse both boundary directions. Slot-data and explicit seal tests distinguish the guards. A batch assuming a type of its own public or private nested member is refused. Imported members and quotient point admissions replay. |
+| Closed hash use sites | Declaration import type and value, declaration export type and value, ordinary and block-relative structural hashes, iota's REC_RULE right-hand side, nested abstracted/matched templates and TemplateAbsent tails each refuse an open operand. The raw term helper computes encodings; store and endpoint checks enforce well-formedness. |
+| Prop-family seal | JudgmentIndex disables automatic promotion of indices. Its non-Prop field is genuinely visible at an index and the honest seal has large=1. Replacing the Inst output with a structurally duplicate field id fails the exact Get premise. |
+| Axiom accounting and statement cuts | The useAxiom proof cut retains its nonempty axiom set. The admitting piece refuses a missing proof value and a false empty bound. Other cuts include idProof's statement and a polyId opening with a universe parameter. |
+| Nonempty | Both sides use genuine declaration imports. The piece with the assumed Infer replays conditionally and exports one Check. Removing the assumption fails its exact premise. The honest Infer from infer-const and infer-app selects proof mode and the data field fails the field-sort check. The absence of an E-rooted supplier is the catalog inversion argument of §8.14.1. |
+| K intake and legacy inputs | Extended declaration-only spelling reproduces both public boundary values. Either kind of judgment occurrence yields the explicit G2 refusal. Legacy and extended declaration-only native results agree in JSON and bincode. |
+| Later layers | A recomputed hash on a different opening denotes a different conditional assumption. Membership at the before root, cycles from E, changes to Link paths and strict layout belong to G2–G5. G1 has no AIR free-variable header independent of its store row. |
+
+### What the negative tests compare
+
+A changed kind, operand or positive rank requests a different rule premise in
+an ordinary batch. Exact lookup refuses it if its local provider is missing.
+Removing an imported premise of infer-check or proj-result-data gives the same
+missing-premise diagnostic as omitting its ordinary provider. Open declaration
+types, values, block hashes, recursor right-hand sides, nested recipes, loose
+ranked subjects, invalid store attributes and false axiom bounds also fail in
+a legacy batch. The ownership and rank checks at the judgment boundary can
+exclude a placement even when the unsplit proof succeeds. These are explicit
+cut limits in §8.14. A corrupt transported core, a malformed occurrence and an
+omitted before-root path have no field to mutate in the unsplit certificate.
+For those cases the honest local derivation remains a positive control.
+
+### Mutation testing
+
+Each experiment changed one check in an isolated source copy of the committed
+native checker and ran the named integration test. The clean control passed.
+All 17 single changes produced a failed test. Removing canonical-limb
+validation caused the safe hash conversion to panic, which also fails the
+test that requires a specific certificate refusal. The extra template bounds
+give an early domain-specific refusal even when a later structural premise
+could refuse the same malformed row.
+
+| Changed native check | Test that failed |
+|---|---|
+| Remove the admitted block-member predicate | both_boundary_directions_exclude_block_admissions |
+| Remove the explicit family and nested seal predicate | seal_without_admitted_slot_data |
+| Skip the transported core comparison | import_header_and_domain_mismatches |
+| Skip canonical-limb validation of the imported core | import_header_and_domain_mismatches |
+| Skip expression-fact zero-offset validation | import_header_and_domain_mismatches |
+| Skip structural support containment | structural_support_of_conditional_result |
+| Skip the loose endpoint check | loose_index_and_level_offset |
+| Skip public slot authorization | slot_in_carried_type_needs_strictly_prior_admission |
+| Allow an admission at the export provider's own rank | slot_in_carried_type_needs_strictly_prior_admission |
+| Skip traversal through the free-variable row in the slot walk | slot_in_carried_type_needs_strictly_prior_admission |
+| Skip the exact local provider lookup | exact_provider_kind_operands_and_rank |
+| Skip the positive provider rank check | exact_provider_kind_operands_and_rank |
+| Ignore the actual local's level in its digest | structural_locals_and_carried_types |
+| Ignore the actual local's carried type in its digest | structural_locals_and_carried_types |
+| Skip TemplateAbsent's closed-tail check | nested_template_absence_and_matching_require_closed_operands |
+| Skip the abstracted template's closure check | nested_template_absence_and_matching_require_closed_operands |
+| Skip the matched template's closure check | nested_template_absence_and_matching_require_closed_operands |
+
+The completed-admission lookup on an export duplicates a guarantee made by
+the existing all-slots admission check at the start of Boundary::finish.
+Rank-zero imports cannot satisfy a strict earlier admission rank. Removing
+only this redundant lookup is consequently an equivalent mutation on reachable
+replay states. The test for the strict ordering and authorization is reported
+above. Imported-slot presence is independently enforced by Boundary::new.
