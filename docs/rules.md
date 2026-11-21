@@ -2816,7 +2816,7 @@ At an fvar read its level and carried type from that same node and recurse
 on that type. Authenticate public slots including projection owners in the
 transitive traversal. Require lbr=0 on expression operands. The same hash
 works for every copy with that structure. Check, Infer and Red preserve
-structural support by section 4. Derivability of the imported judgment entails this invariant. No separate support table or uniqueness constraint is required.
+structural support by section 4. Derivability of the imported judgment entails this invariant. Import openings need no separate support table or uniqueness constraint. To match replay on conditional exports of Check, Infer and Red, K checks result support containment using the existing canonical AXSET union relation over structural fvar digests (DESIGN §8.14.5).
 
 ```
 import-J: live judgment occurrence; complete checked opening for J(args);

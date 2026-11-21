@@ -1,6 +1,6 @@
 # vlean: succinct proofs of Lean 4 kernel checking
 
-Status as of 2026-11-21. Section 8.14 specifies judgment entries for G1–G5 and records native replay measurements. The implemented K accepts declaration-only boundaries. S1 implements hashing v3 under decision 83. Section 10.18 gives the current pins and circuit measurements. Measurements through B5 used v2. Phase B and milestone M2 are complete. Sections 10.16 and 10.17
+Status as of 2026-11-21. Section 8.14 specifies judgment entries for G1–G5 and records native replay measurements. K accepts ordered declaration and judgment boundaries. Sections 8.14.5 and 10.21 record the circuit and its measurements. S1 implements hashing v3 under decision 83. Section 10.18 gives the S1 baseline and section 10.21 gives the G2 pins. Measurements through B5 used v2. Phase B and milestone M2 are complete. Sections 10.16 and 10.17
 record the stock verifier interface, the independent review and its limits. A full Init root
 remains open. Design draft v0.6 replaces coverage statements and strata with the section 7
 accumulator. Revision v0.5 bound Lean names into addresses. Roadmap step 1 results are in
@@ -102,7 +102,7 @@ Read from `openvm-org/stark-backend` at `a6b4761` (v2.1.0) and `openvm-org/openv
 | The recursive verifier enforces only the second bound on its child, and refuses at construction any child key with a height constraint that the bound does not imply. | Every `count_weight` in K must be 0 or 1 (sections 8.2 and 10). This is sufficient; the exact criterion is in section 10.3, item 5. |
 | The leaf and internal aggregation presets assume at most 50 AIRs, 100 interactions and 1,000 constraints per AIR, 2,000 columns, and heights up to 2^21 (leaf) or 2^19 (internal). | The link and join circuits must fit these or carry their own soundness calculation (section 10). |
 | One proof covers many AIRs with independent power-of-two heights. An AIR can be absent from a proof unless registered with `add_required_air`. | Rule AIRs that a batch does not use cost nothing. Obligations must never live only in an optional AIR (section 12). |
-| App preset assumptions for 100-bit security: at most 100 AIRs, 30,000 columns, 2^24 rows per AIR, 2048 x 2^24 stacked cells. | The kernel inventory (203 AIRs, section 8.13) exceeds the AIR count assumption (section 11.10). Phase D tracks the production parameter budget. |
+| App preset assumptions for 100-bit security: at most 100 AIRs, 30,000 columns, 2^24 rows per AIR, 2048 x 2^24 stacked cells. | The kernel inventory (224 AIRs at G2, sections 8.13 and 10.21) exceeds the AIR count assumption (section 11.10). Phase D tracks the production parameter budget. |
 | No zero knowledge anywhere in the backend. | Matches the non-goal. |
 | `openvm-recursion-circuit` provides `VerifierSubCircuit`, a set of 39 AIRs that verifies stark-backend proofs for any child verifying key. Its tests verify non-VM fixture AIRs. | We can verify kernel-circuit proofs recursively without touching the VM. |
 | The aggregation layer around it (`openvm-continuations`, `VmPvsAir`) is VM-specific. | We write our own aggregation AIRs (section 10). |
@@ -1554,6 +1554,12 @@ root in an otherwise valid proof. Missing rule fields and duplicate wire store s
 numbers fail trace generation, and valid interleaved store identifiers preserve the export root.
 Run the circuit crate's tests with `--release` to exercise the verifier on malformed proofs.
 
+G2 adds eleven expression-kind AIRs for open digests and five ranked opening
+AIRs in each boundary direction. Existing AIRs carry the occurrence selectors,
+slot counters and batch mode. The resulting 224 registered AIRs leave 32 spare
+under the recursion verifier's 256-child-AIR limit. The width and cost census
+is in §10.21. Each new AIR has row-local constraints.
+
 ### 8.13 Selector groups of row-local rule AIRs
 
 `VerifierSubCircuit` refuses a child verifying key with more than 256 AIRs (section 10.2). With
@@ -1781,14 +1787,14 @@ that admits an inductive. The test `standalone_consumers_activate_only_hot_path_
 bus that a standalone AIR looks up and only group members provide must be provided by
 `group-nat-add` or `group-reduction-helpers`.
 
-**Current inventory, measured with app(24).** K has 203 AIRs (173 standalone,
+**Inventory, measured with app(24).** G2 has 224 AIRs (194 standalone and 30 selector groups). §10.21 gives the current widths, interactions, security level and recursion fit. The earlier B5 K had 203 AIRs (173 standalone,
 30 groups with 231 members), 26,285 main columns, 12,045 interactions and
 10,428 constraints. After quotients and before Strings the counts were
 202 AIRs, 29 groups, 25,859 columns, 11,751 interactions and 10,275 constraints.
 Before quotients they were 201, 28, 25,454, 11,434 and 9,719. The maxima per AIR are 886 columns, 948 interactions and
 696 constraints. At `d80892e` K had 198 AIRs, 25 groups, 24,596 columns,
 9,349 interactions and 7,920 constraints, with maxima of 886, 336 and 471.
-K meets the local 203-AIR test bound. The key-specific calculation at a
+B5 met its local 203-AIR test bound. The key-specific calculation at a
 stacked height of 2^24 gives 100.08983133159032 bits, limited by WHIR’s
 shift/final round term (query sampling gives 100.089841). Link construction
 requires at least 100 bits from the supplied K VK, including during local join
@@ -1931,8 +1937,7 @@ work 1.95× (range 1.31–2.33×). At that budget the share of exported facts
 containing locals ranged from about 10% to 100%, including several around 80%.
 Adding Inst gave no extra fits at that budget. The cost includes re-interning
 stores and hashing operands at both ends. It assigns unit weights to rows.
-It does not measure padded trace memory or proving time. No piece has yet been
-proved. A stratified follow-up estimated that 99.08% of Init admission units
+It does not measure padded trace memory or proving time. Section 10.21 records the subsequent K proofs of small pieces. A stratified follow-up estimated that 99.08% of Init admission units
 and 99.44% of Mathlib shard 0/50 fit or split after targeted retries at the
 report's κ = 1.5 conversion. Recorder deadlines account for most of the
 unclassified tail. At the conservative conversion some complete terms or
@@ -2193,8 +2198,7 @@ suites passed 65 tests. Both vector runners passed, including all 81 original
 cases and five new judgment cases (164 expected fields total). Lean v4.36.0
 reported `(kernel) invalid projection` on the concrete u = 0 case. The catalog
 derivation above was checked by inspection. The split fixtures, mutation gate,
-corpus and release workspace regressions were unfinished at the stop. G1 and
-G2 remain open.
+corpus and release workspace regressions were unfinished at the stop. Sections 8.14.4 and 8.14.5 record the subsequent work.
 
 #### 8.14.2 An unsplit reduction under universe specialization
 
@@ -2356,9 +2360,8 @@ carry ordered discriminated imports and exports. Legacy decoding retains its
 five-field layout. Replay recomputes opened judgment cores, binds operands and
 their transitive declaration slots, looks up exact positive-rank export
 providers and checks structural support on Check, Infer and Red exports.
-CheckedBatch exposes the typed openings at their sequence indices. Circuit
-intake accepts extended declaration-only transport and refuses judgment
-occurrences explicitly; G2 owns the AIRs for those occurrences.
+CheckedBatch exposes the typed openings at their sequence indices. The G1 circuit accepted extended declaration-only transport and refused judgment
+occurrences. Section 8.14.5 records the subsequent kernel implementation.
 
 The small split-and-glue helper checks complete final cores and reconstructs
 the local premise from the producing certificate. Its fixtures exercise all five
@@ -2403,6 +2406,68 @@ once in 2,324.06 seconds: 472 passed, zero failed and one ignored. The
 ignored measure_link test requires an emitted Init certificate and its K
 proof. The run used the §10.20 settings with a 40-minute time limit.
 [Commands and output tails](docs/reports/reviews/g1-dispositions.md#acceptance-results).
+
+#### 8.14.5 G2 kernel implementation
+
+The required import AIR selects one branch for each live fold step. An
+expression or level judgment opening receives exactly one lookup on
+`(remaining,core)` at fixed multiplicity one. Live positions are distinct.
+Only that opening can provide the named judgment at rank zero. A declaration
+step instead looks up its checked declaration opening. Each imported slot
+row contributes exactly one occurrence to the declaration branch. Repeated
+judgments may use separate positions. A declaration export consumes a
+single-use occurrence of its selected admitted slot. A judgment leaf instead
+looks up `(index,core)` from an opening that consumed the exact positive-rank
+local provider. An unused export opening supplies no fact. Import/export
+order, the two eight-limb public values, the Link leaf checks and the Join
+rules are those of §7.
+
+The AIR identity fixes the kind and direction. Expression kinds use literal
+zero offsets and require zero loose bounds on both endpoints. LvlLeq uses
+ordinary level digests and two independently range-checked offsets. The rule
+AIRs consume their original local tuples. Every judgment opening looks up
+mode one from the single valid row of the required exports AIR. Every
+admitted inductive, constructor or recursor slot and both staged seal AIRs
+require mode zero. This covers orphan seals, helpers requiring completion,
+direct blocks and private nested copies. The slot condition applies only to
+admitted members. Quotient point admissions retain their existing checks.
+
+An OpenExprHash record contains the node id, a slot-rank bound, a structural
+support set id and eight digest limbs. Each child bound is at most the
+parent bound, including the carried type child of a free variable. A constant
+or projection additionally reads its authenticated slot rank and address.
+An import demands a root bound of zero. An export at rank q demands a bound
+at most q−1. All bounds are 28-bit naturals. The witness chooses the maximum
+reached rank and shares a node across occurrences with different thresholds.
+An admitted public slot need not be selected for export in the producing
+piece. The consuming piece needs the matching declaration available for import.
+Only BVAR, SORT, NAT and STR leaves consume a closed expression digest, with
+a checked zero free-variable bound. Open traversal continues through every
+compound node, even a closed one. No closed derivation consumes an open
+record. Level and level-array digest relations retain their existing schemas.
+
+Support sets contain exactly the open digests of reached free variables.
+At an fvar the set includes its own singleton and the support of its type.
+At every other constructor it combines the child supports. Internal set ids
+use the existing sorted AXSET prefix, singleton and exact-union relations.
+For Check, Infer and Red exports, `union(left,left,right,empty)` checks
+containment. This extra check gives replay parity on arbitrary conditional
+pieces whose assumptions may themselves lack support. It uses the structured
+binding of completed AXSET openings on canonical lists of fvar digests wherever
+set equality takes a digest shortcut (§7.4(c)). Internal support never enters
+the judgment triple. Each declaration still walks the axiom attributes of
+its complete stored terms. The C1 condition in the native review concerns
+publication scheduling, which is separate from completion of a slot.
+
+The parity tests replay the same certificate fixtures through both checkers.
+Independent sparse-store pieces also glue by matching imported triples and
+translating rule fields. The local provider of a recorded open red-app cuts
+at the defeq-red consumer. Negative certificate tests exercise conditional
+projection, transitive support and slot scope. Trace mutations rebuild hash
+and range tables and provider counts after changing openings. The deletion
+probes cover every registered scalar constraint and interaction in the
+affected tables, including the two seal groups. The annotated test table
+and the scope of each check are in the [G2 dispositions](docs/reports/reviews/g2-dispositions.md).
 
 ## 9. The rule DSL
 
@@ -4518,7 +4583,7 @@ confirmed the equations and totals. Fit of the actual generated key remains a B1
 
 ### 10.11 Join specification for section 7
 
-The historical measurements in this section use the pre-S1 keys. Section 10.18 gives the current pins and registered budgets.
+The historical measurements in this section use the pre-S1 keys. Section 10.18 gives the S1 pins and section 10.21 gives the G2 pins and registered budgets.
 
 J0 verifies L. J verifies J0 or J. Both register required AIRs 0–41 and optional
 42–44, with PVs only at 0 and 1. AIR 2 and the verifier at 3–41 are unchanged.
@@ -4724,7 +4789,7 @@ children the measured 295,448 final-query rows already pad to the 2^19 ceiling.
 
 ### 10.12 Link implementation and measurements (B1)
 
-The historical measurements in this section use the pre-S1 keys. Section 10.18 gives the current pins and registered budgets.
+The historical measurements in this section use the pre-S1 keys. Section 10.18 gives the S1 pins and section 10.21 gives the G2 pins and registered budgets.
 
 **Witness.** The planner supplies a `vlean_link::Boundary` alongside one K proof.
 Its `before` and `anchor` fields are eight-limb digests. `anchor_path` is a slice of
@@ -4833,7 +4898,7 @@ the authoritative estimates.
 
 ### 10.13 Join implementation and measurements (B2)
 
-The historical measurements in this section use the pre-S1 keys. Section 10.18 gives the current pins and registered budgets.
+The historical measurements in this section use the pre-S1 keys. Section 10.18 gives the S1 pins and section 10.21 gives the G2 pins and registered budgets.
 
 **Construction.** This completes the join left open at B1 in the status note of
 section 10.9. J0 verifies the 47-AIR B1 link. J verifies J0 or J. AIR 0
@@ -6231,6 +6296,126 @@ equality reuse across universe scopes and rollback after deriving a new provider
 On unit 44212, six timed emissions reached the typing shortcut's native oracle
 zero times. The cause of the slowdown remains open. [Review checks](docs/reports/certificate-reuse/review-checks.txt)
 and [emission timings](docs/reports/certificate-reuse/oracle-isolation.txt).
+
+### 10.21 G2 kernel boundary and regenerated recursive keys
+
+K uses the production app(24) parameters. L uses the leaf preset and both
+joins use the internal preset. The G2 kernel registers 224 AIRs. The default
+app preset's historical 100-AIR inventory assumption remains exceeded as
+discussed in §8.12. Key generation enforces the VK-specific 100-bit floor.
+L registers 47 of 50 AIRs and 1,992 of 2,000 columns. Each join registers
+45 of 50 AIRs and 1,834 of 2,000 columns. In the generated verifier of K,
+L AIR 19 grows by one column and one equation. Its custom accumulator
+equations and the Join sources required no changes.
+
+| Key | AIRs | Registered columns / interaction slots / scalar constraints | Cached expression rows | VK-specific bits |
+|---|---:|---:|---:|---:|
+| K | 224 | 27,676 / 12,419 / 10,556 | 154,048 | 100.089831 |
+| L | 47 | 1,992 / 637 / 2,667 | 25,179 | 100.011720 |
+| J0 | 45 | 1,834 / 636 / 2,600 | 22,378 | 100.107973 |
+| J | 45 | 1,834 / 636 / 2,600 | 22,344 | 100.107973 |
+
+WHIR remains the limiting term. K's largest individual width, interaction
+count and scalar constraint count are 868, 948 and 696. The full per-AIR
+inventory and security terms for both runs permit direct comparison.
+[S1 key record](docs/reports/s1-keys.json).
+[G2 key record](docs/reports/g2-keys.json).
+
+| Layer / epoch | Cached commitment | VK pre-hash |
+|---|---|---|
+| K S1 | `[1175624173, 101559443, 1525067590, 1141563971, 1719994109, 125051994, 25841244, 1586169315]` | `[1301247606, 1728117414, 1434642919, 1499755416, 1351707076, 1190986759, 1685803510, 1106803573]` |
+| K G2 | `[803408919, 1008696504, 999703896, 1082925531, 957253031, 1536834123, 249560489, 1854381549]` | `[2002400083, 1094520163, 589016349, 1094976091, 954915740, 752768900, 836442836, 404594971]` |
+| L S1 | `[1738184708, 202310101, 1726398280, 1548331395, 1964329313, 406246744, 1691052186, 1124509237]` | `[494656419, 131745373, 1884615812, 1777835851, 1660926646, 241754719, 1089468750, 1123589375]` |
+| L G2 | `[1014416950, 1955662487, 409781249, 967078798, 39346495, 93913033, 942717862, 662118715]` | `[1846671085, 1543039433, 885891918, 1001320822, 1903372028, 954152852, 278342276, 1244725805]` |
+| J0 S1 | `[833663489, 724510983, 345664453, 14339592, 1446547449, 881963279, 1035168600, 1012863584]` | `[243486142, 281653039, 49442631, 1407000034, 779499687, 648575077, 1856241151, 1247537483]` |
+| J0 G2 | `[1718166424, 1687492513, 1253794183, 1383800397, 1194759339, 706531949, 1519843813, 485424261]` | `[622562332, 855038905, 1670662613, 868394345, 1854867981, 268845133, 1360643289, 1920647462]` |
+| J S1 | `[806430794, 1077538467, 226330282, 919309199, 353870990, 1798220518, 173972236, 1191699077]` | `[998271216, 479479737, 1591843406, 379032479, 1988819754, 1471804765, 576059015, 1327720974]` |
+| J G2 | `[806430794, 1077538467, 226330282, 919309199, 353870990, 1798220518, 173972236, 1191699077]` | `[998271216, 479479737, 1591843406, 379032479, 1988819754, 1471804765, 576059015, 1327720974]` |
+
+**Declaration-only controls.** With the same two v3 input files and the
+real_fit driver of §10.18, both G2 K proofs verified. Peaks cover each
+fresh memory-limited systemd scope and include key generation and proving.
+The observed memory differences include run-to-run variation.
+
+| Init unit | S1 → G2 padded cells | Change | S1 → G2 peak bytes | G2 proving seconds |
+|---|---:|---:|---:|---:|
+| 1383, Lean.Syntax | 3,017,070 → 3,017,474 | +404 | 1,840,185,344 → 1,844,092,928 | 37.35 |
+| 25900, List.findFinIdx?_eq_none_iff | 2,492,044 → 2,492,884 | +840 | 1,838,321,664 → 1,841,283,072 | 38.46 |
+
+The stock recursion pipeline took the unit 25900 K proof through L, then
+through a one-child J0 Replace and a one-child J Replace at the root. Each
+production proof verified. Measured main trace cells use the registered
+width times the padded height. The stack widths are common plus cached.
+
+| Layer | Padded main cells | Tallest AIR | Stacked widths | Prove seconds | Scope peak bytes | Proof bytes |
+|---|---:|---:|---:|---:|---:|---:|
+| L | 30,102,956 | 262,144 | 13 + 2 | 27.73 | 4,068,294,656 | 474,738 |
+| J0 | 26,187,728 | 262,144 | 50 + 1 | 16.94 | 2,065,604,608 | 408,442 |
+| J | 15,030,756 | 32,768 | 28 + 1 | 11.50 | 1,204,142,080 | 311,034 |
+
+L opened 51 declaration imports and one export. The J0 and J witnesses
+used 2,924,160 and 1,653,980 lifted interactions respectively. The
+internal preset fit checks succeeded on both. This measures the new
+parent keys on a reference batch. The split-declaration Link and Join
+composition is the G3 gate.
+
+**Piece proofs.** All four app(24) K proofs verified. Each proof's two public
+values equal native replay's ordered import fold and export root. The first
+two are the halves of the baseP admission. The mixed control selects the
+original axiom and the local typing judgment in one export tree. The open
+control exports a check-fvar over two distinct same-level locals in a Pi.
+The table gives CPU prove-call wall time and per-piece process peak RSS
+(Linux VmHWM reset before the trace, including resident proving keys).
+
+| Piece | Padded cells | Seconds | Peak KiB |
+|---|---:|---:|---:|
+| Closed producer | 138,818 | 34.22 | 1,793,724 |
+| Consumer | 144,126 | 33.35 | 1,875,516 |
+| Mixed exports | 144,506 | 32.44 | 1,876,600 |
+| Open producer | 151,770 | 32.24 | 1,877,752 |
+
+**Budgeting a cut.** Charge one opening row per occurrence and one open-hash
+row per distinct operand node shared in the piece. Charge the reached level
+and level-list hashes, the closed leaf bridges, the commitment compressions
+and the support unions and subset walks. Padding rounds each active table
+separately to a power of two with a minimum of two rows. For the two baseP
+operands the open relation uses two sort rows (44 padded cells). Their two
+closed expression rows and two level rows occupy 138 padded cells. The Check
+import opening uses 186 padded cells and the export opening uses 196.
+An opening occupies half of its padded table in these singleton pieces.
+The open producer uses six open-expression rows (298 padded cells) and
+the same 138 closed digest cells. Its support tables occupy 8,636 padded
+cells and include auxiliary openings for unions.
+
+The entries below are main field cells per live row before power-of-two
+padding. A dash denotes a constructor with no closed digest AIR of its
+own in this inventory. Literal digests have separate auxiliary relations.
+
+| Expression | BVAR | FVAR | SORT | CONST | APP | LAM | PI | LET | PROJ | NAT | STR |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Open relation | 22 | 36 | 22 | 71 | 55 | 55 | 55 | 75 | 75 | 22 | 22 |
+| Closed constructor AIR | 19 | — | 27 | 43 | 43 | 43 | 43 | 59 | 43 | — | — |
+
+Check, Infer, Red and DefEq each use 93 cells per import row and 98 per
+export row. LvlLeq uses 75 and 80 respectively. Each occurrence also uses
+one step in its public fold or export tree.
+
+In a debugger sample with one Check export, each distinct local is a type in
+Sort 1 and supplies one domain of a Pi spine. The outer variable carries
+that Pi. The following counts aggregate open-expression tables, internal
+set tables, the judgment opening and the closed digest tables, respectively.
+
+| Pi domains | Live rows (open / sets / opening / closed) | Padded cells in the same order | Remaining padded cells |
+|---:|---:|---:|---:|
+| 1 | 5 / 25 / 1 / 4 | 226 / 6,690 / 196 / 138 | 142,502 |
+| 8 | 19 / 214 / 1 / 4 | 1,060 / 36,720 / 196 / 138 | 178,342 |
+| 16 | 35 / 610 / 1 / 4 | 2,076 / 108,000 / 196 / 138 | 224,806 |
+| 32 | 67 / 1,978 / 1 / 4 | 4,108 / 354,240 / 196 / 138 | 471,846 |
+
+Distinct growing supports on a spine can require quadratic work. G3 must
+cost actual support sizes, sharing and per-AIR padding before choosing a
+cut. A fixed charge per fact misses the dominant term in the largest sample.
+The sample measured traces only. It used no full Init proof or coverage scan.
 
 ## 11. Witness generation
 
@@ -8129,7 +8314,7 @@ Items a reviewer should verify for every AIR and every rule.
    transitivity.
 10. **Hashing.** Tags distinguish the typed constructor inputs. The generic birthday estimate
     for forward hashing to eight BabyBear limbs is about 124 bits. Soundness requires binding
-    of the structured openings used by each circuit. Section 10.9 specifies the tagged, counted import fold and paths with free sibling digests.
+    of the structured openings used by each circuit. This includes completed AXSET openings on sorted sets of EXPR_FVAR digests at the internal support equality checks (§8.14.5). Section 10.9 specifies the tagged, counted import fold and paths with free sibling digests.
 11. **Pinned keys.** The verifier checks the kernel, link, and join verifying-key commitments.
     For link, the parent compares the child's actual cached DAG commitment with the propagated
     K pair. A standalone link test performs that comparison itself. Check the
@@ -8158,7 +8343,7 @@ Items a reviewer should verify for every AIR and every rule.
     each member with `sel_i` as its validity flag. On an unselected row the shared columns are
     unconstrained and every multiplicity is zero. The test that the key keeps the interaction
     order protects completeness only. The kernel key stays within the recursion verifier's 256
-    AIRs. The current inventory test bounds K at 203 AIRs.
+    AIRs. The G2 inventory test bounds K at 224 AIRs.
 16. **Adversarial coverage.** A new admission check in the port gets a case in section 11.14: a
     declaration that only this check rejects, the lenient switch that skips it, and the reason
     each trusted checker gives for rejecting the resulting or forged certificate.
@@ -8226,7 +8411,11 @@ Items a reviewer should verify for every AIR and every rule.
     recorded the negative tests by name and could not establish the long chain by
     source inspection. Section 10.13 separately records 257 verified saturated lifts.
 
-**Judgment boundaries (G1–G5).** Check the complete opening at both ends,
+**Judgment boundaries (G1–G5).** G2 also checks the internal AXSET union of
+canonical fvar-key digest sets, including the digest-equality paths of §8.14.5.
+The slot and judgment occurrence buses use the fixed and variable multiplicities
+described there. The two public AIRs retain their required positions.
+Check the complete opening at both ends,
 including variable identity, support, universe offsets and authenticated slots.
 Audit all rank-zero providers and positive-rank export lookups. Compare each consuming rule with a local provider and the identical imported conclusion. Verify the junction of equal openings uses the same catalog and preserves both sides’ slot witnesses. Exercise both
 branches of the occurrence fold and export tree, sealed block isolation, full
@@ -8619,7 +8808,8 @@ Measured in the pinned Init export, the longest literal has 230 scalars
 | 93 | Judgment boundary | Retain CORE and the section 7 rules. Use tags 27, 57, 73 and 90, fixed INFO_FACT and empty AXSET. Authenticate every reached slot at zero on import and below the local positive provider rank on export. Exclude block admissions from judgment batches. Retain full axiom accounting and audit the whole strict after root. Extend §7.4(c) to the four typed headers. The one-key policy of row 82 prevents composing old S2/S3 proofs with G2 proofs. | Coordinator and G0 drafting choices and consequences, awaiting owner confirmation, 2026-11-20 |
 | 94 | Free variables across pieces | “let's just deduplicate them and just say multiple fvar(b, type) mean the same thing”. | User, 2026-11-20 |
 | 95 | Validity of a judgment entry is derivability in the rule catalog. | “Yes of course R1 is fine, we want to split rule derivation across batches, not change how things are checked”. “As a general principle: this should be equivalent of checking the whole term in one batch if we had enough room”. | User, 2026-11-21 |
-| 96 | Scope of single-store realization | Accept G1 on the abstract derivation induction of §8.14.3 and its single-store result for recorded cuts and agreeing slot witnesses. Track the mixed-interface representation theorem as open question 24. | Coordinator, 2026-11-21 |
+| 96 | Scope of single-store realization | Accept G1 on the abstract derivation induction of §8.14.3 and its single-store result for recorded cuts and agreeing slot witnesses. Track the mixed-interface representation theorem as open question 24. | Coordinator, awaiting owner acknowledgment, 2026-11-21 |
+| 97 | Kernel AIR inventory at G2 | Use separate row-local AIRs per opening direction and kind and per open expression constructor. Set the measured inventory target to 224 under the hard 256 limit. | G2 implementation choice, awaiting owner confirmation, 2026-11-21 |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 
 Coordinator note on row 92. This decision supersedes the implementation hold in row 56.

@@ -300,7 +300,7 @@ full Init proof or a multi-hour scan.
   padded cells; record fit and split a pruning job if necessary. Recompute
   the final declaration manifest.
   Assert that pieces cut from one recorded declaration import the same core for
-  every shared declaration address. This is a planner invariant.
+  every shared declaration address. This is a planner invariant. Budget the open-expression DAG and exact support-set walks with per-table padding. DESIGN §10.21 gives opening widths and samples at 1, 8, 16 and 32 local domains.
   Run `cargo test -p vlean-plan -p vlean-verify` and
   `cargo test --release -p vlean-plan judgment_split_e2e -- --ignored`.
   Done when lowering the budget forces several K proofs for a small declaration,
