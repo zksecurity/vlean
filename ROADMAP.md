@@ -360,10 +360,15 @@ full Init proof or a multi-hour scan.
   saved inputs. Done when the review is archived in `docs/reports/reviews/`,
   every finding has a fix or a written disposition, and the recorded acceptance
   commands reproduce the claimed coverage.
-
-After G5, profile and fix the recorder's search cost on the 17 units that
-reached 240 seconds. Compare recorder search with the native kernel timings
-in DESIGN §10.23, keeping every admission replayable against its export.
+- [ ] **G6. Recorder search.** The coordinator started G6 before G5 closed
+  because its implementation changes only the untrusted recorder. Measure the
+  port decision and rebuild for all 17 G4 recording deadlines. Each must finish
+  within 240 s or have a measured limiting operation. Replay every new result
+  against the pinned export with equal core, classify its K fit, and compare
+  time and rows on the 24 saved small recordings and six G4 controls. Explain
+  increases above 5%. Pass recorder, replay and K negative tests. Archive both
+  independent reviews and their dispositions. Publish the three strict counts,
+  their deltas, planning cost and remaining limits in DESIGN §10.24.
 
 ## Phase A. One theorem, end to end (naive)
 
