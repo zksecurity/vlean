@@ -7188,6 +7188,45 @@ enter the count with their actual native interfaces.
 [additional failure strata](docs/reports/recorder-search/extension.md) and
 [first-pass sample](docs/reports/recorder-search/first-pass.md).
 
+The two large G4 proof targets were also cut again under their original
+360 s target-screen budget. For 13263 both cutters produced three pieces
+with 175,553,712 padded cells. For 26605 the new selector produced eight
+pieces with 263,754,212 cells. G4 produced seven with 268,937,064.
+The forecast uses the new sizing. The two published roots used their
+original executable plans.
+[Before and after cuts, core checks and dispatch loads](docs/reports/recorder-search/hard-recut.md).
+
+| Init names out of 59,979 | G4 | G6 | Change |
+|---|---:|---:|---:|
+| Current replay, measured fit and import closure | 4,051 | **4,071** | +20 |
+| Model in which every first-pass success fits and every unmeasured capped unit fails | 40,794 | 40,842 | +48 |
+| Conditional projection, Jeffreys median | 50,694 | **52,316** | +1,622 |
+| Actually proved and joined from E | 1,683 | **1,683** | 0 |
+
+The replay-and-fit floor includes 3,911 names from earlier S3 recordings
+replayed and sized with the current kernel. The proof count comes from the
+same two verified roots. G6 ran native replay, cut, sizing and glue-back
+on the recovered units. The conditional 95% predictive interval moved from
+46,304–52,149 to **47,107–53,970** (+803 and +1,821 at the endpoints).
+It assumes that first-pass successes still fit and uses the 240 s recording
+and 120 s cut screens for the failure strata. The uniform-prior median is
+50,687 (46,032–53,596). Across the original and additional draws, 23 of
+28 long-failure units and 26 of 32 short-failure units fit. Shared
+prerequisites and uncertainty about the other strata still affect the
+interval. [Count and input identities](docs/reports/judgment-split/count.json).
+
+The median G6 draw has 1,861 logical batches and **9,111 proofs**. Applying
+the measured packing factor of 0.83 to summed singleton inputs and the G6
+singleton factor of 1.06 gives **97.45 proof hours and 127.46 h end to end**.
+The additional planning allowance is 8.21 h, down from 8.84 h on the
+recalibrated G4 draw. Cut search and glue rise from 1.60 to 4.60 h as
+more units split. Excess singleton recording falls from 6.69 to 3.04 h.
+The rest of the allowance covers per-unit planning. Applying the verifier's
+1.30–1.45 packed-layout multipliers directly gives 10,085–10,759 proofs
+and 143.61–152.85 h end to end. Both estimates use observed piece costs
+as donors for unmeasured recoveries. They cost a projected population.
+[Cost and sensitivity calculations](docs/reports/judgment-split/count.json).
+
 ## 11. Witness generation
 
 ```
