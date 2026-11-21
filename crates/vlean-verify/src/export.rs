@@ -653,7 +653,11 @@ impl Resolver<'_> {
 #[cfg(test)]
 mod comparison {
     use super::*;
-    use std::{fs::File, io::BufReader, path::Path};
+    use std::{
+        fs::File,
+        io::{BufReader, Write},
+        path::Path,
+    };
 
     #[test]
     fn pinned_init_address_and_info() -> Result<()> {
@@ -663,7 +667,9 @@ mod comparison {
                 Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/c3-native-init.ndjson")
             });
         if std::env::var_os("VLEAN_INIT_EXPORT").is_none() && !path.exists() {
-            eprintln!("skipping pinned Init interface comparison: set VLEAN_INIT_EXPORT to the pinned export");
+            // Write to the process stream so libtest also displays the skip
+            // when it captures the output of successful tests.
+            writeln!(std::io::stderr().lock(), "SKIPPED pinned Init interface comparison (set VLEAN_INIT_EXPORT to the pinned export)")?;
             return Ok(());
         }
         use sha2::{Digest as _, Sha256};
