@@ -207,3 +207,50 @@ fn judgment_boundary_level_offsets_reach_the_range_table() {
         }
     }
 }
+
+#[test]
+fn judgment_boundary_unsealed_family_stage_needs_completion_with_an_imported_slot() {
+    use judgment_boundary::{fact, mixed};
+    use vlean_cert::{ImportEntry, JudgmentKind};
+    let (mut cert, _) = emit(INDUCTIVES, &["eliminateEmpty"]);
+    let zero = cert
+        .stores
+        .levels
+        .rows
+        .iter()
+        .find(|r| r.node.node == LevelNode::Zero)
+        .unwrap()
+        .seq;
+    let z = hash::level_zero();
+    mixed(&mut cert).imports.push(ImportEntry::Judgment {
+        opening: fact(JudgmentKind::LvlLeq, zero, zero),
+        core: conditional_core(5, z, z),
+    });
+    check(&cert).unwrap();
+    let circuit = KernelCircuit::new();
+    let (_, vk) = circuit.keygen(&engine());
+    let (traces, missing) = crate::witness::build_with(&circuit, &cert, &vk, |rows, records, _| {
+        let (_, id) = records
+            .iter()
+            .find_map(|(key, data)| {
+                (key.0 == Bus::Slot
+                    && data[0] == F::from_u32(crate::store::IND)
+                    && data[6] == F::ZERO)
+                    .then_some(*key)
+            })
+            .expect("imported inductive");
+        let mut stage = inputs(&[("valid", 1), ("rank", 1), ("last", 0)]);
+        stage.insert("c".into(), id);
+        rows.insert("adm-family-type".into(), vec![stage]);
+    })
+    .unwrap();
+    assert!(!missing.keys().any(|(b, _)| *b == Bus::BatchMode.index()));
+    assert!(missing.keys().any(|(b, _)| *b == Bus::BlockDone.index()));
+    reject_trace(
+        &circuit,
+        &vk,
+        &traces,
+        Failure::Bus(Bus::BlockDone),
+        "unsealed family stage",
+    );
+}

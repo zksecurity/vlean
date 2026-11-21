@@ -21,3 +21,14 @@ For the deletion controls they omit one interaction or equation in a
 test-local copy of that program. The production AIR and keys are shared with
 the existing suite. The fixtures isolate the dependency so a failure elsewhere
 in the certificate intake cannot pass the negative test.
+
+The scoped block-stage review traced every path from a block-stage constant
+provider to a positive-rank member slot or a seal. An unused helper can appear
+in mode 1. Any publication must still meet its completion premises. In
+particular, an adm-family-type row over an imported IND slot needs BlockDone.
+The added full-trace negative places that stage in a batch with a LvlLeq
+opening. It checks the completion bus separately from the batch-mode bus.
+The scoped report's claim about removing all judgment openings requires a
+qualification: consumers can rely on those imported judgments. The conclusion
+about inert block helpers follows from the provider analysis without removing
+the judgment openings.
