@@ -574,14 +574,15 @@ def packing(available, graph, units, outcomes):
     return groups
 
 
-def estimate_cost(groups):
+def estimate_cost(groups, prune_seconds):
     import collections
     jobs = collections.Counter()
     join_seconds = 0
-    def join(child,unary):
+    def join(child,unary,prune=False):
         nonlocal join_seconds
         jobs["unary" if unary else "binary"] += 1
-        join_seconds += (33.4 if unary else 49.4) if child==0 else (18.6 if unary else 29.2 if child==1 else 29.3)
+        nominal = (33.4 if unary else 49.4) if child==0 else (18.6 if unary else 29.2 if child==1 else 29.3)
+        join_seconds += prune_seconds if prune else nominal
         return min(2,child+1)
     def compose(layers):
         if len(layers)==1:
@@ -606,14 +607,17 @@ def estimate_cost(groups):
         l_time += .00014*batch["imports"]*(1+(len(groups)-1).bit_length())
         layer = compose([0]*n)
         if n>1:
-            layer = join(layer, True)
+            layer = join(layer, True,prune=True)
         layers.append(layer)
-    if layers:
+    if layers==[0]:
+        join(0,True)
+    elif layers:
         compose(layers)
     proof_s = k_time+l_time+join_seconds
     total_rows = sum(b["rows"] for b in groups)
     wall_s = proof_s+16.8+.000055*total_rows+15.7*jobs["K"]+.000017*total_rows+10.1+.12*(sum(jobs.values())+jobs["K"]+1)
     return dict(logical_batches=len(groups),proving_jobs=dict(jobs),proofs=sum(jobs.values()),
+                prune_jobs=sum(len(b["cells"])>1 for b in groups),seconds_per_prune=prune_seconds,
                 rule_rows=total_rows,stage_seconds=dict(kernel=k_time,link=l_time,join=join_seconds),
                 proving_hours=proof_s/3600,planning_pipeline_hours_excluding_cut_search=wall_s/3600)
 
@@ -621,6 +625,7 @@ def estimate_cost(groups):
 def count_strict():
     import collections
     import random
+    import statistics
     units, graph = graph_inputs()
     design = read(REPORT/"sampling.json")
     sample = read(REPORT/"sample.json.gz")
@@ -791,7 +796,16 @@ def count_strict():
                 # cost. Impute from the other successful retries and label it.
                 donors = sorted(successes)
             imputed[i] = outcomes[rng.choice(donors)]
-    projected_cost = estimate_cost(packing(allowed,graph,units,imputed))
+    measured_prunes = {}
+    calibrations = [o.get("publication",{}) for o in outcomes.values()]
+    for pub in calibrations:
+        if pub.get("proof_sha256"):
+            prunes = {int(pr["node"]) for pr in pub["prunes"]}
+            for job in pub["jobs"]:
+                if job["stage"]=="join" and job["index"] in prunes and job["created"]:
+                    measured_prunes[(pub["proof_sha256"],job["index"])] = job["seconds"]
+    prune_seconds = statistics.median(measured_prunes.values()) if measured_prunes else 18.6
+    projected_cost = estimate_cost(packing(allowed,graph,units,imputed),prune_seconds)
     calibration = read(REPORT/"planning-300.json")
     measured_rows = calibration["rows"]
     per_unit = max(0,(calibration["seconds"]-16.8-.000055*measured_rows)/calibration["units"])
@@ -886,7 +900,7 @@ def count_strict():
                   union_of_prefix_and_plans=members(prefix_ids|planned),
                   evidenced_in_hard_plans=members(planned),actually_proved_joined_init=len(proved),modeled_with_measured_blockers=members(measured_graph),
                   modeled_with_whole_recoveries=members(current_whole),classes=dict(collections.Counter(o["classification"] for o in outcomes.values())),
-                  repacked_measured_scenario=estimate_cost(groups),
+                  repacked_measured_scenario=estimate_cost(groups,prune_seconds),
                   stratum_counts={s:dict(unsampled=len(p),known_packed=len(set(p)&fixed),
                                          success=x,drawn=n) for s,(p,x,n) in strata.items()})
     save(REPORT/"count.json",result)

@@ -6972,9 +6972,10 @@ units measured only inside packed groups need singleton cost donors for
 this forecast. Summed singleton costs approximate ordinary packed stores.
 The representative draw charges 382,564,727 rule rows across its physical
 batches. The estimated 1,538 logical batches need **5,303 proofs** across 1,654 K, 1,654
-Link, 1,653 binary Join and 342 unary Join including Rearranges. Section
-10.19's machine timings give **61.83 proof hours**. Including certificate
-generation, placement, worker overhead and publication gives **85.78 hours**.
+Link, 1,653 binary Join and 342 unary Join including 88 Rearranges. The
+model uses section 10.19's machine timings and the median measured Init
+Rearrange time. It gives **about 62 proof hours**. Including certificate
+generation, placement, worker overhead and publication gives **about 86 hours**.
 The additional planning allowance uses the 35.11 s, 300-unit strict slice,
 1.60 hours of estimated cut and glue work and 6.69 hours of recorder search
 above the historic row charge. Repeated search in speculative packed trials

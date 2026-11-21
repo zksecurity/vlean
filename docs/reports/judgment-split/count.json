@@ -3630,14 +3630,16 @@
       "unary": 342
     },
     "proofs": 5303,
+    "prune_jobs": 88,
+    "seconds_per_prune": 24.530300294,
     "rule_rows": 382564727,
     "stage_seconds": {
       "kernel": 93550.41600000014,
       "link": 57224.933839998506,
-      "join": 71821.9000000007
+      "join": 72343.76642587264
     },
-    "proving_hours": 61.83256939999983,
-    "planning_pipeline_hours_excluding_cut_search": 76.93654727333315,
+    "proving_hours": 61.97753229607535,
+    "planning_pipeline_hours_excluding_cut_search": 77.08151016940867,
     "packed_only_cost_donors": [
       1133,
       1191,
@@ -3652,7 +3654,7 @@
     "extra_planning_hours": 8.84252030534691,
     "cut_search_and_glue_hours": 1.5955784010552778,
     "excess_singleton_recording_hours": 6.688063250245337,
-    "planning_and_pipeline_hours": 85.77906757868006
+    "planning_and_pipeline_hours": 85.92403047475558
   },
   "namespace_sensitivity": {
     "median": 51497,
@@ -3830,14 +3832,16 @@
       "unary": 80
     },
     "proofs": 1219,
+    "prune_jobs": 19,
+    "seconds_per_prune": 24.530300294,
     "rule_rows": 86963455,
     "stage_seconds": {
       "kernel": 21611.169000000027,
       "link": 13190.41780000006,
-      "join": 16517.999999999945
+      "join": 16630.67570558594
     },
-    "proving_hours": 14.255440777777787,
-    "planning_pipeline_hours_excluding_cut_search": 17.712737655555564
+    "proving_hours": 14.286739584885007,
+    "planning_pipeline_hours_excluding_cut_search": 17.744036462662784
   },
   "stratum_counts": {
     "large": {
