@@ -5,6 +5,7 @@ import datetime
 import gzip
 import hashlib
 import fcntl
+import io
 import json
 import os
 from pathlib import Path
@@ -564,6 +565,21 @@ def count_strict():
     for o in outcomes.values():
         if "publication_file" in o:
             o["publication"] = read(REPORT/o["publication_file"])
+        pub = o.get("publication",{})
+        if pub.get("planned_names_from_empty"):
+            raw = gzip.decompress((ROOT/pub["manifest"]).read_bytes())
+            assert hashlib.sha256(raw).hexdigest()==pub["manifest_sha256"]
+            manifest = json.loads(raw)
+            entries = [entry for batch in manifest["batches"] for entry in batch]
+            assert manifest["before"]==["empty"]
+            assert pub["planned_names_from_empty"]==[e["name"] for e in entries]
+            assert [a for a,_ in pub["planned_interfaces"]]==[e["address"] for e in entries]
+            if pub.get("verified_members"):
+                assert pub["verified_members"]==[e["address"] for e in entries]
+                assert pub["verified_names"]==pub["planned_names_from_empty"]
+                checks = pub["target_checks"]
+                assert checks and all(c["before_basis"]=="empty" and c["conditional"] is False
+                                      and c["root"]==manifest["after_root"] for c in checks.values())
     expected = set(design["ranked"]+design["paired_ranking"]+[22756,26605,13263])
     expected.update(i for stratum in design["strata"].values() for i in stratum["sample"])
     if set(outcomes)!=expected:
@@ -739,6 +755,38 @@ def count_strict():
                     missing |= 1<<ids[i]
         clustered.append(sum(weight for mask,weight in weights.items() if not mask&missing))
     clustered.sort()
+    prefix_ids = {i for b in prior if "measured" in b for i in b["indices"]}
+    by_stratum = {i:s for s,frame in design["strata"].items() for i in frame["population"]}
+    coverage_reasons = collections.Counter()
+    index_path = REPORT/"evidence-index.ndjson.gz"
+    temporary = index_path.with_suffix(".tmp")
+    with temporary.open("wb") as raw, gzip.GzipFile(filename="",fileobj=raw,mode="wb",mtime=0) as binary, io.TextIOWrapper(binary,encoding="utf-8") as dest:
+        for i,unit in sorted(units.items()):
+            origin = []
+            if i in prefix_ids:
+                origin.append("current packed prefix replay")
+            if i in planned:
+                origin.append("current strict plan from E")
+            if i in successes:
+                origin.append("current native replay and K fit")
+            stratum = by_stratum.get(i,"certainty" if i in expected else None)
+            if i in evidenced:
+                reason = "closed replay and fit"
+            elif i in successes:
+                reason = "locally fitted with unconfirmed prerequisites"
+            elif i in outcomes:
+                reason = outcome_class(outcomes[i])
+            elif i in baseline:
+                reason = "historical first-pass replay only"
+            else:
+                reason = "unmeasured capped unit"
+            coverage_reasons[reason] += len(unit["members"])
+            row = dict(index=i,first_pass=unit["sub_class"],current=origin,stratum=stratum,
+                       public_members=len(unit["members"]),evidence=reason,
+                       representative_projected_root=i in allowed,
+                       verified_from_empty=all(n in proven_names for n in unit["members"]))
+            dest.write(json.dumps(row,separators=(",",":"))+"\n")
+    temporary.replace(index_path)
     result = dict(total=59979,historical_s2=37397,historical_s3=37664,
                   evidenced=members(evidenced),evidenced_units=sorted(evidenced),
                   projected=predicted,conditional_95_predictive_interval=[predictions[25][0],predictions[974][0]],
@@ -746,6 +794,7 @@ def count_strict():
                   namespace_sensitivity=dict(median=clustered[250],interval=[clustered[12],clustered[487]]),
                   current_interface_addresses=len(interfaces),untried_capped=len(ids),
                   class_indices=classified,conditional_attribution=attribution,
+                  evidence_by_declarations=coverage_reasons,
                   evidenced_in_hard_plans=members(planned),actually_proved_joined_init=len(proved),modeled_with_measured_blockers=members(measured_graph),
                   modeled_with_whole_recoveries=members(current_whole),classes=dict(collections.Counter(o["classification"] for o in outcomes.values())),
                   repacked_measured_scenario=estimate_cost(groups),
