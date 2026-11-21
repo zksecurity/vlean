@@ -359,13 +359,18 @@ full Init proof or a multi-hour scan.
   84.06 h overall (earlier 62.05 / 85.99 h). Applying the packed-layout
   multipliers directly gives 6,202–6,926 proofs and 99.13–108.74 h overall.
   DESIGN §10.23 gives both denominators and their limits.
-- [ ] **G5. Independent review.** Review the committed implementation against
+- [x] **G5. Independent review.** Review the committed implementation against
   sections 5.1, 7.4, 8.14 and the rule and hashing catalogs. Re-run
   `cargo test -p vlean-refcheck -p vlean-circuit judgment_boundary` and the G3
   forced-split command. Inspect proof pins and reproduce the G4 count from its
   saved inputs. Done when the review is archived in `docs/reports/reviews/`,
   every finding has a fix or a written disposition, and the recorded acceptance
   commands reproduce the claimed coverage.
+  Completed 2026-11-21. The independent build reproduced the G4 count,
+  the G3 forced split and all three strict openings. The circuit negatives
+  now exercise the reviewed relations. All eight full serialized keys match
+  the G4 build. [G5 dispositions](docs/reports/reviews/g5-dispositions.md)
+  and [G4 verification dispositions](docs/reports/reviews/g4-verification-dispositions.md).
 - [ ] **G6. Recorder search.** The coordinator started G6 before G5 closed
   because its implementation changes only the untrusted recorder. Measure the
   port decision and rebuild for all 17 G4 recording deadlines. Each must finish
