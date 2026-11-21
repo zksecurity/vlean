@@ -1,0 +1,200 @@
+{
+  "schema": 2,
+  "shard_index": 0,
+  "shard_count": 1,
+  "working_set_mib": 12288,
+  "cgroup_limit_bytes": "15032385536",
+  "command": "/root/vlean/target/g6/memo-worker target/c3-native-init.ndjson target/g6/memo-scan --indices target/g6/all.json --keep target/g6/memo-certs --jobs 3 --seconds 240 --max-rows 2097152 --private-mib 3072 --working-set-mib 12288 --delegated-memory",
+  "commit": "3f2bc2b0865c6e29a8fb4dee3c05887bc3333a47",
+  "dirty": false,
+  "load_start": [
+    4.1259765625,
+    5.14599609375,
+    4.91943359375
+  ],
+  "load_end": [
+    3.330078125,
+    4.72802734375,
+    4.7861328125
+  ],
+  "input_sha256": "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba",
+  "declarations": 17,
+  "units": 17,
+  "classes": {
+    "ok": 16,
+    "uncovered": 0,
+    "recorder-defect": 0,
+    "replay-reject": 0,
+    "resource-limit": 1,
+    "kernel-reject": 0,
+    "not-attempted": 0,
+    "air-reject": 0
+  },
+  "unit_classes": {
+    "ok": 16,
+    "uncovered": 0,
+    "recorder-defect": 0,
+    "replay-reject": 0,
+    "resource-limit": 1,
+    "kernel-reject": 0,
+    "not-attempted": 0,
+    "air-reject": 0
+  },
+  "sub_classes": {
+    "ok": 16,
+    "private-mib": 1
+  },
+  "refused_steps": {},
+  "observed_steps": {
+    "ok": {
+      "Nat.succ": 13,
+      "beq": 14,
+      "div": 3,
+      "gcd": 11,
+      "mul": 11,
+      "sub": 14,
+      "lor": 1,
+      "mod": 2,
+      "pow": 2,
+      "shiftLeft": 1,
+      "land": 1,
+      "shiftRight": 1
+    },
+    "resource-limit": {
+      "Nat.succ": 1,
+      "beq": 1,
+      "gcd": 1,
+      "mul": 1,
+      "pow": 1,
+      "sub": 1
+    }
+  },
+  "theorem_unfold_names": [],
+  "examples": {
+    "ok": [
+      "_private.Init.Data.Nat.Bitwise.Lemmas.0.Nat.testBit_two_pow_sub_succ._proof_1_3",
+      "_private.Init.Data.Nat.Bitwise.Lemmas.0.Nat.two_pow_succ_sub_succ_div_two._proof_1_1",
+      "_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.toBitVec_val_assemble\u2084",
+      "_private.Init.Data.String.Decode.0.String.toBitVec_getElem_utf8EncodeChar_three_of_utf8Size_eq_four",
+      "_private.Init.Data.Array.Extract.0.Array.extract_eq_self_iff._proof_1_2",
+      "_private.Init.Data.List.MapIdx.0.List.getElem_mapFinIdx_go._proof_1_5",
+      "_private.Init.Data.String.Lemmas.Pattern.Memcmp.0.String.Slice.Pattern.Internal.memcmpSlice_eq_true_iff._proof_1_5",
+      "_private.Init.Data.Array.Lemmas.0.Array.toList_extract._proof_1_1",
+      "_private.Init.Data.Dyadic.Basic.0.Dyadic.toRat_ofIntWithPrec_eq_mkRat._proof_1_3",
+      "_private.Init.Data.BitVec.Lemmas.0.BitVec.sshiftRight_eq_of_msb_true._proof_1_4",
+      "_private.Init.Data.Range.Polymorphic.IntLemmas.0.Int.map_add_toList_rco._proof_1_1",
+      "Int8.zero_shiftLeft",
+      "Dyadic.roundDown_le",
+      "_private.Init.Data.List.Nat.Count.0.List.le_countP_tail._proof_1_1",
+      "_private.Init.Data.BitVec.Lemmas.0.BitVec.toInt_and._proof_1_2",
+      "Int64.mod_zero"
+    ],
+    "private-mib": [
+      "_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.assemble\u2083._proof_5"
+    ]
+  },
+  "native_checked": 17,
+  "needs_theorem_unfolding": 0,
+  "workers": 3,
+  "rule_rows": {
+    "median": 258812,
+    "p99": 823084,
+    "maximum": 823084
+  },
+  "largest_store_rows": {
+    "median": 121983,
+    "p99": 373824,
+    "maximum": 373824
+  },
+  "largest_units": [
+    {
+      "name": "_private.Init.Data.Nat.Bitwise.Lemmas.0.Nat.two_pow_succ_sub_succ_div_two._proof_1_1",
+      "rule_rows": 823084,
+      "largest_store": 373824
+    },
+    {
+      "name": "_private.Init.Data.Array.Lemmas.0.Array.toList_extract._proof_1_1",
+      "rule_rows": 550480,
+      "largest_store": 271510
+    },
+    {
+      "name": "_private.Init.Data.Nat.Bitwise.Lemmas.0.Nat.testBit_two_pow_sub_succ._proof_1_3",
+      "rule_rows": 402806,
+      "largest_store": 186271
+    },
+    {
+      "name": "_private.Init.Data.List.Nat.Count.0.List.le_countP_tail._proof_1_1",
+      "rule_rows": 351473,
+      "largest_store": 162767
+    },
+    {
+      "name": "_private.Init.Data.Dyadic.Basic.0.Dyadic.toRat_ofIntWithPrec_eq_mkRat._proof_1_3",
+      "rule_rows": 322402,
+      "largest_store": 152798
+    },
+    {
+      "name": "_private.Init.Data.BitVec.Lemmas.0.BitVec.toInt_and._proof_1_2",
+      "rule_rows": 297348,
+      "largest_store": 142646
+    },
+    {
+      "name": "_private.Init.Data.List.MapIdx.0.List.getElem_mapFinIdx_go._proof_1_5",
+      "rule_rows": 271151,
+      "largest_store": 128222
+    },
+    {
+      "name": "_private.Init.Data.Array.Extract.0.Array.extract_eq_self_iff._proof_1_2",
+      "rule_rows": 265532,
+      "largest_store": 125338
+    },
+    {
+      "name": "_private.Init.Data.BitVec.Lemmas.0.BitVec.sshiftRight_eq_of_msb_true._proof_1_4",
+      "rule_rows": 258812,
+      "largest_store": 121983
+    },
+    {
+      "name": "_private.Init.Data.String.Lemmas.Pattern.Memcmp.0.String.Slice.Pattern.Internal.memcmpSlice_eq_true_iff._proof_1_5",
+      "rule_rows": 204456,
+      "largest_store": 95248
+    },
+    {
+      "name": "_private.Init.Data.Range.Polymorphic.IntLemmas.0.Int.map_add_toList_rco._proof_1_1",
+      "rule_rows": 157166,
+      "largest_store": 76487
+    },
+    {
+      "name": "Dyadic.roundDown_le",
+      "rule_rows": 53960,
+      "largest_store": 28997
+    },
+    {
+      "name": "_private.Init.Data.String.Decode.0.String.toBitVec_getElem_utf8EncodeChar_three_of_utf8Size_eq_four",
+      "rule_rows": 24930,
+      "largest_store": 13660
+    },
+    {
+      "name": "_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.toBitVec_val_assemble\u2084",
+      "rule_rows": 12808,
+      "largest_store": 7359
+    },
+    {
+      "name": "Int64.mod_zero",
+      "rule_rows": 3997,
+      "largest_store": 2655
+    },
+    {
+      "name": "Int8.zero_shiftLeft",
+      "rule_rows": 2379,
+      "largest_store": 1535
+    }
+  ],
+  "wall_seconds": 52.929,
+  "load_seconds": 15.845,
+  "peak_memory_bytes": 5659062272,
+  "memory_method": "cgroup memory.peak including charged cache and kernel memory",
+  "caps": {
+    "live_rows": 2097152,
+    "wall_seconds": 240,
+    "private_mib": 3072
+  }
+}
