@@ -16,14 +16,17 @@ use vlean_spike::{
 
 fn main() -> Result<()> {
     let mut args = std::env::args().skip(1);
-    let usage = "usage: judgment_cut CERT ROWS|quarter [--memory-mib MIB] [--prove-largest]";
+    let usage =
+        "usage: judgment_cut CERT ROWS|quarter [--memory-mib MIB] [--prove-largest | --native]";
     let file = args.next().ok_or_else(|| eyre::eyre!(usage))?;
     let row_arg = args.next().ok_or_else(|| eyre::eyre!(usage))?;
     let mut memory_mib = 10240;
     let mut proof = false;
+    let mut native = false;
     while let Some(flag) = args.next() {
         match flag.as_str() {
             "--prove-largest" => proof = true,
+            "--native" => native = true,
             "--memory-mib" => {
                 memory_mib = args.next().ok_or_else(|| eyre::eyre!(usage))?.parse()?
             }
@@ -47,6 +50,42 @@ fn main() -> Result<()> {
     };
     let costs = KernelCosts::new();
     let full = costs.measure(&c)?;
+    if native {
+        ensure!(!proof, "choose either native measurement or proving");
+        let checked = vlean_refcheck::check(&c)?;
+        let addresses =
+            |cores: &[vlean_refcheck::Core]| cores.iter().map(|c| c.address).collect::<Vec<_>>();
+        let profile = |c: &Certificate, cost: &vlean_plan::cut::Cost| {
+            json!({"cost":cost, "terms":c.stores.expressions.rows.len(),
+                   "declaration_imports":c.declaration_imports().count()})
+        };
+        let mut result = json!({"unsplit":profile(&c,&full),
+            "imports":addresses(&checked.imports),"exports":addresses(&checked.exports),
+            "export_root":checked.export_root, "budget_rows":rows,"memory_mib":memory_mib});
+        eprintln!(
+            "replayed source: {} rows, {} padded cells",
+            full.rows, full.padded_cells
+        );
+        if full.rows <= rows && 1700 + (full.padded_cells * 112).div_ceil(1 << 20) <= memory_mib {
+            result["pieces"] = json!([profile(&c, &full)]);
+        } else {
+            let start = Instant::now();
+            let pieces = split(&c, Budget { rows, memory_mib }, &costs)?;
+            let certs = pieces.iter().map(|p| &p.certificate).collect::<Vec<_>>();
+            let combined = glue(&certs)?;
+            ensure!(
+                vlean_refcheck::check(&combined)?.exports == checked.exports,
+                "glued declaration core"
+            );
+            result["pieces"] = json!(pieces
+                .iter()
+                .map(|p| profile(&p.certificate, &p.cost))
+                .collect::<Vec<_>>());
+            result["glue_seconds_including_cut"] = json!(start.elapsed().as_secs_f64());
+        }
+        println!("{result}");
+        return Ok(());
+    }
     let start = Instant::now();
     let pieces = split(&c, Budget { rows, memory_mib }, &costs)?;
     let cut_seconds = start.elapsed().as_secs_f64();
