@@ -360,3 +360,87 @@ fn verify_and_resume_phase_a() -> Result<()> {
     fs::remove_dir_all(&run).wrap_err_with(|| format!("remove completed workflow {run:?}"))?;
     Ok(())
 }
+
+#[test]
+#[ignore = "production split K, Link, Join and Rearrange proofs"]
+fn judgment_split_e2e() -> Result<()> {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let input = dir.join("../../tests/lean/PhaseA.ndjson");
+    let records = dir.join("tests/data/phase-a.ndjson");
+    let target = dir.join("../../target/g-run/g3");
+    fs::create_dir_all(&target)?;
+    let run = fresh_run(&target)?;
+    let bin = Path::new(env!("CARGO_BIN_EXE_vlean-plan"));
+    cli(
+        bin,
+        &[
+            Path::new("plan"),
+            &input,
+            &run,
+            Path::new("--coverage"),
+            &records,
+            Path::new("--strict"),
+            Path::new("--rows"),
+            Path::new("12"),
+            Path::new("--name"),
+            Path::new("idProof"),
+        ],
+    )?;
+    let plan: Plan = serde_json::from_reader(File::open(run.join("plan.json"))?)?;
+    ensure!(
+        plan.pieces.len() > 1 && plan.prunes.len() == 1,
+        "expected split and prune"
+    );
+    ensure!(
+        plan.manifest.before_root == h::to_u32s(&h::empty()),
+        "strict E"
+    );
+    // Stop after the first completed certificate job. The full run must authenticate and reuse it.
+    let interrupted = Command::new("systemd-run")
+        .args([
+            "--scope",
+            "-q",
+            "-p",
+            "MemoryMax=10240M",
+            "-p",
+            "MemorySwapMax=0",
+        ])
+        .arg(bin)
+        .arg("worker")
+        .arg(&input)
+        .arg(&run)
+        .args(["certificate", "0"])
+        .status()?;
+    ensure!(interrupted.success(), "initial certificate worker");
+    let output = cli(bin, &[Path::new("run"), &input, &run])?;
+    fs::write(run.join("jobs.log"), &output)?;
+    ensure!(
+        output
+            .lines()
+            .filter_map(|s| serde_json::from_str::<serde_json::Value>(s).ok())
+            .any(|x| x["stage"] == "certificate" && x["index"] == 0 && x["created"] == false),
+        "first job was not resumed"
+    );
+    let export = Export::read(BufReader::new(File::open(&input)?))?;
+    let policy = UserPolicy {
+        root: plan.manifest.after_root,
+        theorem: name("idProof"),
+        allowed_axioms: vec![],
+        before: vec![],
+    };
+    let proof = fs::read(run.join("final.proof"))?;
+    let open = opening(&plan.manifest, 0, 0)?;
+    let publication = serde_json::from_reader(File::open(run.join("manifest.json"))?)?;
+    let verifier = Verifier::local()?;
+    verifier
+        .verify_publication(&export, &policy, &open, &proof, &publication)?
+        .require_unconditional()?;
+    println!(
+        "split {} K proofs, {} recursive nodes, final root {:?}, verified from E; jobs {}",
+        plan.pieces.len(),
+        plan.nodes.len() - plan.pieces.len(),
+        plan.manifest.after_root,
+        run.display()
+    );
+    Ok(())
+}

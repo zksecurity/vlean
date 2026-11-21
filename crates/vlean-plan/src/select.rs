@@ -311,7 +311,7 @@ impl Source {
         let entries = plan
             .manifest
             .batches
-            .get(i)
+            .get(plan.logical_index(i))
             .ok_or_eyre("missing manifest batch")?;
         let exports = entries
             .iter()
@@ -817,6 +817,8 @@ fn select(
     let mut assumptions = Vec::new();
     let mut selected = Vec::new();
     let mut singletons = HashMap::new();
+    let mut splits = std::collections::BTreeMap::new();
+    let mut costs = None;
     // Select on the original export prefix. Its dependencies are earlier Lean
     // declarations; single-unit replay exposes the additional kernel imports.
     for i in 0..units.len() {
@@ -827,9 +829,13 @@ fn select(
         let outside = selection.first.is_some_and(|n| selected.len() >= n)
             || (!selection.names.is_empty()
                 && !u.entries.iter().any(|e| selection.names.contains(&e.name)));
+        let may_split = source
+            .as_ref()
+            .is_some_and(|s| matches!(s.decls[u.index], Declaration::Simple(_)));
         let mut reason = u
             .reason
             .clone()
+            .filter(|r| !(may_split && r == "over budget"))
             .or_else(|| outside.then(|| "outside selection".into()))
             .or_else(|| {
                 (mode == Mode::Strict && u.deps.iter().any(|c| !available.contains(c)))
@@ -837,7 +843,31 @@ fn select(
             });
         if reason.is_none() {
             if let Some(src) = &mut source {
-                match checked_boundary(src, &units, &[i], budget) {
+                let measured = checked_boundary(src, &units, &[i], budget).or_else(|err| {
+                    if !may_split {
+                        return Err(err);
+                    }
+                    let cert = src.emit(&[u.index], 1 << 24)?;
+                    let checked = vlean_refcheck::check(&cert)?;
+                    src.check_exports(&[u.index], checked.exports.iter().map(core))?;
+                    let imports = checked.imports.iter().map(core).collect::<Vec<_>>();
+                    if imports.iter().all(|k| available.contains(k)) {
+                        let pieces = crate::cut::split(
+                            &cert,
+                            budget,
+                            costs.get_or_insert_with(crate::cut::KernelCosts::new),
+                        )?;
+                        splits.insert(u.index, pieces);
+                    }
+                    Ok((
+                        imports,
+                        Work::new(
+                            cert.rules.len() as u64,
+                            cert.stores.expressions.rows.len() as u64,
+                        ),
+                    ))
+                });
+                match measured {
                     Ok((imports, _)) if imports.iter().any(|c| !available.contains(c)) => {
                         reason = Some("dependency".into());
                     }
@@ -878,7 +908,9 @@ fn select(
     // Keep only the last successful measurement for each starting unit. Speculative
     // extensions neither publish imports nor consume a singleton's checked result.
     let mut measured = HashMap::new();
-    let groups = if let Some(src) = source.as_mut() {
+    let groups = if !splits.is_empty() {
+        selected.iter().map(|&i| vec![i]).collect()
+    } else if let Some(src) = source.as_mut() {
         pack(
             &units,
             &selected,
@@ -974,7 +1006,9 @@ fn select(
             });
         }
     }
-    assemble(budget, base, retained, excluded, chosen, vec![]).wrap_err("place ordered batches")
+    let logical = assemble(budget, base, retained, excluded, chosen, vec![])
+        .wrap_err("place ordered batches")?;
+    crate::pieces::refine(logical, splits)
 }
 
 #[cfg(test)]

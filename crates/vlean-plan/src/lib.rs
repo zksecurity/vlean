@@ -1,5 +1,6 @@
 //! Untrusted planning, from admission-unit measurements to checked proof boundaries.
 pub mod cut;
+pub mod pieces;
 pub mod pipeline;
 pub mod publication;
 mod select;
@@ -57,6 +58,10 @@ pub struct Plan {
     pub nodes: Vec<ProofNode>,
     pub assumed: Vec<Refusal>,
     pub excluded: Vec<Refusal>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub pieces: std::collections::BTreeMap<usize, pieces::Materialized>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub prunes: std::collections::BTreeMap<usize, pieces::Prune>,
     pub cycle_splits: Vec<Vec<String>>,
 }
 pub(crate) struct Selected {
@@ -248,11 +253,26 @@ fn assemble(
         nodes,
         assumed,
         excluded,
+        pieces: Default::default(),
+        prunes: Default::default(),
         cycle_splits,
     })
 }
 
 impl Plan {
+    fn logical_index(&self, physical: usize) -> usize {
+        physical
+            - self
+                .pieces
+                .range(..physical)
+                .filter(|(_, p)| {
+                    p.exports
+                        .iter()
+                        .all(|o| matches!(o, pieces::Occurrence::Judgment { .. }))
+                })
+                .count()
+    }
+
     pub fn statistics(&self) -> Result<serde_json::Value> {
         use serde_json::json;
         let mut a = Arena::default();

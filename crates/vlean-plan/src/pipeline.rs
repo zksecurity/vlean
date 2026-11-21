@@ -34,9 +34,13 @@ fn boundaries(plan: &Plan, i: usize) -> Result<(h::Digest, h::Digest)> {
         .map(|p| digest(p.core))
         .collect::<Result<Vec<_>>>()?;
     let chain = h::import_fold(&cores)?;
-    let xs = plan.manifest.batches[i]
+    let xs = b
+        .export_payloads
         .iter()
-        .map(|e| e.core())
+        .map(|payload| {
+            let [a, i, x] = *payload;
+            Ok::<_, eyre::Report>(h::core(&digest(a)?, &digest(i)?, &digest(x)?))
+        })
         .collect::<Result<Vec<_>>>()?;
     Ok((chain, h::export_tree(&xs)))
 }
@@ -82,6 +86,20 @@ fn read_cert(path: &Path) -> Result<Certificate> {
 fn check_cert(plan: &Plan, i: usize, c: &Certificate) -> Result<()> {
     let b = vlean_refcheck::check(c)?;
     let (a, e) = boundaries(plan, i)?;
+    if let Some(piece) = plan.pieces.get(&i) {
+        ensure!(
+            piece.imports == crate::pieces::occurrences(&b.import_openings, &b.imports)
+                && piece.exports == crate::pieces::occurrences(&b.export_openings, &b.exports),
+            "piece occurrence sequence"
+        );
+    }
+    ensure!(
+        b.exports
+            .iter()
+            .map(|c| [c.address, c.info, c.axioms])
+            .eq(plan.batches[i].export_payloads.iter().copied()),
+        "certificate export sequence"
+    );
     ensure!(
         b.import_chain == h::to_u32s(&a) && b.export_root == h::to_u32s(&e),
         "certificate commitments"
@@ -145,8 +163,9 @@ fn prefix(plan: &Plan, mut i: usize) -> Result<Vec<Assumption>> {
     let count = plan.nodes[i].batch.ok_or_eyre("missing link")?;
     let mut a = Arena::default();
     let mut r = a.before(&plan.manifest)?;
-    if count != 0 {
-        let ids = plan.manifest.batches[..count]
+    let logical = plan.logical_index(count);
+    if logical != 0 {
+        let ids = plan.manifest.batches[..logical]
             .iter()
             .map(|b| a.batch(b))
             .collect::<Result<Vec<_>>>()?;
@@ -157,6 +176,40 @@ fn prefix(plan: &Plan, mut i: usize) -> Result<Vec<Assumption>> {
             a.node(r, lib)
         }
     }
+    if let Some(piece) = plan.pieces.get(&count) {
+        let mut xs = vec![];
+        for (j, _) in plan
+            .pieces
+            .range(..count)
+            .rev()
+            .take_while(|(_, p)| p.logical_batch == piece.logical_batch)
+        {
+            let [address, info, axioms] = plan.batches[*j].export_payloads[0];
+            ensure!(
+                axioms == h::to_u32s(&h::axiom_set(&[])?),
+                "judgment axiom convention"
+            );
+            xs.push(a.leaf(&crate::Entry {
+                name: String::new(),
+                address,
+                info,
+                axioms: vec![],
+            })?);
+        }
+        xs.reverse();
+        if !xs.is_empty() {
+            let lib = a.canonical(&xs);
+            r = if a.nodes[r].digest == h::empty() {
+                lib
+            } else {
+                a.node(r, lib)
+            };
+        }
+    }
+    ensure!(
+        a.words(r) == plan.batches[count].before,
+        "reconstructed job before root"
+    );
     a.tokens(r)
         .into_iter()
         .map(|x| {
@@ -257,11 +310,25 @@ fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
         "certificate" => {
             let mut src = Source::new(input)?;
             let batch = &p.batches[i];
-            src.check_planned_exports(p, i)?;
+            if let Some(piece) = p.pieces.get(&i) {
+                src.check_exports(
+                    &batch.indices,
+                    p.manifest.batches[piece.logical_batch]
+                        .iter()
+                        .map(|e| Ok(h::to_u32s(&e.core()?)))
+                        .collect::<Result<Vec<_>>>()?,
+                )?;
+            } else {
+                src.check_planned_exports(p, i)?;
+            }
             if dest.exists() && read_cert(&dest).and_then(|c| check_cert(p, i, &c)).is_ok() {
                 return Ok(false);
             }
-            let cert = src.emit(&batch.indices, p.budget.recording_limit())?;
+            let cert = if let Some(piece) = p.pieces.get(&i) {
+                piece.certificate.clone()
+            } else {
+                src.emit(&batch.indices, p.budget.recording_limit())?
+            };
             check_cert(p, i, &cert)?;
             publish(&dest, |w| Ok(cert.write(w, Format::Bincode)?))?;
             Ok(true)
@@ -344,7 +411,34 @@ fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
                         proof(&k, &path(p, run, stage, node.batch.unwrap_or(j))?)
                     })
                     .collect::<Result<Vec<_>>>()?;
-                key.prove(&children, Mode::Replace(&[]))
+                if let Some(prune) = p.prunes.get(&i) {
+                    use crate::pieces::Item;
+                    let opened = prune
+                        .items
+                        .iter()
+                        .filter_map(|x| match x {
+                            Item::Open { digest: d, path } => {
+                                Some(digest(*d).and_then(|d| Ok((d, levels(path)?))))
+                            }
+                            _ => None,
+                        })
+                        .collect::<Result<Vec<_>>>()?;
+                    let mut cursor = opened.iter();
+                    let items = prune
+                        .items
+                        .iter()
+                        .map(|x| match x {
+                            Item::Branch => vlean_join::Item::Branch,
+                            Item::Open { .. } => {
+                                let (d, path) = cursor.next().unwrap();
+                                vlean_join::Item::Open(*d, path)
+                            }
+                        })
+                        .collect::<Vec<_>>();
+                    key.prove(&children, Mode::Rearrange(&items))
+                } else {
+                    key.prove(&children, Mode::Replace(&[]))
+                }
             })
         }
         _ => eyre::bail!("unknown stage"),
@@ -380,7 +474,7 @@ pub fn execute(bin: &Path, input: &Path, run: &Path) -> Result<()> {
         "planned proof and published roots disagree"
     );
     ensure!(
-        plan.batches.len() == plan.manifest.batches.len(),
+        plan.logical_index(plan.batches.len()) == plan.manifest.batches.len(),
         "manifest batch count"
     );
     Arena::default().read(&plan.manifest)?;
