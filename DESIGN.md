@@ -1,6 +1,6 @@
 # vlean: succinct proofs of Lean 4 kernel checking
 
-Status as of 2026-11-20. Section 8.14 specifies judgment entries for G1–G5; the implemented K still has declaration-only boundaries. S1 implements hashing v3 under decision 83. Section 10.18 gives the current pins and circuit measurements. Measurements through B5 used v2. Phase B and milestone M2 are complete. Sections 10.16 and 10.17
+Status as of 2026-11-21. Section 8.14 specifies judgment entries for G1–G5 and records native replay measurements. The implemented K accepts declaration-only boundaries. S1 implements hashing v3 under decision 83. Section 10.18 gives the current pins and circuit measurements. Measurements through B5 used v2. Phase B and milestone M2 are complete. Sections 10.16 and 10.17
 record the stock verifier interface, the independent review and its limits. A full Init root
 remains open. Design draft v0.6 replaces coverage statements and strata with the section 7
 accumulator. Revision v0.5 bound Lean names into addresses. Roadmap step 1 results are in
@@ -1939,7 +1939,7 @@ blocks exceed budget. These unit estimates precede strict dependency closure, au
 [Certificate measurements](docs/reports/judgment-census/twelve-certificates.md).
 [Coverage and limitations](docs/reports/judgment-census/coverage.md).
 
-**Open terms and identity (decision 94).** Each store node denotes the term
+**Open terms and identity (decision 94).** The following elaboration of the owner’s identification is drafting. Each store node denotes the term
 it represents structurally. An identifier selects a row and carries no meaning
 of its own. Interpret fvar(d,A) as the variable with fv-level d and the
 recursively represented type A. Thus fvar(3,5) and fvar(3,9) denote one
@@ -2300,6 +2300,42 @@ quotienting of store ids could change their answers. Neither proposal licenses
 instantiation of a judgment boundary, and numeric level comparison retains
 its universal quantifier under both. The pair recommends R3, the independent
 verifier recommends R1. Both require the generic catalog metatheory. Decision 95 selects R1.
+
+#### 8.14.4 G1 native implementation and regression measurements
+
+The hash library implements the four headers. Both vector runners retain all
+81 original cases and check five new cases. The Python comparison covers
+164 expected fields with zero mismatches. Extended JSON and binary certificates
+carry ordered discriminated imports and exports. Legacy decoding retains its
+five-field layout. Replay recomputes opened judgment cores, binds operands and
+their transitive declaration slots, looks up exact positive-rank export
+providers and checks structural support on Check, Infer and Red exports.
+CheckedBatch exposes the typed openings at their sequence indices. Circuit
+intake accepts extended declaration-only transport and refuses judgment
+occurrences explicitly; G2 owns the AIRs for those occurrences.
+
+The small split-and-glue helper checks complete final cores and reconstructs
+the local premise from the producing certificate. Its fixtures exercise all five
+kinds, a polymorphic definition, a theorem statement and an axiom used in a
+proof region. The conditional Nonempty fixture and its honest proof-mode
+control replay the cases in §8.14.1. Native replay refuses the data field in
+proof mode. The historical Lean experiment separately checked its refusal at
+u=0. Seventeen native source mutations each failed their selected test.
+[Check and test table](docs/reports/reviews/g1-dispositions.md).
+
+For the corpus regression, the pre-G1 v3 emitter regenerated the 1,022 pinned
+Std indices and the 544 passing Init shard-0/100 units. The Std manifest
+matches the saved index, name and filename triples. Init emission used the
+coverage worker's unit indices; every class, member list and root matches the
+existing v3 full-coverage record at the same index. The 544 units comprise
+559 declarations. On those identical inputs the pre-G1 and G1 release native
+checkers gave byte-identical results. SHA-256 of the complete stdout was
+770a502467094642a1985a7c5b0cf0c044678abb564eab788c606605bcabe79b for Std and
+d90509b1dc572c0a0a0428d73aa50aa61164cd8ceb6ecf1c90c80ba968d05250 for Init.
+The old step-9 files use the preceding hashing epoch. Both v3 binaries gave
+identical refusals on all 1,563 retained files. The current four-key report
+reproduced the pinned file byte for byte (SHA-256
+ae8946cd4b062761d693f94d964c5d6fed626055833fd966ba501e76b112bf82).
 
 ## 9. The rule DSL
 
@@ -8507,7 +8543,7 @@ Measured in the pinned Init export, the longest literal has 230 scalars
 | 91 | S3 recorder identities and operation shortcuts | Translate source and target fields by position, preserve distinct ambient locals, share fresh binder-opening witnesses, and compare the complete typed result before a cross-hook shortcut. Retain the fixed-rank publications and their interval checks. Reserve the largest singleton in a packing proposal and bound speculative replays against measured work. | Drafting choice by the S3 worker, not reviewed by the user |
 | 92 | Implement judgment entries and test focused splits | “instead of writing to the MT the full term, we write 'ghost temporary terms' that we use for the full type checking. For example if checking def eq of two terms is a huge derivation tree, we can do it in one recursive call, record that def eq in a leaf, and then just read it in the upper layers. This plays nicely also with forgetting subtrees, we can forget about ghost terms later once we have done the full type checking of the term.” “Implement the discussed approach. My goal is to have as much as possible Init terms proven. When testing for this, do focused tests on terms that don't fit, or reduce the batch size to split small terms into multiple batches.” Supersedes the implementation hold in row 56. | User, 2026-11-20 |
 | 93 | Judgment boundary | Retain CORE and the section 7 rules. Use tags 27, 57, 73 and 90, fixed INFO_FACT and empty AXSET. Authenticate every reached slot at zero on import and below the local positive provider rank on export. Exclude block admissions from judgment batches. Retain full axiom accounting and audit the whole strict after root. Extend §7.4(c) to the four typed headers. The one-key policy of row 82 prevents composing old S2/S3 proofs with G2 proofs. | Coordinator and G0 drafting choices and consequences, awaiting owner confirmation, 2026-11-20 |
-| 94 | Free variables across pieces | “let's just deduplicate them and just say multiple fvar(b, type) mean the same thing”. The drafter interprets this throughout the catalog using recursively represented types, with no uniqueness constraint on store rows. | User, 2026-11-20 |
+| 94 | Free variables across pieces | “let's just deduplicate them and just say multiple fvar(b, type) mean the same thing”. | User, 2026-11-20 |
 | 95 | Validity of a judgment entry is derivability in the rule catalog. | “Yes of course R1 is fine, we want to split rule derivation across batches, not change how things are checked”. “As a general principle: this should be equivalent of checking the whole term in one batch if we had enough room”. | User, 2026-11-21 |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 

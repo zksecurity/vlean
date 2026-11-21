@@ -1,6 +1,6 @@
 # vlean hashing specification
 
-Implemented version 3, 2026-11-20 (decision 83). Section 4.1 specifies the G1 extension; its vectors are still to be implemented. The Rust and independent Python implementations
+Implemented version 3, 2026-11-20 (decision 83). Section 4.1 defines the G1 extension. Five judgment vectors supplement the original 81 v3 cases. The Rust and independent Python implementations
 agree on the 81 cases and 139 output fields in
 `crates/vlean-hash/vectors/`.
 
@@ -310,7 +310,7 @@ below are normative. They extend v3 only at the judgment boundary.
 FACT is a tagged fact over ordered digests. K accepts exactly kinds 1 Check,
 2 Infer, 3 Red, 4 DefEq and 5 LvlLeq. Kinds 1–4 take two expression
 digests in catalog order and require zero offsets. Kind 5 takes two ordinary
-level digests and their respective natural offsets. Future
+level digests and their respective natural offsets, each in [0, 2^28) at the certificate and K boundary. Future
 facts require an assigned kind and checked operand schema. If they need a
 different arity, assign a new payload encoding without changing the CORE.
 All fields obey section 2 and K's range checks. The header domains are bounded
@@ -338,10 +338,7 @@ core    = hash(H(81); address, info, axioms)
 Here “empty” denotes zero payload items, hence one ZERO compression under
 section 2. CORE, LEAF, both canonical trees and the counted occurrence fold
 keep their v3 encodings. Declaration address and info openings use their
-original tags and closed expression mode. G1 vectors must include a closed
-fact, an open dependent type with a same-level tie, repeated occurrences of
-one variable, duplicate rows for the same carried type, different levels or types,
-and LvlLeq with unequal nonzero offsets.
+original tags and closed expression mode. The Rust and Python vectors include a closed fact, dependent carried types, a same-level tie, repeated occurrences and LvlLeq with unequal nonzero offsets. Native replay fixtures also cover different store ids for one structural type and changes to levels and carried types.
 
 ## 5. Declarations
 

@@ -1,10 +1,10 @@
 # G1 findings and status
 
-## Blocking specification finding
+## Projection finding at the initial stop
 
 Section 8.14.1 of DESIGN.md gives the one-parameter counterexample.
-The owner needs to settle how an authenticated judgment justifies the
-data branch of a projection across universe assignments. Strengthening
+At that stop, the open issue was how an authenticated judgment justified the
+data branch of a projection across universe assignments. Decision 95 subsequently adopted derivability. Strengthening
 the validity predicate changes the implication claimed in section 5.1.
 Changing the data-branch rule requires its own argument and measurements.
 The run stopped before making either change.
