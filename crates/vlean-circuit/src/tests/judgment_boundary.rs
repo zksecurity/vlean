@@ -96,11 +96,12 @@ fn check(cert: &Certificate) -> Result<CheckedBatch, Error> {
                     } else {
                         None
                     };
-                    if let Some(bus) = bus {
+                    let target = if let Some(bus) = bus {
                         assert!(
                             missing.keys().any(|(b, _)| *b == bus.index()),
                             "{reason}: expected an unbalanced {bus:?}"
                         );
+                        Failure::Bus(bus)
                     } else {
                         let air = if reason.contains("import info digest mismatch") {
                             "import-opening-1"
@@ -115,13 +116,9 @@ fn check(cert: &Certificate) -> Result<CheckedBatch, Error> {
                         } else {
                             panic!("unclassified debugger refusal: {reason}")
                         };
-                        assert!(
-                            failing_airs(circuit, vk, &traces).iter().any(|a| a == air),
-                            "{reason}: expected failing AIR {air}"
-                        );
-                    }
-                    // The debugger sees even traces with unbalanced lookup counts.
-                    reject_trace(&engine(), circuit, &traces, &error.to_string());
+                        Failure::Air(air)
+                    };
+                    reject_trace(circuit, vk, &traces, target, &reason);
                     eprintln!("boundary debugger refusal: {error}");
                 }
                 Err(witness) => eprintln!("boundary witness refusal: {error} ({witness})"),
@@ -402,14 +399,35 @@ fn judgment_boundary_rebuilt_openings() {
             missing.keys().any(|(b, _)| *b == expected_bus.index()),
             "{mutation}: missing {expected_bus:?} lookup"
         );
-        reject_trace(&e, &circuit, &traces, mutation);
+        reject_trace(&circuit, &vk, &traces, Failure::Bus(expected_bus), mutation);
     }
 }
 
 // The ordinary debugger reports one generic LogUp panic. Check the actual
 // nonzero signed multiplicity for the named bus in the completed matrices.
-fn reject_on_bus(
+fn reject_trace(
     circuit: &KernelCircuit,
+    vk: &openvm_stark_backend::keygen::types::MultiStarkVerifyingKey<vlean_spike::SC>,
+    traces: &Traces,
+    target: Failure,
+    label: &str,
+) {
+    super::reject_trace(&engine(), circuit, traces, label);
+    if let Failure::Air(air) = target {
+        assert!(
+            failing_airs(circuit, vk, traces).iter().any(|a| a == air),
+            "{label}: expected failing AIR {air}"
+        );
+    } else if let Failure::Bus(bus) = target {
+        assert_bus_imbalance(vk, traces, bus, label);
+    }
+}
+
+enum Failure {
+    Bus(crate::Bus),
+    Air(&'static str),
+}
+fn assert_bus_imbalance(
     vk: &openvm_stark_backend::keygen::types::MultiStarkVerifyingKey<vlean_spike::SC>,
     traces: &Traces,
     bus: crate::Bus,
@@ -453,20 +471,20 @@ fn reject_on_bus(
         net.values().any(|n| *n != F::ZERO),
         "{label}: {bus:?} balanced"
     );
-    reject_trace(&engine(), circuit, traces, label);
+}
+
+fn conditional_core(kind: u64, left: hash::Digest, right: hash::Digest) -> vlean_cert::Digest {
+    let ai = hash::judgment(kind, 0, 0, &left, &right).unwrap();
+    hash::to_u32s(&hash::core(&ai.address, &ai.info, &crate::axiom::empty()))
 }
 
 #[test]
-fn judgment_boundary_export_rank_slot_scope_and_loose_import() {
+fn judgment_boundary_lvlleq_export_rank_must_be_positive() {
     use crate::Bus;
-    use judgment_boundary::{add_expr, carried_slot_fixture, fact, mixed};
+    use judgment_boundary::{fact, mixed};
     use vlean_cert::{ExportEntry, ImportEntry, JudgmentKind};
     let circuit = KernelCircuit::new();
     let (_, vk) = circuit.keygen(&engine());
-    let core = |kind, left, right| {
-        let ai = hash::judgment(kind, 0, 0, &left, &right).unwrap();
-        hash::to_u32s(&hash::core(&ai.address, &ai.info, &crate::axiom::empty()))
-    };
     let (mut c, _) = emit(PHASE, &["baseP"]);
     let zero = c
         .stores
@@ -480,7 +498,7 @@ fn judgment_boundary_export_rank_slot_scope_and_loose_import() {
     let opening = fact(JudgmentKind::LvlLeq, zero, zero);
     mixed(&mut c).imports.push(ImportEntry::Judgment {
         opening,
-        core: core(5, z, z),
+        core: conditional_core(5, z, z),
     });
     mixed(&mut c).exports.push(ExportEntry::Judgment {
         opening,
@@ -491,14 +509,21 @@ fn judgment_boundary_export_rank_slot_scope_and_loose_import() {
         .to_string()
         .contains("positive provider rank"));
     let (traces, _) = crate::witness::build(&circuit, &c, &vk).unwrap();
-    reject_on_bus(
+    reject_trace(
         &circuit,
         &vk,
         &traces,
-        Bus::Range,
+        Failure::Bus(Bus::Range),
         "rank-zero LvlLeq re-export",
     );
+}
 
+#[test]
+fn judgment_boundary_local_slot_rejected_with_zero_bounds() {
+    use crate::Bus;
+    use judgment_boundary::carried_slot_fixture;
+    let circuit = KernelCircuit::new();
+    let (_, vk) = circuit.keygen(&engine());
     let (_, c, _, _, _) = carried_slot_fixture();
     let (traces, _) = crate::witness::build_with(&circuit, &c, &vk, |rows, records, _| {
         for (name, entries) in rows {
@@ -515,54 +540,51 @@ fn judgment_boundary_export_rank_slot_scope_and_loose_import() {
         }
     })
     .unwrap();
-    reject_on_bus(
+    reject_trace(
         &circuit,
         &vk,
         &traces,
-        Bus::Range,
+        Failure::Bus(Bus::Range),
         "zero bounds above a local slot",
     );
+}
 
+#[test]
+fn judgment_boundary_loose_check_import() {
+    use judgment_boundary::{add_expr, fact, mixed};
+    use vlean_cert::{ImportEntry, JudgmentKind};
+    let circuit = KernelCircuit::new();
+    let (_, vk) = circuit.keygen(&engine());
     let (mut c, _) = emit(PHASE, &["baseP"]);
     let prop = n(row_mut(&mut c, "check-sort"), "e");
     let loose = add_expr(&mut c, ExprNode::Bvar { index: 0 }, 1, 0, 0, 0);
     mixed(&mut c).imports.push(ImportEntry::Judgment {
         opening: fact(JudgmentKind::Check, loose, prop),
-        core: core(1, hash::expr_bvar(0).unwrap(), hash::expr_sort(&z)),
+        core: conditional_core(
+            1,
+            hash::expr_bvar(0).unwrap(),
+            hash::expr_sort(&hash::level_zero()),
+        ),
     });
     assert!(vlean_refcheck::check(&c)
         .unwrap_err()
         .to_string()
         .contains("loose bound"));
     let (traces, _) = crate::witness::build(&circuit, &c, &vk).unwrap();
-    let i = circuit.locate("judgment-import-1").unwrap().0;
-    let t = traces[i].as_ref().unwrap();
-    let dag = &vk.inner.per_air[i].symbolic_constraints.constraints;
-    let w = t.matrix.width;
-    let values = vlean_spike::interactions::eval_all(
-        &dag.nodes,
-        &t.matrix.values[..w],
-        &t.matrix.values[w..2 * w],
-        &[],
-        true,
-        false,
+    reject_trace(
+        &circuit,
+        &vk,
+        &traces,
+        Failure::Air("judgment-import-1"),
+        "loose Check import",
     );
-    assert_eq!(
-        dag.constraint_idx
-            .iter()
-            .filter(|&&j| values[j] != F::ZERO)
-            .count(),
-        1,
-        "loose operand must violate its opening AIR"
-    );
-    reject_trace(&engine(), &circuit, &traces, "loose Check import");
 }
 
 /// Probe every emitted polynomial and signed interaction of the affected AIRs on
 /// first, interior and last windows. Removing a root leaves the DAG's other values
 /// unchanged. Each individual deletion must change the recorded field sum.
 #[test]
-fn judgment_boundary_single_deletions() {
+fn judgment_boundary_inventory_fingerprint() {
     use p3_field::PrimeField32;
     use vlean_spike::interactions::eval_all;
     let circuit = KernelCircuit::new();
@@ -762,7 +784,7 @@ fn judgment_boundary_open_digest_at_closed_consumers() {
             missing.contains_key(&(bus.index(), expected)),
             "{name} {operand} lost its closed lookup"
         );
-        reject_trace(&e, &circuit, &traces, name);
+        reject_trace(&circuit, &vk, &traces, Failure::Bus(bus), name);
     }
     assert_eq!(j.kind, vlean_cert::JudgmentKind::Check);
 }
@@ -864,7 +886,13 @@ fn judgment_boundary_duplicate_declaration_occurrences() {
             crate::Bus::DeclarationExportOccurrence
         };
         assert!(missing.keys().any(|(b, _)| *b == bus.index()));
-        reject_trace(&e, &circuit, &traces, "repeated declaration slot");
+        reject_trace(
+            &circuit,
+            &vk,
+            &traces,
+            Failure::Bus(bus),
+            "repeated declaration slot",
+        );
     }
     // Change only the slot selector. Keep the actual export tree intact.
     for has_leaf in [true, false] {
@@ -882,11 +910,11 @@ fn judgment_boundary_duplicate_declaration_occurrences() {
             admitted.insert("exported".into(), F::from_bool(!has_leaf));
         })
         .unwrap();
-        reject_on_bus(
+        reject_trace(
             &circuit,
             &vk,
             &traces,
-            crate::Bus::DeclarationExportOccurrence,
+            Failure::Bus(crate::Bus::DeclarationExportOccurrence),
             "declaration export selection",
         );
     }

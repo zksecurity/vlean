@@ -201,6 +201,23 @@ mod tests {
             p.check_layout(&export, p.after_root)
         };
         audit(&manifest)?;
+        for (key, value, reason) in [
+            (
+                "after",
+                json!([{"subtree":h::to_u32s(&d)}]),
+                "invalid after batch",
+            ),
+            ("before", json!([{"batch":0}]), "expected subtree"),
+            (
+                "subtrees",
+                json!([{"root":e,"role":"base","tree":["empty"]},{"root":e,"role":"base","tree":["empty"]}]),
+                "invalid subtree expansion",
+            ),
+        ] {
+            let mut bad = manifest.clone();
+            bad[key] = value;
+            assert!(audit(&bad).unwrap_err().to_string().contains(reason));
+        }
         let j = h::judgment(4, 0, 0, &h::level_zero(), &h::level_zero())?;
         let mixed = h::node(&d, &h::leaf(&h::core(&j.address, &j.info, &set)));
         manifest["after_root"] = json!(h::to_u32s(&mixed));
