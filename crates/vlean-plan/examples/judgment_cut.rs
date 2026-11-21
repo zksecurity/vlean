@@ -61,6 +61,8 @@ fn main() -> Result<()> {
         };
         let mut result = json!({"unsplit":profile(&c,&full),
             "imports":addresses(&checked.imports),"exports":addresses(&checked.exports),
+            "import_cores":checked.imports.iter().map(|c| vlean_hash::to_u32s(&c.digest())).collect::<Vec<_>>(),
+            "export_cores":checked.exports.iter().map(|c| vlean_hash::to_u32s(&c.digest())).collect::<Vec<_>>(),
             "export_root":checked.export_root, "budget_rows":rows,"memory_mib":memory_mib});
         eprintln!(
             "replayed source: {} rows, {} padded cells",

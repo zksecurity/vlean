@@ -182,9 +182,26 @@ def closure(graph,index):
     return selected
 
 
+def add_replayed_dependencies(folder, graph, units, outcomes):
+    addresses = folder/"addresses.tsv"
+    imp = scope(folder,"address-index",[BIN/"vlean-import",INIT,"--axioms",addresses],180,4096)
+    if imp["exit"]:
+        raise RuntimeError(imp)
+    owner = {name:i for i,r in units.items() for name in r["members"]}
+    by_address = {parts[2]:owner[parts[0]] for line in addresses.read_text().splitlines()
+                  if (parts:=line.split("\t"))[0] in owner}
+    for i,u in outcomes.items():
+        if "native" in u:
+            extra = {by_address["".join(f"{w:08x}" for w in addr)]
+                     for addr in u["native"]["imports"]}
+            u["replayed_dependencies"] = sorted(extra)
+            graph[i] = sorted(set(graph[i])|extra)
+
+
 def hard_cases(folder, indices):
     units, graph = graph_inputs()
     outcomes, recorder = native(folder/"targets",indices,cut_seconds=360)
+    add_replayed_dependencies(folder,graph,units,outcomes)
     coverage = folder/"coverage.ndjson"
     with gzip.open(UNITS,"rb") as src, coverage.open("wb") as out:
         shutil.copyfileobj(src,out)
@@ -215,9 +232,32 @@ def choose_sample():
     return design
 
 
+def prefix_evidence(folder):
+    prior = ROOT/"target/s4/first3450"
+    plan = read(prior/"plan.json")
+    assert not plan["assumed"] and plan["manifest"]["before"] == ["empty"]
+    batches = {tuple(b["export_tree"]):(i,b) for i,b in enumerate(plan["batches"])}
+    rows = []
+    for cert in sorted((prior/"certificates").glob("*.bin")):
+        d = folder/cert.stem
+        run = scope(d,"replay",[BIN/"examples/judgment_cut",cert,"250000",
+                                "--memory-mib",str(MEMORY),"--native"],120,8192)
+        if run["exit"]:
+            rows.append(dict(certificate=cert.name,run=run))
+            continue
+        native_result = json.loads((d/"replay.log").read_text().splitlines()[-1])
+        i,b = batches[tuple(native_result["export_root"])]
+        assert native_result["import_cores"] == [x["core"] for x in b["imports"]]
+        assert native_result["exports"] == [x["address"] for x in plan["manifest"]["batches"][i]]
+        rows.append(dict(batch=i,indices=b["indices"],certificate=cert.name,
+                         measured=native_result,run=run))
+    save(REPORT/"prefix.json",rows)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--measure-prefix",action="store_true")
     mode.add_argument("--measure-sample",action="store_true")
     mode.add_argument("--small",action="store_true")
     mode.add_argument("--indices")
@@ -239,11 +279,16 @@ def main():
     if args.indices and args.strict:
         hard_cases(folder,list(dict.fromkeys(map(int,args.indices.split(",")))))
         return 0
+    if args.measure_prefix:
+        prefix_evidence(folder)
+        return 0
     if args.measure_sample:
         design = choose_sample()
         save(REPORT/"sampling.json",design)
         selection = list(dict.fromkeys(design["ranked"]+[i for s in design["strata"].values() for i in s["sample"]]))
         results, recorder = native(folder/"sample",selection,seconds=150,cut_seconds=60)
+        units,graph = graph_inputs()
+        add_replayed_dependencies(folder,graph,units,results)
         save(REPORT/"sample.json",dict(units=results,recorder=recorder))
         return 0
     parser.error("select a measurement mode")
