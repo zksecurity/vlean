@@ -7013,7 +7013,7 @@ The evidence floor includes 3,911 names from S3 recordings replayed and
 costed with the current kernel. Those recordings were made with the earlier
 recorder and provide no current-key proof receipt of their own. The
 evidence index records the distinct status of every public member's unit.
-[Full evidence index](docs/reports/judgment-split/evidence-index.ndjson.gz).
+[Full evidence index](docs/reports/judgment-split/g4-evidence-index.ndjson.gz).
 
 The median **projected** count is **50,694 of 59,979** (84.52%), an increase
 of 13,297 against S2 and 13,030 against S3. The 95% conditional predictive
@@ -7059,7 +7059,7 @@ prerequisites) and 40,794 (also the measured splits). This order attributes
 are included. The 40,794 is a model that assumes every first-pass success
 fits and every unmeasured capped unit fails. Changing the order changes marginal contributions because
 blockers are shared. Earlier cap type identifies the retry cohort. Both
-the recorder and its deadlines changed. [Count, input hashes and attribution](docs/reports/judgment-split/count.json).
+the recorder and its deadlines changed. [Count, input hashes and attribution](docs/reports/judgment-split/g4-count.json).
 
 **Cost estimate.** The representative median draw repacks ready admissions
 under the same row and memory ceilings, preserves whole inductive blocks,
