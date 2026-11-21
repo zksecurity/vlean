@@ -209,18 +209,43 @@ fn judgment_core(
     hashes: &mut Digests<'_>,
     facts: &Facts,
 ) -> Result<(Core, CheckedOpening)> {
-    let mut operand = |id| {
-        if j.kind == JudgmentKind::LvlLeq {
-            hashes.level(stores, id)
-        } else {
-            require(
-                j.kl == 0 && j.kr == 0,
-                "expression judgment has nonzero offsets",
-            )?;
-            hashes.judgment_operand(stores, id, rank, facts)
-        }
+    let (left, right) = if j.kind == JudgmentKind::LvlLeq {
+        (
+            hashes.level(stores, j.left)?,
+            hashes.level(stores, j.right)?,
+        )
+    } else {
+        require(
+            j.kl == 0 && j.kr == 0,
+            "expression judgment has nonzero offsets",
+        )?;
+        let check_support = rank > 0
+            && matches!(
+                j.kind,
+                JudgmentKind::Check | JudgmentKind::Infer | JudgmentKind::Red
+            );
+        let mut left_support = FxHashSet::default();
+        let mut right_support = FxHashSet::default();
+        let left = hashes.judgment_operand(
+            stores,
+            j.left,
+            rank,
+            facts,
+            check_support.then_some(&mut left_support),
+        )?;
+        let right = hashes.judgment_operand(
+            stores,
+            j.right,
+            rank,
+            facts,
+            check_support.then_some(&mut right_support),
+        )?;
+        require(
+            right_support.is_subset(&left_support),
+            "judgment result introduces a free variable",
+        )?;
+        (left, right)
     };
-    let (left, right) = (operand(j.left)?, operand(j.right)?);
     let ai = hash::judgment(j.kind as u64, j.kl, j.kr, &left, &right)?;
     Ok((
         Core {

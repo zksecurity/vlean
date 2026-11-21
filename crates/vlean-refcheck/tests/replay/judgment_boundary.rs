@@ -456,3 +456,151 @@ fn both_boundary_directions_exclude_block_admissions() {
         reject(&batch, "judgment boundary in an inductive block admission");
     }
 }
+
+#[test]
+fn slot_in_carried_type_needs_strictly_prior_admission() {
+    let (mut cert, _) = emit(PHASE, &["baseP"]);
+    let ax = cert.slots.rows[0].node.ax;
+    let q = row_mut(&mut cert, "adm-axiom").rank.unwrap();
+    let ty = add_expr(
+        &mut cert,
+        ExprNode::Const { slot: 0, levels: 0 },
+        0,
+        0,
+        0,
+        ax,
+    );
+    let x = add_expr(&mut cert, ExprNode::Fvar { level: 0, ty }, 0, 1, 0, ax);
+    // The imported equality mentions the constant exclusively inside x's carried type.
+    let opening = fact(JudgmentKind::DefEq, x, x);
+    let mut with_import = cert.clone();
+    mixed(&mut with_import).imports.push(ImportEntry::Judgment {
+        opening,
+        core: [0; 8],
+    });
+    reject(
+        &with_import,
+        "judgment operand slot lacks a prior public declaration",
+    );
+    for r in [q - 1, q, q + 1] {
+        let mut batch = cert.clone();
+        batch
+            .rules
+            .push(row("check-fvar", &[("e", x), ("A", ty), ("d", 0)], r));
+        mixed(&mut batch).exports.push(ExportEntry::Judgment {
+            opening: fact(JudgmentKind::Check, x, ty),
+            provider_rank: r,
+        });
+        if q < r {
+            assert_eq!(check(&batch).unwrap().exports.len(), 2);
+        } else {
+            reject(
+                &batch,
+                "judgment operand slot lacks a prior public declaration",
+            );
+        }
+    }
+}
+
+#[test]
+fn assumption_alone_cannot_supply_positive_provider() {
+    let (_, mut c) = sort_split();
+    let opening = *import(&mut c).0;
+    mixed(&mut c).exports.push(ExportEntry::Judgment {
+        opening,
+        provider_rank: 1,
+    });
+    reject(&c, "missing exact judgment export provider");
+}
+
+#[test]
+fn structural_support_of_conditional_result() {
+    let (mut c, _) = emit(PHASE, &["baseP"]);
+    c.slots.rows.clear();
+    c.rules.clear();
+    c.exports.clear();
+    let prop = 0;
+    let x = add_expr(&mut c, ExprNode::Fvar { level: 0, ty: prop }, 0, 1, 0, 0);
+    let opening = fact(JudgmentKind::Check, prop, x);
+    let left = hash::expr_sort(&hash::level_zero());
+    let right = hash::expr_fvar(0, &left).unwrap();
+    let ai = hash::judgment(JudgmentKind::Check as u64, 0, 0, &left, &right).unwrap();
+    let core = hash::to_u32s(&hash::core(
+        &ai.address,
+        &ai.info,
+        &hash::axiom_set(&[]).unwrap(),
+    ));
+    mixed(&mut c)
+        .imports
+        .push(ImportEntry::Judgment { opening, core });
+    c.rules.push(row(
+        "infer-check",
+        &[("e", prop), ("T", x), ("premise_0_rank", 0)],
+        1,
+    ));
+    mixed(&mut c).exports.push(ExportEntry::Judgment {
+        opening: fact(JudgmentKind::Infer, prop, x),
+        provider_rank: 1,
+    });
+    reject(&c, "judgment result introduces a free variable");
+}
+
+#[test]
+fn cuts_in_polymorphic_and_theorem_statements() {
+    for (name, admission) in [("polyId", "adm-def"), ("idProof", "adm-thm")] {
+        let (mut cert, _) = emit(PHASE, &[name]);
+        let adm = row_mut(&mut cert, admission).clone();
+        let ty = n(&adm, "t");
+        let idx = cert
+            .rules
+            .iter()
+            .position(|r| r.rule == "check-pi" && n(r, "e") == ty)
+            .unwrap();
+        cert.rules.swap(0, idx);
+        if name == "polyId" {
+            assert_eq!(cert.stores.expressions.rows[ty as usize].node.lpb, 1);
+        }
+        round_trip(
+            &cert,
+            "check-pi",
+            fact(JudgmentKind::Check, ty, n(&adm, "S")),
+            admission,
+            0,
+        );
+    }
+}
+
+#[test]
+fn imported_proof_check_preserves_axioms_and_needs_value() {
+    let (mut cert, _) = emit(PHASE, &["useAxiom"]);
+    let adm = row_mut(&mut cert, "adm-thm").clone();
+    let proof = n(&adm, "v");
+    let idx = cert
+        .rules
+        .iter()
+        .position(|r| r.rule == "check-const" && n(r, "e") == proof)
+        .unwrap();
+    cert.rules.swap(0, idx);
+    let (p, c) = split(
+        &cert,
+        "check-const",
+        fact(JudgmentKind::Check, proof, n(&adm, "V")),
+        "adm-thm",
+        2,
+    );
+    let old = check(&cert).unwrap();
+    let checked = check(&c).unwrap();
+    assert_eq!(check(&p).unwrap().exports, checked.imports[..1]);
+    assert_eq!(old.exports, checked.exports);
+    assert_ne!(
+        old.exports[0].axioms,
+        hash::to_u32s(&hash::axiom_set(&[]).unwrap())
+    );
+    let mut no_value = c.clone();
+    no_value.slots.rows[0].node.value = None;
+    reject(&no_value, "admitted slot needs a value");
+    let mut empty_bound = c;
+    empty_bound.slots.rows[0].node.ax = 0;
+    set(row_mut(&mut empty_bound, "adm-thm"), "ax", 0);
+    reject(&empty_bound, "admission axiom set mismatch");
+}
