@@ -713,3 +713,30 @@ fn link_pin_must_match_the_kernel_recorded_at_key_generation() -> Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn judgment_boundary_production_key_pins() -> Result<()> {
+    let record: serde_json::Value =
+        serde_json::from_str(include_str!("../../../docs/reports/g2-keys.json"))?;
+    let (first, recursive) = keys();
+    let pins = generated_pins(first, recursive)?;
+    for (name, pair) in [
+        ("K", pins.kernel),
+        ("L", pins.link),
+        ("J0", pins.join_for_link),
+        ("J", pins.join_recursive),
+    ] {
+        let expected = &record[name];
+        assert_eq!(
+            serde_json::json!(vlean_hash::to_u32s(&pair.cached_commit)),
+            expected["cache"],
+            "{name}"
+        );
+        assert_eq!(
+            serde_json::json!(vlean_hash::to_u32s(&pair.vk_pre_hash)),
+            expected["pre_hash"],
+            "{name}"
+        );
+    }
+    Ok(())
+}
