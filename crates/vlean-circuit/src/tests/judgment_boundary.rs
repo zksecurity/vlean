@@ -1,4 +1,5 @@
 use super::*;
+mod coverage;
 use std::sync::{Mutex, OnceLock};
 use vlean_cert::{ArrayNode, ExpressionArray, Fields, Format};
 use vlean_refcheck::{CheckedBatch, Error};
@@ -413,6 +414,7 @@ fn reject_trace(
     label: &str,
 ) {
     super::reject_trace(&engine(), circuit, traces, label);
+    coverage::report(circuit, vk, traces, label);
     if let Failure::Air(air) = target {
         assert!(
             failing_airs(circuit, vk, traces).iter().any(|a| a == air),
