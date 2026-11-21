@@ -467,6 +467,10 @@ impl Structural {
                     ["templates", "nparams", "i", "entry", "tail"].map(n);
                 let target = digest_field(&row.fields, "D")?;
                 let digest = digest_field(&row.fields, "entry-digest")?;
+                require(
+                    stores.expressions.get(tail)?.fvb == 0,
+                    "free variable in a nested template digest",
+                )?;
                 premise(TemplateAbsent(
                     templates,
                     nparams,

@@ -159,8 +159,10 @@ impl Boundary {
                         opening,
                         provider_rank,
                     } => {
+                        let computed =
+                            judgment_core(opening, *provider_rank, stores, hashes, facts)?;
                         facts.derived_judgment(opening, *provider_rank)?;
-                        judgment_core(opening, *provider_rank, stores, hashes, facts)?
+                        computed
                     }
                 });
             }

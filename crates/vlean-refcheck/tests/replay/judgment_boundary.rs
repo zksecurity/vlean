@@ -657,3 +657,203 @@ fn imported_proof_check_preserves_axioms_and_needs_value() {
     set(row_mut(&mut empty_bound, "adm-thm"), "ax", 0);
     reject(&empty_bound, "admission axiom set mismatch");
 }
+
+#[test]
+fn loose_export_and_out_of_scope_carried_type() {
+    let (mut p, _) = sort_split();
+    let loose = add_expr(&mut p, ExprNode::Bvar { index: 0 }, 1, 0, 0, 0);
+    let ExportEntry::Judgment { opening, .. } = &mut mixed(&mut p).exports[0] else {
+        panic!()
+    };
+    opening.left = loose;
+    reject(&p, "judgment expression has loose bound variables");
+    let (mut c, _) = local_piece(false, false, false, 0);
+    let x = c.stores.expressions.rows.last_mut().unwrap();
+    let ExprNode::Fvar { level, .. } = &mut x.node.node else {
+        panic!()
+    };
+    *level = 0;
+    x.node.fvb = 1;
+    reject(&c, "free-variable carried type is open or out of scope");
+}
+
+#[test]
+fn declaration_hash_uses_require_closed_operands() {
+    let (cert, _) = emit(PHASE, &["throughDelta"]);
+    check(&cert).unwrap();
+    for (imported, value) in [(true, false), (true, true), (false, false), (false, true)] {
+        let mut c = cert.clone();
+        let id = if imported {
+            c.imports
+                .iter()
+                .find(|i| if value { i.bind_value } else { i.bind_type })
+                .unwrap()
+                .slot
+        } else {
+            c.exports[0]
+        };
+        let ty = c.slots.rows[id as usize].node.ty;
+        let attrs = c.stores.expressions.rows[ty as usize].node.clone();
+        let open = add_expr(
+            &mut c,
+            ExprNode::Fvar { level: 0, ty },
+            0,
+            1,
+            attrs.lpb,
+            attrs.ax,
+        );
+        let slot = &mut c.slots.rows[id as usize].node;
+        if value {
+            slot.value = Some(open)
+        } else {
+            slot.ty = open
+        }
+        reject(
+            &c,
+            "declaration expression is open or uses undeclared universe parameters",
+        );
+    }
+}
+
+#[test]
+fn plain_and_block_relative_digest_uses_exclude_free_variables() {
+    let (p, _) = local_piece(false, true, false, 0);
+    let ExportEntry::Judgment { opening, .. } = p.boundary.as_ref().unwrap().exports[0] else {
+        panic!()
+    };
+    let checked = check(&p).unwrap();
+    let CheckedOpening::Judgment { left_digest, .. } = checked.export_openings[0] else {
+        panic!()
+    };
+    for name in ["digest", "bldigest"] {
+        let mut c = p.clone();
+        let mut r = row(name, &[("e", opening.left)], 1);
+        r.rank = None;
+        r.fields.insert("D".into(), Field::Digest(left_digest));
+        if name == "bldigest" {
+            r.fields.insert("block".into(), Field::Integer(0));
+        }
+        c.rules.push(r);
+        reject(&c, "cannot digest a free variable");
+    }
+}
+
+#[test]
+fn recursor_rhs_uses_closed_domain() {
+    let (mut c, _) = emit(INDUCTIVES, &["computedTruth"]);
+    check(&c).unwrap();
+    let open = c
+        .stores
+        .expressions
+        .rows
+        .iter()
+        .find(|r| r.node.fvb != 0)
+        .unwrap()
+        .seq;
+    let r = c
+        .rules
+        .iter_mut()
+        .find(|r| r.rule.starts_with("red-iota"))
+        .unwrap();
+    set(r, "rhs", open);
+    reject(
+        &c,
+        "declaration expression is open or uses undeclared universe parameters",
+    );
+}
+
+#[test]
+fn nested_template_absence_and_matching_require_closed_operands() {
+    let (cert, _) = emit(
+        NESTED,
+        &[
+            "Layers",
+            "Layers.node",
+            "Layers.rec",
+            "Layers.rec_1",
+            "Layers.rec_2",
+        ],
+    );
+    check(&cert).unwrap();
+    let open = cert
+        .stores
+        .expressions
+        .rows
+        .iter()
+        .find(|r| r.node.fvb != 0)
+        .unwrap()
+        .seq;
+    for (rule, field) in [
+        ("nested-expand-new", "abstracted"),
+        ("nested-expand-new", "matched"),
+        ("template-absent-step", "tail"),
+    ] {
+        let mut c = cert.clone();
+        set(row_mut(&mut c, rule), field, open);
+        reject(&c, "free variable in a nested template digest");
+    }
+}
+
+#[test]
+fn empty_family_and_nested_seals_exclude_judgment_occurrences() {
+    let (p, c) = sort_split();
+    for (source, names) in [
+        (INDUCTIVES, &["Empty", "Empty.rec"][..]),
+        (
+            INDUCTIVES,
+            &["IndexedField", "IndexedField.intro", "IndexedField.rec"][..],
+        ),
+        (
+            NESTED,
+            &["Rose", "Rose.leaf", "Rose.node", "Rose.rec", "Rose.rec_1"][..],
+        ),
+    ] {
+        let (cert, _) = emit(source, names);
+        check(&cert).unwrap();
+        for imported in [true, false] {
+            let mut batch = cert.clone();
+            if imported {
+                mixed(&mut batch)
+                    .imports
+                    .push(c.boundary.as_ref().unwrap().imports[0].clone());
+            } else {
+                mixed(&mut batch)
+                    .exports
+                    .push(p.boundary.as_ref().unwrap().exports[0].clone());
+            }
+            reject(&batch, "judgment boundary in an inductive block admission");
+        }
+    }
+}
+
+#[test]
+fn imported_block_members_and_quotient_admissions_allow_judgments() {
+    let package = include_str!("../../../../tests/lean/VectorAttach.ndjson");
+    for (source, names) in [
+        (INDUCTIVES, &["eliminateEmpty"][..]),
+        (package, &["Quot"][..]),
+    ] {
+        let (mut cert, _) = emit(source, names);
+        let expected = check(&cert).unwrap();
+        let zero = cert
+            .stores
+            .levels
+            .rows
+            .iter()
+            .find(|r| r.node.node == LevelNode::Zero)
+            .unwrap()
+            .seq;
+        let opening = fact(JudgmentKind::LvlLeq, zero, zero);
+        let z = hash::level_zero();
+        let ai = hash::judgment(opening.kind as u64, 0, 0, &z, &z).unwrap();
+        let core = hash::to_u32s(&hash::core(
+            &ai.address,
+            &ai.info,
+            &hash::axiom_set(&[]).unwrap(),
+        ));
+        mixed(&mut cert)
+            .imports
+            .push(ImportEntry::Judgment { opening, core });
+        assert_eq!(check(&cert).unwrap().exports, expected.exports);
+    }
+}
