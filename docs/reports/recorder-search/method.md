@@ -24,3 +24,16 @@ iota/projection keys and the largest literal expanded to a constructor. A
 repeated key can include an inexpensive non-recursor miss. These counters
 measure distinct aspects of failed search and cannot by themselves attribute
 the wall time to any one kind of miss.
+
+To reproduce the baseline profiles on Linux x86-64, build vlean-coverage in
+release mode at the G4 commit. Apply coverage-driver.patch to a diagnostic copy
+of scripts/coverage.py at target/g6/profile.py. Build sample.c with
+`gcc -shared -fPIC -O2 sample.c -o sample.so -ldl`. Set VLEAN_COVERAGE_BINARY
+to a wrapper that launches the release worker with LD_PRELOAD set to that
+library and G6_SAMPLES set to an empty directory for the raw PID files. Run
+the driver with the indices from each profile, --jobs 3 --seconds 12
+--max-rows 2097152 --private-mib 3072 --working-set-mib 12288
+--delegated-memory in the delegated memory scope. Place the PID files in
+target/g6/stacks and the output of `nm -nCS --defined-only` on the sampled
+binary in target/g6/symbols. Pass target/g6 followed by the units.ndjson
+paths to summarize.py. Do not preload the sampler for regression timings.

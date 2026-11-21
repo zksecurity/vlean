@@ -1,0 +1,31 @@
+diff --git a/scripts/coverage.py b/target/g6/profile.py
+index 56d2148..1b93ba4 100644
+--- a/scripts/coverage.py
++++ b/target/g6/profile.py
+@@ -20,7 +20,7 @@ import tempfile
+ import threading
+ import time
+ 
+-ROOT = Path(__file__).resolve().parents[1]
++ROOT = Path(__file__).resolve().parents[2]
+ CLASSES = ("ok", "uncovered", "recorder-defect", "replay-reject", "resource-limit",
+            "kernel-reject", "not-attempted", "air-reject")
+ 
+@@ -182,7 +182,7 @@ class Worker(threading.local):
+         with lock:
+             active[id(attempt)] = attempt
+         lost = False
+-        fields = dict(steps=[], reason=None, rule_rows=None, store_rows=None)
++        fields = dict(pid=self.pid, load=os.getloadavg(), steps=[], reason=None, rule_rows=None, store_rows=None)
+         phase = "prefix"
+         start = time.monotonic()
+         try:
+@@ -200,6 +200,8 @@ class Worker(threading.local):
+                 if phase == "prefix":
+                     self.sock.settimeout(300)
+                     continue
++                if phase == "native-checked":
++                    fields["port_ms"] = (time.monotonic() - start) * 1000
+                 if phase == "native":
+                     fields["prefix_seconds"] = round(time.monotonic() - start, 6)
+                     start = time.monotonic()
