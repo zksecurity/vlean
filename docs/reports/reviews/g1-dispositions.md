@@ -115,3 +115,19 @@ need the appropriate hashing epoch for an acceptance comparison: a
 pre-G1 v3 binary already rejected the first retained step9/std-final file
 at its structural digest. No final corpus or release workspace regression
 was claimed. G1 remains unchecked.
+
+## Committed review at 0390ac4
+
+The read-only reviewer checked the four native changes through 0390ac4.
+Typed openings and admitted-slot block exclusion meet the previous hardening
+requests. The review agrees with §8.14.2 about per-assignment head reachability.
+The two typed consequences in §5.1 survive the PUnit specialization. Native
+implementation can proceed independently of that operational wording.
+[Unedited review](g1-typed-openings-review.md).
+
+Its native coverage findings 1–6 concern admitted-slot order, each closed
+digest use, block breadth, axiom accounting, assumed-only exports and loose
+export operands. These remain G1 gates. Finding 7 assigns before-root paths,
+publication checks and malformed AIR hash headers to their owning layers.
+The hash helper and repeated closed-subtree work retain their earlier
+dispositions. The proposed validity wording remains for the owner.
