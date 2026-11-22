@@ -26,6 +26,8 @@ uses target/g7/census-final and the original 03:37:49 UTC deadline. For a fresh 
 the default budget is three hours. The driver finishes both recording passes before starting layout
 measurement. Its scopes use up to 18,432 MiB in aggregate and share a
 three-hour deadline. The worker writes compressed certificates directly.
+To run the standalone row regression against a rebuilt recorder, use
+`python3 docs/reports/init-row-census/test-row-counts.py --record NEW_DIRECTORY`.
 Per-unit cgroup peaks include retained worker pages and charged file cache.
 The sampled private-anonymous-page metric used for the recording limit
 remains available for comparison with the original census.
