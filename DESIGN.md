@@ -1579,8 +1579,11 @@ WHIR uses folding arity `2^3`, final polynomial log length 1, and six query roun
 2, 1, and 1 queries. Query, folding, and μ grinding use 1, 2, and 3 bits respectively. The proximity
 strategy is `SplitUniqueList` with `m = 3` and `list_start_round = 1`. The pinned backend's
 `SoundnessCalculator::calculate_from_vk` estimates 5.15 bits using the verifier's shape bounds for
-the entire key. These are correctness-test parameters. Phase D tracks the production parameter
-budget for the registered AIRs: 141 at A5, 195 with the selector groups of section 8.13, 198
+the entire key. This figure describes the correctness-test baseline. The production
+planner uses the SDK application 100-bit preset at log height 24. Link uses its
+leaf preset and both Join keys use its internal preset. The current VK-specific
+estimates are in §10.21 and the constructors and trace ceilings are in §10.25.
+Phase D tracked the production parameter budget for the registered AIRs: 141 at A5, 195 with the selector groups of section 8.13, 198
 with the nested seal, 199 with the natural-comparison group, and 198 after decision 22 (section 8.13).
 
 Reproduce the baseline from the checked-in Lean exports with the following command.
