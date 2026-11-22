@@ -7455,8 +7455,8 @@ then continue with beta, zeta and iota. The selected field's definition stays
 available for the next lazy comparison. Only full WHNF unfolds that head.
 Both successful and stuck reduction caches distinguish these three modes.
 Ordinary applications compare heads once and then arguments left to right.
-Structure eta, string expansion and unit equality follow application
-comparison. Each successful step uses the existing catalogue and each
+Structure eta and unit equality follow application comparison. An explicit
+string literal against String.ofList uses its catalogue rule before delta. Each successful step uses the existing catalogue and each
 speculative branch rolls back on failure.
 [Kernel comparison audit and dispositions](docs/reports/reviews/g7-dispositions.md).
 

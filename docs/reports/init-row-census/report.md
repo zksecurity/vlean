@@ -79,7 +79,7 @@ reference replay against the pinned importer. The sample comprises 0, 1, 2,
 3657, 3679, 4055 and 26605. A real unsplit K proof for 3679 took **32.66 s**
 wall time inside the 10,240 MiB scope. The prover and verifier accepted its
 30,210,046-cell trace and both commitments. Peak RSS was 3,687,736 KiB and
-the proof was 566,832 bytes. The final recursor-spine change reproduced all
+the proof was 566,832 bytes. The final recorder build reproduced all
 seven certificate files byte for byte. The two G4 roots still verify the
 three strict target openings already recorded in G4. Their retained SHA-256
 digests are f881858e… for 22756 and b2cfbf60… for the shared 26605 / 13263
@@ -88,7 +88,7 @@ root. G7 did not regenerate them.
 [G4 verifier records](../judgment-split/verified-again.json).
 
 The four pairs of production keys were regenerated from separate source
-archives of f543221 and 3ab0104 using the same bincode serializer. All eight
+archives of f543221 and 01ac141 using the same bincode serializer. All eight
 files compared equal over their full length. The semantic changes are in the
 recorder. [Lengths and SHA-256 for each comparison](g7/keys.json).
 
