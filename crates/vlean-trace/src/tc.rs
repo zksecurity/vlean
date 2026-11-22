@@ -1220,10 +1220,9 @@ impl<'a> TypeChecker<'a> {
             return self.record_scoped(&[e], &[], |r, tc| {
                 let expected = tc.whnf_core(e, cheap_rec, cheap_proj)?;
                 tc.oracle(|tc| {
-                    let mode = if cheap_proj {
-                        crate::emission::Reduction::Cheap
-                    } else {
-                        crate::emission::Reduction::Core
+                    let mode = crate::emission::Reduction::Core {
+                        cheap_rec,
+                        cheap_proj,
                     };
                     let (actual, _) = r.reduce_mode(tc, e, mode, &mut Refusal::Other)?;
                     if !r.result_agrees(tc, expected, actual)? {

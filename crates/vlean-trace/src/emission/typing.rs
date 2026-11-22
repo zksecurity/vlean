@@ -333,7 +333,7 @@ impl Recording {
                 )?;
                 Ok((out, Some(rank)))
             }
-            ExprNode::Proj(..) => self.try_projection(tc, e, true, stuck),
+            ExprNode::Proj(..) => self.try_projection(tc, e, Reduction::Whnf, stuck),
             _ => Ok((e, None)),
         }
     }
@@ -341,10 +341,10 @@ impl Recording {
         &mut self,
         tc: &mut TypeChecker<'_>,
         e: E,
-        delta: bool,
+        subject_mode: Reduction,
         stuck: &mut Refusal,
     ) -> R<(E, Option<u64>)> {
-        match self.attempt(|r| r.record_projection_reduction(tc, e, delta)) {
+        match self.attempt(|r| r.record_projection_reduction(tc, e, subject_mode)) {
             Ok((out, rank)) => Ok((out, Some(rank))),
             Err(err) if err.is_not_applicable() => {
                 *stuck = err.refusal();
@@ -407,11 +407,15 @@ impl Recording {
         mode: Reduction,
         stuck: &mut Refusal,
     ) -> R<(E, Option<u64>)> {
-        if mode == Reduction::Whnf {
+        let Reduction::Core {
+            cheap_rec,
+            cheap_proj,
+        } = mode
+        else {
             // whnf performs cheap reduction on the complete application before
             // taking one head-delta step. Normalizing the partial function
             // first can expose bodies the kernel never unfolds.
-            let (mid, first) = self.reduce_mode(tc, e, Reduction::Core, stuck)?;
+            let (mid, first) = self.reduce_mode(tc, e, Reduction::FULL_PROJ, stuck)?;
             if mid != e {
                 let (out, second) = self.reduce_explained(tc, mid, true, stuck)?;
                 return Ok((out, self.compose(tc, e, mid, out, first, second)?));
@@ -425,7 +429,7 @@ impl Recording {
                 return Ok((out, self.compose(tc, e, mid, out, first, second)?));
             }
             return Ok((e, None));
-        }
+        };
         let (mid, first) = match tc.env.store.node(e) {
             ExprNode::Let(a, v, b) => {
                 let out = self.instantiate(tc, b, &[v], 0)?;
@@ -503,14 +507,16 @@ impl Recording {
                     )?;
                     (out, Some(r))
                 } else {
-                    match self.attempt(|r| r.record_iota(tc, e)) {
+                    match self.attempt(|r| {
+                        r.record_iota(tc, e, if cheap_rec { mode } else { Reduction::Whnf })
+                    }) {
                         Ok((out, rank)) => (out, Some(rank)),
                         Err(error) if error.is_not_applicable() => {
                             if let ExprNode::Const(c, _) = tc.env.store.node(head) {
                                 if matches!(
                                     tc.env.get(c).map(|x| &x.kind),
                                     Some(ConstKind::Rec { .. } | ConstKind::Quot(_))
-                                ) && tc.whnf_core(e, false, true)? != e
+                                ) && tc.whnf_core(e, cheap_rec, cheap_proj)? != e
                                 {
                                     return Err(error);
                                 }
@@ -524,7 +530,12 @@ impl Recording {
                     }
                 }
             }
-            ExprNode::Proj(..) => self.try_projection(tc, e, mode == Reduction::Core, stuck)?,
+            ExprNode::Proj(..) => self.try_projection(
+                tc,
+                e,
+                if cheap_proj { mode } else { Reduction::Whnf },
+                stuck,
+            )?,
             ExprNode::FVar(_)
                 if tc
                     .env

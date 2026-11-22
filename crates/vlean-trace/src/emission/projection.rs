@@ -232,15 +232,15 @@ impl Recording {
         &mut self,
         tc: &mut TypeChecker<'_>,
         e: E,
-        delta: bool,
+        subject_mode: Reduction,
     ) -> R<(E, u64)> {
         let ExprNode::Proj(ind, i, target) = tc.env.store.node(e) else {
             unreachable!("projection reduction");
         };
         let mut stuck = Refusal::Other;
-        let (major, red) = self.reduce_explained(tc, target, delta, &mut stuck)?;
+        let (major, red) = self.reduce_mode(tc, target, subject_mode, &mut stuck)?;
         let string = if matches!(tc.env.store.node(major), ExprNode::StrLit(_)) {
-            Some(self.string_major(tc, major)?)
+            Some(self.string_major(tc, major, Reduction::Whnf)?)
         } else {
             None
         };

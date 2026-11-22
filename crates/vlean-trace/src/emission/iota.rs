@@ -2,7 +2,12 @@ use super::*;
 use crate::env::ConstKind;
 
 impl Recording {
-    pub(super) fn record_iota(&mut self, tc: &mut TypeChecker<'_>, e: E) -> R<(E, u64)> {
+    pub(super) fn record_iota(
+        &mut self,
+        tc: &mut TypeChecker<'_>,
+        e: E,
+        major_mode: Reduction,
+    ) -> R<(E, u64)> {
         let head = tc.env.store.app_fn(e);
         let ExprNode::Const(rec, levels) = tc.env.store.node(head) else {
             return Self::unsupported("no recursor head");
@@ -49,7 +54,7 @@ impl Recording {
                 .ok_or_else(|| KernelError::not_applicable("K major type has no constructor"))?;
             (ctor, None)
         } else {
-            self.reduce_explained(tc, major, true, &mut stuck)?
+            self.reduce_mode(tc, major, major_mode, &mut stuck)?
         };
         let (eta_target, red) = if matches!(tc.env.store.node(eta_target), ExprNode::NatLit(_)) {
             let (ctor, step) = self.expand_nat_literal(tc, eta_target)?;
@@ -58,7 +63,7 @@ impl Recording {
             (eta_target, red)
         };
         let string = if matches!(tc.env.store.node(eta_target), ExprNode::StrLit(_)) {
-            Some(self.string_major(tc, eta_target)?)
+            Some(self.string_major(tc, eta_target, major_mode)?)
         } else {
             None
         };

@@ -30,9 +30,19 @@ pub use fvars::FreeVariable;
 /// it on subjects only. Full WHNF may also unfold the resulting head.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Reduction {
-    Cheap,
-    Core,
+    Core { cheap_rec: bool, cheap_proj: bool },
     Whnf,
+}
+
+impl Reduction {
+    pub(crate) const CHEAP_PROJ: Self = Self::Core {
+        cheap_rec: false,
+        cheap_proj: true,
+    };
+    pub(crate) const FULL_PROJ: Self = Self::Core {
+        cheap_rec: false,
+        cheap_proj: false,
+    };
 }
 
 impl From<bool> for Reduction {
@@ -40,7 +50,7 @@ impl From<bool> for Reduction {
         if delta {
             Self::Whnf
         } else {
-            Self::Cheap
+            Self::CHEAP_PROJ
         }
     }
 }

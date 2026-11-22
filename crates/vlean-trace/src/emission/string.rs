@@ -84,9 +84,10 @@ impl Recording {
         &mut self,
         tc: &mut TypeChecker<'_>,
         literal: E,
+        mode: Reduction,
     ) -> R<ExpandedMajor> {
         let (expanded, expansion_rank) = self.string_expansion(tc, literal)?;
-        let (ctor, reduction) = self.reduce(tc, expanded, true)?;
+        let (ctor, reduction) = self.reduce_mode(tc, expanded, mode, &mut Refusal::Other)?;
         Ok(ExpandedMajor {
             literal,
             expanded,

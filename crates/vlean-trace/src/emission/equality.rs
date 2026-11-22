@@ -292,7 +292,7 @@ impl Recording {
                 tc.env.store.node(tc.env.store.app_fn(e)),
                 ExprNode::Proj(..)
             ) {
-                let norm = self.reduce_mode(tc, e, Reduction::Core, reason)?;
+                let norm = self.reduce_mode(tc, e, Reduction::FULL_PROJ, reason)?;
                 if norm.0 != e {
                     return if e == a {
                         self.reduced_equality(tc, a, b, norm, (b, None))
@@ -336,8 +336,8 @@ impl Recording {
                 ExprNode::Proj(..)
             )
         }) {
-            let (an, ar) = self.reduce_mode(tc, a, Reduction::Core, &mut left)?;
-            let (bn, br) = self.reduce_mode(tc, b, Reduction::Core, &mut right)?;
+            let (an, ar) = self.reduce_mode(tc, a, Reduction::FULL_PROJ, &mut left)?;
+            let (bn, br) = self.reduce_mode(tc, b, Reduction::FULL_PROJ, &mut right)?;
             if an != a || bn != b {
                 return self.reduced_equality(tc, a, b, (an, ar), (bn, br));
             }
