@@ -1773,6 +1773,29 @@ impl<'a> TypeChecker<'a> {
         Ok(None)
     }
 
+    /// Lazy delta's same-regular-head decision. The recorder consults the
+    /// same test before building a witness for the argument premises.
+    pub(crate) fn regular_args_equal(&mut self, t: E, s: E) -> R<bool> {
+        let key = Self::key(t, s);
+        if self.failure.contains(&key) {
+            #[cfg(feature = "recorder-metrics")]
+            crate::emission::metrics::update(|m| m.cache_hits.equal_head_failure += 1);
+            return Ok(false);
+        }
+        let tf = self.env.store.app_fn(t);
+        let sf = self.env.store.app_fn(s);
+        let (ExprNode::Const(_, tl), ExprNode::Const(_, sl)) = (self.node(tf), self.node(sf)) else {
+            unreachable!()
+        };
+        let tl = self.env.store.llist(tl).to_vec();
+        let sl = self.env.store.llist(sl).to_vec();
+        if self.is_def_eq_levels(&tl, &sl) && self.is_def_eq_args(t, s)? {
+            return Ok(true);
+        }
+        self.failure.insert(key);
+        Ok(false)
+    }
+
     /// `lazy_delta_reduction_step`
     fn lazy_delta_reduction_step(&mut self, t_n: &mut E, s_n: &mut E) -> R<ReductionStatus> {
         let d_t = self.is_delta(*t_n);
@@ -1808,27 +1831,8 @@ impl<'a> TypeChecker<'a> {
                         && matches!(self.node(*s_n), ExprNode::App(..));
                     let same = dt.name == ds.name;
                     let regular = matches!(dt.hints(), crate::env::Hints::Regular(_));
-                    #[cfg(feature = "recorder-metrics")]
-                    if both_app && same && regular && self.failure.contains(&Self::key(*t_n, *s_n))
-                    {
-                        crate::emission::metrics::update(|m| m.cache_hits.equal_head_failure += 1);
-                    }
-                    if both_app && same && regular && !self.failure.contains(&Self::key(*t_n, *s_n))
-                    {
-                        let tf = self.env.store.app_fn(*t_n);
-                        let sf = self.env.store.app_fn(*s_n);
-                        let (ExprNode::Const(_, tl), ExprNode::Const(_, sl)) =
-                            (self.node(tf), self.node(sf))
-                        else {
-                            unreachable!()
-                        };
-                        let tl: Vec<L> = self.env.store.llist(tl).to_vec();
-                        let sl: Vec<L> = self.env.store.llist(sl).to_vec();
-                        if self.is_def_eq_levels(&tl, &sl) && self.is_def_eq_args(*t_n, *s_n)? {
-                            return Ok(ReductionStatus::DefEqual);
-                        } else {
-                            self.failure.insert(Self::key(*t_n, *s_n));
-                        }
+                    if both_app && same && regular && self.regular_args_equal(*t_n, *s_n)? {
+                        return Ok(ReductionStatus::DefEqual);
                     }
                     let u = self.unfold_definition(*t_n).unwrap();
                     *t_n = self.whnf_core(u, false, true)?;
