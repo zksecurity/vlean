@@ -1,4 +1,48 @@
-### Reproducing a focused cut
+# Reproducing the machine estimate
+
+The plan-only survey reads the G7 retained certificates in descending row order.
+It uses 150,000 rows and 10,240 MiB as hard limits for each resulting piece,
+with five minutes per unit and 45 minutes overall. Use a fresh scratch directory
+at `target/g8/survey`. The summary and machine tables can also be recomputed
+directly from the checked-in artifacts.
+
+```bash
+export CARGO_PROFILE_RELEASE_DEBUG=0 CARGO_BUILD_JOBS=4
+export CARGO_TARGET_DIR="$PWD/target/g8/build" TMPDIR="$PWD/target/g8/tmp"
+mkdir -p "$TMPDIR"
+systemd-run --scope -q -p MemoryMax=7G -p MemorySwapMax=0 \
+  cargo build --release --locked --offline -p vlean-plan --bin vlean-plan
+d=docs/reports/judgment-split/g8
+python3 "$d/survey.py"
+python3 "$d/survey_table.py"
+python3 "$d/machines.py"
+python3 "$d/audit.py" 4411 48690
+```
+
+For the full 48690 recording, build the metrics-enabled G7 coverage worker.
+The output and keep paths must be fresh. The scope delegates memory accounting
+to a single coverage manager, which runs the port, emits just the selected
+witness and replays it against the importer.
+
+```bash
+systemd-run --scope -q -p MemoryMax=7G -p MemorySwapMax=0 \
+  cargo build --release --locked --offline -p vlean-coverage --features census-metrics
+printf '[48690]\n' >target/g8/48690-index.json
+systemd-run --scope -q -p Delegate=memory -p MemoryMax=24G -p MemorySwapMax=0 \
+  env VLEAN_COVERAGE_BINARY="$CARGO_TARGET_DIR/release/vlean-coverage" \
+  python3 scripts/coverage.py target/c3-native-init.ndjson target/g8/fresh-scan \
+  --indices target/g8/48690-index.json --jobs 1 --working-set-mib 24576 \
+  --private-mib 22528 --max-rows 16777216 --seconds 900 \
+  --keep target/g8/fresh-witness --delegated-memory --unit-peak
+systemd-run --scope -q -p MemoryMax=24G -p MemorySwapMax=0 \
+  "$CARGO_TARGET_DIR/release/vlean-plan" cut-recorded \
+  target/g8/fresh-witness/48690.bin 250000 10240 \
+  target/c3-native-init.ndjson 48690 target/g8/fresh-plan >target/g8/fresh-plan.json
+systemd-run --scope -q -p MemoryMax=10G -p MemorySwapMax=0 \
+  "$CARGO_TARGET_DIR/release/vlean-refcheck" target/g8/fresh-plan/pieces/*.bin
+```
+
+### Historical 4411 proof reproduction
 
 Use the pinned Init export at `target/c3-native-init.ndjson` and the G7 recording for unit 4411. All run directories below must be new. The machine runs one recorder, cutter, or proof worker at a time. The outer cutter may retain the full certificate and replay graph. Each actual K, Link, and Join worker gets a separate 10,240 MiB swap-free scope.
 
