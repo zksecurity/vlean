@@ -1,0 +1,141 @@
+#!/usr/bin/env python3
+"""Print G7 report tables from the compact census and the native timing log."""
+import argparse
+from collections import Counter
+import gzip
+import json
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+TARGETS = (210, 2715, 3657, 3679, 4055, 4213, 4232, 4280, 26605, 7993,
+           21384, 25284, 29513, 29510, 22756, 3999, 4006, 42535, 4400, 4411, 4414)
+
+
+def stream(path):
+    with (gzip.open(path, "rt") if path.suffix == ".gz" else path.open()) as src:
+        yield from map(json.loads, src)
+
+
+def indexed(path):
+    return {r["index"]: r for r in stream(path)}
+
+
+def number(value):
+    return f"{value:,}" if value is not None else "—"
+
+
+def table(headers, records):
+    print("| " + " | ".join(headers) + " |")
+    print("|" + "|".join("---" for _ in headers) + "|")
+    for record in records:
+        print("| " + " | ".join(str(x) for x in record) + " |")
+    print()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--data", type=Path, default=HERE / "g7")
+    parser.add_argument("--names", type=int, metavar="GB", help="list each locally fitting name at this decimal capacity")
+    parser.add_argument("--closed", action="store_true", help="require all dependencies to fit")
+    parser.add_argument("--modeled", action="store_true", help="include extrapolated layouts")
+    args = parser.parse_args()
+    data = args.data
+    units = indexed(data / "units.ndjson.gz")
+    if args.names is not None:
+        field = "closure_mib" if args.closed else "estimated_k_mib"
+        if args.modeled:
+            field = "modeled_closure_mib" if args.closed else "modeled_local_mib"
+        for r in stream(HERE.parent / "certificate-reuse/init-units.ndjson.gz"):
+            u = units[r["index"]]
+            if u["ceilings_ok"] is False or u[field] is None or u[field]*2**20 > args.names * 10**9:
+                continue
+            for name in r["members"]:
+                print(f"{r['index']}\t{name}")
+        return
+
+    s = json.loads((data / "summary.json").read_text())
+    native = indexed(data / "native.ndjson")
+    before = indexed(HERE / "units.ndjson.gz")
+    print("### Distribution of measured work\n")
+    table(("Percentile", "Rule rows", "Padded cells", "Rule rows per port call"),
+          ((q, number(s["rule_rows"].get(k)), number(s["cells"].get(k)), number(s["rows_per_step"].get(k)))
+           for k,q in (("0.5","50%"),("0.9","90%"),("0.99","99%"),("0.999","99.9%"),("1","Maximum"))))
+    print("### Before and after for the diagnosed declarations\n")
+    print("The port denominator counts calls to infer, whnf, whnf_core and is_def_eq_core. "
+          "Native times are seven-run medians in milliseconds.\n")
+    def comparison(i):
+        old,u = before[i],units[i]
+        timing = native.get(i, {}).get("median_ms")
+        return (i, number(old["rule_rows"]) if old["rule_rows"] is not None else old["recorder_sub_class"],
+                number(u["rule_rows"]), number(u["port_steps"]), number(u["rows_per_step"]),
+                f"{timing:.2f}" if timing else "—",
+                f"{u['rule_rows']/timing:,.0f}" if timing and u["rule_rows"] else "—")
+    table(("Unit","Before rows","G7 rows","Port calls","Rows/call","Native ms","Rows/ms"),
+          map(comparison,TARGETS))
+
+    print("### Largest single-unit traces\n")
+    print("The table includes the top 30 by measured cells and any additional units among the top 30 "
+          "by rule rows. An empty ceiling result means the full trace was unavailable. "
+          "The width column is the stacked width at height 2²⁴. The row column gives "
+          "the tallest individual AIR. The final column includes all VK height constraints.\n")
+    rank_cells = {i:k for k,i in enumerate(s["top30"],1)}
+    rank_rows = {i:k for k,i in enumerate(s["top30_by_rows"],1)}
+    def largest(i):
+        u = units[i]
+        timing = native.get(i,{}).get("median_ms")
+        return (rank_cells.get(i,"—"), rank_rows.get(i,"—"), f"{i} `{u['name']}`",
+                number(u["rule_rows"]), number(u["padded_cells"]),
+                f"{timing:.2f}" if timing else "—",
+                f"{u['rule_rows']/timing:,.0f}" if timing else "—",
+                number(u["stacked_width"]), number(u["max_table_rows"]), number(u["lifted_interactions"]),
+                {True:"pass",False:"exceeds",None:"unknown"}[u["ceilings_ok"]])
+    table(("Cell rank","Row rank","Unit and declaration","Rule rows","Cells","Native ms","Rows/ms",
+           "Width","Max rows","Interactions","Key fits"),
+          map(largest, dict.fromkeys([*rank_cells,*rank_rows])))
+
+    print("### RAM and dependency closure\n")
+    for key,label in [("decimal_ram","Decimal GB"),("ram","Binary GiB")]:
+        table((label,"Largest measured unit","Measured units","Measured names","Measured closed names",
+               "Modeled units","Modeled names","Modeled closed names"),
+              ((r["budget"],r["largest"],number(r["units"]),number(r["names"]),number(r["closed_names"]),
+                number(r["modeled_units"]),number(r["modeled_names"]),number(r["modeled_closed_names"]))
+               for r in s[key]))
+    print("Every RAM estimate uses 1,700 MiB plus 112 bytes per padded cell. "
+          "The measured columns use measured layouts. Modeled columns also include "
+          "unvisited layouts estimated by the G7 regression, conditional on their ceiling checks. "
+          "The closed columns require every recorded dependency to fit individually. "
+          "The rows and members for any decimal capacity can be enumerated with "
+          "`tables-g7.py --names 192`, adding `--closed` and/or `--modeled` as needed.\n")
+    def threshold(source, population, quantiles):
+        def fmt(q):
+            v = quantiles.get(q)
+            return f"{v/1024:,.2f} / {v*2**20/1e9:,.2f}" if v is not None else "—"
+        return (source,number(population),*(fmt(q) for q in ("0.99","0.999","1")))
+    table(("Population","Names","99% GiB / GB","99.9% GiB / GB","100% GiB / GB"),
+          [threshold("Measured closures", s["measured_closure_names"],s["closure_threshold_mib"]),
+           threshold("Modeled local",s["local_thresholds"]["names"],s["local_thresholds"]["mib"]),
+           threshold("Modeled closures",s["closed_thresholds"]["names"],s["closed_thresholds"]["mib"])])
+    print("### Unrecorded units\n")
+    failed = list(stream(data / "blocked.ndjson.gz"))
+    if failed:
+        table(("Unit and declaration","Phase","Limit or refusal","Affected names including own"),
+              ((f"{r['index']} `{r['name']}`", r["phase"] or "unvisited",
+                (r["sub_class"] or "not-attempted") + (f" ({r['reason']})" if r["reason"] else ""),
+                number(len(r["blocked_names"]))) for r in failed))
+        print("The blocked-name lists overlap. Each exact name and its provider index are in "
+              "[the compressed blocker ledger](g7/blocked.ndjson.gz).\n")
+    else:
+        print("Every admission unit produced a certificate and replayed against the pinned importer.\n")
+    print("### Rows per decision call\n")
+    rows = [u for u in units.values() if u["rule_rows"] is not None]
+    outside = [u for u in rows if u.get("outside_band")]
+    counts = Counter(u["outside_band"]["leading_rule_families"][0][0] for u in outside
+                     if u["outside_band"]["leading_rule_families"])
+    print(f"{len(rows)-len(outside):,} of {len(rows):,} recordings are within 4–8 rows per port call. "
+          f"For the other {len(outside):,} recordings the per-unit ledger gives the two leading "
+          "rule families, three leading rules and the decision-call counts.\n")
+    table(("Leading retained row family outside 4–8", "Units"),counts.most_common())
+
+
+if __name__ == "__main__":
+    main()
