@@ -1,0 +1,60 @@
+{
+  "decision_and_emitter_source": "b4f87b8",
+  "worker_sha256": "135419373f1b25b1942db765d05649cb75a2a50d9861e276044f1edc51aa0ba1",
+  "sizing_example_sha256": "7b6d95ae6f5c3a29a50b5c6c5f9e51bf243150e4ebbe54b336632ea849a9f040",
+  "pinned_export_sha256": "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba",
+  "original_start_utc": "2026-11-22T00:37:49Z",
+  "deadline_utc": "2026-11-22T03:37:49Z",
+  "verified_census_start_utc": "2026-11-22T01:02:22.395768+00:00",
+  "suite_command": "cargo test --locked --offline --release --no-fail-fast -p vlean-trace -p vlean-refcheck -p vlean-circuit",
+  "tests": {
+    "passed": 362,
+    "failed": 0,
+    "ignored": 1,
+    "ignored_test": [
+      "test tests::judgment_boundary::judgment_piece_proof ... ignored, production kernel proofs"
+    ]
+  },
+  "k_samples": {
+    "0": {
+      "sha256": "d23230af87aa2d7b50c9b158a297e112ae8c1740545967153811a60778bad546",
+      "same_as_original_k_sample": true
+    },
+    "1": {
+      "sha256": "03e54ea416817d84bcebd27fedbd5d4c442754115e648086e87516973fa82c2b",
+      "same_as_original_k_sample": true
+    },
+    "2": {
+      "sha256": "41812cd74fac2b8b1b4bbb3fbb038c557f6d3f0938e39cadd36505daa07e4b3a",
+      "same_as_original_k_sample": true
+    },
+    "210": {
+      "sha256": "4b4941444f0905140234ddfa99e7d8dc278ae3f0c55f75f7d2d144630d14e227",
+      "same_as_original_k_sample": false
+    },
+    "22756": {
+      "sha256": "e3b66ebcfa8c0b3fb93b140eb5422349b1fa26f8b8c9a00a211f14e4c5ae77f0",
+      "same_as_original_k_sample": false
+    },
+    "26605": {
+      "sha256": "66fc8a51d9f63d9e4533b16cc733900e4c3b248f260f1d1f112a5e23f964a5d1",
+      "same_as_original_k_sample": true
+    },
+    "2715": {
+      "sha256": "67cabd7e5da1d4f2048eeacfa13bfbe8b389b0f35f32c84259e63b3d81d0dd7e",
+      "same_as_original_k_sample": false
+    },
+    "3657": {
+      "sha256": "729953ea82933dd8246f5ad455c20d3e9d49bde4d2d4bfee51775e75dca7e116",
+      "same_as_original_k_sample": true
+    },
+    "3679": {
+      "sha256": "04006c610d370a223daaaa3f1863380cec316ef234f6cf65f718937f9c8d04b5",
+      "same_as_original_k_sample": true
+    },
+    "4055": {
+      "sha256": "add7d3764349ba9cd28882f2b0e39a99affeb793992e453f308f48e839774153",
+      "same_as_original_k_sample": true
+    }
+  }
+}
