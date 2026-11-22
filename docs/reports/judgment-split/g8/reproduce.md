@@ -39,3 +39,18 @@ store retained by the cutter. Each contributing AIR rounds its height to the
 next power of two. The larger of these two counts is a lower bound even when
 another row has a larger structural cone. The conversion to MiB uses the same
 1,700 MiB plus 112 bytes per padded cell as plan preflight.
+
+To measure both whole layouts, prepare a separate diagnostic source copy. This
+binary only counts dimensions. Production workers use the ordinary checkout.
+
+```bash
+sizing=docs/reports/judgment-split/g8/sizing
+src=target/g8/new-layout-src
+python3 "$sizing/prepare.py" "$src"
+systemd-run --scope -q -p MemoryMax=7G -p MemorySwapMax=0 \
+  cargo build --manifest-path "$src/Cargo.toml" --release --locked --offline -p vlean-plan --example g8_size
+for cert in target/g8/4411.bin target/g8/48690-recorded/48690.bin; do
+  systemd-run --scope -q -p MemoryMax=22G -p MemorySwapMax=0 \
+    "$CARGO_TARGET_DIR/release/examples/g8_size" "$cert"
+done
+```
