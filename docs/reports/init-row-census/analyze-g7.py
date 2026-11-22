@@ -73,11 +73,15 @@ def main(raw, out):
     failure_path = raw / "trace-failures.json"
     failures = json.loads(failure_path.read_text()) if failure_path.exists() else {}
     costs = {}
-    for path in sorted((raw / "cost").glob("*.ndjson")):
+    cost_files = sorted((raw / "cost").glob("*.ndjson"))
+    for path in cost_files:
         for r in read_lines(path):
             if "cert" in r:
                 r.pop("tables", None)
-                costs[int(Path(r["cert"]).name.split(".")[0])] = r
+                i = int(Path(r["cert"]).name.split(".")[0])
+                assert rows[i]["class"] == "ok" and rows[i]["rule_rows"] == r["rule_rows"], i
+                assert rows[i]["store_rows"]["expressions"] == r["expressions"], i
+                costs[i] = r
     old = {r["index"]: r for r in read_lines(HERE / "units.ndjson.gz")}
     with gzip.open(HERE.parent / "judgment-split/syntactic-dependencies.json.gz", "rt") as f:
         graph = dict(json.load(f)["units"])
@@ -279,6 +283,24 @@ def main(raw, out):
                    cells=percentiles(u["padded_cells"] for u in order),
                    rows_per_step=percentiles(u["rows_per_step"] for u in recorded if u["rows_per_step"] is not None))
     (out / "summary.json").write_text(json.dumps(summary, indent=2)+"\n")
+    # Retain individual AIR heights for the two published rankings. A second
+    # streaming pass avoids holding the table vectors for all of Init in RAM.
+    ranked = set(summary["top30"]) | set(summary["top30_by_rows"])
+    layouts = {}
+    for path in cost_files:
+        for r in read_lines(path):
+            if "cert" not in r:
+                continue
+            i = int(Path(r["cert"]).name.split(".")[0])
+            if i not in ranked:
+                continue
+            tables = r["tables"]
+            assert sum(h*w for _,h,w,_ in tables) == r["padded_cells"]
+            assert max(h for _,h,_,_ in tables) == r["tallest_height"]
+            assert sum(max(16,h)*n for _,h,_,n in tables) == r["lifted_interactions"]
+            layouts[i] = dict(index=i, name=units[i]["name"], tables=tables)
+    assert layouts.keys() == ranked & costs.keys()
+    write_gzip(out / "largest-layouts.ndjson.gz", (layouts[i] for i in sorted(layouts)))
 
 
 if __name__ == "__main__":

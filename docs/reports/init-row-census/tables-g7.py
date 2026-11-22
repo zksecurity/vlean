@@ -125,7 +125,9 @@ def main():
     print("The table includes the top 30 by measured cells and any additional units among the top 30 "
           "by rule rows. An empty ceiling result means the full trace was unavailable. "
           "Stacked cells equal the measured stacked width times 2²⁴, bounded by 2³⁵. The row column gives "
-          "the tallest individual AIR. The final column includes all VK height constraints.\n")
+          "the tallest individual AIR. The final column includes all VK height constraints. "
+          "The [per-AIR layouts](g7/largest-layouts.ndjson.gz) give AIR index, padded rows, "
+          "width and interactions per row for each present table.\n")
     rank_cells = {i:k for k,i in enumerate(s["top30"],1)}
     rank_rows = {i:k for k,i in enumerate(s["top30_by_rows"],1)}
     def largest(i):
