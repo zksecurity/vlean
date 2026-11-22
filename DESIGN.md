@@ -7437,12 +7437,21 @@ and its premises in a separate oracle checker with independent caches and counte
 hook-only reconstruction failure on an intermediate subject cannot reject an otherwise
 representable admission. Standalone hooks still reconstruct and self-check. Their oracle
 sub-decisions likewise cannot modify the deciding port's caches or fragment counters.
-Equality follows quick sort/binder checks, cheap beta/zeta on both sides, proof irrelevance,
-then lazy delta selected by definitional height. Equal regular heads compare universe
-arguments directly before comparing term arguments outside-in; other application congruence
-and eta follow delta. Each delta step is lifted along the application spine rather than
-fully normalizing the function first. Failure diagnostics preserve the selected premise's
-reason. No success-cache entry is used as a proof and no DefEq transitivity is invented.
+Equality first checks sorts, binders and literal universe congruence, then
+tries the closed Bool reflection shortcut. Cheap core reduction on both sides
+precedes proof irrelevance and lazy delta. Equal regular heads compare
+universe arguments and then term arguments outside-in. With just one delta
+head, emission first tries the opposite projection application. Matching
+projections try the kernel's lazy comparison of their subjects. Core
+reduction may normalize a projection subject to WHNF and select its field,
+then continue with beta, zeta and iota. The selected field's definition stays
+available for the next lazy comparison. Only full WHNF unfolds that head.
+Both successful and stuck reduction caches distinguish these three modes.
+Ordinary applications compare heads once and then arguments left to right.
+Structure eta, string expansion and unit equality follow application
+comparison. Each successful step uses the existing catalogue and each
+speculative branch rolls back on failure.
+[Kernel comparison audit and dispositions](docs/reports/reviews/g7-dispositions.md).
 
 This remains deliberately naive: fresh hook oracles, repeated inference during equality,
 recursive reconstruction and retention of structural rows emitted by admission recursion.
