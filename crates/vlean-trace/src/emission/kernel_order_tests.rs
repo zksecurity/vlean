@@ -356,13 +356,26 @@ fn regular_head_with_unequal_arguments_unfolds() {
     let ty = f.env.store.pi(f.ty, f.ty);
     let value = f.env.store.lam(f.ty, f.x);
     let head = declare(&mut f.env, "ignore", ty, regular(value));
-    let other = declare(&mut f.env, "other", f.ty, ConstKind::Axiom);
+    let mut other = declare(&mut f.env, "other", f.ty, ConstKind::Axiom);
+    for i in 0..48 {
+        other = declare(&mut f.env, &format!("alias{i}"), f.ty, regular(other));
+    }
     let lhs = f.env.store.app(head, f.x);
     let rhs = f.env.store.app(head, other);
     assert!(!TypeChecker::new(&mut f.env, Default::default())
         .regular_args_equal(lhs, rhs)
         .unwrap());
-    let r = f.equality(lhs, rhs);
+    // Trying to emit equality for the arguments reaches this cap before
+    // discovering they differ. The port gate lets the outer equality fit.
+    let mut tc = TypeChecker::new(&mut f.env, Default::default());
+    let mut failed_args = Recording::new();
+    failed_args.set_row_limit(Some(40));
+    assert!(failed_args.defeq(&mut tc, f.x, other).is_err());
+    assert!(failed_args.row_limit_hit());
+
+    let mut r = Recording::new();
+    r.set_row_limit(Some(40));
+    r.defeq(&mut tc, lhs, rhs).unwrap();
     assert!(f.unfolded(&r, "ignore"));
     assert_eq!(rows(&r, "defeq-app"), 0);
 }
