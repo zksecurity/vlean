@@ -413,7 +413,12 @@ fn judgment_split_e2e() -> Result<()> {
         .status()?;
     ensure!(interrupted.success(), "initial certificate worker");
     // A valid producer certificate from a different job cannot be resumed as piece one.
-    let expected = vlean_refcheck::check(&plan.pieces[&1].certificate)?;
+    let expected = vlean_refcheck::check(
+        plan.pieces[&1]
+            .certificate
+            .as_ref()
+            .expect("PhaseA embeds its pieces"),
+    )?;
     let key = h::to_u32s(&h::compress(
         &h::from_u32s(expected.import_chain),
         &h::from_u32s(expected.export_root),
@@ -423,6 +428,8 @@ fn judgment_split_e2e() -> Result<()> {
     let stale = run.join(format!("certificates/{key}.bin"));
     plan.pieces[&0]
         .certificate
+        .as_ref()
+        .expect("PhaseA embeds its pieces")
         .write(File::create(&stale)?, vlean_cert::Format::Bincode)?;
     let output = cli(bin, &[Path::new("run"), &input, &run])?;
     fs::write(run.join("jobs.log"), &output)?;
