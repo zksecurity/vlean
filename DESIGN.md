@@ -7279,8 +7279,10 @@ four million live rows its recorder had 2,591,316 instantiation witnesses,
 2,845,800 undo entries and the same 97 unfolded constants as the port.
 Emission was composing iota reductions. The 99%, 99.9% and 100% thresholds for
 closures are all 52.26 GiB. Shared Array and Vector extraction proofs
-occur at that threshold for 3,284 names. On units with recordings in both
-censuses, rule rows declined from 611,290,833 to 400,241,550. The median
+occur at that threshold for 3,284 names. Of 58,439 paired baseline counts,
+4,563 came from the first census itself (492,414,068 to 293,464,223 rows).
+It reused 53,876 earlier recordings (118,876,765 to 106,777,327). Across
+both sources the reduction was 611,290,833 to 400,241,550. The median
 among units of at least 100,000 rows is 4.38 rows per port decision call.
 [Rankings, per-AIR ceilings, RAM budgets and blockers](docs/reports/init-row-census/report.md).
 
@@ -7485,7 +7487,9 @@ hook-only reconstruction failure on an intermediate subject cannot reject an oth
 representable admission. Standalone hooks still reconstruct and self-check. Their oracle
 sub-decisions likewise cannot modify the deciding port's caches or fragment counters.
 Equality first checks sorts, binders and literal universe congruence, then
-tries the closed Bool reflection shortcut. Cheap core reduction on both sides
+tries the closed Bool reflection shortcut in both orientations. One-sided
+reduction witnesses can reverse an equality subgoal. Re-entry can try
+reflection again using the oracle's WHNF cache. Cheap core reduction on both sides
 precedes proof irrelevance and lazy delta. Equal regular heads compare
 universe arguments and then term arguments outside-in. Emission consults
 the same regular-head decision and failure cache before constructing those
@@ -9632,6 +9636,16 @@ Measured in the pinned Init export, the longest literal has 230 scalars
     substitution judgment and justify its relation to the existing rules
     before requesting a key change.
 
+26. **Recorder comparison-order exceptions.** Should a future recorder
+    reproduce native ordering even when a shorter checked witness or the
+    one-sided reduction rule changes its route? For G7 the coordinator
+    recommends early literal-universe congruence, the explicit String.ofList
+    endpoint before delta, saturated quotient eliminators carrying surplus
+    arguments through red-app, and closed Bool reflection in either
+    orientation on a comparison re-entry. Section 11.3 specifies these
+    choices. They preserve the current catalogue, acceptance and keys.
+    Owner confirmation of the long-term preference remains open.
+
 ## Appendix A. Decision log
 
 | # | Decision | Chosen | Decided by |
@@ -9737,7 +9751,7 @@ Measured in the pinned Init export, the longest literal has 230 scalars
 | 100 | Judgment entries | Row 92 supersedes the implementation hold of row 56. | Coordinator, 2026-11-21 |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 | 101 | Recorder work | I think number of rows should be comparable with number of steps of the lean kernel | User, 2026-11-21 |
-| 102 | Equality emission order | Change emission to follow the kernel's order of comparison. The change is recorder only and is adopted without a separate owner decision because it does not change what is checked. | Coordinator, 2026-11-22 |
+| 102 | Equality emission order | Change emission to follow the kernel's order of comparison. The change is recorder only and is adopted without a separate owner decision because it does not change what is checked. Section 11.3 records early literal-level and String.ofList witnesses, saturated quotient witnesses and bidirectional Bool reflection on re-entry. Section 14 item 26 requests the owner's long-term preference. | Coordinator, 2026-11-22 |
 
 Rows 19 to 21, 23 to 29, 34, 37, 39, 40, 41, 42, 43, 44, 45, 51, 52, 57, and 73 were written into the draft without being put to the user as questions. They are the
 current design, but they can be revisited without the care owed to rows 1 to 18.

@@ -410,11 +410,14 @@ full Init proof or a multi-hour scan.
   strict counts and cost models including 192 GB batching. Record the design and
   audit, archive both independent reviews, and dispose of every finding.
 
-Open follow-ups, all unstarted
+Open follow-ups
 
-- [ ] Reduce recording time on the recovered units. Emission still costs 61–240 times the port's decision time.
-- [ ] Investigate cut search on 3566 and 7993 and the cutter's memory use on 3679.
-- [ ] Measure the remaining 3,920 untried capped units.
+- [ ] Reduce recorder memory for the 48690 surrogate proof. The 12 GiB
+  limit was reached while retaining substitution and iota witnesses.
+- [ ] Investigate cut search on 3566 and 7993. Both exceed the ordinary
+  worker's row and RAM limits. Unit 3679 fits whole with G7 emission.
+- [ ] Evaluate the multi-binder witness proposal and the comparison-order
+  question in DESIGN §14 items 25–26.
 - [ ] A strict `Init` root run is the owner's decision. No run is planned.
 
 ## Phase A. One theorem, end to end (naive)

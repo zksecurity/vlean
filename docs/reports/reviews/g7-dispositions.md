@@ -86,3 +86,78 @@ Stack samples alternated literal expansion with successor compression.
 successor constructors in a speculative equality. Unit 210 then replayed
 with 4,196 rows. Both corrected cases have regression pins. The abandoned
 scan remains in target/g7/census and shares the restarted scan's time budget.
+
+## Final independent review
+
+The reviewer inspected f543221..adccc81. The unedited report is
+[archived here](g7-final.md).
+
+1. **Regression coverage.** Six Cargo tests at 5a994bb implement the design
+   review's synthetic cases. They distinguish cheap-core, full-projection
+   core and WHNF on a projection exposed by beta, including the recording
+   hook. They assert which definitions may unfold for a projected regular
+   head and for one-sided delta in each orientation. Matching projections
+   exercise both subject congruence and agreement on just the selected field.
+   Constructor congruence precedes structure eta. A stuck full projection
+   preserves its subject refusal and emits zero rows. The separate export
+   regression also replayed and matched all six exact row counts.
+   [Cargo tests](../../../crates/vlean-trace/src/emission/kernel_order_tests.rs),
+   [export checks](../init-row-census/g7/verification.json).
+2. **Authority and exceptions.** Decision 102 lists the four recorder-only
+   choices. DESIGN §11.3 describes their operation. Section 14 item 26
+   records the open owner question and recommendation. The commissioning
+   brief authorizes proceeding with a derivation-only choice. The entry
+   attributes this implementation choice to the coordinator.
+3. **Before data.** The report, DESIGN §10.25 and the reproducible summary
+   now distinguish the 4,563 first-census measurements (40.4% reduction)
+   from the 53,876 reused measurements (10.2%). Together they account for
+   the reported 34.5% reduction. The 631-row before result for 6476 was reused.
+4. **RAM extrapolation.** The report compares the stipulated formula to
+   the line through both real proofs. Their 3.46% difference at 4411 and
+   1.69% difference at the 192 GB modeled batch describe model sensitivity.
+   The 192 GB case fills to the formula, without a separate reserve.
+5. **Scope and build provenance.** The systemd journal has exact memory
+   peaks and timestamps for every sizing invocation, all with zero swap.
+   The largest sum of overlapping scope peaks was 9.76 GiB. The interval
+   from first pilot scope start to final layout scope exit independently
+   corroborates the 1 h 51 min duration. Run summaries identify the two
+   driver checkouts. The verified worker hash identifies the frozen
+   recorder. The standalone rerun's six rows, commitments, checkout and
+   dirty status are now archived. [Journal accounting](../init-row-census/g7/scope-accounting.json.gz),
+   [verification ledger](../init-row-census/g7/verification.json).
+6. **Roadmap.** The G7 census supersedes the 3,920 outstanding measurements.
+   The real unsplit proof closes the specific 3679 cutter-memory question
+   for this goal. The roadmap retains 3566/7993 cut search and adds the
+   48690 memory investigation and the §14 follow-ups. Finding 1's tests
+   were implemented in this step.
+7. **Population invariants.** All 69 recordings above 20 rows per decision
+   call have substitution and abstraction as their largest retained family.
+   Their indices and per-unit explanations are archived. Of 15,193 units
+   with positive port iotas, the maximum retained red-iota count divided by
+   port iotas is 2. Across 43,341 units both counts are zero. The remaining
+   12 have four red-iota-eta witnesses each and zero port iotas, so a
+   universal multiplicative iota bound does not hold. The exact delta-name
+   sets match on 3657, 3679, 4055 and both bounded snapshots of 48690.
+   The population ledger collects rule kinds and event kinds, without
+   per-constant names. A population-wide name-set comparison remains a
+   diagnostic for a future instrumented census. The reference checker
+   and K check the actual catalogue witnesses.
+   [Population counters](../init-row-census/g7/population-checks.json).
+8. **Packed ceilings.** The report gives the singleton interaction and
+   table-height densities and the resulting conditional sensitivity at
+   the 192 GB peak. Because packing can change table composition and
+   padding, an empirical density comparison cannot certify an unbuilt batch.
+   The model retains the explicit ceiling assumption for those batches.
+9. **Calibration certificate.** The single authorized 120–150 million
+   cell proof used retained 3949. Its original certificate hash, new proof
+   measurements and 20 GiB scope are archived. The G7 certificate for 3949
+   instead has 280,308 rows and 67,678,930 cells. The calibration used
+   the original input to reach the specified size.
+10. **Sample field.** `matches_original_seven_sample` is null for the three
+    additional units. The ten separate final-census hash matches and
+    22756's historical byte comparison remain recorded.
+11. **Reflexivity.** A debug assertion at the ordinary application
+    congruence entry documents the nonreflexive precondition. The quick
+    equality check omits the reflexive premise.
+12. **Bool reflection.** Section 11.3 describes both orientations and
+    re-entry after a one-sided reduction, with the oracle WHNF cache.

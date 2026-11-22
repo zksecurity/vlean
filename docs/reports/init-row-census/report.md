@@ -28,9 +28,18 @@ including the pilots. Pass 1 attempted all 58,547 units in 1,217.31 s.
 Five hit the private-memory limit. Pass 2 recovered 4411, 4414, 42535 and
 50247 in its 180.49 s run. The measured peak cgroup charges of the two
 recording scopes were 14.88 and 12.59 GiB. Trace sizing began after recording,
-with aggregate scope limits at or below 18 GiB. All 58,546 certificates
+with aggregate scope limits at or below 18 GiB. Systemd recorded memory peaks
+for all 239 sizing scopes. The largest sum of peaks among overlapping scopes
+was 10,478,768,128 bytes (9.76 GiB), attained by the single scope sizing the
+largest traces. The journal dates the first pilot's start to 00:37:49.185 and
+the final sizing scope's completion to 02:29:23.574. All 58,546 certificates
 produced layouts. No G7 cell count had to be imputed.
-[Pass limits, peaks and remaining lists](g7/run.json).
+[Pass limits and remaining lists](g7/run.json), [timestamped scope accounting](g7/scope-accounting.json.gz).
+
+The pass summaries identify the driver checkout at a28cfa8 and a836c27.
+Both used the frozen b4f87b8 recorder binary, SHA-256 135419373f1b25b1942db765d05649cb75a2a50d9861e276044f1edc51aa0ba1.
+The Rust changes between the worker source and those checkouts were formatting.
+[Binary identities and standalone pin results](g7/verification.json).
 
 G7 uses the recorder at `b4f87b8`. The first census used `8ebaed1`. Its
 projection-headed equality search unfolded symbolic subtraction through
@@ -261,6 +270,16 @@ wall time, including 15.17 seconds of trace generation, 37.63 seconds of
 proving and 0.074 seconds of verification. The proof serialized to 655,008
 bytes. This calibration reuses the old certificate and measures a fresh proof.
 
+The two G7 proof measurements imply a slope of 110.93 bytes per cell.
+Extending the straight line through those measurements gives 51,721 MiB
+for 4411, compared with the formula's 53,513 MiB, a difference of 3.46%.
+For the largest 192 GB model batch the corresponding estimates are 180,070
+and 183,105 MiB, differing by 1.69%. The packing model uses all 183,105 MiB.
+It reserves nothing beyond the formula's 1,700 MiB intercept. Height effects,
+allocator behavior or a superlinear term could change the actual peak.
+All whole-unit thresholds above the 130.46-million-cell calibration and both
+high-memory batching scenarios are point estimates.
+
 | Production key | SDK preset | l_skip | n_stack | stacked width | VK-specific soundness bits |
 |---|---|---:|---:|---:|---:|
 | K | app_params_with_100_bits_security(24) | 4 | 20 | 2,048 | 100.089831 |
@@ -346,14 +365,26 @@ node visits.
 ### Kernel work across the recorded population
 
 Of 58,547 admission units, 58,546 replayed against the pinned exporter. All
-58,439 units with a baseline certificate replayed. On that paired population
-rule rows fell from 611,290,833 to 400,241,550 (34.5%). There were 16,017
+58,439 units with an archived baseline row count replayed. Of those, 4,563
+were measured in the first census, declining from 492,414,068 to 293,464,223
+rows (40.4%). For 53,876 the first census reused an earlier recorded row
+count. These declined from 118,876,765 to 106,777,327 (10.2%). The original
+reuse check found zero mismatches on 698 re-recordings. Across both sources
+rows fell from 611,290,833 to 400,241,550 (34.5%). There were 16,017
 smaller certificates, 40,409 with the same row count and 2,013 larger ones.
-The largest increase was String.toList_empty, 631 to 9,031. Its port decision
+The largest increase was String.toList_empty, 631 reused rows to 9,031 newly measured. Its port decision
 performed 87 delta and 18 iota steps and visited 4,725 term nodes. In its
 certificate 2,046 rows are inst-skip, 1,938 inst-app and 768 inst-lam.
 The 107 newly recordable units add 9,634,149 rows, giving 409,875,699
 measured rule rows across the new census.
+
+All 69 units above 20 rows per port call have substitution and abstraction
+as their largest retained rule family. Across the 15,193 units with at
+least one port iota, the maximum ratio of retained iota rules to port iotas
+is 2. For 43,341 units both counts are zero. Twelve Fin/USize bitwise
+theorems have four red-iota-eta witnesses apiece and zero port iotas.
+The complete corpus has 1,472,519 retained iota rules for 1,624,622 port
+iota events. [Outlier indices and per-unit iota exceptions](g7/population-checks.json).
 
 The correlation between log rule rows and log port calls is 0.979. The
 median is 3.51 rows per call across all recorded units and 4.38 among
@@ -420,6 +451,14 @@ cells when available, then the fresh G7 regression. The G6 106% singleton
 factor supplies costs for legacy-only evidence. The model assumes packed
 layouts also satisfy the keys' height and interaction bounds. Large-batch
 packing, throughput and RAM beyond the calibration point are extrapolations.
+
+As a sensitivity check, the highest interaction count per padded cell in
+the singleton census was 0.60926 (rounded up), and the highest table-height
+per cell among the 32 ranked layouts was 0.002473 (rounded up). At the
+1.70-billion-cell modeled peak, retaining those densities would give about
+1.04 billion lifted interactions and a tallest table padded to 2²³. The
+limits are 2,013,265,921 and 2²⁴ respectively. Actual packed layouts can
+have different densities and must be checked before proving.
 
 A unit requiring cuts reuses its measured G6 pieces when those pieces meet
 the worker limits. Otherwise a draw borrows a successful split's ratios of
