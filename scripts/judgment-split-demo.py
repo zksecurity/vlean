@@ -930,6 +930,7 @@ def count_census(census, old_units, old_graph, outcomes, evidenced, design, cali
 
     cost = forecast(design["seed"]+2,MEMORY,250000,allowed)
     high = forecast(design["seed"]+2,192*1024,None,allowed)
+    decimal_high = forecast(design["seed"]+2,192*10**9//2**20,None,allowed)
     draws = []
     for k in range(1,31):
         _, failed = posterior[(2*k-1)*len(posterior)//60]
@@ -943,7 +944,7 @@ def count_census(census, old_units, old_graph, outcomes, evidenced, design, cali
                   uniform_prior_sensitivity=dict(median=uniform,interval=uniform_interval),
                   actually_proved_joined_init=proved_count,
                   strata={k:dict(uncertain=len(p),successful=x,screened=n) for k,(p,x,n) in strata.items()},
-                  cost=cost,high_memory_cost=high,extra_recording_seconds=cost["extra_recording_seconds"],
+                  cost=cost,high_memory_cost=high,decimal_192gb_cost=decimal_high,extra_recording_seconds=cost["extra_recording_seconds"],
                   projection_end_to_end_hours=cost["end_to_end_hours"],
                   high_memory_end_to_end_hours=high["end_to_end_hours"],
                   proof_count_range=[min(c["proofs"] for c in draws),max(c["proofs"] for c in draws)],
