@@ -9779,6 +9779,7 @@ Measured in the pinned Init export, the longest literal has 230 scalars
 | 101 | Recorder work | I think number of rows should be comparable with number of steps of the lean kernel | User, 2026-11-21 |
 | 102 | Equality emission order | Change emission to follow the kernel's order of comparison. The change is recorder only and is adopted without a separate owner decision because it does not change what is checked. | Coordinator, 2026-11-22 |
 | 103 | Comparison-order exceptions | Retain early literal-universe congruence, the explicit String.ofList endpoint before delta, saturated quotient eliminators carrying surplus arguments through red-app, and closed Bool reflection in either orientation on re-entry. See §11.3 and §14 question 26. | G7 drafting choice, pending owner confirmation |
+| 104 | Split test of the largest units | Try to split that, clear tmp | User, 2026-11-22 |
 
 Rows 19 to 21, 23 to 29, 34, 37, 39, 40, 41, 42, 43, 44, 45, 51, 52, 57, and 73 were written into the draft without being put to the user as questions. They are the
 current design, but they can be revisited without the care owed to rows 1 to 18.

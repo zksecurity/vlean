@@ -1,0 +1,465 @@
+{
+  "cut_seconds": 148.108737579,
+  "elapsed_seconds": 165.896785693,
+  "export_core": [
+    580439152,
+    881294915,
+    1889506313,
+    558706934,
+    1718863532,
+    1450674181,
+    307898595,
+    1486453615
+  ],
+  "pieces": [
+    {
+      "cost": {
+        "axiom_tables": 9848,
+        "closed_bridges": 30,
+        "closed_hashes": 295740,
+        "open_hashes": 494976,
+        "open_nodes": 5152,
+        "openings": 98304,
+        "padded_cells": 60484388,
+        "poseidon": 9863168,
+        "rows": 149996,
+        "small_padding_cells": 9176,
+        "small_table_cells": 39620
+      },
+      "exports": 762,
+      "imports": 334,
+      "judgment_imports": 0
+    },
+    {
+      "cost": {
+        "axiom_tables": 9848,
+        "closed_bridges": 27,
+        "closed_hashes": 295412,
+        "open_hashes": 490152,
+        "open_nodes": 5633,
+        "openings": 84416,
+        "padded_cells": 59964824,
+        "poseidon": 9863168,
+        "rows": 149970,
+        "small_padding_cells": 7882,
+        "small_table_cells": 32120
+      },
+      "exports": 383,
+      "imports": 592,
+      "judgment_imports": 260
+    },
+    {
+      "cost": {
+        "axiom_tables": 9848,
+        "closed_bridges": 29,
+        "closed_hashes": 295412,
+        "open_hashes": 508816,
+        "open_nodes": 6516,
+        "openings": 83456,
+        "padded_cells": 61617046,
+        "poseidon": 9863168,
+        "rows": 149938,
+        "small_padding_cells": 12212,
+        "small_table_cells": 39830
+      },
+      "exports": 315,
+      "imports": 715,
+      "judgment_imports": 381
+    },
+    {
+      "cost": {
+        "axiom_tables": 9848,
+        "closed_bridges": 29,
+        "closed_hashes": 295412,
+        "open_hashes": 504080,
+        "open_nodes": 7629,
+        "openings": 88960,
+        "padded_cells": 61826908,
+        "poseidon": 9863168,
+        "rows": 149989,
+        "small_padding_cells": 10890,
+        "small_table_cells": 35964
+      },
+      "exports": 217,
+      "imports": 813,
+      "judgment_imports": 479
+    },
+    {
+      "cost": {
+        "axiom_tables": 9848,
+        "closed_bridges": 29,
+        "closed_hashes": 295412,
+        "open_hashes": 504080,
+        "open_nodes": 6007,
+        "openings": 95744,
+        "padded_cells": 59864252,
+        "poseidon": 9863168,
+        "rows": 149917,
+        "small_padding_cells": 8268,
+        "small_table_cells": 33052
+      },
+      "exports": 341,
+      "imports": 748,
+      "judgment_imports": 415
+    },
+    {
+      "cost": {
+        "axiom_tables": 9848,
+        "closed_bridges": 29,
+        "closed_hashes": 295412,
+        "open_hashes": 504080,
+        "open_nodes": 7428,
+        "openings": 91392,
+        "padded_cells": 61823360,
+        "poseidon": 9863168,
+        "rows": 149996,
+        "small_padding_cells": 10743,
+        "small_table_cells": 37408
+      },
+      "exports": 144,
+      "imports": 939,
+      "judgment_imports": 605
+    },
+    {
+      "cost": {
+        "axiom_tables": 9848,
+        "closed_bridges": 29,
+        "closed_hashes": 295412,
+        "open_hashes": 930064,
+        "open_nodes": 11878,
+        "openings": 117760,
+        "padded_cells": 63402348,
+        "poseidon": 9863168,
+        "rows": 149814,
+        "small_padding_cells": 9068,
+        "small_table_cells": 33676
+      },
+      "exports": 153,
+      "imports": 955,
+      "judgment_imports": 621
+    },
+    {
+      "cost": {
+        "axiom_tables": 9848,
+        "closed_bridges": 29,
+        "closed_hashes": 295412,
+        "open_hashes": 504080,
+        "open_nodes": 8462,
+        "openings": 105472,
+        "padded_cells": 61284636,
+        "poseidon": 9863168,
+        "rows": 149980,
+        "small_padding_cells": 10171,
+        "small_table_cells": 35964
+      },
+      "exports": 95,
+      "imports": 989,
+      "judgment_imports": 655
+    },
+    {
+      "cost": {
+        "axiom_tables": 9848,
+        "closed_bridges": 29,
+        "closed_hashes": 295412,
+        "open_hashes": 930206,
+        "open_nodes": 14707,
+        "openings": 96896,
+        "padded_cells": 71575694,
+        "poseidon": 19726336,
+        "rows": 149985,
+        "small_padding_cells": 9746,
+        "small_table_cells": 36526
+      },
+      "exports": 118,
+      "imports": 952,
+      "judgment_imports": 615
+    },
+    {
+      "cost": {
+        "axiom_tables": 9848,
+        "closed_bridges": 27,
+        "closed_hashes": 295412,
+        "open_hashes": 503606,
+        "open_nodes": 5740,
+        "openings": 107392,
+        "padded_cells": 61854358,
+        "poseidon": 9863168,
+        "rows": 149991,
+        "small_padding_cells": 10888,
+        "small_table_cells": 37974
+      },
+      "exports": 344,
+      "imports": 726,
+      "judgment_imports": 394
+    },
+    {
+      "cost": {
+        "axiom_tables": 9848,
+        "closed_bridges": 28,
+        "closed_hashes": 295412,
+        "open_hashes": 503992,
+        "open_nodes": 6794,
+        "openings": 106752,
+        "padded_cells": 61823364,
+        "poseidon": 9863168,
+        "rows": 149997,
+        "small_padding_cells": 10343,
+        "small_table_cells": 37412
+      },
+      "exports": 233,
+      "imports": 867,
+      "judgment_imports": 532
+    },
+    {
+      "cost": {
+        "axiom_tables": 9848,
+        "closed_bridges": 28,
+        "closed_hashes": 295412,
+        "open_hashes": 490680,
+        "open_nodes": 7111,
+        "openings": 85248,
+        "padded_cells": 63061296,
+        "poseidon": 9863168,
+        "rows": 149996,
+        "small_padding_cells": 9949,
+        "small_table_cells": 36560
+      },
+      "exports": 131,
+      "imports": 807,
+      "judgment_imports": 472
+    },
+    {
+      "cost": {
+        "axiom_tables": 9848,
+        "closed_bridges": 28,
+        "closed_hashes": 295412,
+        "open_hashes": 503992,
+        "open_nodes": 5742,
+        "openings": 85248,
+        "padded_cells": 61739292,
+        "poseidon": 9863168,
+        "rows": 149987,
+        "small_padding_cells": 8189,
+        "small_table_cells": 34556
+      },
+      "exports": 107,
+      "imports": 849,
+      "judgment_imports": 514
+    },
+    {
+      "cost": {
+        "axiom_tables": 9848,
+        "closed_bridges": 28,
+        "closed_hashes": 295412,
+        "open_hashes": 929976,
+        "open_nodes": 10884,
+        "openings": 131584,
+        "padded_cells": 61935028,
+        "poseidon": 9863168,
+        "rows": 149999,
+        "small_padding_cells": 8889,
+        "small_table_cells": 32564
+      },
+      "exports": 209,
+      "imports": 1002,
+      "judgment_imports": 667
+    },
+    {
+      "cost": {
+        "axiom_tables": 9848,
+        "closed_bridges": 28,
+        "closed_hashes": 295412,
+        "open_hashes": 503992,
+        "open_nodes": 8694,
+        "openings": 102784,
+        "padded_cells": 61516772,
+        "poseidon": 9863168,
+        "rows": 149993,
+        "small_padding_cells": 12094,
+        "small_table_cells": 39588
+      },
+      "exports": 78,
+      "imports": 1092,
+      "judgment_imports": 758
+    },
+    {
+      "cost": {
+        "axiom_tables": 9848,
+        "closed_bridges": 29,
+        "closed_hashes": 295412,
+        "open_hashes": 956688,
+        "open_nodes": 14234,
+        "openings": 114688,
+        "padded_cells": 71805204,
+        "poseidon": 19726336,
+        "rows": 149993,
+        "small_padding_cells": 10482,
+        "small_table_cells": 41460
+      },
+      "exports": 200,
+      "imports": 980,
+      "judgment_imports": 645
+    },
+    {
+      "cost": {
+        "axiom_tables": 9848,
+        "closed_bridges": 29,
+        "closed_hashes": 295412,
+        "open_hashes": 504080,
+        "open_nodes": 7825,
+        "openings": 97216,
+        "padded_cells": 61294772,
+        "poseidon": 9863168,
+        "rows": 149984,
+        "small_padding_cells": 10058,
+        "small_table_cells": 37428
+      },
+      "exports": 24,
+      "imports": 989,
+      "judgment_imports": 654
+    },
+    {
+      "cost": {
+        "axiom_tables": 9848,
+        "closed_bridges": 27,
+        "closed_hashes": 295412,
+        "open_hashes": 274880,
+        "open_nodes": 4372,
+        "openings": 57344,
+        "padded_cells": 33951404,
+        "poseidon": 9863168,
+        "rows": 67560,
+        "small_padding_cells": 7954,
+        "small_table_cells": 30508
+      },
+      "exports": 74,
+      "imports": 693,
+      "judgment_imports": 362
+    },
+    {
+      "cost": {
+        "axiom_tables": 9848,
+        "closed_bridges": 29,
+        "closed_hashes": 295412,
+        "open_hashes": 1805760,
+        "open_nodes": 23720,
+        "openings": 46784,
+        "padded_cells": 44673376,
+        "poseidon": 19726336,
+        "rows": 60858,
+        "small_padding_cells": 9375,
+        "small_table_cells": 37152
+      },
+      "exports": 1,
+      "imports": 696,
+      "judgment_imports": 359
+    },
+    {
+      "cost": {
+        "axiom_tables": 9848,
+        "closed_bridges": 24,
+        "closed_hashes": 292076,
+        "open_hashes": 3471428,
+        "open_nodes": 44302,
+        "openings": 374,
+        "padded_cells": 62837896,
+        "poseidon": 39452672,
+        "rows": 25793,
+        "small_padding_cells": 6570,
+        "small_table_cells": 22664
+      },
+      "exports": 1,
+      "imports": 338,
+      "judgment_imports": 1
+    },
+    {
+      "cost": {
+        "axiom_tables": 9848,
+        "closed_bridges": 25,
+        "closed_hashes": 292404,
+        "open_hashes": 1740944,
+        "open_nodes": 26441,
+        "openings": 182,
+        "padded_cells": 66893246,
+        "poseidon": 19726336,
+        "rows": 102248,
+        "small_padding_cells": 6604,
+        "small_table_cells": 24574
+      },
+      "exports": 1,
+      "imports": 339,
+      "judgment_imports": 2
+    }
+  ],
+  "budgets": {
+    "rows": 250000,
+    "memory_mib": 10240
+  },
+  "source_rows": 1885335,
+  "source_cells": 485083524,
+  "before_root": [
+    524476000,
+    937180366,
+    624800090,
+    282076,
+    1270914819,
+    1053759398,
+    849375905,
+    869302006
+  ],
+  "after_root": [
+    1578341624,
+    72473823,
+    1598112114,
+    419850596,
+    24699757,
+    1913273289,
+    694411045,
+    1282355861
+  ],
+  "declaration": {
+    "name": "_private.Init.Data.Array.Extract.0.Array.extract_append._proof_1_1",
+    "address": [
+      53124556,
+      1920889521,
+      316175576,
+      299148849,
+      403245796,
+      1732904481,
+      1115235440,
+      1160178360
+    ],
+    "info": [
+      1497991532,
+      1898197816,
+      961272866,
+      1587712818,
+      926783326,
+      1132505423,
+      504718827,
+      1558349588
+    ],
+    "axioms": [
+      [
+        490954803,
+        675070502,
+        498127412,
+        406411770,
+        1777620911,
+        1028301612,
+        732735097,
+        218203991
+      ],
+      [
+        1186435656,
+        855827299,
+        1105927308,
+        1575952659,
+        410974451,
+        1564436156,
+        120644392,
+        1252209997
+      ]
+    ]
+  }
+}
