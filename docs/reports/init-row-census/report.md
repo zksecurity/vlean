@@ -125,6 +125,48 @@ node visits.
 [Rule histograms](g7/diagnosis.ndjson), [port events](g7/port-steps.ndjson),
 [native timing runs](g7/native.ndjson).
 
+### Kernel work across the recorded population
+
+Of 58,547 admission units, 58,546 replayed against the pinned exporter. All
+58,439 units with a baseline certificate replayed. On that paired population
+rule rows fell from 611,290,833 to 400,241,550 (34.5%). There were 16,017
+smaller certificates, 40,409 with the same row count and 2,013 larger ones.
+The largest increase was String.toList_empty, 631 to 9,031. Its port decision
+performed 87 delta and 18 iota steps and visited 4,725 term nodes. In its
+certificate 2,046 rows are inst-skip, 1,938 inst-app and 768 inst-lam.
+The 107 newly recordable units add 9,634,149 rows, giving 409,875,699
+measured rule rows across the new census.
+
+The correlation between log rule rows and log port calls is 0.979. The
+median is 3.51 rows per call across all recorded units and 4.38 among
+the 784 units with at least 100,000 rows. For those 784, the 10th–90th
+percentiles are 3.89–4.90 and 651 are in the originally proposed 4–8
+band. Shared providers and reflexive premises keep small witnesses short.
+At the other end, Lean.Grind.Config.noConfusionType emits 24,332 rows for
+482 calls. Its four largest instantiation rules account for 23,137 rows.
+Lean.Grind.Config.mk.inj emits 104,079 rows for 2,954 calls. Its four
+largest instantiation rules account for 82,479. The 96-binder family
+shows why a single ratio cannot describe every declaration with this
+catalogue.
+
+Units 4400, 4411 and 4414 are Array.extract auxiliary theorems. Their
+respective row counts are 897,606, 1,885,335 and 1,234,177. Native medians
+are 134.24, 310.64 and 165.98 ms. The port made 258,015, 506,936 and
+276,020 calls, including 4,648, 13,125 and 8,809 iotas. For 4411 it
+visited 2,296,664 term nodes. The corresponding Vector.extract unit 42535
+has 1,861,954 rows, 508,669 calls, 13,117 iotas and a 307.80 ms median.
+These traces spend hundreds of thousands of rows on instantiation and on
+carrying reductions through applications. The decision procedures also
+perform substantial work on these declarations.
+
+The complete before and after certificates for 22756 compare byte-for-byte
+equal, SHA-256 e3b66ebcfa8c0b3fb93b140eb5422349b1fa26f8b8c9a00a211f14e4c5ae77f0.
+Unit 6315 illustrates a separate cost. A kernel decision before argument
+witness construction reduced emission from 126.98 to 0.21 seconds, with
+the same 12,474 rows and the same rule histogram and export commitment.
+[Targeted counters](g7/diagnosis.ndjson), [search timings](g7/search-6315.json),
+[native timing runs](g7/native.ndjson).
+
 ### Assumptions in the strict-coverage and cost models
 
 The strict count retains the exact G6 publications, packed interface evidence
