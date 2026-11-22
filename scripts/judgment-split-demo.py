@@ -776,10 +776,167 @@ def estimate_cost(groups, prune_seconds):
                 proving_hours=proof_s/3600,planning_pipeline_hours_excluding_cut_search=wall_s/3600)
 
 
+def count_census(census, old_units, old_graph, outcomes, evidenced, design, calibration, proved_count, check):
+    """Condition the G6 forecast on measured G7 whole-unit fits."""
+    import math
+    import random
+    import statistics
+
+    output = census.parent / "count.json"
+    with gzip.open(census, "rt") as src:
+        rows = {r["index"]: r for r in map(json.loads, src)}
+    assert rows.keys() == old_units.keys()
+    graph = {i: sorted(set(old_graph[i]).union(r["dependencies"])) for i,r in rows.items()}
+    sizes = {}
+    prior_fits = {i:o["native"] for i,o in outcomes.items() if o.get("native") and
+                  prune_estimate(len(o["native"]["pieces"]))["fits"]}
+    cell_limit = (MEMORY-1700)*1048576//112
+    packed_scale = calibration["packed_model_calibration"]["percent"]
+    single_scale = calibration["packed_model_calibration"]["singleton_percent"]
+    measured = set()
+    modeled = set()
+    for i,r in rows.items():
+        if r["rule_rows"] is None:
+            continue
+        n, terms = r["rule_rows"], r["store_rows"]["expressions"]
+        cells = r["padded_cells"] or math.ceil(estimated_cells(n,terms)*single_scale/100)
+        sizes[i] = (n,terms,cells)
+        if n <= 250000 and cells <= cell_limit:
+            if r["ceilings_ok"]:
+                measured.add(i)
+            elif r["ceilings_ok"] is None:
+                modeled.add(i)
+
+    def closure(local):
+        result = set(evidenced)
+        for i in sorted(local):
+            if all(d in result for d in graph[i]):
+                result.add(i)
+        return result
+
+    def names(indices):
+        return sum(rows[i]["members"] for i in indices)
+
+    known = evidenced | measured | prior_fits.keys()
+    floor = closure(known)
+    fixed = known | modeled
+    model = closure(fixed)
+    # Condition on the remaining need for cuts. Old successful cuts are
+    # reusable witnesses. Old cut/recorder failures are screen observations.
+    # Unrecorded units cannot enter a new cut.
+    uncertain = sizes.keys() - fixed
+    strata = {}
+    other = set(uncertain)
+    sampled = set()
+    for label,s in design["strata"].items():
+        sample = set(s["sample"])
+        sampled.update(sample)
+        pool = set(s["population"]) & uncertain
+        other -= pool
+        trial = {i for i in sample & sizes.keys() if i not in measured|modeled}
+        strata[label] = (sorted(pool), len(trial & prior_fits.keys()), len(trial))
+    trial = {i for i in sampled & sizes.keys() if i not in measured|modeled}
+    strata["outside_original_strata"] = (sorted(other), len(trial & prior_fits.keys()), len(trial))
+    # Each distinct set of uncertain ancestors needs one draw per unit.
+    pos = {i:k for k,i in enumerate(sorted(uncertain))}
+    masks, weights = {}, {}
+    for i in sorted(rows):
+        m = 0 if i in fixed else (1<<pos[i] if i in pos else -1)
+        if i not in evidenced:
+            for d in graph[i]:
+                m |= masks[d]
+        masks[i] = m
+        if m >= 0:
+            weights[m] = weights.get(m,0)+rows[i]["members"]
+
+    def prediction(prior):
+        rng = random.Random(design["seed"]+1)
+        draws = []
+        for _ in range(1000):
+            missing = 0
+            for population,x,n in strata.values():
+                p = rng.betavariate(x+prior,n-x+prior)
+                for i in population:
+                    if rng.random()>p:
+                        missing |= 1<<pos[i]
+            draws.append((sum(w for m,w in weights.items() if not m&missing),missing))
+        draws.sort()
+        return draws[500], [draws[25][0],draws[974][0]]
+    (median,mask), interval = prediction(.5)
+    (uniform,_), uniform_interval = prediction(1)
+    allowed = {i for i,m in masks.items() if m>=0 and not m&mask}
+    assert names(allowed)==median
+    donors = [m for m in prior_fits.values() if len(m["pieces"])>1]
+    factors = [(sum(p["cost"]["rows"] for p in m["pieces"])/m["unsplit"]["cost"]["rows"],
+                sum(p["cost"]["padded_cells"] for p in m["pieces"])/m["unsplit"]["cost"]["padded_cells"])
+               for m in donors]
+    def forecast(seed, memory_mib, row_limit):
+        rng = random.Random(seed)
+        capacity = (memory_mib-1700)*1048576//112
+        work = {}
+        for i in sorted(allowed):
+            if i in sizes:
+                n,t,c = sizes[i]
+            elif i in prior_fits:
+                u = prior_fits[i]["unsplit"]
+                n,t,c = u["cost"]["rows"],u["terms"],u["cost"]["padded_cells"]
+            else:
+                old = old_units[i]
+                n = old["rule_rows"]
+                if n is None:
+                    u = rng.choice(list(prior_fits.values()))["unsplit"]
+                    n,t,c = u["cost"]["rows"],u["terms"],u["cost"]["padded_cells"]
+                else:
+                    t = old["store_rows"]["expressions"]
+                    c = math.ceil(estimated_cells(n,t)*single_scale/100)
+            count = 1
+            if c>capacity or (row_limit and n>row_limit):
+                if i in prior_fits and memory_mib==MEMORY:
+                    work[i] = {"native":prior_fits[i]}
+                    continue
+                fr,fc = rng.choice(factors)
+                n,c = math.ceil(n*max(1,fr)),math.ceil(c*max(1,fc))
+                count = max(math.ceil(c/capacity),math.ceil(n/row_limit) if row_limit else 1)
+            pieces = [dict(cost=dict(rows=(n+k)//count,padded_cells=(c+k)//count),
+                       terms=(t+k)//count,declaration_imports=len(graph[i])) for k in range(count)]
+            work[i] = {"native":{"pieces":pieces}}
+        groups = packing(allowed,graph,old_units,work,packed_scale,single_scale,
+                         memory_mib=memory_mib,row_limit=row_limit)
+        return estimate_cost(groups,calibration["seconds_per_prune"])
+
+    cost = forecast(design["seed"]+2,MEMORY,250000)
+    high = forecast(design["seed"]+2,192*1024,None)
+    draws = [forecast(k,MEMORY,250000) for k in range(1,31)]
+    planning = calibration["extra_planning_hours"]
+    result = dict(input_sha256=binary_identity(census),g6_packing_percent=packed_scale,
+                  g6_singleton_percent=single_scale,locally_measured_whole=len(measured),
+                  reused_local_fits=len(prior_fits.keys()-measured), modeled_local_fits=len(modeled),
+                  evidenced=names(floor),modeled_with_measured_blockers=names(model),
+                  projected=median,conditional_95_predictive_interval=interval,
+                  uniform_prior_sensitivity=dict(median=uniform,interval=uniform_interval),
+                  actually_proved_joined_init=proved_count,
+                  strata={k:dict(uncertain=len(p),successful=x,screened=n) for k,(p,x,n) in strata.items()},
+                  cost=cost,high_memory_cost=high,extra_planning_hours_reused=planning,
+                  projection_end_to_end_hours=cost["planning_pipeline_hours_excluding_cut_search"]+planning,
+                  high_memory_end_to_end_hours=high["planning_pipeline_hours_excluding_cut_search"]+planning,
+                  proof_count_range=[min(c["proofs"] for c in draws),max(c["proofs"] for c in draws)],
+                  proving_hours_range=[sorted(c["proving_hours"] for c in draws)[k] for k in (1,-2)],
+                  end_to_end_range=[sorted(c["planning_pipeline_hours_excluding_cut_search"]+planning
+                                          for c in draws)[k] for k in (1,-2)])
+    if check:
+        if read(output)!=result:
+            raise ValueError("G7 forecast differs from archived count")
+    else:
+        save(output,result)
+    print(json.dumps(result))
+
+
 def count_strict(check=False, historical=False):
     import collections
     import random
     import statistics
+    census = ROOT / "docs/reports/init-row-census/g7/units.ndjson.gz"
+    use_census = census.exists() and not historical
     units, graph = graph_inputs()
     design = read(REPORT/"sampling.json")
     sample = read(REPORT/"sample.json.gz")
@@ -1183,7 +1340,7 @@ def count_strict(check=False, historical=False):
                        representative_projected_root=i in allowed,
                        verified_from_empty=all(n in proven_names for n in unit["members"]))
             dest.write(json.dumps(row,separators=(",",":"))+"\n")
-    if check:
+    if check or use_census:
         if encoded_index.getvalue()!=index_path.read_bytes():
             raise ValueError("archived evidence index differs from recomputation")
     else:
@@ -1221,12 +1378,15 @@ def count_strict(check=False, historical=False):
                   repacked_measured_scenario=estimate_cost(groups,prune_seconds),
                   stratum_counts={s:dict(unsampled=len(p),known_packed=len(set(p)&fixed),
                                          success=x,drawn=n) for s,(p,x,n) in strata.items()})
-    if check:
+    if check or use_census:
         if (json.dumps(result,indent=2)+"\n").encode()!=(REPORT/"count.json").read_bytes():
             raise ValueError("archived count differs from recomputation")
     else:
         save(REPORT/"count.json",result)
-    print(json.dumps({k:v for k,v in result.items() if k!="evidenced_units"}))
+    if use_census:
+        count_census(census,units,graph,outcomes,evidenced,design,projected_cost,len(proved),check)
+    else:
+        print(json.dumps({k:v for k,v in result.items() if k!="evidenced_units"}))
 
 
 def main():
