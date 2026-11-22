@@ -51,25 +51,40 @@ def record(out, indices, second, deadline):
                   "--working-set-mib", "18432", "--delegated-memory", "--unit-peak"],
                  18432, deadline, out / "coverage.log", delegated=True,
                  env={"VLEAN_CENSUS_COMPRESS": "1"})
-    return {r["index"]: r for r in records(out / "scan/units.ndjson")}, code
+    results = {}
+    for r in records(out / "scan/units.ndjson"):
+        i = r["index"]
+        if r["class"] == "ok":
+            assert r["rule_counts"] and "port_counts" in r and "replayed_dependencies" in r
+        results[i] = dict(folder=out.name, rule_rows=r["rule_rows"], classification=r["class"])
+    return results, code
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--until", type=int, help="original Unix wall deadline if restarting a census")
     args = parser.parse_args()
-    deadline = time.monotonic() + 10800
+    subprocess.run([os.environ.get("VLEAN_COVERAGE_BINARY", ROOT / "target/release/vlean-coverage"),
+                    "--census-metrics"], check=True)
+    seconds = 10800 if args.until is None else max(0, min(10800, args.until - time.time()))
+    deadline = time.monotonic() + seconds
     out = args.output.resolve()
     out.mkdir(parents=True)
     first, code = record(out / "pass1", UNITS, False, deadline)
-    retries = {i for i, r in first.items() if r["class"] in {"resource-limit", "not-attempted"}}
+    if code and time.monotonic() < deadline and (missing := UNITS - first.keys()):
+        recovered, _ = record(out / "pass1-resume", missing, False, deadline)
+        first.update(recovered)
+    retries = (UNITS - first.keys()) | {i for i, r in first.items()
+                                        if r["classification"] in {"resource-limit", "not-attempted"}}
     second = {}
-    if retries and code == 0:
+    if retries and time.monotonic() < deadline:
         second, _ = record(out / "pass2", retries, True, deadline)
     rows = first | second
-    certs = {i: out / ("pass2" if i in second else "pass1") / "certs" / f"{i}.bin.zst"
-             for i, r in rows.items() if r["class"] == "ok"}
+    certs = {i: out / r["folder"] / "certs" / f"{i}.bin.zst"
+             for i, r in rows.items() if r["classification"] == "ok"}
     measured = set()
+    failures = {}
     cost_dir = out / "cost"
     cost_dir.mkdir()
 
@@ -90,7 +105,10 @@ def main():
                 assert completed == set(pending)
                 break
             # A sequential cost worker failed at the first unfinished certificate.
-            pending = [i for i in pending if i not in completed][1:]
+            pending = [i for i in pending if i not in completed]
+            if pending and time.monotonic() < deadline - 2:
+                failures[pending[0]] = {"log": group.with_suffix(".err").name, "exit": code, "mib": mib}
+            pending = pending[1:]
         return done
 
     largest = sorted(certs, key=lambda i: -rows[i]["rule_rows"])
@@ -109,6 +127,8 @@ def main():
     size_tier(medium, 3, 6100, 4, 64)
     size_tier(small, 6, 3000, 2, 256)
     size_tier([i for i in medium+small if i not in measured], 1, 18432, 12, 32)
+    (out / "trace-failures.json").write_text(json.dumps(
+        {i: failures[i] for i in sorted(failures.keys() - measured)}, indent=2))
     remaining = dict(pass1=sorted(UNITS - first.keys()), pass2=sorted(retries - second.keys()),
                      trace_cost=sorted(certs.keys() - measured))
     (out / "remaining.json").write_text(json.dumps(remaining))

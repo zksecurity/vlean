@@ -379,6 +379,11 @@ fn stop_with_parent(parent: libc::pid_t) -> Result<()> {
 }
 
 fn main() -> Result<()> {
+    if std::env::args().nth(1).as_deref() == Some("--census-metrics") {
+        ensure!(cfg!(feature = "census-metrics"), "rebuild with --features census-metrics");
+        println!("census-metrics");
+        return Ok(());
+    }
     let mut args = std::env::args().skip(1);
     if std::env::args().nth(1).as_deref() != Some("--worker") {
         let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/coverage.py");

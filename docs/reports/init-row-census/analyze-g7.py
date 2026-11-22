@@ -61,15 +61,17 @@ def main(raw, out):
     out.mkdir(parents=True, exist_ok=True)
     rows = {}
     first = {}
-    for name in ("pass1", "pass2"):
+    for name in ("pass1", "pass1-resume", "pass2"):
         path = raw / name / "scan/units.ndjson"
         if not path.exists():
             continue
         for r in read_lines(path):
             i = r["index"]
-            if name == "pass1":
+            if name.startswith("pass1"):
                 first[i] = [r["class"], r["sub_class"], r.get("phase")]
             rows[i] = r
+    failure_path = raw / "trace-failures.json"
+    failures = json.loads(failure_path.read_text()) if failure_path.exists() else {}
     costs = {}
     for path in sorted((raw / "cost").glob("*.ndjson")):
         for r in read_lines(path):
@@ -104,9 +106,9 @@ def main(raw, out):
         if success:
             assert sum(count.values()) == rr
         u = dict(index=i, name=before["name"], members=before["members"], kind=before["kind"],
-                 recorder_class=r.get("class", "not-attempted"), sub_class=r.get("sub_class"),
+                 recorder_class=r.get("class", "not-attempted"), sub_class=r.get("sub_class", "not-attempted"),
                  phase=r.get("phase"), reason=r.get("reason"), pass1=first.get(i),
-                 replay="matched importer cores" if success else None,
+                 replay="matched importer cores" if success else None, layout_failure=failures.get(str(i)),
                  rule_rows=rr, store_rows=r.get("store_rows"), record_seconds=r.get("wall_seconds"),
                  emit_seconds=r.get("emit_seconds"), sampled_peak_private_kib=r.get("sampled_peak_private_kib"),
                  peak_worker_charge_bytes=r.get("peak_worker_charge_bytes"), port_steps=steps,
@@ -141,7 +143,7 @@ def main(raw, out):
     for u in units:
         n,i = u["rule_rows"],u["index"]
         cells = u["padded_cells"]
-        if n and cells is None and (fit := regressions.get(n>100000)):
+        if n and cells is None and u["layout_failure"] is None and (fit := regressions.get(n>100000)):
             y = fit["intercept"]+fit["slope"]*math.log(n)
             u["modeled_cells"] = math.ceil(math.exp(y))
             u["max_residual_cells"] = math.ceil(math.exp(y+fit["max_log_residual"]))
