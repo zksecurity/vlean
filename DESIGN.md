@@ -7352,9 +7352,29 @@ and 1,275,229,464 padded cells (2.63×). Their maxima are 149,999 rows and
 71,805,204 cells. The pieces export 3,930 distinct temporary judgment entries.
 The largest interface, counting both directions, has 1,211 entries, and the
 largest judgment-only interface has 876. Cut search took 148.1 seconds.
-The planned transition starts with 337 declaration imports and appends only
-the declaration of 4411. Proof measurements are pending.
-[Per-piece measurements and endpoints](docs/reports/judgment-split/g8/4411-plan.json).
+The native verifier accepted both the conditional transition on 337 declaration
+imports and a strict publication from the empty root. Both have the same after
+tree containing those 337 declarations and the theorem. Rearrange dropped the
+3,930 temporary judgments. The strict proof reused the G4 publication and added
+nine missing dependency units. The source recording, port/importer entry and
+native opening agree on the declaration address, information and axiom-set digest.
+
+| 4411 split stage | Proofs | Longest worker (s) | Total worker time (s) | Largest scope peak (GiB) | Sum of serial peaks (GiB) |
+|---|---:|---:|---:|---:|---:|
+| K | 21 | 54.90 | 1,100.31 | 7.20 | 136.64 |
+| Link | 21 | 33.64 | 676.80 | 3.84 | 79.68 |
+| Join | 23 | 48.93 | 851.47 | 3.70 | 61.17 |
+
+The G7 recording took 39.34 seconds and peaked at 5,020,108 KiB of sampled
+private memory. The G8 run took 59 minutes 2 seconds from the successful cut
+invocation to strict verification, including recovery from an interruption.
+The proved layout needs 9,370 MiB under the planner model. The fixed source's
+`check-lam` row 1,884,855 has 26,098 mandatory rule rows even if every
+eligible judgment premise is imported. Its rule and expression AIRs and the
+fixed range table require at least 19,479,551 padded cells by themselves,
+giving a modeled lower bound of 3,781 MiB.
+[Piece sizes](docs/reports/judgment-split/g8/4411-plan.json),
+[proofs and measurements](docs/reports/judgment-split/g8/4411.json).
 
 ## 11. Witness generation
 

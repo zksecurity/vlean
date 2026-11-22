@@ -429,7 +429,8 @@ full Init proof or a multi-hour scan.
   Verify the composed declarations, measure the per-proof memory bounds,
   survey the other over-budget recordings for one hour, and repeat the
   regression suites, key comparison and independent review.
-  The 4411 plan has 21 replayed pieces. Production verification is pending.
+  All 21 pieces of 4411 proved and replayed. The native verifier accepted
+  the conditional transition and its discharge from the empty root.
   [Cut checkpoint](docs/reports/judgment-split/g8/progress.md).
 
 Open follow-ups
