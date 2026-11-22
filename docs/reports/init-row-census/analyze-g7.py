@@ -230,7 +230,27 @@ def main(raw, out):
         sub_class=units[i]["sub_class"], phase=units[i]["phase"], reason=units[i]["reason"],
         required_by=ds, blocked_names=[n for d in ds for n in members[d]])
         for i, ds in sorted(reasons.items())))
-    summary = dict(log_fits=regressions, recorded=len(recorded), costed=len(order), total=len(units),
+    scaling = {}
+    for cutoff in (0, 1000, 100000):
+        pairs = [(u["rule_rows"],u["port_steps"]) for u in recorded
+                 if u["port_steps"] and u["rule_rows"] >= cutoff]
+        if not pairs:
+            continue
+        ratio = sorted(n/k for n,k in pairs)
+        x,y = zip(*((math.log(n),math.log(k)) for n,k in pairs))
+        scaling[cutoff] = dict(units=len(ratio), within_4_to_8=sum(4<=r<=8 for r in ratio),
+                               p10=ratio[math.ceil(.1*len(ratio))-1],
+                               median=statistics.median(ratio), p90=ratio[math.ceil(.9*len(ratio))-1],
+                               log_correlation=statistics.correlation(x,y)
+                               if len(set(x))>1 and len(set(y))>1 else None)
+    paired = [(u["rule_rows"],old[u["index"]]["rule_rows"],u["index"]) for u in recorded
+              if old[u["index"]]["rule_rows"] is not None]
+    comparison = dict(units=len(paired), after_total=sum(n for n,b,i in paired),
+                      before_total=sum(b for n,b,i in paired),
+                      smaller=sum(n<b for n,b,i in paired), equal=sum(n==b for n,b,i in paired),
+                      larger=sum(n>b for n,b,i in paired),
+                      largest_increases=[i for n,b,i in sorted(paired,key=lambda t:t[1]-t[0])[:10]])
+    summary = dict(call_scaling=scaling, paired_comparison=comparison, log_fits=regressions, recorded=len(recorded), costed=len(order), total=len(units),
                    ram=ram_table(1024), decimal_ram=ram_table(10**9/2**20),
                    closure_threshold_mib=thresholds, measured_closure_names=names,
                    local_thresholds=model_threshold("modeled_local_mib"),
