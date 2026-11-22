@@ -440,6 +440,17 @@ counts use their extrema. Hour ranges use the second and penultimate ordered
 values. These are scenario sensitivities. G7 produced no new joined
 publication. [Counting and packing implementation](../../../scripts/judgment-split-demo.py).
 
+### G7 files available for cleanup
+
+The abandoned pilots are `target/g7/census` and `target/g7/census-fixed`.
+After accepting the archived hashes and measurements, the duplicate K sample
+directories `target/g7/{air,confirmed,final,fresh,spine,verified}-certs`,
+the duplicated key/source directories `target/g7/{base,after,confirmed-keys,gated-keys}`,
+and the decompressed calibration copy `target/g7/calibration-3949.bin` can be
+removed. The diagnostic files are `target/g7/scratch`, the archived-source
+and build copies in `target/g7/limit48690`, and `target/release/limit48690`.
+The final raw certificates and layouts are in `target/g7/census-final`.
+
 ## Before G7, as measured at 8ebaed1
 
 Three kinds of number appear below:
@@ -471,7 +482,7 @@ Three kinds of number appear below:
   the recorder fix; the prototype suggests they will. All 59,979 names are provable from 202 GiB
   (upper bound, 125 GiB central), and 3,935 of them depend on a pending unit.
 
-## Provenance
+### Provenance
 
 - Recorder and kernel tooling at commit `8ebaed1`. Release binaries were rebuilt at the start
   with `cargo build --locked --release --bins -p vlean-coverage -p vlean-plan -p vlean-refcheck`.
@@ -493,7 +504,7 @@ Three kinds of number appear below:
   n_stack 20, stacked height 2^24, w_stack 2048, `max_interaction_count` = p = 2,013,265,921,
   224 AIRs, one trace-height constraint).
 
-## Method
+### Method
 
 1. **Selection** ([select.py](select.py), seed 2026112201). It takes all 4,073 first-pass capped
    units (3,674 live-row, 392 wall, 7 memory) and 598 first-pass successes:
@@ -525,7 +536,7 @@ Three kinds of number appear below:
 The dependency graph is `syntactic-dependencies.json.gz` plus the replay imports measured in
 G4/G6. It is closed as in `--count-strict`: a unit is provable only if all its dependencies are.
 
-### Checks
+#### Checks
 
 - **Reference replay.** Every certificate recorded as `ok` (all 4,556 + 16) was replayed by
   `vlean_refcheck::check` inside the coverage worker. The worker requires the export root to equal
@@ -534,7 +545,7 @@ G4/G6. It is closed as in `--count-strict`: a unit is provable only if all its d
 - **First-pass rows.** All 100 uniformly drawn first-pass units re-recorded with **identical rule
   rows and export roots**. So did all 598 re-recorded first-pass units: 0 mismatches.
 
-## Distribution
+### Distribution
 
 The percentiles below run over the 58,439 units that have a size: 4,551 measured, 53,876 reused
 from the first pass with extrapolated cells, and 12 recorded here with extrapolated cells.
@@ -557,7 +568,7 @@ Recording in pass 1, for the 3,949 capped units it recorded:
 
 In pass 2, the recorded units took 38–233 s and peaked at 4.2–10.6 GiB.
 
-### Largest 30 units by padded cells
+#### Largest 30 units by padded cells
 
 In the anomaly-family column:
 
@@ -627,7 +638,7 @@ The 2^24 rows-per-table ceiling is met everywhere.
   ceilings it is the 2^19 single-table height. Interactions run at about 0.37 per padded cell,
   so 2^30 would be reached near 2.9 G cells.
 
-## Rows-to-cells relation (independent of the artefact)
+### Rows-to-cells relation (independent of the artefact)
 
 The relation was fitted by least squares in log space, padded cells = e^a · rows^b, on the
 measured units.
@@ -652,7 +663,7 @@ The extrapolation range of this relation is modest:
 - The three Char.Ordinal units at 3.5–4.3 M rows extrapolate it by up to 1.6× in rows.
 - The first-pass extrapolation stays inside its measured row range.
 
-## Cells-to-RAM estimate
+### Cells-to-RAM estimate
 
 Model used so far for one K proof: **RAM ≈ 1,700 MiB + 112 bytes × padded cells**, so one GiB of
 prover memory carries about 9.36 M cells. It was calibrated on K workers up to about 80 M cells:
@@ -674,12 +685,12 @@ Trace generation alone, without proving, peaked at 16.7–24.0 bytes per padded 
 on the 251 traces above 100 M cells: 15.6 GiB for 42535. So a prover needs at least that before
 the proving system's own memory, which the 112 bytes per cell is meant to cover.
 
-## RAM thresholds
+### RAM thresholds
 
 The cell capacity is (RAM − 1,700 MiB) / 112 B. RAM is the memory available to one K worker, in
 GiB.
 
-### As measured
+#### As measured
 
 Every unrecorded unit blocks its dependants.
 
@@ -704,7 +715,7 @@ At the central extrapolation all three of 21384, 25284 and 29513 fit at 128 GiB.
 56,050 names is set by the 108 unrecorded units, not by RAM. With these data, 99% and 99.9% of
 names cannot be reached at any RAM.
 
-### Artefact set aside
+#### Artefact set aside
 
 Here the 14 artefact units (families A, B and mem) and all 108 unrecorded units are pending
 re-measurement. They are treated as non-blocking in the closure and excluded from the "fit
@@ -730,7 +741,7 @@ show the same multi-million-row pattern. The Array/Vector `extract` units look l
 genuinely large one). Whether the Char.Ordinal ones are artefacts is **not determined**. I
 expect the repeated census to settle it; this is a hypothesis.
 
-## Units that could not be recorded
+### Units that could not be recorded
 
 There are 108 such units.
 
@@ -770,7 +781,7 @@ pass 1, or were OOM-killed in the shared scope (16431, 16703, 18720, 45781, 4591
 
 The full per-unit list with attempts and names blocked is `summary.json` → `blocked`.
 
-## Incidents
+### Incidents
 
 - **The pass-1 scope hit its 14 GiB limit**, with at least 2 OOM kills reported and 15 `worker-exit`
   rows. Six workers at up to 3 GiB each do not fit on this machine, because only about 20 GB of
@@ -783,7 +794,7 @@ The full per-unit list with attempts and names blocked is `summary.json` → `bl
   still running. Machine use reached about 29 GB, above the 26 GB limit of the brief. Those three
   costings were killed (25284, 21384, 29513), and the coordinator stopped the run.
 
-## How to rerun
+### How to rerun
 
 These steps run from `/root/vlean` after the recorder fix. Scratch goes under `target/census/`, a
 new directory per run. The scripts here hard-code `ROOT=/root/vlean` and
@@ -847,7 +858,7 @@ Analysis changes for the rerun:
 - update `ANOMALY` in `analyze.py`, or empty it, once the diagnosis no longer applies;
 - `PASSES` lists the pass directories, and later passes override earlier ones per unit.
 
-## Files
+### Files
 
 | Path | Contents |
 |---|---|
@@ -873,7 +884,7 @@ The fields of each `units.ndjson.gz` row are:
 - the row-anomaly family, where named;
 - all recording attempts.
 
-### Suggested removals
+#### Suggested removals
 
 I did not delete these.
 
