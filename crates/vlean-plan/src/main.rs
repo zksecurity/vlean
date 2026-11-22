@@ -11,6 +11,24 @@ fn run() -> Result<()> {
     let mut args = std::env::args().skip(1);
     let action = arg(&mut args, "command (plan, run, worker, opening)")?;
     match action.as_str() {
+        "cut-recorded" => {
+            let cert = PathBuf::from(arg(&mut args, "certificate")?);
+            let rows = arg(&mut args, "piece rows")?.parse()?;
+            let memory_mib = arg(&mut args, "worker MiB")?.parse()?;
+            let input = args.next();
+            if let Some(input) = input {
+                let index = arg(&mut args, "unit index")?.parse()?;
+                let run = PathBuf::from(arg(&mut args, "run directory")?);
+                ensure!(args.next().is_none(), "unexpected argument");
+                vlean_plan::recorded::plan(
+                    &cert,
+                    Budget { rows, memory_mib },
+                    Some((Path::new(&input), index, &run)),
+                )?;
+            } else {
+                vlean_plan::recorded::plan(&cert, Budget { rows, memory_mib }, None)?;
+            }
+        }
         "plan" | "estimate" => {
             let input = arg(&mut args, "export")?;
             let run = PathBuf::from(arg(&mut args, "run directory")?);

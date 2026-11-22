@@ -22,10 +22,14 @@ fn index<T>(store: &Store<T>) -> HashMap<Id, &T> {
         .map(|r| (r.id(store.providers).unwrap(), &r.node))
         .collect()
 }
-pub(super) fn restrict(cert: &mut Certificate) {
+pub(super) fn restrict(
+    cert: &Certificate,
+    rules: Vec<RuleInstance>,
+    mut boundary: MixedBoundary,
+) -> Certificate {
     use Key::*;
     let mut todo = Vec::new();
-    for r in &cert.rules {
+    for r in &rules {
         for (name, t) in &catalog().rule(&r.rule).unwrap().fields {
             let Field::Integer(n) = r.fields[name] else {
                 continue;
@@ -41,7 +45,7 @@ pub(super) fn restrict(cert: &mut Certificate) {
             });
         }
     }
-    let b = cert.boundary.as_ref().unwrap();
+    let b = &boundary;
     let mut operands = vec![];
     for i in &b.imports {
         if let ImportEntry::Judgment { opening, .. } = i {
@@ -120,24 +124,41 @@ pub(super) fn restrict(cert: &mut Certificate) {
             Ax(_) => (),
         }
     }
-    fn retain<T>(s: &mut Store<T>, f: impl Fn(Id) -> bool) {
-        let p = s.providers;
-        s.rows.retain(|r| f(r.id(p).unwrap()));
+    fn select<T: Clone>(s: &Store<T>, f: impl Fn(Id) -> bool) -> Store<T> {
+        Store {
+            providers: s.providers,
+            rows: s
+                .rows
+                .iter()
+                .filter(|r| f(r.id(s.providers).unwrap()))
+                .cloned()
+                .collect(),
+        }
     }
-    retain(&mut cert.stores.expressions, |i| reached.contains(&Expr(i)));
-    retain(&mut cert.stores.levels, |i| reached.contains(&Level(i)));
-    retain(&mut cert.stores.expression_arrays, |i| {
-        reached.contains(&Exprs(i))
-    });
-    retain(&mut cert.stores.level_arrays, |i| {
-        reached.contains(&Levels(i))
-    });
-    retain(&mut cert.slots, |i| reached.contains(&Slot(i)));
-    cert.stores
-        .axiom_sets
-        .retain(|s| reached.contains(&Ax(s.id)));
-    cert.boundary.as_mut().unwrap().imports.retain(|i| match i {
+    boundary.imports.retain(|i| match i {
         ImportEntry::Declaration(i) => reached.contains(&Slot(i.slot)),
         _ => true,
     });
+    Certificate {
+        stores: Stores {
+            expressions: select(&cert.stores.expressions, |i| reached.contains(&Expr(i))),
+            levels: select(&cert.stores.levels, |i| reached.contains(&Level(i))),
+            expression_arrays: select(&cert.stores.expression_arrays, |i| {
+                reached.contains(&Exprs(i))
+            }),
+            level_arrays: select(&cert.stores.level_arrays, |i| reached.contains(&Levels(i))),
+            axiom_sets: cert
+                .stores
+                .axiom_sets
+                .iter()
+                .filter(|s| reached.contains(&Ax(s.id)))
+                .cloned()
+                .collect(),
+        },
+        slots: select(&cert.slots, |i| reached.contains(&Slot(i))),
+        imports: vec![],
+        exports: vec![],
+        rules,
+        boundary: Some(boundary),
+    }
 }

@@ -3,6 +3,7 @@ pub mod cut;
 pub mod pieces;
 pub mod pipeline;
 pub mod publication;
+pub mod recorded;
 mod select;
 pub mod tree;
 use eyre::{ensure, OptionExt, Result};

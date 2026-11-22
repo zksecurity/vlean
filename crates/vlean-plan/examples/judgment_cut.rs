@@ -22,11 +22,28 @@ fn main() -> Result<()> {
     let row_arg = args.next().ok_or_else(|| eyre::eyre!(usage))?;
     if row_arg == "piece-costs" {
         ensure!(args.next().is_none(), "unexpected piece-costs argument");
-        let plan: vlean_plan::Plan = serde_json::from_reader(BufReader::new(File::open(file)?))?;
+        let plan: vlean_plan::Plan = serde_json::from_reader(BufReader::new(File::open(&file)?))?;
         let costs = KernelCosts::new();
         let mut result = vec![];
         for (i, piece) in &plan.pieces {
-            let measured = costs.measure(&piece.certificate)?;
+            let external;
+            let cert = match &piece.certificate {
+                Some(cert) => cert,
+                None => {
+                    let path = Path::new(&file)
+                        .parent()
+                        .unwrap()
+                        .join("pieces")
+                        .join(format!("{i}.bin"));
+                    external = Certificate::read(
+                        BufReader::new(File::open(path)?),
+                        Format::Bincode,
+                        1 << 30,
+                    )?;
+                    &external
+                }
+            };
+            let measured = costs.measure(cert)?;
             ensure!(
                 measured.padded_cells == piece.cost.padded_cells,
                 "piece trace cost changed"

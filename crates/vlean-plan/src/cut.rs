@@ -1,5 +1,7 @@
 //! Post-hoc partitioning of a checked ordinary admission. All returned pieces are replayed.
 mod glue;
+mod partition;
+pub use partition::partition;
 mod stores;
 use crate::{Budget, Words};
 use eyre::{ensure, Result, WrapErr};
@@ -224,15 +226,15 @@ impl Derivation<'_> {
         root: usize,
         region: &BTreeSet<usize>,
     ) -> Result<(Certificate, CheckedBatch)> {
+        self.materialize_batch(region, &[root])
+    }
+    fn materialize_batch(
+        &self,
+        region: &BTreeSet<usize>,
+        outputs: &[usize],
+    ) -> Result<(Certificate, CheckedBatch)> {
         let source = self.source;
-        let mut c = Certificate {
-            stores: source.stores.clone(),
-            slots: source.slots.clone(),
-            imports: source.imports.clone(),
-            exports: source.exports.clone(),
-            rules: Vec::with_capacity(region.len()),
-            boundary: None,
-        };
+        let mut rules = Vec::with_capacity(region.len());
         let mut imported = BTreeSet::new();
         let ranks: BTreeMap<_, _> = region
             .iter()
@@ -264,28 +266,32 @@ impl Derivation<'_> {
                         .insert(format!("premise_{j}_rank"), Field::Integer(0));
                 }
             }
-            c.rules.push(r);
+            rules.push(r);
         }
-        let mut imports = std::mem::take(&mut c.imports)
-            .into_iter()
+        let mut imports = source
+            .imports
+            .iter()
+            .cloned()
             .map(ImportEntry::Declaration)
             .collect::<Vec<_>>();
         imports.extend(imported.into_iter().map(|i| ImportEntry::Judgment {
             opening: self.graph[i].judgment.unwrap(),
             core: self.published[&i],
         }));
-        let mut exports = std::mem::take(&mut c.exports)
-            .into_iter()
-            .map(ExportEntry::Declaration)
-            .collect::<Vec<_>>();
-        if root != self.admitted {
-            exports = vec![ExportEntry::Judgment {
-                opening: self.graph[root].judgment.unwrap(),
-                provider_rank: ranks[&original[root].rank.unwrap()],
-            }];
-        }
-        c.boundary = Some(MixedBoundary { imports, exports });
-        stores::restrict(&mut c);
+        let exports = outputs
+            .iter()
+            .map(|&root| {
+                if root == self.admitted {
+                    ExportEntry::Declaration(source.exports[0])
+                } else {
+                    ExportEntry::Judgment {
+                        opening: self.graph[root].judgment.unwrap(),
+                        provider_rank: ranks[&original[root].rank.unwrap()],
+                    }
+                }
+            })
+            .collect();
+        let mut c = stores::restrict(source, rules, MixedBoundary { imports, exports });
         for r in &mut c.slots.rows {
             if let SlotRole::Admitted { rank } = &mut r.node.role {
                 *rank = *ranks

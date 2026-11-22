@@ -7,7 +7,8 @@ use std::collections::BTreeMap;
 use vlean_refcheck::CheckedOpening;
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Materialized {
-    pub certificate: vlean_cert::Certificate,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub certificate: Option<vlean_cert::Certificate>,
     pub cost: Cost,
     pub logical_batch: usize,
     pub imports: Vec<Occurrence>,
@@ -198,8 +199,37 @@ fn pruning_jobs(
 }
 
 pub(super) fn refine(
+    p: Plan,
+    groups: BTreeMap<usize, Vec<Piece>>,
+    prune_rows: usize,
+) -> Result<Plan> {
+    refine_checked(
+        p,
+        groups
+            .into_iter()
+            .map(|(id, pieces)| {
+                (
+                    id,
+                    pieces
+                        .into_iter()
+                        .map(|p| (Some(p.certificate), p.checked, p.cost))
+                        .collect(),
+                )
+            })
+            .collect(),
+        prune_rows,
+    )
+}
+
+pub(super) type CheckedPiece = (
+    Option<vlean_cert::Certificate>,
+    vlean_refcheck::CheckedBatch,
+    Cost,
+);
+
+pub(super) fn refine_checked(
     mut p: Plan,
-    mut groups: BTreeMap<usize, Vec<Piece>>,
+    mut groups: BTreeMap<usize, Vec<CheckedPiece>>,
     prune_rows: usize,
 ) -> Result<Plan> {
     ensure!(
@@ -242,8 +272,7 @@ pub(super) fn refine(
                 after_root: batch.before,
             };
             let mut chosen = vec![];
-            for piece in pieces {
-                let c = &piece.checked;
+            for (certificate, c, cost) in pieces {
                 let id = p.batches.len() + chosen.len();
                 let entries = c
                     .export_openings
@@ -266,14 +295,14 @@ pub(super) fn refine(
                     units: batch.units.clone(),
                     entries,
                     imports: c.imports.iter().map(select::core).collect(),
-                    rows: piece.cost.rows,
-                    estimate_mib: Budget::padded_mib(piece.cost.padded_cells),
+                    rows: cost.rows,
+                    estimate_mib: Budget::padded_mib(cost.padded_cells),
                 });
                 p.pieces.insert(
                     id,
                     Materialized {
-                        certificate: piece.certificate,
-                        cost: piece.cost,
+                        certificate,
+                        cost,
                         logical_batch: index,
                         imports: occurrences(&c.import_openings, &c.imports),
                         exports: occurrences(&c.export_openings, &c.exports),

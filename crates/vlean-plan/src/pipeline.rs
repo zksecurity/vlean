@@ -46,6 +46,9 @@ fn boundaries(plan: &Plan, i: usize) -> Result<(h::Digest, h::Digest)> {
 }
 fn path(p: &Plan, run: &Path, stage: &str, i: usize) -> Result<PathBuf> {
     Ok(match stage {
+        "certificate" if p.pieces.get(&i).is_some_and(|piece| piece.certificate.is_none()) => {
+            run.join("pieces").join(format!("{i}.bin"))
+        }
         "certificate" | "kernel" => {
             let (a, b) = boundaries(p, i)?;
             let key = h::to_u32s(&h::compress(&a, &b))
@@ -184,17 +187,20 @@ fn prefix(plan: &Plan, mut i: usize) -> Result<Vec<Assumption>> {
             .rev()
             .take_while(|(_, p)| p.logical_batch == piece.logical_batch)
         {
-            let [address, info, axioms] = plan.batches[*j].export_payloads[0];
-            ensure!(
-                axioms == h::to_u32s(&h::axiom_set(&[])?),
-                "judgment axiom convention"
-            );
-            xs.push(a.leaf(&crate::Entry {
-                name: String::new(),
-                address,
-                info,
-                axioms: vec![],
-            })?);
+            let mut leaves = vec![];
+            for &[address, info, axioms] in &plan.batches[*j].export_payloads {
+                ensure!(
+                    axioms == h::to_u32s(&h::axiom_set(&[])?),
+                    "judgment axiom convention"
+                );
+                leaves.push(a.leaf(&crate::Entry {
+                    name: String::new(),
+                    address,
+                    info,
+                    axioms: vec![],
+                })?);
+            }
+            xs.push(a.canonical(&leaves));
         }
         xs.reverse();
         if !xs.is_empty() {
@@ -325,7 +331,10 @@ fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
                 return Ok(false);
             }
             let cert = if let Some(piece) = p.pieces.get(&i) {
-                piece.certificate.clone()
+                match &piece.certificate {
+                    Some(c) => c.clone(),
+                    None => read_cert(&run.join("pieces").join(format!("{i}.bin")))?,
+                }
             } else {
                 src.emit(&batch.indices, p.budget.recording_limit())?
             };
@@ -655,7 +664,7 @@ mod cut_plan {
             let _ = prefix(&p, i)?;
             if let Some(b) = n.batch {
                 if let Some(piece) = p.pieces.get(&b) {
-                    check_cert(&p, b, &piece.certificate)?;
+                    check_cert(&p, b, piece.certificate.as_ref().unwrap())?;
                 } else {
                     source.check_planned_exports(&p, b)?;
                 }
