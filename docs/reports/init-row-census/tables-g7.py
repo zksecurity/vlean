@@ -171,12 +171,18 @@ def main():
     print("### RAM and dependency closure\n")
     partial = bool(s["cost_unmeasured"])
     for key,label in [("decimal_ram","Decimal GB"),("ram","Binary GiB")]:
-        headers = [label, "Largest measured unit", "Units", "Local names", "Closed names"]
+        headers = [label, "Largest by cells", "Largest by rule rows", "Units", "Local names", "Closed names"]
         fields = ["units","names","closed_names"]
         if partial:
             headers.extend(["Modeled units", "Modeled names", "Modeled closed names"])
             fields.extend(["modeled_units", "modeled_names", "modeled_closed_names"])
-        table(headers, ((r["budget"],r["largest"],*(number(r[f]) for f in fields)) for r in s[key]))
+        output = []
+        for r in s[key]:
+            capacity = r["budget"] * (10**9 if key == "decimal_ram" else 2**30)
+            eligible = (u for u in units.values() if u["ceilings_ok"] and u["estimated_k_mib"]*2**20 <= capacity)
+            largest_rows = max(eligible, key=lambda u:u["rule_rows"], default={}).get("index", "—")
+            output.append((r["budget"],r["largest"],largest_rows,*(number(r[f]) for f in fields)))
+        table(headers, output)
     if partial:
         print("Modeled columns include unvisited layouts estimated by the G7 regression, "
               "conditional on their ceiling checks.\n")

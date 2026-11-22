@@ -123,23 +123,23 @@ The table includes the top 30 by measured cells and any additional units among t
 
 ### RAM and dependency closure
 
-| Decimal GB | Largest measured unit | Units | Local names | Closed names |
-|---|---|---|---|---|
-| 30 | 22541 | 58,539 | 59,971 | 56,421 |
-| 64 | 4411 | 58,546 | 59,978 | 59,977 |
-| 128 | 4411 | 58,546 | 59,978 | 59,977 |
-| 192 | 4411 | 58,546 | 59,978 | 59,977 |
-| 256 | 4411 | 58,546 | 59,978 | 59,977 |
-| 512 | 4411 | 58,546 | 59,978 | 59,977 |
+| Decimal GB | Largest by cells | Largest by rule rows | Units | Local names | Closed names |
+|---|---|---|---|---|---|
+| 30 | 22541 | 46374 | 58,539 | 59,971 | 56,421 |
+| 64 | 4411 | 4411 | 58,546 | 59,978 | 59,977 |
+| 128 | 4411 | 4411 | 58,546 | 59,978 | 59,977 |
+| 192 | 4411 | 4411 | 58,546 | 59,978 | 59,977 |
+| 256 | 4411 | 4411 | 58,546 | 59,978 | 59,977 |
+| 512 | 4411 | 4411 | 58,546 | 59,978 | 59,977 |
 
-| Binary GiB | Largest measured unit | Units | Local names | Closed names |
-|---|---|---|---|---|
-| 30 | 4400 | 58,540 | 59,972 | 56,429 |
-| 64 | 4411 | 58,546 | 59,978 | 59,977 |
-| 128 | 4411 | 58,546 | 59,978 | 59,977 |
-| 192 | 4411 | 58,546 | 59,978 | 59,977 |
-| 256 | 4411 | 58,546 | 59,978 | 59,977 |
-| 512 | 4411 | 58,546 | 59,978 | 59,977 |
+| Binary GiB | Largest by cells | Largest by rule rows | Units | Local names | Closed names |
+|---|---|---|---|---|---|
+| 30 | 4400 | 46374 | 58,540 | 59,972 | 56,429 |
+| 64 | 4411 | 4411 | 58,546 | 59,978 | 59,977 |
+| 128 | 4411 | 4411 | 58,546 | 59,978 | 59,977 |
+| 192 | 4411 | 4411 | 58,546 | 59,978 | 59,977 |
+| 256 | 4411 | 4411 | 58,546 | 59,978 | 59,977 |
+| 512 | 4411 | 4411 | 58,546 | 59,978 | 59,977 |
 
 Every RAM estimate uses 1,700 MiB plus 112 bytes per padded cell. The closed columns require every recorded dependency to fit individually. The rows and members for any decimal capacity can be enumerated with `tables-g7.py --names 192`, adding `--closed` and/or `--modeled` as needed. Add `--blocked` for the complementary names and each unit responsible.
 
