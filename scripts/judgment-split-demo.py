@@ -922,6 +922,9 @@ def count_census(census, old_units, old_graph, outcomes, evidenced, design, cali
         groups = packing(population,graph,old_units,work,packed_scale,single_scale,
                          memory_mib=memory_mib,row_limit=row_limit)
         cost = estimate_cost(groups,calibration["seconds_per_prune"])
+        cost["maximum_piece_cells"] = max(c for batch in groups for c in batch["cells"])
+        cost["maximum_estimated_mib"] = 1700 + math.ceil(cost["maximum_piece_cells"]*112/1048576)
+        assert cost["maximum_estimated_mib"] <= memory_mib
         cost["extra_planning_hours"] = (per_unit*len(population)+extra_recording+cut_seconds)/3600
         cost["cut_seconds"] = cut_seconds
         cost["extra_recording_seconds"] = extra_recording
@@ -932,10 +935,21 @@ def count_census(census, old_units, old_graph, outcomes, evidenced, design, cali
     high = forecast(design["seed"]+2,192*1024,None,allowed)
     decimal_high = forecast(design["seed"]+2,192*10**9//2**20,None,allowed)
     draws = []
+    decimal_draws = []
     for k in range(1,31):
         _, failed = posterior[(2*k-1)*len(posterior)//60]
         population = {i for i,m in masks.items() if m >= 0 and not m & failed}
         draws.append(forecast(k,MEMORY,250000,population))
+        decimal_draws.append(forecast(k,192*10**9//2**20,None,population))
+
+    def cost_range(draws):
+        proofs = [c["proofs"] for c in draws]
+        proving = sorted(c["proving_hours"] for c in draws)
+        wall = sorted(c["end_to_end_hours"] for c in draws)
+        return dict(proof_count_range=[min(proofs),max(proofs)],
+                    proving_hours_range=[proving[1],proving[-2]],
+                    end_to_end_range=[wall[1],wall[-2]])
+
     result = dict(input_sha256=binary_identity(census),g6_packing_percent=packed_scale,
                   g6_singleton_percent=single_scale,locally_measured_whole=len(measured),
                   reused_local_fits=len(prior_fits.keys()-measured), modeled_local_fits=len(modeled),
@@ -947,10 +961,7 @@ def count_census(census, old_units, old_graph, outcomes, evidenced, design, cali
                   cost=cost,high_memory_cost=high,decimal_192gb_cost=decimal_high,extra_recording_seconds=cost["extra_recording_seconds"],
                   projection_end_to_end_hours=cost["end_to_end_hours"],
                   high_memory_end_to_end_hours=high["end_to_end_hours"],
-                  proof_count_range=[min(c["proofs"] for c in draws),max(c["proofs"] for c in draws)],
-                  proving_hours_range=[sorted(c["proving_hours"] for c in draws)[k] for k in (1,-2)],
-                  end_to_end_range=[sorted(c["end_to_end_hours"]
-                                          for c in draws)[k] for k in (1,-2)])
+                  decimal_192gb_range=cost_range(decimal_draws), **cost_range(draws))
     if check:
         if read(output)!=result:
             raise ValueError("G7 forecast differs from archived count")
