@@ -109,7 +109,12 @@
     "kind": "theorem",
     "rows": 940481,
     "cells": 241289956,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 63.621380218013655,
+    "pieces": 9,
+    "largest_rows": 150000,
+    "largest_cells": 70672292,
+    "modeled_upper_mib": 9249
   },
   {
     "index": 4400,
@@ -117,7 +122,12 @@
     "kind": "theorem",
     "rows": 897606,
     "cells": 264377332,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 60.28539004496997,
+    "pieces": 8,
+    "largest_rows": 150000,
+    "largest_cells": 72473948,
+    "modeled_upper_mib": 9442
   },
   {
     "index": 41059,
@@ -125,7 +135,12 @@
     "kind": "theorem",
     "rows": 764528,
     "cells": 225448522,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 49.118720296013635,
+    "pieces": 7,
+    "largest_rows": 149996,
+    "largest_cells": 63236864,
+    "modeled_upper_mib": 8455
   },
   {
     "index": 4413,
@@ -133,7 +148,12 @@
     "kind": "theorem",
     "rows": 687063,
     "cells": 225079068,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 46.649792014970444,
+    "pieces": 7,
+    "largest_rows": 149997,
+    "largest_cells": 61768774,
+    "modeled_upper_mib": 8298
   },
   {
     "index": 55057,
@@ -141,7 +161,12 @@
     "kind": "theorem",
     "rows": 684460,
     "cells": 219817366,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 44.98743833997287,
+    "pieces": 6,
+    "largest_rows": 149997,
+    "largest_cells": 70769776,
+    "modeled_upper_mib": 9260
   },
   {
     "index": 17090,
@@ -149,7 +174,12 @@
     "kind": "theorem",
     "rows": 616666,
     "cells": 221926780,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 39.141869468963705,
+    "pieces": 6,
+    "largest_rows": 150000,
+    "largest_cells": 63257054,
+    "modeled_upper_mib": 8457
   },
   {
     "index": 22538,
@@ -157,7 +187,12 @@
     "kind": "theorem",
     "rows": 591664,
     "cells": 213454938,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 36.10009259398794,
+    "pieces": 5,
+    "largest_rows": 150000,
+    "largest_cells": 62884076,
+    "modeled_upper_mib": 8417
   },
   {
     "index": 41057,
@@ -165,7 +200,12 @@
     "kind": "theorem",
     "rows": 591484,
     "cells": 212068794,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 39.237383870990016,
+    "pieces": 6,
+    "largest_rows": 150000,
+    "largest_cells": 63416644,
+    "modeled_upper_mib": 8474
   },
   {
     "index": 17750,
@@ -173,7 +213,12 @@
     "kind": "theorem",
     "rows": 562924,
     "cells": 135662682,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 35.45156549796229,
+    "pieces": 5,
+    "largest_rows": 149990,
+    "largest_cells": 61535368,
+    "modeled_upper_mib": 8273
   },
   {
     "index": 17731,
@@ -181,7 +226,12 @@
     "kind": "theorem",
     "rows": 543142,
     "cells": 134329210,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 36.06331119197421,
+    "pieces": 5,
+    "largest_rows": 150000,
+    "largest_cells": 63427292,
+    "modeled_upper_mib": 8475
   },
   {
     "index": 22540,
@@ -189,7 +239,12 @@
     "kind": "theorem",
     "rows": 540750,
     "cells": 134073370,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 33.89039136801148,
+    "pieces": 5,
+    "largest_rows": 149990,
+    "largest_cells": 61721760,
+    "modeled_upper_mib": 8293
   },
   {
     "index": 18394,
@@ -197,7 +252,12 @@
     "kind": "theorem",
     "rows": 537989,
     "cells": 134167602,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 29.586097941966727,
+    "pieces": 5,
+    "largest_rows": 149988,
+    "largest_cells": 58336260,
+    "modeled_upper_mib": 7931
   },
   {
     "index": 42372,
@@ -205,7 +265,12 @@
     "kind": "theorem",
     "rows": 535459,
     "cells": 140225998,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 34.82284683798207,
+    "pieces": 5,
+    "largest_rows": 149993,
+    "largest_cells": 72033094,
+    "modeled_upper_mib": 9394
   },
   {
     "index": 46383,
@@ -213,7 +278,12 @@
     "kind": "theorem",
     "rows": 492759,
     "cells": 128489044,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 31.30840383504983,
+    "pieces": 5,
+    "largest_rows": 150000,
+    "largest_cells": 60529708,
+    "modeled_upper_mib": 8166
   },
   {
     "index": 4005,
@@ -221,7 +291,12 @@
     "kind": "theorem",
     "rows": 490354,
     "cells": 126579356,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 31.244508487987332,
+    "pieces": 5,
+    "largest_rows": 149962,
+    "largest_cells": 63144880,
+    "modeled_upper_mib": 8445
   },
   {
     "index": 4412,
@@ -229,7 +304,12 @@
     "kind": "theorem",
     "rows": 475618,
     "cells": 121657148,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 29.23614431999158,
+    "pieces": 5,
+    "largest_rows": 149988,
+    "largest_cells": 61742558,
+    "modeled_upper_mib": 8295
   },
   {
     "index": 29513,
@@ -237,7 +317,12 @@
     "kind": "theorem",
     "rows": 475386,
     "cells": 127599702,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 19.729257387982216,
+    "pieces": 4,
+    "largest_rows": 149988,
+    "largest_cells": 41636538,
+    "modeled_upper_mib": 6148
   },
   {
     "index": 17751,
@@ -245,7 +330,12 @@
     "kind": "theorem",
     "rows": 457880,
     "cells": 120574618,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 27.78596974001266,
+    "pieces": 4,
+    "largest_rows": 150000,
+    "largest_cells": 63141550,
+    "modeled_upper_mib": 8445
   },
   {
     "index": 29806,
@@ -253,7 +343,12 @@
     "kind": "theorem",
     "rows": 450032,
     "cells": 120287018,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 26.9139241540106,
+    "pieces": 4,
+    "largest_rows": 149993,
+    "largest_cells": 60535272,
+    "modeled_upper_mib": 8166
   },
   {
     "index": 53431,
@@ -261,7 +356,12 @@
     "kind": "theorem",
     "rows": 432398,
     "cells": 119098488,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 26.35014803503873,
+    "pieces": 4,
+    "largest_rows": 149997,
+    "largest_cells": 60260684,
+    "modeled_upper_mib": 8137
   },
   {
     "index": 57447,
@@ -269,7 +369,12 @@
     "kind": "theorem",
     "rows": 420279,
     "cells": 121148386,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 25.376208833011333,
+    "pieces": 4,
+    "largest_rows": 150000,
+    "largest_cells": 60464150,
+    "modeled_upper_mib": 8159
   },
   {
     "index": 50469,
@@ -277,7 +382,12 @@
     "kind": "theorem",
     "rows": 414025,
     "cells": 119105260,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 25.948996738996357,
+    "pieces": 4,
+    "largest_rows": 149996,
+    "largest_cells": 60338720,
+    "modeled_upper_mib": 8145
   },
   {
     "index": 56419,
@@ -285,7 +395,12 @@
     "kind": "theorem",
     "rows": 410002,
     "cells": 119104990,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 26.23373678000644,
+    "pieces": 4,
+    "largest_rows": 150000,
+    "largest_cells": 60348106,
+    "modeled_upper_mib": 8146
   },
   {
     "index": 47830,
@@ -293,7 +408,12 @@
     "kind": "theorem",
     "rows": 398388,
     "cells": 119294626,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 24.378709954966325,
+    "pieces": 4,
+    "largest_rows": 149925,
+    "largest_cells": 60849744,
+    "modeled_upper_mib": 8200
   },
   {
     "index": 19343,
@@ -301,7 +421,12 @@
     "kind": "theorem",
     "rows": 377084,
     "cells": 113066282,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 21.626357515982818,
+    "pieces": 3,
+    "largest_rows": 149989,
+    "largest_cells": 60606564,
+    "modeled_upper_mib": 8174
   },
   {
     "index": 7993,
@@ -309,7 +434,12 @@
     "kind": "theorem",
     "rows": 375865,
     "cells": 118489464,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 22.33220792899374,
+    "pieces": 3,
+    "largest_rows": 149971,
+    "largest_cells": 60475034,
+    "modeled_upper_mib": 8160
   },
   {
     "index": 3566,
@@ -317,7 +447,12 @@
     "kind": "theorem",
     "rows": 371708,
     "cells": 113449684,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 22.522414795006625,
+    "pieces": 3,
+    "largest_rows": 149996,
+    "largest_cells": 62718410,
+    "modeled_upper_mib": 8400
   },
   {
     "index": 31770,
@@ -325,7 +460,12 @@
     "kind": "theorem",
     "rows": 368236,
     "cells": 119478512,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 22.251649970014114,
+    "pieces": 3,
+    "largest_rows": 149942,
+    "largest_cells": 60433544,
+    "modeled_upper_mib": 8155
   },
   {
     "index": 38098,
@@ -333,7 +473,12 @@
     "kind": "theorem",
     "rows": 362090,
     "cells": 117710242,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 22.127490359998774,
+    "pieces": 3,
+    "largest_rows": 150000,
+    "largest_cells": 60068926,
+    "modeled_upper_mib": 8117
   },
   {
     "index": 57891,
@@ -341,7 +486,12 @@
     "kind": "theorem",
     "rows": 347369,
     "cells": 113495202,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 20.033532320987433,
+    "pieces": 3,
+    "largest_rows": 149985,
+    "largest_cells": 60253162,
+    "modeled_upper_mib": 8136
   },
   {
     "index": 57890,
@@ -349,7 +499,12 @@
     "kind": "theorem",
     "rows": 345630,
     "cells": 113495202,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 20.121708779013716,
+    "pieces": 3,
+    "largest_rows": 150000,
+    "largest_cells": 60249802,
+    "modeled_upper_mib": 8136
   },
   {
     "index": 57900,
@@ -357,7 +512,12 @@
     "kind": "theorem",
     "rows": 336103,
     "cells": 113350354,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 19.257761850953102,
+    "pieces": 3,
+    "largest_rows": 149998,
+    "largest_cells": 60476950,
+    "modeled_upper_mib": 8160
   },
   {
     "index": 46029,
@@ -365,7 +525,12 @@
     "kind": "theorem",
     "rows": 335537,
     "cells": 112392836,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 19.48557926999638,
+    "pieces": 3,
+    "largest_rows": 150000,
+    "largest_cells": 60203168,
+    "modeled_upper_mib": 8131
   },
   {
     "index": 23899,
@@ -373,7 +538,12 @@
     "kind": "theorem",
     "rows": 334040,
     "cells": 117165788,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 19.998807339987252,
+    "pieces": 3,
+    "largest_rows": 149988,
+    "largest_cells": 59967476,
+    "modeled_upper_mib": 8106
   },
   {
     "index": 46027,
@@ -381,7 +551,12 @@
     "kind": "theorem",
     "rows": 328411,
     "cells": 115315180,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 20.299681819044054,
+    "pieces": 3,
+    "largest_rows": 149992,
+    "largest_cells": 60303192,
+    "modeled_upper_mib": 8142
   },
   {
     "index": 46373,
@@ -389,7 +564,12 @@
     "kind": "theorem",
     "rows": 327359,
     "cells": 110420344,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 19.436038682993967,
+    "pieces": 3,
+    "largest_rows": 149999,
+    "largest_cells": 60516006,
+    "modeled_upper_mib": 8164
   },
   {
     "index": 57901,
@@ -397,7 +577,12 @@
     "kind": "theorem",
     "rows": 326621,
     "cells": 113353754,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 19.482821768033318,
+    "pieces": 3,
+    "largest_rows": 150000,
+    "largest_cells": 60022226,
+    "modeled_upper_mib": 8112
   },
   {
     "index": 34439,
@@ -405,7 +590,12 @@
     "kind": "theorem",
     "rows": 326593,
     "cells": 112365588,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 19.779446378001012,
+    "pieces": 3,
+    "largest_rows": 149984,
+    "largest_cells": 60058684,
+    "modeled_upper_mib": 8115
   },
   {
     "index": 46025,
@@ -413,7 +603,12 @@
     "kind": "theorem",
     "rows": 324512,
     "cells": 115313246,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 19.78951023000991,
+    "pieces": 3,
+    "largest_rows": 150000,
+    "largest_cells": 59982728,
+    "modeled_upper_mib": 8107
   },
   {
     "index": 18766,
@@ -421,7 +616,12 @@
     "kind": "theorem",
     "rows": 318183,
     "cells": 113124878,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 19.647621903044637,
+    "pieces": 3,
+    "largest_rows": 149995,
+    "largest_cells": 60634952,
+    "modeled_upper_mib": 8177
   },
   {
     "index": 7851,
@@ -429,7 +629,12 @@
     "kind": "theorem",
     "rows": 318179,
     "cells": 122343698,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 18.880797673016787,
+    "pieces": 3,
+    "largest_rows": 149955,
+    "largest_cells": 61673226,
+    "modeled_upper_mib": 8288
   },
   {
     "index": 43102,
@@ -437,7 +642,12 @@
     "kind": "theorem",
     "rows": 317382,
     "cells": 113124878,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 20.021563721995335,
+    "pieces": 3,
+    "largest_rows": 149886,
+    "largest_cells": 60647712,
+    "modeled_upper_mib": 8178
   },
   {
     "index": 57903,
@@ -445,7 +655,12 @@
     "kind": "theorem",
     "rows": 315437,
     "cells": 112433178,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 18.673568447004072,
+    "pieces": 3,
+    "largest_rows": 149998,
+    "largest_cells": 59838478,
+    "modeled_upper_mib": 8092
   },
   {
     "index": 27853,
@@ -453,7 +668,12 @@
     "kind": "theorem",
     "rows": 309787,
     "cells": 109894988,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 18.446883636002894,
+    "pieces": 3,
+    "largest_rows": 149981,
+    "largest_cells": 60244456,
+    "modeled_upper_mib": 8135
   },
   {
     "index": 57895,
@@ -461,7 +681,12 @@
     "kind": "theorem",
     "rows": 307822,
     "cells": 110081930,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 18.022503366984893,
+    "pieces": 3,
+    "largest_rows": 149996,
+    "largest_cells": 59820268,
+    "modeled_upper_mib": 8090
   },
   {
     "index": 25227,
@@ -469,7 +694,12 @@
     "kind": "theorem",
     "rows": 304998,
     "cells": 109648946,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 18.708708315039985,
+    "pieces": 3,
+    "largest_rows": 149985,
+    "largest_cells": 62790104,
+    "modeled_upper_mib": 8407
   },
   {
     "index": 41517,
@@ -477,7 +707,12 @@
     "kind": "theorem",
     "rows": 304006,
     "cells": 110375234,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 18.116306055977475,
+    "pieces": 3,
+    "largest_rows": 149966,
+    "largest_cells": 60251656,
+    "modeled_upper_mib": 8136
   },
   {
     "index": 48847,
@@ -485,7 +720,12 @@
     "kind": "theorem",
     "rows": 302213,
     "cells": 110262984,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 18.688853706989903,
+    "pieces": 3,
+    "largest_rows": 149988,
+    "largest_cells": 60334770,
+    "modeled_upper_mib": 8145
   },
   {
     "index": 15266,
@@ -493,7 +733,12 @@
     "kind": "theorem",
     "rows": 298066,
     "cells": 112377678,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 18.927930932026356,
+    "pieces": 3,
+    "largest_rows": 149999,
+    "largest_cells": 60624278,
+    "modeled_upper_mib": 8176
   },
   {
     "index": 57893,
@@ -501,7 +746,12 @@
     "kind": "theorem",
     "rows": 295624,
     "cells": 103480906,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 16.928860518033616,
+    "pieces": 3,
+    "largest_rows": 149977,
+    "largest_cells": 59806020,
+    "modeled_upper_mib": 8088
   },
   {
     "index": 45990,
@@ -509,7 +759,12 @@
     "kind": "theorem",
     "rows": 294234,
     "cells": 112377678,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 18.327779402025044,
+    "pieces": 3,
+    "largest_rows": 150000,
+    "largest_cells": 60658678,
+    "modeled_upper_mib": 8180
   },
   {
     "index": 57896,
@@ -517,7 +772,12 @@
     "kind": "theorem",
     "rows": 292096,
     "cells": 101046154,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 16.807890691037755,
+    "pieces": 3,
+    "largest_rows": 149980,
+    "largest_cells": 59810692,
+    "modeled_upper_mib": 8089
   },
   {
     "index": 7226,
@@ -525,7 +785,12 @@
     "kind": "theorem",
     "rows": 291420,
     "cells": 106842586,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 17.41614289395511,
+    "pieces": 3,
+    "largest_rows": 150000,
+    "largest_cells": 60204706,
+    "modeled_upper_mib": 8131
   },
   {
     "index": 9622,
@@ -533,7 +798,12 @@
     "kind": "theorem",
     "rows": 290113,
     "cells": 112381368,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 17.20307396404678,
+    "pieces": 3,
+    "largest_rows": 150000,
+    "largest_cells": 60608864,
+    "modeled_upper_mib": 8174
   },
   {
     "index": 29510,
@@ -541,7 +811,12 @@
     "kind": "theorem",
     "rows": 289327,
     "cells": 109569362,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 17.040646551991813,
+    "pieces": 3,
+    "largest_rows": 149970,
+    "largest_cells": 63114852,
+    "modeled_upper_mib": 8442
   },
   {
     "index": 41276,
@@ -549,7 +824,12 @@
     "kind": "theorem",
     "rows": 285287,
     "cells": 100601450,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 16.6075253750314,
+    "pieces": 3,
+    "largest_rows": 150000,
+    "largest_cells": 60027680,
+    "modeled_upper_mib": 8112
   },
   {
     "index": 57892,
@@ -557,7 +837,12 @@
     "kind": "theorem",
     "rows": 284848,
     "cells": 68085810,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 16.518726801965386,
+    "pieces": 3,
+    "largest_rows": 149989,
+    "largest_cells": 60057910,
+    "modeled_upper_mib": 8115
   },
   {
     "index": 14937,
@@ -565,7 +850,12 @@
     "kind": "theorem",
     "rows": 283506,
     "cells": 123233200,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 15.946696443017572,
+    "pieces": 2,
+    "largest_rows": 142866,
+    "largest_cells": 58640888,
+    "modeled_upper_mib": 7964
   },
   {
     "index": 19333,
@@ -573,7 +863,12 @@
     "kind": "theorem",
     "rows": 282841,
     "cells": 105965910,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 16.506532086001243,
+    "pieces": 3,
+    "largest_rows": 149989,
+    "largest_cells": 60264894,
+    "modeled_upper_mib": 8137
   },
   {
     "index": 17771,
@@ -581,7 +876,12 @@
     "kind": "theorem",
     "rows": 282139,
     "cells": 100557262,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 16.322357105033007,
+    "pieces": 3,
+    "largest_rows": 149988,
+    "largest_cells": 60460518,
+    "modeled_upper_mib": 8158
   },
   {
     "index": 3949,
@@ -589,7 +889,12 @@
     "kind": "theorem",
     "rows": 280308,
     "cells": 67678930,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 16.0894924980239,
+    "pieces": 3,
+    "largest_rows": 149985,
+    "largest_cells": 59713878,
+    "modeled_upper_mib": 8079
   },
   {
     "index": 22539,
@@ -597,7 +902,12 @@
     "kind": "theorem",
     "rows": 278865,
     "cells": 73815994,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 16.14501689199824,
+    "pieces": 3,
+    "largest_rows": 150000,
+    "largest_cells": 60257538,
+    "modeled_upper_mib": 8137
   },
   {
     "index": 17607,
@@ -605,7 +915,12 @@
     "kind": "theorem",
     "rows": 277140,
     "cells": 67538304,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 16.615824690961745,
+    "pieces": 3,
+    "largest_rows": 149993,
+    "largest_cells": 60441386,
+    "modeled_upper_mib": 8156
   },
   {
     "index": 28084,
@@ -613,7 +928,12 @@
     "kind": "theorem",
     "rows": 275394,
     "cells": 65080974,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 15.92884014500305,
+    "pieces": 3,
+    "largest_rows": 149983,
+    "largest_cells": 60962504,
+    "modeled_upper_mib": 8212
   },
   {
     "index": 17648,
@@ -621,7 +941,12 @@
     "kind": "theorem",
     "rows": 273795,
     "cells": 68094708,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 17.225261843006592,
+    "pieces": 3,
+    "largest_rows": 149995,
+    "largest_cells": 60296968,
+    "modeled_upper_mib": 8141
   },
   {
     "index": 51273,
@@ -629,7 +954,12 @@
     "kind": "theorem",
     "rows": 272562,
     "cells": 103493684,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 16.179937018023338,
+    "pieces": 3,
+    "largest_rows": 149940,
+    "largest_cells": 60629912,
+    "modeled_upper_mib": 8176
   },
   {
     "index": 36645,
@@ -637,7 +967,12 @@
     "kind": "theorem",
     "rows": 271151,
     "cells": 66734218,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 15.609603471995797,
+    "pieces": 3,
+    "largest_rows": 150000,
+    "largest_cells": 55237924,
+    "modeled_upper_mib": 7601
   },
   {
     "index": 19342,
@@ -645,7 +980,12 @@
     "kind": "theorem",
     "rows": 268846,
     "cells": 63868450,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 14.93107372598024,
+    "pieces": 3,
+    "largest_rows": 149969,
+    "largest_cells": 57625386,
+    "modeled_upper_mib": 7856
   },
   {
     "index": 41515,
@@ -653,7 +993,12 @@
     "kind": "theorem",
     "rows": 266504,
     "cells": 64875042,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 15.726385789981578,
+    "pieces": 3,
+    "largest_rows": 149941,
+    "largest_cells": 61152296,
+    "modeled_upper_mib": 8232
   },
   {
     "index": 57898,
@@ -661,7 +1006,12 @@
     "kind": "theorem",
     "rows": 266343,
     "cells": 67830994,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 15.761292588955257,
+    "pieces": 3,
+    "largest_rows": 149932,
+    "largest_cells": 63477872,
+    "modeled_upper_mib": 8481
   },
   {
     "index": 9987,
@@ -669,7 +1019,12 @@
     "kind": "theorem",
     "rows": 266026,
     "cells": 65214822,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 15.652799931005575,
+    "pieces": 3,
+    "largest_rows": 149978,
+    "largest_cells": 61375298,
+    "modeled_upper_mib": 8256
   },
   {
     "index": 28076,
@@ -677,7 +1032,12 @@
     "kind": "theorem",
     "rows": 265760,
     "cells": 68253164,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 16.188709523994476,
+    "pieces": 3,
+    "largest_rows": 149987,
+    "largest_cells": 62992222,
+    "modeled_upper_mib": 8429
   },
   {
     "index": 5747,
@@ -685,7 +1045,12 @@
     "kind": "theorem",
     "rows": 263907,
     "cells": 64073090,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 14.377802594972309,
+    "pieces": 2,
+    "largest_rows": 149946,
+    "largest_cells": 57165678,
+    "modeled_upper_mib": 7806
   },
   {
     "index": 45527,
@@ -693,7 +1058,12 @@
     "kind": "theorem",
     "rows": 263838,
     "cells": 68252468,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 15.399699737958144,
+    "pieces": 3,
+    "largest_rows": 149984,
+    "largest_cells": 60085908,
+    "modeled_upper_mib": 8118
   },
   {
     "index": 51274,
@@ -701,7 +1071,12 @@
     "kind": "theorem",
     "rows": 263603,
     "cells": 65083092,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 14.8289192210068,
+    "pieces": 2,
+    "largest_rows": 150000,
+    "largest_cells": 60279712,
+    "modeled_upper_mib": 8139
   },
   {
     "index": 27682,
@@ -709,7 +1084,12 @@
     "kind": "theorem",
     "rows": 263455,
     "cells": 71204962,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 14.204426676034927,
+    "pieces": 2,
+    "largest_rows": 149994,
+    "largest_cells": 56928762,
+    "modeled_upper_mib": 7781
   },
   {
     "index": 34697,
@@ -717,7 +1097,12 @@
     "kind": "theorem",
     "rows": 263274,
     "cells": 64246442,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 14.70040362101281,
+    "pieces": 2,
+    "largest_rows": 149971,
+    "largest_cells": 55967676,
+    "modeled_upper_mib": 7678
   },
   {
     "index": 18153,
@@ -725,7 +1110,12 @@
     "kind": "theorem",
     "rows": 261432,
     "cells": 67724626,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 14.366819872986525,
+    "pieces": 2,
+    "largest_rows": 149991,
+    "largest_cells": 55970968,
+    "modeled_upper_mib": 7679
   },
   {
     "index": 13577,
@@ -733,7 +1123,12 @@
     "kind": "theorem",
     "rows": 259894,
     "cells": 64525604,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 14.772443750000093,
+    "pieces": 2,
+    "largest_rows": 149981,
+    "largest_cells": 60558902,
+    "modeled_upper_mib": 8169
   },
   {
     "index": 17656,
@@ -741,7 +1136,12 @@
     "kind": "theorem",
     "rows": 258815,
     "cells": 64190658,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 14.484007755992934,
+    "pieces": 2,
+    "largest_rows": 149909,
+    "largest_cells": 60546088,
+    "modeled_upper_mib": 8168
   },
   {
     "index": 42528,
@@ -749,7 +1149,12 @@
     "kind": "theorem",
     "rows": 257456,
     "cells": 64169516,
-    "status": "not attempted"
+    "status": "plan found",
+    "seconds": 14.424095229012892,
+    "pieces": 2,
+    "largest_rows": 149980,
+    "largest_cells": 60509006,
+    "modeled_upper_mib": 8164
   },
   {
     "index": 38970,
@@ -757,7 +1162,9 @@
     "kind": "theorem",
     "rows": 254034,
     "cells": 63851450,
-    "status": "not attempted"
+    "status": "no plan found",
+    "seconds": 7.267010754963849,
+    "reason": "deadline"
   },
   {
     "index": 38992,
