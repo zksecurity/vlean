@@ -70,9 +70,9 @@ The K ceiling is 2^24 rows per table and 2^35 stacked cells. The lifted
 interaction count must stay below 2,013,265,921 and satisfy the VK's trace-height
 constraints. Section 8's small preset describes an earlier correctness test.
 The production constructors select the SDK presets above.
-[Planner](../../../crates/vlean-plan/src/pipeline.rs),
-[Link](../../../crates/vlean-link/src/lib.rs),
-[Join](../../../crates/vlean-join/src/lib.rs),
+[Planner K key generation](../../../crates/vlean-plan/src/pipeline.rs#L236),
+[Link engine](../../../crates/vlean-link/src/lib.rs#L124),
+[Join key generation](../../../crates/vlean-join/src/lib.rs#L175),
 [VK measurements](../g3-keys.json).
 
 ## G7 recorder checks

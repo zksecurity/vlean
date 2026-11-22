@@ -114,7 +114,9 @@ def main():
     table(("Population","Names","99% GiB / GB","99.9% GiB / GB","100% GiB / GB"),
           [threshold("Measured closures", s["measured_closure_names"],s["closure_threshold_mib"]),
            threshold("Modeled local",s["local_thresholds"]["names"],s["local_thresholds"]["mib"]),
-           threshold("Modeled closures",s["closed_thresholds"]["names"],s["closed_thresholds"]["mib"])])
+           threshold("Modeled closures",s["closed_thresholds"]["names"],s["closed_thresholds"]["mib"]),
+           threshold("Maximum-residual local",s["upper_local_thresholds"]["names"],s["upper_local_thresholds"]["mib"]),
+           threshold("Maximum-residual closures",s["upper_closed_thresholds"]["names"],s["upper_closed_thresholds"]["mib"])])
     print("### Unrecorded units\n")
     failed = list(stream(data / "blocked.ndjson.gz"))
     if failed:

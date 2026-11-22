@@ -154,6 +154,7 @@ def main(raw, out):
         residual = max(y-(a+b*x) for x,y in sample)
         regressions[large] = dict(n=len(sample), intercept=a, slope=b, max_log_residual=residual)
     model_memory = {}
+    upper_memory = {}
     for u in units:
         n,i = u["rule_rows"],u["index"]
         cells = u["padded_cells"]
@@ -166,6 +167,13 @@ def main(raw, out):
         m = u["modeled_local_mib"] if cells and u["ceilings_ok"] is not False else math.inf
         model_memory[i] = max([m]+[model_memory[d] for d in u["dependencies"]])
         u["modeled_closure_mib"] = model_memory[i] if math.isfinite(model_memory[i]) else None
+        upper_cells = u.get("max_residual_cells", cells)
+        upper = 1700 + math.ceil(upper_cells*112/1048576) if upper_cells else math.inf
+        if u["ceilings_ok"] is False:
+            upper = math.inf
+        upper_memory[i] = max([upper]+[upper_memory[d] for d in u["dependencies"]])
+        u["upper_local_mib"] = upper if math.isfinite(upper) else None
+        u["upper_closure_mib"] = upper_memory[i] if math.isfinite(upper_memory[i]) else None
     write_gzip(out / "units.ndjson.gz", units)
     def ram_table(mib_per_unit):
         table = []
@@ -227,6 +235,8 @@ def main(raw, out):
                    closure_threshold_mib=thresholds, measured_closure_names=names,
                    local_thresholds=model_threshold("modeled_local_mib"),
                    closed_thresholds=model_threshold("modeled_closure_mib"),
+                   upper_local_thresholds=model_threshold("upper_local_mib"),
+                   upper_closed_thresholds=model_threshold("upper_closure_mib"),
                    recordable_names=sum(u["members"] for u in recorded),
                    ceiling_failures=[u["index"] for u in recorded if u["ceilings_ok"] is False],
                    failed_layouts=[u["index"] for u in recorded if u["layout_failure"]],
