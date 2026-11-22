@@ -1966,5 +1966,7 @@
       "imports": 259,
       "judgment_imports": 42
     }
-  ]
+  ],
+  "planning_process_rss_kib": 12756944,
+  "planning_invocation_wall_seconds": 738.55
 }
