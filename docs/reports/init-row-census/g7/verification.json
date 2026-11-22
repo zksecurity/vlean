@@ -18,53 +18,53 @@
   "k_samples": {
     "0": {
       "sha256": "d23230af87aa2d7b50c9b158a297e112ae8c1740545967153811a60778bad546",
-      "same_as_original_k_sample": true,
-      "matches_final_census_certificate": true
+      "matches_final_census_certificate": true,
+      "matches_original_seven_sample": true
     },
     "1": {
       "sha256": "03e54ea416817d84bcebd27fedbd5d4c442754115e648086e87516973fa82c2b",
-      "same_as_original_k_sample": true,
-      "matches_final_census_certificate": true
+      "matches_final_census_certificate": true,
+      "matches_original_seven_sample": true
     },
     "2": {
       "sha256": "41812cd74fac2b8b1b4bbb3fbb038c557f6d3f0938e39cadd36505daa07e4b3a",
-      "same_as_original_k_sample": true,
-      "matches_final_census_certificate": true
+      "matches_final_census_certificate": true,
+      "matches_original_seven_sample": true
     },
     "210": {
       "sha256": "4b4941444f0905140234ddfa99e7d8dc278ae3f0c55f75f7d2d144630d14e227",
-      "same_as_original_k_sample": false,
-      "matches_final_census_certificate": true
+      "matches_final_census_certificate": true,
+      "matches_original_seven_sample": null
     },
     "22756": {
       "sha256": "e3b66ebcfa8c0b3fb93b140eb5422349b1fa26f8b8c9a00a211f14e4c5ae77f0",
-      "same_as_original_k_sample": false,
-      "matches_final_census_certificate": true
+      "matches_final_census_certificate": true,
+      "matches_original_seven_sample": null
     },
     "26605": {
       "sha256": "66fc8a51d9f63d9e4533b16cc733900e4c3b248f260f1d1f112a5e23f964a5d1",
-      "same_as_original_k_sample": true,
-      "matches_final_census_certificate": true
+      "matches_final_census_certificate": true,
+      "matches_original_seven_sample": true
     },
     "2715": {
       "sha256": "67cabd7e5da1d4f2048eeacfa13bfbe8b389b0f35f32c84259e63b3d81d0dd7e",
-      "same_as_original_k_sample": false,
-      "matches_final_census_certificate": true
+      "matches_final_census_certificate": true,
+      "matches_original_seven_sample": null
     },
     "3657": {
       "sha256": "729953ea82933dd8246f5ad455c20d3e9d49bde4d2d4bfee51775e75dca7e116",
-      "same_as_original_k_sample": true,
-      "matches_final_census_certificate": true
+      "matches_final_census_certificate": true,
+      "matches_original_seven_sample": true
     },
     "3679": {
       "sha256": "04006c610d370a223daaaa3f1863380cec316ef234f6cf65f718937f9c8d04b5",
-      "same_as_original_k_sample": true,
-      "matches_final_census_certificate": true
+      "matches_final_census_certificate": true,
+      "matches_original_seven_sample": true
     },
     "4055": {
       "sha256": "add7d3764349ba9cd28882f2b0e39a99affeb793992e453f308f48e839774153",
-      "same_as_original_k_sample": true,
-      "matches_final_census_certificate": true
+      "matches_final_census_certificate": true,
+      "matches_original_seven_sample": true
     }
   },
   "final_checks": {
@@ -72,7 +72,102 @@
       "command": "VLEAN_COVERAGE_BINARY=target/g7/bin/vlean-coverage-b4f87b8 python3 docs/reports/init-row-census/test-row-counts.py --record target/g7/standalone-pins",
       "accepted": 6,
       "elapsed_s": 31.177,
-      "scope_peak_bytes": 1127636992
+      "scope_peak_bytes": 1127636992,
+      "driver_commit": "7af4a139c7eb85c0375a4a9bdd50c94bb88a1477",
+      "driver_dirty": true,
+      "input_sha256": "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba",
+      "observations": [
+        {
+          "index": 210,
+          "class": "ok",
+          "rule_rows": 4196,
+          "export_root": [
+            628126101,
+            972813355,
+            106788661,
+            1211814731,
+            1141239845,
+            143830818,
+            263802533,
+            791691214
+          ]
+        },
+        {
+          "index": 2715,
+          "class": "ok",
+          "rule_rows": 11458,
+          "export_root": [
+            235518189,
+            98343847,
+            1706497203,
+            1773774180,
+            57897020,
+            1320892163,
+            1468528297,
+            1957822235
+          ]
+        },
+        {
+          "index": 3657,
+          "class": "ok",
+          "rule_rows": 55702,
+          "export_root": [
+            1307122672,
+            643163436,
+            43117463,
+            1376246479,
+            582988601,
+            481343952,
+            1667657632,
+            765296871
+          ]
+        },
+        {
+          "index": 3679,
+          "class": "ok",
+          "rule_rows": 76950,
+          "export_root": [
+            1638791574,
+            1675616836,
+            148101296,
+            586329177,
+            1282611145,
+            985446016,
+            739777011,
+            1416503868
+          ]
+        },
+        {
+          "index": 4055,
+          "class": "ok",
+          "rule_rows": 2399,
+          "export_root": [
+            1556447782,
+            700568255,
+            85642881,
+            1849474544,
+            1292016296,
+            997911189,
+            1869820929,
+            796696563
+          ]
+        },
+        {
+          "index": 22756,
+          "class": "ok",
+          "rule_rows": 204256,
+          "export_root": [
+            1589187293,
+            1898543260,
+            965916305,
+            389944306,
+            489779261,
+            1448028053,
+            1046206244,
+            11187105
+          ]
+        }
+      ]
     },
     "count_strict_check": {
       "command": "python3 scripts/judgment-split-demo.py --count-strict --check",
