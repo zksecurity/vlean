@@ -32,14 +32,56 @@ def table(headers, records):
     print()
 
 
+def forecasts(data):
+    g7 = json.loads((data / "count.json").read_text())
+    g6 = json.loads((HERE.parent / "judgment-split/count.json").read_text())
+    def interval(point, bounds, decimals=0):
+        return f"{point:,.{decimals}f} ({bounds[0]:,.{decimals}f}–{bounds[1]:,.{decimals}f})"
+    def coverage(label, r):
+        uniform = r["uniform_prior_sensitivity"]
+        return (label, number(r["evidenced"]), number(r["modeled_with_measured_blockers"]),
+                interval(r["projected"], r["conditional_95_predictive_interval"]),
+                interval(uniform["median"], uniform["interval"]), number(r["actually_proved_joined_init"]))
+    print("### Strict coverage and modeled proof cost\n")
+    table(("Run", "Evidence floor", "Model", "Jeffreys median (95%)", "Uniform median (95%)", "Actually proved"),
+          [coverage("G6",g6),coverage("G7",g7)])
+
+    before = g6["projected_cost"]
+    bootstrap = before["stratified_donor_bootstrap"]
+    def before_hours(point, kind):
+        h = bootstrap["hours"][kind]
+        return interval(before[point], [h["second"],h["penultimate"]], 1)
+    rows = [("G6 · 10 GiB / 250k rows", number(before["logical_batches"]),
+             interval(before["proofs"], [bootstrap["proofs"]["minimum"],bootstrap["proofs"]["maximum"]]),
+             before_hours("proving_hours","proving_hours"), before_hours("planning_and_pipeline_hours","end_to_end_hours"))]
+    for label, point, ranges in (("G7 · 10 GiB / 250k rows",g7["cost"],g7),
+                                 ("G7 · 192 GB / RAM only",g7["decimal_192gb_cost"],g7["decimal_192gb_range"])):
+        rows.append((label, number(point["logical_batches"]), interval(point["proofs"],ranges["proof_count_range"]),
+                     interval(point["proving_hours"],ranges["proving_hours_range"],1),
+                     interval(point["end_to_end_hours"],ranges["end_to_end_range"],1)))
+    table(("Scenario", "Logical batches", "Proofs (range)", "Proof-hours (range)", "End-to-end hours (range)"), rows)
+    high = g7["decimal_192gb_cost"]
+    binary = g7["high_memory_cost"]
+    print(f"The two G7 scenarios use the same {g7['projected']:,}-name population. "
+          f"The largest batch in the 192 GB point model uses {high['maximum_piece_cells']:,} padded cells "
+          f"and {high['maximum_estimated_mib']:,} MiB. Using 192 GiB instead gives "
+          f"{binary['proofs']:,} proofs, {binary['proving_hours']:.1f} proof-hours and "
+          f"{binary['end_to_end_hours']:.1f} hours end to end. "
+          "[G6 count](../judgment-split/count.json), [G7 count and scenario inputs](g7/count.json).\n")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", type=Path, default=HERE / "g7")
     parser.add_argument("--names", type=int, metavar="GB", help="list each locally fitting name at this decimal capacity")
     parser.add_argument("--closed", action="store_true", help="require all dependencies to fit")
     parser.add_argument("--modeled", action="store_true", help="include extrapolated layouts")
+    parser.add_argument("--forecast", action="store_true", help="print strict counts and cost scenarios")
     args = parser.parse_args()
     data = args.data
+    if args.forecast:
+        forecasts(data)
+        return
     units = indexed(data / "units.ndjson.gz")
     if args.names is not None:
         field = "closure_mib" if args.closed else "estimated_k_mib"

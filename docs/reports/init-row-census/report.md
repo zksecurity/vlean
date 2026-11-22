@@ -35,7 +35,8 @@ docs/reports/init-row-census/time-largest.py` and `python3
 docs/reports/init-row-census/tables-g7.py`. Run `python3
 scripts/judgment-split-demo.py --count-strict` to compute the strict forecasts,
 then repeat with `--count-strict --check` and `--calibrate-g4 --check` to
-check the saved forecasts and the G4 calibration. Exact layouts contribute to
+check the saved forecasts and the G4 calibration. `tables-g7.py --forecast`
+prints the coverage and proof-cost tables from the archived counts. Exact layouts contribute to
 the measured table. Where traces could not be built, the separate model fits
 log cells against log rows for certificates below and above 100,000 rows.
 Its maximum-residual estimate is an empirical sensitivity case.
