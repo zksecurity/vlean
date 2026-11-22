@@ -46,7 +46,11 @@ fn boundaries(plan: &Plan, i: usize) -> Result<(h::Digest, h::Digest)> {
 }
 fn path(p: &Plan, run: &Path, stage: &str, i: usize) -> Result<PathBuf> {
     Ok(match stage {
-        "certificate" if p.pieces.get(&i).is_some_and(|piece| piece.certificate.is_none()) => {
+        "certificate"
+            if p.pieces
+                .get(&i)
+                .is_some_and(|piece| piece.certificate.is_none()) =>
+        {
             run.join("pieces").join(format!("{i}.bin"))
         }
         "certificate" | "kernel" => {
@@ -308,25 +312,43 @@ fn memory_recovery(b: &Batch) -> String {
     }
 }
 
+fn check_source(src: &Source, p: &Plan, i: usize) -> Result<()> {
+    if let Some(piece) = p.pieces.get(&i) {
+        src.check_exports(
+            &p.batches[i].indices,
+            p.manifest.batches[piece.logical_batch]
+                .iter()
+                .map(|e| Ok(h::to_u32s(&e.core()?)))
+                .collect::<Result<Vec<_>>>()?,
+        )
+    } else {
+        src.check_planned_exports(p, i)
+    }
+}
+
 fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
     let plan = load(run)?;
     let p = &plan;
+    if stage == "piece-certificates" {
+        // The importer metadata and the plan are identical across spooled
+        // pieces. Validate every occurrence sequence and statement in one
+        // bounded process, dropping each witness before reading the next.
+        let src = Source::new(input)?;
+        for (&j, piece) in &p.pieces {
+            if piece.certificate.is_none() {
+                check_source(&src, p, j)?;
+                check_cert(p, j, &read_cert(&path(p, run, "certificate", j)?)?)
+                    .wrap_err_with(|| format!("checking spooled certificate {j}"))?;
+            }
+        }
+        return Ok(false);
+    }
     let dest = path(p, run, stage, i)?;
     match stage {
         "certificate" => {
             let mut src = Source::new(input)?;
             let batch = &p.batches[i];
-            if let Some(piece) = p.pieces.get(&i) {
-                src.check_exports(
-                    &batch.indices,
-                    p.manifest.batches[piece.logical_batch]
-                        .iter()
-                        .map(|e| Ok(h::to_u32s(&e.core()?)))
-                        .collect::<Result<Vec<_>>>()?,
-                )?;
-            } else {
-                src.check_planned_exports(p, i)?;
-            }
+            check_source(&src, p, i)?;
             if dest.exists() && read_cert(&dest).and_then(|c| check_cert(p, i, &c)).is_ok() {
                 return Ok(false);
             }
@@ -551,7 +573,7 @@ pub fn execute(bin: &Path, input: &Path, run: &Path) -> Result<()> {
                 "-p",
                 &format!(
                     "MemoryMax={}M",
-                    if matches!(kind, "kernel" | "certificate") {
+                    if matches!(kind, "kernel" | "certificate" | "piece-certificates") {
                         plan.budget.memory_mib
                     } else {
                         10240
@@ -567,7 +589,7 @@ pub fn execute(bin: &Path, input: &Path, run: &Path) -> Result<()> {
             .arg(kind)
             .arg(i.to_string())
             .status()?;
-        if !status.success() && matches!(kind, "kernel" | "certificate") {
+        if !status.success() && matches!(kind, "kernel" | "certificate" | "piece-certificates") {
             eyre::bail!("{kind} batch {i} failed ({status}). For a memory limit, {} in this run directory, then run again. Verified artifacts with matching statements can be reused", memory_recovery(&plan.batches[i]));
         }
         ensure!(
@@ -577,7 +599,14 @@ pub fn execute(bin: &Path, input: &Path, run: &Path) -> Result<()> {
         );
         Ok(())
     };
-    for stage in ["certificate", "kernel", "link"] {
+    let spooled = |i| plan.pieces.get(&i).is_some_and(|p| p.certificate.is_none());
+    if let Some(first) = (0..plan.batches.len()).find(|&i| spooled(i)) {
+        job("piece-certificates", first)?;
+    }
+    for i in (0..plan.batches.len()).filter(|&i| !spooled(i)) {
+        job("certificate", i)?;
+    }
+    for stage in ["kernel", "link"] {
         for i in 0..plan.batches.len() {
             job(stage, i)?
         }
@@ -599,7 +628,7 @@ pub fn timed_worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<(
     let limit = fs::read_to_string(dir.join("memory.max"))?;
     ensure!(
         limit.trim().parse::<u64>().is_ok_and(|n| n
-            <= if matches!(stage, "kernel" | "certificate") {
+            <= if matches!(stage, "kernel" | "certificate" | "piece-certificates") {
                 load(run).map_or(0, |p| p.budget.memory_mib.saturating_mul(1 << 20))
             } else {
                 10 << 30
