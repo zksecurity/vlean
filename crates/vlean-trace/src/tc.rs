@@ -326,7 +326,7 @@ impl<'a> TypeChecker<'a> {
             for &e in exprs {
                 r.fvb(tc, e)?;
             }
-            let start = r.rules().len();
+            let start = r.scope_mark();
             let result = r.with_judgments(|r| f(r, tc))?;
             r.validate_scopes(tc, start)?;
             Ok(result)

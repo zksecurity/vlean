@@ -336,6 +336,69 @@ impl Batch {
         Materializer::new(env, &self.recording, &self.boundary).finish(&self.exports)
     }
 }
+pub(crate) fn parent_field(rule: &str) -> Option<&'static str> {
+    match rule {
+        "nested-visit-step" | "nested-recursor-rule" => Some("parent"),
+        "red-iota-k" => Some("family_slot"),
+        "defeq-unit" | "check-proj" | "infer-proj" | "red-proj" | "red-proj-string"
+        | "defeq-struct" | "eta-major" | "nested-copy-ctor" | "nested-ctors-step" => Some("c"),
+        _ => None,
+    }
+}
+
+/// Count the witnesses for one simple admission, including the materializer's
+/// unique constructor-parent and digest openings. The environment is consumed:
+/// search caches and the arena need only survive this one diagnostic.
+pub fn count_simple(mut env: Env, boundary: &Boundary, c: ConstInfo) -> R<BTreeMap<String, usize>> {
+    if boundary.get(c.name)?.interface != c {
+        return error("declaration differs from frozen interface");
+    }
+    let name = c.name;
+    let mut r = Recording::for_certificate();
+    r.counts = Some(Default::default());
+    r.admit_declaration(
+        &mut env,
+        c,
+        u64::from(name),
+        Options {
+            unfold_theorems: false,
+        },
+    )?;
+    let counts = r.counts.take().unwrap();
+    let mut histogram = counts.histogram();
+    let mut m = Materializer::new(&env, &r, boundary);
+    m.unfolded
+        .extend(counts.unfolded.iter().map(|&n| u64::from(n)));
+    m.slot(name)?;
+    for &n in &counts.slots {
+        m.slot(n)?;
+    }
+    for &(sort, id, scope) in &counts.fields {
+        match sort {
+            Sort::Expr => {
+                m.expr(id as E, &counts.scopes[scope])?;
+            }
+            Sort::ExprArray => {
+                m.array(id, &counts.scopes[scope], false)?;
+            }
+            _ => (),
+        }
+    }
+    let mut roots = HashSet::new();
+    for &(e, scope) in &counts.rhs {
+        roots.insert(m.expr(e, &counts.scopes[scope])?);
+    }
+    for slot in &m.cert.slots.rows {
+        roots.insert(slot.node.ty);
+        roots.extend(slot.node.value);
+    }
+    if !counts.parents.is_empty() {
+        histogram.insert("ctor-parent".into(), counts.parents.len());
+    }
+    histogram.insert("digest".into(), roots.len());
+    Ok(histogram)
+}
+
 struct Materializer<'a> {
     env: &'a Env,
     r: &'a Recording,
@@ -1102,26 +1165,7 @@ impl<'a> Materializer<'a> {
             c::schema::catalog()
                 .validate_rule_shape(&row)
                 .map_err(|e| KernelError::operational(e.to_string()))?;
-            if matches!(
-                row.rule.as_str(),
-                "defeq-unit"
-                    | "check-proj"
-                    | "infer-proj"
-                    | "red-proj"
-                    | "red-proj-string"
-                    | "defeq-struct"
-                    | "eta-major"
-                    | "nested-copy-ctor"
-                    | "nested-ctors-step"
-                    | "nested-visit-step"
-                    | "nested-recursor-rule"
-                    | "red-iota-k"
-            ) {
-                let parent = match row.rule.as_str() {
-                    "nested-visit-step" | "nested-recursor-rule" => "parent",
-                    "red-iota-k" => "family_slot",
-                    _ => "c",
-                };
+            if let Some(parent) = parent_field(&row.rule) {
                 let [ind, ctor, c, k] = [
                     &event.instance.fields[parent],
                     &event.instance.fields["k"],

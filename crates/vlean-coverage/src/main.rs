@@ -407,6 +407,28 @@ fn main() -> Result<()> {
         println!("census-metrics");
         return Ok(());
     }
+    if std::env::args().nth(1).as_deref() == Some("--count-simple") {
+        let args: Vec<_> = std::env::args().skip(2).collect();
+        let [input, index, manifest] = args.as_slice() else {
+            eyre::bail!("--count-simple EXPORT UNIT MANIFEST")
+        };
+        let i: usize = index.parse()?;
+        let mut scan = Scan::load(input, Path::new(manifest))?;
+        let Some(Declaration::Simple(c)) = scan.decls.get(i) else {
+            eyre::bail!("counting requires one simple admission")
+        };
+        for d in &scan.decls[..i] {
+            for c in members(d) {
+                scan.env.add(c.clone());
+            }
+        }
+        let counts = vlean_trace::certificate::count_simple(scan.env, &scan.boundary, c.clone())?;
+        println!(
+            "{}",
+            json!({"index":i,"rule_rows":counts.values().sum::<usize>(),"rule_counts":counts})
+        );
+        return Ok(());
+    }
     let mut args = std::env::args().skip(1);
     if std::env::args().nth(1).as_deref() != Some("--worker") {
         let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/coverage.py");

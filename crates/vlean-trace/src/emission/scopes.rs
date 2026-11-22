@@ -103,7 +103,32 @@ impl Recording {
         }
     }
 
-    pub(crate) fn validate_scopes(&self, tc: &TypeChecker<'_>, start: usize) -> R<()> {
+    pub(crate) fn scope_mark(&mut self) -> usize {
+        if let Some(c) = &mut self.counts {
+            // The checker takes the recording out while a hook executes.
+            // Nested search transactions may still undo part of this set.
+            debug_assert!(c.checking.is_none());
+            c.checking = Some(Default::default());
+        }
+        self.rules.len()
+    }
+
+    pub(crate) fn validate_scopes(&mut self, tc: &TypeChecker<'_>, start: usize) -> R<()> {
+        if let Some(checking) = self.counts.as_mut().and_then(|c| c.checking.take()) {
+            use identity::Sort;
+            let c = self.counts.as_ref().unwrap();
+            for field in checking {
+                let (sort, id, scope) = c.fields[field];
+                let ty = match sort {
+                    Sort::Expr => FieldType::Expression,
+                    Sort::Level => FieldType::Level,
+                    Sort::ExprArray => FieldType::ExpressionArray,
+                    Sort::LevelArray => FieldType::LevelArray,
+                };
+                self.validate_field(tc, &ty, id, &c.scopes[scope])?;
+            }
+            return Ok(());
+        }
         self.validate_events(tc, &self.rules[start..])
     }
 
@@ -131,34 +156,38 @@ impl Recording {
                 if !checked.insert((std::mem::discriminant(ty), id, scope)) {
                     continue;
                 }
-                let (mut es, mut ls) = (vec![], vec![]);
-                match ty {
-                    FieldType::Expression => es.push(id as E),
-                    FieldType::Level => ls.push(id as L),
-                    FieldType::ExpressionArray => {
-                        let mut p = id;
-                        while let Some((prev, e)) = self.expression_arrays[p as usize] {
-                            es.push(e);
-                            p = prev;
-                        }
-                    }
-                    FieldType::LevelArray => {
-                        let mut p = id;
-                        while let Some((prev, l)) = self.level_arrays[p as usize] {
-                            ls.push(l);
-                            p = prev;
-                        }
-                    }
-                    _ => continue,
-                }
-                #[cfg(feature = "recorder-metrics")]
-                super::metrics::update(|m| m.row_scope_fields += 1);
-                for &e in &es {
-                    self.fvb(tc, e)?;
-                }
-                Self::operation_scope(tc, &es, &ls, Some(scope))?;
+                self.validate_field(tc, ty, id, scope)?;
             }
         }
+        Ok(())
+    }
+    fn validate_field(&self, tc: &TypeChecker<'_>, ty: &FieldType, id: u64, scope: &[N]) -> R<()> {
+        let (mut es, mut ls) = (vec![], vec![]);
+        match ty {
+            FieldType::Expression => es.push(id as E),
+            FieldType::Level => ls.push(id as L),
+            FieldType::ExpressionArray => {
+                let mut p = id;
+                while let Some((prev, e)) = self.expression_arrays[p as usize] {
+                    es.push(e);
+                    p = prev;
+                }
+            }
+            FieldType::LevelArray => {
+                let mut p = id;
+                while let Some((prev, l)) = self.level_arrays[p as usize] {
+                    ls.push(l);
+                    p = prev;
+                }
+            }
+            _ => unreachable!("scope-bearing field"),
+        }
+        #[cfg(feature = "recorder-metrics")]
+        super::metrics::update(|m| m.row_scope_fields += 1);
+        for &e in &es {
+            self.fvb(tc, e)?;
+        }
+        Self::operation_scope(tc, &es, &ls, Some(scope))?;
         Ok(())
     }
 }

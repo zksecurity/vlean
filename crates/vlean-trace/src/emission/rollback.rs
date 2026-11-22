@@ -16,6 +16,7 @@ pub(crate) struct Checkpoint {
     openings: usize,
     judgments: usize,
     rules: usize,
+    counted: Option<([usize; 7], Option<usize>)>,
     expression_arrays: usize,
     level_arrays: usize,
     undo: usize,
@@ -40,6 +41,7 @@ impl Recording {
             openings: self.opening_witnesses.len(),
             judgments: self.judgments.as_ref().map_or(0, Judgments::len),
             rules: self.rules.len(),
+            counted: self.counts.as_ref().map(|c| c.mark()),
             expression_arrays: self.expression_arrays.len(),
             level_arrays: self.level_arrays.len(),
             undo: self.undo.len(),
@@ -124,6 +126,9 @@ impl Recording {
         self.providers.rollback(cp.providers);
         self.opening_witnesses.truncate(cp.openings);
         self.rules.truncate(cp.rules);
+        if let Some(mark) = cp.counted {
+            self.counts.as_mut().unwrap().rollback(mark);
+        }
         self.scope = cp.scope;
         self.last_admission_rank = cp.last_admission_rank;
         self.transaction_depth -= 1;

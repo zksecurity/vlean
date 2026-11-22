@@ -19,6 +19,7 @@ mod construction;
 #[cfg(feature = "recorder-metrics")]
 pub mod metrics;
 pub use admission::AdmittedDeclaration;
+mod count;
 mod equality;
 mod family;
 mod fvars;
@@ -133,6 +134,7 @@ impl RecordedRule {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Recording {
     rules: Vec<RecordedRule>,
+    pub(crate) counts: Option<Box<count::Counts>>,
     row_limit: Option<usize>,
     row_limit_hit: bool,
     /// Row zero is nil; each subsequent row is snoc(prefix, entry).
@@ -319,7 +321,11 @@ impl Recording {
                 self.row_limit.unwrap()
             )));
         }
-        self.rules.push(event);
+        if let Some(counts) = &mut self.counts {
+            counts.push(&event)?;
+        } else {
+            self.rules.push(event);
+        }
         if let Some(fact) = fact {
             self.providers.insert(fact, rank.unwrap_or(0));
         }
@@ -439,6 +445,7 @@ impl Default for Recording {
     fn default() -> Self {
         Self {
             rules: Vec::new(),
+            counts: None,
             row_limit: None,
             row_limit_hit: false,
             expression_arrays: vec![None],
