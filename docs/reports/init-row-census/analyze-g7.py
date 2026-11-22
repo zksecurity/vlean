@@ -231,6 +231,12 @@ def main(raw, out):
                    top30_by_rows=[u["index"] for u in sorted(recorded, key=lambda u: -u["rule_rows"])[:30]],
                    unrecorded=[u["index"] for u in units if u["rule_rows"] is None],
                    cost_unmeasured=[u["index"] for u in recorded if not u["padded_cells"]],
+                   total_rule_rows=sum(u["rule_rows"] for u in recorded),
+                   total_cells=sum(u["padded_cells"] for u in order),
+                   store_rows=percentiles(sum(u["store_rows"].values()) for u in recorded),
+                   elapsed_per_request=percentiles(u["record_seconds"] for u in recorded),
+                   worker_peak_bytes=percentiles(u["peak_worker_charge_bytes"] for u in recorded
+                                                 if u["peak_worker_charge_bytes"] is not None),
                    rule_rows=percentiles(u["rule_rows"] for u in recorded),
                    cells=percentiles(u["padded_cells"] for u in order),
                    rows_per_step=percentiles(u["rows_per_step"] for u in recorded if u["rows_per_step"] is not None))

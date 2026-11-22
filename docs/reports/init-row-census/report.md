@@ -4,7 +4,7 @@ Date: 2026-11-21/22. Question from the owner: what is the largest number of rows
 declaration needs, and how much RAM would a prover need to prove `Init` declarations whole,
 without splitting? Is a 192 GB machine enough?
 
-**All row counts in this census come from the recorder at `8ebaed1`, and they are upper bounds.**
+**The original census used recorder `8ebaed1`. Its before figures are retained below.**
 A parallel diagnosis ([`target/g-run/row-anomaly.md`](../../../target/g-run/row-anomaly.md), not
 committed) found that the recorder's equality procedure fully reduces a projection-headed
 application where the kernel only reduces the projection and compares arguments first. That
@@ -20,7 +20,9 @@ Build the release worker with `cargo build --locked --release -p vlean-coverage
 --features census-metrics` and the layout reader with `cargo build --locked
 --release -p vlean-plan --example census_cost`. From the repository root run
 `python3 docs/reports/init-row-census/rerun.py target/g7/census` with a new
-output path. The driver finishes both recording passes before starting layout
+output path. The recorded run restarted into target/g7/census-fixed with the original
+03:37:49 UTC deadline after correcting units 210 and 2715. For a fresh run
+the default budget is three hours. The driver finishes both recording passes before starting layout
 measurement. Its scopes use up to 18,432 MiB in aggregate and share a
 three-hour deadline. The worker writes compressed certificates directly.
 Per-unit cgroup peaks include retained worker pages and charged file cache.
@@ -74,13 +76,13 @@ The production constructors select the SDK presets above.
 
 ## G7 recorder checks
 
-All seven sampled certificates passed the existing K constraint debugger and
+All ten sampled certificates passed the existing K constraint debugger and
 reference replay against the pinned importer. The sample comprises 0, 1, 2,
-3657, 3679, 4055 and 26605. A real unsplit K proof for 3679 took **32.66 s**
+210, 2715, 3657, 3679, 4055, 22756 and 26605. A real unsplit K proof for 3679 took **32.66 s**
 wall time inside the 10,240 MiB scope. The prover and verifier accepted its
 30,210,046-cell trace and both commitments. Peak RSS was 3,687,736 KiB and
-the proof was 566,832 bytes. The final recorder build reproduced all
-seven certificate files byte for byte. The two G4 roots still verify the
+the proof was 566,832 bytes. The census recorder at 7d95c5a reproduced the original seven sample
+certificates byte for byte, including the one used for the real proof. The two G4 roots still verify the
 three strict target openings already recorded in G4. Their retained SHA-256
 digests are f881858e… for 22756 and b2cfbf60… for the shared 26605 / 13263
 root. G7 did not regenerate them.
