@@ -13,7 +13,8 @@ all **58,546 recorded units and 59,978 local names**. From the empty state,
 48690 exhausted 12 GiB during emission, leaving its size unknown and blocking
 itself and `String.fromUTF8Lossy_surrogate_append`.
 
-The 99%, 99.9% and 100% local thresholds are 5.56, 14.11 and 56.11 GB.
+The 99%, 99.9% and 100% local thresholds are 5,298, 13,459 and 53,513 MiB
+(about 5.56, 14.11 and 56.11 GB).
 On the 59,977 names with a recorded closure, all three thresholds are
 56.11 GB. The two largest traces both round to 53,513 MiB and occur in the
 closures of 3,284 distinct names. All RAM figures use the measured trace
@@ -37,6 +38,139 @@ projection-headed equality search unfolded symbolic subtraction through
 2,455,939 rows to 77,091 and recovered nine units that had exhausted 12 GiB.
 The final recorder uses 76,950 rows for 3679. [Original diagnosis](../../../target/g-run/row-anomaly.md),
 [kernel comparison audit](../reviews/g7-dispositions.md), [first census](#before-g7-as-measured-at-8ebaed1).
+
+## G7 census results
+
+### Distribution of measured work
+
+| Percentile | Rule rows | Store rows | Padded cells | Record seconds | Worker peak MiB | Rule rows per port call |
+|---|---|---|---|---|---|---|
+| 50% | 982 | 641 | 694,852 | 0.015711 | 1,765.1 | 3.507 |
+| 90% | 9,349 | 5,681 | 4,544,780 | 0.171893 | 3,023.3 | 5.491 |
+| 99% | 113,321 | 59,804 | 33,716,962 | 1.460733 | 3,430.1 | 9.281 |
+| 99.9% | 295,624 | 153,460 | 110,262,984 | 4.858359 | 3,567.6 | 22.434 |
+| Maximum | 1,885,335 | 968,610 | 485,083,524 | 39.335516 | 5,404.1 | 50.481 |
+
+Each column is ranked independently. Store rows sum the individual stores in each certificate. Recording time includes replay. Peak worker memory is cgroup charge including cache. These percentiles cover successful requests.
+
+### Before and after for the diagnosed declarations
+
+The port denominator counts calls to infer, whnf, whnf_core and is_def_eq_core. Native milliseconds are the median of seven admissions under fresh theorem names in the imported Init environment. The harness reuses each declaration's levels, type and value. Import and harness startup are outside the timed calls. A dagger marks before rows reused from the historical first-pass scan. Other numeric before rows were recorded during the first census. Every numeric G7 row count is a fresh recording.
+
+| Unit | Before rows | G7 rows | Port calls | Rows/call | Native ms | Rows/ms |
+|---|---|---|---|---|---|---|
+| 210 | 4,621 † | 4,196 | 1,197 | 3.505 | 0.58 | 7,259 |
+| 2715 | 13,967 † | 11,458 | 3,305 | 3.467 | 1.56 | 7,363 |
+| 6315 | 22,425 | 12,474 | 29,940 | 0.417 | 8.43 | 1,480 |
+| 3657 | private-mib | 55,702 | 10,776 | 5.169 | 5.90 | 9,447 |
+| 3679 | 2,455,939 | 76,950 | 15,991 | 4.812 | 6.98 | 11,017 |
+| 4055 | 1,751,301 | 2,399 | 605 | 3.965 | 0.27 | 8,740 |
+| 4213 | 2,040,885 | 2,338 | 579 | 4.038 | 0.26 | 9,034 |
+| 4232 | private-mib | 46,272 | 9,783 | 4.73 | 4.23 | 10,931 |
+| 4280 | 2,185,799 | 2,399 | 605 | 3.965 | 0.27 | 8,934 |
+| 26605 | 439,733 | 241,729 | 58,268 | 4.149 | 28.82 | 8,388 |
+| 7993 | 550,480 | 375,865 | 110,733 | 3.394 | 55.70 | 6,748 |
+| 21384 | 3,956,623 | 8,137 | 2,901 | 2.805 | 1.66 | 4,894 |
+| 25284 | 3,479,658 | 8,284 | 2,955 | 2.803 | 1.43 | 5,791 |
+| 29513 | 4,333,934 | 475,386 | 103,136 | 4.609 | 32.24 | 14,746 |
+| 29510 | 1,490,208 | 289,327 | 47,097 | 6.143 | 30.70 | 9,424 |
+| 22756 | 204,256 | 204,256 | 11,321 | 18.042 | 4.27 | 47,864 |
+| 3999 | 2,077,859 | 1,124,043 | 342,365 | 3.283 | 181.61 | 6,189 |
+| 4006 | 1,620,532 | 960,802 | 234,115 | 4.104 | 137.74 | 6,976 |
+| 42535 | 2,704,420 | 1,861,954 | 508,669 | 3.66 | 307.80 | 6,049 |
+| 4400 | 1,691,690 | 897,606 | 258,015 | 3.479 | 134.24 | 6,687 |
+| 4411 | 2,711,192 | 1,885,335 | 506,936 | 3.719 | 310.64 | 6,069 |
+| 4414 | 2,467,006 | 1,234,177 | 276,020 | 4.471 | 165.98 | 7,436 |
+
+### Largest single-unit traces
+
+The table includes the top 30 by measured cells and any additional units among the top 30 by rule rows. Stacked cells equal the measured stacked width times 2²⁴, bounded by 2³⁵. The row column gives the tallest individual AIR. The final column includes all VK height constraints. The [per-AIR layouts](g7/largest-layouts.ndjson.gz) give AIR index, padded rows, width and interactions per row for each present table.
+
+| Cell rank | Row rank | Unit and declaration | Rule rows | Cells | Native ms | Rows/ms | Stacked cells | Max rows | Interactions | Key fits |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 1 | 4411 `_private.Init.Data.Array.Extract.0.Array.extract_append._proof_1_1` | 1,885,335 | 485,083,524 | 310.64 | 6,069 | 486,539,264 | 1,048,576 | 170,898,800 | pass |
+| 2 | 2 | 42535 `_private.Init.Data.Vector.Extract.0.Vector.extract_append._proof_1` | 1,861,954 | 485,082,998 | 307.80 | 6,049 | 486,539,264 | 1,048,576 | 170,898,544 | pass |
+| 3 | 3 | 50247 `_private.Init.Data.Vector.Extract.0.Vector.extract_extract._proof_1` | 1,397,995 | 439,008,682 | 218.62 | 6,395 | 452,984,832 | 1,048,576 | 159,625,680 | pass |
+| 4 | 4 | 4414 `_private.Init.Data.Array.Extract.0.Array.extract_append._proof_1_4` | 1,234,177 | 432,908,548 | 165.98 | 7,436 | 436,207,616 | 1,048,576 | 161,776,272 | pass |
+| 5 | 5 | 3999 `_private.Init.Data.Array.Extract.0.Array.extract_append_extract._proof_1_1` | 1,124,043 | 425,231,396 | 181.61 | 6,189 | 436,207,616 | 1,048,576 | 155,542,704 | pass |
+| 6 | 6 | 36196 `_private.Init.Data.Vector.Extract.0.Vector.extract_append_extract._proof_1` | 1,101,984 | 425,226,518 | 180.96 | 6,090 | 436,207,616 | 1,048,576 | 155,540,656 | pass |
+| 7 | 11 | 4400 `_private.Init.Data.Array.Extract.0.Array.extract_extract._proof_1_1` | 897,606 | 264,377,332 | 134.24 | 6,687 | 268,435,456 | 524,288 | 87,505,888 | pass |
+| 8 | 8 | 22541 `_private.Init.Data.BitVec.Lemmas.0.BitVec.getMsbD_extractLsb._proof_1_4` | 964,754 | 242,246,618 | 129.73 | 7,437 | 251,658,240 | 524,288 | 85,873,424 | pass |
+| 9 | 7 | 46374 `_private.Init.Data.Array.Extract.0.Array.extract_reverse._proof_1_2` | 1,016,331 | 242,246,452 | 139.94 | 7,263 | 251,658,240 | 524,288 | 85,873,440 | pass |
+| 10 | 10 | 53461 `_private.Init.Data.Array.Extract.0.Array.extract_add_left._proof_1_2` | 940,481 | 241,289,956 | 134.25 | 7,005 | 251,658,240 | 524,288 | 85,046,000 | pass |
+| 11 | 9 | 4006 `_private.Init.Data.Array.Extract.0.Array.extract_append_extract._proof_1_3` | 960,802 | 240,840,004 | 137.74 | 6,976 | 251,658,240 | 524,288 | 84,838,480 | pass |
+| 12 | 12 | 41059 `_private.Init.Data.Vector.Extract.0.Vector.extract_reverse._proof_1_1` | 764,528 | 225,448,522 | 105.69 | 7,234 | 234,881,024 | 524,288 | 81,896,688 | pass |
+| 13 | 13 | 4413 `_private.Init.Data.Array.Extract.0.Array.extract_append._proof_1_3` | 687,063 | 225,079,068 | 90.60 | 7,583 | 234,881,024 | 524,288 | 81,797,664 | pass |
+| 14 | 15 | 17090 `_private.Init.Data.List.ToArray.0.List.insertIdx_toArray._proof_1_8` | 616,666 | 221,926,780 | 89.38 | 6,900 | 234,881,024 | 524,288 | 81,110,880 | pass |
+| 15 | 14 | 55057 `_private.Init.Data.Vector.Extract.0.Vector.extract_add_left._proof_1` | 684,460 | 219,817,366 | 99.19 | 6,900 | 234,881,024 | 524,288 | 79,902,832 | pass |
+| 16 | 16 | 22538 `_private.Init.Data.BitVec.Lemmas.0.BitVec.getMsbD_extractLsb._proof_1_1` | 591,664 | 213,454,938 | 78.64 | 7,524 | 218,103,808 | 524,288 | 78,336,192 | pass |
+| 17 | 17 | 41057 `_private.Init.Data.Vector.Extract.0.Vector.extract_reverse._proof_1` | 591,484 | 212,068,794 | 89.56 | 6,604 | 218,103,808 | 524,288 | 77,677,808 | pass |
+| 18 | 22 | 42372 `_private.Init.Data.Int.DivMod.Lemmas.0.Int.add_one_tdiv._proof_1_1` | 535,459 | 140,225,998 | 93.74 | 5,712 | 150,994,944 | 262,144 | 44,353,680 | pass |
+| 19 | 18 | 17750 `_private.Init.Data.Dyadic.Basic.0.Dyadic.toRat_add._proof_1_15` | 562,924 | 135,662,682 | 74.55 | 7,551 | 150,994,944 | 262,144 | 45,390,864 | pass |
+| 20 | 19 | 17731 `_private.Init.Data.Dyadic.Basic.0.Dyadic.toRat_mul._proof_1_6` | 543,142 | 134,329,210 | 71.62 | 7,583 | 150,994,944 | 262,144 | 44,779,984 | pass |
+| 21 | 21 | 18394 `Lean.Grind.Ring.OfSemiring.mul_helper` | 537,989 | 134,167,602 | 82.35 | 6,533 | 134,217,728 | 262,144 | 45,277,264 | pass |
+| 22 | 20 | 22540 `_private.Init.Data.BitVec.Lemmas.0.BitVec.getMsbD_extractLsb._proof_1_3` | 540,750 | 134,073,370 | 78.84 | 6,858 | 134,217,728 | 262,144 | 45,008,224 | pass |
+| 23 | 23 | 46383 `_private.Init.Data.Array.Extract.0.Array.reverse_extract._proof_1_3` | 492,759 | 128,489,044 | 65.16 | 7,562 | 134,217,728 | 262,144 | 43,684,416 | pass |
+| 24 | 26 | 29513 `Char.succ?_eq` | 475,386 | 127,599,702 | 32.24 | 14,746 | 134,217,728 | 262,144 | 47,681,744 | pass |
+| 25 | 24 | 4005 `_private.Init.Data.Array.Extract.0.Array.extract_append_extract._proof_1_2` | 490,354 | 126,579,356 | 66.18 | 7,410 | 134,217,728 | 262,144 | 43,042,368 | pass |
+| 26 | — | 14937 `_private.Init.Data.Iterators.Lemmas.Combinators.Monadic.FilterMap.0.Std.IterM.toList_filterMapWithPostcondition_filterMapWithPostcondition'` | 283,506 | 123,233,200 | 39.20 | 7,232 | 134,217,728 | 262,144 | 38,385,488 | pass |
+| 27 | — | 7851 `_private.Init.Data.Array.Lemmas.0.Array.toList_reverse.go._unary` | 318,179 | 122,343,698 | 47.97 | 6,633 | 134,217,728 | 262,144 | 39,453,952 | pass |
+| 28 | 25 | 4412 `_private.Init.Data.Array.Extract.0.Array.extract_append._proof_1_2` | 475,618 | 121,657,148 | 61.53 | 7,730 | 134,217,728 | 262,144 | 42,964,832 | pass |
+| 29 | 30 | 57447 `_private.Init.Data.Nat.Lemmas.0.Nat.sub_max_sub_left._proof_1_1` | 420,279 | 121,148,386 | 58.39 | 7,198 | 134,217,728 | 262,144 | 41,905,072 | pass |
+| 30 | 27 | 17751 `_private.Init.Data.Dyadic.Basic.0.Dyadic.toRat_add._proof_1_16` | 457,880 | 120,574,618 | 64.55 | 7,093 | 134,217,728 | 262,144 | 42,453,232 | pass |
+| — | 28 | 29806 `_private.Init.Data.Range.Lemmas.0.Std.Legacy.Range.size_eq._proof_1_2` | 450,032 | 120,287,018 | 59.52 | 7,562 | 134,217,728 | 262,144 | 42,595,664 | pass |
+| — | 29 | 53431 `_private.Init.Data.List.Nat.TakeDrop.0.List.take_add._proof_1_1` | 432,398 | 119,098,488 | 62.31 | 6,940 | 134,217,728 | 262,144 | 41,394,928 | pass |
+
+### RAM and dependency closure
+
+| Decimal GB | Largest measured unit | Units | Local names | Closed names |
+|---|---|---|---|---|
+| 30 | 22541 | 58,539 | 59,971 | 56,421 |
+| 64 | 4411 | 58,546 | 59,978 | 59,977 |
+| 128 | 4411 | 58,546 | 59,978 | 59,977 |
+| 192 | 4411 | 58,546 | 59,978 | 59,977 |
+| 256 | 4411 | 58,546 | 59,978 | 59,977 |
+| 512 | 4411 | 58,546 | 59,978 | 59,977 |
+
+| Binary GiB | Largest measured unit | Units | Local names | Closed names |
+|---|---|---|---|---|
+| 30 | 4400 | 58,540 | 59,972 | 56,429 |
+| 64 | 4411 | 58,546 | 59,978 | 59,977 |
+| 128 | 4411 | 58,546 | 59,978 | 59,977 |
+| 192 | 4411 | 58,546 | 59,978 | 59,977 |
+| 256 | 4411 | 58,546 | 59,978 | 59,977 |
+| 512 | 4411 | 58,546 | 59,978 | 59,977 |
+
+Every RAM estimate uses 1,700 MiB plus 112 bytes per padded cell. The closed columns require every recorded dependency to fit individually. The rows and members for any decimal capacity can be enumerated with `tables-g7.py --names 192`, adding `--closed` and/or `--modeled` as needed. Add `--blocked` for the complementary names and each unit responsible.
+
+At 30 GB the following measured units exceed local RAM. 3999, 4400, 4411, 4414, 36196, 42535, 50247.
+
+| Population | Names | 99% GiB / GB | 99.9% GiB / GB | 100% GiB / GB |
+|---|---|---|---|---|
+| Measured local | 59,978 | 5.17 / 5.56 | 13.14 / 14.11 | 52.26 / 56.11 |
+| Measured closures | 59,977 | 52.26 / 56.11 | 52.26 / 56.11 | 52.26 / 56.11 |
+
+### Unrecorded units
+
+| Unit and declaration | Phase | Limit or refusal | Affected names including own |
+|---|---|---|---|
+| 48690 `_private.Init.Data.String.Lemmas.Lossy.0.String.fromUTF8Lossy_surrogate_append._proof_1_10` | emit | private-mib (12288) | 2 |
+
+Each affected name and its provider index are in [the compressed blocker ledger](g7/blocked.ndjson.gz).
+
+### Rows per decision call
+
+19,642 of 58,546 recordings are within 4–8 rows per port call. For the other 38,904 recordings the per-unit ledger gives the two leading rule families, three leading rules and the decision-call counts.
+
+| Leading retained row family outside 4–8 | Units |
+|---|---|
+| substitution and abstraction | 38400 |
+| typing | 364 |
+| digest | 99 |
+| declaration and inductive admission | 21 |
+| lam-prefix-step | 17 |
+| universe comparisons | 2 |
+| reduction and equality | 1 |
 
 ## Repeating G7
 

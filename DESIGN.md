@@ -7271,7 +7271,7 @@ against the field order 2,013,265,921. All layouts satisfy the production VK's s
 The 1,700 MiB plus 112 bytes per cell formula gives 52.26 GiB (56.11 GB)
 for 4411. This is an extrapolation beyond the real proof below.
 
-All 59,978 locally recorded names fit at 56.11 GB. After dependency closure,
+All 59,978 locally recorded names fit at the 53,513 MiB threshold. After dependency closure,
 59,977 of the 59,979 Init names fit at this capacity and at 192 GB.
 Unit 48690 exhausted 12 GiB while emitting its UTF-8 surrogate proof. Its
 missing certificate blocks two names. The 99%, 99.9% and 100% thresholds for

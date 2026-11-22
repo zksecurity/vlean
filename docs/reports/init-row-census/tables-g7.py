@@ -148,7 +148,7 @@ def main():
 
     print("### Largest single-unit traces\n")
     print("The table includes the top 30 by measured cells and any additional units among the top 30 "
-          "by rule rows. An empty ceiling result means the full trace was unavailable. "
+          "by rule rows. "
           "Stacked cells equal the measured stacked width times 2²⁴, bounded by 2³⁵. The row column gives "
           "the tallest individual AIR. The final column includes all VK height constraints. "
           "The [per-AIR layouts](g7/largest-layouts.ndjson.gz) give AIR index, padded rows, "
@@ -169,15 +169,18 @@ def main():
           map(largest, dict.fromkeys([*rank_cells,*rank_rows])))
 
     print("### RAM and dependency closure\n")
+    partial = bool(s["cost_unmeasured"])
     for key,label in [("decimal_ram","Decimal GB"),("ram","Binary GiB")]:
-        table((label,"Largest measured unit","Measured units","Measured names","Measured closed names",
-               "Modeled units","Modeled names","Modeled closed names"),
-              ((r["budget"],r["largest"],number(r["units"]),number(r["names"]),number(r["closed_names"]),
-                number(r["modeled_units"]),number(r["modeled_names"]),number(r["modeled_closed_names"]))
-               for r in s[key]))
+        headers = [label, "Largest measured unit", "Units", "Local names", "Closed names"]
+        fields = ["units","names","closed_names"]
+        if partial:
+            headers.extend(["Modeled units", "Modeled names", "Modeled closed names"])
+            fields.extend(["modeled_units", "modeled_names", "modeled_closed_names"])
+        table(headers, ((r["budget"],r["largest"],*(number(r[f]) for f in fields)) for r in s[key]))
+    if partial:
+        print("Modeled columns include unvisited layouts estimated by the G7 regression, "
+              "conditional on their ceiling checks.\n")
     print("Every RAM estimate uses 1,700 MiB plus 112 bytes per padded cell. "
-          "The measured columns use measured layouts. Modeled columns also include "
-          "unvisited layouts estimated by the G7 regression, conditional on their ceiling checks. "
           "The closed columns require every recorded dependency to fit individually. "
           "The rows and members for any decimal capacity can be enumerated with "
           "`tables-g7.py --names 192`, adding `--closed` and/or `--modeled` as needed. "
@@ -191,13 +194,14 @@ def main():
             v = quantiles.get(q)
             return f"{v/1024:,.2f} / {v*2**20/1e9:,.2f}" if v is not None else "—"
         return (source,number(population),*(fmt(q) for q in ("0.99","0.999","1")))
-    table(("Population","Names","99% GiB / GB","99.9% GiB / GB","100% GiB / GB"),
-          [threshold("Measured local",s["measured_local_thresholds"]["names"],s["measured_local_thresholds"]["mib"]),
-           threshold("Measured closures", s["measured_closure_names"],s["closure_threshold_mib"]),
-           threshold("Modeled local",s["local_thresholds"]["names"],s["local_thresholds"]["mib"]),
-           threshold("Modeled closures",s["closed_thresholds"]["names"],s["closed_thresholds"]["mib"]),
-           threshold("Maximum-residual local",s["upper_local_thresholds"]["names"],s["upper_local_thresholds"]["mib"]),
-           threshold("Maximum-residual closures",s["upper_closed_thresholds"]["names"],s["upper_closed_thresholds"]["mib"])])
+    quantiles = [threshold("Measured local",s["measured_local_thresholds"]["names"],s["measured_local_thresholds"]["mib"]),
+                 threshold("Measured closures",s["measured_closure_names"],s["closure_threshold_mib"])]
+    if partial:
+        for label,key in (("Modeled local","local_thresholds"),("Modeled closures","closed_thresholds"),
+                          ("Maximum-residual local","upper_local_thresholds"),
+                          ("Maximum-residual closures","upper_closed_thresholds")):
+            quantiles.append(threshold(label,s[key]["names"],s[key]["mib"]))
+    table(("Population","Names","99% GiB / GB","99.9% GiB / GB","100% GiB / GB"), quantiles)
     print("### Unrecorded units\n")
     failed = list(stream(data / "blocked.ndjson.gz"))
     if failed:
@@ -205,7 +209,7 @@ def main():
               ((f"{r['index']} `{r['name']}`", r["phase"] or "unvisited",
                 (r["sub_class"] or "not-attempted") + (f" ({r['reason']})" if r["reason"] else ""),
                 number(len(r["blocked_names"]))) for r in failed))
-        print("The blocked-name lists overlap. Each exact name and its provider index are in "
+        print("Each affected name and its provider index are in "
               "[the compressed blocker ledger](g7/blocked.ndjson.gz).\n")
     else:
         print("Every admission unit produced a certificate and replayed against the pinned importer.\n")
