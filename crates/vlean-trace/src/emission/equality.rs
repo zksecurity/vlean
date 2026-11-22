@@ -236,6 +236,29 @@ impl Recording {
                 };
             }
         }
+        // defeq-string authenticates the literal and the String.ofList head.
+        // Retain that syntactic pair while the rule can still be applied.
+        for (literal, other) in [(a, b), (b, a)] {
+            if let (ExprNode::StrLit(_), ExprNode::App(head, _)) =
+                (tc.env.store.node(literal), tc.env.store.node(other))
+            {
+                if matches!(tc.env.store.node(head),ExprNode::Const(c,us) if Some(c)==tc.env.prims.string_of_list && tc.env.store.llist(us).is_empty())
+                {
+                    let rank = self.string_equality(tc, literal, other)?;
+                    return if literal == a {
+                        Ok(rank)
+                    } else {
+                        self.push(
+                            tc,
+                            "defeq-symm",
+                            &[("a", a as u64), ("b", b as u64)],
+                            &[(0, rank)],
+                            true,
+                        )
+                    };
+                }
+            }
+        }
         if tc.may_evaluate_closed(a) && tc.may_evaluate_closed(b) {
             for term in [a, b] {
                 if let Some((out, rank)) = self.reduce_nat_value(tc, term)? {
@@ -355,27 +378,6 @@ impl Recording {
                 &[(0, rank)],
                 true,
             );
-        }
-        for (literal, other) in [(a, b), (b, a)] {
-            if let (ExprNode::StrLit(_), ExprNode::App(head, _)) =
-                (tc.env.store.node(literal), tc.env.store.node(other))
-            {
-                if matches!(tc.env.store.node(head),ExprNode::Const(c,us) if Some(c)==tc.env.prims.string_of_list && tc.env.store.llist(us).is_empty())
-                {
-                    let rank = self.string_equality(tc, literal, other)?;
-                    return if literal == a {
-                        Ok(rank)
-                    } else {
-                        self.push(
-                            tc,
-                            "defeq-symm",
-                            &[("a", a as u64), ("b", b as u64)],
-                            &[(0, rank)],
-                            true,
-                        )
-                    };
-                }
-            }
         }
         if let Some(rank) = self.alternative(|r| r.unit_equality(tc, a, b, ty))? {
             return Ok(rank);
