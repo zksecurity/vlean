@@ -1,0 +1,17 @@
+[
+  {
+    "index": 4411,
+    "pieces": 21,
+    "imports": 337,
+    "checked_variants": [
+      "conditional",
+      "closed"
+    ]
+  },
+  {
+    "index": 48690,
+    "pieces": 105,
+    "imports": 217,
+    "native_declaration_proof": false
+  }
+]

@@ -22,6 +22,25 @@ def entry(e):
 
 
 def audit(i):
+    if i == 48690:
+        # The final deliverable for this target is its replayed plan.
+        plan, floor = read("48690-plan.json"), read("48690-floor.json")
+        recorded = read("48690-record.json")["unit"]
+        costs = [x["cost"] for x in plan["singletons"]]
+        assert recorded["class"] == "ok" and recorded["rule_rows"] == floor["source_rows"]
+        assert recorded["rule_counts"] == read("../../init-row-census/g7/count-only-48690.json")["rule_counts"]
+        assert sum(recorded["rule_counts"].values()) == floor["source_rows"]
+        assert plan["export_triple"] == floor["source_export_triple"] and plan["export_core"] == recorded["export_root"]
+        assert len(costs) == plan["piece_count"] and max(c["rows"] for c in costs) == plan["max_rows"] <= 150000
+        assert max(c["padded_cells"] for c in costs) == plan["max_cells"]
+        assert sum(c["rows"] for c in costs) == plan["rows"] and sum(c["padded_cells"] for c in costs) == plan["cells"]
+        assert 1700 + (112*plan["max_cells"]+2**20-1)//2**20 == plan["modeled_upper_mib"] <= 10240
+        replay = (HERE / "48690-replay.txt").read_text().splitlines()
+        assert sorted(int(line.split(".bin:")[0].rsplit("/",1)[1]) for line in replay) == list(range(len(costs)))
+        stopped = read("48690-stopped.json")
+        assert not stopped["native_declaration_transition_verified"]
+        assert sum(j["stage"]=="kernel" and j["created"] for j in stopped["workers"]) == stopped["completed_piece_proofs"]
+        return dict(index=i,pieces=len(costs),imports=floor["source_imports"],native_declaration_proof=False)
     result = read(f"{i}.json")
     floor = read(f"{i}-floor.json")
     plan = read(f"{i}-plan.json")
@@ -87,10 +106,6 @@ def audit(i):
             assert v["before_root"] == manifest["before_root"]
             assert len(v["assumed_triples_in_leaf_order"]) == len(leaves)
             assert hashlib.sha256((HERE / f"{i}-conditional.proof").read_bytes()).hexdigest() == result["proof_sha256"]
-    if i == 48690:
-        recorded = read("48690-record.json")["unit"]
-        assert recorded["class"] == "ok" and recorded["rule_rows"] == result["unsplit_rows"]
-        assert recorded["rule_counts"] == read("../../init-row-census/g7/count-only-48690.json")["rule_counts"]
     return dict(index=i, pieces=len(costs), imports=len(leaves), checked_variants=variants)
 
 
