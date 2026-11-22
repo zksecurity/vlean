@@ -80,7 +80,8 @@ struct Scan {
     decls: Vec<Declaration>,
     boundary: Boundary,
     expected: HashMap<u32, hash::Digest>,
-    cores: HashSet<[u32; 8]>,
+    fields: HashMap<u32, vlean_refcheck::Core>,
+    cores: HashSet<[[u32; 8]; 3]>,
     #[cfg(feature = "census-metrics")]
     core_units: HashMap<[u32; 8], usize>,
 }
@@ -93,7 +94,19 @@ impl Scan {
         let expected = (0..source.decls.len())
             .map(|i| (source.decls[i].name, source.core(i as u32)))
             .collect::<HashMap<_, _>>();
-        let cores = expected.values().map(hash::to_u32s).collect();
+        let fields: HashMap<_, _> = (0..source.decls.len())
+            .map(|i| {
+                let decl = &source.decls[i];
+                let (name, address, info, ax) = (decl.name, decl.address, decl.info, decl.axioms);
+                let axioms = source.axiom_set_digest(ax);
+                (name, vlean_refcheck::Core {
+                    address: hash::to_u32s(&address),
+                    info: hash::to_u32s(&info),
+                    axioms: hash::to_u32s(&axioms),
+                })
+            })
+            .collect();
+        let cores = fields.values().map(|c| [c.address, c.info, c.axioms]).collect();
         // Only the frozen declaration metadata is needed by Boundary::from_export.
         let mut metadata = vlean_import::Import::new();
         metadata.names = std::mem::take(&mut source.names);
@@ -149,6 +162,7 @@ impl Scan {
             decls,
             boundary,
             expected,
+            fields,
             cores,
             #[cfg(feature = "census-metrics")]
             core_units,
@@ -264,13 +278,8 @@ impl Scan {
                             Ok(batch)
                                 if batch.export_root
                                     != hash::to_u32s(&hash::export_tree(&expected))
-                                    || batch.imports.iter().any(|c| {
-                                        !self.cores.contains(&hash::to_u32s(&hash::core(
-                                            &hash::from_u32s(c.address),
-                                            &hash::from_u32s(c.info),
-                                            &hash::from_u32s(c.axioms),
-                                        )))
-                                    }) =>
+                                    || batch.exports.iter().ne(members(d).iter().map(|c| &self.fields[&c.name]))
+                                    || batch.imports.iter().any(|c| !self.cores.contains(&[c.address, c.info, c.axioms])) =>
                             {
                                 failure(
                                     "replay-reject",
