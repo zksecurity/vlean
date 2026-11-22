@@ -5,3 +5,5 @@ The G7 bincode witness replays at 1,885,335 rows and 485,083,524 whole-unit padd
 The multi-export search walks the exact successful lookups in depth-first postorder. It assigns large judgment providers to pieces, copies the small prerequisite cones, and exports a provider when a later piece consumes it. The initial row target was 150,000. The search measured actual K traces and subdivided one candidate of 90,485,182 padded cells. It produced 21 replayed pieces within the 250,000-row and modeled 10,240 MiB limits. The logical publication holds the original 337 declaration imports in its before tree and adds only the theorem to its after tree. This checkpoint records the plan. A verified transition requires the proof workers and native verifier.
 
 [Per-piece costs and planned endpoints](4411-plan.json)
+
+All 21 K workers created and verified their proofs in the 10,240 MiB scopes. Their cumulative worker time was 1100.3 seconds and their largest scope peak was 7,730,974,720 bytes. Link and Join composition follows.

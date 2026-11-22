@@ -2,6 +2,7 @@
 import gzip
 import hashlib
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -11,6 +12,8 @@ ROOT = HERE.parents[3]
 EXPORT = ROOT / "target/c3-native-init.ndjson"
 BIN = ROOT / "target/g8/build/release/vlean-plan"
 index, run, variant = int(sys.argv[1]), Path(sys.argv[2]).resolve(), sys.argv[3]
+with EXPORT.open("rb") as src:
+    assert hashlib.file_digest(src, "sha256").hexdigest() == "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba"
 m = json.loads((run / "manifest.json").read_bytes())
 with gzip.open(ROOT / "docs/reports/init-row-census/g7/units.ndjson.gz", "rt") as f:
     target = next(u["name"] for u in map(json.loads, f) if u["index"] == index)
@@ -56,6 +59,13 @@ result = json.loads(subprocess.check_output(["systemd-run", "--scope", "-q", "-p
 assert result["conditional"] == (variant != "closed")
 assert result["before_root"] == m["before_root"] and result["root"] == m["after_root"]
 assert result["theorem_assumption_index"] is None
+# Preserve the native verifier inputs as well as its result. The large export
+# is the pinned G7 input; hashing it once identifies it in both publications.
+stem = HERE / f"{index}-{variant}"
+shutil.copyfile(run/"final.proof", stem.with_suffix(".proof"))
+for filename in ("manifest", "opening", "policy"):
+    data = (run/f"{filename}.json").read_bytes()
+    (HERE/f"{stem.name}-{filename}.json.gz").write_bytes(gzip.compress(data,mtime=0))
 with gzip.open(HERE/f"{index}-{variant}-verification.json.gz","wt") as f:
     json.dump(result,f,separators=(",",":"))
 print(json.dumps(dict(index=index, publication=variant, conditional=result["conditional"], before=m["before_root"],
