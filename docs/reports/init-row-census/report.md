@@ -88,12 +88,19 @@ three strict target openings already recorded in G4. Their retained SHA-256
 digests are f881858e… for 22756 and b2cfbf60… for the shared 26605 / 13263
 root. G7 did not regenerate them.
 [Constraint results](g7/air.ndjson), [proof measurements](g7/proofs.json),
-[G4 verifier records](../judgment-split/verified-again.json).
+[retained G4 verification outputs](g7/g4-verifications.json).
 
 The four pairs of production keys were regenerated from separate source
 archives of f543221 and b4f87b8 using the same bincode serializer. All eight
 files compared equal over their full length. The semantic changes are in the
 recorder. [Lengths and SHA-256 for each comparison](g7/keys.json).
+
+For unit 3679 the certificate's red-delta rows name exactly the 172 constants
+the decision port unfolded. Nat.sub is absent. The complete certificate uses
+27 Nat.rec iotas. Unit 4055 likewise unfolds exactly the port's 26 constants
+and has two Nat.rec iotas. The former memory-limit case 3657 unfolds the
+same set of 175 constants as the port, with 15 Nat.rec iotas.
+[Per-unit comparison](g7/projection-check.json).
 
 ### Char.Ordinal and the long telescope
 

@@ -1,0 +1,98 @@
+{
+  "3657": {
+    "certificate_constants": 175,
+    "port_constants": 175,
+    "outside_port": [],
+    "nat_sub_delta": 0,
+    "iota_by_recursor": [
+      [
+        "Int.rec",
+        76
+      ],
+      [
+        "List.rec",
+        72
+      ],
+      [
+        "Option.rec",
+        27
+      ],
+      [
+        "Bool.rec",
+        16
+      ],
+      [
+        "Nat.rec",
+        15
+      ],
+      [
+        "Prod.rec",
+        8
+      ],
+      [
+        "Decidable.rec",
+        2
+      ],
+      [
+        "Lean.Omega.Constraint.rec",
+        1
+      ]
+    ]
+  },
+  "3679": {
+    "certificate_constants": 172,
+    "port_constants": 172,
+    "outside_port": [],
+    "nat_sub_delta": 0,
+    "iota_by_recursor": [
+      [
+        "Int.rec",
+        132
+      ],
+      [
+        "List.rec",
+        121
+      ],
+      [
+        "Option.rec",
+        34
+      ],
+      [
+        "Nat.rec",
+        27
+      ],
+      [
+        "Bool.rec",
+        20
+      ],
+      [
+        "Prod.rec",
+        8
+      ],
+      [
+        "Decidable.rec",
+        2
+      ],
+      [
+        "Lean.Omega.Constraint.rec",
+        1
+      ]
+    ]
+  },
+  "4055": {
+    "certificate_constants": 26,
+    "port_constants": 26,
+    "outside_port": [],
+    "nat_sub_delta": 0,
+    "iota_by_recursor": [
+      [
+        "Nat.rec",
+        2
+      ],
+      [
+        "Bool.rec",
+        1
+      ]
+    ]
+  }
+}
