@@ -1,0 +1,20 @@
+[
+  {
+    "budget_mib": 6144,
+    "initial_rows": 70000,
+    "elapsed_seconds": 172.65,
+    "rss_kib": 3558060,
+    "status": "trial failed",
+    "reason": "K trace has 62837896 padded cells and needs an estimated 8412 MiB within a 6144 MiB budget",
+    "accepted_before_failure": 46
+  },
+  {
+    "budget_mib": 8192,
+    "initial_rows": 70000,
+    "elapsed_seconds": 174.42,
+    "rss_kib": 3558448,
+    "status": "trial failed",
+    "reason": "K trace has 62837896 padded cells and needs an estimated 8412 MiB within a 8192 MiB budget",
+    "accepted_before_failure": 46
+  }
+]
