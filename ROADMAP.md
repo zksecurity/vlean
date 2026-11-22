@@ -394,7 +394,7 @@ full Init proof or a multi-hour scan.
   [count](docs/reports/judgment-split/count.json) and
   [review dispositions](docs/reports/reviews/g6-dispositions.md).
 
-- [ ] **G7. Kernel-order equality emission and whole-unit census.** Audit equality
+- [x] **G7. Kernel-order equality emission and whole-unit census.** Audit equality
   and reduction against the vendored kernel, implement recorder-only corrections,
   pin row counts for 3679, 4055 and a formerly memory-exhausting unit, and explain
   outliers using port counters and native timings. Replay every new certificate
@@ -409,6 +409,18 @@ full Init proof or a multi-hour scan.
   ceilings, whole-unit and dependency-closed RAM thresholds, blockers, calibrated
   strict counts and cost models including 192 GB batching. Record the design and
   audit, archive both independent reviews, and dispose of every finding.
+  Completed 2026-11-22. All 58,547 units were attempted. The 58,546
+  successful recordings replayed with equal cores and have measured K layouts.
+  Unit 4411 leads with 1,885,335 rows and 485,083,524 cells. The RAM
+  model gives 53,513 MiB for every recorded unit whole, covering 59,977
+  names from empty after closure. Unit 48690 hit the 12 GiB emission limit.
+  The census took 1 h 51 min including pilots. Unsplit K proofs verified for
+  3679 and the 130,460,776-cell calibration. All ten sample constraints and
+  six row pins passed, as did 368 tests. All eight serialized keys matched
+  f543221. The G4 strict roots again verified the three target openings.
+  [Census and strict forecasts](docs/reports/init-row-census/report.md),
+  [final review](docs/reports/reviews/g7-final.md),
+  [review dispositions](docs/reports/reviews/g7-dispositions.md).
 
 Open follow-ups
 
