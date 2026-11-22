@@ -1,0 +1,46 @@
+{
+  "baseline": "f543221",
+  "regenerated_from": "fbc9161",
+  "keys": {
+    "K.pk": {
+      "bytes": 2779838,
+      "sha256": "09260c40e562b84d1da5e37ec719c818e212e528a4e454b1a4a8e695ec1b173b",
+      "cmp_exit": 0
+    },
+    "K.vk": {
+      "bytes": 2776852,
+      "sha256": "6133c6cba90a69245b7e1c4bb8b7a32bf25a999f7ea712a773b2a46210ab4d2a",
+      "cmp_exit": 0
+    },
+    "L.pk": {
+      "bytes": 621390,
+      "sha256": "43f8d79e8bf03261d14bfd9a35017d70807b6d95e77954ea3075c6e76239988f",
+      "cmp_exit": 0
+    },
+    "L.vk": {
+      "bytes": 620225,
+      "sha256": "e160911ad85b031210aeb1e01cc359e7974aed0536500492b5fdf744d52ceede",
+      "cmp_exit": 0
+    },
+    "J0.pk": {
+      "bytes": 549794,
+      "sha256": "cc8bccf5964033e13da62d4c142c97f3345d536dd87750258078d82ee68dec18",
+      "cmp_exit": 0
+    },
+    "J0.vk": {
+      "bytes": 548673,
+      "sha256": "1e77cedad79e4c1cca4db8b2ea9a2aaf426a013cd2de44c57c62d86a7a6e4d7e",
+      "cmp_exit": 0
+    },
+    "J.pk": {
+      "bytes": 549142,
+      "sha256": "da3dc6e22bd8b3a82a71bf80136c24c2277ae6c5a9e7065f14bb4bb982ed70a5",
+      "cmp_exit": 0
+    },
+    "J.vk": {
+      "bytes": 548021,
+      "sha256": "f793091b781457870ae9c3a9a4ca63b6372ce29be416a641a77634f125882780",
+      "cmp_exit": 0
+    }
+  }
+}

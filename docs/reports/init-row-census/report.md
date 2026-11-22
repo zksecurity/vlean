@@ -194,7 +194,7 @@ at four million live rows. Linear extrapolation suggested more than eight
 million unfinished rows at 12 GiB and **220–380 GB** for an unsplit proof.
 Those were the verifier's estimates from partial emission. The match of all
 97 unfolded constants with the port ruled out the earlier projection anomaly.
-[Independent verification, section G](../reviews/g7-independent-verification.md#G-unit-48690).
+[Independent verification, section G](../reviews/g7-independent-verification.md#g-unit-48690).
 
 The count-only recorder completed the same derivation, including provider
 deduplication, speculative rollback and the materializer's 21 constructor-parent
@@ -319,7 +319,9 @@ G7 has measured layouts for all 58,546 recorded units, and 58,451 satisfy both t
 evidence. The evidence floor and model coincide because no singleton layout
 needed estimation. The posterior still estimates split success for 89 recorded
 units outside these fits. Its remaining screened stratum samples have sizes
-3, 1 and 4, so their cut probabilities remain uncertain. The unvalidated 192 GB scenario charges each packed batch 41–70% of the sum of
+3, 1 and 4, so their cut probabilities remain uncertain.
+
+The unvalidated 192 GB scenario charges each packed batch 41–70% of the sum of
 its members’ measured singleton cells. The largest is modeled at 1.70 billion
 cells against 2.88 billion summed. Batches fill RAM with zero headroom. They
 carry up to 3,149 imports and 7,277 exports. The largest measured Link had 303
