@@ -76,7 +76,7 @@ def main():
     print("### Largest single-unit traces\n")
     print("The table includes the top 30 by measured cells and any additional units among the top 30 "
           "by rule rows. An empty ceiling result means the full trace was unavailable. "
-          "The width column is the stacked width at height 2²⁴. The row column gives "
+          "Stacked cells equal the measured stacked width times 2²⁴, bounded by 2³⁵. The row column gives "
           "the tallest individual AIR. The final column includes all VK height constraints.\n")
     rank_cells = {i:k for k,i in enumerate(s["top30"],1)}
     rank_rows = {i:k for k,i in enumerate(s["top30_by_rows"],1)}
@@ -87,10 +87,10 @@ def main():
                 number(u["rule_rows"]), number(u["padded_cells"]),
                 f"{timing:.2f}" if timing else "—",
                 f"{u['rule_rows']/timing:,.0f}" if timing else "—",
-                number(u["stacked_width"]), number(u["max_table_rows"]), number(u["lifted_interactions"]),
+                number(u["stacked_cells"]), number(u["max_table_rows"]), number(u["lifted_interactions"]),
                 {True:"pass",False:"exceeds",None:"unknown"}[u["ceilings_ok"]])
     table(("Cell rank","Row rank","Unit and declaration","Rule rows","Cells","Native ms","Rows/ms",
-           "Width","Max rows","Interactions","Key fits"),
+           "Stacked cells","Max rows","Interactions","Key fits"),
           map(largest, dict.fromkeys([*rank_cells,*rank_rows])))
 
     print("### RAM and dependency closure\n")

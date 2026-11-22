@@ -116,6 +116,7 @@ def main(raw, out):
                  port_counts=r.get("port_counts"), rule_counts=count,
                  dependencies=deps, padded_cells=cells, estimated_k_mib=mib,
                  ceilings_ok=limits_ok, stacked_width=c.get("stacked_width"),
+                 stacked_cells=c["stacked_width"]*(1<<24) if c.get("stacked_width",0)>0 else None,
                  max_table_rows=c.get("tallest_height"), tallest_table=c.get("tallest_table"),
                  lifted_interactions=c.get("lifted_interactions"),
                  violated_constraints=c.get("violated_height_constraints"),
@@ -187,6 +188,8 @@ def main(raw, out):
             largest_model = max(modeled, key=lambda u: u["modeled_local_mib"], default={})
             table.append(dict(budget=budget, units=len(local), names=sum(u["members"] for u in local),
                               closed_names=sum(u["members"] for u in closed), largest=largest.get("index"),
+                              local_over_budget=[u["index"] for u in units if u["ceilings_ok"]
+                                                 and u["estimated_k_mib"] > limit],
                               modeled_units=len(modeled), modeled_names=sum(u["members"] for u in modeled),
                               largest_modeled=largest_model.get("index"),
                               modeled_closed_names=sum(u["members"] for u in modeled
