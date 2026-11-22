@@ -7447,7 +7447,9 @@ sub-decisions likewise cannot modify the deciding port's caches or fragment coun
 Equality first checks sorts, binders and literal universe congruence, then
 tries the closed Bool reflection shortcut. Cheap core reduction on both sides
 precedes proof irrelevance and lazy delta. Equal regular heads compare
-universe arguments and then term arguments outside-in. With just one delta
+universe arguments and then term arguments outside-in. Emission consults
+the same regular-head decision and failure cache before constructing those
+premises. With just one delta
 head, emission first tries the opposite projection application. Matching
 projections try the kernel's lazy delta step on their subjects. An inconclusive
 step proceeds to the selected fields. If both projections stick, their subjects
@@ -7457,7 +7459,8 @@ speculative comparison immediately. Core
 reduction may normalize a projection subject to WHNF and select its field,
 then continue with beta, zeta and iota. The selected field's definition stays
 available for the next lazy comparison. Only full WHNF unfolds that head.
-Both successful and stuck reduction caches distinguish these three modes.
+Both successful and stuck reduction caches distinguish these three modes
+and preserve both cheap-recursor and cheap-projection flags for standalone hooks.
 Ordinary applications compare heads once and then arguments left to right.
 Structure eta and unit equality follow application comparison. An explicit
 string literal against String.ofList uses its catalogue rule before delta.

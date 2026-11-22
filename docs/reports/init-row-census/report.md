@@ -20,8 +20,9 @@ Build the release worker with `cargo build --locked --release -p vlean-coverage
 --features census-metrics` and the layout reader with `cargo build --locked
 --release -p vlean-plan --example census_cost`. From the repository root run
 `python3 docs/reports/init-row-census/rerun.py target/g7/census` with a new
-output path. The recorded run restarted into target/g7/census-fixed with the original
-03:37:49 UTC deadline after correcting units 210 and 2715. For a fresh run
+output path. The first two recordings under target/g7/census and target/g7/census-fixed
+exposed and measured extra work on units 210, 2715 and 6315. The final run
+uses target/g7/census-final and the original 03:37:49 UTC deadline. For a fresh run
 the default budget is three hours. The driver finishes both recording passes before starting layout
 measurement. Its scopes use up to 18,432 MiB in aggregate and share a
 three-hour deadline. The worker writes compressed certificates directly.
@@ -81,7 +82,7 @@ reference replay against the pinned importer. The sample comprises 0, 1, 2,
 210, 2715, 3657, 3679, 4055, 22756 and 26605. A real unsplit K proof for 3679 took **32.66 s**
 wall time inside the 10,240 MiB scope. The prover and verifier accepted its
 30,210,046-cell trace and both commitments. Peak RSS was 3,687,736 KiB and
-the proof was 566,832 bytes. The census recorder at 7d95c5a reproduced the original seven sample
+the proof was 566,832 bytes. The recorder at 7d95c5a reproduced the original seven sample
 certificates byte for byte, including the one used for the real proof. The two G4 roots still verify the
 three strict target openings already recorded in G4. Their retained SHA-256
 digests are f881858e… for 22756 and b2cfbf60… for the shared 26605 / 13263
