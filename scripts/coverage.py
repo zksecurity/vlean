@@ -168,7 +168,7 @@ class Worker(threading.local):
         self.sock.close()
         self.sock = None
 
-    def run(self, unit, path, seconds, registry, private_mib, group=None):
+    def run(self, unit, path, seconds, registry, private_mib, group=None, unit_peak=False):
         if not self.sock:
             self.connect(path)
             if group:
@@ -179,6 +179,13 @@ class Worker(threading.local):
         attempt = {"pid": self.pid, "pidfd": self.handle.fileno()}
         if group:
             attempt["group"] = self.group
+        # Linux resets memory.peak per open file description. Keep this fd
+        # through the reply, even when a worker exits during the request.
+        peak = None
+        if unit_peak:
+            peak = (self.group / "memory.peak").open("r+")
+            peak.write("0")
+            peak.flush()
         with lock:
             active[id(attempt)] = attempt
         lost = False
@@ -218,6 +225,10 @@ class Worker(threading.local):
         finally:
             with lock:
                 del active[id(attempt)]
+            if peak:
+                peak.seek(0)
+                fields["peak_worker_charge_bytes"] = int(peak.read())
+                peak.close()
             if lost or "private_kib" in attempt or fields.get("sub_class") in ("reference-panic", "debugger"):
                 self.close()
         if "peak_private_kib" in attempt:
@@ -284,6 +295,7 @@ def main():
     parser.add_argument("input", type=Path)
     parser.add_argument("output", type=Path, help="new directory for units.ndjson and summary.json")
     parser.add_argument("--delegated-memory", action="store_true", help="charge workers in a dedicated cgroup v2 scope")
+    parser.add_argument("--unit-peak", action="store_true", help="measure per-request cgroup charge high-water mark")
     parser.add_argument("--jobs", type=positive, default=16)
     parser.add_argument("--private-mib", type=positive, default=768,
                         help="sampled private resident memory cap per fork, in MiB")
@@ -298,6 +310,8 @@ def main():
     parser.add_argument("--indices", type=Path, help="JSON array of selected unit indices")
     parser.add_argument("--keep", type=Path)
     args = parser.parse_args()
+    if args.unit_peak and not args.delegated_memory:
+        parser.error("--unit-peak requires --delegated-memory")
     args.output.mkdir(parents=True, exist_ok=False)
     if args.keep:
         args.keep.mkdir(parents=True, exist_ok=False)
@@ -329,7 +343,7 @@ def main():
             load_seconds = time.monotonic() - start
             chosen = (u for line in manifest if (u := json.loads(line))["index"] % args.shard[1] == args.shard[0]
                       and (selected is None or u["index"] in selected))
-            for row in ordered_rows(pool, lambda u: worker.run(u, path, args.seconds, registry, args.private_mib, group), chosen, spool, jobs):
+            for row in ordered_rows(pool, lambda u: worker.run(u, path, args.seconds, registry, args.private_mib, group, args.unit_peak), chosen, spool, jobs):
                 print(json.dumps(row, separators=(",", ":")), file=out)
                 key = row["class"]
                 sub = row["sub_class"]

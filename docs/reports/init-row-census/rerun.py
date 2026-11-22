@@ -48,7 +48,7 @@ def record(out, indices, second, deadline):
                   "--indices", out / "indices.json", "--keep", out / "certs",
                   "--private-mib", str(mib), "--max-rows", str(cap),
                   "--seconds", str(seconds), "--jobs", str(jobs),
-                  "--working-set-mib", "18432", "--delegated-memory"],
+                  "--working-set-mib", "18432", "--delegated-memory", "--unit-peak"],
                  18432, deadline, out / "coverage.log", delegated=True,
                  env={"VLEAN_CENSUS_COMPRESS": "1"})
     return {r["index"]: r for r in records(out / "scan/units.ndjson")}, code
