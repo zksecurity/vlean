@@ -75,24 +75,42 @@ def main():
     parser.add_argument("--data", type=Path, default=HERE / "g7")
     parser.add_argument("--names", type=int, metavar="GB", help="list each locally fitting name at this decimal capacity")
     parser.add_argument("--closed", action="store_true", help="require all dependencies to fit")
+    parser.add_argument("--blocked", action="store_true", help="with --names, list blocked names and the units responsible")
     parser.add_argument("--modeled", action="store_true", help="include extrapolated layouts")
     parser.add_argument("--forecast", action="store_true", help="print strict counts and cost scenarios")
     args = parser.parse_args()
+    if args.blocked and args.names is None:
+        parser.error("--blocked requires --names GB")
     data = args.data
     if args.forecast:
         forecasts(data)
         return
     units = indexed(data / "units.ndjson.gz")
     if args.names is not None:
-        field = "closure_mib" if args.closed else "estimated_k_mib"
-        if args.modeled:
-            field = "modeled_closure_mib" if args.closed else "modeled_local_mib"
+        field = "modeled_local_mib" if args.modeled else "estimated_k_mib"
+        blockers = {}
+        for i,u in sorted(units.items()):
+            problem = None
+            if u["rule_rows"] is None:
+                problem = "unrecorded"
+            elif u["ceilings_ok"] is False:
+                problem = "key ceiling"
+            elif u[field] is None:
+                problem = "layout failed" if u["layout_failure"] else "layout unmeasured"
+            elif u[field]*2**20 > args.names*10**9:
+                problem = "RAM"
+            causes = {(i,problem)} if problem else set()
+            if args.closed:
+                for dep in u["dependencies"]:
+                    causes.update(blockers[dep])
+            blockers[i] = causes
         for r in stream(HERE.parent / "certificate-reuse/init-units.ndjson.gz"):
-            u = units[r["index"]]
-            if u["ceilings_ok"] is False or u[field] is None or u[field]*2**20 > args.names * 10**9:
+            causes = blockers[r["index"]]
+            if bool(causes) != args.blocked:
                 continue
+            reason = "\t" + ", ".join(f"{i} ({why})" for i,why in sorted(causes)) if causes else ""
             for name in r["members"]:
-                print(f"{r['index']}\t{name}")
+                print(f"{r['index']}\t{name}{reason}")
         return
 
     s = json.loads((data / "summary.json").read_text())
@@ -162,7 +180,12 @@ def main():
           "unvisited layouts estimated by the G7 regression, conditional on their ceiling checks. "
           "The closed columns require every recorded dependency to fit individually. "
           "The rows and members for any decimal capacity can be enumerated with "
-          "`tables-g7.py --names 192`, adding `--closed` and/or `--modeled` as needed.\n")
+          "`tables-g7.py --names 192`, adding `--closed` and/or `--modeled` as needed. "
+          "Add `--blocked` for the complementary names and each unit responsible.\n")
+    for tier in s["decimal_ram"]:
+        if tier["local_over_budget"]:
+            direct = ", ".join(str(i) for i in tier["local_over_budget"])
+            print(f"At {tier['budget']} GB the following measured units exceed local RAM. {direct}.\n")
     def threshold(source, population, quantiles):
         def fmt(q):
             v = quantiles.get(q)
