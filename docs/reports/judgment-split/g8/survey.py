@@ -1,0 +1,72 @@
+"""Plan the post-G7 over-budget recordings, in descending measured cell count."""
+import gzip
+import json
+import math
+import subprocess
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[4]
+SCRATCH = ROOT / "target/g8/survey"
+BINARY = ROOT / "target/g8/build/release/vlean-plan"
+CENSUS = ROOT / "target/g7/census-final"
+HERE = Path(__file__).resolve().parent
+
+
+def population():
+    with gzip.open(ROOT / "docs/reports/init-row-census/g7/units.ndjson.gz", "rt") as rows:
+        units = [json.loads(line) for line in rows]
+    return sorted((u for u in units if u["index"] not in (4411, 48690)
+                   and u["recorder_class"] == "ok"
+                   and (u["rule_rows"] > 250000 or u["estimated_k_mib"] > 10240)),
+                  key=lambda u: (-u["padded_cells"], u["index"]))
+
+
+def main():
+    start = time.monotonic()
+    SCRATCH.mkdir(parents=True, exist_ok=True)
+    results = [dict(index=u["index"], name=u["name"], kind=u["kind"], rows=u["rule_rows"],
+                    cells=u["padded_cells"], status="not attempted") for u in population()]
+    def checkpoint():
+        path = HERE / "survey.json"
+        tmp = SCRATCH / "survey-current.json"
+        tmp.write_text(json.dumps(results, indent=2) + "\n")
+        tmp.replace(path)
+    checkpoint()
+    for row in results:
+        i = row["index"]
+        duration = min(300, math.floor(3600 - (time.monotonic() - start)))
+        if duration < 1:
+            break
+        certs = sorted(CENSUS.glob(f"pass*/certs/{i}.bin.zst"))
+        if not certs:
+            row.update(status="missing recording")
+            checkpoint()
+            continue
+        tick = time.monotonic()
+        # Pipe the decompressed certificate into the cutter. The same scope
+        # bounds both programs and charges decompression to the unit deadline.
+        command = ["systemd-run", "--scope", "-q", "-p", "MemoryMax=22G", "-p",
+                   "MemorySwapMax=0", "-p", f"RuntimeMaxSec={duration}",
+                   "env", "RAYON_NUM_THREADS=8", "bash", "-o", "pipefail", "-c",
+                   'zstd -dc "$1" | "$2" cut-recorded - 250000 10240',
+                   "survey", certs[-1], BINARY]
+        log = SCRATCH / f"{i}.log"
+        with log.open("w") as err:
+            job = subprocess.run(command, stderr=err, stdout=subprocess.PIPE)
+        row["seconds"] = time.monotonic() - tick
+        if job.returncode:
+            row.update(status="no plan found", reason="deadline" if row["seconds"] >= duration
+                       else log.read_text()[-1200:])
+        else:
+            data = json.loads(job.stdout)
+            costs = [p["cost"] for p in data["pieces"]]
+            cells = max(p["padded_cells"] for p in costs)
+            row.update(status="plan found", pieces=len(costs), largest_rows=max(p["rows"] for p in costs),
+                       largest_cells=cells, modeled_upper_mib=1700 + math.ceil(112*cells / 2**20))
+        checkpoint()
+        print(json.dumps(row), flush=True)
+
+
+if __name__ == "__main__":
+    main()
