@@ -14,7 +14,7 @@ LEAN = Path.home() / ".elan/toolchains/leanprover--lean4---v4.36.0/bin/lean"
 
 def main():
     summary = json.loads((DATA / "summary.json").read_text())
-    wanted = set(summary["top30"]) | set(summary["top30_by_rows"]) | {210, 2715, 6315}
+    wanted = set(summary["top30"]) | set(summary["top30_by_rows"]) | {210, 2715, 6315, 6476, 48690}
     with gzip.open(DATA / "units.ndjson.gz", "rt") as f:
         names = {r["index"]:r["name"] for r in map(json.loads, f) if r["index"] in wanted}
     dest = DATA / "native.ndjson"

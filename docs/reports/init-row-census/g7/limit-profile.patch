@@ -1,0 +1,40 @@
+--- a/crates/vlean-trace/src/emission/mod.rs
++++ b/crates/vlean-trace/src/emission/mod.rs
+@@ -311,6 +311,37 @@
+             .row_limit
+             .is_some_and(|limit| self.rules.len() >= limit)
+         {
++            if let Some(tc) = context.0 {
++                let mut rules = std::collections::BTreeMap::new();
++                let mut recursors = std::collections::BTreeMap::new();
++                let mut constants = std::collections::BTreeMap::new();
++                let mut suffix = std::collections::BTreeMap::new();
++                for (i, row) in self.rules.iter().enumerate() {
++                    let kind = row.instance.rule.as_str();
++                    *rules.entry(kind).or_insert(0u64) += 1;
++                    if self.rules.len() - i <= 10000 {
++                        *suffix.entry(kind).or_insert(0u64) += 1;
++                    }
++                    let (field, table) = if kind.starts_with("red-iota") {
++                        ("r", &mut recursors)
++                    } else if kind == "red-delta" {
++                        ("c", &mut constants)
++                    } else {
++                        continue;
++                    };
++                    if let Some(Field::Integer(id)) = row.instance.fields.get(field) {
++                        *table.entry(tc.env.name_string(*id as u32)).or_insert(0u64) += 1;
++                    }
++                }
++                eprintln!("{}", serde_json::json!({
++                    "live_rows": self.rules.len(), "next_rule": name,
++                    "undo_entries": self.undo.len(), "transaction_depth": self.transaction_depth,
++                    "rules": rules, "last_10000_rules": suffix,
++                    "delta_constants": constants, "iota_recursors": recursors
++                }));
++                eprintln!("{}", std::backtrace::Backtrace::force_capture()
++                    .to_string().lines().take(160).collect::<Vec<_>>().join("\n"));
++            }
+             self.row_limit_hit = true;
+             return Err(KernelError::operational(format!(
+                 "recording row limit exceeded: {}",
