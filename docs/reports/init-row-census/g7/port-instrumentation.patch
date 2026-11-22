@@ -1,0 +1,179 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index b393687..3bed2d0 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -2496,6 +2496,7 @@ dependencies = [
+ name = "vlean-trace"
+ version = "0.0.0"
+ dependencies = [
++ "bincode",
+  "indexmap",
+  "num-bigint",
+  "num-integer",
+diff --git a/crates/vlean-trace/Cargo.toml b/crates/vlean-trace/Cargo.toml
+index 4f4d036..dcd587b 100644
+--- a/crates/vlean-trace/Cargo.toml
++++ b/crates/vlean-trace/Cargo.toml
+@@ -29,4 +29,5 @@ name = "recorder-profile"
+ required-features = ["recorder-metrics"]
+ 
+ [dev-dependencies]
++bincode = "=1.3.3"
+ vlean-refcheck = { path = "../vlean-refcheck" }
+diff --git a/crates/vlean-trace/src/expr.rs b/crates/vlean-trace/src/expr.rs
+index 833b857..da6d1d6 100644
+--- a/crates/vlean-trace/src/expr.rs
++++ b/crates/vlean-trace/src/expr.rs
+@@ -471,6 +471,7 @@ impl Store {
+         if let Some(&r) = cache.get(&(e, offset)) {
+             return r;
+         }
++        step_counters::bump(step_counters::REPLACE_NODES);
+         let r = if let Some(r) = f(self, e, offset) {
+             r
+         } else {
+@@ -587,6 +588,7 @@ impl Store {
+     /// `instantiate(a, s, n, subst)`: bound variable `s + j` becomes `subst[j]` for `j < n`, higher
+     /// indices are lowered by `n`.
+     pub fn instantiate_from(&mut self, a: E, s: u32, subst: &[E]) -> E {
++        step_counters::bump(step_counters::INSTANTIATE);
+         let n = subst.len() as u32;
+         if s >= self.lbr(a) || n == 0 {
+             return a;
+@@ -626,6 +628,7 @@ impl Store {
+ 
+     /// `instantiate_rev(a, n, subst)`: bound variable `j` becomes `subst[n - j - 1]`.
+     pub fn instantiate_rev(&mut self, a: E, subst: &[E]) -> E {
++        step_counters::bump(step_counters::INSTANTIATE_REV);
+         if !self.has_loose_bvars(a) || subst.is_empty() {
+             return a;
+         }
+@@ -656,6 +659,7 @@ impl Store {
+ 
+     /// `abstract(e, n, subst)`: free variable `subst[i]` becomes `bvar(offset + n - i - 1)`.
+     pub fn abstract_fvars(&mut self, e: E, subst: &[E]) -> E {
++        step_counters::bump(step_counters::ABSTRACT);
+         if !self.has_fvar(e) {
+             return e;
+         }
+@@ -686,6 +690,7 @@ impl Store {
+ 
+     /// `instantiate_lparams(e, lps, ls)`
+     pub fn instantiate_lparams(&mut self, e: E, lps: &[u32], ls: &[L]) -> E {
++        step_counters::bump(step_counters::INSTANTIATE_LPARAMS);
+         if !self.has_lparam(e) {
+             return e;
+         }
+@@ -806,3 +811,34 @@ mod coverage_store_tests {
+         assert_ne!(store.bvar(1), second);
+     }
+ }
++
++/// Row-anomaly diagnostic: thread-local traversal counters (not witness state).
++pub mod step_counters {
++    use std::cell::Cell;
++    pub const REPLACE_NODES: usize = 0;
++    pub const INSTANTIATE: usize = 1;
++    pub const INSTANTIATE_REV: usize = 2;
++    pub const ABSTRACT: usize = 3;
++    pub const INSTANTIATE_LPARAMS: usize = 4;
++    pub const NAMES: [&str; 5] = [
++        "replace_nodes_visited",
++        "instantiate_calls",
++        "instantiate_rev_calls",
++        "abstract_calls",
++        "instantiate_lparams_calls",
++    ];
++    thread_local! { static C: Cell<[u64; 5]> = const { Cell::new([0; 5]) }; }
++    pub fn bump(k: usize) {
++        C.with(|c| {
++            let mut v = c.get();
++            v[k] += 1;
++            c.set(v)
++        });
++    }
++    pub fn reset() {
++        C.with(|c| c.set([0; 5]));
++    }
++    pub fn snapshot() -> [u64; 5] {
++        C.with(|c| c.get())
++    }
++}
+diff --git a/crates/vlean-trace/src/tc.rs b/crates/vlean-trace/src/tc.rs
+index a2e3680..62322c2 100644
+--- a/crates/vlean-trace/src/tc.rs
++++ b/crates/vlean-trace/src/tc.rs
+@@ -734,7 +734,9 @@ impl<'a> TypeChecker<'a> {
+         if self.env.store.has_loose_bvars(e) {
+             return err("type checker does not support loose bound variables");
+         }
++        self.stats.bump("k_infer_call");
+         if let Some(&r) = self.infer_cache[infer_only as usize].get(&e) {
++            self.stats.bump("k_infer_cache_hit");
+             #[cfg(feature = "recorder-metrics")]
+             crate::emission::metrics::update(|m| m.cache_hits.infer += 1);
+             return Ok(r);
+@@ -1187,6 +1189,9 @@ impl<'a> TypeChecker<'a> {
+ 
+     /// `whnf_core`
+     pub fn whnf_core(&mut self, e: E, cheap_rec: bool, cheap_proj: bool) -> R<E> {
++        if self.recording.is_none() {
++            self.stats.bump("k_whnf_core_call");
++        }
+         if self.recording.is_some() {
+             return self.record_scoped(&[e], &[], |r, tc| {
+                 let expected = tc.whnf_core(e, cheap_rec, cheap_proj)?;
+@@ -1214,6 +1219,7 @@ impl<'a> TypeChecker<'a> {
+             _ => {}
+         }
+         if let Some(&r) = self.whnf_core_cache.get(&e) {
++            self.stats.bump("k_whnf_core_cache_hit");
+             #[cfg(feature = "recorder-metrics")]
+             crate::emission::metrics::update(|m| m.cache_hits.whnf_core += 1);
+             return Ok(r);
+@@ -1485,6 +1491,9 @@ impl<'a> TypeChecker<'a> {
+ 
+     /// `whnf`
+     pub fn whnf(&mut self, e: E) -> R<E> {
++        if self.recording.is_none() {
++            self.stats.bump("k_whnf_call");
++        }
+         if self.recording.is_some() {
+             return self.record_scoped(&[e], &[], |r, tc| {
+                 let expected = tc.whnf(e)?;
+@@ -1508,6 +1517,7 @@ impl<'a> TypeChecker<'a> {
+             _ => {}
+         }
+         if let Some(&r) = self.whnf_cache.get(&e) {
++            self.stats.bump("k_whnf_cache_hit");
+             #[cfg(feature = "recorder-metrics")]
+             crate::emission::metrics::update(|m| m.cache_hits.whnf += 1);
+             return Ok(r);
+@@ -1596,7 +1606,9 @@ impl<'a> TypeChecker<'a> {
+ 
+     /// `quick_is_def_eq`
+     fn quick_is_def_eq(&mut self, t: E, s: E) -> R<LBool> {
++        self.stats.bump("k_quick_is_def_eq");
+         if t == s || self.success.contains(&Self::key(t, s)) {
++            self.stats.bump("k_defeq_cache_or_ptr_eq");
+             #[cfg(feature = "recorder-metrics")]
+             crate::emission::metrics::update(|m| m.cache_hits.equality += u64::from(t != s));
+             return Ok(LBool::True);
+@@ -1740,6 +1752,7 @@ impl<'a> TypeChecker<'a> {
+ 
+     /// `lazy_delta_reduction_step`
+     fn lazy_delta_reduction_step(&mut self, t_n: &mut E, s_n: &mut E) -> R<ReductionStatus> {
++        self.stats.bump("k_lazy_delta_step");
+         let d_t = self.is_delta(*t_n);
+         let d_s = self.is_delta(*s_n);
+         match (&d_t, &d_s) {
+@@ -1950,6 +1963,9 @@ impl<'a> TypeChecker<'a> {
+ 
+     /// `is_def_eq_core`
+     pub fn is_def_eq_core(&mut self, t: E, s: E) -> R<bool> {
++        if self.recording.is_none() {
++            self.stats.bump("k_is_def_eq_core_call");
++        }
+         if self.recording.is_some() {
+             // Preserve the official port's decision; then record only its successful case.
+             return self.record_scoped_bool(&[t, s], &[], |r, tc| {
