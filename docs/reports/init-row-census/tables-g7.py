@@ -118,7 +118,8 @@ def main():
             return f"{v/1024:,.2f} / {v*2**20/1e9:,.2f}" if v is not None else "—"
         return (source,number(population),*(fmt(q) for q in ("0.99","0.999","1")))
     table(("Population","Names","99% GiB / GB","99.9% GiB / GB","100% GiB / GB"),
-          [threshold("Measured closures", s["measured_closure_names"],s["closure_threshold_mib"]),
+          [threshold("Measured local",s["measured_local_thresholds"]["names"],s["measured_local_thresholds"]["mib"]),
+           threshold("Measured closures", s["measured_closure_names"],s["closure_threshold_mib"]),
            threshold("Modeled local",s["local_thresholds"]["names"],s["local_thresholds"]["mib"]),
            threshold("Modeled closures",s["closed_thresholds"]["names"],s["closed_thresholds"]["mib"]),
            threshold("Maximum-residual local",s["upper_local_thresholds"]["names"],s["upper_local_thresholds"]["mib"]),

@@ -256,6 +256,7 @@ def main(raw, out):
     summary = dict(call_scaling=scaling, paired_comparison=comparison, log_fits=regressions, recorded=len(recorded), costed=len(order), total=len(units),
                    ram=ram_table(1024), decimal_ram=ram_table(10**9/2**20),
                    closure_threshold_mib=thresholds, measured_closure_names=names,
+                   measured_local_thresholds=model_threshold("estimated_k_mib"),
                    local_thresholds=model_threshold("modeled_local_mib"),
                    closed_thresholds=model_threshold("modeled_closure_mib"),
                    upper_local_thresholds=model_threshold("upper_local_mib"),
