@@ -1,0 +1,794 @@
+[
+  {
+    "index": 42535,
+    "name": "_private.Init.Data.Vector.Extract.0.Vector.extract_append._proof_1",
+    "kind": "theorem",
+    "rows": 1861954,
+    "cells": 485082998,
+    "status": "plan found",
+    "seconds": 156.37671858305112,
+    "pieces": 21,
+    "largest_rows": 150000,
+    "largest_cells": 72127908,
+    "modeled_upper_mib": 9405
+  },
+  {
+    "index": 50247,
+    "name": "_private.Init.Data.Vector.Extract.0.Vector.extract_extract._proof_1",
+    "kind": "theorem",
+    "rows": 1397995,
+    "cells": 439008682,
+    "status": "plan found",
+    "seconds": 145.34358733700356,
+    "pieces": 17,
+    "largest_rows": 149998,
+    "largest_cells": 72348192,
+    "modeled_upper_mib": 9428
+  },
+  {
+    "index": 4414,
+    "name": "_private.Init.Data.Array.Extract.0.Array.extract_append._proof_1_4",
+    "kind": "theorem",
+    "rows": 1234177,
+    "cells": 432908548,
+    "status": "plan found",
+    "seconds": 85.28333354298957,
+    "pieces": 12,
+    "largest_rows": 149998,
+    "largest_cells": 63245754,
+    "modeled_upper_mib": 8456
+  },
+  {
+    "index": 3999,
+    "name": "_private.Init.Data.Array.Extract.0.Array.extract_append_extract._proof_1_1",
+    "kind": "theorem",
+    "rows": 1124043,
+    "cells": 425231396,
+    "status": "plan found",
+    "seconds": 99.38661037303973,
+    "pieces": 13,
+    "largest_rows": 150000,
+    "largest_cells": 73762528,
+    "modeled_upper_mib": 9579
+  },
+  {
+    "index": 36196,
+    "name": "_private.Init.Data.Vector.Extract.0.Vector.extract_append_extract._proof_1",
+    "kind": "theorem",
+    "rows": 1101984,
+    "cells": 425226518,
+    "status": "plan found",
+    "seconds": 98.94899018097203,
+    "pieces": 13,
+    "largest_rows": 150000,
+    "largest_cells": 73947300,
+    "modeled_upper_mib": 9599
+  },
+  {
+    "index": 46374,
+    "name": "_private.Init.Data.Array.Extract.0.Array.extract_reverse._proof_1_2",
+    "kind": "theorem",
+    "rows": 1016331,
+    "cells": 242246452,
+    "status": "plan found",
+    "seconds": 68.24684859899571,
+    "pieces": 10,
+    "largest_rows": 150000,
+    "largest_cells": 63015408,
+    "modeled_upper_mib": 8431
+  },
+  {
+    "index": 22541,
+    "name": "_private.Init.Data.BitVec.Lemmas.0.BitVec.getMsbD_extractLsb._proof_1_4",
+    "kind": "theorem",
+    "rows": 964754,
+    "cells": 242246618,
+    "status": "plan found",
+    "seconds": 62.41369766602293,
+    "pieces": 9,
+    "largest_rows": 149999,
+    "largest_cells": 62967012,
+    "modeled_upper_mib": 8426
+  },
+  {
+    "index": 4006,
+    "name": "_private.Init.Data.Array.Extract.0.Array.extract_append_extract._proof_1_3",
+    "kind": "theorem",
+    "rows": 960802,
+    "cells": 240840004,
+    "status": "plan found",
+    "seconds": 69.32745476503624,
+    "pieces": 10,
+    "largest_rows": 150000,
+    "largest_cells": 69027804,
+    "modeled_upper_mib": 9073
+  },
+  {
+    "index": 53461,
+    "name": "_private.Init.Data.Array.Extract.0.Array.extract_add_left._proof_1_2",
+    "kind": "theorem",
+    "rows": 940481,
+    "cells": 241289956,
+    "status": "not attempted"
+  },
+  {
+    "index": 4400,
+    "name": "_private.Init.Data.Array.Extract.0.Array.extract_extract._proof_1_1",
+    "kind": "theorem",
+    "rows": 897606,
+    "cells": 264377332,
+    "status": "not attempted"
+  },
+  {
+    "index": 41059,
+    "name": "_private.Init.Data.Vector.Extract.0.Vector.extract_reverse._proof_1_1",
+    "kind": "theorem",
+    "rows": 764528,
+    "cells": 225448522,
+    "status": "not attempted"
+  },
+  {
+    "index": 4413,
+    "name": "_private.Init.Data.Array.Extract.0.Array.extract_append._proof_1_3",
+    "kind": "theorem",
+    "rows": 687063,
+    "cells": 225079068,
+    "status": "not attempted"
+  },
+  {
+    "index": 55057,
+    "name": "_private.Init.Data.Vector.Extract.0.Vector.extract_add_left._proof_1",
+    "kind": "theorem",
+    "rows": 684460,
+    "cells": 219817366,
+    "status": "not attempted"
+  },
+  {
+    "index": 17090,
+    "name": "_private.Init.Data.List.ToArray.0.List.insertIdx_toArray._proof_1_8",
+    "kind": "theorem",
+    "rows": 616666,
+    "cells": 221926780,
+    "status": "not attempted"
+  },
+  {
+    "index": 22538,
+    "name": "_private.Init.Data.BitVec.Lemmas.0.BitVec.getMsbD_extractLsb._proof_1_1",
+    "kind": "theorem",
+    "rows": 591664,
+    "cells": 213454938,
+    "status": "not attempted"
+  },
+  {
+    "index": 41057,
+    "name": "_private.Init.Data.Vector.Extract.0.Vector.extract_reverse._proof_1",
+    "kind": "theorem",
+    "rows": 591484,
+    "cells": 212068794,
+    "status": "not attempted"
+  },
+  {
+    "index": 17750,
+    "name": "_private.Init.Data.Dyadic.Basic.0.Dyadic.toRat_add._proof_1_15",
+    "kind": "theorem",
+    "rows": 562924,
+    "cells": 135662682,
+    "status": "not attempted"
+  },
+  {
+    "index": 17731,
+    "name": "_private.Init.Data.Dyadic.Basic.0.Dyadic.toRat_mul._proof_1_6",
+    "kind": "theorem",
+    "rows": 543142,
+    "cells": 134329210,
+    "status": "not attempted"
+  },
+  {
+    "index": 22540,
+    "name": "_private.Init.Data.BitVec.Lemmas.0.BitVec.getMsbD_extractLsb._proof_1_3",
+    "kind": "theorem",
+    "rows": 540750,
+    "cells": 134073370,
+    "status": "not attempted"
+  },
+  {
+    "index": 18394,
+    "name": "Lean.Grind.Ring.OfSemiring.mul_helper",
+    "kind": "theorem",
+    "rows": 537989,
+    "cells": 134167602,
+    "status": "not attempted"
+  },
+  {
+    "index": 42372,
+    "name": "_private.Init.Data.Int.DivMod.Lemmas.0.Int.add_one_tdiv._proof_1_1",
+    "kind": "theorem",
+    "rows": 535459,
+    "cells": 140225998,
+    "status": "not attempted"
+  },
+  {
+    "index": 46383,
+    "name": "_private.Init.Data.Array.Extract.0.Array.reverse_extract._proof_1_3",
+    "kind": "theorem",
+    "rows": 492759,
+    "cells": 128489044,
+    "status": "not attempted"
+  },
+  {
+    "index": 4005,
+    "name": "_private.Init.Data.Array.Extract.0.Array.extract_append_extract._proof_1_2",
+    "kind": "theorem",
+    "rows": 490354,
+    "cells": 126579356,
+    "status": "not attempted"
+  },
+  {
+    "index": 4412,
+    "name": "_private.Init.Data.Array.Extract.0.Array.extract_append._proof_1_2",
+    "kind": "theorem",
+    "rows": 475618,
+    "cells": 121657148,
+    "status": "not attempted"
+  },
+  {
+    "index": 29513,
+    "name": "Char.succ?_eq",
+    "kind": "theorem",
+    "rows": 475386,
+    "cells": 127599702,
+    "status": "not attempted"
+  },
+  {
+    "index": 17751,
+    "name": "_private.Init.Data.Dyadic.Basic.0.Dyadic.toRat_add._proof_1_16",
+    "kind": "theorem",
+    "rows": 457880,
+    "cells": 120574618,
+    "status": "not attempted"
+  },
+  {
+    "index": 29806,
+    "name": "_private.Init.Data.Range.Lemmas.0.Std.Legacy.Range.size_eq._proof_1_2",
+    "kind": "theorem",
+    "rows": 450032,
+    "cells": 120287018,
+    "status": "not attempted"
+  },
+  {
+    "index": 53431,
+    "name": "_private.Init.Data.List.Nat.TakeDrop.0.List.take_add._proof_1_1",
+    "kind": "theorem",
+    "rows": 432398,
+    "cells": 119098488,
+    "status": "not attempted"
+  },
+  {
+    "index": 57447,
+    "name": "_private.Init.Data.Nat.Lemmas.0.Nat.sub_max_sub_left._proof_1_1",
+    "kind": "theorem",
+    "rows": 420279,
+    "cells": 121148386,
+    "status": "not attempted"
+  },
+  {
+    "index": 50469,
+    "name": "_private.Init.Data.Array.Extract.0.Array.extract_sub_one._proof_1_1",
+    "kind": "theorem",
+    "rows": 414025,
+    "cells": 119105260,
+    "status": "not attempted"
+  },
+  {
+    "index": 56419,
+    "name": "_private.Init.Data.Vector.Extract.0.Vector.extract_sub_one._proof_1",
+    "kind": "theorem",
+    "rows": 410002,
+    "cells": 119104990,
+    "status": "not attempted"
+  },
+  {
+    "index": 47830,
+    "name": "_private.Init.Data.Nat.Lemmas.0.Nat.sub_min_sub_left._proof_1_1",
+    "kind": "theorem",
+    "rows": 398388,
+    "cells": 119294626,
+    "status": "not attempted"
+  },
+  {
+    "index": 19343,
+    "name": "_private.Init.Data.String.Lemmas.Pattern.String.ForwardSearcher.0.String.Slice.Pattern.Model.ForwardSliceSearcher.Invariants.not_matchesAt_of_prefixFunction_eq._proof_1_9",
+    "kind": "theorem",
+    "rows": 377084,
+    "cells": 113066282,
+    "status": "not attempted"
+  },
+  {
+    "index": 7993,
+    "name": "_private.Init.Data.Array.Lemmas.0.Array.toList_extract._proof_1_1",
+    "kind": "theorem",
+    "rows": 375865,
+    "cells": 118489464,
+    "status": "not attempted"
+  },
+  {
+    "index": 3566,
+    "name": "_private.Init.Data.Nat.Bitwise.Lemmas.0.Nat.two_pow_succ_sub_succ_div_two._proof_1_1",
+    "kind": "theorem",
+    "rows": 371708,
+    "cells": 113449684,
+    "status": "not attempted"
+  },
+  {
+    "index": 31770,
+    "name": "_private.Init.Data.Int.DivMod.Lemmas.0.Int.add_ediv._proof_1_1",
+    "kind": "theorem",
+    "rows": 368236,
+    "cells": 119478512,
+    "status": "not attempted"
+  },
+  {
+    "index": 38098,
+    "name": "_private.Init.Data.BitVec.Bitblast.0.BitVec.saddOverflow_eq._proof_1_8",
+    "kind": "theorem",
+    "rows": 362090,
+    "cells": 117710242,
+    "status": "not attempted"
+  },
+  {
+    "index": 57891,
+    "name": "_private.Init.Data.BitVec.Bitblast.0.BitVec.addRecAux_eq_of._proof_1_14",
+    "kind": "theorem",
+    "rows": 347369,
+    "cells": 113495202,
+    "status": "not attempted"
+  },
+  {
+    "index": 57890,
+    "name": "_private.Init.Data.BitVec.Bitblast.0.BitVec.addRecAux_eq_of._proof_1_13",
+    "kind": "theorem",
+    "rows": 345630,
+    "cells": 113495202,
+    "status": "not attempted"
+  },
+  {
+    "index": 57900,
+    "name": "_private.Init.Data.BitVec.Bitblast.0.BitVec.addRecAux_eq_of._proof_1_23",
+    "kind": "theorem",
+    "rows": 336103,
+    "cells": 113350354,
+    "status": "not attempted"
+  },
+  {
+    "index": 46029,
+    "name": "_private.Init.Data.Array.Extract.0.Array.push_extract_getElem._proof_1_3",
+    "kind": "theorem",
+    "rows": 335537,
+    "cells": 112392836,
+    "status": "not attempted"
+  },
+  {
+    "index": 23899,
+    "name": "_private.Init.Data.Slice.Array.Lemmas.0.Subarray.size_take._proof_1_2",
+    "kind": "theorem",
+    "rows": 334040,
+    "cells": 117165788,
+    "status": "not attempted"
+  },
+  {
+    "index": 46027,
+    "name": "_private.Init.Data.Array.Extract.0.Array.push_extract_getElem._proof_1_1",
+    "kind": "theorem",
+    "rows": 328411,
+    "cells": 115315180,
+    "status": "not attempted"
+  },
+  {
+    "index": 46373,
+    "name": "_private.Init.Data.Array.Extract.0.Array.extract_reverse._proof_1_1",
+    "kind": "theorem",
+    "rows": 327359,
+    "cells": 110420344,
+    "status": "not attempted"
+  },
+  {
+    "index": 57901,
+    "name": "_private.Init.Data.BitVec.Bitblast.0.BitVec.addRecAux_eq_of._proof_1_24",
+    "kind": "theorem",
+    "rows": 326621,
+    "cells": 113353754,
+    "status": "not attempted"
+  },
+  {
+    "index": 34439,
+    "name": "_private.Init.Data.BitVec.Lemmas.0.BitVec.toInt_not._proof_1_4",
+    "kind": "theorem",
+    "rows": 326593,
+    "cells": 112365588,
+    "status": "not attempted"
+  },
+  {
+    "index": 46025,
+    "name": "_private.Init.Data.Vector.Extract.0.Vector.push_extract_getElem._proof_1",
+    "kind": "theorem",
+    "rows": 324512,
+    "cells": 115313246,
+    "status": "not attempted"
+  },
+  {
+    "index": 18766,
+    "name": "_private.Init.Data.Int.LemmasAux.0.Int.min_max_distrib_left._proof_1_1",
+    "kind": "theorem",
+    "rows": 318183,
+    "cells": 113124878,
+    "status": "not attempted"
+  },
+  {
+    "index": 7851,
+    "name": "_private.Init.Data.Array.Lemmas.0.Array.toList_reverse.go._unary",
+    "kind": "theorem",
+    "rows": 318179,
+    "cells": 122343698,
+    "status": "not attempted"
+  },
+  {
+    "index": 43102,
+    "name": "_private.Init.Data.Int.LemmasAux.0.Int.min_max_distrib_right._proof_1_1",
+    "kind": "theorem",
+    "rows": 317382,
+    "cells": 113124878,
+    "status": "not attempted"
+  },
+  {
+    "index": 57903,
+    "name": "_private.Init.Data.BitVec.Bitblast.0.BitVec.addRecAux_eq_of._proof_1_26",
+    "kind": "theorem",
+    "rows": 315437,
+    "cells": 112433178,
+    "status": "not attempted"
+  },
+  {
+    "index": 27853,
+    "name": "_private.Init.Data.Array.BinSearch.0.Array.binSearchAux._unary._proof_9",
+    "kind": "theorem",
+    "rows": 309787,
+    "cells": 109894988,
+    "status": "not attempted"
+  },
+  {
+    "index": 57895,
+    "name": "_private.Init.Data.BitVec.Bitblast.0.BitVec.addRecAux_eq_of._proof_1_18",
+    "kind": "theorem",
+    "rows": 307822,
+    "cells": 110081930,
+    "status": "not attempted"
+  },
+  {
+    "index": 25227,
+    "name": "_private.Init.Data.BitVec.Bitblast.0.BitVec.lawful_divSubtractShift._proof_1_11",
+    "kind": "theorem",
+    "rows": 304998,
+    "cells": 109648946,
+    "status": "not attempted"
+  },
+  {
+    "index": 41517,
+    "name": "_private.Init.Data.BitVec.Lemmas.0.BitVec.getMsbD_extractLsb'._proof_1_3",
+    "kind": "theorem",
+    "rows": 304006,
+    "cells": 110375234,
+    "status": "not attempted"
+  },
+  {
+    "index": 48847,
+    "name": "_private.Init.Data.Array.BinSearch.0.Array.binInsertAux._unary._proof_16",
+    "kind": "theorem",
+    "rows": 302213,
+    "cells": 110262984,
+    "status": "not attempted"
+  },
+  {
+    "index": 15266,
+    "name": "_private.Init.Data.Int.LemmasAux.0.Int.max_min_distrib_left._proof_1_1",
+    "kind": "theorem",
+    "rows": 298066,
+    "cells": 112377678,
+    "status": "not attempted"
+  },
+  {
+    "index": 57893,
+    "name": "_private.Init.Data.BitVec.Bitblast.0.BitVec.addRecAux_eq_of._proof_1_16",
+    "kind": "theorem",
+    "rows": 295624,
+    "cells": 103480906,
+    "status": "not attempted"
+  },
+  {
+    "index": 45990,
+    "name": "_private.Init.Data.Int.LemmasAux.0.Int.max_min_distrib_right._proof_1_1",
+    "kind": "theorem",
+    "rows": 294234,
+    "cells": 112377678,
+    "status": "not attempted"
+  },
+  {
+    "index": 57896,
+    "name": "_private.Init.Data.BitVec.Bitblast.0.BitVec.addRecAux_eq_of._proof_1_19",
+    "kind": "theorem",
+    "rows": 292096,
+    "cells": 101046154,
+    "status": "not attempted"
+  },
+  {
+    "index": 7226,
+    "name": "_private.Init.Data.ByteArray.Lemmas.0.ByteArray.extract_eq_extract_iff_getElem._proof_1_5",
+    "kind": "theorem",
+    "rows": 291420,
+    "cells": 106842586,
+    "status": "not attempted"
+  },
+  {
+    "index": 9622,
+    "name": "_private.Init.Data.List.Nat.TakeDrop.0.List.drop_take._proof_1_3",
+    "kind": "theorem",
+    "rows": 290113,
+    "cells": 112381368,
+    "status": "not attempted"
+  },
+  {
+    "index": 29510,
+    "name": "_private.Init.Data.Char.Ordinal.0.Char.succ?_eq._proof_1_9",
+    "kind": "theorem",
+    "rows": 289327,
+    "cells": 109569362,
+    "status": "not attempted"
+  },
+  {
+    "index": 41276,
+    "name": "_private.Init.Data.Fin.Lemmas.0.Fin.coe_sub_iff_lt._proof_1_1",
+    "kind": "theorem",
+    "rows": 285287,
+    "cells": 100601450,
+    "status": "not attempted"
+  },
+  {
+    "index": 57892,
+    "name": "_private.Init.Data.BitVec.Bitblast.0.BitVec.addRecAux_eq_of._proof_1_15",
+    "kind": "theorem",
+    "rows": 284848,
+    "cells": 68085810,
+    "status": "not attempted"
+  },
+  {
+    "index": 14937,
+    "name": "_private.Init.Data.Iterators.Lemmas.Combinators.Monadic.FilterMap.0.Std.IterM.toList_filterMapWithPostcondition_filterMapWithPostcondition'",
+    "kind": "theorem",
+    "rows": 283506,
+    "cells": 123233200,
+    "status": "not attempted"
+  },
+  {
+    "index": 19333,
+    "name": "_private.Init.Data.String.Lemmas.Pattern.String.ForwardSearcher.0.String.Slice.Pattern.Model.ForwardSliceSearcher.PartialMatch.partialMatch_of_le._proof_1_5",
+    "kind": "theorem",
+    "rows": 282841,
+    "cells": 105965910,
+    "status": "not attempted"
+  },
+  {
+    "index": 17771,
+    "name": "_private.Init.Data.Dyadic.Basic.0.Dyadic.toDyadic_toRat._proof_1_8",
+    "kind": "theorem",
+    "rows": 282139,
+    "cells": 100557262,
+    "status": "not attempted"
+  },
+  {
+    "index": 3949,
+    "name": "_private.Init.Data.BitVec.Lemmas.0.BitVec.extractLsb'_append_eq_ite._proof_1_6",
+    "kind": "theorem",
+    "rows": 280308,
+    "cells": 67678930,
+    "status": "not attempted"
+  },
+  {
+    "index": 22539,
+    "name": "_private.Init.Data.BitVec.Lemmas.0.BitVec.getMsbD_extractLsb._proof_1_2",
+    "kind": "theorem",
+    "rows": 278865,
+    "cells": 73815994,
+    "status": "not attempted"
+  },
+  {
+    "index": 17607,
+    "name": "_private.Init.Data.Dyadic.Basic.0.Int.natAbs_emod_two._proof_1_1",
+    "kind": "theorem",
+    "rows": 277140,
+    "cells": 67538304,
+    "status": "not attempted"
+  },
+  {
+    "index": 28084,
+    "name": "_private.Init.Data.List.Sort.Lemmas.0.List.mergeSort_zipIdx._proof_1_9",
+    "kind": "theorem",
+    "rows": 275394,
+    "cells": 65080974,
+    "status": "not attempted"
+  },
+  {
+    "index": 17648,
+    "name": "_private.Init.Data.Dyadic.Basic.0.Dyadic.toRat_ofIntWithPrec_eq_mkRat._proof_1_3",
+    "kind": "theorem",
+    "rows": 273795,
+    "cells": 68094708,
+    "status": "not attempted"
+  },
+  {
+    "index": 51273,
+    "name": "_private.Init.Data.Array.Extract.0.Array.mem_extract_iff_getElem._proof_1_2",
+    "kind": "theorem",
+    "rows": 272562,
+    "cells": 103493684,
+    "status": "not attempted"
+  },
+  {
+    "index": 36645,
+    "name": "_private.Init.Data.BitVec.Lemmas.0.BitVec.extractLsb_flattenList._proof_1_5",
+    "kind": "theorem",
+    "rows": 271151,
+    "cells": 66734218,
+    "status": "not attempted"
+  },
+  {
+    "index": 19342,
+    "name": "_private.Init.Data.String.Lemmas.Pattern.String.ForwardSearcher.0.String.Slice.Pattern.Model.ForwardSliceSearcher.Invariants.not_matchesAt_of_prefixFunction_eq._proof_1_8",
+    "kind": "theorem",
+    "rows": 268846,
+    "cells": 63868450,
+    "status": "not attempted"
+  },
+  {
+    "index": 41515,
+    "name": "_private.Init.Data.BitVec.Lemmas.0.BitVec.getMsbD_extractLsb'._proof_1_1",
+    "kind": "theorem",
+    "rows": 266504,
+    "cells": 64875042,
+    "status": "not attempted"
+  },
+  {
+    "index": 57898,
+    "name": "_private.Init.Data.BitVec.Bitblast.0.BitVec.addRecAux_eq_of._proof_1_21",
+    "kind": "theorem",
+    "rows": 266343,
+    "cells": 67830994,
+    "status": "not attempted"
+  },
+  {
+    "index": 9987,
+    "name": "_private.Init.Data.BitVec.Bootstrap.0.BitVec.setWidth_neg_of_le._proof_1_4",
+    "kind": "theorem",
+    "rows": 266026,
+    "cells": 65214822,
+    "status": "not attempted"
+  },
+  {
+    "index": 28076,
+    "name": "_private.Init.Data.List.Sort.Lemmas.0.List.MergeSort.Internal.splitInTwo_cons_cons_zipIdx_snd._proof_1_3",
+    "kind": "theorem",
+    "rows": 265760,
+    "cells": 68253164,
+    "status": "not attempted"
+  },
+  {
+    "index": 5747,
+    "name": "_private.Init.Data.Int.DivMod.Lemmas.0.Int.bmod_eq_iff._proof_1_2",
+    "kind": "theorem",
+    "rows": 263907,
+    "cells": 64073090,
+    "status": "not attempted"
+  },
+  {
+    "index": 45527,
+    "name": "_private.Init.Data.BitVec.Lemmas.0.BitVec.toInt_concat._proof_1_3",
+    "kind": "theorem",
+    "rows": 263838,
+    "cells": 68252468,
+    "status": "not attempted"
+  },
+  {
+    "index": 51274,
+    "name": "_private.Init.Data.Array.Extract.0.Array.mem_extract_iff_getElem._proof_1_3",
+    "kind": "theorem",
+    "rows": 263603,
+    "cells": 65083092,
+    "status": "not attempted"
+  },
+  {
+    "index": 27682,
+    "name": "Lean.Grind.IntModule.OfNatModule.add_zsmul",
+    "kind": "theorem",
+    "rows": 263455,
+    "cells": 71204962,
+    "status": "not attempted"
+  },
+  {
+    "index": 34697,
+    "name": "_private.Init.GrindInstances.Ring.Fin.0.Lean.Grind.Fin.neg_mul._proof_1_5",
+    "kind": "theorem",
+    "rows": 263274,
+    "cells": 64246442,
+    "status": "not attempted"
+  },
+  {
+    "index": 18153,
+    "name": "_private.Init.Data.BitVec.Lemmas.0.BitVec.getMsbD_setWidth._proof_1_4",
+    "kind": "theorem",
+    "rows": 261432,
+    "cells": 67724626,
+    "status": "not attempted"
+  },
+  {
+    "index": 13577,
+    "name": "Int.shiftRight_trailingZeros_mod_two._unary",
+    "kind": "theorem",
+    "rows": 259894,
+    "cells": 64525604,
+    "status": "not attempted"
+  },
+  {
+    "index": 17656,
+    "name": "Int.two_pow_trailingZeros_dvd._unary",
+    "kind": "theorem",
+    "rows": 258815,
+    "cells": 64190658,
+    "status": "not attempted"
+  },
+  {
+    "index": 42528,
+    "name": "Int.trailingZeros_neg",
+    "kind": "theorem",
+    "rows": 257456,
+    "cells": 64169516,
+    "status": "not attempted"
+  },
+  {
+    "index": 38970,
+    "name": "_private.Init.Data.BitVec.Bitblast.0.BitVec.uppcRec_true_iff._proof_1_14",
+    "kind": "theorem",
+    "rows": 254034,
+    "cells": 63851450,
+    "status": "not attempted"
+  },
+  {
+    "index": 38992,
+    "name": "_private.Init.Data.BitVec.Lemmas.0.BitVec.toInt_sub_toInt_lt_twoPow_iff._proof_1_4",
+    "kind": "theorem",
+    "rows": 253460,
+    "cells": 64137380,
+    "status": "not attempted"
+  },
+  {
+    "index": 19303,
+    "name": "_private.Init.Data.String.Lemmas.Pattern.String.ForwardSearcher.0.String.Slice.Pattern.Model.ForwardSliceSearcher.prefixFunctionRecurrence_eq_prefixFunction._proof_1_11",
+    "kind": "theorem",
+    "rows": 252290,
+    "cells": 63899104,
+    "status": "not attempted"
+  },
+  {
+    "index": 19360,
+    "name": "_private.Init.Data.String.Lemmas.Pattern.String.ForwardSearcher.0.String.Slice.Pattern.Model.ForwardSliceSearcher.Invariants.isValidSearchFrom_toList",
+    "kind": "theorem",
+    "rows": 229700,
+    "cells": 110891006,
+    "status": "not attempted"
+  },
+  {
+    "index": 22756,
+    "name": "Lean.Grind.Config.mk.injEq",
+    "kind": "theorem",
+    "rows": 204256,
+    "cells": 86911386,
+    "status": "not attempted"
+  }
+]
