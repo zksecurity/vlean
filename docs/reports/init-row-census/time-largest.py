@@ -13,11 +13,12 @@ LEAN = Path.home() / ".elan/toolchains/leanprover--lean4---v4.36.0/bin/lean"
 
 
 def main():
-    wanted = set(json.loads((DATA / "summary.json").read_text())["top30"])
+    summary = json.loads((DATA / "summary.json").read_text())
+    wanted = set(summary["top30"]) | set(summary["top30_by_rows"])
     with gzip.open(DATA / "units.ndjson.gz", "rt") as f:
         names = {r["index"]:r["name"] for r in map(json.loads, f) if r["index"] in wanted}
     dest = DATA / "native.ndjson"
-    measured = {r["index"]:r["name"] for r in map(json.loads, dest.read_text().splitlines()) if r["ok"]}
+    measured = {r["index"]:r["name"] for r in map(json.loads, dest.read_text().splitlines()) if r.get("ok")}
     env = dict(os.environ, PATH=str(LEAN.parent)+":"+os.environ["PATH"])
     with dest.open("a") as out:
         for i,name in names.items():
@@ -29,6 +30,8 @@ def main():
                                text=True,stdout=subprocess.PIPE)
             result = json.loads(p.stdout)
             assert result["name"] == name
+            if not result.get("ok"):
+                raise ValueError(f"native timing failed for {i} ({name}): {result}")
             out.write(json.dumps(dict(index=i,**result),ensure_ascii=False,separators=(",",":"))+"\n")
             out.flush()
 

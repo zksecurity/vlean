@@ -37,7 +37,7 @@ def write_gzip(path, values):
 def row_families(counts):
     result = collections.Counter()
     for name,n in counts.items():
-        if name.startswith(("inst-", "linst-", "abs-")):
+        if name.startswith(("inst-", "linst-", "linsta-", "linstl-", "abs-")):
             kind = "substitution and abstraction"
         elif name.startswith(("red-", "defeq-")):
             kind = "reduction and equality"
@@ -47,7 +47,7 @@ def row_families(counts):
             kind = "typing"
         elif name.startswith(("lvl", "leq", "simp-")):
             kind = "universe comparisons"
-        elif name.startswith(("admit-", "nested-", "ind-", "ctor-", "rec-")):
+        elif name.startswith(("adm-", "admit-", "nested-", "ind-", "ctor-", "rec-")):
             kind = "declaration and inductive admission"
         elif name.startswith(("nat-", "string-")):
             kind = "literal witnesses"
@@ -153,18 +153,23 @@ def main(raw, out):
         model_memory[i] = max([m]+[model_memory[d] for d in u["dependencies"]])
         u["modeled_closure_mib"] = model_memory[i] if math.isfinite(model_memory[i]) else None
     write_gzip(out / "units.ndjson.gz", units)
-    table = []
-    for gib in LIMITS:
-        fits = [u for u in units if u["ceilings_ok"] and u["estimated_k_mib"] <= gib*1024]
-        closed = [u for u in fits if memory[u["index"]] <= gib*1024]
-        largest = max(fits, key=lambda u: u["padded_cells"], default={})
-        table.append(dict(gib=gib, units=len(fits), names=sum(u["members"] for u in fits),
-                          closed_names=sum(u["members"] for u in closed), largest=largest.get("index"),
-                          modeled_units=sum(u["modeled_local_mib"] is not None and u["modeled_local_mib"] <= gib*1024
-                                            and u["ceilings_ok"] is not False for u in units),
-                          modeled_names=sum(u["members"] for u in units if u["modeled_local_mib"] is not None
-                                            and u["modeled_local_mib"] <= gib*1024 and u["ceilings_ok"] is not False),
-                          modeled_closed_names=sum(u["members"] for u in units if model_memory[u["index"]] <= gib*1024)))
+    def ram_table(mib_per_unit):
+        table = []
+        for budget in LIMITS:
+            limit = budget * mib_per_unit
+            local = [u for u in units if u["ceilings_ok"] and u["estimated_k_mib"] <= limit]
+            closed = [u for u in local if memory[u["index"]] <= limit]
+            modeled = [u for u in units if u["modeled_local_mib"] is not None
+                       and u["modeled_local_mib"] <= limit and u["ceilings_ok"] is not False]
+            largest = max(local, key=lambda u: u["padded_cells"], default={})
+            largest_model = max(modeled, key=lambda u: u["modeled_local_mib"], default={})
+            table.append(dict(budget=budget, units=len(local), names=sum(u["members"] for u in local),
+                              closed_names=sum(u["members"] for u in closed), largest=largest.get("index"),
+                              modeled_units=len(modeled), modeled_names=sum(u["members"] for u in modeled),
+                              largest_modeled=largest_model.get("index"),
+                              modeled_closed_names=sum(u["members"] for u in modeled
+                                                       if model_memory[u["index"]] <= limit)))
+        return table
     order = sorted((u for u in units if u["padded_cells"]), key=lambda u: -u["padded_cells"])
     recorded = [u for u in units if u["rule_rows"] is not None]
     closed_names = sorted((u["closure_mib"], u["members"]) for u in units if u["closure_mib"] is not None)
@@ -202,12 +207,14 @@ def main(raw, out):
         sub_class=units[i]["sub_class"], phase=units[i]["phase"], reason=units[i]["reason"],
         required_by=ds, blocked_names=[n for d in ds for n in members[d]])
         for i, ds in sorted(reasons.items())))
-    summary = dict(log_fits=regressions, recorded=len(recorded), costed=len(order), total=len(units), ram=table,
+    summary = dict(log_fits=regressions, recorded=len(recorded), costed=len(order), total=len(units),
+                   ram=ram_table(1024), decimal_ram=ram_table(10**9/2**20),
                    closure_threshold_mib=thresholds, measured_closure_names=names,
                    local_thresholds=model_threshold("modeled_local_mib"),
                    closed_thresholds=model_threshold("modeled_closure_mib"),
                    largest_by_rows=max(recorded, key=lambda u:u["rule_rows"])["index"] if recorded else None,
                    top30=[u["index"] for u in order[:30]],
+                   top30_by_rows=[u["index"] for u in sorted(recorded, key=lambda u: -u["rule_rows"])[:30]],
                    unrecorded=[u["index"] for u in units if u["rule_rows"] is None],
                    cost_unmeasured=[u["index"] for u in recorded if not u["padded_cells"]],
                    rule_rows=percentiles(u["rule_rows"] for u in recorded),
