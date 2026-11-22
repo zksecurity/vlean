@@ -6,8 +6,9 @@
   "ordinary_over_with_surrogate": 96,
   "survey_population": 94,
   "survey_status": {
-    "plan found": 1,
-    "not attempted": 93
+    "plan found": 89,
+    "no plan found": 1,
+    "not attempted": 4
   },
   "cuttable_kind_counts": {
     "theorem": 96
@@ -81,7 +82,7 @@
   },
   "ordinary_whole_strict_150k": 58240,
   "row_only_over_250k": 94,
-  "ordinary_max_single_k_mib": 9458,
+  "ordinary_max_single_k_mib": 9599,
   "extra_whole_at_larger_budget": [
     19360,
     22756
@@ -95,12 +96,20 @@
       "memory_only_whole": 58475,
       "whole": 58451,
       "need_cut": 96,
-      "found_cut_units": 3,
-      "missing_cut_units": 93,
-      "found_pieces": 147,
+      "found_cut_units": 91,
+      "missing_cut_units": 5,
+      "found_pieces": 519,
       "projected_split_pieces": [
-        632,
-        822
+        534,
+        540
+      ],
+      "splitting_row_ratio_scenarios": [
+        1.2811651918893667,
+        1.284123331734373
+      ],
+      "splitting_cell_ratio_scenarios": [
+        1.9077727718813247,
+        1.9094636210204199
       ],
       "ordinary_10gib_proof_slots": 1,
       "full_recorder_fits": false
@@ -111,12 +120,20 @@
       "memory_only_whole": 58529,
       "whole": 58453,
       "need_cut": 94,
-      "found_cut_units": 3,
-      "missing_cut_units": 91,
-      "found_pieces": 147,
+      "found_cut_units": 91,
+      "missing_cut_units": 3,
+      "found_pieces": 519,
       "projected_split_pieces": [
-        626,
-        814
+        528,
+        532
+      ],
+      "splitting_row_ratio_scenarios": [
+        1.280431972725891,
+        1.2823312740736117
+      ],
+      "splitting_cell_ratio_scenarios": [
+        1.898896099588613,
+        1.8997399461530065
       ],
       "ordinary_10gib_proof_slots": 2,
       "full_recorder_fits": true
@@ -127,12 +144,20 @@
       "memory_only_whole": 58533,
       "whole": 58453,
       "need_cut": 94,
-      "found_cut_units": 3,
-      "missing_cut_units": 91,
-      "found_pieces": 147,
+      "found_cut_units": 91,
+      "missing_cut_units": 3,
+      "found_pieces": 519,
       "projected_split_pieces": [
-        626,
-        814
+        528,
+        532
+      ],
+      "splitting_row_ratio_scenarios": [
+        1.280431972725891,
+        1.2823312740736117
+      ],
+      "splitting_cell_ratio_scenarios": [
+        1.898896099588613,
+        1.8997399461530065
       ],
       "ordinary_10gib_proof_slots": 2,
       "full_recorder_fits": true
@@ -143,12 +168,20 @@
       "memory_only_whole": 58546,
       "whole": 58453,
       "need_cut": 94,
-      "found_cut_units": 3,
-      "missing_cut_units": 91,
-      "found_pieces": 147,
+      "found_cut_units": 91,
+      "missing_cut_units": 3,
+      "found_pieces": 519,
       "projected_split_pieces": [
-        626,
-        814
+        528,
+        532
+      ],
+      "splitting_row_ratio_scenarios": [
+        1.280431972725891,
+        1.2823312740736117
+      ],
+      "splitting_cell_ratio_scenarios": [
+        1.898896099588613,
+        1.8997399461530065
       ],
       "ordinary_10gib_proof_slots": 5,
       "full_recorder_fits": true
