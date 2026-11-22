@@ -1,0 +1,758 @@
+{
+  "index": 4411,
+  "unsplit_rows": 1885335,
+  "unsplit_cells": 485083524,
+  "unsplit_cells_estimated": false,
+  "pieces": 21,
+  "total_rows": 2805984,
+  "total_cells": 1275229464,
+  "largest_rows": 149999,
+  "largest_cells": 71805204,
+  "judgment_exports": 3930,
+  "distinct_judgment_addresses": 3930,
+  "largest_judgment_interface": 876,
+  "largest_interface": 1211,
+  "cut_seconds": 148.108737579,
+  "worker_budget_mib": 10240,
+  "modeled_upper_mib": 9370,
+  "proof_sha256": "cd2d05717e26c5b29957ce531d365b081bf5b3e0ea860cd19551dd9920a13b37",
+  "before": [
+    524476000,
+    937180366,
+    624800090,
+    282076,
+    1270914819,
+    1053759398,
+    849375905,
+    869302006
+  ],
+  "after": [
+    1578341624,
+    72473823,
+    1598112114,
+    419850596,
+    24699757,
+    1913273289,
+    694411045,
+    1282355861
+  ],
+  "declaration": {
+    "name": "_private.Init.Data.Array.Extract.0.Array.extract_append._proof_1_1",
+    "address": [
+      53124556,
+      1920889521,
+      316175576,
+      299148849,
+      403245796,
+      1732904481,
+      1115235440,
+      1160178360
+    ],
+    "info": [
+      1497991532,
+      1898197816,
+      961272866,
+      1587712818,
+      926783326,
+      1132505423,
+      504718827,
+      1558349588
+    ],
+    "axioms": [
+      [
+        490954803,
+        675070502,
+        498127412,
+        406411770,
+        1777620911,
+        1028301612,
+        732735097,
+        218203991
+      ],
+      [
+        1186435656,
+        855827299,
+        1105927308,
+        1575952659,
+        410974451,
+        1564436156,
+        120644392,
+        1252209997
+      ]
+    ]
+  },
+  "export_core": [
+    580439152,
+    881294915,
+    1889506313,
+    558706934,
+    1718863532,
+    1450674181,
+    307898595,
+    1486453615
+  ],
+  "jobs": [
+    {
+      "created": false,
+      "index": 0,
+      "scope_peak_bytes": 679419904,
+      "seconds": 15.91083495,
+      "stage": "certificate"
+    },
+    {
+      "created": false,
+      "index": 1,
+      "scope_peak_bytes": 677228544,
+      "seconds": 16.106719071,
+      "stage": "certificate"
+    },
+    {
+      "created": false,
+      "index": 2,
+      "scope_peak_bytes": 677683200,
+      "seconds": 15.813364057,
+      "stage": "certificate"
+    },
+    {
+      "created": false,
+      "index": 3,
+      "scope_peak_bytes": 678105088,
+      "seconds": 15.817179408,
+      "stage": "certificate"
+    },
+    {
+      "created": false,
+      "index": 4,
+      "scope_peak_bytes": 678445056,
+      "seconds": 15.98291914,
+      "stage": "certificate"
+    },
+    {
+      "created": false,
+      "index": 5,
+      "scope_peak_bytes": 677933056,
+      "seconds": 16.204615725,
+      "stage": "certificate"
+    },
+    {
+      "created": false,
+      "index": 6,
+      "scope_peak_bytes": 678883328,
+      "seconds": 16.444331899,
+      "stage": "certificate"
+    },
+    {
+      "created": false,
+      "index": 7,
+      "scope_peak_bytes": 679043072,
+      "seconds": 16.218621969,
+      "stage": "certificate"
+    },
+    {
+      "created": false,
+      "index": 8,
+      "scope_peak_bytes": 678948864,
+      "seconds": 15.996615419,
+      "stage": "certificate"
+    },
+    {
+      "created": false,
+      "index": 9,
+      "scope_peak_bytes": 677765120,
+      "seconds": 16.616782543,
+      "stage": "certificate"
+    },
+    {
+      "created": false,
+      "index": 10,
+      "scope_peak_bytes": 677896192,
+      "seconds": 15.933283513,
+      "stage": "certificate"
+    },
+    {
+      "created": false,
+      "index": 11,
+      "scope_peak_bytes": 677871616,
+      "seconds": 16.148425052,
+      "stage": "certificate"
+    },
+    {
+      "created": false,
+      "index": 12,
+      "scope_peak_bytes": 677695488,
+      "seconds": 15.94987336,
+      "stage": "certificate"
+    },
+    {
+      "created": false,
+      "index": 13,
+      "scope_peak_bytes": 678899712,
+      "seconds": 15.923363021,
+      "stage": "certificate"
+    },
+    {
+      "created": false,
+      "index": 14,
+      "scope_peak_bytes": 678793216,
+      "seconds": 15.804839662,
+      "stage": "certificate"
+    },
+    {
+      "created": false,
+      "index": 15,
+      "scope_peak_bytes": 678727680,
+      "seconds": 16.57492656,
+      "stage": "certificate"
+    },
+    {
+      "created": false,
+      "index": 16,
+      "scope_peak_bytes": 679104512,
+      "seconds": 16.01287889,
+      "stage": "certificate"
+    },
+    {
+      "created": false,
+      "index": 17,
+      "scope_peak_bytes": 562876416,
+      "seconds": 15.809435187,
+      "stage": "certificate"
+    },
+    {
+      "created": false,
+      "index": 18,
+      "scope_peak_bytes": 559210496,
+      "seconds": 16.135569948,
+      "stage": "certificate"
+    },
+    {
+      "created": false,
+      "index": 19,
+      "scope_peak_bytes": 501268480,
+      "seconds": 15.66086537,
+      "stage": "certificate"
+    },
+    {
+      "created": false,
+      "index": 20,
+      "scope_peak_bytes": 613748736,
+      "seconds": 16.178470639,
+      "stage": "certificate"
+    },
+    {
+      "created": true,
+      "index": 0,
+      "scope_peak_bytes": 7386750976,
+      "seconds": 52.917967523,
+      "stage": "kernel"
+    },
+    {
+      "created": true,
+      "index": 1,
+      "scope_peak_bytes": 7393140736,
+      "seconds": 53.408285873,
+      "stage": "kernel"
+    },
+    {
+      "created": true,
+      "index": 2,
+      "scope_peak_bytes": 7438000128,
+      "seconds": 53.540376643,
+      "stage": "kernel"
+    },
+    {
+      "created": true,
+      "index": 3,
+      "scope_peak_bytes": 7479545856,
+      "seconds": 52.45486997,
+      "stage": "kernel"
+    },
+    {
+      "created": true,
+      "index": 4,
+      "scope_peak_bytes": 7425179648,
+      "seconds": 52.986301155,
+      "stage": "kernel"
+    },
+    {
+      "created": true,
+      "index": 5,
+      "scope_peak_bytes": 7381929984,
+      "seconds": 54.171915596,
+      "stage": "kernel"
+    },
+    {
+      "created": true,
+      "index": 6,
+      "scope_peak_bytes": 7514128384,
+      "seconds": 53.709563026,
+      "stage": "kernel"
+    },
+    {
+      "created": true,
+      "index": 7,
+      "scope_peak_bytes": 7302029312,
+      "seconds": 52.388759773,
+      "stage": "kernel"
+    },
+    {
+      "created": true,
+      "index": 8,
+      "scope_peak_bytes": 7730974720,
+      "seconds": 54.266834788,
+      "stage": "kernel"
+    },
+    {
+      "created": true,
+      "index": 9,
+      "scope_peak_bytes": 7490387968,
+      "seconds": 54.018307458,
+      "stage": "kernel"
+    },
+    {
+      "created": true,
+      "index": 10,
+      "scope_peak_bytes": 7483817984,
+      "seconds": 53.424973167,
+      "stage": "kernel"
+    },
+    {
+      "created": true,
+      "index": 11,
+      "scope_peak_bytes": 7341293568,
+      "seconds": 53.618349592,
+      "stage": "kernel"
+    },
+    {
+      "created": true,
+      "index": 12,
+      "scope_peak_bytes": 7455666176,
+      "seconds": 54.901394532,
+      "stage": "kernel"
+    },
+    {
+      "created": true,
+      "index": 13,
+      "scope_peak_bytes": 7473577984,
+      "seconds": 54.306047341,
+      "stage": "kernel"
+    },
+    {
+      "created": true,
+      "index": 14,
+      "scope_peak_bytes": 7357542400,
+      "seconds": 53.200231703,
+      "stage": "kernel"
+    },
+    {
+      "created": true,
+      "index": 15,
+      "scope_peak_bytes": 7642152960,
+      "seconds": 53.975281653,
+      "stage": "kernel"
+    },
+    {
+      "created": true,
+      "index": 16,
+      "scope_peak_bytes": 7351279616,
+      "seconds": 53.293917014,
+      "stage": "kernel"
+    },
+    {
+      "created": true,
+      "index": 17,
+      "scope_peak_bytes": 4016955392,
+      "seconds": 43.505210981,
+      "stage": "kernel"
+    },
+    {
+      "created": true,
+      "index": 18,
+      "scope_peak_bytes": 4143452160,
+      "seconds": 45.99843782,
+      "stage": "kernel"
+    },
+    {
+      "created": true,
+      "index": 19,
+      "scope_peak_bytes": 4437397504,
+      "seconds": 46.07522188,
+      "stage": "kernel"
+    },
+    {
+      "created": true,
+      "index": 20,
+      "scope_peak_bytes": 7474925568,
+      "seconds": 54.147919214,
+      "stage": "kernel"
+    },
+    {
+      "created": true,
+      "index": 0,
+      "scope_peak_bytes": 4096544768,
+      "seconds": 33.223763895,
+      "stage": "link"
+    },
+    {
+      "created": true,
+      "index": 1,
+      "scope_peak_bytes": 4109275136,
+      "seconds": 32.209628621,
+      "stage": "link"
+    },
+    {
+      "created": true,
+      "index": 2,
+      "scope_peak_bytes": 4114616320,
+      "seconds": 32.636553149,
+      "stage": "link"
+    },
+    {
+      "created": true,
+      "index": 3,
+      "scope_peak_bytes": 4110209024,
+      "seconds": 33.637518124,
+      "stage": "link"
+    },
+    {
+      "created": true,
+      "index": 4,
+      "scope_peak_bytes": 4121595904,
+      "seconds": 32.203590773,
+      "stage": "link"
+    },
+    {
+      "created": true,
+      "index": 5,
+      "scope_peak_bytes": 4108263424,
+      "seconds": 33.373359382,
+      "stage": "link"
+    },
+    {
+      "created": true,
+      "index": 6,
+      "scope_peak_bytes": 4112986112,
+      "seconds": 32.284859591,
+      "stage": "link"
+    },
+    {
+      "created": true,
+      "index": 7,
+      "scope_peak_bytes": 4111491072,
+      "seconds": 31.98952867,
+      "stage": "link"
+    },
+    {
+      "created": true,
+      "index": 8,
+      "scope_peak_bytes": 4103585792,
+      "seconds": 32.840585712,
+      "stage": "link"
+    },
+    {
+      "created": true,
+      "index": 9,
+      "scope_peak_bytes": 4119068672,
+      "seconds": 33.120499827,
+      "stage": "link"
+    },
+    {
+      "created": true,
+      "index": 10,
+      "scope_peak_bytes": 4115451904,
+      "seconds": 31.903687361,
+      "stage": "link"
+    },
+    {
+      "created": true,
+      "index": 11,
+      "scope_peak_bytes": 4106465280,
+      "seconds": 32.125469925,
+      "stage": "link"
+    },
+    {
+      "created": true,
+      "index": 12,
+      "scope_peak_bytes": 4108939264,
+      "seconds": 32.019821266,
+      "stage": "link"
+    },
+    {
+      "created": true,
+      "index": 13,
+      "scope_peak_bytes": 4103053312,
+      "seconds": 32.257649755,
+      "stage": "link"
+    },
+    {
+      "created": true,
+      "index": 14,
+      "scope_peak_bytes": 4116713472,
+      "seconds": 32.484929848,
+      "stage": "link"
+    },
+    {
+      "created": true,
+      "index": 15,
+      "scope_peak_bytes": 4114358272,
+      "seconds": 32.365163991,
+      "stage": "link"
+    },
+    {
+      "created": true,
+      "index": 16,
+      "scope_peak_bytes": 4104568832,
+      "seconds": 32.011058222,
+      "stage": "link"
+    },
+    {
+      "created": true,
+      "index": 17,
+      "scope_peak_bytes": 4115423232,
+      "seconds": 32.393455573,
+      "stage": "link"
+    },
+    {
+      "created": true,
+      "index": 18,
+      "scope_peak_bytes": 4107288576,
+      "seconds": 32.319738941,
+      "stage": "link"
+    },
+    {
+      "created": true,
+      "index": 19,
+      "scope_peak_bytes": 3729518592,
+      "seconds": 29.428617479,
+      "stage": "link"
+    },
+    {
+      "created": true,
+      "index": 20,
+      "scope_peak_bytes": 3728371712,
+      "seconds": 29.971461167,
+      "stage": "link"
+    },
+    {
+      "created": true,
+      "index": 21,
+      "scope_peak_bytes": 3968573440,
+      "seconds": 48.823405442,
+      "stage": "join"
+    },
+    {
+      "created": true,
+      "index": 22,
+      "scope_peak_bytes": 3954667520,
+      "seconds": 47.772285781,
+      "stage": "join"
+    },
+    {
+      "created": true,
+      "index": 23,
+      "scope_peak_bytes": 2324639744,
+      "seconds": 29.017040546,
+      "stage": "join"
+    },
+    {
+      "created": true,
+      "index": 24,
+      "scope_peak_bytes": 3962482688,
+      "seconds": 48.808098822,
+      "stage": "join"
+    },
+    {
+      "created": true,
+      "index": 25,
+      "scope_peak_bytes": 3958063104,
+      "seconds": 48.231945225,
+      "stage": "join"
+    },
+    {
+      "created": true,
+      "index": 26,
+      "scope_peak_bytes": 2309943296,
+      "seconds": 29.514320342,
+      "stage": "join"
+    },
+    {
+      "created": true,
+      "index": 27,
+      "scope_peak_bytes": 2320965632,
+      "seconds": 29.787926464999998,
+      "stage": "join"
+    },
+    {
+      "created": true,
+      "index": 28,
+      "scope_peak_bytes": 3960877056,
+      "seconds": 47.634226884,
+      "stage": "join"
+    },
+    {
+      "created": true,
+      "index": 29,
+      "scope_peak_bytes": 3959111680,
+      "seconds": 48.092370872,
+      "stage": "join"
+    },
+    {
+      "created": true,
+      "index": 30,
+      "scope_peak_bytes": 2325524480,
+      "seconds": 29.483960356,
+      "stage": "join"
+    },
+    {
+      "created": true,
+      "index": 31,
+      "scope_peak_bytes": 3963174912,
+      "seconds": 48.31199618,
+      "stage": "join"
+    },
+    {
+      "created": true,
+      "index": 32,
+      "scope_peak_bytes": 3959648256,
+      "seconds": 48.933241486,
+      "stage": "join"
+    },
+    {
+      "created": true,
+      "index": 33,
+      "scope_peak_bytes": 2306412544,
+      "seconds": 28.374087547,
+      "stage": "join"
+    },
+    {
+      "created": true,
+      "index": 34,
+      "scope_peak_bytes": 2308591616,
+      "seconds": 30.339657275,
+      "stage": "join"
+    },
+    {
+      "created": true,
+      "index": 35,
+      "scope_peak_bytes": 2306527232,
+      "seconds": 29.479626368,
+      "stage": "join"
+    },
+    {
+      "created": true,
+      "index": 36,
+      "scope_peak_bytes": 3959992320,
+      "seconds": 48.632017799,
+      "stage": "join"
+    },
+    {
+      "created": true,
+      "index": 37,
+      "scope_peak_bytes": 3958288384,
+      "seconds": 48.353840933,
+      "stage": "join"
+    },
+    {
+      "created": true,
+      "index": 38,
+      "scope_peak_bytes": 2331189248,
+      "seconds": 29.007347215,
+      "stage": "join"
+    },
+    {
+      "created": true,
+      "index": 39,
+      "scope_peak_bytes": 2094309376,
+      "seconds": 33.809188226,
+      "stage": "join"
+    },
+    {
+      "created": true,
+      "index": 40,
+      "scope_peak_bytes": 1226805248,
+      "seconds": 24.081492686,
+      "stage": "join"
+    },
+    {
+      "created": true,
+      "index": 41,
+      "scope_peak_bytes": 1581891584,
+      "seconds": 26.43687003,
+      "stage": "join"
+    },
+    {
+      "created": true,
+      "index": 42,
+      "scope_peak_bytes": 1578127360,
+      "seconds": 25.969085452,
+      "stage": "join"
+    },
+    {
+      "after": [
+        1578341624,
+        72473823,
+        1598112114,
+        419850596,
+        24699757,
+        1913273289,
+        694411045,
+        1282355861
+      ],
+      "before": [
+        697795133,
+        704226599,
+        282551159,
+        913994530,
+        1969290238,
+        269005324,
+        1041400821,
+        1231275484
+      ],
+      "index": 43,
+      "item_and_path_cells": 564,
+      "padded_main_cells": 9370572,
+      "path_rows": 6,
+      "retained_items": 2,
+      "stage": "prune_fit"
+    },
+    {
+      "created": true,
+      "index": 43,
+      "scope_peak_bytes": 1059479552,
+      "seconds": 22.576116312,
+      "stage": "join"
+    },
+    {
+      "created": true,
+      "index": 43,
+      "scope_peak_bytes": 594595840,
+      "seconds": 10.360859624,
+      "stage": "final"
+    }
+  ],
+  "row_ratio": 1.4883211736906172,
+  "cell_ratio": 2.628886368855521,
+  "stages": {
+    "kernel": {
+      "jobs": 21,
+      "max_seconds": 54.901394532,
+      "sum_seconds": 1100.310166702,
+      "peak_bytes": 7730974720,
+      "sum_of_peaks_bytes": 146720129024
+    },
+    "link": {
+      "jobs": 21,
+      "max_seconds": 33.637518124,
+      "sum_seconds": 676.800941272,
+      "peak_bytes": 4121595904,
+      "sum_of_peaks_bytes": 85557788672
+    },
+    "join": {
+      "jobs": 23,
+      "max_seconds": 48.933241486,
+      "sum_seconds": 851.470148244,
+      "peak_bytes": 3968573440,
+      "sum_of_peaks_bytes": 65679286272
+    }
+  }
+}

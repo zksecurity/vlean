@@ -7,3 +7,5 @@ The multi-export search walks the exact successful lookups in depth-first postor
 [Per-piece costs and planned endpoints](4411-plan.json)
 
 All 21 K workers created and verified their proofs in the 10,240 MiB scopes. Their cumulative worker time was 1100.3 seconds and their largest scope peak was 7,730,974,720 bytes. Link and Join composition follows.
+
+The native verifier accepted the conditional transition after 21 Links and 23 Joins. Its before tree has 337 identified declaration premises and excludes the target theorem. Rearrange retained two subtrees and dropped all 3,930 temporary entries. The split pipeline took 2,992.22 seconds after planning. The 268-kB final proof and its native inputs are archived alongside the per-worker measurements. Nine missing dependency units fit in one additional strict batch on the retained G4 root.

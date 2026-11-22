@@ -1,0 +1,34 @@
+[
+  {
+    "label": "baseline",
+    "method": "legacy native cutter with whole trace and glue",
+    "outcome": "300 s pilot deadline",
+    "elapsed_seconds": 300.32,
+    "rss_kib": 10206916,
+    "log": "target/g8/baseline.log"
+  },
+  {
+    "label": "4411-cut",
+    "method": "spooled single-export search",
+    "outcome": "stopped after 15 producers; 1,609,982 rows remained",
+    "elapsed_seconds": 121.69,
+    "rss_kib": 3774464,
+    "log": "target/g8/4411-cut.log"
+  },
+  {
+    "label": "4411-partition-cut",
+    "method": "multi-export DFS row partition",
+    "outcome": "group 17 exceeded modeled worker budget",
+    "elapsed_seconds": 131.82,
+    "rss_kib": 3631700,
+    "log": "target/g8/4411-partition-cut.log"
+  },
+  {
+    "label": "4411-adaptive-cut",
+    "method": "multi-export partition with local subdivision",
+    "outcome": "complete",
+    "elapsed_seconds": 166.07,
+    "rss_kib": 3634448,
+    "log": "target/g8/4411-adaptive-cut.log"
+  }
+]

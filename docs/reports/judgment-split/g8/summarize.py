@@ -15,7 +15,7 @@ assert all(j["created"] for j in jobs if j["stage"] in ("kernel", "link", "join"
 with gzip.open(ROOT/"docs/reports/init-row-census/g7/units.ndjson.gz", "rt") as f:
     g7 = next(r for r in map(json.loads, f) if r["index"] == index)
 rows = g7["rule_rows"] or 6656030
-cells = g7["padded_cells"] or 1830000000
+cells = g7["padded_cells"] or 1830165077
 pieces = list(plan["pieces"].values())
 exports = [tuple(y["judgment"]["payload"][0]) for p in pieces for y in p["exports"] if "judgment" in y]
 peak_cells = max(p["cost"]["padded_cells"] for p in pieces)
