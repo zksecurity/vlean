@@ -702,6 +702,7 @@ impl Recording {
     /// Compare the heads once, then arguments in application order. Each
     /// binary defeq-app row reuses the preceding prefix as its first premise.
     fn application_congruence(&mut self, tc: &mut TypeChecker<'_>, a: E, b: E) -> R<u64> {
+        debug_assert_ne!(a, b, "reflexivity omits the entire equality premise");
         let (mut f, mut g) = (tc.env.store.app_fn(a), tc.env.store.app_fn(b));
         let xs = tc.env.store.app_args(a);
         let ys = tc.env.store.app_args(b);
