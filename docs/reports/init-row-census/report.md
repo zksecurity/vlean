@@ -172,6 +172,30 @@ Each affected name and its provider index are in [the compressed blocker ledger]
 | universe comparisons | 2 |
 | reduction and equality | 1 |
 
+### Strict coverage and modeled proof cost
+
+| Run | Evidence floor | Model | Jeffreys median (95%) | Uniform median (95%) | Actually proved |
+|---|---|---|---|---|---|
+| G6 | 4,071 | 40,842 | 52,316 (47,107–53,970) | 50,687 (46,032–53,596) | 1,683 |
+| G7 | 54,315 | 54,315 | 55,463 (54,337–56,197) | 55,501 (54,362–56,196) | 1,683 |
+
+| Scenario | Logical batches | Proofs (range) | Proof-hours (range) | End-to-end hours (range) |
+|---|---|---|---|---|
+| G6 · 10 GiB / 250k rows | 1,861 | 9,111 (6,512–11,905) | 97.5 (75.2–123.5) | 127.5 (101.9–158.2) |
+| G7 · 10 GiB / 250k rows | 1,440 | 4,531 (4,342–5,307) | 53.0 (51.7–60.9) | 67.9 (66.2–78.3) |
+| G7 · 192 GB / RAM only | 52 | 155 (153–167) | 11.0 (10.8–11.7) | 19.0 (18.7–20.2) |
+
+The two G7 scenarios use the same 55,463-name population. The largest batch in the 192 GB point model uses 1,698,365,416 padded cells and 183,105 MiB. Using 192 GiB instead gives 143 proofs, 10.9 proof-hours and 18.9 hours end to end. [G6 count](../judgment-split/count.json), [G7 count and scenario inputs](g7/count.json).
+
+G7 has measured layouts for all 58,546 recorded units, and 58,451 satisfy both the
+10 GiB and 250,000-row worker limits. Six additional local fits reuse earlier
+evidence. The evidence floor and model coincide because no singleton layout
+needed estimation. The posterior still estimates split success for 89 recorded
+units outside these fits. Its remaining screened stratum samples have sizes
+3, 1 and 4, so their cut probabilities remain uncertain. The 192 GB point model
+uses 52 K proofs, 52 Link proofs and 51 binary joins. Its largest batch exceeds
+the measured RAM calibration by a factor of 13 in cells. No such batch was proved.
+
 ## Repeating G7
 
 Build the release worker with `cargo build --locked --release -p vlean-coverage

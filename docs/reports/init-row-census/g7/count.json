@@ -1,0 +1,155 @@
+{
+  "input_sha256": "6cc909024b96ca0863e04cd3bc033d8d6eb7ba00a289fe69ef39e4358c63857c",
+  "g6_packing_percent": 83,
+  "g6_singleton_percent": 106,
+  "locally_measured_whole": 58451,
+  "reused_local_fits": 6,
+  "modeled_local_fits": 0,
+  "evidenced": 54315,
+  "modeled_with_measured_blockers": 54315,
+  "projected": 55463,
+  "conditional_95_predictive_interval": [
+    54337,
+    56197
+  ],
+  "uniform_prior_sensitivity": {
+    "median": 55501,
+    "interval": [
+      54362,
+      56196
+    ]
+  },
+  "actually_proved_joined_init": 1683,
+  "strata": {
+    "large": {
+      "uncertain": 3,
+      "successful": 2,
+      "screened": 3
+    },
+    "long_failure": {
+      "uncertain": 13,
+      "successful": 0,
+      "screened": 1
+    },
+    "short_failure": {
+      "uncertain": 72,
+      "successful": 1,
+      "screened": 4
+    },
+    "whole": {
+      "uncertain": 0,
+      "successful": 0,
+      "screened": 0
+    },
+    "outside_original_strata": {
+      "uncertain": 1,
+      "successful": 3,
+      "screened": 8
+    }
+  },
+  "cost": {
+    "logical_batches": 1440,
+    "proving_jobs": {
+      "K": 1481,
+      "L": 1481,
+      "binary": 1480,
+      "unary": 89
+    },
+    "proofs": 4531,
+    "prune_jobs": 21,
+    "seconds_per_prune": 27.429869853,
+    "rule_rows": 361576536,
+    "stage_seconds": {
+      "kernel": 80055.81599999998,
+      "link": 50685.94679999897,
+      "join": 60181.92726691374
+    },
+    "proving_hours": 53.03435835192019,
+    "planning_pipeline_hours_excluding_cut_search": 66.9326001830313,
+    "maximum_piece_cells": 73893802,
+    "maximum_estimated_mib": 9593,
+    "extra_planning_hours": 1.0118049856276852,
+    "cut_seconds": 1420.102874143,
+    "extra_recording_seconds": 15.877146766666662,
+    "end_to_end_hours": 67.94440516865899
+  },
+  "high_memory_cost": {
+    "logical_batches": 48,
+    "proving_jobs": {
+      "K": 48,
+      "L": 48,
+      "binary": 47
+    },
+    "proofs": 143,
+    "prune_jobs": 0,
+    "seconds_per_prune": 27.429869853,
+    "rule_rows": 358871601,
+    "stage_seconds": {
+      "kernel": 29711.975999999973,
+      "link": 7495.375279999992,
+      "join": 1858.3000000000006
+    },
+    "proving_hours": 10.851569799999991,
+    "planning_pipeline_hours_excluding_cut_search": 18.252207375555546,
+    "maximum_piece_cells": 1824784323,
+    "maximum_estimated_mib": 196608,
+    "extra_planning_hours": 0.6173319650324073,
+    "cut_seconds": 0,
+    "extra_recording_seconds": 15.877146766666662,
+    "end_to_end_hours": 18.869539340587952
+  },
+  "decimal_192gb_cost": {
+    "logical_batches": 52,
+    "proving_jobs": {
+      "K": 52,
+      "L": 52,
+      "binary": 51
+    },
+    "proofs": 155,
+    "prune_jobs": 0,
+    "seconds_per_prune": 27.429869853,
+    "rule_rows": 358871601,
+    "stage_seconds": {
+      "kernel": 29851.041000000005,
+      "link": 7650.245379999989,
+      "join": 2015.6000000000008
+    },
+    "proving_hours": 10.97691288333333,
+    "planning_pipeline_hours_excluding_cut_search": 18.395528236666667,
+    "maximum_piece_cells": 1698365416,
+    "maximum_estimated_mib": 183105,
+    "extra_planning_hours": 0.6173319650324073,
+    "cut_seconds": 0,
+    "extra_recording_seconds": 15.877146766666662,
+    "end_to_end_hours": 19.012860201699073
+  },
+  "extra_recording_seconds": 15.877146766666662,
+  "projection_end_to_end_hours": 67.94440516865899,
+  "high_memory_end_to_end_hours": 18.869539340587952,
+  "decimal_192gb_range": {
+    "proof_count_range": [
+      153,
+      167
+    ],
+    "proving_hours_range": [
+      10.79926706111111,
+      11.695266855555555
+    ],
+    "end_to_end_range": [
+      18.70169493410185,
+      20.235232105638893
+    ]
+  },
+  "proof_count_range": [
+    4342,
+    5307
+  ],
+  "proving_hours_range": [
+    51.71514754113581,
+    60.92817387781961
+  ],
+  "end_to_end_range": [
+    66.20723401242905,
+    78.29883123864322
+  ]
+}
