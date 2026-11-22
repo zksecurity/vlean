@@ -433,13 +433,17 @@ full Init proof or a multi-hour scan.
   a modeled 10,240 MiB per piece. The overall deadline interrupted one search and
   left four units unattempted. The non-proving planner tests passed and all eight
   keys matched.
-  [G8 measurements](docs/reports/judgment-split/g8/report.md).
+  [G8 measurements](docs/reports/judgment-split/g8/report.md),
+  [independent verification](docs/reports/reviews/g8-independent-verification.md),
+  [dispositions](docs/reports/reviews/g8-verification-dispositions.md).
 
 Open follow-ups
 
 - [ ] Measure a packed K batch of at least one billion padded cells.
+  The 64 GB estimate also needs a measurement near its modeled 511-million-cell
+  batch size. The largest timed K had 130.46 million cells at stacked width 8.
 - [ ] Measure a Link with about 3,000 imports and a representative export count.
-  Both are unstarted. The unvalidated 192 GB scenario for 55,463 names gives
+  The unvalidated 192 GB scenario for 55,463 names gives
   150–270 proofs, 11–19 proof-hours and 19–28 hours overall. The all-reachable
   point model gives 177 proofs and 12.5 / 21.6 hours for 59,977 names.
   It charges 41–70% of summed singleton cells (1.70 vs 2.88 billion at the
@@ -449,10 +453,21 @@ Open follow-ups
   and 762 exports (independent maxima); 3,000 imports remain unmeasured.
 - [ ] Reduce recording time on the recovered units. G7 measured their
   recording times and reduced rows. Further runtime work remains open.
-- [x] Record the full 48690 surrogate witness. The original recorder completed
-  under the authorized 22 GiB private limit, peaking at 16.02 GiB private.
-  All 6,656,030 rows matched count-only by rule kind. The 12 GiB target remains
-  open if recording must run on a smaller machine.
+- [ ] Reduce recorder memory for the 48690 surrogate proof to the 12 GiB
+  private limit. Full recording peaked at 16.02 GiB private and 16.53 GiB
+  for the scope including its loader. The cutter peaked at 12.17 GiB RSS.
+  A standalone 16 GB host has 10.90 GiB after the 4 GiB reserve, so both
+  preparation steps still exceed its allowance.
+- [ ] Obtain a composed proof for 48690 if proving resumes. Ten K proofs exist.
+  The remaining 95 K proofs, authenticated Links, Join/Rearrange and native
+  verification of the declaration transition are open.
+- [ ] Complete ordinary-worker cut plans for the five outstanding theorems.
+  The survey deadline interrupted 38970 and left 38992, 19303, 19360 and
+  22756 unattempted.
+- [ ] Re-cut the 96 oversized units for a larger K budget and measure the
+  resulting piece count and padded cells. The 55 GiB scenario is an estimate.
+- [ ] Measure Link and Join at 16 threads, including the Join cost per K leaf.
+  The available 4411 composition timings used eight threads.
 - [x] Investigate cut search on 3566 and 7993. Both now replay in three
   ordinary-budget pieces. Unit 3679 fits whole with G7 emission.
 - [ ] Evaluate the multi-binder witness proposal and the comparison-order

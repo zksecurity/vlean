@@ -7344,7 +7344,7 @@ replayed pieces. There is no composed declaration proof for 48690.
 
 | Nominal machine GB | Expected end-to-end coverage | Single K allowance (GiB) | Units fitting whole | Units requiring cuts | 10 GiB proof workers by RAM |
 |---:|---|---:|---:|---:|---:|
-| 16 | Requires external preparation of 48690 | 10 | 58,451 | 96 | 1 |
+| 16 | Record 48690 (16.53 GiB) and cut it (12.17 GiB RSS) on another host | 10 | 58,451 | 96 | 1 |
 | 30 (current machine class) | All units expected | 23 | 58,453 | 94 | 2 |
 | 32 | All units expected | 25 | 58,453 | 94 | 2 |
 | 64 | All units expected | 55 | 58,453 | 94 | 5 |
@@ -7358,6 +7358,8 @@ At 23 GiB or more, units 19360 and 22756 also fit whole. If RAM alone limits
 a whole unit, the four rows instead admit 58,475, 58,529, 58,533 and 58,546
 whole units respectively. The concurrent slot counts are capacity estimates.
 Recording and proving ran sequentially, with each worker in its own scope.
+On a nominal 16 GB host, 10.90 GiB remains after the reserve. Both the
+48690 recorder and its cutter exceed that allowance.
 
 The 95 oversized G7 recordings are all theorems. Adding the newly recorded
 48690 gives 96. Excluding 4411 and 48690 leaves 94 ordinary-worker cut
@@ -7402,7 +7404,10 @@ tree containing those 337 declarations and the theorem. Rearrange dropped the
 nine missing dependency units. The source recording, port/importer entry and
 native opening agree on the declaration address, information and axiom-set digest.
 
-| 4411 split stage | Proofs | Longest worker (s) | Total worker time (s) | Largest scope peak (GiB) | Sum of serial peaks (GiB) |
+The 4411 K, Link and Join workers used `RAYON_NUM_THREADS=8`. The separate
+K fixed-cost measurements and the 48690 K workers used `RAYON_NUM_THREADS=16`.
+
+| 4411 split stage (8 threads) | Proofs | Longest worker (s) | Total worker time (s) | Largest scope peak (GiB) | Sum of serial peaks (GiB) |
 |---|---:|---:|---:|---:|---:|
 | K | 21 | 54.90 | 1,100.31 | 7.20 | 136.64 |
 | Link | 21 | 33.64 | 676.80 | 3.84 | 79.68 |
@@ -7434,6 +7439,18 @@ The maximum combined import/export interface has 482 entries and the largest
 judgment-only interface has 268. Cut search took 712.94 seconds. The logical
 transition starts with 217 declaration imports and appends the theorem.
 
+Independent verification replayed each piece as a conditional derivation and
+matched every judgment import to an earlier export by address, information
+and axioms. The last piece alone exports the importer's declaration. This
+establishes the logical derivation from those 217 imports under the reference
+checker. The plan omits a source-row map. For the 95 pieces without K proofs,
+AIR constraint acceptance remains open. To certify the transition, Link must
+authenticate each piece's 0–191 judgment and 211–217 declaration imports at
+the accumulated root, including rank-zero imports and multi-export prefix
+leaves. Join and Rearrange must drop the 3,775 temporaries, and the native
+verifier must accept the result. Strict publication from empty also requires
+proof of the declaration imports.
+
 The 105-piece layout fits 9,458 MiB in the planner model. A worker checks
 all saved pieces in order with one read of importer metadata. Each K worker
 also checks its own certificate and public commitments. For 4411, Links
@@ -7452,6 +7469,45 @@ piece. Those search failures do not establish a minimum machine size.
 [Whole layout](docs/reports/judgment-split/g8/48690-size.json),
 [piece costs](docs/reports/judgment-split/g8/48690-plan.json),
 [mandatory cones](docs/reports/judgment-split/g8/48690-floor.json).
+
+#### Independent estimate of proving time
+
+The independent verifier projects **22–35 proof-hours for Init**, central
+estimate **30 hours**, with about **700–800 K proofs** on one 64 GB, 16-core
+host running one proof at a time. This forecast includes about 2–3 hours for
+recording and cut searches. The 16-thread K worker model is 20 s plus
+0.28–0.31 s per million padded cells, including replay, trace generation and
+proving. The near-fixed cost was measured through stacked width 8 (about
+134 million cells of capacity). The completed 16-thread 48690 K workers
+took 36.6–38.5 s for roughly 60–71 million cells. The model assumes 22–33 s
+for Link and 27–40 s for the Join share per K leaf at 16 threads, giving
+about 70–95 s fixed per batch including K. The 4411 Link and Join calibration
+used eight threads.
+
+| Work on the 64 GB host | Independent estimate |
+|---|---|
+| Pack the 58,451 ordinary units | 123–261 batches and 7–16 h |
+| Keep the 96 oversized units at the 10 GiB cut budget | 528–540 pieces and 12.6–16.5 h for this group |
+| Re-cut the 96 for a 55 GiB K budget | Unmeasured scenario assuming 60–100 pieces and 3–5 h for this group, or 12–23 h for all Init |
+
+The count of 519 pieces in 91 plans is measured. The verifier's 528–540 and
+the G8 occupancy estimate of 534–540 both project all 96 units. The verifier
+ranks four assumptions by impact. First, packing retains 41–70% of the
+singleton padded cells, filling 80–100% of a modeled 511-million-cell batch.
+Second, about 530 oversized pieces each incur K, Link and Join overhead.
+Third, large batches extrapolate K cost to nearly four times the largest
+timed input, beyond width 8. Fourth, Link and Join time at 16 threads and
+Link with about 3,000 imports remain unmeasured.
+
+Median rates on 48 large units give an estimated **51–57 s of native kernel
+time for Init**. Per-call overhead on small units may raise that figure.
+Measured Mathlib kernel-port time was 3,685.4 s against 104.1 s for Init,
+about **35×**. Four Mathlib units hit the 1 GiB private limit, making this
+a lower bound on port time. Using that ratio as a proxy for proof work gives
+**750–1,250 proof-hours for Mathlib** with ordinary cuts. Mathlib's fraction
+of oversized units and peak recorder RAM are unknown.
+[Independent verification, section H](docs/reports/reviews/g8-independent-verification.md#h-coordinators-extrapolations),
+[K timing evidence](docs/reports/judgment-split/g8/k-fixed-cost.md).
 
 ## 11. Witness generation
 

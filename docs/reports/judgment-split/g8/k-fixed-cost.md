@@ -1,4 +1,4 @@
-# What one production K proof costs
+# Production K timing through stacked width 8 (about 134 million cells of capacity)
 
 | Unit | Padded AIR cells | Stacked columns | Commit | LogUp/GKR | Constraint sumcheck | Stacking reduction | WHIR opening | Other prover | Prover total | Process wall |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -8,7 +8,7 @@
 
 Means of two verified, unsplit proofs per certificate, in wall-clock seconds on 16 CPU threads. Phase columns partition the prover total before rounding.
 
-**Allow about 20 seconds of prover time for a tiny K on this machine.** About 17–18 seconds across the three sizes went to hashing the main commitment and finishing WHIR after column batching. The 27-second intercept inferred from two historical proofs overstates the measured tiny-proof cost. With the same two certificate hashes, G7 measured 29.33 and 37.63 seconds and this run averaged 24.77 and 38.39. The historical logs contain no phase timings to explain that difference. [G7 measurements](../../init-row-census/g7/proofs.json).
+**A tiny K took about 20 seconds on 16 threads. Commitment and opening costs were nearly constant over the measured widths 1, 2 and 8.** Width 8 holds 2²⁷ cells (about 134 million). The largest timed input had 130,460,776 padded AIR cells. Across those three widths, 17–18 seconds went to hashing the main commitment and finishing WHIR after column batching. Wider commitments can require additional hash permutations per row. The 27-second intercept inferred from two historical proofs overstates the measured tiny-proof cost. With the same two certificate hashes, G7 measured 29.33 and 37.63 seconds and this run averaged 24.77 and 38.39. The historical logs contain no phase timings to explain that difference. [G7 measurements](../../init-row-census/g7/proofs.json).
 
 ## Each run, from process start through exit
 
@@ -41,7 +41,7 @@ Each fresh process generated the production K key, replayed the certificate, gen
 
 ## Existing Link and Join comparison
 
-The 4411 log records **33.224 s** for Link 0 (334 imports, 762 exports) and **48.823 s** for Join 21 (first layer, two children). Those are whole-worker intervals. The retained logs contain no startup, replay, trace or prover phase breakdown for either job. [4411 worker records](composition-memory.json).
+The 4411 workers used `RAYON_NUM_THREADS=8`. The log records **33.224 s** for Link 0 (334 imports, 762 exports) and **48.823 s** for Join 21 (first layer, two children). Those are whole-worker intervals. The retained logs contain no startup, replay, trace or prover phase breakdown for either job. [4411 worker records](composition-memory.json).
 
 ## Reproduction
 
