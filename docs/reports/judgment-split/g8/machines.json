@@ -1,0 +1,157 @@
+{
+  "admission_units": 58547,
+  "declaration_names": 59979,
+  "g7_replayed": 58546,
+  "ordinary_over_g7": 95,
+  "ordinary_over_with_surrogate": 96,
+  "survey_population": 94,
+  "survey_status": {
+    "plan found": 1,
+    "not attempted": 93
+  },
+  "cuttable_kind_counts": {
+    "theorem": 96
+  },
+  "inductive_blocks": 605,
+  "largest_block_by_memory": {
+    "index": 16928,
+    "name": "Std.Iterators.Types.Flatten.IsPlausibleStep",
+    "kind": "inductive-block",
+    "rule_rows": 9541,
+    "padded_cells": 4292422,
+    "estimated_k_mib": 2159
+  },
+  "largest_block_by_rows": {
+    "index": 8197,
+    "name": "Std.Iterators.Types.FilterMap.PlausibleStep",
+    "kind": "inductive-block",
+    "rule_rows": 11413,
+    "padded_cells": 4169974,
+    "estimated_k_mib": 2146
+  },
+  "kinds": {
+    "axiom": {
+      "index": 396,
+      "name": "Quot.sound",
+      "kind": "axiom",
+      "rule_rows": 155,
+      "padded_cells": 227530,
+      "estimated_k_mib": 1725
+    },
+    "definition": {
+      "index": 17588,
+      "name": "IO.Error.noConfusion",
+      "kind": "definition",
+      "rule_rows": 102146,
+      "padded_cells": 29059820,
+      "estimated_k_mib": 4804
+    },
+    "inductive-block": {
+      "index": 16928,
+      "name": "Std.Iterators.Types.Flatten.IsPlausibleStep",
+      "kind": "inductive-block",
+      "rule_rows": 9541,
+      "padded_cells": 4292422,
+      "estimated_k_mib": 2159
+    },
+    "opaque": {
+      "index": 56583,
+      "name": "WellFounded.opaqueFix\u2083",
+      "kind": "opaque",
+      "rule_rows": 1935,
+      "padded_cells": 765986,
+      "estimated_k_mib": 1782
+    },
+    "quotient": {
+      "index": 393,
+      "name": "Quot.lift",
+      "kind": "quotient",
+      "rule_rows": 178,
+      "padded_cells": 233804,
+      "estimated_k_mib": 1725
+    },
+    "theorem": {
+      "index": 48690,
+      "name": "_private.Init.Data.String.Lemmas.Lossy.0.String.fromUTF8Lossy_surrogate_append._proof_1_10",
+      "kind": "theorem",
+      "rule_rows": 6656030,
+      "padded_cells": 1757504506,
+      "estimated_k_mib": 189422
+    }
+  },
+  "ordinary_whole_strict_150k": 58240,
+  "row_only_over_250k": 94,
+  "ordinary_max_single_k_mib": 9458,
+  "extra_whole_at_larger_budget": [
+    19360,
+    22756
+  ],
+  "recording_scope_peak_bytes": 17753038848,
+  "reserve_gib": 4,
+  "hosts": [
+    {
+      "nominal_gb": 16,
+      "modeled_single_k_gib": 10,
+      "memory_only_whole": 58475,
+      "whole": 58451,
+      "need_cut": 96,
+      "found_cut_units": 3,
+      "missing_cut_units": 93,
+      "found_pieces": 147,
+      "projected_split_pieces": [
+        632,
+        822
+      ],
+      "ordinary_10gib_proof_slots": 1,
+      "full_recorder_fits": false
+    },
+    {
+      "nominal_gb": 30,
+      "modeled_single_k_gib": 23,
+      "memory_only_whole": 58529,
+      "whole": 58453,
+      "need_cut": 94,
+      "found_cut_units": 3,
+      "missing_cut_units": 91,
+      "found_pieces": 147,
+      "projected_split_pieces": [
+        626,
+        814
+      ],
+      "ordinary_10gib_proof_slots": 2,
+      "full_recorder_fits": true
+    },
+    {
+      "nominal_gb": 32,
+      "modeled_single_k_gib": 25,
+      "memory_only_whole": 58533,
+      "whole": 58453,
+      "need_cut": 94,
+      "found_cut_units": 3,
+      "missing_cut_units": 91,
+      "found_pieces": 147,
+      "projected_split_pieces": [
+        626,
+        814
+      ],
+      "ordinary_10gib_proof_slots": 2,
+      "full_recorder_fits": true
+    },
+    {
+      "nominal_gb": 64,
+      "modeled_single_k_gib": 55,
+      "memory_only_whole": 58546,
+      "whole": 58453,
+      "need_cut": 94,
+      "found_cut_units": 3,
+      "missing_cut_units": 91,
+      "found_pieces": 147,
+      "projected_split_pieces": [
+        626,
+        814
+      ],
+      "ordinary_10gib_proof_slots": 5,
+      "full_recorder_fits": true
+    }
+  ]
+}

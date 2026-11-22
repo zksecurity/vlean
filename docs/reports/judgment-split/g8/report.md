@@ -1,4 +1,27 @@
-# G8 split proofs for the largest Init admissions
+# G8 machine RAM for Init with split kernel proofs
+
+**32 GB is a reasonable single-machine configuration.** The complete surrogate recorder, including its loader, peaked at **16.53 GiB**. A machine in the 30–32 GB range can record that unit and then reuse its RAM for split proof workers. A 16 GB host can run an ordinary proof worker on prepared pieces, but its physical memory is below the observed recorder peak. A 64 GB host provides more room for concurrent workers.
+
+| Machine RAM | Expected coverage under the current recorder | One-worker K budget used for whole-unit counts | Units whole | Units needing cuts | Concurrent 10 GiB proof slots by RAM |
+|---|---|---:|---:|---:|---:|
+| 16 GB | Prepared pieces only for 48690 | 10 GiB | 58,451 | 96 | 1 |
+| 30 GB, current machine class | All units expected, serial recording and proving | 23 GiB | 58,453 | 94 | 2 |
+| 32 GB | All units expected, serial recording and proving | 25 GiB | 58,453 | 94 | 2 |
+| 64 GB | All units expected, more parallel capacity | 55 GiB | 58,453 | 94 | 5 |
+
+The counts cover **58,547 admission units and 59,979 names** in the pinned Init export. For sizing, the table treats the machine labels as decimal GB, reserves 4 GiB for the OS and other processes, and rounds a single worker’s remaining allowance down to whole GiB. Linux reports 30.60 GiB usable on the current machine, so the nominal 30 GB calculation is conservative. Each row gives two operating modes. The whole-unit counts use a single worker at the listed allowance and the 250,000-row whole-unit ceiling. The parallel column instead schedules ordinary 10 GiB workers after recording. Concurrency is a RAM estimate; all experiments ran serially. CPU throughput and simultaneous peak charges were not benchmarked.
+
+With 10 GiB workers on **any** host, 58,451 units fit whole and 96 need cutting. The whole-unit row cap governs 94 of those 96 even on a larger host. Only 19360 and 22756 newly fit whole at 23 GiB. If sizing solely by RAM and dropping the whole-unit row cap, 58,475 / 58,529 / 58,533 / 58,546 units fit in one worker in table order. If the 150,000-row *split-piece target* is also imposed on every whole unit, 58,240 fit whole at 10 GiB. The requested census threshold for selecting the cut survey is 250,000 rows or 10 GiB.
+
+G7 had 58,546 successfully recorded units, of which 95 exceeded the ordinary whole-unit limits. Unit 4411 is one of those 95. G8 added the previously count-only 48690, yielding **96** oversized theorems and **94** other recordings after the two targets. All 605 inductive blocks fit whole. The largest by modeled K memory is unit 16928, `Std.Iterators.Types.Flatten.IsPlausibleStep`, at 9,541 rows, 4,292,422 cells and 2,159 MiB. The largest by rows is unit 8197, `Std.Iterators.Types.FilterMap.PlausibleStep`, at 11,413 rows, 4,169,974 cells and 2,146 MiB. No other admission kind exceeds the ordinary worker limits. [Census model and machine capacities](machines.json).
+
+### Composition and recording headroom
+
+The 21 Array Links give three observed ranges by total imports plus exports. The first band (339–340 entries, two workers) used 3.472–3.473 GiB. At 697–767 entries (two workers) the peaks were 3.825–3.833 GiB. At 938–1,211 entries (17 workers) they were 3.815–3.839 GiB. The 21 witnesses used 3,248–14,290 import-path rows. Proven child layout, the number of imports and exports, and their Merkle paths all affect Link. These observations support about 4 GiB over this range; extrapolating a slope from entry count alone would be unreliable.
+
+For Join, the shape of the recursion mattered more than the declaration interface. Binary first-layer joins peaked at 3.696 GiB. Recursive binary joins peaked at 2.171 GiB. The final unary Rearrange, with three reconstruction items and six path rows, used 0.987 GiB. K peaked at 7.20 GiB across the entire 4411 proof. Ten completed 48690 K workers peaked at 7.32 GiB before the owner stopped proving. The other 95 surrogate pieces have measured layouts and standalone replays. There is no composed surrogate declaration proof. The full recorder's 16.53 GiB charge includes shared loader pages, file cache and kernel memory. The compiler, recorder and prover were run as separate phases. [Measured Link and Join interfaces](composition-memory.json), [stopped workers](48690-stopped.json), [recorder measurements](48690-record.json).
+
+### Target measurements
 
 The private proof of `Array.extract_append` (4411) now has a native-verified proof from the empty root. The largest process proving one of its pieces used **7.20 GiB**. The previous whole-unit census charged the unsplit layout roughly 52 GiB under the ordinary K model. Splitting exchanges memory for repeated kernel rows, boundary hashing, and recursive composition.
 
@@ -33,7 +56,7 @@ The end-to-end interval includes the interruption during dependency discharge an
 
 Each worker ran alone with 10,240 MiB of cgroup memory and zero swap. The sum of peaks aggregates separate processes. In the additional dependency batch, K took 34.83 s and 1.78 GiB, Link 29.31 s and 3.53 GiB, and the initial Join 33.83 s and 1.96 GiB. Four more recursive jobs lifted, extended, pruned and composed the roots. The first two have sampled active intervals and peak charges. The completed prune and compose have GNU time measurements. [Dependency discharge](4411-closure.json).
 
-### How much memory a cut requires
+### Fixed-recording lower-bound note
 
 The planner reserves `1700 + ceil(112 × padded_cells / 1048576)` MiB per K proof. The proved 4411 cut fits **9,370 MiB** in this model. Any cut of the same recorded provider graph with the cutter's store retention needs at least **3,781 MiB** in the model. Row 1,884,855 (`check-lam`) brings 26,098 rule rows and 54,561 expression rows into its piece even when every cuttable prerequisite is imported. Two searches with an initial target of 70,000 rows accepted 46 pieces before encountering a 62,837,896-cell piece priced at 8,412 MiB. Both trials failed their respective caps of 6,144 and 8,192 MiB. These searches do not establish a global minimum. The **7.20 GiB measured peak** is the direct worker observation on the proved cut. [Mandatory cones](4411-floor.json), [budget trials](4411-lower-budget-trials.json).
 

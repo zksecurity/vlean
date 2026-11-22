@@ -1,0 +1,510 @@
+[
+  {
+    "stage": "link",
+    "index": 0,
+    "scope_peak_bytes": 4096544768,
+    "seconds": 33.223763895,
+    "imports": 334,
+    "exports": 762,
+    "path_rows": 3248
+  },
+  {
+    "stage": "link",
+    "index": 1,
+    "scope_peak_bytes": 4109275136,
+    "seconds": 32.209628621,
+    "imports": 592,
+    "exports": 383,
+    "path_rows": 6592
+  },
+  {
+    "stage": "link",
+    "index": 2,
+    "scope_peak_bytes": 4114616320,
+    "seconds": 32.636553149,
+    "imports": 715,
+    "exports": 315,
+    "path_rows": 8269
+  },
+  {
+    "stage": "link",
+    "index": 3,
+    "scope_peak_bytes": 4110209024,
+    "seconds": 33.637518124,
+    "imports": 813,
+    "exports": 217,
+    "path_rows": 9759
+  },
+  {
+    "stage": "link",
+    "index": 4,
+    "scope_peak_bytes": 4121595904,
+    "seconds": 32.203590773,
+    "imports": 748,
+    "exports": 341,
+    "path_rows": 9058
+  },
+  {
+    "stage": "link",
+    "index": 5,
+    "scope_peak_bytes": 4108263424,
+    "seconds": 33.373359382,
+    "imports": 939,
+    "exports": 144,
+    "path_rows": 11470
+  },
+  {
+    "stage": "link",
+    "index": 6,
+    "scope_peak_bytes": 4112986112,
+    "seconds": 32.284859591,
+    "imports": 955,
+    "exports": 153,
+    "path_rows": 12135
+  },
+  {
+    "stage": "link",
+    "index": 7,
+    "scope_peak_bytes": 4111491072,
+    "seconds": 31.98952867,
+    "imports": 989,
+    "exports": 95,
+    "path_rows": 12468
+  },
+  {
+    "stage": "link",
+    "index": 8,
+    "scope_peak_bytes": 4103585792,
+    "seconds": 32.840585712,
+    "imports": 952,
+    "exports": 118,
+    "path_rows": 11963
+  },
+  {
+    "stage": "link",
+    "index": 9,
+    "scope_peak_bytes": 4119068672,
+    "seconds": 33.120499827,
+    "imports": 726,
+    "exports": 344,
+    "path_rows": 9341
+  },
+  {
+    "stage": "link",
+    "index": 10,
+    "scope_peak_bytes": 4115451904,
+    "seconds": 31.903687361,
+    "imports": 867,
+    "exports": 233,
+    "path_rows": 11069
+  },
+  {
+    "stage": "link",
+    "index": 11,
+    "scope_peak_bytes": 4106465280,
+    "seconds": 32.125469925,
+    "imports": 807,
+    "exports": 131,
+    "path_rows": 10272
+  },
+  {
+    "stage": "link",
+    "index": 12,
+    "scope_peak_bytes": 4108939264,
+    "seconds": 32.019821266,
+    "imports": 849,
+    "exports": 107,
+    "path_rows": 10937
+  },
+  {
+    "stage": "link",
+    "index": 13,
+    "scope_peak_bytes": 4103053312,
+    "seconds": 32.257649755,
+    "imports": 1002,
+    "exports": 209,
+    "path_rows": 13202
+  },
+  {
+    "stage": "link",
+    "index": 14,
+    "scope_peak_bytes": 4116713472,
+    "seconds": 32.484929848,
+    "imports": 1092,
+    "exports": 78,
+    "path_rows": 14290
+  },
+  {
+    "stage": "link",
+    "index": 15,
+    "scope_peak_bytes": 4114358272,
+    "seconds": 32.365163991,
+    "imports": 980,
+    "exports": 200,
+    "path_rows": 12872
+  },
+  {
+    "stage": "link",
+    "index": 16,
+    "scope_peak_bytes": 4104568832,
+    "seconds": 32.011058222,
+    "imports": 989,
+    "exports": 24,
+    "path_rows": 13073
+  },
+  {
+    "stage": "link",
+    "index": 17,
+    "scope_peak_bytes": 4115423232,
+    "seconds": 32.393455573,
+    "imports": 693,
+    "exports": 74,
+    "path_rows": 9046
+  },
+  {
+    "stage": "link",
+    "index": 18,
+    "scope_peak_bytes": 4107288576,
+    "seconds": 32.319738941,
+    "imports": 696,
+    "exports": 1,
+    "path_rows": 8785
+  },
+  {
+    "stage": "link",
+    "index": 19,
+    "scope_peak_bytes": 3729518592,
+    "seconds": 29.428617479,
+    "imports": 338,
+    "exports": 1,
+    "path_rows": 3609
+  },
+  {
+    "stage": "link",
+    "index": 20,
+    "scope_peak_bytes": 3728371712,
+    "seconds": 29.971461167,
+    "imports": 339,
+    "exports": 1,
+    "path_rows": 3627
+  },
+  {
+    "stage": "join",
+    "index": 21,
+    "scope_peak_bytes": 3968573440,
+    "seconds": 48.823405442,
+    "layer": 1,
+    "child_layers": [
+      0,
+      0
+    ],
+    "operation": "replace",
+    "items": 0,
+    "path_rows": 0
+  },
+  {
+    "stage": "join",
+    "index": 22,
+    "scope_peak_bytes": 3954667520,
+    "seconds": 47.772285781,
+    "layer": 1,
+    "child_layers": [
+      0,
+      0
+    ],
+    "operation": "replace",
+    "items": 0,
+    "path_rows": 0
+  },
+  {
+    "stage": "join",
+    "index": 23,
+    "scope_peak_bytes": 2324639744,
+    "seconds": 29.017040546,
+    "layer": 2,
+    "child_layers": [
+      1,
+      1
+    ],
+    "operation": "replace",
+    "items": 0,
+    "path_rows": 0
+  },
+  {
+    "stage": "join",
+    "index": 24,
+    "scope_peak_bytes": 3962482688,
+    "seconds": 48.808098822,
+    "layer": 1,
+    "child_layers": [
+      0,
+      0
+    ],
+    "operation": "replace",
+    "items": 0,
+    "path_rows": 0
+  },
+  {
+    "stage": "join",
+    "index": 25,
+    "scope_peak_bytes": 3958063104,
+    "seconds": 48.231945225,
+    "layer": 1,
+    "child_layers": [
+      0,
+      0
+    ],
+    "operation": "replace",
+    "items": 0,
+    "path_rows": 0
+  },
+  {
+    "stage": "join",
+    "index": 26,
+    "scope_peak_bytes": 2309943296,
+    "seconds": 29.514320342,
+    "layer": 2,
+    "child_layers": [
+      1,
+      1
+    ],
+    "operation": "replace",
+    "items": 0,
+    "path_rows": 0
+  },
+  {
+    "stage": "join",
+    "index": 27,
+    "scope_peak_bytes": 2320965632,
+    "seconds": 29.787926464999998,
+    "layer": 2,
+    "child_layers": [
+      2,
+      2
+    ],
+    "operation": "replace",
+    "items": 0,
+    "path_rows": 0
+  },
+  {
+    "stage": "join",
+    "index": 28,
+    "scope_peak_bytes": 3960877056,
+    "seconds": 47.634226884,
+    "layer": 1,
+    "child_layers": [
+      0,
+      0
+    ],
+    "operation": "replace",
+    "items": 0,
+    "path_rows": 0
+  },
+  {
+    "stage": "join",
+    "index": 29,
+    "scope_peak_bytes": 3959111680,
+    "seconds": 48.092370872,
+    "layer": 1,
+    "child_layers": [
+      0,
+      0
+    ],
+    "operation": "replace",
+    "items": 0,
+    "path_rows": 0
+  },
+  {
+    "stage": "join",
+    "index": 30,
+    "scope_peak_bytes": 2325524480,
+    "seconds": 29.483960356,
+    "layer": 2,
+    "child_layers": [
+      1,
+      1
+    ],
+    "operation": "replace",
+    "items": 0,
+    "path_rows": 0
+  },
+  {
+    "stage": "join",
+    "index": 31,
+    "scope_peak_bytes": 3963174912,
+    "seconds": 48.31199618,
+    "layer": 1,
+    "child_layers": [
+      0,
+      0
+    ],
+    "operation": "replace",
+    "items": 0,
+    "path_rows": 0
+  },
+  {
+    "stage": "join",
+    "index": 32,
+    "scope_peak_bytes": 3959648256,
+    "seconds": 48.933241486,
+    "layer": 1,
+    "child_layers": [
+      0,
+      0
+    ],
+    "operation": "replace",
+    "items": 0,
+    "path_rows": 0
+  },
+  {
+    "stage": "join",
+    "index": 33,
+    "scope_peak_bytes": 2306412544,
+    "seconds": 28.374087547,
+    "layer": 2,
+    "child_layers": [
+      1,
+      1
+    ],
+    "operation": "replace",
+    "items": 0,
+    "path_rows": 0
+  },
+  {
+    "stage": "join",
+    "index": 34,
+    "scope_peak_bytes": 2308591616,
+    "seconds": 30.339657275,
+    "layer": 2,
+    "child_layers": [
+      2,
+      2
+    ],
+    "operation": "replace",
+    "items": 0,
+    "path_rows": 0
+  },
+  {
+    "stage": "join",
+    "index": 35,
+    "scope_peak_bytes": 2306527232,
+    "seconds": 29.479626368,
+    "layer": 2,
+    "child_layers": [
+      2,
+      2
+    ],
+    "operation": "replace",
+    "items": 0,
+    "path_rows": 0
+  },
+  {
+    "stage": "join",
+    "index": 36,
+    "scope_peak_bytes": 3959992320,
+    "seconds": 48.632017799,
+    "layer": 1,
+    "child_layers": [
+      0,
+      0
+    ],
+    "operation": "replace",
+    "items": 0,
+    "path_rows": 0
+  },
+  {
+    "stage": "join",
+    "index": 37,
+    "scope_peak_bytes": 3958288384,
+    "seconds": 48.353840933,
+    "layer": 1,
+    "child_layers": [
+      0,
+      0
+    ],
+    "operation": "replace",
+    "items": 0,
+    "path_rows": 0
+  },
+  {
+    "stage": "join",
+    "index": 38,
+    "scope_peak_bytes": 2331189248,
+    "seconds": 29.007347215,
+    "layer": 2,
+    "child_layers": [
+      1,
+      1
+    ],
+    "operation": "replace",
+    "items": 0,
+    "path_rows": 0
+  },
+  {
+    "stage": "join",
+    "index": 39,
+    "scope_peak_bytes": 2094309376,
+    "seconds": 33.809188226,
+    "layer": 1,
+    "child_layers": [
+      0
+    ],
+    "operation": "replace",
+    "items": 0,
+    "path_rows": 0
+  },
+  {
+    "stage": "join",
+    "index": 40,
+    "scope_peak_bytes": 1226805248,
+    "seconds": 24.081492686,
+    "layer": 2,
+    "child_layers": [
+      1
+    ],
+    "operation": "replace",
+    "items": 0,
+    "path_rows": 0
+  },
+  {
+    "stage": "join",
+    "index": 41,
+    "scope_peak_bytes": 1581891584,
+    "seconds": 26.43687003,
+    "layer": 2,
+    "child_layers": [
+      2,
+      2
+    ],
+    "operation": "replace",
+    "items": 0,
+    "path_rows": 0
+  },
+  {
+    "stage": "join",
+    "index": 42,
+    "scope_peak_bytes": 1578127360,
+    "seconds": 25.969085452,
+    "layer": 2,
+    "child_layers": [
+      2,
+      2
+    ],
+    "operation": "replace",
+    "items": 0,
+    "path_rows": 0
+  },
+  {
+    "stage": "join",
+    "index": 43,
+    "scope_peak_bytes": 1059479552,
+    "seconds": 22.576116312,
+    "layer": 2,
+    "child_layers": [
+      2
+    ],
+    "operation": "rearrange",
+    "items": 3,
+    "path_rows": 6
+  }
+]
