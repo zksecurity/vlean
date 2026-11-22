@@ -280,8 +280,10 @@ derived from the PCS list-size bound with a floor of 18 bits.
 
 The K ceiling is 2^24 rows per table and 2^35 stacked cells. The lifted
 interaction count must stay below 2,013,265,921 and satisfy the VK's trace-height
-constraints. Section 8's small preset describes an earlier correctness test.
-The production constructors select the SDK presets above.
+constraints. The 5.15-bit estimate in DESIGN §8 belongs to the earlier
+correctness-test preset. The production K has 224 AIRs, exceeding the
+SDK's generic 100-AIR inventory assumption. DESIGN §§8.13 and 10.21 give
+the VK-specific estimates above. Key construction checks the 100-bit floor.
 [Planner K key generation](../../../crates/vlean-plan/src/pipeline.rs#L236),
 [Link engine](../../../crates/vlean-link/src/lib.rs#L124),
 [Join key generation](../../../crates/vlean-join/src/lib.rs#L175),
