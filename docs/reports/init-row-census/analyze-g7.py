@@ -6,6 +6,7 @@ import json
 import math
 from pathlib import Path
 import sys
+import statistics
 
 HERE = Path(__file__).resolve().parent
 LIMITS = (30, 64, 128, 192, 256, 512)
@@ -92,6 +93,32 @@ def main(raw, out):
                  violated_constraints=c.get("violated_height_constraints"),
                  closure_mib=memory[i] if math.isfinite(memory[i]) else None)
         units.append(u)
+    # Fit missing layouts strictly from fresh measurements, with separate
+    # populations for the fixed cost of small traces and larger declarations.
+    fits = {}
+    for large in (False, True):
+        sample = [(math.log(u["rule_rows"]), math.log(u["padded_cells"])) for u in units
+                  if u["padded_cells"] and (u["rule_rows"]>100000) == large]
+        if len({x for x,_ in sample}) < 2:
+            continue
+        mx,my = map(statistics.fmean,zip(*sample))
+        b = sum((x-mx)*(y-my) for x,y in sample)/sum((x-mx)**2 for x,y in sample)
+        a = my-b*mx
+        residual = max(y-(a+b*x) for x,y in sample)
+        fits[large] = dict(n=len(sample), intercept=a, slope=b, max_log_residual=residual)
+    model_memory = {}
+    for u in units:
+        n,i = u["rule_rows"],u["index"]
+        cells = u["padded_cells"]
+        if n and cells is None and (fit := fits.get(n>100000)):
+            y = fit["intercept"]+fit["slope"]*math.log(n)
+            u["modeled_cells"] = math.ceil(math.exp(y))
+            u["max_residual_cells"] = math.ceil(math.exp(y+fit["max_log_residual"]))
+            cells = u["modeled_cells"]
+        u["modeled_local_mib"] = 1700 + math.ceil(cells*112/1048576) if cells else None
+        m = u["modeled_local_mib"] if cells and u["ceilings_ok"] is not False else math.inf
+        model_memory[i] = max([m]+[model_memory[d] for d in u["dependencies"]])
+        u["modeled_closure_mib"] = model_memory[i] if math.isfinite(model_memory[i]) else None
     write_gzip(out / "units.ndjson.gz", units)
     table = []
     for gib in LIMITS:
@@ -99,7 +126,12 @@ def main(raw, out):
         closed = [u for u in fits if memory[u["index"]] <= gib*1024]
         largest = max(fits, key=lambda u: u["padded_cells"], default={})
         table.append(dict(gib=gib, units=len(fits), names=sum(u["members"] for u in fits),
-                          closed_names=sum(u["members"] for u in closed), largest=largest.get("index")))
+                          closed_names=sum(u["members"] for u in closed), largest=largest.get("index"),
+                          modeled_units=sum(u["modeled_local_mib"] is not None and u["modeled_local_mib"] <= gib*1024
+                                            and u["ceilings_ok"] is not False for u in units),
+                          modeled_names=sum(u["members"] for u in units if u["modeled_local_mib"] is not None
+                                            and u["modeled_local_mib"] <= gib*1024 and u["ceilings_ok"] is not False),
+                          modeled_closed_names=sum(u["members"] for u in units if model_memory[u["index"]] <= gib*1024)))
     order = sorted((u for u in units if u["padded_cells"]), key=lambda u: -u["padded_cells"])
     recorded = [u for u in units if u["rule_rows"] is not None]
     closed_names = sorted((u["closure_mib"], u["members"]) for u in units if u["closure_mib"] is not None)
@@ -123,7 +155,7 @@ def main(raw, out):
         sub_class=units[i]["sub_class"], phase=units[i]["phase"], reason=units[i]["reason"],
         required_by=ds, blocked_names=[n for d in ds for n in members[d]])
         for i, ds in sorted(reasons.items())))
-    summary = dict(recorded=len(recorded), costed=len(order), total=len(units), ram=table,
+    summary = dict(log_fits=fits, recorded=len(recorded), costed=len(order), total=len(units), ram=table,
                    closure_threshold_mib=thresholds, measured_closure_names=names,
                    largest_by_rows=max(recorded, key=lambda u:u["rule_rows"])["index"] if recorded else None,
                    top30=[u["index"] for u in order[:30]],
