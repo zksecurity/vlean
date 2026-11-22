@@ -430,7 +430,9 @@ full Init proof or a multi-hour scan.
   survey the other over-budget recordings for one hour, and repeat the
   regression suites, key comparison and independent review.
   All 21 pieces of 4411 proved and replayed. The native verifier accepted
-  the conditional transition and its discharge from the empty root.
+  the conditional transition and its discharge from the empty root. The
+  complete 48690 witness and all 105 pieces replayed. Production proof
+  composition, the survey and final checks are in progress.
   [Cut checkpoint](docs/reports/judgment-split/g8/progress.md).
 
 Open follow-ups

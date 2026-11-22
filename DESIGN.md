@@ -7376,6 +7376,36 @@ giving a modeled lower bound of 3,781 MiB.
 [Piece sizes](docs/reports/judgment-split/g8/4411-plan.json),
 [proofs and measurements](docs/reports/judgment-split/g8/4411.json).
 
+Unit 48690 is the private proof of the surrogate case of
+`String.fromUTF8Lossy_surrogate_append`. Its original recorder completed with a
+22 GiB private limit. Emission took 53.24 seconds. The worker including replay
+took 82.22 seconds and peaked at 16,802,572 KiB private. The port accepted,
+replay agreed with the importer, and all 6,656,030 rows matched the earlier
+count-only result by rule kind.
+
+The whole layout can be counted within host RAM by indexing compact witness
+inputs and sizing one AIR at a time against the ordinary verifying key. The
+same distinct lookup requests determine the auxiliary table heights and the
+Poseidon2 height. Every dimension matched the full trace build for 4411.
+The whole surrogate has 1,757,504,506 padded cells across 101 AIRs, giving a
+modeled unsplit K reserve of 198.62 GB. Its 105 replayed pieces total 9,083,568
+rows and 4,507,170,540 padded cells (1.365× and 2.565×). They peak at
+150,000 rows and 72,625,254 cells. They exchange 3,775 distinct judgments.
+The maximum combined import/export interface has 482 entries and the largest
+judgment-only interface has 268. Cut search took 712.94 seconds. The logical
+transition starts with 217 declaration imports and appends the theorem.
+
+The 105-piece layout fits 9,458 MiB in the planner model. A fixed-recording
+lower bound is 3,453 MiB, from `red-beta` row 6,046,266 and its non-judgment
+premises. Its 44,038 mandatory expression nodes account for much of the
+16,405,770-cell lower bound. Exact counting follows shortlisting by distinct
+expression and structural descendants. A worker replays all externally saved
+pieces in order with a single read of importer metadata. Each K proof also
+checks its own certificate and public commitments in its own process.
+[Whole layout](docs/reports/judgment-split/g8/48690-size.json),
+[piece costs](docs/reports/judgment-split/g8/48690-plan.json),
+[mandatory cones](docs/reports/judgment-split/g8/48690-floor.json).
+
 ## 11. Witness generation
 
 ```
