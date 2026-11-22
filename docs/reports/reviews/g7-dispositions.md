@@ -31,6 +31,24 @@ certificate-wide provider lookup for the same reason. The old small-parameter
 AIR debugger and production K prover both check the resulting certificates.
 
 
+## Reduction paths
+
+| Vendored type_checker.cpp | Port and retained witness |
+|---|---|
+| whnf_core, lines 464–495, immediate terms and cache | Variables without a local value, sorts, binders, constants and literals stop at the head. Export loading already removes metadata. Lean may reuse a previously cached full core result in a cheap query. Recording keys its positive and stuck lookups by mode and scope so it can supply the required derivation. |
+| whnf_fvar and zeta, lines 406–412 and 538–540 | A let expression substitutes its value and continues in the same mode. Lean can also follow a let-bound local declaration. Decision 17 substitutes the value in recorded terms. A standalone request to reduce a let-bound free variable has a documented refusal. |
+| reduce_proj, lines 415–450, and whnf_core, lines 499–505 | The projection flag selects core reduction or WHNF on the subject. A string literal is expanded and normalized. Parent, field index and selected argument are authenticated by red-proj or its string variant. Reduction then continues on the field in the original mode. |
+| Application head and beta, lines 506–535 | Lean gathers the entire spine, normalizes its head and consumes consecutive lambdas together. A constant-headed recursor uses the full spine. Changed nonconstant prefixes use red-app, and each lambda requires a red-beta and a substitution witness. This is the rule-granularity proposal in §14. |
+| Quotient and inductive reductions, lines 387–402 | Quotient reduction uses WHNF on the major. Its saturated witness carries surplus arguments through red-app. Inductive reduction uses the cheap-recursor flag on its major, including a string expansion. The recorded K-like, structure-eta and literal cases include the extra typing and constructor evidence specified by each rule. |
+| whnf, lines 702–740 | After full-projection core reduction, the recorder tries natural arithmetic, then one delta head and repeats. A changed core result re-enters the WHNF query so an existing witness can be reused. Rechecking a core-normal result can cost a cache lookup. Carrying one delta step through an application requires a reduction row per prefix. |
+| lazy_delta_reduction, lines 949–1077 | Natural offsets precede closed arithmetic. The one-sided projection preference precedes head delta, and regular equal heads share the port's argument decision and failure cache. Other heads follow reducibility hints. Nat digit witnesses authenticate accelerated arithmetic. |
+| is_def_eq_core, lines 1128–1203 | The ordered comparison, matching projections, reflection and the final application/eta/unit cases are itemized in F1–F8 above. Equality re-entry can add a symmetry or one-sided reduction witness. Scope-aware provider lookup and literal-level congruence can settle obligations earlier than native delta. |
+
+The order of successful port reductions and the number of rows needed to
+check them are distinct measurements. For 3657, 3679 and 4055 the sets of
+delta-unfolded constant names in the finished certificates and the port
+matched exactly. [Name and iota comparisons](../init-row-census/g7/projection-check.json).
+
 ## Pre-census implementation review
 
 1. The regression coefficients now have a dedicated variable in the summary.
