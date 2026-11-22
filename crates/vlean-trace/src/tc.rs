@@ -1784,7 +1784,8 @@ impl<'a> TypeChecker<'a> {
         }
         let tf = self.env.store.app_fn(t);
         let sf = self.env.store.app_fn(s);
-        let (ExprNode::Const(_, tl), ExprNode::Const(_, sl)) = (self.node(tf), self.node(sf)) else {
+        let (ExprNode::Const(_, tl), ExprNode::Const(_, sl)) = (self.node(tf), self.node(sf))
+        else {
             unreachable!()
         };
         let tl = self.env.store.llist(tl).to_vec();

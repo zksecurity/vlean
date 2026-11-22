@@ -99,14 +99,20 @@ impl Scan {
                 let decl = &source.decls[i];
                 let (name, address, info, ax) = (decl.name, decl.address, decl.info, decl.axioms);
                 let axioms = source.axiom_set_digest(ax);
-                (name, vlean_refcheck::Core {
-                    address: hash::to_u32s(&address),
-                    info: hash::to_u32s(&info),
-                    axioms: hash::to_u32s(&axioms),
-                })
+                (
+                    name,
+                    vlean_refcheck::Core {
+                        address: hash::to_u32s(&address),
+                        info: hash::to_u32s(&info),
+                        axioms: hash::to_u32s(&axioms),
+                    },
+                )
             })
             .collect();
-        let cores = fields.values().map(|c| [c.address, c.info, c.axioms]).collect();
+        let cores = fields
+            .values()
+            .map(|c| [c.address, c.info, c.axioms])
+            .collect();
         // Only the frozen declaration metadata is needed by Boundary::from_export.
         let mut metadata = vlean_import::Import::new();
         metadata.names = std::mem::take(&mut source.names);
@@ -278,8 +284,13 @@ impl Scan {
                             Ok(batch)
                                 if batch.export_root
                                     != hash::to_u32s(&hash::export_tree(&expected))
-                                    || batch.exports.iter().ne(members(d).iter().map(|c| &self.fields[&c.name]))
-                                    || batch.imports.iter().any(|c| !self.cores.contains(&[c.address, c.info, c.axioms])) =>
+                                    || batch
+                                        .exports
+                                        .iter()
+                                        .ne(members(d).iter().map(|c| &self.fields[&c.name]))
+                                    || batch.imports.iter().any(|c| {
+                                        !self.cores.contains(&[c.address, c.info, c.axioms])
+                                    }) =>
                             {
                                 failure(
                                     "replay-reject",
@@ -389,7 +400,10 @@ fn stop_with_parent(parent: libc::pid_t) -> Result<()> {
 
 fn main() -> Result<()> {
     if std::env::args().nth(1).as_deref() == Some("--census-metrics") {
-        ensure!(cfg!(feature = "census-metrics"), "rebuild with --features census-metrics");
+        ensure!(
+            cfg!(feature = "census-metrics"),
+            "rebuild with --features census-metrics"
+        );
         println!("census-metrics");
         return Ok(());
     }
