@@ -144,6 +144,20 @@ def main(raw, out):
             if acc >= math.ceil(q*names):
                 thresholds[str(q)] = mib
                 break
+    # A name may fit alone and still have an unrecorded dependency. Give
+    # the local and transitively recordable populations separate denominators.
+    def model_threshold(column):
+        values = sorted((u[column],u["members"]) for u in units if u[column] is not None)
+        total = sum(n for _,n in values)
+        thresholds = {}
+        for q in (.99,.999,1):
+            acc = 0
+            for mib,n in values:
+                acc += n
+                if acc >= math.ceil(total*q):
+                    thresholds[str(q)] = mib
+                    break
+        return dict(names=total, mib=thresholds)
     # Include the unit itself when listing names that require a missing unit.
     reasons = collections.defaultdict(list)
     for u in units:
@@ -157,6 +171,8 @@ def main(raw, out):
         for i, ds in sorted(reasons.items())))
     summary = dict(log_fits=fits, recorded=len(recorded), costed=len(order), total=len(units), ram=table,
                    closure_threshold_mib=thresholds, measured_closure_names=names,
+                   local_thresholds=model_threshold("modeled_local_mib"),
+                   closed_thresholds=model_threshold("modeled_closure_mib"),
                    largest_by_rows=max(recorded, key=lambda u:u["rule_rows"])["index"] if recorded else None,
                    top30=[u["index"] for u in order[:30]],
                    unrecorded=[u["index"] for u in units if u["rule_rows"] is None],
