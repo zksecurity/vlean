@@ -199,7 +199,8 @@ def main(raw, out):
     # A name may fit alone and still have an unrecorded dependency. Give
     # the local and transitively recordable populations separate denominators.
     def model_threshold(column):
-        values = sorted((u[column],u["members"]) for u in units if u[column] is not None)
+        values = sorted((u[column],u["members"]) for u in units
+                        if u[column] is not None and u["ceilings_ok"] is not False)
         total = sum(n for _,n in values)
         thresholds = {}
         for q in (.99,.999,1):
@@ -226,6 +227,9 @@ def main(raw, out):
                    closure_threshold_mib=thresholds, measured_closure_names=names,
                    local_thresholds=model_threshold("modeled_local_mib"),
                    closed_thresholds=model_threshold("modeled_closure_mib"),
+                   recordable_names=sum(u["members"] for u in recorded),
+                   ceiling_failures=[u["index"] for u in recorded if u["ceilings_ok"] is False],
+                   failed_layouts=[u["index"] for u in recorded if u["layout_failure"]],
                    largest_by_rows=max(recorded, key=lambda u:u["rule_rows"])["index"] if recorded else None,
                    top30=[u["index"] for u in order[:30]],
                    top30_by_rows=[u["index"] for u in sorted(recorded, key=lambda u: -u["rule_rows"])[:30]],
