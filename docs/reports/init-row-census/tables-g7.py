@@ -110,11 +110,16 @@ def main():
           "These percentiles cover successful requests.\n")
     print("### Before and after for the diagnosed declarations\n")
     print("The port denominator counts calls to infer, whnf, whnf_core and is_def_eq_core. "
-          "Native times are seven-run medians in milliseconds.\n")
+          "Native times are seven-run medians in milliseconds. A dagger marks before rows reused "
+          "from the historical first-pass scan. Other numeric before rows were recorded during "
+          "the first census. Every numeric G7 row count is a fresh recording.\n")
     def comparison(i):
         old,u = before[i],units[i]
         timing = native.get(i, {}).get("median_ms")
-        return (i, number(old["rule_rows"]) if old["rule_rows"] is not None else old["recorder_sub_class"],
+        previous = number(old["rule_rows"]) if old["rule_rows"] is not None else old["recorder_sub_class"]
+        if old["rows_source"] == "reused first pass":
+            previous += " †"
+        return (i, previous,
                 number(u["rule_rows"]), number(u["port_steps"]), number(u["rows_per_step"]),
                 f"{timing:.2f}" if timing else "—",
                 f"{u['rule_rows']/timing:,.0f}" if timing and u["rule_rows"] else "—")
