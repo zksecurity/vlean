@@ -424,12 +424,15 @@ full Init proof or a multi-hour scan.
   [final review](docs/reports/reviews/g7-final.md),
   [review dispositions](docs/reports/reviews/g7-dispositions.md).
 
-- [ ] **G8. Estimate machine RAM for Init with judgment splitting.** Unit
+- [x] **G8. Estimate machine RAM for Init with judgment splitting.** Unit
   4411 was split into 21 pieces, proved, and strictly verified from empty.
   The complete 48690 witness and all 105 pieces replayed. The owner chose
   sizing over proving. Ten K pieces were already verified when the run was
-  stopped. The whole declaration has no composed proof. The bounded ordinary
-  worker survey and machine-size estimates are in progress.
+  stopped. The whole declaration has no composed proof. The practical host estimate is
+  32 GB. 89 of the 94 other theorems have a replayed plan within 150,000 rows and
+  a modeled 10,240 MiB per piece. The overall deadline interrupted one search and
+  left four units unattempted. The non-proving planner tests passed and all eight
+  keys matched.
   [G8 measurements](docs/reports/judgment-split/g8/report.md).
 
 Open follow-ups
@@ -450,8 +453,8 @@ Open follow-ups
   under the authorized 22 GiB private limit, peaking at 16.02 GiB private.
   All 6,656,030 rows matched count-only by rule kind. The 12 GiB target remains
   open if recording must run on a smaller machine.
-- [ ] Investigate cut search on 3566 and 7993. Both exceed the ordinary
-  worker's row and RAM limits. Unit 3679 fits whole with G7 emission.
+- [x] Investigate cut search on 3566 and 7993. Both now replay in three
+  ordinary-budget pieces. Unit 3679 fits whole with G7 emission.
 - [ ] Evaluate the multi-binder witness proposal and the comparison-order
   question in DESIGN §14 items 25–26.
 - [ ] A strict `Init` root run is the owner's decision. No run is planned.

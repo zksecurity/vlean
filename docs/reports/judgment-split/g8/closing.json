@@ -1,0 +1,50 @@
+{
+  "planner_results": [
+    {
+      "passed": 23,
+      "failed": 0,
+      "ignored": 0,
+      "measured": 0,
+      "filtered": 1
+    },
+    {
+      "passed": 0,
+      "failed": 0,
+      "ignored": 0,
+      "measured": 0,
+      "filtered": 0
+    },
+    {
+      "passed": 0,
+      "failed": 0,
+      "ignored": 0,
+      "measured": 0,
+      "filtered": 2
+    },
+    {
+      "passed": 0,
+      "failed": 0,
+      "ignored": 0,
+      "measured": 0,
+      "filtered": 0
+    }
+  ],
+  "passed": 23,
+  "excluded_real_proof_tests": [
+    "mixed_admissions_verify_with_the_production_kernel",
+    "verify_and_resume_phase_a",
+    "judgment_split_e2e"
+  ],
+  "keys_compared": "25b7bd83ba82f15c51a4f6127d89e2b5b23240dd",
+  "matching_serialized_keys": 8,
+  "survey_prior_seconds_charged": 840,
+  "survey_resumed_seconds": 1859.65,
+  "survey_counts": {
+    "plan found": 89,
+    "no plan found": 1,
+    "not attempted": 4
+  },
+  "max_interface_in_survey": 1325,
+  "planner_command": "cargo test --locked --offline --release -p vlean-plan --lib --tests -- --test-threads=1 --skip mixed_admissions_verify_with_the_production_kernel --skip verify_and_resume_phase_a --skip judgment_split_e2e",
+  "doctest_command": "cargo test --locked --offline --release -p vlean-plan --doc"
+}

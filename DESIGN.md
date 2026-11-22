@@ -7365,6 +7365,18 @@ searches. All 605 inductive blocks fit whole; the largest by cells, unit
 16928, takes 9,541 rows, 4,292,422 padded cells and a modeled 2,159 MiB.
 Unit 8197 is largest by rows, at 11,413 rows, 4,169,974 cells and 2,146 MiB.
 
+89 of the 94 other theorems have a replayed plan within 150,000 rows and a modeled
+10,240 MiB per piece. The overall deadline interrupted one search and left four
+units unattempted. Together with 4411 and 48690, 91 of 96 oversized units have
+measured cuts totaling 519 K pieces. Coverage of the five remaining units is
+extrapolated from similar theorems. Combining observed plans with the two target
+occupancy and duplication scenarios gives roughly 534–540 K pieces over all 96,
+about 1.28× their original rows and 1.91× their original padded cells. The largest
+planned piece requires 9,599 MiB under the K model. These are planning estimates.
+The widest planned interface has 1,325 entries (unit 36196). Link RAM beyond 1,211
+entries is extrapolated. [Per-unit
+survey](docs/reports/judgment-split/g8/survey.md).
+
 The cutter replays a saved ordinary certificate and follows the premise providers
 used by the admitting row. It visits them in depth-first postorder. A judgment is a
 candidate boundary when the sum of its prerequisite weights, counting shared paths,
