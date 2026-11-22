@@ -126,6 +126,35 @@
   "extra_recording_seconds": 15.877146766666662,
   "projection_end_to_end_hours": 67.94440516865899,
   "high_memory_end_to_end_hours": 18.869539340587952,
+  "decimal_192gb_all_reachable": {
+    "names": 59977,
+    "cost": {
+      "logical_batches": 59,
+      "proving_jobs": {
+        "K": 59,
+        "L": 59,
+        "binary": 58,
+        "unary": 1
+      },
+      "proofs": 177,
+      "prune_jobs": 0,
+      "seconds_per_prune": 27.429869853,
+      "rule_rows": 409837412,
+      "stage_seconds": {
+        "kernel": 33999.258,
+        "link": 8708.933519999993,
+        "join": 2314.2000000000016
+      },
+      "proving_hours": 12.506219866666665,
+      "planning_pipeline_hours_excluding_cut_search": 20.97564588444445,
+      "maximum_piece_cells": 1698365416,
+      "maximum_estimated_mib": 183105,
+      "extra_planning_hours": 0.6681406429768517,
+      "cut_seconds": 0,
+      "extra_recording_seconds": 16.921082466666665,
+      "end_to_end_hours": 21.6437865274213
+    }
+  },
   "decimal_192gb_range": {
     "proof_count_range": [
       153,

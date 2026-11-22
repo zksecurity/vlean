@@ -934,6 +934,12 @@ def count_census(census, old_units, old_graph, outcomes, evidenced, design, cali
     cost = forecast(design["seed"]+2,MEMORY,250000,allowed)
     high = forecast(design["seed"]+2,192*1024,None,allowed)
     decimal_high = forecast(design["seed"]+2,192*10**9//2**20,None,allowed)
+    reachable = set()
+    for i in sorted(rows):
+        if (i in sizes and rows[i]["ceilings_ok"] and sizes[i][2] <= (192*10**9//2**20-1700)*1048576//112
+                and all(d in reachable for d in graph[i])):
+            reachable.add(i)
+    full_cost = forecast(design["seed"]+2,192*10**9//2**20,None,reachable)
     draws = []
     decimal_draws = []
     for k in range(1,31):
@@ -961,6 +967,7 @@ def count_census(census, old_units, old_graph, outcomes, evidenced, design, cali
                   cost=cost,high_memory_cost=high,decimal_192gb_cost=decimal_high,extra_recording_seconds=cost["extra_recording_seconds"],
                   projection_end_to_end_hours=cost["end_to_end_hours"],
                   high_memory_end_to_end_hours=high["end_to_end_hours"],
+                  decimal_192gb_all_reachable=dict(names=names(reachable),cost=full_cost),
                   decimal_192gb_range=cost_range(decimal_draws), **cost_range(draws))
     if check:
         if read(output)!=result:

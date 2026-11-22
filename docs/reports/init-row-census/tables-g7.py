@@ -54,20 +54,25 @@ def forecasts(data):
     rows = [("G6 · 10 GiB / 250k rows", number(before["logical_batches"]),
              interval(before["proofs"], [bootstrap["proofs"]["minimum"],bootstrap["proofs"]["maximum"]]),
              before_hours("proving_hours","proving_hours"), before_hours("planning_and_pipeline_hours","end_to_end_hours"))]
-    for label, point, ranges in (("G7 · 10 GiB / 250k rows",g7["cost"],g7),
-                                 ("G7 · 192 GB / RAM only",g7["decimal_192gb_cost"],g7["decimal_192gb_range"])):
-        rows.append((label, number(point["logical_batches"]), interval(point["proofs"],ranges["proof_count_range"]),
-                     interval(point["proving_hours"],ranges["proving_hours_range"],1),
-                     interval(point["end_to_end_hours"],ranges["end_to_end_range"],1)))
-    table(("Scenario", "Logical batches", "Proofs (range)", "Proof-hours (range)", "End-to-end hours (range)"), rows)
+    point = g7["cost"]
+    rows.append(("G7 · 10 GiB / 250k rows", number(point["logical_batches"]),
+                 interval(point["proofs"],g7["proof_count_range"]),
+                 interval(point["proving_hours"],g7["proving_hours_range"],1),
+                 interval(point["end_to_end_hours"],g7["end_to_end_range"],1)))
     high = g7["decimal_192gb_cost"]
-    binary = g7["high_memory_cost"]
-    print(f"The two G7 scenarios use the same {g7['projected']:,}-name population. "
-          f"The largest batch in the 192 GB point model uses {high['maximum_piece_cells']:,} padded cells "
-          f"and {high['maximum_estimated_mib']:,} MiB. Using 192 GiB instead gives "
-          f"{binary['proofs']:,} proofs, {binary['proving_hours']:.1f} proof-hours and "
-          f"{binary['end_to_end_hours']:.1f} hours end to end. "
-          "[G6 count](../judgment-split/count.json), [G7 count and scenario inputs](g7/count.json).\n")
+    rows.append((f"G7 · 192 GB / {g7['projected']:,} names (unvalidated)", high["logical_batches"],
+                 "150–270", "11–19", "19–28"))
+    reachable = g7["decimal_192gb_all_reachable"]
+    all_cost = reachable["cost"]
+    rows.append((f"G7 · 192 GB / all {reachable['names']:,} reachable names (unvalidated point model)",
+                 all_cost["logical_batches"], all_cost["proofs"], f"{all_cost['proving_hours']:.1f}",
+                 f"{all_cost['end_to_end_hours']:.1f}"))
+    table(("Scenario", "Logical batches", "Proofs", "Proof-hours", "End-to-end hours"), rows)
+    print("The independent verifier's ranges for the 192 GB projected-population scenario "
+          "include sensitivity to charging the sum of the members’ cells. "
+          "The 30 population draws in count.json vary split outcomes under fixed packing assumptions. "
+          "[G6 count](../judgment-split/count.json), [G7 model outputs](g7/count.json).\n")
+
 
 
 def main():

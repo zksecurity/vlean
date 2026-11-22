@@ -1582,7 +1582,7 @@ strategy is `SplitUniqueList` with `m = 3` and `list_start_round = 1`. The pinne
 the entire key. This figure describes the correctness-test baseline. The production
 planner uses the SDK application 100-bit preset at log height 24. Link uses its
 leaf preset and both Join keys use its internal preset. The current VK-specific
-estimates are in §10.21 and the constructors and trace ceilings are in §10.25.
+estimates are in §10.21. Section 10.25 gives the trace ceilings and links to the census report with the key constructor locations.
 Phase D tracked the production parameter budget for the registered AIRs: 141 at A5, 195 with the selector groups of section 8.13, 198
 with the nested seal, 199 with the natural-comparison group, and 198 after decision 22 (section 8.13).
 
@@ -7295,9 +7295,18 @@ The G6 floor, model and Jeffreys projection were 4,071, 40,842 and 52,316
 (47,107–53,970). The new standard-worker model gives 4,531 proofs
 (4,342–5,307), 53.0 proof-hours and 67.9 hours overall. The G6 point
 estimates were 9,111 proofs, 97.5 proof-hours and 127.5 hours overall.
-Filling batches to 192 decimal GB on the same projected population gives
-155 proofs (153–167), 11.0 proof-hours and 19.0 hours overall. Its
-1.70-billion-cell peak is extrapolated.
+The standard-worker proof-count range uses the extrema of 30 draws. Hour
+ranges use their second and penultimate values. On the same projected population,
+the independent verifier gives an unvalidated 192 GB range of 150–270 proofs,
+11–19 proof-hours and 19–28 hours end to end. On all 59,977 reachable names,
+the unvalidated point model gives 177 proofs, 12.5 proof-hours and 21.6 hours.
+The unvalidated 192 GB scenario charges each packed batch 41–70% of the sum of
+its members’ measured singleton cells. The largest is modeled at 1.70 billion
+cells against 2.88 billion summed. Batches fill RAM with zero headroom. They
+carry up to 3,149 imports and 7,277 exports. The largest measured Link had 303
+imports and one export. RAM and K time per cell are extrapolated 13 times beyond
+the calibration proof. Validation requires one packed K batch of at least one
+billion padded cells and one Link with about 3,000 imports.
 [Priors, packing assumptions and cost ranges](docs/reports/init-row-census/report.md#strict-coverage-and-modeled-proof-cost).
 
 The extended K calibration proved and verified unit 3949 in one batch. Its
@@ -9638,7 +9647,7 @@ Measured in the pinned Init export, the longest literal has 230 scalars
 
 26. **Recorder comparison-order exceptions.** Should a future recorder
     reproduce native ordering even when a shorter checked witness or the
-    one-sided reduction rule changes its route? For G7 the coordinator
+    one-sided reduction rule changes its route? For G7 the drafter
     recommends early literal-universe congruence, the explicit String.ofList
     endpoint before delta, saturated quotient eliminators carrying surplus
     arguments through red-app, and closed Bool reflection in either
@@ -9751,7 +9760,7 @@ Measured in the pinned Init export, the longest literal has 230 scalars
 | 100 | Judgment entries | Row 92 supersedes the implementation hold of row 56. | Coordinator, 2026-11-21 |
 | 34 | Hashing details | Tag values, header layout with inline packed values, canonical RFC 6962 tree shape, separate tags for the batch export tree, member enumeration (role, i, j), recursor rules naming the constructor by address, quotient package keyed by the address of `Eq` (`docs/hashing.md`) | Draft choice in step 2, not individually reviewed |
 | 101 | Recorder work | I think number of rows should be comparable with number of steps of the lean kernel | User, 2026-11-21 |
-| 102 | Equality emission order | Change emission to follow the kernel's order of comparison. The change is recorder only and is adopted without a separate owner decision because it does not change what is checked. Section 11.3 records early literal-level and String.ofList witnesses, saturated quotient witnesses and bidirectional Bool reflection on re-entry. Section 14 item 26 requests the owner's long-term preference. | Coordinator, 2026-11-22 |
+| 102 | Equality emission order | Change emission to follow the kernel's order of comparison. The change is recorder only and is adopted without a separate owner decision because it does not change what is checked. | Coordinator, 2026-11-22 |
 
 Rows 19 to 21, 23 to 29, 34, 37, 39, 40, 41, 42, 43, 44, 45, 51, 52, 57, and 73 were written into the draft without being put to the user as questions. They are the
 current design, but they can be revisited without the care owed to rows 1 to 18.
@@ -10149,3 +10158,4 @@ affect neither digest.
 
 **Upgrading a library.** A batch whose imports and exports are unchanged keeps its kernel proof,
 because the kernel proof mentions no root, name, or stratum. Only linking and joining are redone.
+| 103 | Comparison-order exceptions | Retain early literal-universe congruence, the explicit String.ofList endpoint before delta, saturated quotient eliminators carrying surplus arguments through red-app, and closed Bool reflection in either orientation on re-entry. See §11.3 and §14 question 26. | G7 drafting choice, pending owner confirmation |

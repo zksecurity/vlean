@@ -411,7 +411,7 @@ full Init proof or a multi-hour scan.
   audit, archive both independent reviews, and dispose of every finding.
   Completed 2026-11-22. All 58,547 units were attempted. The 58,546
   successful recordings replayed with equal cores and have measured K layouts.
-  Unit 4411 leads with 1,885,335 rows and 485,083,524 cells. The RAM
+  Among recorded units, 4411 leads with 1,885,335 rows and 485,083,524 cells. The RAM
   model gives 53,513 MiB for every recorded unit whole, covering 59,977
   names from empty after closure. Unit 48690 hit the 12 GiB emission limit.
   The census took 1 h 51 min including pilots. Unsplit K proofs verified for
@@ -424,6 +424,17 @@ full Init proof or a multi-hour scan.
 
 Open follow-ups
 
+- [ ] Measure a packed K batch of at least one billion padded cells.
+- [ ] Measure a Link with about 3,000 imports and a representative export count.
+  Both are unstarted. The unvalidated 192 GB scenario for 55,463 names gives
+  150–270 proofs, 11–19 proof-hours and 19–28 hours overall. The all-reachable
+  point model gives 177 proofs and 12.5 / 21.6 hours for 59,977 names.
+  It charges 41–70% of summed singleton cells (1.70 vs 2.88 billion at the
+  peak), fills RAM without headroom, assumes up to 3,149 imports and 7,277
+  exports against a measured Link of 303 and one, and extrapolates RAM and
+  K time per cell 13 times beyond calibration.
+- [ ] Reduce recording time on the recovered units. G7 measured their
+  recording times and reduced rows. Further runtime work remains open.
 - [ ] Reduce recorder memory for the 48690 surrogate proof. The 12 GiB
   limit was reached while retaining substitution and iota witnesses.
 - [ ] Investigate cut search on 3566 and 7993. Both exceed the ordinary

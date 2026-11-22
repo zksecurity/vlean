@@ -211,22 +211,27 @@ size and its prover RAM requirement remain unknown.
 | G6 | 4,071 | 40,842 | 52,316 (47,107–53,970) | 50,687 (46,032–53,596) | 1,683 |
 | G7 | 54,315 | 54,315 | 55,463 (54,337–56,197) | 55,501 (54,362–56,196) | 1,683 |
 
-| Scenario | Logical batches | Proofs (range) | Proof-hours (range) | End-to-end hours (range) |
+| Scenario | Logical batches | Proofs | Proof-hours | End-to-end hours |
 |---|---|---|---|---|
 | G6 · 10 GiB / 250k rows | 1,861 | 9,111 (6,512–11,905) | 97.5 (75.2–123.5) | 127.5 (101.9–158.2) |
 | G7 · 10 GiB / 250k rows | 1,440 | 4,531 (4,342–5,307) | 53.0 (51.7–60.9) | 67.9 (66.2–78.3) |
-| G7 · 192 GB / RAM only | 52 | 155 (153–167) | 11.0 (10.8–11.7) | 19.0 (18.7–20.2) |
+| G7 · 192 GB / 55,463 names (unvalidated) | 52 | 150–270 | 11–19 | 19–28 |
+| G7 · 192 GB / all 59,977 reachable names (unvalidated point model) | 59 | 177 | 12.5 | 21.6 |
 
-The two G7 scenarios use the same 55,463-name population. The largest batch in the 192 GB point model uses 1,698,365,416 padded cells and 183,105 MiB. Using 192 GiB instead gives 143 proofs, 10.9 proof-hours and 18.9 hours end to end. [G6 count](../judgment-split/count.json), [G7 count and scenario inputs](g7/count.json).
+The independent verifier's ranges for the 192 GB projected-population scenario include sensitivity to charging the sum of the members’ cells. The 30 population draws in count.json vary split outcomes under fixed packing assumptions. [G6 count](../judgment-split/count.json), [G7 model outputs](g7/count.json).
 
 G7 has measured layouts for all 58,546 recorded units, and 58,451 satisfy both the
 10 GiB and 250,000-row worker limits. Six additional local fits reuse earlier
 evidence. The evidence floor and model coincide because no singleton layout
 needed estimation. The posterior still estimates split success for 89 recorded
 units outside these fits. Its remaining screened stratum samples have sizes
-3, 1 and 4, so their cut probabilities remain uncertain. The 192 GB point model
-uses 52 K proofs, 52 Link proofs and 51 binary joins. Its largest batch exceeds
-the measured RAM calibration by a factor of 13 in cells. No such batch was proved.
+3, 1 and 4, so their cut probabilities remain uncertain. The unvalidated 192 GB scenario charges each packed batch 41–70% of the sum of
+its members’ measured singleton cells. The largest is modeled at 1.70 billion
+cells against 2.88 billion summed. Batches fill RAM with zero headroom. They
+carry up to 3,149 imports and 7,277 exports. The largest measured Link had 303
+imports and one export. RAM and K time per cell are extrapolated 13 times beyond
+the calibration proof. Validation requires one packed K batch of at least one
+billion padded cells and one Link with about 3,000 imports.
 
 ## Repeating G7
 
