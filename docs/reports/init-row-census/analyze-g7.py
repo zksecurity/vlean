@@ -122,9 +122,23 @@ def main(raw, out):
                  closure_mib=memory[i] if math.isfinite(memory[i]) else None)
         if success and (not steps or not 4 <= rr/steps <= 8):
             leading = row_families(count).most_common(2)
-            u["outside_band"] = dict(leading_rule_families=leading,
-                leading_rules=sorted(count.items(),key=lambda kv:-kv[1])[:3],
-                calls={k:r["port_counts"].get(k,0) for k in CALLS})
+            calls = {k:r["port_counts"].get(k,0) for k in CALLS}
+            visits = r["port_counts"].get("replace_nodes_visited",0)
+            if not steps:
+                explanation = ("Admission emitted catalogue witnesses without entering any of the "
+                               "four counted decision routines.")
+            elif rr < 4*steps:
+                call = max(calls, key=calls.get)
+                explanation = (f"{calls[call]} of {steps} port calls were {call}. Calls include "
+                               "cache lookups and reflexive comparisons. The recorder retains a "
+                               "shared witness once and can omit an identical-id premise.")
+            else:
+                family, n = leading[0]
+                explanation = (f"{n} of {rr} rows supply {family} at catalogue granularity. "
+                               f"The denominator contains {steps} decision calls and excludes "
+                               f"{visits} term visits in substitution and abstraction.")
+            u["outside_band"] = dict(explanation=explanation, leading_rule_families=leading,
+                leading_rules=sorted(count.items(),key=lambda kv:-kv[1])[:3], calls=calls)
         units.append(u)
     # Fit missing layouts strictly from fresh measurements, with separate
     # populations for the fixed cost of small traces and larger declarations.

@@ -9,7 +9,10 @@
     "trace_seconds": 2.750777679,
     "verify_seconds": 0.077764905,
     "peak_rss_kib": 3687736,
-    "cert_sha256": "04006c610d370a223daaaa3f1863380cec316ef234f6cf65f718937f9c8d04b5"
+    "cert_sha256": "04006c610d370a223daaaa3f1863380cec316ef234f6cf65f718937f9c8d04b5",
+    "wall_seconds": 32.66,
+    "memory_max_mib": 10240,
+    "swap_max_bytes": 0
   },
   "3949": {
     "cert": "target/g7/calibration-3949.bin",
@@ -21,6 +24,9 @@
     "trace_seconds": 15.173772403,
     "verify_seconds": 0.073663464,
     "peak_rss_kib": 14547428,
-    "cert_sha256": "d3c6cfbc05751454e377635ea5591db681bf3265374c838b22578f1a216cc284"
+    "cert_sha256": "d3c6cfbc05751454e377635ea5591db681bf3265374c838b22578f1a216cc284",
+    "wall_seconds": 55.02,
+    "memory_max_mib": 20480,
+    "swap_max_bytes": 0
   }
 }
