@@ -1,0 +1,26 @@
+{
+  "3679": {
+    "cert": "target/g7/air-certs/3679.bin",
+    "keygen_seconds": 0.194614153,
+    "padded_cells": 30210046,
+    "proof_bytes": 566832,
+    "prove_seconds": 29.331664111,
+    "rule_rows": 76950,
+    "trace_seconds": 2.750777679,
+    "verify_seconds": 0.077764905,
+    "peak_rss_kib": 3687736,
+    "cert_sha256": "04006c610d370a223daaaa3f1863380cec316ef234f6cf65f718937f9c8d04b5"
+  },
+  "3949": {
+    "cert": "target/g7/calibration-3949.bin",
+    "keygen_seconds": 0.188625558,
+    "padded_cells": 130460776,
+    "proof_bytes": 655008,
+    "prove_seconds": 37.630584607,
+    "rule_rows": 543260,
+    "trace_seconds": 15.173772403,
+    "verify_seconds": 0.073663464,
+    "peak_rss_kib": 14547428,
+    "cert_sha256": "d3c6cfbc05751454e377635ea5591db681bf3265374c838b22578f1a216cc284"
+  }
+}
