@@ -11,7 +11,8 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parents[3]
 
-EXPECTED = {210: 4196, 2715: 11458, 3657: 55702, 3679: 76950, 4055: 2399, 22756: 204256}
+EXPECTED = dict(tuple(map(int, line.split())) for line in
+                Path(__file__).with_name("g7").joinpath("row-pins.tsv").read_text().splitlines())
 EXPORT = "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba"
 
 

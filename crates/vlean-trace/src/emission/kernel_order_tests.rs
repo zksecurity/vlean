@@ -238,3 +238,170 @@ fn a_stuck_full_projection_preserves_the_subject_refusal() {
     assert_eq!(reason, Refusal::TheoremUnfolding);
     assert!(r.rules().is_empty());
 }
+
+fn exported_fixture(bytes: &[u8]) -> Env {
+    use crate::env::Declaration;
+    let (mut env, declarations) = crate::env::load(bytes).unwrap();
+    for d in declarations {
+        match d {
+            Declaration::Simple(c) => env.add(c),
+            Declaration::Inductive { types, ctors, recs } => {
+                for c in types.into_iter().chain(ctors).chain(recs) {
+                    env.add(c);
+                }
+            }
+        }
+    }
+    env
+}
+
+fn recorded_equality(env: &mut Env, a: E, b: E) -> Recording {
+    let mut tc = TypeChecker::new(env, Default::default());
+    assert!(tc.is_def_eq(a, b).unwrap());
+    let mut r = Recording::new();
+    r.defeq(&mut tc, a, b).unwrap();
+    r
+}
+
+#[test]
+fn bool_reflection_collects_the_closed_reduction_in_either_orientation() {
+    let mut env = exported_fixture(include_bytes!(
+        "../../../../tests/lean/NatArithmetic.ndjson"
+    ));
+    let truth = env.prims.bool_true.unwrap();
+    let ty = env.get(truth).unwrap().ty;
+    let t = env.store.cnst(truth, &[]);
+    let inner = declare(&mut env, "inner", ty, regular(t));
+    let outer = declare(&mut env, "outer", ty, regular(inner));
+    for (a, b) in [(outer, t), (t, outer)] {
+        let r = recorded_equality(&mut env, a, b);
+        assert_eq!(rows(&r, "red-delta"), 2);
+        assert_eq!(rows(&r, "defeq-red"), 1);
+        let reduction = r
+            .rules()
+            .iter()
+            .find(|e| e.instance.rule == "defeq-red")
+            .unwrap();
+        assert_eq!(
+            reduction.instance.fields["a_prime"],
+            Field::Integer(t.into())
+        );
+    }
+}
+
+#[test]
+fn closed_arithmetic_precedes_delta_on_either_operand() {
+    let mut env = exported_fixture(include_bytes!(
+        "../../../../tests/lean/NatArithmetic.ndjson"
+    ));
+    let op = *env
+        .prims
+        .nat_ops
+        .iter()
+        .find(|(_, s)| **s == "sub")
+        .unwrap()
+        .0;
+    let head = env.store.cnst(op, &[]);
+    let x = env.store.nat_lit(11u32.into());
+    let y = env.store.nat_lit(4u32.into());
+    let result = env.store.nat_lit(7u32.into());
+    let lhs = env.store.apps(head, &[x, y]);
+    let nat = env.store.cnst(env.prims.nat.unwrap(), &[]);
+    let alias = declare(&mut env, "seven", nat, regular(result));
+    for (a, b) in [(lhs, alias), (alias, lhs)] {
+        let r = recorded_equality(&mut env, a, b);
+        let first = r
+            .rules()
+            .iter()
+            .find(|e| e.instance.rule == "red-nat-sub" || e.instance.rule == "red-delta")
+            .unwrap();
+        assert_eq!(first.instance.rule, "red-nat-sub");
+        assert_eq!(rows(&r, "red-delta"), 1);
+    }
+}
+
+#[test]
+fn explicit_string_endpoint_is_available_before_delta() {
+    let mut env = exported_fixture(include_bytes!("../../../../tests/lean/Step6String.ndjson"));
+    let literal = env.store.str_lit("é".into());
+    let mut tc = TypeChecker::new(&mut env, Default::default());
+    let endpoint = tc.string_lit_to_constructor(literal).unwrap();
+    assert!(tc.is_delta(endpoint).is_some());
+    for (a, b) in [(literal, endpoint), (endpoint, literal)] {
+        let r = recorded_equality(&mut env, a, b);
+        let witness = r
+            .rules()
+            .iter()
+            .find(|e| e.instance.rule == "defeq-string")
+            .unwrap();
+        assert_eq!(witness.instance.fields["a"], Field::Integer(literal.into()));
+        assert_eq!(
+            witness.instance.fields["b"],
+            Field::Integer(endpoint.into())
+        );
+        assert_eq!(
+            r.rules().last().unwrap().instance.rule,
+            if a == literal {
+                "defeq-string"
+            } else {
+                "defeq-symm"
+            }
+        );
+    }
+}
+
+#[test]
+fn regular_head_with_unequal_arguments_unfolds() {
+    let mut f = Fixture::new();
+    let ty = f.env.store.pi(f.ty, f.ty);
+    let value = f.env.store.lam(f.ty, f.x);
+    let head = declare(&mut f.env, "ignore", ty, regular(value));
+    let other = declare(&mut f.env, "other", f.ty, ConstKind::Axiom);
+    let lhs = f.env.store.app(head, f.x);
+    let rhs = f.env.store.app(head, other);
+    assert!(!TypeChecker::new(&mut f.env, Default::default())
+        .regular_args_equal(lhs, rhs)
+        .unwrap());
+    let r = f.equality(lhs, rhs);
+    assert!(f.unfolded(&r, "ignore"));
+    assert_eq!(rows(&r, "defeq-app"), 0);
+}
+
+#[test]
+fn iota_rule_carries_the_surplus_argument_in_the_original_spine() {
+    let mut env = exported_fixture(include_bytes!(
+        "../../../../tests/lean/NatArithmetic.ndjson"
+    ));
+    let lookup = |name: &str| {
+        *env.consts
+            .keys()
+            .find(|&&n| env.name_string(n) == name)
+            .unwrap()
+    };
+    let (rec, bool_name) = (lookup("Bool.rec"), lookup("Bool"));
+    let one = env.store.levels.one();
+    let head = env.store.cnst(rec, &[one]);
+    let boolean = env.store.cnst(bool_name, &[]);
+    let truth = env.store.cnst(env.prims.bool_true.unwrap(), &[]);
+    let nat = env.store.cnst(env.prims.nat.unwrap(), &[]);
+    let fn_ty = env.store.pi(nat, nat);
+    let motive = env.store.lam(boolean, fn_ty);
+    let var = env.store.bvar(0);
+    let id = env.store.lam(nat, var);
+    let x = env.store.nat_lit(7u32.into());
+    let e = env.store.apps(head, &[motive, id, id, truth, x]);
+    let mut tc = TypeChecker::new(&mut env, Default::default());
+    assert_eq!(tc.whnf_core(e, false, false).unwrap(), x);
+    let mut r = Recording::new();
+    assert_eq!(r.reduce(&mut tc, e, false).unwrap().0, x);
+    let witness = r
+        .rules()
+        .iter()
+        .find(|e| e.instance.rule == "red-iota")
+        .unwrap();
+    assert_eq!(witness.instance.fields["e"], Field::Integer(e.into()));
+    let Field::Integer(tail) = witness.instance.fields["tail"] else {
+        panic!("tail array")
+    };
+    assert_eq!(r.expression_arrays()[tail as usize], Some((0, x)));
+}
