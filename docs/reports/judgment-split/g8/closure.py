@@ -12,6 +12,9 @@ old, syntactic = model["graph_inputs"]()
 with gzip.open(ROOT / "docs/reports/init-row-census/g7/units.ndjson.gz", "rt") as f:
     census = {r["index"]: r for r in map(json.loads, f)}
 graph = {i: set(r["dependencies"]) | set(syntactic[i]) for i, r in census.items()}
+record_file = HERE / "48690-record.json"
+if record_file.exists():
+    graph[48690].update(json.loads(record_file.read_bytes())["unit"]["replayed_dependencies"])
 retained = {}
 for manifest in HERE.parent.glob("manifest-*.json.gz"):
     with gzip.open(manifest, "rt") as f:

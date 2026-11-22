@@ -446,8 +446,10 @@ Open follow-ups
   K time per cell 13 times beyond calibration.
 - [ ] Reduce recording time on the recovered units. G7 measured their
   recording times and reduced rows. Further runtime work remains open.
-- [ ] Reduce recorder memory for the 48690 surrogate proof. The 12 GiB
-  limit was reached while retaining substitution and iota witnesses.
+- [x] Record the full 48690 surrogate witness. The original recorder completed
+  under the authorized 22 GiB private limit, peaking at 16.02 GiB private.
+  All 6,656,030 rows matched count-only by rule kind. The 12 GiB target remains
+  open if recording must run on a smaller machine.
 - [ ] Investigate cut search on 3566 and 7993. Both exceed the ordinary
   worker's row and RAM limits. Unit 3679 fits whole with G7 emission.
 - [ ] Evaluate the multi-binder witness proposal and the comparison-order

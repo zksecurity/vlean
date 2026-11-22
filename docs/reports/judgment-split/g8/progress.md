@@ -13,3 +13,7 @@ The native verifier accepted the conditional transition after 21 Links and 23 Jo
 The native strict verifier accepted the 4411 declaration from the empty root. Its after-root equals the conditional publication's after-root. The original recording, final piece and native opening agree on address, information and axiom-set digest. All 21 standalone CLI replays passed. The uninterrupted conditional pipeline used at most 7.20 GiB for K, 3.84 GiB for Link and 3.70 GiB for Join. The elapsed time from the successful cut invocation to strict verification was 59 minutes 2 seconds, including the interruption during dependency discharge. G7 supplied the recording in 39.34 seconds.
 
 The completed G4 extension admitted the nine missing dependency units in one batch. The interrupted Rearrange was repeated in a fresh run directory using the completed extended-root proof. The final composition and strict verifier authenticated the recovered chain.
+
+### 48690 recording checkpoint
+
+The existing recorder emitted the full surrogate witness in 53.24 seconds with a 22 GiB private limit. The measured peak was 16,802,572 KiB private and 17,240,141,824 bytes charged to the worker scope. Replay checked the same core as the importer, following an accepting port decision. Every entry of the 6,656,030-row histogram equals the G7 count-only run. The retained file is 1,302,522,755 bytes and contains 2,802,505 expression rows. [Worker record and witness digest](48690-record.json).
