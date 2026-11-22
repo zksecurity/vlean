@@ -14,6 +14,26 @@ ordinary certificates by 30–45%. The census was stopped at the coordinator's r
 repeated with the fixed recorder (see [How to rerun](#how-to-rerun)). The rows-to-cells relation
 and the cells-to-RAM model below do not depend on the artefact.
 
+## Repeating G7
+
+Build the release worker with `cargo build --locked --release -p vlean-coverage
+--features census-metrics` and the layout reader with `cargo build --locked
+--release -p vlean-plan --example census_cost`. From the repository root run
+`python3 docs/reports/init-row-census/rerun.py target/g7/census` with a new
+output path. The driver finishes both recording passes before starting layout
+measurement. Its scopes use up to 18,432 MiB in aggregate and share a
+three-hour deadline. The worker writes compressed certificates directly.
+Per-unit cgroup peaks include retained worker pages and charged file cache.
+The sampled private-anonymous-page metric used for the recording limit
+remains available for comparison with the original census.
+
+Run `python3 docs/reports/init-row-census/analyze-g7.py target/g7/census
+docs/reports/init-row-census/g7`, then `python3
+docs/reports/init-row-census/time-largest.py`. Exact layouts contribute to
+the measured table. Where traces could not be built, the separate model fits
+log cells against log rows for certificates below and above 100,000 rows.
+Its maximum-residual estimate is an empirical sensitivity case.
+
 ## G7 unsplit K calibration
 
 Unit 3949 from the retained first census has 543,260 rule rows. With 16 Rayon

@@ -34,6 +34,29 @@ def write_gzip(path, values):
             z.write((json.dumps(r, separators=(",", ":"), ensure_ascii=False)+"\n").encode())
 
 
+def row_families(counts):
+    result = collections.Counter()
+    for name,n in counts.items():
+        if name.startswith(("inst-", "linst-", "abs-")):
+            kind = "substitution and abstraction"
+        elif name.startswith(("red-", "defeq-")):
+            kind = "reduction and equality"
+        elif name.startswith(("spine-", "get-", "concat-", "apps-", "fvb-", "max-")):
+            kind = "structural premises"
+        elif name.startswith(("check-", "infer-")):
+            kind = "typing"
+        elif name.startswith(("lvl", "leq", "simp-")):
+            kind = "universe comparisons"
+        elif name.startswith(("admit-", "nested-", "ind-", "ctor-", "rec-")):
+            kind = "declaration and inductive admission"
+        elif name.startswith(("nat-", "string-")):
+            kind = "literal witnesses"
+        else:
+            kind = name
+        result[kind] += n
+    return result
+
+
 def main(raw, out):
     out.mkdir(parents=True, exist_ok=True)
     rows = {}
@@ -92,6 +115,11 @@ def main(raw, out):
                  max_table_rows=c.get("tallest_height"), lifted_interactions=c.get("lifted_interactions"),
                  violated_constraints=c.get("violated_height_constraints"),
                  closure_mib=memory[i] if math.isfinite(memory[i]) else None)
+        if success and (not steps or not 4 <= rr/steps <= 8):
+            leading = row_families(count).most_common(2)
+            u["outside_band"] = dict(leading_rule_families=leading,
+                leading_rules=sorted(count.items(),key=lambda kv:-kv[1])[:3],
+                calls={k:r["port_counts"].get(k,0) for k in CALLS})
         units.append(u)
     # Fit missing layouts strictly from fresh measurements, with separate
     # populations for the fixed cost of small traces and larger declarations.
