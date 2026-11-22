@@ -4,7 +4,7 @@ use super::*;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(super) enum Query {
     Type(E, bool),
-    Reduce(E, bool),
+    Reduce(E, Reduction),
     Delta(E),
     Equal(E, E),
 }

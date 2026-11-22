@@ -244,6 +244,28 @@ impl Recording {
                 }
             }
         }
+        // In the one-sided delta cases Lean first tries try_unfold_proj_app
+        // on the opposite side. Its result may already have the desired head.
+        if da.is_some() != db.is_some() {
+            let (e, reason) = if da.is_some() {
+                (b, &mut right)
+            } else {
+                (a, &mut left)
+            };
+            if matches!(
+                tc.env.store.node(tc.env.store.app_fn(e)),
+                ExprNode::Proj(..)
+            ) {
+                let norm = self.reduce_mode(tc, e, Reduction::Core, reason)?;
+                if norm.0 != e {
+                    return if e == a {
+                        self.reduced_equality(tc, a, b, norm, (b, None))
+                    } else {
+                        self.reduced_equality(tc, a, b, (a, None), norm)
+                    };
+                }
+            }
+        }
         let order = match (&da, &db) {
             (Some(x), Some(y)) => crate::env::compare_hints(x.hints(), y.hints()),
             (Some(_), None) => -1,
@@ -269,8 +291,8 @@ impl Recording {
                 ExprNode::Proj(..)
             )
         }) {
-            let (an, ar) = self.reduce_explained(tc, a, true, &mut left)?;
-            let (bn, br) = self.reduce_explained(tc, b, true, &mut right)?;
+            let (an, ar) = self.reduce_mode(tc, a, Reduction::Core, &mut left)?;
+            let (bn, br) = self.reduce_mode(tc, b, Reduction::Core, &mut right)?;
             if an != a || bn != b {
                 return self.reduced_equality(tc, a, b, (an, ar), (bn, br));
             }

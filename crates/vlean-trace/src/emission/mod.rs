@@ -26,6 +26,25 @@ pub(crate) mod identity;
 mod inductive;
 mod iota;
 pub use fvars::FreeVariable;
+/// The equality search first avoids delta on projection subjects, then allows
+/// it on subjects only. Full WHNF may also unfold the resulting head.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum Reduction {
+    Cheap,
+    Core,
+    Whnf,
+}
+
+impl From<bool> for Reduction {
+    fn from(delta: bool) -> Self {
+        if delta {
+            Self::Whnf
+        } else {
+            Self::Cheap
+        }
+    }
+}
+
 mod judgments;
 use judgments::{Judgments, Query};
 mod levels;

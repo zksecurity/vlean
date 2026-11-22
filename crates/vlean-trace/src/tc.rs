@@ -168,7 +168,7 @@ pub struct TypeChecker<'a> {
     eager_reduce: bool,
     // Only the reconstruction oracle for one simple admission enables this map.
     // Its declaration environment, parameter scope and arena handles are fixed.
-    pub(crate) stuck_reductions: Option<FxHashMap<(E, bool), Refusal>>,
+    pub(crate) stuck_reductions: Option<FxHashMap<(E, crate::emission::Reduction), Refusal>>,
 }
 
 #[derive(PartialEq, Eq, Clone, Copy)]
@@ -215,12 +215,12 @@ impl<'a> TypeChecker<'a> {
     pub(crate) fn cached_stuck_reduction(
         &self,
         subject: E,
-        delta: bool,
+        mode: impl Into<crate::emission::Reduction>,
         scope: &[N],
     ) -> Option<Refusal> {
         let cache = self.stuck_reductions.as_ref()?;
         debug_assert_eq!(scope, self.lparams.as_deref().unwrap_or_default());
-        cache.get(&(subject, delta)).copied()
+        cache.get(&(subject, mode.into())).copied()
     }
 
     /// Opt-in catalogue emission. The ordinary checker path and caches are unchanged.
@@ -1220,7 +1220,12 @@ impl<'a> TypeChecker<'a> {
             return self.record_scoped(&[e], &[], |r, tc| {
                 let expected = tc.whnf_core(e, cheap_rec, cheap_proj)?;
                 tc.oracle(|tc| {
-                    let (actual, _) = r.reduce(tc, e, false)?;
+                    let mode = if cheap_proj {
+                        crate::emission::Reduction::Cheap
+                    } else {
+                        crate::emission::Reduction::Core
+                    };
+                    let (actual, _) = r.reduce_mode(tc, e, mode, &mut Refusal::Other)?;
                     if !r.result_agrees(tc, expected, actual)? {
                         return err(
                             "recorded core reduction disagrees with the official kernel port",

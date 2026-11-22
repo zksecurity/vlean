@@ -363,24 +363,34 @@ impl Recording {
         delta: bool,
         stuck: &mut Refusal,
     ) -> R<(E, Option<u64>)> {
+        self.reduce_mode(tc, e, delta.into(), stuck)
+    }
+
+    pub(crate) fn reduce_mode(
+        &mut self,
+        tc: &mut TypeChecker<'_>,
+        e: E,
+        mode: Reduction,
+        stuck: &mut Refusal,
+    ) -> R<(E, Option<u64>)> {
         *stuck = Refusal::Other;
         self.atomic(|r| {
-            let query = Query::Reduce(e, delta);
+            let query = Query::Reduce(e, mode);
             if let Some((out, rank)) = r.lookup(query) {
                 return Ok((out, Some(rank)));
             }
-            if let Some(reason) = tc.cached_stuck_reduction(e, delta, &r.scope) {
+            if let Some(reason) = tc.cached_stuck_reduction(e, mode, &r.scope) {
                 *stuck = reason;
                 return Ok((e, None));
             }
-            let result = r.reduce_recorded(tc, e, delta, stuck)?;
+            let result = r.reduce_recorded(tc, e, mode, stuck)?;
             // A stuck application or projection has no Red provider to retain.
             // Its refusal survives rollback of the speculative witness rows.
             if result == (e, None)
                 && matches!(tc.env.store.node(e), ExprNode::App(..) | ExprNode::Proj(..))
             {
                 if let Some(cache) = &mut tc.stuck_reductions {
-                    cache.insert((e, delta), *stuck);
+                    cache.insert((e, mode), *stuck);
                 }
             }
             // Preserve any refusal explaining where normalization stopped.
@@ -394,14 +404,14 @@ impl Recording {
         &mut self,
         tc: &mut TypeChecker<'_>,
         e: E,
-        delta: bool,
+        mode: Reduction,
         stuck: &mut Refusal,
     ) -> R<(E, Option<u64>)> {
-        if delta {
+        if mode == Reduction::Whnf {
             // whnf performs cheap reduction on the complete application before
             // taking one head-delta step. Normalizing the partial function
             // first can expose bodies the kernel never unfolds.
-            let (mid, first) = self.reduce_explained(tc, e, false, stuck)?;
+            let (mid, first) = self.reduce_mode(tc, e, Reduction::Core, stuck)?;
             if mid != e {
                 let (out, second) = self.reduce_explained(tc, mid, true, stuck)?;
                 return Ok((out, self.compose(tc, e, mid, out, first, second)?));
@@ -413,16 +423,6 @@ impl Recording {
                 let (mid, first) = self.delta_step(tc, e)?;
                 let (out, second) = self.reduce_explained(tc, mid, true, stuck)?;
                 return Ok((out, self.compose(tc, e, mid, out, first, second)?));
-            }
-            if matches!(
-                tc.env.store.node(tc.env.store.app_fn(e)),
-                ExprNode::Proj(..)
-            ) {
-                let (mid, first) = self.unfold_recorded(tc, e, stuck)?;
-                if mid != e {
-                    let (out, second) = self.reduce_explained(tc, mid, true, stuck)?;
-                    return Ok((out, self.compose(tc, e, mid, out, first, second)?));
-                }
             }
             return Ok((e, None));
         }
@@ -448,7 +448,7 @@ impl Recording {
                 (out, Some(r))
             }
             ExprNode::App(f, a) => {
-                let (fp, fr) = self.reduce_explained(tc, f, delta, stuck)?;
+                let (fp, fr) = self.reduce_mode(tc, f, mode, stuck)?;
                 if fp != f {
                     let out = tc.env.store.app(fp, a);
                     let r = self.push(
@@ -508,8 +508,7 @@ impl Recording {
                     }
                 }
             }
-            ExprNode::Const(..) if delta => self.unfold_recorded(tc, e, stuck)?,
-            ExprNode::Proj(..) => self.try_projection(tc, e, delta, stuck)?,
+            ExprNode::Proj(..) => self.try_projection(tc, e, mode == Reduction::Core, stuck)?,
             ExprNode::FVar(_)
                 if tc
                     .env
@@ -524,7 +523,7 @@ impl Recording {
         if mid == e {
             return Ok((e, None));
         }
-        let (out, second) = self.reduce_explained(tc, mid, delta, stuck)?;
+        let (out, second) = self.reduce_mode(tc, mid, mode, stuck)?;
         let r = self.compose(tc, e, mid, out, first, second)?;
         Ok((out, r))
     }
