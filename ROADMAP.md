@@ -257,7 +257,7 @@ occupies the kernel track.
 Phase B started on 2026-11-19 on the user's go-ahead. It replaces steps 14 to 17
 of “Next run”.
 
-## Judgment entries (G0–G6, 2026-11-20 to 2026-11-21)
+## Judgment entries and recorder engineering (G0–G7, started 2026-11-20)
 
 G0 specifies intermediate entries in DESIGN.md section 8.14. The following are
 acceptance gates for implementation. Named test filters and the focused driver
@@ -394,13 +394,6 @@ full Init proof or a multi-hour scan.
   [count](docs/reports/judgment-split/count.json) and
   [review dispositions](docs/reports/reviews/g6-dispositions.md).
 
-Open follow-ups, all unstarted
-
-- [ ] Reduce recording time on the recovered units. Emission still costs 61–240 times the port's decision time.
-- [ ] Investigate cut search on 3566 and 7993 and the cutter's memory use on 3679.
-- [ ] Measure the remaining 3,920 untried capped units.
-- [ ] A strict `Init` root run is the owner's decision. No run is planned.
-
 - [ ] **G7. Kernel-order equality emission and whole-unit census.** Audit equality
   and reduction against the vendored kernel, implement recorder-only corrections,
   pin row counts for 3679, 4055 and a formerly memory-exhausting unit, and explain
@@ -409,12 +402,20 @@ Open follow-ups, all unstarted
   and K suites, sample K constraints on the seven requested units, and attempt an
   unsplit proof of 3679 within 10,240 MiB and 15 minutes. Preserve all eight key
   files byte for byte and retain the three strict G4 proofs. Repeat the bounded
-  two-pass census of 58,547 units within three hours and 20 GB, reporting any
-  remaining list. Measure one 120–150 million cell unsplit proof under 20 GiB.
+  two-pass census of 58,547 units within three hours and 20 GB. Use 240 s,
+  3,072 MiB and 2,097,152 rows first, then 900 s and 12 GiB with a raised
+  row cap. Report exact remaining indices at timeout. Measure one 120–150 million cell unsplit proof under 20 GiB.
   Publish before/after distributions, native timings for the largest 30, key
   ceilings, whole-unit and dependency-closed RAM thresholds, blockers, calibrated
   strict counts and cost models including 192 GB batching. Record the design and
   audit, archive both independent reviews, and dispose of every finding.
+
+Open follow-ups, all unstarted
+
+- [ ] Reduce recording time on the recovered units. Emission still costs 61–240 times the port's decision time.
+- [ ] Investigate cut search on 3566 and 7993 and the cutter's memory use on 3679.
+- [ ] Measure the remaining 3,920 untried capped units.
+- [ ] A strict `Init` root run is the owner's decision. No run is planned.
 
 ## Phase A. One theorem, end to end (naive)
 
