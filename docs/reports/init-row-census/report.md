@@ -41,6 +41,49 @@ The production constructors select the SDK presets above.
 [Join](../../../crates/vlean-join/src/lib.rs),
 [VK measurements](../g3-keys.json).
 
+## G7 recorder checks
+
+All seven sampled certificates passed the existing K constraint debugger and
+reference replay against the pinned importer. The sample comprises 0, 1, 2,
+3657, 3679, 4055 and 26605. A real unsplit K proof for 3679 took **32.66 s**
+wall time inside the 10,240 MiB scope. The prover and verifier accepted its
+30,210,046-cell trace and both commitments. Peak RSS was 3,687,736 KiB and
+the proof was 566,832 bytes. The final recursor-spine change reproduced all
+seven certificate files byte for byte. The two G4 roots still verify the
+three strict target openings already recorded in G4. Their retained SHA-256
+digests are f881858e… for 22756 and b2cfbf60… for the shared 26605 / 13263
+root. G7 did not regenerate them.
+[Constraint results](g7/air.ndjson), [proof measurements](g7/proofs.json),
+[G4 verifier records](../judgment-split/verified-again.json).
+
+The four pairs of production keys were regenerated from separate source
+archives of f543221 and 3ab0104 using the same bincode serializer. All eight
+files compared equal over their full length. The semantic changes are in the
+recorder. [Lengths and SHA-256 for each comparison](g7/keys.json).
+
+### Char.Ordinal and the long telescope
+
+Unit 21384 fell from 3,956,623 to **8,137** rule rows (2,901 port calls,
+1.66 ms native median). Unit 25284 fell from 3,479,658 to **8,284** (2,955
+calls, 1.43 ms). Together they had only 191 native delta steps. The new
+proofs spend most of their rows instantiating terms. Unit 29513 fell from
+4,333,934 to **475,386** rows. Here the native kernel took 32.24 ms and the
+port used 103,136 calls, including 4,103 iotas and 4,098 literal expansions
+as subsidiary events. Unit 29510 took 30.70 ms and 47,097 calls for **289,327**
+rows. These last two units perform substantial arithmetic in the decision
+phase itself. Each native median uses seven calls with a fresh declaration
+name to the Lean 4.36.0 harness.
+
+Unit 22756 retained **204,256** rows on 11,321 port calls. Its 119,677
+inst-app, 37,981 inst-skip and 13,818 inst-pi rows contribute 84% of the
+certificate. The first two abstraction categories, abs-skip and abs-app,
+contribute 9,743 and 5,276 rows. Instantiating the 96-binder telescope one
+binder at a time accounts for more rows than abstraction. The port uses
+batched substitutions and the denominator excludes its 35,724 substitution
+node visits.
+[Rule histograms](g7/diagnosis.ndjson), [port events](g7/port-steps.ndjson),
+[native timing runs](g7/native.ndjson).
+
 ## Answer, as measured at 8ebaed1
 
 Three kinds of number appear below:

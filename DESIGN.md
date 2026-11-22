@@ -7135,6 +7135,10 @@ changed evidence. The isolated release workspace passed 526 tests across
 section 7.3 are unchanged. [Acceptance transcript](docs/reports/judgment-split/acceptance.txt)
 and [independent review dispositions](docs/reports/reviews/g4-dispositions.md).
 
+G7 measured a new 241,729-row singleton for 26605. The G4 piece counts
+above describe the retained strict proofs. The same three openings remain
+valid under the original keys.
+
 ### 10.24 Recorder search on the G4 deadlines
 
 On the pinned Init export, the Rust port finished the decision for all 17
@@ -7249,12 +7253,15 @@ excess singleton recording.
 [Cost and fixed-seed draws](docs/reports/judgment-split/count.json) and
 [independent cost calculation](docs/reports/reviews/g6-independent-verification.md).
 
+The G6 2,455,939-row result for 3679 is historical. With G7 emission
+its complete certificate has 76,950 rows and fits one production K proof.
+
 ### 10.25 G7 whole-unit measurements
 
 The extended K calibration proved and verified unit 3949 in one batch. Its
 130,460,776 padded cells took 14,206.5 MiB peak RSS against a prediction of
 15,634.7 MiB. The certificate came from the first census. The production
-presets and VK-specific bounds in §10.22 apply to this run.
+presets and VK-specific bounds in §10.21 apply to this run.
 [Method and figures](docs/reports/init-row-census/report.md#g7-unsplit-k-calibration).
 
 ## 11. Witness generation
