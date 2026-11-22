@@ -78,7 +78,7 @@ def main():
         pending = indices
         done = set()
         while pending and time.monotonic() < deadline:
-            group = cost_dir / f"{pending[0]}"
+            group = cost_dir / f"{mib}-{pending[0]}"
             group.with_suffix(".list").write_text("".join(f"{certs[i]}\n" for i in pending))
             code = scope([ROOT / "target/release/examples/census_cost", group.with_suffix(".list")],
                          mib, deadline, group.with_suffix(".ndjson"),
@@ -94,17 +94,21 @@ def main():
         return done
 
     largest = sorted(certs, key=lambda i: -rows[i]["rule_rows"])
-    big = [i for i in largest if rows[i]["rule_rows"] > 100000]
+    def size_tier(indices, jobs, limit, threads, batch_size):
+        with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
+            groups = [indices[i:i+batch_size] for i in range(0,len(indices),batch_size)]
+            for result in pool.map(lambda group: size(group, limit, threads), groups):
+                measured.update(result)
+
+    giants = [i for i in largest if rows[i]["rule_rows"] > 500000]
+    medium = [i for i in largest if 100000 < rows[i]["rule_rows"] <= 500000]
     small = [i for i in largest if rows[i]["rule_rows"] <= 100000]
-    # Bound the sum of cost-worker scopes, including on worker failure.
-    for start in range(0, len(big), 64):
-        if time.monotonic() >= deadline:
-            break
-        measured.update(size(big[start:start+64], 18432, 12))
-    with concurrent.futures.ThreadPoolExecutor(6) as pool:
-        groups = [small[i:i+256] for i in range(0, len(small), 256)]
-        for result in pool.map(lambda group: size(group, 3000, 2), groups):
-            measured.update(result)
+    # Each tier joins all cost workers before starting the next one. The
+    # sum of simultaneous worker limits never exceeds 18 GiB.
+    size_tier(giants, 1, 18432, 12, 32)
+    size_tier(medium, 3, 6100, 4, 64)
+    size_tier(small, 6, 3000, 2, 256)
+    size_tier([i for i in medium+small if i not in measured], 1, 18432, 12, 32)
     remaining = dict(pass1=sorted(UNITS - first.keys()), pass2=sorted(retries - second.keys()),
                      trace_cost=sorted(certs.keys() - measured))
     (out / "remaining.json").write_text(json.dumps(remaining))
