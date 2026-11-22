@@ -17,3 +17,5 @@ The completed G4 extension admitted the nine missing dependency units in one bat
 ### 48690 recording checkpoint
 
 The existing recorder emitted the full surrogate witness in 53.24 seconds with a 22 GiB private limit. The measured peak was 16,802,572 KiB private and 17,240,141,824 bytes charged to the worker scope. Replay checked the same core as the importer, following an accepting port decision. Every entry of the 6,656,030-row histogram equals the G7 count-only run. The retained file is 1,302,522,755 bytes and contains 2,802,505 expression rows. [Worker record and witness digest](48690-record.json).
+
+The complete surrogate cut has 105 pieces, peaking at 150,000 rows and 72,625,254 padded cells. Every witness passed planner replay. The search took 712.9 seconds. The final declaration equals the full recording's export and the importer entry. [Piece layout and statement](48690-plan.json).
