@@ -1912,6 +1912,31 @@ impl<'a> TypeChecker<'a> {
         }
     }
 
+    /// Does the kernel settle a matching projection pair by comparing its
+    /// subjects before looking at the selected constructor fields?
+    pub(crate) fn compare_projection_subjects(
+        &mut self,
+        mut a: E,
+        mut b: E,
+        c: N,
+        i: u32,
+    ) -> R<bool> {
+        loop {
+            match self.lazy_delta_reduction_step(&mut a, &mut b)? {
+                ReductionStatus::Continue => continue,
+                ReductionStatus::DefEqual => return Ok(true),
+                ReductionStatus::DefDiff | ReductionStatus::DefUnknown => {
+                    if self.reduce_proj_core(a, c, i)?.is_some()
+                        && self.reduce_proj_core(b, c, i)?.is_some()
+                    {
+                        return Ok(false);
+                    }
+                    return self.is_def_eq_core(a, b);
+                }
+            }
+        }
+    }
+
     /// `lazy_delta_proj_reduction`
     fn lazy_delta_proj_reduction(
         &mut self,

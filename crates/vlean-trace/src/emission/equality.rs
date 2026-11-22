@@ -214,27 +214,6 @@ impl Recording {
                 };
             }
         }
-        for (literal, other) in [(a, b), (b, a)] {
-            if let (ExprNode::StrLit(_), ExprNode::App(head, _)) =
-                (tc.env.store.node(literal), tc.env.store.node(other))
-            {
-                if matches!(tc.env.store.node(head),ExprNode::Const(c,us) if Some(c)==tc.env.prims.string_of_list && tc.env.store.llist(us).is_empty())
-                {
-                    let rank = self.string_equality(tc, literal, other)?;
-                    return if literal == a {
-                        Ok(rank)
-                    } else {
-                        self.push(
-                            tc,
-                            "defeq-symm",
-                            &[("a", a as u64), ("b", b as u64)],
-                            &[(0, rank)],
-                            true,
-                        )
-                    };
-                }
-            }
-        }
         let da = tc.is_delta(a);
         let db = tc.is_delta(b);
         if let (Some(x), Some(y)) = (&da, &db) {
@@ -285,6 +264,15 @@ impl Recording {
             };
             return self.reduced_equality(tc, a, b, (an, ar), (bn, br));
         }
+        if let (ExprNode::Proj(c, i, x), ExprNode::Proj(d, j, y)) =
+            (tc.env.store.node(a), tc.env.store.node(b))
+        {
+            if c == d && i == j && tc.compare_projection_subjects(x, y, c, i)? {
+                if let Some(rank) = self.alternative(|r| r.congruence(tc, a, b))? {
+                    return Ok(rank);
+                }
+            }
+        }
         if [a, b].iter().any(|&e| {
             matches!(
                 tc.env.store.node(tc.env.store.app_fn(e)),
@@ -297,47 +285,17 @@ impl Recording {
                 return self.reduced_equality(tc, a, b, (an, ar), (bn, br));
             }
         }
-        if let Some(rank) = self.alternative(|r| r.unit_equality(tc, a, b, ty))? {
-            return Ok(rank);
-        }
-        if let Some(rank) = self.alternative(|r| r.structure_equality(tc, a, b))? {
-            return Ok(rank);
-        }
-        if let Some(rank) = self.alternative(|r| r.structure_equality(tc, b, a))? {
-            return self.push(
-                tc,
-                "defeq-symm",
-                &[("a", a as u64), ("b", b as u64)],
-                &[(0, rank)],
-                true,
-            );
-        }
+        let mut app_refusal = None;
         match (tc.env.store.node(a), tc.env.store.node(b)) {
             (ExprNode::Const(c, _), ExprNode::Const(d, _)) if c == d => {
                 return self.congruence(tc, a, b)
             }
-            (ExprNode::Proj(c, i, x), ExprNode::Proj(d, j, y)) if c == d && i == j => {
-                let mut premises = Vec::new();
-                self.optional_eq(tc, x, y, 0, &mut premises)?;
-                return self.push(
-                    tc,
-                    "defeq-proj",
-                    &[
-                        ("a", a as u64),
-                        ("b", b as u64),
-                        ("x", x as u64),
-                        ("y", y as u64),
-                        ("c", c as u64),
-                        ("i", i as u64),
-                    ],
-                    &premises,
-                    true,
-                );
-            }
             (ExprNode::App(..), ExprNode::App(..)) => {
-                // Preserve the actual failing premise; eta only applies when
-                // exactly one side is a lambda.
-                return self.congruence(tc, a, b);
+                match self.attempt(|r| r.application_congruence(tc, a, b)) {
+                    Ok(rank) => return Ok(rank),
+                    Err(error) if error.is_not_applicable() => app_refusal = Some(error),
+                    Err(error) => return Err(error),
+                }
             }
             (ExprNode::Lam(..), _) => return self.eta(tc, a, b),
             (_, ExprNode::Lam(..)) => {
@@ -351,6 +309,45 @@ impl Recording {
                 );
             }
             _ => (),
+        }
+        if let Some(rank) = self.alternative(|r| r.structure_equality(tc, a, b))? {
+            return Ok(rank);
+        }
+        if let Some(rank) = self.alternative(|r| r.structure_equality(tc, b, a))? {
+            return self.push(
+                tc,
+                "defeq-symm",
+                &[("a", a as u64), ("b", b as u64)],
+                &[(0, rank)],
+                true,
+            );
+        }
+        for (literal, other) in [(a, b), (b, a)] {
+            if let (ExprNode::StrLit(_), ExprNode::App(head, _)) =
+                (tc.env.store.node(literal), tc.env.store.node(other))
+            {
+                if matches!(tc.env.store.node(head),ExprNode::Const(c,us) if Some(c)==tc.env.prims.string_of_list && tc.env.store.llist(us).is_empty())
+                {
+                    let rank = self.string_equality(tc, literal, other)?;
+                    return if literal == a {
+                        Ok(rank)
+                    } else {
+                        self.push(
+                            tc,
+                            "defeq-symm",
+                            &[("a", a as u64), ("b", b as u64)],
+                            &[(0, rank)],
+                            true,
+                        )
+                    };
+                }
+            }
+        }
+        if let Some(rank) = self.alternative(|r| r.unit_equality(tc, a, b, ty))? {
+            return Ok(rank);
+        }
+        if let Some(error) = app_refusal {
+            return Err(error);
         }
         // Inspect the two stuck subjects at the final refusal. Speculative
         // conversions elsewhere in the declaration cannot explain this error.
@@ -643,18 +640,30 @@ impl Recording {
         }
     }
 
-    fn congruence(&mut self, tc: &mut TypeChecker<'_>, a: E, b: E) -> R<u64> {
-        match (tc.env.store.node(a), tc.env.store.node(b)) {
-            (ExprNode::App(f, x), ExprNode::App(g, y)) => {
-                let mut ps = vec![];
-                self.optional_eq(tc, f, g, 0, &mut ps)?;
+    /// Compare the heads once, then arguments in application order. Each
+    /// binary defeq-app row reuses the preceding prefix as its first premise.
+    fn application_congruence(&mut self, tc: &mut TypeChecker<'_>, a: E, b: E) -> R<u64> {
+        let (mut f, mut g) = (tc.env.store.app_fn(a), tc.env.store.app_fn(b));
+        let xs = tc.env.store.app_args(a);
+        let ys = tc.env.store.app_args(b);
+        if xs.len() != ys.len() {
+            return Self::unsupported("application arity differs");
+        }
+        let mut rank = self.defeq(tc, f, g)?;
+        for (x, y) in xs.into_iter().zip(ys) {
+            let (fx, gy) = (tc.env.store.app(f, x), tc.env.store.app(g, y));
+            if fx != gy {
+                let mut ps = Vec::new();
+                if f != g {
+                    ps.push((0, rank));
+                }
                 self.optional_eq(tc, x, y, 1, &mut ps)?;
-                self.push(
+                rank = self.push(
                     tc,
                     "defeq-app",
                     &[
-                        ("a", a as u64),
-                        ("b", b as u64),
+                        ("a", fx as u64),
+                        ("b", gy as u64),
                         ("f", f as u64),
                         ("x", x as u64),
                         ("g", g as u64),
@@ -662,7 +671,32 @@ impl Recording {
                     ],
                     &ps,
                     true,
-                )
+                )?;
+            }
+            (f, g) = (fx, gy);
+        }
+        Ok(rank)
+    }
+
+    fn congruence(&mut self, tc: &mut TypeChecker<'_>, a: E, b: E) -> R<u64> {
+        match (tc.env.store.node(a), tc.env.store.node(b)) {
+            (ExprNode::Proj(c, i, x), ExprNode::Proj(d, j, y)) if c == d && i == j => {
+                let mut premises = Vec::new();
+                self.optional_eq(tc, x, y, 0, &mut premises)?;
+                return self.push(
+                    tc,
+                    "defeq-proj",
+                    &[
+                        ("a", a as u64),
+                        ("b", b as u64),
+                        ("x", x as u64),
+                        ("y", y as u64),
+                        ("c", c as u64),
+                        ("i", i as u64),
+                    ],
+                    &premises,
+                    true,
+                );
             }
             (ExprNode::Const(c, us), ExprNode::Const(d, vs)) if c == d => {
                 let us = tc.env.store.llist(us).to_vec();
