@@ -66,5 +66,26 @@
       "same_as_original_k_sample": true,
       "matches_final_census_certificate": true
     }
+  },
+  "final_checks": {
+    "row_count_regression": {
+      "command": "VLEAN_COVERAGE_BINARY=target/g7/bin/vlean-coverage-b4f87b8 python3 docs/reports/init-row-census/test-row-counts.py --record target/g7/standalone-pins",
+      "accepted": 6,
+      "elapsed_s": 31.177,
+      "scope_peak_bytes": 1127636992
+    },
+    "count_strict_check": {
+      "command": "python3 scripts/judgment-split-demo.py --count-strict --check",
+      "exit": 0,
+      "same_stdout_as_generation": true,
+      "recorded_corpus_sha256": "6cc909024b96ca0863e04cd3bc033d8d6eb7ba00a289fe69ef39e4358c63857c",
+      "count_file_sha256": "6aa161bdd4018c24540c40c9b5eae7e8379cc6805b4d8eac7faf1c5381df90cf"
+    },
+    "g4_calibration_check": {
+      "command": "python3 scripts/judgment-split-demo.py --calibrate-g4 --check",
+      "exit": 0,
+      "same_stdout_as_pre_census_check": true,
+      "stdout_sha256": "c985fbb134275f8c1736c66072c3bf075fd9dc6ebe91b6efb8ed5b50451f1da3"
+    }
   }
 }
