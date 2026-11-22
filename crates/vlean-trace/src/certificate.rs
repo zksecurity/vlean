@@ -346,10 +346,16 @@ pub(crate) fn parent_field(rule: &str) -> Option<&'static str> {
     }
 }
 
+pub struct CountedAdmission {
+    pub rule_counts: BTreeMap<String, usize>,
+    /// High-water mark before materialization, including speculative witnesses.
+    pub peak_live_emission_rows: usize,
+}
+
 /// Count the witnesses for one simple admission, including the materializer's
 /// unique constructor-parent and digest openings. The environment is consumed:
 /// search caches and the arena need only survive this one diagnostic.
-pub fn count_simple(mut env: Env, boundary: &Boundary, c: ConstInfo) -> R<BTreeMap<String, usize>> {
+pub fn count_simple(mut env: Env, boundary: &Boundary, c: ConstInfo) -> R<CountedAdmission> {
     if boundary.get(c.name)?.interface != c {
         return error("declaration differs from frozen interface");
     }
@@ -396,7 +402,10 @@ pub fn count_simple(mut env: Env, boundary: &Boundary, c: ConstInfo) -> R<BTreeM
         histogram.insert("ctor-parent".into(), counts.parents.len());
     }
     histogram.insert("digest".into(), roots.len());
-    Ok(histogram)
+    Ok(CountedAdmission {
+        rule_counts: histogram,
+        peak_live_emission_rows: counts.peak_live_rows,
+    })
 }
 
 struct Materializer<'a> {

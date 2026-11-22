@@ -425,7 +425,7 @@ fn main() -> Result<()> {
         let counts = vlean_trace::certificate::count_simple(scan.env, &scan.boundary, c.clone())?;
         println!(
             "{}",
-            json!({"index":i,"rule_rows":counts.values().sum::<usize>(),"rule_counts":counts})
+            json!({"index":i,"rule_rows":counts.rule_counts.values().sum::<usize>(),"rule_counts":counts.rule_counts,"peak_live_emission_rows":counts.peak_live_emission_rows})
         );
         return Ok(());
     }

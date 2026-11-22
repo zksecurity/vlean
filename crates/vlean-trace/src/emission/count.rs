@@ -13,6 +13,7 @@ pub(crate) struct Counts {
     // Two bytes per row suffice to undo counts at any enclosing checkpoint.
     kinds: Vec<u16>,
     totals: Vec<usize>,
+    pub peak_live_rows: usize,
     pub checking: Option<Set<usize>>,
     pub scopes: Set<Vec<N>>,
     pub fields: Set<(identity::Sort, u64, usize)>,
@@ -90,6 +91,7 @@ impl Counts {
         }
         self.totals[kind] += 1;
         self.kinds.push(kind.try_into().expect("catalog fits u16"));
+        self.peak_live_rows = self.peak_live_rows.max(self.kinds.len());
         for (name, ty) in &schema.fields {
             let Field::Integer(id) = row.fields[name] else {
                 continue;

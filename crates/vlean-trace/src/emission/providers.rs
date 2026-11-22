@@ -186,6 +186,42 @@ mod tests {
         emit_selected(env, units, boundary, &names).unwrap()
     }
 
+    #[test]
+    fn diagnostic_counts_match_a_replayed_string_iota_certificate() {
+        use crate::env::Declaration;
+        let source = include_str!("../../../../tests/lean/Step6String.ndjson");
+        let target = "stringIota";
+        let certificate = emit(source, &[target]);
+        vlean_refcheck::check(&certificate).unwrap();
+        let mut expected = std::collections::BTreeMap::new();
+        for row in certificate.rules {
+            *expected.entry(row.rule).or_insert(0) += 1;
+        }
+        assert!(expected.contains_key("red-iota-string"));
+        assert!(expected.contains_key("digest"));
+
+        let (mut env, units) = crate::env::load(Cursor::new(source)).unwrap();
+        let mut imported = vlean_import::Import::new();
+        imported.read(Cursor::new(source)).unwrap();
+        let boundary = Boundary::from_export(&env, &units, &mut imported).unwrap();
+        for unit in units {
+            match unit {
+                Declaration::Simple(c) if env.name_string(c.name) == target => {
+                    let counts = crate::certificate::count_simple(env, &boundary, c).unwrap();
+                    assert_eq!(counts.rule_counts, expected);
+                    return;
+                }
+                Declaration::Simple(c) => env.add(c),
+                Declaration::Inductive { types, ctors, recs } => {
+                    for c in types.into_iter().chain(ctors).chain(recs) {
+                        env.add(c);
+                    }
+                }
+            }
+        }
+        panic!("missing stringIota fixture");
+    }
+
     fn assert_unique(cert: &Certificate) {
         let mut facts = HashSet::new();
         for row in &cert.rules {
