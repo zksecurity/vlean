@@ -1,0 +1,85 @@
+{
+  "planned": {
+    "seconds": 206.22863999999998,
+    "logical_batches": 1,
+    "proving_jobs": {
+      "K": 1,
+      "L": 1,
+      "unary": 1
+    },
+    "proofs": 3,
+    "prune_jobs": 0,
+    "seconds_per_prune": 18.6,
+    "rule_rows": 16087,
+    "stage_seconds": {
+      "kernel": 36.318,
+      "link": 30.01064,
+      "join": 33.4
+    },
+    "proving_hours": 0.027702399999999995,
+    "planning_pipeline_hours_excluding_cut_search": 0.04002413999999999
+  },
+  "extension": [
+    {
+      "created": true,
+      "index": 0,
+      "scope_peak_bytes": 495276032,
+      "seconds": 15.536109216,
+      "stage": "certificate"
+    },
+    {
+      "created": true,
+      "index": 0,
+      "scope_peak_bytes": 1913085952,
+      "seconds": 34.827471685,
+      "stage": "kernel"
+    },
+    {
+      "created": true,
+      "index": 0,
+      "scope_peak_bytes": 3786907648,
+      "seconds": 29.314893403,
+      "stage": "link"
+    },
+    {
+      "created": true,
+      "index": 1,
+      "scope_peak_bytes": 2099658752,
+      "seconds": 33.827241191,
+      "stage": "join"
+    },
+    {
+      "created": true,
+      "index": 1,
+      "scope_peak_bytes": 589553664,
+      "seconds": 10.116511395,
+      "stage": "final"
+    }
+  ],
+  "additional_join": {
+    "lift": {
+      "sampled_active_seconds": 23.51679973496357,
+      "sampled_scope_peak_bytes": 1207099392
+    },
+    "extend": {
+      "sampled_active_seconds": 25.928469101025257,
+      "sampled_scope_peak_bytes": 1535651840
+    },
+    "prune": {
+      "wall_seconds": 24.78,
+      "process_rss_kib": 1180656
+    },
+    "compose": {
+      "wall_seconds": 26.72,
+      "process_rss_kib": 1534596
+    }
+  },
+  "interrupted_prune": {
+    "label": "imports",
+    "pid": 1733050,
+    "started": 492067.764335747,
+    "scope_peak_bytes": 1200898048,
+    "last_seen": 492085.252388301
+  },
+  "notes": "The first two compositions were sampled, so their active intervals and peak charges are lower bounds. The successful repeated prune and final compose were timed with GNU time. The abandoned initial prune produced no authenticated result."
+}
