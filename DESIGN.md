@@ -7332,6 +7332,30 @@ The extended K calibration proved and verified unit 3949 in one batch. Its
 presets and VK-specific bounds in §10.21 apply to this run.
 [Method and figures](docs/reports/init-row-census/report.md#g7-unsplit-k-calibration).
 
+### 10.26 G8 splits of the largest Init admissions
+
+The cutter replays a saved ordinary certificate and follows the premise providers
+used by the admitting row. It visits them in depth-first postorder. A judgment is a
+candidate boundary when the sum of its prerequisite weights, counting shared paths,
+reaches 512 rows. Smaller judgments and structural premises stay with their
+consumers. Consecutive candidates share a piece until adding another would take it
+over the row target. A later use of a judgment assigned to an earlier piece adds an
+export there and an authenticated rank-zero import at the use. A piece may export
+several judgments. Each piece carries its own restricted stores and undergoes native
+replay and actual K trace generation. If the padded layout exceeds the memory model,
+the planner subdivides the affected group and preserves its required outputs.
+
+For unit 4411 the search targeted 150,000 rows per piece with the ordinary upper
+limits of 250,000 rows and 10,240 MiB. The G7 source replays with 1,885,335 rows
+and 485,083,524 padded cells. The 21 replayed pieces use 2,805,984 rows (1.49×)
+and 1,275,229,464 padded cells (2.63×). Their maxima are 149,999 rows and
+71,805,204 cells. The pieces export 3,930 distinct temporary judgment entries.
+The largest interface, counting both directions, has 1,211 entries, and the
+largest judgment-only interface has 876. Cut search took 148.1 seconds.
+The planned transition starts with 337 declaration imports and appends only
+the declaration of 4411. Proof measurements are pending.
+[Per-piece measurements and endpoints](docs/reports/judgment-split/g8/4411-plan.json).
+
 ## 11. Witness generation
 
 ```
