@@ -799,12 +799,17 @@ def count_census(census, old_units, old_graph, outcomes, evidenced, design, cali
         if r["rule_rows"] is None:
             continue
         n, terms = r["rule_rows"], r["store_rows"]["expressions"]
-        cells = r["padded_cells"] or math.ceil(estimated_cells(n,terms)*single_scale/100)
+        cells = r["padded_cells"] or r.get("modeled_cells")
+        layout_estimated = cells is not None and not r.get("layout_failure")
+        if cells is None:
+            # A verified old cut can still need a cost donor. Do not count an
+            # unmeasured or failed layout as a whole-unit fit on this basis.
+            cells = math.ceil(estimated_cells(n,terms)*single_scale/100)
         sizes[i] = (n,terms,cells)
         if n <= 250000 and cells <= cell_limit:
             if r["ceilings_ok"]:
                 measured.add(i)
-            elif r["ceilings_ok"] is None:
+            elif layout_estimated and r["ceilings_ok"] is None:
                 modeled.add(i)
 
     def closure(local):
@@ -824,7 +829,8 @@ def count_census(census, old_units, old_graph, outcomes, evidenced, design, cali
     # Condition on the remaining need for cuts. Old successful cuts are
     # reusable witnesses. Old cut/recorder failures are screen observations.
     # Unrecorded units cannot enter a new cut.
-    uncertain = sizes.keys() - fixed
+    uncertain = {i for i in sizes.keys() - fixed
+                 if rows[i]["kind"] != "inductive-block" and not rows[i].get("layout_failure")}
     strata = {}
     other = set(uncertain)
     sampled = set()
@@ -861,9 +867,13 @@ def count_census(census, old_units, old_graph, outcomes, evidenced, design, cali
                         missing |= 1<<pos[i]
             draws.append((sum(w for m,w in weights.items() if not m&missing),missing))
         draws.sort()
-        return draws[500], [draws[25][0],draws[974][0]]
-    (median,mask), interval = prediction(.5)
-    (uniform,_), uniform_interval = prediction(1)
+        return draws
+    posterior = prediction(.5)
+    sensitivity = prediction(1)
+    median,mask = posterior[500]
+    interval = [posterior[k][0] for k in (25,974)]
+    uniform = sensitivity[500][0]
+    uniform_interval = [sensitivity[k][0] for k in (25,974)]
     allowed = {i for i,m in masks.items() if m>=0 and not m&mask}
     assert names(allowed)==median
     donors = [m for m in prior_fits.values() if len(m["pieces"])>1]
@@ -873,14 +883,14 @@ def count_census(census, old_units, old_graph, outcomes, evidenced, design, cali
     plan = read(REPORT/"planning-300.json")
     per_unit = max(0,(plan["seconds"]-16.8-.000055*plan["rows"])/plan["units"])
     split_seconds = [m.get("glue_seconds_including_cut",0) for m in donors]
-    extra_recording = sum(max(0,(rows[i]["record_seconds"] or 0)-per_unit-.000055*sizes[i][0])
-                          for i in allowed if i in sizes)
-    def forecast(seed, memory_mib, row_limit):
+    def forecast(seed, memory_mib, row_limit, population):
+        extra_recording = sum(max(0,(rows[i]["record_seconds"] or 0)-per_unit-.000055*sizes[i][0])
+                              for i in population if i in sizes)
         rng = random.Random(seed)
         capacity = (memory_mib-1700)*1048576//112
         work = {}
         cut_seconds = 0
-        for i in sorted(allowed):
+        for i in sorted(population):
             if i in sizes:
                 n,t,c = sizes[i]
             elif i in prior_fits:
@@ -909,17 +919,22 @@ def count_census(census, old_units, old_graph, outcomes, evidenced, design, cali
             pieces = [dict(cost=dict(rows=(n+k)//count,padded_cells=(c+k)//count),
                        terms=(t+k)//count,declaration_imports=len(graph[i])) for k in range(count)]
             work[i] = {"native":{"pieces":pieces}}
-        groups = packing(allowed,graph,old_units,work,packed_scale,single_scale,
+        groups = packing(population,graph,old_units,work,packed_scale,single_scale,
                          memory_mib=memory_mib,row_limit=row_limit)
         cost = estimate_cost(groups,calibration["seconds_per_prune"])
-        cost["extra_planning_hours"] = (per_unit*len(allowed)+extra_recording+cut_seconds)/3600
+        cost["extra_planning_hours"] = (per_unit*len(population)+extra_recording+cut_seconds)/3600
         cost["cut_seconds"] = cut_seconds
+        cost["extra_recording_seconds"] = extra_recording
         cost["end_to_end_hours"] = cost["planning_pipeline_hours_excluding_cut_search"]+cost["extra_planning_hours"]
         return cost
 
-    cost = forecast(design["seed"]+2,MEMORY,250000)
-    high = forecast(design["seed"]+2,192*1024,None)
-    draws = [forecast(k,MEMORY,250000) for k in range(1,31)]
+    cost = forecast(design["seed"]+2,MEMORY,250000,allowed)
+    high = forecast(design["seed"]+2,192*1024,None,allowed)
+    draws = []
+    for k in range(1,31):
+        _, failed = posterior[(2*k-1)*len(posterior)//60]
+        population = {i for i,m in masks.items() if m >= 0 and not m & failed}
+        draws.append(forecast(k,MEMORY,250000,population))
     result = dict(input_sha256=binary_identity(census),g6_packing_percent=packed_scale,
                   g6_singleton_percent=single_scale,locally_measured_whole=len(measured),
                   reused_local_fits=len(prior_fits.keys()-measured), modeled_local_fits=len(modeled),
@@ -928,7 +943,7 @@ def count_census(census, old_units, old_graph, outcomes, evidenced, design, cali
                   uniform_prior_sensitivity=dict(median=uniform,interval=uniform_interval),
                   actually_proved_joined_init=proved_count,
                   strata={k:dict(uncertain=len(p),successful=x,screened=n) for k,(p,x,n) in strata.items()},
-                  cost=cost,high_memory_cost=high,extra_recording_seconds=extra_recording,
+                  cost=cost,high_memory_cost=high,extra_recording_seconds=cost["extra_recording_seconds"],
                   projection_end_to_end_hours=cost["end_to_end_hours"],
                   high_memory_end_to_end_hours=high["end_to_end_hours"],
                   proof_count_range=[min(c["proofs"] for c in draws),max(c["proofs"] for c in draws)],
