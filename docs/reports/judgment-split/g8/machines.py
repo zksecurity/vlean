@@ -38,11 +38,15 @@ def main():
     survey = read("survey.json")
     assert {r["index"] for r in survey} == ordinary - {4411,48690}
     cuts = {r["index"]: r["pieces"] for r in survey if r["status"] == "plan found"}
-    cuts.update({4411:21,48690:105})
-    # Sum known plan sizes. For the remainder estimate the effective rule rows
-    # per piece using both measured target occupancies and duplication factors.
-    fits = [(1.0*read("4411.json")["row_ratio"], read("4411.json")["total_rows"]/21),
-            (9083568/6656030,9083568/105)]
+    array = read("4411.json")
+    utf8 = read("48690-plan.json")
+    cuts.update({4411:array["pieces"],48690:utf8["piece_count"]})
+    work = {r["index"]:(r["total_piece_rows"],r["total_piece_cells"]) for r in survey if "total_piece_rows" in r}
+    work.update({4411:(array["total_rows"],array["total_cells"]),48690:(utf8["rows"],utf8["cells"])})
+    # Rough scenarios use the two large targets' observed duplication and
+    # occupancy. These are extrapolations, not upper or lower guarantees.
+    fits = [(array["row_ratio"],array["cell_ratio"],array["total_rows"]/array["pieces"]),
+            (utf8["rows"]/surrogate["rule_rows"],utf8["cells"]/surrogate["padded_cells"],utf8["rows"]/utf8["piece_count"])]
     hosts = []
     for gb in (16,30,32,64):
         available_gib = gb*10**9/GIB - 4
@@ -52,12 +56,20 @@ def main():
         measured = [cuts[u["index"]] for u in needs if u["index"] in cuts]
         unknown = [u for u in needs if u["index"] not in cuts]
         projected = [sum(max(2,math.ceil(u["rule_rows"]*ratio/occupancy)) for u in unknown)
-                     for ratio,occupancy in fits]
+                     for ratio,_,occupancy in fits]
+        source_rows = sum(u["rule_rows"] for u in needs)
+        source_cells = sum(u["padded_cells"] for u in needs)
+        work_unknown = [u for u in needs if u["index"] not in work]
+        observed_rows = sum(work[u["index"]][0] for u in needs if u["index"] in work)
+        observed_cells = sum(work[u["index"]][1] for u in needs if u["index"] in work)
+        row_projection = sorted((observed_rows + sum(u["rule_rows"]*rf for u in work_unknown))/source_rows for rf,_,_ in fits)
+        cell_projection = sorted((observed_cells + sum(u["padded_cells"]*cf for u in work_unknown))/source_cells for _,cf,_ in fits)
         hosts.append(dict(nominal_gb=gb, modeled_single_k_gib=large_gib,
             memory_only_whole=sum(u["estimated_k_mib"]<=width for u in units),
             whole=len(units)-len(needs),need_cut=len(needs),found_cut_units=len(measured),
             missing_cut_units=len(unknown),found_pieces=sum(measured),
             projected_split_pieces=[sum(measured)+min(projected),sum(measured)+max(projected)],
+            splitting_row_ratio_scenarios=row_projection, splitting_cell_ratio_scenarios=cell_projection,
             ordinary_10gib_proof_slots=math.floor(available_gib/10),
             full_recorder_fits=recording["scope_peak_bytes_including_loader"] <= available_gib*GIB))
     blocks = [u for u in units if u["kind"] == "inductive-block"]

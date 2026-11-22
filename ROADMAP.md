@@ -441,8 +441,9 @@ Open follow-ups
   point model gives 177 proofs and 12.5 / 21.6 hours for 59,977 names.
   It charges 41–70% of summed singleton cells (1.70 vs 2.88 billion at the
   peak), fills RAM without headroom, assumes up to 3,149 imports and 7,277
-  exports against a measured Link of 303 and one, and extrapolates RAM and
-  K time per cell 13 times beyond calibration.
+  exports against a G7 measured Link of 303 and one, and extrapolates RAM
+  and K time per cell 13 times beyond calibration. G8 reached 1,092 imports
+  and 762 exports (independent maxima); 3,000 imports remain unmeasured.
 - [ ] Reduce recording time on the recovered units. G7 measured their
   recording times and reduced rows. Further runtime work remains open.
 - [x] Record the full 48690 surrogate witness. The original recorder completed
