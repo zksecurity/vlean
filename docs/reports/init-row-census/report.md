@@ -65,7 +65,7 @@ recorder. [Lengths and SHA-256 for each comparison](g7/keys.json).
 
 Unit 21384 fell from 3,956,623 to **8,137** rule rows (2,901 port calls,
 1.66 ms native median). Unit 25284 fell from 3,479,658 to **8,284** (2,955
-calls, 1.43 ms). Together they had only 191 native delta steps. The new
+calls, 1.43 ms). Together they had only 171 port delta steps. The new
 proofs spend most of their rows instantiating terms. Unit 29513 fell from
 4,333,934 to **475,386** rows. Here the native kernel took 32.24 ms and the
 port used 103,136 calls, including 4,103 iotas and 4,098 literal expansions

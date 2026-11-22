@@ -644,14 +644,15 @@ def estimated_cells(rows, expressions):
     return 1000000+160*rows+256*expressions
 
 
-def packing(available, graph, units, outcomes, model_percent, singleton_percent=None):
+def packing(available, graph, units, outcomes, model_percent, singleton_percent=None,
+            *, memory_mib=MEMORY, row_limit=250000):
     import collections
     import heapq
 
     groups = []
     ordinary = []
     work = {}
-    cell_limit = (MEMORY-1700)*1048576//112
+    cell_limit = (memory_mib-1700)*1048576//112
 
     def model(rows, expressions):
         return (estimated_cells(rows,expressions)*model_percent+99)//100
@@ -681,7 +682,7 @@ def packing(available, graph, units, outcomes, model_percent, singleton_percent=
                 if not batch and singleton_percent is not None:
                     # No interning across declarations in a one-unit batch.
                     charged = cells or (estimated_cells(n,e)*singleton_percent+99)//100
-                if rows+n>250000 or charged>cell_limit:
+                if (row_limit is not None and rows+n>row_limit) or charged>cell_limit:
                     deferred.append(i)
                     continue
                 batch.append(i)
@@ -715,7 +716,7 @@ def packing(available, graph, units, outcomes, model_percent, singleton_percent=
             pack_ordinary(ordinary)
             ordinary.clear()
             assert len(pieces)==1 or record["kind"]!="inductive-block"
-            assert all(p["cost"]["rows"]<=250000 and p["cost"]["padded_cells"]<=cell_limit
+            assert all((row_limit is None or p["cost"]["rows"]<=row_limit) and p["cost"]["padded_cells"]<=cell_limit
                        for p in pieces)
             groups.append(dict(rows=sum(p["cost"]["rows"] for p in pieces),
                                cells=[p["cost"]["padded_cells"] for p in pieces],
