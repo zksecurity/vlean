@@ -1,4 +1,5 @@
 """Plan the post-G7 over-budget recordings, in descending recorded row count."""
+import argparse
 import gzip
 import json
 import math
@@ -23,19 +24,38 @@ def population():
 
 
 def main():
-    start = time.monotonic()
-    SCRATCH.mkdir(parents=True, exist_ok=True)
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--resume-dir", type=Path)
+    parser.add_argument("--prior-seconds", type=int, default=0)
+    parser.add_argument("--interrupted-unit", type=int)
+    parser.add_argument("--prior-unit-seconds", type=int, default=0)
+    args = parser.parse_args()
+    if not (0 <= args.prior_seconds <= 2700 and 0 <= args.prior_unit_seconds <= 300):
+        parser.error("prior times must be within the survey and unit caps")
+    if not args.resume_dir and (args.prior_seconds or args.interrupted_unit or args.prior_unit_seconds):
+        parser.error("prior work requires a fresh resume directory")
+    start = time.monotonic() - args.prior_seconds
+    scratch = args.resume_dir or SCRATCH
+    scratch.mkdir(parents=True, exist_ok=False)
     results = [dict(index=u["index"], name=u["name"], kind=u["kind"], rows=u["rule_rows"],
                     cells=u["padded_cells"], status="not attempted") for u in population()]
+    if args.resume_dir:
+        saved = json.loads((HERE / "survey.json").read_bytes())
+        assert [r["index"] for r in saved] == [r["index"] for r in results]
+        results = saved
     def checkpoint():
         path = HERE / "survey.json"
-        tmp = SCRATCH / "survey-current.json"
+        tmp = scratch / "survey-current.json"
         tmp.write_text(json.dumps(results, indent=2) + "\n")
         tmp.replace(path)
     checkpoint()
     for row in results:
+        if row["status"] != "not attempted":
+            continue
         i = row["index"]
         duration = min(300, math.floor(2700 - (time.monotonic() - start)))
+        if i == args.interrupted_unit:
+            duration = min(duration, 300 - args.prior_unit_seconds)
         if duration < 1:
             break
         certs = sorted(CENSUS.glob(f"pass*/certs/{i}.bin.zst"))
@@ -51,10 +71,12 @@ def main():
                    "env", "RAYON_NUM_THREADS=8", "bash", "-o", "pipefail", "-c",
                    'zstd -dc "$1" | "$2" cut-recorded - 150000 10240',
                    "survey", certs[-1], BINARY]
-        log = SCRATCH / f"{i}.log"
+        log = scratch / f"{i}.log"
         with log.open("w") as err:
             job = subprocess.run(command, stderr=err, stdout=subprocess.PIPE)
         row["seconds"] = time.monotonic() - tick
+        if i == args.interrupted_unit:
+            row["previous_attempt_seconds_charged"] = args.prior_unit_seconds
         if job.returncode:
             row.update(status="no plan found", reason="deadline" if row["seconds"] >= duration
                        else log.read_text()[-1200:])

@@ -4,7 +4,11 @@ The plan-only survey reads the G7 retained certificates in descending row order.
 It uses 150,000 rows and 10,240 MiB as hard limits for each resulting piece,
 with five minutes per unit and 45 minutes overall. Use a fresh scratch directory
 at `target/g8/survey`. The summary and machine tables can also be recomputed
-directly from the checked-in artifacts.
+directly from the checked-in artifacts. The original survey was interrupted
+after eight complete results, during unit 53461. The resumed run used a fresh
+log directory, charged 840 seconds against the total and 50 seconds against
+that unit, and kept both earlier outputs. The command was
+`survey.py --resume-dir target/g8/survey-resumed --prior-seconds 840 --interrupted-unit 53461 --prior-unit-seconds 50`.
 
 ```bash
 export CARGO_PROFILE_RELEASE_DEBUG=0 CARGO_BUILD_JOBS=4

@@ -25,6 +25,9 @@ def main():
         status = r["status"]
         detail = dict(index=i, status=status)
         log = SCRATCH / f"{i}.log"
+        resumed = SCRATCH.with_name("survey-resumed") / log.name
+        if resumed.is_file():
+            log = resumed
         if log.is_file():
             text = log.read_text()
             detail["log"] = text
