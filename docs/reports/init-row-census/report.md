@@ -4,6 +4,33 @@ Date: 2026-11-21/22. Question from the owner: what is the largest number of rows
 declaration needs, and how much RAM would a prover need to prove `Init` declarations whole,
 without splitting? Is a 192 GB machine enough?
 
+**Unit 4411 is the largest recorded Init unit by both measures.** The private
+proof of `Array.extract_append` has **1,885,335 rule rows and 485,083,524
+padded K cells**. The RAM formula gives **53,513 MiB (52.26 GiB, 56.11 GB)**.
+At that budget every recorded unit fits whole. A 192 GB prover has room for
+all **58,546 recorded units and 59,978 local names**. From the empty state,
+**59,977 of 59,979 names** have a fully recorded dependency closure. Unit
+48690 exhausted 12 GiB during emission, leaving its size unknown and blocking
+itself and `String.fromUTF8Lossy_surrogate_append`.
+
+The 99%, 99.9% and 100% local thresholds are 5.56, 14.11 and 56.11 GB.
+On the 59,977 names with a recorded closure, all three thresholds are
+56.11 GB. The two largest traces both round to 53,513 MiB and occur in the
+closures of 3,284 distinct names. All RAM figures use the measured trace
+sizes and the extrapolated prover-memory formula. Every recorded trace met
+the current K key's table-height, stacked-width and interaction bounds.
+[Per-unit ledger](g7/units.ndjson.gz), [rankings and thresholds](g7/summary.json).
+
+The shared three-hour clock started at 00:37:49 UTC. The final recorder began
+at 01:02:22 and layout measurement finished at 02:29:24, **1 h 51 min 35 s**
+including the pilots. Pass 1 attempted all 58,547 units in 1,217.31 s.
+Five hit the private-memory limit. Pass 2 recovered 4411, 4414, 42535 and
+50247 in its 180.49 s run. The measured peak cgroup charges of the two
+recording scopes were 14.88 and 12.59 GiB. Trace sizing began after recording,
+with aggregate scope limits at or below 18 GiB. All 58,546 certificates
+produced layouts. No G7 cell count had to be imputed.
+[Pass limits, peaks and remaining lists](g7/run.json).
+
 G7 uses the recorder at `b4f87b8`. The first census used `8ebaed1`. Its
 projection-headed equality search unfolded symbolic subtraction through
 4,096 levels in unit 3679. The prototype reduced that certificate from

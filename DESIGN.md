@@ -1,6 +1,6 @@
 # vlean: succinct proofs of Lean 4 kernel checking
 
-Status as of 2026-11-21. Section 8.14 specifies judgment entries for G1–G5 and records native replay measurements. K accepts ordered declaration and judgment boundaries. Sections 8.14.5 and 10.21 record the circuit and its measurements. Section 10.22 records G3 cut planning, production proofs from E and strict publication. S1 implements hashing v3 under decision 83. Section 10.18 gives the S1 baseline and section 10.21 gives the G2 pins. Measurements through B5 used v2. Phase B and milestone M2 are complete. Sections 10.16 and 10.17
+Status as of 2026-11-22. Section 10.25 records the G7 Init census and section 11.3 the kernel-order emission search. Section 8.14 specifies judgment entries for G1–G5 and records native replay measurements. K accepts ordered declaration and judgment boundaries. Sections 8.14.5 and 10.21 record the circuit and its measurements. Section 10.22 records G3 cut planning, production proofs from E and strict publication. S1 implements hashing v3 under decision 83. Section 10.18 gives the S1 baseline and section 10.21 gives the G2 pins. Measurements through B5 used v2. Phase B and milestone M2 are complete. Sections 10.16 and 10.17
 record the stock verifier interface, the independent review and its limits. A full Init root
 remains open. Design draft v0.6 replaces coverage statements and strata with the section 7
 accumulator. Revision v0.5 bound Lean names into addresses. Roadmap step 1 results are in
@@ -7260,6 +7260,26 @@ The G6 2,455,939-row result for 3679 is historical. With G7 emission
 its complete certificate has 76,950 rows and fits one production K proof.
 
 ### 10.25 G7 whole-unit measurements
+
+The decision and emission sources at b4f87b8 recorded and replayed 58,546
+of the 58,547 Init units against the pinned export. Every recorded unit has
+a measured unsplit K layout. The largest by both rows and cells is 4411,
+a private Array.extract_append proof with 1,885,335 rule rows and 485,083,524
+padded cells. Its stacked width is 29 of 2,048, its tallest table has
+1,048,576 of 16,777,216 rows and it has 170,898,800 lifted interactions
+against the field order 2,013,265,921. All layouts satisfy the production VK's size constraints.
+The 1,700 MiB plus 112 bytes per cell formula gives 52.26 GiB (56.11 GB)
+for 4411. This is an extrapolation beyond the real proof below.
+
+All 59,978 locally recorded names fit at 56.11 GB. After dependency closure,
+59,977 of the 59,979 Init names fit at this capacity and at 192 GB.
+Unit 48690 exhausted 12 GiB while emitting its UTF-8 surrogate proof. Its
+missing certificate blocks two names. The 99%, 99.9% and 100% thresholds for
+closures are all 52.26 GiB. Shared Array and Vector extraction proofs
+occur at that threshold for 3,284 names. On units with recordings in both
+censuses, rule rows declined from 611,290,833 to 400,241,550. The median
+among units of at least 100,000 rows is 4.38 rows per port decision call.
+[Rankings, per-AIR ceilings, RAM budgets and blockers](docs/reports/init-row-census/report.md).
 
 The extended K calibration proved and verified unit 3949 in one batch. Its
 130,460,776 padded cells took 14,206.5 MiB peak RSS against a prediction of
