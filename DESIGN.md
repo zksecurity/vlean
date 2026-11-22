@@ -7449,14 +7449,21 @@ tries the closed Bool reflection shortcut. Cheap core reduction on both sides
 precedes proof irrelevance and lazy delta. Equal regular heads compare
 universe arguments and then term arguments outside-in. With just one delta
 head, emission first tries the opposite projection application. Matching
-projections try the kernel's lazy comparison of their subjects. Core
+projections try the kernel's lazy delta step on their subjects. An inconclusive
+step proceeds to the selected fields. If both projections stick, their subjects
+provide the congruence premise. Natural successors compare their predecessors
+before closed arithmetic. Distinct zero and successor constructors fail the
+speculative comparison immediately. Core
 reduction may normalize a projection subject to WHNF and select its field,
 then continue with beta, zeta and iota. The selected field's definition stays
 available for the next lazy comparison. Only full WHNF unfolds that head.
 Both successful and stuck reduction caches distinguish these three modes.
 Ordinary applications compare heads once and then arguments left to right.
 Structure eta and unit equality follow application comparison. An explicit
-string literal against String.ofList uses its catalogue rule before delta. Each successful step uses the existing catalogue and each
+string literal against String.ofList uses its catalogue rule before delta.
+Quotient eliminators use their saturated prefix and carry surplus arguments
+through red-app. That witness exposes the constructor-element Get premise to
+the existing mutation tests. Each successful step uses the existing catalogue and each
 speculative branch rolls back on failure.
 [Kernel comparison audit and dispositions](docs/reports/reviews/g7-dispositions.md).
 

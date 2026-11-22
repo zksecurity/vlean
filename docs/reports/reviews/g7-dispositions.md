@@ -8,7 +8,7 @@ infer, whnf, whnf_core and is_def_eq_core, including cache hits.
 |---|---|
 | F1. The full projection pass unfolds the selected field | c350e5a introduces separate positive and stuck-cache keys for cheap core reduction, core reduction with full projection subjects, and WHNF. Beta, zeta and iota continue in the selected mode. The recording hook uses the port's projection flag. |
 | F2. One-sided lazy delta | c350e5a tries the opposite projection application before taking a delta step. If the projection sticks, its reason is preserved and the selected definition is unfolded. |
-| F3. Matching projections | fe1754d consults the port's lazy delta step on the two subjects. When the port selects subject equality, emission tries the checked defeq-proj premise. When both reach constructors it compares the selected fields. |
+| F3. Matching projections | fe1754d consults the port's lazy delta step on the two subjects. When the port selects subject equality, emission tries the checked defeq-proj premise. When both reach constructors it compares the selected fields. 7d95c5a removes a second, unconstrained oracle comparison after lazy delta is inconclusive. Unit 2715 spent over 5,000 sampled stack frames in that comparison and exhausted the first-pass allowance. The selected-field witness takes 11,458 rows. If both projections stick, checked subject congruence remains available. |
 | F4. Congruence and eta | fe1754d compares ordinary application heads and then term arguments from left to right, retaining the rank of each prefix. Equal regular heads use Lean's separate outside-in arguments-first path. Structure eta follows ordinary application comparison. Unit equality follows structure eta. The explicit string-literal / String.ofList pair is retained before delta so the six-member string fixture still exercises defeq-string. Moving it after delta at fe1754d lost that case (five members). |
 | F5. Failed alternatives, oracle lifetime | An admission already uses one oracle throughout emit_admission (tc.rs, admit_recorded). Independent oracles for standalone hooks preserve the decision caches. The port's failed comparison is insufficient to rule out an emission derivation: the catalogue compares literal universe trees and can use earlier scoped providers. Witness failure can change as providers are added or rolled back. Keep speculative alternatives transactional. Their failures cost search time but contribute zero retained rows. |
 | F6. Proof irrelevance on recursive comparison | The catalogue has one-sided defeq-red and symmetry. Reconstruction can therefore reverse the orientation of a subgoal. Infer and WHNF have caches in the admission oracle. Keep the quick and proof-irrelevance checks on the actual oriented subjects, including on a reduction re-entry. |
@@ -29,3 +29,42 @@ trees that simplify to the same port expression. Removing it could force delta
 on two definitions whose levels already agree. Preserve the earlier
 certificate-wide provider lookup for the same reason. The old small-parameter
 AIR debugger and production K prover both check the resulting certificates.
+
+
+## Pre-census implementation review
+
+1. The regression coefficients now have a dedicated variable in the summary.
+2. At 01ac141 all seven AIR certificates compared byte-identical with the
+   proved sample. The restarted scan uses 7d95c5a. The AIR sample also
+   includes 210, 2715 and 22756.
+3. Every absent scan row is now a not-attempted blocker, including in the
+   transitive name lists.
+4. While the original deadline permits, a failed first scope is followed by
+   a first-pass recovery of absent rows, then the raised-cap retry. The
+   outer scope bounds the physical charge, while per-worker anonymous memory
+   retains the first census's sampling definition. A hard child cgroup limit
+   on total charge would also count compressed output pages.
+5. Layout failures retain their exit status, limit and error log. They stay
+   outside modeled whole-unit fits. Unvisited certificates may have an
+   explicitly conditional statistical estimate.
+6. The strict count and RAM table share the fresh layout fit. A G6 cost donor
+   can supply a cost for an independently evidenced fit. It cannot establish
+   a new whole-unit fit.
+7. Section 11.3 records the explicit String.ofList and saturated quotient
+   witness choices under decision 102. Both use the existing rules. The
+   quotient-element mutation and the six-member string fixture remain intact.
+8. Application head comparison now uses the same optional premise helper as
+   argument comparison, including its test-only mutation path.
+9. The recorded local and transitive thresholds carry separate denominators.
+10. The driver first queries the compiled worker for census-metrics support.
+    It checks each successful row for counters and dependency metadata.
+11. The scanner emits certificates only on an opaque-theorem native pass.
+    A successful retry with theorem unfolding classifies the unit as
+    uncovered and produces no certificate or rows-per-step ratio.
+
+The first bounded scan exposed a natural arithmetic cycle in unit 210.
+Stack samples alternated literal expansion with successor compression.
+7d95c5a compares successors before reduction and rejects disjoint zero and
+successor constructors in a speculative equality. Unit 210 then replayed
+with 4,196 rows. Both corrected cases have regression pins. The abandoned
+scan remains in target/g7/census and shares the restarted scan's time budget.
