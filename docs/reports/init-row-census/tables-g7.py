@@ -110,7 +110,9 @@ def main():
           "These percentiles cover successful requests.\n")
     print("### Before and after for the diagnosed declarations\n")
     print("The port denominator counts calls to infer, whnf, whnf_core and is_def_eq_core. "
-          "Native times are seven-run medians in milliseconds. A dagger marks before rows reused "
+          "Native milliseconds are the median of seven admissions under fresh theorem names in "
+          "the imported Init environment. The harness reuses each declaration's levels, type and value. "
+          "Import and harness startup are outside the timed calls. A dagger marks before rows reused "
           "from the historical first-pass scan. Other numeric before rows were recorded during "
           "the first census. Every numeric G7 row count is a fresh recording.\n")
     def comparison(i):
