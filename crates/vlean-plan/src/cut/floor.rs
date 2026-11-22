@@ -2,6 +2,43 @@
 //! be proved somewhere. From any such row, non-judgment premises stay local.
 use super::*;
 
+/// Use distinct expression descendants as well as structural rows in the
+/// shortlist. These estimates have no role in the reported lower bounds.
+fn expression_sketches(c: &Certificate) -> HashMap<u64, Sketch> {
+    use vlean_cert::ExprNode::*;
+    let mut sizes = HashMap::with_capacity(c.stores.expressions.rows.len());
+    for r in &c.stores.expressions.rows {
+        let id = r.id(c.stores.expressions.providers).unwrap();
+        let mut s = Sketch::singleton(id * 2);
+        let mut add = |child| {
+            if let Some(prior) = sizes.get(&child) {
+                s.include(prior);
+            }
+        };
+        match r.node.node {
+            Fvar { ty, .. } => add(ty),
+            App {
+                function: a,
+                argument: b,
+            }
+            | Lam { domain: a, body: b }
+            | Pi { domain: a, body: b } => {
+                add(a);
+                add(b);
+            }
+            Let { ty, value, body } => {
+                add(ty);
+                add(value);
+                add(body);
+            }
+            Proj { target, .. } => add(target),
+            _ => (),
+        }
+        sizes.insert(id, s);
+    }
+    sizes
+}
+
 pub fn mandatory_cost(source: &Certificate, costs: &KernelCosts) -> Result<serde_json::Value> {
     let checked = vlean_refcheck::check(source)?;
     let graph = dependencies::replay(source)?;
@@ -14,8 +51,30 @@ pub fn mandatory_cost(source: &Certificate, costs: &KernelCosts) -> Result<serde
     let mut seen = vec![false; graph.len()];
     let mut weight = vec![0u64; graph.len()];
     let mut best = admitted;
+    let expressions = expression_sketches(source);
+    let mut distinct = vec![Sketch::default(); graph.len()];
+    let mut by_rule = BTreeMap::new();
     while let Some((i, post)) = stack.pop() {
         if post {
+            let r = &source.rules[i];
+            let mut sketch = Sketch::singleton(i as u64 * 2 + 1);
+            for (k, t) in &vlean_cert::schema::catalog().rule(&r.rule).unwrap().fields {
+                if matches!(t, vlean_cert::schema::FieldType::Expression) {
+                    if let Field::Integer(e) = r.fields[k] {
+                        sketch.include(&expressions[&e]);
+                    }
+                }
+            }
+            for edge in &graph[i].premises {
+                if graph[edge.provider].judgment.is_none() {
+                    sketch.include(&distinct[edge.provider]);
+                }
+            }
+            // Smaller harmonic denominator means a larger distinct footprint.
+            let score: u64 = sketch.0.iter().map(|&r| (1u64 << 40) >> r).sum();
+            let old = by_rule.entry(&r.rule).or_insert((score, i));
+            *old = (*old).min((score, i));
+            distinct[i] = sketch;
             weight[i] = graph[i]
                 .premises
                 .iter()
@@ -29,8 +88,14 @@ pub fn mandatory_cost(source: &Certificate, costs: &KernelCosts) -> Result<serde
             stack.extend(graph[i].premises.iter().map(|e| (e.provider, false)));
         }
     }
+    drop(distinct);
+    drop(expressions);
+    let mut ranked: Vec<_> = by_rule.into_values().collect();
+    ranked.sort_unstable();
+    let mut candidates = BTreeSet::from([admitted, best]);
+    candidates.extend(ranked.into_iter().take(8).map(|(_, i)| i));
     let mut samples = vec![];
-    for root in BTreeSet::from([admitted, best]) {
+    for root in candidates {
         let mut todo = vec![root];
         let mut forced = BTreeSet::new();
         while let Some(i) = todo.pop() {

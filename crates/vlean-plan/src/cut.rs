@@ -128,6 +128,32 @@ pub fn check_import_agreement<'a>(certs: impl IntoIterator<Item = &'a Certificat
     Ok(())
 }
 
+/// A mergeable cardinality sketch used only to choose candidates for exact measurement.
+#[derive(Copy, Clone, Default)]
+struct Sketch([u8; 32]);
+
+impl Sketch {
+    fn singleton(id: u64) -> Self {
+        let mut h = id.wrapping_add(0x9e3779b97f4a7c15);
+        h = (h ^ (h >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+        h = (h ^ (h >> 27)).wrapping_mul(0x94d049bb133111eb);
+        h ^= h >> 31;
+        let mut s = Self::default();
+        s.0[(h & 31) as usize] = (h | 31).leading_zeros() as u8 + 1;
+        s
+    }
+
+    fn include(&mut self, other: &Self) {
+        for (r, child) in self.0.iter_mut().zip(other.0) {
+            *r = (*r).max(child);
+        }
+    }
+
+    fn inverse_sum(&self) -> f64 {
+        self.0.iter().map(|&r| 2f64.powi(-i32::from(r))).sum()
+    }
+}
+
 struct Derivation<'a> {
     source: &'a Certificate,
     graph: Vec<RowDependencies>,
@@ -192,7 +218,7 @@ impl Derivation<'_> {
     fn cone_sizes(&self) -> Vec<usize> {
         let mut stack = vec![(self.admitted, false)];
         let mut seen = vec![false; self.graph.len()];
-        let mut registers = vec![[0u8; 32]; self.graph.len()];
+        let mut registers = vec![Sketch::default(); self.graph.len()];
         let mut sizes = vec![0; self.graph.len()];
         while let Some((i, post)) = stack.pop() {
             if self.published.contains_key(&i) {
@@ -206,19 +232,11 @@ impl Derivation<'_> {
                 stack.extend(self.graph[i].premises.iter().map(|e| (e.provider, false)));
                 continue;
             }
-            let mut h = (i as u64).wrapping_add(0x9e3779b97f4a7c15);
-            h = (h ^ (h >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
-            h = (h ^ (h >> 27)).wrapping_mul(0x94d049bb133111eb);
-            h ^= h >> 31;
-            let mut sketch = [0u8; 32];
-            sketch[(h & 31) as usize] = (h | 31).leading_zeros() as u8 + 1;
+            let mut sketch = Sketch::singleton(i as u64);
             for e in &self.graph[i].premises {
-                for (r, child) in sketch.iter_mut().zip(&registers[e.provider]) {
-                    *r = (*r).max(*child);
-                }
+                sketch.include(&registers[e.provider]);
             }
-            let inverse_sum: f64 = sketch.iter().map(|&r| 2f64.powi(-i32::from(r))).sum();
-            sizes[i] = (0.697 * 32.0 * 32.0 / inverse_sum) as usize;
+            sizes[i] = (0.697 * 32.0 * 32.0 / sketch.inverse_sum()) as usize;
             registers[i] = sketch;
         }
         sizes

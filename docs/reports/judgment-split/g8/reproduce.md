@@ -31,12 +31,12 @@ python3 docs/reports/judgment-split/g8/verify.py "$unit" "$(dirname "$run")/$uni
 ```
 
 For a lower bound on the planner's per-K cell model on a fixed recording, run
-`vlean-plan cut-floor CERT.bin` in the cutter scope. It counts two unavoidable
-subderivations, rooted at admission and at a row selected by a structural
-subtree-size heuristic. Traversal stops at every eligible judgment kind. The
+`vlean-plan cut-floor CERT.bin` in the cutter scope. It measures admission, a row selected by structural subtree weight, and up to
+eight rows ranked by distinct mandatory rule and expression descendants. The
+cardinality sketch is only a shortlist. Each selected cone is counted exactly. Traversal stops at every eligible judgment kind. The
 bound counts the fixed range table, the mandatory rule rows, and the expression
 store retained by the cutter. Each contributing AIR rounds its height to the
-next power of two. The larger of these two counts is a lower bound even when
+next power of two. The largest sampled count is a lower bound even when
 another row has a larger structural cone. The conversion to MiB uses the same
 1,700 MiB plus 112 bytes per padded cell as plan preflight.
 

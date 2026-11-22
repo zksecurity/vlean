@@ -1,1 +1,118 @@
-{"samples":[{"expressions":768,"forced_rows":203,"mandatory_cells_lower_bound":409525,"modeled_floor_mib":1744,"row":37791,"rule":"red-beta"},{"expressions":2435,"forced_rows":1,"mandatory_cells_lower_bound":1156583,"modeled_floor_mib":1824,"row":6655742,"rule":"adm-thm"}],"source_export_triple":[[1510199338,1782780182,918996353,1381703675,1725930481,1016010369,498603540,57568512],[1990464191,1040969791,463200689,1005592065,954809536,959066059,271877300,392740793],[428882579,1251885506,1314284745,1965505683,1008501066,1292915451,1512137326,1904547830]],"source_imports":217,"source_rows":6656030}
+{
+  "samples": [
+    {
+      "expressions": 768,
+      "forced_rows": 203,
+      "mandatory_cells_lower_bound": 409525,
+      "modeled_floor_mib": 1744,
+      "row": 37791,
+      "rule": "red-beta"
+    },
+    {
+      "expressions": 43231,
+      "forced_rows": 4,
+      "mandatory_cells_lower_bound": 16404032,
+      "modeled_floor_mib": 3453,
+      "row": 6046257,
+      "rule": "inst-app"
+    },
+    {
+      "expressions": 43249,
+      "forced_rows": 10,
+      "mandatory_cells_lower_bound": 16404495,
+      "modeled_floor_mib": 3453,
+      "row": 6046261,
+      "rule": "inst-lam"
+    },
+    {
+      "expressions": 44038,
+      "forced_rows": 19,
+      "mandatory_cells_lower_bound": 16405770,
+      "modeled_floor_mib": 3453,
+      "row": 6046266,
+      "rule": "red-beta"
+    },
+    {
+      "expressions": 44042,
+      "forced_rows": 1,
+      "mandatory_cells_lower_bound": 16404264,
+      "modeled_floor_mib": 3453,
+      "row": 6046267,
+      "rule": "red-trans"
+    },
+    {
+      "expressions": 44053,
+      "forced_rows": 1,
+      "mandatory_cells_lower_bound": 16404295,
+      "modeled_floor_mib": 3453,
+      "row": 6046273,
+      "rule": "red-app"
+    },
+    {
+      "expressions": 43262,
+      "forced_rows": 1,
+      "mandatory_cells_lower_bound": 16403850,
+      "modeled_floor_mib": 3453,
+      "row": 6046444,
+      "rule": "get-last"
+    },
+    {
+      "expressions": 43262,
+      "forced_rows": 2,
+      "mandatory_cells_lower_bound": 16403907,
+      "modeled_floor_mib": 3453,
+      "row": 6046445,
+      "rule": "inst-var"
+    },
+    {
+      "expressions": 43323,
+      "forced_rows": 4,
+      "mandatory_cells_lower_bound": 16404114,
+      "modeled_floor_mib": 3453,
+      "row": 6249028,
+      "rule": "spine-app"
+    },
+    {
+      "expressions": 2435,
+      "forced_rows": 1,
+      "mandatory_cells_lower_bound": 1156583,
+      "modeled_floor_mib": 1824,
+      "row": 6655742,
+      "rule": "adm-thm"
+    }
+  ],
+  "source_export_triple": [
+    [
+      1510199338,
+      1782780182,
+      918996353,
+      1381703675,
+      1725930481,
+      1016010369,
+      498603540,
+      57568512
+    ],
+    [
+      1990464191,
+      1040969791,
+      463200689,
+      1005592065,
+      954809536,
+      959066059,
+      271877300,
+      392740793
+    ],
+    [
+      428882579,
+      1251885506,
+      1314284745,
+      1965505683,
+      1008501066,
+      1292915451,
+      1512137326,
+      1904547830
+    ]
+  ],
+  "source_imports": 217,
+  "source_rows": 6656030
+}

@@ -1,1 +1,110 @@
-{"samples":[{"expressions":54561,"forced_rows":26098,"mandatory_cells_lower_bound":19479551,"modeled_floor_mib":3781,"row":1884855,"rule":"check-lam"},{"expressions":30853,"forced_rows":1,"mandatory_cells_lower_bound":8267239,"modeled_floor_mib":2584,"row":1884864,"rule":"adm-thm"}],"source_export_triple":[[53124556,1920889521,316175576,299148849,403245796,1732904481,1115235440,1160178360],[1497991532,1898197816,961272866,1587712818,926783326,1132505423,504718827,1558349588],[428882579,1251885506,1314284745,1965505683,1008501066,1292915451,1512137326,1904547830]],"source_imports":337,"source_rows":1885335}
+{
+  "samples": [
+    {
+      "expressions": 48360,
+      "forced_rows": 25729,
+      "mandatory_cells_lower_bound": 19474594,
+      "modeled_floor_mib": 3781,
+      "row": 128129,
+      "rule": "inst-app"
+    },
+    {
+      "expressions": 48382,
+      "forced_rows": 25759,
+      "mandatory_cells_lower_bound": 19474594,
+      "modeled_floor_mib": 3781,
+      "row": 128130,
+      "rule": "inst-lam"
+    },
+    {
+      "expressions": 16375,
+      "forced_rows": 1,
+      "mandatory_cells_lower_bound": 4203797,
+      "modeled_floor_mib": 2150,
+      "row": 128139,
+      "rule": "inst-skip"
+    },
+    {
+      "expressions": 1274,
+      "forced_rows": 1,
+      "mandatory_cells_lower_bound": 644183,
+      "modeled_floor_mib": 1769,
+      "row": 1700595,
+      "rule": "red-app"
+    },
+    {
+      "expressions": 1275,
+      "forced_rows": 1,
+      "mandatory_cells_lower_bound": 644152,
+      "modeled_floor_mib": 1769,
+      "row": 1704892,
+      "rule": "red-trans"
+    },
+    {
+      "expressions": 25014,
+      "forced_rows": 2,
+      "mandatory_cells_lower_bound": 8267193,
+      "modeled_floor_mib": 2584,
+      "row": 1884676,
+      "rule": "check-app"
+    },
+    {
+      "expressions": 48386,
+      "forced_rows": 25791,
+      "mandatory_cells_lower_bound": 19478220,
+      "modeled_floor_mib": 3781,
+      "row": 1884710,
+      "rule": "check-lam"
+    },
+    {
+      "expressions": 54561,
+      "forced_rows": 26098,
+      "mandatory_cells_lower_bound": 19479551,
+      "modeled_floor_mib": 3781,
+      "row": 1884855,
+      "rule": "check-lam"
+    },
+    {
+      "expressions": 30853,
+      "forced_rows": 1,
+      "mandatory_cells_lower_bound": 8267239,
+      "modeled_floor_mib": 2584,
+      "row": 1884864,
+      "rule": "adm-thm"
+    }
+  ],
+  "source_export_triple": [
+    [
+      53124556,
+      1920889521,
+      316175576,
+      299148849,
+      403245796,
+      1732904481,
+      1115235440,
+      1160178360
+    ],
+    [
+      1497991532,
+      1898197816,
+      961272866,
+      1587712818,
+      926783326,
+      1132505423,
+      504718827,
+      1558349588
+    ],
+    [
+      428882579,
+      1251885506,
+      1314284745,
+      1965505683,
+      1008501066,
+      1292915451,
+      1512137326,
+      1904547830
+    ]
+  ],
+  "source_imports": 337,
+  "source_rows": 1885335
+}
