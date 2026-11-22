@@ -7281,6 +7281,20 @@ censuses, rule rows declined from 611,290,833 to 400,241,550. The median
 among units of at least 100,000 rows is 4.38 rows per port decision call.
 [Rankings, per-AIR ceilings, RAM budgets and blockers](docs/reports/init-row-census/report.md).
 
+At the 10,240 MiB / 250,000-row worker, the G7 strict evidence floor and
+model each cover 54,315 names. The Jeffreys projection is 55,463 with a 95%
+predictive interval of 54,337–56,197. The uniform prior gives 55,501
+(54,362–56,196). The three retained G4 targets still verify and account,
+with their roots' other declarations, for 1,683 actually joined names.
+The G6 floor, model and Jeffreys projection were 4,071, 40,842 and 52,316
+(47,107–53,970). The new standard-worker model gives 4,531 proofs
+(4,342–5,307), 53.0 proof-hours and 67.9 hours overall. The G6 point
+estimates were 9,111 proofs, 97.5 proof-hours and 127.5 hours overall.
+Filling batches to 192 decimal GB on the same projected population gives
+155 proofs (153–167), 11.0 proof-hours and 19.0 hours overall. Its
+1.70-billion-cell peak is extrapolated.
+[Priors, packing assumptions and cost ranges](docs/reports/init-row-census/report.md#strict-coverage-and-modeled-proof-cost).
+
 The extended K calibration proved and verified unit 3949 in one batch. Its
 130,460,776 padded cells took 14,206.5 MiB peak RSS against a prediction of
 15,634.7 MiB. The certificate came from the first census. The production
