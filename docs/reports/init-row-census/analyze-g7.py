@@ -58,6 +58,32 @@ def row_families(counts):
     return result
 
 
+def population_checks(recorded):
+    ratios, extra_iotas, high = [], [], []
+    families = collections.Counter()
+    retained = port = both_zero = 0
+    for u in recorded:
+        i = u["index"]
+        a = sum(n for k,n in u["rule_counts"].items() if k == "red-iota" or k.startswith("red-iota-"))
+        b = u["port_counts"].get("iota", 0)
+        retained += a
+        port += b
+        if b:
+            ratios.append((a/b, i, a, b))
+        elif a:
+            extra_iotas.append((i, a))
+        else:
+            both_zero += 1
+        if u["port_steps"] and u["rule_rows"] > 20*u["port_steps"]:
+            high.append(i)
+            families[u["outside_band"]["leading_rule_families"][0][0]] += 1
+    return dict(port_iota_events=port, retained_iota_rules=retained, positive_port_units=len(ratios),
+                both_zero_units=both_zero, positive_witness_zero_port=extra_iotas,
+                largest_finite_ratios=[dict(ratio=a,index=i,retained=x,port=y)
+                                       for a,i,x,y in sorted(ratios,reverse=True)[:10]],
+                rows_per_call_above_20=high, leading_families_above_20=families)
+
+
 def main(raw, out):
     out.mkdir(parents=True, exist_ok=True)
     rows = {}
@@ -258,6 +284,11 @@ def main(raw, out):
                       smaller=sum(n<b for n,b,i in paired), equal=sum(n==b for n,b,i in paired),
                       larger=sum(n>b for n,b,i in paired),
                       largest_increases=[i for n,b,i in sorted(paired,key=lambda t:t[1]-t[0])[:10]])
+    comparison["by_baseline_source"] = {}
+    for reused,label in ((False,"first_census"),(True,"reused_first_pass")):
+        group = [(n,b) for n,b,i in paired if (old[i]["rows_source"] == "reused first pass") == reused]
+        comparison["by_baseline_source"][label] = dict(units=len(group),
+            before_total=sum(b for _,b in group), after_total=sum(n for n,_ in group))
     summary = dict(call_scaling=scaling, paired_comparison=comparison, log_fits=regressions, recorded=len(recorded), costed=len(order), total=len(units),
                    ram=ram_table(1024), decimal_ram=ram_table(10**9/2**20),
                    closure_threshold_mib=thresholds, measured_closure_names=names,
@@ -284,6 +315,7 @@ def main(raw, out):
                    cells=percentiles(u["padded_cells"] for u in order),
                    rows_per_step=percentiles(u["rows_per_step"] for u in recorded if u["rows_per_step"] is not None))
     (out / "summary.json").write_text(json.dumps(summary, indent=2)+"\n")
+    (out / "population-checks.json").write_text(json.dumps(population_checks(recorded), indent=2)+"\n")
     # Retain individual AIR heights for the two published rankings. A second
     # streaming pass avoids holding the table vectors for all of Init in RAM.
     ranked = set(summary["top30"]) | set(summary["top30_by_rows"])

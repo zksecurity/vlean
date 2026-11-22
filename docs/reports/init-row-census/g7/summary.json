@@ -43,7 +43,19 @@
       19699,
       13992,
       16754
-    ]
+    ],
+    "by_baseline_source": {
+      "first_census": {
+        "units": 4563,
+        "before_total": 492414068,
+        "after_total": 293464223
+      },
+      "reused_first_pass": {
+        "units": 53876,
+        "before_total": 118876765,
+        "after_total": 106777327
+      }
+    }
   },
   "log_fits": {
     "false": {
