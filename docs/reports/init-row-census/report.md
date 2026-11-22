@@ -1,0 +1,461 @@
+# Init row census: unsplit K sizes and prover RAM
+
+Date: 2026-11-21/22. Question from the owner: what is the largest number of rows an `Init`
+declaration needs, and how much RAM would a prover need to prove `Init` declarations whole,
+without splitting? Is a 192 GB machine enough?
+
+**All row counts in this census come from the recorder at `8ebaed1`, and they are upper bounds.**
+A parallel diagnosis ([`target/g-run/row-anomaly.md`](../../../target/g-run/row-anomaly.md), not
+committed) found that the recorder's equality procedure fully reduces a projection-headed
+application where the kernel only reduces the projection and compares arguments first. That
+inflates some certificates by 20–700×. A recorder-only prototype shrinks unit 3679 from 2,455,939
+to 77,091 rows. It brings the units that exhausted 12 GiB down to 35k–105k rows, and shortens
+ordinary certificates by 30–45%. The census was stopped at the coordinator's request so it can be
+repeated with the fixed recorder (see [How to rerun](#how-to-rerun)). The rows-to-cells relation
+and the cells-to-RAM model below do not depend on the artefact.
+
+## Answer, as measured at 8ebaed1
+
+Three kinds of number appear below:
+
+- **measured**: recorded or costed in this run;
+- **reused**: first-pass rows from `certificate-reuse/init-units.ndjson.gz`;
+- **extrapolated**: a fitted relation, labelled where used.
+
+- **Largest unit with measured cells: 42535**
+  (`_private.Init.Data.Vector.Extract.0.Vector.extract_append._proof_1`). It has 2,704,420 rule
+  rows and **863,661,436 padded cells** (measured). The K RAM estimate is **91.7 GiB**
+  (extrapolated from the formula). The diagnosis classes this unit as genuinely large (family C).
+  Unit 4411 (`Array.extract_append._proof_1_1`, not diagnosed) is the same size: 2,711,192 rows
+  and 863,660,234 cells.
+- **Largest unit by rule rows: 29513** (`Char.succ?_eq`), at **4,333,934 rule rows** (measured).
+  Its trace costing was OOM-killed, so its cells are extrapolated: 1.19 G central and 1.92 G upper
+  bound, giving 125–202 GiB. Units 21384 (3,956,623 rows) and 25284 (3,479,658 rows) are similar.
+  The diagnosis does not cover these three units.
+- **RAM for every recordable unit to be proved whole:** about 92 GiB if the largest unit is a
+  measured one. With the three extrapolated Char.Ordinal units it is 125 GiB (central) to
+  202 GiB (upper).
+- **What 192 GiB covers:** every recorded unit except, at the upper bound, 29513. That is
+  58,438 of 58,547 units and 59,870 of 59,979 names fit whole. After dependency closure,
+  **56,050 names** (93.45%) are provable at 128 GiB and above. This is the same number as with
+  unlimited RAM. The other 3,929 names are blocked only by the 108 units that were not recorded.
+  RAM does not block them.
+- **With the 14 artefact units and the 108 unrecorded units set aside as pending:** 99% and 99.9%
+  of names are reachable at **91.7 GiB**. This is conditional on the pending units fitting after
+  the recorder fix; the prototype suggests they will. All 59,979 names are provable from 202 GiB
+  (upper bound, 125 GiB central), and 3,935 of them depend on a pending unit.
+
+## Provenance
+
+- Recorder and kernel tooling at commit `8ebaed1`. Release binaries were rebuilt at the start
+  with `cargo build --locked --release --bins -p vlean-coverage -p vlean-plan -p vlean-refcheck`.
+- Two measurement-only examples were added in separate commits. Neither changes a rule, circuit,
+  hash, certificate format or key.
+  - `aadb343` adds `crates/vlean-plan/examples/census_cost.rs`. It computes the padded cells of
+    the unsplit trace for many certificates with one key. It uses the same definition as
+    `KernelCosts::measure`, verified on 22756, which reproduced 86,911,386. It also reports
+    per-table heights, lifted interactions, stacked width and the key's height constraints.
+  - `9d6f0aa` adds `census_prove.rs`, a single unsplit K proof. It was not used, because the
+    calibration proof was skipped on request.
+- Pass 1 ran at `aadb343` with a clean tree; pass 2 ran at `9d6f0aa`. The recorder sources are
+  identical to `8ebaed1` in both.
+- SHA-256 hashes are in [binaries.sha256](binaries.sha256):
+  - `vlean-coverage` `59283c87…`
+  - `census_cost` `e303bc23…`
+  - export `93b61a43…`
+- Production K key: `app_params_with_100_bits_security(24)`, read from the key itself (l_skip 4,
+  n_stack 20, stacked height 2^24, w_stack 2048, `max_interaction_count` = p = 2,013,265,921,
+  224 AIRs, one trace-height constraint).
+
+## Method
+
+1. **Selection** ([select.py](select.py), seed 2026112201). It takes all 4,073 first-pass capped
+   units (3,674 live-row, 392 wall, 7 memory) and 598 first-pass successes:
+   - 100 drawn uniformly, to re-check rows;
+   - the 100 largest;
+   - 40 per rule-row decile.
+
+   That gives 4,671 units. The roughly 195 units measured in G4/G6 were re-recorded with the
+   rest rather than reused.
+2. **Pass 1** ([pass1.sh](pass1.sh)). `scripts/coverage.py` ran with 2,097,152 live rows,
+   3,072 MiB private memory per worker and 240 s, with 6 workers. The whole run sat in one
+   delegated-memory scope of 14 GiB and took 2,250 s. Results: 4,556 ok, 109 hit the 3 GiB cap,
+   and 15 workers exited. The exits were cgroup OOM kills of the shared 14 GiB scope, not the
+   units' own caps; see [Incidents](#incidents). The 15 were indices 3910, 3913, 4213, 4240,
+   4280, 16431, 16703, 18720, 45781, 45913, 49557, 49909, 50609, 51785 and 51995.
+3. **Pass 2** ([pass2.py](pass2.py), order in [pass2-order.json](pass2-order.json)). It took the
+   124 units that failed in pass 1, with 3679 and the six `recorder private-mib` units from
+   `count.json` first. The others were ordered by the number of names they block. The limits were
+   2^28 live rows, 12 GiB private memory and 900 s, one worker, in chunks of 4. It stopped at
+   the time limit after 44 units: 16 recorded and 28 hit 12 GiB. **80 were not attempted**; they
+   are listed below. The log is in [pass2-log.ndjson](pass2-log.ndjson).
+4. **Cost.** Each recorded certificate's unsplit singleton K trace (with its declaration imports)
+   was built by `census_cost` and summed as padded cells. That gives 4,551 measured units.
+   Certificates are kept zstd-compressed (18× smaller) under `target/census/*/certs/`.
+5. **Analysis** ([analyze.py](analyze.py), tables from [tables.py](tables.py)). It produced
+   [units.ndjson.gz](units.ndjson.gz), one row per admission unit (58,547), and
+   [summary.json](summary.json).
+
+The dependency graph is `syntactic-dependencies.json.gz` plus the replay imports measured in
+G4/G6. It is closed as in `--count-strict`: a unit is provable only if all its dependencies are.
+
+### Checks
+
+- **Reference replay.** Every certificate recorded as `ok` (all 4,556 + 16) was replayed by
+  `vlean_refcheck::check` inside the coverage worker. The worker requires the export root to equal
+  the importer's export tree of the unit's members, and every import core to be an importer core.
+  This covers the 30 largest and every other recorded unit. No replay was rejected.
+- **First-pass rows.** All 100 uniformly drawn first-pass units re-recorded with **identical rule
+  rows and export roots**. So did all 598 re-recorded first-pass units: 0 mismatches.
+
+## Distribution
+
+The percentiles below run over the 58,439 units that have a size: 4,551 measured, 53,876 reused
+from the first pass with extrapolated cells, and 12 recorded here with extrapolated cells.
+
+| | p50 | p90 | p99 | p99.9 | max |
+|---|---:|---:|---:|---:|---:|
+| Rule rows, all units | 1,029 | 11,065 | 180,616 | 584,051 | 4,333,934 |
+| Padded cells, all units | 3.77 M | 18.4 M | 58.7 M | 201 M | 1.92 G (extrapolated upper bound) |
+| Rule rows, 3,965 recorded first-pass capped units | 84,499 | 219,478 | 707,138 | 2,711,192 | 4,333,934 |
+| Padded cells, same units | 32.1 M | 62.5 M | 222 M | 864 M | 1.92 G (extrapolated upper bound) |
+
+In the cell percentiles over all units, the 53,876 reused first-pass units carry conservative
+extrapolated cells. Every one of them is at most 46.3 M cells (6.5 GiB). The largest measured
+first-pass-sized trace is 17.6 M cells.
+
+Recording in pass 1, for the 3,949 capped units it recorded:
+
+- median 1.2 s, p99 14.5 s, maximum 75.8 s;
+- sampled private peak: median 728 MiB, maximum 3,047 MiB.
+
+In pass 2, the recorded units took 38–233 s and peaked at 4.2–10.6 GiB.
+
+### Largest 30 units by padded cells
+
+In the anomaly-family column:
+
+- A, B and mem are emission artefacts (pending re-measurement).
+- C is genuinely large (still −41% for 4006 under the prototype).
+- A dash means the unit is not named in the diagnosis.
+
+The two-pass columns are "Prod. key fits" (stacked height 2^24, width 2048, interactions < p) and
+the brief's ceilings (stacked height 2^19 at l_skip 2, width 4096, interactions < 2^30).
+"Extrapolated" rows have no table data. A recorder peak is a sampled private peak. A trace-gen
+peak is the `census_cost` RSS for that single certificate.
+
+| # | Unit | Anomaly family | Name | Rule rows | Expressions | Padded cells | Cells | Est. K GiB | Tallest table (height) | Lifted interactions (l_skip 4) | Prod. key fits | 2^19×4096 stack fits | <2^30 interactions | Record s | Recorder peak MiB | Trace-gen peak MiB | Source |
+|---:|---:|---|---|---:|---:|---:|---|---:|---|---:|---|---|---|---:|---:|---:|---|
+| 1 | 29513 | – | `Char.succ?_eq` | 4,333,934 | – | 1,919,172,274 | extrapolated (upper) | 201.8 | – | – | – | – | – | 142.6 | 10,871 | OOM at 19 GiB scope | pass2 |
+| 2 | 21384 | – | `Char.ofOrdinal_ordinal` | 3,956,623 | – | 1,758,458,242 | extrapolated (upper) | 185.1 | – | – | – | – | – | 126.7 | 10,032 | OOM at 19 GiB scope | pass2 |
+| 3 | 25284 | – | `Char.ordinal_ofOrdinal` | 3,479,658 | – | 1,554,412,172 | extrapolated (upper) | 163.8 | – | – | – | – | – | 95.3 | 8,813 | OOM at 19 GiB scope | pass2 |
+| 4 | 42535 | C | `_private.Init.Data.Vector.Ex…ctor.extract_append._proof_1` | 2,704,420 | 1,276,947 | 863,661,436 | measured | 91.7 | expression-2 (2^21) | 322,028,272 | yes | **no** (height 2^21 > 2^19) | yes | 121.8 | 6,957 | 15,596 | pass2 |
+| 5 | 4411 | – | `_private.Init.Data.Array.Ext…ay.extract_append._proof_1_1` | 2,711,192 | 1,291,829 | 863,660,234 | measured | 91.7 | expression-2 (2^21) | 322,028,160 | yes | **no** | yes | 122.2 | 7,249 | 15,637 | pass2 |
+| 6 | 4414 | – | `_private.Init.Data.Array.Ext…ay.extract_append._proof_1_4` | 2,467,006 | 1,119,819 | 850,634,762 | measured | 90.4 | expression-2 (2^21) | 320,762,224 | yes | **no** | yes | 82.8 | 7,313 | 14,640 | pass2 |
+| 7 | 3679 | A | `_private.Init.Data.String.De…codeChar?.assemble₃._proof_5` | 2,455,939 | 1,064,112 | 789,680,776 | measured | 84.0 | expression-2 (2^21) | 313,800,928 | yes | **no** | yes | 60.7 | 6,240 | 14,304 | pass2 |
+| 8 | 21345 | – | `_private.Init.Data.Char.Ordi…ofOrdinal_ordinal._proof_1_4` | 1,192,882 | – | 556,092,823 | extrapolated (upper) | 59.7 | – | – | – | – | – | 22.2 | 3,047 | deferred | pass1 |
+| 9 | 4061 | – | `UInt8.toBitVec_eq_of_isUTF8ContinuationByte` | 1,171,888 | – | 546,692,460 | extrapolated (upper) | 58.7 | – | – | – | – | – | 75.8 | 3,025 | deferred | pass1 |
+| 10 | 4280 | B | `_private.Init.Data.String.De…_parseFirstByte_eq_threeMore` | 2,185,799 | 968,142 | 517,177,280 | measured | 55.6 | expression-2 (2^20) | 184,868,992 | yes | **no** | yes | 232.6 | 5,546 | 10,797 | pass2 |
+| 11 | 4413 | – | `_private.Init.Data.Array.Ext…ay.extract_append._proof_1_3` | 1,103,961 | – | 516,230,532 | extrapolated (upper) | 55.5 | – | – | – | – | – | 38.4 | 2,906 | stopped | pass1 |
+| 12 | 3910 | A | `_private.Init.Data.String.De…f8EncodeCharFast._proof_1_12` | 2,176,842 | 937,652 | 507,448,098 | measured | 54.6 | expression-2 (2^20) | 184,602,160 | yes | **no** | yes | 45.6 | 5,823 | 10,835 | pass2 |
+| 13 | 22540 | – | `_private.Init.Data.BitVec.Le…etMsbD_extractLsb._proof_1_3` | 1,078,851 | – | 504,951,250 | extrapolated (upper) | 54.3 | – | – | – | – | – | 25.8 | 2,733 | deferred | pass1 |
+| 14 | 3999 | C | `_private.Init.Data.Array.Ext…ct_append_extract._proof_1_1` | 2,077,859 | 1,004,871 | 503,983,210 | measured | 54.2 | expression-2 (2^20) | 174,388,352 | yes | **no** | yes | 116.3 | 5,651 | 10,665 | pass2 |
+| 15 | 22538 | – | `_private.Init.Data.BitVec.Le…etMsbD_extractLsb._proof_1_1` | 1,011,504 | – | 474,646,937 | extrapolated (upper) | 51.2 | – | – | – | – | – | 23.7 | 2,682 | deferred | pass1 |
+| 16 | 4213 | B | `_private.Init.Data.String.De…of_parseFirstByte_eq_twoMore` | 2,040,885 | 904,115 | 471,207,872 | measured | 50.8 | expression-2 (2^20) | 172,539,776 | yes | **no** | yes | 205.1 | 5,144 | 10,142 | pass2 |
+| 17 | 29500 | – | `_private.Init.Data.Char.Ordinal.0.Char.succ?_eq._proof_1_5` | 999,709 | – | 469,331,380 | extrapolated (upper) | 50.6 | – | – | – | – | – | 20.9 | 2,572 | deferred | pass1 |
+| 18 | 4400 | – | `_private.Init.Data.Array.Ext…y.extract_extract._proof_1_1` | 1,691,690 | 827,842 | 456,966,970 | measured | 49.3 | expression-2 (2^20) | 164,108,528 | yes | **no** | yes | 88.8 | 4,536 | 9,140 | pass2 |
+| 19 | 42372 | – | `_private.Init.Data.Int.DivMo….Int.add_one_tdiv._proof_1_1` | 970,328 | – | 456,079,550 | extrapolated (upper) | 49.2 | – | – | – | – | – | 40.8 | 2,562 | deferred | pass1 |
+| 20 | 29510 | – | `_private.Init.Data.Char.Ordinal.0.Char.succ?_eq._proof_1_9` | 1,490,208 | 661,815 | 453,318,994 | measured | 48.9 | expression-2 (2^20) | 167,711,728 | yes | **no** | yes | 37.9 | 4,262 | 8,314 | pass2 |
+| 21 | 4006 | C | `_private.Init.Data.Array.Ext…ct_append_extract._proof_1_3` | 1,620,532 | 755,355 | 448,830,282 | measured | 48.5 | expression-2 (2^20) | 164,459,920 | yes | **no** | yes | 74.8 | 5,203 | 8,790 | pass2 |
+| 22 | 4055 | B | `_private.Init.Data.String.De…of_parseFirstByte_eq_oneMore` | 1,751,301 | 776,142 | 447,090,624 | measured | 48.3 | expression-2 (2^20) | 166,465,408 | yes | **no** | yes | 152.0 | 4,683 | 9,064 | pass2 |
+| 23 | 29806 | – | `_private.Init.Data.Range.Lem…acy.Range.size_eq._proof_1_2` | 936,207 | – | 440,669,709 | extrapolated (upper) | 47.6 | – | – | – | – | – | 20.2 | 2,498 | deferred | pass1 |
+| 24 | 41057 | – | `_private.Init.Data.Vector.Ex…tor.extract_reverse._proof_1` | 890,711 | – | 420,087,668 | extrapolated (upper) | 45.5 | – | – | – | – | – | 31.1 | 2,309 | deferred | pass1 |
+| 25 | 3566 | – | `_private.Init.Data.Nat.Bitwi…_sub_succ_div_two._proof_1_1` | 823,084 | 373,824 | 237,457,428 | measured | 26.4 | expression-2 (2^19) | 83,847,152 | yes | yes (width 453) | yes | 14.5 | 2,100 | 4,493 | pass1 |
+| 26 | 11215 | – | `_private.Init.Data.String.Le…tf8Size_le_of_le._proof_1_16` | 804,012 | 343,407 | 231,110,816 | measured | 25.8 | expression-2 (2^19) | 86,033,296 | yes | yes (441) | yes | 16.3 | 2,306 | 4,397 | pass1 |
+| 27 | 11213 | – | `_private.Init.Data.String.Le…tf8Size_le_of_le._proof_1_15` | 767,034 | 326,815 | 231,105,584 | measured | 25.8 | expression-2 (2^19) | 86,032,864 | yes | yes (441) | yes | 15.3 | 2,030 | 4,273 | pass1 |
+| 28 | 4236 | – | `_private.Init.Data.String.De…utf8EncodeChar_eq._proof_1_9` | 744,456 | 316,481 | 230,916,172 | measured | 25.7 | expression-2 (2^19) | 86,004,560 | yes | yes (441) | yes | 16.1 | 1,895 | 4,197 | pass1 |
+| 29 | 3794 | – | `_private.Init.Data.String.De…Size_eq_three_iff._proof_1_5` | 735,185 | 312,199 | 230,913,408 | measured | 25.7 | expression-2 (2^19) | 86,003,536 | yes | yes (441) | yes | 14.5 | 1,873 | 4,165 | pass1 |
+| 30 | 3793 | – | `_private.Init.Data.String.De…Size_eq_three_iff._proof_1_4` | 730,322 | 310,035 | 230,912,780 | measured | 25.7 | expression-2 (2^19) | 86,003,536 | yes | yes (441) | yes | 14.6 | 1,862 | 4,149 | pass1 |
+
+The 12 extrapolated rows have no table data:
+
+- 8 pass-1 certificates were deferred because they needed more than the 4.5 GiB costing scope.
+- 1 (4413) was stopped at wrap-up.
+- 3 pass-2 costings (25284, 21384, 29513) were killed at 16.4–17.2 GiB RSS inside a 19 GiB
+  scope while the machine was over budget; see [Incidents](#incidents).
+
+The 2^24 rows-per-table ceiling is met everywhere.
+
+**Parameter ceilings.** These are measured on all 4,551 costed units.
+
+- **Production key:** every measured unit fits. The largest stacked width is 52 of 2048, the
+  largest lifted interaction count is 322 M (below p = 2.01 G), and no unit violates the trace
+  height constraint.
+- **Brief's ceilings** (stacked height 2^19, width 4096, interactions < 2^30, which are the
+  `test_system_params_small(2, 17, 3)` values in DESIGN.md §8): 12 measured units do not fit,
+  because one table is taller than 2^19. In all of them that table is `expression-2`, which is
+  248 columns wide and holds the expression store of more than 524,288 rows. The 12 are 3679,
+  3910, 3999, 4006, 4055, 4213, 4280, 4400, 4411, 4414, 29510 and 42535. Everything else
+  stacks into at most 453 of 4096 columns, and every unit stays below 2^30 interactions.
+- The ceiling that binds first is therefore **RAM**, not a parameter. Under the brief's
+  ceilings it is the 2^19 single-table height. Interactions run at about 0.37 per padded cell,
+  so 2^30 would be reached near 2.9 G cells.
+
+## Rows-to-cells relation (independent of the artefact)
+
+The relation was fitted by least squares in log space, padded cells = e^a · rows^b, on the
+measured units.
+
+- **Large units:** 1,596 measured units with at least 100,000 rule rows, from 100 k to
+  2.71 M rows.
+  - Fit: a = 6.2205, b = 0.9602, so roughly linear.
+  - Residuals: p5 −0.18, median −0.02, p95 +0.19, maximum +0.48 in natural-log units.
+  - Cells per row: minimum 230, median 308, maximum 514.
+  - This fit with its maximum residual gives the upper bounds used for the 12 extrapolated
+    recorded units. For 3.48–4.33 M rows the central values are 0.96–1.19 G cells.
+- **First-pass-sized units:** 928 measured units of at most 33,046 rows. A separate fit with its
+  maximum residual gives the conservative cells assigned to the 53,876 reused first-pass units.
+  Their largest assigned value is 46.3 M cells; the largest measured first-pass-sized trace is
+  17.6 M.
+- **Small certificates** are dominated by fixed tables. The smallest trace is 148,642 cells at
+  13 rows, and the median over all measured units is 364 cells per row.
+
+The extrapolation range of this relation is modest:
+
+- The large fit spans 100 k–2.71 M rows.
+- The three Char.Ordinal units at 3.5–4.3 M rows extrapolate it by up to 1.6× in rows.
+- The first-pass extrapolation stays inside its measured row range.
+
+## Cells-to-RAM estimate
+
+Model used so far for one K proof: **RAM ≈ 1,700 MiB + 112 bytes × padded cells**, so one GiB of
+prover memory carries about 9.36 M cells. It was calibrated on K workers up to about 80 M cells:
+
+- 2,345 MiB measured against 3,276 MiB predicted;
+- 7,470 MiB measured against 7,230 MiB predicted;
+- across the G4 plans, the peak minus the estimate ranged from −1,661 to +786 MiB.
+
+**This census extrapolates the model beyond its calibrated range:**
+
+- 3679 at 790 M cells and 42535 at 864 M cells are **10–11× beyond** it;
+- the extrapolated Char.Ordinal upper bound of 1.92 G cells is **24× beyond** it.
+
+No K proof was run above 80 M cells. The optional calibration proof was skipped on the
+coordinator's instruction. [`census_prove`](../../../crates/vlean-plan/examples/census_prove.rs)
+is ready for it (see below).
+
+Trace generation alone, without proving, peaked at 16.7–24.0 bytes per padded cell (median 19.3)
+on the 251 traces above 100 M cells: 15.6 GiB for 42535. So a prover needs at least that before
+the proving system's own memory, which the 112 bytes per cell is meant to cover.
+
+## RAM thresholds
+
+The cell capacity is (RAM − 1,700 MiB) / 112 B. RAM is the memory available to one K worker, in
+GiB.
+
+### As measured
+
+Every unrecorded unit blocks its dependants.
+
+| Prover RAM (GiB) | K cell capacity | Largest unit that fits whole (rows / cells) | Units fit whole | Names fit whole | Names provable after dependency closure | Units over RAM | Units never recorded | Names blocked only by a dependency |
+|---:|---:|---|---:|---:|---:|---:|---:|---:|
+| 30 | 271,693,531 | 3566 (823,084 / 237,457,428) | 58,415 | 59,847 | 55,982 | 24 | 108 | 3,865 |
+| 64 | 597,650,870 | 21345 (1,192,882 / 556,092,823 extrapolated) | 58,432 | 59,864 | 56,020 | 7 | 108 | 3,844 |
+| 128 | 1,211,217,627 | 42535 (2,704,420 / 863,661,436) | 58,436 | 59,868 | 56,050 | 3 | 108 | 3,818 |
+| 192 | 1,824,784,384 | 21384 (3,956,623 / 1,758,458,242 extrapolated upper) | 58,438 | 59,870 | 56,050 | 1 (29513, upper bound 201.8 GiB) | 108 | 3,820 |
+| 256 | 2,438,351,140 | 29513 (4,333,934 / 1,919,172,274 extrapolated upper) | 58,439 | 59,871 | 56,050 | 0 | 108 | 3,821 |
+| 512 | 4,892,618,166 | 29513 | 58,439 | 59,871 | 56,050 | 0 | 108 | 3,821 |
+
+The units over RAM at each threshold:
+
+- **30 GiB:** 3679, 3910, 3999, 4006, 4055, 4061, 4213, 4280, 4400, 4411, 4413, 4414, 21345,
+  21384, 22538, 22540, 25284, 29500, 29510, 29513, 29806, 41057, 42372 and 42535.
+- **64 GiB:** 3679, 4411, 4414, 21384, 25284, 29513 and 42535.
+- **128 GiB:** 21384, 25284 and 29513.
+- **192 GiB:** 29513, at its upper bound.
+
+At the central extrapolation all three of 21384, 25284 and 29513 fit at 128 GiB. The plateau at
+56,050 names is set by the 108 unrecorded units, not by RAM. With these data, 99% and 99.9% of
+names cannot be reached at any RAM.
+
+### Artefact set aside
+
+Here the 14 artefact units (families A, B and mem) and all 108 unrecorded units are pending
+re-measurement. They are treated as non-blocking in the closure and excluded from the "fit
+whole" counts. In this table, "names provable" includes the names whose closure contains a
+pending unit, so those counts are conditional.
+
+| Prover RAM (GiB) | Largest non-pending unit that fits whole (rows / cells) | Non-pending units fit whole | Names provable after closure | of which depend on a pending unit | Names provable with no pending unit in the closure | Non-pending units over RAM |
+|---:|---|---:|---:|---:|---:|---:|
+| 30 | 3566 (823,084 / 237,457,428) | 58,415 | 56,345 | 363 | 55,982 | 19 |
+| 64 | 21345 (1,192,882 / 556,092,823 extrapolated) | 58,428 | 56,658 | 643 | 56,015 | 6 |
+| 128 | 42535 (2,704,420 / 863,661,436) | 58,431 | 59,944 | 3,900 | 56,044 | 3 |
+| 192 | 21384 (3,956,623 / 1,758,458,242 extrapolated upper) | 58,433 | 59,960 | 3,916 | 56,044 | 1 |
+| 256 | 29513 (4,333,934 / 1,919,172,274 extrapolated upper) | 58,434 | 59,979 | 3,935 | 56,044 | 0 |
+| 512 | 29513 | 58,434 | 59,979 | 3,935 | 56,044 | 0 |
+
+The RAM needed for 99% and for 99.9% of names in this case is 93,949 MiB, or **91.7 GiB**. That
+is set by 42535 and 4411/4414 at their measured sizes. The RAM needed for all names is set by
+29513: 202 GiB at the upper bound, 125 GiB at the central value.
+
+The three Char.Ordinal units (29513, 21384, 25284) and 4400, 4411, 4414 and 29510 were recorded
+here at 1.5–4.3 M rows but are not named in the diagnosis. They come from the same recorder and
+show the same multi-million-row pattern. The Array/Vector `extract` units look like family C (the
+genuinely large one). Whether the Char.Ordinal ones are artefacts is **not determined**. I
+expect the repeated census to settle it; this is a hypothesis.
+
+## Units that could not be recorded
+
+There are 108 such units.
+
+**28 attempted in pass 2, all of which exhausted the 12 GiB private-memory cap.** It took
+35–57 s, or about 480 s for 4240 and 4312. The limiting operation was emission: the recorder
+retains the derivation in memory, and none reached the 2^28 live-row or 900 s limits. At the
+2.6–2.7 KB per retained row seen on the recorded giants, 12 GiB corresponds to at least about
+4.5 M rows when killed. That is an estimate. Together the 28 block **3,771 names** (union of their
+dependency closures).
+
+- Nine are diagnosed "mem" units, which the prototype emits at 35k–105k rows: 3657, 3675, 3676,
+  3680, 3686, 3913, 4232, 4312 and 45316.
+- The other 19 are in the same failure class but not diagnosed: 3595, 3660, 3695, 3818, 3820,
+  3827, 3914, 3917, 4240, 4297, 4299, 4304, 4307, 4311, 11218, 16146, 21332, 29501 and 29506.
+
+| Unit | Pass 1 | Pass 2 | Names blocked (unit and downstream) |
+|---:|---|---|---:|
+| 3675, 3676, 3680 | 3 GiB after 9–11 s | 12 GiB after 38–45 s | 3,576 each |
+| 3686, 3695 | 3 GiB after 9–10 s | 12 GiB after 39–40 s | 3,575 each |
+| 3657, 3660 | 3 GiB after 9–10 s | 12 GiB after 40 s | 3,574 each |
+| 3595 | 3 GiB after 10 s | 12 GiB after 36 s | 3,570 |
+| others | see `summary.json` → `blocked` | | 1–3,569 |
+
+The blocking sets overlap almost completely: they sit in one chain of `utf8DecodeChar?` /
+`utf8EncodeChar` lemmas.
+
+**80 pass-2 units were not attempted** because of the time limit. All of them exhausted 3 GiB in
+pass 1, or were OOM-killed in the shared scope (16431, 16703, 18720, 45781, 45913, 49557, 49909,
+50609, 51785, 51995). Together they block **211 names**. In pass-2 order:
+
+11220, 11221, 11358, 11294, 21411, 16703, 18080, 26869, 11427, 29300, 29301, 18720, 22351, 37858,
+46374, 22541, 29062, 36196, 45913, 49521, 50247, 51566, 53461, 55057, 23394, 25845, 25846, 34463,
+39924, 41059, 43051, 46049, 46416, 48690, 49524, 49525, 49940, 50406, 52556, 53939, 54512, 54513,
+56188, 56417, 57851, 13812, 16431, 17315, 27525, 27875, 30375, 30574, 36076, 37340, 37486, 38375,
+38568, 39789, 40750, 40973, 42993, 45061, 45781, 47321, 47561, 48577, 49557, 49909, 50609, 51165,
+51785, 51995, 52643, 53004, 53151, 54827, 55627, 56958, 57639, 57956.
+
+The full per-unit list with attempts and names blocked is `summary.json` → `blocked`.
+
+## Incidents
+
+- **The pass-1 scope hit its 14 GiB limit**, with at least 2 OOM kills reported and 15 `worker-exit`
+  rows. Six workers at up to 3 GiB each do not fit on this machine, because only about 20 GB of
+  RAM was free: `/tmp` (tmpfs) holds 8.1 GB of old session scratch. Those 15 units went to pass 2.
+- **Disk.** Uncompressed certificates briefly reached 30 GB, with 22 GB of disk left. The cost
+  consumer was changed to compress each certificate on arrival and decompress only the batch it
+  costs.
+- **Memory over budget (my error).** Around 23:40–23:50, pass 2 costed its 3.5–4.3 M-row
+  certificates in a 19 GiB scope while the pass-1 large-certificate consumer (4.5 GiB scope) was
+  still running. Machine use reached about 29 GB, above the 26 GB limit of the brief. Those three
+  costings were killed (25284, 21384, 29513), and the coordinator stopped the run.
+
+## How to rerun
+
+These steps run from `/root/vlean` after the recorder fix. Scratch goes under `target/census/`, a
+new directory per run. The scripts here hard-code `ROOT=/root/vlean` and
+`target/census/<pass>/...`.
+
+```sh
+# 0. Build (bounded)
+systemd-run --scope -q -p MemoryMax=16G -p MemorySwapMax=0 env CARGO_BUILD_JOBS=8 \
+  cargo build --locked --release --bins -p vlean-coverage -p vlean-plan -p vlean-refcheck
+systemd-run --scope -q -p MemoryMax=16G -p MemorySwapMax=0 env CARGO_BUILD_JOBS=8 \
+  cargo build --locked --release -p vlean-plan --example census_cost --example census_prove
+mkdir -p target/census/scripts && cp docs/reports/init-row-census/*.py docs/reports/init-row-census/*.sh target/census/scripts/
+
+# 1. Selection (writes target/census/pass1.json and selection.json)
+python3 target/census/scripts/select.py
+
+# 2. Pass 1, recording only (2,097,152 live rows, 3,072 MiB, 240 s). Use --jobs 4 and
+#    MemoryMax=14G on this host. Six workers overflowed the scope here.
+target/census/scripts/pass1.sh          # edit --jobs first; writes target/census/pass1/DONE
+
+# 3. Costing of small certificates while pass 1 records (6 shards x 2 threads, each <=3.5 GiB,
+#    certificates above 60 MB deferred; every certificate is compressed on arrival)
+target/census/scripts/consumers.sh target/census/pass1 6 2 3500 60000000
+
+# 4. After pass 1 has finished (nothing else running), cost the deferred large certificates
+#    one at a time with enough memory (about 19 B per padded cell; 1 M rows needs about 9 GiB):
+CENSUS_THREADS=8 python3 target/census/scripts/consume.py target/census/pass1/certs \
+  target/census/pass1/costs.ndjson --retry-deferred --memory-mib 18432 \
+  --max-bytes 1000000000000 --single-bytes 0
+
+# 5. Pass 2: units that hit a pass-1 limit, one at a time (12 GiB, 900 s, 2^28 live rows). Build
+#    target/census/pass2.json (ordered list) as described above, then
+python3 target/census/scripts/pass2.py target/census/pass2 target/census/pass2.json --chunk 4 \
+  --stop-at "$(date -d '+90 min' +%s)" > target/census/pass2.log
+#    pass2.py costs each certificate after its chunk with --cost-mib 19456. Run nothing else
+#    meanwhile.
+
+# 6. Analysis and tables
+python3 target/census/scripts/analyze.py docs/reports/init-row-census
+python3 target/census/scripts/tables.py docs/reports/init-row-census
+
+# Optional calibration proof of one large unsplit trace (prediction 1,700 MiB + 112 B/cell):
+zstd -d target/census/pass1/certs/26605.bin.zst -o target/census/calib-26605.bin
+/usr/bin/time -f '%M KiB %e s' systemd-run --scope -q -p MemoryMax=19G -p MemorySwapMax=0 \
+  target/release/examples/census_prove target/census/calib-26605.bin
+```
+
+Memory guidance for staying under 26 GB:
+
+- Never cost a certificate above about 60 MB (about 250 k rows) while recordings run.
+- `census_cost` peaks at about 19 bytes per padded cell: 15.6 GiB at 864 M cells, and more than
+  17 GiB for the 3.5–4.3 M-row certificates at 8ebaed1.
+- The pass-2 recorder needs 12 GiB plus a loader of about 0.5 GiB.
+- `/tmp` holds 8 GB of RAM in tmpfs; clearing it gives the run more headroom.
+
+With the fixed recorder most certificates should be 30–45% smaller, so costing memory falls in
+proportion.
+
+Analysis changes for the rerun:
+
+- update `ANOMALY` in `analyze.py`, or empty it, once the diagnosis no longer applies;
+- `PASSES` lists the pass directories, and later passes override earlier ones per unit.
+
+## Files
+
+| Path | Contents |
+|---|---|
+| [units.ndjson.gz](units.ndjson.gz) | One row per admission unit (58,547). |
+| [summary.json](summary.json) | Percentiles, fits, both threshold tables, top 30, the blocked list, pass-2 attempts and not-attempted. |
+| [selection.json](selection.json), [pass2-order.json](pass2-order.json) | Unit selections. |
+| [pass1-scan-summary.json](pass1-scan-summary.json), [pass2-log.ndjson](pass2-log.ndjson) | Raw run summaries. |
+| `select.py`, `pass1.sh`, `consume.py`, `consumers.sh`, `pass2.py`, `analyze.py`, `tables.py` | The scripts. |
+| `target/census/` (not committed) | Compressed certificates (pass 1 7.0 GB including one 224 MB duplicate, pass 2 0.5 GB), the raw scans and the cost NDJSON. |
+
+The fields of each `units.ndjson.gz` row are:
+
+- index, name, kind, members;
+- first-pass class;
+- rows source (`measured pass1`, `measured pass2/cNNN`, `reused first pass` or `not recorded`);
+- recorder class, rule rows, store rows, record and emit seconds, sampled recorder peak;
+- replay status;
+- padded cells and their source (`measured` or `extrapolated (…)`);
+- for measured units: expressions, declaration imports, tallest table and height, lifted
+  interactions, stacked width and the ceiling checks;
+- estimated K MiB, closure K MiB for both variants, and whether the closure contains a pending
+  unit;
+- the row-anomaly family, where named;
+- all recording attempts.
+
+### Suggested removals
+
+I did not delete these.
+
+- `target/census/pass1/certs/4413.bin`, a 224 MB uncompressed duplicate of `4413.bin.zst` left by
+  the stopped consumer.
+- `target/census/analysis-test/`, a preview of the analysis.
+- `target/census/pass1/batch*.list` and `*.time`, temporary.
+- `/tmp/claude-0/-root-vlean/*` session scratch directories of earlier sessions, 6.2 GB in tmpfs
+  (RAM).
+- `target/census/*/certs/` once the certificates have been regenerated with the fixed recorder:
+  about 7 GB.

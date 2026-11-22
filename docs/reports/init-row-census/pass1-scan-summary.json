@@ -1,0 +1,429 @@
+{
+  "schema": 2,
+  "shard_index": 0,
+  "shard_count": 1,
+  "working_set_mib": 20480,
+  "cgroup_limit_bytes": "15032385536",
+  "command": "python3 scripts/coverage.py target/c3-native-init.ndjson target/census/pass1/scan --indices target/census/pass1.json --keep target/census/pass1/certs --max-rows 2097152 --private-mib 3072 --seconds 240 --jobs 6 --working-set-mib 20480 --delegated-memory",
+  "commit": "aadb343eff66fb848df6aabcb0b5833cf40610a5",
+  "dirty": false,
+  "load_start": [
+    0.5537109375,
+    0.99462890625,
+    0.5869140625
+  ],
+  "load_end": [
+    8.20654296875,
+    10.92333984375,
+    10.2412109375
+  ],
+  "input_sha256": "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba",
+  "declarations": 4680,
+  "units": 4671,
+  "classes": {
+    "ok": 4556,
+    "uncovered": 0,
+    "recorder-defect": 0,
+    "replay-reject": 0,
+    "resource-limit": 109,
+    "kernel-reject": 0,
+    "not-attempted": 15,
+    "air-reject": 0
+  },
+  "unit_classes": {
+    "ok": 4547,
+    "uncovered": 0,
+    "recorder-defect": 0,
+    "replay-reject": 0,
+    "resource-limit": 109,
+    "kernel-reject": 0,
+    "not-attempted": 15,
+    "air-reject": 0
+  },
+  "sub_classes": {
+    "ok": 4556,
+    "private-mib": 109,
+    "worker-exit": 15
+  },
+  "refused_steps": {},
+  "observed_steps": {
+    "ok": {
+      "beq": 3414,
+      "Nat.succ": 3558,
+      "mul": 3046,
+      "gcd": 3153,
+      "sub": 3300,
+      "pow": 145,
+      "div": 224,
+      "mod": 81,
+      "lor": 10,
+      "shiftLeft": 11,
+      "land": 46,
+      "shiftRight": 47,
+      "quotient-reduction": 15,
+      "string-projection-major": 1
+    },
+    "resource-limit": {
+      "Nat.succ": 88,
+      "beq": 70,
+      "gcd": 65,
+      "mul": 83,
+      "sub": 86,
+      "div": 17,
+      "pow": 49,
+      "mod": 23,
+      "shiftRight": 1,
+      "land": 1,
+      "lor": 1,
+      "shiftLeft": 1
+    },
+    "not-attempted": {
+      "Nat.succ": 6,
+      "beq": 2,
+      "div": 1,
+      "gcd": 2,
+      "mul": 3,
+      "pow": 4,
+      "sub": 5,
+      "mod": 3
+    }
+  },
+  "theorem_unfold_names": [],
+  "examples": {
+    "ok": [
+      "Nat.isValidChar",
+      "HAdd",
+      "HAdd.mk",
+      "HAdd.rec",
+      "HMul.hMul",
+      "List.get.match_1",
+      "PSigma.casesOn",
+      "and_self",
+      "and_false",
+      "Nat.succ_add",
+      "Nat.zero_lt_of_ne_zero",
+      "Int.mul_add",
+      "Nat.add_le_add_right",
+      "Int.add_mul_ediv_right",
+      "Int.emod_add_mul_ediv",
+      "Int.mul_nonpos_of_nonneg_of_nonpos",
+      "Lean.Omega.IntList.mul_distrib_left",
+      "Lean.Omega.Constraint.add_sat",
+      "LawfulGetElem.getElem?_def",
+      "Lean.Omega.IntList.dot_set_left"
+    ],
+    "private-mib": [
+      "_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.assemble\u2081._proof_2",
+      "_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.assemble\u2082._proof_1",
+      "_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.assemble\u2082._proof_2",
+      "_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.assemble\u2083._proof_3",
+      "_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.assemble\u2083._proof_4",
+      "_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.assemble\u2083._proof_5",
+      "_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.assemble\u2083._proof_6",
+      "_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.assemble\u2084._proof_3",
+      "_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.assemble\u2084._proof_4",
+      "_private.Init.Data.String.Decode.0.Char.utf8Size_eq_four_iff._proof_1_4",
+      "_private.Init.Data.String.Decode.0.Char.utf8Size_eq_four_iff._proof_1_5",
+      "_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.le_val_assemble\u2084._proof_1_4",
+      "_private.Init.Data.String.Decode.0.String.utf8EncodeChar_eq_utf8EncodeCharFast._proof_1_16",
+      "String.utf8EncodeChar_eq_utf8EncodeCharFast",
+      "_private.Init.Data.Array.Extract.0.Array.extract_append_extract._proof_1_1",
+      "_private.Init.Data.Array.Extract.0.Array.extract_append_extract._proof_1_3",
+      "_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.toBitVec_eq_of_parseFirstByte_eq_oneMore",
+      "_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.assemble\u2083_eq_some_of_toBitVec._proof_1_8",
+      "_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.assemble\u2084_eq_some_of_toBitVec._proof_1_2",
+      "_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.assemble\u2084_eq_some_of_toBitVec._proof_1_8"
+    ],
+    "worker-exit": [
+      "_private.Init.Data.String.Decode.0.String.utf8EncodeChar_eq_utf8EncodeCharFast._proof_1_12",
+      "_private.Init.Data.String.Decode.0.String.utf8EncodeChar_eq_utf8EncodeCharFast._proof_1_15",
+      "_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.toBitVec_eq_of_parseFirstByte_eq_twoMore",
+      "_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.assemble\u2083_eq_some_iff_utf8EncodeChar_eq",
+      "_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.toBitVec_eq_of_parseFirstByte_eq_threeMore",
+      "Lean.Grind.instIsCharPInt64HPowNatOfNat",
+      "Char.toUpper._proof_1",
+      "_private.Init.Data.Range.Polymorphic.SInt.0.Int32.instRxcHasSize_eq",
+      "UInt16.toInt16_not",
+      "_private.Init.Data.Range.Polymorphic.SInt.0.Int32.instRxiHasSize_eq",
+      "USize.toBitVec32_not",
+      "UInt16.ofBitVec_not",
+      "Int64.ofBitVec_not",
+      "UInt64.ofBitVec_not",
+      "Int32.toUInt32_not"
+    ]
+  },
+  "native_checked": 4680,
+  "needs_theorem_unfolding": 0,
+  "workers": 6,
+  "rule_rows": {
+    "median": 73393,
+    "p99": 579662,
+    "maximum": 1192882
+  },
+  "largest_store_rows": {
+    "median": 37670,
+    "p99": 267224,
+    "maximum": 520112
+  },
+  "largest_units": [
+    {
+      "name": "_private.Init.Data.Char.Ordinal.0.Char.ofOrdinal_ordinal._proof_1_4",
+      "rule_rows": 1192882,
+      "largest_store": 517869
+    },
+    {
+      "name": "UInt8.toBitVec_eq_of_isUTF8ContinuationByte",
+      "rule_rows": 1171888,
+      "largest_store": 520112
+    },
+    {
+      "name": "_private.Init.Data.Array.Extract.0.Array.extract_append._proof_1_3",
+      "rule_rows": 1103961,
+      "largest_store": 510505
+    },
+    {
+      "name": "_private.Init.Data.BitVec.Lemmas.0.BitVec.getMsbD_extractLsb._proof_1_3",
+      "rule_rows": 1078851,
+      "largest_store": 491003
+    },
+    {
+      "name": "_private.Init.Data.BitVec.Lemmas.0.BitVec.getMsbD_extractLsb._proof_1_1",
+      "rule_rows": 1011504,
+      "largest_store": 462464
+    },
+    {
+      "name": "_private.Init.Data.Char.Ordinal.0.Char.succ?_eq._proof_1_5",
+      "rule_rows": 999709,
+      "largest_store": 420833
+    },
+    {
+      "name": "_private.Init.Data.Int.DivMod.Lemmas.0.Int.add_one_tdiv._proof_1_1",
+      "rule_rows": 970328,
+      "largest_store": 474087
+    },
+    {
+      "name": "_private.Init.Data.Range.Lemmas.0.Std.Legacy.Range.size_eq._proof_1_2",
+      "rule_rows": 936207,
+      "largest_store": 423234
+    },
+    {
+      "name": "_private.Init.Data.Vector.Extract.0.Vector.extract_reverse._proof_1",
+      "rule_rows": 890711,
+      "largest_store": 418462
+    },
+    {
+      "name": "_private.Init.Data.Array.Extract.0.Array.reverse_extract._proof_1_3",
+      "rule_rows": 823653,
+      "largest_store": 379574
+    },
+    {
+      "name": "_private.Init.Data.Nat.Bitwise.Lemmas.0.Nat.two_pow_succ_sub_succ_div_two._proof_1_1",
+      "rule_rows": 823084,
+      "largest_store": 373824
+    },
+    {
+      "name": "_private.Init.Data.String.Lemmas.Decode.0.Char.utf8Size_le_of_le._proof_1_16",
+      "rule_rows": 804012,
+      "largest_store": 343407
+    },
+    {
+      "name": "_private.Init.Data.Array.Extract.0.Array.extract_append._proof_1_2",
+      "rule_rows": 779797,
+      "largest_store": 358736
+    },
+    {
+      "name": "_private.Init.Data.List.ToArray.0.List.insertIdx_toArray._proof_1_8",
+      "rule_rows": 777733,
+      "largest_store": 360965
+    },
+    {
+      "name": "_private.Init.Data.String.Lemmas.Decode.0.Char.utf8Size_le_of_le._proof_1_15",
+      "rule_rows": 767034,
+      "largest_store": 326815
+    },
+    {
+      "name": "_private.Init.Data.Vector.Extract.0.Vector.extract_sub_one._proof_1",
+      "rule_rows": 750169,
+      "largest_store": 346793
+    },
+    {
+      "name": "_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.assemble\u2083_eq_some_iff_utf8EncodeChar_eq._proof_1_9",
+      "rule_rows": 744456,
+      "largest_store": 316481
+    },
+    {
+      "name": "_private.Init.Data.Char.Ordinal.0.Char.val_ofOrdinal._proof_1_5",
+      "rule_rows": 739226,
+      "largest_store": 291102
+    },
+    {
+      "name": "_private.Init.Data.String.Decode.0.Char.utf8Size_eq_three_iff._proof_1_5",
+      "rule_rows": 735185,
+      "largest_store": 312199
+    },
+    {
+      "name": "_private.Init.Data.Array.Extract.0.Array.extract_sub_one._proof_1_1",
+      "rule_rows": 733702,
+      "largest_store": 341469
+    },
+    {
+      "name": "_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.assemble\u2083_eq_some_of_toBitVec._proof_1_2",
+      "rule_rows": 733356,
+      "largest_store": 311509
+    },
+    {
+      "name": "_private.Init.Data.String.Decode.0.Char.utf8Size_eq_three_iff._proof_1_4",
+      "rule_rows": 730322,
+      "largest_store": 310035
+    },
+    {
+      "name": "_private.Init.Data.List.Sort.Lemmas.0.List.MergeSort.Internal.splitInTwo_cons_cons_zipIdx_snd._proof_1_3",
+      "rule_rows": 722230,
+      "largest_store": 329341
+    },
+    {
+      "name": "_private.Init.Data.Array.Extract.0.Array.extract_append_extract._proof_1_2",
+      "rule_rows": 719851,
+      "largest_store": 337592
+    },
+    {
+      "name": "_private.Init.Data.BitVec.Bitblast.0.BitVec.addRecAux_eq_of._proof_1_13",
+      "rule_rows": 707138,
+      "largest_store": 320968
+    },
+    {
+      "name": "_private.Init.Data.BitVec.Bitblast.0.BitVec.addRecAux_eq_of._proof_1_23",
+      "rule_rows": 696168,
+      "largest_store": 316016
+    },
+    {
+      "name": "_private.Init.Data.BitVec.Bitblast.0.BitVec.addRecAux_eq_of._proof_1_14",
+      "rule_rows": 695711,
+      "largest_store": 315901
+    },
+    {
+      "name": "_private.Init.Data.Char.Ordinal.0.Char.ofOrdinal_ordinal._proof_1_2",
+      "rule_rows": 689673,
+      "largest_store": 288890
+    },
+    {
+      "name": "_private.Init.Data.BitVec.Bootstrap.0.BitVec.setWidth_neg_of_le._proof_1_4",
+      "rule_rows": 688095,
+      "largest_store": 311755
+    },
+    {
+      "name": "Char.val_ofOrdinal",
+      "rule_rows": 688017,
+      "largest_store": 287957
+    },
+    {
+      "name": "Char.ofOrdinal._proof_8",
+      "rule_rows": 688006,
+      "largest_store": 287936
+    },
+    {
+      "name": "Char.ofOrdinal._proof_6",
+      "rule_rows": 687780,
+      "largest_store": 287807
+    },
+    {
+      "name": "_private.Init.Data.BitVec.Bitblast.0.BitVec.lawful_divSubtractShift._proof_1_11",
+      "rule_rows": 672298,
+      "largest_store": 304770
+    },
+    {
+      "name": "_private.Init.Data.BitVec.Bitblast.0.BitVec.addRecAux_eq_of._proof_1_26",
+      "rule_rows": 652763,
+      "largest_store": 295826
+    },
+    {
+      "name": "_private.Init.Data.BitVec.Bitblast.0.BitVec.addRecAux_eq_of._proof_1_24",
+      "rule_rows": 647448,
+      "largest_store": 294092
+    },
+    {
+      "name": "_private.Init.Data.BitVec.Bitblast.0.BitVec.addRecAux_eq_of._proof_1_18",
+      "rule_rows": 615212,
+      "largest_store": 278911
+    },
+    {
+      "name": "_private.Init.Data.Dyadic.Basic.0.Dyadic.toRat_add._proof_1_15",
+      "rule_rows": 611248,
+      "largest_store": 283957
+    },
+    {
+      "name": "_private.Init.Data.Nat.Lemmas.0.Nat.sub_max_sub_left._proof_1_1",
+      "rule_rows": 609092,
+      "largest_store": 294385
+    },
+    {
+      "name": "_private.Init.Data.Dyadic.Basic.0.Dyadic.toRat_mul._proof_1_6",
+      "rule_rows": 604644,
+      "largest_store": 288199
+    },
+    {
+      "name": "_private.Init.Data.BitVec.Lemmas.0.BitVec.getMsbD_extractLsb'._proof_1_3",
+      "rule_rows": 595134,
+      "largest_store": 271924
+    },
+    {
+      "name": "_private.Init.Data.Vector.Extract.0.Vector.push_extract_getElem._proof_1",
+      "rule_rows": 592196,
+      "largest_store": 275233
+    },
+    {
+      "name": "_private.Init.Data.List.Nat.Count.0.List.countP_set._proof_1_2",
+      "rule_rows": 587636,
+      "largest_store": 268702
+    },
+    {
+      "name": "_private.Init.Data.Array.Extract.0.Array.push_extract_getElem._proof_1_1",
+      "rule_rows": 584651,
+      "largest_store": 273652
+    },
+    {
+      "name": "_private.Init.Data.String.Lemmas.Pattern.String.ForwardSearcher.0.String.Slice.Pattern.Model.ForwardSliceSearcher.PartialMatch.partialMatch_of_le._proof_1_5",
+      "rule_rows": 584051,
+      "largest_store": 267224
+    },
+    {
+      "name": "_private.Init.GrindInstances.Ring.Fin.0.Lean.Grind.Fin.neg_mul._proof_1_5",
+      "rule_rows": 582737,
+      "largest_store": 265063
+    },
+    {
+      "name": "_private.Init.Data.Array.Lemmas.0.Array.getElem_ofFn_go._proof_1_6",
+      "rule_rows": 579662,
+      "largest_store": 265827
+    },
+    {
+      "name": "_private.Init.Data.BitVec.Lemmas.0.BitVec.extractLsb_flattenList._proof_1_5",
+      "rule_rows": 576706,
+      "largest_store": 261557
+    },
+    {
+      "name": "_private.Init.Data.ByteArray.Lemmas.0.ByteArray.extract_eq_extract_iff_getElem._proof_1_5",
+      "rule_rows": 576325,
+      "largest_store": 265283
+    },
+    {
+      "name": "_private.Init.Data.List.Sort.Impl.0.List.MergeSort.Internal.mergeSortTR\u2082_run_eq_mergeSort._mutual",
+      "rule_rows": 571314,
+      "largest_store": 266937
+    },
+    {
+      "name": "_private.Init.Data.Nat.Lemmas.0.Nat.sub_min_sub_left._proof_1_1",
+      "rule_rows": 569178,
+      "largest_store": 275142
+    }
+  ],
+  "wall_seconds": 2249.964,
+  "load_seconds": 15.719,
+  "peak_memory_bytes": 15032385536,
+  "memory_method": "cgroup memory.peak including charged cache and kernel memory",
+  "caps": {
+    "live_rows": 2097152,
+    "wall_seconds": 240,
+    "private_mib": 3072
+  }
+}
