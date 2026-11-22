@@ -380,6 +380,53 @@ fn estimate_units(path: &Path, records: &Coverage, budget: Budget) -> Result<Vec
     units(&meta, &cores, &groups, records, budget)
 }
 
+fn importer_entry(meta: &Import, i: usize) -> Entry {
+    let d = &meta.decls[i];
+    let mut axioms = meta.axiom_sets[d.axioms as usize]
+        .iter()
+        .map(|&j| h::to_u32s(&meta.decls[j as usize].address))
+        .collect::<Vec<_>>();
+    axioms.sort_unstable();
+    Entry {
+        name: meta.name_string(d.name),
+        address: h::to_u32s(&d.address),
+        info: h::to_u32s(&d.info),
+        axioms,
+    }
+}
+
+pub(super) fn recorded_entries(
+    input: &Path,
+    index: usize,
+    checked: &vlean_refcheck::CheckedBatch,
+) -> Result<(Vec<(Entry, String)>, Entry)> {
+    let s = Source::new(input)?;
+    s.check_exports(&[index], checked.exports.iter().map(core))?;
+    let lookup: HashMap<_, _> = s
+        .cores
+        .iter()
+        .enumerate()
+        .map(|(i, &core)| (core, i))
+        .collect();
+    let resolve = |c: &vlean_refcheck::Core| -> Result<Entry> {
+        let i = *lookup
+            .get(&core(c))
+            .ok_or_eyre("recorded declaration absent from importer")?;
+        let e = importer_entry(&s.meta, i);
+        ensure!(
+            e.payload()?.map(|x| h::to_u32s(&x)) == [c.address, c.info, c.axioms],
+            "importer triple mismatch"
+        );
+        Ok(e)
+    };
+    let assumptions = checked
+        .imports
+        .iter()
+        .map(|c| Ok((resolve(c)?, "recorded declaration import".into())))
+        .collect::<Result<_>>()?;
+    Ok((assumptions, resolve(&checked.exports[0])?))
+}
+
 fn units(
     s: &Import,
     cores: &[Words],
@@ -410,17 +457,7 @@ fn units(
                 continue;
             };
             let d = &s.decls[i];
-            let mut axs = s.axiom_sets[d.axioms as usize]
-                .iter()
-                .map(|&i| h::to_u32s(&s.decls[i as usize].address))
-                .collect::<Vec<_>>();
-            axs.sort_unstable();
-            entries.push(Entry {
-                name: s.name_string(*c),
-                address: h::to_u32s(&d.address),
-                info: h::to_u32s(&d.info),
-                axioms: axs,
-            });
+            entries.push(importer_entry(s, i));
             deps.extend(d.deps.iter().map(|&j| cores[j as usize]));
             ids.push(cores[i]);
         }
@@ -1330,49 +1367,3 @@ mod tests {
 
 #[cfg(test)]
 mod mixed_tests;
-
-pub(super) fn recorded_entries(
-    input: &Path,
-    index: usize,
-    checked: &vlean_refcheck::CheckedBatch,
-) -> Result<(Vec<(Entry, String)>, Entry)> {
-    let s = Source::new(input)?;
-    s.check_exports(&[index], checked.exports.iter().map(core))?;
-    let entry = |i: usize| {
-        let d = &s.meta.decls[i];
-        let mut axioms = s.meta.axiom_sets[d.axioms as usize]
-            .iter()
-            .map(|&j| h::to_u32s(&s.meta.decls[j as usize].address))
-            .collect::<Vec<_>>();
-        axioms.sort_unstable();
-        Entry {
-            name: s.meta.name_string(d.name),
-            address: h::to_u32s(&d.address),
-            info: h::to_u32s(&d.info),
-            axioms,
-        }
-    };
-    let lookup: HashMap<_, _> = s
-        .cores
-        .iter()
-        .enumerate()
-        .map(|(i, &core)| (core, i))
-        .collect();
-    let resolve = |c: &vlean_refcheck::Core| -> Result<Entry> {
-        let i = *lookup
-            .get(&core(c))
-            .ok_or_eyre("recorded declaration absent from importer")?;
-        let e = entry(i);
-        ensure!(
-            e.payload()?.map(|x| h::to_u32s(&x)) == [c.address, c.info, c.axioms],
-            "importer triple mismatch"
-        );
-        Ok(e)
-    };
-    let assumptions = checked
-        .imports
-        .iter()
-        .map(|c| Ok((resolve(c)?, "recorded declaration import".into())))
-        .collect::<Result<_>>()?;
-    Ok((assumptions, resolve(&checked.exports[0])?))
-}

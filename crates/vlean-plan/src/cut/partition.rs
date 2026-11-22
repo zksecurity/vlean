@@ -125,6 +125,7 @@ pub fn partition(
     costs: &KernelCosts,
     mut accept: impl FnMut(Piece) -> Result<()>,
 ) -> Result<CheckedBatch> {
+    ensure!(target_rows > 0, "initial piece row target must be positive");
     let expected = vlean_refcheck::check(source)?;
     let graph = dependencies::replay(source)?;
     let admitted = source
@@ -155,7 +156,7 @@ pub fn partition(
     let mut i = 0;
     while let Some(g) = pending.pop_front() {
         ensure!(
-            g.rows.len() as u64 <= budget.rows || g.roots.len() > 1,
+            g.rows.len() as u64 <= budget.rows,
             "piece atom at row {} exceeds {} rows: {} rows",
             g.roots[0],
             budget.rows,
@@ -202,4 +203,44 @@ pub fn partition(
         })?;
     }
     Ok(expected)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{fs::File, io::BufReader, path::Path};
+
+    #[test]
+    fn partition_replays_a_recorded_dag_with_shared_providers() -> Result<()> {
+        let file =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/bytearray-extract-same.bin");
+        let c = Certificate::read(
+            BufReader::new(File::open(file)?),
+            vlean_cert::Format::Bincode,
+            1 << 24,
+        )?;
+        let costs = KernelCosts::new();
+        let mut witnesses = vec![];
+        let expected = partition(
+            &c,
+            Budget {
+                rows: 2500,
+                memory_mib: 10240,
+            },
+            600,
+            &costs,
+            |p| {
+                ensure!(p.cost.rows <= 2500, "row preflight");
+                witnesses.push(p.certificate);
+                Ok(())
+            },
+        )?;
+        ensure!(witnesses.len() > 1, "expected split");
+        let refs = witnesses.iter().collect::<Vec<_>>();
+        ensure!(
+            vlean_refcheck::check(&glue(&refs)?)?.exports == expected.exports,
+            "reassembled export"
+        );
+        Ok(())
+    }
 }

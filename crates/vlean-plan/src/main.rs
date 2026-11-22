@@ -11,6 +11,20 @@ fn run() -> Result<()> {
     let mut args = std::env::args().skip(1);
     let action = arg(&mut args, "command (plan, run, worker, opening)")?;
     match action.as_str() {
+        "cut-floor" => {
+            let f = File::open(arg(&mut args, "certificate")?)?;
+            ensure!(args.next().is_none(), "unexpected argument");
+            let n = f.metadata()?.len();
+            let c = vlean_cert::Certificate::read(
+                std::io::BufReader::new(f),
+                vlean_cert::Format::Bincode,
+                n,
+            )?;
+            println!(
+                "{}",
+                vlean_plan::cut::mandatory_cost(&c, &vlean_plan::cut::KernelCosts::new())?
+            );
+        }
         "cut-recorded" => {
             let cert = PathBuf::from(arg(&mut args, "certificate")?);
             let rows = arg(&mut args, "piece rows")?.parse()?;
