@@ -32,6 +32,17 @@ bytes. This calibration reuses the old certificate and measures a fresh proof.
 | Link | leaf_params_with_100_bits_security() | 4 | 17 | 2,048 | 100.011720 |
 | Join (J0 and J) | internal_params_with_100_bits_security() | 2 | 17 | 512 | 100.107973 |
 
+K, Link and Join respectively use log blowup 1, 2 and 3, and maximum
+constraint degree 3, 4 and 4. WHIR uses unique decoding for K and Link and
+list decoding with m = 2 for Join. The respective folding / μ grinding bits
+are 5 / 15, 4 / 13 and 18 / 20. All three use BabyBear with a degree-four
+extension, k_whir = 4, 20 query-phase grinding bits, maximum log final
+polynomial length 10 and a 100-bit security target. LogUp uses the field
+order as its interaction bound, log maximum message length 7, and grinding
+derived from the PCS list-size bound with a floor of 18 bits.
+[Pinned SDK constructors](https://github.com/openvm-org/stark-backend/blob/a6b4761/crates/stark-sdk/src/config/mod.rs),
+[LogUp parameter selection](https://github.com/openvm-org/stark-backend/blob/a6b4761/crates/stark-sdk/src/config/log_up_params.rs).
+
 The K ceiling is 2^24 rows per table and 2^35 stacked cells. The lifted
 interaction count must stay below 2,013,265,921 and satisfy the VK's trace-height
 constraints. Section 8's small preset describes an earlier correctness test.
@@ -84,7 +95,7 @@ node visits.
 [Rule histograms](g7/diagnosis.ndjson), [port events](g7/port-steps.ndjson),
 [native timing runs](g7/native.ndjson).
 
-## Answer, as measured at 8ebaed1
+## Before G7, as measured at 8ebaed1
 
 Three kinds of number appear below:
 
