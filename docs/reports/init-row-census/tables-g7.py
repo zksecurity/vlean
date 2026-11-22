@@ -57,9 +57,15 @@ def main():
     native = indexed(data / "native.ndjson")
     before = indexed(HERE / "units.ndjson.gz")
     print("### Distribution of measured work\n")
-    table(("Percentile", "Rule rows", "Padded cells", "Rule rows per port call"),
-          ((q, number(s["rule_rows"].get(k)), number(s["cells"].get(k)), number(s["rows_per_step"].get(k)))
+    table(("Percentile", "Rule rows", "Store rows", "Padded cells", "Record seconds",
+           "Worker peak MiB", "Rule rows per port call"),
+          ((q, number(s["rule_rows"].get(k)), number(s["store_rows"].get(k)), number(s["cells"].get(k)),
+            number(s["elapsed_per_request"].get(k)), f"{s['worker_peak_bytes'][k]/2**20:,.1f}"
+            if k in s["worker_peak_bytes"] else "—", number(s["rows_per_step"].get(k)))
            for k,q in (("0.5","50%"),("0.9","90%"),("0.99","99%"),("0.999","99.9%"),("1","Maximum"))))
+    print("Each column is ranked independently. Store rows sum the individual stores in each certificate. "
+          "Recording time includes replay. Peak worker memory is cgroup charge including cache. "
+          "These percentiles cover successful requests.\n")
     print("### Before and after for the diagnosed declarations\n")
     print("The port denominator counts calls to infer, whnf, whnf_core and is_def_eq_core. "
           "Native times are seven-run medians in milliseconds.\n")

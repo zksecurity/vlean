@@ -4,15 +4,12 @@ Date: 2026-11-21/22. Question from the owner: what is the largest number of rows
 declaration needs, and how much RAM would a prover need to prove `Init` declarations whole,
 without splitting? Is a 192 GB machine enough?
 
-**The original census used recorder `8ebaed1`. Its before figures are retained below.**
-A parallel diagnosis ([`target/g-run/row-anomaly.md`](../../../target/g-run/row-anomaly.md), not
-committed) found that the recorder's equality procedure fully reduces a projection-headed
-application where the kernel only reduces the projection and compares arguments first. That
-inflates some certificates by 20–700×. A recorder-only prototype shrinks unit 3679 from 2,455,939
-to 77,091 rows. It brings the units that exhausted 12 GiB down to 35k–105k rows, and shortens
-ordinary certificates by 30–45%. The census was stopped at the coordinator's request so it can be
-repeated with the fixed recorder (see [How to rerun](#how-to-rerun)). The rows-to-cells relation
-and the cells-to-RAM model below do not depend on the artefact.
+G7 uses the recorder at `b4f87b8`. The first census used `8ebaed1`. Its
+projection-headed equality search unfolded symbolic subtraction through
+4,096 levels in unit 3679. The prototype reduced that certificate from
+2,455,939 rows to 77,091 and recovered nine units that had exhausted 12 GiB.
+The final recorder uses 76,950 rows for 3679. [Original diagnosis](../../../target/g-run/row-anomaly.md),
+[kernel comparison audit](../reviews/g7-dispositions.md), [first census](#before-g7-as-measured-at-8ebaed1).
 
 ## Repeating G7
 
@@ -34,7 +31,11 @@ remains available for comparison with the original census.
 
 Run `python3 docs/reports/init-row-census/analyze-g7.py target/g7/census
 docs/reports/init-row-census/g7`, then `python3
-docs/reports/init-row-census/time-largest.py`. Exact layouts contribute to
+docs/reports/init-row-census/time-largest.py` and `python3
+docs/reports/init-row-census/tables-g7.py`. Run `python3
+scripts/judgment-split-demo.py --count-strict` to compute the strict forecasts,
+then repeat with `--count-strict --check` and `--calibrate-g4 --check` to
+check the saved forecasts and the G4 calibration. Exact layouts contribute to
 the measured table. Where traces could not be built, the separate model fits
 log cells against log rows for certificates below and above 100,000 rows.
 Its maximum-residual estimate is an empirical sensitivity case.
