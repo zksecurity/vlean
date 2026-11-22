@@ -7249,6 +7249,14 @@ excess singleton recording.
 [Cost and fixed-seed draws](docs/reports/judgment-split/count.json) and
 [independent cost calculation](docs/reports/reviews/g6-independent-verification.md).
 
+### 10.25 G7 whole-unit measurements
+
+The extended K calibration proved and verified unit 3949 in one batch. Its
+130,460,776 padded cells took 14,206.5 MiB peak RSS against a prediction of
+15,634.7 MiB. The certificate came from the first census. The production
+presets and VK-specific bounds in §10.22 apply to this run.
+[Method and figures](docs/reports/init-row-census/report.md#g7-unsplit-k-calibration).
+
 ## 11. Witness generation
 
 ```

@@ -14,6 +14,33 @@ ordinary certificates by 30–45%. The census was stopped at the coordinator's r
 repeated with the fixed recorder (see [How to rerun](#how-to-rerun)). The rows-to-cells relation
 and the cells-to-RAM model below do not depend on the artefact.
 
+## G7 unsplit K calibration
+
+Unit 3949 from the retained first census has 543,260 rule rows. With 16 Rayon
+threads, `census_prove` replayed its certificate, built a **130,460,776-cell**
+trace, proved it in one batch, verified it and checked both public commitments.
+The 20 GiB systemd scope had swap disabled. GNU time measured the prover
+process at **14,547,428 KiB peak RSS** (14,206.5 MiB). The formula predicts
+15,634.7 MiB, 1,428.2 MiB above the measurement. The run took 55.02 seconds
+wall time, including 15.17 seconds of trace generation, 37.63 seconds of
+proving and 0.074 seconds of verification. The proof serialized to 655,008
+bytes. This calibration reuses the old certificate and measures a fresh proof.
+
+| Production key | SDK preset | l_skip | n_stack | stacked width | VK-specific soundness bits |
+|---|---|---:|---:|---:|---:|
+| K | app_params_with_100_bits_security(24) | 4 | 20 | 2,048 | 100.089831 |
+| Link | leaf_params_with_100_bits_security() | 4 | 17 | 2,048 | 100.011720 |
+| Join (J0 and J) | internal_params_with_100_bits_security() | 2 | 17 | 512 | 100.107973 |
+
+The K ceiling is 2^24 rows per table and 2^35 stacked cells. The lifted
+interaction count must stay below 2,013,265,921 and satisfy the VK's trace-height
+constraints. Section 8's small preset describes an earlier correctness test.
+The production constructors select the SDK presets above.
+[Planner](../../../crates/vlean-plan/src/pipeline.rs),
+[Link](../../../crates/vlean-link/src/lib.rs),
+[Join](../../../crates/vlean-join/src/lib.rs),
+[VK measurements](../g3-keys.json).
+
 ## Answer, as measured at 8ebaed1
 
 Three kinds of number appear below:
