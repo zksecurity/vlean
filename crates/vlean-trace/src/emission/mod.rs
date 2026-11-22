@@ -25,6 +25,8 @@ mod fvars;
 pub(crate) mod identity;
 mod inductive;
 mod iota;
+#[cfg(test)]
+mod kernel_order_tests;
 pub use fvars::FreeVariable;
 /// The equality search first avoids delta on projection subjects, then allows
 /// it on subjects only. Full WHNF may also unfold the resulting head.
