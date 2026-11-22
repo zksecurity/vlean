@@ -118,6 +118,57 @@ node visits.
 [Rule histograms](g7/diagnosis.ndjson), [port events](g7/port-steps.ndjson),
 [native timing runs](g7/native.ndjson).
 
+### Assumptions in the strict-coverage and cost models
+
+The strict count retains the exact G6 publications, packed interface evidence
+and measured cuts whose replay interfaces match the pinned importer. It adds a
+local whole-unit fit when G7 replay succeeded, a K layout was measured, every
+key ceiling passed, the certificate had at most 250,000 rule rows, and the RAM
+formula fit the 10,240 MiB worker. A name enters the evidence floor after its
+dependencies enter. The graph combines the frozen syntactic dependencies
+with the actual replay imports. The model also admits unvisited layouts on
+the fresh G7 regression, conditional on the key ceilings. A failed layout
+measurement supplies no local fit.
+
+The conditional projection samples whether remaining recorded, non-inductive
+units can be cut. Within each G6 stratum it uses the observed cut successes
+among screened units still too large to fit whole. Candidates outside the
+original strata borrow the pooled screened rate. Units in one stratum share
+a beta-drawn success probability and have independent Bernoulli outcomes
+given that probability. Each draw reuses a provider's outcome everywhere it
+appears in the dependency graph. The two priors are Beta(½,½) and Beta(1,1).
+Each uses 1,000 draws with the frozen G6 seed plus one and the 2.5% / 97.5%
+order statistics. Old successful cuts remain evidence. A previously timed-out
+cut may succeed on a smaller G7 witness. Inductive blocks remain indivisible.
+
+The cost comparison holds the representative Jeffreys-median population fixed
+across the 10,240 MiB, 192 GB (decimal), and 192 GiB scenarios. Ready units
+are packed in dependency order, preferring newly released dependants. The
+first scenario also bounds batches at 250,000 rows. The two high-memory
+scenarios fill to RAM alone. The model reserves 1,700 MiB per K process and
+charges 112 bytes per padded cell. For a pack it charges the greater of the
+largest constituent layout and 83% of (1,000,000 + 160 × summed rows + 256 ×
+summed expressions), the G6 median on 17 batches. Singletons use measured
+cells when available, then the fresh G7 regression. The G6 106% singleton
+factor supplies costs for legacy-only evidence. The model assumes packed
+layouts also satisfy the keys' height and interaction bounds. Large-batch
+packing, throughput and RAM beyond the calibration point are extrapolations.
+
+A unit requiring cuts reuses its measured G6 pieces when those pieces meet
+the worker limits. Otherwise a draw borrows a successful split's ratios of
+total piece rows and cells to unsplit size, each floored at one. It divides
+the predicted work evenly into enough pieces to meet the limits. The model
+charges the donor's measured cut-and-glue time where present and zero where
+unavailable. It retains G6's K, Link and Join timing equations, binary
+composition with unary lifts, and measured prune time. End-to-end hours
+include planning, recording, trace preparation and orchestration on one
+worker. The excess of each fresh recording time over G6's per-unit and
+per-row planning allowance is charged once. The cost range uses 30 spaced
+Jeffreys-posterior population draws and independent donor selections. Proof
+counts use their extrema. Hour ranges use the second and penultimate ordered
+values. These are scenario sensitivities. G7 produced no new joined
+publication. [Counting and packing implementation](../../../scripts/judgment-split-demo.py).
+
 ## Before G7, as measured at 8ebaed1
 
 Three kinds of number appear below:
