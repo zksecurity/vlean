@@ -257,7 +257,7 @@ occupies the kernel track.
 Phase B started on 2026-11-19 on the user's go-ahead. It replaces steps 14 to 17
 of “Next run”.
 
-## Judgment entries and recorder engineering (G0–G7, started 2026-11-20)
+## Judgment entries and recorder engineering (G0–G8, started 2026-11-20)
 
 G0 specifies intermediate entries in DESIGN.md section 8.14. The following are
 acceptance gates for implementation. Named test filters and the focused driver
@@ -423,6 +423,14 @@ full Init proof or a multi-hour scan.
   [Census and strict forecasts](docs/reports/init-row-census/report.md),
   [final review](docs/reports/reviews/g7-final.md),
   [review dispositions](docs/reports/reviews/g7-dispositions.md).
+
+- [ ] **G8. Split the two largest Init recordings.** Replay and prove the
+  pieces of 4411 and 48690 at 250,000 rule rows and 10,240 MiB per worker.
+  Verify the composed declarations, measure the per-proof memory bounds,
+  survey the other over-budget recordings for one hour, and repeat the
+  regression suites, key comparison and independent review.
+  The 4411 plan has 21 replayed pieces. Production verification is pending.
+  [Cut checkpoint](docs/reports/judgment-split/g8/progress.md).
 
 Open follow-ups
 
