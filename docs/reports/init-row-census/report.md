@@ -90,8 +90,12 @@ the proof was 566,832 bytes. The census recorder at b4f87b8 reproduced the origi
 certificates byte for byte, including the one used for the real proof. The two G4 roots still verify the
 three strict target openings already recorded in G4. Their retained SHA-256
 digests are f881858e… for 22756 and b2cfbf60… for the shared 26605 / 13263
-root. G7 did not regenerate them.
+root. G7 did not regenerate them. The decompressed census certificates match
+all ten debugger inputs by SHA-256. The release suites for vlean-trace,
+vlean-refcheck and vlean-circuit passed 362 tests. One existing production
+proof test was ignored. Every pre-existing negative assertion was retained.
 [Constraint results](g7/air.ndjson), [proof measurements](g7/proofs.json),
+[suite command and certificate digests](g7/verification.json),
 [retained G4 verification outputs](g7/g4-verifications.json).
 
 The four pairs of production keys were regenerated from separate source
