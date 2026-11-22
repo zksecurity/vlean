@@ -7263,7 +7263,7 @@ its complete certificate has 76,950 rows and fits one production K proof.
 
 The decision and emission sources at b4f87b8 recorded and replayed 58,546
 of the 58,547 Init units against the pinned export. Every recorded unit has
-a measured unsplit K layout. The largest by both rows and cells is 4411,
+a measured unsplit K layout. The largest replayed certificate and measured layout belong to 4411,
 a private Array.extract_append proof with 1,885,335 rule rows and 485,083,524
 padded cells. Its stacked width is 29 of 2,048, its tallest table has
 1,048,576 of 16,777,216 rows and it has 170,898,800 lifted interactions
@@ -7272,13 +7272,30 @@ The 1,700 MiB plus 112 bytes per cell formula gives 52.26 GiB (56.11 GB)
 for 4411. This is an extrapolation beyond the real proof below.
 
 All 59,978 locally recorded names fit at the 53,513 MiB threshold. After dependency closure,
-59,977 of the 59,979 Init names fit at this capacity and at 192 GB.
+59,977 of the 59,979 Init names fit at this capacity, at 64 GB and at 192 GB.
 Unit 48690 exhausted 12 GiB while emitting its UTF-8 surrogate proof. Its
 missing certificate blocks two names. Native checking took 572.11 ms. At
 four million live rows its recorder had 2,591,316 instantiation witnesses,
 2,845,800 undo entries and the same 97 unfolded constants as the port.
-Emission was composing iota reductions. The 99%, 99.9% and 100% thresholds for
-closures are all 52.26 GiB. Shared Array and Vector extraction proofs
+Emission was composing iota reductions. Relative to 4411 it took 1.84 times
+the native milliseconds and 1.85 times the port calls. From 6.2 GB charged
+at four million live rows the independent verifier inferred it might exceed
+eight million unfinished rows at 12 GiB and estimated 220–380 GB unsplit.
+The matching unfolded constants exclude the projection anomaly.
+
+A count-only admission completed 48690 with 6,656,030 retained rows, the
+largest Init count. Its measured live high-water mark of 6,655,722 supersedes
+the eight-million-row inference. The count took 48.45 s at 3.49 GiB peak RSS.
+Its 4,307,178 instantiation rows help explain 7.08 rows
+per port call versus a 4.4 median. The large-unit regression gives 1.83
+billion padded cells and 206.76 GB unsplit. The cell and RAM figures are
+extrapolations. This makes 48690 probably the largest declaration by RAM.
+The count-only diagnostic provides neither a replayed certificate nor a K
+layout, so 48690 and its dependant remain outside the 59,977 recorded closures.
+[Completed histogram and comparison](docs/reports/init-row-census/report.md#unrecorded-units).
+
+The 99%, 99.9% and 100% thresholds for
+recorded closures are all 52.26 GiB. Shared Array and Vector extraction proofs
 occur at that threshold for 3,284 names. Of 58,439 paired baseline counts,
 4,563 came from the first census itself (492,414,068 to 293,464,223 rows).
 It reused 53,876 earlier recordings (118,876,765 to 106,777,327). Across

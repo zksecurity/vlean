@@ -4,16 +4,20 @@ Date: 2026-11-21/22. Question from the owner: what is the largest number of rows
 declaration needs, and how much RAM would a prover need to prove `Init` declarations whole,
 without splitting? Is a 192 GB machine enough?
 
-**Unit 4411 is the largest recorded Init unit by both measures.** The private
-proof of `Array.extract_append` has **1,885,335 rule rows and 485,083,524
-padded K cells**. The RAM formula gives **53,513 MiB (52.26 GiB, 56.11 GB)**.
-At that budget every recorded unit fits whole. A 192 GB prover has room for
-all **58,546 recorded units and 59,978 local names**. From the empty state,
-**59,977 of 59,979 names** have a fully recorded dependency closure. Unit
-48690 exhausted 12 GiB during emission, leaving its size unknown and blocking
-itself and `String.fromUTF8Lossy_surrogate_append`.
+**Unit 48690 is the largest Init declaration by counted rule rows and probably
+the largest by prover RAM.** Its completed count is **6,656,030 rows**. The
+large-unit regression predicts **1.83 billion padded cells and 206.8 GB**
+unsplit. Its exact layout and peak prover memory have yet to be measured.
 
-The 99%, 99.9% and 100% local thresholds are 5,298, 13,459 and 53,513 MiB
+**Unit 4411 has the largest replayed certificate and measured layout.** The
+private proof of `Array.extract_append` has 1,885,335 rows and 485,083,524
+padded K cells. Its estimated 53,513 MiB (52.26 GiB, 56.11 GB) covers every
+replayed singleton. Both 64 GB and 192 GB therefore cover 58,546 recorded
+units, 59,978 local names and **59,977 of 59,979 names** after dependency
+closure. Unit 48690 and its dependant, `String.fromUTF8Lossy_surrogate_append`,
+still lack a complete replay chain.
+
+Among locally recorded names the 99%, 99.9% and 100% thresholds are 5,298, 13,459 and 53,513 MiB
 (about 5.56, 14.11 and 56.11 GB).
 On the 59,977 names with a recorded closure, all three thresholds are
 56.11 GB. The two largest traces both round to 53,513 MiB and occur in the
@@ -184,11 +188,101 @@ Both snapshots contained exactly the 97 delta constants unfolded by the
 port. The later snapshot retained 2,845,800 undo entries and sampled
 6,000,720 KiB of private memory. The limiting operation was retaining the
 instantiation and reduction witnesses while evaluating the surrogate
-case. The snapshots include open transactions. The completed certificate's
-size and its prover RAM requirement remain unknown.
-[Live rule counts, stacks and memory](g7/limit-48690.json),
-[diagnostic patch against b4f87b8](g7/limit-profile.patch),
-[port counts](g7/port-steps.ndjson), [native timing](g7/native.ndjson).
+case. The independent verifier found that native time and port calls were
+respectively 1.84 and 1.85 times those of 4411. Its snapshot used 6.2 GB
+at four million live rows. Linear extrapolation suggested more than eight
+million unfinished rows at 12 GiB and **220–380 GB** for an unsplit proof.
+Those were the verifier's estimates from partial emission. The match of all
+97 unfolded constants with the port ruled out the earlier projection anomaly.
+[Independent verification, section G](../reviews/g7-independent-verification.md#G-unit-48690).
+
+The count-only recorder completed the same derivation, including provider
+deduplication, speculative rollback and the materializer's 21 constructor-parent
+and 287 digest openings. It retained **6,656,030 rule rows**. Full certificate
+histograms on 4055, 3679 and 4411 agreed with count-only mode in every bin.
+GNU time reported 48.45 seconds wall time and 3,664,064 KiB peak RSS inside
+a 9.5 GB scope with swap disabled, including export loading. The observed
+high-water mark before materialization was 6,655,722 live rows. This directly
+supersedes the verifier’s eight-million-live-row inference. The diagnostic
+produced no certificate for 48690, so its dependency-closed
+status in the census and strict forecasts stays as recorded.
+
+| Operation | 48690 | 4411 |
+|---|---:|---:|
+| Rule rows per decision call | 7.08 | 3.72 |
+| Instantiation rule rows | 4,307,178 | 1,079,298 |
+| Instantiation rows per port beta | 17.97 | 13.62 |
+| Retained red-beta / port beta | 485,561 / 239,726 | 137,663 / 79,237 |
+| Retained red-iota / port iota | 22,883 / 24,931 | 11,213 / 13,125 |
+
+Instantiation while composing iota reductions accounts for much of the cost.
+Instantiation rules make up 64.7% of the final total. The median for recorded
+units of at least 100,000 rows is 4.4 rows per call. Unit 48690 falls within
+the G7 comparison band of 4–8, with the existing single-argument beta and
+substitution witnesses. The count gives no evidence of a new out-of-band
+comparison step.
+
+The G7 log-log fit on 784 measured large layouts predicts
+`ceil(exp(6.12835143 + 0.96742969 × ln(6,656,030)))` = **1,830,165,077
+padded cells** using the full-precision coefficients. At 1,700 MiB plus
+112 B/cell this is **197,183 MiB (192.56 GiB, 206.76 GB)**. Both cell count
+and RAM are extrapolations. The census has no measured layout or key-ceiling
+check for this unit.
+[Regression coefficients](g7/summary.json), [counted histogram](g7/count-only-48690.json),
+[live snapshots](g7/limit-48690.json), [port counters](g7/port-steps.ndjson),
+[native timings](g7/native.ndjson).
+
+<details>
+<summary>Final count by rule kind for 48690</summary>
+
+| Rule | Rows | Rule | Rows |
+|---|---:|---|---:|
+| `abs-app` | 41 | `linsta-snoc` | 23 |
+| `abs-hit` | 6 | `linstl-max` | 1 |
+| `abs-lam` | 4 | `linstl-param` | 13 |
+| `abs-pi` | 9 | `linstl-skip` | 3 |
+| `abs-skip` | 54 | `linstl-succ` | 9 |
+| `adm-thm` | 1 | `lz-imax` | 3 |
+| `apps-nil` | 22,926 | `lz-zero` | 1 |
+| `apps-snoc` | 58,134 | `nat-add-nil` | 8,563 |
+| `check-app` | 66 | `nat-add-snoc` | 8,601 |
+| `check-const` | 24 | `nat-logic-nil` | 2,209 |
+| `check-fvar` | 2 | `nat-logic-step` | 2,209 |
+| `check-lam` | 11 | `nat-power-even` | 5 |
+| `check-nat` | 5 | `nat-power-odd` | 1 |
+| `check-pi` | 4 | `nat-power-zero` | 1 |
+| `concat-nil` | 43,626 | `nat-product-complete` | 2 |
+| `concat-snoc` | 4,290 | `nat-product-inner-start` | 1 |
+| `ctor-parent` | 21 | `nat-product-inner-step` | 2 |
+| `defeq-app` | 5 | `nat-product-small` | 8 |
+| `defeq-pi` | 10 | `nat-product-start` | 2 |
+| `defeq-red` | 32,451 | `nat-product-step` | 1 |
+| `defeq-sort` | 2 | `nat-shift-left` | 66 |
+| `defeq-symm` | 4 | `nat-shift-nil` | 33 |
+| `digest` | 287 | `red-app` | 644,294 |
+| `get-last` | 153,871 | `red-beta` | 485,561 |
+| `get-prev` | 13,202 | `red-delta` | 97 |
+| `inst-app` | 1,618,666 | `red-iota` | 22,883 |
+| `inst-lam` | 572,268 | `red-nat-add` | 96 |
+| `inst-let` | 10,466 | `red-nat-beq-true` | 96 |
+| `inst-pi` | 142,391 | `red-nat-ble-false` | 2,048 |
+| `inst-proj` | 18,273 | `red-nat-ble-true` | 4,096 |
+| `inst-skip` | 1,648,080 | `red-nat-land` | 193 |
+| `inst-var` | 297,034 | `red-nat-lor` | 2,080 |
+| `leq-imax-l0` | 2 | `red-nat-mod` | 142 |
+| `leq-zero` | 3 | `red-nat-pow` | 2 |
+| `lget-last` | 8 | `red-nat-shift-left` | 33 |
+| `lget-prev` | 5 | `red-nat-succ` | 64 |
+| `linst-app` | 247 | `red-nat-succ-lit` | 2,112 |
+| `linst-const` | 65 | `red-nat-zero` | 1 |
+| `linst-lam` | 169 | `red-proj` | 18,270 |
+| `linst-pi` | 36 | `red-trans` | 685,720 |
+| `linst-proj` | 1 | `red-zeta` | 8,192 |
+| `linst-skip` | 203 | `spine-app` | 121,268 |
+| `linst-sort` | 14 | `spine-head` | 31 |
+| `linsta-nil` | 7 |  |  |
+
+</details>
 
 ### Rows per decision call
 
@@ -234,6 +328,10 @@ the calibration proof. Validation requires one packed K batch of at least one
 billion padded cells and one Link with about 3,000 imports.
 
 ## Repeating G7
+
+The [diagnostic generators and acceptance commands](g7/generators.md) reproduce
+the comparison counters, capped snapshots, constraint checks, K proof
+measurements, G4 verification outputs and count-only histogram.
 
 Build the release worker with `cargo build --locked --release -p vlean-coverage
 --features census-metrics` and the layout reader with `cargo build --locked

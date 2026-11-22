@@ -413,7 +413,9 @@ full Init proof or a multi-hour scan.
   successful recordings replayed with equal cores and have measured K layouts.
   Among recorded units, 4411 leads with 1,885,335 rows and 485,083,524 cells. The RAM
   model gives 53,513 MiB for every recorded unit whole, covering 59,977
-  names from empty after closure. Unit 48690 hit the 12 GiB emission limit.
+  of 59,979 names from empty after closure at both 64 GB and 192 GB. Unit
+  48690 hit the 12 GiB certificate-emission limit. A count-only run completed
+  6,656,030 rows, the largest count in Init. Its estimated unsplit RAM is 207 GB.
   The census took 1 h 51 min including pilots. Unsplit K proofs verified for
   3679 and the 130,460,776-cell calibration. All ten sample constraints and
   six row pins passed, as did 368 tests. All eight serialized keys matched
