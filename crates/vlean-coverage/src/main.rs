@@ -81,6 +81,8 @@ struct Scan {
     boundary: Boundary,
     expected: HashMap<u32, hash::Digest>,
     cores: HashSet<[u32; 8]>,
+    #[cfg(feature = "census-metrics")]
+    core_units: HashMap<[u32; 8], usize>,
 }
 
 impl Scan {
@@ -104,6 +106,8 @@ impl Scan {
         env.store.separate_input_index();
         decls.retain(|d| members(d).iter().any(|c| expected.contains_key(&c.name)));
         let boundary = Boundary::from_export(&env, &decls, &mut source)?;
+        #[cfg(feature = "census-metrics")]
+        let mut core_units = HashMap::new();
         let mut seen = HashSet::new();
         let mut out = BufWriter::new(File::create(manifest)?);
         for (i, d) in decls.iter().enumerate() {
@@ -121,6 +125,12 @@ impl Scan {
                     expected.contains_key(&c.name) && seen.insert(c.name),
                     "mismatched importer member"
                 );
+            }
+            #[cfg(feature = "census-metrics")]
+            for c in &cs {
+                core_units
+                    .entry(hash::to_u32s(&expected[&c.name]))
+                    .or_insert(i);
             }
             let names: Vec<_> = cs.iter().map(|c| env.name_string(c.name)).collect();
             writeln!(
@@ -140,6 +150,8 @@ impl Scan {
             boundary,
             expected,
             cores,
+            #[cfg(feature = "census-metrics")]
+            core_units,
         })
     }
 
@@ -281,6 +293,25 @@ impl Scan {
                                 }
                             }
                             Ok(batch) => {
+                                #[cfg(feature = "census-metrics")]
+                                let deps = batch
+                                    .imports
+                                    .iter()
+                                    .map(|c| {
+                                        let core = hash::core(
+                                            &hash::from_u32s(c.address),
+                                            &hash::from_u32s(c.info),
+                                            &hash::from_u32s(c.axioms),
+                                        );
+                                        self.core_units[&hash::to_u32s(&core)]
+                                    })
+                                    .collect::<std::collections::BTreeSet<_>>();
+                                #[cfg(feature = "census-metrics")]
+                                writeln!(
+                                    sock,
+                                    "{}",
+                                    json!({"phase":"replay", "replayed_dependencies":deps})
+                                )?;
                                 json!({"class":"ok","sub_class":"ok","export_root":batch.export_root})
                             }
                         };
