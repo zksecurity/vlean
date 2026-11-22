@@ -32,7 +32,12 @@ pub fn plan(cert: &Path, budget: Budget, publication: Option<(&Path, usize, &Pat
         .map(|x| x.parse::<usize>())
         .transpose()?
         .unwrap_or(150000);
-    let expected = cut::partition(&source, budget, target_rows, &costs, |piece| {
+    let target_mib = std::env::var("VLEAN_CUT_TARGET_MIB")
+        .ok()
+        .map(|s| s.parse())
+        .transpose()?
+        .unwrap_or(budget.memory_mib);
+    let expected = cut::partition(&source, budget, target_rows, target_mib, &costs, |piece| {
         let i = summary.len();
         for import in piece.certificate.declaration_imports() {
             let payload = (import.info, import.axioms);
@@ -85,7 +90,7 @@ pub fn plan(cert: &Path, budget: Budget, publication: Option<(&Path, usize, &Pat
     }
     println!(
         "{}",
-        serde_json::json!({"cut_seconds":cut_seconds, "elapsed_seconds":start.elapsed().as_secs_f64(),
+        serde_json::json!({"target_rows":target_rows,"target_mib":target_mib,"cut_seconds":cut_seconds, "elapsed_seconds":start.elapsed().as_secs_f64(),
         "rule_counts":histogram, "export_triple":[expected.exports[0].address,expected.exports[0].info,expected.exports[0].axioms], "export_core":h::to_u32s(&expected.exports[0].digest()),"pieces":summary})
     );
     Ok(())

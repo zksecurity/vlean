@@ -21,7 +21,7 @@ systemd-run --scope -q -p MemoryMax=10G -p MemorySwapMax=0 \
 python3 docs/reports/judgment-split/g8/verify.py "$unit" "$run" conditional
 ```
 
-Omit the export, unit, and run directory after the two budget arguments for a plan-only measurement. It prints the replayed piece costs and source export digest. A dash in the certificate position reads raw bincode from standard input. The optional `VLEAN_CUT_TARGET_ROWS` sets the initial group size. Every accepted group must still pass both budget checks. The publication form writes the checked bincode pieces into the run directory. Keep those files together with the plan to resume the proof workers.
+Omit the export, unit, and run directory after the two budget arguments for a plan-only measurement. It prints the replayed piece costs and source export digest. A dash in the certificate position reads raw bincode from standard input. The optional `VLEAN_CUT_TARGET_ROWS` sets the initial group size. `VLEAN_CUT_TARGET_MIB` requests further subdivision below the hard memory budget. A single remaining candidate can exceed the preferred target only if it still fits the hard budget. Every accepted group must still pass both budget checks. The publication form writes the checked bincode pieces into the run directory. Keep those files together with the plan to resume the proof workers.
 
 The discharge driver takes the missing dependencies from the archived closure estimate, extends the retained G4 publication in strict mode, then rearranges its declaration leaves into exactly the recorded import tree. A final Replace composes the transition from empty. The native strict verifier independently checks the declaration-only after tree.
 

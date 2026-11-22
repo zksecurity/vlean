@@ -122,10 +122,15 @@ pub fn partition(
     source: &Certificate,
     budget: Budget,
     target_rows: usize,
+    target_mib: u64,
     costs: &KernelCosts,
     mut accept: impl FnMut(Piece) -> Result<()>,
 ) -> Result<CheckedBatch> {
     ensure!(target_rows > 0, "initial piece row target must be positive");
+    ensure!(
+        target_mib > 0 && target_mib <= budget.memory_mib,
+        "preferred memory target must be positive and within the hard budget"
+    );
     let expected = vlean_refcheck::check(source)?;
     let graph = dependencies::replay(source)?;
     let admitted = source
@@ -173,7 +178,10 @@ pub fn partition(
             checked.imports.len(),
             exports.len()
         );
-        if Budget::padded_mib(cost.padded_cells) > budget.memory_mib && g.roots.len() > 1 {
+        // A preferred target can expose a cheaper complete plan even if one
+        // indivisible group misses that target. Every leaf still has to meet
+        // the original hard budget before it is accepted.
+        if Budget::padded_mib(cost.padded_cells) > target_mib && g.roots.len() > 1 {
             drop(certificate);
             drop(checked);
             let limit = g.rows.len().div_ceil(2);
@@ -228,6 +236,7 @@ mod tests {
                 memory_mib: 10240,
             },
             600,
+            10240,
             &costs,
             |p| {
                 ensure!(p.cost.rows <= 2500, "row preflight");
