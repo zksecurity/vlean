@@ -17,6 +17,7 @@ bounded() {
     systemd-run --scope -q -p "MemoryMax=${memory}M" -p MemorySwapMax=0 -p "RuntimeMaxSec=$seconds" "$@"
 }
 archive() {
+    export CARGO_TARGET_DIR="$out/build"
     mkdir "$out/src"
     git archive "$1" | tar -xf - -C "$out/src"
 }
@@ -38,14 +39,14 @@ port|projection)
         # The driver expects increasing indices per invocation.
         for batch in '3657 3679 3999 4006 4055 4213 4280 4400 4411 4414 7993 21384 22756 25284 26605 29510 29513 42535' '6476 48690'; do
             read -r -a indices <<<"$batch"
-            bounded 4096 900 target/release/examples/port-steps "$export_path" "${indices[@]}"
+            bounded 4096 900 "$CARGO_TARGET_DIR/release/examples/port-steps" "$export_path" "${indices[@]}"
         done >"$out/port-steps.ndjson"
     else
         cp "$g7/row-anomaly.rs" "$out/src/crates/vlean-trace/examples/"
         example vlean-trace row-anomaly
         for i in 3657 3679 4055; do
             cert "$i" target/g7/census-final >"$out/$i.bin"
-            bounded 4096 600 target/release/examples/row-anomaly "$out/$i.bin" "$export_path" "$out/$i.json" 10000
+            bounded 4096 600 "$CARGO_TARGET_DIR/release/examples/row-anomaly" "$out/$i.bin" "$export_path" "$out/$i.json" 10000
         done
         python3 "$g7/collect.py" projection "$g7/port-steps.ndjson" "$out" >"$out/projection-check.json"
     fi
@@ -65,7 +66,7 @@ TOML
     echo '[48690]' >"$out/index.json"
     for cap in 500000 4000000; do
         systemd-run --scope -q -p Delegate=memory -p MemoryMax=11200M -p MemorySwapMax=0 -p RuntimeMaxSec=600 \
-            env VLEAN_COVERAGE_BINARY="$root/target/release/g7-limit-worker" python3 scripts/coverage.py \
+            env VLEAN_COVERAGE_BINARY="$CARGO_TARGET_DIR/release/g7-limit-worker" python3 scripts/coverage.py \
             "$export_path" "$out/$cap" --indices "$out/index.json" --private-mib 9500 --max-rows "$cap" \
             --seconds 480 --jobs 1 --delegated-memory --unit-peak 2>"$out/$cap.err"
     done
@@ -99,7 +100,7 @@ keys)
     archive "${KEY_REVISION:-HEAD}"
     cp "$g7/key-bytes.rs" "$out/src/crates/vlean-join/examples/g7-key-bytes.rs"
     example vlean-join g7-key-bytes
-    bounded 6144 900 target/release/examples/g7-key-bytes "$out"
+    bounded 6144 900 "$CARGO_TARGET_DIR/release/examples/g7-key-bytes" "$out"
     ;;
 *) echo "steps: port projection limit air proofs g4 keys" >&2; exit 2 ;;
 esac

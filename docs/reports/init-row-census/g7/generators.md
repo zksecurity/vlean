@@ -4,7 +4,8 @@ Run from the repository root with the pinned export at
 `target/c3-native-init.ndjson`. The destination for each invocation must be
 new. The driver writes archives, raw measurements and summaries under that
 destination. Run one step at a time. It bounds memory, wall time and swap for
-each worker. All Rust builds use the locked offline dependencies.
+each worker. Archived source trees use separate Cargo build directories so
+historical examples cannot replace current workspace artifacts. All Rust builds use the locked offline dependencies.
 
 | Output | Command |
 |---|---|
