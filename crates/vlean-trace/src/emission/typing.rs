@@ -448,7 +448,14 @@ impl Recording {
                 (out, Some(r))
             }
             ExprNode::App(f, a) => {
-                let (fp, fr) = self.reduce_mode(tc, f, mode, stuck)?;
+                // whnf_core tries iota with the entire argument spine. The
+                // rule carries all arguments following the major premise.
+                let head = tc.env.store.app_fn(f);
+                let (fp, fr) = if matches!(tc.env.store.node(head), ExprNode::Const(..)) {
+                    (f, None)
+                } else {
+                    self.reduce_mode(tc, f, mode, stuck)?
+                };
                 if fp != f {
                     let out = tc.env.store.app(fp, a);
                     let r = self.push(
@@ -489,7 +496,6 @@ impl Recording {
                     match self.attempt(|r| r.record_iota(tc, e)) {
                         Ok((out, rank)) => (out, Some(rank)),
                         Err(error) if error.is_not_applicable() => {
-                            let head = tc.env.store.app_fn(e);
                             if let ExprNode::Const(c, _) = tc.env.store.node(head) {
                                 if matches!(
                                     tc.env.get(c).map(|x| &x.kind),
