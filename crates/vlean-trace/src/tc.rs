@@ -363,7 +363,7 @@ impl<'a> TypeChecker<'a> {
     fn st(&mut self) -> &mut crate::expr::Store {
         &mut self.env.store
     }
-    fn is_const_named(&self, e: E, n: Option<N>) -> bool {
+    pub(crate) fn is_const_named(&self, e: E, n: Option<N>) -> bool {
         matches!(self.node(e), ExprNode::Const(c, _) if Some(c) == n)
     }
     fn const_info(&self, n: N) -> R<ConstInfo> {
@@ -1885,6 +1885,10 @@ impl<'a> TypeChecker<'a> {
             return Ok(lb(yes));
         }
         Ok(LBool::Undef)
+    }
+
+    pub(crate) fn may_evaluate_closed(&self, e: E) -> bool {
+        self.eager_reduce || !self.env.store.has_fvar(e)
     }
 
     /// `lazy_delta_reduction`

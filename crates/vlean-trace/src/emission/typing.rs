@@ -416,7 +416,7 @@ impl Recording {
                 let (out, second) = self.reduce_explained(tc, mid, true, stuck)?;
                 return Ok((out, self.compose(tc, e, mid, out, first, second)?));
             }
-            if let Some((out, rank)) = self.try_literal_successor(tc, e)? {
+            if let Some((out, rank)) = self.reduce_nat_value(tc, e)? {
                 return Ok((out, Some(rank)));
             }
             if tc.is_delta(e).is_some() {

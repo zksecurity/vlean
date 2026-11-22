@@ -86,6 +86,17 @@ impl Recording {
         Ok(())
     }
 
+    pub(super) fn reduce_nat_value(
+        &mut self,
+        tc: &mut TypeChecker<'_>,
+        e: E,
+    ) -> R<Option<(E, u64)>> {
+        if let Some(result) = self.try_literal_successor(tc, e)? {
+            return Ok(Some(result));
+        }
+        self.try_nat_operation(tc, e)
+    }
+
     pub(super) fn try_literal_successor(
         &mut self,
         tc: &mut TypeChecker<'_>,

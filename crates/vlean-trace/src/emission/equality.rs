@@ -177,6 +177,28 @@ impl Recording {
                 }
             }
         }
+        // The port tries reflection before entering lazy delta. A reversed
+        // reduction premise may put the literal on either side of our goal.
+        for (term, truth) in [(a, b), (b, a)] {
+            if tc.is_const_named(truth, tc.env.prims.bool_true)
+                && tc.may_evaluate_closed(term)
+                && tc.whnf(term)? == truth
+            {
+                if let Some(rank) = self.alternative(|r| {
+                    let norm = r.reduce(tc, term, true)?;
+                    if norm.0 != truth {
+                        return Self::unsupported("reflection did not reduce to true");
+                    }
+                    if term == a {
+                        r.reduced_equality(tc, a, b, norm, (b, None))
+                    } else {
+                        r.reduced_equality(tc, a, b, (a, None), norm)
+                    }
+                })? {
+                    return Ok(rank);
+                }
+            }
+        }
         // Cheap beta/zeta normalization on both sides precedes proof
         // irrelevance and height-directed delta unfolding.
         let mut left = Refusal::Other;
@@ -212,6 +234,18 @@ impl Recording {
                 } else {
                     self.reduced_equality(tc, a, b, (a, None), ctor)
                 };
+            }
+        }
+        if tc.may_evaluate_closed(a) && tc.may_evaluate_closed(b) {
+            for term in [a, b] {
+                if let Some((out, rank)) = self.reduce_nat_value(tc, term)? {
+                    let norm = (out, Some(rank));
+                    return if term == a {
+                        self.reduced_equality(tc, a, b, norm, (b, None))
+                    } else {
+                        self.reduced_equality(tc, a, b, (a, None), norm)
+                    };
+                }
             }
         }
         let da = tc.is_delta(a);
@@ -498,9 +532,6 @@ impl Recording {
     }
 
     fn delta_step_uncached(&mut self, tc: &mut TypeChecker<'_>, e: E) -> R<(E, Option<u64>)> {
-        if let Some((out, rank)) = self.try_nat_operation(tc, e)? {
-            return Ok((out, Some(rank)));
-        }
         if let ExprNode::App(f, a) = tc.env.store.node(e) {
             let (fp, r) = self.delta_step(tc, f)?;
             let out = tc.env.store.app(fp, a);
