@@ -754,5 +754,48 @@
       "peak_bytes": 3968573440,
       "sum_of_peaks_bytes": 65679286272
     }
-  }
+  },
+  "source_export_triple": [
+    [
+      53124556,
+      1920889521,
+      316175576,
+      299148849,
+      403245796,
+      1732904481,
+      1115235440,
+      1160178360
+    ],
+    [
+      1497991532,
+      1898197816,
+      961272866,
+      1587712818,
+      926783326,
+      1132505423,
+      504718827,
+      1558349588
+    ],
+    [
+      428882579,
+      1251885506,
+      1314284745,
+      1965505683,
+      1008501066,
+      1292915451,
+      1512137326,
+      1904547830
+    ]
+  ],
+  "verified_from_empty": true,
+  "record_seconds": 39.335516,
+  "record_peak_private_kib": 5020108,
+  "record_worker_peak_bytes": 5151199232,
+  "record_source": "G7 pass 2",
+  "conditional_pipeline_seconds": 2992.22,
+  "conditional_verifier_seconds": 25.18,
+  "closed_verifier_seconds": 22.91,
+  "end_to_end_seconds_including_interruption": 3541.58,
+  "end_to_end_basis": "Successful cut invocation at 09:32:59.304 UTC through strict verifier output at 10:32:00.886 UTC. G7 recording was reused. Includes the interruption.",
+  "modeled_lower_mib": 3781
 }

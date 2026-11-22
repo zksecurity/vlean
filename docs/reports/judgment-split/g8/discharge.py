@@ -21,7 +21,8 @@ os.environ["RAYON_NUM_THREADS"] = "8"
 def execute(folder, label, args):
     with (folder / f"{label}.log").open("w") as f:
         subprocess.run(["systemd-run", "--scope", "-q", "-p", "MemoryMax=10240M", "-p",
-                        "MemorySwapMax=0", *args], stdout=f, stderr=subprocess.STDOUT, check=True)
+                        "MemorySwapMax=0", "/usr/bin/time", "-o", folder / f"{label}.time",
+                        "-f", "%e %M", *args], stdout=f, stderr=subprocess.STDOUT, check=True)
 
 
 def canonical(items):
