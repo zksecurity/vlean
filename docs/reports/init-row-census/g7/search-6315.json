@@ -1,0 +1,26 @@
+{
+  "index": 6315,
+  "name": "Rat.neg_divInt_neg",
+  "rule_rows": 12474,
+  "export_root": [
+    1660389318,
+    1394397399,
+    1274148167,
+    377521600,
+    1798769695,
+    972923885,
+    942993222,
+    774178955
+  ],
+  "before": {
+    "wall_seconds": 127.033883,
+    "emit_seconds": 126.977136156
+  },
+  "after": {
+    "wall_seconds": 0.25968,
+    "emit_seconds": 0.213054493
+  },
+  "before_source": "7d95c5a",
+  "after_source": "b4f87b8",
+  "matching_rule_histogram": true
+}
