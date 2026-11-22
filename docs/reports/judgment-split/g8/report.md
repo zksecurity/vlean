@@ -4,7 +4,7 @@
 
 | Machine RAM | Expected coverage under the current recorder | One-worker K budget used for whole-unit counts | Units whole | Units needing cuts | Concurrent 10 GiB proof slots by RAM |
 |---|---|---:|---:|---:|---:|
-| 16 GB | Prepared pieces only for 48690 | 10 GiB | 58,451 | 96 | 1 |
+| 16 GB | Requires external preparation of 48690 | 10 GiB | 58,451 | 96 | 1 |
 | 30 GB, current machine class | All units expected, serial recording and proving | 23 GiB | 58,453 | 94 | 2 |
 | 32 GB | All units expected, serial recording and proving | 25 GiB | 58,453 | 94 | 2 |
 | 64 GB | All units expected, more parallel capacity | 55 GiB | 58,453 | 94 | 5 |
@@ -56,10 +56,6 @@ The end-to-end interval includes the interruption during dependency discharge an
 
 Each worker ran alone with 10,240 MiB of cgroup memory and zero swap. The sum of peaks aggregates separate processes. In the additional dependency batch, K took 34.83 s and 1.78 GiB, Link 29.31 s and 3.53 GiB, and the initial Join 33.83 s and 1.96 GiB. Four more recursive jobs lifted, extended, pruned and composed the roots. The first two have sampled active intervals and peak charges. The completed prune and compose have GNU time measurements. [Dependency discharge](4411-closure.json).
 
-### Fixed-recording lower-bound note
-
-The planner reserves `1700 + ceil(112 × padded_cells / 1048576)` MiB per K proof. The proved 4411 cut fits **9,370 MiB** in this model. Any cut of the same recorded provider graph with the cutter's store retention needs at least **3,781 MiB** in the model. Row 1,884,855 (`check-lam`) brings 26,098 rule rows and 54,561 expression rows into its piece even when every cuttable prerequisite is imported. Two searches with an initial target of 70,000 rows accepted 46 pieces before encountering a 62,837,896-cell piece priced at 8,412 MiB. Both trials failed their respective caps of 6,144 and 8,192 MiB. These searches do not establish a global minimum. The **7.20 GiB measured peak** is the direct worker observation on the proved cut. [Mandatory cones](4411-floor.json), [budget trials](4411-lower-budget-trials.json).
-
 ### The 48690 whole recording
 
 At the authorized 22 GiB private cap the original recorder emitted 6,656,030 rows in 53.24 s. The complete worker, including source replay and serialization, took 82.22 s and peaked at 16.02 GiB sampled private or 16.06 GiB charged to its scope. The port accepted. Whole-unit replay matched the importer, and all rule bins matched the independent count-only result. The retained witness has 2,802,505 expression nodes, 237,948 expression-array nodes and 218 slots. [Recording and witness digest](48690-record.json), [G7 count-only histogram](../../init-row-census/g7/count-only-48690.json).
@@ -68,4 +64,4 @@ The layout counter uses the original host witness generator and the pinned K ver
 
 The 105 surrogate pieces contain **9,083,568 rule rows and 4,507,170,540 padded cells**, giving 1.3647× the whole recording's rows and 2.5645× its padded cells. The largest piece by rows has 150,000. The largest by cells has 72,625,254. In total 3,775 distinct judgment addresses cross piece boundaries. The largest interface has 482 entries counting both directions, or 268 when counting only judgments. The cut itself took 712.94 s, within a 738.55 s planning invocation. Standalone replay accepted every piece. [Cut and public endpoint](48690-plan.json), [105 standalone replays](48690-replay.txt).
 
-For the fixed surrogate recording the strongest sampled lower bound is **3,453 MiB** in the K model. Red-beta row 6,046,266 and its mandatory structural premises require 44,038 expression store rows. The contributing rule, expression and range AIRs occupy at least 16,405,770 padded cells. The 105-piece plan gives an upper bound of **9,458 MiB**. [Mandatory row cones](48690-floor.json).
+*Lower-bound note.* Under `1700 + ceil(112 × padded_cells / 1048576)` MiB, the recorded mandatory cones establish K floors of 3,781 MiB for 4411 and 3,453 MiB for 48690. The proved 4411 plan prices at 9,370 MiB and the replayed 48690 plan at 9,458 MiB. Searches at 6 and 8 GiB for 4411 accepted 46 pieces before their chosen 62,837,896-cell subpiece exceeded the cap at 8,412 MiB. This is a search limitation. [Array cones](4411-floor.json), [surrogate cones](48690-floor.json), [trial records](4411-lower-budget-trials.json).

@@ -7332,7 +7332,38 @@ The extended K calibration proved and verified unit 3949 in one batch. Its
 presets and VK-specific bounds in §10.21 apply to this run.
 [Method and figures](docs/reports/init-row-census/report.md#g7-unsplit-k-calibration).
 
-### 10.26 G8 splits of the largest Init admissions
+### 10.26 G8 splits and machine RAM for Init
+
+**32 GB is a reasonable single-host size for the pinned Init export.** The
+largest measured requirement was the complete 48690 recorder at 16.53 GiB,
+including its loader. The verified 4411 publication peaked at 7.20 GiB for K,
+3.84 GiB for Link and 3.70 GiB for Join. Ten surrogate K pieces had already
+verified when the owner stopped the proof run; their maximum was 7.32 GiB.
+The G8 result for 48690 is the full recorded admission and 105 independently
+replayed pieces. There is no composed declaration proof for 48690.
+
+| Nominal machine GB | Expected end-to-end coverage | Single K allowance (GiB) | Units fitting whole | Units requiring cuts | 10 GiB proof workers by RAM |
+|---:|---|---:|---:|---:|---:|
+| 16 | Requires external preparation of 48690 | 10 | 58,451 | 96 | 1 |
+| 30 (current machine class) | All units expected | 23 | 58,453 | 94 | 2 |
+| 32 | All units expected | 25 | 58,453 | 94 | 2 |
+| 64 | All units expected | 55 | 58,453 | 94 | 5 |
+
+The capacities use decimal GB with a 4 GiB reserve, rounding the remaining
+per-process allowance down to whole GiB. The current host reports 30.60 GiB
+in Linux. The table counts 58,547 admission units comprising 59,979 names.
+The single-worker column keeps the 250,000-row cap for whole units. With a
+10 GiB cap on every worker, the split count stays at 96 on every machine.
+At 23 GiB or more, units 19360 and 22756 also fit whole. If RAM alone limits
+a whole unit, the four rows instead admit 58,475, 58,529, 58,533 and 58,546
+whole units respectively. The concurrent slot counts are capacity estimates.
+Recording and proving ran sequentially, with each worker in its own scope.
+
+The 95 oversized G7 recordings are all theorems. Adding the newly recorded
+48690 gives 96. Excluding 4411 and 48690 leaves 94 ordinary-worker cut
+searches. All 605 inductive blocks fit whole; the largest by cells, unit
+16928, takes 9,541 rows, 4,292,422 padded cells and a modeled 2,159 MiB.
+Unit 8197 is largest by rows, at 11,413 rows, 4,169,974 cells and 2,146 MiB.
 
 The cutter replays a saved ordinary certificate and follows the premise providers
 used by the admitting row. It visits them in depth-first postorder. A judgment is a
@@ -7368,11 +7399,7 @@ native opening agree on the declaration address, information and axiom-set diges
 The G7 recording took 39.34 seconds and peaked at 5,020,108 KiB of sampled
 private memory. The G8 run took 59 minutes 2 seconds from the successful cut
 invocation to strict verification, including recovery from an interruption.
-The proved layout needs 9,370 MiB under the planner model. The fixed source's
-`check-lam` row 1,884,855 has 26,098 mandatory rule rows even if every
-eligible judgment premise is imported. Its rule and expression AIRs and the
-fixed range table require at least 19,479,551 padded cells by themselves,
-giving a modeled lower bound of 3,781 MiB.
+The proved layout fits the planner's 9,370 MiB reserve.
 [Piece sizes](docs/reports/judgment-split/g8/4411-plan.json),
 [proofs and measurements](docs/reports/judgment-split/g8/4411.json).
 
@@ -7395,13 +7422,21 @@ The maximum combined import/export interface has 482 entries and the largest
 judgment-only interface has 268. Cut search took 712.94 seconds. The logical
 transition starts with 217 declaration imports and appends the theorem.
 
-The 105-piece layout fits 9,458 MiB in the planner model. A fixed-recording
-lower bound is 3,453 MiB, from `red-beta` row 6,046,266 and its non-judgment
-premises. Its 44,038 mandatory expression nodes account for much of the
-16,405,770-cell lower bound. Exact counting follows shortlisting by distinct
-expression and structural descendants. A worker replays all externally saved
-pieces in order with a single read of importer metadata. Each K proof also
-checks its own certificate and public commitments in its own process.
+The 105-piece layout fits 9,458 MiB in the planner model. A worker checks
+all saved pieces in order with one read of importer metadata. Each K worker
+also checks its own certificate and public commitments. For 4411, Links
+with 339–340 interface entries used 3.472–3.473 GiB, those with 697–767
+used 3.825–3.833 GiB, and those with 938–1,211 used 3.815–3.839 GiB.
+The 21 Links authenticated 3,248–14,290 path rows each. Binary first-layer
+Joins peaked at 3.696 GiB; binary recursive Joins at 2.171 GiB. The final
+three-item, six-path-row Rearrange used 0.987 GiB. These observations cover
+the measured shapes. Other layouts and longer paths can change those peaks.
+
+*Lower-bound note.* On the fixed recorded provider graphs, mandatory row
+and expression cones price K at a minimum of 3,781 MiB for 4411
+(`check-lam` row 1,884,855) and 3,453 MiB for 48690 (`red-beta` row
+6,046,266). At 6 and 8 GiB the 4411 search failed on its selected 8,412 MiB
+piece. Those search failures do not establish a minimum machine size.
 [Whole layout](docs/reports/judgment-split/g8/48690-size.json),
 [piece costs](docs/reports/judgment-split/g8/48690-plan.json),
 [mandatory cones](docs/reports/judgment-split/g8/48690-floor.json).
