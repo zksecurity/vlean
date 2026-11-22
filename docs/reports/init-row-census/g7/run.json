@@ -1,0 +1,74 @@
+{
+  "recording_passes": {
+    "pass1": {
+      "commit": "a28cfa893c83bed9d963f28beeca306ebd853b29",
+      "dirty": false,
+      "command": "/root/vlean/target/g7/bin/vlean-coverage-b4f87b8 /root/vlean/target/c3-native-init.ndjson /root/vlean/target/g7/census-final/pass1/scan --indices /root/vlean/target/g7/census-final/pass1/indices.json --keep /root/vlean/target/g7/census-final/pass1/certs --private-mib 3072 --max-rows 2097152 --seconds 240 --jobs 5 --working-set-mib 18432 --delegated-memory --unit-peak",
+      "input_sha256": "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba",
+      "units": 58547,
+      "unit_classes": {
+        "ok": 58542,
+        "uncovered": 0,
+        "recorder-defect": 0,
+        "replay-reject": 0,
+        "resource-limit": 5,
+        "kernel-reject": 0,
+        "not-attempted": 0,
+        "air-reject": 0
+      },
+      "sub_classes": {
+        "ok": 59974,
+        "private-mib": 5
+      },
+      "wall_seconds": 1217.311,
+      "load_seconds": 16.154,
+      "workers": 5,
+      "caps": {
+        "live_rows": 2097152,
+        "wall_seconds": 240,
+        "private_mib": 3072
+      },
+      "peak_memory_bytes": 15980052480,
+      "memory_method": "cgroup memory.peak including charged cache and kernel memory"
+    },
+    "pass2": {
+      "commit": "a836c2748641d04930025d3b238b522978a331db",
+      "dirty": false,
+      "command": "/root/vlean/target/g7/bin/vlean-coverage-b4f87b8 /root/vlean/target/c3-native-init.ndjson /root/vlean/target/g7/census-final/pass2/scan --indices /root/vlean/target/g7/census-final/pass2/indices.json --keep /root/vlean/target/g7/census-final/pass2/certs --private-mib 12288 --max-rows 268435456 --seconds 900 --jobs 1 --working-set-mib 18432 --delegated-memory --unit-peak",
+      "input_sha256": "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba",
+      "units": 5,
+      "unit_classes": {
+        "ok": 4,
+        "uncovered": 0,
+        "recorder-defect": 0,
+        "replay-reject": 0,
+        "resource-limit": 1,
+        "kernel-reject": 0,
+        "not-attempted": 0,
+        "air-reject": 0
+      },
+      "sub_classes": {
+        "ok": 4,
+        "private-mib": 1
+      },
+      "wall_seconds": 180.491,
+      "load_seconds": 15.564,
+      "workers": 1,
+      "caps": {
+        "live_rows": 268435456,
+        "wall_seconds": 900,
+        "private_mib": 12288
+      },
+      "peak_memory_bytes": 13521727488,
+      "memory_method": "cgroup memory.peak including charged cache and kernel memory"
+    }
+  },
+  "remaining": {
+    "pass1": [],
+    "pass2": [],
+    "trace_cost": []
+  },
+  "trace_failures": {},
+  "layouts": 58546,
+  "completion_utc_from_remaining_file": "2026-11-22T02:29:23.595542+00:00"
+}

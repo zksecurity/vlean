@@ -1,0 +1,390 @@
+{
+  "call_scaling": {
+    "0": {
+      "units": 58546,
+      "within_4_to_8": 19642,
+      "p10": 2.3626943005181347,
+      "median": 3.5072728234422934,
+      "p90": 5.491183879093199,
+      "log_correlation": 0.9788878536073717
+    },
+    "1000": {
+      "units": 29050,
+      "within_4_to_8": 15491,
+      "p10": 2.8596966413867824,
+      "median": 4.210958904109589,
+      "p90": 6.214971209213052,
+      "log_correlation": 0.9641584808043728
+    },
+    "100000": {
+      "units": 784,
+      "within_4_to_8": 651,
+      "p10": 3.885604717629608,
+      "median": 4.384505585367657,
+      "p90": 4.898452774998075,
+      "log_correlation": 0.9418429213579406
+    }
+  },
+  "paired_comparison": {
+    "units": 58439,
+    "after_total": 400241550,
+    "before_total": 611290833,
+    "smaller": 16017,
+    "equal": 40409,
+    "larger": 2013,
+    "largest_increases": [
+      6476,
+      12359,
+      1506,
+      1289,
+      50709,
+      11101,
+      57052,
+      19699,
+      13992,
+      16754
+    ]
+  },
+  "log_fits": {
+    "false": {
+      "n": 57762,
+      "intercept": 8.89423810117584,
+      "slope": 0.6841711586803391,
+      "max_log_residual": 2.05635751468356
+    },
+    "true": {
+      "n": 784,
+      "intercept": 6.128351430915496,
+      "slope": 0.9674296929267898,
+      "max_log_residual": 0.4983897021136485
+    }
+  },
+  "recorded": 58546,
+  "costed": 58546,
+  "total": 58547,
+  "ram": [
+    {
+      "budget": 30,
+      "units": 58540,
+      "names": 59972,
+      "closed_names": 56429,
+      "largest": 4400,
+      "local_over_budget": [
+        3999,
+        4411,
+        4414,
+        36196,
+        42535,
+        50247
+      ],
+      "modeled_units": 58540,
+      "modeled_names": 59972,
+      "largest_modeled": 4400,
+      "modeled_closed_names": 56429
+    },
+    {
+      "budget": 64,
+      "units": 58546,
+      "names": 59978,
+      "closed_names": 59977,
+      "largest": 4411,
+      "local_over_budget": [],
+      "modeled_units": 58546,
+      "modeled_names": 59978,
+      "largest_modeled": 4411,
+      "modeled_closed_names": 59977
+    },
+    {
+      "budget": 128,
+      "units": 58546,
+      "names": 59978,
+      "closed_names": 59977,
+      "largest": 4411,
+      "local_over_budget": [],
+      "modeled_units": 58546,
+      "modeled_names": 59978,
+      "largest_modeled": 4411,
+      "modeled_closed_names": 59977
+    },
+    {
+      "budget": 192,
+      "units": 58546,
+      "names": 59978,
+      "closed_names": 59977,
+      "largest": 4411,
+      "local_over_budget": [],
+      "modeled_units": 58546,
+      "modeled_names": 59978,
+      "largest_modeled": 4411,
+      "modeled_closed_names": 59977
+    },
+    {
+      "budget": 256,
+      "units": 58546,
+      "names": 59978,
+      "closed_names": 59977,
+      "largest": 4411,
+      "local_over_budget": [],
+      "modeled_units": 58546,
+      "modeled_names": 59978,
+      "largest_modeled": 4411,
+      "modeled_closed_names": 59977
+    },
+    {
+      "budget": 512,
+      "units": 58546,
+      "names": 59978,
+      "closed_names": 59977,
+      "largest": 4411,
+      "local_over_budget": [],
+      "modeled_units": 58546,
+      "modeled_names": 59978,
+      "largest_modeled": 4411,
+      "modeled_closed_names": 59977
+    }
+  ],
+  "decimal_ram": [
+    {
+      "budget": 30,
+      "units": 58539,
+      "names": 59971,
+      "closed_names": 56421,
+      "largest": 22541,
+      "local_over_budget": [
+        3999,
+        4400,
+        4411,
+        4414,
+        36196,
+        42535,
+        50247
+      ],
+      "modeled_units": 58539,
+      "modeled_names": 59971,
+      "largest_modeled": 22541,
+      "modeled_closed_names": 56421
+    },
+    {
+      "budget": 64,
+      "units": 58546,
+      "names": 59978,
+      "closed_names": 59977,
+      "largest": 4411,
+      "local_over_budget": [],
+      "modeled_units": 58546,
+      "modeled_names": 59978,
+      "largest_modeled": 4411,
+      "modeled_closed_names": 59977
+    },
+    {
+      "budget": 128,
+      "units": 58546,
+      "names": 59978,
+      "closed_names": 59977,
+      "largest": 4411,
+      "local_over_budget": [],
+      "modeled_units": 58546,
+      "modeled_names": 59978,
+      "largest_modeled": 4411,
+      "modeled_closed_names": 59977
+    },
+    {
+      "budget": 192,
+      "units": 58546,
+      "names": 59978,
+      "closed_names": 59977,
+      "largest": 4411,
+      "local_over_budget": [],
+      "modeled_units": 58546,
+      "modeled_names": 59978,
+      "largest_modeled": 4411,
+      "modeled_closed_names": 59977
+    },
+    {
+      "budget": 256,
+      "units": 58546,
+      "names": 59978,
+      "closed_names": 59977,
+      "largest": 4411,
+      "local_over_budget": [],
+      "modeled_units": 58546,
+      "modeled_names": 59978,
+      "largest_modeled": 4411,
+      "modeled_closed_names": 59977
+    },
+    {
+      "budget": 512,
+      "units": 58546,
+      "names": 59978,
+      "closed_names": 59977,
+      "largest": 4411,
+      "local_over_budget": [],
+      "modeled_units": 58546,
+      "modeled_names": 59978,
+      "largest_modeled": 4411,
+      "modeled_closed_names": 59977
+    }
+  ],
+  "closure_threshold_mib": {
+    "0.99": 53513,
+    "0.999": 53513,
+    "1": 53513
+  },
+  "measured_closure_names": 59977,
+  "measured_local_thresholds": {
+    "names": 59978,
+    "mib": {
+      "0.99": 5298,
+      "0.999": 13459,
+      "1": 53513
+    }
+  },
+  "local_thresholds": {
+    "names": 59978,
+    "mib": {
+      "0.99": 5298,
+      "0.999": 13459,
+      "1": 53513
+    }
+  },
+  "closed_thresholds": {
+    "names": 59977,
+    "mib": {
+      "0.99": 53513,
+      "0.999": 53513,
+      "1": 53513
+    }
+  },
+  "upper_local_thresholds": {
+    "names": 59978,
+    "mib": {
+      "0.99": 5298,
+      "0.999": 13459,
+      "1": 53513
+    }
+  },
+  "upper_closed_thresholds": {
+    "names": 59977,
+    "mib": {
+      "0.99": 53513,
+      "0.999": 53513,
+      "1": 53513
+    }
+  },
+  "recordable_names": 59978,
+  "ceiling_failures": [],
+  "failed_layouts": [],
+  "largest_by_rows": 4411,
+  "top30": [
+    4411,
+    42535,
+    50247,
+    4414,
+    3999,
+    36196,
+    4400,
+    22541,
+    46374,
+    53461,
+    4006,
+    41059,
+    4413,
+    17090,
+    55057,
+    22538,
+    41057,
+    42372,
+    17750,
+    17731,
+    18394,
+    22540,
+    46383,
+    29513,
+    4005,
+    14937,
+    7851,
+    4412,
+    57447,
+    17751
+  ],
+  "top30_by_rows": [
+    4411,
+    42535,
+    50247,
+    4414,
+    3999,
+    36196,
+    46374,
+    22541,
+    4006,
+    53461,
+    4400,
+    41059,
+    4413,
+    55057,
+    17090,
+    22538,
+    41057,
+    17750,
+    17731,
+    22540,
+    18394,
+    42372,
+    46383,
+    4005,
+    4412,
+    29513,
+    17751,
+    29806,
+    53431,
+    57447
+  ],
+  "unrecorded": [
+    48690
+  ],
+  "cost_unmeasured": [],
+  "total_rule_rows": 409875699,
+  "total_cells": 166656052752,
+  "store_rows": {
+    "0.5": 641,
+    "0.9": 5681,
+    "0.99": 59804,
+    "0.999": 153460,
+    "1": 968610
+  },
+  "elapsed_per_request": {
+    "0.5": 0.015711,
+    "0.9": 0.171893,
+    "0.99": 1.460733,
+    "0.999": 4.858359,
+    "1": 39.335516
+  },
+  "worker_peak_bytes": {
+    "0.5": 1850802176,
+    "0.9": 3170209792,
+    "0.99": 3596677120,
+    "0.999": 3740868608,
+    "1": 5666627584
+  },
+  "rule_rows": {
+    "0.5": 982,
+    "0.9": 9349,
+    "0.99": 113321,
+    "0.999": 295624,
+    "1": 1885335
+  },
+  "cells": {
+    "0.5": 694852,
+    "0.9": 4544780,
+    "0.99": 33716962,
+    "0.999": 110262984,
+    "1": 485083524
+  },
+  "rows_per_step": {
+    "0.5": 3.507,
+    "0.9": 5.491,
+    "0.99": 9.281,
+    "0.999": 22.434,
+    "1": 50.481
+  }
+}
