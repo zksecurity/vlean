@@ -217,10 +217,22 @@ impl Recording {
         if tc.is_prop(ty)? {
             return self.proof_irrelevance(tc, a, b);
         }
+        // is_def_eq_offset compares predecessors before arithmetic. In
+        // particular, never re-compress a literal we just exposed as succ.
+        if let (ExprNode::App(f, _), ExprNode::App(g, _)) =
+            (tc.env.store.node(a), tc.env.store.node(b))
+        {
+            if f == g && tc.is_const_named(f, tc.env.prims.nat_succ) {
+                return self.application_congruence(tc, a, b);
+            }
+        }
         for (literal, other) in [(a, b), (b, a)] {
             if matches!(tc.env.store.node(literal), ExprNode::NatLit(_))
                 && matches!(tc.env.store.node(tc.env.store.app_fn(other)), ExprNode::Const(c, _) if Some(c) == tc.env.prims.nat_zero || Some(c) == tc.env.prims.nat_succ)
             {
+                if tc.is_nat_zero(literal) != tc.is_nat_zero(other) {
+                    return Self::unsupported("different natural constructors");
+                }
                 if let Some((value, rank)) = self.try_literal_successor(tc, other)? {
                     return if other == a {
                         self.reduced_equality(tc, a, b, (value, Some(rank)), (b, None))
@@ -324,7 +336,7 @@ impl Recording {
         if let (ExprNode::Proj(c, i, x), ExprNode::Proj(d, j, y)) =
             (tc.env.store.node(a), tc.env.store.node(b))
         {
-            if c == d && i == j && tc.compare_projection_subjects(x, y, c, i)? {
+            if c == d && i == j && tc.lazy_projection_subjects_equal(x, y)? {
                 if let Some(rank) = self.alternative(|r| r.congruence(tc, a, b))? {
                     return Ok(rank);
                 }
@@ -340,6 +352,15 @@ impl Recording {
             let (bn, br) = self.reduce_mode(tc, b, Reduction::FULL_PROJ, &mut right)?;
             if an != a || bn != b {
                 return self.reduced_equality(tc, a, b, (an, ar), (bn, br));
+            }
+        }
+        // Both projections remained stuck even with a WHNF subject. The
+        // remaining projection rule compares their subjects directly.
+        if matches!((tc.env.store.node(a), tc.env.store.node(b)),
+            (ExprNode::Proj(c, i, _), ExprNode::Proj(d, j, _)) if c == d && i == j)
+        {
+            if let Some(rank) = self.alternative(|r| r.congruence(tc, a, b))? {
+                return Ok(rank);
             }
         }
         let mut app_refusal = None;
@@ -682,14 +703,12 @@ impl Recording {
         if xs.len() != ys.len() {
             return Self::unsupported("application arity differs");
         }
-        let mut rank = self.defeq(tc, f, g)?;
+        let mut ps = Vec::new();
+        self.optional_eq(tc, f, g, 0, &mut ps)?;
+        let mut rank = 0;
         for (x, y) in xs.into_iter().zip(ys) {
             let (fx, gy) = (tc.env.store.app(f, x), tc.env.store.app(g, y));
             if fx != gy {
-                let mut ps = Vec::new();
-                if f != g {
-                    ps.push((0, rank));
-                }
                 self.optional_eq(tc, x, y, 1, &mut ps)?;
                 rank = self.push(
                     tc,
@@ -705,6 +724,8 @@ impl Recording {
                     &ps,
                     true,
                 )?;
+                ps.clear();
+                ps.push((0, rank));
             }
             (f, g) = (fx, gy);
         }

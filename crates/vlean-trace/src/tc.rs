@@ -1844,7 +1844,7 @@ impl<'a> TypeChecker<'a> {
         })
     }
 
-    fn is_nat_zero(&self, t: E) -> bool {
+    pub(crate) fn is_nat_zero(&self, t: E) -> bool {
         self.is_const_named(t, self.env.prims.nat_zero)
             || matches!(self.node(t), ExprNode::NatLit(i) if self.env.store.nats[i as usize].is_zero())
     }
@@ -1915,27 +1915,16 @@ impl<'a> TypeChecker<'a> {
         }
     }
 
-    /// Does the kernel settle a matching projection pair by comparing its
-    /// subjects before looking at the selected constructor fields?
-    pub(crate) fn compare_projection_subjects(
-        &mut self,
-        mut a: E,
-        mut b: E,
-        c: N,
-        i: u32,
-    ) -> R<bool> {
+    /// Ask only whether lazy delta already settles the projection subjects.
+    /// The recorder can select fields with its checked projection rules after
+    /// an inconclusive step. Comparing the entire subjects again here can
+    /// enter unrelated fields of a partially exposed constructor.
+    pub(crate) fn lazy_projection_subjects_equal(&mut self, mut a: E, mut b: E) -> R<bool> {
         loop {
             match self.lazy_delta_reduction_step(&mut a, &mut b)? {
-                ReductionStatus::Continue => continue,
+                ReductionStatus::Continue => {}
                 ReductionStatus::DefEqual => return Ok(true),
-                ReductionStatus::DefDiff | ReductionStatus::DefUnknown => {
-                    if self.reduce_proj_core(a, c, i)?.is_some()
-                        && self.reduce_proj_core(b, c, i)?.is_some()
-                    {
-                        return Ok(false);
-                    }
-                    return self.is_def_eq_core(a, b);
-                }
+                ReductionStatus::DefDiff | ReductionStatus::DefUnknown => return Ok(false),
             }
         }
     }
