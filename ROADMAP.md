@@ -401,6 +401,21 @@ Open follow-ups, all unstarted
 - [ ] Measure the remaining 3,920 untried capped units.
 - [ ] A strict `Init` root run is the owner's decision. No run is planned.
 
+- [ ] **G7. Kernel-order equality emission and whole-unit census.** Audit equality
+  and reduction against the vendored kernel, implement recorder-only corrections,
+  pin row counts for 3679, 4055 and a formerly memory-exhausting unit, and explain
+  outliers using port counters and native timings. Replay every new certificate
+  against the pinned export and match all three core fields. Pass recorder, replay
+  and K suites, sample K constraints on the seven requested units, and attempt an
+  unsplit proof of 3679 within 10,240 MiB and 15 minutes. Preserve all eight key
+  files byte for byte and retain the three strict G4 proofs. Repeat the bounded
+  two-pass census of 58,547 units within three hours and 20 GB, reporting any
+  remaining list. Measure one 120–150 million cell unsplit proof under 20 GiB.
+  Publish before/after distributions, native timings for the largest 30, key
+  ceilings, whole-unit and dependency-closed RAM thresholds, blockers, calibrated
+  strict counts and cost models including 192 GB batching. Record the design and
+  audit, archive both independent reviews, and dispose of every finding.
+
 ## Phase A. One theorem, end to end (naive)
 
 **Goal.** A kernel proof, natively verified, for a small inductive-free Lean file: for example
