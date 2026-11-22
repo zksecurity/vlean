@@ -870,10 +870,16 @@ def count_census(census, old_units, old_graph, outcomes, evidenced, design, cali
     factors = [(sum(p["cost"]["rows"] for p in m["pieces"])/m["unsplit"]["cost"]["rows"],
                 sum(p["cost"]["padded_cells"] for p in m["pieces"])/m["unsplit"]["cost"]["padded_cells"])
                for m in donors]
+    plan = read(REPORT/"planning-300.json")
+    per_unit = max(0,(plan["seconds"]-16.8-.000055*plan["rows"])/plan["units"])
+    split_seconds = [m.get("glue_seconds_including_cut",0) for m in donors]
+    extra_recording = sum(max(0,(rows[i]["record_seconds"] or 0)-per_unit-.000055*sizes[i][0])
+                          for i in allowed if i in sizes)
     def forecast(seed, memory_mib, row_limit):
         rng = random.Random(seed)
         capacity = (memory_mib-1700)*1048576//112
         work = {}
+        cut_seconds = 0
         for i in sorted(allowed):
             if i in sizes:
                 n,t,c = sizes[i]
@@ -892,9 +898,12 @@ def count_census(census, old_units, old_graph, outcomes, evidenced, design, cali
             count = 1
             if c>capacity or (row_limit and n>row_limit):
                 if i in prior_fits and memory_mib==MEMORY:
+                    cut_seconds += prior_fits[i].get("glue_seconds_including_cut",0)
                     work[i] = {"native":prior_fits[i]}
                     continue
-                fr,fc = rng.choice(factors)
+                donor = rng.randrange(len(factors))
+                fr,fc = factors[donor]
+                cut_seconds += split_seconds[donor]
                 n,c = math.ceil(n*max(1,fr)),math.ceil(c*max(1,fc))
                 count = max(math.ceil(c/capacity),math.ceil(n/row_limit) if row_limit else 1)
             pieces = [dict(cost=dict(rows=(n+k)//count,padded_cells=(c+k)//count),
@@ -902,12 +911,15 @@ def count_census(census, old_units, old_graph, outcomes, evidenced, design, cali
             work[i] = {"native":{"pieces":pieces}}
         groups = packing(allowed,graph,old_units,work,packed_scale,single_scale,
                          memory_mib=memory_mib,row_limit=row_limit)
-        return estimate_cost(groups,calibration["seconds_per_prune"])
+        cost = estimate_cost(groups,calibration["seconds_per_prune"])
+        cost["extra_planning_hours"] = (per_unit*len(allowed)+extra_recording+cut_seconds)/3600
+        cost["cut_seconds"] = cut_seconds
+        cost["end_to_end_hours"] = cost["planning_pipeline_hours_excluding_cut_search"]+cost["extra_planning_hours"]
+        return cost
 
     cost = forecast(design["seed"]+2,MEMORY,250000)
     high = forecast(design["seed"]+2,192*1024,None)
     draws = [forecast(k,MEMORY,250000) for k in range(1,31)]
-    planning = calibration["extra_planning_hours"]
     result = dict(input_sha256=binary_identity(census),g6_packing_percent=packed_scale,
                   g6_singleton_percent=single_scale,locally_measured_whole=len(measured),
                   reused_local_fits=len(prior_fits.keys()-measured), modeled_local_fits=len(modeled),
@@ -916,12 +928,12 @@ def count_census(census, old_units, old_graph, outcomes, evidenced, design, cali
                   uniform_prior_sensitivity=dict(median=uniform,interval=uniform_interval),
                   actually_proved_joined_init=proved_count,
                   strata={k:dict(uncertain=len(p),successful=x,screened=n) for k,(p,x,n) in strata.items()},
-                  cost=cost,high_memory_cost=high,extra_planning_hours_reused=planning,
-                  projection_end_to_end_hours=cost["planning_pipeline_hours_excluding_cut_search"]+planning,
-                  high_memory_end_to_end_hours=high["planning_pipeline_hours_excluding_cut_search"]+planning,
+                  cost=cost,high_memory_cost=high,extra_recording_seconds=extra_recording,
+                  projection_end_to_end_hours=cost["end_to_end_hours"],
+                  high_memory_end_to_end_hours=high["end_to_end_hours"],
                   proof_count_range=[min(c["proofs"] for c in draws),max(c["proofs"] for c in draws)],
                   proving_hours_range=[sorted(c["proving_hours"] for c in draws)[k] for k in (1,-2)],
-                  end_to_end_range=[sorted(c["planning_pipeline_hours_excluding_cut_search"]+planning
+                  end_to_end_range=[sorted(c["end_to_end_hours"]
                                           for c in draws)[k] for k in (1,-2)])
     if check:
         if read(output)!=result:
