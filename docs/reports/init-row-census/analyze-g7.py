@@ -74,6 +74,7 @@ def main(raw, out):
     for path in sorted((raw / "cost").glob("*.ndjson")):
         for r in read_lines(path):
             if "cert" in r:
+                r.pop("tables", None)
                 costs[int(Path(r["cert"]).name.split(".")[0])] = r
     old = {r["index"]: r for r in read_lines(HERE / "units.ndjson.gz")}
     with gzip.open(HERE.parent / "judgment-split/syntactic-dependencies.json.gz", "rt") as f:
@@ -92,7 +93,7 @@ def main(raw, out):
         deps = sorted(set(graph[i]).union(r.get("replayed_dependencies", [])))
         assert all(0 <= d < i for d in deps), (i, deps)
         missing = {x for d in deps for x in blocked[d]}
-        if r and not success:
+        if not success:
             missing.add(i)
         blocked[i] = missing
         local = mib if limits_ok else math.inf
@@ -105,6 +106,7 @@ def main(raw, out):
         u = dict(index=i, name=before["name"], members=before["members"], kind=before["kind"],
                  recorder_class=r.get("class", "not-attempted"), sub_class=r.get("sub_class"),
                  phase=r.get("phase"), reason=r.get("reason"), pass1=first.get(i),
+                 replay="matched importer cores" if success else None,
                  rule_rows=rr, store_rows=r.get("store_rows"), record_seconds=r.get("wall_seconds"),
                  emit_seconds=r.get("emit_seconds"), sampled_peak_private_kib=r.get("sampled_peak_private_kib"),
                  peak_worker_charge_bytes=r.get("peak_worker_charge_bytes"), port_steps=steps,
@@ -112,7 +114,8 @@ def main(raw, out):
                  port_counts=r.get("port_counts"), rule_counts=count,
                  dependencies=deps, padded_cells=cells, estimated_k_mib=mib,
                  ceilings_ok=limits_ok, stacked_width=c.get("stacked_width"),
-                 max_table_rows=c.get("tallest_height"), lifted_interactions=c.get("lifted_interactions"),
+                 max_table_rows=c.get("tallest_height"), tallest_table=c.get("tallest_table"),
+                 lifted_interactions=c.get("lifted_interactions"),
                  violated_constraints=c.get("violated_height_constraints"),
                  closure_mib=memory[i] if math.isfinite(memory[i]) else None)
         if success and (not steps or not 4 <= rr/steps <= 8):
@@ -123,7 +126,7 @@ def main(raw, out):
         units.append(u)
     # Fit missing layouts strictly from fresh measurements, with separate
     # populations for the fixed cost of small traces and larger declarations.
-    fits = {}
+    regressions = {}
     for large in (False, True):
         sample = [(math.log(u["rule_rows"]), math.log(u["padded_cells"])) for u in units
                   if u["padded_cells"] and (u["rule_rows"]>100000) == large]
@@ -133,12 +136,12 @@ def main(raw, out):
         b = sum((x-mx)*(y-my) for x,y in sample)/sum((x-mx)**2 for x,y in sample)
         a = my-b*mx
         residual = max(y-(a+b*x) for x,y in sample)
-        fits[large] = dict(n=len(sample), intercept=a, slope=b, max_log_residual=residual)
+        regressions[large] = dict(n=len(sample), intercept=a, slope=b, max_log_residual=residual)
     model_memory = {}
     for u in units:
         n,i = u["rule_rows"],u["index"]
         cells = u["padded_cells"]
-        if n and cells is None and (fit := fits.get(n>100000)):
+        if n and cells is None and (fit := regressions.get(n>100000)):
             y = fit["intercept"]+fit["slope"]*math.log(n)
             u["modeled_cells"] = math.ceil(math.exp(y))
             u["max_residual_cells"] = math.ceil(math.exp(y+fit["max_log_residual"]))
@@ -197,7 +200,7 @@ def main(raw, out):
         sub_class=units[i]["sub_class"], phase=units[i]["phase"], reason=units[i]["reason"],
         required_by=ds, blocked_names=[n for d in ds for n in members[d]])
         for i, ds in sorted(reasons.items())))
-    summary = dict(log_fits=fits, recorded=len(recorded), costed=len(order), total=len(units), ram=table,
+    summary = dict(log_fits=regressions, recorded=len(recorded), costed=len(order), total=len(units), ram=table,
                    closure_threshold_mib=thresholds, measured_closure_names=names,
                    local_thresholds=model_threshold("modeled_local_mib"),
                    closed_thresholds=model_threshold("modeled_closure_mib"),
