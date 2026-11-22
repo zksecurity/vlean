@@ -68,7 +68,7 @@ def main(raw, out):
         deps = sorted(set(graph[i]).union(r.get("replayed_dependencies", [])))
         assert all(0 <= d < i for d in deps), (i, deps)
         missing = {x for d in deps for x in blocked[d]}
-        if not success:
+        if r and not success:
             missing.add(i)
         blocked[i] = missing
         local = mib if limits_ok else math.inf
@@ -117,8 +117,12 @@ def main(raw, out):
     for u in units:
         for b in blocked[u["index"]]:
             reasons[b].append(u["index"])
-    write_gzip(out / "blocked.ndjson.gz", (dict(index=i, sub_class=units[i]["sub_class"],
-        phase=units[i]["phase"], required_by=ds) for i, ds in sorted(reasons.items())))
+    names_file = HERE.parent / "certificate-reuse/init-units.ndjson.gz"
+    members = {r["index"]:r["members"] for r in read_lines(names_file)}
+    write_gzip(out / "blocked.ndjson.gz", (dict(index=i, name=units[i]["name"],
+        sub_class=units[i]["sub_class"], phase=units[i]["phase"], reason=units[i]["reason"],
+        required_by=ds, blocked_names=[n for d in ds for n in members[d]])
+        for i, ds in sorted(reasons.items())))
     summary = dict(recorded=len(recorded), costed=len(order), total=len(units), ram=table,
                    closure_threshold_mib=thresholds, measured_closure_names=names,
                    largest_by_rows=max(recorded, key=lambda u:u["rule_rows"])["index"] if recorded else None,
