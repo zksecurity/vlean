@@ -213,7 +213,11 @@ total piece rows and cells to unsplit size, each floored at one. It divides
 the predicted work evenly into enough pieces to meet the limits. The model
 charges the donor's measured cut-and-glue time where present and zero where
 unavailable. It retains G6's K, Link and Join timing equations, binary
-composition with unary lifts, and measured prune time. End-to-end hours
+composition with unary lifts, and measured prune time. For example, the
+K-only timing equation gives 76.31 s for the 130,460,776-cell calibration
+and 44.18 s for unit 3679. The measured proving phases took 37.63 s and
+29.33 s respectively. The 192 GB model extrapolates this timing equation
+to batches larger than either proof. End-to-end hours
 include planning, recording, trace preparation and orchestration on one
 worker. The excess of each fresh recording time over G6's per-unit and
 per-row planning allowance is charged once. The cost range uses 30 spaced
