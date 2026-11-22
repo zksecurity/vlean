@@ -19,52 +19,62 @@
     "0": {
       "sha256": "d23230af87aa2d7b50c9b158a297e112ae8c1740545967153811a60778bad546",
       "matches_final_census_certificate": true,
-      "matches_original_seven_sample": true
+      "matches_original_seven_sample": true,
+      "matches_post_review_k_sample": true
     },
     "1": {
       "sha256": "03e54ea416817d84bcebd27fedbd5d4c442754115e648086e87516973fa82c2b",
       "matches_final_census_certificate": true,
-      "matches_original_seven_sample": true
+      "matches_original_seven_sample": true,
+      "matches_post_review_k_sample": true
     },
     "2": {
       "sha256": "41812cd74fac2b8b1b4bbb3fbb038c557f6d3f0938e39cadd36505daa07e4b3a",
       "matches_final_census_certificate": true,
-      "matches_original_seven_sample": true
+      "matches_original_seven_sample": true,
+      "matches_post_review_k_sample": true
     },
     "210": {
       "sha256": "4b4941444f0905140234ddfa99e7d8dc278ae3f0c55f75f7d2d144630d14e227",
       "matches_final_census_certificate": true,
-      "matches_original_seven_sample": null
+      "matches_original_seven_sample": null,
+      "matches_post_review_k_sample": true
     },
     "22756": {
       "sha256": "e3b66ebcfa8c0b3fb93b140eb5422349b1fa26f8b8c9a00a211f14e4c5ae77f0",
       "matches_final_census_certificate": true,
-      "matches_original_seven_sample": null
+      "matches_original_seven_sample": null,
+      "matches_post_review_k_sample": true
     },
     "26605": {
       "sha256": "66fc8a51d9f63d9e4533b16cc733900e4c3b248f260f1d1f112a5e23f964a5d1",
       "matches_final_census_certificate": true,
-      "matches_original_seven_sample": true
+      "matches_original_seven_sample": true,
+      "matches_post_review_k_sample": true
     },
     "2715": {
       "sha256": "67cabd7e5da1d4f2048eeacfa13bfbe8b389b0f35f32c84259e63b3d81d0dd7e",
       "matches_final_census_certificate": true,
-      "matches_original_seven_sample": null
+      "matches_original_seven_sample": null,
+      "matches_post_review_k_sample": true
     },
     "3657": {
       "sha256": "729953ea82933dd8246f5ad455c20d3e9d49bde4d2d4bfee51775e75dca7e116",
       "matches_final_census_certificate": true,
-      "matches_original_seven_sample": true
+      "matches_original_seven_sample": true,
+      "matches_post_review_k_sample": true
     },
     "3679": {
       "sha256": "04006c610d370a223daaaa3f1863380cec316ef234f6cf65f718937f9c8d04b5",
       "matches_final_census_certificate": true,
-      "matches_original_seven_sample": true
+      "matches_original_seven_sample": true,
+      "matches_post_review_k_sample": true
     },
     "4055": {
       "sha256": "add7d3764349ba9cd28882f2b0e39a99affeb793992e453f308f48e839774153",
       "matches_final_census_certificate": true,
-      "matches_original_seven_sample": true
+      "matches_original_seven_sample": true,
+      "matches_post_review_k_sample": true
     }
   },
   "final_checks": {
@@ -181,6 +191,37 @@
       "exit": 0,
       "same_stdout_as_pre_census_check": true,
       "stdout_sha256": "c985fbb134275f8c1736c66072c3bf075fd9dc6ebe91b6efb8ed5b50451f1da3"
+    },
+    "post_review": {
+      "recorder_and_test_source": "5a994bb",
+      "worker_sha256": "d36dd30a7b10f16c6e834743252c3f5254a652c98d9d7c467cc6aa8662effff9",
+      "suite_command": "cargo test --locked --offline --release --no-fail-fast -p vlean-trace -p vlean-refcheck -p vlean-circuit",
+      "passed": 368,
+      "failed": 0,
+      "ignored": 1,
+      "new_cargo_regressions": [
+        "a_stuck_full_projection_preserves_the_subject_refusal",
+        "constructors_compare_arguments_before_structure_eta",
+        "different_subjects_can_agree_on_just_the_selected_field",
+        "matching_projections_compare_regular_subject_arguments_first",
+        "full_projection_mode_continues_through_beta_and_the_recording_hook",
+        "projection_comparison_reaches_regular_head_without_unfolding_it"
+      ],
+      "k_sample_verified": [
+        0,
+        1,
+        2,
+        210,
+        2715,
+        3657,
+        3679,
+        4055,
+        22756,
+        26605
+      ],
+      "k_sample_wall_seconds": 66.468,
+      "sampled_certificates_match_frozen_census": true,
+      "pinned_rows_checked": 6
     }
   }
 }

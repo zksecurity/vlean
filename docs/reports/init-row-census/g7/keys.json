@@ -42,5 +42,7 @@
       "sha256": "f793091b781457870ae9c3a9a4ca63b6372ce29be416a641a77634f125882780",
       "cmp_exit": 0
     }
-  }
+  },
+  "final_source_compared": "a16b79f",
+  "final_comparison": "cmp -s returned 0 for each of the eight independently serialized key files against f543221"
 }

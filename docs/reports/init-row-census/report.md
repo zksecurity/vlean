@@ -320,9 +320,13 @@ certificates byte for byte, including the one used for the real proof. The two G
 three strict target openings already recorded in G4. Their retained SHA-256
 digests are f881858e… for 22756 and b2cfbf60… for the shared 26605 / 13263
 root. G7 did not regenerate them. The decompressed census certificates match
-all ten debugger inputs by SHA-256. The release suites for vlean-trace,
-vlean-refcheck and vlean-circuit passed 362 tests. One existing production
-proof test was ignored. Every pre-existing negative assertion was retained.
+all ten debugger inputs by SHA-256. The census build passed 362 existing
+tests. After review, the complete release suites for vlean-trace,
+vlean-refcheck and vlean-circuit passed **368 tests**, including six new
+Cargo regressions for projection and congruence order. One existing
+production proof test was ignored. A rebuilt release recorder reproduced
+all ten debugger inputs byte for byte and all six exact row pins. Every
+pre-existing negative assertion was retained.
 [Constraint results](g7/air.ndjson), [proof measurements](g7/proofs.json),
 [suite command and certificate digests](g7/verification.json),
 [retained G4 verification outputs](g7/g4-verifications.json).
@@ -330,7 +334,8 @@ proof test was ignored. Every pre-existing negative assertion was retained.
 The four pairs of production keys were regenerated from separate source
 archives of f543221 and b4f87b8 using the same bincode serializer. All eight
 files compared equal over their full length. The semantic changes are in the
-recorder. [Lengths and SHA-256 for each comparison](g7/keys.json).
+recorder. The final a16b79f source comparison also returned zero from
+`cmp -s` on all eight pairs. [Lengths and SHA-256 for each comparison](g7/keys.json).
 
 For unit 3679 the certificate's red-delta rows name exactly the 172 constants
 the decision port unfolded. Nat.sub is absent. The complete certificate uses
@@ -483,8 +488,8 @@ publication. [Counting and packing implementation](../../../scripts/judgment-spl
 
 The abandoned pilots are `target/g7/census` and `target/g7/census-fixed`.
 After accepting the archived hashes and measurements, the duplicate K sample
-directories `target/g7/{air,confirmed,final,fresh,spine,verified}-certs`,
-the duplicated key/source directories `target/g7/{base,after,confirmed-keys,gated-keys}`,
+directories `target/g7/{air,confirmed,final,fresh,spine,verified,reviewed}-certs`,
+the duplicated key/source directories `target/g7/{base,after,confirmed-keys,gated-keys,reviewed-keys}`,
 and the decompressed calibration copy `target/g7/calibration-3949.bin` can be
 removed. The diagnostic files are `target/g7/scratch`, the archived-source
 and build copies in `target/g7/limit48690`, and `target/release/limit48690`.
