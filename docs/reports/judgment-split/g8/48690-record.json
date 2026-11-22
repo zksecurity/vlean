@@ -335,5 +335,6 @@
   },
   "certificate_bytes": 1302522755,
   "certificate_sha256": "5fd40fcfa0b50fb6652667a419687a2686ccf5f522fb9ccb578ad77536bf3f27",
-  "coverage_directory": "target/g8/48690-scan"
+  "coverage_directory": "target/g8/48690-scan",
+  "scope_peak_bytes_including_loader": 17753038848
 }

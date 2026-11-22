@@ -424,16 +424,13 @@ full Init proof or a multi-hour scan.
   [final review](docs/reports/reviews/g7-final.md),
   [review dispositions](docs/reports/reviews/g7-dispositions.md).
 
-- [ ] **G8. Split the two largest Init recordings.** Replay and prove the
-  pieces of 4411 and 48690 at 250,000 rule rows and 10,240 MiB per worker.
-  Verify the composed declarations, measure the per-proof memory bounds,
-  survey the other over-budget recordings for one hour, and repeat the
-  regression suites, key comparison and independent review.
-  All 21 pieces of 4411 proved and replayed. The native verifier accepted
-  the conditional transition and its discharge from the empty root. The
-  complete 48690 witness and all 105 pieces replayed. Production proof
-  composition, the survey and final checks are in progress.
-  [Cut checkpoint](docs/reports/judgment-split/g8/progress.md).
+- [ ] **G8. Estimate machine RAM for Init with judgment splitting.** Unit
+  4411 was split into 21 pieces, proved, and strictly verified from empty.
+  The complete 48690 witness and all 105 pieces replayed. The owner chose
+  sizing over proving. Ten K pieces were already verified when the run was
+  stopped. The whole declaration has no composed proof. The bounded ordinary
+  worker survey and machine-size estimates are in progress.
+  [G8 measurements](docs/reports/judgment-split/g8/report.md).
 
 Open follow-ups
 

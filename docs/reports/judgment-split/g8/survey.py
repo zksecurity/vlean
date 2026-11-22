@@ -1,4 +1,4 @@
-"""Plan the post-G7 over-budget recordings, in descending measured cell count."""
+"""Plan the post-G7 over-budget recordings, in descending recorded row count."""
 import gzip
 import json
 import math
@@ -19,7 +19,7 @@ def population():
     return sorted((u for u in units if u["index"] not in (4411, 48690)
                    and u["recorder_class"] == "ok"
                    and (u["rule_rows"] > 250000 or u["estimated_k_mib"] > 10240)),
-                  key=lambda u: (-u["padded_cells"], u["index"]))
+                  key=lambda u: (-u["rule_rows"], -u["padded_cells"], u["index"]))
 
 
 def main():
@@ -35,7 +35,7 @@ def main():
     checkpoint()
     for row in results:
         i = row["index"]
-        duration = min(300, math.floor(3600 - (time.monotonic() - start)))
+        duration = min(300, math.floor(2700 - (time.monotonic() - start)))
         if duration < 1:
             break
         certs = sorted(CENSUS.glob(f"pass*/certs/{i}.bin.zst"))
@@ -49,7 +49,7 @@ def main():
         command = ["systemd-run", "--scope", "-q", "-p", "MemoryMax=22G", "-p",
                    "MemorySwapMax=0", "-p", f"RuntimeMaxSec={duration}",
                    "env", "RAYON_NUM_THREADS=8", "bash", "-o", "pipefail", "-c",
-                   'zstd -dc "$1" | "$2" cut-recorded - 250000 10240',
+                   'zstd -dc "$1" | "$2" cut-recorded - 150000 10240',
                    "survey", certs[-1], BINARY]
         log = SCRATCH / f"{i}.log"
         with log.open("w") as err:
