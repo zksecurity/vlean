@@ -9566,6 +9566,15 @@ Measured in the pinned Init export, the longest literal has 230 scalars
     establishes realization for cuts of one recorded derivation and for compatible
     slot witnesses. Its soundness induction uses the local witnesses of each piece.
 
+25. **Binder and beta witness granularity.** The native kernel can instantiate a
+    whole telescope together. The current catalogue checks a substitution and
+    a typing or reduction at each binder. For unit 22756, 119,677 of 204,256
+    rows are inst-app alone. Retain the existing rules and keys for G7. A
+    future proposal for multi-binder instantiation or multi-argument beta
+    should quantify the gain on long telescopes, specify the simultaneous
+    substitution judgment and justify its relation to the existing rules
+    before requesting a key change.
+
 ## Appendix A. Decision log
 
 | # | Decision | Chosen | Decided by |

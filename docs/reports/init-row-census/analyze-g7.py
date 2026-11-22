@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+"""Join a bounded rerun's coverage and K layouts. Never substitute old sizes."""
+import collections
+import gzip
+import json
+import math
+from pathlib import Path
+import sys
+
+HERE = Path(__file__).resolve().parent
+LIMITS = (30, 64, 128, 192, 256, 512)
+CALLS = ("k_infer_call", "k_whnf_core_call", "k_whnf_call", "k_is_def_eq_core_call")
+P = 2013265921
+
+
+def read_lines(path):
+    with (gzip.open(path, "rt") if path.suffix == ".gz" else path.open()) as f:
+        for line in f:
+            if line.endswith("\n"):
+                yield json.loads(line)
+
+
+def percentiles(values):
+    values = sorted(values)
+    if not values:
+        return {}
+    return {str(q): values[math.ceil(q * len(values))-1] for q in (.5, .9, .99, .999, 1)}
+
+
+def write_gzip(path, values):
+    with path.open("wb") as f, gzip.GzipFile(filename="", fileobj=f, mode="wb", mtime=0) as z:
+        for r in values:
+            z.write((json.dumps(r, separators=(",", ":"), ensure_ascii=False)+"\n").encode())
+
+
+def main(raw, out):
+    out.mkdir(parents=True, exist_ok=True)
+    rows = {}
+    first = {}
+    for name in ("pass1", "pass2"):
+        path = raw / name / "scan/units.ndjson"
+        if not path.exists():
+            continue
+        for r in read_lines(path):
+            i = r["index"]
+            if name == "pass1":
+                first[i] = [r["class"], r["sub_class"], r.get("phase")]
+            rows[i] = r
+    costs = {}
+    for path in sorted((raw / "cost").glob("*.ndjson")):
+        for r in read_lines(path):
+            if "cert" in r:
+                costs[int(Path(r["cert"]).name.split(".")[0])] = r
+    old = {r["index"]: r for r in read_lines(HERE / "units.ndjson.gz")}
+    with gzip.open(HERE.parent / "judgment-split/syntactic-dependencies.json.gz", "rt") as f:
+        graph = dict(json.load(f)["units"])
+    blocked = {}
+    units = []
+    memory = {}
+    for i, before in sorted(old.items()):
+        r = rows.get(i, {})
+        success = r.get("class") == "ok"
+        c = costs.get(i, {})
+        cells = c.get("padded_cells")
+        limits_ok = (0 < c["stacked_width"] <= 2048 and c["tallest_height"] <= 1 << 24
+                     and c["lifted_interactions"] < P and not c["violated_height_constraints"]) if c else None
+        mib = 1700 + math.ceil(cells * 112 / 1048576) if cells else None
+        deps = sorted(set(graph[i]).union(r.get("replayed_dependencies", [])))
+        assert all(0 <= d < i for d in deps), (i, deps)
+        missing = {x for d in deps for x in blocked[d]}
+        if not success:
+            missing.add(i)
+        blocked[i] = missing
+        local = mib if limits_ok else math.inf
+        memory[i] = max([local]+[memory[d] for d in deps])
+        steps = sum(r.get("port_counts", {}).get(k, 0) for k in CALLS)
+        rr = r.get("rule_rows") if success else None
+        count = r.get("rule_counts", {})
+        if success:
+            assert sum(count.values()) == rr
+        u = dict(index=i, name=before["name"], members=before["members"], kind=before["kind"],
+                 recorder_class=r.get("class", "not-attempted"), sub_class=r.get("sub_class"),
+                 phase=r.get("phase"), reason=r.get("reason"), pass1=first.get(i),
+                 rule_rows=rr, store_rows=r.get("store_rows"), record_seconds=r.get("wall_seconds"),
+                 emit_seconds=r.get("emit_seconds"), sampled_peak_private_kib=r.get("sampled_peak_private_kib"),
+                 peak_worker_charge_bytes=r.get("peak_worker_charge_bytes"), port_steps=steps,
+                 rows_per_step=round(rr/steps, 3) if steps and success else None,
+                 port_counts=r.get("port_counts"), rule_counts=count,
+                 dependencies=deps, padded_cells=cells, estimated_k_mib=mib,
+                 ceilings_ok=limits_ok, stacked_width=c.get("stacked_width"),
+                 max_table_rows=c.get("tallest_height"), lifted_interactions=c.get("lifted_interactions"),
+                 violated_constraints=c.get("violated_height_constraints"),
+                 closure_mib=memory[i] if math.isfinite(memory[i]) else None)
+        units.append(u)
+    write_gzip(out / "units.ndjson.gz", units)
+    table = []
+    for gib in LIMITS:
+        fits = [u for u in units if u["ceilings_ok"] and u["estimated_k_mib"] <= gib*1024]
+        closed = [u for u in fits if memory[u["index"]] <= gib*1024]
+        largest = max(fits, key=lambda u: u["padded_cells"], default={})
+        table.append(dict(gib=gib, units=len(fits), names=sum(u["members"] for u in fits),
+                          closed_names=sum(u["members"] for u in closed), largest=largest.get("index")))
+    order = sorted((u for u in units if u["padded_cells"]), key=lambda u: -u["padded_cells"])
+    recorded = [u for u in units if u["rule_rows"] is not None]
+    closed_names = sorted((u["closure_mib"], u["members"]) for u in units if u["closure_mib"] is not None)
+    names = sum(n for _, n in closed_names)
+    thresholds = {}
+    for q in (.99, .999, 1):
+        acc = 0
+        for mib, n in closed_names:
+            acc += n
+            if acc >= math.ceil(q*names):
+                thresholds[str(q)] = mib
+                break
+    # Include the unit itself when listing names that require a missing unit.
+    reasons = collections.defaultdict(list)
+    for u in units:
+        for b in blocked[u["index"]]:
+            reasons[b].append(u["index"])
+    write_gzip(out / "blocked.ndjson.gz", (dict(index=i, sub_class=units[i]["sub_class"],
+        phase=units[i]["phase"], required_by=ds) for i, ds in sorted(reasons.items())))
+    summary = dict(recorded=len(recorded), costed=len(order), total=len(units), ram=table,
+                   closure_threshold_mib=thresholds, measured_closure_names=names,
+                   largest_by_rows=max(recorded, key=lambda u:u["rule_rows"])["index"] if recorded else None,
+                   top30=[u["index"] for u in order[:30]],
+                   unrecorded=[u["index"] for u in units if u["rule_rows"] is None],
+                   cost_unmeasured=[u["index"] for u in recorded if not u["padded_cells"]],
+                   rule_rows=percentiles(u["rule_rows"] for u in recorded),
+                   cells=percentiles(u["padded_cells"] for u in order),
+                   rows_per_step=percentiles(u["rows_per_step"] for u in recorded if u["rows_per_step"] is not None))
+    (out / "summary.json").write_text(json.dumps(summary, indent=2)+"\n")
+
+
+if __name__ == "__main__":
+    main(Path(sys.argv[1]), Path(sys.argv[2]))
