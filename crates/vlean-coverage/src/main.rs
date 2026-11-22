@@ -287,9 +287,27 @@ impl Scan {
                         if let Some(dir) = keep {
                             let pending = dir.join(format!(".{i}.partial"));
                             let mut writer = BufWriter::new(File::create(&pending)?);
-                            cert.write(&mut writer, vlean_cert::Format::Bincode)?;
+                            #[cfg(feature = "census-metrics")]
+                            let filename = if std::env::var_os("VLEAN_CENSUS_COMPRESS").is_some() {
+                                let mut encoder = zstd::Encoder::new(&mut writer, 1)?;
+                                {
+                                    let mut buffered = BufWriter::new(&mut encoder);
+                                    cert.write(&mut buffered, vlean_cert::Format::Bincode)?;
+                                    buffered.flush()?;
+                                }
+                                encoder.finish()?;
+                                format!("{i}.bin.zst")
+                            } else {
+                                cert.write(&mut writer, vlean_cert::Format::Bincode)?;
+                                format!("{i}.bin")
+                            };
+                            #[cfg(not(feature = "census-metrics"))]
+                            let filename = {
+                                cert.write(&mut writer, vlean_cert::Format::Bincode)?;
+                                format!("{i}.bin")
+                            };
                             writer.flush()?;
-                            std::fs::rename(pending, dir.join(format!("{i}.bin")))?;
+                            std::fs::rename(pending, dir.join(filename))?;
                         }
                         result["store_rows"] = stores;
                         result["rule_rows"] = cert.rules.len().into();

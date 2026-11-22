@@ -2353,6 +2353,7 @@ dependencies = [
  "vlean-refcheck",
  "vlean-spike",
  "vlean-trace",
+ "zstd",
 ]
 
 [[package]]
@@ -2450,6 +2451,7 @@ dependencies = [
  "vlean-spike",
  "vlean-trace",
  "vlean-verify",
+ "zstd",
 ]
 
 [[package]]

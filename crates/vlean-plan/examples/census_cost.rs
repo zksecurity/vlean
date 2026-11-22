@@ -52,15 +52,17 @@ fn main() -> Result<()> {
         }
         let t = Instant::now();
         let path = Path::new(&file);
-        let c = Certificate::read(
-            BufReader::new(File::open(path)?),
-            if path.extension().is_some_and(|s| s == "bin") {
+        let reader = BufReader::new(File::open(path)?);
+        let c = if file.ends_with(".bin.zst") {
+            Certificate::read(zstd::Decoder::new(reader)?, Format::Bincode, 1 << 30)?
+        } else {
+            let format = if file.ends_with(".bin") {
                 Format::Bincode
             } else {
                 Format::Json
-            },
-            1 << 30,
-        )?;
+            };
+            Certificate::read(reader, format, 1 << 30)?
+        };
         let read_seconds = t.elapsed().as_secs_f64();
         let t = Instant::now();
         let traces = circuit.traces(&c, &vk)?;

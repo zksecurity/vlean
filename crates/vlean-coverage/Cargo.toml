@@ -18,6 +18,8 @@ eyre.workspace = true
 serde_json.workspace = true
 libc.workspace = true
 
+zstd = { version = "0.14", optional = true }
+
 [features]
-census-metrics = ["vlean-trace/census-metrics"]
+census-metrics = ["vlean-trace/census-metrics", "dep:zstd"]
 recorder-metrics = ["vlean-trace/recorder-metrics"]
