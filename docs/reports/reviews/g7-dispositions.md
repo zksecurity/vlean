@@ -14,7 +14,7 @@ infer, whnf, whnf_core and is_def_eq_core, including cache hits.
 | F6. Proof irrelevance on recursive comparison | The catalogue has one-sided defeq-red and symmetry. Reconstruction can therefore reverse the orientation of a subgoal. Infer and WHNF have caches in the admission oracle. Keep the quick and proof-irrelevance checks on the actual oriented subjects, including on a reduction re-entry. |
 | F7. Reflection | 83b34c8 uses the port's WHNF decision on a closed expression compared with Bool.true and records the successful reduction. It recognizes both orientations because defeq-red is one-sided. |
 | F8. Literal arithmetic | 83b34c8 tries closed arithmetic on either side before selecting a definition. Full WHNF also tries a natural operation before unfolding. Eager evaluation follows the oracle's flag. |
-| Additional application reduction | 9a1a53d passes the complete constant-headed spine to iota, including surplus arguments. The old code tried recursor reduction on each prefix. |
+| Additional application reduction | 9a1a53d passes the complete constant-headed spine to iota, including surplus arguments. The old code tried recursor reduction on each prefix. Quotient eliminators keep their saturated witness so the existing constructor-element mutation test isolates the Get premise. The overapplied quotient fixture otherwise carries a nonempty tail (array 32 instead of 0). |
 
 **Rule granularity.** Lean can instantiate multiple lambda bodies in one kernel
 operation (type_checker.cpp, lines 510–521), and compare a binder telescope

@@ -451,7 +451,17 @@ impl Recording {
                 // whnf_core tries iota with the entire argument spine. The
                 // rule carries all arguments following the major premise.
                 let head = tc.env.store.app_fn(f);
-                let (fp, fr) = if matches!(tc.env.store.node(head), ExprNode::Const(..)) {
+                // Quotient witnesses use the saturated eliminator, then
+                // red-app for trailing arguments. This also exposes the
+                // constructor-element premise in the quotient mutation tests.
+                let constant_spine = match tc.env.store.node(head) {
+                    ExprNode::Const(c, _) => !matches!(
+                        tc.env.get(c).map(|info| &info.kind),
+                        Some(ConstKind::Quot(_))
+                    ),
+                    _ => false,
+                };
+                let (fp, fr) = if constant_spine {
                     (f, None)
                 } else {
                     self.reduce_mode(tc, f, mode, stuck)?
