@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Join a bounded rerun's coverage and K layouts. Never substitute old sizes."""
 import collections
+from datetime import datetime, timezone
 import gzip
 import json
 import math
@@ -301,6 +302,19 @@ def main(raw, out):
             layouts[i] = dict(index=i, name=units[i]["name"], tables=tables)
     assert layouts.keys() == ranked & costs.keys()
     write_gzip(out / "largest-layouts.ndjson.gz", (layouts[i] for i in sorted(layouts)))
+    remaining = raw / "remaining.json"
+    if remaining.exists():
+        runs = {}
+        for path in sorted(raw.glob("pass*/scan/summary.json")):
+            scan = json.loads(path.read_text())
+            runs[path.parents[1].name] = {k:scan[k] for k in (
+                "commit", "dirty", "command", "input_sha256", "units", "unit_classes", "sub_classes",
+                "wall_seconds", "load_seconds", "workers", "caps", "peak_memory_bytes", "memory_method")}
+        finished = datetime.fromtimestamp(remaining.stat().st_mtime, tz=timezone.utc)
+        metadata = dict(recording_passes=runs, remaining=json.loads(remaining.read_text()),
+                        trace_failures=failures, layouts=len(costs),
+                        completion_utc_from_remaining_file=finished.isoformat())
+        (out / "run.json").write_text(json.dumps(metadata, indent=2)+"\n")
 
 
 if __name__ == "__main__":
