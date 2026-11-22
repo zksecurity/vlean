@@ -19,4 +19,5 @@ serde_json.workspace = true
 libc.workspace = true
 
 [features]
+census-metrics = ["vlean-trace/census-metrics"]
 recorder-metrics = ["vlean-trace/recorder-metrics"]

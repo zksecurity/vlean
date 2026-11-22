@@ -172,12 +172,24 @@ impl Scan {
             #[cfg(feature = "recorder-metrics")]
             vlean_trace::emission::metrics::reset();
             let check = || native(&mut self.env, d, false);
-            let (accepted, steps) = if native_only {
-                observed_kernel_steps(check)
-            } else {
-                observed_gaps(check)
+            let observe = || {
+                if native_only {
+                    observed_kernel_steps(check)
+                } else {
+                    observed_gaps(check)
+                }
             };
+            #[cfg(feature = "census-metrics")]
+            let ((accepted, steps), counts) = vlean_trace::tc::census::count(observe);
+            #[cfg(not(feature = "census-metrics"))]
+            let (accepted, steps) = observe();
             let checked = json!({"phase":"native-checked", "steps":steps});
+            #[cfg(feature = "census-metrics")]
+            let checked = {
+                let mut checked = checked;
+                checked["port_counts"] = json!(counts);
+                checked
+            };
             #[cfg(feature = "recorder-metrics")]
             let checked = {
                 let mut checked = checked;
@@ -281,6 +293,14 @@ impl Scan {
                         }
                         result["store_rows"] = stores;
                         result["rule_rows"] = cert.rules.len().into();
+                        #[cfg(feature = "census-metrics")]
+                        {
+                            let mut counts = std::collections::BTreeMap::new();
+                            for row in &cert.rules {
+                                *counts.entry(&row.rule).or_insert(0usize) += 1;
+                            }
+                            result["rule_counts"] = json!(counts);
+                        }
                         result
                     }
                 };

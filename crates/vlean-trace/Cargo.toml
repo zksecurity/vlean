@@ -19,6 +19,7 @@ serde_json = { workspace = true }
 serde = { workspace = true }
 
 [features]
+census-metrics = []
 recorder-metrics = []
 # Test-only switches of `lenient` (adversarial certificates, DESIGN.md section 11.14). Enabled
 # only by the trusted checkers' dev-dependencies; never enable it for a binary.
