@@ -158,6 +158,29 @@ At 30 GB the following measured units exceed local RAM. 3999, 4400, 4411, 4414, 
 
 Each affected name and its provider index are in [the compressed blocker ledger](g7/blocked.ndjson.gz).
 
+Unit 48690 is the private UTF-8 surrogate lemma used by unit 48703,
+`String.fromUTF8Lossy_surrogate_append`. Native Lean took 572.11 ms
+(seven-run median). The port accepted it in 939,580 decision calls,
+including 876,333 calls to whnf_core. It performed 239,726 beta reductions,
+117,571 delta reductions, 24,931 iotas, 10,898 natural operations and
+3,515,068 term visits. In the second census pass, witness emission reached
+12,606,332 KiB sampled private memory after 40.34 s.
+
+Two diagnostic recordings stopped at 500,000 and 4,000,000 live rows and
+captured the active derivation. At the second stop, 2,591,316 rows were
+instantiation rules, 409,951 were red-trans and 386,638 were red-app.
+The stack was composing reductions through iota. Bool.rec accounted for
+9,801 of the 13,600 iotas, Decidable.rec for 2,458 and Option.rec for 1,210.
+Both snapshots contained exactly the 97 delta constants unfolded by the
+port. The later snapshot retained 2,845,800 undo entries and sampled
+6,000,720 KiB of private memory. The limiting operation was retaining the
+instantiation and reduction witnesses while evaluating the surrogate
+case. The snapshots include open transactions. The completed certificate's
+size and its prover RAM requirement remain unknown.
+[Live rule counts, stacks and memory](g7/limit-48690.json),
+[diagnostic patch against b4f87b8](g7/limit-profile.patch),
+[port counts](g7/port-steps.ndjson), [native timing](g7/native.ndjson).
+
 ### Rows per decision call
 
 19,642 of 58,546 recordings are within 4–8 rows per port call. For the other 38,904 recordings the per-unit ledger gives the two leading rule families, three leading rules and the decision-call counts.

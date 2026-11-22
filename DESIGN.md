@@ -7274,7 +7274,10 @@ for 4411. This is an extrapolation beyond the real proof below.
 All 59,978 locally recorded names fit at the 53,513 MiB threshold. After dependency closure,
 59,977 of the 59,979 Init names fit at this capacity and at 192 GB.
 Unit 48690 exhausted 12 GiB while emitting its UTF-8 surrogate proof. Its
-missing certificate blocks two names. The 99%, 99.9% and 100% thresholds for
+missing certificate blocks two names. Native checking took 572.11 ms. At
+four million live rows its recorder had 2,591,316 instantiation witnesses,
+2,845,800 undo entries and the same 97 unfolded constants as the port.
+Emission was composing iota reductions. The 99%, 99.9% and 100% thresholds for
 closures are all 52.26 GiB. Shared Array and Vector extraction proofs
 occur at that threshold for 3,284 names. On units with recordings in both
 censuses, rule rows declined from 611,290,833 to 400,241,550. The median
