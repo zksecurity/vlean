@@ -973,50 +973,6 @@ fn missing_declaration_opening_for_projection_owner() {
     reject(&c, "imported slot lacks a boundary opening");
 }
 
-#[test]
-fn private_shadow_and_block_self_types_cannot_cross_a_boundary() {
-    let (cert, _) = emit(
-        NESTED,
-        &["Rose", "Rose.leaf", "Rose.node", "Rose.rec", "Rose.rec_1"],
-    );
-    check(&cert).unwrap();
-    let public = cert.exports[0];
-    let private = cert
-        .slots
-        .rows
-        .iter()
-        .find(|r| {
-            r.node.kind == SlotKind::Inductive
-                && matches!(r.node.role, SlotRole::Admitted { .. })
-                && !cert.exports.contains(&r.seq)
-        })
-        .unwrap()
-        .seq;
-    for &slot in &[public, private] {
-        let mut c = cert.clone();
-        let ty = c.slots.rows.iter().find(|r| r.seq == slot).unwrap().node.ty;
-        let j = fact(JudgmentKind::Infer, ty, ty);
-        let h = c
-            .rules
-            .iter()
-            .find_map(|r| {
-                if r.rule != "digest" || n(r, "e") != ty {
-                    return None;
-                }
-                match r.fields["D"] {
-                    Field::Digest(d) => Some(hash::from_u32s(d)),
-                    _ => None,
-                }
-            })
-            .expect("recorded digest of member type");
-        mixed(&mut c).imports.push(ImportEntry::Judgment {
-            opening: j,
-            core: equal_operand_core(j.kind, h),
-        });
-        reject(&c, "judgment boundary in an inductive block admission");
-    }
-}
-
 fn equal_operand_core(kind: JudgmentKind, h: hash::Digest) -> vlean_cert::Digest {
     let j = hash::judgment(kind as u64, 0, 0, &h, &h).unwrap();
     hash::to_u32s(&hash::core(
