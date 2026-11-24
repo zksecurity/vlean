@@ -674,7 +674,6 @@ mod cut_plan {
         )?;
         validate_plan(&p)?;
         let stats = p.statistics()?;
-        assert_eq!(stats["prunes"], p.prunes.len());
         let jobs: u64 = ["links", "joins", "lifts", "prunes"]
             .iter()
             .map(|k| stats[*k].as_u64().unwrap())

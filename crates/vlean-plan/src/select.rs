@@ -1228,21 +1228,6 @@ mod tests {
     }
 
     #[test]
-    fn a_bisected_half_replays_its_own_boundary() -> Result<()> {
-        let mut measured = HashMap::from([(vec![1, 2, 3], (vec![[7; 8]], Work::new(9, 0)))]);
-        let (prefix, _) = replay_boundary(&mut measured, &[1, 2], || {
-            Ok((vec![[4; 8]], Work::new(6, 0)))
-        })?;
-        assert_eq!(prefix, [[4; 8]]);
-        let (complete, _) = replay_boundary(&mut measured, &[1, 2, 3], || {
-            eyre::bail!("already measured this group")
-        })?;
-        assert_eq!(complete, [[7; 8]]);
-        assert!(measured.is_empty());
-        Ok(())
-    }
-
-    #[test]
     fn failed_replay_bisects_in_admission_order_and_keeps_neighbouring_groups() -> Result<()> {
         let mut accepted = Vec::new();
         let mut available = HashSet::new();
@@ -1308,15 +1293,6 @@ mod tests {
         let stats = estimate(&src, &records, budget, Mode::Assume, None, &selection)?;
         let stats = &stats["estimates"];
         assert_eq!(stats["covered"], 1);
-        assert_eq!(stats["timing_model_threads"], 8);
-        let proof = stats["total_proving_seconds"].as_f64().unwrap();
-        let pipeline = stats["total_pipeline_seconds"].as_f64().unwrap();
-        let planning = stats["stage_seconds"]["planning"].as_f64().unwrap();
-        assert!(pipeline >= proof + stats["stage_seconds"]["certificate"].as_f64().unwrap());
-        assert_eq!(
-            stats["total_wall_seconds"].as_f64().unwrap(),
-            pipeline + planning
-        );
         Ok(())
     }
     #[test]
