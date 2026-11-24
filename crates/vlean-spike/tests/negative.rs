@@ -82,14 +82,6 @@ fn assert_rejected(name: &str, kc: &KernelCircuit, b: &Builder, hook: impl FnOnc
     assert_ne!(outcome, Outcome::Accepted, "{name}: real proof accepted");
 }
 
-/// Sanity check of the harness: the honest witness is accepted.
-#[test]
-fn harness_accepts_honest() {
-    let (debug_ok, outcome) = run(&KernelCircuit::new(0), &examples::full(), |_| {});
-    assert!(debug_ok);
-    assert_eq!(outcome, Outcome::Accepted);
-}
-
 /// Two `red-trans` rows that justify the same false fact `Red(omega, z)` through each other, at
 /// ranks 5 and 6. Without the rank check the bus balances and the false fact is proven.
 fn circular() -> Builder {

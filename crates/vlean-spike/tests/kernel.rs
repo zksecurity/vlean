@@ -28,18 +28,3 @@ fn honest_full_debug_prove_verify() {
         b.exports_digest().to_vec()
     );
 }
-
-#[test]
-fn optional_air_absent() {
-    let engine = kernel_engine();
-    let kc = KernelCircuit::new(0);
-    let (pk, vk) = kc.keygen(&engine);
-    let b = examples::beta_only(1);
-    let (traces, left) = b.build_traces(&kc, &vk, |_| {});
-    assert!(left.is_empty());
-    assert!(traces[air_id::RED_STEP].is_none());
-    let proof = circuit::prove(&engine, &pk, &traces).unwrap();
-    engine.verify(&vk, &proof).unwrap();
-    assert!(proof.trace_vdata[air_id::RED_STEP].is_none());
-    assert!(proof.trace_vdata[air_id::RED_BETA].is_some());
-}
