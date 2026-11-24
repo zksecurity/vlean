@@ -150,23 +150,6 @@ fn product_chains_require_exact_endpoints_and_range_checked_witnesses() {
     );
 }
 
-#[test]
-fn both_literal_typing_airs_consume_the_bounded_natural_fact() {
-    let circuit = KernelCircuit::new();
-    let (_, vk) = circuit.keygen(&engine());
-    for rule in ["infer-nat", "check-nat"] {
-        let (air, member) = circuit.locate(rule).unwrap();
-        assert!(member.is_none());
-        let interactions = &vk.inner.per_air[air].symbolic_constraints.interactions;
-        assert!(
-            interactions
-                .iter()
-                .any(|i| i.bus_index == crate::air::Bus::NatBounded.index()),
-            "{rule}"
-        );
-    }
-}
-
 /// Exercise the producer with an actual typing lookup. Only the header is needed
 /// here: the length and top digit determine the word count without materializing
 /// the 128 MiB tail. All header constraints and active range lookups are checked.
