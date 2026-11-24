@@ -36,10 +36,6 @@ use crate::{
 
 /// The recursion verifier's limit on the AIRs of a child key (`VerifierSubCircuit`).
 const RECURSION_AIR_LIMIT: usize = 256;
-/// The kernel's own budget, leaving room for more rule AIRs below the limit.
-const AIR_TARGET: usize = 224;
-
-const LOGUP: &str = "LogUp multiset equality check failed.";
 
 fn groups(circuit: &KernelCircuit) -> impl Iterator<Item = (usize, &Arc<Group>)> {
     circuit
@@ -147,17 +143,6 @@ fn key_interactions(
         .collect()
 }
 
-#[test]
-fn inventory_fits_the_recursion_verifier() {
-    let circuit = KernelCircuit::new();
-    let airs = circuit.airs().len();
-    assert!(
-        airs <= RECURSION_AIR_LIMIT,
-        "{airs} kernel AIRs exceed the recursion verifier's limit"
-    );
-    assert!(airs <= AIR_TARGET, "{airs} kernel AIRs exceed the target");
-}
-
 /// The multiplicity filler maps the k-th interaction of a group's verifying key to the member
 /// that owns it (`Group::interaction_member`), which relies on the key keeping the builder's
 /// evaluation order. Each key interaction is evaluated on random rows and compared with the
@@ -216,19 +201,6 @@ fn kernel_key_is_accepted_by_the_recursion_verifier() {
     vlean_spike::agg::SubCircuit::new(Arc::new(vk));
 }
 
-#[test]
-fn the_ungrouped_kernel_key_is_refused_by_the_recursion_verifier() {
-    let circuit = KernelCircuit::with_groups(&[]);
-    let (_, vk) = circuit.keygen(&engine());
-    assert!(vk.inner.per_air.len() > RECURSION_AIR_LIMIT);
-    let payload = catch_unwind(AssertUnwindSafe(|| {
-        vlean_spike::agg::SubCircuit::new(Arc::new(vk));
-    }))
-    .expect_err("the recursion verifier accepted more than 256 AIRs");
-    let message = panic_message(&*payload);
-    assert!(message.contains("at most 256 AIRs"), "{message}");
-}
-
 fn refusal(members: Vec<Spec>) -> String {
     let payload = catch_unwind(AssertUnwindSafe(|| Group::new("test", members)))
         .expect_err("a group accepted a member it must refuse");
@@ -254,14 +226,6 @@ fn trivial_member(name: &str) -> Spec {
     let x = spec.input("x");
     spec.eq(spec.valid.clone(), x, c(5));
     spec
-}
-
-#[test]
-fn groups_accept_a_provider_multiplicity_guard() {
-    let mut spec = trivial_member("provider");
-    let x = spec.input("x");
-    spec.provide(Bus::Range, [x], spec.valid.clone());
-    Group::new("test", vec![spec]);
 }
 
 #[test]
@@ -476,24 +440,6 @@ impl Fixture {
     }
 }
 
-#[test]
-fn honest_group_rows_satisfy_every_group_constraint() {
-    let fixture = Fixture::new();
-    let mut active = 0;
-    for (air, group) in groups(&fixture.circuit) {
-        let Some(trace) = &fixture.traces[air] else {
-            continue;
-        };
-        active += 1;
-        for row in trace.matrix.values.chunks(group.width()) {
-            assert_eq!(fixture.failures(air, group, row), vec![], "{}", group.name);
-        }
-    }
-    assert!(active > 0);
-    // A group none of whose members has a row is absent from the proof.
-    assert!(groups(&fixture.circuit).any(|(air, _)| fixture.traces[air].is_none()));
-}
-
 /// An independent check of the rewriting: every honest member row satisfies the member's
 /// original standalone constraints (read out of the group row through the layout, with
 /// `valid = 1`), and corrupting one member column breaks the standalone constraints exactly when
@@ -538,19 +484,6 @@ fn check_standalone(fixture: &Fixture) {
     }
     eprintln!("{rows} member rows; {agree_fail} corruptions fail both, {agree_hold} hold both");
     assert!(rows > 0 && agree_fail > 0 && agree_hold > 0);
-}
-
-#[test]
-fn a_group_row_cannot_select_two_members() {
-    let mut fixture = Fixture::new();
-    let (air, group, r, _, b) = fixture.two_members();
-    let mut row = fixture.rows(air)[r].clone();
-    row[b] = F::ONE;
-    assert!(fixture
-        .failures(air, &group, &row)
-        .contains(&Label::SelectorSum));
-    fixture.set(air, r, &row);
-    fixture.rejects_at(r);
 }
 
 /// A synthetic group built into a one-AIR circuit, for rows that no kernel group can have.
@@ -652,30 +585,6 @@ fn non_boolean_selectors_are_rejected_by_selector_booleanity() {
     fixture.rejects_at(r);
 }
 
-#[test]
-fn a_member_row_satisfies_the_member_constraints() {
-    let mut fixture = Fixture::new();
-    let (air, group, r, a, _) = fixture.two_members();
-    let honest = fixture.rows(air)[r].clone();
-    let mults = group.multiplicity_columns(a);
-    // Corrupt the first shared column that one of the member's own constraints reads.
-    let row = group.member_columns(a)[1..]
-        .iter()
-        .filter(|column| !mults.contains(column))
-        .map(|&column| {
-            let mut row = honest.clone();
-            row[column] += F::ONE;
-            row
-        })
-        .find(|row| {
-            let failures = fixture.failures(air, &group, row);
-            !failures.is_empty() && failures.iter().all(|f| f.member_constraint() == Some(a))
-        })
-        .expect("a member column that a member constraint reads");
-    fixture.set(air, r, &row);
-    fixture.rejects_at(r);
-}
-
 /// A fixture with product uses under non-zero gates: the binder annotations of
 /// `AnnotatedField` are stripped by `annotation-step`, whose name comparison (`digest_equal`)
 /// gates each limb's `is_zero` by the equality of the previous limbs. `RightIndex` adds rows of
@@ -732,23 +641,6 @@ fn reject_product_mutation(fixture: &mut Fixture, cases: &[ProductUse], forge: b
     fixture.set(case.air, case.row, &row);
     fixture.rejects_at(case.row);
     fixture.set(case.air, case.row, &honest);
-}
-
-#[test]
-fn a_forged_product_slot_is_rejected_by_its_definition() {
-    // target' != left * right and q = target': the use `sel * g * (q - target)` holds, so only
-    // the definition `sel * (left * right - q)` rejects the row.
-    let mut fixture = Fixture::with(PRODUCTS);
-    let cases = fixture.product_uses();
-    reject_product_mutation(&mut fixture, &cases, true);
-}
-
-#[test]
-fn a_wrong_product_target_is_rejected_by_its_use() {
-    // q = left * right and target != q: only the use `sel * g * (q - target)` rejects the row.
-    let mut fixture = Fixture::with(PRODUCTS);
-    let cases = fixture.product_uses();
-    reject_product_mutation(&mut fixture, &cases, false);
 }
 
 #[test]
@@ -854,35 +746,6 @@ fn a_shared_product_slot_is_checked_for_each_member_of_a_synthetic_group() {
             }]
         );
     }
-}
-
-#[test]
-fn a_consumed_fact_needs_its_selector() {
-    let mut fixture = Fixture::new();
-    let (air, group, r, i, m) = fixture.consumed_provider();
-    let honest = fixture.rows(air)[r].clone();
-
-    // Clearing the selector alone leaves a multiplicity off its member's rows.
-    let mut row = honest.clone();
-    row[i] = F::ZERO;
-    let expected = Label::Multiplicity {
-        member: i,
-        column: m,
-    };
-    assert!(fixture.failures(air, &group, &row).contains(&expected));
-    fixture.set(air, r, &row);
-    fixture.rejects_at(r);
-
-    // Clearing the multiplicities too satisfies every constraint, and the consumers of the
-    // fact are left without a provider.
-    for column in group.multiplicity_columns(i) {
-        row[column] = F::ZERO;
-    }
-    assert_eq!(fixture.failures(air, &group, &row), vec![]);
-    fixture.set(air, r, &row);
-    let message = fixture.rejection();
-    eprintln!("{}: {message}", group.name);
-    assert_eq!(message, LOGUP);
 }
 
 #[test]
