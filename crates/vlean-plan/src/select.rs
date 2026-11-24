@@ -314,11 +314,7 @@ impl Source {
                 self.env.consts.remove(&c.name);
             }
         }
-        self.env.quot_initialized = self
-            .env
-            .prims
-            .quot
-            .is_some_and(|q| self.env.get(q).is_some());
+        self.env.quot_initialized = self.env.quot_package_present();
         let result = certificate::emit_batch(
             &mut self.env,
             &mut self.boundary,

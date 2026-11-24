@@ -25,6 +25,7 @@ fn crate_env() -> Env {
             .collect(),
         prims: Prims::default(),
         quot_initialized: false,
+        types_with_mdata: Default::default(),
     }
 }
 fn opts() -> Options {
@@ -320,6 +321,176 @@ fn quotient_constants_must_have_the_kernel_types() {
             "quotient constant has an unexpected type".to_string()
         )]
     );
+}
+
+fn quotient_text() -> String {
+    String::from_utf8(include_bytes!("../../../tests/lean/QuotientCases.ndjson").to_vec()).unwrap()
+}
+
+fn position(env: &Env, decls: &[Declaration], name: &str) -> usize {
+    decls
+        .iter()
+        .position(|d| simple_name(env, d).as_deref() == Some(name))
+        .unwrap()
+}
+
+fn simple(d: &Declaration) -> ConstInfo {
+    let Declaration::Simple(c) = d else {
+        panic!("expected a simple declaration")
+    };
+    c.clone()
+}
+
+fn failures(report: &vlean_trace::Report) -> Vec<(&str, &str)> {
+    report
+        .failed
+        .iter()
+        .map(|(n, e)| (n.as_str(), e.as_str()))
+        .collect()
+}
+
+/// `Quot.lift` declared as an axiom never completes the quotient package, so quotient
+/// reduction stays disabled and the theorem that needs it fails (`quotIndMajor` holds by proof
+/// irrelevance alone).
+#[test]
+fn an_axiom_named_like_a_quotient_constant_does_not_enable_reduction() {
+    let (mut env, decls) = lift_without_hypothesis(Some(ConstKind::Axiom));
+    let report = check_all(&mut env, decls, opts());
+    assert!(report.failed.is_empty(), "{:?}", report.failed);
+    assert!(!env.quot_initialized);
+    let (mut env, mut decls) = quotient_cases();
+    let i = position(&env, &decls, "Quot.lift");
+    decls[i] = Declaration::Simple(ConstInfo {
+        kind: ConstKind::Axiom,
+        ..simple(&decls[i])
+    });
+    let report = check_all(&mut env, decls, opts());
+    assert!(!env.quot_initialized);
+    assert_eq!(
+        failures(&report).iter().map(|f| f.0).collect::<Vec<_>>(),
+        ["quotLiftTail"]
+    );
+}
+
+/// After the package, a declaration reusing a quotient name fails and does not replace the
+/// checked member; before it, a reused name makes `Quot` fail, as `check_name` does.
+#[test]
+fn quotient_names_are_reserved() {
+    let (mut env, mut decls) = quotient_cases();
+    let i = position(&env, &decls, "Quot.ind");
+    let ind = simple(&decls[i]);
+    decls.truncate(i + 1);
+    decls.push(Declaration::Simple(ConstInfo {
+        kind: ConstKind::Axiom,
+        ..ind.clone()
+    }));
+    let report = check_all(&mut env, decls, opts());
+    assert_eq!(
+        failures(&report),
+        [("Quot.ind", "already declared: 'Quot.ind'")]
+    );
+    assert_eq!(env.get(ind.name).unwrap().kind, ind.kind);
+    assert!(env.quot_initialized);
+
+    let (mut env, mut decls) = quotient_cases();
+    let q = position(&env, &decls, "Quot");
+    let mk = simple(&decls[position(&env, &decls, "Quot.mk")]);
+    let prop = env.store.sort(0);
+    decls.insert(
+        q,
+        Declaration::Simple(ConstInfo {
+            name: mk.name,
+            lparams: vec![],
+            ty: prop,
+            kind: ConstKind::Axiom,
+        }),
+    );
+    decls.truncate(q + 2);
+    let report = check_all(&mut env, decls, opts());
+    assert_eq!(
+        failures(&report),
+        [("Quot", "quotient constant name already declared")]
+    );
+    assert!(!env.quot_initialized);
+}
+
+#[test]
+fn quotient_constants_need_their_names_and_universe_parameters() {
+    let (mut env, mut decls) = quotient_cases();
+    let i = position(&env, &decls, "Quot.lift");
+    let lift = simple(&decls[i]);
+    decls[i] = Declaration::Simple(ConstInfo {
+        lparams: lift.lparams.iter().rev().copied().collect(),
+        ..lift
+    });
+    decls.truncate(i + 1);
+    let report = check_all(&mut env, decls, opts());
+    assert_eq!(
+        failures(&report),
+        [(
+            "Quot.lift",
+            "quotient constant has unexpected universe parameters"
+        )]
+    );
+
+    let (mut env, mut decls) = quotient_cases();
+    let i = position(&env, &decls, "wrongQuot");
+    decls[i] = Declaration::Simple(ConstInfo {
+        kind: ConstKind::Quot(QuotKind::Type),
+        ..simple(&decls[i])
+    });
+    decls.truncate(i + 1);
+    let report = check_all(&mut env, decls, opts());
+    assert_eq!(
+        failures(&report),
+        [("wrongQuot", "quotient constant has an unexpected name")]
+    );
+}
+
+/// `check_eq_type` runs first: without `Eq` the package is refused.
+#[test]
+fn quotient_constants_need_eq() {
+    let (mut env, mut decls) = quotient_cases();
+    let eq = env.prims.eq.unwrap();
+    decls.retain(|d| match d {
+        Declaration::Inductive { types, .. } => types.iter().all(|t| t.name != eq),
+        Declaration::Simple(_) => true,
+    });
+    let i = position(&env, &decls, "Quot");
+    decls.truncate(i + 1);
+    let report = check_all(&mut env, decls, opts());
+    assert_eq!(
+        failures(&report),
+        [(
+            "Quot",
+            "failed to initialize quot module, environment does not have 'Eq' type"
+        )]
+    );
+}
+
+/// The kernel's expression equality compares `mdata`, which the loader erases.
+#[test]
+fn a_quotient_type_with_mdata_is_not_the_kernel_type() {
+    let text = quotient_text().replace(
+        "{\"quot\":{\"kind\":\"type\",\"levelParams\":[6],\"name\":27,\"type\":83}}",
+        "{\"ie\":100000,\"mdata\":{\"expr\":83,\"data\":{}}}\n\
+         {\"quot\":{\"kind\":\"type\",\"levelParams\":[6],\"name\":27,\"type\":100000}}",
+    );
+    let (mut env, mut decls) = vlean_trace::env::load(text.as_bytes()).unwrap();
+    let i = position(&env, &decls, "Quot");
+    decls.truncate(i + 1);
+    let report = check_all(&mut env, decls, opts());
+    assert_eq!(
+        failures(&report),
+        [("Quot", "quotient constant has an unexpected type")]
+    );
+}
+
+#[test]
+fn unknown_quotient_kinds_are_load_errors() {
+    let text = quotient_text().replace("\"kind\":\"ind\"", "\"kind\":\"other\"");
+    let error = vlean_trace::env::load(text.as_bytes()).err().unwrap();
+    assert!(error.ends_with("unknown quotient kind other"), "{error}");
 }
 
 #[test]

@@ -94,11 +94,18 @@ fn check_all_impl(
                         &res,
                     ));
                 }
+                // A failed declaration is added for its dependents, but never in place of a
+                // checked one, and never as a quotient constant: `add_quot` installs nothing
+                // when it fails, so quotient reduction stays disabled.
+                let add = res.is_ok()
+                    || !matches!(c.kind, env::ConstKind::Quot(_)) && env.get(c.name).is_none();
                 match res {
                     Ok(()) => rep.checked += 1,
                     Err(e) => rep.failed.push((env.name_string(c.name), e.0)),
                 }
-                env.add(c);
+                if add {
+                    env.add(c);
+                }
             }
             Declaration::Inductive { types, ctors, recs } => {
                 let all: Vec<_> = types.iter().chain(&ctors).chain(&recs).cloned().collect();

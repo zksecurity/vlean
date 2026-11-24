@@ -190,7 +190,11 @@ pub struct Env {
     pub consts: HashMap<N, ConstInfo>,
     pub names: Vec<NameNode>,
     pub prims: Prims,
+    /// Whether the four quotient constants are installed (`is_quot_initialized`).
     pub quot_initialized: bool,
+    /// Constants whose exported type contains `mdata`, which the store erases. The kernel's
+    /// expression equality does not, so fixed-type comparisons reject these.
+    pub types_with_mdata: std::collections::HashSet<N>,
 }
 
 impl Env {
@@ -213,10 +217,34 @@ impl Env {
         }
     }
     pub fn add(&mut self, c: ConstInfo) {
-        if self.prims.quot == Some(c.name) {
-            self.quot_initialized = true;
-        }
+        let p = &self.prims;
+        let quot_name = [p.quot, p.quot_mk, p.quot_lift, p.quot_ind].contains(&Some(c.name));
         self.consts.insert(c.name, c);
+        if quot_name {
+            self.quot_initialized = self.quot_package_present();
+        }
+    }
+
+    /// `add_quot` installs `Quot`, `Quot.mk`, `Quot.lift` and `Quot.ind` together. Quotient
+    /// reduction is enabled only when all four are present as quotient constants of their kinds.
+    pub fn quot_package_present(&self) -> bool {
+        let p = &self.prims;
+        [
+            (p.quot, QuotKind::Type),
+            (p.quot_mk, QuotKind::Ctor),
+            (p.quot_lift, QuotKind::Lift),
+            (p.quot_ind, QuotKind::Ind),
+        ]
+        .into_iter()
+        .all(|(n, k)| {
+            n.and_then(|n| self.get(n))
+                .is_some_and(|c| c.kind == ConstKind::Quot(k))
+        })
+    }
+
+    /// Whether `n` is the one-component string name `s`.
+    pub fn is_atomic_name(&self, n: N, s: &str) -> bool {
+        matches!(&self.names[n as usize], NameNode::Str(0, x) if x == s)
     }
 
     pub fn name_string(&self, n: N) -> String {
@@ -232,6 +260,9 @@ pub fn load(reader: impl std::io::BufRead) -> Result<(Env, Vec<Declaration>), St
     // export index -> arena id
     let mut lv: Vec<L> = vec![crate::level::ZERO];
     let mut ex: Vec<E> = vec![];
+    // export index -> whether the expression contains `mdata`
+    let mut md: Vec<u32> = vec![];
+    let mut types_with_mdata = std::collections::HashSet::new();
     let mut decls = vec![];
     let set = |v: &mut Vec<u32>, i: u32, x: u32| {
         let i = i as usize;
@@ -278,6 +309,21 @@ pub fn load(reader: impl std::io::BufRead) -> Result<(Env, Vec<Declaration>), St
             let id = store.levels.mk(node);
             set(&mut lv, i, id);
         } else if let Some(i) = l.ie {
+            let children = if let Some(a) = &l.app {
+                vec![a.f, a.arg]
+            } else if let Some(b) = &l.lam {
+                vec![b.ty, b.body]
+            } else if let Some(b) = &l.forall_e {
+                vec![b.ty, b.body]
+            } else if let Some(b) = &l.let_e {
+                vec![b.ty, b.value, b.body]
+            } else if let Some(p) = &l.proj {
+                vec![p.e]
+            } else {
+                vec![]
+            };
+            let has = l.mdata.is_some() || children.iter().any(|&c| md[c as usize] == 1);
+            set(&mut md, i, u32::from(has));
             let e = |x: u32| ex[x as usize];
             let node = if let Some(x) = l.bvar {
                 ExprNode::BVar(x as u32)
@@ -317,6 +363,34 @@ pub fn load(reader: impl std::io::BufRead) -> Result<(Env, Vec<Declaration>), St
             set(&mut ex, i, id);
         } else {
             let e = |x: u32| ex[x as usize];
+            let mut note = |name: N, ty: u32| {
+                if md[ty as usize] == 1 {
+                    types_with_mdata.insert(name);
+                }
+            };
+            for (name, ty) in [
+                l.axiom.as_ref().map(|d| (d.name, d.ty)),
+                l.def.as_ref().map(|d| (d.name, d.ty)),
+                l.thm.as_ref().map(|d| (d.name, d.ty)),
+                l.opaque.as_ref().map(|d| (d.name, d.ty)),
+                l.quot.as_ref().map(|d| (d.name, d.ty)),
+            ]
+            .into_iter()
+            .flatten()
+            {
+                note(name, ty);
+            }
+            if let Some(d) = &l.inductive {
+                for t in &d.types {
+                    note(t.name, t.ty);
+                }
+                for c in &d.ctors {
+                    note(c.name, c.ty);
+                }
+                for r in &d.recs {
+                    note(r.name, r.ty);
+                }
+            }
             if let Some(d) = l.axiom {
                 decls.push(Declaration::Simple(ConstInfo {
                     name: d.name,
@@ -361,7 +435,8 @@ pub fn load(reader: impl std::io::BufRead) -> Result<(Env, Vec<Declaration>), St
                     "type" => QuotKind::Type,
                     "ctor" => QuotKind::Ctor,
                     "lift" => QuotKind::Lift,
-                    _ => QuotKind::Ind,
+                    "ind" => QuotKind::Ind,
+                    k => return Err(format!("line {lineno}: unknown quotient kind {k}")),
                 };
                 decls.push(Declaration::Simple(ConstInfo {
                     name: d.name,
@@ -380,6 +455,7 @@ pub fn load(reader: impl std::io::BufRead) -> Result<(Env, Vec<Declaration>), St
         names,
         prims: Prims::default(),
         quot_initialized: false,
+        types_with_mdata,
     };
     env.prims = prims(&env);
     Ok((env, decls))
@@ -462,12 +538,17 @@ fn inductive(d: InductiveDecl, ex: &[E]) -> Result<Declaration, String> {
 }
 
 fn prims(env: &Env) -> Prims {
-    let mut by_str: HashMap<String, N> = HashMap::new();
-    for i in 0..env.names.len() {
-        let s = env.name_string(i as N);
-        by_str.entry(s).or_insert(i as N);
+    // Look names up structurally: `«Quot.lift»` (one component) is not `Quot.lift`.
+    let mut children: HashMap<(N, &str), N> = HashMap::new();
+    for (i, n) in env.names.iter().enumerate() {
+        if let NameNode::Str(p, s) = n {
+            children.entry((*p, s.as_str())).or_insert(i as N);
+        }
     }
-    let g = |s: &str| by_str.get(s).copied();
+    let g = |s: &str| {
+        s.split('.')
+            .try_fold(0, |p, c| children.get(&(p, c)).copied())
+    };
     let mut p = Prims {
         nat: g("Nat"),
         nat_zero: g("Nat.zero"),

@@ -2242,7 +2242,7 @@ impl TypeChecker<'_> {
         let a_prop = st.pi(b1, prop);
         let a_a_prop = st.pi(b0, a_prop);
         let expected = st.pi(sort_u, a_a_prop);
-        if expected != info.ty {
+        if expected != info.ty || self.env.types_with_mdata.contains(&eq) {
             return err("failed to initialize quot module, 'Eq' has an expected type");
         }
         let Some(refl) = self.env.get(ctors[0]).cloned() else {
@@ -2261,7 +2261,7 @@ impl TypeChecker<'_> {
         let body = st.apps(eq_v, &[b1, b0, b0]);
         let a_body = st.pi(b0, body);
         let expected = st.pi(sort_v, a_body);
-        if expected != refl.ty {
+        if expected != refl.ty || self.env.types_with_mdata.contains(&ctors[0]) {
             return err(
                 "failed to initialize quot module, unexpected type for 'Eq' type constructor",
             );
@@ -2284,8 +2284,22 @@ impl TypeChecker<'_> {
         if name != Some(c.name) {
             return err("quotient constant has an unexpected name");
         }
-        let names: Vec<String> = c.lparams.iter().map(|&n| self.env.name_string(n)).collect();
-        if names != params {
+        // `check_name` of all four members happens before `add_quot` installs any of them.
+        if k == QuotKind::Type
+            && [p.quot_mk, p.quot_lift, p.quot_ind]
+                .into_iter()
+                .flatten()
+                .any(|n| self.env.get(n).is_some())
+        {
+            return err("quotient constant name already declared");
+        }
+        if c.lparams.len() != params.len()
+            || !c
+                .lparams
+                .iter()
+                .zip(params)
+                .all(|(&n, s)| self.env.is_atomic_name(n, s))
+        {
             return err("quotient constant has unexpected universe parameters");
         }
         let (Some(quot), Some(quot_mk), Some(eq)) = (p.quot, p.quot_mk, p.eq) else {
@@ -2361,7 +2375,7 @@ impl TypeChecker<'_> {
                 st.pi(sort_u, r)
             }
         };
-        if expected != c.ty {
+        if expected != c.ty || self.env.types_with_mdata.contains(&c.name) {
             return err("quotient constant has an unexpected type");
         }
         Ok(())

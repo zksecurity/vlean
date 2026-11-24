@@ -11,7 +11,7 @@ listed here.
 | `local_ctx.cpp` | `expr.rs` (free variables), `tc.rs` (`mk_pi`, `mk_lambda`) | ported |
 | `environment.cpp`, `declaration.cpp` | `env.rs`, `tc.rs` (`check_simple`) | ported (no unsafe or mutual unsafe definitions; the export has none) |
 | `type_checker.cpp`, `inductive.h` (reduction parts) | `tc.rs` | ported |
-| `quot.h` (`quot_reduce_rec`), `quot.cpp` (`add_quot`, `check_eq_type`) | `tc.rs` | ported; each exported quotient constant must have the name, universe parameters and type that `add_quot` builds, after `check_eq_type`; it is also type-checked as an axiom is |
+| `quot.h` (`quot_reduce_rec`), `quot.cpp` (`add_quot`, `check_eq_type`) | `tc.rs`, `env.rs` | ported; see the quotient deviation below |
 | `inductive.cpp`: `check_uniform_ind_occs`, `add_inductive_fn` | `inductive.rs` | ported; generated inductive, constructor, and recursor values are compared with the export |
 | `inductive.cpp`: `elim_nested_inductive_fn` and restoring nested recursors | `inductive/nested.rs` | ported for native checking |
 
@@ -36,6 +36,16 @@ declarations and 605 inductive blocks with no failures and opaque theorems.
   name index instead of by `name` order; the results of `is_equivalent` and `is_geq` do not depend
   on which total order is used.
 - Metavariables do not exist (the export has none).
+- The export lists the four quotient constants as separate records; `add_quot` builds them in one
+  step. Each record must have the name, universe parameter names (`u`, and `v` for `Quot.lift`)
+  and exactly the type that `add_quot` builds, after `check_eq_type`; `Quot` also requires the
+  other three names to be free. Each is then type-checked as an axiom is, so the records must come
+  in dependency order (`Quot`, `Quot.mk`, `Quot.lift`, `Quot.ind`, after `Eq`), which is the
+  order Lean exports them in. Quotient reduction is enabled only while all four names hold
+  quotient constants of their kinds, and a failed quotient record is not added.
+- `mdata` nodes are erased at load. The loader records which constants have `mdata` in their
+  exported type; the fixed-type comparisons for `Eq`, `Eq.refl` and the quotient constants reject
+  those, as the kernel's expression equality would.
 - The type checker's caches live for one declaration, as in C++, and every term built while checking
   a declaration is discarded afterwards (`Store::rollback`).
 - `Options::unfold_theorems = false` makes theorems opaque (vlean's decision 6); the official kernel
