@@ -588,7 +588,7 @@ mod tests {
                 indices: vec![],
                 entries: vec![entry(50), entry(51)],
                 rows: 2,
-                estimate_mib: budget.mib(2),
+                estimate_mib: budget.mib(2, 1),
                 imports: vec![],
             }],
             vec![],
@@ -606,7 +606,7 @@ mod tests {
                         indices: vec![],
                         entries: vec![entry(2 * i), entry(2 * i), entry(2 * i + 1)],
                         rows: 2,
-                        estimate_mib: budget.mib(2),
+                        estimate_mib: budget.mib(2, 1),
                         imports: if i > 0 {
                             vec![h::to_u32s(&entry(2 * i - 1).core().unwrap())]
                         } else {

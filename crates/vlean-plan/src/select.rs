@@ -18,9 +18,10 @@ pub struct Budget {
     pub memory_mib: u64,
 }
 impl Budget {
-    /// Approximate a legacy row-only observation with half as many expression rows.
-    pub fn mib(self, rows: u64) -> u64 {
-        Work::new(rows, rows.div_ceil(2)).mib()
+    /// Memory estimate of a unit with these measured rule and expression rows.
+    #[cfg(test)]
+    pub(crate) fn mib(self, rows: u64, expressions: u64) -> u64 {
+        Work::new(rows, expressions).mib()
     }
     /// Working-set reserve for K, including its padded traces and prover scratch.
     pub(crate) fn padded_mib(cells: u64) -> u64 {
@@ -473,11 +474,10 @@ fn units(
             counts.get(&entries[0].name) == Some(&1),
         );
         let rows = rec.and_then(|r| r.rule_rows).unwrap_or(0);
-        let work = Work::new(
-            rows,
-            rec.and_then(|r| r.store_rows.as_ref())
-                .map_or(rows.div_ceil(2), |s| s.expressions),
-        );
+        let expressions = rec
+            .and_then(|r| r.store_rows.as_ref())
+            .map(|s| s.expressions);
+        let work = Work::new(rows, expressions.unwrap_or(0));
         let reason = match rec {
             None => Some("uncovered".into()),
             Some(r) if r.members.iter().ne(entries.iter().map(|x| &x.name)) => {
@@ -485,6 +485,7 @@ fn units(
             }
             Some(r) if r.class != "ok" => Some(r.class.clone()),
             _ if rows == 0 => Some("missing row count".into()),
+            _ if expressions.is_none() => Some("missing store row count".into()),
             _ if !work.fits(budget) => Some("over budget".into()),
             _ => None,
         };
@@ -1094,7 +1095,7 @@ mod tests {
             rows: 700_826,
             memory_mib: 10_240,
         };
-        assert!(budget.mib(437_979) >= 8357);
+        assert!(budget.mib(437_979, 218_990) >= 8357);
         assert!(!Work::new(700_826, 0).fits(budget));
         assert!(Work::new(250_000, 126_029).fits(budget));
         assert!(!Work::new(250_000, 400_000).fits(budget));
@@ -1116,7 +1117,7 @@ mod tests {
                 members: vec!["A.B".into()],
                 class: "ok".into(),
                 rule_rows: Some(rows),
-                store_rows: None,
+                store_rows: Some(StoreRows { expressions: rows }),
             });
         }
         assert_eq!(coverage.get("A.B", 1, false).unwrap().rule_rows, Some(3));
@@ -1320,6 +1321,30 @@ mod tests {
             stats["total_wall_seconds"].as_f64().unwrap(),
             pipeline + planning
         );
+        Ok(())
+    }
+    #[test]
+    fn records_without_store_rows_are_not_guessed() -> Result<()> {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let src = dir.join("../../tests/lean/PhaseA.ndjson");
+        let mut r = records(&[dir.join("tests/data/phase-a.ndjson")])?;
+        r.insert(Record {
+            index: None,
+            name: "baseProof".into(),
+            members: vec!["baseProof".into()],
+            class: "ok".into(),
+            rule_rows: Some(5),
+            store_rows: None,
+        });
+        let budget = Budget {
+            rows: 80,
+            memory_mib: 2048,
+        };
+        let strict = plan(&src, &r, budget, Mode::Strict, None)?;
+        assert!(strict
+            .excluded
+            .iter()
+            .any(|e| e.name == "baseProof" && e.reason == "missing store row count"));
         Ok(())
     }
     #[test]

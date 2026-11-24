@@ -76,7 +76,7 @@ fn partial_public_block_is_rejected_at_the_plan_boundary() -> Result<()> {
         members: names,
         class: "ok".into(),
         rule_rows: Some(1),
-        store_rows: None,
+        store_rows: Some(StoreRows { expressions: 1 }),
     });
     let mut plan = plan_selected(
         &fixture,
