@@ -3497,6 +3497,25 @@ from other tables.
 
 [Local AIR tests](crates/vlean-link/src/tests/negative/local.rs)
 
+The table is the record of that omission experiment and names the tests as they were then. On
+2026-11-24 three of them were removed as duplicates of a test that trips the same check. The
+omission experiment was not rerun; each equivalence was read from `air.rs` and the test bodies.
+
+- `depth_zero_leaf_matches_context` changed `current` on a terminal Path row. The equation is
+  the row-local `done ⇒ current = context`, which `last_path_output_matches_context` trips limb
+  by limb on a terminal row of the standard fixture.
+- `branch_slack_requests_byte_checks` checked the three slack limbs. They are three of the ten
+  Branch columns that `byte_columns_request_eight_bits` marks with distinct out-of-range values.
+- `continuing_rank_requests_byte_check` set r=0 on a continuing Path row and looked for the
+  request of byte(r−1). `wrapped_path_rank_and_anchor_depth_257_require_nonbytes` makes the same
+  change and requires the range lookup of that row to fail.
+
+Nine other names in this section were already absent from the code before that date
+(`link_air_inventory`, `import_row_kind`, `import_end_carries_index_stratum_fold_and_context`,
+`first_import_accumulator_is_zero`, `import_gap_equation`, `import_gap_requests_byte_check`,
+`short_import_has_zero_depth`, `path_row_kind`, `last_rank_is_one`), and the rows that cite
+them have not been mapped to current tests.
+
 **Regression checks.** In the pre-rebase run corresponding to `1572b07`, `cargo fmt --check` and
 `cargo clippy --workspace --release --all-targets -- -D warnings -A clippy::needless_range_loop -A clippy::wrong_self_convention`
 passed. `cargo test --workspace --release` passed 290 tests, including all

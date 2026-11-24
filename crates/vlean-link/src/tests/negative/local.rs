@@ -89,17 +89,6 @@ fn short_import() -> Fixture {
 }
 
 #[test]
-fn depth_zero_leaf_matches_context() {
-    let mut f = short_import();
-    f.check_row(2);
-    for limb in 0..8 {
-        f.row::<PathRow<F>>(2, 0).current[limb] += F::ONE;
-        rejected(|| f.check_row(2), "PathAir");
-        f.row::<PathRow<F>>(2, 0).current[limb] -= F::ONE;
-    }
-}
-
-#[test]
 fn empty_subject_is_tagged_empty() {
     let mut f = short_import();
     f.check_row(0);
@@ -141,25 +130,6 @@ fn byte_requests(f: &Fixture, table: usize, row: usize, value: F) -> Vec<(usize,
         .and_then(|bytes| bytes.get(&vec![value, F::from_u32(8)]))
         .cloned()
         .unwrap_or_default()
-}
-
-#[test]
-fn branch_slack_requests_byte_checks() {
-    let mut f = Fixture::standard();
-    for limb in 0..3 {
-        let original = f.row::<BranchRow<F>>(4, 1).slack[limb];
-        f.row::<BranchRow<F>>(4, 1).slack[limb] = -F::ONE;
-        assert_eq!(byte_requests(&f, 4, 1, -F::ONE), [(4, F::ONE)]);
-        f.row::<BranchRow<F>>(4, 1).slack[limb] = original;
-    }
-}
-
-#[test]
-fn continuing_rank_requests_byte_check() {
-    let mut f = Fixture::standard();
-    f.row::<PathRow<F>>(2, 0).r = F::ZERO;
-    f.check_row(2);
-    assert_eq!(byte_requests(&f, 2, 0, -F::ONE), [(2, F::ONE)]);
 }
 
 #[test]
