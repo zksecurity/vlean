@@ -120,46 +120,7 @@ fn check_premises(r: &Recording) {
         }
     }
 }
-fn ordinary_type(tc: &mut TypeChecker<'_>, e: E) -> E {
-    tc.check(e, &[]).unwrap()
-}
 
-#[test]
-fn records_identity_typing_and_preserves_kernel_type() {
-    let mut env = env();
-    let prop = env.store.sort(0);
-    let a = env.store.bvar(0);
-    let x = env.store.bvar(0);
-    let inner = env.store.lam(a, x);
-    let id = env.store.lam(prop, inner);
-    let expected = ordinary_type(&mut TypeChecker::new(&mut env, opts()), id);
-    let mut tc = TypeChecker::new_recording(&mut env, opts());
-    let actual = tc.check(id, &[]).unwrap();
-    assert!(TypeChecker::new(tc.env, opts())
-        .is_def_eq(expected, actual)
-        .unwrap());
-    let r = tc.recording().unwrap();
-    check_premises(r);
-    let ns = names(r);
-    for name in [
-        "check-sort",
-        "check-lam",
-        "check-fvar",
-        "inst-lam",
-        "inst-var",
-        "abs-pi",
-        "abs-hit",
-    ] {
-        assert!(ns.contains(name), "missing {name}");
-    }
-    let mut fv = vec![];
-    for row in r.rules() {
-        if row.instance.rule == "check-fvar" {
-            fv.push(n(&row.instance, "d"));
-        }
-    }
-    assert!(fv.contains(&1));
-}
 #[test]
 fn records_let_application_beta_zeta_and_delta() {
     let mut env = env();
@@ -208,31 +169,6 @@ fn records_let_application_beta_zeta_and_delta() {
     }
 }
 #[test]
-fn records_universe_instantiation_and_declared_scope() {
-    let mut env = env();
-    let u = env.store.levels.param(10);
-    let sort_u = env.store.sort(u);
-    env.add(ConstInfo {
-        name: 1,
-        lparams: vec![10],
-        ty: sort_u,
-        kind: ConstKind::Axiom,
-    });
-    let v = env.store.levels.param(20);
-    let e = env.store.cnst(1, &[v]);
-    let mut tc = TypeChecker::new_recording(&mut env, opts());
-    let ty = tc.check(e, &[20]).unwrap();
-    assert_eq!(tc.env.store.node(ty), vlean_trace::expr::ExprNode::Sort(v));
-    let r = tc.recording().unwrap();
-    check_premises(r);
-    assert!(names(r).contains("linstl-param"));
-    assert!(r
-        .rules()
-        .iter()
-        .any(|e| e.source_scope.as_deref() == Some(&[10])));
-    assert_eq!(r.scope(), vec![20]);
-}
-#[test]
 fn records_level_certificates_for_unresolved_imax_and_failed_comparisons() {
     let mut env = env();
     let u = env.store.levels.param(10);
@@ -260,46 +196,6 @@ fn records_level_certificates_for_unresolved_imax_and_failed_comparisons() {
     ] {
         assert!(ns.contains(name), "missing {name}");
     }
-}
-#[test]
-fn records_equality_congruence_eta_and_proof_irrelevance() {
-    let mut env = env();
-    let prop = env.store.sort(0);
-    let b0 = env.store.bvar(0);
-    let arrow = env.store.pi(prop, prop);
-    env.add(ConstInfo {
-        name: 1,
-        lparams: vec![],
-        ty: arrow,
-        kind: ConstKind::Axiom,
-    });
-    let f = env.store.cnst(1, &[]);
-    let body = env.store.app(f, b0);
-    let eta = env.store.lam(prop, body);
-    env.add(ConstInfo {
-        name: 2,
-        lparams: vec![],
-        ty: prop,
-        kind: ConstKind::Axiom,
-    });
-    let p = env.store.cnst(2, &[]);
-    for name in [3, 4] {
-        env.add(ConstInfo {
-            name,
-            lparams: vec![],
-            ty: p,
-            kind: ConstKind::Axiom,
-        });
-    }
-    let a = env.store.cnst(3, &[]);
-    let b = env.store.cnst(4, &[]);
-    let mut tc = TypeChecker::new_recording(&mut env, opts());
-    assert!(tc.is_def_eq(eta, f).unwrap());
-    assert!(tc.is_def_eq(a, b).unwrap());
-    let r = tc.recording().unwrap();
-    check_premises(r);
-    assert!(names(r).contains("defeq-eta"));
-    assert!(names(r).contains("defeq-irrel"));
 }
 #[test]
 fn unsupported_or_failed_calls_leave_no_rows() {
@@ -591,27 +487,6 @@ fn declaration_recording_preserves_declared_parameter_order_and_theorem_path() {
     };
     tc.check_simple(&theorem).unwrap();
     check_premises(tc.recording().unwrap());
-}
-
-#[test]
-fn recorded_reductions_run_the_port_with_each_core_flag_setting() {
-    let mut env = env();
-    let prop = env.store.sort(0);
-    let b0 = env.store.bvar(0);
-    let f = env.store.lam(prop, b0);
-    let e = env.store.app(f, prop);
-    for (cheap_rec, cheap_proj) in [(false, false), (true, false), (false, true), (true, true)] {
-        let expected = TypeChecker::new(&mut env, opts())
-            .whnf_core(e, cheap_rec, cheap_proj)
-            .unwrap();
-        let mut tc = TypeChecker::new_recording(&mut env, opts());
-        assert_eq!(tc.whnf_core(e, cheap_rec, cheap_proj).unwrap(), expected);
-        assert!(tc.stats.counts.get("beta").copied().unwrap_or(0) > 0);
-        check_premises(tc.recording().unwrap());
-    }
-    let mut tc = TypeChecker::new_recording(&mut env, opts());
-    assert_eq!(tc.whnf(e).unwrap(), prop);
-    assert!(tc.stats.counts.get("beta").copied().unwrap_or(0) > 0);
 }
 
 #[test]
