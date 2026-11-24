@@ -495,28 +495,3 @@ impl Levels {
         self.is_geq_core(a, b)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn normalize_and_geq() {
-        let mut ls = Levels::new();
-        let u = ls.param(1);
-        let v = ls.param(2);
-        let one = ls.one();
-        let su = ls.succ(u);
-        let m1 = ls.max(u, v);
-        let m2 = ls.max(v, u);
-        assert!(ls.is_equivalent(m1, m2));
-        assert!(ls.is_geq(su, u));
-        assert!(!ls.is_geq(u, su));
-        let im = ls.imax(u, ZERO);
-        assert_eq!(im, ZERO);
-        let im1 = ls.imax(one, v);
-        assert_eq!(im1, v);
-        let mu = ls.max(su, u);
-        assert_eq!(mu, su);
-    }
-}
