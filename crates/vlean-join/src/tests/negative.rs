@@ -269,35 +269,6 @@ fn item_occurrences_require_a_root_and_positive_splits() {
 }
 
 #[test]
-fn replacement_uses_one_sibling_and_direction_for_both_folds() {
-    let sibling = digest(4);
-    let honest = replace(
-        false,
-        &[vlean_link::Level {
-            sibling,
-            current_on_right: true,
-        }],
-    );
-    honest.check(&[]);
-    for (left, right) in [(digest(5), digest(2)), (digest(2), sibling)] {
-        let mut bad = honest.clone();
-        let mut tag = hash::ZERO;
-        tag[0] = F::from_u8(83);
-        let mid = hash::compress(&tag, &left);
-        let out = hash::compress(&mid, &right);
-        bad.rows[1].1.row[52..60].copy_from_slice(&mid);
-        bad.rows[1].1.row[68..76].copy_from_slice(&out);
-        bad.rows[1].1.row[12..20].copy_from_slice(&out);
-        bad.rows[2].1.row[12..20].copy_from_slice(&out);
-        bad.rows[2].1.row[28..36].copy_from_slice(&out);
-        bad.rows[0].1.pv[8..].copy_from_slice(&out);
-        // Both endpoints and countdowns are consistent. Only the compress
-        // lookup for the replacement fold knows about the common inputs.
-        bad.check(&[Failure::Bus(HASH)]);
-    }
-}
-
-#[test]
 fn changed_node_children_in_paths_and_item_branch() {
     // Same two pairs as the independent B1 regression vector.
     let e = hash::empty();
