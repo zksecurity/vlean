@@ -655,22 +655,23 @@ mod comparison {
     use super::*;
     use std::{
         fs::File,
-        io::{BufReader, Write},
+        io::BufReader,
         path::Path,
     };
 
     #[test]
+    #[ignore = "requires the pinned Init export"]
     fn pinned_init_address_and_info() -> Result<()> {
         let path = std::env::var_os("VLEAN_INIT_EXPORT")
             .map(std::path::PathBuf::from)
             .unwrap_or_else(|| {
                 Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/c3-native-init.ndjson")
             });
-        if std::env::var_os("VLEAN_INIT_EXPORT").is_none() && !path.exists() {
-            // Write to the process stream so libtest also displays the skip
-            // when it captures the output of successful tests.
-            writeln!(std::io::stderr().lock(), "SKIPPED pinned Init interface comparison (set VLEAN_INIT_EXPORT to the pinned export)")?;
-            return Ok(());
+        if !path.exists() {
+            bail!(
+                "missing pinned Init export {} (set VLEAN_INIT_EXPORT to the pinned export)",
+                path.display()
+            );
         }
         use sha2::{Digest as _, Sha256};
         let mut hash = Sha256::new();
