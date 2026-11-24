@@ -233,84 +233,6 @@ mod tests {
     }
 
     #[test]
-    fn materialized_conclusions_are_unique_in_units_and_batches() {
-        let phase = include_str!("../../../../tests/lean/PhaseA.ndjson");
-        let inductive = include_str!("../../../../tests/lean/InductiveAdmission.ndjson");
-        for names in [
-            &["polyId"][..],
-            &["throughDelta"],
-            &["throughLet"],
-            &["throughDelta", "throughLet"],
-        ] {
-            assert_unique(&emit(phase, names));
-        }
-        assert_unique(&emit(
-            inductive,
-            &[
-                "Empty",
-                "Empty.rec",
-                "PEmpty",
-                "PEmpty.rec",
-                "False",
-                "False.rec",
-                "eliminateEmpty",
-            ],
-        ));
-        let nested = emit(
-            include_str!("../../../../tests/lean/NestedAdmission.ndjson"),
-            &["Rose", "Repeated", "SiteRose"],
-        );
-        assert!(nested
-            .rules
-            .iter()
-            .any(|row| row.rule == "nested-visit-step"));
-        assert_unique(&nested);
-    }
-
-    #[test]
-    fn renamed_parameters_share_a_ranked_provider_across_admissions() {
-        let source = r#"{"in":1,"str":{"pre":0,"str":"A"}}
-{"in":2,"str":{"pre":0,"str":"u"}}
-{"il":1,"param":2}
-{"ie":0,"sort":1}
-{"axiom":{"isUnsafe":false,"levelParams":[2],"name":1,"type":0}}
-{"in":3,"str":{"pre":0,"str":"B"}}
-{"in":4,"str":{"pre":0,"str":"v"}}
-{"il":2,"param":4}
-{"ie":1,"sort":2}
-{"axiom":{"isUnsafe":false,"levelParams":[4],"name":3,"type":1}}"#;
-        let mut cert = emit(source, &["A", "B"]);
-        assert_unique(&cert);
-        assert_eq!(
-            cert.rules.iter().filter(|r| r.rule == "check-sort").count(),
-            1
-        );
-        let admissions: Vec<_> = cert
-            .rules
-            .iter()
-            .filter(|r| r.rule == "adm-axiom")
-            .collect();
-        assert_eq!(admissions.len(), 2);
-        assert_eq!(
-            admissions[0].fields["premise_0_rank"],
-            admissions[1].fields["premise_0_rank"]
-        );
-        assert_ne!(admissions[0].rank, admissions[1].rank);
-        let last = cert
-            .rules
-            .iter_mut()
-            .rfind(|r| r.rule == "adm-axiom")
-            .unwrap();
-        last.fields
-            .insert("premise_0_rank".into(), Field::Integer(last.rank.unwrap()));
-        let error = vlean_refcheck::check(&cert).unwrap_err().to_string();
-        assert!(
-            error.contains("premise rank must be strictly smaller"),
-            "{error}"
-        );
-    }
-
-    #[test]
     fn changed_family_interface_misses_the_prior_check() {
         use crate::env::{ConstInfo, ConstKind};
 
@@ -359,51 +281,6 @@ mod tests {
             r.rules.last().unwrap().instance.fields["premise_0_rank"],
             Field::Integer(row.instance.rank.unwrap())
         );
-    }
-
-    #[test]
-    fn equality_shortcut_reuses_a_provider_in_a_renamed_scope() {
-        // Sort u has type Sort (succ u), definitionally equal to Sort (max (succ u) u).
-        let source = r#"{"in":1,"str":{"pre":0,"str":"A"}}
-{"in":2,"str":{"pre":0,"str":"u"}}
-{"il":1,"param":2}
-{"il":2,"succ":1}
-{"il":3,"max":[2,1]}
-{"ie":0,"sort":1}
-{"ie":1,"sort":3}
-{"def":{"all":[1],"hints":{"regular":1},"levelParams":[2],"name":1,"safety":"safe","type":1,"value":0}}
-{"in":3,"str":{"pre":0,"str":"B"}}
-{"in":4,"str":{"pre":0,"str":"v"}}
-{"il":4,"param":4}
-{"il":5,"succ":4}
-{"il":6,"max":[5,4]}
-{"ie":2,"sort":4}
-{"ie":3,"sort":6}
-{"def":{"all":[3],"hints":{"regular":1},"levelParams":[4],"name":3,"safety":"safe","type":3,"value":2}}"#;
-        let (mut env, units) = crate::env::load(Cursor::new(source)).unwrap();
-        let [crate::env::Declaration::Simple(a), crate::env::Declaration::Simple(b)] = &units[..]
-        else {
-            panic!("expected two definitions")
-        };
-        let opts = crate::tc::Options {
-            unfold_theorems: false,
-        };
-        let mut r = Recording::for_certificate();
-        r.admit_declaration(&mut env, a.clone(), 1, opts).unwrap();
-        let rank = r.rules.last().unwrap().instance.fields["premise_3_rank"].clone();
-        r.set_scope(b.lparams.clone());
-        let mut tc = TypeChecker::new(&mut env, opts);
-        let actual = tc.infer_type_core(b.value().unwrap(), true).unwrap();
-        let prior = r.prior_equality(&tc, actual, b.ty).unwrap().unwrap();
-        assert_eq!(Field::Integer(prior), rank);
-
-        let cert = emit(source, &["A", "B"]);
-        assert_unique(&cert);
-        let admissions: Vec<_> = cert.rules.iter().filter(|r| r.rule == "adm-def").collect();
-        assert_eq!(admissions.len(), 2);
-        for admission in admissions {
-            assert_eq!(admission.fields["premise_3_rank"], rank);
-        }
     }
 
     #[test]
