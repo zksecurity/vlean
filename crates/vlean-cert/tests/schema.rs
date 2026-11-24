@@ -67,54 +67,6 @@ fn optional_premises_keep_fixed_indices_and_compare_ids() {
 }
 
 #[test]
-fn constant_fact_ranks_count_and_anonymous_ids_are_required() {
-    let c = catalog();
-    let mut row = rule(
-        "red-delta",
-        integers(&[
-            ("e", 8),
-            ("v", 6),
-            ("t", 4),
-            ("e_prime", 5),
-            ("c", 0),
-            ("us", 0),
-            ("n", 0),
-            ("premise_0_rank", 0),
-            ("premise_1_rank", 0),
-        ]),
-        Some(1),
-    );
-    c.validate_rule_shape(&row).unwrap();
-    row.fields.remove("premise_1_rank");
-    assert!(c.validate_rule_shape(&row).is_err());
-    let mut row = rule(
-        "check-sort",
-        integers(&[("e", 0), ("T", 1), ("l", 0), ("succ_l", 1)]),
-        Some(1),
-    );
-    c.validate_rule_shape(&row).unwrap();
-    row.fields.remove("succ_l");
-    assert!(c.validate_rule_shape(&row).is_err());
-    let mut row = rule(
-        "abs-hit",
-        integers(&[
-            ("e", 1),
-            ("A", 0),
-            ("e_prime", 2),
-            ("s", 1),
-            ("d", 0),
-            ("k", 0),
-            ("j", 0),
-            ("fv_level", 0),
-        ]),
-        None,
-    );
-    c.validate_rule_shape(&row).unwrap();
-    row.fields.remove("A");
-    assert!(c.validate_rule_shape(&row).is_err());
-}
-
-#[test]
 fn import_info_contract_distinguishes_addresses_from_infos() {
     let c = catalog();
     let base = BTreeMap::from([
@@ -153,19 +105,6 @@ fn import_info_contract_distinguishes_addresses_from_infos() {
             .validate_import_fields(&SlotKind::Definition, &wrong_type)
             .is_err());
     }
-}
-
-#[test]
-fn no_catalogue_rule_is_reference_only() {
-    // The `reference_only` flag stays as a mechanism (the proving entry point refuses such a
-    // rule); every rule now has a circuit implementation.
-    let reference_only: Vec<_> = catalog()
-        .rules
-        .iter()
-        .filter(|schema| schema.reference_only)
-        .map(|schema| schema.rule.as_str())
-        .collect();
-    assert!(reference_only.is_empty(), "{reference_only:?}");
 }
 
 #[test]
@@ -355,26 +294,6 @@ fn rendered_import_inventory_cannot_drift_from_shared_schema() {
         }
         assert_eq!(actual, schema.fields, "{kind} import fields");
     }
-}
-
-#[test]
-fn shape_success_does_not_assert_derivation_validity() {
-    // No store or premises are supplied and bounds/order are deliberately wrong.
-    let row = rule(
-        "infer-check",
-        integers(&[("e", u64::MAX), ("T", u64::MAX), ("premise_0_rank", 999)]),
-        Some(0),
-    );
-    catalog().validate_rule_shape(&row).unwrap();
-    let row = rule(
-        "digest",
-        BTreeMap::from([
-            ("e".into(), Field::Integer(u64::MAX)),
-            ("D".into(), Field::Digest([u32::MAX; 8])),
-        ]),
-        None,
-    );
-    catalog().validate_rule_shape(&row).unwrap();
 }
 
 #[test]

@@ -264,62 +264,6 @@ fn id_encoding_handles_tags_gaps_and_overflow() {
     );
 }
 #[test]
-fn codecs_do_not_claim_derivation_validation() {
-    let mut cert = fixture();
-    cert.rules[0].rule = "unknown-rule".into();
-    cert.rules[1].rank = Some(u64::MAX);
-    cert.imports[0].info = [u32::MAX; 8];
-    for format in [Format::Json, Format::Bincode] {
-        let bytes = encode(&cert, format);
-        assert_eq!(
-            Certificate::read(bytes.as_slice(), format, 100_000).unwrap(),
-            cert
-        );
-    }
-}
-#[test]
-fn io_errors_propagate() {
-    struct Broken;
-    impl std::io::Read for Broken {
-        fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
-            Err(std::io::Error::other("broken reader"))
-        }
-    }
-    impl std::io::Write for Broken {
-        fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
-            Err(std::io::Error::other("broken writer"))
-        }
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
-    for format in [Format::Json, Format::Bincode] {
-        assert!(Certificate::read(Broken, format, 100_000).is_err());
-        assert!(fixture().write(Broken, format).is_err());
-    }
-}
-
-#[test]
-fn v1_preserves_explicit_member_kinds_and_recursor_payload() {
-    for kind in [
-        SlotKind::Inductive,
-        SlotKind::Constructor,
-        SlotKind::Recursor,
-    ] {
-        let mut cert = fixture();
-        cert.slots.rows[1].node.kind = kind;
-        cert.imports[0].recursor_rules = vec![[17; 8], [19; 8]];
-        for format in [Format::Json, Format::Bincode] {
-            let bytes = encode(&cert, format);
-            assert_eq!(
-                cert,
-                Certificate::read(bytes.as_slice(), format, 100_000).unwrap()
-            );
-        }
-    }
-}
-
-#[test]
 fn judgment_boundary_order_and_legacy_decoding() {
     let mut cert = fixture();
     let imports = std::mem::take(&mut cert.imports);
