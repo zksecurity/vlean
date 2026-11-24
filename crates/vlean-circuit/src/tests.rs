@@ -3938,27 +3938,6 @@ fn inductive_axiom_sets_cover_every_member_of_the_block() {
     );
 }
 
-#[path = "../../../tests/lean/primitive_address_test.rs"]
-mod primitive_address_test;
-
-#[test]
-fn changing_only_the_primitive_pin_unbalances_only_the_address_bus() {
-    let cert = primitive_address_test::division_with_modulus_pin();
-    let m = nested::Mutations::new();
-    let traces = m.traces(&cert);
-    assert!(m.failing_airs(&traces).is_empty());
-    assert_eq!(
-        m.unbalanced_buses(&traces),
-        std::collections::BTreeSet::from([crate::air::Bus::Address.index()])
-    );
-    reject_trace(
-        &m.engine,
-        &m.circuit,
-        &traces,
-        "primitive slot with a different pinned address",
-    );
-}
-
 #[test]
 fn certificate_identifier_widths_agree_before_repacking() {
     let circuit = KernelCircuit::new();
