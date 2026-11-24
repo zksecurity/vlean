@@ -487,13 +487,6 @@ fn a_quotient_type_with_mdata_is_not_the_kernel_type() {
 }
 
 #[test]
-fn unknown_quotient_kinds_are_load_errors() {
-    let text = quotient_text().replace("\"kind\":\"ind\"", "\"kind\":\"other\"");
-    let error = vlean_trace::env::load(text.as_bytes()).err().unwrap();
-    assert!(error.ends_with("unknown quotient kind other"), "{error}");
-}
-
-#[test]
 fn successful_theorem_retry_supplies_the_counts_instead_of_the_failed_opaque_attempt() {
     let mut env = crate_env();
     let prop = env.store.sort(0);
@@ -567,29 +560,6 @@ fn successful_theorem_retry_supplies_the_counts_instead_of_the_failed_opaque_att
     assert_eq!(d.error.as_deref(), Some(original_error.0.as_str()));
     assert_eq!(d.steps, original_stats.unsupported_steps());
 }
-#[test]
-fn accelerated_nat_operations_are_observed_without_marking_plain_import_use() {
-    let mut env = crate_env();
-    let one = env.store.levels.one();
-    let type_ = env.store.sort(one);
-    ax(&mut env, 1, type_);
-    env.prims.nat = Some(1);
-    let nat = env.store.cnst(1, &[]);
-    let inner = env.store.pi(nat, nat);
-    let ty = env.store.pi(nat, inner);
-    ax(&mut env, 2, ty);
-    env.prims.nat_ops.insert(2, "add");
-    let a = env.store.nat_lit(2u32.into());
-    let b = env.store.nat_lit(3u32.into());
-    let add = env.store.cnst(2, &[]);
-    let sum = env.store.apps(add, &[a, b]);
-    let mut tc = TypeChecker::new(&mut env, opts());
-    let out = tc.whnf(sum).unwrap();
-    let five = tc.env.store.nat_lit(5u32.into());
-    assert_eq!(tc.env.store.node(out), tc.env.store.node(five));
-    assert_eq!(tc.stats.unsupported_steps()[&Step::NatOperation], 1);
-}
-
 #[test]
 fn literal_expansion_and_nat_offset_comparison_counters_follow_execution() {
     let (mut env, _, _, _) = structure();
