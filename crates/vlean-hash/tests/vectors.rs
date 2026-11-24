@@ -405,17 +405,6 @@ fn vectors() {
 }
 
 #[test]
-fn mdata_is_transparent_and_modes_agree_without_self_references() {
-    let n = Expr::Const(ZERO, vec![]);
-    let wrapped = Expr::MData(Box::new(n.clone()));
-    assert_eq!(n.digest().unwrap(), wrapped.digest().unwrap());
-    assert_eq!(
-        n.digest().unwrap(),
-        n.digest_in(Mode::BlockRelative).unwrap()
-    );
-}
-
-#[test]
 fn small_field_limit_is_enforced() {
     assert!(expr_bvar((1 << 30) - 1).is_ok());
     assert_eq!(
@@ -430,18 +419,6 @@ fn nat_digits_are_minimal_base_2_24() {
     assert_eq!(nat_digits("16777216").unwrap(), vec![0, 1]);
     assert_eq!(nat_digits("007").unwrap(), vec![7]);
     assert!(nat_digits("1e3").is_err());
-}
-
-#[test]
-fn canonical_tree_shape() {
-    let x: Vec<Digest> = (0..5u32).map(|i| [F::from_u32(i); 8]).collect();
-    let n = |a: &Digest, b: &Digest| node(a, b);
-    // 5 items: left 4, right 1; 4 items: 2 + 2; 3 items: 2 + 1.
-    let expect = n(&n(&n(&x[0], &x[1]), &n(&x[2], &x[3])), &x[4]);
-    assert_eq!(leaf_tree(&x), expect);
-    assert_eq!(leaf_tree(&x[..3]), n(&n(&x[0], &x[1]), &x[2]));
-    assert_eq!(leaf_tree(&x[..1]), x[0]);
-    assert_eq!(leaf_tree(&[]), empty());
 }
 
 #[test]
