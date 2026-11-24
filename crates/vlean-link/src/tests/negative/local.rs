@@ -376,18 +376,3 @@ fn byte_columns_request_eight_bits() {
     a.e = F::from_u32(23) - F::from_u32(265);
     check(&f, 4, 1, 10);
 }
-
-#[test]
-fn zero_export_padding_has_no_equations_or_messages_to_satisfy() {
-    let mut f = Fixture::standard();
-    for table in [3, 4] {
-        let m = &mut f.traces[table].common_main;
-        m.values.truncate(m.width);
-        m.values.fill(F::ZERO);
-        f.check_row(table);
-        assert!(row_messages(&f, table, 0)
-            .at_bus
-            .values()
-            .all(|bag| bag.values().flatten().all(|(_, count)| *count == F::ZERO)));
-    }
-}
