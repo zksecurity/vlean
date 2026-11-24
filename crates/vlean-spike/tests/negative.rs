@@ -41,11 +41,19 @@ fn quiet<R>(f: impl FnOnce() -> R) -> std::thread::Result<R> {
 
 /// Returns (debug accepted?, real-proof outcome).
 fn run(kc: &KernelCircuit, b: &Builder, hook: impl FnOnce(&mut Traces)) -> (bool, Outcome) {
-    let engine = engine();
-    let (pk, vk) = kc.keygen(&engine);
+    run_in(&engine(), kc, b, hook)
+}
+
+fn run_in(
+    engine: &Engine,
+    kc: &KernelCircuit,
+    b: &Builder,
+    hook: impl FnOnce(&mut Traces),
+) -> (bool, Outcome) {
+    let (pk, vk) = kc.keygen(engine);
     let (traces, _unprovided) = b.build_traces(kc, &vk, hook);
-    let debug_ok = quiet(|| circuit::debug(&engine, kc, &traces)).is_ok();
-    let outcome = match quiet(|| circuit::prove(&engine, &pk, &traces)) {
+    let debug_ok = quiet(|| circuit::debug(engine, kc, &traces)).is_ok();
+    let outcome = match quiet(|| circuit::prove(engine, &pk, &traces)) {
         Err(p) => {
             println!(
                 "  prover panicked: {:?}",
@@ -197,8 +205,7 @@ fn import_row_left_out_of_chain() {
 
 /// `Red(omega, omega)` at rank 1025, from two copies of the beta fact at rank 1: every rank gap is
 /// in range, but the rank itself is not. The width check is what stops ranks from wrapping around
-/// the field: without it, a cycle of about p / 1024 `red-trans` rows with gaps of at most 1024
-/// summing to p would balance and prove any `Red` fact (found in review; too large to run here).
+/// the field; [`rank_wraparound_cycle`] builds the cycle it stops.
 fn rank_above_width() -> Builder {
     let mut b = Builder::new();
     let Terms { t, .. } = base(&mut b);
@@ -211,6 +218,69 @@ fn rank_above_width() -> Builder {
     b.trans_raw(high, om, refl.rank, refl.rank);
     b.export(high);
     b
+}
+
+/// The false fact `Red(omega, z)` through a cycle whose rank gaps sum to p. Cycle row i concludes
+/// `Red(omega, z)` at rank `2 + 1024 i` from the previous cycle fact and from `Red(omega, omega)`
+/// one rank lower; after ceil(p / 1024) rows the rank wraps around to the first row's premise. The
+/// `Red(omega, omega)` facts are true: a chain of `red-trans` rows from the beta fact at rank 1,
+/// each 1024 ranks above the last. Every gap is in range, so only the width check rejects it.
+fn rank_wraparound_cycle() -> Builder {
+    use p3_field::PrimeField32;
+    let p = u64::from(F::ORDER_U32);
+    let step = 1u64 << vlean_spike::kernel::RANGE_BITS;
+    let rank = |r: u64| (r % p) as u32;
+    let mut b = Builder::new();
+    let Terms { t, .. } = base(&mut b);
+    let (om, refl) = omega(&mut b, t);
+    assert_eq!(refl.rank, 1);
+    let z = b.cnst(5);
+    let n = p.div_ceil(step);
+    let loop_fact = |i: u64| RedFact {
+        e: om,
+        out: z,
+        rank: rank(2 + step * i),
+    };
+    let chain_fact = |i: u64| RedFact {
+        e: om,
+        out: om,
+        rank: rank(1 + step * i),
+    };
+    for i in 1..n {
+        let below = chain_fact(i - 1).rank;
+        b.trans_raw(chain_fact(i), om, below, below);
+    }
+    b.trans_raw(loop_fact(0), om, refl.rank, loop_fact(n - 1).rank);
+    for i in 1..n {
+        b.trans_raw(loop_fact(i), om, chain_fact(i).rank, loop_fact(i - 1).rank);
+    }
+    b.export(loop_fact(0));
+    b
+}
+
+/// About 3.9 million `red-trans` rows: about 90 s and 14 GB with `--ignored`.
+#[test]
+#[ignore = "builds and proves a cycle of about 2 * p / 1024 rows"]
+fn rank_wraparound_cycle_needs_the_width_check() {
+    // Stacked height 2^22 holds the 2^22-row `red-trans` trace.
+    let engine = Engine::new(test_system_params_small(2, 20, 3));
+    let b = rank_wraparound_cycle();
+    let (debug_ok, outcome) = run_in(&engine, &KernelCircuit::new(0), &b, |_| {});
+    println!("rank wraparound: debug_ok={debug_ok} proof={outcome:?}");
+    assert!(!debug_ok, "rank wraparound: engine.debug accepted");
+    assert_ne!(
+        outcome,
+        Outcome::Accepted,
+        "rank wraparound: real proof accepted"
+    );
+    let mut kc = KernelCircuit::new(0);
+    kc.check_rank_width = false;
+    let (debug_ok, outcome) = run_in(&engine, &kc, &b, |_| {});
+    assert!(
+        debug_ok,
+        "without the width check the wrapping cycle is accepted"
+    );
+    assert_eq!(outcome, Outcome::Accepted);
 }
 
 #[test]
