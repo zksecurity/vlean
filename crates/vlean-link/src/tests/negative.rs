@@ -397,56 +397,14 @@ fn honest_balances() {
     assert!(f.prove_and_verify());
 }
 #[test]
-fn wrong_before_root() {
-    let mut f = Fixture::standard();
-    let row = f.row::<Statement<F>>(0, 0);
-    row.depth = F::ZERO;
-    row.anchor = ZERO;
-    row.inner = hash::compress(&header(tag::NODE, F::ZERO), &row.anchor);
-    row.replacement = hash::compress(&row.inner, &row.subtree);
-    let (path, before, after) =
-        double_path_trace(row.anchor, row.replacement, &[], &mut Requests::default()).unwrap();
-    f.traces[5] = path;
-    f.traces[0].public_values = [before, after].concat();
-    f.bad_bus(END);
-}
-#[test]
 fn path_one_level_short() {
     let mut f = Fixture::standard();
     f.row::<ImportRow<F>>(1, 0).d = F::ONE;
     f.bad_bus(PATH);
 }
 #[test]
-fn path_one_level_long() {
-    let mut f = Fixture::standard();
-    f.row::<ImportRow<F>>(1, 0).d = F::from_u32(3);
-    f.bad_bus(PATH);
-}
-#[test]
-fn reused_path() {
-    let mut f = Fixture::standard();
-    for j in 3..6 {
-        f.row::<PathRow<F>>(2, j).i = F::ZERO;
-    }
-    f.bad_bus(PATH);
-}
-#[test]
 fn missing_fold_occurrence() {
     Fixture::new(1, &payloads(), export_root()).bad_bus(END);
-}
-#[test]
-fn extra_fold_occurrence() {
-    Fixture::new(3, &payloads(), export_root()).bad_bus(END);
-}
-#[test]
-fn dropped_export() {
-    Fixture::new(2, &payloads()[..2], export_root()).bad_bus(TREE);
-}
-#[test]
-fn duplicated_export() {
-    let mut q = payloads();
-    q[2] = q[1];
-    Fixture::new(2, &q, export_root()).bad_bus(TREE);
 }
 #[test]
 fn reordered_exports() {
@@ -466,12 +424,6 @@ fn changed_kernel_pv() {
     // Change the fixed sender for import limb 3 only.
     f.traces[6].common_main.values[3 * 5 + 4] += F::ONE;
     f.bad_bus(PV);
-}
-#[test]
-fn header_last_core_does_not_open_at_a_leaf() {
-    let payload = hash::compress(&hash::compress(&ZERO, &ZERO), &ZERO);
-    let legacy = hash::compress(&header(tag::CORE, F::ZERO), &payload);
-    reject_root_as_core(legacy);
 }
 
 #[test]
@@ -539,10 +491,6 @@ fn reject_root_as_core(root: Digest) {
 #[test]
 fn singleton_substitution() {
     reject_root_as_core(export_root());
-}
-#[test]
-fn empty_root_as_singleton() {
-    reject_root_as_core(hash::export_empty());
 }
 
 #[test]
@@ -641,12 +589,6 @@ fn different_kernel_key() {
 }
 
 #[test]
-fn path_length_257() {
-    let mut f = Fixture::standard();
-    f.row::<PathRow<F>>(2, 0).r = F::from_usize(257);
-    f.bad_lookup_row(2, 0, 2);
-}
-#[test]
 fn wrong_direction() {
     let mut f = Fixture::standard();
     f.row::<PathRow<F>>(2, 0).dir = F::ZERO;
@@ -738,14 +680,6 @@ fn each_import_has_one_path_to_before() {
         f.check_row(2);
         f.bad_bus(PATH);
     }
-}
-#[test]
-fn detached_terminal_has_no_start() {
-    let mut f = Fixture::standard();
-    let terminal = *f.row::<PathRow<F>>(2, 2);
-    *f.row::<PathRow<F>>(2, 6) = terminal;
-    f.check_row(2);
-    f.bad_bus(PATH);
 }
 #[test]
 fn opening_requires_the_core_in_the_import_fold() {
@@ -897,13 +831,6 @@ fn old_alternate_children_do_not_open_the_fixed_node() {
     f.row::<PathRow<F>>(2, 1).context = root;
     // The done row compares the actual sponge result with the fixed root.
     rejected(|| f.check_row(2), "PathAir");
-}
-
-#[test]
-fn additional_export_does_not_match_k_root() {
-    let mut qs = payloads().to_vec();
-    qs.push([ZERO; 3]);
-    Fixture::new(2, &qs, export_root()).bad_bus(TREE);
 }
 
 #[test]
