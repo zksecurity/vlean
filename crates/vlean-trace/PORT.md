@@ -11,7 +11,7 @@ listed here.
 | `local_ctx.cpp` | `expr.rs` (free variables), `tc.rs` (`mk_pi`, `mk_lambda`) | ported |
 | `environment.cpp`, `declaration.cpp` | `env.rs`, `tc.rs` (`check_simple`) | ported (no unsafe or mutual unsafe definitions; the export has none) |
 | `type_checker.cpp`, `inductive.h` (reduction parts) | `tc.rs` | ported |
-| `quot.h` (`quot_reduce_rec`) | `tc.rs` | ported; quotient constants are checked like axioms (the C++ kernel adds them without checks) |
+| `quot.h` (`quot_reduce_rec`), `quot.cpp` (`add_quot`, `check_eq_type`) | `tc.rs` | ported; each exported quotient constant must have the name, universe parameters and type that `add_quot` builds, after `check_eq_type`; it is also type-checked as an axiom is |
 | `inductive.cpp`: `check_uniform_ind_occs`, `add_inductive_fn` | `inductive.rs` | ported; generated inductive, constructor, and recursor values are compared with the export |
 | `inductive.cpp`: `elim_nested_inductive_fn` and restoring nested recursors | `inductive/nested.rs` | ported for native checking |
 

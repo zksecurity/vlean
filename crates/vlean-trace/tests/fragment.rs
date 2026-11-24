@@ -242,61 +242,86 @@ fn projection_typing_and_iota_reduction_are_observed_from_execution() {
     assert!(!tc.stats.counts.contains_key("infer_projection"));
     assert_eq!(tc.stats.unsupported_steps()[&Step::Projection], 1);
 }
+fn quotient_cases() -> (Env, Vec<Declaration>) {
+    let source = include_bytes!("../../../tests/lean/QuotientCases.ndjson");
+    vlean_trace::env::load(&source[..]).unwrap()
+}
+
+fn simple_name(env: &Env, d: &Declaration) -> Option<String> {
+    match d {
+        Declaration::Simple(c) => Some(env.name_string(c.name)),
+        Declaration::Inductive { .. } => None,
+    }
+}
+
 #[test]
 fn quotient_reduction_and_quotient_admission_have_a_distinct_category() {
-    let mut env = crate_env();
-    let prop = env.store.sort(0);
-    ax(&mut env, 1, prop);
-    let p = env.store.cnst(1, &[]);
-    ax(&mut env, 2, p);
-    let proof = env.store.cnst(2, &[]);
-    let b0 = env.store.bvar(0);
-    let identity = env.store.lam(prop, b0);
-    let fn_ty = env.store.pi(prop, prop);
-    let mut mk_ty = prop;
-    for _ in 0..3 {
-        mk_ty = env.store.pi(prop, mk_ty);
-    }
-    let mut lift_ty = prop;
-    for ty in [prop, prop, fn_ty, prop, prop, prop] {
-        lift_ty = env.store.pi(ty, lift_ty);
-    }
-    env.add(ConstInfo {
-        name: 3,
-        lparams: vec![],
-        ty: mk_ty,
-        kind: ConstKind::Quot(QuotKind::Ctor),
-    });
-    env.add(ConstInfo {
-        name: 4,
-        lparams: vec![],
-        ty: lift_ty,
-        kind: ConstKind::Quot(QuotKind::Lift),
-    });
-    env.prims.quot_mk = Some(3);
-    env.prims.quot_lift = Some(4);
-    env.quot_initialized = true;
-    let mk = env.store.cnst(3, &[]);
-    let mk = env.store.apps(mk, &[p, p, p]);
-    let lift = env.store.cnst(4, &[]);
-    let lifted = env.store.apps(lift, &[p, p, p, identity, p, mk]);
-    let quotient_decl = Declaration::Simple(ConstInfo {
-        name: 11,
-        lparams: vec![],
-        ty: prop,
-        kind: ConstKind::Quot(QuotKind::Type),
-    });
-    let report = check_all_with_fragment_report(
-        &mut env,
-        vec![def(10, lifted, proof), quotient_decl],
-        opts(),
-    );
+    let (mut env, decls) = quotient_cases();
+    let report = check_all_with_fragment_report(&mut env, decls, opts());
     assert!(report.failed.is_empty(), "{:?}", report.failed);
     let ds = &report.fragment.unwrap().declarations;
-    assert_eq!(ds[0].steps[&Step::Quotient], 1);
-    assert_eq!(ds[1].steps[&Step::Quotient], 1);
-    assert!(ds.iter().all(|d| d.status == Status::Unsupported));
+    for name in ["Quot", "Quot.mk", "Quot.lift", "Quot.ind", "quotLiftTail"] {
+        let d = ds.iter().find(|d| d.name == name).unwrap();
+        assert_eq!(d.steps[&Step::Quotient], 1, "{name}");
+        assert_eq!(d.status, Status::Unsupported, "{name}");
+    }
 }
+
+/// `Quot.lift` without the hypothesis that `f` respects `r`, as declaration `i` of
+/// `QuotientCases` with `kind`: `{α : Sort u} → {r : α → α → Prop} → {β : Sort v} → (α → β) →
+/// @Quot.{u} α r → β`.
+fn lift_without_hypothesis(kind: Option<ConstKind>) -> (Env, Vec<Declaration>) {
+    let (mut env, mut decls) = quotient_cases();
+    let i = decls
+        .iter()
+        .position(|d| simple_name(&env, d).as_deref() == Some("Quot.lift"))
+        .unwrap();
+    let Declaration::Simple(lift) = decls[i].clone() else {
+        unreachable!()
+    };
+    let (quot, st) = (env.prims.quot.unwrap(), &mut env.store);
+    let u = st.levels.param(lift.lparams[0]);
+    let v = st.levels.param(lift.lparams[1]);
+    let (sort_u, sort_v, prop) = (st.sort(u), st.sort(v), st.sort(0));
+    let (b0, b1, b2, b3) = (st.bvar(0), st.bvar(1), st.bvar(2), st.bvar(3));
+    let quot_u = st.cnst(quot, &[u]);
+    let quot_r = st.apps(quot_u, &[b3, b2]);
+    let to_beta = st.pi(quot_r, b2);
+    let f_ty = st.pi(b2, b1);
+    let f = st.pi(f_ty, to_beta);
+    let beta = st.pi(sort_v, f);
+    let rel_tail = st.pi(b1, prop);
+    let rel = st.pi(b0, rel_tail);
+    let r = st.pi(rel, beta);
+    let ty = st.pi(sort_u, r);
+    assert_ne!(ty, lift.ty);
+    decls[i] = Declaration::Simple(ConstInfo {
+        ty,
+        kind: kind.unwrap_or(lift.kind),
+        ..lift
+    });
+    decls.truncate(i + 1);
+    (env, decls)
+}
+
+/// `environment::add_quot` builds the quotient types itself. A well-typed `Quot.lift` without
+/// the hypothesis that `f` respects `r` is accepted as an axiom but not as `Quot.lift`.
+#[test]
+fn quotient_constants_must_have_the_kernel_types() {
+    let (mut env, decls) = lift_without_hypothesis(Some(ConstKind::Axiom));
+    let report = check_all(&mut env, decls, opts());
+    assert!(report.failed.is_empty(), "{:?}", report.failed);
+    let (mut env, decls) = lift_without_hypothesis(None);
+    let report = check_all(&mut env, decls, opts());
+    assert_eq!(
+        report.failed,
+        [(
+            "Quot.lift".to_string(),
+            "quotient constant has an unexpected type".to_string()
+        )]
+    );
+}
+
 #[test]
 fn successful_theorem_retry_supplies_the_counts_instead_of_the_failed_opaque_attempt() {
     let mut env = crate_env();

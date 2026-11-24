@@ -2137,7 +2137,8 @@ impl<'a> TypeChecker<'a> {
     }
 
     /// `add_axiom`, `add_definition` (safe), `add_theorem`, `add_opaque`, and the quotient
-    /// constants (whose types the kernel builds itself; here they are checked as axioms are).
+    /// constants. The kernel builds the quotient types itself (`environment::add_quot`); here each
+    /// exported quotient constant must have exactly that name, universe parameters and type.
     pub fn check_simple(&mut self, c: &ConstInfo) -> R<()> {
         let saved = self.lparams.replace(c.lparams.clone());
         let result = self.recording_transaction(|tc| tc.check_simple_core(c), |_| true);
@@ -2186,7 +2187,11 @@ impl<'a> TypeChecker<'a> {
             ));
         }
         match c.kind {
-            ConstKind::Axiom | ConstKind::Quot(_) => self.check_constant_val(c),
+            ConstKind::Axiom => self.check_constant_val(c),
+            ConstKind::Quot(k) => {
+                self.check_quot(c, k)?;
+                self.check_constant_val(c)
+            }
             ConstKind::Def { value, .. } | ConstKind::Opaque { value } => {
                 self.check_constant_val(c)?;
                 self.check_value(c, value, c.ty)
@@ -2203,9 +2208,165 @@ impl<'a> TypeChecker<'a> {
     }
 }
 
-/// Unused import guard for QuotKind (quotient constants are checked like axioms here).
-#[allow(dead_code)]
-fn _quot_kind(_: QuotKind) {}
+impl TypeChecker<'_> {
+    /// `check_eq_type`: `Eq` is an inductive type with one universe parameter and one
+    /// constructor, of the types `{α : Sort u} → α → α → Prop` and
+    /// `{α : Sort u} → (a : α) → @Eq.{u} α a a`.
+    fn check_eq_type(&mut self) -> R<()> {
+        let Some((eq, info)) = self
+            .env
+            .prims
+            .eq
+            .and_then(|eq| Some((eq, self.env.get(eq)?.clone())))
+        else {
+            return err("failed to initialize quot module, environment does not have 'Eq' type");
+        };
+        let ConstKind::Induct { ctors, .. } = &info.kind else {
+            return err("failed to initialize quot module, environment does not have 'Eq' type");
+        };
+        if info.lparams.len() != 1 {
+            return err(
+                "failed to initialize quot module, unexpected number of universe params at 'Eq' type",
+            );
+        }
+        if ctors.len() != 1 {
+            return err(
+                "failed to initialize quot module, unexpected number of constructors for 'Eq' type",
+            );
+        }
+        let st = &mut self.env.store;
+        let u = st.levels.param(info.lparams[0]);
+        let sort_u = st.sort(u);
+        let prop = st.sort(ZERO);
+        let (b0, b1) = (st.bvar(0), st.bvar(1));
+        let a_prop = st.pi(b1, prop);
+        let a_a_prop = st.pi(b0, a_prop);
+        let expected = st.pi(sort_u, a_a_prop);
+        if expected != info.ty {
+            return err("failed to initialize quot module, 'Eq' has an expected type");
+        }
+        let Some(refl) = self.env.get(ctors[0]).cloned() else {
+            return err("failed to initialize quot module, missing 'Eq' constructor");
+        };
+        let Some(&v) = refl.lparams.first() else {
+            return err(
+                "failed to initialize quot module, unexpected type for 'Eq' type constructor",
+            );
+        };
+        let st = &mut self.env.store;
+        let v = st.levels.param(v);
+        let sort_v = st.sort(v);
+        let eq_v = st.cnst(eq, &[v]);
+        let (b0, b1) = (st.bvar(0), st.bvar(1));
+        let body = st.apps(eq_v, &[b1, b0, b0]);
+        let a_body = st.pi(b0, body);
+        let expected = st.pi(sort_v, a_body);
+        if expected != refl.ty {
+            return err(
+                "failed to initialize quot module, unexpected type for 'Eq' type constructor",
+            );
+        }
+        Ok(())
+    }
+
+    /// `environment::add_quot` for one exported quotient constant: `check_eq_type`, the fixed
+    /// name of its kind, and the type the kernel builds for it with universe parameters `u` (and
+    /// `v` for `Quot.lift`).
+    fn check_quot(&mut self, c: &ConstInfo, k: QuotKind) -> R<()> {
+        self.check_eq_type()?;
+        let p = &self.env.prims;
+        let (name, params): (Option<N>, &[&str]) = match k {
+            QuotKind::Type => (p.quot, &["u"]),
+            QuotKind::Ctor => (p.quot_mk, &["u"]),
+            QuotKind::Lift => (p.quot_lift, &["u", "v"]),
+            QuotKind::Ind => (p.quot_ind, &["u"]),
+        };
+        if name != Some(c.name) {
+            return err("quotient constant has an unexpected name");
+        }
+        let names: Vec<String> = c.lparams.iter().map(|&n| self.env.name_string(n)).collect();
+        if names != params {
+            return err("quotient constant has unexpected universe parameters");
+        }
+        let (Some(quot), Some(quot_mk), Some(eq)) = (p.quot, p.quot_mk, p.eq) else {
+            return err("quotient constant names are missing");
+        };
+        let st = &mut self.env.store;
+        let b = |st: &mut crate::expr::Store, i: u32| st.bvar(i);
+        let u = st.levels.param(c.lparams[0]);
+        let sort_u = st.sort(u);
+        let prop = st.sort(ZERO);
+        let quot_u = st.cnst(quot, &[u]);
+        // `α → α → Prop` with `α` at index `i`.
+        let rel = |st: &mut crate::expr::Store, i: u32| {
+            let a = st.bvar(i);
+            let a1 = st.bvar(i + 1);
+            let tail = st.pi(a1, prop);
+            st.pi(a, tail)
+        };
+        let r0 = rel(st, 0);
+        let expected = match k {
+            // {α : Sort u} → (r : α → α → Prop) → Sort u
+            QuotKind::Type => {
+                let tail = st.pi(r0, sort_u);
+                st.pi(sort_u, tail)
+            }
+            // {α : Sort u} → (r : α → α → Prop) → (a : α) → @Quot.{u} α r
+            QuotKind::Ctor => {
+                let (b1, b2) = (b(st, 1), b(st, 2));
+                let quot_r = st.apps(quot_u, &[b2, b1]);
+                let a = st.pi(b1, quot_r);
+                let r = st.pi(r0, a);
+                st.pi(sort_u, r)
+            }
+            // {α : Sort u} → {r : α → α → Prop} → {β : Sort v} → (f : α → β) →
+            //   (∀ a b : α, r a b → f a = f b) → @Quot.{u} α r → β
+            QuotKind::Lift => {
+                let v = st.levels.param(c.lparams[1]);
+                let sort_v = st.sort(v);
+                let eq_v = st.cnst(eq, &[v]);
+                let (b0, b1, b2, b3, b4) = (b(st, 0), b(st, 1), b(st, 2), b(st, 3), b(st, 4));
+                let fa = st.app(b3, b2);
+                let fb = st.app(b3, b1);
+                let f_eq = st.apps(eq_v, &[b4, fa, fb]);
+                let r_a_b = st.apps(b4, &[b1, b0]);
+                let imp = st.pi(r_a_b, f_eq);
+                let all_b = st.pi(b4, imp);
+                let sanity = st.pi(b3, all_b);
+                let quot_r = st.apps(quot_u, &[b4, b3]);
+                let to_beta = st.pi(quot_r, b3);
+                let s = st.pi(sanity, to_beta);
+                let f_ty = st.pi(b2, b1);
+                let f = st.pi(f_ty, s);
+                let beta = st.pi(sort_v, f);
+                let r = st.pi(r0, beta);
+                st.pi(sort_u, r)
+            }
+            // {α : Sort u} → {r : α → α → Prop} → {β : @Quot.{u} α r → Prop} →
+            //   (∀ a : α, β (@Quot.mk.{u} α r a)) → ∀ q : @Quot.{u} α r, β q
+            QuotKind::Ind => {
+                let quot_mk_u = st.cnst(quot_mk, &[u]);
+                let (b0, b1, b2, b3) = (b(st, 0), b(st, 1), b(st, 2), b(st, 3));
+                let quot_r1 = st.apps(quot_u, &[b1, b0]);
+                let beta_ty = st.pi(quot_r1, prop);
+                let mk_a = st.apps(quot_mk_u, &[b3, b2, b0]);
+                let beta_mk = st.app(b1, mk_a);
+                let all_mk = st.pi(b2, beta_mk);
+                let quot_r3 = st.apps(quot_u, &[b3, b2]);
+                let beta_q = st.app(b2, b0);
+                let all_q = st.pi(quot_r3, beta_q);
+                let mk = st.pi(all_mk, all_q);
+                let beta = st.pi(beta_ty, mk);
+                let r = st.pi(r0, beta);
+                st.pi(sort_u, r)
+            }
+        };
+        if expected != c.ty {
+            return err("quotient constant has an unexpected type");
+        }
+        Ok(())
+    }
+}
 
 #[cfg(test)]
 mod string_tests {
