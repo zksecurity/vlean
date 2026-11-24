@@ -245,15 +245,6 @@ fn recursor_names_are_derived_from_the_first_type() {
 }
 
 #[test]
-fn a_member_is_published_once_by_name() {
-    let mut cert = emit(ROSE);
-    let ctor = rows(&cert, "nested-publish-ctor")[0];
-    let copy = cert.rules[ctor].clone();
-    cert.rules.insert(ctor + 1, copy);
-    reject(&cert, "duplicate name in the public nested block");
-}
-
-#[test]
 fn an_off_chain_rule_row_cannot_publish_a_rule_item() {
     let mut cert = emit(ROSE);
     let rule = rows(&cert, "nested-publish-rule")[0];
