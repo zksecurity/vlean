@@ -1,5 +1,6 @@
 //! vlean stack spike: a toy kernel and the aggregation layers built on OpenVM's recursion
-//! circuit. Production crates reuse its engine, [`agg`], [`interactions`] and parts of the toy kernel.
+//! circuit. Production crates reuse its engine, [`agg`], [`interactions`] and parts of the
+//! toy kernel.
 //!
 //! * [`kernel`]: a toy kernel circuit K with an expression store split over two AIRs, the
 //!   structural function `Inst` for one variable, a ranked judgment `Red` provided by two rule
