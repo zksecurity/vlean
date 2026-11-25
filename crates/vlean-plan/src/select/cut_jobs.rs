@@ -28,15 +28,19 @@ pub(super) fn cut_mib(work: Work, limit: u64, budget: Budget) -> u64 {
     } else {
         work.rows.min(limit)
     };
-    // Reserve for the whole recording and its graph, plus the largest trace
-    // probe. The 6.66M-row Init recorder peaked at 16.53 GiB including its loader.
-    // Eight KiB per row leaves room for the retained pieces and the wire reply.
-    256 + rows.div_ceil(128)
-        + budget.memory_mib.saturating_sub(1700).min(
-            Work::new(rows.min(budget.rows), work.expressions)
-                .mib()
-                .saturating_sub(Work::default().mib()),
-        )
+    // The archived 6.66M-row recording used 16.53 GiB including its
+    // loader. Reserve about 2.85 KiB per live row plus stack and probe
+    // scratch. Prover estimates include more than the trace builder needs.
+    256 + rows.div_ceil(360)
+        + budget
+            .memory_mib
+            .saturating_sub(1700)
+            .min(
+                Work::new(rows.min(budget.rows), work.expressions)
+                    .mib()
+                    .saturating_sub(Work::default().mib()),
+            )
+            .div_ceil(4)
 }
 
 pub(super) struct PreparedCut {

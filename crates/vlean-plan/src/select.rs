@@ -1023,15 +1023,9 @@ fn select(
 ) -> Result<(Plan, PlanTimings)> {
     budget.validate()?;
     let load_start = Instant::now();
-    let private_before = matches!(
-        planning,
-        Planning::Fork(WorkerLimit {
-            automatic: true,
-            ..
-        })
-    )
-    .then(|| fork_workers::private_memory_mib().ok())
-    .flatten();
+    let private_before = matches!(planning, Planning::Fork(_))
+        .then(|| fork_workers::private_memory_mib().ok())
+        .flatten();
     let mut source = match planning {
         Planning::Fork(_) => Some(on_planner_stack(|| Source::new(input))?),
         Planning::Serial => Some(Source::new(input)?),
@@ -1173,6 +1167,7 @@ fn select(
                         }
                         measure_elapsed(&mut oversized_cuts, |phase| {
                             let limit = cut_jobs::row_limit(selection);
+                            let mut exclusive = false;
                             if let Some(pool) = &mut workers {
                                 let replied = pool.cut(i, &units, &available).and_then(|reply| {
                                     Ok(match reply {
@@ -1199,15 +1194,26 @@ fn select(
                                         pool.note_cut_retry();
                                     }
                                 }
-                                pool.reserve_for_coordinator(cut_jobs::cut_mib(u.work, limit, budget), true);
+                                exclusive = pool.reserve_for_coordinator(
+                                    cut_jobs::cut_mib(u.work, limit, budget), true);
+                            } else if matches!(planning, Planning::Fork(_)) {
+                                exclusive = true;
                             }
-                            measure_elapsed_cut(phase, i, &mut inline_cuts, |phase| {
+                            let mut run = || measure_elapsed_cut(phase, i, &mut inline_cuts, |phase| {
                                 let prepared = cut_jobs::PreparedCut::record(src, u, limit)?;
                                 if prepared.boundary.0.iter().all(|c| available.contains(c)) {
                                     splits.insert(u.index, prepared.split(src, u, budget, phase)?);
                                 }
                                 Ok(prepared.boundary)
-                            })
+                            });
+                            if exclusive {
+                                // A sole cut gets the same Rayon width as a serial plan.
+                                rayon::ThreadPoolBuilder::new()
+                                    .stack_size(PLANNER_STACK)
+                                    .build_scoped(|thread| thread.run(), |pool| pool.install(run))?
+                            } else {
+                                run()
+                            }
                         })
                     });
                     match measured {

@@ -95,8 +95,8 @@ impl SelectionJob {
 struct ReplyState {
     prepared: Option<MeasuredBoundary>,
     terminal: Option<Result<ReplyResult>>,
-    // Keep the reservation until the potentially large reply is consumed.
-    retained_mib: u64,
+    // Parsed pieces already count against measured memory headroom.
+    has_pieces: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
@@ -560,7 +560,7 @@ impl SingletonWorkers {
         }
         let state = self.replies.entry(id).or_default();
         if matches!(&result, Ok(ReplyResult::Cut(Ok(_)))) {
-            state.retained_mib = job.mib;
+            state.has_pieces = true;
         }
         state.terminal = Some(result);
     }
@@ -607,18 +607,20 @@ impl SingletonWorkers {
                 self.prefetched = None;
             }
             let distant_slot = slot == last_slot && slot != 0 && self.next >= horizon;
-            let cut = self
-                .pending_cuts
-                .first()
-                .copied()
-                .filter(|i| *i < near || distant_slot);
             let record = if self.next < horizon {
                 Some(self.candidates[self.next])
             } else {
                 distant_candidate.filter(|_| distant_slot && self.prefetched.is_none())
             };
-            let choices = [cut.map(SelectionJob::Cut), record.map(SelectionJob::Record)];
-            for job in choices.into_iter().flatten() {
+            let choices = self
+                .pending_cuts
+                .iter()
+                .copied()
+                .take_while(|&index| index < near || distant_slot)
+                .map(SelectionJob::Cut)
+                .chain(record.map(SelectionJob::Record));
+            let mut admitted = None;
+            for job in choices {
                 let (index, mut mib) = match job {
                     SelectionJob::Cut(i) => (
                         i,
@@ -635,7 +637,7 @@ impl SingletonWorkers {
                     || job.is_cut()
                     || distant
                     || cuts_in_flight != 0
-                    || self.replies.values().any(|r| r.retained_mib != 0)
+                    || self.replies.values().any(|r| r.has_pieces)
                 {
                     let headroom =
                         *memory.get_or_insert_with(|| (self.memory_available)().unwrap_or(0));
@@ -657,38 +659,42 @@ impl SingletonWorkers {
                         continue;
                     }
                 }
-                if job.is_cut() {
-                    self.pending_cuts.remove(&index);
-                } else if distant {
-                    self.prefetched = Some(index);
-                } else {
-                    self.next += 1;
-                }
-                let id = job.id();
-                let start = Instant::now();
-                if dispatch.send(id).is_err() {
-                    // The request never reached this worker. The coordinator
-                    // can do it inline if ordered selection asks for it.
-                    worker.terminate();
-                    break;
-                }
-                worker.job = Some(Job {
-                    index: id,
-                    mib,
-                    start,
-                });
-                self.last_unit[slot] = index;
-                if job.is_cut() {
-                    self.cuts.dispatched += 1;
-                    self.cuts.distant_dispatched += usize::from(distant);
-                    cuts_in_flight += 1;
-                } else {
-                    self.stats.dispatched += 1;
-                }
-                in_flight += 1;
-                reserved = reserved.saturating_add(mib);
+                admitted = Some((job, index, mib, distant));
                 break;
             }
+            let Some((job, index, mib, distant)) = admitted else {
+                continue;
+            };
+            if job.is_cut() {
+                self.pending_cuts.remove(&index);
+            } else if distant {
+                self.prefetched = Some(index);
+            } else {
+                self.next += 1;
+            }
+            let id = job.id();
+            let start = Instant::now();
+            if dispatch.send(id).is_err() {
+                // The request never reached this worker. The coordinator
+                // can do it inline if ordered selection asks for it.
+                worker.terminate();
+                continue;
+            }
+            worker.job = Some(Job {
+                index: id,
+                mib,
+                start,
+            });
+            self.last_unit[slot] = index;
+            if job.is_cut() {
+                self.cuts.dispatched += 1;
+                self.cuts.distant_dispatched += usize::from(distant);
+                cuts_in_flight += 1;
+            } else {
+                self.stats.dispatched += 1;
+            }
+            in_flight += 1;
+            reserved = reserved.saturating_add(mib);
         }
         self.stats.max_in_flight = self.stats.max_in_flight.max(in_flight - cuts_in_flight);
         self.cuts.max_in_flight = self.cuts.max_in_flight.max(cuts_in_flight);
@@ -699,15 +705,13 @@ impl SingletonWorkers {
             .workers
             .iter()
             .filter_map(|w| w.job.as_ref().map(|job| job.mib))
-            .chain(self.replies.values().map(|reply| reply.retained_mib))
             .fold(0, u64::saturating_add)
     }
 
-    // A required job can always run inline. Workers share the available
-    // memory unless reservations force reclamation, or the job needs it alone.
-    pub(super) fn reserve_for_coordinator(&mut self, reserve: u64, cut: bool) {
+    // While ordered selection runs a cut here, it cannot dispatch more jobs.
+    // Wait for healthy workers to release their scratch and keep the slots.
+    pub(super) fn reserve_for_coordinator(&mut self, reserve: u64, cut: bool) -> bool {
         self.collect();
-        let mut reserved = self.reserved();
         let sharing_cut = self.processes.workers.iter().any(|w| {
             w.job
                 .as_ref()
@@ -716,65 +720,124 @@ impl SingletonWorkers {
         if !self.limit.automatic
             && !cut
             && !sharing_cut
-            && !self.replies.values().any(|r| r.retained_mib != 0)
+            && !self.replies.values().any(|r| r.has_pieces)
         {
-            return;
+            return false;
         }
-        let mut headroom = (self.memory_available)().unwrap_or(0);
-        let mut cancelled = false;
-        while reserved.saturating_add(reserve) > headroom {
-            if let Some((&id, _)) = self.replies.iter().rev().find(|(_, r)| r.retained_mib != 0) {
-                reserved -= self.replies.remove(&id).unwrap().retained_mib;
-                headroom = (self.memory_available)().unwrap_or(0);
-                continue;
+        let headroom = (self.memory_available)().unwrap_or(0);
+        if self.reserved().saturating_add(reserve) <= headroom {
+            return cut && self.reserved() == 0;
+        }
+
+        if cut {
+            // A skipped job cannot delay a required cut. Other in-flight jobs
+            // may still have useful results, so drain them without refilling.
+            self.retire_jobs(|worker, cursor| {
+                worker
+                    .job
+                    .as_ref()
+                    .is_some_and(|job| job.index / 2 < cursor)
+            });
+            self.drain_for_cut();
+        } else {
+            // Reclaim only as much speculative work as the recorder requires.
+            while self.reserved().saturating_add(reserve) > (self.memory_available)().unwrap_or(0) {
+                let Some(slot) = self
+                    .processes
+                    .workers
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, w)| w.job.is_some())
+                    .max_by_key(|(_, w)| {
+                        let id = w.job.as_ref().unwrap().index;
+                        (
+                            id / 2 < self.cursor,
+                            self.prefetched == Some(id / 2),
+                            !SelectionJob::from_id(id).is_cut(),
+                            id,
+                        )
+                    })
+                    .map(|(slot, _)| slot)
+                else {
+                    break;
+                };
+                self.cancel_job(slot);
             }
-            let Some(worker) = self
-                .processes
-                .workers
-                .iter_mut()
-                .filter(|w| w.job.is_some())
-                .max_by_key(|w| {
-                    let id = w.job.as_ref().unwrap().index;
-                    (
-                        id / 2 < self.cursor,
-                        self.prefetched == Some(id / 2),
-                        !SelectionJob::from_id(id).is_cut(),
-                        id,
-                    )
-                })
+        }
+
+        // Kept results have no running reservation. Recheck actual available
+        // memory after dropping each payload, starting with the furthest unit.
+        while reserve > (self.memory_available)().unwrap_or(0) {
+            let Some((&id, _)) = self
+                .replies
+                .iter()
+                .rev()
+                .find(|(_, reply)| reply.has_pieces)
             else {
                 break;
             };
-            cancelled = true;
-            let job = worker.job.take().unwrap();
-            reserved -= job.mib;
-            // A reclaimed cut might already have sent its imports. Discard
-            // that progress so its turn can run inline without a fault retry.
-            self.replies.remove(&job.index);
-            if SelectionJob::from_id(job.index).is_cut() {
-                self.cuts.busy += job.start.elapsed();
-                self.cuts.cancelled += 1;
-            } else {
-                self.stats.busy += job.start.elapsed();
-                self.stats.cancelled += 1;
+            self.replies.remove(&id);
+        }
+        cut
+    }
+
+    fn drain_for_cut(&mut self) {
+        let mut checked = Instant::now();
+        let deadline = checked + Duration::from_secs(120);
+        while self
+            .processes
+            .workers
+            .iter()
+            .any(|worker| worker.job.is_some())
+        {
+            match self.processes.complete.recv_timeout(Duration::from_secs(2)) {
+                Ok(event) => self.completed(event),
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+                Err(_) => break,
             }
-            worker.terminate();
-            worker.reap();
-            headroom = (self.memory_available)().unwrap_or(0);
+            if checked.elapsed() >= Duration::from_secs(2) {
+                self.retire_jobs(|worker, _| worker.job.is_some() && worker.is_stopped());
+                checked = Instant::now();
+            }
+            if Instant::now() >= deadline {
+                // A stuck speculative probe must not hold an ordered cut forever.
+                self.retire_jobs(|worker, _| worker.job.is_some());
+            }
         }
-        if cancelled {
-            let live = self
-                .processes
-                .workers
-                .iter()
-                .filter(|w| w.dispatch.is_some())
-                .count();
-            self.limit.report_for(
-                "selection",
-                live.max(1),
-                "reclaimed speculative memory for a required job",
-            );
+    }
+
+    fn retire_jobs(&mut self, retire: impl Fn(&super::fork_workers::Worker, usize) -> bool) {
+        for slot in 0..self.processes.workers.len() {
+            if retire(&self.processes.workers[slot], self.cursor) {
+                self.cancel_job(slot);
+            }
         }
+    }
+
+    fn cancel_job(&mut self, slot: usize) {
+        let worker = &mut self.processes.workers[slot];
+        let job = worker.job.take().expect("cancel active job");
+        self.replies.remove(&job.index);
+        if SelectionJob::from_id(job.index).is_cut() {
+            self.cuts.busy += job.start.elapsed();
+            self.cuts.cancelled += 1;
+        } else {
+            self.stats.busy += job.start.elapsed();
+            self.stats.cancelled += 1;
+        }
+        worker.terminate();
+        worker.reap();
+        let live = self
+            .processes
+            .workers
+            .iter()
+            .filter(|worker| worker.dispatch.is_some())
+            .count();
+        self.limit.report_for(
+            "selection",
+            live,
+            "reclaimed speculative worker for coordinator work",
+        );
     }
 
     pub(super) fn stop(&mut self) -> (SingletonQueueStats, CutQueueStats) {
@@ -1083,7 +1146,7 @@ mod tests {
             .complete
             .recv_timeout(Duration::from_secs(5))?;
         pool.completed(event);
-        pool.reserve_for_coordinator(800, true);
+        pool.reserve_for_coordinator(800, false);
         assert!(pool.processes.workers[1].dispatch.is_some());
         assert!(pool.cut(0, &units, &HashSet::new())?.is_none());
         let (_, cuts) = pool.stop();
