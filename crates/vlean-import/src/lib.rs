@@ -1040,7 +1040,7 @@ impl Import {
         let nested = d.types.iter().any(|t| t.num_nested > 0);
         if nested {
             // Nested blocks get provisional addresses by the non-nested rules (docs/hashing.md
-            // section 9).
+            // section 8).
             *self
                 .skipped
                 .unsupported

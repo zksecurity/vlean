@@ -40,7 +40,7 @@
 | `axiom`, `theorem` | `u`, `type` | `address`, `info` |
 | `def`, `opaque` | `u`, `type`, `value` | `address`, `info` |
 | `block` | `u`, `numParams`, `types`: list of `{type, numIndices, isRec, ctors: [{type, numFields}], rec: {u, type, numIndices, numMotives, numMinors, k, rules: [{ctor: [i, j], nfields, rhs}]}}` | `block`; `rel.ind.i.type` and `rel.ctor.i.j.type` (block-relative digests); `ind.i.address`, `ind.i.info`, `ctor.i.j.address`, `ctor.i.j.info`, `rec.i.address`, `rec.i.info`. A recursor's `numParams` is the block's. A rule's `ctor` names the constructor at position (i, j) of the same block. |
-| `nested_block` | as `block`, plus `auxiliary`: list of recursors `{u, type, numIndices, numMotives, numMinors, k, rules}`, where a rule's `ctor` is a position `[i, j]` of the block or a REF to an external constructor's address | as `block`; the auxiliary recursors are `rec.i` for `i` from the number of types on, in list order (`docs/hashing.md` section 9) |
+| `nested_block` | as `block`, plus `auxiliary`: list of recursors `{u, type, numIndices, numMotives, numMinors, k, rules}`, where a rule's `ctor` is a position `[i, j]` of the block or a REF to an external constructor's address | as `block`; the auxiliary recursors are `rec.i` for `i` from the number of types on, in list order (`docs/hashing.md` section 8) |
 | `quot` | `eq`: REF, `members`: list of `{kind, u, type}` | `package`, `quot.kind.address`, `quot.kind.info` |
 | `axset` | `addrs`: list of REF, any order, duplicates allowed | `digest` |
 | `core` | `address`, `info`, `axset`: REF | `digest` |

@@ -441,7 +441,7 @@ adding public limbs. For repeated cores absorb once per occurrence.
 **Link output.** The subtree a link proof contributes is the canonical tree over the batch's leaves,
 in the same order, with `N = NODE` and `E = EMPTY`.
 
-## 9. Nested inductive blocks
+## 8. Nested inductive blocks
 
 Nested blocks add no tag.
 
@@ -506,11 +506,11 @@ circuit accepts any equivalent spelling of the universes that specialization pro
 address. Every spelling is sound; the honest recorder reproduces the kernel's spelling and hence
 Lean's export (`DESIGN.md` sections 8.9 and 11.9).
 
-## 10. Not covered
+## 9. Not covered
 
 Primitive addresses used by kernel rules are specified in `DESIGN.md` section 8.10.
 
-## 11. Test vectors
+## 10. Test vectors
 
 The JSON object in `vectors/vectors.json` identifies v3 in its `format` string.
 Its `cases` array gives named cases with typed inputs

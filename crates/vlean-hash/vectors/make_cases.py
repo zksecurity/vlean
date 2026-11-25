@@ -97,7 +97,7 @@ case("pair", "block", u=2, numParams=2, types=[
              "rules": [{"ctor": [0, 0], "nfields": 2, "rhs": lam(bvar(0), lam(bvar(1), app(bvar(2), bvar(1), bvar(0))))}]}},
 ])
 
-# a nested block (docs/hashing.md section 9): Rose.{u} (A : Type u) with leaf : A -> Rose A and
+# a nested block (docs/hashing.md section 8): Rose.{u} (A : Type u) with leaf : A -> Rose A and
 # node : List (Rose A) -> Rose A, nested in an external List with constructors nil and cons.
 # The block address hashes the original type and constructors only; the auxiliary recursor
 # Rose.rec_1 continues the recursor index after the original types, and its rules name the

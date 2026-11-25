@@ -1181,7 +1181,7 @@ recursor, or an auxiliary recursor) and one step per recursor rule (publishing t
 constructor with its rule). Every published fact therefore lies on a chain that starts and ends
 at a valid seal (`docs/rules.md` section 9.3). The seal's completion fact `BlockDone` carries the
 kind of seal; the provisional type facts accept either kind and the family member rules only a
-family seal. The block's address and member infos are specified in `docs/hashing.md` section 9.
+family seal. The block's address and member infos are specified in `docs/hashing.md` section 8.
 The address depends only on the original declaration, while a recursor's info hashes its
 restored type and rules: an equivalent but different universe spelling in a specialized container
 yields a different recursor info at the same address, which is sound for any prover and canonical
@@ -2967,7 +2967,7 @@ the pinned exports.
    every block follow its `all` list.
 3. **Nested blocks** are hashed with the non-nested rules over the original types and
    constructors; their auxiliary recursors get indices after the block's types (`docs/hashing.md`
-   section 9, Appendix A, row 52). Nested types reach far: `Lean.Syntax` (in `Init`) is nested
+   section 8, Appendix A, row 52). Nested types reach far: `Lean.Syntax` (in `Init`) is nested
    and `autoParam` mentions it, so everything with a default-by-tactic argument depends on a
    nested block (5,964 of 59,979 `Init` declarations). Nested blocks therefore stay in scope
    (decision 38).
@@ -3291,7 +3291,7 @@ generated recursors) or `limax-zero-l`, `-one-l`, `-same`, `-plain` (specializin
 whose universe Lean accepts does not produce these `mk_imax` branches); relation tests cover
 them. Every other nested rule has honest rows in the fixture `tests/lean/NestedAdmission.lean`
 that pass the AIR debugger. The nested block encoding is specified in `docs/hashing.md`
-section 9 and awaits the owner's confirmation of decision 38 (Appendix A, row 52).
+section 8 and awaits the owner's confirmation of decision 38 (Appendix A, row 52).
 
 ### 11.10 Adversarial certificates for inductive admission
 
@@ -3701,7 +3701,7 @@ others are drafting choices and can be revisited without that care.
 | 49 | Kernel AIR count | Selector groups for cold-path rules: row-local rule AIRs used only for inductive admission become members of a group AIR behind boolean selectors, sharing a column pool, with every member constraint and count scoped by its selector and no shared interaction slots; hot rules stay one AIR per rule (section 8.13). With one AIR per rule K had 313 AIRs, above the recursion verifier's limit of 256 | User |
 | 50 | Rust toolchain | Pin the exact stable release 1.100.0 in `rust-toolchain.toml` and the workspace `rust-version`; the dependency pins declare older minimum versions and build unchanged (Appendix D) | User |
 | 51 | Universe simplification in nested specialisation | One local rule per `mk_max`/`mk_imax` case, each a semantic identity (`docs/rules.md` section 3.10); chosen over semantic `LvlLeq` certificates because it reproduces Lean's canonical spelling with local rules | Draft |
-| 52 | Nested block encoding | The block address is that of `docs/hashing.md` section 5.2 over the original types and constructor specs only; members are the original types, constructors and recursors, and the auxiliary recursors continue the recursor index after the types (`docs/hashing.md` section 9). Known non-canonicity: an equivalent but different universe spelling in a specialized container yields a different recursor info at the same address (sound for any prover, canonical for the honest one; sections 8.9, 11.9). Left open by the user ("leave it open, but assume for now it's fine"): a root built on it is provisional until the user confirms | Draft; left open by the user |
+| 52 | Nested block encoding | The block address is that of `docs/hashing.md` section 5.2 over the original types and constructor specs only; members are the original types, constructors and recursors, and the auxiliary recursors continue the recursor index after the types (`docs/hashing.md` section 8). Known non-canonicity: an equivalent but different universe spelling in a specialized container yields a different recursor info at the same address (sound for any prover, canonical for the honest one; sections 8.9, 11.9). Left open by the user ("leave it open, but assume for now it's fine"): a root built on it is provisional until the user confirms | Draft; left open by the user |
 | 53 | Certificate version | Certificates carry no version; a certificate must be replayed with the catalogue it was emitted for. A research prototype needs no format compatibility | User |
 | 54 | Duplicate derivations | A fact on a bus is correct by induction over its providers, whatever derivation provides it and however many rows provide it. Soundness requires only that no rule row can be forged, not that a derivation be unique, so the circuit does not reject duplicate rows or duplicate admission chains. The efficiency requirement is the converse: a judgment is derived once and reused by any number of consumers through the free provider multiplicity (section 8.2) | User |
 | 55 | Target of the Init and Mathlib run | `Init`: a real CPU proof of every batch, aggregated to one root. Mathlib: every declaration emits a certificate that the reference checker replays, with the AIR debugger and real proofs on a sample and on the largest declarations | User |
@@ -3937,7 +3937,7 @@ Each item is open on purpose. Do not fill these in by assumption elsewhere.
 
 | Item | Status |
 |---|---|
-| Confirmation of the nested block encoding (`docs/hashing.md` section 9, Appendix A rows 38 and 52) | left open by the user, assumed meanwhile (non-nested blocks are fixed by `docs/hashing.md` section 5.2) |
+| Confirmation of the nested block encoding (`docs/hashing.md` section 8, Appendix A rows 38 and 52) | left open by the user, assumed meanwhile (non-nested blocks are fixed by `docs/hashing.md` section 5.2) |
 | Bit widths of identifiers, ranks, fv-levels, and universe-parameter indices | parameters; circuit paths have 0 to 256 levels (section 7.1) |
 | Kernel key sets for libraries checked under different kernel keys | the user (section 13, question 8) |
 | Library batch budgets and padded-cell planning beyond `Init` | open (section 13, question 2) |

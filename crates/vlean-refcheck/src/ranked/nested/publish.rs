@@ -535,5 +535,5 @@ impl Replay<'_, '_> {
 }
 
 /// The largest auxiliary recursor index `k` of `I.rec_k` whose name the circuit spells: the
-/// suffix `rec_k` must fit the inline name header (`docs/hashing.md` section 9).
+/// suffix `rec_k` must fit the inline name header (`docs/hashing.md` section 8).
 pub(in crate::ranked) const MAX_AUXILIARY_RECURSOR: u64 = 99;

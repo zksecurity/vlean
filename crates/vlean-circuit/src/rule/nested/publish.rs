@@ -471,7 +471,7 @@ impl Rule<'_> {
     }
 
     /// `NAME_STR [5 or 6; r, e, c, _, digits]; prefix`: the name `prefix.rec_k` of the k-th
-    /// auxiliary recursor for `1 <= k <= 99` (`docs/hashing.md` section 9). The decimal digits
+    /// auxiliary recursor for `1 <= k <= 99` (`docs/hashing.md` section 8). The decimal digits
     /// are witness columns, each range-checked to `0..=9`, without a leading zero.
     fn auxiliary_recursor_name(&mut self, k: E, prefix: &D) -> D {
         let two = self.s.flag(&self.g, "rec-two-digits");
