@@ -165,6 +165,18 @@ impl Worker {
         Ok(())
     }
 
+    pub(super) fn is_stopped(&self) -> bool {
+        self.pid.is_some_and(|pid| {
+            fs::read_to_string(format!("/proc/{pid}/stat"))
+                .ok()
+                .and_then(|stat| {
+                    stat.rsplit_once(") ")
+                        .map(|(_, fields)| fields.starts_with('T'))
+                })
+                == Some(true)
+        })
+    }
+
     pub(super) fn signal(&self, signal: libc::c_int) {
         if let Some(pid) = self.pid {
             unsafe { libc::kill(pid, signal) };

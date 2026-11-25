@@ -353,7 +353,30 @@ impl SingletonWorkers {
                 .iter()
                 .any(|w| w.job.as_ref().is_some_and(|job| job.index == id))
         {
-            let event = self.processes.complete.recv()?;
+            // Real recordings can legitimately take many minutes. Detect a
+            // kernel-stopped process without setting a deadline on computation.
+            let event = match self.processes.complete.recv_timeout(Duration::from_secs(2)) {
+                Ok(event) => event,
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                    let stopped = self
+                        .processes
+                        .workers
+                        .iter()
+                        .enumerate()
+                        .find(|(_, worker)| {
+                            worker.job.as_ref().is_some_and(|job| job.index == id)
+                                && worker.is_stopped()
+                        });
+                    let Some((slot, _)) = stopped else { continue };
+                    Completion {
+                        slot,
+                        index: id,
+                        end: Instant::now(),
+                        reply: Err(eyre!("selection worker stopped during required job {id}")),
+                    }
+                }
+                Err(error) => return Err(error.into()),
+            };
             self.completed(event);
             self.collect();
             if !self
