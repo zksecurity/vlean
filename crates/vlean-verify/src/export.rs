@@ -1,7 +1,10 @@
-//! Address calculation from the user's kernel export. Only the selected statement's
-//! address closure is visited, so theorem proof terms need no declarations.
+//! Consumer-side interpretation of kernel exports. Statement addresses are independent
+//! of proof terms. Only the axiom-bound calculation follows proof dependencies.
+mod hash;
 use crate::wire::{interface, Declaration, Hex, Preimage};
-use eyre::{bail, ensure, eyre, OptionExt, Result};
+use eyre::{bail, ensure, OptionExt, Result};
+use hash::Missing;
+pub use hash::{DeclarationHash, ExportName};
 use serde_json::Value;
 use std::{
     collections::{HashMap, HashSet},
@@ -280,7 +283,11 @@ impl Export {
         Ok(())
     }
     fn name(&self, n: u64) -> Result<Digest> {
-        self.names.get(&n).copied().ok_or_eyre("unknown name")
+        self.names
+            .get(&n)
+            .copied()
+            .ok_or(Missing("unknown name"))
+            .map_err(Into::into)
     }
     pub(super) fn is_axiom(&self, n: Digest) -> bool {
         matches!(self.by_name.get(&n), Some(Decl::Simple(i)) if self.declarations[*i].0 == "axiom")
@@ -309,6 +316,7 @@ pub(super) struct Resolver<'a> {
     addresses: HashMap<Digest, Digest>,
     blocks: HashMap<usize, Digest>,
     active: HashSet<usize>,
+    axiom_sets: HashMap<usize, Vec<Digest>>,
 }
 impl<'a> Resolver<'a> {
     pub(super) fn new(export: &'a Export) -> Self {
@@ -317,6 +325,7 @@ impl<'a> Resolver<'a> {
             addresses: HashMap::new(),
             blocks: HashMap::new(),
             active: HashSet::new(),
+            axiom_sets: HashMap::new(),
         }
     }
     fn address(&mut self, name: Digest) -> Result<Digest> {
@@ -327,7 +336,7 @@ impl<'a> Resolver<'a> {
             .export
             .by_name
             .get(&name)
-            .ok_or_eyre("missing declaration in statement closure")?;
+            .ok_or(Missing("missing declaration in statement closure"))?;
         let i = match decl {
             Decl::Simple(i) | Decl::Member(i, ..) => i,
         };
@@ -443,6 +452,7 @@ struct Terms<'a, 'e> {
     params: Vec<Digest>,
     relative: HashMap<Digest, u64>,
     expressions: HashMap<u64, Digest>,
+    dependencies: Option<HashSet<Digest>>,
     levels: HashMap<u64, Digest>,
 }
 impl<'a, 'e> Terms<'a, 'e> {
@@ -464,6 +474,7 @@ impl<'a, 'e> Terms<'a, 'e> {
             params,
             relative,
             expressions: HashMap::new(),
+            dependencies: None,
             levels: HashMap::from([(0, h::level_zero())]),
         })
     }
@@ -472,7 +483,7 @@ impl<'a, 'e> Terms<'a, 'e> {
             return Ok(h);
         }
         let e = self.resolver.export;
-        let row = serde_json::from_str(e.levels.get(&id).ok_or_eyre("unknown level")?)?;
+        let row = serde_json::from_str(e.levels.get(&id).ok_or(Missing("unknown level"))?)?;
         let (key, v) = variant(&row, &["param", "succ", "max", "imax"])?;
         let mut child = |x: &Value| {
             let n = num(x)?;
@@ -512,7 +523,7 @@ impl<'a, 'e> Terms<'a, 'e> {
         let row = serde_json::from_str(
             e.expressions
                 .get(&id)
-                .ok_or_else(|| eyre!("unknown expression {id}"))?,
+                .ok_or(Missing("unknown expression"))?,
         )?;
         let (key, v) = variant(
             &row,
@@ -543,6 +554,9 @@ impl<'a, 'e> Terms<'a, 'e> {
                     !self.relative.contains_key(&n),
                     "block-relative projection owner"
                 );
+                if let Some(deps) = &mut self.dependencies {
+                    deps.insert(n);
+                }
                 h::expr_proj(&self.resolver.address(n)?, num(&v["idx"])?, &x)?
             }
             "const" => {
@@ -555,6 +569,9 @@ impl<'a, 'e> Terms<'a, 'e> {
                 if let Some(&k) = self.relative.get(&n) {
                     h::expr_self(k, &us)?
                 } else {
+                    if let Some(deps) = &mut self.dependencies {
+                        deps.insert(n);
+                    }
                     h::expr_const(&self.resolver.address(n)?, &us)
                 }
             }
@@ -607,7 +624,7 @@ impl Resolver<'_> {
         let decl = *export
             .by_name
             .get(&name)
-            .ok_or_eyre("unknown assumed declaration")?;
+            .ok_or_eyre("unknown declaration name")?;
 
         let Decl::Member(i, role, pos, j) = decl else {
             let Decl::Simple(i) = decl else {

@@ -1,0 +1,279 @@
+//! Consumer-side interpretation of a named declaration, including its proof dependencies.
+use super::*;
+
+#[derive(Clone, Debug)]
+pub struct ExportName {
+    digest: Digest,
+    spelling: String,
+}
+
+impl std::str::FromStr for ExportName {
+    type Err = eyre::Report;
+    fn from_str(mut rest: &str) -> Result<Self> {
+        let mut digest = h::name_anon();
+        let mut components = Vec::new();
+        loop {
+            if let Some(quoted) = rest.strip_prefix('«') {
+                let (part, tail) = quoted.split_once('»').ok_or_eyre("unclosed « in name")?;
+                digest = h::name_str(&digest, part)?;
+                components.push(format!("«{part}»"));
+                rest = tail;
+            } else {
+                let end = rest.find('.').unwrap_or(rest.len());
+                let part = &rest[..end];
+                ensure!(
+                    !part.is_empty() && !part.contains(['«', '»']),
+                    "invalid name component"
+                );
+                if part.bytes().all(|c| c.is_ascii_digit()) {
+                    let n = part.trim_start_matches('0');
+                    let n = if n.is_empty() { "0" } else { n };
+                    digest = h::name_num(&digest, n)?;
+                    components.push(n.to_owned());
+                } else {
+                    digest = h::name_str(&digest, part)?;
+                    components.push(format!("«{part}»"));
+                }
+                rest = &rest[end..];
+            }
+            if rest.is_empty() {
+                break;
+            }
+            rest = rest
+                .strip_prefix('.')
+                .ok_or_eyre("expected dot after name component")?;
+        }
+        Ok(Self {
+            digest,
+            spelling: components.join("."),
+        })
+    }
+}
+
+impl ExportName {
+    /// Lean name literal for the bundled exporter's command line.
+    pub fn spelling(&self) -> &str {
+        &self.spelling
+    }
+}
+
+#[derive(serde::Serialize)]
+pub struct DeclarationHash {
+    pub kind: &'static str,
+    pub address: Hex,
+    pub info: Hex,
+    pub axioms: Option<Vec<Hex>>,
+    pub core: Option<Hex>,
+}
+
+// Only absent proof data can produce a partial result. Malformed terms, cycles,
+// unsafe declarations and address/interface failures remain errors.
+#[derive(Debug)]
+pub(super) struct Missing(pub &'static str);
+impl std::fmt::Display for Missing {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.0)
+    }
+}
+impl std::error::Error for Missing {}
+
+impl DeclarationIndex<'_> {
+    pub fn hash(&mut self, name: &ExportName) -> Result<DeclarationHash> {
+        let resolver = &mut self.0;
+        resolver.active.clear();
+        let preimages = resolver.preimages(name.digest)?;
+        let (address, info) = interface(&preimages)?;
+        let kind = match preimages[1].0 {
+            64 => "axiom",
+            65 => "definition",
+            66 => "theorem",
+            67 => "opaque",
+            68 => "inductive",
+            69 => "constructor",
+            70 => "recursor",
+            72 => "quotient",
+            _ => bail!("unknown declaration tag"),
+        };
+        let axioms = match resolver.axioms(name.digest, &mut HashSet::new()) {
+            Ok(set) => Some(set),
+            Err(e) if e.is::<Missing>() => None,
+            Err(e) => return Err(e),
+        };
+        let core = axioms
+            .as_ref()
+            .map(|set| {
+                Ok::<_, eyre::Report>(Hex::from(h::core(
+                    &address.digest(),
+                    &info.digest(),
+                    &h::axiom_set(set)?,
+                )))
+            })
+            .transpose()?;
+        Ok(DeclarationHash {
+            kind,
+            address,
+            info,
+            axioms: axioms.map(|v| v.into_iter().map(Hex::from).collect()),
+            core,
+        })
+    }
+}
+
+impl Resolver<'_> {
+    fn axioms(&mut self, name: Digest, active: &mut HashSet<usize>) -> Result<Vec<Digest>> {
+        let e = self.export;
+        let decl = e.by_name.get(&name).ok_or(Missing("missing dependency"))?;
+        let i = match *decl {
+            Decl::Simple(i) | Decl::Member(i, ..) => i,
+        };
+        if let Some(set) = self.axiom_sets.get(&i) {
+            return Ok(set.clone());
+        }
+        ensure!(active.insert(i), "cyclic proof dependency");
+        let (kind, d) = &e.declarations[i];
+        let mut roots = Vec::new();
+        let mut relative = HashMap::new();
+        let params = if kind == "inductive" {
+            for (pos, t) in array(&d["types"])?.iter().enumerate() {
+                relative.insert(e.name(num(&t["name"])?)?, pos as u64);
+                roots.push(num(&t["type"])?);
+            }
+            for c in array(&d["ctors"])? {
+                roots.push(num(&c["type"])?);
+            }
+            &d["types"][0]["levelParams"]
+        } else {
+            roots.push(num(&d["type"])?);
+            if matches!(kind.as_str(), "def" | "opaque" | "thm") {
+                roots.push(num(d.get("value").ok_or(Missing("missing value"))?)?);
+            }
+            &d["levelParams"]
+        };
+        let mut terms = Terms::new(self, numbers(params)?, relative)?;
+        terms.dependencies = Some(HashSet::new());
+        for root in roots {
+            let _ = terms.expr(root)?;
+        }
+        let mut set = Vec::new();
+        for dep in terms.dependencies.take().unwrap() {
+            set.extend(self.axioms(dep, active)?);
+        }
+        if kind == "axiom" {
+            set.push(self.address(name)?);
+        }
+        let set = h::canonical_axioms(&set);
+        active.remove(&i);
+        self.axiom_sets.insert(i, set.clone());
+        Ok(set)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use eyre::WrapErr;
+    use std::{fs, path::Path};
+
+    #[test]
+    fn every_small_export_matches_importer() -> Result<()> {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean");
+        for entry in fs::read_dir(dir)? {
+            let path = entry?.path();
+            if path.extension().is_none_or(|s| s != "ndjson") {
+                continue;
+            }
+            let data = fs::read(&path)?;
+            let mut importer = vlean_import::Import::new();
+            importer.read(data.as_slice())?;
+            let export = Export::read(data.as_slice())?;
+            let mut index = DeclarationIndex::new(&export);
+            for decl in &importer.decls {
+                let spelling = importer
+                    .name_parts(decl.name)
+                    .into_iter()
+                    .map(|p| match p {
+                        h::NamePart::Str(s) => format!("«{s}»"),
+                        h::NamePart::Num(n) => n,
+                    })
+                    .collect::<Vec<_>>()
+                    .join(".");
+                let found = index
+                    .hash(&spelling.parse()?)
+                    .wrap_err_with(|| format!("{} {spelling}", path.display()))?;
+                let axioms = importer.axiom_sets[decl.axioms as usize]
+                    .iter()
+                    .map(|&i| importer.decls[i as usize].address)
+                    .collect::<Vec<_>>();
+                let expected = h::canonical_axioms(&axioms)
+                    .into_iter()
+                    .map(Hex::from)
+                    .collect();
+                assert_eq!(
+                    (found.address, found.info, found.axioms),
+                    (decl.address.into(), decl.info.into(), Some(expected)),
+                    "{} {spelling}",
+                    path.display()
+                );
+                assert_eq!(found.kind, format!("{:?}", decl.kind).to_lowercase());
+                assert_eq!(
+                    found.core,
+                    Some(h::core(&decl.address, &decl.info, &h::axiom_set(&axioms)?).into())
+                );
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn structural_names_distinguish_display_collisions() -> Result<()> {
+        let data = r#"{"meta":{"format":{"version":"3.1.0"}}}
+{"in":1,"str":{"pre":0,"str":"A"}}
+{"in":2,"num":{"pre":1,"i":18446744073709551617}}
+{"in":3,"str":{"pre":1,"str":"18446744073709551617"}}
+{"in":4,"str":{"pre":0,"str":"A.18446744073709551617"}}
+{"ie":0,"sort":0}
+{"axiom":{"name":2,"type":0,"levelParams":[],"isUnsafe":false}}
+{"axiom":{"name":3,"type":0,"levelParams":[],"isUnsafe":false}}
+{"axiom":{"name":4,"type":0,"levelParams":[],"isUnsafe":false}}"#;
+        let export = Export::read(data.as_bytes())?;
+        let mut index = DeclarationIndex::new(&export);
+        let mut seen = HashSet::new();
+        for n in [
+            "A.18446744073709551617",
+            "A.«18446744073709551617»",
+            "«A.18446744073709551617»",
+        ] {
+            assert!(seen.insert(index.hash(&n.parse()?)?.address));
+        }
+        for n in ["A.", "", "A..x", "«A", "«a»b"] {
+            assert!(n.parse::<ExportName>().is_err());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn missing_proof_data_is_distinct_from_invalid_or_missing_statement() -> Result<()> {
+        let data = include_str!("../../../../tests/lean/PhaseA.ndjson");
+        let hash = |text: String| -> Result<DeclarationHash> {
+            DeclarationIndex::new(&Export::read(text.as_bytes())?).hash(&"useAxiom".parse()?)
+        };
+        for text in [
+            data.replace(",\"value\":19", ""),
+            data.lines()
+                .filter(|s| !s.contains("\"name\":2,\"type\":1"))
+                .collect::<Vec<_>>()
+                .join("\n"),
+        ] {
+            let found = hash(text)?;
+            assert!(found.axioms.is_none() && found.core.is_none());
+        }
+        for text in [
+            data.replace("\"value\":19", "\"value\":false"),
+            data.replace("\"name\":1,\"type\":0", "\"name\":4,\"type\":0"),
+            data.replace("\"isUnsafe\":false", "\"isUnsafe\":true"),
+        ] {
+            assert!(hash(text).is_err());
+        }
+        Ok(())
+    }
+}

@@ -4,7 +4,7 @@ pub use publication::Publication;
 mod export;
 mod json;
 pub mod wire;
-pub use export::{DeclarationIndex, Export};
+pub use export::{DeclarationHash, DeclarationIndex, Export, ExportName};
 use eyre::{ensure, Result, WrapErr};
 use openvm_stark_backend::proof::Proof;
 use p3_field::PrimeField32;

@@ -2654,7 +2654,11 @@ Strict success prints the same empty-accumulator success lines shown above.
 
 `hash` resolves NAME in a kernel export, or runs `lake build +MOD` in the given project (default current
 directory) then runs the selected toolchain's bundled `leanexport MOD -- NAME` in its Lake environment. Look up
-the exact exported name; reject absent, ambiguous or unaddressable targets. Stdout is the address alone plus LF.
+the exact exported name by components. Dots separate components. Unquoted ASCII decimal digits denote a numeric
+component of arbitrary size. Other nonempty unquoted components are strings and cannot contain guillemets.
+Enclose a string in `«…»` to include dots, use the empty string, or preserve digits as text (the closing `»`
+cannot occur inside). Thus `A.1`, `A.«1»` and `«A.1»` are distinct. Reject duplicate declarations
+and absent, ambiguous or unaddressable targets. Stdout is the address alone plus LF.
 JSON gives `{kind,address,info,axioms,core}`, with kind one of axiom, definition, theorem, opaque, inductive,
 constructor, recursor, quotient. Compute the section 6.4 list including proof dependencies when available; if
 only that closure is missing, axioms and core are null. The theorem tag, universe-parameter count, name digest
