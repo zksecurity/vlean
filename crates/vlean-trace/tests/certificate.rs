@@ -569,11 +569,8 @@ fn tracing_checks_reserved_addresses_in_the_selected_closure() {
     let fixture =
         include_str!("../../../tests/lean/PhaseA.ndjson").replace("\"polyId\"", "\"outParam\"");
     let emit = |name: &str| {
-        let mut source = vlean_import::Import::new();
-        source.read(std::io::Cursor::new(&fixture)).unwrap();
-        let (env, ds) = vlean_trace::env::load(std::io::Cursor::new(&fixture)).unwrap();
-        let boundary = Boundary::from_export(&env, &ds, &mut source).unwrap();
-        vlean_trace::certificate::emit_selected(env, ds, boundary, &[name.to_owned()])
+        let (env, ds, boundary) = load(&fixture);
+        emit_selected(env, ds, boundary, &[name.to_owned()])
     };
     assert!(emit("baseP").is_ok());
     assert!(emit("outParam")
