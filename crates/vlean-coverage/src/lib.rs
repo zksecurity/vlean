@@ -1,6 +1,4 @@
-//! Linux copy-on-write worker server for scripts/coverage.py. The parent loads the
-//! two export readers once. Only single-threaded processes fork. Each child receives
-//! increasing unit indices and owns its scratch arena and optional AIR debugger.
+//! Admission-unit recording, measurement and replay for the planner.
 mod air;
 use eyre::{ensure, Result};
 use serde_json::{json, Value};
@@ -8,10 +6,6 @@ use std::{
     collections::{HashMap, HashSet},
     fs::File,
     io::{BufRead, BufReader, BufWriter, Write},
-    os::unix::{
-        net::{UnixListener, UnixStream},
-        process::CommandExt,
-    },
     path::Path,
 };
 use vlean_hash as hash;
@@ -179,31 +173,6 @@ impl Scan {
             #[cfg(feature = "census-metrics")]
             core_units,
         })
-    }
-
-    fn worker(
-        &mut self,
-        mut sock: UnixStream,
-        max_rows: usize,
-        keep: Option<&Path>,
-        air: bool,
-        native_only: bool,
-    ) -> Result<()> {
-        writeln!(sock, "{}", std::process::id())?;
-        let requests = BufReader::new(sock.try_clone()?)
-            .lines()
-            .map(|l| Ok(l?.parse()?));
-        self.measure(
-            &mut 0,
-            requests,
-            &mut sock,
-            MeasureOptions {
-                max_rows,
-                keep,
-                air,
-                native_only,
-            },
-        )
     }
 
     fn measure(
@@ -489,109 +458,12 @@ pub fn record(
     Ok(())
 }
 
-// Fork clears the Linux parent-death signal. Install it at both edges of the
-// supervisor/loader/worker tree, then close the race with an already-dead parent.
-fn stop_with_parent(parent: libc::pid_t) -> Result<()> {
-    if unsafe { libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) } == -1 {
-        return Err(std::io::Error::last_os_error().into());
-    }
-    ensure!(
-        unsafe { libc::getppid() } == parent,
-        "coverage parent exited"
-    );
-    Ok(())
-}
-
-pub fn legacy_main() -> Result<()> {
-    if std::env::args().nth(1).as_deref() == Some("--census-metrics") {
-        ensure!(
-            cfg!(feature = "census-metrics"),
-            "rebuild with --features census-metrics"
-        );
-        println!("census-metrics");
-        return Ok(());
-    }
-    if std::env::args().nth(1).as_deref() == Some("--count-simple") {
-        let args: Vec<_> = std::env::args().skip(2).collect();
-        let [input, index, manifest] = args.as_slice() else {
-            eyre::bail!("--count-simple EXPORT UNIT MANIFEST")
-        };
-        let i: usize = index.parse()?;
-        let mut scan = Scan::load(Path::new(input), Path::new(manifest))?;
-        let Some(Declaration::Simple(c)) = scan.decls.get(i) else {
-            eyre::bail!("counting requires one simple admission")
-        };
-        for d in &scan.decls[..i] {
-            for c in members(d) {
-                scan.env.add(c.clone());
-            }
-        }
-        let counts = vlean_trace::certificate::count_simple(scan.env, &scan.boundary, c.clone())?;
-        println!(
-            "{}",
-            json!({"index":i,"rule_rows":counts.rule_counts.values().sum::<usize>(),"rule_counts":counts.rule_counts,"peak_live_emission_rows":counts.peak_live_emission_rows})
-        );
-        return Ok(());
-    }
-    let mut args = std::env::args().skip(1);
-    if std::env::args().nth(1).as_deref() != Some("--worker") {
-        let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/coverage.py");
-        return Err(std::process::Command::new("python3")
-            .arg(script)
-            .args(args)
-            .env("VLEAN_COVERAGE_BINARY", std::env::current_exe()?)
-            .exec()
-            .into());
-    }
-    args.next();
-    let args = args.collect::<Vec<_>>();
-    let [input, socket, manifest, rows, keep, air] = args.as_slice() else {
-        eyre::bail!("invoke via scripts/coverage.py INPUT OUTPUT")
-    };
-    stop_with_parent(std::env::var("VLEAN_COVERAGE_PARENT")?.parse()?)?;
-    let loader = unsafe { libc::getpid() };
-    let rows = rows.parse()?;
-    let mut scan = Scan::load(Path::new(input), Path::new(manifest))?;
-    let listener = UnixListener::bind(socket)?;
-    ensure!(
-        std::fs::read_dir("/proc/self/task")?.count() == 1,
-        "fork requires a single-threaded loader"
-    );
-    // No background threads or inherited userspace locks. Auto-reap worker processes.
-    unsafe {
-        libc::signal(libc::SIGCHLD, libc::SIG_IGN);
-    }
-    println!("ready");
-    for sock in listener.incoming() {
-        let sock = sock?;
-        let pid = unsafe { libc::fork() };
-        ensure!(pid >= 0, "fork failed: {}", std::io::Error::last_os_error());
-        if pid == 0 {
-            drop(listener);
-            stop_with_parent(loader)?;
-            let result = scan.worker(
-                sock,
-                rows,
-                (keep != "-").then(|| Path::new(keep)),
-                air == "air",
-                air == "native",
-            );
-            if let Err(e) = &result {
-                eprintln!("worker: {e:#}");
-            }
-            unsafe { libc::_exit(i32::from(result.is_err())) }
-        }
-    }
-    Ok(())
-}
+#[cfg(test)]
+mod g7;
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::net::Shutdown;
-
-    // Send real worker requests over its normal transport. The corpus is small enough
-    // to request selected declarations in one connection without an executor.
     fn fixture(file: &str, names: &[&str], cap: usize) -> Vec<Value> {
         fixture_with(file, names, cap, |_, _| {})
     }
@@ -616,28 +488,20 @@ mod tests {
         let mut scan = Scan::load(Path::new(&path), &scratch).unwrap();
         let manifest = std::fs::read_to_string(&scratch).unwrap();
         std::fs::remove_file(scratch).unwrap();
-        let (mut client, sock) = UnixStream::pair().unwrap();
         let mut selected = Vec::new();
         for line in manifest.lines() {
             let row: Value = serde_json::from_str(line).unwrap();
             if names.contains(&row["name"].as_str().unwrap()) {
                 selected.push(row["index"].as_u64().unwrap() as usize);
-                writeln!(client, "{}", row["index"]).unwrap();
             }
         }
         assert_eq!(selected.len(), names.len());
         change(&mut scan, selected[0]);
-        client.shutdown(Shutdown::Write).unwrap();
-        let reader = std::thread::spawn(move || {
-            BufReader::new(client)
-                .lines()
-                .skip(1)
-                .map(|line| serde_json::from_str::<Value>(&line.unwrap()).unwrap())
-                .filter(|row| row.get("class").is_some())
-                .collect()
-        });
-        scan.worker(sock, cap, None, false, false).unwrap();
-        reader.join().unwrap()
+        let mut observations = Vec::new();
+        scan.measure(&mut 0, selected.into_iter().map(Ok), &mut observations,
+            MeasureOptions {max_rows: cap, keep: None, air: false, native_only: false}).unwrap();
+        observations.lines().map(|line| serde_json::from_str::<Value>(&line.unwrap()).unwrap())
+            .filter(|row| row.get("class").is_some()).collect()
     }
 
     #[test]
