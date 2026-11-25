@@ -588,7 +588,11 @@ pub fn execute(bin: &Path, input: &Path, run: &Path) -> Result<()> {
         Ok(serde_json::to_writer(w, &plan.manifest)?)
     })?;
     let job = |kind: &str, i: usize| -> Result<()> {
-        let status = Command::new("systemd-run")
+        let mut scope = Command::new("systemd-run");
+        if std::env::var_os("GLIBC_TUNABLES").is_none() {
+            scope.env("GLIBC_TUNABLES", "glibc.malloc.hugetlb=1");
+        }
+        let status = scope
             .args([
                 "--scope",
                 "-q",

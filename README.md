@@ -29,3 +29,10 @@ default target features, use a separate output directory.
 ```bash
 RUSTFLAGS='' CARGO_TARGET_DIR=target/portable cargo build --locked --release
 ```
+
+The planner sets `GLIBC_TUNABLES=glibc.malloc.hugetlb=1` for its worker processes
+when the caller leaves the variable unset. On Linux with supporting glibc and
+transparent huge pages enabled for advised mappings, this asks malloc to use
+`MADV_HUGEPAGE` for eligible allocations. Set `GLIBC_TUNABLES=''` to turn the
+default off. An existing setting is passed through. Proof verification is independent
+of this allocation hint.

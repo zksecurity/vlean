@@ -10,6 +10,7 @@ esac
 b="${VLEAN_BIN:-$PWD/target/release}"
 in=tests/lean/PhaseA.ndjson
 export RAYON_NUM_THREADS=16
+export GLIBC_TUNABLES=${GLIBC_TUNABLES-glibc.malloc.hugetlb=1}
 mkdir "$run"
 /usr/bin/time -f '%e %M %U %S' -o "$run/plan.time" "$b/vlean-plan" plan "$in" "$run" --strict --rows "$rows" --memory-mib 10240 --coverage crates/vlean-plan/tests/data/phase-a.ndjson >"$run/plan.log"
 /usr/bin/time -f '%e %M %U %S' -o "$run/run.time" timeout -k 5 590 "$b/vlean-plan" run "$in" "$run" >"$run/run.log"

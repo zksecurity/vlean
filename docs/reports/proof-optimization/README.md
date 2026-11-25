@@ -51,7 +51,7 @@ Both directions matched on both repetitions. `cargo test --release -p vlean-join
 | Native configuration | Unit seconds | Unit peak KiB | Pipeline seconds | Pipeline peak KiB | Decision |
 |---|---:|---:|---:|---:|---|
 | native | 13.67, 13.74 | 3687856 | 51.68, 54.23 | 4198156 | Adopt host CPU target |
-| glibc THP | 17.57, 12.47, 11.09 | 3696644 | 45.56, 45.29 | 4201748 | Unit mean missed 3% |
+| glibc THP | 17.57, 12.47, 11.09 | 3696644 | 45.56, 45.29 | 4201748 | Noisy unit result, revisited below |
 | Thin LTO | 13.38, 14.04 | 3686276 | 54.08, 52.87 | 4226660 | Unit mean missed 3% |
 | One codegen unit | 13.99, 13.91 | 3691856 | 53.70, 54.06 | 4210456 | Unit mean missed 3% |
 | Thin LTO + one codegen unit | 14.06, 14.57 | 3689248 | 55.48, 55.12 | 4231484 | Unit mean missed 3% |
@@ -257,3 +257,23 @@ The isolated `cargo test --locked --release --workspace` run completed in 687.90
 An earlier workspace attempt stopped at the historical stock link AIR 19 inventory assertion (actual 57/78/101, expected 57/78/100). Range12 is a required K AIR, so the recursive ProofShapeAir adds one child-presence equation. The generated L inventory and layer pins already included it. Commit 6b125ee updates the test and its documented total. The focused inventory test passed before the full rerun.
 
 The worktree's `target/` occupied 5.0 GiB after the run. Disposable Phase D artifacts are `target/phase-d-*`, including the archived baseline, its build, timing directories, serialized keys and test logs, plus `target/g-run/g3/phase-a-workflow-3511960-0` from the separate split-workflow proof. The committed reports contain the measurements, pins, reviews and public commitments. The three deferred fusions and the available layout estimates are in ROADMAP Phase D.
+
+## Worker allocation policy
+
+Three interleaved native repetitions per configuration at 6f0a761 used glibc 2.43
+and host THP mode `madvise`. Each pair ran `prove.sh` and `phase.sh` first with
+the variable unset, then with `GLIBC_TUNABLES=glibc.malloc.hugetlb=1`.
+
+| Workload | Plain wall s | THP wall s | Largest RSS KiB, plain / THP | Mean wall reduction |
+|---|---|---|---:|---:|
+| 3679 | 11.17, 11.11, 11.27 | 9.13, 9.11, 8.75 | 2,284,956 / 2,323,212 | 19.6% |
+| PhaseA | 44.97, 45.09, 45.46 | 36.62, 37.26, 38.85 | 4,220,204 / 4,186,824 | 16.8% |
+
+The planner sets `GLIBC_TUNABLES=glibc.malloc.hugetlb=1` for its worker processes
+when the caller leaves the variable unset. On Linux with supporting glibc and
+transparent huge pages enabled for advised mappings, this asks malloc to use
+`MADV_HUGEPAGE` for eligible allocations. Set `GLIBC_TUNABLES=''` to turn the
+default off. An existing setting is passed through. Proof verification is independent
+of this allocation hint.
+
+If the shared ordinary certificate worker fails, fresh per-batch scopes validate the published prefix and resume recording. A failing isolated worker reports its batch-specific recovery command.
