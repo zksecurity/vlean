@@ -7528,6 +7528,19 @@ of oversized units and peak recorder RAM are unknown.
 [Independent verification, section H](docs/reports/reviews/g8-independent-verification.md#h-coordinators-extrapolations),
 [K timing evidence](docs/reports/judgment-split/g8/k-fixed-cost.md).
 
+### 10.27 Prover performance on Init 3679 and PhaseA
+
+The release benchmark at `docs/reports/proof-optimization/` uses a 16-core AMD EPYC Rome
+with AVX2, 16 Rayon threads, the pinned Rust toolchain and release debug information disabled.
+From the repository root, build with `RUSTFLAGS='' bash docs/reports/proof-optimization/build.sh`,
+then run `unit.sh` and `phase.sh` with separate fresh output directories as documented there.
+Unit 3679 has 76,950 rule rows. The unit timer includes reference replay, key generation, K
+proving, verification and comparison of both public commitments. The PhaseA timer sums strict
+planning, the production scheduler and independent verification of the published theorem.
+At 79c9f3f two generic runs took 27.39 and 27.34 s for K (peak 3,687,800 KiB),
+15.38 and 15.56 s to record identical certificates, and 122.00 and 113.95 s for the
+two-batch PhaseA pipeline (respective peaks 4,202,096 and 4,201,856 KiB).
+
 ## 11. Witness generation
 
 ```
