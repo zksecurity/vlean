@@ -3,7 +3,6 @@ pub mod cut;
 pub mod pieces;
 pub mod pipeline;
 pub mod publication;
-pub mod recorded;
 mod select;
 pub mod tree;
 pub mod workflow;

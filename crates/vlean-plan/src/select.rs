@@ -454,38 +454,6 @@ fn importer_entry(meta: &Import, i: usize) -> Entry {
     }
 }
 
-pub(super) fn recorded_entries(
-    input: &Path,
-    index: usize,
-    checked: &vlean_refcheck::CheckedBatch,
-) -> Result<(Vec<(Entry, String)>, Entry)> {
-    let s = Source::new(input)?;
-    s.check_exports(&[index], checked.exports.iter().map(core))?;
-    let lookup: HashMap<_, _> = s
-        .cores
-        .iter()
-        .enumerate()
-        .map(|(i, &core)| (core, i))
-        .collect();
-    let resolve = |c: &vlean_refcheck::Core| -> Result<Entry> {
-        let i = *lookup
-            .get(&core(c))
-            .ok_or_eyre("recorded declaration absent from importer")?;
-        let e = importer_entry(&s.meta, i);
-        ensure!(
-            e.payload()?.map(|x| h::to_u32s(&x)) == [c.address, c.info, c.axioms],
-            "importer triple mismatch"
-        );
-        Ok(e)
-    };
-    let assumptions = checked
-        .imports
-        .iter()
-        .map(|c| Ok((resolve(c)?, "recorded declaration import".into())))
-        .collect::<Result<_>>()?;
-    Ok((assumptions, resolve(&checked.exports[0])?))
-}
-
 fn units(
     s: &Import,
     cores: &[Words],

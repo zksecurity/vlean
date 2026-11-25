@@ -1,7 +1,5 @@
 //! Post-hoc partitioning of a checked ordinary admission. All returned pieces are replayed.
-mod floor;
 mod glue;
-pub use floor::mandatory_cost;
 mod partition;
 pub use partition::partition;
 mod stores;
