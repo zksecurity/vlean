@@ -782,6 +782,7 @@ pub struct PlanTimings {
     pub packing_workers: usize,
     /// Coordinator wall time checking, waiting for, or running cuts.
     pub oversized_cuts: Duration,
+    #[serde(default)]
     pub cut_queue: CutQueueStats,
     /// Assembling the tree and openings and refining the plan with cut pieces.
     pub assembly: Duration,
