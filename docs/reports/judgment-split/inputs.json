@@ -4,8 +4,8 @@
     "sha256": "93b61a432ed4241b1d2184de65354e0b98333bf4403a8d63922da18e10b430ba"
   },
   "pins": {
-    "path": "docs/reports/kernel-name-keys.json",
-    "sha256": "c79693f775975ab11e9e6b5d1847f341f7d5cfb59e4f5f07407c86f953bf59f7",
+    "path": "docs/reports/g3-keys.json",
+    "sha256": "fc60b3dc78bb52e2fa462002f9fa007c552dc4dbe05470c1fe0781637c8ea8df",
     "regenerated_by": "cargo test --release -p vlean-join judgment_boundary_production_key_pins",
     "compared_fields": [
       "K.cache",
