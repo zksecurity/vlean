@@ -5,6 +5,10 @@ use std::sync::{Mutex, OnceLock};
 use vlean_cert::{ArrayNode, ExpressionArray, Fields, Format};
 use vlean_refcheck::{CheckedBatch, Error};
 
+#[expect(
+    clippy::module_inception,
+    reason = "shared replay tests refer to super::judgment_boundary"
+)]
 #[path = "../../../vlean-refcheck/tests/replay/judgment_boundary.rs"]
 mod judgment_boundary;
 #[path = "../../../vlean-refcheck/tests/replay/judgment_boundary_projection.rs"]
