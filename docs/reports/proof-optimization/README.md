@@ -318,3 +318,4 @@ both public commitments on each input.
 | Evaluate only symbolic dependencies of kernel interactions | 1.435 / 7.441 | 0.945 / 5.825 | Keep |
 | Defer provider writes until the trace has been read | 0.945 / 5.825 | 0.979 / 6.114 | Drop |
 | Reuse the common interior padding witness row | 0.945 / 5.825 | 0.888 / 5.667 | Keep |
+| Hash lookup messages with FxHash | 0.888 / 5.667 | 0.745 / 4.896 | Keep |

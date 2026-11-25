@@ -6,7 +6,7 @@
 //! (b) for every provider interaction whose count is `-mult_column`, the row and column to receive
 //! the lookup count. Untrusted code only; a mistake here costs completeness, never soundness.
 
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 
 use openvm_stark_backend::{
     air_builders::symbolic::{symbolic_variable::Entry, SymbolicExpressionNode},
@@ -29,7 +29,7 @@ pub struct Trace {
 pub type Traces = Vec<Option<Trace>>;
 
 /// Lookup counts keyed by bus and message.
-pub type LookupCounts = HashMap<(BusIndex, Vec<F>), F>;
+pub type LookupCounts = FxHashMap<(BusIndex, Vec<F>), F>;
 
 /// Evaluate every node of a symbolic expression DAG on one row and its successor.
 pub fn eval_all(
@@ -163,7 +163,7 @@ fn interaction_rows(
 
 /// Collects every interaction with `count_weight` 1 (a lookup) and non-zero count.
 pub fn collect_lookups(vk: &MultiStarkVerifyingKey<SC>, traces: &Traces) -> LookupCounts {
-    let mut counts = LookupCounts::new();
+    let mut counts = LookupCounts::default();
     for (air_idx, trace) in traces.iter().enumerate() {
         if let Some(trace) = trace {
             count_table(vk, air_idx, trace, &mut counts);

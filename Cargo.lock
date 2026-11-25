@@ -2486,6 +2486,7 @@ dependencies = [
  "p3-baby-bear",
  "p3-field",
  "p3-matrix",
+ "rustc-hash",
  "serde_json",
  "tracing",
  "vlean-cert",
