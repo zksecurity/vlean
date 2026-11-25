@@ -319,3 +319,4 @@ both public commitments on each input.
 | Defer provider writes until the trace has been read | 0.945 / 5.825 | 0.979 / 6.114 | Drop |
 | Reuse the common interior padding witness row | 0.945 / 5.825 | 0.888 / 5.667 | Keep |
 | Hash lookup messages with FxHash | 0.888 / 5.667 | 0.745 / 4.896 | Keep |
+| Reuse message buffers for lookup hits and provider probes | 0.745 / 4.896 | 0.753 / 4.793 | Drop |
