@@ -761,9 +761,15 @@ fn preflight_and_worker_lifetime() -> Result<()> {
             .contains("absent")
     );
     fs::write(dir.join("broken.ndjson"), "broken")?;
-    assert!(invoke_output(&dir, &["plan", "broken.ndjson"], 1)?
-        .1
-        .contains("broken.ndjson"));
+    let (_, error) = invoke_output(&dir, &["plan", "broken.ndjson"], 1)?;
+    assert_eq!(error.trim_end(), r#"record export "broken.ndjson": line 1: expected value (column 1)"#);
+    let mut unsafe_export = fs::read_to_string(dir.join("in.ndjson"))?;
+    unsafe_export.push_str(r#"{"in":3,"str":{"pre":0,"str":"u"}}
+{"axiom":{"isUnsafe":true,"levelParams":[],"name":3,"type":0}}
+"#);
+    fs::write(dir.join("unsafe.ndjson"), unsafe_export)?;
+    let (report, _) = invoke_output(&dir, &["plan", "unsafe.ndjson"], 0)?;
+    assert!(report.contains("u [u]: unsafe axiom"), "{report}");
     for args in [
         vec!["open", "in.ndjson", "baseP", "-o", "absent/out"],
         vec!["aggregate", "in.ndjson", "in.ndjson", "-o", "absent/out"],

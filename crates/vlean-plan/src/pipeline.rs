@@ -689,17 +689,29 @@ pub(crate) fn scoped(
         } else {
             std::process::Stdio::inherit()
         });
-    let (status, diagnostic) = if kind == "kernel" {
+    let (status, diagnostic) = if matches!(kind, "kernel" | "record") {
         let mut child = cmd
             .stderr(std::process::Stdio::piped())
             .spawn()
             .wrap_err(WorkerStartup)?;
-        let log = relay_diagnostics(child.stderr.take().unwrap(), std::io::stderr().lock());
+        let stderr = child.stderr.take().unwrap();
+        let log = if kind == "record" {
+            // The caller adds the original export path to the worker's error.
+            relay_diagnostics(stderr, std::io::sink())
+        } else {
+            relay_diagnostics(stderr, std::io::stderr().lock())
+        };
         (child.wait()?, log?)
     } else {
         (cmd.status().wrap_err(WorkerStartup)?, String::new())
     };
 
+    if kind == "record" && !diagnostic.is_empty() {
+        if !status.success() {
+            return Err(eyre!(diagnostic));
+        }
+        eprintln!("{diagnostic}");
+    }
     if kind == "kernel" && status.code() == Some(i32::from(KERNEL_FAILURE_EXIT)) {
         return Err(eyre!("{kind} worker {i}: {status} {diagnostic}")).wrap_err(KernelFailure(i));
     }

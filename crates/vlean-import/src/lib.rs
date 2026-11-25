@@ -359,7 +359,9 @@ pub enum ImportError {
 }
 impl std::fmt::Display for ImportError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{self:?}")
+        match self {
+            Self::Json(line, cause) | Self::Format(line, cause) => write!(f, "line {line}: {cause}"),
+        }
     }
 }
 impl std::error::Error for ImportError {}
@@ -384,11 +386,7 @@ impl Import {
 
     pub fn read(&mut self, reader: impl std::io::BufRead) -> Result<(), ImportError> {
         for line in reader.lines() {
-            let line = line.map_err(|e| ImportError::Json(self.lines, e.to_string()))?;
-            self.lines += 1;
-            if line.trim().is_empty() {
-                continue;
-            }
+            let line = line.map_err(|e| ImportError::Json(self.lines + 1, e.to_string()))?;
             self.line(&line)?;
         }
         Ok(())
@@ -403,9 +401,17 @@ impl Import {
     }
 
     pub fn line(&mut self, text: &str) -> Result<(), ImportError> {
-        let l: Line =
-            serde_json::from_str(text).map_err(|e| ImportError::Json(self.lines, e.to_string()))?;
-        let fmt = |m: &str| ImportError::Format(0, m.to_string());
+        self.lines += 1;
+        let line = self.lines;
+        if text.trim().is_empty() {
+            return Ok(());
+        }
+        let l: Line = serde_json::from_str(text).map_err(|e| {
+            let detail = e.to_string();
+            let reason = detail.rsplit_once(" at line ").map_or(detail.as_str(), |(msg, _)| msg);
+            ImportError::Json(line, format!("{reason} (column {})", e.column()))
+        })?;
+        let fmt = |m: &str| ImportError::Format(line, m.to_string());
         if let Some(m) = l.meta {
             let v = m["format"]["version"].as_str().unwrap_or("");
             if v != "3.1.0" {
