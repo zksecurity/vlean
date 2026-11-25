@@ -315,3 +315,4 @@ both public commitments on each input.
 | Technique | Prior 3679 / 3949 s | Trial 3679 / 3949 s | Decision |
 |---|---|---|---|
 | Count only newly generated dependent lookup tables | 2.018 / 11.930 | 1.435 / 7.441 | Keep |
+| Evaluate only symbolic dependencies of kernel interactions | 1.435 / 7.441 | 0.945 / 5.825 | Keep |

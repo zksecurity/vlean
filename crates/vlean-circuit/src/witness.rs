@@ -1335,7 +1335,9 @@ pub(crate) fn build_with_owned(
 
     let mut traces = witness.collect(circuit);
     let mut counts = interactions::collect_lookups(vk, &traces);
-    let messages = |counts: &interactions::LookupCounts, bus: Bus| interactions::messages_on_bus(counts, bus.index());
+    let messages = |counts: &interactions::LookupCounts, bus: Bus| {
+        interactions::messages_on_bus(counts, bus.index())
+    };
     let mut refresh =
         |witness: &Witness, names: &[&str], counts: &mut interactions::LookupCounts| {
             // Generated tables start absent. The test edit hook can seed one, in which

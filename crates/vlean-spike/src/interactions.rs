@@ -42,57 +42,122 @@ pub fn eval_all(
 ) -> Vec<F> {
     let mut vals: Vec<F> = Vec::with_capacity(nodes.len());
     for node in nodes {
-        let v = match node {
-            SymbolicExpressionNode::Variable(var) => match var.entry {
-                Entry::Main {
-                    part_index: 0,
-                    offset: 0,
-                } => local[var.index],
-                Entry::Main {
-                    part_index: 0,
-                    offset: 1,
-                } => next[var.index],
-                Entry::Public => pvs[var.index],
-                e => panic!("unsupported entry in spike AIR: {e:?}"),
-            },
-            SymbolicExpressionNode::IsFirstRow => F::from_bool(is_first),
-            SymbolicExpressionNode::IsLastRow => F::from_bool(is_last),
-            SymbolicExpressionNode::IsTransition => F::from_bool(!is_last),
-            SymbolicExpressionNode::Constant(c) => *c,
-            SymbolicExpressionNode::Add {
-                left_idx,
-                right_idx,
-                ..
-            } => vals[*left_idx] + vals[*right_idx],
-            SymbolicExpressionNode::Sub {
-                left_idx,
-                right_idx,
-                ..
-            } => vals[*left_idx] - vals[*right_idx],
-            SymbolicExpressionNode::Neg { idx, .. } => -vals[*idx],
-            SymbolicExpressionNode::Mul {
-                left_idx,
-                right_idx,
-                ..
-            } => vals[*left_idx] * vals[*right_idx],
-        };
+        let v = eval_node(node, &vals, local, next, pvs, is_first, is_last);
         vals.push(v);
     }
     vals
 }
 
-fn for_each_row(trace: &Trace, mut f: impl FnMut(usize, &[F])) {
+fn eval_node(
+    node: &SymbolicExpressionNode<F>,
+    vals: &[F],
+    local: &[F],
+    next: &[F],
+    pvs: &[F],
+    is_first: bool,
+    is_last: bool,
+) -> F {
+    match node {
+        SymbolicExpressionNode::Variable(var) => match var.entry {
+            Entry::Main {
+                part_index: 0,
+                offset: 0,
+            } => local[var.index],
+            Entry::Main {
+                part_index: 0,
+                offset: 1,
+            } => next[var.index],
+            Entry::Public => pvs[var.index],
+            e => panic!("unsupported entry in spike AIR: {e:?}"),
+        },
+        SymbolicExpressionNode::IsFirstRow => F::from_bool(is_first),
+        SymbolicExpressionNode::IsLastRow => F::from_bool(is_last),
+        SymbolicExpressionNode::IsTransition => F::from_bool(!is_last),
+        SymbolicExpressionNode::Constant(c) => *c,
+        SymbolicExpressionNode::Add {
+            left_idx,
+            right_idx,
+            ..
+        } => vals[*left_idx] + vals[*right_idx],
+        SymbolicExpressionNode::Sub {
+            left_idx,
+            right_idx,
+            ..
+        } => vals[*left_idx] - vals[*right_idx],
+        SymbolicExpressionNode::Neg { idx, .. } => -vals[*idx],
+        SymbolicExpressionNode::Mul {
+            left_idx,
+            right_idx,
+            ..
+        } => vals[*left_idx] * vals[*right_idx],
+    }
+}
+
+// Every operand precedes its consumer in the verifying key's topological order.
+fn dependencies(
+    nodes: &[SymbolicExpressionNode<F>],
+    roots: impl Iterator<Item = usize>,
+) -> Vec<usize> {
+    use SymbolicExpressionNode::*;
+    let mut needed = vec![false; nodes.len()];
+    for root in roots {
+        needed[root] = true;
+    }
+    for i in (0..nodes.len()).rev() {
+        if needed[i] {
+            match nodes[i] {
+                Add {
+                    left_idx,
+                    right_idx,
+                    ..
+                }
+                | Sub {
+                    left_idx,
+                    right_idx,
+                    ..
+                }
+                | Mul {
+                    left_idx,
+                    right_idx,
+                    ..
+                } => {
+                    needed[left_idx] = true;
+                    needed[right_idx] = true;
+                }
+                Neg { idx, .. } => needed[idx] = true,
+                _ => {}
+            }
+        }
+    }
+    (0..nodes.len()).filter(|&i| needed[i]).collect()
+}
+
+fn interaction_rows(
+    trace: &Trace,
+    nodes: &[SymbolicExpressionNode<F>],
+    roots: impl Iterator<Item = usize>,
+    mut f: impl FnMut(usize, &[F], &[F]),
+) {
+    let needed = dependencies(nodes, roots);
+    let mut vals = F::zero_vec(nodes.len());
+    let w = trace.matrix.width;
     let h = trace.matrix.height();
-    let w = trace.matrix.width();
-    let vals = &trace.matrix.values;
+    let row = |i: usize| &trace.matrix.values[i * w..(i + 1) * w];
     for i in 0..h {
-        let local = &vals[i * w..(i + 1) * w];
-        let n = (i + 1) % h;
-        let next = &vals[n * w..(n + 1) * w];
-        let mut row = Vec::with_capacity(2 * w);
-        row.extend_from_slice(local);
-        row.extend_from_slice(next);
-        f(i, &row);
+        let local = row(i);
+        let next = row((i + 1) % h);
+        for &k in &needed {
+            vals[k] = eval_node(
+                &nodes[k],
+                &vals,
+                local,
+                next,
+                &trace.public_values,
+                i == 0,
+                i + 1 == h,
+            );
+        }
+        f(i, local, &vals);
     }
 }
 
@@ -115,21 +180,19 @@ pub fn count_table(
     counts: &mut LookupCounts,
 ) {
     let dag = &vk.inner.per_air[air_idx].symbolic_constraints;
-    let w = trace.matrix.width();
-    let h = trace.matrix.height();
-    for_each_row(trace, |i, row| {
-        let vals = eval_all(
-            &dag.constraints.nodes,
-            &row[..w],
-            &row[w..],
-            &trace.public_values,
-            i == 0,
-            i + 1 == h,
-        );
-        for int in &dag.interactions {
-            if int.count_weight != 1 {
-                continue;
-            }
+    let lookups: Vec<_> = dag
+        .interactions
+        .iter()
+        .filter(|int| int.count_weight == 1)
+        .collect();
+    if lookups.is_empty() {
+        return;
+    }
+    let roots = lookups
+        .iter()
+        .flat_map(|int| std::iter::once(int.count).chain(int.message.iter().copied()));
+    interaction_rows(trace, &dag.constraints.nodes, roots, |_, _, vals| {
+        for int in &lookups {
             let count = vals[int.count];
             if count == F::ZERO {
                 continue;
@@ -217,17 +280,12 @@ pub fn assign_multiplicities_where(
             }
         }
         let snapshot = trace.clone();
-        for_each_row(&snapshot, |i, row| {
-            let vals = eval_all(
-                nodes,
-                &row[..w],
-                &row[w..],
-                &snapshot.public_values,
-                i == 0,
-                i + 1 == h,
-            );
+        let roots = providers
+            .iter()
+            .flat_map(|&(k, _)| dag.interactions[k].message.iter().copied());
+        interaction_rows(&snapshot, nodes, roots, |i, row, vals| {
             for &(k, col) in &providers {
-                if !eligible(air_idx, k, &row[..w]) {
+                if !eligible(air_idx, k, row) {
                     continue;
                 }
                 let int = &dag.interactions[k];
