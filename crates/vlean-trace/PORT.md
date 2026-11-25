@@ -23,8 +23,9 @@ equal to it. The kernel's caches, including its success cache, are never treated
 operations outside the base catalogue.
 
 The loader sizes some tables by the greatest export ID, so a sufficiently sparse ID can cause
-allocation failure. The loader handles names and universe levels iteratively, and the tracer binary
-runs on a 1 GiB stack. Genuine lean4export output for Init is far from the allocation limit.
+allocation failure. The loader handles names and universe levels iteratively. The checker runs in
+`vlean`'s producer commands on a 128 MiB stack. Genuine lean4export output for Init is far from the
+allocation limit.
 
 ## Deviations
 

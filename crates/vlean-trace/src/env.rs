@@ -292,24 +292,27 @@ fn load_inner(
         }
         v[i] = x;
     };
-    for (lineno, line) in reader.lines().enumerate() {
-        let line = line.map_err(|e| e.to_string())?;
-        if let Some(import) = import.as_deref_mut() {
-            import.lines += 1;
-        }
-        if line.trim().is_empty() {
-            continue;
-        }
-        let l = parse_line(&line).map_err(|e| format!("line {lineno}: {e}"))?;
-        if let Some(import) = import.as_deref_mut() {
+    for (index, line) in reader.lines().enumerate() {
+        let lineno = index + 1;
+        let line = line.map_err(|e| format!("line {lineno}: {e}"))?;
+        let l = if let Some(import) = import.as_deref_mut() {
+            let Some(record) = import.decode_next(&line).map_err(|e| e.to_string())? else {
+                continue;
+            };
             import
-                .parsed_line(l.clone(), &line)
-                .map_err(|e| format!("line {lineno}: {e}"))?;
+                .parsed_line(record.clone(), &line)
+                .map_err(|e| e.to_string())?;
+            record
         } else {
+            if line.trim().is_empty() {
+                continue;
+            }
+            let record = parse_line(&line).map_err(|e| format!("line {lineno}: {e:#}"))?;
             validation
-                .observe(&l)
+                .observe(&record)
                 .map_err(|e| format!("line {lineno}: {e}"))?;
-        }
+            record
+        };
         let level = |i: u32| {
             lv.get(i as usize)
                 .copied()

@@ -1,0 +1,6 @@
+{
+  "challenge_module": "PhaseA",
+  "solution_module": "PhaseA",
+  "theorem_names": ["useAxiom"],
+  "permitted_axioms": ["baseP", "baseProof"]
+}

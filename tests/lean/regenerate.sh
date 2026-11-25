@@ -3,9 +3,16 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 export ELAN_TOOLCHAIN=leanprover/lean4:v4.36.0
 export LEAN_PATH="$PWD/tests/lean${LEAN_PATH:+:$LEAN_PATH}"
-exporter="${VLEAN_EXPORTER:-lean4export}"
+exporter="${VLEAN_EXPORTER:-$(lean --print-prefix)/bin/leanexport}"
 lean tests/lean/PhaseA.lean -o tests/lean/PhaseA.olean
 "$exporter" PhaseA -- baseP baseProof polyId deltaId letId idProof useAxiom propAlias throughDelta throughLet > tests/lean/PhaseA.ndjson
+"$exporter" PhaseA -- baseProof > tests/lean/PhaseBase.ndjson
+"$exporter" PhaseA -- idProof > tests/lean/IdProof.ndjson
+lean tests/lean/PhaseThird.lean -o tests/lean/PhaseThird.olean
+"$exporter" PhaseThird -- topP > tests/lean/PhaseThird.ndjson
+lean tests/lean/JudgmentBoundary.lean -o tests/lean/JudgmentBoundary.olean
+"$exporter" JudgmentBoundary -- judgmentSeed JudgmentIndex > tests/lean/JudgmentBoundary.ndjson
+"$exporter" Init -- Quot Quot.mk Quot.ind Quot.lift > tests/lean/QuotBase.ndjson
 lean tests/lean/Excluded.lean -o tests/lean/Excluded.olean
 "$exporter" Excluded -- hiddenLiteral > tests/lean/Excluded.ndjson
 "$exporter" Init -- optParam autoParam outParam semiOutParam eagerReduce > tests/lean/KernelNames.ndjson

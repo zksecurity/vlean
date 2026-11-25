@@ -4,7 +4,7 @@ use crate::{
     tree::{AfterItem, Arena},
     Entry, Manifest, Token,
 };
-use eyre::{ensure, OptionExt, Result};
+use eyre::{ensure, OptionExt, Result, WrapErr};
 use openvm_stark_backend::{codec::Encode, proof::Proof};
 use p3_field::PrimeField32;
 use std::{collections::HashMap, fs, io::Write, path::Path};
@@ -320,4 +320,246 @@ mod tests {
         assert!(m.leaf_opening(0)?.1[0].current_on_right);
         Ok(())
     }
+}
+
+/// Serialize a finished run, retaining its nonempty before tree by reference.
+pub fn write_publication(
+    manifest: &Manifest,
+    proof: &[u8],
+    export: &vlean_verify::Export,
+    out: &Path,
+) -> Result<()> {
+    use vlean_verify::wire::{Document, Record};
+    let mut records = layout_records(manifest, export, None, true)?;
+    records.push(Record::proof(proof));
+    let doc = Document::from_records(records)?;
+    vlean_verify::Verifier::local()?.authenticate(&doc)?;
+    doc.save(out)
+}
+
+/// Encode planned leaves with their public preimages before proof generation.
+pub fn after_list(
+    manifest: &Manifest,
+    export: &vlean_verify::Export,
+    base: Option<&vlean_verify::wire::Document>,
+) -> Result<vlean_verify::wire::Document> {
+    vlean_verify::wire::Document::from_records(layout_records(manifest, export, base, false)?)
+}
+
+fn layout_records(
+    manifest: &Manifest,
+    export: &vlean_verify::Export,
+    base: Option<&vlean_verify::wire::Document>,
+    publication: bool,
+) -> Result<Vec<vlean_verify::wire::Record>> {
+    use vlean_verify::wire::{Hex, Kind, Record, Sets};
+    let mut a = Arena::default();
+    let root = a.read(manifest)?;
+    let before = Hex::from(crate::tree::digest(manifest.before_root)?);
+    let mut records = vec![Record::header(
+        if publication {
+            Kind::Publication
+        } else {
+            Kind::List
+        },
+        if publication { before } else { Hex::empty() },
+        a.nodes[root].digest.into(),
+    )];
+    let mut sets = Sets::default();
+    let mut decls = vlean_verify::DeclarationIndex::new(export);
+    if !publication {
+        if let Some(doc) = base.filter(|_| before != Hex::empty()) {
+            ensure!(
+                doc.kind == Kind::List && doc.after == before,
+                "initial layout mismatch"
+            );
+            let mut mapping = Vec::new();
+            for record in &doc.records()[1..] {
+                match record {
+                    Record::Set { axioms, .. } => mapping.push(sets.intern(axioms, &mut records)),
+                    Record::Leaf { .. } => {
+                        let mut record = record.clone();
+                        if let Record::Leaf { set, .. } = &mut record {
+                            *set = mapping[*set];
+                        }
+                        records.push(record);
+                    }
+                    other => records.push(other.clone()),
+                }
+            }
+        }
+        if manifest.batches.is_empty() {
+            return Ok(records);
+        }
+    }
+    let subtree = if before != Hex::empty() {
+        let [base, new] = a.nodes[root]
+            .children
+            .ok_or_eyre("missing extension root")?;
+        ensure!(
+            a.nodes[base].digest == before.digest(),
+            "extension base mismatch"
+        );
+        if publication {
+            records.push(Record::Base { root: before });
+        }
+        new
+    } else {
+        root
+    };
+    for token in a.tokens(subtree) {
+        let record = match token {
+            Token::Entry(e) => {
+                let address = Hex::from(crate::tree::digest(e.address)?);
+                let info = Hex::from(crate::tree::digest(e.info)?);
+                let decl = decls.opening(&e.name, address, info)?;
+                let axioms = e
+                    .axioms
+                    .into_iter()
+                    .map(|x| Ok(Hex::from(crate::tree::digest(x)?)))
+                    .collect::<Result<Vec<_>>>()?;
+                let set = sets.intern(&axioms, &mut records);
+                Record::Leaf {
+                    name: e.name,
+                    address,
+                    info,
+                    decl,
+                    set,
+                }
+            }
+            Token::Empty => Record::Empty {},
+            Token::Branch => Record::Node {},
+            Token::Subtree(_) => eyre::bail!("unexpanded local subtree"),
+        };
+        records.push(record)
+    }
+    if before != Hex::empty() {
+        records.push(Record::Node {});
+    }
+    Ok(records)
+}
+
+/// Compose adjacent wire publications and protect the layouts retained by the result.
+pub fn aggregate(
+    first: &Path,
+    second: &Path,
+    work: &Path,
+    bases: &[std::path::PathBuf],
+    output: &Path,
+) -> Result<vlean_verify::wire::Document> {
+    use sha2::{Digest as _, Sha256};
+    use vlean_verify::wire::{Document, Kind, Record};
+    let load = |path: &Path| -> Result<Document> {
+        let doc = Document::load(path)?;
+        ensure!(
+            doc.kind == Kind::Publication,
+            "{}: expected publication, found {}",
+            path.display(),
+            doc.kind
+        );
+        Ok(doc)
+    };
+    // Refuse a busy directory immediately. A fresh run resolves all protected
+    // inputs before creating its work directory or lock file.
+    let lock = if work.join("run.lock").try_exists()? {
+        Some(crate::pipeline::lock_run(work)?)
+    } else {
+        None
+    };
+    let a = load(first)?;
+    let b = load(second)?;
+    ensure!(
+        a.after == b.before,
+        "{} after {} differs from {} before {}",
+        first.display(),
+        a.after,
+        second.display(),
+        b.before
+    );
+    let sources: Vec<_> = bases
+        .iter()
+        .cloned()
+        .chain(std::iter::once(first.to_owned()))
+        .collect();
+    let b = vlean_verify::wire::protect_bases(second, b, &sources, output)?;
+    let lock = match lock {
+        Some(lock) => lock,
+        None => crate::pipeline::lock_run(work)?,
+    };
+    crate::Budget {
+        rows: 1,
+        memory_mib: 10240,
+    }
+    .validate()?;
+    let verifier = vlean_verify::Verifier::local()?;
+    verifier
+        .authenticate(&a)
+        .wrap_err_with(|| format!("authenticate {}", first.display()))?;
+    verifier
+        .authenticate(&b)
+        .wrap_err_with(|| format!("authenticate {}", second.display()))?;
+    let mut hash = Sha256::new();
+    for doc in [&a, &b] {
+        hash.update(Sha256::digest(doc.proof_bytes()?));
+    }
+    let run = work.join(format!("{:x}", hash.finalize()));
+    fs::create_dir_all(&run)?;
+    let result = run.join("aggregate.proof");
+    let assemble = || -> Result<Document> {
+        let mut records = b.records().to_vec();
+        records[0] = Record::header(Kind::Publication, a.before, b.after);
+        *records.last_mut().unwrap() = Record::proof(
+            &fs::read(&result).wrap_err_with(|| format!("read {}", result.display()))?,
+        );
+        let out = Document::from_records(records)?;
+        verifier.authenticate(&out)?;
+        Ok(out)
+    };
+    if result.is_file() {
+        if let Ok(out) = assemble() {
+            return Ok(out);
+        }
+    }
+    for (name, doc) in [("first.proof", &a), ("second.proof", &b)] {
+        publish(&run.join(name), |w| Ok(w.write_all(doc.proof_bytes()?)?))
+            .wrap_err_with(|| format!("write {name} in {}", run.display()))?;
+    }
+    let executable = format!("/proc/{}/exe", std::process::id());
+    crate::pipeline::Scopes::new(Path::new(&executable), first, &run, &lock, true)?.launch(
+        "aggregate",
+        0,
+        10240,
+        None,
+        None,
+    )?;
+    assemble()
+}
+
+pub(crate) fn aggregate_worker(run: &Path) -> Result<bool> {
+    let (first, recursive) = vlean_join::generate_keys()?;
+    let vk = first.proving_key().get_vk();
+    let mut children = Vec::new();
+    for name in ["first.proof", "second.proof"] {
+        children.push(
+            proof(&vk, &run.join(name))
+                .wrap_err_with(|| format!("read {}", run.join(name).display()))?,
+        );
+    }
+    let flag = |p: &Proof<SC>| -> Result<u32> {
+        Ok(p.public_values
+            .first()
+            .and_then(|v| v.first())
+            .ok_or_eyre("missing child layer")?
+            .as_canonical_u32())
+    };
+    if flag(&children[0])? != flag(&children[1])? {
+        let lower = usize::from(flag(&children[1])? == 1);
+        children[lower] =
+            recursive.prove(std::slice::from_ref(&children[lower]), Mode::Replace(&[]))?;
+    }
+    let joined = recursive.prove(&children, Mode::Replace(&[]))?;
+    publish(&run.join("aggregate.proof"), |w| {
+        Ok(w.write_all(&joined.encode_to_vec()?)?)
+    })?;
+    Ok(true)
 }

@@ -13,7 +13,16 @@ use std::collections::{BTreeMap, HashMap};
 use vlean_hash::{self as vh, role, Digest, NamePart};
 
 pub use vlean_export::*;
-pub mod report;
+
+fn block_names(block: &InductiveDecl) -> Vec<u32> {
+    block
+        .types
+        .iter()
+        .map(|t| t.name)
+        .chain(block.ctors.iter().map(|t| t.name))
+        .chain(block.recs.iter().map(|t| t.name))
+        .collect()
+}
 
 #[derive(Clone, Copy, Debug)]
 pub enum LevelNode {
@@ -98,6 +107,7 @@ pub struct BlockStats {
 /// What was dropped or could not be addressed.
 #[derive(Clone, Debug, Default)]
 pub struct Skipped {
+    pub units: Vec<(Vec<u32>, String)>,
     pub unsafe_or_partial: BTreeMap<&'static str, u64>,
     /// Declarations outside the supported fragment (nested inductive blocks).
     pub unsupported: BTreeMap<&'static str, u64>,
@@ -154,7 +164,11 @@ pub enum ImportError {
 }
 impl std::fmt::Display for ImportError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{self:?}")
+        match self {
+            Self::Json(line, cause) | Self::Format(line, cause) => {
+                write!(f, "line {line}: {cause}")
+            }
+        }
     }
 }
 impl std::error::Error for ImportError {}
@@ -179,11 +193,7 @@ impl Import {
 
     pub fn read(&mut self, reader: impl std::io::BufRead) -> Result<(), ImportError> {
         for line in reader.lines() {
-            let line = line.map_err(|e| ImportError::Json(self.lines, e.to_string()))?;
-            self.lines += 1;
-            if line.trim().is_empty() {
-                continue;
-            }
+            let line = line.map_err(|e| ImportError::Json(self.lines + 1, e.to_string()))?;
             self.line(&line)?;
         }
         self.finish()
@@ -205,13 +215,41 @@ impl Import {
     }
 
     pub fn line(&mut self, text: &str) -> Result<(), ImportError> {
-        let l: Line = parse_line(text).map_err(|e| ImportError::Json(self.lines, e.to_string()))?;
-        self.parsed_line(l, text)
+        if let Some(record) = self.decode_next(text)? {
+            self.parsed_line(record, text)?;
+        }
+        Ok(())
+    }
+
+    /// Count this input line and decode its record for consumers sharing the import pass.
+    pub fn decode_next(&mut self, text: &str) -> Result<Option<Line>, ImportError> {
+        self.lines += 1;
+        let line = self.lines;
+        if text.trim().is_empty() {
+            return Ok(None);
+        }
+        parse_line(text).map(Some).map_err(|e| {
+            let Some(json) = e.downcast_ref::<serde_json::Error>() else {
+                return ImportError::Json(line, format!("{e:#}"));
+            };
+            // Nested export objects are decoded from their own text, so a cause can
+            // carry an inner position; the column is the one in this line.
+            let detail = json.to_string();
+            let reason = detail
+                .split_once(" at line ")
+                .map_or(detail.as_str(), |(msg, _)| msg);
+            if json.line() == 0 {
+                ImportError::Json(line, reason.to_owned())
+            } else {
+                ImportError::Json(line, format!("{reason} (column {})", json.column()))
+            }
+        })
     }
 
     /// Apply an already decoded export record. The original text supplies error context.
     pub fn parsed_line(&mut self, l: Line, text: &str) -> Result<(), ImportError> {
-        let fmt = |m: &str| ImportError::Format(0, m.to_string());
+        let line = self.lines;
+        let fmt = |m: &str| ImportError::Format(line, m.to_string());
         let recursor_indices = self.validation.observe(&l).map_err(fmt)?;
         if let Some(m) = l.meta {
             let v = m["format"]["version"].as_str().unwrap_or("");
@@ -274,12 +312,18 @@ impl Import {
             self.add_expr(i, node);
         } else if let Some(d) = l.axiom {
             if d.is_unsafe {
+                self.skipped
+                    .units
+                    .push((vec![d.name], "unsafe axiom".into()));
                 *self.skipped.unsafe_or_partial.entry("axiom").or_default() += 1;
             } else {
                 self.simple(Kind::Axiom, d.name, &d.level_params, d.ty, None);
             }
         } else if let Some(d) = l.def {
             if d.safety != "safe" {
+                self.skipped
+                    .units
+                    .push((vec![d.name], format!("{} definition", d.safety)));
                 *self
                     .skipped
                     .unsafe_or_partial
@@ -302,6 +346,9 @@ impl Import {
             self.simple(Kind::Theorem, d.name, &d.level_params, d.ty, Some(d.value));
         } else if let Some(d) = l.opaque {
             if d.is_unsafe {
+                self.skipped
+                    .units
+                    .push((vec![d.name], "unsafe opaque".into()));
                 *self.skipped.unsafe_or_partial.entry("opaque").or_default() += 1;
             } else {
                 self.simple(Kind::Opaque, d.name, &d.level_params, d.ty, Some(d.value));
@@ -310,6 +357,9 @@ impl Import {
             self.quot(d);
         } else if let Some(d) = l.inductive {
             if d.types.iter().any(|t| t.is_unsafe) {
+                self.skipped
+                    .units
+                    .push((block_names(&d), "unsafe inductive block".into()));
                 *self
                     .skipped
                     .unsafe_or_partial
@@ -751,6 +801,10 @@ impl Import {
         let (address, info) = match r {
             Ok(x) => x,
             Err(Unresolved(n)) => {
+                self.skipped.units.push((
+                    vec![name],
+                    format!("unaddressable dependency {}", self.name_string(n)),
+                ));
                 self.skipped.unresolved.push((name, n));
                 return;
             }
@@ -800,6 +854,9 @@ impl Import {
         };
         let r = self.digest(d.ty, &d.level_params);
         let Ok(t) = r else {
+            self.skipped
+                .units
+                .push((vec![d.name], "unaddressable quotient".into()));
             self.skipped.unresolved.push((d.name, 0));
             return;
         };
@@ -867,6 +924,10 @@ impl Import {
         let specs = match specs {
             Ok(s) => s,
             Err(Unresolved(n)) => {
+                self.skipped.units.push((
+                    block_names(&d),
+                    format!("unaddressable dependency {}", self.name_string(n)),
+                ));
                 self.skipped.unresolved.push((d.types[0].name, n));
                 return;
             }
@@ -996,7 +1057,22 @@ impl Import {
                     self.decls[di].size = size;
                 }
             }
-            Err(Unresolved(n)) => self.skipped.unresolved.push((d.types[0].name, n)),
+            Err(Unresolved(n)) => {
+                for member in self.decls.drain(first as usize..) {
+                    self.by_name.remove(&member.name);
+                }
+                self.blocks.pop();
+                // Digests computed while these temporary addresses were visible
+                // must not resolve a later reference to the refused block.
+                self.plain_digest.clear();
+                self.ctx_digest.clear();
+                self.expr_axioms.fill(u32::MAX);
+                self.skipped.units.push((
+                    block_names(&d),
+                    format!("unaddressable dependency {}", self.name_string(n)),
+                ));
+                self.skipped.unresolved.push((d.types[0].name, n));
+            }
         }
     }
 

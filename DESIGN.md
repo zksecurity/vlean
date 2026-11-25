@@ -152,10 +152,13 @@ Components:
 | `vlean-circuit` | Kernel circuit K: rule AIRs plus hand-written stores and hashing. | Yes. |
 | `vlean-link`, `vlean-join` | Link and join circuits on top of `openvm-recursion-circuit`. | Yes. |
 | `vlean-hash` | The hashing spec in plain Rust: digests, addresses, info digests, cores, leaves, tree nodes. | Yes: the verifier uses it. |
-| `vlean-verify` | Hashes a consumer’s kernel statement and verifies a theorem opening against an authenticated root (sections 5.2 and 7.6). | Yes. |
+| `vlean-verify` | Reads publication layouts, authenticates claims and their trust premises, hashes a consumer’s kernel statement and checks exported declaration interfaces (sections 5.2 and 7.6). | Yes. |
 | `vlean-export` | Parses lean4export records and validates their structure and references. | Yes, for verifier statement binding (section 5.4). |
 | `vlean-import` | Reads lean4export output; computes addresses, info digests and axiom sets with `vlean-hash`. | No. |
 | `vlean-plan` | Batch selection and ordering, roots, paths, manifest and scoped proving pipeline (section 7.8). | No. |
+| `vlean-cli` | The `vlean` binary, command dispatch and Lake challenge adapter. | Yes for consumer checks. |
+| `vlean-coverage` | Measures and replays admission units for the planner. | No. |
+| `vlean-refcheck` | Native certificate replay for the recorder and prover. | No. |
 | `vlean-trace` | Tracing kernel that emits certificates. | No. |
 
 ## 5. Statement and trust model
@@ -280,7 +283,10 @@ records with `serde_json`’s `arbitrary_precision` and `raw_value` features, `v
 statement, its axiom bound and the accepted before tree to the authenticated public roots.
 Proof verification uses `vlean-join` and the STARK configuration in `vlean-spike`. Local verifier key generation relies on the circuit
 definitions in `vlean-circuit`, `vlean-link` and `vlean-join`, including the rule schema that
-`vlean-cert` supplies to `vlean-circuit`.
+`vlean-cert` supplies to `vlean-circuit`. Consumer checks also trust the
+`vlean-cli` argument, dispatch, policy and result handling that `verify`, `hash` and `comparator` execute,
+including the Lake adapter for module input and the comparator configuration and statement checks.
+The dependency check covers the `vlean-verify` library. The binary also links the planner and recorder for its producer commands.
 
 The recursion trust boundary includes the five bus properties in section 10.12.
 The trusted base includes the knowledge and composition assumptions of layer 1 at unbounded
@@ -648,7 +654,7 @@ linked on top of that root.
 
 **Several dependencies.** The before root of a library is whatever root its links looked
 imports up in; every import must be under it. No convention fixes its shape. The manifest
-describes it as a tree shape over subtree digests (section 7.6). In the example above,
+describes the tree and its subtree expansions (section 7.8). In the example above,
 library C can be linked on top of node(node(M, Lib_B), Lib_A). A user who holds M, Lib_A
 and Lib_B elsewhere in their tree first uses Rearrange to create that node and then
 Replace. Rearrange is therefore what makes placement free; it is not only an optimisation.
@@ -693,8 +699,8 @@ and a path. The user
    which case one more join yields an unconditional proof. A root that the user can neither
    recompute nor trace to `E` is not accepted.
 
-For a recomputed P_0, the verifier retains the complete list of accepted triples,
-their declaration interpretations and the tree it hashed. Use this same environment
+For a recomputed P_0, the verifier checks the complete tree and retains every accepted triple.
+The CLI checks the declaration hash preimages. The consumer supplies the meaning of the committed digests. Use this same environment
 for all imports, including dependencies of proofs absent from theorem addresses. Compare any
 exhibited leaf opening with this tree from the root down as in section 7.4. Unless
 binding fails, the path reaches a listed entry with the same core, and the triple
@@ -706,10 +712,8 @@ For strict declaration-only publication with judgment-capable keys, section 8.14
 adds a complete after-tree check. The theorem membership check above remains
 sufficient for its narrower claim.
 
-A published library consists of the proof, its before and after roots, and a manifest: the
-entries in leaf order per batch, the shape of the library's subtree, and the shape of the
-before root over the subtree digests it is built from. The manifest is not trusted; it lets others
-compute paths.
+A published library carries one proof, its endpoints and the after layout needed to derive
+openings. Section 10.10 specifies how the file names a separately stored base subtree by root.
 
 ### 7.7 Why this design
 
@@ -734,7 +738,7 @@ compute paths; its subtree role labels convey no authority, and only the trees r
 from it enter the commitment. A consumer chooses the root and the before evidence separately,
 under section 7.6.
 
-**Manifest.** A manifest gives the before tree as a postorder shape over `E`, entry leaves and
+**Planning manifest.** A planning manifest gives the before tree as a postorder shape over `E`, entry leaves and
 named subtree digests, an expansion of every referenced subtree into entries (so that
 base-entry paths are available within the manifest), and the batches, each a nonempty list of
 entries in K export order. An entry carries a display name, its address, info digest and
@@ -748,15 +752,15 @@ successive right-child anchors keep the library shape of section 7.5. The planne
 circuit opening above 256 levels. A zero-batch plan has equal roots and no
 final proof and cannot by itself be published as a proof; the planner emits no exportless batch.
 
-A composed publication may instead give the after tree explicitly, as a postorder shape whose
+A composed planning manifest may instead give the after tree explicitly, as a postorder shape whose
 items are entries, `E` and whole batches. Batch indices belong to one publication: an input
 whose base is described as individual entries keeps those entries individually in the result,
 and they are opened by leaf position.
 
 **Admission units.** An admission unit is one plain declaration or a whole inductive block,
 including its public types, constructors and recursors. K permits selective export because
-its conclusion speaks only about the exported leaves. The planner checks the complete public
-member sequence against the input so that readiness and strict exclusion apply to the same
+its conclusion speaks only about the exported leaves. The planner checks the public
+member sequence against the input after omitting cores already in the base so that readiness and strict exclusion apply to the same
 indivisible unit. A nested block's private shadow members stay inside K.
 
 **Packing.** Each selected unit is replayed to discover its implicit imports. A unit is ready
@@ -767,7 +771,7 @@ half checked against its actual before tree. Strict mode removes failed, missing
 units and their dependents. Assume mode keeps the distinct externally imported cores missing
 from both the planned exports and the base as a tree A of new assumptions, and starts from A on
 an empty base or node(M, A) on a nonempty supplied base M. Excluded entries keep their reasons
-in the plan.
+in the plan. The CLI selects strict mode exclusively.
 
 **Split batches.** A plan can split one logical declaration batch B → A into several physical K
 batches: each producer, then the admitting piece, is planned as consecutive ordinary Links
@@ -793,17 +797,11 @@ reused only after validating its actual boundary, and Link and Join outputs only
 under the current keys at the planned endpoints. Resume validates every Link path and every
 prune witness.
 
-**Native verifier.** The verifier takes the consumer's selected root, theorem and kernel
-export, the allowed axioms named in that export, the opening and the final proof. It generates
-the four key pins locally, checks the proof and both roots (section 10.7), and checks the
-theorem and the before root as in section 7.6: it hashes the theorem statement and its address
-closure and the exhibited axiom list against the allowed axioms, and folds the path to the after
-root without a depth bound. The result lists its premises. For a mixed before root node(M, A), one can explicitly accept every entry, or use
-unary Replace with `E` → M inside node(`E`, A) and then Extend with the library proof; the
-consumer then reconstructs node(`E`, A) from A alone.
-
-The ordinary theorem verifier accepts a closed prior proof of a mixed intermediate root.
-Section 8.14 ("Publication") specifies strict publication.
+**Native verifier.** The verifier library implements the export-based theorem and strict
+publication checks of sections 7.6 and 8.14. Its policy API can also discharge a before
+root with a closed prior proof. Section 10.10 specifies the single-proof CLI and the
+on-disk representation of the public layout. Internal planning manifests can carry expanded
+bases and logical batch indices. A published file can refer to the same base by root.
 
 ## 8. The kernel circuit K
 
@@ -1644,7 +1642,7 @@ store nodes, complete boundary witnesses, hashing on both sides, padded AIR
 cells and memory reserve as well as row count. Replay and recost each packed
 piece, split or repack on excess, and report an indivisible unit if no feasible
 cut is found; a failed greedy search is not a lower bound. A huge single
-substitution, a huge term that must be resident, recorder deadlines,
+substitution, a huge term that must be resident, recording memory limits,
 indivisible inductive admissions, missing rules and fixed field or path widths
 remain limits.
 
@@ -1666,21 +1664,17 @@ leaves at pruning. A strict manifest may use a whole-batch token only if its
 expansion is declaration-only. If the rearrangement exceeds budget, prune
 smaller subtrees with composable local proofs or prune earlier in stages,
 checking the actual input paths and fit at every step; report a planning
-failure if no layout fits. Publish the retained declaration layout in the
-manifest. Strict publication requires an empty before policy and a proof from
+failure if no layout fits. Publish the retained declaration layout in the publication file. Strict publication requires an empty before policy and a proof from
 E, and reconstructs the *whole* after root from a complete declaration-only
 layout, checking a declaration-tagged interface opening under 6.3 at each leaf
 and binding it to its CORE. It recomputes address and info for each declaration
 from the consumer's export; the display name is only a lookup hint and the
 proof authenticates the opened axiom bound. Reject a judgment, an opaque unexpanded subtree, an unknown kind, or
 a relabeled digest in this check. A single theorem path proves membership
-only. For a recomputed before root the native policy likewise accepts only
-explicitly interpreted declaration triples, with the whole assumption tree
-checked as in 7.6. A judgment encountered in either publication check is an
+only. For a recomputed before root the CLI checks the whole tree of declaration triples
+as in section 7.6. Their interpretation remains a consumer premise. A judgment encountered in either publication check is an
 error. Intermediate proof verification can authenticate mixed roots and compose
-them without accepting judgment assumptions from the publisher. Legacy
-declaration-only manifests can obtain the required typed openings from the
-verifier's declaration inputs.
+them without accepting judgment assumptions from the publisher.
 
 #### 8.14.1 Conditional projection: why validity is derivability
 
@@ -2492,7 +2486,7 @@ memory and swap accounting: a swap-free cgroup enforces the budget during certif
 and K proving, recursive stages use a 10 GiB limit, and planning and execution reject a budget
 above physical machine memory.
 
-The default build targets the host CPU. Its binaries require those CPU features,
+The default build targets the host CPU. The executable requires those CPU features,
 and proofs verify across native and portable builds. A join worker reuses its
 locally generated child keys for proof decoding and validation. The native verifier and the final publication check each derive
 the expected keys independently. Kernel lookup requests on each bus are ordered
@@ -2505,59 +2499,299 @@ workers and for smaller kernel proofs because measurements show a gain through 6
 million padded kernel cells and a slowdown at 88.1 million. Correctness is
 independent of the hint.
 
-Paired scheduling is opt-in, and an enclosing memory limit bounds both worker
-scopes together. If a shared certificate worker fails, each batch gets its own scope.
+Setting `VLEAN_WORKER_SLICE` to a systemd slice with a finite memory limit places
+all workers in that slice. Two independent proof workers can share the available
+threads when both scopes fit. If both kernels reject their witnesses, partial
+recovery isolates the lower batch index first. An operational failure aborts the
+pair. If a shared certificate worker fails, each batch gets its own scope.
 
-**Trust model.** The proof producer controls the plan, opening, manifest and proof bytes; the
-consumer's inputs and the checks are those of sections 7.6 and 7.8. `vlean-verify`'s production
-dependencies exclude the importer, reference checker and planner. A comparative test (the
-importer is a dev dependency only) checked both the address and the info digest of all 59,979
-declarations addressed in the pinned Init export, including block members
-([pinned comparison](docs/reports/b4-checks.json)). Serde JSON's arbitrary-precision number
-feature is unified across the workspace build so numeric Lean name components survive parsing
-exactly. The result records the before basis and the SHA-256 of a supplied prior proof, and
-lists separately an assumed axiom whose asserted bound omits its own address; these are
-explicit consumer premises under section 7.6. The verifier requires an unconditional result by default (an empty
-before tree or a closed prior proof). Accepting a result that rests on a supplied assumption
-tree whose root differs from E requires the explicit `--allow-conditional` flag or the
-`verify_allow_assumptions` method.
+#### Command line
 
-**Commands.** Run from the repository root. Proof-generating runs need the cgroup
-scopes above; check available memory first. The example proves the checked-in
-PhaseA export from E and authenticates `useAxiom`.
-
-```sh
-cargo build --release -p vlean-plan -p vlean-verify
-input=tests/lean/PhaseA.ndjson
-run=target/phase-a
-# Plan, then prove; `run` publishes manifest.json and final.proof in the run directory.
-target/release/vlean-plan plan "$input" "$run" --strict --rows 65 --memory-mib 10240 \
-  --coverage crates/vlean-plan/tests/data/phase-a.ndjson
-target/release/vlean-plan run "$input" "$run"
-# Resume: rerunning validates existing artifacts and regenerates only missing ones.
-target/release/vlean-plan run "$input" "$run"
-# Opening for the entry at BATCH ENTRY of the manifest (or `base INDEX`).
-target/release/vlean-plan opening "$run/manifest.json" BATCH ENTRY >useAxiom.opening.json
-# The policy names the manifest's after_root, the theorem, the allowed axioms and
-# the before tree (empty for E), for example:
-# {"root":[...8 limbs...],"theorem":[{"str":"useAxiom"}],
-#  "allowed_axioms":[[{"str":"baseP"}],[{"str":"baseProof"}]],"before":[]}
-target/release/vlean-verify "$input" useAxiom.policy.json useAxiom.opening.json "$run/final.proof"
-target/release/vlean-verify --strict-publication "$run/manifest.json" \
-  "$input" useAxiom.policy.json useAxiom.opening.json "$run/final.proof"
+```text
+vlean prove EXPORT [--initial FILE] [--partial] -o PUB [planning options] [--base FILE]... [--json]
+vlean plan EXPORT [--initial FILE] [planning options] [--base FILE]... [--json]
+vlean aggregate FIRST SECOND -o PUB [--base FILE]... [--work-dir DIR] [--json]
+vlean open PUB SELECTOR... -o CLAIM [--base FILE]... [--json]
+vlean hash NAME (--export FILE | --module MOD [--project DIR]) [--json]
+vlean verify CLAIM [--initial FILE] [--address H]... [--allow-axiom H]... [--no-axioms] [--base FILE]... [--json]
+vlean verify CLAIM --strict-publication PUB --export FILE [address and axiom options] [--base FILE]... [--json]
+vlean comparator --claim CLAIM [--config FILE] [--challenge-from-export FILE] [--json]
 ```
 
-`vlean-verify` also accepts `--allow-conditional` and an optional closed prior
-proof of the before root as a fifth argument. For a focused Init selection, name
-the required units with repeated `--name` (a block stays together) or select the
-first N plannable units with `--first N`, include their recorded and
-replay-discovered prerequisites or start from a proved base with
-`--base BASE/manifest.json`, and run planning itself in a bounded memory scope.
-With a proved base, compose its E-rooted transition with the extension at the root
-using the §7.8 Replace driver and any required layer lifts, then audit the composed
-manifest with the strict verifier. A coverage record or base manifest alone supplies
-no unconditional proof. Inspect the selected declaration in the output manifest,
-because a strict plan can complete with exclusions.
+From the repository root, using the small PhaseA fixtures:
+
+```sh
+cargo build --release --bin vlean                                     # Build the seven-command CLI.
+v=target/release/vlean; f=tests/lean; d=target/phase-example
+mkdir -p "$d"
+"$v" plan "$f/PhaseBase.ndjson" --work-dir "$d/base.work"             # Inspect the batches and pin the planned root.
+"$v" prove "$f/PhaseBase.ndjson" --work-dir "$d/base.work" -o "$d/base.vlean"  # Prove the base from the empty accumulator.
+"$v" prove "$f/PhaseA.ndjson" --initial "$d/base.vlean" --work-dir "$d/ext.work" -o "$d/ext.vlean"  # Prove the extension conditional on the base.
+"$v" aggregate "$d/base.vlean" "$d/ext.vlean" -o "$d/closed.vlean"    # Discharge the base premises.
+"$v" open "$d/closed.vlean" useAxiom -o "$d/theorem.vclaim"          # Extract the theorem opening.
+"$v" hash useAxiom --export "$f/PhaseA.ndjson"                       # Compute its address independently.
+"$v" verify "$d/theorem.vclaim"                                      # Read the proven address, axiom bound and trust basis.
+"$v" comparator --config "$f/PhaseA.comparator.json" --challenge-from-export "$f/PhaseA.ndjson" --claim "$d/theorem.vclaim"  # Check the statement and permitted axioms.
+```
+
+All commands accept `--json`. With this flag the result is one UTF-8 JSON object followed by LF on stdout.
+Otherwise stdout carries the human result. Progress, child process output and diagnostics go to stderr. Exit 0
+means success, 1 means a rejected input, failed check or failed operation, 2 means bad invocation or inability
+to start (including an unreadable explicit input, an unusable output path, or a missing tool). Missing or invalid
+data discovered during checking, including an unresolved base or an absent required initial set, exits 1. Failed
+verification prints only `Result: rejected` or `{"result":"rejected"}` on stdout and the reason on stderr. Other
+failures leave stdout empty except for a completed planning report or comparator verdict. File-producing
+commands sync the staged file before atomically replacing the file named by `-o` (also `--output`) on success. An output aliasing an input, including a resolved base, is a bad invocation (2). Failure preserves the previous file.
+Repeatable `--base FILE` supplies a subtree source to any command that reads a layout, including references inside `--initial`. See “Layers and openings”
+below.
+
+#### Wire format (version 1)
+
+Publication (`.vlean`), claim (`.vclaim`) and declaration list (conventional suffix `.vlist`) share the reader
+and writer in the `vlean-verify` library. Dispatch on the header, independent of filename. Each line is one
+UTF-8 JSON object, terminated by LF. JSON whitespace and field order are free; digests commit to parsed values. Reject a byte order mark and CR before LF. The first is
+`{"k":"header","format":"vlean","version":1,"hash_version":3,"kind":K,"before":P,"after":R}`, where K is
+`"publication"`, `"claim"` or `"list"`. P and R are accumulator digests. Every digest is a string of 64
+lowercase hex digits: elements 0 through 7, each as eight big-endian hex digits with value below 2013265921.
+Integers use decimal digits only, without sign, fraction or exponent. IDs are unsigned 64-bit integers.
+Versions and tags take only the specified values, declaration header fields are below 2^30, and direction is 0 or 1. The remaining records have precisely the following fields.
+
+| Record | Fields after `k` | Meaning |
+|---|---|---|
+| `set` | `id`, `axioms` | Define a local axiom list. IDs start at 0 in definition order. |
+| `leaf` | `name,address,info,decl,set` | Display name (string), address and info digests, declaration opening, set ID. Push the section 6.5 leaf. |
+| `empty` | none | Push E. |
+| `base` | `root` | Push the referenced after root. |
+| `node` | none | Pop right, then left. Push node(left,right). |
+| `opening` | `address,info,decl,set,path` | One opened leaf with its local set ID and bottom-up path. |
+| `proof` | `codec,data` | Exactly one final join proof. |
+
+`decl` is a pair of outer hash preimages, address first, then interface. Each is `[tag,fields,payload]`, with arrays of
+header integers and payload digests in the ranges, arities and order of `docs/hashing.md` sections 2–5.
+Require a declaration pair (48/64, 49/65, 50/66, 51/67, 54/68–70 according to role, or 56/72), consistent shared
+fields (including type and universe count where shared), and recompute both digests, requiring equality with
+`address` and `info`. Tag 54 takes [role,i,j]: roles 0 (inductive) and 2 (recursor) require j = 0, while
+role 1 (constructor) takes its constructor index j. The info tags are respectively 68, 70 and 69. This distinguishes
+declaration leaves from section 8.14 judgment cores even in an assumption file. Digest-valued operands commit to
+the user's interpretation of types, blocks and other dependencies. The display name is a lookup hint. It
+supplies no evidence of their identity or soundness.
+
+A set definition precedes its first use. Axiom addresses strictly increase in limb order. Recompute the section
+6.4 set digest. Reject two definitions with equal axiom lists, unused definitions and dangling IDs. Each path step is
+`[direction,sibling]`, where 0 means the running value is the left child and 1 the right child. Native openings
+have no circuit depth limit. The proof codec is `"openvm-stark-v1"`: RFC 4648 standard padded base64, no
+whitespace, of the pinned backend's `Proof<SC>::encode_to_vec` bytes, decoded for verification under the locally generated J0 VK (the shared join frame). Require
+canonical base64 and exact consumption of the proof bytes when decoding. No keys come from the file.
+
+- **Publication.** After the header, read only set, leaf, empty, base and node records. Fold the postorder tree,
+  then read the final proof. Require a local leaf, exactly one stack result R and no underflow. Preserve
+  left/right order, empty subtrees and repeated leaves. At most one base record is allowed, for a nonempty left
+  child of the root. The base root need not equal the header's before root (after aggregation from E, P = E). A directly proved extension of
+  nonempty P uses base(P).
+- **Claim.** After the header, read one or more openings and their set definitions, then the proof. Each path
+  ends at R. At P = E ordinary verification needs only this file and the verifier’s local keys.
+- **List.** P must be E. Read leaf, empty, node and set records until EOF. Fold the postorder operations as
+  above, then take the canonical tree of `docs/hashing.md` section 7 over the remaining stack items in bottom-to-top order. A plain
+  sequence therefore hashes its leaves in file order, splitting at the largest power of two strictly below each
+  length, with E for zero leaves. Explicit nodes can preserve a planned batch layout. Require the computed root
+  to equal R. This represents trusted data and carries no proof or unresolved base.
+
+Reject unknown version, hash version, codec, kind, record, field, duplicate field (at any depth), missing field,
+wrong type or arity, noncanonical digest, invalid order, malformed tree, blank line, extra header, and data
+following the final proof. Never reduce malformed limbs modulo the field order. Use the same checks in planner
+and verifier. Check the library boundary with
+`cargo tree -p vlean-verify -e normal`. Its production graph must exclude `vlean-import`, `vlean-refcheck` and `vlean-plan`.
+
+**One-leaf examples.** The following are complete line sequences using string substitutions to fit a proof on
+the page. The example is `axiom baseP : Prop` (the first four lines of `tests/lean/PhaseA.ndjson`). E, L, A, I,
+N and T stand for these exact hex strings, in order:
+
+```text
+2172e2e8656e69711cc2878d1a197aae64e9e3f64a5f02705d24900619dce2a4
+04155ec228f7eb617547ade077fc6fa01fe325874867d88b1e88a49e5a13425f
+2a7f995b30aa5a75348f53796ddee7321cd2db943123d298463226445c806184
+11f33248111cb01930ab7b9329d24a1843373da118483f4d46d4dc95704cbf9c
+2ab2d45b430439b73ac1400e1275da8f2973ec365f4ac3fe58c3a4740b49fb70
+5cf0b76140001cc8528d1cbd2942ff1d5a67bec65a60a0996e8d72cc1ae8467a
+```
+
+B stands for the padded base64 of the final proof produced by proving that four-line export from E. The claim
+copies those exact bytes. In publication, claim and list order:
+
+```jsonl
+{"k":"header","format":"vlean","version":1,"hash_version":3,"kind":"publication","before":"E","after":"L"}
+{"k":"set","id":0,"axioms":["A"]}
+{"k":"leaf","name":"baseP","address":"A","info":"I","decl":[[48,[0],["N","T"]],[64,[0],["T"]]],"set":0}
+{"k":"proof","codec":"openvm-stark-v1","data":"B"}
+```
+
+```jsonl
+{"k":"header","format":"vlean","version":1,"hash_version":3,"kind":"claim","before":"E","after":"L"}
+{"k":"set","id":0,"axioms":["A"]}
+{"k":"opening","address":"A","info":"I","decl":[[48,[0],["N","T"]],[64,[0],["T"]]],"set":0,"path":[]}
+{"k":"proof","codec":"openvm-stark-v1","data":"B"}
+```
+
+```jsonl
+{"k":"header","format":"vlean","version":1,"hash_version":3,"kind":"list","before":"E","after":"L"}
+{"k":"set","id":0,"axioms":["A"]}
+{"k":"leaf","name":"baseP","address":"A","info":"I","decl":[[48,[0],["N","T"]],[64,[0],["T"]]],"set":0}
+```
+
+#### Planning and proving
+
+`prove` requests every public declaration in the export, including imported declarations present there. A plain
+declaration is one unit; a block and all its public members are one unit. Inventory exclusions too, including
+unsafe, unsupported and unaddressable units. Malformed input is a file error. Fully expand the supplied
+initial layout (default E). Skip a unit only when all its public cores occur there. Equal names or theorem
+addresses with different interfaces or axiom bounds do not qualify. For a partially present block, admit the
+whole unit and export its missing members. An existing core supplies a prerequisite.
+
+Both commands automatically inventory, record and measure units, replay certificates, discover implicit imports
+and pack and replay budgeted batches as in section 7.8. Recording and coverage run in-process or through a hidden worker of the same
+executable. The commands have no script runtime dependency. Users supply neither coverage records nor certificates. Only strict selection is reachable. Report every
+excluded unit, its members and reason, including exclusions propagated to dependents with missing prerequisites.
+No exclusion ever creates a premise. With exclusions `prove` fails before publishing unless `--partial` is
+given. In partial mode, isolate reproducible unit failures, exclude them and their dependents, replan from the
+original base and prove the remainder. Successful partial publication exits 0 and reports all exclusions. Exclusions name unsupported or unaddressable inputs, kernel or declaration replay rejections, per-unit row or memory limits, reproducible singleton K failures, or missing prerequisites. A `replay-reject: reference-check` exclusion means the recorder could not produce a certificate the reference checker accepts for that declaration. This describes vlean’s coverage and makes no judgment about the declaration in Lean. Internal errors abort planning. Without `--partial` the first failed K batch stops proving. An unavailable worker, an operating-system resource failure or a failed memory preflight fails the operation. With zero new batches there is no proof to publish
+(section 7.8); `prove` exits 1, including with `--partial`.
+
+Planning options are `--rows N` (rule rows per physical K batch, default 250000), `--memory-mib N` (K worker
+limit, default 10240), and `--work-dir DIR` (default `EXPORT.work`, appending the suffix to the input path).
+Budgets are positive. Memory below the fixed K floor (1807 MiB, 1700 MiB plus a planning reserve of 1,000,000 cells at 112 bytes each) or above physical memory is a startup error (2). For a split declaration, each piece’s estimate uses its measured padded cell count and can fall below the planning floor. Lock the work directory during updates. A busy work directory exits 1. Bind the plan and recording cache to the export
+content, base tree, budgets and software/key versions. Rerunning resumes by validating boundaries, certificates,
+paths, roots and proofs as in section 7.8, regenerating stale or missing work. Use the same executable for
+internal workers. `plan` stops before STARK proving. Only a plan with no exclusions writes its fully expanded
+after layout to `DIR/after.vlist`. A changed planning configuration moves the old pin to `previous-after.vlist` and reports its replacement, even when exclusions prevent a new pin. In a work directory holding such a plan, `prove` produces exactly that
+root or fails without replanning. A publication built on a nonempty list stays conditional until aggregation
+with the proof from E of the initial layer.
+
+Both commands report before/after roots, covered, skipped and excluded units, and the ordered physical batches
+with their members, rule rows and estimated MiB. In JSON use `{before,after,covered,skipped,excluded,batches}`,
+where a block’s unit name is its first inductive type’s name in export order. Covered and skipped are arrays of unit names, excluded entries are `{unit,members,reason}` and batches are
+`{members,rows,memory_mib}`. A completed dry run exits 0 even with exclusions or zero batches. On exclusion or
+zero-batch refusal `prove` prints this report and exits 1.
+
+#### Layers and openings
+
+Let X be the canonical tree over logical batch roots, each the canonical tree of declaration leaves in export
+order within that batch. From E, `prove` writes E → X. From M ≠ E it writes M → node(M,X), retaining M as one
+left subtree and storing only base(M), its own leaves, sets, shape and proof. It needs all initial leaves. The reader checks the initial publication’s wire framing and base64 spelling without decoding its proof bytes. This is section 7.5's anchored extension. Circuit import and anchor paths must fit 256 levels.
+
+Resolve a base by its after root among explicit files first, then sibling `.vlean` and `.vlist` files of the
+referring file, in filename order. Check candidate kind and recomputed after root; fully expand recursively when
+initial leaves, deep openings or an audit require them. Reject unresolved or cyclic references when expansion is
+required. Equal-root files may have different proof histories. Never select a proof by a filename or a display
+name.
+
+`aggregate` authenticates both final join proofs under the local pins, checks each declared root pair and
+layout, and requires FIRST.after = SECOND.before. Apply unary empty-path Replace lifts to the lower layer until
+child layer flags match, then binary empty-path Replace (section 7.5 Extend). Verify the result at FIRST.before →
+SECOND.after before writing it. Copy SECOND's after layout, including its base reference, with the composed proof and new
+before root. Resolve its retained base chain using `--base` files, FIRST and then siblings, and reject an output that aliases any resolved layer. Refuse an existing busy work directory before parsing either publication. Resolve output conflicts before creating a work directory and hold the lock throughout authentication and proving. Cache intermediate proofs under `PUB.work` (or `--work-dir`), keyed by both input proofs. Authenticate cached results before reuse. Even an E-rooted aggregate keeps that base reference. The base's leaves and proof do not recur in
+the file. General subtree embedding and user-directed rearrangement are outside version 1. Internal pruning of
+split batches follows section 8.14.
+
+`open` copies the publication proof and roots, checks the layout and emits the selected openings in argument
+order, interning just their sets. SELECTOR is a display name, `address=H`, or `core=H`. Search the newest layer first,
+resolving its base only for a miss; repeat per layer. Within the first matching layer require one distinct core
+(otherwise request its core), choosing the first left-to-right occurrence of that core. Append the path above
+each resolved base to its local path. Missing selectors fail. Opening a new entry needs only the top file. A
+claim from an aggregate inherits its composed before root. Both `aggregate` and `open` print the output path, or
+`{file,before,after}` as JSON.
+
+#### What verification establishes
+
+1. Parse the claim, supplied initial data and options under the format rules. For each opening check the declaration preimages, hash its sorted axiom list, core and leaf, and fold its directed path to the declared after root.
+2. For E accept the empty accumulator. If an initial file was supplied require its fully expanded root to equal
+   E as well. For P ≠ E require `--initial` naming a publication or list. Expand and hash every initial leaf
+   occurrence, set and branch, compare the result to P and retain all premises. A missing file argument, opaque
+   subtree or mismatch rejects. An initial publication supplies trusted interfaces and bounds even when it
+   carries a proof. The verifier checks the committed digests without interpreting initial leaves against an
+   export. Their meaning is whatever the consumer established, for example by independently running `vlean hash`.
+3. In strict mode, audit the complete publication against the supplied export as described below.
+4. Generate the local K, L, J0 and J pins, decode the final proof, check its allowed profile, public-value
+   layout, commitment/pre-hash pairs and cached commitment, and natively verify its STARK as in section 10.7.
+   Match both authenticated public roots to the header.
+5. Require every requested `--address` among these openings. When any
+   `--allow-axiom` is given, every opening's bound must be a subset of the supplied addresses. `--no-axioms`
+   selects an explicitly empty allowlist and conflicts with `--allow-axiom`. Without either option report the
+   bounds unfiltered.
+
+Under sections 5.2–5.5 and 7.4, from E each opened declaration in the consumer's interpretation satisfies
+section 5.1: its addressed environment is accepted by the reference theory, its interface is sound, and its
+dependencies use only axioms in the exhibited bound. For a theorem some proof of that statement exists within
+the bound. P ≠ E gives this same conclusion **conditional on every listed initial core being valid in the same
+interpretation**, including its interface and axiom bound. The opened core may itself be a premise. Verification
+does not identify a particular proof term, establish minimal axiom use, or validate the meaning of
+publisher-chosen addresses. Compare against addresses computed independently with `vlean hash`; for an
+interface-specific claim also compare the info digest in the JSON result.
+
+Human success output is exactly the following lines, replacing braces with values. For P ≠ E replace the first
+line with `Initial: {N} trusted declarations ({P})` and the last with
+`Result: accepted (conditional on {N} trusted declarations)`. N counts leaf occurrences. If any trusted
+axiom leaf (tag 48) omits its own address from its bound, print `Trusted axioms missing self: [{addresses}]`
+immediately after the Initial line. List every such occurrence in tree order. These premises can hide axioms from derived bounds. Repeat the Proven line for each
+opening in claim order; brackets contain comma-separated addresses, with no spaces, and can be empty.
+
+```text
+Initial: empty accumulator ({P})
+Proven root: {R}
+Proven: {address} axioms=[{addresses}]{premise_suffix}
+Result: accepted
+```
+
+JSON success is `{"result":"accepted","conditional":C,"before":P,"after":R,"initial":S,"assumed_axioms_missing_self":A,"proven":O}`. C is true exactly when P differs from E. A lists the addresses of trusted axioms missing themselves, in the same order as the human report. S is
+`{"basis":"empty","trusted":[]}` or `{"basis":"trusted","trusted":[...]}`. Trusted entries (left-to-right, all
+occurrences) and O (all openings in claim order) contain `{address,info,axioms}` with the actual address lists.
+Each opening also has a boolean `premise`. When its full core occurs in the initial set, the human suffix is ` (trusted premise)`; otherwise it is empty.
+The proof of a claim authenticates membership. `--strict-publication PUB --export FILE` additionally requires P
+= E, the same proof bytes and roots in PUB, resolves its entire tree, and recomputes each address and info from
+the consumer's export before folding every declaration leaf to R (section 8.14). Reject any unmatched interface,
+judgment or unexpanded subtree. This mode excludes `--initial`. Address and axiom requirements apply only to the claim openings.
+Strict success prints the same empty-accumulator success lines shown above.
+
+#### Hashing and comparison with a challenge
+
+`hash` resolves NAME in a kernel export, or runs `lake build +MOD` in the given project (default current
+directory, requiring an existing `lake-manifest.json`) then runs the selected toolchain's bundled `leanexport MOD -- NAME` in its Lake environment. Look up
+the exact exported name by components. Dots separate components. Unquoted ASCII decimal digits denote a numeric
+component of arbitrary size with no leading zero. Other nonempty unquoted components are strings and cannot contain guillemets.
+Enclose a string in `«…»` to include dots, use the empty string, or preserve digits as text (the closing `»`
+cannot occur inside). Thus `A.1`, `A.«1»` and `«A.1»` are distinct. Reject duplicate declarations
+and absent, ambiguous or unaddressable targets. Stdout is the address alone plus LF.
+JSON gives `{kind,address,info,axioms,core}`, with kind one of axiom, definition, theorem, opaque, inductive,
+constructor, recursor, quotient. Compute the section 6.4 list including proof dependencies when available; if
+the statement resolves but a theorem body or a proof dependency declaration is absent, axioms and core are null.
+The consumer-side resolver agrees with the importer on the address and info digest of all 59,979 declarations in the [pinned Init export](docs/reports/b4-checks.json).
+Consumer hashing traverses term, universe and declaration dependencies iteratively and rejects cycles. Intake in `vlean-export` rejects a dangling or forward name, level or expression table index in every table row and in the root references of every safe declaration, so only declaration dependencies can form a cycle; the resolver refuses an unsafe declaration, or a dangling reference in one, when it reaches it. The theorem tag, universe-parameter count, name digest
+and type digest (including the addressed statement closure) determine a theorem address. Keep Serde JSON’s arbitrary-precision feature unified across the workspace so numeric Lean name components above u64 remain exact. Replacing a challenge proof containing
+`sorry` leaves that address and info unchanged and may change the axiom bound.
+
+`comparator` uses the current project and Lean 4.36's `comparator.json` (or `--config FILE`). Require string
+challenge_module and solution_module, a nonempty theorem_names string array, and an explicit permitted_axioms
+string array (possibly empty). Treat null optional fields as omitted. Accept omitted or empty definition_names. Nonempty definition_names is an unsupported request (2).
+Require `solution_module` as a module name. Never read or build that module. Warn about unknown configuration keys on stderr. Unquoted numeric name components denote numeric Lean name components in vlean. Lake’s `String.toName` reads them as string components. Unsupported checker requests (nonempty external_kernels,
+enable_nanoda=true or `--paranoid`) are startup errors (2). The options `--solution-from-export` and `--inadvisably-no-sandbox` are unavailable. On every build report `Challenge build sandbox:
+disabled` on stderr.
+
+1. Validate configuration and required files/tools. For a build require the project's `lake-manifest.json`. A
+   missing or malformed configuration or inability to start exits 2.
+2. Build challenge_module and export the named theorems **and permitted axioms** in the project toolchain as for
+   `hash`. With `--challenge-from-export` use that export directly. Its correspondence with project source is a
+   premise. A started build or export that fails exits 1.
+3. Require each target to be a theorem and each allowed name to resolve to an axiom in that export. Compute
+   theorem address and info and the set of allowed axiom addresses locally.
+4. Verify the entire claim as above, requiring P = E. For every named theorem require an opening with that exact
+   address and info. Enforce the challenge allowlist on all openings, including the empty-list case. A missing or wrong-kind challenge declaration and any other rejection exit 1. Human acceptance lists each theorem name, address and opening axiom names before the verdict. Rejection identifies the failed check on stderr. Print `Result: accepted` or `Result: rejected`, or the single JSON field `result` with
+   that value. Acceptance exits 0.
+
+The verdict preserves kernel-level statement identity modulo section 6.2’s erasure of binder names, binder info,
+metadata and universe parameter names. Lake compares universe parameter names. Three requirements are stricter
+than Lake’s: every configured theorem needs an opening, the permitted list applies to every opening, and each
+permitted name must resolve to an axiom. The claim establishes the permitted-axiom upper bound under vlean’s
+pinned theory and assumptions. The solution source is never built or compared. Challenge configuration and
+build code run with the caller’s privileges.
 
 ### 10.11 Composition demonstrations
 
@@ -2568,7 +2802,7 @@ link against a stale duplicate root that reuses the validated K proof and certif
 duplicate base Rearrange removes. Attaching the closed stale-root proof and rearranging yields
 the same root as extending directly; a mixed before tree shows conditional composition on a
 single premise. The native verifier accepted every theorem opening, unconditional or conditional
-on its prescribed basis, and rejected a conditional proof without opt-in, an incorrect expected
+on its prescribed basis, and rejected a conditional proof under an unconditional policy, an incorrect expected
 root and an incorrect before tree
 ([demonstrations and consumer checks](docs/reports/s1-demonstrations.json)).
 
@@ -2673,8 +2907,8 @@ emitter retains the namespaces until the batch is materialized and restores
 the frozen boundary, temporary constants, names and scratch store on success
 or error. K's export selection permits private admissions. Section 7.8 gives
 the planner's whole-public-unit policy: the reference checker accepts a
-certificate that exports only part of a public block, so plan validation rejects
-that incomplete unit. An ordinary family whose constructor mentions a previously
+certificate that exports only part of a public block. Plan validation requires every
+missing public member, in admission order. An ordinary family whose constructor mentions a previously
 admitted nested type needs the published address while hashing its specification;
 replay seeds these claims before hashing the families and checks them at the
 publication rows, as K does.
@@ -2809,7 +3043,7 @@ Assume mode can treat an over-budget declaration with a missing prerequisite as 
 assumption. It attempts the cut only when the recording's imports are available. Strict
 mode excludes the dependent unit and introduces zero assumptions.
 
-**Partitioning a saved recording.** `vlean-plan cut-recorded` partitions a saved ordinary
+**Partitioning a saved recording.** The planner partitions a saved ordinary
 certificate along the premise providers of its admitting row. Small judgments and structural
 premises stay with their consumers. A later use of a judgment assigned to an earlier piece adds
 an export there and an authenticated rank-zero import at the use. A piece may export several
@@ -2820,7 +3054,7 @@ affected group and preserves its required outputs.
 Cuts cost more total work than the unsplit admission: on the two largest Init units the
 pieces use 1.49× and 1.365× the rows and 2.63× and 2.565× the padded cells, and across
 all oversized Init units about 1.28× and 1.91×
-([survey](docs/reports/judgment-split/g8/survey.md)). `vlean-plan cut-floor` prices the
+([survey](docs/reports/judgment-split/g8/survey.md)). The planner prices the
 mandatory row and expression cones of a fixed recorded provider graph; for those two
 units K needs at least 3,781 and 3,453 MiB, but search failures at a given budget do not
 establish a minimum machine size
@@ -2884,11 +3118,12 @@ rows and 6,909 lets with `nondep: true`. Of 58,547 declarations, 4,754 violated 
 rule. The default export had no metadata rows or true flags.
 
 The importer and tracer size some tables by the greatest ID, so a sufficiently sparse ID can
-cause allocation failure. Recursion on a name or universe level chain about 100,000 deep can exhaust
-the importer’s stack, while the tracer loads names and levels iteratively and its binary runs on a
-1 GiB stack. The verifier reader uses hash maps that accommodate sparse IDs, but
-storing the full spelling at each name row costs quadratic memory along a name chain. It recurses
-on expressions and levels with a similar stack limit. Genuine lean4export output for Init is far
+cause allocation failure. The importer recurses on name and universe level chains, and the tracer loads names
+and levels iteratively. Both run in `vlean`’s producer commands on a 128 MiB stack, which bounds that
+recursion and the recorder’s recursive term walks. The verifier reader uses hash maps that accommodate sparse IDs, but
+storing the full spelling at each name row costs quadratic memory along a name chain; `plan` and `prove`
+also read the export with it. It traverses expressions, levels and declaration dependencies with explicit
+work lists, so their depth is bounded by memory rather than by the stack. Genuine lean4export output for Init is far
 from these limits.
 
 The design relies on the following properties of the pinned exports.
@@ -2896,8 +3131,7 @@ The design relies on the following properties of the pinned exports.
 1. **Axiom sets.** Every export has exactly nine distinct axiom sets, over the four axioms
    `propext`, `Quot.sound`, `Classical.choice`, and `sorryAx` (the last only in its own set).
    On sampled theorems of Mathlib and `Lean`, the importer's sets agree with an exact
-   reachability computation in Lean that follows `CollectAxioms`' edges
-   (`crates/vlean-import/scripts/check_axioms.py`). They differ from `#print axioms` once
+   reachability computation in Lean that follows `CollectAxioms`' edges. They differ from `#print axioms` once
    (`Float32.ofModel.inj`), where `#print axioms` is wrong: its cache records an inductive's
    axioms while one of its constructors is still being processed, so the inductive's set misses
    that constructor's axioms. vlean's set is the correct one for the rule of section 6.4.
@@ -3204,10 +3438,7 @@ other bad declarations, other forgeries, and kernel checks not listed are untest
 
 ### 11.11 Coverage harness
 
-`vlean-coverage` is an untrusted driver that classifies every admission unit of an export; its
-unit records are the planner's input. Resource-limit outcomes depend on the caps and on machine
-load: a live-row cap bounds recording and a deadline bounds search, and either can precede a
-smaller successful derivation.
+`vlean plan` and `vlean prove` use the coverage library to record and replay admission units. A live-row cap bounds recording and can precede a smaller successful derivation.
 
 **Mathlib coverage.** The Mathlib native survey predates the name-admission restrictions in section 8.10 and the export erasure checks in hashing section 4.
 It accepted all 739,452 declarations with opaque theorems and zero theorem unfolds (`docs/reports/coverage-mathlib-native.json`). On
@@ -3422,7 +3653,7 @@ collision need be found.
 
 For strict publication, verify the checks of section 8.14 ("Publication"): the
 entire leaf layout against the consumer's declaration export, both computation
-roots against the policy and proof, and the initial E basis. Audit the
+roots against the authenticated proof and file header, and the initial E basis. Audit the
 conditional verifier separately with a closed prior proof and an explicitly
 interpreted declaration-only assumption tree.
 

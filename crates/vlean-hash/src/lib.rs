@@ -104,6 +104,9 @@ pub enum HashError {
 
 impl std::fmt::Display for HashError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if let Self::BadNatLiteral(value) = self {
+            return write!(f, "invalid natural number literal {value:?}");
+        }
         write!(f, "{self:?}")
     }
 }

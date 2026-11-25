@@ -176,6 +176,17 @@ fn verify_theorem(
     Ok(())
 }
 
+/// Authenticate a transition before interpreting the caller's trust premises.
+pub fn verify_claimed_roots(
+    j0: &JoinKey,
+    j: &JoinKey,
+    proof: &Proof<SC>,
+    before: Digest,
+    after: Digest,
+) -> Result<()> {
+    verify_transition(j0, j, proof, &generated_pins(j0, j)?, before, after)
+}
+
 fn verify_transition(
     j0: &JoinKey,
     j: &JoinKey,

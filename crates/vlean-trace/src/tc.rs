@@ -117,35 +117,10 @@ pub struct Stats {
     pub unfolded_constants: std::collections::BTreeSet<N>,
 }
 
-/// Collect a declaration's decision-phase events across all its type checkers.
-#[cfg(feature = "census-metrics")]
-pub mod census {
-    use std::{cell::RefCell, collections::BTreeMap};
-
-    type Counts = BTreeMap<&'static str, u64>;
-    thread_local! { static COUNTS: RefCell<Option<Counts>> = const { RefCell::new(None) }; }
-
-    pub(crate) fn bump(kind: &'static str) {
-        COUNTS.with_borrow_mut(|counts| {
-            if let Some(counts) = counts {
-                *counts.entry(kind).or_default() += 1;
-            }
-        });
-    }
-
-    pub fn count<T>(f: impl FnOnce() -> T) -> (T, Counts) {
-        COUNTS.set(Some(Counts::new()));
-        let result = f();
-        (result, COUNTS.take().unwrap())
-    }
-}
-
 impl Stats {
     pub fn bump(&mut self, k: &'static str) {
         #[cfg(feature = "recorder-metrics")]
         crate::emission::metrics::update(|m| m.native_events += 1);
-        #[cfg(feature = "census-metrics")]
-        census::bump(k);
         crate::fragment::observe_kernel_step(k);
         *self.counts.entry(k).or_default() += 1;
     }
@@ -737,8 +712,6 @@ impl<'a> TypeChecker<'a> {
         if self.env.store.has_loose_bvars(e) {
             return err("type checker does not support loose bound variables");
         }
-        #[cfg(feature = "census-metrics")]
-        census::bump("k_infer_call");
         if let Some(&r) = self.infer_cache[infer_only as usize].get(&e) {
             #[cfg(feature = "recorder-metrics")]
             crate::emission::metrics::update(|m| m.cache_hits.infer += 1);
@@ -1168,8 +1141,6 @@ impl<'a> TypeChecker<'a> {
     }
 
     pub fn whnf_core(&mut self, e: E, cheap_rec: bool, cheap_proj: bool) -> R<E> {
-        #[cfg(feature = "census-metrics")]
-        census::bump("k_whnf_core_call");
         if self.recording.is_some() {
             return self.record_scoped(&[e], &[], |r, tc| {
                 let expected = tc.whnf_core(e, cheap_rec, cheap_proj)?;
@@ -1471,8 +1442,6 @@ impl<'a> TypeChecker<'a> {
     }
 
     pub fn whnf(&mut self, e: E) -> R<E> {
-        #[cfg(feature = "census-metrics")]
-        census::bump("k_whnf_call");
         if self.recording.is_some() {
             return self.record_scoped(&[e], &[], |r, tc| {
                 let expected = tc.whnf(e)?;
@@ -1942,8 +1911,6 @@ impl<'a> TypeChecker<'a> {
     }
 
     pub fn is_def_eq_core(&mut self, t: E, s: E) -> R<bool> {
-        #[cfg(feature = "census-metrics")]
-        census::bump("k_is_def_eq_core_call");
         if self.recording.is_some() {
             // Preserve the official port's decision; then record only its successful case.
             return self.record_scoped_bool(&[t, s], &[], |r, tc| {

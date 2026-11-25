@@ -1,8 +1,4 @@
-use std::{
-    collections::BTreeMap,
-    io::Write,
-    process::{Command, Stdio},
-};
+use std::collections::BTreeMap;
 use vlean_trace::{
     check_all, check_all_with_fragment_report,
     env::{ConstInfo, ConstKind, Declaration, Env, Hints, Prims, QuotKind, RecRule},
@@ -618,8 +614,7 @@ fn literal_expansion_and_nat_offset_comparison_counters_follow_execution() {
 }
 
 #[test]
-fn cli_writes_deterministic_report_and_keeps_kernel_failure_exit_status() {
-    let path = std::env::temp_dir().join(format!("vlean-fragment-{}.json", std::process::id()));
+fn report_preserves_kernel_rejection_and_declaration_order() {
     let fixture=concat!(
         "{\"meta\":{\"format\":{\"version\":\"3.1.0\"}}}\n",
         "{\"in\":1,\"str\":{\"pre\":0,\"str\":\"P\"}}\n",
@@ -628,93 +623,14 @@ fn cli_writes_deterministic_report_and_keeps_kernel_failure_exit_status() {
         "{\"ie\":0,\"sort\":0}\n",
         "{\"axiom\":{\"name\":1,\"levelParams\":[],\"type\":0,\"isUnsafe\":false}}\n",
         "{\"def\":{\"name\":2,\"levelParams\":[],\"type\":0,\"value\":0,\"safety\":\"safe\",\"hints\":\"abbrev\"}}\n");
-    let mut child = Command::new(env!("CARGO_BIN_EXE_vlean-trace"))
-        .args(["-", "--opaque-theorems", "--unsupported-report"])
-        .arg(&path)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(fixture.as_bytes())
-        .unwrap();
-    let output = child.wait_with_output().unwrap();
-    assert_eq!(
-        output.status.code(),
-        Some(1),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    let bytes = std::fs::read(&path).unwrap();
-    std::fs::remove_file(&path).unwrap();
+    let (mut env, decls) = vlean_trace::env::load(fixture.as_bytes()).unwrap();
+    let checked = check_all_with_fragment_report(&mut env, decls, opts());
+    assert_eq!(checked.failed.len(), 1);
+    let bytes = serde_json::to_vec(&checked.fragment.unwrap()).unwrap();
     let report: FragmentReport = serde_json::from_slice(&bytes).unwrap();
     assert_eq!(report.declarations[0].name, "P");
     assert_eq!(report.declarations[0].status, Status::Candidate);
     assert_eq!(report.declarations[1].status, Status::Rejected);
-    let invalid = Command::new(env!("CARGO_BIN_EXE_vlean-trace"))
-        .args(["--unsupported-report", "--opaque-theorems"])
-        .output()
-        .unwrap();
-    assert_eq!(invalid.status.code(), Some(2));
-
-    for args in [
-        vec!["--bogus"],
-        vec!["a", "b"],
-        vec!["--unsupported-report", "-"],
-    ] {
-        let invalid = Command::new(env!("CARGO_BIN_EXE_vlean-trace"))
-            .args(args)
-            .output()
-            .unwrap();
-        assert_eq!(invalid.status.code(), Some(2));
-    }
-    let missing = path.join("missing-parent").join("report.json");
-    let invalid = Command::new(env!("CARGO_BIN_EXE_vlean-trace"))
-        .arg("--unsupported-report")
-        .arg(missing)
-        // No valid export: report validation must happen before input loading.
-        .stdin(Stdio::null())
-        .output()
-        .unwrap();
-    assert_eq!(invalid.status.code(), Some(2));
-    let stderr = String::from_utf8_lossy(&invalid.stderr);
-    assert!(stderr.contains("cannot write fragment report"), "{stderr}");
-    assert!(!stderr.contains("loaded"));
-    assert!(!stderr.contains("panicked"));
-
-    // Pre-opening a report that aliases the input must not truncate the export.
-    std::fs::write(&path, fixture).unwrap();
-    let output = Command::new(env!("CARGO_BIN_EXE_vlean-trace"))
-        .arg(&path)
-        .arg("--unsupported-report")
-        .arg(&path)
-        .output()
-        .unwrap();
-    assert_eq!(output.status.code(), Some(1));
-    let report: FragmentReport = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
-    assert_eq!(report.declarations.len(), 2);
-    std::fs::remove_file(path).unwrap();
-
-    #[cfg(target_os = "linux")]
-    {
-        let output = Command::new(env!("CARGO_BIN_EXE_vlean-trace"))
-            .arg(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../../tests/lean/PhaseA.ndjson"
-            ))
-            .args(["--unsupported-report", "/dev/full"])
-            .stdin(Stdio::null())
-            .output()
-            .unwrap();
-        assert_eq!(output.status.code(), Some(2));
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        assert!(stderr.contains("cannot write fragment report"), "{stderr}");
-        assert!(!stderr.contains("panicked"));
-    }
 }
 
 #[test]

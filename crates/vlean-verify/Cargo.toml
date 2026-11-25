@@ -6,6 +6,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+base64 = "0.22.1"
 vlean-export = { path = "../vlean-export" }
 eyre.workspace = true
 sha2 = "0.10.9"

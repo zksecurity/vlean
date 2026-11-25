@@ -1,7 +1,5 @@
 //! Post-hoc partitioning of a checked ordinary admission. All returned pieces are replayed.
-mod floor;
 mod glue;
-pub use floor::mandatory_cost;
 mod partition;
 pub use partition::partition;
 mod stores;
@@ -500,9 +498,9 @@ fn split_measured(
             if let Some((i, region)) = smallest {
                 let (op, _) = d.materialize(i, &region)?;
                 let op_cost = measure(&op)?;
-                eyre::bail!("no feasible cut: smallest remaining producer row {i} ({}) with its prerequisites needs {} rule rows, {} padded cells; admitting {} needs {} rule rows, {} padded cells; budget {} rows / {} MiB",source.rules[i].rule,op_cost.rows,op_cost.padded_cells,source.rules[admitted].rule,cost.rows,cost.padded_cells,budget.rows,budget.memory_mib);
+                return Err(crate::select::BudgetLimit(format!("no feasible cut: smallest remaining producer row {i} ({}) with its prerequisites needs {} rule rows, {} padded cells; admitting {} needs {} rule rows, {} padded cells; budget {} rows / {} MiB",source.rules[i].rule,op_cost.rows,op_cost.padded_cells,source.rules[admitted].rule,cost.rows,cost.padded_cells,budget.rows,budget.memory_mib)).into());
             }
-            eyre::bail!("indivisible {} with complete declaration and local structural rows needs {} rule rows, {} padded cells; budget {} rows / {} MiB",source.rules[admitted].rule,cost.rows,cost.padded_cells,budget.rows,budget.memory_mib);
+            return Err(crate::select::BudgetLimit(format!("indivisible {} with complete declaration and local structural rows needs {} rule rows, {} padded cells; budget {} rows / {} MiB",source.rules[admitted].rule,cost.rows,cost.padded_cells,budget.rows,budget.memory_mib)).into());
         };
         pieces.push(piece);
         d.published.insert(i, core);

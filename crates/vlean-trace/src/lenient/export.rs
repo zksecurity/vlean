@@ -791,28 +791,20 @@ pub fn last_block_members(text: &str) -> Vec<String> {
     names
 }
 
-/// Emit a certificate selecting `exports` with `skip` in force, as `vlean-certify` would.
+/// Emit a certificate selecting `exports` with `skip` in force.
 pub fn certify(
     text: &str,
     exports: &[String],
     skip: &[Check],
 ) -> Result<vlean_cert::Certificate, String> {
-    let mut source = vlean_import::Import::new();
-    source
-        .read(std::io::Cursor::new(text))
-        .map_err(|e| format!("import: {e}"))?;
-    let (env, decls) = env::load(std::io::Cursor::new(text))?;
+    let (env, decls, mut source) = env::load_with_import(std::io::Cursor::new(text))?;
     let boundary = Boundary::from_export(&env, &decls, &mut source).map_err(|e| e.0)?;
     with(skip, || emit_selected(env, decls, boundary, exports)).map_err(|e| e.0)
 }
 
 /// Emit a certificate outside any lenient scope (the default behaviour).
 pub fn certify_default(text: &str, exports: &[String]) -> Result<vlean_cert::Certificate, String> {
-    let mut source = vlean_import::Import::new();
-    source
-        .read(std::io::Cursor::new(text))
-        .map_err(|e| format!("import: {e}"))?;
-    let (env, decls) = env::load(std::io::Cursor::new(text))?;
+    let (env, decls, mut source) = env::load_with_import(std::io::Cursor::new(text))?;
     let boundary = Boundary::from_export(&env, &decls, &mut source).map_err(|e| e.0)?;
     emit_selected(env, decls, boundary, exports).map_err(|e| e.0)
 }

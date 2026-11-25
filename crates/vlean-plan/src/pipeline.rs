@@ -21,10 +21,10 @@ use vlean_hash as h;
 use vlean_join::{prehashed::Assumption, Before, Mode, Vk};
 use vlean_spike::{Engine, F, SC};
 
-fn load(run: &Path) -> Result<Plan> {
-    Ok(serde_json::from_reader(BufReader::new(File::open(
-        run.join("plan.json"),
-    )?))?)
+pub(crate) fn load(run: &Path) -> Result<Plan> {
+    let path = run.join("plan.json");
+    serde_json::from_reader(BufReader::new(vlean_verify::wire::open_input(&path)?))
+        .wrap_err_with(|| format!("read {path:?}"))
 }
 fn boundaries(plan: &Plan, i: usize) -> Result<(h::Digest, h::Digest)> {
     let b = &plan.batches[i];
@@ -74,18 +74,30 @@ pub(crate) fn publish(
     dest: &Path,
     f: impl FnOnce(&mut BufWriter<File>) -> Result<()>,
 ) -> Result<()> {
-    fs::create_dir_all(dest.parent().unwrap())?;
-    let tmp = dest.with_extension(format!("partial-{}", std::process::id()));
-    let mut w = BufWriter::new(File::create(&tmp)?);
-    f(&mut w)?;
-    w.flush()?;
+    fs::create_dir_all(dest.parent().unwrap())
+        .wrap_err_with(|| format!("create parent of {dest:?}"))?;
+    // Keep retries independent of abandoned temporary files.
+    let mut seq = 0;
+    let (tmp, file) = loop {
+        let tmp = dest.with_extension(format!("partial-{}-{seq}", std::process::id()));
+        match File::create_new(&tmp) {
+            Ok(file) => break (tmp, file),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => seq += 1,
+            Err(e) => return Err(e).wrap_err_with(|| format!("stage {dest:?}")),
+        }
+    };
+    let mut w = BufWriter::new(file);
+    f(&mut w).wrap_err_with(|| format!("write {dest:?}"))?;
+    w.flush().wrap_err_with(|| format!("flush {tmp:?}"))?;
+    w.get_ref()
+        .sync_all()
+        .wrap_err_with(|| format!("sync {tmp:?}"))?;
     drop(w);
-    fs::rename(tmp, dest)?;
-    Ok(())
+    fs::rename(&tmp, dest).wrap_err_with(|| format!("publish {dest:?}"))
 }
 fn read_cert(path: &Path) -> Result<Certificate> {
     Ok(Certificate::read(
-        BufReader::new(File::open(path)?),
+        BufReader::new(vlean_verify::wire::open_input(path)?),
         Format::Bincode,
         1 << 30,
     )?)
@@ -125,7 +137,10 @@ fn check_cert(plan: &Plan, i: usize, c: &Certificate) -> Result<()> {
     Ok(())
 }
 pub(crate) fn proof(vk: &Vk, p: &Path) -> Result<Proof<SC>> {
-    Ok(Proof::decode_from_bytes_using_vk(&vk.inner, &fs::read(p)?)?)
+    Ok(Proof::decode_from_bytes_using_vk(
+        &vk.inner,
+        &fs::read(p).wrap_err_with(|| format!("read {p:?}"))?,
+    )?)
 }
 fn ensure_proof(
     dest: &Path,
@@ -303,14 +318,6 @@ fn link(p: &Plan, run: &Path, i: usize, b: &Batch, dest: &Path) -> Result<bool> 
         },
     )
 }
-fn memory_recovery(b: &Batch) -> String {
-    match b.units.as_slice() {
-        [unit] => {
-            format!("repeat plan with --failed-unit {unit:?} to exclude every unit with this display name and, in strict mode, their dependents")
-        }
-        _ => "repeat plan with the same selection and a smaller --rows".into(),
-    }
-}
 
 fn check_source(src: &Source, p: &Plan, i: usize) -> Result<()> {
     if let Some(piece) = p.pieces.get(&i) {
@@ -324,6 +331,32 @@ fn check_source(src: &Source, p: &Plan, i: usize) -> Result<()> {
     } else {
         src.check_planned_exports(p, i)
     }
+}
+
+fn kernel_traces(
+    k: &vlean_circuit::KernelCircuit,
+    vk: &Vk,
+    cert: Certificate,
+    budget: crate::Budget,
+    batch: usize,
+) -> Result<vlean_spike::interactions::Traces> {
+    let start = Instant::now();
+    let traces = k.traces_owned(cert, vk).wrap_err(KernelFailure(batch))?;
+    if std::env::var_os("VLEAN_TRACE_TIMINGS").is_some() {
+        println!(
+            "{}",
+            serde_json::json!({"stage":"kernel_trace","index":batch,"trace_seconds":start.elapsed().as_secs_f64()})
+        );
+    }
+    let cells = traces
+        .iter()
+        .flatten()
+        .map(|t| t.matrix.values.len() as u64)
+        .sum();
+    budget.check_padded(cells).wrap_err(
+        "K memory preflight failed: run plan with a larger --memory-mib or a smaller --rows",
+    )?;
+    Ok(traces)
 }
 
 fn make_certificate(src: &mut Source, p: &Plan, run: &Path, i: usize, dest: &Path) -> Result<bool> {
@@ -353,13 +386,17 @@ fn uses_plan_memory(stage: &str) -> bool {
 }
 
 fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
+    if stage == "aggregate" {
+        return crate::publication::aggregate_worker(run);
+    }
     let plan = load(run)?;
     let p = &plan;
     if stage == "piece-certificates" {
         // The importer metadata and the plan are identical across spooled
         // pieces. Validate every occurrence sequence and statement in one
         // bounded process, dropping each witness before reading the next.
-        let src = Source::new(input)?;
+        let mut src = Source::new(input)?;
+        src.use_initial(&p.manifest)?;
         for (&j, piece) in &p.pieces {
             if piece.certificate.is_none() {
                 check_source(&src, p, j)?;
@@ -371,7 +408,11 @@ fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
     }
     let dest = path(p, run, stage, i)?;
     match stage {
-        "certificate" => make_certificate(&mut Source::new(input)?, p, run, i, &dest),
+        "certificate" => {
+            let mut src = Source::new(input)?;
+            src.use_initial(&p.manifest)?;
+            make_certificate(&mut src, p, run, i, &dest)
+        }
         "kernel" => {
             let k = vlean_circuit::KernelCircuit::new();
             let e = Engine::new(app_params_with_100_bits_security(24));
@@ -390,36 +431,19 @@ fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
                                 .is_some_and(|v| v == &b),
                         "K public commitments"
                     );
-                    stark(&vk, x)
+                    stark(&vk, x).wrap_err(KernelFailure(i))
                 },
                 || {
                     let cert = read_cert(&path(&plan, run, "certificate", i)?)?;
                     check_cert(&plan, i, &cert)?;
                     let budget = plan.budget;
-                    let recovery = memory_recovery(&plan.batches[i]);
+
                     // A large split plan embeds all other piece stores. Once
                     // this statement is checked, K only needs its own traces.
                     drop(plan);
-                    let start = Instant::now();
-                    let ts = k.traces_owned(cert, &vk)?;
-                    if std::env::var_os("VLEAN_TRACE_TIMINGS").is_some() {
-                        println!(
-                            "{}",
-                            serde_json::json!({"stage":"kernel_trace","index":i,
-                            "trace_seconds":start.elapsed().as_secs_f64()})
-                        );
-                    }
-                    let cells = ts
-                        .iter()
-                        .flatten()
-                        .map(|t| t.matrix.values.len() as u64)
-                        .sum();
-                    budget.check_padded(cells).wrap_err_with(|| {
-                        format!(
-                            "K memory preflight failed: {recovery} in this run directory, then run again"
-                        )
-                    })?;
+                    let ts = kernel_traces(&k, &vk, cert, budget, i)?;
                     vlean_spike::kernel::circuit::prove_owned(&e, &pk, ts)
+                        .wrap_err(KernelFailure(i))
                 },
             )
         }
@@ -521,14 +545,29 @@ fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
         _ => eyre::bail!("unknown stage"),
     }
 }
-fn lock_run(run: &Path) -> Result<File> {
+pub(crate) fn lock_run(run: &Path) -> Result<File> {
     fs::create_dir_all(run)?;
-    let lock = File::create(run.join("run.lock"))?;
-    lock.try_lock().wrap_err("run already active")?;
+    let lock = File::options()
+        .read(true)
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(run.join("run.lock"))?;
+    ensure!(
+        lock.metadata()?.is_file(),
+        "expected regular lock file {:?}",
+        run.join("run.lock")
+    );
+    lock.try_lock().wrap_err_with(|| {
+        format!("run already active in {run:?}; check for a surviving process")
+    })?;
     Ok(lock)
 }
 pub fn save_plan(run: &Path, plan: &Plan) -> Result<()> {
     let _lock = lock_run(run)?;
+    save_locked(run, plan)
+}
+pub(crate) fn save_locked(run: &Path, plan: &Plan) -> Result<()> {
     publish(&run.join("plan.json"), |w| {
         Ok(serde_json::to_writer(w, plan)?)
     })?;
@@ -636,7 +675,16 @@ fn paired_jobs(
                     .unwrap_or_else(|_| Err(eyre!("proof worker launcher panicked")));
                 match (left, right) {
                     (Err(left), Err(right)) => {
-                        Err(eyre!("both workers failed: {left:#}; {right:#}"))
+                        let message = eyre!("both workers failed: {left:#}; {right:#}");
+                        match (
+                            left.downcast_ref::<KernelFailure>(),
+                            right.downcast_ref::<KernelFailure>(),
+                        ) {
+                            (Some(failure), Some(_)) => {
+                                Err(message.wrap_err(KernelFailure(failure.0)))
+                            }
+                            _ => Err(message),
+                        }
                     }
                     (left, right) => left.and(right),
                 }
@@ -670,136 +718,268 @@ fn request_huge_pages(
 }
 
 pub fn execute(bin: &Path, input: &Path, run: &Path) -> Result<()> {
-    let _lock = lock_run(run)?;
-    let plan = load(run)?;
-    validate_plan(&plan)?;
-    // A plan is the durable source from which publication can resume after a partial write.
-    publish(&run.join("manifest.json"), |w| {
-        Ok(serde_json::to_writer(w, &plan.manifest)?)
-    })?;
-    let slice = worker_slice()?;
-    let machine = slice.as_ref().map(|(_, mib)| *mib);
-    let scope_mib = |kind: &str| {
-        if uses_plan_memory(kind) {
-            plan.budget.memory_mib
-        } else {
-            10240
+    let lock = lock_run(run)?;
+    Scopes::new(bin, input, run, &lock, false)?.execute()
+}
+
+/// Only trace construction, proving and native K proof verification can raise this.
+#[derive(Debug)]
+pub struct KernelFailure(pub usize);
+impl std::fmt::Display for KernelFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "K rejected the witness for batch {}", self.0)
+    }
+}
+impl std::error::Error for KernelFailure {}
+pub const KERNEL_FAILURE_EXIT: u8 = 71;
+
+#[derive(Debug)]
+pub struct WorkerStartup;
+impl std::fmt::Display for WorkerStartup {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("could not start systemd-run")
+    }
+}
+impl std::error::Error for WorkerStartup {}
+
+/// Scope mode execs the worker in the parent process's direct child.
+pub fn attach_worker() -> Result<()> {
+    let parent: libc::pid_t = std::env::var("VLEAN_WORKER_PARENT")
+        .wrap_err("internal worker must be started by vlean")?
+        .parse()?;
+    if unsafe { libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) } == -1 {
+        return Err(std::io::Error::last_os_error().into());
+    }
+    ensure!(unsafe { libc::getppid() } == parent, "worker parent exited");
+    use std::os::unix::fs::MetadataExt;
+    let exe = fs::metadata("/proc/self/exe")?;
+    let caller = fs::metadata(format!("/proc/{parent}/exe"))?;
+    ensure!(
+        (exe.dev(), exe.ino()) == (caller.dev(), caller.ino()),
+        "internal worker must be started by vlean"
+    );
+    Ok(())
+}
+
+// Relay live diagnostics and retain only their tail for a durable unit refusal.
+fn relay_diagnostics(reader: impl std::io::Read, mut output: impl Write) -> Result<String> {
+    use std::io::BufRead;
+    let mut reader = BufReader::new(reader);
+    const LIMIT: usize = 4096;
+    let mut tail = std::collections::VecDeque::with_capacity(LIMIT);
+    loop {
+        let chunk = reader.fill_buf()?;
+        if chunk.is_empty() {
+            break;
         }
-    };
-    let threads = std::env::var("RAYON_NUM_THREADS")
-        .ok()
-        .and_then(|s| s.parse::<usize>().ok())
-        .filter(|&n| n > 0)
-        .unwrap_or_else(|| std::thread::available_parallelism().map_or(1, usize::from));
-    let pair_threads = |kind: &str| {
-        machine
-            .filter(|&m| scope_mib(kind) <= m / 2 && threads >= 2)
-            .map(|_| threads)
-    };
-    let launch = |kind: &str, i: usize, threads: Option<usize>| -> Result<()> {
-        let mut scope = Command::new("systemd-run");
+        output.write_all(chunk)?;
+        let suffix = &chunk[chunk.len().saturating_sub(LIMIT)..];
+        tail.drain(..(tail.len() + suffix.len()).saturating_sub(LIMIT));
+        tail.extend(suffix);
+        let count = chunk.len();
+        reader.consume(count);
+    }
+    Ok(String::from_utf8_lossy(tail.make_contiguous())
+        .trim_end()
+        .to_string())
+}
+
+pub(crate) struct Scopes<'a> {
+    bin: &'a Path,
+    input: &'a Path,
+    run: &'a Path,
+    lock: &'a File,
+    diagnostics: bool,
+    slice: Option<(String, u64)>,
+}
+
+impl<'a> Scopes<'a> {
+    pub(crate) fn new(
+        bin: &'a Path,
+        input: &'a Path,
+        run: &'a Path,
+        lock: &'a File,
+        diagnostics: bool,
+    ) -> Result<Self> {
+        Ok(Self {
+            bin,
+            input,
+            run,
+            lock,
+            diagnostics,
+            slice: worker_slice()?,
+        })
+    }
+
+    pub(crate) fn launch(
+        &self,
+        kind: &str,
+        i: usize,
+        mib: u64,
+        batch_mib: Option<u64>,
+        threads: Option<usize>,
+    ) -> Result<()> {
+        let mut cmd = Command::new("systemd-run");
         if request_huge_pages(
             kind,
-            plan.batches.get(i).map(|b| b.estimate_mib),
+            batch_mib,
             std::env::var_os("GLIBC_TUNABLES").as_deref(),
         ) {
-            scope.env("GLIBC_TUNABLES", "glibc.malloc.hugetlb=1");
+            cmd.env("GLIBC_TUNABLES", "glibc.malloc.hugetlb=1");
         }
-        if let Some((name, _)) = &slice {
-            scope.arg(format!("--slice={name}"));
-            // The worker inherits the locked file description on stdin. An
-            // interrupted launcher cannot leave workers racing a resumed run.
-            scope.stdin(std::process::Stdio::from(_lock.try_clone()?));
+        if let Some((name, limit)) = &self.slice {
+            ensure!(
+                mib <= *limit,
+                "{kind} worker needs a {mib} MiB scope, exceeding the configured machine budget"
+            );
+            cmd.arg(format!("--slice={name}"));
         }
+        // Keep a resumed run out until an interrupted launcher's last worker exits.
+        cmd.stdin(std::process::Stdio::from(self.lock.try_clone()?));
         if let Some(threads) = threads {
-            scope.env("RAYON_NUM_THREADS", threads.to_string());
+            cmd.env("RAYON_NUM_THREADS", threads.to_string());
         }
-        let limit = scope_mib(kind);
-        ensure!(
-            machine.is_none_or(|m| limit <= m),
-            "{kind} worker needs a {limit} MiB scope, exceeding the configured machine budget"
-        );
-        let status = scope
+        cmd.env("VLEAN_WORKER_PARENT", std::process::id().to_string())
             .args([
                 "--scope",
                 "-q",
                 "-p",
-                &format!("MemoryMax={limit}M"),
+                &format!("MemoryMax={mib}M"),
                 "-p",
                 "MemorySwapMax=0",
             ])
-            .arg(bin)
+            .arg(self.bin)
             .arg("worker")
-            .arg(input)
-            .arg(run)
+            .arg(self.input)
+            .arg(self.run)
             .arg(kind)
             .arg(i.to_string())
-            .status()?;
-        if status.success() {
-            return Ok(());
+            .stdout(if self.diagnostics {
+                std::process::Stdio::from(std::io::stderr())
+            } else {
+                std::process::Stdio::inherit()
+            });
+        let (status, diagnostic) = if matches!(kind, "kernel" | "record") {
+            let mut child = cmd
+                .stderr(std::process::Stdio::piped())
+                .spawn()
+                .wrap_err(WorkerStartup)?;
+            let stderr = child.stderr.take().unwrap();
+            let log = if kind == "record" {
+                // The caller adds the original export path to the worker's error.
+                relay_diagnostics(stderr, std::io::sink())
+            } else {
+                relay_diagnostics(stderr, std::io::stderr())
+            };
+            (child.wait()?, log?)
+        } else {
+            (cmd.status().wrap_err(WorkerStartup)?, String::new())
+        };
+
+        if kind == "record" && !diagnostic.is_empty() {
+            if !status.success() {
+                return Err(eyre!(diagnostic));
+            }
+            eprintln!("{diagnostic}");
         }
-        if kind == "certificates" {
-            eyre::bail!("shared certificate job failed ({status})");
+        if kind == "kernel" && status.code() == Some(i32::from(KERNEL_FAILURE_EXIT)) {
+            return Err(eyre!("{kind} worker {i}: {status} {diagnostic}"))
+                .wrap_err(KernelFailure(i));
         }
-        if uses_plan_memory(kind) {
-            eyre::bail!("{kind} batch {i} failed ({status}). For a memory limit, {} in this run directory, then run again. Verified artifacts with matching statements can be reused", memory_recovery(&plan.batches[i]));
+        ensure!(status.success(), "{kind} worker {i} failed ({status})");
+        Ok(())
+    }
+
+    pub(crate) fn execute(&self) -> Result<()> {
+        let plan = load(self.run)?;
+        validate_plan(&plan)?;
+        let machine = self.slice.as_ref().map(|(_, mib)| *mib);
+        let scope_mib = |kind: &str| {
+            if uses_plan_memory(kind) {
+                plan.budget.memory_mib
+            } else {
+                10240
+            }
+        };
+        let threads = std::env::var("RAYON_NUM_THREADS")
+            .ok()
+            .and_then(|s| s.parse::<usize>().ok())
+            .filter(|&n| n > 0)
+            .unwrap_or_else(|| std::thread::available_parallelism().map_or(1, usize::from));
+        let pair_threads = |kind: &str| {
+            machine
+                .filter(|&m| scope_mib(kind) <= m / 2 && threads >= 2)
+                .map(|_| threads)
+        };
+        let launch = |kind: &str, i: usize, threads: Option<usize>| -> Result<()> {
+            self.launch(
+                kind,
+                i,
+                scope_mib(kind),
+                plan.batches.get(i).map(|b| b.estimate_mib),
+                threads,
+            )
+        };
+        let job = |kind: &str, i| launch(kind, i, None);
+        let spooled = |i| plan.pieces.get(&i).is_some_and(|p| p.certificate.is_none());
+        if let Some(first) = (0..plan.batches.len()).find(|&i| spooled(i)) {
+            job("piece-certificates", first)?;
         }
-        eyre::bail!(
-            "{kind} {i} failed ({status}), units {:?}",
-            plan.batches.get(i).map(|b| &b.units)
-        )
-    };
-    let job = |kind: &str, i| launch(kind, i, None);
-    let spooled = |i| plan.pieces.get(&i).is_some_and(|p| p.certificate.is_none());
-    if let Some(first) = (0..plan.batches.len()).find(|&i| spooled(i)) {
-        job("piece-certificates", first)?;
-    }
-    if plan.pieces.is_empty() {
-        ordinary_certificates(plan.batches.len(), job)?;
-    } else {
-        for i in (0..plan.batches.len()).filter(|&i| !spooled(i)) {
-            job("certificate", i)?;
+        if plan.pieces.is_empty() {
+            ordinary_certificates(plan.batches.len(), job)?;
+        } else {
+            for i in (0..plan.batches.len()).filter(|&i| !spooled(i)) {
+                job("certificate", i)?;
+            }
         }
-    }
-    let batches: Vec<_> = (0..plan.batches.len()).collect();
-    for stage in ["kernel", "link"] {
-        paired_jobs(&batches, pair_threads(stage), |i, threads| {
-            launch(stage, i, threads)
-        })?;
-    }
-    let first: Vec<_> = (0..plan.nodes.len())
-        .filter(|&i| ready_first_layer(&plan, i))
-        .collect();
-    if let Some(threads) = pair_threads("join") {
-        paired_jobs(&first, Some(threads), |i, threads| {
-            launch("join", i, threads)
-        })?;
-    }
-    for (i, node) in plan.nodes.iter().enumerate() {
-        if node.layer != 0 && (pair_threads("join").is_none() || !ready_first_layer(&plan, i)) {
-            job("join", i)?;
+        let batches: Vec<_> = (0..plan.batches.len()).collect();
+        for stage in ["kernel", "link"] {
+            paired_jobs(&batches, pair_threads(stage), |i, threads| {
+                launch(stage, i, threads)
+            })?;
         }
+        let first: Vec<_> = (0..plan.nodes.len())
+            .filter(|&i| ready_first_layer(&plan, i))
+            .collect();
+        if let Some(threads) = pair_threads("join") {
+            paired_jobs(&first, Some(threads), |i, threads| {
+                launch("join", i, threads)
+            })?;
+        }
+        for (i, node) in plan.nodes.iter().enumerate() {
+            if node.layer != 0 && (pair_threads("join").is_none() || !ready_first_layer(&plan, i)) {
+                job("join", i)?;
+            }
+        }
+        job("final", plan.nodes.len() - 1)
     }
-    job("final", plan.nodes.len() - 1)
 }
-pub fn timed_worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<()> {
+pub(crate) fn scope_directory() -> Result<PathBuf> {
     let cg = fs::read_to_string("/proc/self/cgroup")?;
     let group = cg
         .lines()
         .find_map(|l| l.strip_prefix("0::"))
         .ok_or_eyre("missing cgroup")?;
-    let dir = Path::new("/sys/fs/cgroup").join(group.trim_start_matches('/'));
-    let limit = fs::read_to_string(dir.join("memory.max"))?;
-    ensure!(
-        limit.trim().parse::<u64>().is_ok_and(|n| n
-            <= if uses_plan_memory(stage) {
-                load(run).map_or(0, |p| p.budget.memory_mib.saturating_mul(1 << 20))
-            } else {
-                10 << 30
-            })
-            && fs::read_to_string(dir.join("memory.swap.max"))?.trim() == "0",
-        "proof worker requires a swap-free scope within the stage budget"
-    );
+    Ok(Path::new("/sys/fs/cgroup").join(group.trim_start_matches('/')))
+}
+pub(crate) fn check_scope(dir: &Path, mib: u64) -> Result<()> {
+    let read = |name: &str| {
+        fs::read_to_string(dir.join(name)).wrap_err_with(|| format!("read {:?}", dir.join(name)))
+    };
+    let max = read("memory.max")?;
+    let swap = read("memory.swap.max")?;
+    ensure!(max.trim().parse::<u64>().is_ok_and(|n|n<=mib.saturating_mul(1<<20)) && swap.trim()=="0",
+            "worker {dir:?} requires memory <= {mib} MiB and no swap; found memory.max={} and memory.swap.max={}",max.trim(),swap.trim());
+    Ok(())
+}
+pub fn timed_worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<()> {
+    let dir = scope_directory()?;
+    let budget = if uses_plan_memory(stage) {
+        load(run)?.budget.memory_mib
+    } else {
+        10240
+    };
+    check_scope(&dir, budget)?;
     let mut start = Instant::now();
     let mut report = |stage: &str, i: usize, created: bool| -> Result<()> {
         let peak = fs::read_to_string(dir.join("memory.peak"))?
@@ -819,6 +999,7 @@ pub fn timed_worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<(
             "expected ordinary certificate batches"
         );
         let mut source = Source::new(input)?;
+        source.use_initial(&plan.manifest)?;
         for j in 0..plan.batches.len() {
             let dest = path(&plan, run, "certificate", j)?;
             let created =
@@ -838,6 +1019,33 @@ mod cut_plan {
     use super::*;
     use crate::{plan_selected, records, Budget, Selection};
 
+    #[test]
+    fn kernel_log_is_relayed_but_only_the_tail_is_saved() -> Result<()> {
+        let log = "first line\n".repeat(2000) + "trace rejection";
+        let mut out = vec![];
+        let tail = relay_diagnostics(log.as_bytes(), &mut out)?;
+        assert_eq!(out, log.as_bytes());
+        assert!(tail.ends_with("trace rejection") && tail.len() <= 4096);
+        Ok(())
+    }
+    #[test]
+    fn kernel_trace_rejection_and_memory_preflight_are_distinct() -> Result<()> {
+        let input = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/PhaseBase.ndjson");
+        let cert = Source::new(&input)?.emit(&[0], 256)?;
+        let k = vlean_circuit::KernelCircuit::new();
+        let (_, vk) = k.keygen(&Engine::new(app_params_with_100_bits_security(24)));
+        let budget = Budget {
+            rows: 256,
+            memory_mib: 256,
+        };
+        let mut broken = cert.clone();
+        broken.stores.expressions.rows[0].node.ax = u64::MAX;
+        let err = kernel_traces(&k, &vk, broken, budget, 7).expect_err("trace rejection");
+        assert_eq!(err.downcast_ref::<KernelFailure>().unwrap().0, 7);
+        let err = kernel_traces(&k, &vk, cert, budget, 7).expect_err("memory preflight");
+        assert!(!err.is::<KernelFailure>() && err.to_string().contains("--memory-mib"));
+        Ok(())
+    }
     #[test]
     fn huge_page_hint_follows_worker_size_and_respects_the_caller() {
         let limit = HUGE_PAGE_KERNEL_LIMIT_MIB;
@@ -874,6 +1082,22 @@ mod cut_plan {
         attempts.sort();
         assert_eq!(attempts, [(0, Some(3)), (1, Some(4))]);
         assert_eq!(error.to_string(), "worker failed");
+    }
+
+    #[test]
+    fn partial_recovery_requires_both_failed_workers_to_reject_the_witness() {
+        let rejected =
+            paired_jobs(&[3, 4], Some(2), |i, _| Err(KernelFailure(i).into())).unwrap_err();
+        assert_eq!(rejected.downcast_ref::<KernelFailure>().unwrap().0, 3);
+        for operational in [3, 4] {
+            let mixed = paired_jobs(&[3, 4], Some(2), |i, _| {
+                ensure!(i != operational, "worker killed");
+                Err(KernelFailure(i).into())
+            })
+            .unwrap_err();
+            assert!(!mixed.is::<KernelFailure>());
+            assert!(mixed.to_string().contains("worker killed"));
+        }
     }
 
     #[test]
