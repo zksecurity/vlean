@@ -25,7 +25,7 @@ struct Cli {
 enum Command {
     /// Prove the new declarations in a Lean kernel export.
     ///
-    /// Prove all new declarations in systemd memory scopes. Exit 0 on publication, 1 on refusal or failure, 2 for bad invocation or an unavailable input.
+    /// Recording and proving require Linux systemd memory scopes. Exit 0 on publication, 1 on refusal or failure, 2 for bad invocation or an unavailable input.
     #[command(after_help = "Example: vlean prove PhaseA.ndjson -o phase.vlean")]
     Prove {
         #[command(flatten)]
@@ -39,12 +39,12 @@ enum Command {
     },
     /// Preview coverage, exclusions and proof batches.
     ///
-    /// Plan all declarations. Exit 0 for a completed report, 1 on failure, 2 for bad invocation or an unavailable input.
+    /// Planning uses Linux systemd memory scopes. Exit 0 for a completed report, 1 on failure, 2 for bad invocation or an unavailable input.
     #[command(after_help = "Example: vlean plan PhaseA.ndjson")]
     Plan(Planning),
     /// Compose two adjacent publications into one proof.
     ///
-    /// Compose FIRST then SECOND. Exit 0 on publication, 1 for incompatible inputs or a failed check, 2 for bad invocation.
+    /// FIRST must end at the initial root of SECOND. Exit 0 on publication, 1 on incompatibility or failed checks, and 2 for bad arguments, unreadable input or unusable output (including a retained base).
     #[command(after_help = "Example: vlean aggregate base.vlean extension.vlean -o closed.vlean")]
     Aggregate {
         /// Publication ending at SECOND's initial root.
@@ -63,7 +63,7 @@ enum Command {
     },
     /// Extract a claim for selected declarations in a publication.
     ///
-    /// Open declarations by display name, address or core. Exit 0 on success, 1 on rejection, 2 for bad invocation or unavailable inputs.
+    /// Select by display name, address or core. Exit 0 on success, 1 on rejection, 2 for bad invocation or unavailable inputs.
     #[command(after_help = "Example: vlean open closed.vlean useAxiom -o theorem.vclaim")]
     Open {
         /// Publication containing the proof and newest declaration layer.
@@ -81,7 +81,7 @@ enum Command {
     },
     /// Compute a declaration address from an export or Lake module.
     ///
-    /// Compute a declaration address. Exit 0 on success, 1 on rejection, 2 for bad invocation or unavailable inputs.
+    /// Module input requires Lake on PATH and a project manifest. Exit 0 on success, 1 on rejection, 2 for bad invocation or unavailable inputs.
     #[command(after_help = "Example: vlean hash useAxiom --export PhaseA.ndjson")]
     Hash {
         /// For a name starting with a dash, put options first and pass -- NAME. Dot-separated components. Decimal digits denote a numeric component. Use «a.b» or «123» for a literal string component.
@@ -103,7 +103,7 @@ enum Command {
     },
     /// Verify a claim and report its axioms and trusted declarations.
     ///
-    /// Verify a claim. Exit 0 on acceptance (conditional with trusted initial declarations), 1 on rejection, 2 for bad invocation or unavailable inputs.
+    /// Supply the full initial layout for a conditional claim. Exit 0 on acceptance (conditional with trusted initial declarations), 1 on rejection, 2 for bad invocation or unavailable inputs.
     #[command(after_help = "Example: vlean verify theorem.vclaim")]
     Verify {
         /// Claim produced by vlean open.
