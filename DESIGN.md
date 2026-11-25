@@ -2440,383 +2440,120 @@ a three-item Rearrange) fit the original parameters. A chain of 257 consecutive 
 verified at saturated depth two, which exercises the absence of a depth bound (decision 74).
 [Per-AIR census, pins and chain record](docs/reports/b2-join.json)
 
-### 10.14 Planner, pipeline and verifier: implementation and measurements (B3)
+### 10.14 Planner, pipeline and verifier
 
-**Implementation.** `vlean-plan` reads the section 11.15 unit records and the
-pinned export through `vlean-import`. The input universe consists of addressed
-declarations of section 3.3. B3 packed consecutive simple declarations and gave
-each inductive family a separate batch. S2 packs any mixture of admission units
-that fit the budget, using the dependency order of section 7.8. Section 10.19
-gives the current budget, its calibration and the measured effect on `Init`.
-The historical B3 estimate for K in MiB was 1,700 + ceil(88 × (1,000,000 + 340 × rows) / 2²⁰).
-The fixed part covers the small K working set measured below. Per-AIR padding and
-the mix of rules determine actual usage. A swap-free cgroup enforces the budget
-during certificate emission and K proving. Recursive stages use a 10 GiB limit.
-
+`vlean-plan` reads the section 11.15 unit records and the pinned export through
+`vlean-import`. The input universe consists of addressed declarations of section 3.3.
 Coverage records match the export-file unit index and display name. An unindexed
 record can identify a unit by name when that spelling is unique in the export.
 The planner materializes and replays selected certificates before producing
 the roots. Singleton replay supplies implicit dependency edges for executable
-plans. After packing, replay checks the exact boundary and actual resource fit.
-Bisection preserves successful subgroups and checks their imports against
-earlier exports or the base. Estimate mode uses the importer's syntactic edges
-and measured singleton row counts. The manifest records the address, info and axiom bound of each base and assumed
-entry. The consumer supplies its declaration interpretation independently. Artifact keys for certificates and K proofs
-are the hex limbs of compress(import chain, K export root). Each staged output
-is checked under local definitions and published by rename. A run lock protects
-the plan and artifacts. The pipeline can recover the manifest from the durable
-plan and validates each existing artifact on resume.
+plans. After packing, replay checks the exact boundary and actual resource fit
+(section 10.19). Estimate mode uses the importer's syntactic edges and measured
+singleton row counts; actual replay can use implicit cores and gives the exact
+occurrence order, row sharing and batch splits. The manifest records the address,
+info and axiom bound of each base and assumed entry. The consumer supplies its
+declaration interpretation independently. Artifact keys for certificates and K
+proofs are the hex limbs of compress(import chain, K export root). Each staged
+output is checked under local definitions and published by rename. A run lock
+protects the plan and artifacts. The pipeline can recover the manifest from the
+durable plan and validates each existing artifact on resume. A swap-free cgroup
+enforces the budget during certificate emission and K proving. Recursive stages
+use a 10 GiB limit. Planning and execution reject a budget above physical machine
+memory. The host must supply Linux procfs, sufficient physical memory, a writable
+target, and working systemd cgroup v2 scopes with memory and swap accounting.
 
 **Trust model.** The proof producer controls the plan, opening, manifest and
 proof bytes. The consumer selects the expected root, supplies the kernel-level
 export, names the allowed axioms and selects the before-root evidence.
 `vlean-verify` hashes the selected statement and its address dependencies.
 Its production dependencies exclude the importer, reference checker and planner.
-The comparative interface test uses the importer as a dev dependency only.
-Serde JSON's arbitrary-precision number feature is unified across the workspace
-build so numeric Lean name components survive parsing exactly.
+The comparative interface test uses the importer as a dev dependency only; it
+checked both the address and the info digest of all 59,979 declarations addressed
+in the pinned Init export, including block members
+([pinned comparison](docs/reports/b4-checks.json)). Serde JSON's
+arbitrary-precision number feature is unified across the workspace build so
+numeric Lean name components survive parsing exactly.
 
-Join key generation constructs K from local circuit definitions, records its
-pin and builds L, J0 and the recursive fixed point. The root check derives the
-three recursive pins from those keys and identifies the allowed initialized
-pairs from the layer and depth. The inspection API compares both limb arrays
-of a supplied link's K pin with the recorded pair. The root check returns an
-`AuthenticatedRoots` value with the accepted before basis and both checked
-roots. Raw assumption triples and the opening trait on that token live under
-`vlean_join::prehashed`. The default `check_prehashed_opening` requires unconditional
-before evidence. Call `check_prehashed_opening_allow_assumptions` to accept an
-opening conditional on a supplied before tree whose root differs from E. The theorem verifier
-performs the export and allowlist checks itself and opens the verified after
-root. Results include the axiom upper bound by name, the policy, the computed
-statement digests, the conditional flag, the assumption-tree interpretation
-and its recomputed triples. The result records the before basis, the SHA-256 of
-a supplied prior proof, and the position of the opened theorem if it is an
-assumed triple. An assumed axiom whose asserted bound omits its own address
-is listed separately. These are explicit consumer premises under section 7.6.
-The historical flag `--require-unconditional` remains accepted.
-The CLI and the library method `verify` require an unconditional result by default.
-The explicit `--allow-conditional` flag and `verify_allow_assumptions` method accept
-a result resting on the supplied assumption tree.
+Key generation constructs K from local circuit definitions, records its pin and
+builds L, J0 and the recursive fixed point. The root check derives the three
+recursive pins from those keys and identifies the allowed initialized pairs from
+the layer and depth. The theorem verifier performs the export and allowlist checks
+itself and opens the verified after root. Results include the axiom upper bound by
+name, the policy, the computed statement digests, the conditional flag, the
+assumption-tree interpretation and its recomputed triples. The result records the
+before basis, the SHA-256 of a supplied prior proof, and the position of the opened
+theorem if it is an assumed triple. An assumed axiom whose asserted bound omits its
+own address is listed separately. These are explicit consumer premises under
+section 7.6. The verifier requires an unconditional result by default (an empty
+before tree or a closed prior proof). Accepting a result that rests on a supplied
+assumption tree whose root differs from E requires the explicit
+`--allow-conditional` flag or the `verify_allow_assumptions` method.
 
-**Historical Init dry runs at B3.** The 32- and 128-row budgets exercised the mechanics only.
-Their coverage counts do not measure coverage at realistic budgets. The 15 saved scans, their SHA-256 digests, per-reason counts,
-both roots, timings and peak RSS are in `docs/reports/b3-plan-init.json`.
-Each run accounts for 59,979 declarations. A binary join and a unary lift
-are counted separately. The depth counts edges from the final root. The four
-plans took 17.50, 25.29, 18.46 and 81.98 seconds in table order. Their peak
-RSS values were 684,680, 723,368, 684,484 and 724,100 KiB.
-
-| Mode | Row budget | K MiB | Batches / links | Covered | Excluded | Assumed | Depth | Max / median import | Max anchor | Binary joins | Lifts |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| strict | 32 | 2048 | 79 | 168 | 59,811 | 0 | 10 | 10 / 9 | 5 | 78 | 1 |
-| assume | 32 | 2048 | 562 | 761 | 0 | 59,218 | 17 | 17 / 17 | 9 | 561 | 1 |
-| strict | 128 | 4096 | 97 | 264 | 59,715 | 0 | 10 | 10 / 8 | 5 | 96 | 2 |
-| assume | 128 | 4096 | 2,715 | 3,935 | 0 | 56,044 | 17 | 17 / 17 | 11 | 2,714 | 1 |
-
-**Real proofs.** The per-job log, manifest, artifact sizes, resume, replan,
-consumer result and suite records are in [the B3 workflow record](docs/reports/b3-workflow.json). PhaseA has four batches containing 3, 1, 3 and 3 declarations.
-Their replayed rule-row counts are 33, 43, 70 and 26. They have 0, 1, 2 and 1
-imports. The library starts at E. Two J0 proofs and one J proof compose four L
-proofs. The fresh run spent 392.49 seconds in sequential jobs including native
-validation, before process-launch overhead. Peaks below are individual cgroup
-peaks in bytes. Sizes sum the encoded artifacts in each stage.
-
-| Stage | Count | Job seconds | Max scope bytes | Artifact bytes |
-|---|---:|---:|---:|---:|
-| Certificates | 4 | 0.012 | 1,564,672 | 40,601 |
-| K | 4 | 141.281 | 1,795,850,240 | 1,831,000 |
-| L | 4 | 114.503 | 3,712,323,584 | 1,893,144 |
-| J0 and J | 3 | 126.778 | 3,942,043,648 | 1,659,998 |
-| Final publication and check | 1 | 9.914 | 576,450,560 | 430,122 |
-
-With `tests/lean/PhaseA.ndjson`, the publication and the independent policy
-below, the native verifier authenticated `useAxiom` unconditionally from E.
-The axiom bound contained `baseP` and `baseProof`. Local key generation and
-verification took 10.33 seconds, peak RSS 567,568 KiB. The same right-half
-statement also verifies with a closed prior proof or the complete four-entry
-left assumption tree. Only the latter check reports those four premises.
-A separate replan used `throughLet` as a base entry and `--failed-unit throughDelta`.
-It accounted for eight new declarations, one exclusion and one base entry. Its first
-link had a new before root. Its original K artifact passed the scoped worker check
-with `created=false` in 0.258 seconds and a 40,955,904-byte peak.
-
-The final scoped package suite passed 12 tests with zero failures and zero ignored
-in 177.23 seconds. Its parent scope peaked at 1,127,522,304 bytes. The proof workers
-each run in their own scope. With join 4 moved out of the artifact slot, the 16
-resumed jobs took 96.61 seconds. Fifteen validated their existing output. Only
-join 4 was regenerated, in 48.75 seconds at a 3,941,117,952-byte scope peak.
-The final proof again authenticated the original root. Including the withheld
-copy, the two additional proof fixtures and the resume log, the run occupied
-7,323,460 bytes of files. These remeasurements replaced 95.42 s, 47.92 s and
-7,323,462 bytes, respectively, when the [raw workflow record](docs/reports/b3-workflow.json)
-was committed in `a9ce911`. The B3 test revalidated saved artifacts and withheld one
-join to exercise resume. The fresh B3 run is recorded separately. Section 10.17
-describes the isolated B5 test.
-
-**Historical B3 reproduction.** Use revision `65ee233` for the four dry-run counts above.
-Run from the checkout root with the saved Init export and coverage files identified in the report. The coverage inputs are read-only.
+**Commands.** Run from the repository root. Proof-generating runs need the cgroup
+scopes above; check available memory first. The example proves the checked-in
+PhaseA export from E and authenticates `useAxiom`.
 
 ```sh
-export CARGO_TARGET_DIR=/root/vlean/target CARGO_BUILD_JOBS=8 RAYON_NUM_THREADS=8
-export RUST_TEST_THREADS=2
-free -h
 cargo build --release -p vlean-plan -p vlean-verify
-mkdir -p target/b3
-python3 scripts/b3-plan-init.py > target/b3/reproduced.json
-
-run=target/b3/phase-a
 input=tests/lean/PhaseA.ndjson
-target/release/vlean-plan plan "$input" "$run" --strict --rows 80 --memory-mib 10240 \
+run=target/phase-a
+# Plan, then prove; `run` publishes manifest.json and final.proof in the run directory.
+target/release/vlean-plan plan "$input" "$run" --strict --rows 65 --memory-mib 10240 \
   --coverage crates/vlean-plan/tests/data/phase-a.ndjson
 target/release/vlean-plan run "$input" "$run"
-target/release/vlean-plan opening "$run/manifest.json" 2 2 >target/b3/useAxiom.opening.json
-cat >target/b3/useAxiom.policy.json <<'JSON'
-{"root":[1103410160,754519716,846784983,1589530754,572656352,1544477011,741687518,462599486],"theorem":[{"str":"useAxiom"}],"allowed_axioms":[[{"str":"baseP"}],[{"str":"baseProof"}]],"before":[]}
-JSON
-target/release/vlean-verify --require-unconditional "$input" target/b3/useAxiom.policy.json \
-  target/b3/useAxiom.opening.json "$run/final.proof"
-
-mv "$run/joins/4.proof" "$run/withheld-join.proof"
-target/release/vlean-plan run "$input" "$run" >"$run/resume.ndjson"
-cargo run --release -p vlean-join --example keys >target/b3/current-keys.json
-cmp target/b3/current-keys.json target/b2-record/verified-keys.json
+# Resume: rerunning validates existing artifacts and regenerates only missing ones.
+target/release/vlean-plan run "$input" "$run"
+# Opening for the entry at BATCH ENTRY of the manifest (or `base INDEX`).
+target/release/vlean-plan opening "$run/manifest.json" BATCH ENTRY >useAxiom.opening.json
+# The policy names the manifest's after_root, the theorem, the allowed axioms and
+# the before tree (empty for E), for example:
+# {"root":[...8 limbs...],"theorem":[{"str":"useAxiom"}],
+#  "allowed_axioms":[[{"str":"baseP"}],[{"str":"baseProof"}]],"before":[]}
+target/release/vlean-verify "$input" useAxiom.policy.json useAxiom.opening.json "$run/final.proof"
+target/release/vlean-verify --strict-publication "$run/manifest.json" \
+  "$input" useAxiom.policy.json useAxiom.opening.json "$run/final.proof"
 ```
 
-The keys example reproduced the complete B2 key report, including all 64 pin
-limbs. The historical inspection test rejected a separately generated K
-with a 15-bit range table. Section 10.15 records the B4 proof-level test.
-The real-proof workflow also checks a proof authenticated by a distinct transcript
-key, an L proof, an unaccepted before root, mismatched prior evidence, an address
-mismatch, an axiom digest mismatch, an axiom outside the allowlist and a path
-ending at a different root. The independent planner oracle builds the entire tree
-from the manifest, checks each intermediate root and both anchor folds, and opens
-every entry for one through nine batches with and without a base.
+`vlean-verify` also accepts `--allow-conditional` and an optional closed prior
+proof of the before root as a fifth argument. For a focused Init selection, name
+the required units with repeated `--name` (a block stays together) or select the
+first N plannable units with `--first N`, include their recorded and
+replay-discovered prerequisites or start from a proved base with
+`--base BASE/manifest.json`, and run planning itself in a bounded memory scope.
+With a proved base, compose its E-rooted transition with the extension at the root
+using the §7.8 Replace driver and any required layer lifts, then audit the composed
+manifest with the strict verifier. A coverage record or base manifest alone supplies
+no unconditional proof. Inspect the selected declaration in the output manifest,
+because a strict plan can complete with exclusions.
 
-**Review.** The B3 worker ran pair reviews of the verifier and publication format
-with Claude Opus 5.5. Their exchanges were not committed as review records.
-The coordinator’s [independent B3 review at `65ee233`](docs/reports/reviews/b3-planner-verifier.md)
-traces consumer inputs through root verification and theorem opening. Its measurement
-and API findings were addressed in B4 and B5 (sections 10.15 and 10.17).
+### 10.15 Composition demonstrations
 
-The acceptance commands use the build and Rayon settings above. Check available
-memory before starting either proof-generating suite. The systemd limits below
-apply separately to each invocation.
+Six strict demonstrations over the pinned `Init` export exercise each composition
+operation. Write A for the singleton leaf of `And.left`, B for `And.right`, C for
+`iff_iff_implies_and_implies` and N for the accumulator node. D1 publishes R0,
+E → R0, admitting Nat, And, False and Iff as four complete families and then
+Iff.mpr and Iff.mp. D2 and D3 link A and B independently against R0 and close each
+by extending the base proof. D4 composes E → T, T = N(N(R0,B),A), by binary Replace,
+with one copy of R0 in the manifest. D5 extends T with C. D6 builds the duplicate
+layout U = N(N(R0,A),N(R0,B)), links C against the stale root U reusing the
+validated K proof and certificate, and removes the duplicate R0 by Rearrange.
+Attaching the closed stale-root proof beside T and rearranging yields the same root
+as D5. The conditional proof of U → N(U,C) alone would need U to be reconstructed
+first. A mixed before tree N(E,A) shows conditional composition on a single premise.
+Under hashing v3 the native verifier checked 25 theorem openings: 15 unconditional
+and 10 conditional on their prescribed basis, every axiom bound empty. Five
+must-reject cases fail as expected: a conditional proof without opt-in, an incorrect
+expected root and an incorrect before tree exercise the verifier; an invalid
+`library_base` and an invalid explicit `after` tree exercise the untrusted manifest
+tool. [Demonstrations and consumer checks](docs/reports/s1-demonstrations.json).
 
-```sh
-cargo fmt --all -- --check
-cargo clippy --workspace --release --all-targets -- -D warnings
-free -h
-systemd-run --scope -q -p MemoryMax=10G -p MemorySwapMax=0 \
-  cargo test --release -p vlean-plan -p vlean-verify
-free -h
-systemd-run --scope -q -p MemoryMax=10G -p MemorySwapMax=0 \
-  cargo test --release --workspace
-```
-
-Format and release all-target Clippy with warnings denied passed. The release
-workspace suite passed 401 tests, with zero failures and one ignored external-data
-link measurement. It took 1,650.28 seconds with a 4,436,484,096-byte parent
-scope peak. The real Init join test took 959.23 seconds. The planner test binaries
-were refreshed before their workspace tests ran, and the separate package suite
-was repeated on the frozen sources.
-
-The historical step 14 sizing measurement in decision 63 uses a separate
-resource budget. Section 10.6 records that the 934,613- and 978,468-rule-row
-candidates reached 14 GiB during K proving. B3 ran within 10 GiB.
-
-### 10.15 Demonstrations (B4)
-
-This section records the v2 run. Section 10.18 repeats all six demonstrations under the v3 keys.
-
-**Planning.** The `estimate EXPORT DIR` command accepts the same coverage,
-budget, base and selection arguments as `plan`. It reads declaration groups
-and edges through the importer, combines saved row counts and outcome classes,
-and writes only statistics under `estimates`. It estimates one import per
-distinct external dependency core per batch. Assumption counts in estimate mode use
-the importer’s syntactic dependency edges. Actual replay can use implicit
-cores and gives the exact occurrence order, row sharing and batch splits.
-Use repeated `--name NAME` for selected units (a block stays together), or
-`--first N` for the first plannable units in export order. The remaining
-declarations follow the same strict or assume rules. Each run counts all
-59,979 addressed declarations. [Estimates, reason counts, paths, commands and timing model](docs/reports/b4-plan-init.json)
-
-| Mode | Row budget | Estimated batches | Estimated covered | Estimated excluded | Estimated assumptions | Estimated sequential proving hours |
-|---|---:|---:|---:|---:|---:|---:|
-| strict | 30,000 | 2,769 | 28,449 | 31,530 | 0 | 81.8 |
-| assume | 30,000 | 7,353 | 53,048 | 3,195 | 3,736 | 217.3 |
-| strict | 135,000 | 1,471 | 32,515 | 27,464 | 0 | 43.5 |
-| assume | 135,000 | 2,583 | 53,799 | 2,637 | 3,543 | 76.3 |
-| strict (optimistic) | 700,826 | 1,074 | 32,736 | 27,243 | 0 | 31.7 |
-| assume (optimistic) | 700,826 | 1,506 | 54,180 | 2,534 | 3,265 | 44.5 |
-
-**K budget.** The scan records lack per-AIR padded heights. The historical estimate in MiB was
-1,700 + ceil(0.0111 r) + ceil(0.010 max(0, r − 700,826)) for r rule rows.
-The small-certificate intercept is based on the B3 K runs. With this
-intercept, least squares on the five completed K table entries in section
-10.6 and the repeated 4650 measurement gives 0.01107 MiB per row. The
-mean absolute error after rounding the slope is 1,025 MiB; the largest
-error is an underestimate of 1,794 MiB at 437,979 rows. At 700,826 rows
-the estimate is 9,480 MiB and the observation was 7,831 MiB. This is
-the largest measured success within 10 GiB. Above that point the steeper
-slope respects both 14 GiB lower bounds from incomplete proofs. The
-rebased 158,759-row run reports cells and proof size without a K memory
-peak in section 10.6. Rule mix and padding prevent a guaranteed row
-cutoff. B5 adds min(1,800, ceil(0.0041 r)) MiB to the estimate used for
-packing. The reserve covers the largest completed underestimate, 1,794.28 MiB at
-437,979 rows, while preserving small-batch capacity. Units 4650 and 4014 had
-92.3M and 93.8M padded cells despite their very different row counts. At 700,826
-rows the estimate with the reserve is 11,280 MiB. The two largest-budget estimates
-above predate this reserve and are optimistic. Multi-unit packing has no measured
-upper bound. The K budget defaults to 10,240 MiB. Planning and execution reject
-a budget above physical machine memory.
-
-**Native checks.** The verifier retains the export's term rows in their compact
-serialized form and decodes terms reached by a statement. Its release comparison
-checked both the address and the info digest for all 59,979 declarations addressed
-by the importer in the pinned export, including block members. The test checks the
-file SHA-256 and took 43.71 seconds. Set `VLEAN_INIT_EXPORT` to supply the same
-file at another path. Both readers use `vlean-hash`; the comparison covers their
-mapping from export data into that encoding.
-
-The negative test widens K's range table to 17 bits, extends the honest range
-trace with zero lookup multiplicities and proves `id` with this key. It proves
-L over that proof and J0 over L, verifies the J0 STARK under the production J0
-key, then requires the native root check to return `root key pair at 1`.
-L's pre-hash agrees even though the recorded kernel pair differs. The production
-key tool reproduced the four pin pairs in the [section 10.13 key record](docs/reports/b2-join.json).
-[Native checks and pins](docs/reports/b4-checks.json)
-
-**Published proofs.** All selections are strict. Write A for the singleton leaf
-of `And.left`, B for `And.right`, C for `iff_iff_implies_and_implies` and
-N for the accumulator node. Each theorem check below used the pinned full
-`Init` export, an empty axiom allowlist and an opening computed from the
-publication manifest. The untrusted planner computes the opening, which the verifier folds
-against the authenticated after root. The consumer supplies the expected publication
-root and any before premises. The report includes expanded manifests, exact
-commands, proof sizes and digests, batch imports, job times and peaks, and
-the native verifier's output. [Demonstration records](docs/reports/b4-demos.json)
-
-| Demo | Publication and proved transition | CLI theorem checks |
-|---|---|---|
-| D1 | `R0`, E → R0. Five batches admit Nat, And, False and Iff as four complete families, then Iff.mpr and Iff.mp together. The batches have 26, 312, 4, 348 and 257 replayed rule rows. The last imports two earlier entries. All 14 entries are proved from E. | Iff.mp and Iff.mpr |
-| D2 | `A`, R0 → N(R0,A). Its 114-row batch imports two entries. Lift the published J0 to J and extend the base proof to give `Aclosed`, E → N(R0,A). | And.left with 14 explicit premises in A, then unconditionally in Aclosed |
-| D3 | `B`, R0 → N(R0,B). Its 117-row batch imports two entries. The plan, link and proofs consume R0 independently of A. Extending R0 with B also gives `Bclosed` for the duplicate example. | And.right conditionally in B and unconditionally in Bclosed |
-| D4 | `combined`, E → T, where T = N(N(R0,B),A). Binary Replace uses B's lifted conditional proof at the left child of Aclosed. The manifest contains one complete R0. | Iff.mp, And.left and And.right, each opened in combined |
-| D5 | `C`, T → N(T,C). Its 365-row batch imports Iff, And, Iff.intro, And.intro, Iff.mp, Iff.mpr, And.left and And.right. The last two open at R and LR, respectively, from T downwards. Lift and extend to give `finalC`, E → N(T,C). | iff_iff_implies_and_implies conditionally in C and unconditionally in finalC |
-| D6 | `duplicate`, E → U = N(N(R0,A),N(R0,B)). Attach Bclosed on an empty slot beside Aclosed. Link the C batch against U to give `stale`, U → N(U,C), reusing the validated K proof and certificate. Rearrange U using items R, LR, branch to give `dedup`, E → T. | Iff.mp in duplicate, the downstream theorem in stale, and And.right in dedup |
-
-For stale-root reuse, close the already linked proof against the retained
-proof of E → U. Attach the resulting `oldClosed` beside T, then Rearrange
-with L, RR, branch to keep T and C. The resulting `reused` proof authenticates
-the same root as `finalC`, with R0 occurring once. The CLI verified
-`iff_iff_implies_and_implies` unconditionally in both publications. This uses the earlier
-link proof over U through the closed branch. The run demonstrates attachment
-with the proof of the old root available. The conditional proof of U → N(U,C)
-alone would need U to be reconstructed first.
-
-| Demo | New proofs K / L / J0 / J | Sum of proof-job seconds | Largest observed peak GiB |
-|---|---|---:|---:|
-| D1 | 5 / 5 / 3 / 3 | 637.69 | 3.69 |
-| D2 | 1 / 1 / 1 / 2 | 189.65 | 3.49 |
-| D3 | 1 / 1 / 1 / 2 | 231.58 | 3.48 |
-| D4 | 0 / 0 / 0 / 1 | 28.77 | 1.44 |
-| D5 | 1 / 1 / 1 / 2 | 208.53 | 3.49 |
-| D6 | 0 / 1 / 1 / 8 | 364.87 | 3.48 |
-
-Pipeline measurements use each worker's scope peak. Standalone composition
-commands measure process peak RSS and elapsed time including key generation
-and native validation. The rows exclude certificate jobs, cached proof
-checks, final file publication and CLI theorem checks. A and later B each
-shared this 16-core host with R0. Each pipeline used eight Rayon threads. C shared the host
-with composition jobs. D6 also shared it with proof-generating package tests.
-The timings include this contention. These are small real
-selections. Whole-Init proving time, capacity for any particular large mixed
-batch, and concurrent production throughput remain unmeasured here.
-
-**A mixed before tree.** Put E and the single premise A under a branch. Embed
-Bclosed in the left slot to prove N(E,A) → T. Extend at the root with Clift
-to prove N(E,A) → N(T,C). The second manifest carries N(E,A) in `before`,
-T in `library_base` and the C batch at index 0. Each operation produced one J
-proof. Both were produced with the retained `target/b4/bin/vlean-plan` build
-made at `a57715f`, before the final replay build at `dbf5bde`. The 22.69 s
-and 26.77 s elapsed times and process peak RSS include local key generation
-and native validation. The package tests shared the machine during these runs.
-The separate consumer check opens And.right in the first publication
-and C in the second with only And.left as a premise.
-[Composition inputs and proof measurements](docs/reports/b4-demos.json) · [Consumer policies and replies](docs/reports/b4-reproduction.json)
-
-**Recheck the publications.** Run in Bash at the repository root. The policy
-files specify the chosen roots, theorem names and allowed axioms. For a
-conditional check the policy explicitly interprets each before leaf in the
-export. The report retains those premises. The command reconstructs the
-opening from the manifest each time. Build the release binaries from the revision
-under review. To reproduce the historical B4 executable selection, set
-`VLEAN_BIN_DIR=target/b4/final-bin`.
-
-```bash
-set -eu
-export CARGO_TARGET_DIR="$PWD/target" CARGO_BUILD_JOBS=8 RAYON_NUM_THREADS=8
-cargo build --release -p vlean-plan -p vlean-verify
-bin_dir=${VLEAN_BIN_DIR:-target/release}
-check() {
-    local dir=target/b4/$1 theorem=$2 batch=$3 entry=$4
-    shift 4
-    "$bin_dir/vlean-verify" "$@" target/c3-native-init.ndjson \
-        "$dir/$theorem.policy.json" \
-        <("$bin_dir/vlean-plan" opening "$dir/manifest.json" "$batch" "$entry") \
-        "$dir/final.proof"
-}
-check R0 Iff.mp 4 1
-check R0 Iff.mpr 4 0
-check A And.left 0 0 --allow-conditional
-check Aclosed And.left 5 0
-check B And.right 0 0 --allow-conditional
-check Bclosed And.right 5 0
-check combined Iff.mp 4 1
-check combined And.left 6 0
-check combined And.right 5 0
-check C iff_iff_implies_and_implies 0 0 --allow-conditional
-check finalC iff_iff_implies_and_implies 7 0
-check duplicate Iff.mp 4 1
-check stale iff_iff_implies_and_implies 0 0 --allow-conditional
-check dedup And.right 5 0
-check reused iff_iff_implies_and_implies 7 0
-```
-
-To recheck every publication, including the two mixed-base proofs, run
-`cargo build --release -p vlean-plan --example b4_roots` and
-`python3 scripts/b4-recheck.py`. The script uses the retained binaries in
-`target/b4/final-bin`, the pinned export, and each publication’s manifest
-and final proof. The expected-root calculator uses the importer, the planner’s
-batch partition and the stated tree shapes. Its roots are independent of the proof
-bytes. The separate reader comparison checked all 59,979 addressed declarations
-([pinned comparison](docs/reports/b4-checks.json)). The recheck constructs
-the premise trees from the selected declaration names. It writes the policies,
-openings and the verifier’s complete replies under `target/b4/consumer/`.
-Run `python3 scripts/b4-recheck.py --must-reject` on those files for the B4
-invalid-input checks. To repeat the plan and worker replay, pass a fresh output
-directory under `target/b4/` to `python3 scripts/b4-replay-workers.py`.
-The historical 15-command run at `96b3ce7` did not capture executable hashes.
-The retained final binaries identify the consumer and worker rechecks.
-
-**Acceptance.** The final release workspace suite passed 405 tests with zero
-failures and one ignored external-data link measurement. It took 1,707.85 s
-with eight Rayon threads, eight test threads and a swap-free 10 GiB scope.
-An earlier invocation shared the host with B4 reproductions and reached the
-1,796 s command limit. The final three-package run passed all 35 tests in
-1,254.44 s. Format and release all-target Clippy passed.
-[Acceptance records](docs/reports/b4-checks.json)
-
-**Review.** The B4 worker ran pair reviews of trusted changes, demonstration
-artifacts and reproductions with Claude Opus 5.5. Those exchanges were not committed
-as review records. The coordinator’s [independent demonstration review at `368d125`](docs/reports/reviews/b4-demonstrations.md)
-checked artifact hashes and traced the claims of 25 native checks. It did not build or run
-the retained executables. [Fixed-executable replays](docs/reports/b4-reproduction.json)
-
-Of the five B4 must-reject cases, 1–3 exercise the verifier (conditional proof without
-opt-in, incorrect expected root and incorrect before tree). Cases 2 and 3 report the
-same root mismatch. Cases 4 and 5 exercise the **untrusted manifest tool** on an
-invalid `library_base` and an invalid explicit `after` tree. [Recorded results](docs/reports/b4-reproduction.json)
+The alternative-kernel negative test widens K's range table to 17 bits, extends the
+honest range trace with zero lookup multiplicities and proves `id` with this key. It
+proves L over that proof and J0 over L, verifies the J0 STARK under the production
+J0 key, then requires the native root check to return `root key pair at 1`. L's
+pre-hash agrees even though the recorded kernel pair differs.
+[Native checks and pins](docs/reports/b4-checks.json).
 
 ### 10.16 Interface of the stock verifier that the argument relies on
 
@@ -2882,379 +2619,31 @@ AIR 3’s first cache has global index zero because AIRs 0 through 2 have no cac
    demand (0,0,0) also fixes the stock row’s `has_verifier_pvs` to zero
    (`vlean-link/src/air.rs:192–200`).
 
-### 10.17 Independent review of phase B (B5)
+### 10.17 Limits of the independent review
 
-The coordinator commissioned six initial read-only reviews by Claude Opus 5.5,
-independent of the workers’ pair reviews. The unedited reports were committed in
-`6d12eef`. The end-to-end review at `368d125` found no case of an accepted invalid
-statement. It traced Link, Replace and Rearrange, the finite child-key induction,
-public values and multiplicities, digest construction, and native verification
-from the consumer’s before evidence through the theorem opening. The B4 reviewer
-checked the recorded demonstration evidence at the same commit. The coordinator then
-commissioned a seventh independent review of the closing changes through `e86e607`
-and committed its unedited report in `e215252`.
+The independent soundness review of the recursion layer stopped at K's two public
+digests. It did not compare the verifier's export hashing with K, audit the stock
+GKR/LogUp internals or the native trace-height checks, run or read the tests in
+detail, or assess questions 20, 22 (binding) and 23. An independent closing review
+confirmed each of the five properties of section 10.16 against the pinned stock
+sources, including transcript binding of the pre-hash. The stock verifier's internal
+correctness and the cryptographic and recursive extraction assumptions remain
+premises. Review records are in `docs/reports/reviews/`
+([closing review](docs/reports/reviews/b5-closing.md)).
 
-| Independent record and reviewed commit | Findings and disposition |
-|---|---|
-| [B0 specification](docs/reports/reviews/b0-specification.md), `507786b` | Fixed bus offsets, live-row gating, witness types and authoritative inventories appear in 10.10–10.13 (`4e70d54`, `00d1d6b`, `2851d5d`). “Valid core” denotes validity of an exhibited triple (Appendix C and 8.11, clarified in `0e91c33`). Row 77 was confirmed (`460f832`). The coordinator’s go-ahead is historical provenance. The scope of row 75 beyond nodes is still the user’s question 21. |
-| [B1 link](docs/reports/reviews/b1-link.md), `4a05657` | Full byte/power domains, corrected fold-occurrence names, rerooted import paths, swapped accumulator children, nonzero fill intermediate and a real multi-level append in both directions were covered in `8872e11` and `5e86389`. B5 isolated the single rerooted occurrence from the end-row case in `69ed153`. A changed K cache is rejected at J0 in `f3f3d26`. Section 10.12 describes the oracle comparison and the mixed-node legacy join. |
-| [B2 joins](docs/reports/reviews/b2-join.md), `3dc21a2` | B3 removed caller-selected pins, recorded K at generation and bound openings to an authenticated token (`8ee0b82`). `668cc42` verifies the common-base, asymmetric-path and cycle proofs and checks changed Rearrange PVs and simultaneous mode bits. B5 added mixed child kinds and a genuinely reordered fixture frame (`1485f03`, `7de0d1f`). Frame equality compares metadata. Both DAGs are pinned and the self-rebuild checks VK bytes. The 257-lift example and 940-entry oracle have the coverage stated in 10.13. The shared double-path generator was factored in `2851d5d`. The B3 clarification in `668cc42` records the historical scope change and the row correspondence. |
-| [B3 planner and verifier](docs/reports/reviews/b3-planner-verifier.md), `65ee233` | B4 required explicit conditional opt-in (`d1cf107`), exercised an alternative K through the production root check (`7271d36`, `35f10dd`), and compared both export readers across pinned Init (`6651bc0`, `94afbb5`). B4 published the raw jobs, resume and replan, distinguished the small B3 mechanics run, recalibrated memory, estimated realistic budgets and narrowed assumption selection (`a9ce911`, `6d65a96`, `07942b6`). Section 5.4 names the local key definitions. The former test reused durable state between invocations. B5 isolates it (`872b196`). |
-| [B4 demonstrations](docs/reports/reviews/b4-demonstrations.md), `368d125` | `0e91c33` identifies the planner-produced openings and partition, importer-based expected roots, full-reader comparison, syntactic estimate dependencies, and manifest-only cases 4–5. It attributes the three updated B3 figures and distinguishes pair reviews from the six committed records. The mixed-base proof producer and consumer builds are identified in 10.15. The 25 checks include 15 unconditional and 10 conditional outcomes. Historical binary hashes identify retained files. B5 reruns the documented commands with current binaries. |
-| [B5 soundness](docs/reports/reviews/b5-soundness.md), `368d125` | Sections 5.3, 5.4, 10.11 and 10.16 trace the stock interface and key induction (`9532358`, `9a1bede`). Key generation enforces the common 100-bit bound on K. Section 8.13 gives its limiting term. No AIR or production pin changed. |
-| [B5 closing](docs/reports/reviews/b5-closing.md), `e86e607` | The reviewer found no soundness defect in trusted code and confirmed all five stock-interface properties. Commit `726d5d7` checks the compression provider against L and J0 lookups on eight inputs per key. Commit `a4ab7f7` documents the transcript-index chain and the child height premise in 10.16. This section corrects the review coverage and attributes the two acceptance runs. |
-| [S1 sponge hashing](docs/reports/reviews/s1-sponge.md), `345b4ed` | The independent reviewer checked the v3 premises, arithmetic and pins. Section 10.18 records the documentation and test findings. |
+### 10.18 Block openings in K
 
-**B4 planning evidence.** The row-only fit underestimated unit 4650 by 1,794.28 MiB.
-Commit `5a7186a` reserves memory in planning, checks host memory for new and loaded
-plans and marks the largest-budget historical estimates optimistic. Section 10.15 gives
-the data and reserve. Proving hours are sequential projections with a fixed K time per
-batch. A full mixed-batch Init run still lacks time and peak-memory measurements.
+For a block with m members the independent `block-type` opening requires m spec
+digests and m compressions. K shares a prefix table across occurrences with identical
+(u, params, count, member specs). Each distinct opening contributes m+1 live rows (the
+base and m absorptions), m recursive prefix lookups and one terminal prefix lookup per
+occurrence, so t openings of the same block perform m block compressions rather than
+t. Member-address compressions cost one per occurrence. A reusable block opening must
+bind (root,u,params,count), enforce exactly one increment per member spec and require
+its terminal index to equal count; the reference checker checks the same list length.
+`docs/rules.md` gives the streamed hash premise of every rule.
 
-**B5 implementation findings.** Commit `3f09b4b` enforces K’s VK-specific security floor, checks L’s own PV/cache layout,
-requires explicit conditional opening opt-in, removes the redundant local pre-hash
-comparison, documents the private join constructor behind the pin cache, and
-corrects the index argument. `b7377f7` enforces weight one on custom join interactions
-and weight zero on AIR 0’s consistency provision, whose row multiplicity is fixed.
-The negative test supplies a genuinely weaker K key. `32d6b0e` checks the native
-compression against the registered recursion AIR on three inputs. Section 10.16
-states the completeness condition for DAG public-variable nodes.
-
-**B5 pair reviews.** The worker’s pair reviews were not committed as records.
-Claude Opus 5.5 read `9532358` against the pinned stock
-sources. Its six findings concerned the native preamble citation and common main
-commitment, continuations AIRs and L’s receive, the compiled child frame, child
-arity, DAG PV coverage, and exact gating and transcript terminology. Commit
-`9a1bede` addresses all six. A separate read of `3f09b4b` covered K’s bound,
-layouts, weights and the opening API. Its compression comparison used only the
-stock executor. The registered-AIR compression test first appeared in `32d6b0e`. The stale descriptions of root
-authentication and the opening API, executor-only comparison, ambiguous “item”
-and inventory debug dump were corrected in `32d6b0e`. The code review overlooked
-the weight-zero consistency provision specified in 10.10. Commit `b7377f7` handles it.
-
-**Closing review coverage.** The independent reviewer read the cumulative changes from
-`368d125` through `e86e607`. These include the two pair-reviewed revisions above
-and the following commits, for which there is no separate pair-review record:
-
-- `6d12eef` archived the six earlier independent reports.
-- `5a7186a`, `b7377f7`, `1485f03`, `32d6b0e`, `7de0d1f`, `872b196` and
-  `69ed153` changed the planner, join checks and fixtures, compression test,
-  workflow isolation and import test.
-- `9a1bede`, `0e91c33`, `6406a0b`, `6f2e679`, `3f74b2d`, `5c7b1cb`,
-  `9401357`, `6e01dc1` and `e86e607` revised the argument and recorded the
-  review dispositions, workflow evidence, theorem checks and acceptance.
-
-**Workflow failure and reproduction.** A coordinator run at `368d125` stopped
-after 248 passing tests. The workflow failed after 22.65 s. The systemd journal shows
-one sequence of certificate, K and L workers 0–3, then join 4. It failed on the first
-pipeline run, before the test withheld the join for resume. The diagnostic’s
-`units None` comes from indexing the four batches with join node index 4.
-Worker stderr and its executable hash were unavailable.
-The systemd record for `run-p57878-i4264960.scope` at 04:35:33 UTC shows 4.242 s
-and a 549.8 MiB peak. The isolated rerun at `1485f03` passed in 178.87 s using
-the old shared artifacts. During a controlled recheck, replacing a private copy
-of the worker pathname with a failing executable during link 3 reproduced the
-exact parent error at join 4. Holding the old run lock instead failed at plan
-publication in 0.01 s with “run already active”. Neither reproduction identifies
-the original worker’s error. The temporary weight check corrected in `b7377f7`
-would also have failed during join key generation if that executable had been selected.
-
-The old test shared the plan, lock, manifests, certificates, K/L/join proofs, withheld
-join, and two auxiliary proofs. Cargo’s planner variable named a replaceable path in
-`target/release`. Both the test and the driver repeatedly launched by pathname.
-The verifier in this test is a linked library. Commit `872b196` creates a fresh directory
-under the build target, pins the Cargo executable by open file descriptor, runs workers
-from their live parent’s executable and generates the auxiliary proofs in memory.
-Only the deliberate resume within that invocation reuses outputs. A successful test
-removes its own directory. Inputs are the two checked-in PhaseA fixtures. The host
-supplies Linux procfs, sufficient physical memory, a writable target, and working
-systemd cgroup v2 scopes with memory and swap accounting.
-
-**Review boundary.** The independent soundness reviewer stopped at K’s two public
-digests. The review did not compare the verifier’s export hashing with K, audit the
-stock GKR/LogUp internals or the native trace-height checks, run or read the tests
-in detail, or assess questions 20, 22 (binding) and 23. It left transcript binding
-of the pre-hash unconfirmed. The worker traced that binding in section 10.16, and the
-independent closing reviewer confirmed each of its five properties against the
-pinned sources, including the pre-hash binding. [Closing review](docs/reports/reviews/b5-closing.md). The stock verifier’s internal correctness and the
-cryptographic and recursive extraction assumptions remain premises.
-
-**Acceptance.** In the worker’s run at `e86e607`, the release workspace suite passed 410 tests with zero failures and
-one ignored external-data link measurement, compared with 405/0/1 at B4. The 10 GiB,
-zero-swap workspace scope completed in 35 min 14.877 s with eight build jobs and
-eight Rayon and test threads. The fresh workflow passed in 548.06 s including resume.
-Two-second samples peaked at 6,483,369 file bytes in its private directory, which was
-removed on success. Formatting and release all-target Clippy with warnings denied passed.
-The key tool matched all 64 limbs in the four B2 pairs. The fifteen section 10.15
-commands reproduced the B4 replies field for field, including 11 unconditional
-and four explicitly conditional results.
-
-On 2026-11-20 the coordinator independently ran acceptance at `e86e607` on an
-otherwise idle machine. The format check and release all-target Clippy with warnings
-denied passed. The release workspace suite passed 410 tests with zero failures and
-one ignored in a 10 GiB, swap-free scope.
-
-### 10.18 S1 hashing revision
-
-The coordinator authorized changes to the hash-opening witnesses under decision
-83. For a block with m members the independent `block-type` opening now
-requires m spec digests and m compressions, an increase of m−1 compressions
-per distinct opening over v2 when each is used once. K shares a prefix table
-across occurrences with identical (u, params, count, member specs). Each distinct
-opening contributes m+1 live rows (the base and m absorptions), m recursive
-prefix lookups and one terminal prefix lookup per occurrence. For t openings
-of that same block, v2 performed t block-header compressions and v3 performs m.
-Member-address compressions cost one per occurrence in both versions.
-
-| Rule or cooperating rule rows | v2 hash premise | S1 hash premise | Meaning of the conclusion |
-|---|---|---|---|
-| `block-type` | Supply one untagged spec-chain digest and wrap it with the block header. | Supply exactly count ordered member-spec digests. Fold from H(52,u,params,count) and use the result in the existing member address check. | The same member at i belongs to the block with these parameters. |
-| `adm-direct`, `adm-direct-prop` | The internal constructor stream starts the spec at the name/type compression and the rule chain at the recursor type. Wrap both terminal digests. | Start the two streams at H(53,n) and the full H(70,…,K,n), absorb the same fields, and consume both final states. Bind K at the start to the value checked by the admission. | The constructor group publishes its existing inductive, constructor and recursor facts. |
-| `adm-family-block` | Wrap the final group spec chain. | Seed the group stream with the block header and require its final state to equal root. | The same span and group seal cover the ordered members. |
-| `adm-family`, `family-ctor` | Wrap the member spec and recursor chains, and start the block chain with the first member spec. | Seed the constructor streams with their complete spec and recursor headers. Absorb each completed spec into the running block state, including member zero. | Constructor position, target, rule item and published member facts retain their meanings. |
-| `nested-spec-nil`, `nested-spec-ctor-nil`, `nested-spec-ctor-step` | Start with zero for the block and an untagged name/type pair for the member spec. | Start with the block header and the spec header carrying the full constructor count. Carry that count with the hash witness and check it at the terminal position. | Each prefix describes the same source segment and axiom union. |
-| `nested-spec-member`, `nested-spec-root` | Wrap each terminal ctor spec, special-case the first member, and wrap the final block chain. | Absorb each terminal spec directly into the block state, then consume the terminal state as the root. | Each source member contributes in the same position to the published root. |
-| `adm-nested-block` | Start publication at zero and wrap the final spec chain to compare with the earlier root. | Start at the full original block header and compare the terminal publication state directly with the earlier root. | The same source block is sealed over the same admission interval. |
-| `nested-publish-type`, `nested-publish-aux` | Wrap the member spec (original only) and completed recursor chain. Start the inner chain at the type. | Absorb the completed original spec, seed each inner chain by absorbing the type at its full recursor header, and publish the completed info. | The same restored type and rules are attributed to the same recursor. |
-| `nested-publish-ctor`, `nested-publish-rule` | Extend the recursor type/rule prefix with the current rule. | Extend the header-seeded prefix with the same rule. | The constructor, rule position, right-hand side and axiom checks are unchanged. |
-| Recursor import opening (section 10 of the catalogue) | Start at the type and wrap the terminal rule chain in the info header. | Absorb the type at the checked info header, then all numRules ordered rule digests. | The import supplies precisely the same conditional constant facts and rule items. |
-
-S1 changes the digest witness of these checks. Each existing rank, position,
-typing premise, side condition and Lean judgment still refers to the same
-objects. Streaming witness rows must bind all initial header fields, including
-fields determined at the end of an admission. A prefix checked under another
-count or boolean cannot discharge the terminal demand.
-
-**Regenerated verification keys.** In column, lookup and equation order,
-the recorded B5 kernel had 203 AIRs and totals (26,285, 12,045, 10,428).
-The S1 key has 203 AIRs and totals (26,230, 12,054, 10,404). The largest
-kernel AIR width falls from 886 to 868. The largest interaction and scalar
-constraint counts remain 948 and 696. Moving compression steps between
-stream producers and consumers changes individual AIR widths and bus slots.
-The block opening shares the inductive-helper group. L42 adds one count
-column and ten equations. L44 adds 32 columns for two additional payloads
-and two intermediate digests, plus two compression slots. L totals 1,991
-of 2,000 columns (nine spare), 637 slots and 2,666 scalar equations in 47
-AIRs. Each join retains 45 AIRs, 1,834 columns, 636 slots and 2,600 equations.
-The measured bits for K, L, J0 and J respectively are 100.089831, 100.011720,
-100.107973 and 100.107973. Each clears the enforced floor of 100.
-
-| Key | Parent's cached commitment (8 canonical limbs) | VK pre-hash (8 canonical limbs) |
-|---|---|---|
-| K | `[1175624173, 101559443, 1525067590, 1141563971, 1719994109, 125051994, 25841244, 1586169315]` | `[1301247606, 1728117414, 1434642919, 1499755416, 1351707076, 1190986759, 1685803510, 1106803573]` |
-| L | `[1738184708, 202310101, 1726398280, 1548331395, 1964329313, 406246744, 1691052186, 1124509237]` | `[494656419, 131745373, 1884615812, 1777835851, 1660926646, 241754719, 1089468750, 1123589375]` |
-| J0 | `[833663489, 724510983, 345664453, 14339592, 1446547449, 881963279, 1035168600, 1012863584]` | `[243486142, 281653039, 49442631, 1407000034, 779499687, 648575077, 1856241151, 1247537483]` |
-| J | `[806430794, 1077538467, 226330282, 919309199, 353870990, 1798220518, 173972236, 1191699077]` | `[998271216, 479479737, 1591843406, 379032479, 1988819754, 1471804765, 576059015, 1327720974]` |
-
-All four pairs were regenerated. Both limb arrays changed for K, L and
-J0. J reproduces the B5 pair. Its recursion frame and verifier equations
-remain the same, and its public inputs authenticate the descendant key
-pairs. Cached expression rows for L and J0 change from 24,821 to 24,946
-and 22,377 to 22,378 respectively. J retains 22,344. K changes from 148,222 to 148,014 (including unused-variable rows).
-The per-AIR measurements and calculator terms are in the
-[S1 key record](docs/reports/s1-keys.json).
-
-The following K totals are registered columns / lookup slots / scalar
-equations. Selector groups share columns among their member rules, so their
-registered width follows the group layout.
-
-| K table or group | v2 | v3 | Change in the opening |
-|---|---|---|---|
-| imports | 35/3/42 | 40/6/48 | Bind the live occurrence count, tagged seed and empty case. |
-| axiom-set-store | 51/12/44 | 43/11/43 | Consume the terminal tagged prefix directly. |
-| digest-level-list | 53/7/33 | 47/6/33 | Carry the final length and consume its terminal prefix. |
-| literal-chunk | 274/206/252 | 282/206/252 | Carry all eight header limbs on the chunk bus. |
-| group-family-member | 886/336/235 | 868/336/217 | Seed the member and recursor streams at initialization and absorb member zero normally. |
-| group-admission | 472/285/316 | 456/283/316 | Use the completed spec and recursor states at admission. |
-| group-direct | 543/214/458 | 544/214/458 | Carry the derived K-like flag through the prefix key. |
-| group-inductive-helpers | 136/129/78 | 138/135/101 | Authenticate ordered member-spec prefixes for `block-type`. |
-| group-nested-spec | 225/182/71 | 228/188/55 | Seed both prefixes with their counts and remove the terminal wraps. |
-| group-nested-seal | 548/305/188 | 522/303/170 | Start publication at the sealed header and use its final state directly. |
-
-The smaller K trace width raises its stacked-reduction term from
-107.945610 to 107.948632 bits. The wider L lowers this term from about
-111.692 to 111.668285 bits (the batching term depends on log2 of the
-registered width). WHIR still sets the security floor for all four keys.
-
-**Measured Init openings.** The B4 executable and S1 emitted fresh certificates
-for the same two units. Each unit had exactly the same count of every
-catalogue rule under both versions. The two `block-type` rows in
-`Lean.Syntax` (unit 1383) open two distinct one-member source blocks. K
-used four live prefix rows, two recursive lookups, two terminal lookups and
-two block compressions. The v2 rows also used two block compressions.
-The certificate grew from 1,433,837 to 1,433,983 bytes across all revised
-witness fields. For unit 25900, `List.findFinIdx?_eq_none_iff`, there were
-no block openings. Its 1,308,405-byte certificate retained the same size.
-
-| Init unit | Catalogue rows | Matched v2 K proof bytes | S1 K proof bytes | S1 active AIRs | S1 padded cells |
-|---|---:|---:|---:|---:|---:|
-| 1383 | 5,748 | 575,066 | 573,994 | 81 | 3,017,070 |
-| 25900 | 6,264 | 512,010 | 511,818 | 91 | 2,492,044 |
-
-Both S1 kernel proofs verified. At depth 20 the link for unit 25900 verified
-51 imports and one export. Its padded cells rose from 30,102,604 in section
-10.12 to 30,102,700 (+64 from the import count column and +32 from the leaf
-opening). Its encoded proof grew from 474,162 to 474,706 bytes. Common
-and total stacked widths remained 13 and 15. The earlier 32,083 catalogue
-rows for this theorem predate recorder improvements. The matched v2 and
-v3 counts above isolate the witness revision. Timings were measured with
-concurrent work on the host. The report includes the measured times, memory,
-proof sizes, certificate hashes, rule histograms and boundary heights.
-[Init probe measurements](docs/reports/s1-init-probes.json)
-
-**S1 worker’s specification pair review (Claude Opus 5.5).** The reviewer confirmed both
-v2 input freedoms against the AIRs, including the Nat padding qualification, and
-identified the v2 axiom subset consequence in question 20. No proof of a false
-declaration was produced. The revision binds every header field at stream
-initialization, scopes level-array prefix reuse by final length, distinguishes
-live K imports from padding, and requires complete core authentication for
-each L export leaf. The header census now gives the largest K domain and the
-fixed-arity fractions. The `bind-type` source check resolves the reviewer's
-question: publishing recursor data does not require opening the type.
-The owner-authored row 83 records status when decided; current status appears
-at the top of this document. The model used here carries only the truncated
-output between steps. A generic full-state sponge bound is not assumed.
-The worker’s pair reviewer checked the variable-count estimate in question 20.
-It distinguished freely chosen local digests from a digest anchored by an
-admission. The empty and direct admissions (`rule/inductive.rs`), family
-admissions (`rule/family.rs`) and original and auxiliary nested recursors
-(`rule/nested/publish.rs`) require the recursor type's ExprHash. The
-`block-type` rule opens the block address and supplies no recursor info.
-Section 7.2 also permits arbitrary before roots. Any argument based on an
-anchor must account for that case. The owner retained inline metadata and its permutation cost
-(decision 87). Section 7.4(c) states the narrower assumption.
-
-The worker’s rule-opening pair review checked `block-type`, direct and
-family admission, nested spec, seal and publication, and recursor imports.
-It found no need to change a Lean judgment. A reusable block opening must
-bind (root,u,params,count), enforce exactly one increment per member spec,
-and require its terminal index to equal count. The reference checker checks
-the same list length. Nested spec rows derive counts from their context or
-carry them explicitly from initialization to the terminal demand. The review
-confirmed the fixed-count versus freely chosen-count distinction and referred
-INFO_REC to the owner. Its proposed narrower counts or mandatory type opening
-would change accepted inputs and are outside the authorized hash-premise edits.
-
-For B4/B5 proofs pinned to the v2 keys, the native allowlist rejects the
-pseudorandom addresses in an alternative axiom-set opening. Binding of Nat
-literals with at least 22 digits relied on an assumption whose ideal-model
-work scale is about 2^110.5.
-The local set ambiguity by itself does not show acceptance under an honest
-allowlist. A collision of two different canonical Nat literals would also
-propagate to statement digests under substitution. This is a conditional
-consequence of an estimated computation. No such literals, false theorem
-or proof were produced. For 15–21 digits the additional padding cost depends
-on the actual number of missing digits; it is not one uniform work estimate.
-
-**S1 worker’s circuit pair reviews (Claude Opus 5.5).** The first implementation
-review checked the native library, reference checker, tracer, K and L at
-`322c6b0`. The final review compared `2390271..7fd0bed`, including the
-regrouped prefix AIR and the four regenerated keys. Both checked the rules in
-the premise table above. The final review matched all eight pin arrays and
-the budgets to the key tool, including the unchanged J pin. It found no
-disagreement in the authenticated fields or Lean judgments.
-
-The vector finding was resolved by regenerating every case and checking its
-format identifier in Rust. The nested tracer now reads the motive count from
-the same sealed member list as the AIR. The block prefix base is an internal
-state. Every terminal consumer enforces a positive count and range-checks
-its natural fields. Independent prefix rows carry the full key in every
-lookup. Grouping preserves those checks on each selected row and on padding.
-The certificate catalogue gives only `block-type` a digest-vector field.
-Wire input is byte-limited, and replay checks its length before converting
-each limb. K validates the digest limbs during witness construction and checks
-the terminal state at the declared count. The existing terminal constraints
-also check the nested publication witness against its authenticated inputs.
-
-The review requested explicit tests of the count transitions, prefix header
-fields and L leaf payload order. The kernel and link must-reject cases cover
-these points. The string fixture exercises lengths 6 and 7 on opposite sides
-of the inline boundary. The sparse identifier test preserves the archived invalid Eq certificate and emits a fresh v3 witness for the largest valid ID. The Unicode scalar test supplies each short literal’s v3 commitment so that its range checks decide the case. The independent quotient and iota test oracle follows all three core steps and both recursor rule steps. The catalogue-to-schema check also compares the rendered ordered vector and the nested seal seed. The v2 pin record is labelled historical. Decision
-83 retains the owner's original date and wording, and row 86 retains the
-requested drafting attribution.
-
-The coordinator’s independent review of the finished S1 checkout found no way
-to obtain an accepted invalid statement. It distinguished the work scales for
-chosen and anchored recursor openings, corrected the comparison of nested
-seal premises and the notation for compression, and requested direct tests
-of both incorrect zero-import seeds. The review record covers the old-key
-consequences above and identifies the earlier exchanges as pair reviews.
-[Independent S1 review](docs/reports/reviews/s1-sponge.md).
-
-#### Planner estimates from fresh v3 Init records
-
-The default scan emitted and replayed 54,286 of 58,547 admission units
-(55,718 of 59,979 declarations). The remaining 4,261 units reached a resource
-limit. The scan used six workers, 32,768 rule rows, 12 seconds and 768 MiB
-private memory per unit. It took 2,601.5 seconds on the shared host. Five
-additional fit probes succeeded with a 700,826-row cap. The six estimate
-runs used only freshly generated coverage, including the opening probes and
-demonstration units. All roots and syntactic dependencies came from the
-original Lean export under v3.
-
-| Mode | Row budget | Covered declarations | Premises | Batches | Predicted sequential proving hours |
-|---|---:|---:|---:|---:|---:|
-| strict | 30,000 | 37,194 | 0 | 3,234 | 95.6 |
-| assume | 30,000 | 55,611 | 3,280 | 5,926 | 175.1 |
-| strict | 135,000 | 37,397 | 0 | 1,408 | 41.6 |
-| assume | 135,000 | 55,721 | 3,255 | 1,974 | 58.3 |
-| strict | 700,826 | 37,397 | 0 | 1,084 | 32.0 |
-| assume | 700,826 | 55,722 | 3,254 | 1,225 | 36.2 |
-
-The B4 estimates used an earlier recorder, a different collection of
-higher-cap retries and the earlier memory reserve. Changes in coverage and
-batch count therefore include changes in the measurement inputs. The two
-matched certificate comparisons above isolate the hash-opening changes.
-The report gives both sets of estimates, including roots, exclusions,
-path depths, imports and joins. [Init estimates](docs/reports/s1-init-estimates.json)
-
-#### Demonstrations and native theorem checks under v3
-
-All six section 10.15 demonstrations published in `target/s1/`. The runs
-used fresh v3 certificates and an independently constructed roots oracle.
-The native verifier checked 25 theorem openings across 22 packages. Fifteen
-checks were unconditional and ten used their prescribed conditional basis.
-Every reported axiom bound was empty. The five policy and manifest
-must-reject cases returned the expected errors.
-
-| Section 10.15 demonstration | Final package | Batches | Declarations in the manifest | Encoded final proof bytes |
-|---|---|---:|---:|---:|
-| D1 | R0 | 5 | 14 | 333,946 |
-| D2 | Aclosed | 6 | 15 | 333,946 |
-| D3 | Bclosed | 6 | 15 | 333,946 |
-| D4 | combined | 7 | 16 | 333,946 |
-| D5 | finalC | 8 | 17 | 333,946 |
-| D6 | reused | 8 | 17 | 267,722 |
-
-For the five R0 batches the v3 K proof sizes decreased by 400, 704, 416,
-704 and 192 bytes in batch order. A, B and C each decreased by 192 bytes
-at K. Each measured link grew by 544 bytes. K's changed registered trace
-widths and L's extra demands affect the encoded openings. The outer frames
-retained their encoded sizes across all 22 packages, including the embedded
-and mixed-base cases. The stale-context demonstration reused C's certificate
-and K proof under v3 and performed a fresh link. All six final manifests and
-the native policies commit to the new addresses.
-
-The report records commands, timings on the shared host, proof/manifest
-checksums, the per-job v2 and v3 figures and every policy, opening and
-verification outcome. Recheck the saved packages with
-`python3 scripts/b4-recheck.py --root target/s1`, then the same command
-with `--must-reject`. The archived stale-file inventory lists 30,253
-pre-S1 witnesses and related historical output paths. The raw Lean export
-is reusable. The measurement directory was excluded from the inventory.
-[Demonstrations and consumer checks](docs/reports/s1-demonstrations.json)
-[Preserved historical artifact inventory](docs/reports/s1-stale-files.tsv.gz)
-
-**Acceptance.** The isolated release workspace suite passed 415 tests, five
-more than B5, with zero failures and one ignored external-data test. It took
-36 minutes 54 seconds under the 10 GiB memory limit with swap disabled.
-The ignored depth-20 link test passed separately using Init unit 25900.
-Workspace formatting and release Clippy with warnings denied passed. The
-independent vector checker matched all 139 fields in 81 cases, and a fresh
-key-tool run reproduced all 64 pin limbs in the table above.
-[Workspace checks, commands and commit list](docs/reports/s1-checks.json)
-
-### 10.19 Greedy admission batches (S2)
+### 10.19 Admission batches and the K memory budget
 
 K accepts multiple ordinary, mutual and nested inductive blocks in one proof.
 The container premises of a nested site, its copied members and its constructor
@@ -3265,222 +2654,58 @@ these uses. Each nested expansion allocates a fresh private namespace. The
 emitter retains the namespaces until the batch is materialized and restores
 the frozen boundary, temporary constants, names and scratch store on success
 or error. K's export selection permits private admissions. Section 7.8 gives
-the planner's whole-public-unit policy.
+the planner's whole-public-unit policy: the reference checker accepts a
+certificate that exports only part of a public block, so plan validation rejects
+that incomplete unit. An ordinary family whose constructor mentions a previously
+admitted nested type needs the published address while hashing its specification;
+replay seeds these claims before hashing the families and checks them at the
+publication rows, as K does.
 
-Three production K proofs exercise a nested block using its admitted
-container, two nested blocks, and a mixed batch with a plain user. Each
-certificate passed native reference replay. A forward container premise fails
-rank checking. The reference checker accepts a certificate that exports only
-part of a public block. Plan validation rejects that incomplete unit. A separate regression exposed the native checker's
-ordering of address preparation: an ordinary family whose constructor mentions
-a previously admitted nested type needs the published address while hashing
-its specification. Replay now seeds these claims before hashing the families
-and checks them at the publication rows, as K does.
+**Budget.** The default requests 250,000 catalogue rule rows and 10,240 MiB per K.
+For R rule rows and X expression-store rows, estimate padded cells as
+1,000,000 + 160R + 256X and reserve 1,700 + ceil(112 × cells / 2²⁰) MiB. The
+expression term accounts for the wide expression store. An old record without X
+uses ceil(R/2). Accumulate both counts before testing a ready unit, and recheck the
+actual counts after replay. If the projection consumes at least half the memory
+available above the fixed reserve, construct the K traces with one reusable local
+verifying key and check the reserve against their actual padded cells; bisect a
+group that fails this check. K workers check actual cells before proving every fresh
+certificate. These are empirical working-set reserves. The 10,240 MiB default admits
+up to 79,953,920 actual padded cells. A 607,207-row allowance produced a batch whose K
+reached the 10 GiB limit, while 250,000-row batches proved at about 7.6 GiB
+([S2 report](docs/reports/greedy-init-s2/report.md)). An actual K proof remains the
+calibration of the reserve for the table mix of its piece. Across the three hard
+Init cut plans proved from E the K scope peak minus the estimate ranged from −1,661 to
++786 MiB; unit 3949, at 130,460,776
+padded cells, peaked at 14,206.5 MiB against 15,634.7 MiB predicted
+([calibration](docs/reports/init-row-census/report.md#g7-unsplit-k-calibration)).
 
-**Calibration.** The following measurements used eight Rayon threads, one
-swap-free job at a time on the 16-core host. With the previous 10,240 MiB
-row fit, a 607,207-row allowance produced a 504,024-rule batch of 646 units
-and 763 exports. Emission took 23.96 s and 1.73 GiB. Trace preparation took
-18.78 s and produced 140,228,470 padded cells with maximum height 2¹⁸ and
-common stacked width nine. The K scope reached its 10 GiB limit and was
-killed after 46.94 s. There was no child proof to link.
+**Packing.** Ready units are placed in dependency order (decision 89). Because
+certificate-wide reuse (section 10.20) makes packed work much smaller than the sum of
+singleton work, an estimated charge only proposes a batch. The planner replays it,
+then refills once against the measured packed work. The returned rule and expression
+counts, the memory reserve and the padded-cell check decide whether the batch fits;
+the exact export sequence and availability of external imports are checked before
+placing it. Speculative probes do not publish a boundary. A rejected trial reports its
+cause, a failed first group is split immediately, and a repriced tail must pass replay
+before acceptance. Bisection follows admission order so the first half can provide for
+the second even when export indices run backwards; it preserves successful subgroups.
+On the matched 3,450-unit strict prefix, refilling gives 12 batches against 17
+([matched batch measurements](docs/reports/certificate-reuse/matched-plans.json)).
 
-| 250,000 summed-row allowance | First batch | Second batch |
-|---|---:|---:|
-| Units / exports / external imports | 439 / 548 / 0 | 142 / 148 / 192 |
-| Certificate rule rows | 225,671 | 193,215 |
-| Padded K cells / common stacked width | 71,516,816 / 5 | 60,781,310 / 4 |
-| Maximum K height | 2¹⁷ | 2¹⁷ |
-| Certificate job s / peak GiB | 18.61 / 1.01 | 18.45 / 0.92 |
-| Pipeline K job s / peak GiB | 56.83 / 7.58 | 54.59 / 7.22 |
-| L job s / peak GiB | 33.56 / 3.96 | 32.85 / 3.87 |
+**Recovery.** For a multi-unit memory failure, repeat the plan with the same inputs,
+selection and smaller `--rows` in the same directory. For an indivisible singleton,
+the indicated `--failed-unit` matches by display name. It excludes every unit with that
+spelling, including units at other indices. Strict mode also excludes their
+dependents. Then rerun the pipeline. Boundary-keyed artifacts are validated on reuse.
 
-A binary J0 proved and verified the composition of these links in 34.87 s
-at 3.66 GiB. Its final query table had 295,448 live rows padded to the 2¹⁹
-ceiling. Its stacked widths were 97 common plus one cached, within 512.
-The ordinary binary composition needed no preliminary lifts. A separate
-real `Init` batch in assume mode exercised 1,500 exports and 1,120 imports.
-Its L job took 32.45 s at 3.88 GiB. The fixed L key has nine spare registered
-columns. Every measured L trace fit its 2²¹ height ceiling.
+**Witness gates.** The AIR requires a zero multiplicity on a disabled provider row, and
+a padding row's zero-valued message can match a live request. The CPU witness filler
+therefore checks each variable-multiplicity provider's gate as well as row validity or
+the member selector before assigning a count. Specification construction asserts that
+each such gate reads only current-row cells and that column zero is valid.
 
-**Budget and recovery.** The default requests 250,000 catalogue rule rows
-and 10,240 MiB. For R rule rows and X expression-store rows, estimate padded
-cells as 1,000,000 + 160R + 256X and reserve 1,700 + ceil(112 × cells / 2²⁰)
-MiB. The expression term accounts for the wide expression store: its arity-two
-table alone contributed 65,011,712 cells in the failed fit. An old record
-without X uses ceil(R/2). Accumulate both counts before testing a ready unit.
-Recheck the actual counts after replay. If the projection consumes at least
-half the memory available above the fixed reserve, construct the K traces
-with one reusable local verifying key and check the reserve against their
-actual padded cells. Bisect a group that fails this check. K workers check
-actual cells before proving every fresh certificate. These are empirical
-working-set reserves. The 10,240 MiB default admits up to 79,953,920 actual
-padded cells. Rechecking the earlier oversized batch stopped before proving
-with a 16,679 MiB estimate. For a multi-unit memory failure, repeat the plan
-with the same inputs, selection and smaller `--rows` in the same directory.
-For an indivisible singleton, the indicated `--failed-unit` matches by display
-name. It excludes every unit with that spelling, including units at other
-indices. Strict mode also excludes their dependents. Then rerun the pipeline.
-Boundary-keyed artifacts are validated on reuse.
-
-**Implementation review and witness correction.** Before implementation,
-the S2 worker’s Claude Opus 5.5 pair review traced the ranked container
-lookups and v3 block openings. It identified the missing admitted-container
-fixture and the need to clean private members and cap recording on failed
-attempts. The implementation covers both. The review proposed retaining per-AIR
-row vectors and import cores in scan records. Existing records contain
-expression-store counts and catalogue rows. The executable planner discovers
-the implicit cores by singleton replay and checks actual padding on the
-larger groups. Bisection follows admission order so the first half can provide
-for the second even when export indices run backwards. The L and binary J0
-measurements above address the review's recursion-fit finding.
-
-In a 3,450-unit pilot, reference replay succeeded but verification of K batch
-1 failed. CPU trace construction had assigned multiplicity nine to padding row
-10 of the standalone `lsub-param-hit` table. Its zero-valued message matched
-a request whose live provider occurred later. The existing AIR requires a zero
-multiplicity on padding. The CPU witness filler now checks the standalone
-row's valid flag, just as it checks a group's member selector. A regression
-places the padding provider before the live `lsub-zero` provider and checks
-where the count goes. The correction changes witness generation only.
-
-The S2 worker’s second Claude Opus 5.5 pair review examined mixed admission,
-reference replay, readiness, bisection, resource checks and the existing test
-logs. It found no change to the kernel statement or the four keys. It raised
-five points. First, a live row can carry several providers with different
-enable expressions. The host now retains each variable-multiplicity
-provider's gate as witness metadata and checks it as well as row validity or
-the member selector. The existing AIR gate, multiplicity constraints, public
-values and bus messages are identical. The regression gives two live
-level-list rows the same message and checks that only the terminal row
-receives the hash count. Second, the forward nested rank test now constructs
-a witness even with missing providers and checks specifically for the
-unbalanced 16-bit range bus at the wrapped rank difference. Third, an
-injected replay failure tests bisection order, cross-half dependency
-availability, one admission per unit and retention of neighbouring groups.
-Fourth, a memory failure on an indivisible singleton now identifies the
-unit for the existing `--failed-unit` option. A smaller `--rows` remains the
-continuation for a multi-unit batch. Fifth, the formal workspace tests
-include resume and cache validation after reordering.
-
-The [independent S2 review](docs/reports/reviews/s2-greedy-batches.md) of
-`fe2e412` found no way for an invalid statement to be accepted. It reproduced
-the published theorem root and the three openings and reported seven findings.
-
-- F1. Reference replay accepts RoseBox, and a production K proof verifies with
-  the same import and export commitments. Removing Rose's seal leaves its
-  address claims in place. Reference replay rejects the unsealed stage, K trace
-  construction rejects the missing admission, and removing the seal row from
-  the honest trace leaves the `BlockDone` bus unbalanced.
-- F2. The [key regeneration record](docs/reports/greedy-init-s2/key-pins.json)
-  gives all four cache commitments and pre-hashes. The
-  [release suite record](docs/reports/greedy-init-s2/workspace-tests.txt)
-  gives the workspace results after these resolutions.
-- F3 and F4. The projection below identifies the in-sample timing fits and the
-  static import undercount. The S2 report accounts for the pilot proof of
-  batch 0, the retry of batch 1 and local checks of batches 2 through 19.
-- F5. Specification construction asserts that each variable-multiplicity
-  provider gate reads only current-row cells and that column zero is valid.
-  All four regenerated pin pairs match section 10.18 and the S1 key record.
-- F6. The zero-import must-reject case checks the residual of the first end
-  row's empty-fold equation for each digest limb and each invalid seed.
-- F7. The singleton recovery message and the recovery instructions above
-  describe the scope of display-name matching.
-
-**Strict publications.** The baseline prefix and S2's `--first 35` contain
-the same 35 units and 70 public declarations. It takes one packed K, one L
-and one unary J0 to go from the empty root to
-`[1941844118,1593778707,1288404594,1705677426,706371335,850633988,1923712078,1396036091]`.
-Native verification checked the empty before root explicitly. The baseline
-used 16 Rayon threads and the old keys. Both S2 runs used eight threads and
-the v3 keys. Times are sequential job seconds. Peaks are GiB charged to a
-worker scope, except for planning, where they are process RSS.
-
-| Stage | Baseline first 35, s / GiB | S2 first 35, s / GiB | S2 first 3,450, s / GiB |
-|---|---:|---:|---:|
-| Planning | 17.1 / 0.64 | 17.07 / 0.58 | 282.86 / 1.92 |
-| Certificates | 393.5 / 0.47 | 15.78 / 0.44 | 395.37 / 1.06 |
-| K | 493.9 / 1.69 | 34.73 / 1.74 | 1,154.43 / 7.59 |
-| L | 444.0 / 3.55 | 30.21 / 3.57 | 712.07 / 3.99 |
-| Joins | 576.2 / 4.05 | 33.39 / 1.94 | 756.99 / 3.69 |
-| Final check and publication | 5.6 / 0.55 | 10.14 / 0.55 | 10.34 / 0.55 |
-| Cold pipeline, including launches | 1,913.6 / 4.05 | 124.86 / 3.57 | 3,046.04 / 7.59 |
-| Batches / jobs / external imports | 25 / 102 / 53 | 1 / 5 / 0 | 20 / 80 / 7,250 |
-| Replayed K rules / covered declarations | 6,629 / 70 | 6,229 / 70 | 4,084,892 / 3,911 |
-
-The theorem-bearing root took 43.72 min in K, L and J workers and 50.77 min
-in the complete cold pipeline. Nineteen binary joins compose its 20 links.
-The after root is
-`[1495995775,1327111330,1625131371,1245605560,1539886315,933780368,1494221919,1019944281]`.
-The native verifier in default unconditional mode accepted `Nat.add_assoc`
-(batch 2, member 77), `Array.ext` (16, 2) and `Bool.and_assoc` (19, 0), all
-with an empty before tree and empty axiom allowlist. Their leaf-to-root sides
-are `RLRRLLRLLRLLL`, `LRLLLLLLLLR` and `LLLLLRRR` respectively. Asking
-for the unselected `Int.mul_add` with the genuine first opening failed at
-the theorem address. The published manifest, proof, policies, sibling
-digests and verifier results are in `docs/reports/greedy-init-s2/theorems/`.
-
-
-**Eight-thread timing model.** Let R be summed scan rule rows, B the batch
-count and V each batch's projected MiB above the 1,700 MiB fixed reserve.
-Planning costs 16.8 + 0.000055R seconds, including singleton and grouped
-replay. Certificate jobs cost 15.7B + 0.000017R. A K job costs
-34.5 + 0.0030V. An L job costs 30 + 1.15 × max(ceil(V/1,792) − 1, 0) +
-0.00014 × import path rows, including each path end. These are empirical
-fits on this export. One 2²⁴-cell common stacked column corresponds to
-1,792 MiB in the working-set projection. A unary/binary J0 worker costs
-33.4/49.4 s. A recursive lift costs 18.6 s, and binary J costs 29.2 s over
-J0 or 29.3 s over J. Production J0 workers reconstruct a child link key for
-each input. The direct 34.87 s fit above measured the composition with
-decoded children. The model adds 10.1 s for the final check and 0.12 s per
-worker launch. Estimate output exposes proof-only, whole-pipeline and
-plan-plus-pipeline times separately. The historical 16-thread baseline
-omitted certificate jobs and used 54.34 s for every K and 30 s for every L.
-
-
-**Full `Init` projection.** The fresh v3 full scan covers 58,547 admission
-units, or 59,979 addressed declarations. It records 54,286 successful units
-and 4,261 default-cap stops. Combining it with the three existing S1 probe
-files leaves 4,257 resource-limit declarations. S2 did no raised-cap retries.
-
-| Strict estimate | Batches | Covered | Excluded | Imports | Proof-only h | Planning + pipeline h |
-|---|---:|---:|---:|---:|---:|---:|
-| Previous grouping, historical records, 135k | 1,471 | 32,515 | 27,464 | 139,498 | 43.46 | – |
-| Previous grouping, fresh S1 records, 135k | 1,408 | 37,397 | 22,582 | 163,856 | 41.60 | – |
-| Greedy, fresh S1 records, 135k and S2 reserve | 487 | 37,397 | 22,582 | 112,003 | 16.23 | 19.74 |
-| Greedy, fresh S1 records, default 250k and S2 reserve | 263 | 37,397 | 22,582 | 86,968 | 9.76 | 12.26 |
-
-At the default, 18,325 declarations lose a dependency and 4,257 hit the
-scan cap. No declaration has an independent over-budget, uncovered or
-recorder-defect reason. The 135k v3 plans classify one of the 18,325 as
-over budget. The default gives 262 binary joins and one lift. The 12.26 h
-includes 1.01 h planning and 11.26 h of pipeline time. Section 10.23 measures the stronger evidence required by executable judgment cuts. This estimate omits
-implicit replay edges. In the 3,450-unit prefix it predicted 5,263 imports
-against 7,250 in the executable plan and 50.49 pipeline minutes against
-50.77 measured. For 35 units it predicted 2.09 minutes against 2.08 measured.
-Both timing comparisons are in-sample because the coefficients were fitted on
-those runs. The static import undercount probably understates full-`Init` link
-time, since L's cost includes the paths for replayed imports.
-
-On the independent study's 15 historical records and row-only caps of
-135,000, 250,000 and 607,207, Rust reproduces its 538, 300 and 124 batches.
-Its 13.9/8.9/5.1-hour projections use older costs and records. With v3
-observations the row-only counts become 487/263/109. The 10 GiB experiment
-rules out the 607,207-row fit on its first batch. At 250,000 the new
-expression reserve changes placement and adds 1,221 estimated imports
-against fresh row-only placement. The six previously uncovered
-quotient-related declarations, including `funext`, are successful on v3.
-Raised-cap retries of the historical 5,165 default-only failures remain
-follow-up work. The release workspace rerun passed 423 tests with zero failures
-and one ignored in 39.50 minutes (eight Rayon threads, serial tests, 10 GiB,
-swap disabled). It includes the full resume and cache workflow. After the CPU
-provider-gate correction two negative tests distinguish absent `ConstType`
-and `ConstValue` lookups from an incorrect import address with its binding
-enabled. Formatting and release Clippy passed. Regenerated K, L, J0 and J
-cache/pre-hash pairs equal the four pairs in section 10.18.
-Full measurements, comparable exclusion counts and publications are in [the S2 report](docs/reports/greedy-init-s2/report.md).
-
-### 10.20 Certificate-wide reuse of derived facts (S3)
+### 10.20 Certificate-wide reuse of derived facts
 
 Section 8.4 gives typing, reduction and equality facts their meaning through the
 terms on the bus. A free variable carries its type. Universe parameters carry
@@ -3492,8 +2717,8 @@ for the lifetime of the certificate. The materializer uses the same identity
 function to assign wire identifiers. Sorting out an unbound name or a carried
 type remains part of the recorder's checks.
 
-I found no implicit current declaration scope in a catalogue premise or
-conclusion. The closed substitution shortcuts test a bound on a stored node.
+No catalogue premise or conclusion has an implicit current declaration scope.
+The closed substitution shortcuts test a bound on a stored node.
 The declaration interface and recursor rules bind universe bounds to their slot
 or explicit count. A completed fact can therefore serve any later consumer of
 the same tuple. Reordering two parameters can change that tuple. Renaming them
@@ -3508,15 +2733,22 @@ reduction with or without permission to unfold. Across hooks an equality
 lookup uses both operands. A typing shortcut obtains the current native type
 and matches the entire tuple. A partial reduction can carry a pending refusal,
 so the longer-lived index records its proven Red facts without treating that
-prefix as a completed reduction operation.
+prefix as a completed reduction operation. A missed fact is inserted only after
+its provider row is appended, including when a depth-zero push reaches the cap.
+Every optional expression comparison uses a single field scope. Within that scope
+positional translation is injective on raw terms, since a parameter position
+identifies one name, constructors are interned and an opening identifies its
+domain and depth, so raw optional-premise decisions agree with their wire guards.
 
 Ambient and inductive telescope locals retain their identity. A private witness
 for opening a binder can be shared once its carried type fits below the chosen
 level and every subject has fv-bound at most that level. This freshness check
-includes the types of reachable locals. Append-only provider and identity
-indices save their lengths at a checkpoint. A failed outer attempt also drops
-the insertions of committed children. The arena-retention and frozen-interface
-checks delimit the batch. No failed search result enters either cache.
+includes the types of reachable locals. Opening a binder with the same raw domain
+and depth reuses the kernel local across scopes after checking that domain in the
+new scope. Append-only provider and identity indices save their lengths at a
+checkpoint. A failed outer attempt also drops the insertions of committed children.
+The arena-retention and frozen-interface checks delimit the batch. No failed search
+result enters either cache.
 
 Admission stages, seals, publications and spans establish slot facts or balance
 intervals at specific ranks. Nested specification rows also carry the axiom set
@@ -3524,1290 +2756,169 @@ for the specification chain. These rows remain in their original sequence.
 Constructor-parent openings and expression digests are emitted once by the
 materializer for the requested pairs and roots. Source scope is fixed when a
 row is constructed. The staged family interval can patch only its own retained
-rows. The independent design review by Claude Opus 5.5 identified these
-requirements, per-field translation, computed catalogue arguments, rollback at
-the row cap and the need to check the current native answer for cross-hook
-typing shortcuts. The recorder tests exercise positional renaming, reordered
-source and target scopes, a full row buffer, child commit followed by parent
-rollback, and an invalid admission between successful uses.
+rows. K and reference replay use zero for the local sources and recipe of an
+original nested member, and the recorder and wire census apply the same mask.
+The lenient inequality and equality fallbacks return a missing rank to the calling
+row without inserting an invented provider.
 
-In the implementation review, Claude Opus 5.5 checked the ordinary bus
-projections, free-variable identities, exclusions, rank floors and transaction
-ownership against reference replay. Two findings led to changes. A missed fact
-is now inserted only after its provider row is appended, including when a
-depth-zero push reaches the cap. Opening a binder with the same raw domain and
-depth now reuses the kernel local across scopes after checking that domain in
-the new scope. Every optional expression comparison uses a single field scope.
-Within that scope positional translation is injective on raw terms, since a
-parameter position identifies one name, constructors are interned and an
-opening identifies its domain and depth. Raw optional-premise decisions
-therefore agree with their wire guards. The tests cover the two-scope opening.
+The simple-admission reconstruction oracle remembers an unchanged application or
+projection and the refusal reported by that reduction, keyed by the expression handle
+and the delta flag. One oracle sees a single parameter scope, declaration environment
+and growing expression arena, so the cache has no rank or row to invalidate on witness
+rollback. An error exits before insertion. A fresh oracle starts each admission, and
+checkers used with temporary family environments have this cache disabled. Without
+it, speculative recursor reductions that roll back their witness were repeated and
+dominated recording time ([recorder search](docs/reports/recorder-search/results.md)).
 
-The review also identified two masked fields of a nested visit. Both K and
-reference replay use zero for the local sources and recipe of an original
-member. The recorder and wire census now apply that mask. The nested-heavy
-fixture exercises original and copied members. The lenient inequality and
-equality switches can supply a missing rank to a must-reject case. The fallbacks
-return that rank to the calling row without inserting an invented provider.
-The existing negative tests check the named violated rule or missing premise.
-One such test exposed a shared domain equality between `check-app` and
-`defeq-eta`. Removing its provider makes replay stop at the earlier application.
-The eta negative tests now change only eta's domain-premise rank and require the
-missing equality at that lookup. Native replay also checks the missing field and
-removal of the shared provider.
-The review found the positive type shortcut copies the deciding port's options,
-eager-reduction flag and parameter context.
+On the matched strict 3,450-unit, 3,911-declaration prefix, reuse reduced the
+certificates from 4,084,892 to 2,613,970 rule rows, with zero repeated ordinary
+conclusions ([measurement records](docs/reports/certificate-reuse.md)).
 
-The historical S2 planner's 20 kernel certificates contain 4,084,892 rule rows.
-Their displayed conclusion tuples repeat 190,399 times by wire identity. A
-comparison on six typical units attributes 1,925 additional structural matches
-to treating distinct local identifiers with equal descriptors as interchangeable.
-The S2 first-35 certificate shrank from 6,229 to 5,116 rows in the same strict
-selection. The independent raised-cap reference estimate is 1,369 batches,
-49,058 declarations and 63.45 hours, alongside S2's 263 batches, 37,397
-declarations and 12.26 hours. [Measurement records](docs/reports/certificate-reuse.md).
+### 10.21 Recursive keys and budgets
 
-The matched strict 3,450-unit, 3,911-declaration selection shrank from 20
-batches and 4,084,892 rows to 17 and 2,613,970. An independent wire reader
-counted zero repeated ordinary conclusions. The deepest rank was 2,585.
-Keeping the old 20 groups produced 2,669,424 rows. At eight Rayon threads,
-the cold pipeline took 2,595.49 s (43.26 min) against 3,046.04 s (50.77 min).
-Planning took 247.53 s against 282.86 s. The default verifier accepted
-Nat.add_assoc, Array.ext and Bool.and_assoc with an empty before basis.
-Re-emitting all 17 batches and the first-35 batch after the implementation
-review reproduced the exact certificates passed to K. [Verified root and stage timings](docs/reports/certificate-reuse/strict-proof.json).
-
-The S2 packing rule in section 10.19 initially charged the sum of singleton
-work. Certificate-wide sharing left the 17 measured batches between 130,009
-and 171,860 rows. The coordinator requested refilling against the measured
-packed work. The planner preserves the ready-unit dependency order and checks
-the exact export sequence and availability of external imports before placing
-a batch. An estimated charge can propose a replay. The returned rule and
-expression counts, memory reserve and section 10.19 padded-cell check determine
-whether the batch fits. Kernel workers also check the padding before proving.
-
-Claude Opus 5.5 independently reviewed the refill and the eta negative tests.
-It confirmed that speculative probes do not publish a boundary, that a checked
-prefix precedes its deferred suffix and that the final import check applies to
-cached results. Its findings identified silent trial failures, duplicate replay
-of a failed first group, the cost of a suffix after a split, and missing tests
-for the measurement cache. Rejected trials now report their cause. A failed
-first group is split immediately. Repricing a tail can exceed the proposal
-budget, so the tail has to pass replay before acceptance. The cache uses the
-complete ordered group as its key. Tests cover a failed first trial, a failed
-extension on memory, bounded refill and the distinct boundary of a bisected
-half. The review also requested inspectable memory and membership records.
-`vlean-plan estimate --replay` performs the actual planning pass and saves
-each batch's indices, measured rows and projected MiB with the timing model.
-Plain `estimate` continues to identify its work as the sum of singleton records.
-
-On the matched selection the refilled planner retained all 3,450 units and
-3,911 public addresses in 12 batches, totaling 2,575,267 rule rows. Eleven
-batches used 193,581–243,798 rows. The remaining 103,030 rows formed the
-last batch. Eight larger candidate groups exceeded the 10,240 MiB padded-cell
-ceiling. Planning took 452.52 s with eight Rayon threads, compared with
-247.53 s for the 17-batch plan. [Matched batch measurements](docs/reports/certificate-reuse/matched-plans.json).
-
-The refilled cold pipeline took 1,797.41 s (29.96 min) with eight Rayon threads.
-Including the plan gives 37.50 minutes, compared with 47.38 before refill
-and 55.48 in S2. The verifier accepted the same three theorem openings under
-the default policy and rejected the mismatched theorem opening. The twelve
-certificates contained zero repeated conclusions and reached rank 3,511. [Refilled proof record](docs/reports/certificate-reuse/refilled-strict-proof.json).
-
-The S3 first-pass binary is attributed to `f62ed46` in the archived binary
-hash record. Its launch summary records a dirty checkout at `d146c59`.
-It accepted 54,474 of 58,547 units, representing 55,906 of
-59,979 declarations. It found 4,073 resource limits and zero rejections.
-Strict closure leaves out those 4,073 declarations and 18,242 dependents.
-The 36,314 eligible units cover 37,664 declarations. Their singleton volume
-is 14.029 times that of the matched selection. Projecting the verified
-12-batch refill gives 169 batches and 8.79 hours including planning, at eight
-Rayon threads. Projected planning alone is 105.81 minutes. Under the
-coordinator's 20-minute limit the full refilled selection was estimated
-from the measured selection. S2 estimated 263 batches, 37,397 declarations
-and 12.26 hours. The pre-S3 raised-cap records estimated 1,369 batches,
-49,058 declarations and 63.45 hours. The eligibility inputs differ. Section 10.23 retains the first-pass graph as a projection input and separately audits packed replay from E.
-[First-pass records and projection](docs/reports/certificate-reuse/full-estimate.json).
-
-The coordinator stopped the retries and reconfirmations on 2026-11-20.
-The closing recorder reconfirmed 8,142 of the 54,474 successes before the cutoff.
-These reconfirmations and the 856 retained general retry records are separate
-from the first-pass estimate. All 30 blockers in the companion
-report's freed-alone ranking were measured on both recorders. Nineteen fit
-and eleven exceed the default row budget on both. Nine of the ten largest
-successful units took longer to emit under the measured loads, despite row
-savings. Separating recorder CPU costs from contention on these units remains
-open. [Paired timings and cutoff](docs/reports/certificate-reuse.md).
-
-The closing release workspace suite passed 437 tests with zero failures and
-one ignored, compared with 424 passed before S3. It ran with eight Rayon
-threads, one test at a time, two build jobs, a 10 GiB memory ceiling and
-swap disabled. Wall time was 2,333.06 s. Formatting and release Clippy with
-warnings denied passed. K, L, J0 and J reproduce both values of every S2
-key pin pair. [Workspace result](docs/reports/certificate-reuse/workspace-result.txt)
-and [key pins](docs/reports/certificate-reuse/key-pins.json).
-
-The subsequent review added regression tests for a changed native typing answer,
-equality reuse across universe scopes and rollback after deriving a new provider.
-On unit 44212, six timed emissions reached the typing shortcut's native oracle
-zero times. The cause of the slowdown remains open. [Review checks](docs/reports/certificate-reuse/review-checks.txt)
-and [emission timings](docs/reports/certificate-reuse/oracle-isolation.txt).
-
-### 10.21 G2 kernel boundary and regenerated recursive keys
-
-K uses the production app(24) parameters. L uses the leaf preset and both
-joins use the internal preset. The G2 kernel registers 224 AIRs. The default
-app preset's historical 100-AIR inventory assumption remains exceeded as
-discussed in §8.12. Key generation enforces the VK-specific 100-bit floor.
-L registers 47 of 50 AIRs and 1,992 of 2,000 columns. Each join registers
-45 of 50 AIRs and 1,834 of 2,000 columns. In the generated verifier of K,
-L AIR 19 grows by one column and one equation. Its custom accumulator
-equations and the Join sources required no changes.
+K uses the production app(24) parameters. L uses the leaf preset and both joins use
+the internal preset. Key generation enforces the VK-specific 100-bit floor; WHIR is the
+limiting term for all four keys. The default app preset's historical 100-AIR inventory
+assumption remains exceeded as discussed in §8.12. Current registered budgets:
 
 | Key | AIRs | Registered columns / interaction slots / scalar constraints | Cached expression rows | VK-specific bits |
 |---|---:|---:|---:|---:|
-| K | 224 | 27,676 / 12,419 / 10,556 | 154,048 | 100.089831 |
-| L | 47 | 1,992 / 637 / 2,667 | 25,179 | 100.011720 |
-| J0 | 45 | 1,834 / 636 / 2,600 | 22,378 | 100.107973 |
-| J | 45 | 1,834 / 636 / 2,600 | 22,344 | 100.107973 |
-
-WHIR remains the limiting term. K's largest individual width, interaction
-count and scalar constraint count are 868, 948 and 696. The full per-AIR
-inventory and security terms for both runs permit direct comparison.
-[S1 key record](docs/reports/s1-keys.json).
-[G2 key record](docs/reports/g2-keys.json).
-
-| Layer / epoch | Cached commitment | VK pre-hash |
-|---|---|---|
-| K S1 | `[1175624173, 101559443, 1525067590, 1141563971, 1719994109, 125051994, 25841244, 1586169315]` | `[1301247606, 1728117414, 1434642919, 1499755416, 1351707076, 1190986759, 1685803510, 1106803573]` |
-| K G2 | `[803408919, 1008696504, 999703896, 1082925531, 957253031, 1536834123, 249560489, 1854381549]` | `[2002400083, 1094520163, 589016349, 1094976091, 954915740, 752768900, 836442836, 404594971]` |
-| L S1 | `[1738184708, 202310101, 1726398280, 1548331395, 1964329313, 406246744, 1691052186, 1124509237]` | `[494656419, 131745373, 1884615812, 1777835851, 1660926646, 241754719, 1089468750, 1123589375]` |
-| L G2 | `[1014416950, 1955662487, 409781249, 967078798, 39346495, 93913033, 942717862, 662118715]` | `[1846671085, 1543039433, 885891918, 1001320822, 1903372028, 954152852, 278342276, 1244725805]` |
-| J0 S1 | `[833663489, 724510983, 345664453, 14339592, 1446547449, 881963279, 1035168600, 1012863584]` | `[243486142, 281653039, 49442631, 1407000034, 779499687, 648575077, 1856241151, 1247537483]` |
-| J0 G2 | `[1718166424, 1687492513, 1253794183, 1383800397, 1194759339, 706531949, 1519843813, 485424261]` | `[622562332, 855038905, 1670662613, 868394345, 1854867981, 268845133, 1360643289, 1920647462]` |
-| J S1 | `[806430794, 1077538467, 226330282, 919309199, 353870990, 1798220518, 173972236, 1191699077]` | `[998271216, 479479737, 1591843406, 379032479, 1988819754, 1471804765, 576059015, 1327720974]` |
-| J G2 | `[806430794, 1077538467, 226330282, 919309199, 353870990, 1798220518, 173972236, 1191699077]` | `[998271216, 479479737, 1591843406, 379032479, 1988819754, 1471804765, 576059015, 1327720974]` |
-
-**Declaration-only controls.** With the same two v3 input files and the
-real_fit driver of §10.18, both G2 K proofs verified. Peaks cover each
-fresh memory-limited systemd scope and include key generation and proving.
-The observed memory differences include run-to-run variation.
-
-| Init unit | S1 → G2 padded cells | Change | S1 → G2 peak bytes | G2 proving seconds |
-|---|---:|---:|---:|---:|
-| 1383, Lean.Syntax | 3,017,070 → 3,017,474 | +404 | 1,840,185,344 → 1,844,092,928 | 37.35 |
-| 25900, List.findFinIdx?_eq_none_iff | 2,492,044 → 2,492,884 | +840 | 1,838,321,664 → 1,841,283,072 | 38.46 |
-
-The four widened tables account for the entire increase on both controls.
-Imports, exports and export-leaf each gained two columns. The slot store
-grew from 67 to 78 columns. At the observed padded heights these contributed
-32, 4, 16 and 352 extra cells on unit 1383, and 128, 4, 4 and 704 on unit
-25900. All 21 new judgment and open-expression AIRs were absent in both
-declaration-only traces.
-
-The stock recursion pipeline took the unit 25900 K proof through L, then
-through a one-child J0 Replace and a one-child J Replace at the root. Each
-production proof verified. Measured main trace cells use the registered
-width times the padded height. The stack widths are common plus cached.
-
-| Layer | Padded main cells | Tallest AIR | Stacked widths | Prove seconds | Scope peak bytes | Proof bytes |
-|---|---:|---:|---:|---:|---:|---:|
-| L | 30,102,956 | 262,144 | 13 + 2 | 27.73 | 4,068,294,656 | 474,738 |
-| J0 | 26,187,728 | 262,144 | 50 + 1 | 16.94 | 2,065,604,608 | 408,442 |
-| J | 15,030,756 | 32,768 | 28 + 1 | 11.50 | 1,204,142,080 | 311,034 |
-
-L opened 51 declaration imports and one export. The J0 and J witnesses
-used 2,924,160 and 1,653,980 lifted interactions respectively. The
-internal preset fit checks succeeded on both. This measures the new
-parent keys on a reference batch. The split-declaration Link and Join
-composition is the G3 gate.
-
-**Piece proofs.** All four app(24) K proofs verified. Each proof's two public
-values equal native replay's ordered import fold and export root. The first
-two are the halves of the baseP admission. The mixed control selects the
-original axiom and the local typing judgment in one export tree. The open
-control exports a check-fvar over two distinct same-level locals in a Pi.
-The table gives CPU prove-call wall time and per-piece process peak RSS
-(Linux VmHWM reset before the trace, including resident proving keys).
-
-| Piece | Padded cells | Seconds | Peak KiB |
-|---|---:|---:|---:|
-| Closed producer | 138,818 | 34.22 | 1,793,724 |
-| Consumer | 144,126 | 33.35 | 1,875,516 |
-| Mixed exports | 144,506 | 32.44 | 1,876,600 |
-| Open producer | 151,770 | 32.24 | 1,877,752 |
-
-**G2 cost before decision 98.** Charge one opening row per occurrence and one open-hash
-row per distinct operand node shared in the piece. Charge the reached level
-and level-list hashes, the closed leaf bridges, the commitment compressions
-and the support unions and subset walks. Padding rounds each active table
-separately to a power of two with a minimum of two rows. For the two baseP
-operands the open relation uses two sort rows (44 padded cells). Their two
-closed expression rows and two level rows occupy 138 padded cells. The Check
-import opening uses 186 padded cells and the export opening uses 196.
-An opening occupies half of its padded table in these singleton pieces.
-The open producer uses six open-expression rows (298 padded cells) and
-the same 138 closed digest cells. Its support tables occupy 8,636 padded
-cells and include auxiliary openings for unions.
-
-The entries below are main field cells per live row before power-of-two
-padding. A dash denotes a constructor with no closed digest AIR of its
-own in this inventory. Literal digests have separate auxiliary relations.
-
-| Expression | BVAR | FVAR | SORT | CONST | APP | LAM | PI | LET | PROJ | NAT | STR |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Open relation | 22 | 36 | 22 | 71 | 55 | 55 | 55 | 75 | 75 | 22 | 22 |
-| Closed constructor AIR | 19 | — | 27 | 43 | 43 | 43 | 43 | 59 | 43 | — | — |
-
-Check, Infer, Red and DefEq each use 93 cells per import row and 98 per
-export row. LvlLeq uses 75 and 80 respectively. Each occurrence also uses
-one step in its public fold or export tree.
-
-In a debugger sample with one Check export, each distinct local is a type in
-Sort 1 and supplies one domain of a Pi spine. The outer variable carries
-that Pi. The following counts aggregate open-expression tables, internal
-set tables, the judgment opening and the closed digest tables, respectively.
-
-| Pi domains | Live rows (open / sets / opening / closed) | Padded cells in the same order | Remaining padded cells |
-|---:|---:|---:|---:|
-| 1 | 5 / 25 / 1 / 4 | 226 / 6,690 / 196 / 138 | 142,502 |
-| 8 | 19 / 214 / 1 / 4 | 1,060 / 36,720 / 196 / 138 | 178,342 |
-| 16 | 35 / 610 / 1 / 4 | 2,076 / 108,000 / 196 / 138 | 224,806 |
-| 32 | 67 / 1,978 / 1 / 4 | 4,108 / 354,240 / 196 / 138 | 471,846 |
-
-The removed check generated quadratically many support entries on this
-spine. Its AXSET rows also added Poseidon2 compressions, included in the
-remaining padded cells column. G3 costs the current per-AIR padded traces,
-including every compression. The expression DAG still includes free-variable
-types and recursively checks slot availability. The old inventory fingerprint
-covered 734 equation roots and 1,001 interaction slots. Those counts measure
-inventory coverage only. Behavioral evidence comes from invalid trace tests.
-
-**Regression.** Native replay reproduced the complete G1 baseline outputs
-on 1,022 Std, 544 Init and 29 other v3 certificates, and all 1,563 retained
-pre-v3 refusal messages. The AIR debugger matched every v3 export root. The
-focused boundary command passed 37 tests and the three native packages
-passed 98. The isolated release workspace run passed 513 tests across 52
-targets in 2,719.51 seconds, including the small Eq recursive integration
-and the verify-and-resume workflow. Its two ignored tests, the four K
-piece proofs and the external-input Link measurement, passed separately.
-The [acceptance record and mutation table](docs/reports/reviews/g2-dispositions.md)
-include commands, observed refusal stages and output tails. The parity harness exercised K
-on negatives that reached trace construction. Certificate width and witness-construction
-refusals establish intake behavior only.
-
-**Decision 98 key regeneration.** The preceding tables record the historical
-G2 keys. The revised K has 224 AIRs, 27,643 registered columns, 12,410
-interactions, 10,556 scalar constraints and 153,918 cached expression rows.
-Its largest table widths, interaction counts and equation counts remain
-868, 948 and 696 respectively. L retains 1,992 columns and 47 AIRs.
-Each Join retains 1,834 columns and 45 AIRs. All four keys satisfy their
-VK-specific 100-bit floors. The J0 and J pins reproduce G2 because their
-verifier inventories are unchanged and the child pins travel as checked
-metadata. The old pairs appear above. New pairs and their measured security
-levels follow. [Per-AIR key and security record](docs/reports/g3-keys.json).
-
-| Layer | Cached commitment | VK pre-hash | Bits |
-|---|---|---|---:|
-| K | `[1993652955, 1456955960, 958621303, 402068833, 889829171, 972286818, 1814580443, 1018419490]` | `[420285056, 747108267, 1672040726, 1665732133, 568830762, 215068841, 1232727542, 347990927]` | 100.089831 |
-| L | `[46626093, 426850937, 595126794, 164872565, 1958879495, 1531318526, 1732521459, 1934121154]` | `[1544626518, 115731052, 1402554227, 954913935, 1801354669, 1170411617, 1689215049, 535345251]` | 100.011720 |
-| J0 | `[1718166424, 1687492513, 1253794183, 1383800397, 1194759339, 706531949, 1519843813, 485424261]` | `[622562332, 855038905, 1670662613, 868394345, 1854867981, 268845133, 1360643289, 1920647462]` | 100.107973 |
-| J | `[806430794, 1077538467, 226330282, 919309199, 353870990, 1798220518, 173972236, 1191699077]` | `[998271216, 479479737, 1591843406, 379032479, 1988819754, 1471804765, 576059015, 1327720974]` | 100.107973 |
-
-The current open-expression widths in BVAR, FVAR, SORT, CONST, APP, LAM,
-PI, LET, PROJ, NAT, STR order are 22, 33, 22, 71, 52, 52, 52, 71, 74, 22,
-22. Expression opening widths are 91 on import and 96 on export. LvlLeq
-still uses 75 and 80. Each distinct operand node is charged once per piece.
-Ordinary declaration AXSET accounting remains. Judgment support tables
-contribute zero rows and zero compressions.
-
-**Decision 98 measurements.** On the same Pi spine the only AXSET work
-left is the ordinary declaration axiom store. The tables below count padded
-main field cells, including Poseidon2. Each sample had four closed digest
-rows, one export opening, five live declaration AXSET rows and zero support
-rows. There are two closed sort bridge lookups in this fixture.
-
-| Domains | Distinct open nodes | Open hashes | Declaration AXSET | Opening | Closed digests | Poseidon2 | Other | Total |
-|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 1 | 5 | 214 | 1,676 | 192 | 138 | 4,816 | 132,870 | 139,906 |
-| 8 | 19 | 988 | 1,676 | 192 | 138 | 19,264 | 139,814 | 162,072 |
-| 16 | 35 | 1,932 | 1,676 | 192 | 138 | 19,264 | 147,750 | 170,952 |
-| 32 | 67 | 3,820 | 1,676 | 192 | 138 | 38,528 | 163,622 | 207,976 |
-
-At 32 domains the total fell from 830,528 to 207,976 cells. The review's
-149,752 refers to the historical **one**-domain control with support enabled.
-The previous 354,240 counts only the five set tables at 32 domains.
-
-| Revised-key control | Padded main cells | Proving seconds | Scope peak bytes | Proof bytes |
-|---|---:|---:|---:|---:|
-| 1383 | 3,017,474 | 25.08 | 1,845,018,624 | 574,592 |
-| 25900 | 2,492,884 | 24.69 | 1,843,036,160 | 512,416 |
-| L | 30,102,956 | 18.41 | 3,803,103,232 | 474,738 |
-| J0 | 26,187,728 | 15.85 | 2,069,585,920 | 408,442 |
-| J | 15,030,756 | 9.50 | 1,204,727,808 | 311,034 |
-
-Both K controls and the full 25900 K → L → J0 → J chain verified. With the
-revised K the closed producer, consumer, mixed export and open producer
-proved in 19.20, 24.12, 24.18 and 21.28 s. They used 137,714, 144,122, 144,502
-and 139,972 padded cells and reached process peaks of 1,794,524, 1,877,972,
-1,911,152 and 1,943,348 KiB respectively. Each proof verified both public
-commitments against replay.
-
-### 10.22 Recorded cuts and strict publication
-
-For a single plain admission, observe the reference checker's successful
-ranked and structural premise lookups. Start from the admission and traverse
-the exact provider cone, stopping at providers already published. Select
-only a Check, Infer, Red, DefEq or LvlLeq provider. For each candidate, copy
-its remaining cone and the transitive store closure of its local rule fields
-and boundary operands. This includes free-variable carried types, projection
-owners, referenced slots with their interfaces, and axiom attributes. The last
-piece keeps the complete type and value. Compact each store independently,
-remap local ranks in increasing order, and replace the selected premise
-rank by zero. A piece may import proof-only constants. All pieces must agree
-on the full triple for every shared declaration address. An inductive block
-always stays whole, with no judgment opening.
-
-Choose a feasible candidate maximizing the number of rule rows removed
-from the admitting cone per padded cell in the candidate. G3
-sampled at most 32 evenly spaced providers per iteration and tried the
-remaining providers if none fit. Section 10.23 adds a shortlist for large
-row-limited sources. The cutter constructs actual padded kernel traces
-for the candidates under consideration. It charges all tables, including
-shared open DAG nodes and the compression table. Unused source rule rows
-can disappear. Ordinary store and structural work can be repeated. This is
-a greedy heuristic. Repeatedly cloning the source and constructing candidate
-traces takes time, and carrying whole referenced slot interfaces adds rows.
-One judgment export per producer and one K per piece simplify placement but
-can add fixed proving costs. An over-budget single operation or final admission
-is diagnosed with its rule, remaining rows, padded cells and budget. Failure
-of this search does not establish an optimal lower bound. The implementation
-needs the complete recorded certificate in memory before it can select a cut.
-
-An executable G3 plan also measures the actual padded singleton and packed
-traces before accepting them. A small rule or store count can hide large
-auxiliary relations. The estimate-only command retains the S3 projection.
-Assume mode can treat an over-budget declaration with a missing prerequisite
-as an assumption. It attempts the cut only when the recording's imports are
-available. Strict mode excludes the dependent unit and introduces zero
-assumptions. The planner replays every piece. The glue check takes just the piece files,
-matches judgment imports by typed commitments, equates their structurally
-corresponding operands, merges compatible declaration slot interfaces and
-allocates fresh store IDs in dependency order. It shifts the pieces' ranks
-and rewires consuming premise ranks to the earlier local providers. Native
-replay must accept the assembled ordinary certificate. The planner compares
-the address, info and axiom-set digest with the unsplit replay and checks the
-export against the importer's independent result. This check applies to cuts
-of a single recording. The mixed-interface case in §8.14.3 remains open.
-
-**Measured cuts.** The replay/debugger sample uses two saved Init v3
-certificates from the passing 0/100 shard. Unit 3100 is
-`_private.Init.Prelude.0.Fin.eq_of_val_eq.match_1_1` and 3400 is
-`ByteArray.extract_same`. In the memory-bound runs the
-normal limit of 250,000 rule rows is available but the K estimate is limited
-to 1,828 MiB, equivalent to at most 1,198,372 padded cells at 112 bytes per
-cell above a 1,700 MiB reserve. The quarter-row runs have 10,240 MiB. Neither
-Init statement was linked into a published library by this experiment.
-Every listed piece passed reference replay and the AIR debugger. Every
-reassembled ordinary certificate passed replay with the original triple.
-
-| Source | Budget | Unsplit rule rows / padded cells | Pieces | Sum of rule rows / padded cells | Padded work ratio | Cut selection, s |
-|---|---|---:|---:|---:|---:|---:|
-| idProof | 12 rows | 27 / 148,800 | 4 | 29 / 589,354 | 3.96× | 0.19 |
-| 3100 | 1,828 MiB | 3,188 / 1,280,756 | 3 | 3,607 / 2,918,380 | 2.28× | 1.92 |
-| 3400 | 1,828 MiB | 2,902 / 1,663,222 | 2 | 2,882 / 2,381,202 | 1.43× | 1.64 |
-| 3100 | 797 rows | 3,188 / 1,280,756 | 9 | 4,089 / 5,430,318 | 4.24× | 4.83 |
-| 3400 | 726 rows | 2,902 / 1,663,222 | 10 | 3,863 / 7,011,912 | 4.22× | 8.80 |
-
-| Source / budget | Piece | Rule rows | Total padded cells | Opening cells | Open nodes / padded open cells | Closed bridges / padded closed digest cells | Poseidon2 cells |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| idProof / 12 rows | 0 | 6 | 140,296 | 192 | 5 / 362 | 2 / 126 | 4,816 |
-| idProof / 12 rows | 1 | 9 | 146,904 | 192 | 6 / 192 | 4 / 258 | 9,632 |
-| idProof / 12 rows | 2 | 9 | 147,024 | 374 | 10 / 570 | 3 / 126 | 9,632 |
-| idProof / 12 rows | 3 | 5 | 155,130 | 182 | 8 / 296 | 4 / 344 | 19,264 |
-| 3100 / 1,828 MiB | 0 | 1,508 | 896,576 | 192 | 184 / 17,732 | 8 / 7,602 | 308,224 |
-| 3100 / 1,828 MiB | 1 | 1,155 | 844,790 | 374 | 341 / 19,572 | 12 / 7,754 | 308,224 |
-| 3100 / 1,828 MiB | 2 | 944 | 1,177,014 | 182 | 234 / 19,374 | 12 / 32,052 | 616,448 |
-| 3400 / 1,828 MiB | 0 | 1,788 | 1,183,748 | 192 | 34 / 2,374 | 2 / 23,680 | 308,224 |
-| 3400 / 1,828 MiB | 1 | 1,094 | 1,197,454 | 182 | 34 / 2,374 | 2 / 34,770 | 616,448 |
-| 3100 / 797 rows | 0 | 462 | 483,892 | 192 | 92 / 5,484 | 4 / 6,226 | 154,112 |
-| 3100 / 797 rows | 1 | 614 | 510,918 | 374 | 168 / 9,700 | 5 / 6,226 | 154,112 |
-| 3100 / 797 rows | 2 | 512 | 646,526 | 374 | 170 / 9,700 | 5 / 7,602 | 308,224 |
-| 3100 / 797 rows | 3 | 134 | 265,234 | 192 | 40 / 2,792 | 3 / 2,570 | 77,056 |
-| 3100 / 797 rows | 4 | 523 | 663,914 | 374 | 229 / 17,996 | 8 / 7,602 | 308,224 |
-| 3100 / 797 rows | 5 | 768 | 815,678 | 374 | 335 / 19,572 | 12 / 7,754 | 308,224 |
-| 3100 / 797 rows | 6 | 90 | 263,454 | 374 | 57 / 4,708 | 5 / 2,842 | 77,056 |
-| 3100 / 797 rows | 7 | 230 | 626,446 | 374 | 276 / 19,572 | 13 / 7,918 | 308,224 |
-| 3100 / 797 rows | 8 | 756 | 1,154,256 | 182 | 235 / 19,374 | 13 / 32,216 | 616,448 |
-| 3400 / 726 rows | 0 | 311 | 633,380 | 192 | 48 / 3,222 | 1 / 16,252 | 308,224 |
-| 3400 / 726 rows | 1 | 199 | 304,566 | 192 | 21 / 1,718 | 1 / 3,172 | 77,056 |
-| 3400 / 726 rows | 2 | 413 | 482,062 | 374 | 82 / 5,856 | 8 / 9,096 | 154,112 |
-| 3400 / 726 rows | 3 | 691 | 805,740 | 374 | 45 / 3,118 | 1 / 17,628 | 308,224 |
-| 3400 / 726 rows | 4 | 100 | 264,084 | 192 | 9 / 776 | 0 / 3,618 | 77,056 |
-| 3400 / 726 rows | 5 | 435 | 483,272 | 192 | 53 / 4,678 | 1 / 8,630 | 154,112 |
-| 3400 / 726 rows | 6 | 180 | 628,756 | 374 | 30 / 2,434 | 1 / 17,628 | 308,224 |
-| 3400 / 726 rows | 7 | 725 | 1,142,988 | 738 | 133 / 11,656 | 8 / 23,508 | 616,448 |
-| 3400 / 726 rows | 8 | 676 | 1,165,740 | 556 | 137 / 9,542 | 3 / 34,770 | 616,448 |
-| 3400 / 726 rows | 9 | 133 | 1,101,324 | 182 | 100 / 9,290 | 2 / 34,770 | 616,448 |
-
-The closed bridge count is the number of open BVAR, SORT, NAT and STR
-rows that request a closed expression digest. Closed digest cells include
-any ordinary declaration work sharing those tables. Poseidon2 also serves
-both ordinary work and the boundary. Support-specific tables cost zero in
-every row. The cost includes each table's padding and the fixed required
-kernel tables. The quarter-row runs cost more than the census median of
-1.95× at a quarter-size budget. Its model counted rule/store/hash work,
-used a different selection of certificates and allowed several exports
-per piece. The measured ratio counts actual padded K cells, including each
-repeated fixed table. The memory-bound cuts use fewer pieces. The measured
-greedy choices establish feasible cuts, without an optimality claim.
-
-Reproduce a row with
-`cargo run --release -p vlean-plan --example judgment_cut -- CERT quarter`
-or use `250000 --memory-mib 1828` in place of `quarter`. Adding
-`--prove-largest` proves and verifies the piece with the most padded cells.
-In the quarter-row runs that piece was 3400 piece 8. Its 508,880-byte
-production K proof verified both commitments in 19.82 s. Under the memory
-bound, 3400 piece 1 was the largest at 1,197,454 cells. Its 527,200-byte K
-proof verified in 20.14 s including proving and both commitment checks.
-Peak RSS for that sample process was 1,822,672 KiB.
-
-**Production proof from E.** At a limit of 12 rule rows, idProof required
-four K proofs. The accepting worker found one completed certificate and
-replaced a second, valid certificate left under the wrong input key.
-The same real K commitments supplied four Links. Two J0 Replace proofs
-and a recursive Replace composed the mixed transition. A unary recursive
-Rearrange opened only the theorem leaf with its two siblings and dropped
-all three temporary entries. One item and three path rows used 231 padded
-item/path cells. The actual complete Rearrange context used 15,030,911
-padded main cells. The final proof occupied 311,402 bytes.
-
-| Job | Count | Worker seconds, in order | Largest worker scope peak, bytes |
-|---|---:|---|---:|
-| K | 4 | 20.51, 20.38, 19.68, 19.28 | 1,798,291,456 |
-| L | 4 | 16.65, 17.30, 17.89, 17.64 | 2,319,138,816 |
-| J0 Replace | 2 | 33.57, 33.22 | 4,283,252,736 |
-| J Replace | 1 | 19.23 | 2,300,710,912 |
-| J Rearrange | 1 | 14.50 | 1,198,055,424 |
-| Final verification and publication | 1 | 5.76 | 581,332,992 |
-
-The release end-to-end test took 265.33 s. Its final root is
-`[361019930, 894047988, 31336967, 1605352820, 1117356637, 835892160, 1392375251, 1314140583]`.
-The default native command and the strict-publication command both reported
-`before_basis = empty`, `conditional = false` and an empty axiom bound for
-idProof. The complete mixed layout with judgment leaves relabeled idProof
-failed the strict interface check. A recomputed before policy filled with
-the same labels failed to authenticate the mixed prefix. The actual closed
-prior proof of that prefix verified. The verifier also rejected the wrong
-conditional assumption policy in the PhaseA workflow.
-
-A second E-rooted run placed idProof between the ordinary declarations
-baseP and propAlias. Four K proofs were reused by their verified public
-commitments and two new K proofs were produced. All six Links and ten Join
-jobs used the actual new prefix. The nonempty-prefix Rearrange opened two
-items with six path rows, consuming 564 padded item/path cells out of
-15,031,244 padded main cells. The resulting three-declaration manifest
-passed strict verification of idProof at
-`[108249585, 770610652, 381234456, 12220004, 459137092, 1852867502, 185558255, 500929021]`.
-The six K workers took 39.99 s in total including cache verification, the
-Links 96.26 s, the Joins 214.49 s and final publication 5.82 s. The largest
-worker scope reached 4,281,028,608 bytes. The run took 357.79 s. This covers
-later ordinary admissions retaining their original insertion anchors.
-
-**Regression.** The focused planner and verifier command passed 30 tests.
-The circuit boundary command passed 42, the three native packages passed
-98 and the isolated release workspace passed 525 across 52 targets in
-2,406.80 s. Native corpus output matched the historical baseline byte for
-byte. The 65-row PhaseA unsplit plan and manifest reproduced the pre-G3
-files byte for byte. [Acceptance tails and review dispositions](docs/reports/reviews/g3-dispositions.md).
-
-**G4 inputs and limits.** The 37,397/59,979 strict S2 count and the 37,664
-S3 first-pass estimate are historical. G3 did not rescan or prove all of Init.
-For a focused retry, obtain the full declaration name from the indexed
-coverage record, include its recorded and replay-discovered prerequisites
-in the selection, or start from a proved declaration-only base containing
-them. Repeat `--name` for the required units. The planner reports exclusions,
-including missing proof-only dependencies and failed recording limits.
-Use a bounded memory scope and deadline around planning as well as the
-existing per-proof workers.
-
-```sh
-vlean-plan plan EXPORT RUN --coverage COVERAGE --strict --name NAME \
-  --base BASE/manifest.json --rows 250000 --record-rows 2097152 --memory-mib 10240
-vlean-plan run EXPORT RUN
-```
-
-From E, omit `--base` and select the required closure. With a proved base,
-compose its E-rooted transition with the extension at the root using the
-§7.8 Replace driver and any required layer lifts. Audit the composed manifest
-with the strict verifier. A coverage record or base manifest alone supplies
-no unconditional proof. Inspect the selected declaration in the output
-manifest because a strict plan can complete with exclusions. Unit 22756
-(`Lean.Grind.Config.mk.injEq`) had a pre-S3 census recording of 221,112 rows dominated by
-structural substitution. The pre-S3 raised-cap 26605 and 13263 recordings had
-444,282 and 391,362 rows. The census found cuttable judgment providers in
-all three. Full type/value residency, an indivisible structural operation,
-the price of scoring many candidate cones and recorder timeouts can still
-limit them. The figures above measure pieces with at most 1.2 million
-padded cells. Larger candidates need their own bounded fit measurement.
-[Saved census and cut candidates](docs/reports/judgment-census/twelve-certificates.md).
-
-### 10.23 Focused Init recordings and strict coverage
-
-The measurement uses the pinned 59,979-declaration Init export (58,547
-admission units). The current recorder emits 204,256 rule rows for 22756,
-439,733 for 26605 and 387,588 for 13263. Each completed native replay
-matched the source export commitment. The two limits are 2,097,152 live
-recorder rows and 250,000 rows per K. Recording each target gets 240 s and
-3,072 MiB private memory. A K worker gets 10,240 MiB with swap disabled.
-At 112 bytes per padded cell above the 1,700 MiB reserve this permits
-79,953,920 cells. The three unsplit traces use 86,911,386, 119,479,664 and
-114,651,844 cells respectively. An actual K proof remains the calibration
-of the reserve for the table mix of its piece.
-
-The focused driver starts from E, records the separate resource limits and
-reconstructs strict membership in the declaration-only output. Proof workers
-run consecutively in bounded scopes. The native-only sample measures a
-certificate against its source export root, every cut piece against the
-actual padded K tables, and the replay of the reassembled ordinary
-certificate against the original triple. Per-unit success here still needs
-a dependency-closed placement. For a split the direct pruning model reserves
-up to 18 openings in a 59,979-unit canonical tree, including the retained
-anchor and final declaration. It charges a padded item table of at most
-35 items before padding and bounds the path rows by 18 times
-(19 plus the ceiling of log base two of the piece count). Executable
-publication uses the specific item paths and checks the actual recursive
-context before proving.
-
-At a four-row limit, the PhaseA `useAxiom` demonstration admits baseP,
-baseProof and the theorem. Two physical batches consume both entry kinds.
-Four fresh K proofs serve five K jobs, and five Links and eight Joins
-(including two Rearranges) publish the three declaration leaves. The strict
-verifier checks `before_basis = empty`, `conditional = false` and the
-bound {baseP, baseProof}. The separate 12-row idProof run again verified
-from E. Both are fixture results and contribute zero to Init proof coverage.
-[useAxiom](docs/reports/judgment-split/small.json) and
-[idProof](docs/reports/judgment-split/id-proof.json).
-
-The strict verifier also accepted the Init theorem
-`Lean.Grind.Config.mk.injEq` from E, with the exact axiom bound {propext}.
-The declaration-only root covers 37 names. A dependency batch and the two
-theorem pieces required three K proofs, three Links and five Join workers
-including one Rearrange. The Rearrange used three postorder items, five
-path rows and 564 padded item/path cells. The K peaks were 7.60, 2.29
-and 7.30 GiB in order. Recording took 15.15 s, the separate native cut
-screen took 37.52 s, executable planning took 114.90 s, the proof pipeline
-took 494.23 s and strict verification took 26.21 s. Both theorem pieces
-imported declarations. The admitting piece also consumed the earlier
-judgment. [Proof stages, manifest members, root and theorem opening](docs/reports/judgment-split/unit-22756.json).
-
-The reservation formula predicted 3,276 and 7,230 MiB for the two pieces.
-Their workers used 2,345 and 7,470 MiB. The larger piece exceeded its point
-estimate by 240 MiB and stayed 2,770 MiB below the scope limit.
-
-Targets 26605 and 13263 recorded in 68.21 s and 61.06 s with sampled
-private peaks of 1,149 and 1,001 MiB. The separate native screens took
-181.88 s and 115.62 s, including source replay, padded sizing and glue-back.
-The shared strict plan covered 1,674 declaration names in nine logical
-admissions from E. Both target names occur in the manifest. The planner
-repacked two over-budget trials (611 and 72 units). It took approximately
-1,092 s and reached 4,305,868 KiB RSS. Seven ordinary dependency batches
-and ten theorem pieces give 17 physical K jobs. The final two logical
-admissions retain each theorem's complete type and value. The seven pieces
-of 26605 have 104,495, 95,269, 192,095, 28,438, 137,124, 52,404 and
-249,611 rule rows. The three pieces of 13263 have 163,910, 153,905 and
-231,802. The original 360 s cut deadlines and the improved measurements
-are saved separately. [Original limits](docs/reports/judgment-split/initial-cut-deadlines.json),
-[26605](docs/reports/judgment-split/unit-26605.json) and
-[13263](docs/reports/judgment-split/unit-13263.json).
-
-Both target openings verified against the same declaration-only root from E
-with the exact axiom bound {propext, Quot.sound}. Its proof pipeline took
-2,993.29 s (49.89 min) and reached 8.78 GiB in its largest worker. It
-produced 17 K, 17 Link and 23 Join proofs. The table separates each theorem
-segment from prerequisite batches and the joins composing the whole root.
-Stage times sum the actual workers. The Join column includes each theorem's
-Rearrange. Peak is the maximum inside that theorem segment.
-
-| Init unit | K / Link / Join | K seconds | Link seconds | Join seconds | Peak GiB | Strict verifier seconds |
-|---|---:|---:|---:|---:|---:|---:|
-| 22756 | 2 / 2 / 2 | 94.57 | 62.27 | 75.47 | 7.30 | 26.21 |
-| 26605 | 7 / 7 / 8 | 342.54 | 239.63 | 321.57 | 8.12 | 25.67 |
-| 13263 | 3 / 3 / 4 | 167.37 | 102.52 | 152.06 | 8.12 | 25.48 |
-
-The 26605 Rearrange used three planned postorder items and six path rows (564
-padded item/path cells). The 13263 Rearrange used seven planned postorder
-items and 14 path rows (1,128 cells). The worker retained two openings for
-22756, two for 26605 and four for 13263.
-The worker measured 15,031,244 and 15,031,808 total padded main cells
-respectively. Both verifications returned `before_basis = empty` and
-`conditional = false`. Five batches of the shared plan proved mixed
-declaration and judgment imports. [Per-piece workers, proof SHA-256 and strict verifier output](docs/reports/judgment-split/proof-summary.json).
-
-Across the hard plans the K scope peak minus the reservation estimate
-ranged from −1,661 to +786 MiB. Shared batch 0 used 8,365 MiB against
-7,579 MiB estimated. The highest observed K peak was 8,993 MiB. The
-margin for an estimate close to 10,240 MiB is unmeasured. The joint
-planner overlapped the 22756 pipeline and its verification. The target
-recording started with 1/5/15-minute load averages around 28/22/14 on
-16 cores. The earlier 22756 plan and proof lack load samples.
-
-For unit 26605 the original stride search reached the 360 s deadline.
-In an instrumented run, after scoring 224 candidates it had reduced
-439,206 reachable rows to 429,292. Many sampled providers have fewer than
-100 rows while large structural cones survive. Ranking solely by rows with
-a unique consumer also repeatedly proposed cones above the row limit.
-The revised cutter computes a conservative removable subtree size by
-charging a provider only to its unique consumer, and estimates inclusive
-cone sizes with 32-register HyperLogLog sketches over the observed
-premise graph. At four sizes up to half the remaining work or the K row
-limit, whichever is smaller, it tries the two largest exclusive subtrees
-whose estimated inclusive size is within that threshold. The shortlist is
-used for sources over the K row limit with more than 4,096 remaining
-judgment providers. Materialization, native replay and actual padded
-fit decide every candidate. When a shortlisted candidate leaves a final
-admission within both limits, choose the pair with the fewest total padded
-cells. Otherwise use the previous removed-rows-per-cell score. The stride
-and exhaustive fallback still apply if the shortlist has no feasible cut.
-This describes the G4 cutter. In G6 the first pass evaluates the top candidate
-at each scale. It evaluates each scale's runner-up only if none of the first
-candidates fits. It also defers rebuilding the remaining admission while its
-rule-row count alone exceeds the budget.
-The estimates affect selection only. Candidate construction now copies
-only the selected rule rows.
-
-With inclusive and exclusive size estimates, 26605 completed in seven
-pieces using 269,159,572 padded cells. Including the fitting admission
-in the score retained seven pieces and used 268,937,064 cells, a reduction
-of 222,508 (0.08%). The larger measured benefit was completing cut
-selection and glue-back within the deadline. [Same-source comparisons](docs/reports/judgment-split/26605-cut-comparison.json).
-
-| Unit | Pieces | Padded K cells, whole → split | Expression rows, whole → split | Declaration imports, whole → split | Open nodes / padded cells | Closed bridges / padded closed digest cells | Opening cells |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| 22756 | 2 | 86,911,386 → 66,521,396 | 142,676 → 151,457 | 12 → 24 | 6,912 / 450,808 | 20 / 85,468 | 374 |
-| 26605 | 7 | 119,479,664 → 268,937,064 | 202,411 → 418,369 | 375 → 2,203 | 5,567 / 402,924 | 45 / 1,956,232 | 2,062 |
-| 13263 | 3 | 114,651,844 → 175,553,712 | 179,167 → 261,184 | 311 → 916 | 3,003 / 243,668 | 23 / 612,036 | 748 |
-
-These native replays cost 0.77×, 2.25× and 1.53× the unsplit padded work.
-For 22756 the 248-column expression table pads its 142,676 live rows to
-2¹⁸ rows. The pieces pad their expression rows to 2¹⁷ and 2¹⁵, saving
-24.38 million cells in that table. Live rule rows grow 7.6% and live
-expression rows grow 6.2%. The unsplit trace exceeds the K ceiling, so the
-0.77× ratio compares padded cells only. For 26605, the seven pieces re-intern over twice as many
-expression rows and bring in nearly six times the original declaration
-imports. Poseidon2 grows from 4,931,584 to 29,589,504 cells. For 13263
-it grows from 4,931,584 to 14,794,752. Tables of padded height at most
-16 occupy 31,028, 239,880 and 130,064 cells across the respective cuts,
-including their live rows. Counting rows with no active selector in these
-small tables gives 8,578, 62,657 and 37,927 actual padding cells. The same
-counts before cutting are 3,941, 8,663 and 12,272. All twelve physical
-piece sizes reproduced from the durable plans. [Small-table padding by piece](docs/reports/judgment-split/small-table-padding.json).
-These allocations overlap the relation-specific
-totals. Materialized store rows count repeated work across pieces. The
-timings do not isolate the cost of each repeated import. [Whole traces and all piece costs](docs/reports/judgment-split/hard-cut-costs.json).
-
-The S3 records carry rule and store counts and export roots. Their saved
-graph tracks syntactic references. Both omit the per-import triples required
-to replay a strict packed plan from E. Recomputing the first-pass closure
-reproduces 37,664. For a current lower bound, all 17 archived S3 packed
-certificates in the matched prefix were replayed and costed with the current
-kernel. Each import core is available from earlier packed exports, and each
-public member address matches the packed manifest. The 3,450 units cover
-3,911 declarations and the largest batch has 72,451,788 padded cells. The
-S3 recursive proofs use older keys. [Packed replay records](docs/reports/judgment-split/prefix.json).
-
-A closing metadata pass read the pinned export with the importer and compared
-the name, address and core of every prefix export, including the 2,343 names
-outside the verified hard plans. It checked all 4,562 interfaces touched by
-prefix and individual native replays. The core commits to the declaration's
-info and axiom set. [Importer comparison](docs/reports/judgment-split/interface-audit.json).
-
-The original G4 recording groups retain their launch commits. Three groups
-and the target recording started in dirty checkouts. Their original executable
-hashes were not captured. The expected-key labels were added after the
-measurements. The production pin test regenerates the keys, and strict
-verification of the saved proof bytes authenticates the two published roots.
-The 2,368 additional names in the evidenced floor have native replay and
-padded-trace fit evidence. [Provenance and record derivations](docs/reports/judgment-split/derivations.md).
-
-The certainty set includes the top 30 by declarations freed alone in the
-S3 first pass and the earlier companion top 30, with two units in common.
-The remaining capped units are stratified by prior retries. For stratification
-each unit is labelled by the last observed successful size in the archived
-passes if any, and otherwise by whether its longest failed attempt lasted
-at least 60 s. Selection uses Python's `Random(2026112104)` and sorted
-populations. These historical measurements only select the sample. Coverage
-can share a failed ancestor across thousands of declarations, so each model
-draw assigns one outcome per untried unit, then closes the graph. The model
-conditions on the first-pass successes fitting, and on the graph augmented
-by the replay imports actually measured here. The 95% predictive interval
-uses a separate Jeffreys beta posterior in each stratum. Unmeasured
-proof-only imports and a systematic change in recorder behaviour are
-outside that interval. [Frames and selected units](docs/reports/judgment-split/sampling.json).
-
-Every import address recovered from the individually fitted targets and
-sample had a provider in that unit's syntactic transitive closure. The
-published count also checks agreement of measured core digests at shared
-addresses. The first-pass singleton files lack that per-import comparison
-for the rest of the graph.
-
-The earlier census estimated that 98.9% of individual Init units would
-record and fit or split under a converted rule/store budget. A strict
-declaration count also needs every prerequisite and the actual padded
-cost of each K. Each shared blocker is counted once when drawing a
-scenario and can exclude many dependent declarations. [Earlier per-unit census](docs/reports/judgment-census/coverage.md).
-
-**Measured units.** The 102-unit native campaign took 84.78 minutes wall
-time including lock waits. The first 48 used three recorder workers and
-the remaining 54 used five. All had the same per-unit limits. The three
-target demonstrations bring the total screened to 105, including one
-historical first-pass success in the companion ranking. The table counts
-admission units. Fit includes glue-back and prune-table sizing for cuts.
-
-| Selection | Units | Fit whole | Split and fit | Recorder 240 s | Cut search 120 s |
-|---|---:|---:|---:|---:|---:|
-| Union of the two top-30 rankings | 58 | 46 | 6 | 3 | 3 |
-| Prior whole success, draw from 2,705 | 12 | 12 | 0 | 0 | 0 |
-| Prior large success, draw from 24 | 12 | 0 | 9 | 3 | 0 |
-| Prior failure under 60 s, draw from 1,127 | 12 | 4 | 1 | 7 | 0 |
-| Prior failure at least 60 s, draw from 157 | 8 | 4 | 0 | 4 | 0 |
-| Three named hard targets | 3 | 0 | 3 | 0 | 0 |
-| **Total** | **105** | **66** | **19** | **17** | **3** |
-
-The S3 top 30 alone gave 29 whole fits and one cut deadline. The companion
-top 30 gave 18 whole fits, six split fits, three recorder deadlines and
-three cut deadlines. No screened unit exhausted its raised live-row or
-private-memory cap, demonstrated an indivisible over-budget rule, exceeded
-the inductive-block budget, or failed for another cause. The first-pass
-capped population contains 4,049 theorems and 24 definitions. The 605
-inductive blocks passed the first-pass recorder.
-
-The 17 recorder deadline indices were 3564, 3566, 3679, 4275, 4285,
-4321, 5052, 7249, 7993, 17648, 18841, 24665, 34333, 46862, 50717,
-50785 and 56673. A separate Lean v4.36.0 C++ kernel measurement ran
-`Kernel.Environment.addDeclCore` seven times per unit with fresh caches and
-checked negative controls. Across these 17 units, the three cut deadlines and
-the three proof targets, the per-unit minimum was 0.24–84.19 ms. For example,
-34333 checked in 0.24 ms, 56673 in 5.48 ms and 7993 in 49.46 ms. Several
-240 s recorder attempts used under 60 MiB and none reached the live-row cap.
-In the G4 model these recorder deadlines blocked 5,382 names when all other
-units were assumed to fit. G6 located repeated construction and rollback
-of witness rows on all 17 units. The revised recorder finished 16 of them.
-Section 10.24 gives the measured memory and cut limits that remain.
-[Native kernel measurements and controls](docs/reports/judgment-split/native-kernel-timing/report.md).
-
-The three cut deadlines were
-7302 (385,872 source rows), 18394 (538,877) and 24423 (324,141). The last
-complete iteration reported 263,296, 444,721 and 264,764 remaining rows.
-The record for 18394 includes a second 120 s screen with the revised cutter.
-The G6 selector subsequently found fitting splits for all three within the
-same 120 s deadline (§10.24). No observed failure establishes a need for a new judgment kind.
-[Per-unit observations, caps, peers and elapsed times](docs/reports/judgment-split/sample.json.gz).
-
-**Strict coverage.** Current replay and fit evidenced **4,051 of 59,979**
-declarations. The union of the packed prefix and the two current hard plans
-contains 4,026. Another 25 have compatible available import cores and a
-measured fitting admission. Fifty-six further local fits still lack a
-confirmed prerequisite, and 51,892 names have only historical first-pass
-evidence. The other 3,980 names belong to 3,960 unscreened capped units and
-the 20 observed recording or cut deadlines. The evidenced count is 33,346 below the historical
-S2 projection and 33,613 below the S3 first-pass projection. Those broader
-figures use historical singleton rows, estimated costs and syntactic edges.
-The evidence floor includes 3,911 names from S3 recordings replayed and
-costed with the current kernel. Those recordings were made with the earlier
-recorder and provide no current-key proof receipt of their own. The
-evidence index records the distinct status of every public member's unit.
-[Full evidence index](docs/reports/judgment-split/g4-evidence-index.ndjson.gz).
-
-The median **projected** count is **50,694 of 59,979** (84.52%), an increase
-of 13,297 against S2 and 13,030 against S3. The 95% conditional predictive
-interval is **46,304–52,149** in 1,000 draws with the Jeffreys prior. The
-independent verifier obtained **49,488 (45,337–51,881)** with a uniform
-Beta(1,1) prior. The archived driver's own seed gives 49,627
-(45,708–51,975) under that prior. With 8–12 random draws per stratum, uncertainty in the
-success rates accounts for most of the interval width. Giving members of the same
-namespace a shared outcome within each stratum (first two name components,
-or the module prefix before `.0.` for private names) gives a median
-of 51,497 and an interval of 47,717–52,875 in 500 draws. Of 3,969 capped
-units outside the individual screen, nine have packed evidence and 3,960
-remain unmeasured. Under the same graph and first-pass assumptions, setting
-all unmeasured outcomes to fail gives 40,794. Setting them all to fit gives
-54,515. The observed recorder deadlines alone then block 5,382 names, and
-the cut deadlines alone block 213, with 131 in both closures.
-
-The independent verifier sampled 50 first-pass successes outside the G4
-records, including 20 uniformly, 20 from the top decile by rows and 10 from
-the slowest percentile. All 50 reproduced their rule counts and export roots
-and fit one K. In a separate sensitivity run, a 0.5% independent failure
-rate among first-pass successes lowered the median to 46,820. A failed
-prerequisite can exclude many other units. [Independent G4 verification](docs/reports/reviews/g4-independent-verification.md).
-
-This projection is conditional on 240 s for recording and 120 s for sampled
-cut search. Four recorder-deadline units have historical successful emissions
-longer than 240 s. These took 1,460.7 s (3564), 1,325.0 s (7993), 320.3 s
-(4321) and 269.8 s (3566). The common deadline measures availability at a
-single operating budget. Those four exclude 5,183 names if all other units
-fit. In the reviewer's 400-draw sensitivity study the median moved from
-50,409 to 51,139 when those four were assumed to fit, and to 51,529 when
-all 12 sampled prior-large units were assumed to fit. These scenarios add
-no current replay evidence. The two reported medians use the upper middle
-order statistic. A different seed and 2,000 independent draws gave 50,738
-with interval 46,179–52,190. Namespace sensitivity uses the same posteriors
-and does not account for a smaller effective sample size under clustering.
-[Independent derivations and deadline sensitivity](docs/reports/reviews/g4-results.md).
-
-On the historical modelling basis the successive closures are 37,664
-(first pass), 40,104 (whole admissions after row or memory caps), 40,146
-(also after a first-pass recorder deadline), 40,760 (additional packed
-prerequisites) and 40,794 (also the measured splits). This order attributes
-34 additional names to measured splits after their packed prerequisites
-are included. The 40,794 is a model that assumes every first-pass success
-fits and every unmeasured capped unit fails. Changing the order changes marginal contributions because
-blockers are shared. Earlier cap type identifies the retry cohort. Both
-the recorder and its deadlines changed. [Count, input hashes and attribution](docs/reports/judgment-split/g4-count.json).
-
-**Original G4 cost estimate.** The representative median draw repacks ready admissions
-under the same row and memory ceilings, preserves whole inductive blocks,
-and places split units in their own logical admissions. Costs of unsampled
-successful retries are drawn from successful peers in their stratum. Nine
-units measured only inside packed groups need singleton cost donors for
-this forecast. Restricting their donors to measured whole fits gives
-5,299 proofs and 62.01 proof hours, against 5,303 and 62.05 in the original
-draw. Summed singleton costs approximate ordinary packed stores.
-For Link timing, an ordinary batch charges its external provider units.
-A split charges repeated declaration imports and one judgment import
-per producer. The executable plan uses every actual occurrence, including
-additional uses of a judgment or members of the same block.
-The representative draw charges 382,564,727 rule rows across its physical
-batches. The estimated 1,538 logical batches need **5,303 proofs** across 1,654 K, 1,654
-Link, 1,653 binary Join and 342 unary Join including 88 Rearranges. The
-model uses section 10.19's machine timings and the median measured Init
-Rearrange time. It gives **about 62 proof hours**. Including certificate
-generation, placement, worker overhead and publication gives **about 86 hours**.
-The additional planning allowance uses the 35.11 s, 300-unit strict slice,
-1.60 hours of estimated cut and glue work and 6.69 hours of recorder search
-above the historic row charge. Repeated search in speculative packed trials
-and unobserved proof-only edges remain sources of uncertainty. On the shared
-1,478-unit plan a lower-bound application of the planning model gives about
-536 s compared with 1,092 s under the observed contention. The planning
-component of the 86-hour forecast could differ by roughly a factor of two.
-This estimate
-covers the reachable declarations in the sampled scenario. A time to a
-59,979-member root requires recordings and fits for today's unresolved
-classes. [Machine calibration](docs/reports/judgment-split/planning-300.json).
-
-The independent review calibrated against all 17 measured prefix batches.
-After packing, the measured traces occupied 1.08–1.49 times the cell estimate
-from the packed rule and expression counts (median 1.33). Applying a
-1.30–1.45 multiplier directly to the G4 forecast gave about 6,200–6,900
-proofs, 74–82 proof hours and 99–109 hours end to end. The planner forecasts
-a batch before store interning, when only the sums of its singleton sizes
-are available. At those inputs the same 17 actual cell counts were
-0.54–0.95 times the estimate (median 0.83). For example the first prefix
-batch had 143,047 summed singleton expressions and 82,479 packed
-expressions. The central recalculation uses the summed-input factor for
-multi-unit batches, direct measurements for known singletons and a separate
-singleton calibration for unmeasured ones (1.15 on 85 G4 fits). On the
-original G4 median draw the matched-input recalculation gives **5,303 proofs,
-60.11 proof hours and 84.06 h end to end**, including 8.84 h of additional
-planning. The row ceiling keeps the original logical batch count at 1,538.
-Using the packed-layout multiplier of 1.33 directly gives 6,321 proofs,
-75.32 proof hours and 100.80 h. The prefix consists of early
-Init declarations with substantial sharing. These ratios are empirical,
-and both forecast sensitivities depend on how much later batches share.
-[Independent verification](docs/reports/reviews/g4-independent-verification.md)
-and [peer review of the calibration inputs](docs/reports/reviews/g6-forecast-and-cuts.md)
-and [recalculated original G4 draw](docs/reports/recorder-search/g4-recalibration.json).
-
-**G4 actually proved and joined 1,683 distinct Init names out of
-59,979** (2.81%). The two strict roots cover 37 and 1,674 names with 28 in
-common. This is the union of two verified publications. Its numerical
-differences from S2 and S3 are −35,714 and −35,981. Those historical counts
-estimated eligible declarations. The small PhaseA proofs do not contribute
-to the Init numerator. [First strict manifest](docs/reports/judgment-split/manifest-22756.json.gz)
-and [shared strict manifest](docs/reports/judgment-split/manifest-26605-13263.json.gz).
-
-**Acceptance.** The separately identified build reverified both proof hashes
-and all three strict openings. It also replayed and fitted the five
-individually evidenced admissions from the early dirty recording groups.
-Unit 1529 again needed two pieces. Units 1579, 1712, 2493 and 5140 fit whole.
-All five reproduced their original import and export cores. The read-only
-count check reproduced both outputs, and three negative tests rejected
-changed evidence. The isolated release workspace passed 526 tests across
-52 targets in 2,521.16 s, with three ignored. The K, L, J0 and J pins and
-section 7.3 are unchanged. [Acceptance transcript](docs/reports/judgment-split/acceptance.txt)
-and [independent review dispositions](docs/reports/reviews/g4-dispositions.md).
-
-G7 measured a new 241,729-row singleton for 26605. The G4 piece counts
-above describe the retained strict proofs. The same three openings remain
-valid under the original keys.
-
-### 10.24 Recorder search on the G4 deadlines
-
-On the pinned Init export, the Rust port finished the decision for all 17
-declarations in 0.78–99.53 ms. Each G4 recording then exceeded 240 s. During
-the first 12 s of a repeat with CPU sampling, every unit spent most of its
-samples inside a speculative recursor reduction. That attempt may normalize
-a major premise, including its projections, before discovering it cannot
-select a computation rule. The enclosing transaction rolls back the witness.
-A subsequent cheap or full reduction can request the same work again.
-[Per-unit decision times and loads](docs/reports/recorder-search/baseline.ndjson).
-
-In separate 8 s runs, rollback removed over 93% of attempted rows on every
-unit, and over 98% of failed iota/projection lookups had an expression and mode
-seen earlier in the same run. Structural expansion touched literals at most
-three bits wide on 34333, six bits on 56673, three on 4275 and one on 4285.
-The measurements locate the early bottleneck in repeated reduction attempts.
-The catalogue already has digit-based rules for literal powers and arithmetic.
-[Counter measurements](docs/reports/recorder-search/counters.ndjson)
-and [sampling method](docs/reports/recorder-search/method.md).
-
-The simple-admission reconstruction oracle remembers an unchanged application
-or projection and the refusal reported by that reduction. Its key includes
-the expression handle and the delta flag. One oracle sees a single parameter
-scope, declaration environment and growing expression arena. The cache has
-no rank or row to invalidate on witness rollback. An error exits before
-insertion. A fresh oracle starts each admission, and checkers used with
-temporary family environments have this cache disabled.
-
-Sixteen of the 17 admissions now emit in 0.13–16.61 s and replay against the
-pinned importer with equal cores. Seven fit one K proof. Seven split into two to thirteen fitting pieces.
-Units 3566 and 7993 still reach the 120 s cut-search deadline. Two of the
-successful splits needed the revised selector, including 3564, the former
-deadline with 4,623 downstream names in the G4 single-blocker scenario.
-Unit 3679 exceeds the recorder's size budgets. The verifier raised the
-private-memory limit to 8 GiB and the live-row limit to 8,388,608. Emission
-took 50 s and retained 2,455,939 rule rows at a sampled peak of 6.39 GB.
-Replay matched the pinned import and export cores. Memory tracked the retained
-derivation, whose row count alone exceeds the standard 2,097,152-row cap.
-The cutter exhausted its separate 8 GiB memory scope on that certificate.
-The count retains the failure under the standard 3,072 MiB recorder cap.
-[Independent verification, §G](docs/reports/reviews/g6-independent-verification.md).
-
-All 30 control certificates matched their stored bytes.
-[Per-unit results and loads](docs/reports/recorder-search/results.md),
-[control comparisons](docs/reports/recorder-search/controls.md) and
-[memory-limit samples](docs/reports/recorder-search/memory-limit.ndjson).
-
-The revised selector evaluated one top-ranked provider per scale before
-trying neighbouring alternatives. With exact replay, sizing and glue-back,
-the three original cut deadlines all fit. On the verifier’s run, 18394 took
-108 s, only 12 s inside the 120 s deadline. Its classification is sensitive
-to host load. Among forty new fixed-seed draws
-from the prior failure strata, sixteen of twenty long failures and fourteen
-of twenty short failures fit. The other ten reached four cut deadlines and
-five recorder private-memory limits, or exited during emission (one unit).
-A separate uniform sample of fifty historical-only units reproduced every
-first-pass export root and rule count. All fifty fit one K. These observations
-enter the count with their actual native interfaces.
-[Cut and timing comparisons](docs/reports/recorder-search/results.md),
-[additional failure strata](docs/reports/recorder-search/extension.md) and
-[first-pass sample](docs/reports/recorder-search/first-pass.md).
-
-The two large G4 proof targets were also cut again under their original
-360 s target-screen budget. For 13263 both cutters produced three pieces
-with 175,553,712 padded cells. For 26605 the new selector produced eight
-pieces with 263,754,212 cells. G4 produced seven with 268,937,064.
-The forecast uses the new sizing. The two published roots used their
-original executable plans.
-[Before and after cuts, core checks and dispatch loads](docs/reports/recorder-search/hard-recut.md).
-
-| Init names out of 59,979 | G4 | G6 | Change |
-|---|---:|---:|---:|
-| Current replay, measured fit and import closure | 4,051 | **4,071** | +20 |
-| Model in which every first-pass success fits and every unmeasured capped unit fails | 40,794 | 40,842 | +48 |
-| Conditional projection, Jeffreys median | 50,694 | **52,316** | +1,622 |
-| Actually proved and joined from E | 1,683 | **1,683** | 0 |
-
-The replay-and-fit floor includes 3,911 names from earlier S3 recordings
-replayed and sized with the current kernel. The proof count comes from the
-same two verified roots. Among the 14 newly fitting units, 3564 and 4321
-have fully evidenced prerequisite closures. Including the target, these
-contain at least 1,480 and 1,367 admission units respectively in the
-syntactic graph augmented by measured G6 imports. G6 stopped at replay,
-sizing and glue-back for these units. A strict run from E had no measured
-plan within the 15-minute demonstration budget. The conditional 95% predictive interval moved from
-46,304–52,149 to **47,107–53,970** (+803 and +1,821 at the endpoints).
-It assumes that first-pass successes still fit and uses the 240 s recording
-and 120 s cut screens for the failure strata. The uniform-prior median is
-50,687 (46,032–53,596). Across the original and additional draws, 23 of
-28 long-failure units and 26 of 32 short-failure units fit. Shared
-prerequisites and uncertainty about the other strata still affect the
-interval. Outside the 4,071-name floor, 133 names have a measured fit but
-still lack an evidenced prerequisite. In separate scenarios where every
-other unit fits, the six current cut deadlines block 5,152 names and the
-six recorder memory limits block 3,596. Their closures can overlap.
-[Count and input identities](docs/reports/judgment-split/count.json).
-
-For the projected population of 52,316, one draw of costs borrowed from
-measured units gives 1,861 logical batches and **9,111 proofs**. Resampling
-each stratum's donor pool gives **6,512–11,905 proofs**, with median 8,669
-over 30 fixed seeds. The single draw costs about **97 proof-hours (75–124)**
-and **127 hours end to end (roughly 100–160)**. The time ranges use the
-second through twenty-ninth ordered results and hold the additional planning
-allowance fixed. The proof-count range uses all thirty results.
-The cost rose from G4 because the projected population includes more recovered
-units whose borrowed costs require more pieces (1,654 to 2,679 K jobs), while
-the 250,000-row cap governs placement in all 17 measured calibration batches.
-Their cell counts fit below the ceiling. The packing factor is 0.83 on summed
-singleton inputs and the singleton factor is 1.06. Additional planning falls
-from 8.84 to 8.21 h, including 4.60 h for cut search and glue and 3.04 h for
-excess singleton recording.
-[Cost and fixed-seed draws](docs/reports/judgment-split/count.json) and
-[independent cost calculation](docs/reports/reviews/g6-independent-verification.md).
-
-The G6 2,455,939-row result for 3679 is historical. With G7 emission
-its complete certificate has 76,950 rows and fits one production K proof.
-
-### 10.25 G7 whole-unit measurements
-
-The decision and emission sources at b4f87b8 recorded and replayed 58,546
-of the 58,547 Init units against the pinned export. Every recorded unit has
-a measured unsplit K layout. The largest replayed certificate and measured layout belong to 4411,
-a private Array.extract_append proof with 1,885,335 rule rows and 485,083,524
-padded cells. Its stacked width is 29 of 2,048, its tallest table has
-1,048,576 of 16,777,216 rows and it has 170,898,800 lifted interactions
-against the field order 2,013,265,921. All layouts satisfy the production VK's size constraints.
-The 1,700 MiB plus 112 bytes per cell formula gives 52.26 GiB (56.11 GB)
-for 4411. This is an extrapolation beyond the real proof below.
-
-All 59,978 locally recorded names fit at the 53,513 MiB threshold. After dependency closure,
-59,977 of the 59,979 Init names fit at this capacity, at 64 GB and at 192 GB.
-Unit 48690 exhausted 12 GiB while emitting its UTF-8 surrogate proof. Its
-missing certificate blocks two names. Native checking took 572.11 ms. At
-four million live rows its recorder had 2,591,316 instantiation witnesses,
-2,845,800 undo entries and the same 97 unfolded constants as the port.
-Emission was composing iota reductions. Relative to 4411 it took 1.84 times
-the native milliseconds and 1.85 times the port calls. From 6.2 GB charged
-at four million live rows the independent verifier inferred it might exceed
-eight million unfinished rows at 12 GiB and estimated 220–380 GB unsplit.
-The matching unfolded constants exclude the projection anomaly.
-
-A count-only admission completed 48690 with 6,656,030 retained rows, the
-largest Init count. Its measured live high-water mark of 6,655,722 supersedes
-the eight-million-row inference. The count took 48.45 s at 3.49 GiB peak RSS.
-Its 4,307,178 instantiation rows help explain 7.08 rows
-per port call versus a 4.4 median. The large-unit regression gives 1.83
-billion padded cells and 206.76 GB unsplit. The cell and RAM figures are
-extrapolations. This makes 48690 probably the largest declaration by RAM.
-The count-only diagnostic provides neither a replayed certificate nor a K
-layout, so 48690 and its dependant remain outside the 59,977 recorded closures.
-[Completed histogram and comparison](docs/reports/init-row-census/report.md#unrecorded-units).
-
-The 99%, 99.9% and 100% thresholds for
-recorded closures are all 52.26 GiB. Shared Array and Vector extraction proofs
-occur at that threshold for 3,284 names. Of 58,439 paired baseline counts,
-4,563 came from the first census itself (492,414,068 to 293,464,223 rows).
-It reused 53,876 earlier recordings (118,876,765 to 106,777,327). Across
-both sources the reduction was 611,290,833 to 400,241,550. The median
-among units of at least 100,000 rows is 4.38 rows per port decision call.
-[Rankings, per-AIR ceilings, RAM budgets and blockers](docs/reports/init-row-census/report.md).
-
-At the 10,240 MiB / 250,000-row worker, the G7 strict evidence floor and
-model each cover 54,315 names. The Jeffreys projection is 55,463 with a 95%
-predictive interval of 54,337–56,197. The uniform prior gives 55,501
-(54,362–56,196). The three retained G4 targets still verify and account,
-with their roots' other declarations, for 1,683 actually joined names.
-The G6 floor, model and Jeffreys projection were 4,071, 40,842 and 52,316
-(47,107–53,970). The new standard-worker model gives 4,531 proofs
-(4,342–5,307), 53.0 proof-hours and 67.9 hours overall. The G6 point
-estimates were 9,111 proofs, 97.5 proof-hours and 127.5 hours overall.
-The standard-worker proof-count range uses the extrema of 30 draws. Hour
-ranges use their second and penultimate values. On the same projected population,
-the independent verifier gives an unvalidated 192 GB range of 150–270 proofs,
-11–19 proof-hours and 19–28 hours end to end. On all 59,977 reachable names,
-the unvalidated point model gives 177 proofs, 12.5 proof-hours and 21.6 hours.
-The unvalidated 192 GB scenario charges each packed batch 41–70% of the sum of
-its members’ measured singleton cells. The largest is modeled at 1.70 billion
-cells against 2.88 billion summed. Batches fill RAM with zero headroom. They
-carry up to 3,149 imports and 7,277 exports. The largest measured Link had 303
-imports and one export. RAM and K time per cell are extrapolated 13 times beyond
-the calibration proof. Validation requires one packed K batch of at least one
-billion padded cells and one Link with about 3,000 imports.
-[Priors, packing assumptions and cost ranges](docs/reports/init-row-census/report.md#strict-coverage-and-modeled-proof-cost).
-
-The extended K calibration proved and verified unit 3949 in one batch. Its
-130,460,776 padded cells took 14,206.5 MiB peak RSS against a prediction of
-15,634.7 MiB. The certificate came from the first census. The production
-presets and VK-specific bounds in §10.21 apply to this run.
-[Method and figures](docs/reports/init-row-census/report.md#g7-unsplit-k-calibration).
-
-### 10.26 G8 splits and machine RAM for Init
-
-**32 GB is a reasonable single-host size for the pinned Init export.** The
-largest measured requirement was the complete 48690 recorder at 16.53 GiB,
-including its loader. The verified 4411 publication peaked at 7.20 GiB for K,
-3.84 GiB for Link and 3.70 GiB for Join. Ten surrogate K pieces had already
-verified when the owner stopped the proof run; their maximum was 7.32 GiB.
-The G8 result for 48690 is the full recorded admission and 105 independently
-replayed pieces. There is no composed declaration proof for 48690.
-
-| Nominal machine GB | Expected end-to-end coverage | Single K allowance (GiB) | Units fitting whole | Units requiring cuts | 10 GiB proof workers by RAM |
-|---:|---|---:|---:|---:|---:|
-| 16 | Record 48690 (16.53 GiB) and cut it (12.17 GiB RSS) on another host | 10 | 58,451 | 96 | 1 |
-| 30 (current machine class) | All units expected | 23 | 58,453 | 94 | 2 |
-| 32 | All units expected | 25 | 58,453 | 94 | 2 |
-| 64 | All units expected | 55 | 58,453 | 94 | 5 |
-
-The capacities use decimal GB with a 4 GiB reserve, rounding the remaining
-per-process allowance down to whole GiB. The current host reports 30.60 GiB
-in Linux. The table counts 58,547 admission units comprising 59,979 names.
-The single-worker column keeps the 250,000-row cap for whole units. With a
-10 GiB cap on every worker, the split count stays at 96 on every machine.
-At 23 GiB or more, units 19360 and 22756 also fit whole. If RAM alone limits
-a whole unit, the four rows instead admit 58,475, 58,529, 58,533 and 58,546
-whole units respectively. The concurrent slot counts are capacity estimates.
-Recording and proving ran sequentially, with each worker in its own scope.
-On a nominal 16 GB host, 10.90 GiB remains after the reserve. Both the
-48690 recorder and its cutter exceed that allowance.
-
-The 95 oversized G7 recordings are all theorems. Adding the newly recorded
-48690 gives 96. Excluding 4411 and 48690 leaves 94 ordinary-worker cut
-searches. All 605 inductive blocks fit whole; the largest by cells, unit
-16928, takes 9,541 rows, 4,292,422 padded cells and a modeled 2,159 MiB.
-Unit 8197 is largest by rows, at 11,413 rows, 4,169,974 cells and 2,146 MiB.
-
-89 of the 94 other theorems have a replayed plan within 150,000 rows and a modeled
-10,240 MiB per piece. The overall deadline interrupted one search and left four
-units unattempted. Together with 4411 and 48690, 91 of 96 oversized units have
-measured cuts totaling 519 K pieces. Coverage of the five remaining units is
-extrapolated from similar theorems. Combining observed plans with the two target
-occupancy and duplication scenarios gives roughly 534–540 K pieces over all 96,
-about 1.28× their original rows and 1.91× their original padded cells. The largest
-planned piece requires 9,599 MiB under the K model. These are planning estimates.
-The widest planned interface has 1,325 entries (unit 36196). Link RAM beyond 1,211
-entries is extrapolated. [Per-unit
-survey](docs/reports/judgment-split/g8/survey.md).
-
-The cutter replays a saved ordinary certificate and follows the premise providers
-used by the admitting row. It visits them in depth-first postorder. A judgment is a
-candidate boundary when the sum of its prerequisite weights, counting shared paths,
-reaches 512 rows. Smaller judgments and structural premises stay with their
-consumers. Consecutive candidates share a piece until adding another would take it
-over the row target. A later use of a judgment assigned to an earlier piece adds an
-export there and an authenticated rank-zero import at the use. A piece may export
-several judgments. Each piece carries its own restricted stores and undergoes native
-replay and actual K trace generation. If the padded layout exceeds the memory model,
-the planner subdivides the affected group and preserves its required outputs.
-
-For unit 4411 the search targeted 150,000 rows per piece with the ordinary upper
-limits of 250,000 rows and 10,240 MiB. The G7 source replays with 1,885,335 rows
-and 485,083,524 padded cells. The 21 replayed pieces use 2,805,984 rows (1.49×)
-and 1,275,229,464 padded cells (2.63×). Their maxima are 149,999 rows and
-71,805,204 cells. The pieces export 3,930 distinct temporary judgment entries.
-The largest interface, counting both directions, has 1,211 entries, and the
-largest judgment-only interface has 876. Cut search took 148.1 seconds.
-The native verifier accepted both the conditional transition on 337 declaration
-imports and a strict publication from the empty root. Both have the same after
-tree containing those 337 declarations and the theorem. Rearrange dropped the
-3,930 temporary judgments. The strict proof reused the G4 publication and added
-nine missing dependency units. The source recording, port/importer entry and
-native opening agree on the declaration address, information and axiom-set digest.
-
-The 4411 K, Link and Join workers used `RAYON_NUM_THREADS=8`. The separate
-K fixed-cost measurements and the 48690 K workers used `RAYON_NUM_THREADS=16`.
-
-| 4411 split stage (8 threads) | Proofs | Longest worker (s) | Total worker time (s) | Largest scope peak (GiB) | Sum of serial peaks (GiB) |
-|---|---:|---:|---:|---:|---:|
-| K | 21 | 54.90 | 1,100.31 | 7.20 | 136.64 |
-| Link | 21 | 33.64 | 676.80 | 3.84 | 79.68 |
-| Join | 23 | 48.93 | 851.47 | 3.70 | 61.17 |
-
-The G7 recording took 39.34 seconds and peaked at 5,020,108 KiB of sampled
-private memory. The G8 run took 59 minutes 2 seconds from the successful cut
-invocation to strict verification, including recovery from an interruption.
-The proved layout fits the planner's 9,370 MiB reserve.
-[Piece sizes](docs/reports/judgment-split/g8/4411-plan.json),
-[proofs and measurements](docs/reports/judgment-split/g8/4411.json).
-
-Unit 48690 is the private proof of the surrogate case of
-`String.fromUTF8Lossy_surrogate_append`. Its original recorder completed with a
-22 GiB private limit. Emission took 53.24 seconds. The worker including replay
-took 82.22 seconds and peaked at 16,802,572 KiB private. The port accepted,
-replay agreed with the importer, and all 6,656,030 rows matched the earlier
-count-only result by rule kind.
-
-The whole layout can be counted within host RAM by indexing compact witness
-inputs and sizing one AIR at a time against the ordinary verifying key. The
-same distinct lookup requests determine the auxiliary table heights and the
-Poseidon2 height. Every dimension matched the full trace build for 4411.
-The whole surrogate has 1,757,504,506 padded cells across 101 AIRs, giving a
-modeled unsplit K reserve of 198.62 GB. Its 105 replayed pieces total 9,083,568
-rows and 4,507,170,540 padded cells (1.365× and 2.565×). They peak at
-150,000 rows and 72,625,254 cells. They exchange 3,775 distinct judgments.
-The maximum combined import/export interface has 482 entries and the largest
-judgment-only interface has 268. Cut search took 712.94 seconds. The logical
-transition starts with 217 declaration imports and appends the theorem.
-
-Independent verification replayed each piece as a conditional derivation and
-matched every judgment import to an earlier export by address, information
-and axioms. The last piece alone exports the importer's declaration. This
-establishes the logical derivation from those 217 imports under the reference
-checker. The plan omits a source-row map. For the 95 pieces without K proofs,
-AIR constraint acceptance remains open. To certify the transition, Link must
-authenticate each piece's 0–191 judgment and 211–217 declaration imports at
-the accumulated root, including rank-zero imports and multi-export prefix
-leaves. Join and Rearrange must drop the 3,775 temporaries, and the native
-verifier must accept the result. Strict publication from empty also requires
-proof of the declaration imports.
-
-The 105-piece layout fits 9,458 MiB in the planner model. A worker checks
-all saved pieces in order with one read of importer metadata. Each K worker
-also checks its own certificate and public commitments. For 4411, Links
-with 339–340 interface entries used 3.472–3.473 GiB, those with 697–767
-used 3.825–3.833 GiB, and those with 938–1,211 used 3.815–3.839 GiB.
-The 21 Links authenticated 3,248–14,290 path rows each. Binary first-layer
-Joins peaked at 3.696 GiB; binary recursive Joins at 2.171 GiB. The final
-three-item, six-path-row Rearrange used 0.987 GiB. These observations cover
-the measured shapes. Other layouts and longer paths can change those peaks.
-
-*Lower-bound note.* On the fixed recorded provider graphs, mandatory row
-and expression cones price K at a minimum of 3,781 MiB for 4411
-(`check-lam` row 1,884,855) and 3,453 MiB for 48690 (`red-beta` row
-6,046,266). At 6 and 8 GiB the 4411 search failed on its selected 8,412 MiB
-piece. Those search failures do not establish a minimum machine size.
-[Whole layout](docs/reports/judgment-split/g8/48690-size.json),
-[piece costs](docs/reports/judgment-split/g8/48690-plan.json),
-[mandatory cones](docs/reports/judgment-split/g8/48690-floor.json).
-
-#### Independent estimate of proving time
-
-The independent verifier projects **22–35 proof-hours for Init**, central
-estimate **30 hours**, with about **700–800 K proofs** on one 64 GB, 16-core
-host running one proof at a time. This forecast includes about 2–3 hours for
-recording and cut searches. The 16-thread K worker model is 20 s plus
-0.28–0.31 s per million padded cells, including replay, trace generation and
-proving. The near-fixed cost was measured through stacked width 8 (about
-134 million cells of capacity). The completed 16-thread 48690 K workers
-took 36.6–38.5 s for roughly 60–71 million cells. The model assumes 22–33 s
-for Link and 27–40 s for the Join share per K leaf at 16 threads, giving
-about 70–95 s fixed per batch including K. The 4411 Link and Join calibration
-used eight threads.
-
-| Work on the 64 GB host | Independent estimate |
-|---|---|
-| Pack the 58,451 ordinary units | 123–261 batches and 7–16 h |
-| Keep the 96 oversized units at the 10 GiB cut budget | 528–540 pieces and 12.6–16.5 h for this group |
-| Re-cut the 96 for a 55 GiB K budget | Unmeasured scenario assuming 60–100 pieces and 3–5 h for this group, or 12–23 h for all Init |
-
-The count of 519 pieces in 91 plans is measured. The verifier's 528–540 and
-the G8 occupancy estimate of 534–540 both project all 96 units. The verifier
-ranks four assumptions by impact. First, packing retains 41–70% of the
-singleton padded cells, filling 80–100% of a modeled 511-million-cell batch.
-Second, about 530 oversized pieces each incur K, Link and Join overhead.
-Third, large batches extrapolate K cost to nearly four times the largest
-timed input, beyond width 8. Fourth, Link and Join time at 16 threads and
-Link with about 3,000 imports remain unmeasured.
-
-Median rates on 48 large units give an estimated **51–57 s of native kernel
-time for Init**. Per-call overhead on small units may raise that figure.
-Measured Mathlib kernel-port time was 3,685.4 s against 104.1 s for Init,
-about **35×**. Four Mathlib units hit the 1 GiB private limit, making this
-a lower bound on port time. Using that ratio as a proxy for proof work gives
-**750–1,250 proof-hours for Mathlib** with ordinary cuts. Mathlib's fraction
-of oversized units and peak recorder RAM are unknown.
-[Independent verification, section H](docs/reports/reviews/g8-independent-verification.md#h-coordinators-extrapolations),
-[K timing evidence](docs/reports/judgment-split/g8/k-fixed-cost.md).
+| K | 224 | 27,643 / 12,410 / 10,556 | 153,918 | 100.089831 |
+| L | 47 of 50 | 1,992 of 2,000 / 637 / 2,667 | 25,179 | 100.011720 |
+| J0 | 45 of 50 | 1,834 of 2,000 / 636 / 2,600 | 22,378 | 100.107973 |
+| J | 45 of 50 | 1,834 of 2,000 / 636 / 2,600 | 22,344 | 100.107973 |
+
+K's largest individual width, interaction count and scalar constraint count are 868,
+948 and 696. In the last regeneration the K and L pins changed while the J0 and J pins
+were reproduced, because their verifier inventories were unchanged and the child pins
+travel as checked metadata. Every
+measured L trace fit its 2²¹ height ceiling; a measured binary J0 had a final query
+table of 295,448 live rows within the 2¹⁹ ceiling and stacked widths 97 plus one cached,
+within 512. The four cache/pre-hash pin pairs and the per-AIR inventory and security
+terms are in the [key record](docs/reports/g3-keys.json); the `vlean-join` `keys`
+example regenerates them.
+
+### 10.22 Cutting an admission into judgment pieces
+
+A unit that does not fit one K proof is cut into pieces whose boundaries are judgment
+entries (section 8.14). For a single plain admission, observe the reference checker's
+successful ranked and structural premise lookups. Start from the admission and traverse
+the exact provider cone, stopping at providers already published. Select only a Check,
+Infer, Red, DefEq or LvlLeq provider. For each candidate, copy its remaining cone and the
+transitive store closure of its local rule fields and boundary operands. This includes
+free-variable carried types, projection owners, referenced slots with their interfaces,
+and axiom attributes. The last piece keeps the complete type and value. Compact each
+store independently, remap local ranks in increasing order, and replace the selected
+premise rank by zero. A piece may import proof-only constants. All pieces must agree on
+the full triple for every shared declaration address. An inductive block always stays
+whole, with no judgment opening.
+
+**What makes a cut sound.** The planner replays every piece. The glue check takes just
+the piece files, matches judgment imports by typed commitments, equates their
+structurally corresponding operands, merges compatible declaration slot interfaces and
+allocates fresh store IDs in dependency order. It shifts the pieces' ranks and rewires
+consuming premise ranks to the earlier local providers. Native replay must accept the
+assembled ordinary certificate. The planner compares the address, info and axiom-set
+digest with the unsplit replay and checks the export against the importer's independent
+result. The publication refines the logical insertion of the declaration into the piece
+links followed by a Rearrange with the same endpoints, which drops the temporary judgment
+entries, so other logical insertions keep their declaration paths. This check applies to
+cuts of a single recording. The mixed-interface case in §8.14.3 remains open.
+
+**Selecting cuts in the planner.** Choose a feasible candidate maximizing the number of
+rule rows removed from the admitting cone per padded cell in the candidate, sampling at
+most 32 evenly spaced providers per iteration and trying the remaining providers if none
+fit. For sources over the K row limit with more than 4,096 remaining judgment providers,
+a shortlist comes first: it computes a conservative removable subtree size by charging a
+provider only to its unique consumer, and estimates inclusive cone sizes with 32-register
+HyperLogLog sketches over the observed premise graph. At four sizes up to half the
+remaining work or the K row limit, whichever is smaller, the first pass evaluates the
+largest exclusive subtree whose estimated inclusive size is within that threshold, and
+each scale's runner-up only if none of the first candidates fits. When a shortlisted
+candidate leaves a final admission within both limits, choose the pair with the fewest
+total padded cells; otherwise use the removed-rows-per-cell score. Rebuilding the
+remaining admission is deferred while its rule-row count alone exceeds the budget. The
+shortlist exists because many sampled providers have fewer than 100 rows while large
+structural cones survive, and ranking solely by rows repeatedly proposed cones above the
+row limit. The estimates affect selection only: materialization, native replay and the
+actual padded K trace of every table, including shared open DAG nodes and the
+compression table, decide every candidate. One judgment export per producer and one K
+per piece simplify placement but can add fixed proving costs. An over-budget single
+operation or final admission is diagnosed with its rule, remaining rows, padded cells and
+budget. The implementation needs the complete recorded certificate in memory, and
+failure of this greedy search does not establish an optimal lower bound.
+
+An executable plan measures the actual padded singleton and packed traces before
+accepting them, because a small rule or store count can hide large auxiliary relations.
+Assume mode can treat an over-budget declaration with a missing prerequisite as an
+assumption. It attempts the cut only when the recording's imports are available. Strict
+mode excludes the dependent unit and introduces zero assumptions.
+
+**Partitioning a saved recording.** `vlean-plan cut-recorded` replays a saved ordinary
+certificate and follows the premise providers used by the admitting row, visiting them
+in depth-first postorder. A judgment is a candidate boundary when the sum of its
+prerequisite weights, counting shared paths, reaches 512 rows. Smaller judgments and
+structural premises stay with their consumers. Consecutive candidates share a piece until
+adding another would take it over the row target (150,000 rows by default, within the
+budget's row and memory limits). A later use of a judgment assigned to an earlier
+piece adds an export there and an authenticated rank-zero import at the use. A piece may
+export several judgments. Each piece carries its own restricted stores and undergoes
+native replay and actual K trace generation. If the padded layout exceeds the memory
+model, the planner subdivides the affected group and preserves its required outputs.
+
+Cuts cost more total work than the unsplit admission: on the two largest Init units the
+pieces use 1.49× and 1.365× the rows and 2.63× and 2.565× the padded cells, and across
+all oversized Init units about 1.28× and 1.91×
+([survey](docs/reports/judgment-split/g8/survey.md)). `vlean-plan cut-floor` prices the
+mandatory row and expression cones of a fixed recorded provider graph; for those two
+units K needs at least 3,781 and 3,453 MiB, but search failures at a given budget do not
+establish a minimum machine size
+([mandatory cones](docs/reports/judgment-split/g8/48690-floor.json)).
+
+### 10.23 Init coverage, machine size and open items
+
+**Recording and fit.** On the pinned export (59,979 declarations, 58,547 admission
+units) the recorder records and replays all units; 48690, the private proof of the
+surrogate case of `String.fromUTF8Lossy_surrogate_append` and the largest Init unit by
+rows, needs a 22 GiB private limit (6,656,030 rows, 16.53 GiB including its loader). Every
+recorded unit has a measured unsplit K layout within the production VK's size
+constraints. At the standard worker (250,000 rows, 10,240 MiB), 58,451 units fit whole
+and 96 require cuts; all 605 inductive blocks fit whole. Ninety-one of the 96 have
+measured, replayed cuts totaling 519 K pieces; coverage of the other five is
+extrapolated from similar theorems, giving roughly 534–540 pieces in all. The largest
+planned piece requires 9,599 MiB under the K model, and the widest planned interface has
+1,325 entries; Link RAM beyond the 1,211 measured entries is extrapolated
+([census](docs/reports/init-row-census/report.md),
+[per-unit survey](docs/reports/judgment-split/g8/survey.md)).
+
+**Machine RAM.** 32 GB is a reasonable single-host size for Init. The largest measured
+requirement is the 48690 recorder at 16.53 GiB. The verified 4411 publication peaked at
+7.20 GiB for K, 3.84 GiB for Link and 3.70 GiB for Join, and the ten verified 48690 K
+pieces at 7.32 GiB. A nominal 16 GB host (10.90 GiB
+after a 4 GiB reserve) cannot record or cut 48690; it would have to be recorded and cut
+on another host ([per-unit survey](docs/reports/judgment-split/g8/survey.md)).
+
+**What is proved.** Strict publications from E cover 1,683 distinct Init names, in two
+roots that include `Lean.Grind.Config.mk.injEq` and units 26605 and 13263
+([manifests](docs/reports/judgment-split/manifest-26605-13263.json.gz)). A further strict
+publication from E proves unit 4411 (the largest certificate, a private
+`Array.extract_append` proof) in 21 pieces together with its 337 declaration imports
+([proofs and measurements](docs/reports/judgment-split/g8/4411.json)). For 48690, native
+replay of its 105 pieces establishes the logical derivation from its 217 declaration
+imports under the reference checker, and ten piece K proofs verified. AIR acceptance of
+the remaining 95 pieces, the Links that authenticate each piece's judgment and declaration
+imports at the accumulated root, the Joins and Rearrange that drop its 3,775 temporaries,
+and strict publication from E remain open. A full Init root remains open.
+
+**Cost estimate.** An independent, unvalidated projection gives 22–35 proof-hours for
+Init (central estimate 30) with about 700–800 K proofs on one 64 GB, 16-core host running
+one proof at a time. It rests on four unmeasured assumptions, in order of impact: packing
+retains 41–70% of the singleton padded cells; about 530 oversized pieces each incur K,
+Link and Join overhead; large batches extrapolate K cost beyond the largest timed input;
+and Link and Join time at 16 threads, and Link with about 3,000 imports, are unmeasured.
+Validating it requires one packed K batch of at least one billion padded cells and one
+Link with about 3,000 imports
+([independent verification, section H](docs/reports/reviews/g8-independent-verification.md#h-coordinators-extrapolations)).
 
 ## 11. Witness generation
 
