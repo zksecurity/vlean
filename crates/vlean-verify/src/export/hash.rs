@@ -80,7 +80,6 @@ impl std::error::Error for Missing {}
 impl DeclarationIndex<'_> {
     pub fn hash(&mut self, name: &ExportName) -> Result<DeclarationHash> {
         let resolver = &mut self.0;
-        resolver.active.clear();
         let preimages = resolver.preimages(name.digest)?;
         let (address, info) = interface(&preimages)?;
         let kind = match preimages[1].0 {
@@ -94,11 +93,7 @@ impl DeclarationIndex<'_> {
             72 => "quotient",
             _ => bail!("unknown declaration tag"),
         };
-        let axioms = match resolver.axioms(name.digest, &mut HashSet::new()) {
-            Ok(set) => Some(set),
-            Err(e) if e.is::<Missing>() => None,
-            Err(e) => return Err(e),
-        };
+        let axioms = resolver.axioms(name.digest, &mut HashSet::new())?;
         let core = axioms
             .as_ref()
             .map(|set| {
@@ -120,9 +115,11 @@ impl DeclarationIndex<'_> {
 }
 
 impl Resolver<'_> {
-    fn axioms(&mut self, name: Digest, active: &mut HashSet<usize>) -> Result<Vec<Digest>> {
+    fn axioms(&mut self, name: Digest, active: &mut HashSet<usize>) -> Result<Option<Vec<Digest>>> {
         let e = self.export;
-        let decl = e.by_name.get(&name).ok_or(Missing("missing dependency"))?;
+        let Some(decl) = e.by_name.get(&name) else {
+            return Ok(None);
+        };
         let i = match *decl {
             Decl::Simple(i) | Decl::Member(i, ..) => i,
         };
@@ -131,6 +128,7 @@ impl Resolver<'_> {
         }
         ensure!(active.insert(i), "cyclic proof dependency");
         let (kind, d) = &e.declarations[i];
+        let mut complete = true;
         let mut roots = Vec::new();
         let mut relative = HashMap::new();
         let params = if kind == "inductive" {
@@ -145,23 +143,34 @@ impl Resolver<'_> {
         } else {
             roots.push(num(&d["type"])?);
             if matches!(kind.as_str(), "def" | "opaque" | "thm") {
-                roots.push(num(d.get("value").ok_or(Missing("missing value"))?)?);
+                match d.get("value") {
+                    Some(value) => roots.push(num(value)?),
+                    None if kind == "thm" => complete = false,
+                    None => bail!("missing declaration value"),
+                }
             }
             &d["levelParams"]
         };
         let mut terms = Terms::new(self, numbers(params)?, relative)?;
         terms.dependencies = Some(HashSet::new());
         for root in roots {
-            let _ = terms.expr(root)?;
+            match terms.expr(root) {
+                Ok(_) => {}
+                Err(e) if e.is::<Missing>() => complete = false,
+                Err(e) => return Err(e),
+            }
         }
         let mut set = Vec::new();
         for dep in terms.dependencies.take().unwrap() {
-            set.extend(self.axioms(dep, active)?);
+            match self.axioms(dep, active)? {
+                Some(axioms) => set.extend(axioms),
+                None => complete = false,
+            }
         }
-        if kind == "axiom" {
+        if complete && kind == "axiom" {
             set.push(self.address(name)?);
         }
-        let set = h::canonical_axioms(&set);
+        let set = complete.then(|| h::canonical_axioms(&set));
         active.remove(&i);
         self.axiom_sets.insert(i, set.clone());
         Ok(set)
@@ -284,6 +293,29 @@ mod tests {
         for n in ["A.", "", "A..x", "«A", "«a»b"] {
             assert!(n.parse::<ExportName>().is_err());
         }
+        Ok(())
+    }
+
+    #[test]
+    fn an_omitted_body_does_not_mask_an_invalid_sibling_proof() -> Result<()> {
+        let fixture = include_str!("../../../../tests/lean/PhaseA.ndjson");
+        let data = fixture
+            .replace(r#","value":19"#, "")
+            .replace(r#""type":9,"value":18"#, r#""type":9,"value":false"#)
+            + r#"{"in":16,"str":{"pre":0,"str":"test"}}
+{"ie":23,"const":{"name":10,"us":[]}}
+{"ie":24,"const":{"name":11,"us":[]}}
+{"ie":25,"app":{"fn":23,"arg":24}}
+{"thm":{"levelParams":[],"name":16,"type":1,"value":25}}"#;
+        let export = Export::read(data.as_bytes())?;
+        let err = DeclarationIndex::new(&export)
+            .hash(&"test".parse()?)
+            .err()
+            .unwrap();
+        assert!(
+            err.to_string().contains("expected unsigned integer"),
+            "{err}"
+        );
         Ok(())
     }
 

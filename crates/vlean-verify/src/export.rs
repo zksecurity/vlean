@@ -312,7 +312,7 @@ pub(super) struct Resolver<'a> {
     addresses: HashMap<Digest, Digest>,
     blocks: HashMap<usize, Digest>,
     active: HashSet<usize>,
-    axiom_sets: HashMap<usize, Vec<Digest>>,
+    axiom_sets: HashMap<usize, Option<Vec<Digest>>>,
 }
 impl<'a> Resolver<'a> {
     pub(super) fn new(export: &'a Export) -> Self {
@@ -337,11 +337,14 @@ impl<'a> Resolver<'a> {
             Decl::Simple(i) | Decl::Member(i, ..) => i,
         };
         ensure!(self.active.insert(i), "cyclic declaration address");
-        let addr = match decl {
-            Decl::Simple(i) => self.simple(i)?.address,
-            Decl::Member(i, r, k, j) => h::member_address(&self.block(i)?, r, k, j)?,
+        let result = match decl {
+            Decl::Simple(i) => self.simple(i).map(|d| d.address),
+            Decl::Member(i, r, k, j) => self
+                .block(i)
+                .and_then(|b| Ok(h::member_address(&b, r, k, j)?)),
         };
         self.active.remove(&i);
+        let addr = result?;
         self.addresses.insert(name, addr);
         Ok(addr)
     }
@@ -596,7 +599,6 @@ impl Resolver<'_> {
             .ok_or_eyre("missing publication declaration")?;
         for &name in names {
             let result = self.preimages(name);
-            self.active.clear();
             if let Ok(decl) = result {
                 if interface(&decl)? == (address, info) {
                     return Ok(decl);
