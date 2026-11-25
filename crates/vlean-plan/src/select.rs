@@ -206,9 +206,10 @@ fn on_planner_stack<T: Send>(run: impl FnOnce() -> Result<T> + Send) -> Result<T
     std::thread::scope(|scope| {
         std::thread::Builder::new()
             .stack_size(PLANNER_STACK)
-            .spawn_scoped(scope, run)?
+            .spawn_scoped(scope, run)
+            .unwrap_or_else(|error| panic!("cannot start planner stack thread: {error}"))
             .join()
-            .map_err(|_| eyre!("planner thread failed"))?
+            .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
     })
 }
 
@@ -333,6 +334,9 @@ impl Source {
         self.check_exports(&batch.indices, exports)
     }
     pub fn emit(&mut self, indices: &[usize], max_rows: u64) -> Result<vlean_cert::Certificate> {
+        // Keep the recorder entry frame identical across planner callers.
+        // Emission is serial: it must not borrow the caller's Rayon pool
+        // while the caller is joining this thread.
         on_planner_stack(|| self.emit_on_stack(indices, max_rows))
     }
 
@@ -1226,7 +1230,11 @@ fn select(
                                 // A sole cut gets the same Rayon width as a serial plan.
                                 rayon::ThreadPoolBuilder::new()
                                     .stack_size(PLANNER_STACK)
-                                    .build_scoped(|thread| thread.run(), |pool| pool.install(run))?
+                                    .build_scoped(|thread| thread.run(), |pool| pool.install(&mut run))
+                                    .unwrap_or_else(|error| {
+                                        eprintln!("cannot start exclusive cut Rayon pool: {error}");
+                                        run()
+                                    })
                             } else {
                                 run()
                             }

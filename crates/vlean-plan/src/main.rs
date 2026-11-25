@@ -225,7 +225,7 @@ fn run(workers: Option<WorkerLimit>) -> Result<()> {
                             "unit": cut.unit,
                             "seconds": cut.elapsed.as_secs_f64(),
                             "worker": cut.worker,
-                            "used": cut.used,
+                            "terminal_used": cut.used,
                         })).collect::<Vec<_>>(),
                     },
                     "singleton_queue": {

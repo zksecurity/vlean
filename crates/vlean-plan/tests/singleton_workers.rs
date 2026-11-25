@@ -1,12 +1,14 @@
+mod common;
+
 use eyre::{ensure, Result};
 use std::{
     fs,
-    io::{self, BufWriter, Read, Write},
+    io::{self, BufWriter, Write},
     os::unix::process::CommandExt,
     path::{Path, PathBuf},
-    process::{Child, Command, Output, Stdio},
+    process::{Command, Output},
     sync::atomic::{AtomicUsize, Ordering},
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 struct TempDir(PathBuf);
@@ -44,7 +46,6 @@ fn planner_for(input: &Path, run: &Path, workers: usize) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_vlean-plan"));
     let crate_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
     command
-        .process_group(0)
         .env("VLEAN_PLAN_TEST_HEADROOM_MIB", "32000")
         .env("VLEAN_PLAN_WORKERS", workers.to_string())
         .arg("plan")
@@ -55,66 +56,8 @@ fn planner_for(input: &Path, run: &Path, workers: usize) -> Command {
     command
 }
 
-const PLAN_DEADLINE: Duration = Duration::from_secs(180);
-
 fn planner_output(command: &mut Command) -> Result<Output> {
-    let child = command
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()?;
-    finish_planner(child)
-}
-
-fn finish_planner(mut child: Child) -> Result<Output> {
-    let mut stdout = child.stdout.take().expect("piped planner stdout");
-    let mut stderr = child.stderr.take().expect("piped planner stderr");
-    std::thread::scope(|scope| {
-        let read = |pipe: &mut dyn Read| -> io::Result<Vec<u8>> {
-            let mut bytes = Vec::new();
-            pipe.read_to_end(&mut bytes)?;
-            Ok(bytes)
-        };
-        let out = scope.spawn(move || read(&mut stdout));
-        let err = scope.spawn(move || read(&mut stderr));
-        let start = Instant::now();
-        let status = loop {
-            match child.try_wait() {
-                Ok(Some(status)) => {
-                    // Descendants must not keep capture pipes open if the
-                    // planner has exited unexpectedly.
-                    unsafe { libc::kill(-(child.id() as i32), libc::SIGKILL) };
-                    break Ok(status);
-                }
-                Ok(None) if start.elapsed() < PLAN_DEADLINE => {
-                    std::thread::sleep(Duration::from_millis(10));
-                }
-                result => {
-                    unsafe { libc::kill(-(child.id() as i32), libc::SIGKILL) };
-                    let _ = child.wait();
-                    break result.and_then(|_| {
-                        Err(io::Error::new(
-                            io::ErrorKind::TimedOut,
-                            "planner exceeded the 180 second test deadline",
-                        ))
-                    });
-                }
-            }
-        };
-        let stdout = out.join().expect("planner stdout reader")?;
-        let stderr = err.join().expect("planner stderr reader")?;
-        let status = status.map_err(|error| {
-            eyre::eyre!(
-                "planner {}: {error}. Stderr: {}",
-                child.id(),
-                String::from_utf8_lossy(&stderr)
-            )
-        })?;
-        Ok(Output {
-            status,
-            stdout,
-            stderr,
-        })
-    })
+    common::planner_output(command, Duration::from_secs(180))
 }
 
 fn plan(run: &Path, workers: usize, flags: &[&str]) -> Result<Output> {
@@ -528,7 +471,6 @@ fn nat_cut_planner(run: &Path, workers: usize) -> Command {
     let crate_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut command = Command::new(env!("CARGO_BIN_EXE_vlean-plan"));
     command
-        .process_group(0)
         .env("VLEAN_PLAN_TEST_HEADROOM_MIB", "32000")
         .env("VLEAN_PLAN_WORKERS", workers.to_string())
         .arg("plan")

@@ -2498,7 +2498,7 @@ Worker count, memory headroom and scheduling leave the plan and its roots
 unchanged. The `plan_timing` event on stderr reports phase wall times, summed
 worker CPU and elapsed time, per-cut and per-chunk time, queue occupancy,
 discarded work and serial retries. Cut timings identify export indices and
-whether the result was used. Chunk batch counts are taken before ordered
+whether the final reply was used. Chunk batch counts are taken before ordered
 replay. The cut wall time measures coordinator work and waits.
 
 `vlean-verify` also accepts `--allow-conditional` and an optional closed prior

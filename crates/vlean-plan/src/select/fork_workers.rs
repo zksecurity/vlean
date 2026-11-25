@@ -221,6 +221,16 @@ impl Worker {
     }
 
     pub(super) fn is_stopped(&self) -> bool {
+        if !self.kernel_stopped() {
+            return false;
+        }
+        // A foregrounded process group may resume the coordinator before
+        // SIGCONT reaches its workers.
+        thread::sleep(Duration::from_millis(25));
+        self.kernel_stopped()
+    }
+
+    fn kernel_stopped(&self) -> bool {
         self.pid.is_some_and(|pid| {
             fs::read_to_string(format!("/proc/{pid}/stat"))
                 .ok()

@@ -1,4 +1,6 @@
 //! Real kernel, link and join proofs. Run in the scope documented in section 10.10.
+mod common;
+
 use eyre::{ensure, Result, WrapErr};
 use openvm_stark_backend::{
     codec::Encode, proof::Proof, prover::DeviceDataTransporter, StarkEngine,
@@ -20,10 +22,16 @@ fn name(s: &str) -> Vec<Component> {
     vec![Component::Str(s.to_owned())]
 }
 fn cli(binary: &Path, args: &[&Path]) -> Result<String> {
-    let o = Command::new(binary)
-        .args(args)
-        .output()
-        .wrap_err_with(|| format!("launch planner {binary:?} {args:?}"))?;
+    let seconds = if args.first().is_some_and(|arg| *arg == Path::new("plan")) {
+        180
+    } else {
+        3600
+    };
+    let o = common::planner_output(
+        Command::new(binary).args(args),
+        std::time::Duration::from_secs(seconds),
+    )
+    .wrap_err_with(|| format!("launch planner {binary:?} {args:?}"))?;
     ensure!(
         o.status.success(),
         "planner {args:?} exited with {}\n{}\n{}",
@@ -396,22 +404,28 @@ fn judgment_split_e2e() -> Result<()> {
         "strict E"
     );
     // Stop after the first completed certificate job. The full run must authenticate and reuse it.
-    let interrupted = Command::new("systemd-run")
-        .args([
-            "--scope",
-            "-q",
-            "-p",
-            "MemoryMax=10240M",
-            "-p",
-            "MemorySwapMax=0",
-        ])
-        .arg(bin)
-        .arg("worker")
-        .arg(&input)
-        .arg(&run)
-        .args(["certificate", "0"])
-        .status()?;
-    ensure!(interrupted.success(), "initial certificate worker");
+    let interrupted = common::planner_output(
+        Command::new("systemd-run")
+            .args([
+                "--scope",
+                "-q",
+                "-p",
+                "MemoryMax=10240M",
+                "-p",
+                "MemorySwapMax=0",
+            ])
+            .arg(bin)
+            .arg("worker")
+            .arg(&input)
+            .arg(&run)
+            .args(["certificate", "0"]),
+        std::time::Duration::from_secs(3600),
+    )?;
+    ensure!(
+        interrupted.status.success(),
+        "initial certificate worker: {}",
+        String::from_utf8_lossy(&interrupted.stderr)
+    );
     // A valid producer certificate from a different job cannot be resumed as piece one.
     let expected = vlean_refcheck::check(
         plan.pieces[&1]
