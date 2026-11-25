@@ -2693,8 +2693,8 @@ assumption is exceeded (section 8.12). Registered budgets:
 
 | Key | AIRs | Registered columns / interaction slots / scalar constraints | Cached expression rows | VK-specific bits |
 |---|---:|---:|---:|---:|
-| K | 224 | 27,643 / 12,410 / 10,556 | 153,918 | 100.089831 |
-| L | 47 of 50 | 1,992 of 2,000 / 637 / 2,667 | 25,179 | 100.011720 |
+| K | 224 | 27,748 / 12,435 / 10,667 | 156,317 | 100.089831 |
+| L | 47 of 50 | 1,992 of 2,000 / 637 / 2,667 | 25,178 | 100.011720 |
 | J0 | 45 of 50 | 1,834 of 2,000 / 636 / 2,600 | 22,378 | 100.107973 |
 | J | 45 of 50 | 1,834 of 2,000 / 636 / 2,600 | 22,344 | 100.107973 |
 
@@ -2703,7 +2703,7 @@ K's largest individual width, interaction count and scalar constraint count are 
 reproduced, because the child pins travel as checked metadata. Every
 measured L trace fit its 2²¹ height ceiling; a measured binary J0 had stacked widths 97
 plus one cached, within 512 (its final query table is in section 10.9). The four cache/pre-hash pin pairs and the per-AIR inventory and security
-terms are in the [key record](docs/reports/g3-keys.json); the `vlean-join` `keys`
+terms are in the [key record](docs/reports/kernel-name-keys.json); the `vlean-join` `keys`
 example regenerates them.
 
 ### 10.18 Cutting an admission into judgment pieces

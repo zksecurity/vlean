@@ -41,7 +41,7 @@ def machine_slot():
 
 
 def expected_key_record():
-    raw = (ROOT/"docs/reports/g3-keys.json").read_bytes()
+    raw = (ROOT/"docs/reports/kernel-name-keys.json").read_bytes()
     digest = hashlib.sha256(raw).hexdigest()
     if digest!=read(REPORT/"inputs.json")["pins"]["sha256"]:
         raise ValueError("key record differs from the measured production keys")
@@ -1393,7 +1393,7 @@ def count_strict(check=False, historical=False):
         temporary = index_path.with_suffix(".tmp")
         temporary.write_bytes(encoded_index.getvalue())
         temporary.replace(index_path)
-    inputs = {UNITS,GRAPH,REPORT/"inputs.json",ROOT/"docs/reports/g3-keys.json",REPORT/"sampling.json",REPORT/"sample.json.gz",
+    inputs = {UNITS,GRAPH,REPORT/"inputs.json",ROOT/"docs/reports/kernel-name-keys.json",REPORT/"sampling.json",REPORT/"sample.json.gz",
               REPORT/"prefix.json",REPORT/"planning-300.json",REPORT/"importer-interfaces.json.gz"}
     inputs.update(REPORT.glob("unit-*.json"))
     inputs.add(REPORT/"g4-evidence-index.ndjson.gz")
