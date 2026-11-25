@@ -449,6 +449,53 @@ mod tests {
     }
 
     #[test]
+    fn rejects_partially_listed_inductive_block() {
+        // Take Nonempty and its dependencies up to the first block.
+        let fixture = include_str!("../../../tests/lean/JudgmentBoundary.ndjson");
+        let (prefix, blocks) = fixture.split_at(fixture.find(r#"{"inductive":"#).unwrap());
+        let mut block: Value = serde_json::from_str(blocks.lines().next().unwrap()).unwrap();
+        let input = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../target")
+            .join(format!("coverage-block-{}.ndjson", std::process::id()));
+        let manifest = input.with_extension("manifest");
+        let load = |block: &Value| {
+            std::fs::write(&input, format!("{prefix}{block}\n")).unwrap();
+            Scan::load(&input, &manifest)
+        };
+
+        let scan = load(&block).unwrap();
+        assert_eq!(scan.decls.len(), 1);
+        assert_eq!(scan.expected.len(), 3); // Nonempty, Nonempty.intro, Nonempty.rec
+
+        // Reuse an interned universe name for the extra constructor below.
+        let extra_name = members(&scan.decls[0])[0].lparams[0];
+        assert!(!scan.expected.contains_key(&extra_name));
+
+        // The importer skips the whole block when its type is unsafe.
+        block["inductive"]["types"][0]["isUnsafe"] = json!(true);
+        let scan = load(&block).unwrap();
+        assert!(scan.decls.is_empty());
+        assert!(scan.expected.is_empty());
+
+        // The port reads every constructor record. The importer lists only the
+        // constructors named by the inductive type, so it omits this extra one.
+        block["inductive"]["types"][0]["isUnsafe"] = json!(false);
+        let mut extra = block["inductive"]["ctors"][0].clone();
+        extra["name"] = json!(extra_name);
+        extra["cidx"] = json!(1);
+        block["inductive"]["ctors"]
+            .as_array_mut()
+            .unwrap()
+            .push(extra);
+        let err = load(&block)
+            .err()
+            .expect("accepted a partially listed block");
+        assert_eq!(err.to_string(), "mismatched importer member");
+        std::fs::remove_file(input).unwrap();
+        std::fs::remove_file(manifest).unwrap();
+    }
+
+    #[test]
     fn positive_and_capped() {
         assert_eq!(fixture("PhaseA", &["idProof"], 32768)[0]["class"], "ok");
         let row = fixture("PhaseA", &["idProof"], 1).remove(0);
