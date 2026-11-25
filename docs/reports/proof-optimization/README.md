@@ -293,9 +293,10 @@ of this allocation hint.
 
 
 
-### Unit 3949 near the worker memory limit
+### Unit 3949 in a 10 GiB scope
 
-Six native runs used the same retained certificate and binary, 16 Rayon threads
+The preliminary workspace test build was stopped before the first run. No other
+build or proof ran concurrently. Six native runs used the same retained certificate and binary, 16 Rayon threads
 and a fresh 10,240 MiB, zero-swap scope per proof. Each pair ran with the default
 hint first and with `GLIBC_TUNABLES=''` second. Run
 `bash docs/reports/proof-optimization/prove.sh "$out" /root/vlean/target/g7/closing/3949.bin`
@@ -313,8 +314,10 @@ All six proofs verified against replay.
 
 The hint reduced mean trace generation from 4.162 to 3.712 seconds but increased
 mean wall time from 20.54 to 25.53 seconds (24.3%). Peak RSS stayed within
-0.4% across all six runs. Subtracting trace time leaves 21.82 seconds with the
-hint and 16.38 seconds without it. The smaller workloads above benefit from the
+0.4% across all six runs, at about 76% of the scope limit. The proving call
+alone averaged 20.12 seconds with the hint and 14.25 seconds without it. System
+CPU time ranged from 14.63 to 15.46 seconds with the hint and 8.60 to 9.32
+seconds without it. The experiment does not isolate the cause. The smaller workloads above benefit from the
 hint. The planner keeps its default and caller override: these measurements on
 one large certificate do not establish a size or memory-budget threshold.
 

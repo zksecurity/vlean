@@ -916,7 +916,7 @@ needs care:
 
 | Store | Contents |
 |---|---|
-| Expression | Four arity tags select the store AIR. Tag 0 holds BVAR, 1 holds SORT/NAT/STR, 2 holds FVAR/CONST/APP/LAM/PI, and 3 holds LET/PROJ. A constant carries a slot and a level list. |
+| Expression | Four arity values select the store AIR. Tag 0 holds BVAR, 1 holds SORT/NAT/STR, 2 holds FVAR/CONST/APP/LAM/PI, and 3 holds LET/PROJ. A constant carries a slot and a level list. |
 | Level | universe level nodes |
 | Arrays | immutable arrays of expressions or levels with indexed lookup: substitutions, argument spines, telescopes, level lists |
 | Nat | naturals as limb arrays, with a one-row fast path for small values |
@@ -2461,9 +2461,10 @@ by canonical field limbs so dependent tables have reproducible row order. Join
 proof bytes can vary even for identical children because OpenVM's EqBits witness
 uses randomly seeded map iteration and parallel nonce grinding accepts any winner.
 
-Workers request glibc huge pages for performance only; the hint slows the large
-unit 3949 proof in a 10 GiB scope and can be disabled with `GLIBC_TUNABLES=''`.
-[Worker measurements](docs/reports/proof-optimization/README.md#unit-3949-near-the-worker-memory-limit)
+Workers request glibc huge pages only for performance. The hint slows a direct
+proof of unit 3949 in a 10 GiB scope, above the planner's cell cutoff (§10.15),
+and can be disabled with `GLIBC_TUNABLES=''`.
+[Worker measurements](docs/reports/proof-optimization/README.md#unit-3949-in-a-10-gib-scope)
 
 The scheduler runs one worker by default.
 `VLEAN_WORKER_SLICE` names a systemd slice with a finite `MemoryMax`. Each
@@ -3024,7 +3025,8 @@ Hot-path rules have one AIR each and cold-path rules are members of selector-gro
 additional per-constructor digest AIRs. Counts and multiplicities follow section 8.2 and ranks
 section 8.3. Optional judgment premises use a constrained comparison of the actual identifiers.
 
-Identifiers, ranks, and naturals are 28-bit. The gated split reconstructs
+Identifiers, ranks, naturals and the numeric expression attributes `lbr`,
+`fvb` and `lpb` are 28-bit. The gated split reconstructs
 lo + 2^16 hi and looks up each limb under the same gate on its own bus.
 Range16 supplies the low limb. Range12 must supply exactly 0 through 4095.
 Its first value is zero, each transition adds one, and its last value is 4095.
@@ -3488,7 +3490,8 @@ interpreted declaration-only assumption tree.
 Row numbers are stable; removed rows (superseded, process, or evident from the code) leave
 gaps. Rows marked "User" are the owner's decisions: do not reopen them without asking.
 "Coordinator" identifies who records the choice. Where the text explicitly records
-owner approval, it applies within the stated scope. Draft choices remain open.
+owner approval, it applies within the stated scope. A coordinator choice without
+recorded owner approval remains open, like any other draft choice.
 
 | # | Decision | Chosen, and why | By |
 |---|---|---|---|
