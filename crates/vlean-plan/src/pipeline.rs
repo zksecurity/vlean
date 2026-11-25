@@ -813,13 +813,9 @@ mod cut_plan {
         };
         let mut broken = cert.clone();
         broken.stores.expressions.rows[0].node.ax = u64::MAX;
-        let err = kernel_traces(&k, &vk, broken, budget, 7)
-            .err()
-            .expect("trace rejection");
+        let err = kernel_traces(&k, &vk, broken, budget, 7).expect_err("trace rejection");
         assert_eq!(err.downcast_ref::<KernelFailure>().unwrap().0, 7);
-        let err = kernel_traces(&k, &vk, cert, budget, 7)
-            .err()
-            .expect("memory preflight");
+        let err = kernel_traces(&k, &vk, cert, budget, 7).expect_err("memory preflight");
         assert!(!err.is::<KernelFailure>() && err.to_string().contains("--memory-mib"));
         Ok(())
     }
