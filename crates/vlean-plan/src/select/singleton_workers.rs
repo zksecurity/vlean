@@ -1,18 +1,12 @@
+use super::fork_workers::{memory_headroom_mib, single_threaded, Completion, Job, ProcessPool};
 use super::{
     checked_boundary, Budget, MeasuredBoundary, PhaseTimer, Selection, Source, Unit, Words, Work,
     WorkerLimit,
 };
-use eyre::{ensure, eyre, OptionExt, Result, WrapErr};
-use serde::{de::DeserializeOwned, Deserialize, Serialize};
+use eyre::{ensure, Result};
+use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, HashSet},
-    fs,
-    io::{self, BufRead, BufReader, Read, Write},
-    net::Shutdown,
-    os::unix::net::UnixStream,
-    path::Path,
-    sync::mpsc::{self, Receiver, Sender},
-    thread::{self, JoinHandle},
     time::{Duration, Instant},
 };
 
@@ -40,97 +34,10 @@ struct Reply {
     boundary: std::result::Result<MeasuredBoundary, String>,
 }
 
-fn send(socket: &UnixStream, value: &impl Serialize) -> Result<()> {
-    let bytes = serde_json::to_vec(value)?;
-    let mut socket = socket;
-    socket.write_all(&(bytes.len() as u64).to_le_bytes())?;
-    socket.write_all(&bytes)?;
-    Ok(())
-}
-
-fn receive<T: DeserializeOwned>(socket: &mut BufReader<UnixStream>) -> Result<Option<T>> {
-    if socket.fill_buf()?.is_empty() {
-        return Ok(None);
+impl super::fork_workers::IndexedReply for Reply {
+    fn index(&self) -> usize {
+        self.index
     }
-    let mut size = [0; 8];
-    socket.read_exact(&mut size)?;
-    let mut frame = socket.take(u64::from_le_bytes(size));
-    let value = T::deserialize(&mut serde_json::Deserializer::from_reader(&mut frame))?;
-    ensure!(
-        frame.limit() == 0,
-        "worker frame length does not match its payload"
-    );
-    Ok(Some(value))
-}
-
-fn work(
-    parent: libc::pid_t,
-    socket: UnixStream,
-    source: &mut Source,
-    units: &[Unit],
-    budget: Budget,
-    growth_mib: Option<u64>,
-) -> Result<()> {
-    // Linux clears the parent-death signal on fork. Check for a racing exit.
-    if unsafe { libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) } == -1 {
-        return Err(io::Error::last_os_error().into());
-    }
-    ensure!(unsafe { libc::getppid() } == parent, "planner exited");
-    // Prefer losing an isolated recording if the kernel has to reclaim memory.
-    let _ = fs::write("/proc/self/oom_score_adj", "1000");
-    let no_core = libc::rlimit {
-        rlim_cur: 0,
-        rlim_max: 0,
-    };
-    unsafe { libc::setrlimit(libc::RLIMIT_CORE, &no_core) };
-    if let Some(growth_mib) = growth_mib {
-        limit_address_growth(growth_mib)?;
-    }
-    // This is the sole thread in the child, before any Rayon initialization.
-    std::env::set_var("RAYON_NUM_THREADS", "1");
-    let mut socket = BufReader::new(socket);
-    while let Some(index) = receive::<usize>(&mut socket)? {
-        ensure!(index < units.len(), "invalid singleton index {index}");
-        let mut phase = PhaseTimer::start();
-        let boundary = checked_boundary(source, units, &[index], budget, &mut phase)
-            .map_err(|e| e.to_string());
-        send(
-            socket.get_ref(),
-            &Reply {
-                index,
-                elapsed: phase.elapsed(),
-                boundary,
-            },
-        )?;
-    }
-    Ok(())
-}
-
-// Charge allocations above the inherited mapping separately from the shared
-// export. This is a virtual address ceiling, not a private RSS measurement.
-fn limit_address_growth(growth_mib: u64) -> Result<()> {
-    let status = fs::read_to_string("/proc/self/status")?;
-    let inherited_kib = status
-        .lines()
-        .find_map(|line| line.strip_prefix("VmSize:"))
-        .and_then(|value| value.trim().strip_suffix(" kB"))
-        .ok_or_eyre("missing worker VmSize")?
-        .parse::<u64>()?;
-    let ceiling = inherited_kib
-        .saturating_mul(1024)
-        .saturating_add(growth_mib.saturating_mul(1 << 20));
-    let mut limit = libc::rlimit {
-        rlim_cur: 0,
-        rlim_max: 0,
-    };
-    if unsafe { libc::getrlimit(libc::RLIMIT_AS, &mut limit) } != 0 {
-        return Err(io::Error::last_os_error().into());
-    }
-    limit.rlim_cur = limit.rlim_cur.min(ceiling as libc::rlim_t);
-    if unsafe { libc::setrlimit(libc::RLIMIT_AS, &limit) } != 0 {
-        return Err(io::Error::last_os_error().into());
-    }
-    Ok(())
 }
 
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
@@ -150,113 +57,8 @@ pub struct SingletonQueueStats {
     pub recording: Duration,
 }
 
-struct Job {
-    index: usize,
-    mib: u64,
-    start: Instant,
-}
-
-struct Completion {
-    slot: usize,
-    index: usize,
-    end: Instant,
-    reply: Result<Reply>,
-}
-
-struct Worker {
-    pid: Option<libc::pid_t>,
-    socket: UnixStream,
-    dispatch: Option<Sender<usize>>,
-    bridge: Option<JoinHandle<()>>,
-    job: Option<Job>,
-}
-
-impl Worker {
-    fn new(pid: libc::pid_t, socket: UnixStream) -> Self {
-        Self {
-            pid: Some(pid),
-            socket,
-            dispatch: None,
-            bridge: None,
-            job: None,
-        }
-    }
-
-    fn bridge(&mut self, slot: usize, complete: Sender<Completion>) -> Result<()> {
-        let (dispatch, tasks) = mpsc::channel();
-        let mut socket = BufReader::new(self.socket.try_clone()?);
-        let worker = self
-            .pid
-            .map_or_else(|| format!("slot {slot}"), |pid| pid.to_string());
-        self.bridge = Some(thread::Builder::new().spawn(move || {
-            for index in tasks {
-                let exchange = || -> Result<Reply> {
-                    send(socket.get_ref(), &index).wrap_err("sending request")?;
-                    let reply: Reply =
-                        receive(&mut socket)?.ok_or_eyre("worker exited without a reply")?;
-                    ensure!(
-                        reply.index == index,
-                        "returned unit {} instead of {index}",
-                        reply.index
-                    );
-                    Ok(reply)
-                };
-                let reply = std::panic::catch_unwind(std::panic::AssertUnwindSafe(exchange))
-                    .unwrap_or_else(|_| Err(eyre!("worker I/O bridge panicked")))
-                    .wrap_err_with(|| {
-                        format!("singleton worker {worker} failed recording unit {index}")
-                    });
-                let failed = reply.is_err();
-                if complete
-                    .send(Completion {
-                        slot,
-                        index,
-                        end: Instant::now(),
-                        reply,
-                    })
-                    .is_err()
-                    || failed
-                {
-                    break;
-                }
-            }
-        })?);
-        self.dispatch = Some(dispatch);
-        Ok(())
-    }
-
-    fn signal(&self, signal: libc::c_int) {
-        if let Some(pid) = self.pid {
-            unsafe { libc::kill(pid, signal) };
-        }
-    }
-
-    fn terminate(&mut self) {
-        self.signal(libc::SIGKILL);
-        // Wake the bridge independently of child exit and of any partial reply.
-        let _ = self.socket.shutdown(Shutdown::Both);
-        self.dispatch.take();
-    }
-
-    fn reap(&mut self) {
-        if let Some(bridge) = self.bridge.take() {
-            let _ = bridge.join();
-        }
-        if let Some(pid) = self.pid.take() {
-            loop {
-                if unsafe { libc::waitpid(pid, std::ptr::null_mut(), 0) } >= 0
-                    || io::Error::last_os_error().kind() != io::ErrorKind::Interrupted
-                {
-                    break;
-                }
-            }
-        }
-    }
-}
-
 pub(super) struct SingletonWorkers {
-    workers: Vec<Worker>,
-    complete: Receiver<Completion>,
+    processes: ProcessPool<Reply>,
     candidates: Vec<usize>,
     cursor: usize,
     next: usize,
@@ -339,22 +141,26 @@ impl SingletonWorkers {
             limit.report(1, "cost-model setup left a multithreaded loader");
             return None;
         }
-        // Retain wait statuses even when the launcher ignored SIGCHLD.
-        if unsafe { libc::signal(libc::SIGCHLD, libc::SIG_DFL) } == libc::SIG_ERR {
-            limit.report(
-                1,
-                &format!(
-                    "cannot enable worker reaping: {}",
-                    io::Error::last_os_error()
-                ),
-            );
-            return None;
-        }
         source.env.store.separate_input_index();
-        let (complete, receiver) = mpsc::channel();
-        let mut this = Self {
-            workers: Vec::with_capacity(count),
-            complete: receiver,
+        let processes = match ProcessPool::start("singleton", count, growth_mib, |index| {
+            ensure!(index < units.len(), "invalid singleton index {index}");
+            let mut phase = PhaseTimer::start();
+            let boundary = checked_boundary(source, units, &[index], budget, &mut phase)
+                .map_err(|e| e.to_string());
+            Ok(Reply {
+                index,
+                elapsed: phase.elapsed(),
+                boundary,
+            })
+        }) {
+            Ok(processes) => processes,
+            Err(error) => {
+                limit.report(1, &format!("cannot start singleton pool: {error:#}"));
+                return None;
+            }
+        };
+        let this = Self {
+            processes,
             candidates,
             cursor: 0,
             next: 0,
@@ -369,50 +175,6 @@ impl SingletonWorkers {
             start: Instant::now(),
             replies: BTreeMap::new(),
         };
-        let parent = unsafe { libc::getpid() };
-        for _ in 0..count {
-            let (local, child) = match UnixStream::pair() {
-                Ok(pair) => pair,
-                Err(err) => {
-                    limit.report(1, &format!("cannot open worker sockets: {err}"));
-                    return None;
-                }
-            };
-            // The standalone CLI owns the still single-threaded process.
-            let pid = unsafe { libc::fork() };
-            if pid == 0 {
-                drop(local);
-                this.workers.clear();
-                // Speculative crashes are observed through the socket. If needed,
-                // the serial retry reports any recorder failure on the real stderr.
-                if let Ok(sink) = fs::OpenOptions::new().write(true).open("/dev/null") {
-                    use std::os::fd::AsRawFd;
-                    unsafe { libc::dup2(sink.as_raw_fd(), libc::STDERR_FILENO) };
-                }
-                let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    work(parent, child, source, units, budget, growth_mib)
-                }));
-                if let Ok(Err(err)) = &result {
-                    let _ = writeln!(io::stderr().lock(), "singleton worker: {err:#}");
-                }
-                unsafe { libc::_exit(i32::from(!matches!(result, Ok(Ok(()))))) };
-            }
-            if pid < 0 {
-                let err = io::Error::last_os_error();
-                limit.report(1, &format!("cannot fork a worker: {err}"));
-                return None;
-            }
-            drop(child);
-            this.workers.push(Worker::new(pid, local));
-        }
-        // Start I/O threads only after the last fork from the main thread.
-        for (slot, worker) in this.workers.iter_mut().enumerate() {
-            if let Err(err) = worker.bridge(slot, complete.clone()) {
-                limit.report(1, &format!("cannot start worker I/O: {err}"));
-                return None;
-            }
-        }
-        this.start = Instant::now();
         if count < limit.requested {
             limit.report(count, reason);
         }
@@ -457,6 +219,7 @@ impl SingletonWorkers {
                 }
             }
             if !self
+                .processes
                 .workers
                 .iter()
                 .any(|w| w.job.as_ref().is_some_and(|job| job.index == index))
@@ -464,14 +227,18 @@ impl SingletonWorkers {
                 // A hung skipped job can occupy a worker forever. An undispatched
                 // request can always be checked by the coordinator instead.
                 if self.stats.coordinator_recordings == 0
-                    && self.workers.iter().all(|worker| worker.dispatch.is_none())
+                    && self
+                        .processes
+                        .workers
+                        .iter()
+                        .all(|worker| worker.dispatch.is_none())
                 {
                     self.limit.report(1, "no singleton workers remain");
                 }
                 self.stats.coordinator_recordings += 1;
                 return Ok(None);
             }
-            match self.complete.recv() {
+            match self.processes.complete.recv() {
                 Ok(completion) => self.completed(completion),
                 Err(error) => return Err(WorkerFailure(error.into(), self.stop()).into()),
             }
@@ -483,13 +250,13 @@ impl SingletonWorkers {
     }
 
     fn collect(&mut self) {
-        while let Ok(completion) = self.complete.try_recv() {
+        while let Ok(completion) = self.processes.complete.try_recv() {
             self.completed(completion);
         }
     }
 
-    fn completed(&mut self, event: Completion) {
-        let worker = &mut self.workers[event.slot];
+    fn completed(&mut self, event: Completion<Reply>) {
+        let worker = &mut self.processes.workers[event.slot];
         let Some(job) = worker.job.take() else {
             // A cut may have cancelled this job after the bridge sent its event.
             return;
@@ -512,15 +279,20 @@ impl SingletonWorkers {
     fn fill(&mut self, units: &[Unit]) {
         let beginning = self.candidates.partition_point(|&i| i < self.cursor);
         let horizon = beginning
-            .saturating_add(self.workers.len().saturating_mul(2))
+            .saturating_add(self.processes.workers.len().saturating_mul(2))
             .min(self.candidates.len());
         if self.next >= horizon {
             return;
         }
         let mut reserved = self.reserved();
         let mut memory = None;
-        let mut in_flight = self.workers.iter().filter(|w| w.job.is_some()).count();
-        for worker in &mut self.workers {
+        let mut in_flight = self
+            .processes
+            .workers
+            .iter()
+            .filter(|w| w.job.is_some())
+            .count();
+        for worker in &mut self.processes.workers {
             if self.next == horizon {
                 break;
             }
@@ -574,7 +346,8 @@ impl SingletonWorkers {
     }
 
     fn reserved(&self) -> u64 {
-        self.workers
+        self.processes
+            .workers
             .iter()
             .filter_map(|w| w.job.as_ref())
             .fold(0, |sum, job| sum.saturating_add(job.mib))
@@ -594,6 +367,7 @@ impl SingletonWorkers {
         let cancelled = self.stats.cancelled;
         while active_mib != 0 && active_mib.saturating_add(reserve) > headroom {
             let worker = self
+                .processes
                 .workers
                 .iter_mut()
                 .filter(|w| w.job.is_some())
@@ -610,13 +384,18 @@ impl SingletonWorkers {
             worker.reap();
         }
         if cancelled != self.stats.cancelled {
-            let live = self.workers.iter().filter(|w| w.dispatch.is_some()).count();
+            let live = self
+                .processes
+                .workers
+                .iter()
+                .filter(|w| w.dispatch.is_some())
+                .count();
             self.limit.report(
                 live.max(1),
                 "reclaimed speculative recording memory for coordinator work",
             );
         }
-        for worker in &self.workers {
+        for worker in &self.processes.workers {
             if worker.job.is_some() {
                 worker.signal(libc::SIGSTOP);
             }
@@ -626,7 +405,7 @@ impl SingletonWorkers {
         self.collect();
         // Exclude the pause from the remaining jobs' occupancy estimates.
         let paused = pause.elapsed();
-        for worker in &mut self.workers {
+        for worker in &mut self.processes.workers {
             if let Some(job) = &mut worker.job {
                 job.start += paused;
                 worker.signal(libc::SIGCONT);
@@ -637,16 +416,13 @@ impl SingletonWorkers {
 
     pub(super) fn stop(&mut self) -> SingletonQueueStats {
         self.collect();
-        for worker in &mut self.workers {
+        for worker in &mut self.processes.workers {
             if let Some(job) = worker.job.take() {
                 self.stats.busy += job.start.elapsed();
                 self.stats.cancelled += 1;
             }
-            worker.terminate();
         }
-        for worker in &mut self.workers {
-            worker.reap();
-        }
+        self.processes.stop();
         self.stats.discarded_faults += self.replies.values().filter(|r| r.is_err()).count();
         self.replies.clear();
         self.stats.wall = self.start.elapsed();
@@ -661,67 +437,27 @@ impl Drop for SingletonWorkers {
     }
 }
 
-fn single_threaded() -> bool {
-    fs::read_dir("/proc/self/task")
-        .and_then(|tasks| tasks.collect::<io::Result<Vec<_>>>())
-        .is_ok_and(|tasks| tasks.len() == 1)
-}
-
-fn memory_headroom_mib() -> Result<u64> {
-    let meminfo = fs::read_to_string("/proc/meminfo")?;
-    let available = meminfo
-        .lines()
-        .find_map(|line| line.strip_prefix("MemAvailable:"))
-        .and_then(|value| value.trim().strip_suffix(" kB"))
-        .ok_or_else(|| eyre!("missing host MemAvailable"))?
-        .parse::<u64>()?;
-    let mut available_mib = available / 1024;
-    // A systemd scope can impose a smaller limit than the host's memory.
-    if let Ok(cgroups) = fs::read_to_string("/proc/self/cgroup") {
-        if let Some(group) = cgroups.lines().find_map(|line| line.strip_prefix("0::/")) {
-            let group = Path::new("/sys/fs/cgroup").join(group);
-            for ancestor in group
-                .ancestors()
-                .take_while(|p| p.starts_with("/sys/fs/cgroup"))
-            {
-                let read = |name| {
-                    fs::read_to_string(ancestor.join(name))
-                        .ok()?
-                        .trim()
-                        .parse::<u64>()
-                        .ok()
-                };
-                if let (Some(max), Some(current)) = (read("memory.max"), read("memory.current")) {
-                    // The cgroup includes cached file pages it can reclaim as
-                    // workers fault in anonymous pages.
-                    let inactive_file = fs::read_to_string(ancestor.join("memory.stat"))
-                        .ok()
-                        .and_then(|stats| {
-                            stats.lines().find_map(|line| {
-                                line.strip_prefix("inactive_file ")?.parse::<u64>().ok()
-                            })
-                        })
-                        .unwrap_or(0);
-                    let working_set = current.saturating_sub(inactive_file);
-                    available_mib = available_mib.min(max.saturating_sub(working_set) >> 20);
-                }
-            }
-        }
-    }
-    Ok(available_mib)
-}
-
 #[cfg(test)]
 mod tests {
+    use super::super::fork_workers::{receive, send, Worker};
     use super::*;
+    use eyre::WrapErr;
+    use std::{
+        io::{BufReader, Write},
+        os::unix::net::UnixStream,
+        sync::mpsc,
+        thread,
+    };
 
     fn socket_pool(
         count: usize,
     ) -> Result<(SingletonWorkers, Vec<BufReader<UnixStream>>, [Unit; 2])> {
         let (complete, receiver) = mpsc::channel();
         let mut pool = SingletonWorkers {
-            workers: Vec::new(),
-            complete: receiver,
+            processes: ProcessPool {
+                workers: Vec::new(),
+                complete: receiver,
+            },
             candidates: vec![0, 1],
             cursor: 0,
             next: 0,
@@ -743,14 +479,14 @@ mod tests {
         for slot in 0..count {
             let (socket, endpoint) = UnixStream::pair()?;
             endpoint.set_read_timeout(Some(Duration::from_secs(5)))?;
-            pool.workers.push(Worker {
+            pool.processes.workers.push(Worker {
                 pid: None,
                 socket,
                 dispatch: None,
                 bridge: None,
                 job: None,
             });
-            pool.workers[slot].bridge(slot, complete.clone())?;
+            pool.processes.workers[slot].bridge("singleton", slot, complete.clone())?;
             endpoints.push(BufReader::new(endpoint));
         }
         let units = std::array::from_fn(|index| Unit {
@@ -831,7 +567,10 @@ mod tests {
                 } else {
                     send(sockets[0].get_ref(), &serde_json::json!({"unexpected": 0}))?;
                 }
-                let event = pool.complete.recv_timeout(Duration::from_secs(5))?;
+                let event = pool
+                    .processes
+                    .complete
+                    .recv_timeout(Duration::from_secs(5))?;
                 assert!(event.reply.is_err());
                 pool.completed(event);
                 if needed {

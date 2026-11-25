@@ -13,6 +13,7 @@ use vlean_trace::{
     env::{self, ConstInfo, Declaration, Env},
 };
 
+mod fork_workers;
 mod singleton_workers;
 pub use singleton_workers::SingletonQueueStats;
 use singleton_workers::{recording_mib, SingletonWorkers, WorkerFailure};
