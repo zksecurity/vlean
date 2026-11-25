@@ -43,7 +43,6 @@ pub enum Expr {
     BVar(u64),
     FVar(u64, Box<Expr>),
     Sort(Level),
-    /// A constant given by its address.
     Const(Digest, Vec<Level>),
     /// A member of the block being defined: role, i, j (section 5.2).
     Member(u64, u64, u64, Vec<Level>),
@@ -62,7 +61,7 @@ pub enum Expr {
 /// How references to the members of the current block are hashed.
 #[derive(Clone, Copy, Debug)]
 pub enum Mode<'a> {
-    /// No block in scope: a `Member` reference is an error.
+    /// No block in scope: a `Member` reference panics.
     Plain,
     /// Section 8.14 operands use addressed constants and structural free variables.
     Judgment,
@@ -116,10 +115,8 @@ impl Expr {
     }
 }
 
-/// An inductive type of a block with everything needed for the addresses and infos of its members.
 #[derive(Clone, Debug)]
 pub struct Inductive {
-    /// Name digest.
     pub name: Digest,
     pub ty: Expr,
     pub num_indices: u64,
@@ -130,7 +127,6 @@ pub struct Inductive {
 
 #[derive(Clone, Debug)]
 pub struct Constructor {
-    /// Name digest.
     pub name: Digest,
     pub ty: Expr,
     pub num_fields: u64,
@@ -155,7 +151,6 @@ pub struct Block {
     pub types: Vec<Inductive>,
 }
 
-/// Address and info of one member.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MemberDigests {
     pub role: u64,

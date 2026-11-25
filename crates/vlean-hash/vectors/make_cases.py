@@ -147,7 +147,7 @@ case("node", "node", left=ref("leaf_thm/digest"), right=ref("leaf_even/digest"))
 case("empty", "empty")
 case("export_empty", "export_empty")
 items = [ref(f"{c}/digest") for c in ["leaf_thm", "leaf_even", "core_thm", "core_even", "expr_app"]]
-# Keep the historical K export-tree inputs fixed across accumulator revisions.
+# The first export-tree item is a literal digest so these vectors stay fixed when other hashes change.
 export_items = [{"digest": [776539403, 1697342315, 1408158829, 1400831059, 1060844741, 348799525, 1927534542, 1442415982]}] + items[1:]
 for n in range(6):
     case(f"leaf_tree_{n}", "tree", tree="leaf", items=items[:n])

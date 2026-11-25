@@ -17,10 +17,8 @@ use p3_symmetric::Permutation;
 pub mod quotient;
 pub mod term;
 
-/// A digest: 8 field elements.
 pub type Digest = [F; 8];
 
-/// The all-zero digest.
 pub const ZERO: Digest = [F::ZERO; 8];
 
 /// Exclusive upper bound of every small header field (section 2, rule 2).
@@ -102,7 +100,6 @@ pub mod tag {
 pub enum HashError {
     /// A small header field is `2^30` or more.
     SmallFieldTooLarge(u64),
-    /// A Nat literal string is not a decimal numeral.
     BadNatLiteral(String),
     FreeVariableInClosedHash,
     MemberInJudgment,
@@ -118,9 +115,7 @@ impl std::error::Error for HashError {}
 
 pub type Result<T> = std::result::Result<T, HashError>;
 
-// ------------------------------------------------------------------------------------------------
 // Section 1: permutation and compression
-// ------------------------------------------------------------------------------------------------
 
 /// The Poseidon2 permutation of section 1.
 pub fn permutation() -> &'static Poseidon2BabyBear<16> {
@@ -142,9 +137,7 @@ pub fn compress(a: &Digest, b: &Digest) -> Digest {
     permute(s)[..8].try_into().unwrap()
 }
 
-// ------------------------------------------------------------------------------------------------
 // Section 2: the object hash
-// ------------------------------------------------------------------------------------------------
 
 fn small(x: u64) -> Result<F> {
     if x >= SMALL_LIMIT as u64 {
@@ -153,7 +146,6 @@ fn small(x: u64) -> Result<F> {
     Ok(F::from_u64(x))
 }
 
-/// A header from a tag and small fields. Panics if more than 7 fields are given.
 pub fn header(tag: u32, fields: &[u64]) -> Result<Digest> {
     assert!(fields.len() <= 7, "a header holds at most 7 small fields");
     let mut h = ZERO;
@@ -164,7 +156,7 @@ pub fn header(tag: u32, fields: &[u64]) -> Result<Digest> {
     Ok(h)
 }
 
-/// Absorb a v3 payload from its complete object header (hashing specification §2).
+/// Folds the payload into the header by compression; an empty payload absorbs one zero digest.
 pub fn hash(header: &Digest, payload: &[Digest]) -> Digest {
     if payload.is_empty() {
         return compress(header, &ZERO);
@@ -174,7 +166,6 @@ pub fn hash(header: &Digest, payload: &[Digest]) -> Digest {
         .fold(*header, |state, item| compress(&state, item))
 }
 
-/// Hash with a header built from a tag and small fields.
 pub fn hash_tagged(tag: u32, fields: &[u64], payload: &[Digest]) -> Result<Digest> {
     Ok(hash(&header(tag, fields)?, payload))
 }
@@ -197,9 +188,7 @@ fn hash_packed(tag: u32, values: &[u32], prefix: &[Digest]) -> Result<Digest> {
     Ok(hash(&h, &payload))
 }
 
-// ------------------------------------------------------------------------------------------------
 // Section 4: levels, expressions, names
-// ------------------------------------------------------------------------------------------------
 
 pub fn level_zero() -> Digest {
     hash_tagged(tag::LEVEL_ZERO, &[], &[]).unwrap()
@@ -299,23 +288,19 @@ pub fn nat_digits(decimal: &str) -> Result<Vec<u32>> {
     Ok(digits)
 }
 
-/// Unicode scalar values of a string.
 pub fn code_points(s: &str) -> Vec<u32> {
     s.chars().map(|c| c as u32).collect()
 }
 
-/// A Lean name component.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NamePart {
     Str(String),
     Num(String),
 }
 
-/// `name_digest` of `anonymous`.
 pub fn name_anon() -> Digest {
     hash_tagged(tag::NAME_ANON, &[], &[]).unwrap()
 }
-/// `name_digest` of `Name.str prefix s`, from the prefix's digest.
 pub fn name_str(prefix: &Digest, s: &str) -> Result<Digest> {
     hash_packed(tag::NAME_STR, &code_points(s), &[*prefix])
 }
@@ -337,11 +322,8 @@ pub fn name_digest(parts: &[NamePart]) -> Result<Digest> {
     Ok(d)
 }
 
-// ------------------------------------------------------------------------------------------------
 // Section 5: declarations
-// ------------------------------------------------------------------------------------------------
 
-/// Address and info digest of a declaration.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AddrInfo {
     pub address: Digest,
@@ -398,7 +380,6 @@ pub fn ind_spec(spec: &IndSpec) -> Result<Digest> {
     hash_tagged(tag::IND_SPEC, &[spec.ctors.len() as u64], &payload)
 }
 
-/// Fold the ordered member specifications from the complete block header.
 pub fn block_address_from_specs(u: u64, num_params: u64, specs: &[Digest]) -> Result<Digest> {
     hash_tagged(tag::ADDR_BLOCK, &[u, num_params, specs.len() as u64], specs)
 }
@@ -659,7 +640,6 @@ pub fn constructor_info(u: u64, num_params: u64, num_fields: u64, ty: &Digest) -
     hash_tagged(tag::INFO_CTOR, &[u, num_params, num_fields], &[*ty])
 }
 
-/// A recursor rule: constructor address, number of fields, digest of the right-hand side.
 #[derive(Clone, Copy, Debug)]
 pub struct RecRule {
     pub ctor: Digest,
@@ -721,9 +701,7 @@ pub fn quot_member(package: &Digest, kind: u64, u: u64, ty: &Digest) -> Result<A
     })
 }
 
-// ------------------------------------------------------------------------------------------------
 // Sections 6 and 7: axiom sets, cores, leaves, trees
-// ------------------------------------------------------------------------------------------------
 
 /// The order on addresses: element-wise on canonical integers, element 0 first.
 pub fn cmp_digest(a: &Digest, b: &Digest) -> std::cmp::Ordering {
@@ -816,7 +794,6 @@ pub fn leaf_tree(leaves: &[Digest]) -> Digest {
     canonical_tree(leaves, &node, empty())
 }
 
-/// Digest as canonical integers.
 pub fn to_u32s(d: &Digest) -> [u32; 8] {
     d.map(|x| x.as_canonical_u32())
 }
