@@ -149,7 +149,7 @@ impl Resolver<'_> {
             if done.contains(&i) {
                 continue;
             }
-            ensure!(active.insert(i), "cyclic proof dependency");
+            ensure!(active.insert(i), "cyclic proof dependency at {:?}", e.declaration_name(&name));
             if let Some(set) = self.axiom_sets.get(&i) {
                 match set {
                     Some(set) => axioms.extend(set),
@@ -387,8 +387,8 @@ mod tests {
     #[test]
     fn mutually_dependent_statements_and_proofs_are_rejected() -> Result<()> {
         for (ty_a, ty_b, expected) in [
-            (1, 2, "cyclic declaration address"),
-            (0, 0, "cyclic proof dependency"),
+            (1, 2, r#"cyclic declaration address at "A""#),
+            (0, 0, r#"cyclic proof dependency at "A""#),
         ] {
             let text = format!(
                 r#"{{"meta":{{"format":{{"version":"3.1.0"}}}}}}
