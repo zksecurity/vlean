@@ -116,10 +116,14 @@ fn dependencies(
                     right_idx,
                     ..
                 } => {
+                    debug_assert!(left_idx < i && right_idx < i);
                     needed[left_idx] = true;
                     needed[right_idx] = true;
                 }
-                Neg { idx, .. } => needed[idx] = true,
+                Neg { idx, .. } => {
+                    debug_assert!(idx < i);
+                    needed[idx] = true;
+                }
                 _ => {}
             }
         }
