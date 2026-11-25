@@ -88,14 +88,7 @@ impl Boundary {
             let Some(interface) = interfaces.remove(&d.name) else {
                 continue;
             };
-            let name = source.name_digest(d.name);
-            if h::reserved::reserved_address(&name).is_some_and(|address| address != d.address) {
-                return error(format!(
-                    "reserved kernel name {} at another address",
-                    source.name_string(d.name)
-                ));
-            }
-            let name = h::to_u32s(&name);
+            let name = h::to_u32s(&source.name_digest(d.name));
             let axioms = source.axiom_sets[d.axioms as usize]
                 .iter()
                 .map(|&i| h::to_u32s(&source.decls[i as usize].address))
@@ -115,9 +108,17 @@ impl Boundary {
         Ok(Self { entries })
     }
     fn get(&self, n: N) -> R<&Addressed> {
-        self.entries.get(&n).ok_or_else(|| {
+        let entry = self.entries.get(&n).ok_or_else(|| {
             KernelError::operational(format!("no addressed interface for constant {n}"))
-        })
+        })?;
+        if h::reserved::reserved_address(&h::from_u32s(entry.name))
+            .is_some_and(|address| h::to_u32s(&address) != entry.address)
+        {
+            return error(format!(
+                "reserved kernel name at another address for constant {n}"
+            ));
+        }
+        Ok(entry)
     }
     pub(crate) fn block_opening(&self, name: N) -> R<BlockOpening> {
         self.get(name)?
