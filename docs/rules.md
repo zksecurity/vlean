@@ -2691,7 +2691,8 @@ auxiliary constructor (section 9.3 above). The info of a recursor is
 `hash(INFO_REC [..]; H(type(r)), rule_0, ..., rule_(n-1))`, which is the completed inner chain. `K` is false for every member of a nested block, because the
 auxiliary block has at least two types. The auxiliary name check spells `k` with one or two
 decimal digits (witness columns, each range-checked to `0..=9`), so a block with more than 99
-auxiliary recursors is rejected by both checkers; Lean's `I.rec_k` names are decimal numerals.
+auxiliary recursors is rejected by both checkers; Lean spells the suffix of `I.rec_k` in decimal. A constructor may
+use that name when the block publishes no auxiliary recursor at index `k`.
 
 **Ranks.** The outer chain, the inner chains, and every published fact are at rank `q`; every
 judgment and constant premise is at a smaller rank (`FamilyType` at `first`, the restoration

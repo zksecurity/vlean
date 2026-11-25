@@ -18,7 +18,8 @@ How to read it:
 
 ## 1. Summary
 
-vlean produces a succinct proof that a set of Lean 4 declarations is accepted by the Lean kernel.
+vlean produces a succinct proof that a set of Lean 4 declarations is derivable in the reference theory,
+subject to the intended divergences in section 5.5.
 
 - The kernel is expressed as a purpose-built circuit: a set of AIRs connected by LogUp interaction
   buses, on the OpenVM `stark-backend` (SWIRL proof system). There is no zkVM and no guest program.
@@ -39,8 +40,8 @@ vlean produces a succinct proof that a set of Lean 4 declarations is accepted by
 
 Goals
 
-1. A succinct proof that every declaration in a committed set is accepted by a faithful formulation
-   of the Lean 4 kernel rules, including inductive types, recursors, quotients, and literal
+1. A succinct proof that every declaration in a committed set has a derivation under the reference
+   theory of section 5.5, including inductive types, recursors, quotients, and literal
    extensions.
 2. Reuse without re-proving: extend, merge, and re-root proven sets at recursion cost only.
 3. All checking logic in custom AIRs. OpenVM is used only for the proof system and for its
@@ -273,9 +274,10 @@ the conclusion is conditional.
 The trusted base includes the rule catalog and its DSL compiler, the hand-written store and
 hashing AIRs, the link and join AIRs, stark-backend's verifier, OpenVM's recursion circuit
 and Poseidon2. L uses the continuations crate’s `VerifierPvsAir`. L, J0 and J use its
-`UnsetPvsAir`. The native verifier trusts `vlean-verify` and `vlean-hash`, which bind
-the exported kernel statement, its axiom bound and the accepted before tree
-to the authenticated public roots. Local verifier key generation relies on the circuit
+`UnsetPvsAir`. For statement binding, the native verifier trusts `vlean-export` to parse and validate export
+records, `vlean-hash` for the encodings and hashes, and `vlean-verify` to bind the exported
+statement, its axiom bound and the accepted before tree to the authenticated public roots.
+Proof verification uses `vlean-join` and the STARK configuration in `vlean-spike`. Local verifier key generation relies on the circuit
 definitions in `vlean-circuit`, `vlean-link` and `vlean-join`.
 
 The recursion trust boundary includes the five bus properties in section 10.12.
@@ -289,8 +291,7 @@ statement means what they intended. Every external kernel checker shares this.
 
 Not trusted: the importer, planner, tracer, and prover. If they misbehave, proving fails or yields
 a proof about different addresses than the user expects, which the user's own address calculation
-detects. The importer and the verifier share `vlean-hash`; only the verifier's use of it is
-trusted.
+detects. The importer and verifier share `vlean-export` and `vlean-hash`.
 
 ### 5.5 Reference and intended divergences
 
@@ -1455,8 +1456,7 @@ in a batch that admits an inductive. A test recomputes this from the AIRs' inter
 
 **Interaction capacity.** The total across active AIRs of interaction slots times effective
 height must be below p = 2,013,265,921 (section 8.12 and section 12, item 1), so an AIR with n interactions
-has at most floor((p−1)/n) rows even before accounting for other tables. The widest group,
-`group-natural-product` (948 interactions), is thereby limited to a power-of-two height of 2^21,
+has at most floor((p−1)/n) rows even before accounting for other tables. A group with 956 interactions is thereby limited to a power-of-two height of 2^21,
 and the widest quotient, String and literal tables to 2^22 or 2^23, all below the 2^24 height
 ceiling. The backend includes the global and per-bus bounds in its key and checks the height
 inequalities in the verifier (section 10.2).
@@ -2718,7 +2718,7 @@ assumption is exceeded (section 8.12). Registered budgets:
 | J | 45 of 50 | 1,834 of 2,000 / 636 / 2,600 | 22,344 | 100.107973 |
 
 K's largest individual width, interaction count and scalar constraint count are 868,
-948 and 696. When the K and L pins change with unchanged verifier inventories, the J0 and J pins are
+956 and 696. K has room for 26 more AIRs under the 256-AIR limit. When the K and L pins change with unchanged verifier inventories, the J0 and J pins are
 reproduced, because the child pins travel as checked metadata. Every
 measured L trace fit its 2²¹ height ceiling; a measured binary J0 had stacked widths 97
 plus one cached, within 512 (its final query table is in section 10.9). The four cache/pre-hash pin pairs and the per-AIR inventory and security
@@ -2836,8 +2836,14 @@ rejected. Its divergences from the C++ kernel are listed in `crates/vlean-trace/
 
 `crates/vlean-import` reads lean4export output (from a file or a pipe) and computes addresses,
 infos, and axiom sets without type checking. Reports for the `Init`, `Std`, `Lean` and `Mathlib`
-exports are in `docs/reports/import-*.json`. The design relies on the following properties of
-the pinned exports.
+exports are in `docs/reports/import-*.json`. Use the default lean4export settings. They remove `mdata` and normalize
+let `nondep` flags to false. With `--export-mdata`, readers reject the whole file if any
+declaration violates the metadata position rule in `docs/hashing.md`, even when a user selects
+a different declaration. The pinned Init export with that option contained 8,610 metadata
+rows and 6,909 lets with `nondep: true`. Of 58,547 declarations, 4,754 violated the position
+rule. The default export had no metadata rows or true flags.
+
+The design relies on the following properties of the pinned exports.
 
 1. **Axiom sets.** Every export has exactly nine distinct axiom sets, over the four axioms
    `propext`, `Quot.sound`, `Classical.choice`, and `sorryAx` (the last only in its own set).
@@ -3091,7 +3097,8 @@ The private family has ordinary admission facts and its own addresses, and a cer
 export those members as independently checked declarations. The public nested types, rules, and
 recipes must be free of private references, including projection owners. An auxiliary recursor
 index above 99 is rejected by both checkers, because the circuit spells `rec_k` with at most two
-decimal digits.
+decimal digits. A constructor named `I.rec_k` conflicts only when the block publishes that
+auxiliary recursor.
 
 **Universe spelling.** Specialization instantiates the container's universes with the
 simplifying instantiation `LInstS` of `docs/rules.md` section 3.10: one rule per simplification
@@ -3239,7 +3246,8 @@ with the same address and empty universe list is accepted. Measurements are in
 
 ## 12. Security checklist
 
-Items a reviewer should verify for every AIR and every rule.
+Check every AIR and rule against derivability in the reference theory, subject to the
+intended divergences in section 5.5.
 
 1. **Field multiplicities.** Lookup counts are boolean and weighted, so keygen's per-bus height
    constraint bounds lookups below p. Provider multiplicities are free but forced to zero on

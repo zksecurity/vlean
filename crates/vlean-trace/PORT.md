@@ -29,8 +29,8 @@ operations outside the base catalogue.
 - Universe parameters are kept as name indices from the export. `normalize` sorts parameters by
   name index instead of by `name` order; the results of `is_equivalent` and `is_geq` do not depend
   on which total order is used.
-- Metavariables do not exist (the export has none). Definitions that are not `safe` are skipped
-  at load.
+- Metavariables do not exist (the export has none). The loader skips definitions whose safety is not `safe`,
+  unsafe axioms and opaques, and whole unsafe inductive blocks.
 - The export lists the four quotient constants as separate records; `add_quot` builds them in one
   step. Each record must have the name, universe parameter names (`u`, and `v` for `Quot.lift`)
   and exactly the type that `add_quot` builds, after `check_eq_type`; `Quot` also requires the
