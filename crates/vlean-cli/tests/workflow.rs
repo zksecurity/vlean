@@ -1087,17 +1087,19 @@ fn check_hash_rejections(dir: PathBuf) -> Result<()> {
             .len(),
         64
     );
+    // Expression 23 names no declaration. Intake accepts expression 24, whose universe
+    // only the walk finds unbound, and rejects the other references on line 55.
     for (left, right, reason) in [
-        (23, 24, "unknown name"),
-        (24, 23, "unknown name"),
-        (23, 22_222, "expression order"),
-        (23, 30, "expression order"),
-        (23, 27, "unknown expression"),
+        (23, 24, "unbound universe"),
+        (24, 23, "unbound universe"),
+        (23, 22_222, "line 55: expression order"),
+        (23, 30, "line 55: expression order"),
+        (23, 27, "line 55: expression order"),
     ] {
         let data = format!(
             r#"{source}{{"in":16,"str":{{"pre":0,"str":"test"}}}}
 {{"ie":23,"const":{{"name":4,"us":[]}}}}
-{{"ie":24,"const":{{"name":999,"us":[]}}}}
+{{"ie":24,"const":{{"name":3,"us":[1]}}}}
 {{"ie":30,"app":{{"fn":{left},"arg":{right}}}}}
 {{"thm":{{"levelParams":[],"name":16,"type":1,"value":30}}}}"#
         );
