@@ -2341,7 +2341,7 @@ nested-visit-step
   ClosePi(body, params) = ty    ClosePi(out, params) = new_ty
   original = 1
     Get(public_ctors, offset + j) = entry = const(original_ctor, _)
-    kind(original_ctor) = constructor    u(original_ctor) = u    type(original_ctor) = ty
+    rank(original_ctor) > 0    kind(original_ctor) = constructor    u(original_ctor) = u    type(original_ctor) = ty
     Uniform(body, block, params, levels)
   original = 0
     shadow_offset >= offset    position = shadow_offset - offset + j
@@ -2362,7 +2362,7 @@ nested-scan-original
   len(raw) = count
   NestedVisit(N, parent, raw, before, offset, 1, shadow_offset, 0, 0, count, after) @<r   [2]
   Get(block, i) = original_entry = const(c, _)    kind(c) = inductive
-  type(c) = type(parent)    u(c) = u(parent)
+  rank(c) > 0    rank(parent) > 0    type(c) = type(parent)    u(c) = u(parent)
   ------------------------------------------------------------------------------
   NestedScan(N, i + 1, after, offset + count, shadow_offset + count) @r
 
@@ -2550,7 +2550,7 @@ nested-spec-nil
   NestedBlockSpec(N, 0, 0, H(52, len(levels), np, len(block)), ∅) @r
 
 nested-spec-ctor-nil
-  Get(block, i) = entry   entry = const parent _   parent = member   member is an inductive
+  Get(block, i) = entry   entry = const parent _   parent = member   rank(member) > 0   member is an inductive
   BlockHash(block, type(member)) = rel        BlockAxioms(block, type(member)) = A
   ------------------------------------------------------------------------------
   NestedCtorSpec(N, i, offset, n, 0, hash(IND_SPEC [n]; name(member), rel), A) @r
@@ -2558,7 +2558,7 @@ nested-spec-ctor-nil
 nested-spec-ctor-step
   NestedCtorSpec(N, i, offset, n, j, previous, A) @<r
   Get(block, i) = entry   entry = const parent _
-  Get(public_ctors, offset + j) = ctor_entry   ctor_entry = const member _   member is a constructor
+  Get(public_ctors, offset + j) = ctor_entry   ctor_entry = const member _   rank(member) > 0   member is a constructor
   BlockHash(block, type(member)) = rel        BlockAxioms(block, type(member)) = B
   AxiomUnion(A', A, B)
   ------------------------------------------------------------------------------
@@ -2630,7 +2630,7 @@ nested-publish-aux
   looks up      NestedOuter(C, i, offset, total, spec)     NestedInner(C, i, n, offset, rules)
   NestedRecType(M, i, r, ni, n) @<q
   len(block) <= i    k = i - len(block) + 1 <= 99    Get(block, 0) = entry    entry = const c []
-  name(r) = name(c).rec_k  (k in decimal, without a leading zero)
+  rank(c) > 0    name(r) = name(c).rec_k  (k in decimal, without a leading zero)
   publishes r, rules, as (2, i, 0)
   ------------------------------------------------------------------------------
   provides once NestedOuter(C, i+1, offset, total+n, spec)

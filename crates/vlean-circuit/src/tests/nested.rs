@@ -861,3 +861,76 @@ fn nested_specification_requires_a_local_member() {
     let traces = m.traces(&cert);
     reject_trace(&m.engine, &m.circuit, &traces, "imported nested member");
 }
+
+#[test]
+fn nested_rules_range_check_the_selected_members_rank() {
+    use crate::air::Bus;
+    use p3_field::PrimeField32;
+    let cert = emit(NESTED, ROSE);
+    let m = Mutations::new();
+    crate::witness::build_with(&m.circuit, &cert, &m.vk, |rows, records, _| {
+        for (rule, field) in [
+            ("nested-spec-ctor-nil", "member"),
+            ("nested-spec-ctor-step", "member"),
+            ("nested-visit-step", "original_ctor"),
+            ("nested-scan-original", "c"),
+            ("nested-scan-original", "parent"),
+            ("nested-publish-aux", "c"),
+        ] {
+            let input = rows[rule]
+                .iter()
+                .find(|r| rule != "nested-visit-step" || r["original"] == F::ONE)
+                .unwrap();
+            let slot = (Bus::Slot, input[field]);
+            let rank = crate::store::SLOT_FIELDS
+                .iter()
+                .position(|s| *s == "rank")
+                .unwrap();
+            let original = records[&slot][rank];
+            assert_ne!(original, F::ZERO);
+            let (air, member) = m.circuit.locate(rule).unwrap();
+            let dag = &m.vk.inner.per_air[air].symbolic_constraints;
+            // Use the same member identity, type, and name in both cases. Only its import status changes.
+            for local in [true, false] {
+                records.get_mut(&slot).unwrap()[rank] = if local { original } else { F::ZERO };
+                let witness = |s: &crate::air::Spec| {
+                    s.witness(input, &Default::default(), records, &[], false)
+                };
+                let row = match &m.circuit.tables[air - 2] {
+                    crate::Table::Single(s) => witness(s),
+                    crate::Table::Group(g) => {
+                        let i = member.unwrap();
+                        g.place(i, &witness(&g.members()[i]))
+                    }
+                };
+                let values = vlean_spike::interactions::eval_all(
+                    &dag.constraints.nodes,
+                    &row,
+                    &row,
+                    &[],
+                    false,
+                    false,
+                );
+                assert!(
+                    dag.constraints
+                        .constraint_idx
+                        .iter()
+                        .all(|&i| values[i] == F::ZERO),
+                    "{rule} {field}"
+                );
+                let invalid = dag
+                    .interactions
+                    .iter()
+                    .filter(|p| {
+                        p.bus_index == Bus::Range.index()
+                            && values[p.count] != F::ZERO
+                            && values[p.message[0]].as_canonical_u32() > u16::MAX.into()
+                    })
+                    .count();
+                assert_eq!(invalid, usize::from(!local), "{rule} {field}");
+            }
+            records.get_mut(&slot).unwrap()[rank] = original;
+        }
+    })
+    .unwrap();
+}
