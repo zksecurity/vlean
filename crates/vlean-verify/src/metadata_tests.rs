@@ -132,3 +132,70 @@ fn metadata_on_an_opaque_value_preserves_its_interface() {
     };
     assert_eq!(interface(SOURCE), interface(&wrapped));
 }
+
+#[test]
+fn readers_require_defined_expression_children_and_name_prefixes() {
+    let header = r#"{"meta":{"format":{"version":"3.1.0"}}}"#;
+    for (rows, reason) in [
+        (
+            r#"{"ie":0,"sort":0}
+{"ie":0,"sort":0}"#,
+            "duplicate expression index",
+        ),
+        (
+            r#"{"ie":2,"mdata":{"expr":1,"data":{}}}"#,
+            "expression order",
+        ),
+        (r#"{"in":2,"str":{"pre":1,"str":"u"}}"#, "unknown name"),
+        (
+            r#"{"in":3,"str":{"pre":0,"str":"a"}}
+{"in":4,"str":{"pre":1,"str":"u"}}"#,
+            "unknown name",
+        ),
+    ] {
+        refused_by_readers(&format!("{header}\n{rows}"), reason);
+    }
+}
+
+#[test]
+fn readers_erase_metadata_at_the_root_of_a_theorem_proof() {
+    let plain = include_str!("../../../tests/lean/PhaseA.ndjson");
+    let mut rows = Vec::new();
+    let mut id = 0;
+    for line in plain.lines() {
+        let mut r: Value = serde_json::from_str(line).unwrap();
+        if let Some(thm) = r.get_mut("thm") {
+            id += 1;
+            let wrapper = 1000 + id;
+            rows.push(json!({"ie":wrapper,"mdata":{"expr":thm["value"],"data":{}}}));
+            thm["value"] = json!(wrapper);
+        }
+        rows.push(r);
+    }
+    assert!(id > 0);
+    let wrapped = rows
+        .into_iter()
+        .map(|r| r.to_string())
+        .collect::<Vec<_>>()
+        .join("\n");
+    let read = |text: &str| {
+        let mut import = vlean_import::Import::new();
+        import.read(Cursor::new(text)).unwrap();
+        let export = Export::read(Cursor::new(text)).unwrap();
+        let (mut env, decls) = vlean_trace::env::load(Cursor::new(text)).unwrap();
+        assert!(vlean_trace::check_all(&mut env, decls, Default::default())
+            .failed
+            .is_empty());
+        import
+            .decls
+            .clone()
+            .into_iter()
+            .map(|d| {
+                let ai = export.interpreted(import.name_digest(d.name)).unwrap();
+                assert_eq!((ai.address, ai.info), (d.address, d.info));
+                (ai.address, ai.info)
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(read(plain), read(&wrapped));
+}
