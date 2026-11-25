@@ -832,7 +832,7 @@ Sections 10.12 and 10.13 record the two implementations and their measurements.
       security assumptions for registered and active AIR counts, columns, interactions,
       and trace sizes. A4 registered 141 AIRs against the app preset's 100-AIR assumption; since
       the cold-path rules were grouped behind selectors (`DESIGN.md` section 8.13), K registers
-      198 AIRs, within the recursion verifier's limit of 256.
+      225 AIRs after the Phase D range-table split, within the recursion verifier's limit of 256. The registered K key gives 100.089831 bits at app(24).
 - [ ] Planner by budget (rows and interactions per batch) instead of one batch per module. Establish time/heap
       budgets on real supported Init/library batches after materialization; include retained
       kernel arenas, RSS/allocator overhead and safe scope-aware traversal reuse. Measure multi-
@@ -844,7 +844,25 @@ Sections 10.12 and 10.13 record the two implementations and their measurements.
       The producer benchmark in `docs/reports/proof-optimization/` covers one retained Init
       certificate and supports two- and four-batch PhaseA publications (DESIGN §10.27). Host-specific builds halved K wall time on the measured AVX2 CPU.
       The producer reuses recursion keys, moves K traces and shares decoded certificate inputs.
+      The four kernel re-encodings brought expression-2 from 116 to 39 interactions per row.
+      Unit 3679 used 4,180,608 lifted slots, down from 9,915,280. See the per-AIR table and
+      the two-run measurements in DESIGN §10.27 and the benchmark report.
       Exact witness optimization awaits a repeatable trace baseline (§10.27).
+
+      **Coordinator note, 2026-11-25.** The owner deferred three fusions. On 3679,
+      69,887 of 95,717 successful premise edges had a single-use provider. The measured
+      disjoint edge counts and estimated savings below use the pre-optimization layout.
+
+      - Inlining `inst-skip` into `inst-app` covers 11,633 of 76,950 rule rows (15.12%).
+        With 12–16 extra columns and four slots per padded application row, the skip and
+        application tables pad to 8,192 and 16,384. The model saves 647,168–712,704
+        cells (2.14–2.36%) and 204,800 lifted slots (2.07%).
+      - Fusing `red-app` with premise zero of `red-trans` covers 4,733 pairs. With a
+        143-column, 38-slot budget, the combined table pads to 8,192 rows. Estimated
+        savings are 241,664 cells (0.80%) and 57,344 lifted slots (0.58%).
+      - Putting a fresh expression's store row in its producing `inst` row would change
+        decision 23's store-ID discipline. The coordinator estimates up to 7% of
+        interactions. The retained edge study provides no layout derivation for that estimate.
 - [ ] Optimize attempt and rollback search. Live-row caps bound neither time nor total work. Selected
   mode defaults to no cap. The historical 80-certificate audit found 82.7% repeated
   ranked conclusions. `IsLongestMatchAt.sliceTo` had 42,811 ranked rows and 1,179
