@@ -316,3 +316,4 @@ both public commitments on each input.
 |---|---|---|---|
 | Count only newly generated dependent lookup tables | 2.018 / 11.930 | 1.435 / 7.441 | Keep |
 | Evaluate only symbolic dependencies of kernel interactions | 1.435 / 7.441 | 0.945 / 5.825 | Keep |
+| Defer provider writes until the trace has been read | 0.945 / 5.825 | 0.979 / 6.114 | Drop |
