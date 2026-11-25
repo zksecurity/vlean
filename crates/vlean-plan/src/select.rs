@@ -950,11 +950,11 @@ fn measure_elapsed<T>(elapsed: &mut Duration, f: impl FnOnce(&mut PhaseTimer) ->
 
 fn pause_singletons<T>(
     workers: &mut Option<SingletonWorkers>,
-    work: Work,
+    reserve_mib: u64,
     f: impl FnOnce() -> T,
 ) -> T {
     match workers {
-        Some(workers) => workers.pause_for(recording_mib(work), f),
+        Some(workers) => workers.pause_for(reserve_mib, f),
         None => f(),
     }
 }
@@ -1093,7 +1093,8 @@ fn select(
                             return Ok(reply);
                         }
                     }
-                    Ok::<_, eyre::Report>(pause_singletons(&mut workers, u.work, || {
+                    let reserve = recording_mib(u.work).min(budget.memory_mib);
+                    Ok::<_, eyre::Report>(pause_singletons(&mut workers, reserve, || {
                         checked_boundary(src, &units, &[i], budget, phase)
                     }))
                 })?;
@@ -1105,8 +1106,13 @@ fn select(
                         return Err(err);
                     }
                     let limit = selection.record_rows.unwrap_or(1_048_576).min(1 << 24);
+                    // The live-row cap applies to the recorder, not the padded
+                    // prover trace. Allow 8 KiB per live row for the recording
+                    // and cut graph, or the capped trace estimate if larger.
+                    let reserve = (recording_mib(Work::default()) + limit.div_ceil(128))
+                        .max(recording_mib(u.work).min(budget.memory_mib));
                     measure_elapsed(&mut oversized_cuts, |phase| {
-                        pause_singletons(&mut workers, Work::new(limit, limit / 2), || {
+                        pause_singletons(&mut workers, reserve, || {
                             let cert = src.emit(&[u.index], limit).map_err(|e| {
                                 if e.to_string() == "over budget" {
                                     eyre!(

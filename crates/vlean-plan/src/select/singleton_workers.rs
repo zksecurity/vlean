@@ -262,6 +262,8 @@ pub(super) struct SingletonWorkers {
     next: usize,
     limit: WorkerLimit,
     memory_limit: Option<usize>,
+    growth_mib: Option<u64>,
+    reported_growth_limit: bool,
     stats: SingletonQueueStats,
     start: Instant,
     replies: BTreeMap<usize, Result<Reply>>,
@@ -358,6 +360,8 @@ impl SingletonWorkers {
             next: 0,
             limit,
             memory_limit: None,
+            growth_mib,
+            reported_growth_limit: false,
             stats: SingletonQueueStats {
                 workers: count,
                 ..Default::default()
@@ -523,6 +527,20 @@ impl SingletonWorkers {
             let Some(dispatch) = worker.dispatch.as_ref().filter(|_| worker.job.is_none()) else {
                 continue;
             };
+            while self.next < horizon
+                && self.growth_mib.is_some_and(|ceiling| {
+                    recording_mib(units[self.candidates[self.next]].work) > ceiling
+                })
+            {
+                if !self.reported_growth_limit {
+                    self.limit.report(1, "using the coordinator for a recording above the worker address-space allowance");
+                    self.reported_growth_limit = true;
+                }
+                self.next += 1;
+            }
+            if self.next == horizon {
+                break;
+            }
             let index = self.candidates[self.next];
             let mib = recording_mib(units[index].work);
             if self.limit.automatic {
@@ -539,20 +557,16 @@ impl SingletonWorkers {
                 }
             }
             self.next += 1;
-            self.stats.dispatched += 1;
             let start = Instant::now();
             worker.job = Some(Job { index, mib, start });
             if dispatch.send(index).is_err() {
-                let error = Err(eyre!(
-                    "singleton worker I/O closed while sending unit {index}"
-                ));
-                // No later job is assigned to this slot, so there is no stale
-                // completion to match against a new job.
+                // The bridge never received this job. The coordinator can
+                // record it inline if selection eventually requests it.
                 worker.job = None;
                 worker.terminate();
-                self.replies.insert(index, error);
                 continue;
             }
+            self.stats.dispatched += 1;
             in_flight += 1;
             reserved = reserved.saturating_add(mib);
         }
@@ -569,6 +583,9 @@ impl SingletonWorkers {
     pub(super) fn pause_for<T>(&mut self, reserve: u64, f: impl FnOnce() -> T) -> T {
         self.collect();
         let mut active_mib = self.reserved();
+        if active_mib == 0 {
+            return f();
+        }
         let headroom = if self.limit.automatic {
             memory_headroom_mib().unwrap_or(0)
         } else {
@@ -580,7 +597,10 @@ impl SingletonWorkers {
                 .workers
                 .iter_mut()
                 .filter(|w| w.job.is_some())
-                .max_by_key(|w| w.job.as_ref().unwrap().index)
+                .max_by_key(|w| {
+                    let index = w.job.as_ref().unwrap().index;
+                    (index < self.cursor, index)
+                })
                 .unwrap();
             let job = worker.job.take().unwrap();
             active_mib -= job.mib;
@@ -710,6 +730,8 @@ mod tests {
                 automatic: false,
             },
             memory_limit: None,
+            growth_mib: None,
+            reported_growth_limit: false,
             stats: SingletonQueueStats {
                 workers: count,
                 ..Default::default()
@@ -786,25 +808,44 @@ mod tests {
     }
 
     #[test]
-    fn wrong_reply_index_matters_only_if_requested() -> Result<()> {
-        for count in [1, 2] {
-            let (mut pool, mut sockets, units) = socket_pool(count)?;
-            pool.advance(0, &units, true);
-            assert_eq!(receive::<usize>(&mut sockets[0])?, Some(0));
-            reply(sockets[0].get_ref(), 9)?;
-            let event = pool.complete.recv_timeout(Duration::from_secs(5))?;
-            pool.completed(event);
-            if count == 1 {
-                let Err(error) = pool.record(0, &units) else {
-                    eyre::bail!("accepted a wrong index for a required recording");
-                };
-                assert!(error.is::<WorkerFailure>(), "{error:#}");
-            } else {
-                assert_eq!(receive::<usize>(&mut sockets[1])?, Some(1));
-                reply(sockets[1].get_ref(), 1)?;
-                pool.advance(1, &units, true);
-                assert!(pool.record(1, &units)?.unwrap().is_ok());
-                assert_eq!(pool.stop().discarded_faults, 1);
+    fn jobs_above_the_address_allowance_go_to_the_coordinator() -> Result<()> {
+        let (mut pool, _, units) = socket_pool(2)?;
+        pool.growth_mib = Some(WORKER_FLOOR_MIB - 1);
+        pool.advance(0, &units, true);
+        assert!(pool.record(0, &units)?.is_none());
+        let stats = pool.stop();
+        assert_eq!(stats.dispatched, 0);
+        assert_eq!(stats.coordinator_recordings, 1);
+        Ok(())
+    }
+
+    #[test]
+    fn malformed_reply_matters_only_if_requested() -> Result<()> {
+        for (count, needed) in [(1, true), (2, true), (4, true), (2, false), (4, false)] {
+            for wrong_index in [false, true] {
+                let (mut pool, mut sockets, units) = socket_pool(count)?;
+                pool.advance(0, &units, true);
+                assert_eq!(receive::<usize>(&mut sockets[0])?, Some(0));
+                if wrong_index {
+                    reply(sockets[0].get_ref(), 9)?;
+                } else {
+                    send(sockets[0].get_ref(), &serde_json::json!({"unexpected": 0}))?;
+                }
+                let event = pool.complete.recv_timeout(Duration::from_secs(5))?;
+                assert!(event.reply.is_err());
+                pool.completed(event);
+                if needed {
+                    let Err(error) = pool.record(0, &units) else {
+                        eyre::bail!("accepted a malformed reply for a required recording");
+                    };
+                    assert!(error.is::<WorkerFailure>(), "{error:#}");
+                } else {
+                    assert_eq!(receive::<usize>(&mut sockets[1])?, Some(1));
+                    reply(sockets[1].get_ref(), 1)?;
+                    pool.advance(1, &units, true);
+                    assert!(pool.record(1, &units)?.unwrap().is_ok());
+                    assert_eq!(pool.stop().discarded_faults, 1);
+                }
             }
         }
         Ok(())

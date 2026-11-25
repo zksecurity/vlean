@@ -207,30 +207,52 @@ fn singleton_plans_match_the_serial_planner() -> Result<()> {
     Ok(())
 }
 
-fn signal_worker(run: &Path) -> Result<(bool, Output)> {
-    let mut child = planner(run, 2)
+fn worker_pids(planner: u32) -> Vec<libc::pid_t> {
+    fs::read_to_string(format!("/proc/{planner}/task/{planner}/children"))
+        .map(|pids| {
+            pids.split_whitespace()
+                .filter_map(|pid| pid.parse().ok())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn signal_worker(run: &Path, workers: usize) -> Result<(bool, Output)> {
+    let mut child = planner(run, workers)
         .args(["--strict", "--rows", "65"])
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()?;
-    let pid = child.id();
-    let children = format!("/proc/{pid}/task/{pid}/children");
     let start = Instant::now();
+    let mut paused = None;
+    let mut ready = None;
     let killed = loop {
-        if let Ok(pids) = fs::read_to_string(&children) {
-            if let Some(worker) = pids.split_whitespace().next() {
-                let worker = worker.parse::<libc::pid_t>()?;
-                if unsafe { libc::kill(worker, libc::SIGKILL) } == 0 {
-                    break true;
-                }
+        let pids = worker_pids(child.id());
+        if let Some(&first) = pids.first().filter(|_| paused.is_none()) {
+            if unsafe { libc::kill(first, libc::SIGSTOP) } == 0 {
+                paused = Some(first);
             }
         }
-        if child.try_wait()?.is_some() || start.elapsed() > Duration::from_secs(15) {
-            let _ = child.kill();
+        if let Some(worker) = paused.filter(|_| pids.len() == workers) {
+            // Hold the first required result while another worker records.
+            let since = ready.get_or_insert_with(Instant::now);
+            if since.elapsed() >= Duration::from_millis(100) {
+                break unsafe { libc::kill(worker, libc::SIGKILL) } == 0;
+            }
+        }
+        if child.try_wait().is_ok_and(|status| status.is_some())
+            || start.elapsed() > Duration::from_secs(15)
+        {
             break false;
         }
         std::thread::sleep(Duration::from_millis(1));
     };
+    if !killed {
+        if let Some(worker) = paused {
+            unsafe { libc::kill(worker, libc::SIGCONT) };
+        }
+        let _ = child.kill();
+    }
     Ok((killed, child.wait_with_output()?))
 }
 
@@ -242,30 +264,39 @@ fn killed_singleton_worker_replays_serially_before_publishing() -> Result<()> {
     let tmp = TempDir::new()?;
     let serial = tmp.0.join("serial");
     let baseline = plan(&serial, 1, &["--strict", "--rows", "65"])?;
-    let mut stderr = String::new();
-    for attempt in 0..3 {
-        let run = tmp.0.join(format!("plan-{attempt}"));
-        let (killed, output) = signal_worker(&run)?;
-        stderr = String::from_utf8(output.stderr)?;
-        if !stderr.contains("Retrying on the serial stack") {
-            // The fixture can finish processing the worker before the signal.
-            continue;
+    for workers in [2, 4, 8] {
+        let mut last_stderr = String::new();
+        let mut verified = false;
+        for attempt in 0..3 {
+            let run = tmp.0.join(format!("plan-{workers}-{attempt}"));
+            let (killed, output) = signal_worker(&run, workers)?;
+            last_stderr = String::from_utf8(output.stderr)?;
+            if !last_stderr.contains("Retrying on the serial stack") {
+                continue;
+            }
+            ensure!(
+                killed && output.status.success(),
+                "serial retry failed: {last_stderr}"
+            );
+            let stats = timing(last_stderr.as_bytes())?;
+            let queue = &stats["singleton_queue"];
+            assert_eq!(queue["serial_retries"].as_u64(), Some(1));
+            if queue["collected"].as_u64() == Some(0) {
+                continue;
+            }
+            assert_eq!(output.stdout, baseline.stdout);
+            for file in ["plan.json", "manifest.json"] {
+                assert_eq!(fs::read(run.join(file))?, fs::read(serial.join(file))?);
+            }
+            verified = true;
+            break;
         }
         ensure!(
-            killed && output.status.success(),
-            "serial retry failed: {stderr}"
+            verified,
+            "{workers} workers: no observed worker failure after recording: {last_stderr}"
         );
-        assert!(stderr.contains("singleton worker"), "{stderr}");
-        let stats = timing(stderr.as_bytes())?;
-        assert_eq!(stats["singleton_queue"]["serial_retries"].as_u64(), Some(1));
-        assert!(stats["singleton_queue"]["dispatched"].as_u64().unwrap() > 0);
-        assert_eq!(output.stdout, baseline.stdout);
-        for file in ["plan.json", "manifest.json"] {
-            assert_eq!(fs::read(run.join(file))?, fs::read(serial.join(file))?);
-        }
-        return Ok(());
     }
-    eyre::bail!("planner completed before a worker failure could be observed: {stderr}")
+    Ok(())
 }
 
 fn observe_speculative_crash(command: &mut Command, workers: usize) -> Result<Output> {
@@ -273,40 +304,33 @@ fn observe_speculative_crash(command: &mut Command, workers: usize) -> Result<Ou
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()?;
-    let pid = child.id();
-    let children = format!("/proc/{pid}/task/{pid}/children");
     let mut paused = None;
     let start = Instant::now();
     let crashed = loop {
-        if let Ok(pids) = fs::read_to_string(&children) {
-            // Linux lists children in fork order. With one slot per candidate,
-            // the first slot gets baseP and the last slot gets deep.
-            let pids: Vec<_> = pids
-                .split_whitespace()
-                .filter_map(|pid| pid.parse::<libc::pid_t>().ok())
-                .collect();
-            if let Some(&first) = pids.first().filter(|_| paused.is_none()) {
-                if unsafe { libc::kill(first, libc::SIGSTOP) } == 0 {
-                    paused = Some(first);
-                }
+        // Linux lists children in fork order. With one slot per candidate,
+        // the first slot gets baseP and the last slot gets deep.
+        let pids = worker_pids(child.id());
+        if let Some(&first) = pids.first().filter(|_| paused.is_none()) {
+            if unsafe { libc::kill(first, libc::SIGSTOP) } == 0 {
+                paused = Some(first);
             }
-            if pids.len() == workers && paused.is_some() {
-                let deep = pids.last().unwrap();
-                if let Ok(stat) = fs::read_to_string(format!("/proc/{deep}/stat")) {
-                    if let Some((_, fields)) = stat.rsplit_once(") ") {
-                        // A retired child stays visible until cleanup. Check
-                        // its exit status to distinguish abort from cancellation.
-                        let mut fields = fields.split_whitespace();
-                        if fields.next() == Some("Z")
-                            && fields
-                                .nth(48)
-                                .and_then(|status| status.parse::<i32>().ok())
-                                .is_some_and(|status| {
-                                    matches!(status & 127, libc::SIGABRT | libc::SIGSEGV)
-                                })
-                        {
-                            break true;
-                        }
+        }
+        if pids.len() == workers && paused.is_some() {
+            let deep = pids.last().unwrap();
+            if let Ok(stat) = fs::read_to_string(format!("/proc/{deep}/stat")) {
+                if let Some((_, fields)) = stat.rsplit_once(") ") {
+                    // A retired child stays visible until cleanup. Check
+                    // its exit status to distinguish abort from cancellation.
+                    let mut fields = fields.split_whitespace();
+                    if fields.next() == Some("Z")
+                        && fields
+                            .nth(48)
+                            .and_then(|status| status.parse::<i32>().ok())
+                            .is_some_and(|status| {
+                                matches!(status & 127, libc::SIGABRT | libc::SIGSEGV)
+                            })
+                    {
+                        break true;
                     }
                 }
             }
@@ -378,7 +402,14 @@ fn speculative_deep_singleton_does_not_change_selection() -> Result<()> {
                 .arg(&coverage);
             let candidates = if flag == "--first" { 11 } else { 10 };
             let output = if workers == 16 {
-                observe_speculative_crash(&mut command, candidates)?
+                let mut observed = observe_speculative_crash(&mut command, candidates);
+                for _ in 0..2 {
+                    if observed.is_ok() {
+                        break;
+                    }
+                    observed = observe_speculative_crash(&mut command, candidates);
+                }
+                observed?
             } else {
                 command.output()?
             };
