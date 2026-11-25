@@ -544,7 +544,6 @@ pub fn cases() -> Vec<Case> {
             skip: &[TypeFormation, RecursorRules],
             build: |skip| build(single(&[], 0, "Bad", "Bad → Type", vec![]), skip),
         },
-        // Nested blocks.
         Case {
             name: "nested_loose_bound_variable",
             declaration: "inductive Bad : Type 1 | mk : (A : Type) → List.{1} (A → Bad) → Bad",
@@ -674,7 +673,6 @@ pub struct Forgery {
     pub edit: Option<fn(&mut vlean_cert::Certificate)>,
 }
 
-/// The case named `name`.
 pub fn case(name: &str) -> Case {
     cases()
         .into_iter()
@@ -966,7 +964,6 @@ pub fn forgery_skip(f: &Forgery) -> Vec<Check> {
     skip
 }
 
-/// The export a forgery presents.
 pub fn forgery_export(f: &Forgery) -> Built {
     if f.case.starts_with("honest_") {
         return honest_export(f.case);

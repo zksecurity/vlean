@@ -3,7 +3,6 @@
 use crate::expr::InternIndex;
 use std::sync::Arc;
 
-/// Level identifier in the arena.
 pub type L = u32;
 
 /// Constructor order matches Lean's `Level` (zero, succ, max, imax, param); `normalize` compares

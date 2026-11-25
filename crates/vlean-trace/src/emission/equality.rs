@@ -94,7 +94,7 @@ impl Recording {
     pub fn defeq(&mut self, tc: &mut TypeChecker<'_>, a: E, b: E) -> R<u64> {
         if a == b {
             return Ok(0);
-        } // Reflexivity is represented only by an omitted optional premise.
+        }
         let query = Query::Equal(a, b);
         if let Some((_, rank)) = self.lookup(query) {
             return Ok(rank);

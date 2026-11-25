@@ -1,5 +1,5 @@
-//! Sequential admission ranks for a recording batch. This still produces scoped
-//! arena-handle events; boundary hashes and axiom-set validity belong to later work.
+//! Sequential admission ranks for a recording batch. Events stay scoped arena handles; boundary
+//! hashes and axiom sets are bound by the materializer (`crate::certificate`).
 use super::*;
 use crate::env::{ConstInfo, ConstKind, Env};
 use crate::tc::Options;

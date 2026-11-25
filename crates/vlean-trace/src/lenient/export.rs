@@ -819,7 +819,6 @@ pub fn certify_default(text: &str, exports: &[String]) -> Result<vlean_cert::Cer
     emit_selected(env, decls, boundary, exports).map_err(|e| e.0)
 }
 
-/// The name table of an export, for tests that look a name up.
 pub fn name_nodes(text: &str) -> Vec<NameNode> {
     env::load(std::io::Cursor::new(text)).unwrap().0.names
 }

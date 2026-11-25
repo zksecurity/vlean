@@ -47,7 +47,6 @@ impl<K: Eq + std::hash::Hash, V> InternIndex<K, V> {
     }
 }
 
-/// Expression identifier.
 pub type E = u32;
 /// Level-list identifier.
 pub type LL = u32;
@@ -299,8 +298,6 @@ impl Store {
         e
     }
 
-    // ---- constructors ----
-
     pub fn bvar(&mut self, i: u32) -> E {
         self.mk(ExprNode::BVar(i))
     }
@@ -380,8 +377,6 @@ impl Store {
         }
     }
 
-    // ---- application spines ----
-
     /// `get_app_fn`
     pub fn app_fn(&self, mut e: E) -> E {
         while let ExprNode::App(f, _) = self.node(e) {
@@ -433,8 +428,7 @@ impl Store {
         false
     }
 
-    // ---- replace (replace_fn with an (expression, offset) cache) ----
-
+    /// `replace_fn`, with an (expression, offset) cache.
     pub(crate) fn replace_subterms(
         &mut self,
         root: E,

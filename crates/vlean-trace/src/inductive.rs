@@ -46,9 +46,7 @@ struct Admit<'a> {
     levels: Vec<L>,
     nparams: usize,
     names: Vec<N>,
-    /// Constructor names per type, in order.
     ctor_names: Vec<Vec<N>>,
-    /// Constructor types by name.
     ctor_types: HashMap<N, E>,
     params: Vec<E>,
     ind_consts: Vec<E>,

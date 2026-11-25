@@ -20,8 +20,8 @@ use crate::{
 #[derive(Debug, Clone)]
 pub struct KernelError(pub String, ErrorKind, Refusal);
 
-/// The particular certificate step refused at the escaping error site. The
-/// search disposition is independent: a tagged mismatch can still backtrack.
+/// The certificate step an error refuses. Independent of `ErrorKind`: a tagged mismatch can
+/// still backtrack.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
     NatOperation(&'static str),
@@ -95,7 +95,7 @@ fn nat_size_in_bytes(n: &BigUint) -> u64 {
     8 * n.bits().div_ceil(64).max(1)
 }
 
-/// Options that deliberately deviate from the official kernel (measurement switches).
+/// Options that deliberately deviate from the official kernel.
 #[derive(Clone, Copy, Debug)]
 pub struct Options {
     /// The official kernel unfolds theorems (`has_value`); vlean treats them as opaque.
@@ -110,7 +110,6 @@ impl Default for Options {
     }
 }
 
-/// Counters of kernel steps (step 5 measurements build on these).
 #[derive(Clone, Debug, Default)]
 pub struct Stats {
     pub counts: HashMap<&'static str, u64>,
@@ -223,7 +222,7 @@ impl<'a> TypeChecker<'a> {
         cache.get(&(subject, mode.into())).copied()
     }
 
-    /// Opt-in catalogue emission. The ordinary checker path and caches are unchanged.
+    /// A checker that also records catalogue rules; its decisions are those of `new`.
     pub fn new_recording(env: &'a mut Env, opts: Options) -> Self {
         Self::with_recording(env, opts, crate::emission::Recording::new())
     }
@@ -373,10 +372,6 @@ impl<'a> TypeChecker<'a> {
         }
     }
 
-    // ------------------------------------------------------------------------------------------
-    // ensure_sort / ensure_pi
-    // ------------------------------------------------------------------------------------------
-
     /// `ensure_sort_core`
     pub fn ensure_sort(&mut self, e: E) -> R<E> {
         self.recording_transaction(|tc| tc.ensure_sort_recorded(e), |_| true)
@@ -423,10 +418,6 @@ impl<'a> TypeChecker<'a> {
         }
         Ok(())
     }
-
-    // ------------------------------------------------------------------------------------------
-    // Inference
-    // ------------------------------------------------------------------------------------------
 
     /// `infer_fvar`
     fn infer_fvar(&self, e: E) -> R<E> {
@@ -743,8 +734,8 @@ impl<'a> TypeChecker<'a> {
     pub fn infer_type_core(&mut self, e: E, infer_only: bool) -> R<E> {
         if self.recording.is_some() {
             return self.record_scoped(&[e], &[], |r, tc| {
-                // Keep the official port authoritative; reconstruct its successful
-                // base-calculus derivation as catalogue-sized rows.
+                // The port's result is authoritative; the recorder reconstructs a derivation
+                // of it.
                 let expected = tc.infer_type_core(e, infer_only)?;
                 tc.oracle(|tc| {
                     let (actual, _) = r.infer(tc, e, infer_only)?;
@@ -824,10 +815,6 @@ impl<'a> TypeChecker<'a> {
             LevelNode::IMax(_, b) => self.normalizes_to_zero(b),
         }
     }
-
-    // ------------------------------------------------------------------------------------------
-    // Inductive and quotient reduction (inductive.h, inductive.cpp, quot.h)
-    // ------------------------------------------------------------------------------------------
 
     /// `is_non_rec_structure`
     fn is_non_rec_structure(&self, n: N) -> bool {
@@ -1146,10 +1133,6 @@ impl<'a> TypeChecker<'a> {
         };
         self.inductive_reduce_rec(e, cheap)
     }
-
-    // ------------------------------------------------------------------------------------------
-    // Weak head normal form
-    // ------------------------------------------------------------------------------------------
 
     fn is_let_fvar(&self, e: E) -> bool {
         self.env
@@ -1561,10 +1544,6 @@ impl<'a> TypeChecker<'a> {
             }
         }
     }
-
-    // ------------------------------------------------------------------------------------------
-    // Definitional equality
-    // ------------------------------------------------------------------------------------------
 
     /// `is_def_eq_binding`
     fn is_def_eq_binding(&mut self, mut t: E, mut s: E) -> R<bool> {
@@ -2104,10 +2083,6 @@ impl<'a> TypeChecker<'a> {
         }
         Ok(r)
     }
-
-    // ------------------------------------------------------------------------------------------
-    // Declarations (environment.cpp)
-    // ------------------------------------------------------------------------------------------
 
     /// `check_constant_val`
     pub(crate) fn check_constant_val(&mut self, c: &ConstInfo) -> R<()> {

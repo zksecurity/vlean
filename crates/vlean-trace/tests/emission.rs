@@ -85,8 +85,7 @@ fn check_premises(r: &Recording) {
                     assert!(q < rank);
                     let f = fact(&premise.fact, row);
                     if f.0.starts_with("Const") && q == 0 {
-                        // Imported constant facts are conditional inputs until
-                        // the later batch-boundary materialization item.
+                        // Rank zero is an import, a conditional input with no provider row.
                         assert!(
                             !r.admissions().contains_key(&(f.1[0] as u32)),
                             "admitted constant used at rank zero"
@@ -538,7 +537,7 @@ fn shared_dag_structural_recording_is_linear_and_scope_sensitive() {
 }
 
 // Replay the two binder structural functions with the original expression port,
-// and check freshness at the callers. This is targeted regression coverage, not A3.
+// and check freshness at the callers.
 fn check_openings(r: &Recording, env: &mut Env) {
     let tc = TypeChecker::new(env, opts());
     for event in r.rules() {
