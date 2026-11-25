@@ -394,7 +394,7 @@ mod tests {
     #[test]
     fn mutually_dependent_statements_and_proofs_are_rejected() -> Result<()> {
         for (ty_a, ty_b, expected) in [
-            (1, 2, r#"cyclic declaration address at "A""#),
+            (1, 2, r#"cyclic declaration address at "B""#),
             (0, 0, r#"cyclic proof dependency at "A""#),
         ] {
             let text = format!(

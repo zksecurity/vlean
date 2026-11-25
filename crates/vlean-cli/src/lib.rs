@@ -86,23 +86,21 @@ pub fn export_module(project: &Path, module: &ExportName, names: &[ExportName]) 
         .wrap_err(StartupError)?;
     let export = Export::read(BufReader::new(child.stdout.take().unwrap()));
     let status = child.wait()?;
-    if let Ok(data) = &export {
-        for name in names {
-            ensure!(
-                data.contains_declaration(name),
-                "declaration {:?} is missing from the export of module {:?}",
-                name.spelling(),
-                module.spelling()
-            );
-        }
-    }
-    if status.success() {
-        return export;
-    }
-    eyre::bail!(
+    ensure!(
+        status.success(),
         "leanexport failed ({status}) for {:?}",
         names.iter().map(ExportName::spelling).collect::<Vec<_>>()
-    )
+    );
+    let data = export?;
+    for name in names {
+        ensure!(
+            data.contains_declaration(name),
+            "declaration {:?} is missing from the export of module {:?}",
+            name.spelling(),
+            module.spelling()
+        );
+    }
+    Ok(data)
 }
 
 pub mod comparator;

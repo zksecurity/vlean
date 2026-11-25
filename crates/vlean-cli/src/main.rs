@@ -134,7 +134,7 @@ enum Command {
     ///
     /// Verify a claim from the empty accumulator against comparator.json. The challenge builds without a sandbox. The solution source is never built or compared.
     ///
-    /// Statement identity erases binder names, binder info and universe parameter names. Lake compares universe parameter names. Unquoted numeric name components are numeric in vlean and strings in Lake.
+    /// Statement identity erases binder names, binder info, metadata and universe parameter names. Lake compares universe parameter names. Unquoted numeric name components are numeric in vlean and strings in Lake.
     ///
     /// Every configured theorem needs an opening. The permitted list applies to every opening in the claim, and every permitted name must resolve to an axiom. These requirements are stricter than Lake's. Definition holes and external checkers are unsupported.
     ///
