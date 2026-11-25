@@ -390,7 +390,10 @@ pub(crate) fn slot_air() -> Spec {
     s.range(&adm, depth.clone());
     let empty = s.is_zero(&adm, depth.clone());
     let anon = s.and(adm.clone(), empty);
-    let ind = s.is_zero(&anon, slot.kind.clone() - c(IND));
+    let ind = s.is_zero(&adm, slot.kind.clone() - c(IND));
+    let scoped = s.flag(&adm, "macro-scoped");
+    let inductive = s.and(adm.clone(), ind.clone());
+    s.eq(inductive, scoped.clone(), c(0));
     s.eq(anon.clone(), ind, c(0));
     s.digest_eq(
         &anon,
@@ -399,7 +402,7 @@ pub(crate) fn slot_air() -> Spec {
     );
     s.lookup(
         Bus::NamePrefix,
-        [depth].into_iter().chain(slot.name.clone()),
+        [depth, scoped].into_iter().chain(slot.name.clone()),
         adm.clone() - anon,
     );
     // The first limbs of the fixed names are distinct. Select at most one candidate,

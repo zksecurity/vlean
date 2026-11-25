@@ -263,6 +263,21 @@ pub enum NameComponent {
     Num(String),
 }
 
+impl NameComponent {
+    pub fn macro_scoped(&self, parent_scoped: bool) -> bool {
+        match self {
+            Self::Str(s) => s == "_hyg",
+            Self::Num(_) => parent_scoped,
+        }
+    }
+}
+
+pub fn name_has_macro_scopes(parts: &[NameComponent]) -> bool {
+    parts
+        .iter()
+        .fold(false, |scoped, part| part.macro_scoped(scoped))
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Slot {

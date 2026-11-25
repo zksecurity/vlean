@@ -2,12 +2,14 @@ use super::*;
 use vlean_cert::NameComponent;
 
 impl Witness {
-    pub(super) fn name_components(&mut self, components: &[NameComponent]) -> Result<()> {
+    pub(super) fn name_components(&mut self, components: &[NameComponent]) -> Result<bool> {
         let mut previous = hash::name_anon();
+        let mut scoped = false;
         for (i, part) in components.iter().enumerate() {
-            previous = self.name_part(previous, i as u64 + 1, part, false)?;
+            previous = self.name_part(previous, i as u64 + 1, part, false, scoped)?;
+            scoped = part.macro_scoped(scoped);
         }
-        Ok(())
+        Ok(scoped)
     }
 
     pub(super) fn name_part(
@@ -16,6 +18,7 @@ impl Witness {
         depth: u64,
         part: &NameComponent,
         suffix: bool,
+        parent_scoped: bool,
     ) -> Result<Digest> {
         let key = (parent, depth, part.clone(), suffix);
         if let Some(&digest) = self.name_parts.get(&key) {
@@ -36,6 +39,16 @@ impl Witness {
             field(&mut row, "remaining", (words.len() - offset) as u64)?;
             field(&mut row, "numeric", u64::from(tag == hash::tag::NAME_NUM))?;
             limbs(&mut row, "previous", previous);
+            if !suffix {
+                field(
+                    &mut row,
+                    "macro-scoped",
+                    u64::from(part.macro_scoped(parent_scoped)),
+                )?;
+                if first {
+                    field(&mut row, "parent-scoped", u64::from(parent_scoped))?;
+                }
+            }
             if suffix {
                 limbs(&mut row, "parent", parent);
                 field(
@@ -91,7 +104,7 @@ impl Witness {
         let owner = digest(src("c").name)?;
         let ctor = src("k");
         if let Some(suffix) = ctor.name_components.last() {
-            let _ = self.name_part(owner, 1, suffix, true)?;
+            let _ = self.name_part(owner, 1, suffix, true, false)?;
         }
         let (Field::Digests(member), Field::Digests(specs)) =
             (&rule.fields["member"], &rule.fields["specs"])

@@ -685,6 +685,16 @@ fn mentions(store: &Store, expr: E, members: &[N]) -> bool {
     )
 }
 
+pub(super) fn has_macro_scopes(names: &[NameNode], mut name: N) -> bool {
+    loop {
+        match &names[name as usize] {
+            NameNode::Anon => return false,
+            NameNode::Str(_, s) => return s == "_hyg",
+            NameNode::Num(parent, _) => name = *parent,
+        }
+    }
+}
+
 pub(crate) fn reserved(names: &[NameNode], mut name: N) -> bool {
     loop {
         match &names[name as usize] {

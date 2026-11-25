@@ -674,6 +674,11 @@ pub fn add_inductive(
     }
     let mut names = HashSet::new();
     for c in types.iter().chain(&ctors).chain(&recs) {
+        if matches!(c.kind, ConstKind::Induct { .. })
+            && nested::has_macro_scopes(&env.names, c.name)
+        {
+            return err("macro-scoped inductive name");
+        }
         if nested::reserved(&env.names, c.name)
             || (c.name == 0 && matches!(c.kind, ConstKind::Induct { .. }))
         {

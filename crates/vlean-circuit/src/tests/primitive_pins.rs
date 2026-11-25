@@ -470,3 +470,57 @@ fn admission_excludes_the_nested_root_component() {
         );
     }
 }
+
+#[test]
+fn inductive_admission_excludes_macro_scoped_names() {
+    use vlean_cert::NameComponent::{Num, Str};
+    let source = include_str!("../../../../tests/lean/NestedConstructorNames.ndjson");
+    let original = emit(source, &["Box", "Box.mk", "Box.rec"]);
+    let m = Mutations::new();
+    for (end, allowed) in [
+        (vec![Str("_hyg".into())], false),
+        (
+            vec![Str("_hyg".into()), Num("1".into()), Num("2".into())],
+            false,
+        ),
+        (
+            vec![Str("_hyg".into()), Num("1".into()), Str("Container".into())],
+            true,
+        ),
+        (vec![Num("1".into())], true),
+    ] {
+        let mut cert = original.clone();
+        for row in &mut cert.slots.rows {
+            let parts = &mut row.node.name_components;
+            if parts.first() != Some(&Str("Box".into())) {
+                continue;
+            }
+            parts.splice(
+                1..1,
+                [Str("_@".into()), Str("Module".into())]
+                    .into_iter()
+                    .chain(end.clone()),
+            );
+            let hash = parts.iter().fold(hash::name_anon(), |p, part| match part {
+                Str(s) => hash::name_str(&p, s).unwrap(),
+                Num(n) => hash::name_num(&p, n).unwrap(),
+            });
+            row.node.name = hash::to_u32s(&hash);
+        }
+        cert.rules.retain(|r| r.rule != "digest");
+        if allowed {
+            vlean_refcheck::check(&cert).unwrap();
+            m.honest(&cert);
+        } else {
+            assert!(vlean_refcheck::check(&cert)
+                .unwrap_err()
+                .to_string()
+                .contains("macro-scoped inductive name"));
+            m.reject(
+                &m.traces(&cert),
+                nested::Expect::Air("slot-store"),
+                "macro-scoped inductive",
+            );
+        }
+    }
+}

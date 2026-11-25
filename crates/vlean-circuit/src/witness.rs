@@ -279,12 +279,10 @@ impl Witness {
                 ],
             )?;
             if rank != 0 {
-                self.name_components(&slot.name_components)?;
-                field(
-                    self.rows.get_mut("slot-store").unwrap().last_mut().unwrap(),
-                    "name-depth",
-                    slot.name_components.len() as u64,
-                )?;
+                let scoped = self.name_components(&slot.name_components)?;
+                let slot_row = self.rows.get_mut("slot-store").unwrap().last_mut().unwrap();
+                field(slot_row, "macro-scoped", u64::from(scoped))?;
+                field(slot_row, "name-depth", slot.name_components.len() as u64)?;
             }
             if exports.contains(&row.seq) {
                 self.rows

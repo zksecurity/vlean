@@ -33,10 +33,16 @@ pub(crate) fn component(tail: bool, suffix: bool) -> Spec {
     } else {
         c(0)
     };
+    let scoped = if suffix {
+        c(0)
+    } else {
+        s.flag(&g, "macro-scoped")
+    };
     let context = |r| {
         [depth.clone(), r, num.clone()]
             .into_iter()
             .chain(suffix.then_some(plain.clone()))
+            .chain((!suffix).then_some(scoped.clone()))
             .chain(parent.iter().take(if suffix { 8 } else { 0 }).cloned())
     };
     let chunks = if suffix {
@@ -61,9 +67,14 @@ pub(crate) fn component(tail: bool, suffix: bool) -> Spec {
             &previous,
             &vlean_hash::to_u32s(&vlean_hash::name_anon()).map(c),
         );
+        let inherited = s.flag(&g, "parent-scoped");
+        s.eq(root.clone(), inherited.clone(), c(0));
+        s.eq(numeric.clone(), scoped.clone(), inherited.clone());
         s.lookup(
             Bus::NamePrefix,
-            [depth.clone() - c(1)].into_iter().chain(previous.clone()),
+            [depth.clone() - c(1), inherited]
+                .into_iter()
+                .chain(previous.clone()),
             g.clone() - root,
         );
     }
@@ -107,6 +118,12 @@ pub(crate) fn component(tail: bool, suffix: bool) -> Spec {
         .collect::<Vec<_>>()
         .try_into()
         .unwrap();
+        if !suffix {
+            // Lean's Name.hasMacroScopes looks past numeral components to the last string.
+            let marker = [tag::NAME_STR, 4, 95, 104, 121, 103, 0, 0].map(c);
+            let hygienic = s.digest_equal(&string, &header, &marker);
+            s.eq(string.clone(), scoped.clone(), hygienic);
+        }
         s.compress(&g, header, previous)
     };
     let more = s.less_than(&g, c(width as u32), remaining.clone());
@@ -124,7 +141,11 @@ pub(crate) fn component(tail: bool, suffix: bool) -> Spec {
     let forbidden = vlean_hash::name_str(&vlean_hash::name_anon(), "_nested").unwrap();
     let reserved = s.digest_equal(&done, &result, &vlean_hash::to_u32s(&forbidden).map(c));
     s.eq(done.clone(), reserved, c(0));
-    s.provide(Bus::NamePrefix, [depth].into_iter().chain(result), done);
+    s.provide(
+        Bus::NamePrefix,
+        [depth, scoped].into_iter().chain(result),
+        done,
+    );
     s
 }
 

@@ -874,6 +874,12 @@ impl<'a> Materializer<'a> {
                 return error("anonymous inductive name");
             }
             if admitted.is_some()
+                && kind == c::SlotKind::Inductive
+                && c::name_has_macro_scopes(&name_components)
+            {
+                return error("macro-scoped inductive name");
+            }
+            if admitted.is_some()
                 && matches!(name_components.first(), Some(c::NameComponent::Str(s)) if s == "_nested")
             {
                 return error("admitted declaration uses the reserved _nested prefix");

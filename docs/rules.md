@@ -398,7 +398,11 @@ For each positive-rank slot, the slot store opens its name from the anonymous
 prefix. Each component hashes its tagged length, at most six inline digits or
 Unicode scalars, its prefix digest and the remaining packed blocks of eight.
 The component depth and remaining length are range checked. Each completed
-prefix must differ from the digest of the root name `_nested`. Inductive names must have at least one component so generated auxiliary types remain under the reserved root. A later
+prefix must differ from the digest of the root name `_nested`. Inductive names must have at least one component so generated auxiliary types remain
+under the reserved root. They must also have no terminal macro scopes: the last
+string component, ignoring trailing numerals, must differ from `_hyg`. An
+all-numeral name has no macro scopes. These checks keep Lean’s index suffix
+at the end of every generated auxiliary type name. A later
 component spelled `_nested` is permitted. Imports inherit the restriction from
 the admission of their addressed declarations.
 Annotation recognition reads the slot address authenticated by admission or its
