@@ -26,8 +26,11 @@ impl std::str::FromStr for ExportName {
                     "invalid name component"
                 );
                 if part.bytes().all(|c| c.is_ascii_digit()) {
-                    let n = part.trim_start_matches('0');
-                    let n = if n.is_empty() { "0" } else { n };
+                    ensure!(
+                        part == "0" || !part.starts_with('0'),
+                        "leading zero in numeric name component {part:?}"
+                    );
+                    let n = part;
                     digest = h::name_num(&digest, n)?;
                     components.push(n.to_owned());
                 } else {
@@ -80,6 +83,11 @@ impl std::error::Error for Missing {}
 impl DeclarationIndex<'_> {
     pub fn hash(&mut self, name: &ExportName) -> Result<DeclarationHash> {
         let resolver = &mut self.0;
+        ensure!(
+            resolver.export.by_name.contains_key(&name.digest),
+            "unknown declaration name {:?}",
+            name.spelling()
+        );
         let preimages = resolver.preimages(name.digest)?;
         let (address, info) = interface(&preimages)?;
         let kind = match preimages[1].0 {
@@ -116,6 +124,13 @@ impl DeclarationIndex<'_> {
 
 impl Resolver<'_> {
     fn axioms(&mut self, name: Digest, active: &mut HashSet<usize>) -> Result<Option<Vec<Digest>>> {
+        walk(|| self.axioms_inner(name, active))
+    }
+    fn axioms_inner(
+        &mut self,
+        name: Digest,
+        active: &mut HashSet<usize>,
+    ) -> Result<Option<Vec<Digest>>> {
         let e = self.export;
         let Some(decl) = e.by_name.get(&name) else {
             return Ok(None);
@@ -160,6 +175,7 @@ impl Resolver<'_> {
                 Err(e) => return Err(e),
             }
         }
+        complete &= !terms.incomplete;
         let mut set = Vec::new();
         for dep in terms.dependencies.take().unwrap() {
             match self.axioms(dep, active)? {
@@ -195,6 +211,25 @@ mod tests {
             let mut importer = vlean_import::Import::new();
             importer.read(data.as_slice())?;
             let export = Export::read(data.as_slice())?;
+            let ids: Vec<_> = importer.decls.iter().map(|d| d.name).collect();
+            let addressed: HashSet<_> =
+                ids.into_iter().map(|id| importer.name_digest(id)).collect();
+            let mut skipped = export
+                .by_name
+                .keys()
+                .filter(|n| !addressed.contains(*n))
+                .map(|n| {
+                    export
+                        .display_names
+                        .iter()
+                        .find(|(_, ns)| ns.contains(n))
+                        .unwrap()
+                        .0
+                        .clone()
+                })
+                .collect::<Vec<_>>();
+            skipped.sort();
+            assert!(skipped.is_empty(), "{} skipped {skipped:?}", path.display());
             let mut index = DeclarationIndex::new(&export);
             for decl in &importer.decls {
                 let spelling = importer
@@ -290,7 +325,7 @@ mod tests {
         ] {
             assert!(seen.insert(index.hash(&n.parse()?)?.address));
         }
-        for n in ["A.", "", "A..x", "«A", "«a»b"] {
+        for n in ["A.", "", "A..x", "«A", "«a»b", "x.00.y"] {
             assert!(n.parse::<ExportName>().is_err());
         }
         Ok(())

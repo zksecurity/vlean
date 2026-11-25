@@ -634,6 +634,10 @@ fn hash_module() -> Result<()> {
             0,
         )?)?)
     };
+    for name in ["«a.b»", "_private.Challenge.0.hiddenExample"] {
+        let result = invoke(&dir, &["hash", name, "--module", "Challenge", "--json"], 0)?;
+        assert_eq!(serde_json::from_str::<Value>(&result)?["kind"], "axiom");
+    }
     let challenge = hash("Challenge")?;
     let solution = hash("Solution")?;
     let both = vlean_cli::export_module(
@@ -720,6 +724,75 @@ fn hash_rejections() -> Result<()> {
         source.replace("\"isUnsafe\":false", "\"isUnsafe\":true"),
     )?;
     assert!(invoke(&dir, &["hash", "baseP", "--export", "unsafe.ndjson"], 1)?.is_empty());
+    for (label, text, reason) in [
+        (
+            "duplicate",
+            format!("{source}{}\n", source.lines().nth(3).unwrap()),
+            "duplicate declaration",
+        ),
+        (
+            "format",
+            source.replace("3.1.0", "4.0.0"),
+            "expected export format 3.1.0, found",
+        ),
+        ("json", format!("{source}bad"), "export line"),
+    ] {
+        fs::write(dir.join(label), text)?;
+        assert!(
+            invoke_output(&dir, &["hash", "baseP", "--export", label], 1)?
+                .1
+                .contains(reason)
+        );
+    }
+    fs::write(
+        dir.join("absent-proof"),
+        source.replace(",\"value\":19", ""),
+    )?;
+    let partial: Value = serde_json::from_str(&invoke(
+        &dir,
+        &["hash", "useAxiom", "--export", "absent-proof", "--json"],
+        0,
+    )?)?;
+    assert_eq!(partial["axioms"], Value::Null);
+    assert_eq!(partial["core"], Value::Null);
+    let mut deep = source.to_owned();
+    for i in 24..1024 {
+        deep.push_str(&format!(
+            r#"{{"ie":{i},"app":{{"fn":0,"arg":{}}}}}"#,
+            if i == 24 { 0 } else { i - 1 }
+        ));
+        deep.push('\n');
+    }
+    deep.push_str(
+        r#"{"in":16,"str":{"pre":0,"str":"deep"}}
+{"axiom":{"name":16,"type":1023,"levelParams":[],"isUnsafe":false}}"#,
+    );
+    fs::write(dir.join("deep"), deep)?;
+    assert!(
+        invoke_output(&dir, &["hash", "deep", "--export", "deep"], 1)?
+            .1
+            .contains("nesting exceeds")
+    );
+    for (left, right, reason) in [
+        (23, 24, "unknown name"),
+        (24, 23, "unknown name"),
+        (23, 22_222, "expression order"),
+        (23, 25, "expression order"),
+    ] {
+        let data = format!(
+            r#"{source}{{"in":16,"str":{{"pre":0,"str":"test"}}}}
+{{"ie":23,"const":{{"name":4,"us":[]}}}}
+{{"ie":24,"const":{{"name":999,"us":[]}}}}
+{{"ie":25,"app":{{"fn":{left},"arg":{right}}}}}
+{{"thm":{{"levelParams":[],"name":16,"type":1,"value":25}}}}"#
+        );
+        fs::write(dir.join("siblings"), data)?;
+        assert!(
+            invoke_output(&dir, &["hash", "test", "--export", "siblings"], 1)?
+                .1
+                .contains(reason)
+        );
+    }
     let test_module = |expected| -> Result<()> {
         let output = Command::new(env!("CARGO_BIN_EXE_vlean"))
             .current_dir(&dir)
@@ -735,6 +808,8 @@ fn hash_rejections() -> Result<()> {
         assert!(output.stdout.is_empty());
         Ok(())
     };
+    test_module(2)?; // Missing manifest.
+    fs::write(dir.join("lake-manifest.json"), "{}")?;
     test_module(2)?; // Missing Lake.
     let lake = dir.join("lake");
     fs::write(

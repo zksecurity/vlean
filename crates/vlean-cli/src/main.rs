@@ -59,9 +59,9 @@ enum Command {
         stage: String,
         index: usize,
     },
-    /// Compute a declaration address from a kernel export or a Lake module.
+    /// Compute a declaration address. Exit 0 on success, 1 on rejection, 2 for bad invocation or unavailable inputs.
     Hash {
-        /// Dot-separated components. Decimal digits denote a numeric component. Use «a.b» or «123» for a literal string component.
+        /// For a name starting with a dash, put options first and pass -- NAME. Dot-separated components. Decimal digits denote a numeric component. Use «a.b» or «123» for a literal string component.
         name: vlean_verify::ExportName,
         /// Read this kernel export.
         #[arg(
@@ -325,7 +325,8 @@ fn run(cli: Cli) -> Result<()> {
         } => {
             let data = if let Some(path) = export {
                 let file = open_input(&path).wrap_err(vlean_cli::StartupError)?;
-                vlean_verify::Export::read(std::io::BufReader::new(file))?
+                vlean_verify::Export::read(std::io::BufReader::new(file))
+                    .wrap_err_with(|| format!("read {}", path.display()))?
             } else {
                 vlean_cli::export_module(
                     project.as_deref().unwrap_or(Path::new(".")),

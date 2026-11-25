@@ -2,7 +2,7 @@
 //! of proof terms. Only the axiom-bound calculation follows proof dependencies.
 mod hash;
 use crate::wire::{interface, Declaration, Hex, Preimage};
-use eyre::{bail, ensure, eyre, OptionExt, Result};
+use eyre::{bail, ensure, eyre, OptionExt, Result, WrapErr};
 use hash::Missing;
 pub use hash::{DeclarationHash, ExportName};
 use serde_json::Value;
@@ -11,6 +11,19 @@ use std::{
     io::BufRead,
 };
 use vlean_hash::{self as h, Digest};
+
+// A single budget covers alternating term, universe and declaration dependencies.
+fn walk<T>(f: impl FnOnce() -> Result<T>) -> Result<T> {
+    thread_local! { static DEPTH: std::cell::Cell<u16> = const { std::cell::Cell::new(0) }; }
+    DEPTH.with(|depth| {
+        let d = depth.get();
+        ensure!(d < 512, "export nesting exceeds 512 levels");
+        depth.set(d + 1);
+        let result = stacker::maybe_grow(128 << 10, 2 << 20, f);
+        depth.set(d);
+        result
+    })
+}
 
 // Keep the large term DAG in export form. Parse only nodes reached by a statement.
 type Table = HashMap<u64, Box<str>>;
@@ -60,7 +73,7 @@ fn fields(kind: &str, obj: &Value) -> Result<()> {
     for key in obj.keys() {
         ensure!(
             allowed.split_ascii_whitespace().any(|f| key == f),
-            "unexpected {kind} field {key}"
+            "unexpected {kind} field {key:?}"
         );
     }
     if matches!(kind, "inductive" | "recs") {
@@ -137,12 +150,13 @@ impl Export {
         s.names.insert(0, h::name_anon());
         let mut display = HashMap::from([(0, String::new())]);
         let mut header = false;
-        for line in reader.lines() {
+        for (line_num, line) in reader.lines().enumerate() {
             let line = line?;
             if line.trim().is_empty() {
                 continue;
             }
-            serde_json::from_str::<crate::json::UniqueFields>(&line)?;
+            serde_json::from_str::<crate::json::UniqueFields>(&line)
+                .wrap_err_with(|| format!("export line {}", line_num + 1))?;
             let row: Value = serde_json::from_str(&line)?;
             let (key, v) = variant(
                 &row,
@@ -176,7 +190,8 @@ impl Export {
                 "meta" => {
                     ensure!(
                         !header && row["meta"]["format"]["version"] == "3.1.0",
-                        "export format"
+                        "expected export format 3.1.0, found {}",
+                        row["meta"]["format"]["version"]
                     );
                     header = true;
                 }
@@ -283,7 +298,10 @@ impl Export {
         Ok(())
     }
     fn name(&self, n: u64) -> Result<Digest> {
-        self.names.get(&n).copied().ok_or_eyre("unknown name")
+        self.names
+            .get(&n)
+            .copied()
+            .ok_or_else(|| eyre!("unknown name index {n}"))
     }
     pub(super) fn is_axiom(&self, n: Digest) -> bool {
         matches!(self.by_name.get(&n), Some(Decl::Simple(i)) if self.declarations[*i].0 == "axiom")
@@ -325,6 +343,9 @@ impl<'a> Resolver<'a> {
         }
     }
     fn address(&mut self, name: Digest) -> Result<Digest> {
+        walk(|| self.address_inner(name))
+    }
+    fn address_inner(&mut self, name: Digest) -> Result<Digest> {
         if let Some(&a) = self.addresses.get(&name) {
             return Ok(a);
         }
@@ -451,6 +472,7 @@ struct Terms<'a, 'e> {
     params: Vec<Digest>,
     relative: HashMap<Digest, u64>,
     expressions: HashMap<u64, Digest>,
+    incomplete: bool,
     dependencies: Option<HashSet<Digest>>,
     levels: HashMap<u64, Digest>,
 }
@@ -473,11 +495,31 @@ impl<'a, 'e> Terms<'a, 'e> {
             params,
             relative,
             expressions: HashMap::new(),
+            incomplete: false,
             dependencies: None,
             levels: HashMap::from([(0, h::level_zero())]),
         })
     }
+    fn reference(&mut self, name: Digest) -> Result<Digest> {
+        if let Some(deps) = &mut self.dependencies {
+            deps.insert(name);
+            // Dependency collection discards the term digest. Continue checking siblings
+            // when this constant's address is unavailable.
+            match self.resolver.address(name) {
+                Err(e) if e.is::<Missing>() => {
+                    self.incomplete = true;
+                    Ok(h::name_anon())
+                }
+                result => result,
+            }
+        } else {
+            self.resolver.address(name)
+        }
+    }
     fn level(&mut self, id: u64) -> Result<Digest> {
+        walk(|| self.level_inner(id))
+    }
+    fn level_inner(&mut self, id: u64) -> Result<Digest> {
         if let Some(&h) = self.levels.get(&id) {
             return Ok(h);
         }
@@ -515,6 +557,9 @@ impl<'a, 'e> Terms<'a, 'e> {
         Ok(value)
     }
     fn expr(&mut self, id: u64) -> Result<Digest> {
+        walk(|| self.expr_inner(id))
+    }
+    fn expr_inner(&mut self, id: u64) -> Result<Digest> {
         if let Some(&h) = self.expressions.get(&id) {
             return Ok(h);
         }
@@ -553,10 +598,7 @@ impl<'a, 'e> Terms<'a, 'e> {
                     !self.relative.contains_key(&n),
                     "block-relative projection owner"
                 );
-                if let Some(deps) = &mut self.dependencies {
-                    deps.insert(n);
-                }
-                h::expr_proj(&self.resolver.address(n)?, num(&v["idx"])?, &x)?
+                h::expr_proj(&self.reference(n)?, num(&v["idx"])?, &x)?
             }
             "const" => {
                 let us = numbers(&v["us"])?
@@ -568,10 +610,7 @@ impl<'a, 'e> Terms<'a, 'e> {
                 if let Some(&k) = self.relative.get(&n) {
                     h::expr_self(k, &us)?
                 } else {
-                    if let Some(deps) = &mut self.dependencies {
-                        deps.insert(n);
-                    }
-                    h::expr_const(&self.resolver.address(n)?, &us)
+                    h::expr_const(&self.reference(n)?, &us)
                 }
             }
             _ => unreachable!(),
@@ -605,7 +644,7 @@ impl Resolver<'_> {
                 }
             }
         }
-        bail!("publication declaration interface mismatch for {spelling}")
+        bail!("publication declaration interface mismatch for {spelling:?}")
     }
 }
 impl Export {

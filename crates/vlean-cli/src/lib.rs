@@ -19,29 +19,29 @@ impl std::error::Error for StartupError {}
 /// Build one module and read the closure of all requested declarations in a single export.
 pub fn export_module(project: &Path, module: &ExportName, names: &[ExportName]) -> Result<Export> {
     ensure!(!names.is_empty(), "no names requested");
+    if !project.join("lake-manifest.json").is_file() {
+        return Err(eyre::eyre!(
+            "missing {:?}; build the project once",
+            project.join("lake-manifest.json")
+        ))
+        .wrap_err(StartupError);
+    }
     let lake = || {
         let mut cmd = Command::new("lake");
         cmd.current_dir(project).stderr(Stdio::inherit());
         cmd
     };
-    let build = lake()
-        .arg("build")
-        .arg(format!("+{}", module.spelling()))
-        .stdout(stderr())
-        .status()
-        .wrap_err("start lake build")
-        .wrap_err(StartupError)?;
-    ensure!(build.success(), "lake build failed ({build})");
-
     let prefix = lake()
         .args(["env", "lean", "--print-prefix"])
         .output()
         .wrap_err("start lake env")
         .wrap_err(StartupError)?;
-    ensure!(
-        prefix.status.success(),
-        "lake env could not locate project toolchain"
-    );
+    if !prefix.status.success() {
+        return Err(eyre::eyre!(
+            "lake env could not locate project toolchain in {project:?}"
+        ))
+        .wrap_err(StartupError);
+    }
     let exporter =
         PathBuf::from(std::str::from_utf8(&prefix.stdout)?.trim_end()).join("bin/leanexport");
     // Check the selected executable before starting Lake, which otherwise reports
@@ -54,6 +54,20 @@ pub fn export_module(project: &Path, module: &ExportName, names: &[ExportName]) 
     if !meta.is_file() || meta.permissions().mode() & 0o111 == 0 {
         return Err(eyre::eyre!("{} is not executable", exporter.display())).wrap_err(StartupError);
     }
+    eprintln!(
+        "Lean toolchain {:?}, exporter {:?}",
+        exporter.parent().and_then(Path::parent),
+        exporter
+    );
+    let build = lake()
+        .arg("build")
+        .arg(format!("+{}", module.spelling()))
+        .stdout(stderr())
+        .status()
+        .wrap_err("start lake build")
+        .wrap_err(StartupError)?;
+    ensure!(build.success(), "lake build failed ({build})");
+
     let mut child = lake()
         .arg("env")
         .arg(exporter)
@@ -69,8 +83,8 @@ pub fn export_module(project: &Path, module: &ExportName, names: &[ExportName]) 
     if status.success() {
         return export;
     }
-    match export {
-        Err(e) => Err(e).wrap_err_with(|| format!("leanexport failed ({status})")),
-        Ok(_) => eyre::bail!("leanexport failed ({status})"),
-    }
+    eyre::bail!(
+        "leanexport failed ({status}) for {:?}",
+        names.iter().map(ExportName::spelling).collect::<Vec<_>>()
+    )
 }
