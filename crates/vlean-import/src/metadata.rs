@@ -5,11 +5,17 @@ use crate::Line;
 
 #[derive(Default)]
 pub struct Metadata {
+    prefix: u64,
+    sparse: HashSet<u32>,
     wrapped: HashSet<u32>,
     nested: HashSet<u32>,
 }
 
 impl Metadata {
+    fn known(&self, id: u32) -> bool {
+        u64::from(id) < self.prefix || self.sparse.contains(&id)
+    }
+
     pub fn observe(&mut self, line: &Line) -> Result<(), &'static str> {
         let contains = |id| self.wrapped.contains(&id) || self.nested.contains(&id);
         if let Some(id) = line.ie {
@@ -32,7 +38,14 @@ impl Metadata {
                     None,
                 ]
             };
-            if children.into_iter().flatten().any(|child| child >= id) {
+            if self.known(id) {
+                return Err("duplicate expression index");
+            }
+            if children
+                .into_iter()
+                .flatten()
+                .any(|child| child >= id || !self.known(child))
+            {
                 return Err("expression order");
             }
             if let Some(m) = &line.mdata {
@@ -44,8 +57,17 @@ impl Metadata {
             } else if children.into_iter().flatten().any(contains) {
                 self.nested.insert(id);
             }
+            if u64::from(id) == self.prefix {
+                self.prefix += 1;
+                while u32::try_from(self.prefix).is_ok_and(|next| self.sparse.remove(&next)) {
+                    self.prefix += 1;
+                }
+            } else {
+                self.sparse.insert(id);
+            }
             return Ok(());
         }
+        let contains = |id| !self.known(id) || contains(id);
         let forbidden = if let Some(block) = &line.inductive {
             block.types.iter().any(|t| contains(t.ty))
                 || block.ctors.iter().any(|c| contains(c.ty))
@@ -60,9 +82,9 @@ impl Metadata {
         } else if let Some(d) = &line.def {
             contains(d.ty) || contains(d.value)
         } else if let Some(d) = &line.thm {
-            contains(d.ty) || self.nested.contains(&d.value)
+            contains(d.ty) || !self.known(d.value) || self.nested.contains(&d.value)
         } else if let Some(d) = &line.opaque {
-            contains(d.ty) || self.nested.contains(&d.value)
+            contains(d.ty) || !self.known(d.value) || self.nested.contains(&d.value)
         } else {
             false
         };
@@ -161,6 +183,37 @@ impl crate::InductiveDecl {
             })
         {
             return Err("inconsistent inductive block parameters, safety or membership");
+        }
+        let mut expected = std::collections::HashMap::new();
+        for t in &self.types {
+            for (index, &name) in t.ctors.iter().enumerate() {
+                if expected.insert(name, (t.name, index)).is_some() {
+                    return Err("duplicate constructor membership");
+                }
+            }
+        }
+        let mut fields = std::collections::HashMap::new();
+        for c in &self.ctors {
+            let (owner, index) = expected
+                .remove(&c.name)
+                .ok_or("duplicate or unlisted constructor")?;
+            if c.induct != owner || c.cidx != index as u64 {
+                return Err("constructor owner or index");
+            }
+            fields.insert(c.name, c.num_fields);
+        }
+        if !expected.is_empty() {
+            return Err("missing constructor record");
+        }
+        for r in &self.recs {
+            for rule in &r.rules {
+                if fields
+                    .get(&rule.ctor)
+                    .is_some_and(|&count| count != rule.nfields)
+                {
+                    return Err("constructor rule field count");
+                }
+            }
         }
         Ok(())
     }
