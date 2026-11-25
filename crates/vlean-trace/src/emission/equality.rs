@@ -743,7 +743,7 @@ impl Recording {
             (ExprNode::Proj(c, i, x), ExprNode::Proj(d, j, y)) if c == d && i == j => {
                 let mut premises = Vec::new();
                 self.optional_eq(tc, x, y, 0, &mut premises)?;
-                return self.push(
+                self.push(
                     tc,
                     "defeq-proj",
                     &[
@@ -756,7 +756,7 @@ impl Recording {
                     ],
                     &premises,
                     true,
-                );
+                )
             }
             (ExprNode::Const(c, us), ExprNode::Const(d, vs)) if c == d => {
                 let us = tc.env.store.llist(us).to_vec();
