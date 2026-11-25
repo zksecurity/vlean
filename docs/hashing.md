@@ -1,15 +1,9 @@
 # vlean hashing specification
 
-Implemented version 3, 2026-11-20 (decision 83). Section 4.1 defines the G1 extension. Five judgment vectors supplement the original 81 v3 cases. The Rust and independent Python implementations
-agree on the 86 cases and 164 output fields in
-`crates/vlean-hash/vectors/`.
-
 This document fixes every encoding that goes into an address, an info digest, an axiom-set digest,
 a core, a leaf, a tree node, or a batch export tree. It is normative: the circuits, the importer,
 and the verifier must compute exactly these values. `DESIGN.md` section 6 explains why the hashed
-objects contain what they contain; this document says how they are encoded. The encoding of nested
-inductive blocks (section 9) is specified as implemented and proposed as final; it awaits the
-owner's confirmation of decision 38 (`DESIGN.md` Appendix A, row 52).
+objects contain what they contain; this document says how they are encoded. This is version 3 of the encoding.
 
 ## 1. Field and permutation
 
@@ -105,10 +99,6 @@ interpretation, assume it is infeasible to supply a conflicting opening usable
 by the kernel in that interpretation. Section 7.2 of the design permits
 arbitrary before roots. Local consistency alone cannot discharge that premise.
 
-The owner kept the seven inline fields. The alternative H(70,numRules)
-followed by a metadata block, the type and the rules would add one permutation
-per recursor info.
-
 ## 3. Tags
 
 | Tag | Name | Header after the tag | Payload |
@@ -160,7 +150,7 @@ per recursor info.
 | 86 | `EXPORT_EMPTY` | | |
 | 87 | `IMPORTS` | count n | n cores in occurrence order |
 
-Tags 7 to 15, 28 to 31, 35 to 47, 58 to 63, 74 to 79, 88 to 89, and 91 and above are reserved. Section 4.1 allocates 27, 57, 73 and 90 to G1.
+Tags 7 to 15, 28 to 31, 35 to 47, 58 to 63, 74 to 79, 88 to 89, and 91 and above are reserved. Section 4.1 allocates 27, 57, 73 and 90.
 
 ### Header counts and arities
 
@@ -181,7 +171,7 @@ The general name counts in the table describe the native constructor. Quotient t
 | 17, 18, 19, 20, 21, 22 | 1 | 1, 2, 2, 2, 2, 3 |
 | 23, 26 | R, at most R−1 respectively | 2, 1 (self index is a position in a bounded array) |
 | 24, 25 | F(R,d,true), F(R,c,false) | blocks(n) |
-| 27 (G1) | R−1 | 1 |
+| 27 | R−1 | 1 |
 | 32 | 1 | 0 |
 | 33, 34 | F(B,c,false), F(B,d,true) | 1+blocks(n) |
 | 48, 49, 50, 51 | R | 2, 3, 2, 3 |
@@ -189,11 +179,12 @@ The general name counts in the table describe the native constructor. Quotient t
 | 53 | R | 2+2 numCtors |
 | 54 | R²+2R under the role and index field bounds | 1 |
 | 55, 56 | 1, 4 | 1 |
+| 57 | 1 | 1 |
 | 64, 65, 66, 67 | R | 1, 2, 1, 1 |
 | 68, 69, 70, 71, 72 | 2R⁴, R³, 2R⁶, R, 2 | 1, 1, 1+numRules, 2, 1 |
+| 73 | 1 | 0 |
 | 81, 82, 83, 84, 85, 86 | 1 | 3, 1, 2, 0, 2, 0 |
-| 57, 73 (G1) | 1 each | 1, 0 |
-| 90 (G1) | 4+R² | 2 |
+| 90 | 4+R² | 2 |
 
 Here blocks(n) = ceil(max(0,n−6)/8), d = 2^24 and c = 0x110000−0x800.
 F(M,a,t) counts padded inline strings by length. It is one for length zero,
@@ -254,10 +245,10 @@ the corresponding opening, including the weakest permitted import binding.
 | 81, 82 | Address and core respectively. L opens the complete core at each export leaf. |
 | 83, 85 | Left child, arbitrary at an accumulator node, or authenticated by the K export-tree lookup. |
 | 87 | Verified import core, or ZERO for no imports. |
-| 27 (G1) | Checked open digest of the very fvar row’s carried type. |
-| 57 (G1) | Checked fact digest. |
-| 73 (G1) | ZERO. |
-| 90 (G1) | Checked left expression or level digest for the selected kind. |
+| 27 | Checked open digest of the very fvar row’s carried type. |
+| 57 | Checked fact digest. |
+| 73 | ZERO. |
+| 90 | Checked left expression or level digest for the selected kind. |
 
 ## 4. Levels, expressions, names
 
@@ -294,11 +285,11 @@ digest as an opaque input; K also constructs recursor suffixes and the verifier 
 digest of `p` as the first payload digest, before the blocks. `num p i` is `NAME_NUM` with `i` in
 base `2^24` digits as for Nat literals, and the digest of `p` first.
 
-### 4.1 Open operands of judgment entries (G1 format)
+### 4.1 Open operands of judgment entries
 
 Use the object hash of section 2 with the following headers. Brackets give the
 small fields in order. Unused header limbs are zero. Tags and field counts
-below are normative. They extend v3 only at the judgment boundary.
+below are normative. They occur only at the judgment boundary.
 
 | Tag | Object | Fields | Payload in absorption order |
 |---|---|---|---|
@@ -337,8 +328,8 @@ core    = hash(H(81); address, info, axioms)
 
 Here “empty” denotes zero payload items, hence one ZERO compression under
 section 2. CORE, LEAF, both canonical trees and the counted occurrence fold
-keep their v3 encodings. Declaration address and info openings use their
-original tags and closed expression mode. The Rust and Python vectors include a closed fact, dependent carried types, a same-level tie, repeated occurrences and LvlLeq with unequal nonzero offsets. Native replay fixtures also cover different store ids for one structural type and changes to levels and carried types.
+keep their section 7 encodings. Declaration address and info openings use their
+original tags and closed expression mode.
 
 ## 5. Declarations
 
@@ -450,26 +441,9 @@ adding public limbs. For repeated cores absorb once per occurrence.
 **Link output.** The subtree a link proof contributes is the canonical tree over the batch's leaves,
 in the same order, with `N = NODE` and `E = EMPTY`.
 
-## 8. Costs
-
-| Object | Permutations |
-|---|---|
-| `bvar`, level `zero`, `param`, `succ` | 1 |
-| `sort`, a level list of length 0 or 1 | 1 |
-| `app`, `lam`, `pi`, `const`, `max`, `imax`, `proj` | 2 |
-| `let` | 3 |
-| Nat literal below `2^144`, string of at most 6 characters | 1 |
-| address of an axiom or theorem | 2 (plus the name digest, computed outside the circuit) |
-| address of a definition or opaque constant | 3 |
-| core | 3 |
-| leaf | 1 |
-| tree node | 2 |
-
 ## 9. Nested inductive blocks
 
-Status: specified as implemented by `vlean-import`, the reference checker, and the circuit, and
-proposed as final; awaiting the owner's confirmation of decision 38 (`DESIGN.md` Appendix A,
-rows 38 and 52). No tag is added.
+Nested blocks add no tag.
 
 A nested block is a declaration of original types `I0, ..., I(m-1)`, in the order of their `all`
 list, with shared `u` and `numParams`, some of whose constructor types mention the block's types
@@ -536,15 +510,11 @@ Lean's export (`DESIGN.md` sections 8.9 and 11.13).
 
 Primitive addresses used by kernel rules are specified in `DESIGN.md` section 8.10.
 
-
 ## 11. Test vectors
 
 The JSON object in `vectors/vectors.json` identifies v3 in its `format` string.
 Its `cases` array gives named cases with typed inputs
 and an `expect` map. Each digest is eight canonical integers in limb order.
 A digest argument is a literal `{"digest":[...]}` or an earlier output
-`{"ref":"case/field"}`. Existing object, tree and permutation case schemas
-are in the vector directory README. The v3 `imports` case takes `items` in
-occurrence order and returns `expect.digest`. Include empty, singleton and
-multiple occurrences. Both the Rust tests and independent Python checker
-must reproduce the same outputs.
+`{"ref":"case/field"}`. The case schemas are in the vector directory README.
+Both the Rust tests and the independent Python checker must reproduce the same outputs.
