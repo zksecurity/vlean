@@ -82,8 +82,6 @@ struct Scan {
     expected: HashMap<u32, hash::Digest>,
     fields: HashMap<u32, vlean_refcheck::Core>,
     cores: HashSet<[[u32; 8]; 3]>,
-    #[cfg(feature = "census-metrics")]
-    core_units: HashMap<[u32; 8], usize>,
 }
 
 impl Scan {
@@ -123,10 +121,8 @@ impl Scan {
         let mut source = metadata;
         let (mut env, mut decls) = env::load(reader()?).map_err(eyre::Report::msg)?;
         env.store.separate_input_index();
-        decls.retain(|d| members(d).iter().all(|c| expected.contains_key(&c.name)));
+        decls.retain(|d| members(d).iter().any(|c| expected.contains_key(&c.name)));
         let boundary = Boundary::from_export(&env, &decls, &mut source)?;
-        #[cfg(feature = "census-metrics")]
-        let mut core_units = HashMap::new();
         let mut seen = HashSet::new();
         let mut out = BufWriter::new(File::create(manifest)?);
         for (i, d) in decls.iter().enumerate() {
@@ -144,12 +140,6 @@ impl Scan {
                     expected.contains_key(&c.name) && seen.insert(c.name),
                     "mismatched importer member"
                 );
-            }
-            #[cfg(feature = "census-metrics")]
-            for c in &cs {
-                core_units
-                    .entry(hash::to_u32s(&expected[&c.name]))
-                    .or_insert(i);
             }
             let names: Vec<_> = cs.iter().map(|c| env.name_string(c.name)).collect();
             writeln!(
@@ -170,8 +160,6 @@ impl Scan {
             expected,
             fields,
             cores,
-            #[cfg(feature = "census-metrics")]
-            core_units,
         })
     }
 
@@ -207,24 +195,12 @@ impl Scan {
             #[cfg(feature = "recorder-metrics")]
             vlean_trace::emission::metrics::reset();
             let check = || native(&mut self.env, d, false);
-            let observe = || {
-                if native_only {
-                    observed_kernel_steps(check)
-                } else {
-                    observed_gaps(check)
-                }
+            let (accepted, steps) = if native_only {
+                observed_kernel_steps(check)
+            } else {
+                observed_gaps(check)
             };
-            #[cfg(feature = "census-metrics")]
-            let ((accepted, steps), counts) = vlean_trace::tc::census::count(observe);
-            #[cfg(not(feature = "census-metrics"))]
-            let (accepted, steps) = observe();
             let checked = json!({"phase":"native-checked", "steps":steps});
-            #[cfg(feature = "census-metrics")]
-            let checked = {
-                let mut checked = checked;
-                checked["port_counts"] = json!(counts);
-                checked
-            };
             #[cfg(feature = "recorder-metrics")]
             let checked = {
                 let mut checked = checked;
@@ -316,63 +292,18 @@ impl Scan {
                                 }
                             }
                             Ok(batch) => {
-                                #[cfg(feature = "census-metrics")]
-                                let deps = batch
-                                    .imports
-                                    .iter()
-                                    .map(|c| {
-                                        let core = hash::core(
-                                            &hash::from_u32s(c.address),
-                                            &hash::from_u32s(c.info),
-                                            &hash::from_u32s(c.axioms),
-                                        );
-                                        self.core_units[&hash::to_u32s(&core)]
-                                    })
-                                    .collect::<std::collections::BTreeSet<_>>();
-                                #[cfg(feature = "census-metrics")]
-                                writeln!(
-                                    sock,
-                                    "{}",
-                                    json!({"phase":"replay", "replayed_dependencies":deps})
-                                )?;
                                 json!({"class":"ok","sub_class":"ok","export_root":batch.export_root})
                             }
                         };
                         if let Some(dir) = keep {
                             let pending = dir.join(format!(".{i}.partial"));
                             let mut writer = BufWriter::new(File::create(&pending)?);
-                            #[cfg(feature = "census-metrics")]
-                            let filename = if std::env::var_os("VLEAN_CENSUS_COMPRESS").is_some() {
-                                let mut encoder = zstd::Encoder::new(&mut writer, 1)?;
-                                {
-                                    let mut buffered = BufWriter::new(&mut encoder);
-                                    cert.write(&mut buffered, vlean_cert::Format::Bincode)?;
-                                    buffered.flush()?;
-                                }
-                                encoder.finish()?;
-                                format!("{i}.bin.zst")
-                            } else {
-                                cert.write(&mut writer, vlean_cert::Format::Bincode)?;
-                                format!("{i}.bin")
-                            };
-                            #[cfg(not(feature = "census-metrics"))]
-                            let filename = {
-                                cert.write(&mut writer, vlean_cert::Format::Bincode)?;
-                                format!("{i}.bin")
-                            };
+                            cert.write(&mut writer, vlean_cert::Format::Bincode)?;
                             writer.flush()?;
-                            std::fs::rename(pending, dir.join(filename))?;
+                            std::fs::rename(pending, dir.join(format!("{i}.bin")))?;
                         }
                         result["store_rows"] = stores;
                         result["rule_rows"] = cert.rules.len().into();
-                        #[cfg(feature = "census-metrics")]
-                        {
-                            let mut counts = std::collections::BTreeMap::new();
-                            for row in &cert.rules {
-                                *counts.entry(&row.rule).or_insert(0usize) += 1;
-                            }
-                            result["rule_counts"] = json!(counts);
-                        }
                         result
                     }
                 };

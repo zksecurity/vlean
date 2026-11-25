@@ -15,12 +15,10 @@ eyre.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 vlean-verify = { path = "../vlean-verify" }
-
 vlean-plan = { path = "../vlean-plan" }
 
 [dev-dependencies]
 vlean-hash = { path = "../vlean-hash" }
-
 vlean-spike = { path = "../vlean-spike" }
 vlean-join = { path = "../vlean-join" }
 vlean-cert = { path = "../vlean-cert" }
