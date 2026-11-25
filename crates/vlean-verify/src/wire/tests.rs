@@ -155,3 +155,64 @@ fn lists_preserve_explicit_subtrees() -> Result<()> {
     Document::read(encode(&r).as_bytes())?;
     Ok(())
 }
+
+#[test]
+fn reject_records_outside_their_tree_position() -> Result<()> {
+    let leaf = EXAMPLE[1].parse::<Hex>()?.digest();
+    let base = json!({"k":"base","root":EXAMPLE[1]});
+    let empty_base = json!({"k":"base","root":EXAMPLE[0]});
+    let empty = json!({"k":"empty"});
+    let node = json!({"k":"node"});
+    let pair = Hex::from(h::node(&leaf, &leaf));
+    let publication = lines("publication");
+    let entry = &publication[2];
+    for (shape, root) in [
+        (vec![entry.clone(), base.clone(), node.clone()], pair),
+        (
+            vec![
+                base.clone(),
+                entry.clone(),
+                node.clone(),
+                base.clone(),
+                node.clone(),
+            ],
+            h::node(&pair.digest(), &leaf).into(),
+        ),
+        (
+            vec![empty_base, entry.clone(), node.clone()],
+            h::node(&h::empty(), &leaf).into(),
+        ),
+    ] {
+        let mut rows = publication.clone();
+        rows[0]["after"] = json!(root);
+        rows.splice(2..3, shape);
+        reject(encode(&rows))
+    }
+    let mut bare = publication.clone();
+    bare[0]["after"] = json!(EXAMPLE[0]);
+    bare.splice(1..3, [empty.clone()]);
+    reject(encode(&bare));
+    for (kind, record) in [
+        ("list", base.clone()),
+        ("claim", base),
+        ("claim", entry.clone()),
+        ("publication", lines("claim")[2].clone()),
+    ] {
+        let mut r = lines(kind);
+        r.insert(2, record);
+        reject(encode(&r))
+    }
+    let mut claim = lines("claim");
+    claim[2]["path"] = json!([[2, EXAMPLE[1]]]);
+    claim[0]["after"] = json!(pair);
+    reject(encode(&claim));
+    claim.drain(1..3);
+    reject(encode(&claim));
+    let mut list = lines("list");
+    list[0]["before"] = json!(EXAMPLE[1]);
+    reject(encode(&list));
+    for record in [json!({"k":"empty","x":1}), json!({"k":"node","x":1})] {
+        assert!(serde_json::from_value::<Record>(record).is_err())
+    }
+    Ok(())
+}

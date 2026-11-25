@@ -356,6 +356,8 @@ fn phase_a_claims() -> Result<()> {
         result
     );
     cli(&["verify", id, "--initial", "phase-a.vlean"], 1)?;
+    selector_cases(&dir, e)?;
+    strict_rejections(&dir, &input, name)?;
     let original = rows(&dir.join(name))?;
     let foreign = rows(&dir.join("base.vlean"))?.pop().unwrap();
     let corrupt = dir.join("invalid.vclaim");
@@ -393,6 +395,96 @@ fn phase_a_claims() -> Result<()> {
         }
         save_rows(&corrupt, &r)?;
         cli(&["verify", "invalid.vclaim"], 1)?;
+    }
+    Ok(())
+}
+
+fn selector_cases(dir: &Path, entry: &vlean_plan::Entry) -> Result<()> {
+    let mut pub_rows = rows(&dir.join("phase-a.vlean"))?;
+    // Display names can collide even when all authenticated data is unchanged.
+    for r in &mut pub_rows {
+        if r["k"] == "leaf" {
+            r["name"] = json!("same");
+        }
+    }
+    save_rows(&dir.join("ambiguous.vlean"), &pub_rows)?;
+    let args = ["open", "ambiguous.vlean", "same", "-o", "preserved"];
+    fs::write(dir.join("preserved"), b"original")?;
+    assert!(invoke(dir, &args, 1)?.is_empty());
+    assert_eq!(fs::read(dir.join("preserved"))?, b"original");
+    let selector = format!("core={}", Hex::from(entry.core()?));
+    let stdout = invoke(
+        dir,
+        &[
+            "open",
+            "ambiguous.vlean",
+            &selector,
+            "-o",
+            "core.vclaim",
+            "--json",
+        ],
+        0,
+    )?;
+    let expected =
+        json!({"file":"core.vclaim","before":pub_rows[0]["before"],"after":pub_rows[0]["after"]});
+    assert_eq!(serde_json::from_str::<Value>(&stdout)?, expected);
+    assert_eq!(
+        fs::read(dir.join("core.vclaim"))?,
+        fs::read(dir.join("useAxiom.vclaim"))?
+    );
+    // Two equal leaves. Opening copies the proof and selects the left occurrence.
+    let mut leaf = pub_rows
+        .iter()
+        .find(|v| v["k"] == "leaf" && v["address"] == hex(entry.address))
+        .unwrap()
+        .clone();
+    let mut set = pub_rows
+        .iter()
+        .find(|v| v["k"] == "set" && v["id"] == leaf["set"])
+        .unwrap()
+        .clone();
+    leaf["set"] = json!(0);
+    set["id"] = json!(0);
+    let digest = vlean_hash::leaf(&entry.core()?);
+    let mut header = pub_rows[0].clone();
+    header["after"] = json!(Hex::from(vlean_hash::node(&digest, &digest)));
+    let proof = pub_rows.pop().unwrap();
+    let duplicate = [header, set, leaf.clone(), leaf, json!({"k":"node"}), proof];
+    save_rows(&dir.join("repeated.vlean"), &duplicate)?;
+    invoke(
+        dir,
+        &["open", "repeated.vlean", "same", "-o", "repeated.vclaim"],
+        0,
+    )?;
+    assert_eq!(
+        rows(&dir.join("repeated.vclaim"))?[2]["path"],
+        json!([[0, Hex::from(digest)]])
+    );
+    Ok(())
+}
+fn strict_rejections(dir: &Path, export: &Path, claim: &str) -> Result<()> {
+    let mut wrong = rows(&dir.join("phase-a.vlean"))?;
+    *wrong.last_mut().unwrap() = rows(&dir.join("base.vlean"))?.pop().unwrap();
+    save_rows(&dir.join("wrong-proof.vlean"), &wrong)?;
+    let mismatch = fs::read_to_string(export)?.replace("\"deltaId\"", "\"renamed\"");
+    fs::write(dir.join("different.ndjson"), mismatch)?;
+    for (claim, pub_file, input) in [
+        (claim, "wrong-proof.vlean", export.to_str().unwrap()),
+        (claim, "extension.vlean", export.to_str().unwrap()),
+        (claim, "phase-a.vlean", "different.ndjson"),
+    ] {
+        invoke(
+            dir,
+            &[
+                "verify",
+                claim,
+                "--strict-publication",
+                pub_file,
+                "--export",
+                input,
+            ],
+            1,
+        )?;
     }
     Ok(())
 }

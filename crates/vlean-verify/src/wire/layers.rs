@@ -1,7 +1,7 @@
 use super::*;
 use crate::{Export, Verifier};
 use openvm_stark_backend::proof::Proof;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::{io::Seek, path::PathBuf};
 
 /// Only inspect a candidate's header until its kind and root match.
@@ -12,9 +12,13 @@ fn resolve(from: &Path, wanted: Hex, bases: &[PathBuf]) -> Result<(PathBuf, Docu
         .unwrap_or(Path::new("."));
     let candidate = |p: &Path| -> Result<Option<Document>> {
         let mut r = BufReader::new(fs::File::open(p)?);
-        let mut line = String::new();
-        r.read_line(&mut line)?;
-        if matches!(serde_json::from_str::<Record>(&line),Ok(Record::Header{kind:Kind::Publication|Kind::List,after,..}) if after==wanted)
+        #[derive(Deserialize)]
+        struct HeaderHint {
+            kind: Kind,
+            after: Hex,
+        }
+        let header = HeaderHint::deserialize(&mut serde_json::Deserializer::from_reader(&mut r));
+        if matches!(header,Ok(HeaderHint{kind:Kind::Publication|Kind::List,after}) if after==wanted)
         {
             r.rewind()?;
             let doc = Document::read(r)?;
@@ -43,11 +47,20 @@ fn resolve(from: &Path, wanted: Hex, bases: &[PathBuf]) -> Result<(PathBuf, Docu
         }
     }
     siblings.sort();
+    let mut invalid = None;
     for p in siblings {
-        if let Ok(Some(doc)) = candidate(&p) {
-            return Ok((p, doc));
+        match candidate(&p) {
+            Ok(Some(doc)) => return Ok((p, doc)),
+            Ok(None) => {}
+            Err(e) => {
+                invalid.get_or_insert_with(|| e.wrap_err(format!("candidate {}", p.display())));
+            }
         }
     }
+    if let Some(cause) = invalid {
+        return Err(cause.wrap_err(format!("unresolved base {wanted}")));
+    }
+
     bail!("unresolved base {wanted}")
 }
 struct LayerChain<'a> {

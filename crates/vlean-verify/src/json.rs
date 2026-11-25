@@ -2,8 +2,8 @@
 use serde::de::{self, Deserialize, Deserializer, MapAccess, SeqAccess, Visitor};
 use std::{collections::HashSet, fmt};
 
-pub struct UniqueFields<const UNSIGNED: bool = false>;
-impl<'de, const UNSIGNED: bool> Visitor<'de> for UniqueFields<UNSIGNED> {
+pub struct UniqueFields;
+impl<'de> Visitor<'de> for UniqueFields {
     type Value = Self;
     fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("a JSON value with unique object fields")
@@ -11,10 +11,7 @@ impl<'de, const UNSIGNED: bool> Visitor<'de> for UniqueFields<UNSIGNED> {
     fn visit_bool<E>(self, _: bool) -> Result<Self, E> {
         Ok(self)
     }
-    fn visit_i64<E: de::Error>(self, _: i64) -> Result<Self, E> {
-        if UNSIGNED {
-            return Err(E::custom("expected unsigned integer"));
-        }
+    fn visit_i64<E>(self, _: i64) -> Result<Self, E> {
         Ok(self)
     }
     fn visit_u64<E>(self, _: u64) -> Result<Self, E> {
@@ -44,7 +41,7 @@ impl<'de, const UNSIGNED: bool> Visitor<'de> for UniqueFields<UNSIGNED> {
         Ok(self)
     }
 }
-impl<'de, const UNSIGNED: bool> Deserialize<'de> for UniqueFields<UNSIGNED> {
+impl<'de> Deserialize<'de> for UniqueFields {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         d.deserialize_any(Self)
     }
