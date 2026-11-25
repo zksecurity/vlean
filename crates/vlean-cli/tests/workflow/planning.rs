@@ -1,0 +1,281 @@
+use super::*;
+use vlean_hash as h;
+
+pub(super) fn release(root: &Path) -> Result<PathBuf> {
+    let status = Command::new(env!("CARGO"))
+        .current_dir(root)
+        .args(["build", "--release", "--bin", "vlean"])
+        .status()?;
+    ensure!(status.success(), "build release proof worker");
+    Ok(std::env::var_os("CARGO_TARGET_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| root.join("target"))
+        .join("release/vlean"))
+}
+
+// A precomputed run only supplies resumable artifacts. Each prove below still checks them.
+struct Driver<'a> {
+    binary: &'a Path,
+    root: &'a Path,
+    dir: &'a Path,
+}
+impl Driver<'_> {
+    fn command(
+        &self,
+        action: &str,
+        fixture: &str,
+        work: &str,
+        rows: u64,
+        extra: &[&str],
+        code: i32,
+    ) -> Result<(Value, String)> {
+        let out = Command::new("timeout")
+            .current_dir(self.dir)
+            .arg("900")
+            .arg(self.binary)
+            .arg(action)
+            .arg(
+                self.root
+                    .join("tests/lean")
+                    .join(format!("{fixture}.ndjson")),
+            )
+            .args([
+                "--work-dir",
+                work,
+                "--rows",
+                &rows.to_string(),
+                "--memory-mib",
+                "4096",
+                "--json",
+            ])
+            .args(extra)
+            .output()?;
+        let err = String::from_utf8(out.stderr)?;
+        ensure!(
+            out.status.code() == Some(code),
+            "{action} {fixture} {extra:?}: {}: {err}",
+            out.status
+        );
+        let json = if out.stdout.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_slice(&out.stdout)?
+        };
+        Ok((json, err))
+    }
+}
+pub(super) fn empty(root: &Path, dir: &Path, bin: &Path) -> Result<PathBuf> {
+    let driver = Driver {
+        root,
+        dir,
+        binary: bin,
+    };
+    let (plan, _) = driver.command("plan", "PhaseA", "empty.work", 65, &[], 0)?;
+    let (proved, _) = driver.command(
+        "prove",
+        "PhaseA",
+        "empty.work",
+        65,
+        &["-o", "full.vlean"],
+        0,
+    )?;
+    assert_eq!(plan, proved);
+    let root = rows(&dir.join("empty.work/after.vlist"))?[0]["after"].clone();
+    assert_eq!(proved["after"], root);
+    assert_eq!(rows(&dir.join("full.vlean"))?[0]["after"], root);
+    let doc = rows(&dir.join("full.vlean"))?;
+    assert!(doc.iter().any(|r| r["name"] == "useAxiom"));
+    Ok(dir.join("empty.work"))
+}
+pub(super) fn layers(root: &Path, dir: &Path, bin: &Path) -> Result<()> {
+    let d = Driver {
+        root,
+        dir,
+        binary: bin,
+    };
+    let (base, _) = d.command(
+        "prove",
+        "PhaseBase",
+        "base.work",
+        256,
+        &["-o", "base.vlean"],
+        0,
+    )?;
+    let ext = ["--initial", "base.vlean", "-o", "ext.vlean"];
+    let (x, _) = d.command("prove", "PhaseA", "ext.work", 256, &ext, 0)?;
+    assert_eq!(x["before"], base["after"]);
+    assert_eq!(x["skipped"], json!(["baseP", "baseProof"]));
+    let publication = rows(&dir.join("ext.vlean"))?;
+    assert_eq!(publication[1], json!({"k":"base","root":base["after"]}));
+    assert!(publication
+        .iter()
+        .all(|v| v["name"] != "baseProof" && v["name"] != "baseP"));
+    let claim = "layer.vclaim";
+    invoke(dir, &["open", "ext.vlean", "useAxiom", "-o", claim], 0)?;
+    invoke(dir, &["verify", claim], 1)?;
+    assert!(
+        invoke(dir, &["verify", claim, "--initial", "base.vlean"], 0)?
+            .contains("conditional on 2 trusted declarations")
+    );
+    let (list, resume) = d.command(
+        "prove",
+        "PhaseA",
+        "ext.work",
+        256,
+        &["--initial", "base.work/after.vlist", "-o", "list.vlean"],
+        0,
+    )?;
+    assert_eq!(list, x);
+    assert!(!resume.contains("\"created\":true"));
+    assert_eq!(
+        fs::read(dir.join("ext.vlean"))?,
+        fs::read(dir.join("list.vlean"))?
+    );
+    // Omit one certificate in a copy. The other artifacts still verify at their original boundaries.
+    let copy = dir.join("repair.work");
+    let copied = Command::new("cp")
+        .args(["-a"])
+        .arg(dir.join("ext.work"))
+        .arg(&copy)
+        .status()?;
+    ensure!(copied.success(), "copy resumable run");
+    let cert = fs::read_dir(copy.join("certificates"))?
+        .next()
+        .unwrap()?
+        .path();
+    fs::rename(&cert, cert.with_extension("interrupted"))?;
+    let (repaired, trace) = d.command("prove", "PhaseA", "repair.work", 256, &ext, 0)?;
+    assert_eq!(repaired, x);
+    assert!(trace.contains("\"created\":true") && cert.is_file());
+    for (rows, extra) in [
+        (257, ext.as_slice()),
+        (256, ["-o", "unexpected.vlean"].as_slice()),
+    ] {
+        let (value, err) = d.command("prove", "PhaseA", "ext.work", rows, extra, 1)?;
+        assert!(value.is_null() && err.contains("different"));
+    }
+    for extra in [
+        vec!["--initial", "base.vlean", "-o", "nothing.vlean"],
+        vec![
+            "--partial",
+            "--initial",
+            "base.vlean",
+            "-o",
+            "nothing.vlean",
+        ],
+    ] {
+        let (zero, err) = d.command("prove", "PhaseBase", "zero.work", 256, &extra, 1)?;
+        assert!(err.contains("zero new batches"));
+        assert_eq!(zero["batches"], json!([]));
+        assert!(!dir.join("nothing.vlean").exists());
+    }
+    // A theorem at the same address and interface with an empty bound is another core.
+    let mut leaf = publication
+        .iter()
+        .find(|r| r["name"] == "useAxiom")
+        .unwrap()
+        .clone();
+    let digest = |k: &str| -> Result<_> { Ok(leaf[k].as_str().unwrap().parse::<Hex>()?.digest()) };
+    let different = Hex::from(h::leaf(&h::core(
+        &digest("address")?,
+        &digest("info")?,
+        &h::axiom_set(&[])?,
+    )));
+    leaf["set"] = json!(0);
+    save_rows(
+        &dir.join("different.vlist"),
+        &[
+            serde_json::to_value(Record::header(Kind::List, Hex::empty(), different))?,
+            json!({"k":"set","id":0,"axioms":[]}),
+            leaf,
+        ],
+    )?;
+    let (plan, _) = d.command(
+        "plan",
+        "PhaseA",
+        "different.work",
+        256,
+        &["--initial", "different.vlist"],
+        0,
+    )?;
+    assert_eq!(plan["skipped"], json!([]));
+    assert!(plan["covered"]
+        .as_array()
+        .unwrap()
+        .contains(&json!("useAxiom")));
+    let (planned, _) = d.command("plan", "Excluded", "excluded.work", 260, &[], 0)?;
+    assert!(!dir.join("excluded.work/after.vlist").exists());
+    fs::write(dir.join("refused.vlean"), "old")?;
+    let (refused, _) = d.command(
+        "prove",
+        "Excluded",
+        "excluded.work",
+        260,
+        &["-o", "refused.vlean"],
+        1,
+    )?;
+    assert_eq!(planned, refused);
+    assert_eq!(fs::read(dir.join("refused.vlean"))?, b"old");
+    let (partial, _) = d.command(
+        "prove",
+        "Excluded",
+        "excluded.work",
+        260,
+        &["--partial", "-o", "partial.vlean"],
+        0,
+    )?;
+    assert_eq!(partial, planned);
+    let excl = partial["excluded"].as_array().unwrap();
+    assert!(excl
+        .iter()
+        .any(|u| u["unit"] == "OfNat" && u["reason"] == "over budget"));
+    assert!(excl
+        .iter()
+        .any(|u| u["unit"] == "hiddenLiteral" && u["reason"] == "dependency"));
+    let kept = rows(&dir.join("partial.vlean"))?;
+    for u in excl {
+        for name in u["members"].as_array().unwrap() {
+            assert!(kept.iter().all(|r| &r["name"] != name));
+        }
+    }
+    let (q, _) = d.command(
+        "prove",
+        "QuotBase",
+        "quot.work",
+        4096,
+        &["-o", "quot.vlean"],
+        0,
+    )?;
+    assert_eq!(q["excluded"], json!([]));
+    invoke(
+        dir,
+        &[
+            "open",
+            "quot.vlean",
+            "Eq",
+            "Eq.refl",
+            "Eq.rec",
+            "Quot",
+            "Quot.mk",
+            "Quot.lift",
+            "Quot.ind",
+            "-o",
+            "quot.vclaim",
+        ],
+        0,
+    )?;
+    invoke(dir, &["verify", "quot.vclaim"], 0)?;
+    invoke(
+        dir,
+        &[
+            "verify",
+            "quot.vclaim",
+            "--strict-publication",
+            "quot.vlean",
+            "--export",
+            root.join("tests/lean/QuotBase.ndjson").to_str().unwrap(),
+        ],
+        0,
+    )?;
+    Ok(())
+}

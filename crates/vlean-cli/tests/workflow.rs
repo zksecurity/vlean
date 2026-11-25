@@ -1,4 +1,6 @@
 //! One three-batch run supplies both child transitions and their composed proof.
+#[path = "workflow/planning.rs"]
+mod planning;
 use eyre::{ensure, Result};
 use serde_json::{json, Value};
 use std::{
@@ -64,60 +66,42 @@ fn arguments() -> Result<()> {
     ] {
         assert!(invoke(Path::new("."), &cmd, 2)?.is_empty())
     }
+    for action in ["prove", "plan"] {
+        let help = invoke(Path::new("."), &[action, "--help"], 0)?;
+        for term in [
+            "--initial",
+            "--rows",
+            "--base",
+            "--memory-mib",
+            "--work-dir",
+            "EXPORT.work",
+            "--json",
+            "Exit 0",
+        ] {
+            assert!(help.contains(term), "{term}: {help}");
+        }
+        if action == "prove" {
+            assert!(help.contains("--partial") && help.contains("-o"));
+        }
+        for bad in ["0", "four"] {
+            for opt in ["--rows", "--memory-mib"] {
+                let mut args = vec![action, "missing", opt, bad];
+                if action == "prove" {
+                    args.extend(["-o", "unused"]);
+                }
+                invoke(Path::new("."), &args, 2)?;
+            }
+        }
+        let mut args = vec![action, "absent-export.ndjson"];
+        if action == "prove" {
+            args.extend(["-o", "unused"]);
+        }
+        invoke(Path::new("."), &args, 2)?;
+    }
+    assert!(!invoke(Path::new("."), &["--help"], 0)?.contains("worker"));
     Ok(())
 }
 
-fn phase_a(root: &Path, dir: &Path, input: &Path) -> Result<PathBuf> {
-    if let Some(p) = std::env::var_os("VLEAN_PHASE_A_RUN") {
-        return Ok(PathBuf::from(p));
-    }
-    let run = dir.join("run");
-    fs::create_dir_all(&run)?;
-    // During the CLI transition the planner supplies the cgroup worker executable.
-    let build = Command::new(env!("CARGO"))
-        .current_dir(root)
-        .args(["build", "--release", "--bin", "vlean-plan"])
-        .status()?;
-    ensure!(build.success(), "build planner worker");
-    let planner = std::env::var_os("CARGO_TARGET_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| root.join("target"))
-        .join("release/vlean-plan");
-    let coverage = root.join("crates/vlean-plan/tests/data/phase-a.ndjson");
-    let status = Command::new(&planner)
-        .arg("plan")
-        .arg(input)
-        .arg(&run)
-        .args([
-            "--strict",
-            "--rows",
-            "65",
-            "--memory-mib",
-            "10240",
-            "--coverage",
-        ])
-        .arg(coverage)
-        .status()?;
-    ensure!(status.success(), "plan PhaseA");
-    let status = Command::new("timeout")
-        .args([
-            "900",
-            "systemd-run",
-            "--scope",
-            "-q",
-            "-p",
-            "MemoryMax=10G",
-            "-p",
-            "MemorySwapMax=0",
-        ])
-        .arg(planner)
-        .arg("run")
-        .arg(input)
-        .arg(&run)
-        .status()?;
-    ensure!(status.success(), "prove PhaseA");
-    Ok(run)
-}
 fn hex(w: [u32; 8]) -> String {
     Hex::from(vlean_hash::from_u32s(w)).to_string()
 }
@@ -139,7 +123,7 @@ fn phase_a_claims() -> Result<()> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
         .canonicalize()?;
-    let parent = root.join("target/cli/step1");
+    let parent = root.join("target/cli/step3");
     fs::create_dir_all(&parent)?;
     let mut seq = 0;
     let dir = loop {
@@ -152,7 +136,36 @@ fn phase_a_claims() -> Result<()> {
     };
     eprintln!("CLI workflow artifacts: {}", dir.display());
     let input = root.join("tests/lean/PhaseA.ndjson");
-    let run = phase_a(&root, &dir, &input)?;
+    let bin = planning::release(&root)?;
+    // Copy cached work trees when supplied. All proof commands still run and verify the artifacts.
+    if let Some(cache) = std::env::var_os("VLEAN_CLI_STEP3_CACHE") {
+        for name in [
+            "empty.work",
+            "base.work",
+            "ext.work",
+            "excluded.work",
+            "quot.work",
+        ] {
+            let src = Path::new(&cache).join(name);
+            if src.exists() {
+                ensure!(
+                    Command::new("cp")
+                        .arg("-a")
+                        .arg(src)
+                        .arg(dir.join(name))
+                        .status()?
+                        .success(),
+                    "copy fixture run"
+                );
+            }
+        }
+    }
+    let run = if let Some(run) = std::env::var_os("VLEAN_PHASE_A_RUN") {
+        PathBuf::from(run)
+    } else {
+        planning::empty(&root, &dir, &bin)?
+    };
+    planning::layers(&root, &dir, &bin)?;
     let p: Plan = serde_json::from_slice(&fs::read(run.join("plan.json"))?)?;
     let export = Export::read(fs::read(&input)?.as_slice())?;
     write_publication(
