@@ -334,20 +334,41 @@ fn imported_inductive_name_cannot_change_field_annotation_recognition() {
         .iter()
         .any(|r| r.rule == "annotation-const" && number(r, "c") == id));
     assert_eq!(vlean_refcheck::check(&cert).unwrap(), checked);
-    let circuit = KernelCircuit::new();
-    let engine = engine();
-    let (_, vk) = circuit.keygen(&engine);
-    let traces = circuit.traces(&cert, &vk).unwrap();
-    engine.debug(&circuit.airs(), &proving_ctx(&traces));
-
+    let m = Mutations::new();
+    m.honest(&cert);
+    let mut step = cert
+        .rules
+        .iter()
+        .find(|r| r.rule == "annotation-const" && number(r, "c") == id)
+        .unwrap()
+        .clone();
+    let ExprNode::App { argument, .. } = cert.stores.expressions.rows[number(&step, "e") as usize]
+        .node
+        .node
+    else {
+        panic!("expected List Nat")
+    };
+    step.rule = "annotation-step".into();
+    for field in ["inner", "out"] {
+        step.fields.insert(field.into(), Field::Integer(argument));
+    }
+    cert.rules.push(step);
+    assert!(vlean_refcheck::check(&cert)
+        .unwrap_err()
+        .to_string()
+        .contains("invalid binder annotation"));
+    m.reject(
+        &m.traces(&cert),
+        nested::Expect::Air("group-occurs"),
+        "unbound imported name cannot enable an annotation step",
+    );
+    cert.rules.pop();
     cert.rules
         .retain(|r| !(r.rule == "annotation-const" && number(r, "c") == id));
     assert!(vlean_refcheck::check(&cert).is_err());
-    let (traces, _) = crate::witness::build(&circuit, &cert, &vk).unwrap();
-    reject_trace(
-        &engine,
-        &circuit,
-        &traces,
+    m.reject(
+        &m.traces(&cert),
+        nested::Expect::Bus(crate::air::Bus::Annotation),
         "missing annotation identity for a direct field",
     );
 }
