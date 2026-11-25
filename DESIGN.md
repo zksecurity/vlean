@@ -7651,8 +7651,8 @@ Targeting the build host CPU reduced K to 13.67 and 13.74 s, with peak RSS 3,687
 KiB, and PhaseA to 51.68 and 54.23 s. Both builds verified both repetitions from the other
 build. All eight serialized PK/VK hashes matched the G8 record. Thin LTO, one codegen unit,
 their combination and jemalloc missed the 3% speed threshold on K. The first glibc
-huge-page trial had a 5.10 s spread on K and gained 14% on PhaseA. Mimalloc raised K peak RSS by 8.3%. The build comparison table in the
-benchmark report records both workloads for every configuration.
+huge-page trial had a 5.10 s spread on K and gained 14% on PhaseA. Mimalloc raised K peak RSS
+by 8.3%. The benchmark report records both workloads for every configuration.
 
 Producer key reuse reduced a fresh J0 on the same PhaseA children from 13.54/12.63 s to
 11.23/10.47 s. The two-batch pipeline took 50.29/51.30 s after this change. Each final
@@ -7701,21 +7701,10 @@ and three interactions per call on this cold rule.
 
 #### Worker allocation policy
 
-Three interleaved native repetitions per configuration at 6f0a761 used glibc 2.43
-and host THP mode `madvise`. Each pair ran `prove.sh` and `phase.sh` first with
-the variable unset, then with `GLIBC_TUNABLES=glibc.malloc.hugetlb=1`.
-
-| Workload | Plain wall s | THP wall s | Largest RSS KiB, plain / THP | Mean wall reduction |
-|---|---|---|---:|---:|
-| 3679 | 11.17, 11.11, 11.27 | 9.13, 9.11, 8.75 | 2,284,956 / 2,323,212 | 19.6% |
-| PhaseA | 44.97, 45.09, 45.46 | 36.62, 37.26, 38.85 | 4,220,204 / 4,186,824 | 16.8% |
-
-The planner sets `GLIBC_TUNABLES=glibc.malloc.hugetlb=1` for its worker processes
-when the caller leaves the variable unset. On Linux with supporting glibc and
-transparent huge pages enabled for advised mappings, this asks malloc to use
-`MADV_HUGEPAGE` for eligible allocations. Set `GLIBC_TUNABLES=''` to turn the
-default off. An existing setting is passed through. Proof verification is independent
-of this allocation hint.
+The default worker environment requests glibc transparent huge pages for eligible
+malloc allocations on systems that support `MADV_HUGEPAGE`. Set `GLIBC_TUNABLES=''`
+to disable the hint. The planner preserves any value the caller supplies.
+See the three interleaved runs per workload in the [benchmark report](docs/reports/proof-optimization/README.md#worker-allocation-policy).
 
 ## 11. Witness generation
 
