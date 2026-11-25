@@ -43,6 +43,7 @@ struct Addressed {
 #[derive(Clone)]
 pub(crate) struct BlockOpening {
     pub address: c::Digest,
+    pub specifications: std::sync::Arc<[Vec<c::Digest>]>,
     pub specs: std::sync::Arc<[c::Digest]>,
     pub universes: u64,
     pub params: u64,
@@ -77,6 +78,11 @@ impl Boundary {
             .iter()
             .map(|block| BlockOpening {
                 address: h::to_u32s(&block.address),
+                specifications: block
+                    .specifications
+                    .iter()
+                    .map(h::IndSpec::opening)
+                    .collect(),
                 specs: block.member_specs.iter().map(h::to_u32s).collect(),
                 universes: block.universes,
                 params: block.params,
@@ -227,6 +233,7 @@ impl Boundary {
         let root = h::block_address_from_specs(u, params, &members)?;
         let block = BlockOpening {
             address: h::to_u32s(&root),
+            specifications: specs.iter().map(h::IndSpec::opening).collect(),
             specs: members.iter().map(h::to_u32s).collect(),
             universes: u,
             params,
@@ -850,7 +857,7 @@ impl<'a> Materializer<'a> {
         let bind_value = admitted.is_some() || self.unfolded.contains(&u64::from(n));
         let ax = self.axiom_set(frozen.axioms.clone())?;
         let mut name_components = Vec::new();
-        if admitted.is_some() {
+        if admitted.is_some() || kind == c::SlotKind::Constructor {
             let mut cursor = n;
             loop {
                 use vlean_import::NameNode;
@@ -863,7 +870,12 @@ impl<'a> Materializer<'a> {
                 cursor = parent;
             }
             name_components.reverse();
-            if matches!(name_components.first(), Some(c::NameComponent::Str(s)) if s == "_nested") {
+            if admitted.is_some() && kind == c::SlotKind::Inductive && name_components.is_empty() {
+                return error("anonymous inductive name");
+            }
+            if admitted.is_some()
+                && matches!(name_components.first(), Some(c::NameComponent::Str(s)) if s == "_nested")
+            {
                 return error("admitted declaration uses the reserved _nested prefix");
             }
         }

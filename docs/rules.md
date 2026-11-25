@@ -398,7 +398,7 @@ For each positive-rank slot, the slot store opens its name from the anonymous
 prefix. Each component hashes its tagged length, at most six inline digits or
 Unicode scalars, its prefix digest and the remaining packed blocks of eight.
 The component depth and remaining length are range checked. Each completed
-prefix must differ from the digest of the root name `_nested`. A later
+prefix must differ from the digest of the root name `_nested`. Inductive names must have at least one component so generated auxiliary types remain under the reserved root. A later
 component spelled `_nested` is permitted. Imports inherit the restriction from
 the admission of their addressed declarations.
 Annotation recognition reads the slot address authenticated by admission or its
@@ -2167,10 +2167,21 @@ nested-copy-type
   NestedCopy(c, c, us, args, params, out) @r
 
 nested-copy-ctor
+  The member opening contains the relative type and the ordered constructor name/type pairs.
+  Bind name(c) in its header and name(k) at constructor index j. Bind the resulting
+  spec at index i in specs and fold all count specs to root. name(k) extends name(c)
+  by one numeral or one string. A string with an underscore must end in a non-digit.
   as nested-copy-type with source k: CtorOf(k, c, j) and ConstType(k) = (u, t) @<r [0]
   ------------------------------------------------------------------------------
   NestedCopy(c, k, us, args, params, out) @r
 ```
+
+The constructor check opens the actual names in the block commitment even for imported
+containers. Each generated constructor then has its generated type as its immediate parent.
+Its last component cannot equal a generated type suffix ending in an underscore followed by
+decimal digits. The source block already excludes its own recursor name. This keeps the
+translated constructors, types and recursors distinct. Standalone inductives may have a
+private constructor or a constructor in another namespace.
 
 The universe instantiation is the simplifying `LInstS` of section 3.10, which reproduces the
 kernel's `instantiate_lparams`; `PiTail` removes the `np` parameter binders syntactically, as
@@ -3306,7 +3317,7 @@ by the shared schema API. Validity checks implement sections 2 to 10.
 | Rule | Fields | Conclusion | Earlier premises |
 |---|---|---|---|
 | `nested-copy-type` | E: `instance, out, shifted, t, tail`; EA: `args, params, reversed`; LA: `us`; C: `c`; N: `count, i, np, u`; D: `root` | `NestedCopy(c,c,us,args,params,out)` @r | 0: `ConstType(c)=(u,t)` |
-| `nested-copy-ctor` | E: `instance, out, shifted, t, tail`; EA: `args, params, reversed`; LA: `us`; C: `c, k`; N: `count, i, j, np, u`; D: `root` | `NestedCopy(c,k,us,args,params,out)` @r | 0: `ConstType(k)=(u,t)` |
+| `nested-copy-ctor` | E: `instance, out, shifted, t, tail`; EA: `args, params, reversed`; LA: `us`; C: `c, k`; N: `count, i, j, np, u`; D: `root`; Ds: `member, specs` | `NestedCopy(c,k,us,args,params,out)` @r | 0: `ConstType(k)=(u,t)` |
 | `nested-expand-leaf` | E: `e, out`; EA: `block, params, shadows, templates`; LA: `levels`; N: `after, before` | `NestedExpand(block,shadows,templates,params,levels,e,out,before,after)` @r | — |
 | `nested-expand-const` | E: `e, out`; EA: `block, params, shadows, templates`; LA: `levels`; C: `c`; N: `after, before` | `NestedExpand(block,shadows,templates,params,levels,e,out,before,after)` @r | — |
 | `nested-expand-shadow` | E: `e, entry, out, replacement`; EA: `block, params, shadows, templates`; LA: `levels`; C: `c, target`; N: `after, before, i` | `NestedExpand(block,shadows,templates,params,levels,e,out,before,after)` @r | — |

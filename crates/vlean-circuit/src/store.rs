@@ -390,6 +390,8 @@ pub(crate) fn slot_air() -> Spec {
     s.range(&adm, depth.clone());
     let empty = s.is_zero(&adm, depth.clone());
     let anon = s.and(adm.clone(), empty);
+    let ind = s.is_zero(&anon, slot.kind.clone() - c(IND));
+    s.eq(anon.clone(), ind, c(0));
     s.digest_eq(
         &anon,
         &slot.name,

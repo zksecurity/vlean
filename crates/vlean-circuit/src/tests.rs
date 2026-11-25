@@ -2908,6 +2908,15 @@ fn nested_constructor_list_requires_every_source_constructor() {
                 root,
             ),
         ]);
+        let copy = cert.rules.last_mut().unwrap();
+        copy.fields.insert(
+            "specs".into(),
+            Field::Digests(source.member_specs.iter().map(hash::to_u32s).collect()),
+        );
+        copy.fields.insert(
+            "member".into(),
+            Field::Digests(source.specifications[0].opening()),
+        );
         for (array, prefix, e) in [(raw, raw_first, ty), (ctors, ctor_first, entry)] {
             if j == 0 {
                 cert.rules.push(row(

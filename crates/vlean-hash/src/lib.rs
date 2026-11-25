@@ -362,6 +362,16 @@ pub struct IndSpec {
     pub ctors: Vec<(Digest, Digest)>,
 }
 
+impl IndSpec {
+    /// The block-relative type followed by ordered constructor name/type pairs.
+    pub fn opening(&self) -> Vec<[u32; 8]> {
+        std::iter::once(&self.ty)
+            .chain(self.ctors.iter().flat_map(|(name, ty)| [name, ty]))
+            .map(to_u32s)
+            .collect()
+    }
+}
+
 pub fn ind_spec(spec: &IndSpec) -> Result<Digest> {
     let mut payload = vec![spec.name, spec.ty];
     for (n, t) in &spec.ctors {

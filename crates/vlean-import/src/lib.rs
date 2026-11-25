@@ -282,6 +282,7 @@ pub struct Decl {
 pub struct BlockStats {
     pub address: Digest,
     pub member_specs: Vec<Digest>,
+    pub specifications: Vec<vh::IndSpec>,
     pub universes: u64,
     pub params: u64,
     pub types: usize,
@@ -1098,6 +1099,7 @@ impl Import {
         self.blocks.push(BlockStats {
             address: block,
             member_specs,
+            specifications: specs,
             universes: u,
             params: num_params,
             types: d.types.len(),

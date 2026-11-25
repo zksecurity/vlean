@@ -934,3 +934,71 @@ fn nested_rules_range_check_the_selected_members_rank() {
     })
     .unwrap();
 }
+
+#[test]
+fn nested_containers_authenticate_constructor_names_across_imports() {
+    use crate::air::Bus;
+    use vlean_cert::NameComponent;
+    let source = include_str!("../../../../tests/lean/NestedConstructorNames.ndjson");
+    let renamed = source.replace(r#""pre":1,"str":"mk""#, r#""pre":0,"str":"mk""#);
+    assert_ne!(source, renamed);
+    let (plain, mut importer) = emit_with_importer(&renamed, &["Box", "mk", "Box.rec"]);
+    let m = Mutations::new();
+    vlean_refcheck::check(&plain).unwrap();
+    m.honest(&plain);
+    let b = importer
+        .decls
+        .iter()
+        .find(|d| importer.name_string(d.name) == "Box")
+        .unwrap()
+        .block
+        .unwrap();
+    let block = &importer.blocks[b as usize];
+    let nested = ["T", "T.node", "T.rec", "T.rec_1"];
+    let all = [
+        "Box", "Box.mk", "Box.rec", "T", "T.node", "T.rec", "T.rec_1",
+    ];
+    for names in [&nested[..], &all] {
+        let mut cert = emit(source, names);
+        vlean_refcheck::check(&cert).unwrap();
+        m.honest(&cert);
+        let id = slot_named(&cert, "Box.mk");
+        let slot = &mut cert.slots.rows[id].node;
+        slot.name = hash::to_u32s(&hash::name_str(&hash::name_anon(), "mk").unwrap());
+        slot.name_components = vec![NameComponent::Str("mk".into())];
+        for row in cert
+            .rules
+            .iter_mut()
+            .filter(|r| r.rule == "nested-copy-ctor" && number(r, "k") == id as u64)
+        {
+            row.fields.insert(
+                "member".into(),
+                Field::Digests(block.specifications[0].opening()),
+            );
+            row.fields.insert(
+                "specs".into(),
+                Field::Digests(block.member_specs.iter().map(hash::to_u32s).collect()),
+            );
+        }
+        cert.rules.retain(|r| r.rule != "digest");
+        assert!(vlean_refcheck::check(&cert).is_err());
+        m.reject(
+            &m.traces(&cert),
+            Expect::Bus(Bus::NestedNameChild),
+            "constructor outside its owner's namespace",
+        );
+    }
+
+    let mut cert = emit(source, &nested);
+    let c = slot_named(&cert, "Box");
+    let k = slot_named(&cert, "Box.mk");
+    let parent = hash::name_str(&hash::name_anon(), "Other").unwrap();
+    cert.slots.rows[c].node.name = hash::to_u32s(&parent);
+    cert.slots.rows[k].node.name = hash::to_u32s(&hash::name_str(&parent, "mk").unwrap());
+    assert!(vlean_refcheck::check(&cert).is_err());
+    m.reject(
+        &m.traces(&cert),
+        Expect::Air("nested-selected-member"),
+        "unbound imported parent and constructor names",
+    );
+}

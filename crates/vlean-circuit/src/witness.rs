@@ -591,6 +591,7 @@ impl Witness {
                 }
             }
             match rule.rule.as_str() {
+                "nested-copy-ctor" => self.nested_constructor(cert, rule, &mut row)?,
                 "block-type" => {
                     let fields = ["u", "params", "count"].map(|key| read_id(rule, key));
                     let Field::Digests(specs) = &rule.fields["specs"] else {
