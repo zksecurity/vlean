@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Reproduce the Init dry runs from the saved unit measurements."""
+"""Reproduce the Init dry runs from saved unit measurements and legacy packing ranges.
+
+Set VLEAN_PLAN_WORKERS=1 for serial planning or a higher count to cap the worker
+pools. Worker count does not change the layout. The historical runs use
+--chunk-rows 0.
+"""
 import hashlib
 import json
 from pathlib import Path

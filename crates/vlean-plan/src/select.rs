@@ -13,12 +13,14 @@ use vlean_trace::{
     env::{self, ConstInfo, Declaration, Env},
 };
 
+mod cut_jobs;
+pub use cut_jobs::{CutQueueStats, CutTiming};
 mod fork_workers;
 mod packing_chunks;
 pub use packing_chunks::PackingChunkTiming;
 mod singleton_workers;
 pub use singleton_workers::SingletonQueueStats;
-use singleton_workers::{recording_mib, SingletonWorkers, WorkerFailure};
+use singleton_workers::{recording_mib, CutReply, SingletonWorkers, WorkerFailure};
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Budget {
@@ -778,8 +780,9 @@ pub struct PlanTimings {
     pub replay_rerecordings: usize,
     pub packing_chunks: Vec<PackingChunkTiming>,
     pub packing_workers: usize,
-    /// Re-recording oversized units, cutting them, and checking the glued pieces.
+    /// Coordinator wall time checking, waiting for, or running cuts.
     pub oversized_cuts: Duration,
+    pub cut_queue: CutQueueStats,
     /// Assembling the tree and openings and refining the plan with cut pieces.
     pub assembly: Duration,
 }
@@ -803,7 +806,7 @@ pub fn plan_selected_timed(
     )
 }
 
-/// Plan with copy-on-write singleton workers when there is parallel work.
+/// Plan with copy-on-write recording, cut and packing workers.
 ///
 /// # Safety
 ///
@@ -842,6 +845,10 @@ pub unsafe fn plan_selected_forked(
             timings.singleton_queue = failure.1;
             timings.singleton_queue.serial_retries = 1;
             timings.singleton_worker_recording = failure.1.recording;
+            let mut interrupted_cuts = failure.2.clone();
+            interrupted_cuts.cuts.append(&mut timings.cut_queue.cuts);
+            timings.cut_queue = interrupted_cuts;
+            timings.cut_queue.cuts.sort_by_key(|cut| cut.unit);
             return Ok((plan, timings));
         }
     }
@@ -851,7 +858,7 @@ pub unsafe fn plan_selected_forked(
 #[derive(Clone, Copy)]
 pub struct WorkerLimit {
     pub requested: usize,
-    /// Explicit worker counts leave memory budgeting to the caller.
+    /// Explicit counts bypass automatic sizing. Cut admission still checks memory.
     pub automatic: bool,
 }
 
@@ -973,15 +980,20 @@ fn measure_elapsed<T>(elapsed: &mut Duration, f: impl FnOnce(&mut PhaseTimer) ->
     result
 }
 
-fn pause_singletons<T>(
-    workers: &mut Option<SingletonWorkers>,
-    reserve_mib: u64,
-    f: impl FnOnce() -> T,
+fn measure_elapsed_cut<T>(
+    phase: &mut PhaseTimer,
+    unit: usize,
+    timings: &mut Vec<CutTiming>,
+    run: impl FnOnce(&mut PhaseTimer) -> T,
 ) -> T {
-    match workers {
-        Some(workers) => workers.pause_for(reserve_mib, f),
-        None => f(),
-    }
+    let start = phase.elapsed();
+    let result = run(phase);
+    timings.push(CutTiming {
+        unit,
+        elapsed: phase.elapsed().saturating_sub(start),
+        worker: false,
+    });
+    result
 }
 
 fn select(
@@ -1026,6 +1038,7 @@ fn select(
     let export_load = load_start.elapsed();
     let mut singleton_recording = Duration::ZERO;
     let mut oversized_cuts = Duration::ZERO;
+    let mut inline_cuts = Vec::new();
     let names: HashSet<_> = units
         .iter()
         .flat_map(|u| u.entries.iter().map(|e| &e.name))
@@ -1084,6 +1097,7 @@ fn select(
             selection,
             &basecores,
             limit,
+            export_private_mib.unwrap_or(0),
             &mut singleton_worker_startup,
         )
     } else {
@@ -1108,15 +1122,11 @@ fn select(
                     && !u.entries.iter().any(|e| selection.names.contains(&e.name)));
             let may_split = source
                 .as_ref()
-                .is_some_and(|s| matches!(s.decls[u.index], Declaration::Simple(_)));
+                .is_some_and(|src| cut_jobs::may_split(u, src));
             let mut reason = u
                 .reason
                 .clone()
-                .filter(|r| {
-                    !(may_split
-                        && (r == "over budget"
-                            || (selection.record_rows.is_some() && r == "resource-limit")))
-                })
+                .filter(|r| !(may_split && cut_jobs::can_retry(r, selection)))
                 .or_else(|| outside.then(|| "outside selection".into()))
                 .or_else(|| {
                     (mode == Mode::Strict && u.deps.iter().any(|c| !available.contains(c)))
@@ -1128,68 +1138,57 @@ fn select(
             if reason.is_none() {
                 if let Some(src) = &mut source {
                     let measured = measure_elapsed(&mut singleton_recording, |phase| {
-                        if let Some(pool) = workers.as_mut().filter(|_| u.reason.is_none()) {
+                        if let Some(pool) = &mut workers {
                             if let Some(reply) = pool.record(i, &units)? {
                                 return Ok(reply);
                             }
+                            pool.reserve_for_coordinator(
+                                recording_mib(u.work, budget.recording_limit()),
+                                false,
+                            );
                         }
-                        let reserve = recording_mib(u.work).min(budget.memory_mib);
-                        Ok::<_, eyre::Report>(pause_singletons(&mut workers, reserve, || {
-                            checked_boundary(src, &units, &[i], budget, phase)
-                        }))
+                        Ok::<_, eyre::Report>(checked_boundary(src, &units, &[i], budget, phase))
                     })?;
-                    let measured = measured.or_else(|err| {
-                        if !may_split
-                            || !(err.to_string() == "over budget"
-                                || err.to_string().starts_with("K trace has "))
-                        {
-                            return Err(err);
+                    let measured = measured.or_else(|error| {
+                        if !may_split || !cut_jobs::needs_cut(&error.to_string()) {
+                            return Err(error);
                         }
-                        let limit = selection.record_rows.unwrap_or(1_048_576).min(1 << 24);
-                        // The live-row cap applies to the recorder, not the padded
-                        // prover trace. Allow 8 KiB per live row for the recording
-                        // and cut graph, or the capped trace estimate if larger.
-                        let reserve = (recording_mib(Work::default()) + limit.div_ceil(128))
-                            .max(recording_mib(u.work).min(budget.memory_mib));
                         measure_elapsed(&mut oversized_cuts, |phase| {
-                            pause_singletons(&mut workers, reserve, || {
-                                let cert = src.emit(&[u.index], limit).map_err(|e| {
-                                    if e.to_string() == "over budget" {
-                                        eyre!(
-                                        "whole derivation of {} exceeded the recording limit of \
-                                     {limit} rule rows before cutting",
-                                        u.entries[0].name
-                                    )
-                                    } else {
-                                        e
+                            let limit = cut_jobs::row_limit(selection);
+                            if let Some(pool) = &mut workers {
+                                let replied = pool.cut(i, &units, &available).and_then(|reply| {
+                                    Ok(match reply {
+                                        Some(CutReply::MissingImports(boundary)) => Some(Ok(boundary)),
+                                        Some(CutReply::Rejected(error)) => Some(Err(eyre::Report::msg(error))),
+                                        Some(CutReply::Finished(boundary, pieces)) => {
+                                            let pieces = cut_jobs::checked_pieces(src, u, budget, pieces)?;
+                                            splits.insert(u.index, pieces);
+                                            Some(Ok(boundary))
+                                        }
+                                        None => None,
+                                    })
+                                });
+                                match replied {
+                                    Ok(Some(outcome)) => return outcome,
+                                    Ok(None) => {}
+                                    Err(error) => {
+                                        if let Planning::Fork(workers) = planning {
+                                            workers.report_for("cut", 1, &format!(
+                                                "unit {}: {error:#}. Retrying the cut in the coordinator",
+                                                u.index,
+                                            ));
+                                        }
+                                        pool.note_cut_retry();
                                     }
-                                })?;
-                                let checked = vlean_refcheck::check(&cert)?;
-                                src.check_exports(&[u.index], checked.exports.iter().map(core))?;
-                                let imports = checked.imports.iter().map(core).collect::<Vec<_>>();
-                                if imports.iter().all(|k| available.contains(k)) {
-                                    let pieces =
-                                        crate::cut::split(&cert, budget, src.costs(phase))?;
-                                    let inputs =
-                                        pieces.iter().map(|p| &p.certificate).collect::<Vec<_>>();
-                                    let glued = crate::cut::glue(&inputs)
-                                        .wrap_err("reassembling cut declaration")?;
-                                    let replay = vlean_refcheck::check(&glued)
-                                        .wrap_err("replaying reassembled declaration")?;
-                                    ensure!(
-                                        replay.exports == checked.exports,
-                                        "reassembled declaration changed its triple"
-                                    );
-                                    src.check_exports(&[u.index], replay.exports.iter().map(core))?;
-                                    splits.insert(u.index, pieces);
                                 }
-                                Ok((
-                                    imports,
-                                    Work::new(
-                                        cert.rules.len() as u64,
-                                        cert.stores.expressions.rows.len() as u64,
-                                    ),
-                                ))
+                                pool.reserve_for_coordinator(cut_jobs::cut_mib(u.work, limit, budget), true);
+                            }
+                            measure_elapsed_cut(phase, i, &mut inline_cuts, |phase| {
+                                let prepared = cut_jobs::PreparedCut::record(src, u, limit)?;
+                                if prepared.boundary.0.iter().all(|c| available.contains(c)) {
+                                    splits.insert(u.index, prepared.split(src, u, budget, phase)?);
+                                }
+                                Ok(prepared.boundary)
                             })
                         })
                     });
@@ -1238,6 +1237,7 @@ fn select(
         // Native trace measurement and cuts may use Rayon. Keep its threads
         // scoped to selection so the main thread can safely fork packing jobs.
         let result = rayon::ThreadPoolBuilder::new()
+            .num_threads(1)
             .stack_size(128 << 20)
             .build_scoped(
                 |thread| thread.run(),
@@ -1257,11 +1257,12 @@ fn select(
     } else {
         select_units()?;
     }
-    let singleton_queue = workers
-        .take()
-        .map_or_else(SingletonQueueStats::default, |mut pool| {
+    let (singleton_queue, mut cut_queue) =
+        workers.take().map_or_else(Default::default, |mut pool| {
             measure_elapsed(&mut singleton_recording, |_| pool.stop())
         });
+    cut_queue.cuts.extend(inline_cuts);
+    cut_queue.cuts.sort_by_key(|cut| cut.unit);
     let mut packing_timer = PhaseTimer::start();
     let chunk_rows = selection
         .chunk_rows
@@ -1383,6 +1384,7 @@ fn select(
         packing_chunks,
         packing_workers,
         oversized_cuts,
+        cut_queue,
         assembly: assembly_start.elapsed(),
     };
     Ok((plan, timings))

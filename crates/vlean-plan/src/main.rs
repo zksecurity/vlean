@@ -180,6 +180,7 @@ fn run(workers: Option<WorkerLimit>) -> Result<()> {
             vlean_plan::pipeline::save_plan(&run, &plan)?;
             let assembly = timings.assembly + save_start.elapsed();
             let queue = &timings.singleton_queue;
+            let cuts = &timings.cut_queue;
             eprintln!(
                 "{}",
                 serde_json::json!({
@@ -195,6 +196,7 @@ fn run(workers: Option<WorkerLimit>) -> Result<()> {
                     },
                     "worker_seconds": {
                         "singleton_recording": timings.singleton_worker_recording.as_secs_f64(),
+                        "oversized_cuts": cuts.recording.as_secs_f64(),
                     },
                     "packing_chunks": {
                         "workers": timings.packing_workers,
@@ -206,6 +208,22 @@ fn run(workers: Option<WorkerLimit>) -> Result<()> {
                             "seconds": chunk.elapsed.as_secs_f64(),
                         })).collect::<Vec<_>>(),
                         "replay_rerecordings": timings.replay_rerecordings,
+                    },
+                    "oversized_cut_queue": {
+                        "dispatched": cuts.dispatched,
+                        "distant_dispatched": cuts.distant_dispatched,
+                        "used": cuts.used,
+                        "discarded": cuts.discarded,
+                        "discarded_faults": cuts.discarded_faults,
+                        "cancelled": cuts.cancelled,
+                        "max_in_flight": cuts.max_in_flight,
+                        "serial_retries": cuts.serial_retries,
+                        "busy_seconds": cuts.busy.as_secs_f64(),
+                        "cuts": cuts.cuts.iter().map(|cut| serde_json::json!({
+                            "unit": cut.unit,
+                            "seconds": cut.elapsed.as_secs_f64(),
+                            "worker": cut.worker,
+                        })).collect::<Vec<_>>(),
                     },
                     "singleton_queue": {
                         "workers": queue.workers,

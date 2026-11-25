@@ -1,18 +1,21 @@
-use super::fork_workers::{memory_headroom_mib, single_threaded, Completion, Job, ProcessPool};
+use super::cut_jobs::{self, CutPiece, CutQueueStats, CutTiming, PreparedCut};
+use super::fork_workers::{
+    memory_headroom_mib, send, single_threaded, Completion, Job, ProcessPool,
+};
 use super::{
     checked_boundary, Budget, MeasuredBoundary, PhaseTimer, Selection, Source, Unit, Words, Work,
     WorkerLimit,
 };
-use eyre::{ensure, Result};
+use eyre::{ensure, eyre, Result};
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::{BTreeMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashSet},
     time::{Duration, Instant},
 };
 
-// This is a transport fault. Ordinary recorder refusals are sent in Reply.
+// A required singleton transport fault causes a fresh serial plan.
 #[derive(Debug)]
-pub(super) struct WorkerFailure(pub eyre::Report, pub SingletonQueueStats);
+pub(super) struct WorkerFailure(pub eyre::Report, pub SingletonQueueStats, pub CutQueueStats);
 
 impl std::fmt::Display for WorkerFailure {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -22,22 +25,78 @@ impl std::fmt::Display for WorkerFailure {
 
 impl std::error::Error for WorkerFailure {}
 
-// Reserve for the recorder's stack and private pages in addition to the
-// variable trace estimate. The prover's working-set reserve does not apply.
 const WORKER_FLOOR_MIB: u64 = 256;
+
+type Outcome<T> = std::result::Result<T, String>;
+
+pub(super) enum CutReply {
+    MissingImports(MeasuredBoundary),
+    Finished(MeasuredBoundary, Vec<CutPiece>),
+    Rejected(String),
+}
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Reply {
-    index: usize,
+    id: usize,
     elapsed: Duration,
-    boundary: std::result::Result<MeasuredBoundary, String>,
+    result: ReplyResult,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+enum ReplyResult {
+    Recorded(Outcome<MeasuredBoundary>),
+    Prepared(MeasuredBoundary),
+    CutRejected(String),
+    Cut(Outcome<Vec<CutPiece>>),
 }
 
 impl super::fork_workers::IndexedReply for Reply {
     fn index(&self) -> usize {
-        self.index
+        self.id
     }
+
+    fn terminal(&self) -> bool {
+        !matches!(self.result, ReplyResult::Prepared(_))
+    }
+}
+
+// The shared transport correlates numeric IDs. The low bit distinguishes a
+// unit's bounded singleton probe from its optional whole recording and cut.
+#[derive(Clone, Copy)]
+enum SelectionJob {
+    Record(usize),
+    Cut(usize),
+}
+
+impl SelectionJob {
+    fn id(self) -> usize {
+        match self {
+            Self::Record(index) => 2 * index,
+            Self::Cut(index) => 2 * index + 1,
+        }
+    }
+
+    fn from_id(id: usize) -> Self {
+        if id.is_multiple_of(2) {
+            Self::Record(id / 2)
+        } else {
+            Self::Cut(id / 2)
+        }
+    }
+
+    fn is_cut(self) -> bool {
+        matches!(self, Self::Cut(_))
+    }
+}
+
+#[derive(Default)]
+struct ReplyState {
+    prepared: Option<MeasuredBoundary>,
+    terminal: Option<Result<ReplyResult>>,
+    // Keep the reservation until the potentially large reply is consumed.
+    retained_mib: u64,
 }
 
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
@@ -60,22 +119,38 @@ pub struct SingletonQueueStats {
 pub(super) struct SingletonWorkers {
     processes: ProcessPool<Reply>,
     candidates: Vec<usize>,
+    can_cut: Vec<bool>,
+    pending_cuts: BTreeSet<usize>,
+    distant_candidates: Vec<usize>,
+    prefetched: Option<usize>,
+    last_unit: Vec<usize>,
     cursor: usize,
     next: usize,
+    budget: Budget,
+    record_limit: u64,
+    export_private_mib: u64,
     limit: WorkerLimit,
     memory_limit: Option<usize>,
-    growth_mib: Option<u64>,
-    reported_growth_limit: bool,
+    memory_available: fn() -> Result<u64>,
     stats: SingletonQueueStats,
+    cuts: CutQueueStats,
     start: Instant,
-    replies: BTreeMap<usize, Result<Reply>>,
+    replies: BTreeMap<usize, ReplyState>,
 }
 
-pub(super) fn recording_mib(work: Work) -> u64 {
-    WORKER_FLOOR_MIB + work.mib().saturating_sub(Work::default().mib())
+pub(super) fn recording_mib(work: Work, cap: u64) -> u64 {
+    let bounded = if work.rows == 0 {
+        Work::new(cap, cap / 2)
+    } else if work.rows > cap {
+        Work::new(cap, work.expressions.saturating_mul(cap) / work.rows)
+    } else {
+        work
+    };
+    WORKER_FLOOR_MIB + bounded.mib().saturating_sub(Work::default().mib())
 }
 
 impl SingletonWorkers {
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn start(
         source: &mut Source,
         units: &[Unit],
@@ -83,18 +158,24 @@ impl SingletonWorkers {
         selection: &Selection,
         base: &HashSet<Words>,
         limit: WorkerLimit,
+        export_private_mib: u64,
         startup: &mut Duration,
     ) -> Option<Self> {
         if selection.first == Some(0) {
             limit.report(1, "selection requests zero units");
             return None;
         }
+        let can_cut = units
+            .iter()
+            .map(|unit| cut_jobs::may_split(unit, source))
+            .collect::<Vec<_>>();
         let candidates = units
             .iter()
             .enumerate()
-            .filter(|(_, unit)| {
-                // Possible candidates only. The coordinator still decides eligibility.
-                unit.reason.is_none()
+            .filter(|(index, unit)| {
+                unit.reason
+                    .as_deref()
+                    .is_none_or(|reason| can_cut[*index] && cut_jobs::can_retry(reason, selection))
                     && unit.cores.iter().any(|core| !base.contains(core))
                     && (selection.names.is_empty()
                         || unit
@@ -104,9 +185,17 @@ impl SingletonWorkers {
             })
             .map(|(index, _)| index)
             .collect::<Vec<_>>();
+        let distant_candidates = if selection.first.is_none() {
+            candidates
+                .iter()
+                .copied()
+                .filter(|&i| units[i].reason.is_some())
+                .collect()
+        } else {
+            Vec::new()
+        };
         let mut count = limit.requested.min(candidates.len());
         let mut reason = "candidate count";
-        let mut growth_mib = None;
         if limit.automatic && count > 1 {
             let headroom = match memory_headroom_mib() {
                 Ok(headroom) => headroom,
@@ -118,10 +207,7 @@ impl SingletonWorkers {
             let slots = (headroom / WORKER_FLOOR_MIB) as usize;
             if slots < count {
                 count = slots;
-                reason = "available memory for singleton workers";
-            }
-            if count > 1 {
-                growth_mib = Some((headroom / count as u64).min(budget.memory_mib));
+                reason = "available memory for selection workers";
             }
         }
         if count <= 1 {
@@ -129,8 +215,7 @@ impl SingletonWorkers {
             return None;
         }
 
-        // The pinned kernel keygen is serial. Share its model with the children,
-        // and check again after setup in case a dependency starts threads.
+        // The pinned kernel keygen is serial. Share its model before any fork.
         let mut phase = PhaseTimer::start();
         if !single_threaded() {
             limit.report(1, "cannot verify a single-threaded loader");
@@ -142,36 +227,75 @@ impl SingletonWorkers {
             return None;
         }
         source.env.store.separate_input_index();
-        let processes = match ProcessPool::start("singleton", count, growth_mib, |index| {
-            ensure!(index < units.len(), "invalid singleton index {index}");
+        let record_limit = cut_jobs::row_limit(selection);
+        let processes = match ProcessPool::start_streaming("selection", count, |id, socket| {
+            let index = id / 2;
+            ensure!(index < units.len(), "invalid selection index {index}");
             let mut phase = PhaseTimer::start();
-            let boundary = checked_boundary(source, units, &[index], budget, &mut phase)
-                .map_err(|e| e.to_string());
+            let result = match SelectionJob::from_id(id) {
+                SelectionJob::Record(_) => ReplyResult::Recorded(
+                    checked_boundary(source, units, &[index], budget, &mut phase)
+                        .map_err(|e| e.to_string()),
+                ),
+                SelectionJob::Cut(_) => {
+                    unsafe { libc::prctl(libc::PR_SET_NAME, c"vlean-cut".as_ptr()) };
+                    let unit = &units[index];
+                    let result = match PreparedCut::record(source, unit, record_limit) {
+                        Err(error) => ReplyResult::CutRejected(error.to_string()),
+                        Ok(prepared) => {
+                            send(
+                                socket,
+                                &Reply {
+                                    id,
+                                    elapsed: phase.elapsed(),
+                                    result: ReplyResult::Prepared(prepared.boundary.clone()),
+                                },
+                            )?;
+                            ReplyResult::Cut(
+                                prepared
+                                    .split(source, unit, budget, &mut phase)
+                                    .map(|pieces| pieces.into_iter().map(CutPiece::from).collect())
+                                    .map_err(|e| e.to_string()),
+                            )
+                        }
+                    };
+                    unsafe { libc::prctl(libc::PR_SET_NAME, c"vlean-selection".as_ptr()) };
+                    result
+                }
+            };
             Ok(Reply {
-                index,
+                id,
                 elapsed: phase.elapsed(),
-                boundary,
+                result,
             })
         }) {
             Ok(processes) => processes,
             Err(error) => {
-                limit.report(1, &format!("cannot start singleton pool: {error:#}"));
+                limit.report(1, &format!("cannot start selection pool: {error:#}"));
                 return None;
             }
         };
         let this = Self {
             processes,
             candidates,
+            can_cut,
+            pending_cuts: BTreeSet::new(),
+            distant_candidates,
+            prefetched: None,
+            last_unit: vec![0; count],
             cursor: 0,
             next: 0,
+            budget,
+            record_limit,
+            export_private_mib,
             limit,
             memory_limit: None,
-            growth_mib,
-            reported_growth_limit: false,
+            memory_available: memory_headroom_mib,
             stats: SingletonQueueStats {
                 workers: count,
                 ..Default::default()
             },
+            cuts: CutQueueStats::default(),
             start: Instant::now(),
             replies: BTreeMap::new(),
         };
@@ -182,25 +306,66 @@ impl SingletonWorkers {
         Some(this)
     }
 
-    // Selection can advance without asking for a recording. No IPC wait
-    // is allowed on this path, including when the worker is still running.
+    // The coordinator may skip a unit without waiting for either stage.
     pub(super) fn advance(&mut self, index: usize, units: &[Unit], speculate: bool) {
         self.cursor = index;
         self.next = self
             .next
             .max(self.candidates.partition_point(|&i| i < index));
+        if self.prefetched.is_some_and(|i| i < index) {
+            self.prefetched = None;
+        }
+        self.pending_cuts.retain(|&i| i >= index);
         self.collect();
         while self
             .replies
             .first_key_value()
-            .is_some_and(|(&i, _)| i < index)
+            .is_some_and(|(&id, _)| id / 2 < index)
         {
-            let (_, result) = self.replies.pop_first().unwrap();
-            self.stats.discarded_faults += usize::from(result.is_err());
+            let (id, reply) = self.replies.pop_first().unwrap();
+            self.discard_fault(id, &reply);
         }
         if speculate {
             self.fill(units);
         }
+    }
+
+    fn discard_fault(&mut self, id: usize, state: &ReplyState) {
+        if state.terminal.as_ref().is_some_and(Result::is_err) {
+            if SelectionJob::from_id(id).is_cut() {
+                self.cuts.discarded_faults += 1;
+            } else {
+                self.stats.discarded_faults += 1;
+            }
+        }
+    }
+
+    fn wait_for(
+        &mut self,
+        id: usize,
+        units: &[Unit],
+        ready: impl Fn(&ReplyState) -> bool,
+    ) -> Result<()> {
+        while !self.replies.get(&id).is_some_and(&ready)
+            && self
+                .processes
+                .workers
+                .iter()
+                .any(|w| w.job.as_ref().is_some_and(|job| job.index == id))
+        {
+            let event = self.processes.complete.recv()?;
+            self.completed(event);
+            self.collect();
+            if !self
+                .replies
+                .get(&id)
+                .and_then(|r| r.terminal.as_ref())
+                .is_some_and(Result::is_err)
+            {
+                self.fill(units);
+            }
+        }
+        Ok(())
     }
 
     pub(super) fn record(
@@ -208,24 +373,21 @@ impl SingletonWorkers {
         index: usize,
         units: &[Unit],
     ) -> Result<Option<Result<MeasuredBoundary>>> {
-        loop {
-            if let Some(reply) = self.replies.remove(&index) {
-                match reply {
-                    Ok(reply) => {
-                        self.stats.used += 1;
-                        return Ok(Some(reply.boundary.map_err(eyre::Report::msg)));
-                    }
-                    Err(error) => return Err(WorkerFailure(error, self.stop()).into()),
-                }
+        let id = SelectionJob::Record(index).id();
+        let result = self
+            .wait_for(id, units, |state| state.terminal.is_some())
+            .and_then(
+                |()| match self.replies.remove(&id).and_then(|state| state.terminal) {
+                    Some(result) => result.map(Some),
+                    None => Ok(None),
+                },
+            );
+        match result {
+            Ok(Some(ReplyResult::Recorded(result))) => {
+                self.stats.used += 1;
+                Ok(Some(result.map_err(eyre::Report::msg)))
             }
-            if !self
-                .processes
-                .workers
-                .iter()
-                .any(|w| w.job.as_ref().is_some_and(|job| job.index == index))
-            {
-                // A hung skipped job can occupy a worker forever. An undispatched
-                // request can always be checked by the coordinator instead.
+            Ok(None) => {
                 if self.stats.coordinator_recordings == 0
                     && self
                         .processes
@@ -233,20 +395,66 @@ impl SingletonWorkers {
                         .iter()
                         .all(|worker| worker.dispatch.is_none())
                 {
-                    self.limit.report(1, "no singleton workers remain");
+                    self.limit.report(1, "no selection workers remain");
                 }
                 self.stats.coordinator_recordings += 1;
-                return Ok(None);
+                Ok(None)
             }
-            match self.processes.complete.recv() {
-                Ok(completion) => self.completed(completion),
-                Err(error) => return Err(WorkerFailure(error.into(), self.stop()).into()),
-            }
-            self.collect();
-            if !self.replies.get(&index).is_some_and(Result::is_err) {
-                self.fill(units);
+            Ok(Some(_)) => unreachable!("recording reply validated at receipt"),
+            Err(error) => {
+                let (singletons, cuts) = self.stop();
+                Err(WorkerFailure(error, singletons, cuts).into())
             }
         }
+    }
+
+    pub(super) fn cut(
+        &mut self,
+        index: usize,
+        units: &[Unit],
+        available: &HashSet<Words>,
+    ) -> Result<Option<CutReply>> {
+        let id = SelectionJob::Cut(index).id();
+        self.pending_cuts.remove(&index);
+        self.wait_for(id, units, |state| {
+            state.prepared.is_some() || state.terminal.is_some()
+        })?;
+        if let Some(boundary) = self.replies.get_mut(&id).and_then(|s| s.prepared.take()) {
+            if boundary.0.iter().any(|core| !available.contains(core)) {
+                // Leave the worker running under its reservation. A late fault,
+                // partial reply or slow split has no bearing on this unit.
+                if let Some(state) = self.replies.remove(&id) {
+                    self.discard_fault(id, &state);
+                }
+                return Ok(Some(CutReply::MissingImports(boundary)));
+            }
+            self.wait_for(id, units, |state| state.terminal.is_some())?;
+            let result = self
+                .replies
+                .remove(&id)
+                .and_then(|state| state.terminal)
+                .ok_or_else(|| eyre!("missing terminal reply for cut {index}"))??;
+            let ReplyResult::Cut(pieces) = result else {
+                return Err(eyre!("unexpected terminal reply for cut {index}"));
+            };
+            self.cuts.used += 1;
+            return Ok(Some(match pieces {
+                Ok(pieces) => CutReply::Finished(boundary, pieces),
+                Err(error) => CutReply::Rejected(error),
+            }));
+        }
+        if let Some(result) = self.replies.remove(&id).and_then(|state| state.terminal) {
+            let ReplyResult::CutRejected(error) = result? else {
+                return Err(eyre!("cut {index} completed without recording metadata"));
+            };
+            self.cuts.used += 1;
+            return Ok(Some(CutReply::Rejected(error)));
+        }
+        Ok(None)
+    }
+
+    pub(super) fn note_cut_retry(&mut self) {
+        self.cuts.serial_retries += 1;
     }
 
     fn collect(&mut self) {
@@ -257,31 +465,95 @@ impl SingletonWorkers {
 
     fn completed(&mut self, event: Completion<Reply>) {
         let worker = &mut self.processes.workers[event.slot];
-        let Some(job) = worker.job.take() else {
-            // A cut may have cancelled this job after the bridge sent its event.
-            return;
+        let Some(job) = worker.job.as_ref() else {
+            return; // The coordinator reclaimed this worker after the bridge sent the event.
         };
         debug_assert_eq!(job.index, event.index);
-        self.stats.busy += event.end.saturating_duration_since(job.start);
-        if let Ok(reply) = &event.reply {
-            self.stats.collected += 1;
-            self.stats.recording += reply.elapsed;
+        let id = event.index;
+        let index = id / 2;
+        let cut = SelectionJob::from_id(id).is_cut();
+        if let Ok(Reply {
+            result: ReplyResult::Prepared(boundary),
+            ..
+        }) = &event.reply
+        {
+            if cut {
+                if index >= self.cursor {
+                    self.replies.entry(id).or_default().prepared = Some(boundary.clone());
+                }
+                return;
+            }
+        }
+        let job = worker.job.take().unwrap();
+        let occupied = event.end.saturating_duration_since(job.start);
+        if cut {
+            self.cuts.busy += occupied;
         } else {
+            self.stats.busy += occupied;
+        }
+        let result = event.reply.and_then(|reply| {
+            ensure!(
+                matches!(
+                    (cut, &reply.result),
+                    (true, ReplyResult::Cut(_) | ReplyResult::CutRejected(_))
+                        | (false, ReplyResult::Recorded(_))
+                ),
+                "unexpected reply for selection job {id}"
+            );
+            if cut {
+                self.cuts.recording += reply.elapsed;
+                self.cuts.cuts.push(CutTiming {
+                    unit: index,
+                    elapsed: reply.elapsed,
+                    worker: true,
+                });
+            } else {
+                self.stats.collected += 1;
+                self.stats.recording += reply.elapsed;
+            }
+            Ok(reply.result)
+        });
+        if result.is_err() {
+            // A speculative fault retires the slot. Shutdown reaps it.
             worker.terminate();
         }
-        if event.index >= self.cursor {
-            self.replies.insert(event.index, event.reply);
-        } else {
-            self.stats.discarded_faults += usize::from(event.reply.is_err());
+        if index < self.cursor {
+            self.discard_fault(
+                id,
+                &ReplyState {
+                    terminal: Some(result),
+                    ..Default::default()
+                },
+            );
+            return;
         }
+        if !cut
+            && self.can_cut[index]
+            && matches!(&result,
+                Ok(ReplyResult::Recorded(Err(e))) if cut_jobs::needs_cut(e)
+            )
+        {
+            self.pending_cuts.insert(index);
+        }
+        let state = self.replies.entry(id).or_default();
+        if matches!(&result, Ok(ReplyResult::Cut(Ok(_)))) {
+            state.retained_mib = job.mib;
+        }
+        state.terminal = Some(result);
     }
 
     fn fill(&mut self, units: &[Unit]) {
         let beginning = self.candidates.partition_point(|&i| i < self.cursor);
+        let last_slot = self.processes.workers.len().saturating_sub(1);
         let horizon = beginning
             .saturating_add(self.processes.workers.len().saturating_mul(2))
             .min(self.candidates.len());
-        if self.next >= horizon {
+        let near = self.candidates.get(horizon).copied().unwrap_or(units.len());
+        let distant_candidate = self
+            .distant_candidates
+            .get(self.distant_candidates.partition_point(|&i| i < near))
+            .copied();
+        if self.next >= horizon && self.pending_cuts.is_empty() && distant_candidate.is_none() {
             return;
         }
         let mut reserved = self.reserved();
@@ -292,142 +564,222 @@ impl SingletonWorkers {
             .iter()
             .filter(|w| w.job.is_some())
             .count();
-        for worker in &mut self.processes.workers {
-            if self.next == horizon {
-                break;
-            }
+        let mut cuts_in_flight = self
+            .processes
+            .workers
+            .iter()
+            .filter(|w| {
+                w.job
+                    .as_ref()
+                    .is_some_and(|job| SelectionJob::from_id(job.index).is_cut())
+            })
+            .count();
+        let recording_cap = self.budget.recording_limit();
+        for (slot, worker) in self.processes.workers.iter_mut().enumerate() {
             let Some(dispatch) = worker.dispatch.as_ref().filter(|_| worker.job.is_none()) else {
                 continue;
             };
-            while self.next < horizon
-                && self.growth_mib.is_some_and(|ceiling| {
-                    recording_mib(units[self.candidates[self.next]].work) > ceiling
-                })
-            {
-                if !self.reported_growth_limit {
-                    self.limit.report(1, "using the coordinator for a recording above the worker address-space allowance");
-                    self.reported_growth_limit = true;
-                }
+            if self.next < horizon && self.prefetched == Some(self.candidates[self.next]) {
                 self.next += 1;
+                self.prefetched = None;
             }
-            if self.next == horizon {
-                break;
+            let next_cut = self.pending_cuts.first().copied();
+            let distant_slot = slot == last_slot && slot != 0 && self.next >= horizon;
+            let (job, index, mut mib) =
+                if let Some(i) = next_cut.filter(|i| *i < near || distant_slot) {
+                    (
+                        SelectionJob::Cut(i),
+                        i,
+                        cut_jobs::cut_mib(units[i].work, self.record_limit, self.budget),
+                    )
+                } else {
+                    let i = if self.next < horizon {
+                        self.candidates[self.next]
+                    } else if let Some(i) =
+                        distant_candidate.filter(|_| distant_slot && self.prefetched.is_none())
+                    {
+                        i
+                    } else {
+                        continue;
+                    };
+                    (
+                        SelectionJob::Record(i),
+                        i,
+                        recording_mib(units[i].work, recording_cap),
+                    )
+                };
+            let distant = index >= near;
+            if index < self.last_unit[slot] {
+                // Applying an older cut after probing a later singleton
+                // rewinds the native prefix and may copy the export's pages.
+                mib = mib.saturating_add(self.export_private_mib);
             }
-            let index = self.candidates[self.next];
-            let mib = recording_mib(units[index].work);
-            if self.limit.automatic {
-                let headroom = *memory.get_or_insert_with(|| memory_headroom_mib().unwrap_or(0));
+            if self.limit.automatic
+                || job.is_cut()
+                || distant
+                || cuts_in_flight != 0
+                || self.replies.values().any(|r| r.retained_mib != 0)
+            {
+                let headroom =
+                    *memory.get_or_insert_with(|| (self.memory_available)().unwrap_or(0));
+                if distant && mib > headroom / 4 {
+                    continue;
+                }
                 if reserved.saturating_add(mib) > headroom {
                     if self.memory_limit != Some(in_flight) {
-                        self.limit.report(
+                        self.limit.report_for(
+                            "selection",
                             in_flight.max(1),
-                            "available memory for singleton recordings",
+                            "available memory for recordings and cuts",
                         );
                         self.memory_limit = Some(in_flight);
                     }
                     break;
                 }
             }
-            self.next += 1;
+            if job.is_cut() {
+                self.pending_cuts.remove(&index);
+            } else if distant {
+                self.prefetched = Some(index);
+            } else {
+                self.next += 1;
+            }
+            let id = job.id();
             let start = Instant::now();
-            worker.job = Some(Job { index, mib, start });
-            if dispatch.send(index).is_err() {
-                // The bridge never received this job. The coordinator can
-                // record it inline if selection eventually requests it.
-                worker.job = None;
+            if dispatch.send(id).is_err() {
+                // The request never reached this worker. The coordinator can
+                // do it inline if ordered selection eventually asks for it.
                 worker.terminate();
                 continue;
             }
-            self.stats.dispatched += 1;
+            worker.job = Some(Job {
+                index: id,
+                mib,
+                start,
+            });
+            self.last_unit[slot] = index;
+            if job.is_cut() {
+                self.cuts.dispatched += 1;
+                self.cuts.distant_dispatched += usize::from(distant);
+                cuts_in_flight += 1;
+            } else {
+                self.stats.dispatched += 1;
+            }
             in_flight += 1;
             reserved = reserved.saturating_add(mib);
         }
-        self.stats.max_in_flight = self.stats.max_in_flight.max(in_flight);
+        self.stats.max_in_flight = self.stats.max_in_flight.max(in_flight - cuts_in_flight);
+        self.cuts.max_in_flight = self.cuts.max_in_flight.max(cuts_in_flight);
     }
 
     fn reserved(&self) -> u64 {
         self.processes
             .workers
             .iter()
-            .filter_map(|w| w.job.as_ref())
-            .fold(0, |sum, job| sum.saturating_add(job.mib))
+            .filter_map(|w| w.job.as_ref().map(|job| job.mib))
+            .chain(self.replies.values().map(|reply| reply.retained_mib))
+            .fold(0, u64::saturating_add)
     }
 
-    pub(super) fn pause_for<T>(&mut self, reserve: u64, f: impl FnOnce() -> T) -> T {
+    // A required job can always run inline. Workers share the available
+    // memory unless reservations force reclamation, or the job needs it alone.
+    pub(super) fn reserve_for_coordinator(&mut self, reserve: u64, cut: bool) {
         self.collect();
-        let mut active_mib = self.reserved();
-        if active_mib == 0 {
-            return f();
+        let mut reserved = self.reserved();
+        let sharing_cut = self.processes.workers.iter().any(|w| {
+            w.job
+                .as_ref()
+                .is_some_and(|job| SelectionJob::from_id(job.index).is_cut())
+        });
+        if !self.limit.automatic
+            && !cut
+            && !sharing_cut
+            && !self.replies.values().any(|r| r.retained_mib != 0)
+        {
+            return;
         }
-        let headroom = if self.limit.automatic {
-            memory_headroom_mib().unwrap_or(0)
-        } else {
-            u64::MAX
-        };
-        let cancelled = self.stats.cancelled;
-        while active_mib != 0 && active_mib.saturating_add(reserve) > headroom {
-            let worker = self
+        let mut headroom = (self.memory_available)().unwrap_or(0);
+        let mut cancelled = false;
+        while reserved.saturating_add(reserve) > headroom {
+            if let Some((&id, _)) = self.replies.iter().rev().find(|(_, r)| r.retained_mib != 0) {
+                reserved -= self.replies.remove(&id).unwrap().retained_mib;
+                headroom = (self.memory_available)().unwrap_or(0);
+                continue;
+            }
+            let Some(worker) = self
                 .processes
                 .workers
                 .iter_mut()
-                .filter(|w| w.job.is_some())
+                .filter(|w| w.dispatch.is_some())
                 .max_by_key(|w| {
-                    let index = w.job.as_ref().unwrap().index;
-                    (index < self.cursor, index)
+                    w.job.as_ref().map(|job| {
+                        let id = job.index;
+                        (
+                            id / 2 < self.cursor,
+                            self.prefetched == Some(id / 2),
+                            !SelectionJob::from_id(id).is_cut(),
+                            id,
+                        )
+                    })
                 })
-                .unwrap();
-            let job = worker.job.take().unwrap();
-            active_mib -= job.mib;
-            self.stats.busy += job.start.elapsed();
-            self.stats.cancelled += 1;
+            else {
+                break;
+            };
+            cancelled = true;
+            if let Some(job) = worker.job.take() {
+                reserved -= job.mib;
+                if SelectionJob::from_id(job.index).is_cut() {
+                    self.cuts.busy += job.start.elapsed();
+                    self.cuts.cancelled += 1;
+                } else {
+                    self.stats.busy += job.start.elapsed();
+                    self.stats.cancelled += 1;
+                }
+            }
             worker.terminate();
             worker.reap();
+            headroom = (self.memory_available)().unwrap_or(0);
         }
-        if cancelled != self.stats.cancelled {
+        if cancelled {
             let live = self
                 .processes
                 .workers
                 .iter()
                 .filter(|w| w.dispatch.is_some())
                 .count();
-            self.limit.report(
+            self.limit.report_for(
+                "selection",
                 live.max(1),
-                "reclaimed speculative recording memory for coordinator work",
+                "reclaimed speculative memory for a required job",
             );
         }
-        for worker in &self.processes.workers {
-            if worker.job.is_some() {
-                worker.signal(libc::SIGSTOP);
-            }
-        }
-        let pause = Instant::now();
-        let result = f();
-        self.collect();
-        // Exclude the pause from the remaining jobs' occupancy estimates.
-        let paused = pause.elapsed();
-        for worker in &mut self.processes.workers {
-            if let Some(job) = &mut worker.job {
-                job.start += paused;
-                worker.signal(libc::SIGCONT);
-            }
-        }
-        result
     }
 
-    pub(super) fn stop(&mut self) -> SingletonQueueStats {
+    pub(super) fn stop(&mut self) -> (SingletonQueueStats, CutQueueStats) {
         self.collect();
         for worker in &mut self.processes.workers {
             if let Some(job) = worker.job.take() {
-                self.stats.busy += job.start.elapsed();
-                self.stats.cancelled += 1;
+                if SelectionJob::from_id(job.index).is_cut() {
+                    self.cuts.busy += job.start.elapsed();
+                    self.cuts.cancelled += 1;
+                } else {
+                    self.stats.busy += job.start.elapsed();
+                    self.stats.cancelled += 1;
+                }
             }
         }
         self.processes.stop();
-        self.stats.discarded_faults += self.replies.values().filter(|r| r.is_err()).count();
-        self.replies.clear();
+        for (id, result) in std::mem::take(&mut self.replies) {
+            self.discard_fault(id, &result);
+        }
         self.stats.wall = self.start.elapsed();
         self.stats.discarded = self.stats.dispatched - self.stats.used;
-        self.stats
+        self.cuts.discarded = self.cuts.dispatched - self.cuts.used;
+        // Drop calls stop again, so reset both sides of the counters together.
+        (
+            std::mem::take(&mut self.stats),
+            std::mem::take(&mut self.cuts),
+        )
     }
 }
 
@@ -436,7 +788,6 @@ impl Drop for SingletonWorkers {
         self.stop();
     }
 }
-
 #[cfg(test)]
 mod tests {
     use super::super::fork_workers::{receive, send, Worker};
@@ -459,6 +810,17 @@ mod tests {
                 complete: receiver,
             },
             candidates: vec![0, 1],
+            can_cut: vec![false; 2],
+            pending_cuts: BTreeSet::new(),
+            distant_candidates: Vec::new(),
+            prefetched: None,
+            last_unit: vec![0; count],
+            budget: Budget {
+                rows: 12,
+                memory_mib: 10240,
+            },
+            record_limit: 100,
+            export_private_mib: 0,
             cursor: 0,
             next: 0,
             limit: WorkerLimit {
@@ -466,8 +828,8 @@ mod tests {
                 automatic: false,
             },
             memory_limit: None,
-            growth_mib: None,
-            reported_growth_limit: false,
+            memory_available: || Ok(u64::MAX),
+            cuts: CutQueueStats::default(),
             stats: SingletonQueueStats {
                 workers: count,
                 ..Default::default()
@@ -504,9 +866,9 @@ mod tests {
         send(
             socket,
             &Reply {
-                index,
+                id: SelectionJob::Record(index).id(),
                 elapsed: Duration::from_millis(1),
-                boundary: Ok((vec![], Work::default())),
+                result: ReplyResult::Recorded(Ok((vec![], Work::default()))),
             },
         )
     }
@@ -524,12 +886,15 @@ mod tests {
                     // payload or closes the socket. The bridge blocks in read.
                     sockets[0].get_ref().write_all(&100u64.to_le_bytes())?;
                     if count == 2 {
-                        assert_eq!(receive::<usize>(&mut sockets[1])?, Some(1));
+                        assert_eq!(
+                            receive::<usize>(&mut sockets[1])?,
+                            Some(SelectionJob::Record(1).id())
+                        );
                         reply(sockets[1].get_ref(), 1)?;
                     }
                     pool.advance(1, &units, true);
                     assert_eq!(pool.record(1, &units)?.is_some(), count == 2);
-                    let stats = pool.stop();
+                    let (stats, _) = pool.stop();
                     assert_eq!(stats.discarded, 1);
                     assert_eq!(stats.cancelled, 1);
                     assert_eq!(stats.coordinator_recordings, usize::from(count == 1));
@@ -544,14 +909,190 @@ mod tests {
     }
 
     #[test]
-    fn jobs_above_the_address_allowance_go_to_the_coordinator() -> Result<()> {
+    fn jobs_above_the_memory_allowance_go_to_the_coordinator() -> Result<()> {
         let (mut pool, _, units) = socket_pool(2)?;
-        pool.growth_mib = Some(WORKER_FLOOR_MIB - 1);
+        pool.limit.automatic = true;
+        pool.memory_available = || Ok(WORKER_FLOOR_MIB - 1);
         pool.advance(0, &units, true);
         assert!(pool.record(0, &units)?.is_none());
-        let stats = pool.stop();
+        let (stats, _) = pool.stop();
         assert_eq!(stats.dispatched, 0);
         assert_eq!(stats.coordinator_recordings, 1);
+        Ok(())
+    }
+
+    fn cut_frame(socket: &UnixStream, index: usize, result: ReplyResult) -> Result<()> {
+        send(
+            socket,
+            &Reply {
+                id: SelectionJob::Cut(index).id(),
+                elapsed: Duration::from_millis(1),
+                result,
+            },
+        )
+    }
+
+    #[test]
+    fn a_spare_slot_can_cut_beyond_the_singleton_lookahead() -> Result<()> {
+        let (mut pool, mut sockets, _) = socket_pool(2)?;
+        let units = (0..6)
+            .map(|index| Unit {
+                index,
+                entries: vec![],
+                cores: vec![],
+                deps: vec![],
+                work: Work::new(20, 10),
+                reason: None,
+            })
+            .collect::<Vec<_>>();
+        pool.candidates = (0..6).collect();
+        pool.can_cut = vec![true; 6];
+        pool.distant_candidates = vec![5];
+        pool.next = 4; // The ordinary two-worker lookahead is already assigned.
+        pool.fill(&units);
+        assert!(pool.processes.workers[0].job.is_none());
+        let far_record = SelectionJob::Record(5).id();
+        assert_eq!(receive::<usize>(&mut sockets[1])?, Some(far_record));
+        send(
+            sockets[1].get_ref(),
+            &Reply {
+                id: far_record,
+                elapsed: Duration::from_millis(1),
+                result: ReplyResult::Recorded(Err("over budget".into())),
+            },
+        )?;
+        let event = pool
+            .processes
+            .complete
+            .recv_timeout(Duration::from_secs(5))?;
+        pool.completed(event);
+        pool.fill(&units);
+        assert_eq!(
+            receive::<usize>(&mut sockets[1])?,
+            Some(SelectionJob::Cut(5).id())
+        );
+        pool.advance(2, &units, true);
+        assert_eq!(
+            receive::<usize>(&mut sockets[0])?,
+            Some(SelectionJob::Record(4).id())
+        );
+        reply(sockets[0].get_ref(), 4)?;
+        assert!(pool.record(4, &units)?.unwrap().is_ok());
+        assert!(
+            matches!(pool.record(5, &units)?, Some(Err(error)) if error.to_string() == "over budget")
+        );
+        let (records, cuts) = pool.stop();
+        assert_eq!(records.dispatched, 2);
+        assert_eq!(cuts.distant_dispatched, 1);
+        Ok(())
+    }
+
+    #[test]
+    fn cuts_and_recordings_share_the_memory_limit() -> Result<()> {
+        let (mut pool, mut sockets, units) = socket_pool(2)?;
+        pool.memory_available = || Ok(400);
+        pool.next = 2;
+        pool.pending_cuts.extend([0, 1]);
+        pool.fill(&units);
+        assert_eq!(
+            receive::<usize>(&mut sockets[0])?,
+            Some(SelectionJob::Cut(0).id())
+        );
+        assert!(pool.processes.workers[1].job.is_none());
+        // A singleton would also exceed the same limit while cut zero runs.
+        pool.pending_cuts.clear();
+        pool.next = 1;
+        pool.fill(&units);
+        assert!(pool.processes.workers[1].job.is_none());
+        pool.next = 2;
+        pool.pending_cuts.insert(1);
+        cut_frame(
+            sockets[0].get_ref(),
+            0,
+            ReplyResult::CutRejected("stop".into()),
+        )?;
+        assert!(matches!(
+            pool.cut(0, &units, &HashSet::new())?,
+            Some(CutReply::Rejected(_))
+        ));
+        assert_eq!(
+            receive::<usize>(&mut sockets[0])?,
+            Some(SelectionJob::Cut(1).id())
+        );
+        assert_eq!(pool.stop().1.max_in_flight, 1);
+        Ok(())
+    }
+
+    #[test]
+    fn unavailable_import_does_not_wait_for_the_cut_payload() -> Result<()> {
+        let (completed, done) = mpsc::channel();
+        thread::spawn(move || {
+            let result: Result<()> = (|| {
+                let (mut pool, mut sockets, units) = socket_pool(2)?;
+                pool.next = 2;
+                pool.pending_cuts.insert(0);
+                pool.fill(&units);
+                assert_eq!(
+                    receive::<usize>(&mut sockets[0])?,
+                    Some(SelectionJob::Cut(0).id())
+                );
+                cut_frame(
+                    sockets[0].get_ref(),
+                    0,
+                    ReplyResult::Prepared((vec![[1; 8]], Work::default())),
+                )?;
+                sockets[0].get_ref().write_all(&100u64.to_le_bytes())?;
+                assert!(matches!(
+                    pool.cut(0, &units, &HashSet::new())?,
+                    Some(CutReply::MissingImports(_))
+                ));
+                let (_, stats) = pool.stop();
+                assert_eq!(stats.discarded, 1);
+                assert_eq!(stats.cancelled, 1);
+                Ok(())
+            })();
+            let _ = completed.send(result);
+        });
+        done.recv_timeout(Duration::from_secs(8))
+            .wrap_err("waited for an unused cut")??;
+        Ok(())
+    }
+
+    #[test]
+    fn malformed_cut_payload_matters_only_if_imports_are_available() -> Result<()> {
+        for available in [HashSet::new(), HashSet::from([[1; 8]])] {
+            let (mut pool, mut sockets, units) = socket_pool(1)?;
+            pool.next = 2;
+            pool.pending_cuts.insert(0);
+            pool.fill(&units);
+            assert_eq!(
+                receive::<usize>(&mut sockets[0])?,
+                Some(SelectionJob::Cut(0).id())
+            );
+            cut_frame(
+                sockets[0].get_ref(),
+                0,
+                ReplyResult::Prepared((vec![[1; 8]], Work::default())),
+            )?;
+            send(sockets[0].get_ref(), &serde_json::json!({"unexpected": 0}))?;
+            // Collect both bridge events so the malformed reply is present even
+            // when the coordinator asks only for the imports.
+            for _ in 0..2 {
+                let event = pool
+                    .processes
+                    .complete
+                    .recv_timeout(Duration::from_secs(5))?;
+                pool.completed(event);
+            }
+            let result = pool.cut(0, &units, &available);
+            if available.is_empty() {
+                assert!(matches!(result?, Some(CutReply::MissingImports(_))));
+                assert_eq!(pool.stop().1.discarded_faults, 1);
+            } else {
+                assert!(result.is_err());
+                assert_eq!(pool.stop().1.used, 0);
+            }
+        }
         Ok(())
     }
 
@@ -579,11 +1120,14 @@ mod tests {
                     };
                     assert!(error.is::<WorkerFailure>(), "{error:#}");
                 } else {
-                    assert_eq!(receive::<usize>(&mut sockets[1])?, Some(1));
+                    assert_eq!(
+                        receive::<usize>(&mut sockets[1])?,
+                        Some(SelectionJob::Record(1).id())
+                    );
                     reply(sockets[1].get_ref(), 1)?;
                     pool.advance(1, &units, true);
                     assert!(pool.record(1, &units)?.unwrap().is_ok());
-                    assert_eq!(pool.stop().discarded_faults, 1);
+                    assert_eq!(pool.stop().0.discarded_faults, 1);
                 }
             }
         }

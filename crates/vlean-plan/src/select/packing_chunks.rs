@@ -285,7 +285,7 @@ pub(super) fn pack_selected(
             reason = "cannot verify a single-threaded packing coordinator".into();
         }
         if count > 1 {
-            match ProcessPool::start("packing", count, None, |index| {
+            match ProcessPool::start("packing", count, |index| {
                 let chunk = chunks
                     .get(index)
                     .ok_or_else(|| eyre!("unknown packing chunk {index}"))?;

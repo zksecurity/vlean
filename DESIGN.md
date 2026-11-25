@@ -2471,15 +2471,29 @@ target/release/vlean-verify --strict-publication "$run/manifest.json" \
   "$input" useAxiom.policy.json useAxiom.opening.json "$run/final.proof"
 ```
 
-`plan` defaults to the available CPU parallelism for singleton recording. Set
-`VLEAN_PLAN_WORKERS=1` to use the serial recorder. A higher explicit count
-limits the pool and leaves memory sizing to the caller. Automatic sizing
-uses available memory and coverage estimates. Workers take candidates ahead
-of ordered selection within a lookahead of twice the pool size. Selection
-consumes results in export order and discards unneeded attempts. A transport
-fault on a required result causes a serial retry. The `plan_timing` event on
-stderr reports wall time, summed child recording time, queue occupancy,
-discarded attempts, and serial retries.
+`plan` loads the export once and defaults to the available CPU parallelism
+for singleton recording, oversized cuts and chunk packing. Set
+`VLEAN_PLAN_WORKERS=1` for serial planning or a higher count to cap the pools.
+Automatic sizing uses host and cgroup memory headroom. Cuts share a memory
+reservation with singleton recordings even when the worker count is explicit.
+A cut that cannot share the available memory can run alone in the coordinator.
+
+Selection workers take candidates ahead of the coordinator within a lookahead
+of twice the pool size. With no `--first` limit, a spare slot can also probe
+and cut one coverage-identified oversized unit beyond that window. It can
+use up to a quarter of available memory. A failed budget check on a simple
+declaration can queue a cut in the same pool. The cut worker sends the whole declaration's
+imports before searching for pieces. The coordinator checks those imports
+against the available prefix and consumes outcomes in export order. Unused
+work can be discarded without waiting. A transport fault on a required
+singleton starts a serial plan, and a fault on a required cut redoes that cut
+in the coordinator.
+
+Worker count, memory headroom and scheduling leave the plan and its roots
+unchanged. The `plan_timing` event on stderr reports phase wall times, summed
+worker time, per-cut and per-chunk time, queue occupancy, discarded work and
+serial retries. The cut wall time measures coordinator work and waits;
+overlapping child work is reported separately.
 
 `vlean-verify` also accepts `--allow-conditional` and an optional closed prior
 proof of the before root as a fifth argument. For a focused Init selection, name

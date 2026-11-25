@@ -608,7 +608,7 @@ fn lost_packing_worker_prevents_publication() -> Result<()> {
 }
 
 #[test]
-fn coordinator_cuts_leave_packing_free_to_fork() -> Result<()> {
+fn cut_workers_leave_packing_free_to_fork() -> Result<()> {
     if !parallel_supported()? {
         return Ok(());
     }
@@ -632,6 +632,226 @@ fn coordinator_cuts_leave_packing_free_to_fork() -> Result<()> {
         timing["packing_chunks"]["workers"].as_u64().unwrap() > 1,
         "{stderr}"
     );
+    assert_eq!(output.stdout, baseline.stdout);
+    for file in ["plan.json", "manifest.json"] {
+        assert_eq!(fs::read(parallel.join(file))?, fs::read(serial.join(file))?);
+    }
+    Ok(())
+}
+
+fn nat_cut_planner(run: &Path, workers: usize) -> Command {
+    let crate_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_vlean-plan"));
+    command
+        .env("VLEAN_PLAN_WORKERS", workers.to_string())
+        .arg("plan")
+        .arg(crate_dir.join("../../tests/lean/NatArithmetic.ndjson"))
+        .arg(run)
+        .args(["--strict", "--rows", "2000"])
+        .arg("--coverage")
+        .arg(crate_dir.join("tests/data/nat-arithmetic-cut.ndjson"));
+    command
+}
+
+fn plan_artifacts(run: &Path, output: Output) -> Result<[Vec<u8>; 4]> {
+    ensure!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    Ok([
+        fs::read(run.join("plan.json"))?,
+        fs::read(run.join("manifest.json"))?,
+        output.stdout,
+        fs::read(run.join("report.json"))?,
+    ])
+}
+
+#[test]
+fn cuts_match_pre_parallel_cut_planner() -> Result<()> {
+    use sha2::{Digest, Sha256};
+
+    if !parallel_supported()? {
+        return Ok(());
+    }
+    let tmp = TempDir::new()?;
+    // SHA-256 of plan.json, manifest.json, stdout and the report from bff62d4
+    // for the three named inputs. Compare new parallel outputs as raw bytes.
+    let cases = [
+        (
+            "phase-a",
+            [
+                "d0677989d2937f7018f9447668fa4df6361f3bade3f0b9f7e1c71ebf59c364cc",
+                "323bf0193c34b7a6a491d073ae33f5b01b96f8ac42b98fb43d88305feb20b7d3",
+                "0487a19b2d26d0be1f31d53e6664a6a4605a01eb70b805744a794939af8fd085",
+                "d103e91a8d61f6bad3ed9a556a7b2d55d8f094b419c6da34fa9ca0e0b12ec6d0",
+            ],
+        ),
+        (
+            "mixed",
+            [
+                "0d0e48ea8ffd036d2dbc2c474356c865d6e5f4785ba29a7c4c0a49ff23a0c52a",
+                "f6a3342cad741d2fe4e6004f204226d74ef401efa104fa8fe076b50ff5460529",
+                "889ccc358b869fbd79264803b936f001ac52a065a43d7a25a6a973868515f8b9",
+                "04c971dbc586051182694113957d0a69a9df4c60be85574ae912c67cb5366a60",
+            ],
+        ),
+        (
+            "nat",
+            [
+                "c7eed7dc21f00a6cd112fabe2e58191360851d3beabf1de12ab90bce8d1edd4d",
+                "35f75a4418c09dc245352e9d160293146743a343335ac47d4c38cc3d2ef0e5fb",
+                "e8022ac9aa80cbdb157e73cfc80b365e1da49f1cd4df065ad966a348590b9219",
+                "15ebb17a4b8a67eee53e41e765d1129c6ea866e88ffae9b4a372ab6abe9e2e06",
+            ],
+        ),
+    ];
+    for (label, expected) in cases {
+        let mut baseline = None;
+        for count in [1, 2, 4, 8, 16, 0] {
+            let run = tmp.0.join(format!("cuts-{label}-{count}"));
+            let mut command = if label == "nat" {
+                let mut command = nat_cut_planner(&run, count);
+                command.args(["--first", "90", "--chunk-rows", "0"]);
+                command
+            } else {
+                let mut command = planner(&run, count);
+                let chunk = if label == "mixed" { "6" } else { "0" };
+                command.args(["--strict", "--rows", "12", "--chunk-rows", chunk]);
+                command
+            };
+            if count == 0 {
+                command.env_remove("VLEAN_PLAN_WORKERS");
+            }
+            let output = command
+                .env("RAYON_NUM_THREADS", "1")
+                .arg("--report")
+                .arg(run.join("report.json"))
+                .output()?;
+            let times = timing(&output.stderr)?;
+            assert_eq!(
+                times["oversized_cut_queue"]["serial_retries"], 0,
+                "{label}, {count}"
+            );
+            if count > 1 {
+                assert!(
+                    times["oversized_cut_queue"]["used"].as_u64().unwrap() > 0,
+                    "{label}, {count}: {}",
+                    String::from_utf8_lossy(&output.stderr)
+                );
+            }
+            let artifacts = plan_artifacts(&run, output)?;
+            if let Some(serial) = &baseline {
+                for ((actual, expected), file) in artifacts.iter().zip(serial).zip([
+                    "plan.json",
+                    "manifest.json",
+                    "stdout",
+                    "report.json",
+                ]) {
+                    ensure!(actual == expected, "{label}, {count} changed {file}");
+                }
+            } else {
+                let hashes = artifacts
+                    .each_ref()
+                    .map(|bytes| format!("{:x}", Sha256::digest(bytes)));
+                assert_eq!(hashes, expected, "{label}");
+                baseline = Some(artifacts);
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn killed_cut_worker_retries_only_the_cut() -> Result<()> {
+    if !parallel_supported()? {
+        return Ok(());
+    }
+    let tmp = TempDir::new()?;
+    let serial = tmp.0.join("serial");
+    let flags = ["--strict", "--rows", "12", "--chunk-rows", "0"];
+    let baseline = plan(&serial, 1, &flags)?;
+    for attempt in 0..3 {
+        let run = tmp.0.join(format!("cut-killed-{attempt}"));
+        let mut child = planner(&run, 4)
+            .args(flags)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()?;
+        let parent = child.id();
+        let children = PathBuf::from(format!("/proc/{parent}/task/{parent}/children"));
+        let start = Instant::now();
+        let killed = loop {
+            if let Ok(pids) = fs::read_to_string(&children) {
+                if pids.split_whitespace().any(|pid| {
+                    let Ok(pid) = pid.parse::<libc::pid_t>() else {
+                        return false;
+                    };
+                    fs::read_to_string(format!("/proc/{pid}/comm"))
+                        .is_ok_and(|name| name.trim() == "vlean-cut")
+                        && unsafe { libc::kill(pid, libc::SIGKILL) } == 0
+                }) {
+                    break true;
+                }
+            }
+            if child.try_wait()?.is_some() {
+                break false;
+            }
+            if start.elapsed() > Duration::from_secs(15) {
+                child.kill()?;
+                break false;
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        };
+        let output = child.wait_with_output()?;
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        ensure!(output.status.success(), "{stderr}");
+        let times = timing(&output.stderr)?;
+        if killed
+            && times["oversized_cut_queue"]["serial_retries"]
+                .as_u64()
+                .unwrap()
+                > 0
+        {
+            assert!(
+                stderr.contains("Retrying the cut in the coordinator"),
+                "{stderr}"
+            );
+            assert_eq!(times["singleton_queue"]["serial_retries"], 0, "{stderr}");
+            assert_eq!(output.stdout, baseline.stdout);
+            for file in ["plan.json", "manifest.json"] {
+                assert_eq!(fs::read(run.join(file))?, fs::read(serial.join(file))?);
+            }
+            return Ok(());
+        }
+    }
+    eyre::bail!("planner finished before the test could kill a required cut worker")
+}
+
+#[test]
+fn speculative_cut_of_an_excluded_unit_is_discarded() -> Result<()> {
+    if !parallel_supported()? {
+        return Ok(());
+    }
+    let tmp = TempDir::new()?;
+    let serial = tmp.0.join("serial");
+    let parallel = tmp.0.join("parallel");
+    let flags = [
+        "--strict",
+        "--rows",
+        "12",
+        "--chunk-rows",
+        "0",
+        "--failed-unit",
+        "baseP",
+    ];
+    let baseline = plan(&serial, 1, &flags)?;
+    let output = plan(&parallel, 16, &flags)?;
+    let times = timing(&output.stderr)?;
+    let cuts = &times["oversized_cut_queue"];
+    assert!(cuts["used"].as_u64().unwrap() > 0, "{cuts}");
+    assert!(cuts["discarded"].as_u64().unwrap() > 0, "{cuts}");
+    assert_eq!(cuts["serial_retries"], 0, "{cuts}");
     assert_eq!(output.stdout, baseline.stdout);
     for file in ["plan.json", "manifest.json"] {
         assert_eq!(fs::read(parallel.join(file))?, fs::read(serial.join(file))?);

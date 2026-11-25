@@ -13,6 +13,10 @@ use std::{
 
 pub(super) trait IndexedReply: DeserializeOwned + Serialize + Send + 'static {
     fn index(&self) -> usize;
+
+    fn terminal(&self) -> bool {
+        true
+    }
 }
 
 pub(super) fn send(socket: &UnixStream, value: &impl Serialize) -> Result<()> {
@@ -40,11 +44,10 @@ pub(super) fn receive<T: DeserializeOwned>(
     Ok(Some(value))
 }
 
-fn serve<R: Serialize>(
+fn serve<R: IndexedReply>(
     parent: libc::pid_t,
     socket: UnixStream,
-    run: &mut impl FnMut(usize) -> Result<R>,
-    growth_mib: Option<u64>,
+    run: &mut impl FnMut(usize, &UnixStream) -> Result<R>,
 ) -> Result<()> {
     // Linux clears the parent-death signal on fork. Check for a racing exit.
     if unsafe { libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) } == -1 {
@@ -58,41 +61,14 @@ fn serve<R: Serialize>(
         rlim_max: 0,
     };
     unsafe { libc::setrlimit(libc::RLIMIT_CORE, &no_core) };
-    if let Some(growth_mib) = growth_mib {
-        limit_address_growth(growth_mib)?;
-    }
     // This is the sole thread in the child, before any Rayon initialization.
-    std::env::set_var("RAYON_NUM_THREADS", "1");
+    rayon::ThreadPoolBuilder::new()
+        .num_threads(1)
+        .use_current_thread()
+        .build_global()?;
     let mut socket = BufReader::new(socket);
     while let Some(index) = receive::<usize>(&mut socket)? {
-        send(socket.get_ref(), &run(index)?)?;
-    }
-    Ok(())
-}
-
-// Charge allocations above the inherited mapping separately from the shared
-// export. This is a virtual address ceiling, not a private RSS measurement.
-fn limit_address_growth(growth_mib: u64) -> Result<()> {
-    let status = fs::read_to_string("/proc/self/status")?;
-    let inherited_kib = status
-        .lines()
-        .find_map(|line| line.strip_prefix("VmSize:"))
-        .and_then(|value| value.trim().strip_suffix(" kB"))
-        .ok_or_eyre("missing worker VmSize")?
-        .parse::<u64>()?;
-    let ceiling = inherited_kib
-        .saturating_mul(1024)
-        .saturating_add(growth_mib.saturating_mul(1 << 20));
-    let mut limit = libc::rlimit {
-        rlim_cur: 0,
-        rlim_max: 0,
-    };
-    if unsafe { libc::getrlimit(libc::RLIMIT_AS, &mut limit) } != 0 {
-        return Err(io::Error::last_os_error().into());
-    }
-    limit.rlim_cur = limit.rlim_cur.min(ceiling as libc::rlim_t);
-    if unsafe { libc::setrlimit(libc::RLIMIT_AS, &limit) } != 0 {
-        return Err(io::Error::last_os_error().into());
+        send(socket.get_ref(), &run(index, socket.get_ref())?)?;
     }
     Ok(())
 }
@@ -142,31 +118,45 @@ impl Worker {
             .map_or_else(|| format!("slot {slot}"), |pid| pid.to_string());
         self.bridge = Some(thread::Builder::new().spawn(move || {
             for index in tasks {
-                let exchange = || -> Result<R> {
+                let mut exchange = || -> Result<()> {
                     send(socket.get_ref(), &index).wrap_err("sending request")?;
-                    let reply: R =
-                        receive(&mut socket)?.ok_or_eyre("worker exited without a reply")?;
-                    ensure!(
-                        reply.index() == index,
-                        "returned unit {} instead of {index}",
-                        reply.index()
-                    );
-                    Ok(reply)
+                    let mut progress = false;
+                    loop {
+                        let reply: R =
+                            receive(&mut socket)?.ok_or_eyre("worker exited without a reply")?;
+                        ensure!(
+                            reply.index() == index,
+                            "returned unit {} instead of {index}",
+                            reply.index()
+                        );
+                        let terminal = reply.terminal();
+                        ensure!(terminal || !progress, "duplicate worker progress frame");
+                        if complete
+                            .send(Completion {
+                                slot,
+                                index,
+                                end: Instant::now(),
+                                reply: Ok(reply),
+                            })
+                            .is_err()
+                            || terminal
+                        {
+                            return Ok(());
+                        }
+                        progress = true;
+                    }
                 };
-                let reply = std::panic::catch_unwind(std::panic::AssertUnwindSafe(exchange))
-                    .unwrap_or_else(|_| Err(eyre!("worker I/O bridge panicked")))
-                    .wrap_err_with(|| format!("{label} worker {worker} failed job {index}"));
-                let failed = reply.is_err();
-                if complete
-                    .send(Completion {
+                let exchange =
+                    std::panic::catch_unwind(std::panic::AssertUnwindSafe(&mut exchange))
+                        .unwrap_or_else(|_| Err(eyre!("worker I/O bridge panicked")))
+                        .wrap_err_with(|| format!("{label} worker {worker} failed job {index}"));
+                if let Err(error) = exchange {
+                    let _ = complete.send(Completion {
                         slot,
                         index,
                         end: Instant::now(),
-                        reply,
-                    })
-                    .is_err()
-                    || failed
-                {
+                        reply: Err(error),
+                    });
                     break;
                 }
             }
@@ -213,8 +203,15 @@ impl<R: IndexedReply> ProcessPool<R> {
     pub(super) fn start(
         label: &'static str,
         count: usize,
-        growth_mib: Option<u64>,
         mut run: impl FnMut(usize) -> Result<R>,
+    ) -> Result<Self> {
+        Self::start_streaming(label, count, |index, _| run(index))
+    }
+
+    pub(super) fn start_streaming(
+        label: &'static str,
+        count: usize,
+        mut run: impl FnMut(usize, &UnixStream) -> Result<R>,
     ) -> Result<Self> {
         ensure!(single_threaded(), "cannot verify a single-threaded loader");
         // Retain wait statuses even when the launcher ignored SIGCHLD.
@@ -241,7 +238,7 @@ impl<R: IndexedReply> ProcessPool<R> {
                     unsafe { libc::dup2(sink.as_raw_fd(), libc::STDERR_FILENO) };
                 }
                 let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    serve(parent, child, &mut run, growth_mib)
+                    serve(parent, child, &mut run)
                 }));
                 if let Ok(Err(err)) = &result {
                     let _ = writeln!(io::stderr().lock(), "{label} worker: {err:#}");
