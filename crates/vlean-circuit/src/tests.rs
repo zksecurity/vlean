@@ -1,4 +1,5 @@
 mod adversarial;
+mod bounded_maximum;
 mod groups;
 mod judgment_boundary;
 mod natural_mutations;

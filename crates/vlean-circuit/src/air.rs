@@ -557,30 +557,32 @@ impl Spec {
     }
 
     pub fn max(&mut self, gate: &E, a: E, b: E, out: E) {
-        let choose_a = self.push(Column::Smaller(b.clone(), a.clone() + c(1)));
-        self.boolean(gate.clone(), choose_a.clone());
-        let left = self.and(gate.clone(), choose_a.clone());
-        let right = self.and(gate.clone(), c(1) - choose_a);
-        self.le(&left, b.clone(), a.clone());
-        self.le(&right, a.clone(), b.clone());
-        self.eq(left, out.clone(), a);
-        self.eq(right, out, b);
+        let largest = self.maximum(gate, a, b);
+        self.eq(gate.clone(), out, largest);
     }
 
-    /// `out` is `a` when `ka >= kb` and `b` when `ka < kb`. Both keys must be range-checked
-    /// values (section 12, item 6 of `DESIGN.md`); the choice is a witness bit.
+    /// For bounded keys select a on ties. The strict branch checks kb - ka - 1.
     pub fn max_by(&mut self, gate: &E, ka: E, kb: E, a: E, b: E, out: E) {
         let choose_a = self.push(Column::Smaller(kb.clone(), ka.clone() + c(1)));
         self.boolean(gate.clone(), choose_a.clone());
-        let left = self.and(gate.clone(), choose_a.clone());
-        let right = self.and(gate.clone(), c(1) - choose_a);
-        self.le(&left, kb.clone(), ka.clone());
-        self.lt(&right, ka, kb);
-        self.eq(left, out.clone(), a);
-        self.eq(right, out, b);
+        let diff = ka - kb;
+        let product = self.and(choose_a.clone(), diff.clone());
+        self.range(gate, product.scale(2) - diff - (c(1) - choose_a.clone()));
+        self.polynomial(Row::Every, gate.clone(), choose_a, a - b.clone(), out - b);
     }
 
+    /// Integer maximum of two 28-bit operands. Consume the result only under this gate.
     pub fn maximum(&mut self, gate: &E, a: E, b: E) -> E {
+        let choose_a = self.push(Column::Smaller(b.clone(), a.clone() + c(1)));
+        self.boolean(gate.clone(), choose_a.clone());
+        let diff = a - b.clone();
+        let product = self.and(choose_a, diff.clone());
+        self.range(gate, product.clone().scale(2) - diff);
+        b + product
+    }
+
+    /// Keep the two-branch encoding for product-step, whose nu + 1 may reach 2^28.
+    pub fn product_step_maximum(&mut self, gate: &E, a: E, b: E) -> E {
         let choose_a = self.push(Column::Smaller(b.clone(), a.clone() + c(1)));
         self.boolean(gate.clone(), choose_a.clone());
         let left = self.and(gate.clone(), choose_a);

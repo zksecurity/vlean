@@ -95,8 +95,8 @@ impl Rule<'_> {
                         Bus::NatProductPrefix,
                         [a.clone(), b.clone(), i.clone() + c(1), u.clone()],
                     );
-                    let first = self.s.maximum(&self.g, nu + c(1), nb);
-                    let end = self.s.maximum(&self.g, first, nv);
+                    let first = self.s.product_step_maximum(&self.g, nu + c(1), nb);
+                    let end = self.s.product_step_maximum(&self.g, first, nv);
                     self.need(
                         Bus::NatProductInner,
                         [b.clone(), u, v.clone(), da, end, c(0)],
