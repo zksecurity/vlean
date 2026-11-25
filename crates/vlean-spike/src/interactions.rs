@@ -163,13 +163,25 @@ fn interaction_rows(
 
 /// Collects every interaction with `count_weight` 1 (a lookup) and non-zero count.
 pub fn collect_lookups(vk: &MultiStarkVerifyingKey<SC>, traces: &Traces) -> LookupCounts {
-    let mut counts = LookupCounts::default();
-    for (air_idx, trace) in traces.iter().enumerate() {
-        if let Some(trace) = trace {
-            count_table(vk, air_idx, trace, &mut counts);
-        }
-    }
-    counts
+    use openvm_stark_backend::p3_maybe_rayon::prelude::*;
+    traces
+        .par_iter()
+        .enumerate()
+        .filter_map(|(i, trace)| {
+            let trace = trace.as_ref()?;
+            let mut counts = LookupCounts::default();
+            count_table(vk, i, trace, &mut counts);
+            Some(counts)
+        })
+        .reduce(LookupCounts::default, |mut a, mut b| {
+            if a.len() < b.len() {
+                std::mem::swap(&mut a, &mut b);
+            }
+            for (key, count) in b {
+                *a.entry(key).or_default() += count;
+            }
+            a
+        })
 }
 
 /// Add this table's lookup requests to an existing multiset.

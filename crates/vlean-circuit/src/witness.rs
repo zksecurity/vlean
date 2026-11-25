@@ -1263,11 +1263,13 @@ impl Witness {
     }
 
     fn collect(&self, circuit: &KernelCircuit) -> Traces {
-        [None, None]
-            .into_iter()
-            .chain(circuit.tables.iter().map(|table| self.table_trace(table)))
-            .chain([None])
-            .collect()
+        use openvm_stark_backend::p3_maybe_rayon::prelude::*;
+        let mut traces = vec![None; circuit.tables.len() + 3];
+        traces[2..2 + circuit.tables.len()]
+            .par_iter_mut()
+            .zip(&circuit.tables)
+            .for_each(|(trace, table)| *trace = self.table_trace(table));
+        traces
     }
 }
 

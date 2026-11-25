@@ -320,3 +320,4 @@ both public commitments on each input.
 | Reuse the common interior padding witness row | 0.945 / 5.825 | 0.888 / 5.667 | Keep |
 | Hash lookup messages with FxHash | 0.888 / 5.667 | 0.745 / 4.896 | Keep |
 | Reuse message buffers for lookup hits and provider probes | 0.745 / 4.896 | 0.753 / 4.793 | Drop |
+| Build independent kernel tables and count lookups in parallel | 0.745 / 4.896 | 0.655 / 3.856 | Keep |
