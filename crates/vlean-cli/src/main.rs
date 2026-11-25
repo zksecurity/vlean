@@ -12,7 +12,7 @@ use vlean_verify::wire::{self, Hex, Options};
 #[command(
     name = "vlean",
     version,
-    about = "Open and verify succinct proofs of Lean declarations"
+    about = "Hash Lean declarations and open and verify succinct proofs"
 )]
 struct Cli {
     /// Print a single JSON result on stdout.
@@ -23,6 +23,25 @@ struct Cli {
 }
 #[derive(Subcommand)]
 enum Command {
+    /// Compute a declaration address from a kernel export or a Lake module.
+    Hash {
+        /// Dot-separated components. Decimal digits denote a numeric component. Use «a.b» or «123» for a literal string component.
+        name: vlean_verify::ExportName,
+        /// Read this kernel export.
+        #[arg(
+            long,
+            value_name = "FILE",
+            conflicts_with = "module",
+            required_unless_present = "module"
+        )]
+        export: Option<PathBuf>,
+        /// Build and export this module in the project toolchain.
+        #[arg(long, value_name = "MOD", required_unless_present = "export")]
+        module: Option<String>,
+        /// Lake project directory (default: current directory).
+        #[arg(long, value_name = "DIR", requires = "module")]
+        project: Option<PathBuf>,
+    },
     /// Open declarations by display name, address or core digest, preserving selector order.
     Open {
         /// Publication containing the proof and newest declaration layer.
@@ -80,6 +99,7 @@ fn main() -> ExitCode {
     let cli = Cli::parse();
     let json = cli.json;
     let (prereq, verify) = match &cli.command {
+        Command::Hash { .. } => (Ok(()), false),
         Command::Open {
             publication, base, ..
         } => (inputs(std::iter::once(publication).chain(base)), false),
@@ -119,12 +139,42 @@ fn main() -> ExitCode {
                     }
                 )
             }
-            1.into()
+            if e.is::<vlean_cli::StartupError>() {
+                2.into()
+            } else {
+                1.into()
+            }
         }
     }
 }
 fn run(cli: Cli) -> Result<()> {
     match cli.command {
+        Command::Hash {
+            name,
+            export,
+            module,
+            project,
+        } => {
+            let data = if let Some(path) = export {
+                use eyre::WrapErr;
+                let file = File::open(&path)
+                    .wrap_err_with(|| path.display().to_string())
+                    .wrap_err(vlean_cli::StartupError)?;
+                vlean_verify::Export::read(std::io::BufReader::new(file))?
+            } else {
+                vlean_cli::export_module(
+                    project.as_deref().unwrap_or(Path::new(".")),
+                    module.as_deref().unwrap(),
+                    std::slice::from_ref(&name),
+                )?
+            };
+            let hashed = vlean_verify::DeclarationIndex::new(&data).hash(&name)?;
+            if cli.json {
+                println!("{}", serde_json::to_string(&hashed)?);
+            } else {
+                println!("{}", hashed.address);
+            }
+        }
         Command::Open {
             publication,
             selectors,

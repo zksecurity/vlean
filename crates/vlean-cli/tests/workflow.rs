@@ -169,6 +169,29 @@ fn phase_a_claims() -> Result<()> {
         )?,
         "useAxiom.vclaim\n"
     );
+    let mut sets = Vec::new();
+    for row in rows(&dir.join("phase-a.vlean"))? {
+        match row["k"].as_str() {
+            Some("set") => sets.push(row["axioms"].clone()),
+            Some("leaf") => {
+                let result = cli(
+                    &[
+                        "hash",
+                        row["name"].as_str().unwrap(),
+                        "--export",
+                        input.to_str().unwrap(),
+                        "--json",
+                    ],
+                    0,
+                )?;
+                let hash: Value = serde_json::from_str(&result)?;
+                assert_eq!(hash["address"], row["address"]);
+                assert_eq!(hash["info"], row["info"]);
+                assert_eq!(hash["axioms"], sets[row["set"].as_u64().unwrap() as usize]);
+            }
+            _ => {}
+        }
+    }
     let name = "useAxiom.vclaim";
     let e = p
         .manifest
@@ -543,5 +566,174 @@ fn strict_rejections(dir: &Path, export: &Path, claim: &str) -> Result<()> {
         )?;
         assert!(stderr.contains(reason), "{stderr}");
     }
+    Ok(())
+}
+
+#[test]
+fn hash_export() -> Result<()> {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean");
+    for (name, address) in [
+        (
+            "baseP",
+            "2a7f995b30aa5a75348f53796ddee7321cd2db943123d298463226445c806184",
+        ),
+        (
+            "useAxiom",
+            "0342a5b541cc228b2444ec0558d5741c06839b1d1ae58dc02827c6822687100c",
+        ),
+    ] {
+        assert_eq!(
+            invoke(&dir, &["hash", name, "--export", "PhaseA.ndjson"], 0)?,
+            format!("{address}\n")
+        );
+    }
+    for (name, path, code) in [
+        ("absent", "PhaseA.ndjson", 1),
+        ("baseP", "PhaseA.lean", 1),
+        ("baseP", "absent.ndjson", 2),
+    ] {
+        assert!(invoke(&dir, &["hash", name, "--export", path], code)?.is_empty());
+    }
+    Ok(())
+}
+
+#[test]
+fn hash_module() -> Result<()> {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/lean/ComparatorFixture");
+    let lake = |args: &[&str]| Command::new("lake").current_dir(&dir).args(args).output();
+    let ver = lake(&["--version"])
+        .map_err(|e| eyre::eyre!("module test requires lake and Lean 4.36.0: {e}"))?;
+    ensure!(
+        ver.status.success(),
+        "module test requires the fixture's Lean 4.36.0 toolchain: {}",
+        String::from_utf8_lossy(&ver.stderr)
+    );
+    let hash = |module| -> Result<Value> {
+        Ok(serde_json::from_str(&invoke(
+            &dir,
+            &["hash", "Example.answer", "--module", module, "--json"],
+            0,
+        )?)?)
+    };
+    let challenge = hash("Challenge")?;
+    let solution = hash("Solution")?;
+    let both = vlean_cli::export_module(
+        &dir,
+        "Challenge",
+        &["Example.answer".parse()?, "permitted".parse()?],
+    )?;
+    let mut index = vlean_verify::DeclarationIndex::new(&both);
+    assert_eq!(index.hash(&"permitted".parse()?)?.kind, "axiom");
+    assert_eq!(
+        serde_json::to_value(index.hash(&"Example.answer".parse()?)?)?,
+        challenge
+    );
+    assert_eq!(challenge["address"], solution["address"]);
+    assert_eq!(challenge["info"], solution["info"]);
+    let allowed: Value = serde_json::from_str(&invoke(
+        &dir,
+        &["hash", "permitted", "--module", "Solution", "--json"],
+        0,
+    )?)?;
+    assert_eq!(solution["axioms"], json!([allowed["address"]]));
+    assert_ne!(solution["axioms"], challenge["axioms"]);
+    assert!(challenge["axioms"].is_array());
+
+    let prefix = lake(&["env", "lean", "--print-prefix"])?;
+    let exporter = Path::new(std::str::from_utf8(&prefix.stdout)?.trim()).join("bin/leanexport");
+    let data = lake(&[
+        "env",
+        exporter.to_str().unwrap(),
+        "Challenge",
+        "--",
+        "Example.answer",
+        "permitted",
+    ])?;
+    ensure!(
+        data.status.success(),
+        "Lean 4.36.0 bundled leanexport required: {}",
+        String::from_utf8_lossy(&data.stderr)
+    );
+    let path = dir
+        .join("../../../target/cli/step2")
+        .join(format!("challenge-{}.ndjson", std::process::id()));
+    fs::create_dir_all(path.parent().unwrap())?;
+    fs::write(&path, data.stdout)?;
+    assert_eq!(
+        challenge,
+        serde_json::from_str::<Value>(&invoke(
+            &dir,
+            &[
+                "hash",
+                "Example.answer",
+                "--export",
+                path.to_str().unwrap(),
+                "--json"
+            ],
+            0
+        )?)?
+    );
+    assert!(invoke(
+        &dir,
+        &["hash", "Example.answer", "--module", "NoSuchModule"],
+        1
+    )?
+    .is_empty());
+    Ok(())
+}
+
+#[test]
+fn hash_rejections() -> Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()?;
+    let dir = root.join(format!(
+        "target/cli/step2/rejections-{}",
+        std::process::id()
+    ));
+    fs::create_dir_all(&dir)?;
+    let source = include_str!("../../../tests/lean/PhaseA.ndjson");
+    fs::write(
+        dir.join("unsafe.ndjson"),
+        source.replace("\"isUnsafe\":false", "\"isUnsafe\":true"),
+    )?;
+    assert!(invoke(&dir, &["hash", "baseP", "--export", "unsafe.ndjson"], 1)?.is_empty());
+    let test_module = |expected| -> Result<()> {
+        let output = Command::new(env!("CARGO_BIN_EXE_vlean"))
+            .current_dir(&dir)
+            .env("PATH", &dir)
+            .args(["hash", "test", "--module", "Test"])
+            .output()?;
+        assert_eq!(
+            output.status.code(),
+            Some(expected),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(output.stdout.is_empty());
+        Ok(())
+    };
+    test_module(2)?; // Missing Lake.
+    let lake = dir.join("lake");
+    fs::write(
+        &lake,
+        r#"#!/bin/sh
+case "$1:$2" in
+  build:*) exit 0 ;;
+  env:lean) pwd ;;
+  *) exit 1 ;;
+esac
+"#,
+    )?;
+    fs::set_permissions(&lake, fs::Permissions::from_mode(0o755))?;
+    test_module(2)?; // Lake succeeded but its toolchain has no exporter.
+    fs::create_dir(dir.join("bin"))?;
+    fs::write(dir.join("bin/leanexport"), "#!/bin/sh\nexit 1\n")?;
+    fs::set_permissions(
+        dir.join("bin/leanexport"),
+        fs::Permissions::from_mode(0o755),
+    )?;
+    test_module(1)?;
     Ok(())
 }
