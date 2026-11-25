@@ -15,13 +15,21 @@ use vlean_spike::interactions::eval_all;
 #[test]
 fn shared_binary_store_gadgets_reject_bad_cells_for_each_kind() {
     let m = Mutations::new();
-    let mut traces = m.honest(&emit(string::SOURCE, &["stringRightAlias"]));
+    let mut traces = m.honest(&emit(string::SOURCE, &["stringRightAlias", "stringIota"]));
     let (air, _) = m.circuit.locate("expression-2").unwrap();
     let crate::Table::Single(spec) = &m.circuit.tables[air - 2] else {
         unreachable!()
     };
     let kind_col = spec.input_column("kind").unwrap();
     let dag = &m.vk.inner.per_air[air].symbolic_constraints;
+    assert_eq!(
+        (
+            spec.width(),
+            dag.interactions.len(),
+            dag.constraints.constraint_idx.len()
+        ),
+        (156, 39, 79)
+    );
     let union = dag
         .interactions
         .iter()
@@ -55,14 +63,20 @@ fn shared_binary_store_gadgets_reject_bad_cells_for_each_kind() {
     let decrement = zero + 2;
     let width = spec.width();
     let column_of = |key| spec.input_column(key).unwrap();
-    for kind in [APP, LAM, PI] {
+    for (kind, open_body) in [
+        (APP, None),
+        (LAM, Some(true)),
+        (LAM, Some(false)),
+        (PI, Some(true)),
+        (PI, Some(false)),
+    ] {
         let original = &traces[air].as_ref().unwrap().matrix.values;
         let (r, row) = original
             .chunks_exact(width)
             .enumerate()
             .filter(|(_, row)| row[0] == F::ONE && row[kind_col] == F::from_u32(kind))
-            .max_by_key(|(_, row)| row[b + 4].as_canonical_u32())
-            .expect("fixture contains every binary constructor");
+            .find(|(_, row)| open_body.is_none_or(|open| open == (row[b + 4] != F::ZERO)))
+            .unwrap_or_else(|| panic!("fixture needs kind {kind} with open body {open_body:?}"));
         let row = row.to_vec();
         let eval = |row: &[F]| eval_all(&dag.constraints.nodes, row, row, &[], false, false);
         let values = eval(&row);
