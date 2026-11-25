@@ -942,8 +942,10 @@ checks a − b when q = 1 and b − a when q = 0. A negative difference wraps
 outside the allowed range in BabyBear, so either choice gives the larger operand,
 including at a tie. This argument holds only when the gadget's gate is active.
 Every caller must establish the operand bounds and consume the result under that
-gate. Product-step uses a separate maximum with a gated order check on each
-branch because its operands can reach 2^28 (section 13, question 17).
+gate. Both product-step maxima retain a gated order check on each branch. For
+either boolean choice, 2t − (a − b) equals the corresponding branch difference
+as a polynomial identity for all field operands. The single check is therefore
+equally sound for these maxima (section 13, question 17).
 
 A rule may reuse a store record only within its own row and only for the same
 bus, payload width, gate and identifier polynomial. Equality of witness IDs
@@ -3472,9 +3474,9 @@ interpreted declaration-only assumption tree.
     exceptions (section 11.3); they preserve the catalogue, acceptance and
     keys. Owner confirmation of the long-term preference remains open.
 17. **Product-step maxima.** The first comparison can receive a digit count plus
-    one equal to 2^28, and its result feeds the second. Since the single-check
-    form in §8.4 tests the same field difference on each branch even at this
-    boundary, is the saving on this cold rule worth a key change?
+    one equal to 2^28, and its result feeds the second. The equivalence in §8.4
+    also holds at this boundary. Is converting both maxima to the single-check
+    form on this cold rule worth a key change?
     [Gadget analysis](docs/reports/proof-optimization/README.md#reviews-and-equivalence-checks)
 18. **Rule fusion.** Options include inlining `inst-skip` into `inst-app`,
     fusing `red-app` with the first premise of `red-trans`, and placing a fresh
