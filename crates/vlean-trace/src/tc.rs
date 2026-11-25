@@ -2342,3 +2342,18 @@ mod string_tests {
         assert!(tc.inductive_reduce_rec(rec, None).unwrap().is_some());
     }
 }
+
+#[cfg(test)]
+mod numeral_tests {
+    use super::*;
+
+    #[test]
+    fn literal_expansion_refuses_a_successor_one_word_over_budget() {
+        let source = include_bytes!("../../../tests/lean/LiteralAdmission.ndjson");
+        let (mut env, _) = crate::env::load(&source[..]).unwrap();
+        let mut tc = TypeChecker::new(&mut env, Options::default());
+        let lit = tc.st().nat_lit(BigUint::from(1u32) << (8 * NAT_MAX_BYTES));
+        let error = tc.nat_lit_to_constructor(lit).unwrap_err();
+        assert_eq!(error.to_string(), "Nat literal too large");
+    }
+}

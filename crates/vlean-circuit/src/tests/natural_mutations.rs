@@ -154,7 +154,7 @@ fn product_chains_require_exact_endpoints_and_range_checked_witnesses() {
 /// here: the length and top digit determine the word count without materializing
 /// the 128 MiB tail. All header constraints and active range lookups are checked.
 #[test]
-fn literal_typing_and_successor_at_the_word_boundary() {
+fn literal_typing_and_reductions_at_the_word_boundary() {
     use crate::air::{Bus, Inputs, Records};
     use p3_matrix::dense::RowMajorMatrix;
     use vlean_spike::interactions::{assign_multiplicities, collect_lookups, eval_all, Trace};
@@ -164,13 +164,31 @@ fn literal_typing_and_successor_at_the_word_boundary() {
         unreachable!()
     };
     let bits = u64::from(hash::NAT_MAX_WORDS) * 64;
-    for (mode, field) in [
-        ("infer-nat", "e"),
-        ("check-nat", "e"),
-        ("red-nat-succ", "e"),
-        ("red-nat-succ-lit", "e_prime"),
+    let successors = literal_successor_certificate();
+    let binary = emit(
+        NAT_ARITHMETIC,
+        &[
+            "pinModZero",
+            "literalLand",
+            "pinDiv",
+            "pinGcdLeft",
+            "literalPow",
+            "literalShiftR",
+        ],
+    );
+    for (cert, mode, field) in [
+        (&successors, "infer-nat", "e"),
+        (&successors, "check-nat", "e"),
+        (&successors, "red-nat-succ", "e"),
+        (&successors, "red-nat-succ-lit", "e_prime"),
+        (&binary, "red-nat-mod-zero", "e_prime"),
+        (&binary, "red-nat-land", "e_prime"),
+        (&binary, "red-nat-div", "e_prime"),
+        (&binary, "red-nat-gcd-left", "e_prime"),
+        (&binary, "red-nat-pow", "e_prime"),
+        (&binary, "red-nat-shift-right", "e_prime"),
     ] {
-        let mut cert = literal_successor_certificate();
+        let mut cert = cert.clone();
         let mut row = cert
             .rules
             .iter()

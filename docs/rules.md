@@ -1165,7 +1165,7 @@ red-nat-zero   e = nat([])    e' = const(c, lnil)
                Address(c) = pinned Nat.zero    ConstType(c) = (0, t) @<r
                ==> Red(e, e') @r
 
-red-nat-succ   e = nat(ds)    pred = nat(ps)    one = nat([1])
+red-nat-succ   e = nat(ds)    W(e) ≤ 2^24    pred = nat(ps)    one = nat([1])
                head = const(c, lnil)    e' = app head pred
                Address(c) = pinned Nat.succ    ConstType(c) = (0, t) @<r
                NatAdd(pred, one, e, max(len(ps), 1, len(ds)), 0)
@@ -1179,7 +1179,7 @@ red-nat-beq-true, red-nat-beq-less, red-nat-beq-greater
 red-nat-sub, red-nat-sub-trunc
                e = app (app (const(c, lnil)) a) b    Address(c) = pinned Nat.sub
                ConstType(c) = (0,t) @<r    optional DefEq(a,A), DefEq(b,B) @<r
-               ordinary: B + e' = A    truncated: A + gap = B, gap > 0, e' = nat([])
+               W(e') ≤ 2^24    ordinary: B + e' = A    truncated: A + gap = B, gap > 0, e' = nat([])
 
 Every sum in these rules uses NatAdd over all three literal lengths, with zero
 initial and final carries. In B + e' = A, each carry is the borrow in A - B
@@ -1191,14 +1191,14 @@ red-nat-succ-lit
                e = app head a    head = const(c, lnil)
                Address(c) = pinned Nat.succ    ConstType(c) = (0, t) @<r
                optional DefEq(a, pred) @<r    one = nat([1])
-               pred and e' are canonical natural literals
+               pred and e' are canonical natural literals    W(e') ≤ 2^24
                NatAdd(pred, one, e', max(len(pred), 1, len(e')), 0)
                ==> Red(e, e') @r
 
 red-nat-add    e = app f b    f = app op a    op = const(c, lnil)
                Address(c) = the pinned address of Nat.add    ConstType(c) = (0, t) @<r   [2]
                Red(a, A) @<r (optional) [0]    Red(b, B) @<r (optional) [1]
-               kind(A) = kind(B) = kind(e') = nat    n = max(len(A), len(B), len(e'))
+               kind(A) = kind(B) = kind(e') = nat    W(e') ≤ 2^24    n = max(len(A), len(B), len(e'))
                NatAdd(A, B, e', n, 0)                                          ==>  Red(e, e') @r
 ```
 
@@ -1231,7 +1231,9 @@ W(X)=max(1,ceil(bit_length(X)/64)). Both successor directions require
 `NatBounded` on the successor literal (`e` in the expansion, `e′` in evaluation).
 Every binary Nat primitive with a numeric result requires `NatBounded(e′)`,
 which enforces W(e′) ≤ 2^24. Structural witnesses such as Bézout products can be larger.
-Lean checks input literal types and the actual results of successor, addition,
+Lean bounds a literal when inferring its type. Its literal-to-constructor expansion
+can rely on the literal already being bounded. K checks the expanded literal explicitly.
+Lean also bounds the actual results of successor, addition,
 subtraction and multiplication. Power and nonzero left shift use the count and
 size estimates below. Division, modulus, gcd, bitwise operations and right shift
 preserve the operand size bound. These guards apply when Lean evaluates the
