@@ -3,7 +3,7 @@ use serde::Deserialize;
 mod json;
 mod validation;
 pub use validation::Validation;
-#[derive(Deserialize, Default)]
+#[derive(Clone, Deserialize, Default)]
 #[serde(default)]
 pub struct Line {
     #[serde(rename = "in")]
@@ -41,34 +41,34 @@ pub struct Line {
     pub meta: Option<serde_json::Value>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 pub struct StrPart {
     pub pre: u32,
     pub str: String,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 pub struct NumPart {
     pub pre: u32,
     pub i: serde_json::Number,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 pub struct ConstPart {
     pub name: u32,
     pub us: Vec<u32>,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 pub struct AppPart {
     #[serde(rename = "fn")]
     pub f: u32,
     pub arg: u32,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 pub struct BinderPart {
     #[serde(rename = "type")]
     pub ty: u32,
     pub body: u32,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 pub struct LetPart {
     #[serde(default)]
     pub nondep: bool,
@@ -77,7 +77,7 @@ pub struct LetPart {
     pub value: u32,
     pub body: u32,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 pub struct ProjPart {
     #[serde(rename = "typeName")]
     pub type_name: u32,
@@ -85,11 +85,11 @@ pub struct ProjPart {
     #[serde(rename = "struct")]
     pub e: u32,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 pub struct MDataPart {
     pub expr: u32,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AxiomDecl {
     pub name: u32,
@@ -121,7 +121,7 @@ fn parse_hints<'de, D: serde::Deserializer<'de>>(de: D) -> std::result::Result<H
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DefDecl {
     pub name: u32,
@@ -133,7 +133,7 @@ pub struct DefDecl {
     #[serde(deserialize_with = "parse_hints")]
     pub hints: Hints,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ThmDecl {
     pub name: u32,
@@ -142,7 +142,7 @@ pub struct ThmDecl {
     pub ty: u32,
     pub value: u32,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OpaqueDecl {
     pub name: u32,
@@ -152,7 +152,7 @@ pub struct OpaqueDecl {
     pub value: u32,
     pub is_unsafe: bool,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct QuotDecl {
     pub name: u32,
@@ -161,13 +161,13 @@ pub struct QuotDecl {
     pub ty: u32,
     pub kind: String,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 pub struct InductiveDecl {
     pub types: Vec<IndVal>,
     pub ctors: Vec<CtorVal>,
     pub recs: Vec<RecVal>,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct IndVal {
     pub name: u32,
@@ -182,7 +182,7 @@ pub struct IndVal {
     pub is_rec: bool,
     pub is_unsafe: bool,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CtorVal {
     pub level_params: Vec<u32>,
@@ -195,7 +195,7 @@ pub struct CtorVal {
     pub num_params: u64,
     pub num_fields: u64,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RecVal {
     pub is_unsafe: bool,
@@ -211,7 +211,7 @@ pub struct RecVal {
     pub k: bool,
     pub all: Vec<u32>,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 pub struct RuleVal {
     pub ctor: u32,
     pub nfields: u64,

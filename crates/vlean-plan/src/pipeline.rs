@@ -1,4 +1,4 @@
-//! Sequential proof jobs. Only a job that passes native validation reaches its artifact path.
+//! Bounded proof workers. Only a job that passes native validation reaches its artifact path.
 use crate::{
     select::{core, Source},
     tree::{digest, Arena},
@@ -326,6 +326,32 @@ fn check_source(src: &Source, p: &Plan, i: usize) -> Result<()> {
     }
 }
 
+fn make_certificate(src: &mut Source, p: &Plan, run: &Path, i: usize, dest: &Path) -> Result<bool> {
+    let batch = &p.batches[i];
+    check_source(src, p, i)?;
+    if dest.exists() && read_cert(dest).and_then(|c| check_cert(p, i, &c)).is_ok() {
+        return Ok(false);
+    }
+    let cert = if let Some(piece) = p.pieces.get(&i) {
+        match &piece.certificate {
+            Some(c) => c.clone(),
+            None => read_cert(&run.join("pieces").join(format!("{i}.bin")))?,
+        }
+    } else {
+        src.emit(&batch.indices, p.budget.recording_limit())?
+    };
+    check_cert(p, i, &cert)?;
+    publish(dest, |w| Ok(cert.write(w, Format::Bincode)?))?;
+    Ok(true)
+}
+
+fn uses_plan_memory(stage: &str) -> bool {
+    matches!(
+        stage,
+        "kernel" | "certificate" | "certificates" | "piece-certificates"
+    )
+}
+
 fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
     let plan = load(run)?;
     let p = &plan;
@@ -345,25 +371,7 @@ fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
     }
     let dest = path(p, run, stage, i)?;
     match stage {
-        "certificate" => {
-            let mut src = Source::new(input)?;
-            let batch = &p.batches[i];
-            check_source(&src, p, i)?;
-            if dest.exists() && read_cert(&dest).and_then(|c| check_cert(p, i, &c)).is_ok() {
-                return Ok(false);
-            }
-            let cert = if let Some(piece) = p.pieces.get(&i) {
-                match &piece.certificate {
-                    Some(c) => c.clone(),
-                    None => read_cert(&run.join("pieces").join(format!("{i}.bin")))?,
-                }
-            } else {
-                src.emit(&batch.indices, p.budget.recording_limit())?
-            };
-            check_cert(p, i, &cert)?;
-            publish(&dest, |w| Ok(cert.write(w, Format::Bincode)?))?;
-            Ok(true)
-        }
+        "certificate" => make_certificate(&mut Source::new(input)?, p, run, i, &dest),
         "kernel" => {
             let k = vlean_circuit::KernelCircuit::new();
             let e = Engine::new(app_params_with_100_bits_security(24));
@@ -392,8 +400,12 @@ fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
                     // A large split plan embeds all other piece stores. Once
                     // this statement is checked, K only needs its own traces.
                     drop(plan);
-                    let ts = k.traces(&cert, &vk)?;
-                    drop(cert);
+                    let start = Instant::now();
+                    let ts = k.traces_owned(cert, &vk)?;
+                    if std::env::var_os("VLEAN_TRACE_TIMINGS").is_some() {
+                        println!("{}", serde_json::json!({"stage":"kernel_trace","index":i,
+                            "trace_seconds":start.elapsed().as_secs_f64()}));
+                    }
                     let cells = ts
                         .iter()
                         .flatten()
@@ -404,7 +416,7 @@ fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
                             "K memory preflight failed: {recovery} in this run directory, then run again"
                         )
                     })?;
-                    vlean_spike::kernel::circuit::prove(&e, &pk, &ts)
+                    vlean_spike::kernel::circuit::prove_owned(&e, &pk, ts)
                 },
             )
         }
@@ -436,15 +448,11 @@ fn worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<bool> {
                         let node = &p.nodes[j];
                         let stage = if node.layer == 0 { "link" } else { "join" };
                         let k = match node.layer {
-                            0 => {
-                                let (_, vk) = vlean_circuit::KernelCircuit::new()
-                                    .keygen(&Engine::new(app_params_with_100_bits_security(24)));
-                                vlean_link::LinkProver::new(Arc::new(vk))?.pk.get_vk()
-                            }
-                            1 => first.proving_key().get_vk(),
-                            _ => recursive.proving_key().get_vk(),
+                            0 => first.child_vk(0)?,
+                            1 => recursive.child_vk(1)?,
+                            _ => recursive.child_vk(2)?,
                         };
-                        proof(&k, &path(p, run, stage, node.batch.unwrap_or(j))?)
+                        proof(k, &path(p, run, stage, node.batch.unwrap_or(j))?)
                     })
                     .collect::<Result<Vec<_>>>()?;
                 if let Some(prune) = p.prunes.get(&i) {
@@ -557,6 +565,107 @@ fn validate_plan(plan: &Plan) -> Result<()> {
     }
     Ok(())
 }
+// A failed shared worker may already have published a prefix. The ordinary
+// worker validates those files and only records missing or invalid batches.
+fn ordinary_certificates(
+    count: usize,
+    mut job: impl FnMut(&str, usize) -> Result<()>,
+) -> Result<()> {
+    if count > 1 {
+        match job("certificates", 0) {
+            Ok(()) => return Ok(()),
+            Err(error) => eprintln!("retrying certificates in per-batch scopes after {error:#}"),
+        }
+    }
+    for i in 0..count {
+        job("certificate", i)?;
+    }
+    Ok(())
+}
+// systemd enforces this aggregate limit on every child scope, even across
+// concurrent runs or a launcher restart. Individuals still have their own caps.
+fn worker_slice() -> Result<Option<(String, u64)>> {
+    let Some(name) = std::env::var_os("VLEAN_WORKER_SLICE") else {
+        return Ok(None);
+    };
+    let name = name
+        .into_string()
+        .map_err(|_| eyre!("invalid worker slice name"))?;
+    ensure!(
+        name.ends_with(".slice") && !name.starts_with('-') && !name.contains('/'),
+        "expected a systemd slice unit name"
+    );
+    let info = Command::new("systemctl")
+        .args(["show", "--property=MemoryMax", "--value", "--", &name])
+        .output()?;
+    ensure!(info.status.success(), "cannot inspect worker slice {name}");
+    let bytes: u64 = std::str::from_utf8(&info.stdout)?
+        .trim()
+        .parse()
+        .wrap_err("worker slice requires a finite MemoryMax")?;
+    Ok(Some((name, bytes >> 20)))
+}
+
+/// First-layer joins with only link children can all start after the link barrier.
+fn ready_first_layer(plan: &Plan, index: usize) -> bool {
+    let node = &plan.nodes[index];
+    node.layer == 1
+        && node
+            .children
+            .iter()
+            .all(|&child| plan.nodes[child].layer == 0)
+}
+
+/// Drain both scopes before releasing the run lock, including on either error.
+fn paired_jobs(
+    items: &[usize],
+    pair_threads: Option<usize>,
+    job: impl Fn(usize, Option<usize>) -> Result<()> + Sync,
+) -> Result<()> {
+    if let Some(threads) = pair_threads {
+        let mut pairs = items.chunks_exact(2);
+        for pair in &mut pairs {
+            std::thread::scope(|scope| {
+                let left = scope.spawn(|| job(pair[0], Some(threads / 2)));
+                let right = job(pair[1], Some(threads - threads / 2));
+                let left = left
+                    .join()
+                    .unwrap_or_else(|_| Err(eyre!("proof worker launcher panicked")));
+                match (left, right) {
+                    (Err(left), Err(right)) => {
+                        Err(eyre!("both workers failed: {left:#}; {right:#}"))
+                    }
+                    (left, right) => left.and(right),
+                }
+            })?;
+        }
+        for &i in pairs.remainder() {
+            job(i, None)?;
+        }
+    } else {
+        for &i in items {
+            job(i, None)?;
+        }
+    }
+    Ok(())
+}
+
+// Stay below the last measured kernel gain at 67.6M padded cells; the hint slows proofs at 88.1M.
+const HUGE_PAGE_KERNEL_LIMIT_MIB: u64 = 8704;
+
+fn request_huge_pages(
+    kind: &str,
+    batch_mib: Option<u64>,
+    caller_tunables: Option<&std::ffi::OsStr>,
+) -> bool {
+    caller_tunables.is_none()
+        && match kind {
+            "kernel" => matches!(batch_mib, Some(1..=HUGE_PAGE_KERNEL_LIMIT_MIB)),
+            "link" | "join" | "final" => true,
+            _ => false,
+        }
+}
+
 pub fn execute(bin: &Path, input: &Path, run: &Path) -> Result<()> {
     let _lock = lock_run(run)?;
     let plan = load(run)?;
@@ -565,20 +674,54 @@ pub fn execute(bin: &Path, input: &Path, run: &Path) -> Result<()> {
     publish(&run.join("manifest.json"), |w| {
         Ok(serde_json::to_writer(w, &plan.manifest)?)
     })?;
-    let job = |kind: &str, i: usize| -> Result<()> {
-        let status = Command::new("systemd-run")
+    let slice = worker_slice()?;
+    let machine = slice.as_ref().map(|(_, mib)| *mib);
+    let scope_mib = |kind: &str| {
+        if uses_plan_memory(kind) {
+            plan.budget.memory_mib
+        } else {
+            10240
+        }
+    };
+    let threads = std::env::var("RAYON_NUM_THREADS")
+        .ok()
+        .and_then(|s| s.parse::<usize>().ok())
+        .filter(|&n| n > 0)
+        .unwrap_or_else(|| std::thread::available_parallelism().map_or(1, usize::from));
+    let pair_threads = |kind: &str| {
+        machine
+            .filter(|&m| scope_mib(kind) <= m / 2 && threads >= 2)
+            .map(|_| threads)
+    };
+    let launch = |kind: &str, i: usize, threads: Option<usize>| -> Result<()> {
+        let mut scope = Command::new("systemd-run");
+        if request_huge_pages(
+            kind,
+            plan.batches.get(i).map(|b| b.estimate_mib),
+            std::env::var_os("GLIBC_TUNABLES").as_deref(),
+        ) {
+            scope.env("GLIBC_TUNABLES", "glibc.malloc.hugetlb=1");
+        }
+        if let Some((name, _)) = &slice {
+            scope.arg(format!("--slice={name}"));
+            // The worker inherits the locked file description on stdin. An
+            // interrupted launcher cannot leave workers racing a resumed run.
+            scope.stdin(std::process::Stdio::from(_lock.try_clone()?));
+        }
+        if let Some(threads) = threads {
+            scope.env("RAYON_NUM_THREADS", threads.to_string());
+        }
+        let limit = scope_mib(kind);
+        ensure!(
+            machine.is_none_or(|m| limit <= m),
+            "{kind} worker needs a {limit} MiB scope, exceeding the configured machine budget"
+        );
+        let status = scope
             .args([
                 "--scope",
                 "-q",
                 "-p",
-                &format!(
-                    "MemoryMax={}M",
-                    if matches!(kind, "kernel" | "certificate" | "piece-certificates") {
-                        plan.budget.memory_mib
-                    } else {
-                        10240
-                    }
-                ),
+                &format!("MemoryMax={limit}M"),
                 "-p",
                 "MemorySwapMax=0",
             ])
@@ -589,31 +732,49 @@ pub fn execute(bin: &Path, input: &Path, run: &Path) -> Result<()> {
             .arg(kind)
             .arg(i.to_string())
             .status()?;
-        if !status.success() && matches!(kind, "kernel" | "certificate" | "piece-certificates") {
+        if status.success() {
+            return Ok(());
+        }
+        if kind == "certificates" {
+            eyre::bail!("shared certificate job failed ({status})");
+        }
+        if uses_plan_memory(kind) {
             eyre::bail!("{kind} batch {i} failed ({status}). For a memory limit, {} in this run directory, then run again. Verified artifacts with matching statements can be reused", memory_recovery(&plan.batches[i]));
         }
-        ensure!(
-            status.success(),
+        eyre::bail!(
             "{kind} {i} failed ({status}), units {:?}",
             plan.batches.get(i).map(|b| &b.units)
-        );
-        Ok(())
+        )
     };
+    let job = |kind: &str, i| launch(kind, i, None);
     let spooled = |i| plan.pieces.get(&i).is_some_and(|p| p.certificate.is_none());
     if let Some(first) = (0..plan.batches.len()).find(|&i| spooled(i)) {
         job("piece-certificates", first)?;
     }
-    for i in (0..plan.batches.len()).filter(|&i| !spooled(i)) {
-        job("certificate", i)?;
-    }
-    for stage in ["kernel", "link"] {
-        for i in 0..plan.batches.len() {
-            job(stage, i)?
+    if plan.pieces.is_empty() {
+        ordinary_certificates(plan.batches.len(), job)?;
+    } else {
+        for i in (0..plan.batches.len()).filter(|&i| !spooled(i)) {
+            job("certificate", i)?;
         }
     }
+    let batches: Vec<_> = (0..plan.batches.len()).collect();
+    for stage in ["kernel", "link"] {
+        paired_jobs(&batches, pair_threads(stage), |i, threads| {
+            launch(stage, i, threads)
+        })?;
+    }
+    let first: Vec<_> = (0..plan.nodes.len())
+        .filter(|&i| ready_first_layer(&plan, i))
+        .collect();
+    if let Some(threads) = pair_threads("join") {
+        paired_jobs(&first, Some(threads), |i, threads| {
+            launch("join", i, threads)
+        })?;
+    }
     for (i, node) in plan.nodes.iter().enumerate() {
-        if node.layer != 0 {
-            job("join", i)?
+        if node.layer != 0 && (pair_threads("join").is_none() || !ready_first_layer(&plan, i)) {
+            job("join", i)?;
         }
     }
     job("final", plan.nodes.len() - 1)
@@ -628,7 +789,7 @@ pub fn timed_worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<(
     let limit = fs::read_to_string(dir.join("memory.max"))?;
     ensure!(
         limit.trim().parse::<u64>().is_ok_and(|n| n
-            <= if matches!(stage, "kernel" | "certificate" | "piece-certificates") {
+            <= if uses_plan_memory(stage) {
                 load(run).map_or(0, |p| p.budget.memory_mib.saturating_mul(1 << 20))
             } else {
                 10 << 30
@@ -636,15 +797,36 @@ pub fn timed_worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<(
             && fs::read_to_string(dir.join("memory.swap.max"))?.trim() == "0",
         "proof worker requires a swap-free scope within the stage budget"
     );
-    let start = Instant::now();
-    let created = worker(input, run, stage, i)?;
-    let peak = fs::read_to_string(dir.join("memory.peak"))?
-        .trim()
-        .parse::<u64>()?;
-    println!(
-        "{}",
-        serde_json::json!({"stage":stage,"index":i,"created":created,"seconds":start.elapsed().as_secs_f64(),"scope_peak_bytes":peak})
-    );
+    let mut start = Instant::now();
+    let mut report = |stage: &str, i: usize, created: bool| -> Result<()> {
+        let peak = fs::read_to_string(dir.join("memory.peak"))?
+            .trim()
+            .parse::<u64>()?;
+        println!(
+            "{}",
+            serde_json::json!({"stage":stage,"index":i,"created":created,"seconds":start.elapsed().as_secs_f64(),"scope_peak_bytes":peak})
+        );
+        start = Instant::now();
+        Ok(())
+    };
+    if stage == "certificates" {
+        let plan = load(run)?;
+        ensure!(
+            plan.pieces.is_empty(),
+            "expected ordinary certificate batches"
+        );
+        let mut source = Source::new(input)?;
+        for j in 0..plan.batches.len() {
+            let dest = path(&plan, run, "certificate", j)?;
+            let created =
+                make_certificate(&mut source, &plan, run, j, &dest).wrap_err_with(|| {
+                    format!("certificate batch {j}, units {:?}", plan.batches[j].units)
+                })?;
+            report("certificate", j, created)?;
+        }
+    } else {
+        report(stage, i, worker(input, run, stage, i)?)?;
+    }
     Ok(())
 }
 
@@ -652,6 +834,76 @@ pub fn timed_worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<(
 mod cut_plan {
     use super::*;
     use crate::{plan_selected, records, Budget, Selection};
+
+    #[test]
+    fn huge_page_hint_follows_worker_size_and_respects_the_caller() {
+        let limit = HUGE_PAGE_KERNEL_LIMIT_MIB;
+        for (kind, mib, hint) in [
+            ("kernel", Some(limit - 1), true),
+            ("kernel", Some(limit), true),
+            ("kernel", Some(limit + 1), false),
+            ("kernel", Some(0), false),
+            ("kernel", None, false),
+            ("link", Some(limit + 1), true),
+            ("join", None, true),
+            ("final", None, true),
+            ("certificate", Some(1), false),
+            ("certificates", Some(1), false),
+            ("piece-certificates", Some(1), false),
+        ] {
+            assert_eq!(request_huge_pages(kind, mib, None), hint);
+            for setting in ["", "glibc.malloc.hugetlb=0"] {
+                assert!(!request_huge_pages(kind, mib, Some(setting.as_ref())));
+            }
+        }
+    }
+
+    #[test]
+    fn paired_jobs_split_threads_and_drain_the_failed_pair() {
+        let attempts = std::sync::Mutex::new(Vec::new());
+        let error = paired_jobs(&[0, 1, 2], Some(7), |i, threads| {
+            attempts.lock().unwrap().push((i, threads));
+            ensure!(i != 0, "worker failed");
+            Ok(())
+        })
+        .unwrap_err();
+        let mut attempts = attempts.into_inner().unwrap();
+        attempts.sort();
+        assert_eq!(attempts, [(0, Some(3)), (1, Some(4))]);
+        assert_eq!(error.to_string(), "worker failed");
+    }
+
+    #[test]
+    fn both_worker_errors_reach_the_launcher() {
+        let error =
+            paired_jobs(&[2, 3], Some(2), |i, _| eyre::bail!("kernel batch {i}")).unwrap_err();
+        let message = error.to_string();
+        assert!(message.contains("kernel batch 2"));
+        assert!(message.contains("kernel batch 3"));
+    }
+
+    #[test]
+    fn shared_worker_failure_retries_batches_in_order_and_propagates_the_batch_error() {
+        let mut attempts = Vec::new();
+        let error = ordinary_certificates(3, |kind, i| {
+            attempts.push((kind.to_owned(), i));
+            ensure!(kind != "certificates", "scope exhausted");
+            ensure!(i != 2, "certificate batch 2 recovery hint");
+            Ok(())
+        })
+        .unwrap_err();
+        assert_eq!(
+            attempts,
+            [
+                ("certificates", 0),
+                ("certificate", 0),
+                ("certificate", 1),
+                ("certificate", 2)
+            ]
+            .map(|(s, i)| (s.to_owned(), i))
+        );
+        assert_eq!(error.to_string(), "certificate batch 2 recovery hint");
+    }
 
     #[test]
     fn check_piece_prefixes_and_prunes_among_neighbouring_batches() -> Result<()> {

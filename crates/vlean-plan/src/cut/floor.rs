@@ -136,7 +136,8 @@ pub fn mandatory_cost(source: &Certificate, costs: &KernelCosts) -> Result<serde
                 .ok_or_else(|| eyre::eyre!("unknown K table {name}"))?;
             *tables.entry(table).or_insert(0u64) += n;
         }
-        tables.insert(0, 65536);
+        tables.insert(vlean_circuit::RANGE16_AIR, 1 << 16);
+        tables.insert(vlean_circuit::RANGE12_AIR, 1 << 12);
         let cells = tables
             .into_iter()
             .map(|(t, n)| {

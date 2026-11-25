@@ -75,7 +75,7 @@ fn check(cert: &Certificate) -> Result<CheckedBatch, Error> {
                         || reason.contains("prior public declaration")
                         || reason.contains("carried type is open or out of scope")
                     {
-                        Some(Bus::Range)
+                        Some(Bus::Range12)
                     } else if reason.contains("missing exact judgment export provider") {
                         let kind = cert
                             .boundary
@@ -397,7 +397,7 @@ fn judgment_boundary_rebuilt_openings() {
             "mode" => Bus::BatchMode,
             "unselected fact" => Bus::Check,
             "closed digest" => Bus::ExprHash,
-            "wrong export rank" => Bus::Range,
+            "wrong export rank" => Bus::Range12,
             "wrong export position" => Bus::JudgmentExport,
             "leaf selects slot" => Bus::DeclarationExportOccurrence,
             _ => unreachable!(),
@@ -545,7 +545,7 @@ fn judgment_boundary_lvlleq_export_rank_must_be_positive() {
         &circuit,
         &vk,
         &traces,
-        Failure::Bus(Bus::Range),
+        Failure::Bus(Bus::Range12),
         "rank-zero LvlLeq re-export",
     );
 }
@@ -576,7 +576,7 @@ fn judgment_boundary_local_slot_rejected_with_zero_bounds() {
         &circuit,
         &vk,
         &traces,
-        Failure::Bus(Bus::Range),
+        Failure::Bus(Bus::Range12),
         "zero bounds above a local slot",
     );
 }

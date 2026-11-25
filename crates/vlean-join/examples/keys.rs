@@ -4,7 +4,7 @@ use openvm_stark_backend::{soundness::SoundnessCalculator, StarkEngine};
 use openvm_stark_sdk::config::app_params_with_100_bits_security;
 use openvm_verify_stark_host::pvs::VkCommit;
 use serde_json::json;
-use std::sync::Arc;
+use std::{collections::BTreeSet, sync::Arc};
 use vlean_spike::{Engine, F};
 fn main() -> Result<()> {
     let (_, vk) = vlean_circuit::KernelCircuit::new()
@@ -46,6 +46,17 @@ fn main() -> Result<()> {
             })
             .sum()
     };
+    let kernel_buses: BTreeSet<_> = vk
+        .inner
+        .per_air
+        .iter()
+        .flat_map(|air| {
+            air.symbolic_constraints
+                .interactions
+                .iter()
+                .map(|slot| slot.bus_index)
+        })
+        .collect();
     let l = link.pk.get_vk();
     let j0 = first.proving_key().get_vk();
     let j = recursive.proving_key().get_vk();
@@ -55,6 +66,7 @@ fn main() -> Result<()> {
         "L": pair(pins.link),
         "J0": pair(pins.join_for_link),
         "J": pair(pins.join_recursive),
+        "K_bus_count": kernel_buses.len(),
         "K_bits": terms(&vk),
         "L_bits": terms(&l),
         "J0_bits": terms(&j0),

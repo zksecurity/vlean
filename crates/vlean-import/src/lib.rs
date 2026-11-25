@@ -201,6 +201,11 @@ impl Import {
 
     pub fn line(&mut self, text: &str) -> Result<(), ImportError> {
         let l: Line = parse_line(text).map_err(|e| ImportError::Json(self.lines, e.to_string()))?;
+        self.parsed_line(l, text)
+    }
+
+    /// Apply an already decoded export record. The original text supplies error context.
+    pub fn parsed_line(&mut self, l: Line, text: &str) -> Result<(), ImportError> {
         let fmt = |m: &str| ImportError::Format(0, m.to_string());
         let recursor_indices = self.validation.observe(&l).map_err(fmt)?;
         if let Some(m) = l.meta {
@@ -311,7 +316,7 @@ impl Import {
         } else {
             return Err(fmt(&format!(
                 "unknown line: {}",
-                &text[..text.len().min(80)]
+                text.chars().take(80).collect::<String>()
             )));
         }
         Ok(())

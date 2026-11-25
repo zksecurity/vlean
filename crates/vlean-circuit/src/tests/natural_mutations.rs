@@ -280,7 +280,7 @@ fn literal_typing_and_reductions_at_the_word_boundary() {
                 matrix: RowMajorMatrix::new(row, header.width()),
                 public_values: vec![],
             });
-            let mut counts = HashMap::from([(key.clone(), demand)]);
+            let mut counts = [(key.clone(), demand)].into_iter().collect();
             assign_multiplicities(&m.vk, &mut traces, &mut counts);
             assert!(counts.is_empty());
             let row = &traces[air].as_ref().unwrap().matrix.values;
@@ -294,8 +294,12 @@ fn literal_typing_and_reductions_at_the_word_boundary() {
                 .count();
             assert_eq!(failed, extra as usize, "{mode}, {length} digits, top {top}");
             for lookup in &dag.interactions {
-                if lookup.bus_index == Bus::Range.index() && values[lookup.count] != F::ZERO {
-                    assert!(values[lookup.message[0]].as_canonical_u32() < 1 << 16);
+                if values[lookup.count] != F::ZERO {
+                    for (bus, bits) in [(Bus::Range, 16), (Bus::Range12, 12)] {
+                        if lookup.bus_index == bus.index() {
+                            assert!(values[lookup.message[0]].as_canonical_u32() < 1 << bits);
+                        }
+                    }
                 }
             }
         }

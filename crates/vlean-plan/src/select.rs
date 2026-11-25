@@ -205,9 +205,8 @@ impl Source {
         self.decls.len()
     }
     pub fn new(path: &Path) -> Result<Self> {
-        let read = || File::open(path).map(BufReader::new);
-        let mut s = Import::new();
-        s.read(read()?)?;
+        let (env, decls, mut s) =
+            env::load_with_import(BufReader::new(File::open(path)?)).map_err(eyre::Report::msg)?;
         ensure!(
             s.skipped.unresolved.is_empty(),
             "unresolved declaration address in export: {:?}",
@@ -223,7 +222,6 @@ impl Source {
         meta.axiom_sets = std::mem::take(&mut s.axiom_sets);
         meta.blocks = std::mem::take(&mut s.blocks);
         drop(s);
-        let (env, decls) = env::load(read()?).map_err(eyre::Report::msg)?;
         let boundary = Boundary::from_export(&env, &decls, &mut meta)?;
         ensure!(
             env.consts.is_empty(),
