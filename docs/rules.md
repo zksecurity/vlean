@@ -1,8 +1,7 @@
 # vlean rule catalog
 
-Status: 2026-11-19. The native reference checker (`crates/vlean-refcheck`) and the circuit
-(`crates/vlean-circuit`) implement this catalog; every rule of the inventory in section 14 has a
-display in sections 3 to 10. The rule DSL (phase D) will replace it as the source of truth.
+The native reference checker (`crates/vlean-refcheck`) and the circuit (`crates/vlean-circuit`)
+implement this catalog; every rule of the inventory in section 14 has a display in sections 3 to 10.
 
 The catalog covers the stores, structural relations, typing and definitional
 equality, simple and inductive admission, and the batch boundary. Reduction
@@ -26,7 +25,7 @@ rule-name
 - `e = app f a` in a premise is a lookup of `e`'s store entry; it also names the children.
   Attributes (`lbr(e)`, `fvb(e)`, `lpb(e)`, `len(a)`) come from the same entry.
 - `J(...) @<r` is a judgment premise whose rank is strictly below the conclusion's rank `r`.
-  Every judgment premise is of this form; the DSL adds the comparison.
+  Every judgment premise is of this form; the checkers add the comparison.
 - `F(...) @q` with `q < r` is a constant fact (`ConstType`, `ConstValue`, and for inductives
   `IndData`, `CtorData`, `RecData`, `RecK`) at admission rank `q`. Other ranked facts
   (`ProjCursor`, `EtaFields`, `OpenTele`, `FamilyHyps`, the nested facts, …) are premises like
@@ -43,8 +42,8 @@ rule-name
   `DefEq`; optional premises play its role.
 - Identifiers are compared, never contents. Two identifiers for one term are harmless (section 8.4).
 - **Subjects are closed.** Every expression field of a judgment message (`Check`, `Infer`, `Red`,
-  `DefEq`) has `lbr = 0`. The DSL enforces this on every row that provides a judgment fact, by a
-  lookup of the field's store entry with `lbr = 0`, so individual rule displays do not repeat it.
+  `DefEq`) has `lbr = 0`. Every row that provides a judgment fact enforces this by a lookup of
+  the field's store entry with `lbr = 0`, so individual rule displays do not repeat it.
   For example, `red-beta` cannot provide `Red(app (lam (sort 0) (bvar 0)) (bvar 0), bvar 0)`.
 - **Preconditions of structural relations** are enforced on every row that provides the fact,
   including shortcut rows: `Inst(e, s, k)` requires `lbr(s) = 0`; `LInst(e, us)` and
@@ -131,8 +130,6 @@ get-prev      a = snoc(p, tail)    i < len(p)    Get(p, i) = e    ==>  Get(a, i)
 lget-last     a = lsnoc(p, e)      i + 1 = len(a)                ==>  LGet(a, i) = e
 lget-prev     a = lsnoc(p, tail)   i < len(p)    LGet(p, i) = e   ==>  LGet(a, i) = e
 ```
-
-A lookup of entry `i` costs `len(a) - i` rows, memoised (decision 36).
 
 ### 3.2 Level substitution and instantiation
 
@@ -243,21 +240,18 @@ bldigest    D = BH(block, e), the block-relative digest of e                    
 ```
 
 Each is a total function computed by recursion on the store; the row's only side condition is
-that `D` equals the recomputed value. The circuit has no rows for these four names: it expands
-each into per-node digest AIRs whose lookups the other rules use directly (`ExprHash`,
-`LevelsHash`, `BlockHash`, and `BlockAxioms` buses). `H` has no case for `fvar` (declarations
+that `D` equals the recomputed value. The circuit has no rows for these four names: other rules
+look up the per-node digest buses (`ExprHash`, `LevelsHash`, `BlockHash`, `BlockAxioms`) directly. `H` has no case for `fvar` (declarations
 are closed; bound variables do hash). A constant hashes with the address of its slot (`Address`,
 provided by the slot's import or admission row). A projection hashes its owner's address, its
 field index, and its target's digest. Below, `H(e)` always means this normal-mode digest.
 
-G2 adds OpenExprHash on its own bus for section 10. Recursing into a carried
-type or any expression child uses the same open relation. EXPR_FVAR has no
-provider on ExprHash or BlockHash. Closed reuse goes in one direction:
-a checked expression row with fvb=0 and ExprHash(e,D) may provide
-OpenExprHash(e,D). The occurrence still authenticates every reached public
-slot to the correct import or admission basis. Native replay uses the same
-two domains, including when memoizing results. A cached open digest cannot
-satisfy a closed-mode lookup.
+`OpenExprHash`, on its own bus, is the open digest of section 10 (`docs/hashing.md` section 4.1).
+Recursing into a carried type or any expression child uses the same open relation. EXPR_FVAR has
+no provider on ExprHash or BlockHash. Closed reuse goes in one direction: a checked expression row
+with fvb=0 and ExprHash(e,D) may provide OpenExprHash(e,D), but an open digest never satisfies a
+closed-mode lookup. The occurrence still authenticates every reached public slot to the correct
+import or admission basis.
 
 `BH(block, e)` uses the same nodes and level digests, except that a constant whose slot occurs
 in `block` hashes as `EXPR_SELF [p]; LADigest(us)` with `p` the first position of that slot in
@@ -437,28 +431,27 @@ occurrence is the head of such an application with zero indices beyond the param
 the exact universe array; it is stricter than the kernel, which checks occurrences only after
 head reduction (see `FamilyHyps`, section 9.3).
 
-#### Hash-opening revisions for decision 83 (S1)
+#### Streamed hash openings
 
-The table records the change in hash premises. The rule displays below use hashing v3.
+These rules open object hashes (`docs/hashing.md` section 2) by streaming the payload from the
+complete header:
 
-| Rule or cooperating rule rows | v2 hash premise | S1 hash premise | Meaning of the conclusion |
-|---|---|---|---|
-| `block-type` | Supply one digest for the untagged chain of member specs and wrap it in the block header. | Supply exactly count ordered member-spec digests and absorb them from H(52,u,params,count). Check the member address against the resulting root. | The same member at position i belongs to the block with these parameters. |
-| `adm-direct`, `adm-direct-prop` | The internal constructor stream starts the spec at the name/type compression and the rule chain at the recursor type. Wrap both terminal digests. | Start the two streams at H(53,n) and the full H(70,…,K,n), absorb the same fields, and consume both final states. Bind K at the start to the value checked by the admission. | The constructor group publishes its existing inductive, constructor and recursor facts. |
-| `adm-family-block` | Wrap the final group spec chain. | Seed the group stream with the block header and require its final state to equal root. | The same span and group seal cover the ordered members. |
-| `adm-family`, `family-ctor` | Wrap the member spec and recursor chains, and start the block chain with the first member spec. | Seed the constructor streams with their complete spec and recursor headers. Absorb each completed spec into the running block state, including member zero. | Constructor position, target, rule item and published member facts retain their meanings. |
-| `nested-spec-nil`, `nested-spec-ctor-nil`, `nested-spec-ctor-step` | Start with zero for the block and an untagged name/type pair for the member spec. | Start with the block header and the spec header carrying the full constructor count. Carry that count with the hash witness and check it at the terminal position. | Each prefix describes the same source segment and axiom union. |
-| `nested-spec-member`, `nested-spec-root` | Wrap each terminal ctor spec, special-case the first member, and wrap the final block chain. | Absorb each terminal spec directly into the block state, then consume the terminal state as the root. | Each source member contributes in the same position to the published root. |
-| `adm-nested-block` | Start publication at zero and wrap the final spec chain to compare with the earlier root. | Start at the full original block header and compare the terminal publication state directly with the earlier root. | The same source block is sealed over the same admission interval. |
-| `nested-publish-type`, `nested-publish-aux` | Wrap the member spec (original only) and completed recursor chain. Start the inner chain at the type. | Absorb the completed original spec, seed each inner chain by absorbing the type at its full recursor header, and publish the completed info. | The same restored type and rules are attributed to the same recursor. |
-| `nested-publish-ctor`, `nested-publish-rule` | Extend the recursor type/rule prefix with the current rule. | Extend the header-seeded prefix with the same rule. | The constructor, rule position, right-hand side and axiom checks are unchanged. |
-| Recursor import opening (section 10 of the catalogue) | Start at the type and wrap the terminal rule chain in the info header. | Absorb the type at the checked info header, then all numRules ordered rule digests. | The import supplies precisely the same conditional constant facts and rule items. |
+| Rule or cooperating rule rows | Hash premise |
+|---|---|
+| `block-type` | Supply exactly count ordered member-spec digests and absorb them from H(52,u,params,count). Check the member address against the resulting root. |
+| `adm-direct`, `adm-direct-prop` | Start the two streams at H(53,n) and the full H(70,…,K,n), absorb the fields, and consume both final states. Bind K at the start to the value checked by the admission. |
+| `adm-family-block` | Seed the group stream with the block header and require its final state to equal root. |
+| `adm-family`, `family-ctor` | Seed the constructor streams with their complete spec and recursor headers. Absorb each completed spec into the running block state, including member zero. |
+| `nested-spec-nil`, `nested-spec-ctor-nil`, `nested-spec-ctor-step` | Start with the block header and the spec header carrying the full constructor count. Carry that count with the hash witness and check it at the terminal position. |
+| `nested-spec-member`, `nested-spec-root` | Absorb each terminal spec directly into the block state, then consume the terminal state as the root. |
+| `adm-nested-block` | Start at the full original block header and compare the terminal publication state directly with the earlier root. |
+| `nested-publish-type`, `nested-publish-aux` | Absorb the completed original spec, seed each inner chain by absorbing the type at its full recursor header, and publish the completed info. |
+| `nested-publish-ctor`, `nested-publish-rule` | Extend the header-seeded prefix with the current rule. |
+| Recursor import opening (section 10) | Absorb the type at the checked info header, then all numRules ordered rule digests. |
 
-S1 changes the digest witness of these checks. Each existing rank, position,
-typing premise, side condition and Lean judgment still refers to the same
-objects. Streaming witness rows must bind all initial header fields, including
-fields determined at the end of an admission. A prefix checked under another
-count or boolean cannot discharge the terminal demand.
+Streaming witness rows must bind all initial header fields, including fields determined at the
+end of an admission. A prefix checked under another count or boolean cannot discharge the
+terminal demand.
 
 #### Block member addresses
 
@@ -584,17 +577,15 @@ or for a parameter only makes a case inapplicable (`lmax-explicit` accepts numer
 different identifiers of `zero`, because it tests the kind, not the identifier).
 
 **Canonicity.** The honest tracer records exactly the branch that the port's `mk_max` and
-`mk_imax` take (`Levels::max_case`, `Levels::imax_case` in `crates/vlean-trace/src/level.rs`),
-and refuses to emit if the certified result differs from the port's `instantiate_lparams`, so
+`mk_imax` take, and refuses to emit if the certified result differs from the port's `instantiate_lparams`, so
 the auxiliary types are Lean's canonical terms and their hashes match the export. Where the
 kernel keeps a node with unchanged children (`update_max`), the tracer records `linstls-max` or
 `linstls-imax` with the plain case, whose result `max a b` is that node in a deduplicated
 store. There is no separate rule for it: the plain case is valid in any case, and a
 `keep` rule would add a row form without adding a fact. The rules do not force the kernel's
 order of tests or its choice among applicable cases. Two certificates can therefore spell a
-specialized container type with different equivalent universes; this was already the case in
-reference replay (`DESIGN.md` section 11.13), and it is the principle "sound for any prover,
-canonical for an honest one" of `DESIGN.md` section 8.9.
+specialized container type with different equivalent universes; this is the principle "sound
+for any prover, canonical for an honest one" of `DESIGN.md` section 8.9.
 
 ## 4. Judgments
 
@@ -689,7 +680,7 @@ sub-terms and reducts of its own subjects. Each rule below says which case appli
 
 ### 4.1 Transport across a judgment boundary
 
-This paper argument uses the metatheory assumptions and sorry-dependent lemmas listed in the A3 audit in §7. Follow both operands into all carried types. Equality of completed typed
+This paper argument uses the metatheory assumptions and sorry-dependent lemmas listed in the proof audit of section 7. Follow both operands into all carried types. Equality of completed typed
 openings implies structural equality of the operands and their supports
 under the binding assumption. For any well-formed realization assign equal
 keys to the same context entry in both pieces. The translation at a free
@@ -765,13 +756,13 @@ identification to typing before it.
   projections of the target. Literal helpers produce closed literals or their
   fixed expansions, and quotient reduction applies the subject's function
   to its exposed representative. Transitivity of Red uses preservation at
-  the first step. These are the existing conversion and preservation
+  the first step. These are the conversion and preservation
   assumptions (section 7), applied in the realized context. No additional
   claim about unique typing in Lean is needed.
 
 ## 5. Universe levels
 
-Decision 35 (user): certificates by case split. A split on parameter `i` replaces it by `zero` and
+Decision 35: certificates by case split. A split on parameter `i` replaces it by `zero` and
 by `succ (param i)`; every natural number is 0 or `n + 1` with `n` again arbitrary, so the two
 cases together cover every assignment. After every parameter that occurs in the second argument of
 an `imax` has been split, each such argument is `LZero` or `LPos`, and the decomposition rules
@@ -825,9 +816,8 @@ zero, which makes each right atom equal to its offset, so some right atom has of
 Offsets are accumulated by `leq-succ-l` and `leq-succ-r`, so the atom rules compare `zero + k` with
 any atom of offset `>= k` (`leq-zero`) and `param i + k` with `param i + k'` (`leq-param`). Hence a
 derivation exists. Its size is linear in the sizes of `u` and `v` for each combination of split
-cases, so at most `2^s` times that for `s` split parameters. How large `s` gets in Lean's library is
-measured in step 5. Lean's own `is_geq` is a sound but incomplete
-approximation of the same order, so this system accepts every level inequality the kernel accepts.
+cases, so at most `2^s` times that for `s` split parameters. Lean's own `is_geq` is a sound but
+incomplete approximation of the same order, so this system accepts every level inequality the kernel accepts.
 
 ## 6. Typing
 
@@ -1009,7 +999,7 @@ gives the dependent result type.
 **Conditional premises.** `check-app`: `F` is the type of the checked `f`, `P` a reduct of `F`, `A`
 a sub-term of `P`, `A'` the type of the checked `a`. `check-lam`, `check-pi`: `S` and `S'` are types
 of checked terms. `check-let`: `V` is the type of the checked `v`, `A` is a checked type. No `Check`
-rule in the basic typing group has an `Infer` premise. The projection extension consumes Infer through ProjResult (§6.2).
+rule in the basic typing group has an `Infer` premise; `check-proj` consumes Infer through `ProjResult` (section 6.2).
 
 **Soundness against lean4lean** (by induction on derivations; `Γ` is the context of section 4):
 
@@ -1064,7 +1054,7 @@ The cited results `WHRed.hasType`, `WHRedS.hasType`, and `WHRed.defeq`
 by induction on admission rank (section 9) and uses the context extension in section 4.
 For constructor iota, soundness also uses the validated inductive computation rule.
 
-**A3 proof audit.** At lean4lean `67f63b0` with Lean `v4.33.0-rc2`, the weak-head reduction
+**Proof audit.** At lean4lean `67f63b0` with Lean `v4.33.0-rc2`, the weak-head reduction
 results above and `ParRed.defeq` all depend on `sorryAx`, alongside `propext` and `Quot.sound`.
 The same is true of `IsDefEq.uniq`, `IsDefEqU.defeqDF`, and `IsDefEq.trans_l`. The soundness
 arguments for the Infer forms and for definitional equality in sections 6 and 8 use the
@@ -1078,8 +1068,8 @@ unique-typing and conversion results. The dependency audit reaches these direct 
 - `VInductDecl.WF` and `VEnv.addInduct` in `Inductive.lean`, and `VEnv.addInduct_WF`
   in `Typing/InductiveLemmas.lean`. The pinned `VEnv.WF` itself depends on the unfinished
   inductive definitions. The full environment model for valid inductive, constructor, and
-  recursor imports therefore remains unfinished. A3 checks each such import's committed
-  interface and replays a batch conditional on that import's validity.
+  recursor imports therefore remains unfinished. The checkers check each such import's
+  committed interface and replay a batch conditional on that import's validity.
 
 The upstream dependency audit can be reproduced with
 `lake build Lean4Lean.Theory.Typing.HeadReduction` and `lake env lean Audit.lean` at the
@@ -1498,9 +1488,8 @@ defeq-unit
   DefEq(a, b) @r
 ```
 
-The `eta-data` test uses the same completeness lemma as §6.2 at the original
-parameter count. Its negative flag can change upon specialization. DESIGN
-§8.14.2 records a measured instance for a fieldless structure.
+The `eta-data` test uses the same completeness lemma as section 6.2 at the original
+parameter count. Its negative flag can change upon specialization.
 
 `EtaFields(c, a, fields, exact)` says that entry `n` of `fields` equals `proj(c, n, a)`:
 definitionally when `exact = 0`, as the same identifier when `exact = 1`. In `eta-major`, the
@@ -1741,19 +1730,10 @@ its normal and block-relative digests agree. The block address depends only on n
 block-relative types, not on member addresses, so it is computed before the rule digests that
 use `Address(k_j)`.
 
-The constructor group is checked for every `j` in order. In the circuit it is an internal row per
-constructor (`direct-nullary`, `direct-unary`, `direct-field`, after `direct-start`; internal AIRs,
-not certificate rows) chained through a fixed-key state
-`DirectPrefix(c, r, ctors, levels, rec, I, prop; p, p_rules, rest, is_rec, spec, rules)`: the
-start state has `p = p_rules = nil`, `rest = rest_0`, `is_rec = 0`, `spec = compress(name(c),
-H(type(c)))`, and `rules = H(type(r))`; step `j` reads `next = snoc(p, C_j)` and
-`next_rules = snoc(p_rules, rhs_j)` (so `j = len(p)`), checks the group, looks up `Get(ctors, j)
-= C_j`, and the name table entry `CtorName(c, j, k_j, name(k_j))`, folds
-`compress(compress(spec, name(k_j)), R_j)` and `compress(rules, rule_j)`, and publishes `k_j`
-under the block address that the header provides as `DirectBlock(…, q, root)`. The header looks
-up the state at `p = ctors`, `p_rules = rules` and `rest = rest_n`, and takes `IND_SPEC` and
-`INFO_REC` from the two folds. The name table `direct-ctor-name` is strictly ordered by inductive
-slot and name digest, which makes the constructor names distinct; each step also requires
+The constructor group is checked for every `j` in order, by internal circuit rows (`direct-start`
+and one row per constructor; not certificate rows) whose spec and rule chains are streamed as in
+section 3.9. The name table `direct-ctor-name` is strictly ordered by inductive slot and name
+digest, which makes the constructor names distinct; each step also requires
 `name(k_j) ≠ name(c)` and `name(k_j) ≠ name(r)`.
 
 `ctor-field(c, k, A)` proves that a nonrecursive field type is closed under the inductive's
@@ -2057,11 +2037,9 @@ adm-family-block
   FamilySeal(block, rec_entries, len(shifted), np, len(block), len(minors), is_rec, large) @q
 ```
 
-The member and constructor rows and the seal are tied by fixed-multiplicity same-rank chains in
-the circuit (`FamilyGroupChain` over the members with the running offset, flags, specification
-digest, and axiom union; `FamilyChain` over each member's constructors) and by indexes in the
-reference checker; either way every row named above exists exactly once and has the stated
-context. The block's axiom set `ax` is the union over the original types and constructor types in
+The member and constructor rows and the seal are tied together (by fixed-multiplicity same-rank
+chains in the circuit, by indexes in the reference checker), so every row named above exists
+exactly once and has the stated context. The block's axiom set `ax` is the union over the original types and constructor types in
 block-relative mode: a reference to a type of the block contributes nothing, every other constant
 its ordinary axiom set (for an imported constant, the set of its import opening, so the result
 stays conditional on the imports). Every member carries `ax`; the recursor types and computation
@@ -2542,9 +2520,8 @@ nested-spec-root
 The member fold starts at H(53,n), absorbs its name and relative type, then
 each constructor name and relative type in order. The completed member folds
 are the items of the block fold in section 5.2 of `docs/hashing.md`.
-The accumulated axiom sets are identifiers of the
-axiom-set store in the circuit (witness columns, not certificate fields); the reference checker
-keeps the list of contributing sets next to each fact.
+The accumulated axiom sets are witness values (axiom-set store identifiers), not certificate
+fields.
 
 **Seal and publication chains.** All rows below have the seal's rank `q`, the last rank of the
 public interval `[first, q]`. Besides premises at ranks below `q` they use two same-rank chains
@@ -2690,19 +2667,12 @@ reference checker rejects them next to a nested completion.
    restored recursor type or rule adds an axiom outside it.
 
 **Reference replay.** The reference checker validates each row with the same local checks and
-premises. It keeps the accumulated axiom set of each specification fact next to the fact, and
-counts the provided and consumed chain links, requiring every link to balance after replay
-(`Facts::finish_links`). Before replay it seeds each member's address from the specification
-root (`nested-spec-root.chain`), the constructor segments (`nested-spec-member`), and the
-recursor array of `nested-map-seal`. These inputs are unverified at that point, like the
-circuit's slot address column: every publication row checks its slot's address against the root
+premises and requires every chain link to balance after replay. Before replay it seeds each
+member's address from the specification root (`nested-spec-root.chain`), the constructor
+segments (`nested-spec-member`), and the recursor array of `nested-map-seal`. These inputs are
+unverified at that point, like the circuit's slot address column: every publication row checks its slot's address against the root
 that the seal authenticates through `NestedRoot` and against the row's checked position, and a
 member that is never published never reaches a constant fact or an export.
-
-**Non-canonicity.** A specialized container's universes may be spelled by any equivalent
-simplification (section 3.10). Different equivalent spellings yield different restored recursor
-types, hence different recursor infos at the same address. Every spelling is sound; the honest
-recorder reproduces the kernel's (section 3.10, `DESIGN.md` sections 8.9 and 11.13).
 
 ### 9.4 Quotient package
 
@@ -2810,7 +2780,7 @@ and opaque constants) and the axiom-set digest, computes address, info, and core
 Import rows provide exactly the facts the imported info states, about expressions whose digests
 match it; export rows hash exactly the admitted content.
 
-**Judgment occurrences (G1/G2).** A judgment import takes a typed opening
+**Judgment occurrences.** A judgment import takes a typed opening
 as in section 14.3. Compute the open digest of each actual operand.
 At an fvar read its level and carried type from that same node and recurse
 on that type. Authenticate public slots including projection owners in the
@@ -2852,9 +2822,7 @@ comparisons are complete without normal forms (section 5).
 
 ## 12. Coverage review
 
-Against `src/kernel/type_checker.cpp` as read at Lean `cc15f31` (the research-pass revision; the
-pinned toolchain is v4.36.0, and step 5's differential tests run against that) and lean4lean's
-`IsDefEq`. "Search" means the step only guides the kernel's search; it is not a
+Against `src/kernel/type_checker.cpp` as read at Lean `cc15f31` and lean4lean's `IsDefEq`. "Search" means the step only guides the kernel's search; it is not a
 rule of the theory and vlean needs none.
 
 | Kernel step | vlean |
@@ -2899,29 +2867,21 @@ rules; `beta`, `eta`, `proofIrrel` to their rules; `extra` to `red-delta`, the i
 covers the transitivity the kernel's algorithm uses, but it does not translate an arbitrary
 lean4lean derivation that uses `trans`. Completeness relative to the kernel therefore rests on the
 kernel's algorithm, which reaches every equality it accepts by reductions and congruences (the
-tracer of step 5 checks this empirically), not on a translation of lean4lean derivations.
+tracer checks this empirically), not on a translation of lean4lean derivations.
 
 ## 13. Not covered
 
 - Open: whether `Infer` facts are worth keeping separate from `Check` facts or should be derived
   only through `infer-check` and the `Infer` forms the eta and irrelevance rules need.
 
-## 14. Certificate field schemas (A2 prerequisite)
+## 14. Certificate field schemas
 
 The normative machine-readable field inventory is [`rule-fields.json`](rule-fields.json).
 `vlean_cert::schema::catalog()` embeds that exact file so the tracer, reference checker, and
-trace generation use one inventory. The tables below render its complete 324-rule inventory.
+trace generation use one inventory. The tables below render its complete inventory.
 Certificates carry no version; a certificate must be replayed with the catalogue it was emitted
-for. Past inventory changes: the `tele-*` and `positive-*` rules, whose `Tele` and `Positive`
-facts no rule consumed, were removed; the simplifying universe instantiation of section 3.10
-(`linsts-*`, `linstls-*`, `linstas-*`, `loffset-*`, `lmax-*`, `limax-*`) was added, which
-`nested-copy-*` now use, replacing the reference-only `nested-native-copy-type` and
-`nested-native-copy-ctor` with their field `raw_shifted`; and the reference-only nested
-publication (`adm-nested-block` replaying every member through the rows `nested-publish-member`
-and `nested-publish-rule`) was replaced by the chained rules `nested-publish-type`, `-aux`,
-`-ctor`, and `-rule` of section 9.3, with `adm-nested-block` a constant-width seal. No rule is
-reference-only: the schema flag `reference_only` remains as a mechanism (the proving entry point
-refuses a certificate with such a rule) but marks no rule.
+for. No rule is reference-only: the schema flag `reference_only` is a mechanism (the proving
+entry point refuses a certificate with such a rule) that marks no rule.
 This specifies witness transport, not a new rule calculus or an AIR DSL. Sections 2 to 10 still
 define rule validity. Field-shape validation alone does not establish a derivation.
 
@@ -2930,7 +2890,8 @@ No other base fields are allowed. Type codes below distinguish store id spaces: 
 `L` level, `EA` expression array, `LA` level array, `C` slot, `AX` axiom set, and `N` natural.
 Those fields use `Field::Integer(u64)`. A single digest (`D`) uses `Field::Digest([u32; 8])`
 and an ordered vector of digests (`Ds`) uses `Field::Digests(Vec<[u32; 8]>)`. Id-space
-membership, canonical digest limbs, integer bounds, and store relationships are A3/A4 checks.
+membership, canonical digest limbs, integer bounds, and store relationships are checked by the
+reference checker and the circuit.
 Primes in the paper are `_prime`. Case matters (`A`, `a`, `S`, `s` are distinct).
 
 The **ranked premises** column is ordered: its entry at index `i` is carried by the integer
@@ -2984,8 +2945,8 @@ All abbreviated families are expanded as follows; each resulting rule is listed 
   adm-opaque and adm-thm use adm-def's typing premises; adm-thm appends its proposition-level
   premise at index 4. None exposes ConstValue except adm-def.
 - `digest`, `ldigest`, `ladigest` instantiate the three total structural digest computations of
-  section 3.7 with the stated inputs/output. They are named function relations, checked by
-  recomputation in A3. A4 opens the three relations with per-constructor digest AIRs
+  section 3.7 with the stated inputs/output. They are named function relations: the reference
+  checker recomputes them and the circuit opens them with per-constructor digest AIRs
   (`DESIGN.md` section 11.10). Digest of a free variable is undefined. Their output `D` must match
   `docs/hashing.md`.
 
@@ -3362,7 +3323,7 @@ address binding the value. `type` and `value` are digests, not local expression 
 | quot_lift | `u` | `type` |
 | quot_ind | `u` | `type` |
 
-A3 binds `u` to the slot's universe count and recomputes the kind-tagged info digest using
+The checkers bind `u` to the slot's universe count and recomputes the kind-tagged info digest using
 `docs/hashing.md` section 5.1. Type/value binding flags govern which local expression digests
 must agree, and which constant facts become available. Only a definition may bind/provide a
 value; an enabled value binding requires a local value id. These semantic checks are separate
@@ -3375,10 +3336,10 @@ kinds require an empty vector. These openings bind the type interface and the or
 digests to the imported commitment. The validity of the imported block-member core remains an
 assumption of the batch.
 
-### 14.3 Judgment boundary fields (G1)
+### 14.3 Judgment boundary fields
 
-Extend the ordered imports to a sum Declaration(old Import) or Judgment(J),
-and exports to Declaration(slot C) or Judgment(J, provider_rank N > 0).
+The ordered imports are a sum Declaration(Import) or Judgment(J), and the
+exports are Declaration(slot C) or Judgment(J, provider_rank N > 0).
 J carries kind, endpoint IDs (E,E for Check, Infer, Red and DefEq, L,L
 for LvlLeq), and kl and kr (zero for expression facts). The store rows
 determine every free occurrence's level and carried type. Local slot
@@ -3387,7 +3348,7 @@ declaration imports or admissions of this certificate. Recompute address,
 info, empty-set digest and core from these fields. If transport includes
 cached digests compare each with its computed value. No free-form core field
 can provide a bus fact. Rank and IDs are witness fields and do not enter F.
-The old import payload, slot exports and rule rows keep their meanings.
-Use an explicitly distinguishable transport for the extended sequences;
-retain a legacy decoder for existing JSON and binary certificates. Disallow
+The declaration import payload, slot exports and rule rows keep their
+meanings. The mixed sequences use an explicitly distinguishable transport;
+declaration-only JSON and binary certificates remain decodable. Disallow
 ambiguous or trailing inputs, unknown discriminants and partial J records.
