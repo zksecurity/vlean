@@ -277,8 +277,7 @@ fn fields(kind: &str, obj: &Value) -> Result<()> {
 }
 
 pub fn parse_record(text: &str) -> Result<(&'static str, Value)> {
-    serde_json::from_str::<crate::json::UniqueFields>(text)?;
-    let row: Value = serde_json::from_str(text)?;
+    let row = json::parse(text)?;
     let (key, _) = variant(
         &row,
         &[

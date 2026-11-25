@@ -353,3 +353,23 @@ fn importer_leaves_an_unbound_universe_unaddressed() {
     assert!(importer.decls.is_empty());
     assert_eq!(importer.skipped.unresolved, [(2, 1)]);
 }
+
+#[test]
+fn readers_reject_reserved_object_keys() {
+    let header = r#"{"meta":{"format":{"version":"3.1.0"}}}"#;
+    accepted_by_readers(&format!(
+        "{header}\n{}",
+        r#"{"in":5,"str":{"pre":0,"str":"$serde_json::private::Number"}}"#
+    ));
+    for row in [
+        r#"{"in":5,"str":{"$serde_json::private::RawValue":"{\"pre\":0,\"str\":\"x\",\"str\":\"y\"}"}}"#,
+        r#"{"il":5,"succ":{"$serde_json::private::Number":"0"}}"#,
+        r#"{"ie":1,"mdata":{"expr":0,"data":[{"\u0024serde_json::private::RawValue":"{}"}]}}"#,
+    ] {
+        refused_by_readers(&format!("{header}\n{row}"), "reserved export field");
+    }
+    refused_by_readers(
+        r#"{"meta":{"format":{"version":"3.1.0"},"extra":[{"$serde_json::private::Number":"0"}]}}"#,
+        "reserved export field",
+    );
+}
