@@ -3,7 +3,7 @@ use eyre::{eyre, WrapErr};
 use std::{
     collections::{BTreeSet, HashMap, HashSet},
     fs::File,
-    io::{BufRead, BufReader},
+    io::{self, BufRead, BufReader, Write},
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
@@ -750,6 +750,9 @@ pub struct PlanTimings {
     pub singleton_recording: Duration,
     /// Sum of child recording durations, including speculative attempts.
     pub singleton_worker_recording: Duration,
+    pub singleton_windows: usize,
+    pub singleton_requests: usize,
+    pub singleton_max_window: usize,
     /// Preparing the export for copy-on-write and starting worker processes.
     pub singleton_worker_startup: Duration,
     /// Initializing the kernel trace cost model.
@@ -794,9 +797,9 @@ pub unsafe fn plan_selected_forked(
     mode: Mode,
     base: Option<&Manifest>,
     selection: &Selection,
-    workers: usize,
+    workers: WorkerLimit,
 ) -> Result<(Plan, PlanTimings)> {
-    select(
+    let planned = select(
         input,
         records,
         budget,
@@ -804,13 +807,45 @@ pub unsafe fn plan_selected_forked(
         base,
         selection,
         Planning::Fork(workers),
-    )
+    );
+    if let Err(error) = &planned {
+        if error.is::<singleton_workers::WorkerFailure>() {
+            workers.report(1, &format!("{error:#}. Retrying on the serial stack"));
+            return std::thread::scope(|scope| {
+                std::thread::Builder::new()
+                    .stack_size(128 << 20)
+                    .spawn_scoped(scope, || {
+                        plan_selected_timed(input, records, budget, mode, base, selection)
+                    })?
+                    .join()
+                    .map_err(|_| eyre!("planner thread failed"))?
+            });
+        }
+    }
+    planned
+}
+
+#[derive(Clone, Copy)]
+pub struct WorkerLimit {
+    pub requested: usize,
+    /// Explicit worker counts leave memory budgeting to the caller.
+    pub automatic: bool,
+}
+
+impl WorkerLimit {
+    pub fn report(self, used: usize, reason: &str) {
+        let _ = writeln!(
+            io::stderr().lock(),
+            "singleton workers requested {}, using {used}: {reason}",
+            self.requested
+        );
+    }
 }
 
 enum Planning {
     Estimate,
     Serial,
-    Fork(usize),
+    Fork(WorkerLimit),
 }
 
 /// Only statistics leave estimate mode. No certificate or executable plan is published.
@@ -989,16 +1024,16 @@ fn select(
     let mut splits = std::collections::BTreeMap::new();
     let mut singleton_worker_startup = Duration::ZERO;
     let mut singleton_worker_recording = Duration::ZERO;
-    let mut workers = if let (Planning::Fork(count), Some(src)) = (planning, &mut source) {
+    let mut workers = if let (Planning::Fork(limit), Some(src)) = (planning, &mut source) {
         SingletonWorkers::start(
             src,
             &units,
             budget,
             selection,
             &basecores,
-            count,
+            limit,
             &mut singleton_worker_startup,
-        )?
+        )
     } else {
         None
     };
@@ -1036,7 +1071,14 @@ fn select(
                 let measured = match &mut workers {
                     Some(workers) if u.reason.is_none() => {
                         measure_elapsed(&mut singleton_recording, |_| {
-                            workers.record(i, &mut singleton_worker_recording)
+                            workers.record(
+                                i,
+                                &units,
+                                mode,
+                                &available,
+                                selection.first.map(|first| first - selected.len()),
+                                &mut singleton_worker_recording,
+                            )
                         })?
                     }
                     _ => measure_elapsed(&mut singleton_recording, |phase| {
@@ -1128,6 +1170,10 @@ fn select(
             available.extend(&u.cores);
         }
     }
+    let (singleton_windows, singleton_requests, singleton_max_window) =
+        workers.as_ref().map_or((0, 0, 0), |workers| {
+            (workers.windows, workers.requests, workers.max_window)
+        });
     if let Some(workers) = workers {
         measure_elapsed(&mut singleton_recording, |_| workers.finish())?;
     }
@@ -1246,6 +1292,9 @@ fn select(
         export_load,
         singleton_recording,
         singleton_worker_recording,
+        singleton_windows,
+        singleton_requests,
+        singleton_max_window,
         singleton_worker_startup,
         cost_model_setup: source
             .as_ref()

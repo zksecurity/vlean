@@ -6,14 +6,14 @@ use std::{
     process::Command,
     time::Instant,
 };
-use vlean_plan::{Budget, Manifest, Mode};
+use vlean_plan::{Budget, Manifest, Mode, WorkerLimit};
 
 const PLANNER_STACK: usize = 128 << 20;
 
 fn arg(args: &mut impl Iterator<Item = String>, what: &str) -> Result<String> {
     args.next().ok_or_else(|| eyre!("missing {what}"))
 }
-fn run(workers: usize) -> Result<()> {
+fn run(workers: Option<WorkerLimit>) -> Result<()> {
     let mut args = std::env::args().skip(1);
     let action = arg(&mut args, "command (plan, run, worker, opening)")?;
     match action.as_str() {
@@ -149,7 +149,7 @@ fn run(workers: usize) -> Result<()> {
             }
             // Parallel plans run on the original thread. Other entry points keep
             // the serial library API and do not fork.
-            let (plan, timings) = if workers > 1 {
+            let (plan, timings) = if let Some(workers) = workers {
                 // The original CLI thread has not started any background work.
                 unsafe {
                     vlean_plan::plan_selected_forked(
@@ -190,6 +190,11 @@ fn run(workers: usize) -> Result<()> {
                     },
                     "worker_seconds": {
                         "singleton_recording": timings.singleton_worker_recording.as_secs_f64(),
+                    },
+                    "singleton_windows": {
+                        "count": timings.singleton_windows,
+                        "requests": timings.singleton_requests,
+                        "max_width": timings.singleton_max_window,
                     },
                 })
             );
@@ -338,25 +343,33 @@ fn parallel_stack() -> Result<bool> {
 fn main() -> Result<()> {
     if std::env::args().nth(1).as_deref() == Some("plan") {
         let workers = match std::env::var("VLEAN_PLAN_WORKERS") {
-            Ok(value) => value.parse::<std::num::NonZeroUsize>()?.get(),
-            Err(std::env::VarError::NotPresent) => {
-                std::thread::available_parallelism().map_or(1, |count| count.get())
-            }
-            Err(error) => return Err(error.into()),
+            Ok(value) => WorkerLimit {
+                requested: value
+                    .parse::<std::num::NonZeroUsize>()
+                    .map_err(|_| eyre!("VLEAN_PLAN_WORKERS must be a positive integer"))?
+                    .get(),
+                automatic: false,
+            },
+            Err(std::env::VarError::NotPresent) => WorkerLimit {
+                requested: std::thread::available_parallelism().map_or(1, |count| count.get()),
+                automatic: true,
+            },
+            Err(_) => return Err(eyre!("VLEAN_PLAN_WORKERS must be a positive integer")),
         };
-        if workers > 1 {
+        if workers.requested > 1 {
             match parallel_stack() {
-                Ok(true) => return run(workers),
-                Ok(false) => {}
-                Err(err) => {
-                    eprintln!("parallel planner stack unavailable. Using serial recording: {err}")
-                }
+                Ok(true) => return run(Some(workers)),
+                Ok(false) => workers.report(1, "hard stack limit is below 128 MiB"),
+                Err(err) => workers.report(
+                    1,
+                    &format!("cannot prepare the parallel planner stack: {err}"),
+                ),
             }
         }
     }
     std::thread::Builder::new()
         .stack_size(PLANNER_STACK)
-        .spawn(|| run(1))?
+        .spawn(|| run(None))?
         .join()
         .map_err(|_| eyre!("planner thread failed"))?
 }

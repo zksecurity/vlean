@@ -2472,11 +2472,13 @@ target/release/vlean-verify --strict-publication "$run/manifest.json" \
 ```
 
 `plan` defaults to the available CPU parallelism for singleton recording. Set
-`VLEAN_PLAN_WORKERS=1` to use the serial recorder, or set a higher count to
-limit the worker pool. The planner bounds concurrent recordings using available
-memory and coverage estimates. It uses serial recording when it cannot start
-a pool. Its `plan_timing` event on stderr reports wall time under `seconds`
-and summed child recording time under `worker_seconds`.
+`VLEAN_PLAN_WORKERS=1` to use the serial recorder. A higher explicit count
+limits the pool and leaves memory sizing to the caller. Automatic sizing
+uses available memory and coverage estimates. The planner reports pool
+reductions and serial retries on stderr. Its `plan_timing` event reports
+wall time under `seconds`, summed child recording time under
+`worker_seconds`, and the requested job count and maximum width of its
+recording windows.
 
 `vlean-verify` also accepts `--allow-conditional` and an optional closed prior
 proof of the before root as a fifth argument. For a focused Init selection, name

@@ -1,20 +1,33 @@
 use super::{
-    checked_boundary, Budget, MeasuredBoundary, PhaseTimer, Selection, Source, Unit, Words, Work,
+    checked_boundary, Budget, MeasuredBoundary, Mode, PhaseTimer, Selection, Source, Unit, Words,
+    Work, WorkerLimit,
 };
 use eyre::{ensure, eyre, OptionExt, Result, WrapErr};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::{
-    collections::{HashSet, VecDeque},
+    collections::{BTreeMap, HashSet},
     fs,
     io::{self, BufRead, BufReader, Read, Write},
-    iter::Peekable,
-    net::Shutdown,
-    os::unix::{net::UnixStream, process::ExitStatusExt},
+    os::unix::net::UnixStream,
     path::Path,
-    process::ExitStatus,
     time::Duration,
-    vec,
 };
+
+// This is a transport fault. Ordinary recorder refusals are sent in Reply.
+#[derive(Debug)]
+pub(super) struct WorkerFailure(pub eyre::Report);
+
+impl std::fmt::Display for WorkerFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{:#}", self.0)
+    }
+}
+
+impl std::error::Error for WorkerFailure {}
+
+// Reserve for the recorder's stack and private pages in addition to the
+// variable trace estimate. The prover's working-set reserve does not apply.
+const WORKER_FLOOR_MIB: u64 = 256;
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -85,14 +98,13 @@ struct Worker {
 }
 
 impl Worker {
-    fn wait(&mut self) -> io::Result<ExitStatus> {
+    fn wait(&mut self) -> io::Result<()> {
         let pid = self.pid.expect("unreaped singleton worker");
         loop {
-            let mut status = 0;
-            let ret = unsafe { libc::waitpid(pid, &mut status, 0) };
+            let ret = unsafe { libc::waitpid(pid, std::ptr::null_mut(), 0) };
             if ret == pid {
                 self.pid = None;
-                return Ok(ExitStatus::from_raw(status));
+                return Ok(());
             }
             let err = io::Error::last_os_error();
             if err.kind() != io::ErrorKind::Interrupted {
@@ -107,8 +119,13 @@ impl Worker {
 
 pub(super) struct SingletonWorkers {
     workers: Vec<Worker>,
-    candidates: Peekable<vec::IntoIter<(usize, u64)>>,
-    replies: VecDeque<Reply>,
+    candidates: Vec<usize>,
+    limit: WorkerLimit,
+    memory_limit: Option<usize>,
+    pub(super) windows: usize,
+    pub(super) requests: usize,
+    pub(super) max_window: usize,
+    replies: BTreeMap<usize, Reply>,
 }
 
 impl SingletonWorkers {
@@ -118,12 +135,13 @@ impl SingletonWorkers {
         budget: Budget,
         selection: &Selection,
         base: &HashSet<Words>,
-        count: usize,
+        limit: WorkerLimit,
         startup: &mut Duration,
-    ) -> Result<Option<Self>> {
-        let count = count.min(selection.first.unwrap_or(usize::MAX));
+    ) -> Option<Self> {
+        let mut count = limit.requested.min(selection.first.unwrap_or(usize::MAX));
         if count <= 1 {
-            return Ok(None);
+            limit.report(1, "selection admits at most one unit");
+            return None;
         }
         let candidates = units
             .iter()
@@ -138,45 +156,70 @@ impl SingletonWorkers {
                             .iter()
                             .any(|e| selection.names.contains(&e.name)))
             })
-            .map(|(index, unit)| (index, unit.work.mib()))
+            .map(|(index, _)| index)
             .collect::<Vec<_>>();
-        let headroom_mib = memory_headroom_mib()?;
-        let count = count
-            .min(candidates.len())
-            .min((headroom_mib / Work::default().mib()) as usize);
+        count = count.min(candidates.len());
+        let mut reason = "candidate count or --first limit";
+        if limit.automatic && count > 1 {
+            let headroom = match memory_headroom_mib() {
+                Ok(headroom) => headroom,
+                Err(error) => {
+                    limit.report(1, &format!("cannot read memory headroom: {error}"));
+                    return None;
+                }
+            };
+            let slots = (headroom / WORKER_FLOOR_MIB) as usize;
+            if slots < count {
+                count = slots;
+                reason = "available memory for singleton workers";
+            }
+        }
         if count <= 1 {
-            return Ok(None);
+            limit.report(1, reason);
+            return None;
         }
 
         // The pinned kernel keygen is serial. Share its model with the children,
         // and check again after setup in case a dependency starts threads.
         let mut phase = PhaseTimer::start();
-        if !single_threaded()? {
-            return Ok(None);
+        if !single_threaded() {
+            limit.report(1, "cannot verify a single-threaded loader");
+            return None;
         }
         source.costs(&mut phase);
-        if !single_threaded()? {
-            return Ok(None);
+        if !single_threaded() {
+            limit.report(1, "cost-model setup left a multithreaded loader");
+            return None;
         }
         // Retain wait statuses even when the launcher ignored SIGCHLD.
         if unsafe { libc::signal(libc::SIGCHLD, libc::SIG_DFL) } == libc::SIG_ERR {
-            return Err(io::Error::last_os_error()).wrap_err("enable singleton worker reaping");
+            limit.report(
+                1,
+                &format!(
+                    "cannot enable worker reaping: {}",
+                    io::Error::last_os_error()
+                ),
+            );
+            return None;
         }
         source.env.store.separate_input_index();
         let mut this = Self {
             workers: Vec::with_capacity(count),
-            candidates: candidates.into_iter().peekable(),
-            replies: VecDeque::new(),
+            candidates,
+            replies: BTreeMap::new(),
+            limit,
+            memory_limit: None,
+            windows: 0,
+            requests: 0,
+            max_window: 0,
         };
         let parent = unsafe { libc::getpid() };
         for _ in 0..count {
             let (local, child) = match UnixStream::pair() {
                 Ok(pair) => pair,
                 Err(err) => {
-                    eprintln!(
-                        "singleton worker sockets unavailable. Using serial recording: {err}"
-                    );
-                    return Ok(None);
+                    limit.report(1, &format!("cannot open worker sockets: {err}"));
+                    return None;
                 }
             };
             // The standalone CLI owns the still single-threaded process.
@@ -188,14 +231,14 @@ impl SingletonWorkers {
                     work(parent, child, source, units, budget)
                 }));
                 if let Ok(Err(err)) = &result {
-                    eprintln!("singleton worker: {err:#}");
+                    let _ = writeln!(io::stderr().lock(), "singleton worker: {err:#}");
                 }
                 unsafe { libc::_exit(i32::from(!matches!(result, Ok(Ok(()))))) };
             }
             if pid < 0 {
                 let err = io::Error::last_os_error();
-                eprintln!("singleton worker fork unavailable. Using serial recording: {err}");
-                return Ok(None);
+                limit.report(1, &format!("cannot fork a worker: {err}"));
+                return None;
             }
             drop(child);
             this.workers.push(Worker {
@@ -203,57 +246,94 @@ impl SingletonWorkers {
                 socket: BufReader::new(local),
             });
         }
+        if count < limit.requested {
+            limit.report(count, reason);
+        }
         *startup += phase.elapsed();
-        Ok(Some(this))
+        Some(this)
     }
 
     pub(super) fn record(
         &mut self,
         index: usize,
+        units: &[Unit],
+        mode: Mode,
+        available: &HashSet<Words>,
+        remaining: Option<usize>,
         worker_elapsed: &mut Duration,
     ) -> Result<Result<MeasuredBoundary>> {
-        while self.replies.front().is_some_and(|r| r.index < index) {
-            self.replies.pop_front();
-        }
-        if self.replies.is_empty() {
-            while self.candidates.peek().is_some_and(|&(i, _)| i < index) {
-                self.candidates.next();
-            }
-            self.record_window(worker_elapsed)?;
+        if !self.replies.contains_key(&index) {
+            self.record_window(index, units, mode, available, remaining, worker_elapsed)
+                .map_err(WorkerFailure)?;
         }
         let reply = self
             .replies
-            .pop_front()
+            .remove(&index)
             .ok_or_eyre("missing singleton reply")?;
-        ensure!(
-            reply.index == index,
-            "out-of-order singleton reply for unit {index}"
-        );
         Ok(reply.boundary.map_err(eyre::Report::msg))
     }
 
-    fn record_window(&mut self, worker_elapsed: &mut Duration) -> Result<()> {
-        // Include private pages retained by previous windows and any growth
-        // in the coordinator before reserving memory for the next attempts.
-        let headroom_mib = memory_headroom_mib()?;
+    fn record_window(
+        &mut self,
+        first: usize,
+        units: &[Unit],
+        mode: Mode,
+        available: &HashSet<Words>,
+        remaining: Option<usize>,
+        worker_elapsed: &mut Duration,
+    ) -> Result<()> {
+        let headroom = if self.limit.automatic {
+            memory_headroom_mib()?
+        } else {
+            u64::MAX
+        };
         let mut indices = Vec::with_capacity(self.workers.len());
         let mut reserved = 0u64;
-        for worker in &self.workers {
-            let Some(&(index, mib)) = self.candidates.peek() else {
+        let mut memory_limit = None;
+        let start = self.candidates.partition_point(|&index| index < first);
+        // Bound how far ahead ready results may be buffered. After a window
+        // drains, an unresolved candidate can get its own slot when requested.
+        for &index in self.candidates[start..]
+            .iter()
+            .take(self.workers.len().saturating_mul(2))
+        {
+            if indices.len() == self.workers.len()
+                || remaining.is_some_and(|remaining| index - first >= remaining)
+            {
                 break;
-            };
-            // Drain this window before the coordinator can start an oversized cut.
-            // A single candidate can use the same memory as on the serial path.
-            if !indices.is_empty() && reserved.saturating_add(mib) > headroom_mib {
+            }
+            // Availability only grows. Count every intervening index against
+            // --first because a serial cut can also admit a unit.
+            if self.replies.contains_key(&index)
+                || (mode == Mode::Strict
+                    && units[index].deps.iter().any(|dep| !available.contains(dep)))
+            {
+                continue;
+            }
+            let mib = WORKER_FLOOR_MIB
+                + units[index]
+                    .work
+                    .mib()
+                    .saturating_sub(Work::default().mib());
+            if !indices.is_empty() && reserved.saturating_add(mib) > headroom {
+                if self.memory_limit != Some(indices.len()) {
+                    self.limit
+                        .report(indices.len(), "available memory for this singleton window");
+                }
+                memory_limit = Some(indices.len());
                 break;
             }
             reserved = reserved.saturating_add(mib);
-            self.candidates.next();
+            let worker = &self.workers[indices.len()];
             let pid = worker.pid.expect("running singleton worker");
             send(worker.socket.get_ref(), &index)
                 .wrap_err_with(|| format!("singleton worker {pid} failed sending unit {index}"))?;
             indices.push(index);
         }
+        self.memory_limit = memory_limit;
+        self.windows += 1;
+        self.requests += indices.len();
+        self.max_window = self.max_window.max(indices.len());
         for (worker, index) in self.workers.iter_mut().zip(indices) {
             let pid = worker.pid.expect("running singleton worker");
             let reply: Reply = receive(&mut worker.socket)
@@ -267,30 +347,17 @@ impl SingletonWorkers {
                 reply.index
             );
             *worker_elapsed += reply.elapsed;
-            self.replies.push_back(reply);
+            self.replies.insert(index, reply);
         }
         Ok(())
     }
 
-    pub(super) fn finish(mut self) -> Result<()> {
-        for worker in &self.workers {
-            let pid = worker.pid.expect("running singleton worker");
-            worker
-                .socket
-                .get_ref()
-                .shutdown(Shutdown::Write)
-                .wrap_err_with(|| format!("shut down singleton worker {pid}"))?;
-        }
-        for worker in &mut self.workers {
-            let pid = worker.pid.expect("unreaped singleton worker");
-            let status = worker
-                .wait()
-                .wrap_err_with(|| format!("reap singleton worker {pid}"))?;
-            ensure!(
-                status.success(),
-                "singleton worker {pid} exited with {status}"
-            );
-        }
+    pub(super) fn finish(self) -> Result<()> {
+        ensure!(
+            self.replies.is_empty(),
+            "unconsumed singleton worker replies"
+        );
+        // No work remains. Drop sends SIGKILL even to a stopped idle worker.
         Ok(())
     }
 }
@@ -310,11 +377,10 @@ impl Drop for SingletonWorkers {
     }
 }
 
-fn single_threaded() -> io::Result<bool> {
-    Ok(fs::read_dir("/proc/self/task")?
-        .collect::<io::Result<Vec<_>>>()?
-        .len()
-        == 1)
+fn single_threaded() -> bool {
+    fs::read_dir("/proc/self/task")
+        .and_then(|tasks| tasks.collect::<io::Result<Vec<_>>>())
+        .is_ok_and(|tasks| tasks.len() == 1)
 }
 
 fn memory_headroom_mib() -> Result<u64> {

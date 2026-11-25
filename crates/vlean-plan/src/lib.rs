@@ -9,7 +9,7 @@ pub mod tree;
 use eyre::{ensure, OptionExt, Result};
 pub use select::{
     estimate, estimate_plan, plan, plan_selected, plan_selected_forked, plan_selected_timed,
-    records, Budget, Coverage, Mode, PlanTimings, Record, Selection, StoreRows,
+    records, Budget, Coverage, Mode, PlanTimings, Record, Selection, StoreRows, WorkerLimit,
 };
 use serde::{Deserialize, Serialize};
 use tree::{Arena, Subtree};
