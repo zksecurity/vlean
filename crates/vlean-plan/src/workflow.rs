@@ -237,7 +237,7 @@ pub fn run(req: Request<'_>) -> Result<(Plan, bool)> {
     let _lock = pipeline::lock_run(work).wrap_err_with(|| format!("lock {work:?}"))?;
     let exe = PathBuf::from(format!("/proc/{}/exe", std::process::id()));
     let base = match initial {
-        Some(p) => wire::expanded_list(p, bases)?,
+        Some(p) => wire::expanded_list_for_output(p, bases, output)?,
         None => Document::from_records(vec![
             Record::header(Kind::List, Hex::empty(), Hex::empty()),
             Record::Empty {},

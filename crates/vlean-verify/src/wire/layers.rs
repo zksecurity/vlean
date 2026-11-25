@@ -10,6 +10,7 @@ fn resolve(
     wanted: Hex,
     bases: &[PathBuf],
     layout_only: bool,
+    warned: &mut HashSet<PathBuf>,
 ) -> Result<(PathBuf, Document)> {
     let parent = from
         .parent()
@@ -42,7 +43,7 @@ fn resolve(
     let mut validated = |p: &Path, explicit: bool| match candidate(p) {
         Ok(doc) => doc,
         Err(e) => {
-            if explicit {
+            if explicit && warned.insert(p.to_owned()) {
                 eprintln!("warning: base {p:?}: {e:#}");
             }
             invalid.get_or_insert_with(|| e.wrap_err(format!("candidate {}", p.display())));
@@ -82,6 +83,8 @@ struct LayerChain<'a> {
     seen: HashSet<Hex>,
     bases: &'a [PathBuf],
     layout_only: bool,
+    output: Option<&'a Path>,
+    warned: HashSet<PathBuf>,
 }
 impl<'a> LayerChain<'a> {
     fn new(path: &Path, doc: Document, bases: &'a [PathBuf]) -> Self {
@@ -90,6 +93,8 @@ impl<'a> LayerChain<'a> {
             layers: vec![(path.to_owned(), doc)],
             bases,
             layout_only: false,
+            output: None,
+            warned: HashSet::new(),
         }
     }
     fn extend(&mut self) -> Result<bool> {
@@ -99,8 +104,11 @@ impl<'a> LayerChain<'a> {
         };
         let root = d.layout.nodes[id].hash;
         ensure!(self.seen.insert(root), "cyclic base {root}");
-        self.layers
-            .push(resolve(path, root, self.bases, self.layout_only)?);
+        let resolved = resolve(path, root, self.bases, self.layout_only, &mut self.warned)?;
+        if let Some(output) = self.output {
+            distinct_output(output, std::iter::once(resolved.0.as_path()))?;
+        }
+        self.layers.push(resolved);
         Ok(true)
     }
     /// Visit every occurrence from the deepest base up to the newest layer.
@@ -130,12 +138,20 @@ impl<'a> LayerChain<'a> {
 }
 /// Expand all occurrences into an explicit postorder list, preserving implicit list joins.
 pub fn expanded_list(path: &Path, bases: &[PathBuf]) -> Result<Document> {
+    expanded_list_for_output(path, bases, None)
+}
+pub fn expanded_list_for_output(
+    path: &Path,
+    bases: &[PathBuf],
+    output: Option<&Path>,
+) -> Result<Document> {
     let doc = Document::read_initial(BufReader::new(open_input(path)?))
         .wrap_err_with(|| format!("read {path:?}"))?;
     let mut records = vec![Record::header(Kind::List, Hex::empty(), doc.after)];
     let mut sets = Sets::default();
     let mut chain = LayerChain::new(path, doc, bases);
     chain.layout_only = true;
+    chain.output = output;
     while chain.extend()? {}
     for (_, d) in chain.layers.into_iter().rev() {
         let mut children = vec![None; d.layout.nodes.len()];
@@ -198,10 +214,19 @@ impl std::str::FromStr for Selector {
     }
 }
 pub fn open(publication: &Path, selectors: &[Selector], bases: &[PathBuf]) -> Result<Document> {
+    open_for_output(publication, selectors, bases, None)
+}
+pub fn open_for_output(
+    publication: &Path,
+    selectors: &[Selector],
+    bases: &[PathBuf],
+    output: Option<&Path>,
+) -> Result<Document> {
     let doc = Document::load(publication)?;
     ensure!(doc.kind == Kind::Publication, "expected publication");
     let mut records = vec![Record::header(Kind::Claim, doc.before, doc.after)];
     let mut layers = LayerChain::new(publication, doc, bases);
+    layers.output = output;
     let mut sets = Sets::default();
     for selector in selectors {
         let mut i = 0;
@@ -369,6 +394,23 @@ pub fn verify(path: &Path, opt: &Options) -> Result<Verdict> {
             (vec![], vec![])
         }
     };
+    if let Some((p, export)) = &opt.strict {
+        let doc = Document::load(p)?;
+        ensure!(
+            doc.kind == Kind::Publication
+                && claim.before == Hex::empty()
+                && doc.before == claim.before
+                && doc.after == claim.after
+                && doc.proof == claim.proof,
+            "strict publication proof or roots mismatch"
+        );
+        let export = Export::read(BufReader::new(open_input(export)?))
+            .wrap_err_with(|| format!("read {export:?}"))?;
+        let mut resolver = crate::export::Resolver::new(&export);
+        LayerChain::new(p, doc, &opt.bases).visit_leaves(|name, address, info, _, _| {
+            resolver.check_interface(name, address.digest(), info.digest())
+        })?;
+    }
     Verifier::local()?
         .authenticate(&claim)
         .wrap_err_with(|| format!("{path:?} proof line {}", claim.records.len()))?;
@@ -407,23 +449,6 @@ pub fn verify(path: &Path, opt: &Options) -> Result<Verdict> {
             .all(|a| proven.iter().any(|p| p.address == *a)),
         "requested address missing"
     );
-    if let Some((p, export)) = &opt.strict {
-        let doc = Document::load(p)?;
-        ensure!(
-            doc.kind == Kind::Publication
-                && claim.before == Hex::empty()
-                && doc.before == claim.before
-                && doc.after == claim.after
-                && doc.proof == claim.proof,
-            "strict publication proof or roots mismatch"
-        );
-        let export = Export::read(BufReader::new(open_input(export)?))
-            .wrap_err_with(|| format!("read {export:?}"))?;
-        let mut resolver = crate::export::Resolver::new(&export);
-        LayerChain::new(p, doc, &opt.bases).visit_leaves(|name, address, info, _, _| {
-            resolver.check_interface(name, address.digest(), info.digest())
-        })?;
-    }
     Ok(Verdict {
         result: "accepted",
         conditional,

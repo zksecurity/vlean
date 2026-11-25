@@ -272,7 +272,7 @@ mod tests {
 {"ie":0,"sort":0}
 "#,
             );
-            for id in 1..=520 {
+            for id in 1..=8200 {
                 let prev = id - 1;
                 writeln!(data, r#"{{"in":{id},"str":{{"pre":0,"str":"d{id}"}}}}"#)?;
                 if mode == "level" {
@@ -296,7 +296,7 @@ mod tests {
             }
             let e = Export::read(data.as_bytes())?;
             let err = DeclarationIndex::new(&e)
-                .hash(&"d520".parse()?)
+                .hash(&"d8200".parse()?)
                 .err()
                 .unwrap();
             assert!(

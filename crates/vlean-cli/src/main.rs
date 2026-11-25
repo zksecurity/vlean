@@ -146,26 +146,6 @@ fn inputs<'a>(paths: impl Iterator<Item = &'a PathBuf>) -> Result<()> {
     }
     Ok(())
 }
-fn distinct_output<'a>(out: &Path, paths: impl Iterator<Item = &'a PathBuf>) -> Result<()> {
-    use std::os::unix::fs::MetadataExt;
-    let meta = match out.metadata() {
-        Ok(m) => m,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(e) => return Err(e).wrap_err_with(|| out.display().to_string()),
-    };
-    for path in paths {
-        let input = path
-            .metadata()
-            .wrap_err_with(|| path.display().to_string())?;
-        eyre::ensure!(
-            (meta.dev(), meta.ino()) != (input.dev(), input.ino()),
-            "output {} is input {}",
-            out.display(),
-            path.display()
-        );
-    }
-    Ok(())
-}
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let json = cli.json;
@@ -180,7 +160,8 @@ fn main() -> ExitCode {
         } => {
             let paths = [first, second].into_iter().chain(base);
             (
-                inputs(paths.clone()).and_then(|_| distinct_output(output, paths)),
+                inputs(paths.clone())
+                    .and_then(|_| wire::distinct_output(output, paths.map(PathBuf::as_path))),
                 false,
             )
         }
@@ -191,7 +172,8 @@ fn main() -> ExitCode {
         } => {
             let paths = std::iter::once(&p.export).chain(&p.initial).chain(&p.base);
             (
-                inputs(paths.clone()).and_then(|_| distinct_output(output, paths)),
+                inputs(paths.clone())
+                    .and_then(|_| wire::distinct_output(output, paths.map(PathBuf::as_path))),
                 false,
             )
         }
@@ -209,7 +191,8 @@ fn main() -> ExitCode {
         } => {
             let paths = std::iter::once(publication).chain(base);
             (
-                inputs(paths.clone()).and_then(|_| distinct_output(output, paths)),
+                inputs(paths.clone())
+                    .and_then(|_| wire::distinct_output(output, paths.map(PathBuf::as_path))),
                 false,
             )
         }
@@ -261,7 +244,8 @@ fn main() -> ExitCode {
             }
             if e.is::<vlean_plan::pipeline::KernelFailure>() && worker {
                 vlean_plan::pipeline::KERNEL_FAILURE_EXIT.into()
-            } else if e.is::<vlean_cli::StartupError>()
+            } else if e.is::<wire::OutputConflict>()
+                || e.is::<vlean_cli::StartupError>()
                 || e.is::<vlean_plan::pipeline::WorkerStartup>()
             {
                 2.into()
@@ -272,6 +256,19 @@ fn main() -> ExitCode {
     }
 }
 fn run(cli: Cli) -> Result<()> {
+    if let Command::Open { output, .. }
+    | Command::Prove { output, .. }
+    | Command::Aggregate { output, .. } = &cli.command
+    {
+        let parent = output
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or(Path::new("."));
+        eyre::ensure!(
+            parent.is_dir() && !output.is_dir(),
+            "expected an output file in an existing directory: {output:?}"
+        );
+    }
     match cli.command {
         Command::Aggregate {
             first,
@@ -339,7 +336,7 @@ fn run(cli: Cli) -> Result<()> {
             output,
             base,
         } => {
-            let doc = wire::open(&publication, &selectors, &base)?;
+            let doc = wire::open_for_output(&publication, &selectors, &base, Some(&output))?;
             written(doc, &output, cli.json)?;
         }
         Command::Verify {

@@ -2440,7 +2440,7 @@ to start (including an explicitly named input path that cannot be opened, or a m
 data discovered during checking, including an unresolved base or an absent required initial set, exits 1. Failed
 verification prints only `Result: rejected` or `{"result":"rejected"}` on stdout and the reason on stderr. Other
 failures leave stdout empty except for a completed planning report or comparator verdict. File-producing
-commands atomically replace the file named by `-o` on success. Failure preserves the previous file.
+commands atomically replace the file named by `-o` (also `--output`) on success. An output aliasing an input, including a resolved base, is a bad invocation (2). Failure preserves the previous file.
 Repeatable `--base FILE` supplies a subtree source to any command that reads a layout, including references inside `--initial`. See “Layers and openings”
 below.
 
@@ -2662,7 +2662,7 @@ and absent, ambiguous or unaddressable targets. Stdout is the address alone plus
 JSON gives `{kind,address,info,axioms,core}`, with kind one of axiom, definition, theorem, opaque, inductive,
 constructor, recursor, quotient. Compute the section 6.4 list including proof dependencies when available; if
 the statement resolves but a theorem body or a proof dependency declaration is absent, axioms and core are null.
-Consumer hashing rejects dependency walks deeper than 512 nested term, universe and declaration calls. A dangling name, level or expression table index encountered in either calculation is an export error. The theorem tag, universe-parameter count, name digest
+Consumer hashing rejects dependency walks deeper than 8192 nested term, universe and declaration calls. A dangling name, level or expression table index encountered in either calculation is an export error. The theorem tag, universe-parameter count, name digest
 and type digest (including the addressed statement closure) determine a theorem address. Keep Serde JSON’s arbitrary-precision feature unified across the workspace so numeric Lean name components above u64 remain exact. Replacing a challenge proof containing
 `sorry` leaves that address and info unchanged and may change the axiom bound.
 

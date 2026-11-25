@@ -441,7 +441,10 @@ fn phase_a_claims() -> Result<()> {
         ],
     ] {
         let err = invoke_output(&dir, &args, 2)?.1;
-        assert!(!err.contains("No such file"));
+        assert!(
+            err.contains("expected 64 lowercase hex digits") || err.contains("cannot be used with"),
+            "{err}"
+        );
     }
     assert!(invoke_output(
         &dir,
@@ -477,6 +480,7 @@ fn phase_a_claims() -> Result<()> {
     let mut decoy = rows(&dir.join("base.vlean"))?;
     decoy[1] = json!({"k":"node"});
     save_rows(&dir.join("invalid-base"), &decoy)?;
+    fs::copy(dir.join("invalid-base"), dir.join("00-decoy.vlean"))?;
     let (_, warn) = invoke_output(
         &dir,
         &[
@@ -550,6 +554,68 @@ fn phase_a_claims() -> Result<()> {
             invoke_output(&dir, &["verify", id, "--initial", "changed.vlist"], 1)?
                 .1
                 .contains("changed.vlist")
+        );
+    }
+    // Well-formed alternative lists must reach the initial-root comparison.
+    let mut entries = Vec::new();
+    for rec in base_doc.records() {
+        if let Record::Leaf {
+            name,
+            address,
+            info,
+            decl,
+            set,
+        } = rec
+        {
+            let ax = base_doc
+                .records()
+                .iter()
+                .find_map(|r| match r {
+                    Record::Set { id, axioms } if id == set => Some(axioms.clone()),
+                    _ => None,
+                })
+                .unwrap();
+            entries.push((name.clone(), *address, *info, decl.clone(), ax));
+        }
+    }
+    for mutation in 0..4 {
+        let mut input = entries.clone();
+        match mutation {
+            0 => {
+                input.remove(0);
+            }
+            1 => input.swap(0, 1),
+            2 => input.insert(0, input[0].clone()),
+            _ => input[0].4.clear(),
+        }
+        let mut sets = vlean_verify::wire::Sets::default();
+        let mut records = Vec::new();
+        let mut hashes = Vec::new();
+        for (name, address, info, decl, axioms) in input {
+            let set = sets.intern(&axioms, &mut records);
+            let digest =
+                vlean_hash::axiom_set(&axioms.iter().map(|h| h.digest()).collect::<Vec<_>>())?;
+            hashes.push(vlean_hash::leaf(&vlean_hash::core(
+                &address.digest(),
+                &info.digest(),
+                &digest,
+            )));
+            records.push(Record::Leaf {
+                name,
+                address,
+                info,
+                decl,
+                set,
+            });
+        }
+        let changed = Hex::from(vlean_hash::leaf_tree(&hashes));
+        records.insert(0, Record::header(Kind::List, Hex::empty(), changed));
+        Document::from_records(records)?.save(&dir.join("changed.vlist"))?;
+        let err = invoke_output(&dir, &["verify", id, "--initial", "changed.vlist"], 1)?.1;
+        assert!(
+            err.contains("expected list or publication ending at")
+                && err.contains(&changed.to_string()),
+            "{err}"
         );
     }
     cli(&["verify", id, "--initial", "phase-a.vlean"], 1)?;
@@ -958,35 +1024,37 @@ fn hash_rejections() -> Result<()> {
     assert_eq!(partial["axioms"], Value::Null);
     assert_eq!(partial["core"], Value::Null);
     let mut deep = source.to_owned();
-    for i in 24..1024 {
+    for i in 24..5024 {
         deep.push_str(&format!(
-            r#"{{"ie":{i},"app":{{"fn":0,"arg":{}}}}}"#,
+            r#"{{"ie":{i},"forallE":{{"name":1,"binderInfo":"default","type":0,"body":{}}}}}"#,
             if i == 24 { 0 } else { i - 1 }
         ));
         deep.push('\n');
     }
     deep.push_str(
         r#"{"in":16,"str":{"pre":0,"str":"deep"}}
-{"axiom":{"name":16,"type":1023,"levelParams":[],"isUnsafe":false}}"#,
+{"axiom":{"name":16,"type":5023,"levelParams":[],"isUnsafe":false}}"#,
     );
     fs::write(dir.join("deep"), deep)?;
-    assert!(
-        invoke_output(&dir, &["hash", "deep", "--export", "deep"], 1)?
-            .1
-            .contains("nesting exceeds")
+    assert_eq!(
+        invoke(&dir, &["hash", "deep", "--export", "deep"], 0)?
+            .trim()
+            .len(),
+        64
     );
     for (left, right, reason) in [
         (23, 24, "unknown name"),
         (24, 23, "unknown name"),
         (23, 22_222, "expression order"),
-        (23, 25, "expression order"),
+        (23, 30, "expression order"),
+        (23, 27, "unknown expression"),
     ] {
         let data = format!(
             r#"{source}{{"in":16,"str":{{"pre":0,"str":"test"}}}}
 {{"ie":23,"const":{{"name":4,"us":[]}}}}
 {{"ie":24,"const":{{"name":999,"us":[]}}}}
-{{"ie":25,"app":{{"fn":{left},"arg":{right}}}}}
-{{"thm":{{"levelParams":[],"name":16,"type":1,"value":25}}}}"#
+{{"ie":30,"app":{{"fn":{left},"arg":{right}}}}}
+{{"thm":{{"levelParams":[],"name":16,"type":1,"value":30}}}}"#
         );
         fs::write(dir.join("siblings"), data)?;
         assert!(

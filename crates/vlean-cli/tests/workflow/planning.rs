@@ -463,6 +463,18 @@ fn aggregate_layers(d: &Driver<'_>, ext: &[Value]) -> Result<()> {
     assert_eq!(&closed[1..closed.len() - 1], &ext[1..ext.len() - 1]);
     assert_eq!(closed[0]["before"], json!(Hex::empty()));
     assert_eq!(closed[0]["after"], ext[0]["after"]);
+    let base_bytes = fs::read(d.dir.join("base.vlean"))?;
+    assert!(run(&["open", "ext.vlean", "baseP", "-o", "base.vlean"], 2)?.contains("is input"));
+    let (_, err) = d.command(
+        "prove",
+        "PhaseThird",
+        "alias.work",
+        256,
+        &["--initial", "ext.vlean", "-o", "base.vlean"],
+        2,
+    )?;
+    assert!(err.contains("is input"));
+    assert_eq!(fs::read(d.dir.join("base.vlean"))?, base_bytes);
     let open = |src, name| run(&["open", src, name, "-o", "agg.vclaim"], 0);
     for name in ["baseP", "useAxiom"] {
         open("closed.vlean", name)?;
@@ -507,8 +519,30 @@ fn aggregate_layers(d: &Driver<'_>, ext: &[Value]) -> Result<()> {
         1
     )?
     .contains("supply --base"));
+    // All three single-batch publications finish at J0. The nested joins lift
+    // SECOND on the left association and FIRST on the right association.
+    for name in ["base.work", "ext.work", "third.work"] {
+        let p: Plan = serde_json::from_slice(&fs::read(d.dir.join(name).join("plan.json"))?)?;
+        assert_eq!(p.nodes.last().unwrap().layer, 1);
+    }
     join("closed.vlean", "third.vlean", "left.vlean")?;
     join("ext.vlean", "third.vlean", "bc.vlean")?;
+    let cached = fs::read_dir(d.dir.join("closed.vlean.work"))?
+        .next()
+        .unwrap()?
+        .path()
+        .join("aggregate.proof");
+    let other = Document::load(&d.dir.join("bc.vlean"))?;
+    for replacement in [other.proof_bytes()?, b"broken"] {
+        fs::write(&cached, replacement)?;
+        join("base.vlean", "ext.vlean", "closed.vlean")?;
+        assert_ne!(fs::read(&cached)?, replacement);
+        let repaired = Document::load(&d.dir.join("closed.vlean"))?;
+        assert_eq!(
+            (repaired.before, repaired.after),
+            (Hex::empty(), ext[0]["after"].as_str().unwrap().parse()?)
+        );
+    }
     open("bc.vlean", "topP")?;
     assert!(
         run(&["verify", "agg.vclaim", "--initial", "base.vlean"], 0)?.contains("conditional on 2")
@@ -572,7 +606,7 @@ fn aggregate_layers(d: &Driver<'_>, ext: &[Value]) -> Result<()> {
     for (a, b, reason) in [
         ("base.vlean", "third.vlean", "differs"),
         ("ext.vlean", "base.vlean", "differs"),
-        ("base.vlean", "proof.vlean", "root"),
+        ("base.vlean", "proof.vlean", "before root mismatch"),
         ("base.vlean", "layout.vlean", "layout root"),
         ("base.work/after.vlist", "ext.vlean", "expected publication"),
         ("base.vlean", "agg.vclaim", "expected publication"),

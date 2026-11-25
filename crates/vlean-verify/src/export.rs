@@ -2,7 +2,7 @@
 //! of proof terms. Only the axiom-bound calculation follows proof dependencies.
 mod hash;
 use crate::wire::{interface, Declaration, Hex, Preimage};
-use eyre::{bail, ensure, eyre, OptionExt, Result, WrapErr};
+use eyre::{bail, ensure, eyre, OptionExt, Result};
 use hash::Missing;
 pub use hash::{DeclarationHash, ExportName};
 use serde_json::Value;
@@ -17,7 +17,7 @@ fn walk<T>(f: impl FnOnce() -> Result<T>) -> Result<T> {
     thread_local! { static DEPTH: std::cell::Cell<u16> = const { std::cell::Cell::new(0) }; }
     DEPTH.with(|depth| {
         let d = depth.get();
-        ensure!(d < 512, "export nesting exceeds 512 levels");
+        ensure!(d < 8192, "export nesting exceeds 8192 levels");
         depth.set(d + 1);
         let result = stacker::maybe_grow(128 << 10, 2 << 20, f);
         depth.set(d);
@@ -155,131 +155,140 @@ impl Export {
             if line.trim().is_empty() {
                 continue;
             }
-            serde_json::from_str::<crate::json::UniqueFields>(&line)
-                .wrap_err_with(|| format!("export line {}", line_num + 1))?;
-            let row: Value = serde_json::from_str(&line)?;
-            let (key, v) = variant(
-                &row,
-                &[
-                    "meta",
-                    "in",
-                    "il",
-                    "ie",
-                    "axiom",
-                    "def",
-                    "thm",
-                    "opaque",
-                    "quot",
-                    "inductive",
-                ],
-            )?;
-            ensure!(key == "meta" || header, "missing export header");
-            let field_count = if matches!(key, "in" | "il" | "ie") {
-                2
-            } else {
-                1
-            };
-            ensure!(
-                row.as_object().is_some_and(|o| o.len() == field_count),
-                "unexpected export row fields"
-            );
-            for (kind, obj) in row.as_object().unwrap() {
-                fields(kind, obj)?;
-            }
-            match key {
-                "meta" => {
-                    ensure!(
-                        !header && row["meta"]["format"]["version"] == "3.1.0",
-                        "expected export format 3.1.0, found {}",
-                        row["meta"]["format"]["version"]
-                    );
-                    header = true;
+            (|| -> Result<()> {
+                serde_json::from_str::<crate::json::UniqueFields>(&line)?;
+                let row: Value = serde_json::from_str(&line)?;
+                let (key, v) = variant(
+                    &row,
+                    &[
+                        "meta",
+                        "in",
+                        "il",
+                        "ie",
+                        "axiom",
+                        "def",
+                        "thm",
+                        "opaque",
+                        "quot",
+                        "inductive",
+                    ],
+                )?;
+                ensure!(key == "meta" || header, "missing export header");
+                let field_count = if matches!(key, "in" | "il" | "ie") {
+                    2
+                } else {
+                    1
+                };
+                ensure!(
+                    row.as_object().is_some_and(|o| o.len() == field_count),
+                    "unexpected export row fields"
+                );
+                for (kind, obj) in row.as_object().unwrap() {
+                    fields(kind, obj)?;
                 }
-                "in" => {
-                    let (kind, part) = variant(&row, &["str", "num"])?;
-                    let prefix = s.name(num(&part["pre"])?)?;
-                    let digest = if kind == "str" {
-                        h::name_str(&prefix, string(&part["str"])?)?
-                    } else {
-                        h::name_num(&prefix, &part["i"].to_string())?
-                    };
-                    let prefix = &display[&num(&part["pre"])?];
-                    let component = if kind == "str" {
-                        string(&part["str"])?.to_owned()
-                    } else {
-                        part["i"].to_string()
-                    };
-                    let spelling = if prefix.is_empty() {
-                        component
-                    } else {
-                        format!("{prefix}.{component}")
-                    };
-                    display.insert(num(v)?, spelling);
-                    ensure!(
-                        s.names.insert(num(v)?, digest).is_none(),
-                        "duplicate name index"
-                    );
-                }
-                "il" | "ie" => {
-                    let id = num(v)?;
-                    ensure!(key == "ie" || id != 0, "level zero redefined");
-                    let table = if key == "ie" {
-                        &mut s.expressions
-                    } else {
-                        &mut s.levels
-                    };
-                    ensure!(
-                        table.insert(id, line.into_boxed_str()).is_none(),
-                        "duplicate term index"
-                    );
-                }
-                _ => {
-                    let index = s.declarations.len();
-                    if key == "inductive" {
-                        let types = array(&v["types"])?;
-                        ensure!(!types.is_empty(), "empty block");
+                match key {
+                    "meta" => {
+                        ensure!(!header, "duplicate export header");
                         ensure!(
-                            types
-                                .iter()
-                                .all(|t| t["levelParams"] == types[0]["levelParams"]
-                                    && t["numParams"] == types[0]["numParams"]),
-                            "inconsistent mutual block parameters"
+                            row["meta"]["format"]["version"] == "3.1.0",
+                            "expected export format 3.1.0, found {}",
+                            row["meta"]["format"]["version"]
                         );
-                        constructor_records(v)?;
-                        let mut expected = HashMap::new();
-                        for (i, t) in types.iter().enumerate() {
-                            let name = s.name(num(&t["name"])?)?;
-                            s.bind(name, Decl::Member(index, h::role::INDUCTIVE, i as u64, 0))?;
-                            for (j, c) in numbers(&t["ctors"])?.into_iter().enumerate() {
-                                s.bind(
-                                    s.name(c)?,
-                                    Decl::Member(index, h::role::CONSTRUCTOR, i as u64, j as u64),
-                                )?;
-                            }
-                            expected.insert(h::name_str(&name, "rec")?, i as u64);
-                        }
-                        let recs = array(&v["recs"])?;
-                        let first = s.name(num(&types[0]["name"])?)?;
-                        for i in types.len()..recs.len() {
-                            expected.insert(
-                                h::name_str(&first, &format!("rec_{}", 1 + i - types.len()))?,
-                                i as u64,
-                            );
-                        }
-                        for r in recs {
-                            let name = s.name(num(&r["name"])?)?;
-                            let i = expected
-                                .remove(&name)
-                                .ok_or_eyre("unexpected recursor name")?;
-                            s.bind(name, Decl::Member(index, h::role::RECURSOR, i, 0))?;
-                        }
-                        ensure!(expected.is_empty(), "missing recursor");
-                    } else {
-                        s.bind(s.name(num(&v["name"])?)?, Decl::Simple(index))?;
+                        header = true;
                     }
-                    s.declarations.push((key.into(), v.clone()));
+                    "in" => {
+                        let (kind, part) = variant(&row, &["str", "num"])?;
+                        let prefix = s.name(num(&part["pre"])?)?;
+                        let digest = if kind == "str" {
+                            h::name_str(&prefix, string(&part["str"])?)?
+                        } else {
+                            h::name_num(&prefix, &part["i"].to_string())?
+                        };
+                        let prefix = &display[&num(&part["pre"])?];
+                        let component = if kind == "str" {
+                            string(&part["str"])?.to_owned()
+                        } else {
+                            part["i"].to_string()
+                        };
+                        let spelling = if prefix.is_empty() {
+                            component
+                        } else {
+                            format!("{prefix}.{component}")
+                        };
+                        display.insert(num(v)?, spelling);
+                        ensure!(
+                            s.names.insert(num(v)?, digest).is_none(),
+                            "duplicate name index"
+                        );
+                    }
+                    "il" | "ie" => {
+                        let id = num(v)?;
+                        ensure!(key == "ie" || id != 0, "level zero redefined");
+                        let table = if key == "ie" {
+                            &mut s.expressions
+                        } else {
+                            &mut s.levels
+                        };
+                        ensure!(
+                            table.insert(id, line.into_boxed_str()).is_none(),
+                            "duplicate term index"
+                        );
+                    }
+                    _ => {
+                        let index = s.declarations.len();
+                        if key == "inductive" {
+                            let types = array(&v["types"])?;
+                            ensure!(!types.is_empty(), "empty block");
+                            ensure!(
+                                types
+                                    .iter()
+                                    .all(|t| t["levelParams"] == types[0]["levelParams"]
+                                        && t["numParams"] == types[0]["numParams"]),
+                                "inconsistent mutual block parameters"
+                            );
+                            constructor_records(v)?;
+                            let mut expected = HashMap::new();
+                            for (i, t) in types.iter().enumerate() {
+                                let name = s.name(num(&t["name"])?)?;
+                                s.bind(name, Decl::Member(index, h::role::INDUCTIVE, i as u64, 0))?;
+                                for (j, c) in numbers(&t["ctors"])?.into_iter().enumerate() {
+                                    s.bind(
+                                        s.name(c)?,
+                                        Decl::Member(
+                                            index,
+                                            h::role::CONSTRUCTOR,
+                                            i as u64,
+                                            j as u64,
+                                        ),
+                                    )?;
+                                }
+                                expected.insert(h::name_str(&name, "rec")?, i as u64);
+                            }
+                            let recs = array(&v["recs"])?;
+                            let first = s.name(num(&types[0]["name"])?)?;
+                            for i in types.len()..recs.len() {
+                                expected.insert(
+                                    h::name_str(&first, &format!("rec_{}", 1 + i - types.len()))?,
+                                    i as u64,
+                                );
+                            }
+                            for r in recs {
+                                let name = s.name(num(&r["name"])?)?;
+                                let i = expected
+                                    .remove(&name)
+                                    .ok_or_eyre("unexpected recursor name")?;
+                                s.bind(name, Decl::Member(index, h::role::RECURSOR, i, 0))?;
+                            }
+                            ensure!(expected.is_empty(), "missing recursor");
+                        } else {
+                            s.bind(s.name(num(&v["name"])?)?, Decl::Simple(index))?;
+                        }
+                        s.declarations.push((key.into(), v.clone()));
+                    }
                 }
-            }
+                Ok(())
+            })()
+            .map_err(|e| eyre!("export line {}: {e:#}", line_num + 1))?;
         }
         ensure!(header, "missing export header");
         for (id, spelling) in display {

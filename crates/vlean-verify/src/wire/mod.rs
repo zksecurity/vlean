@@ -4,7 +4,10 @@ pub use types::*;
 mod layers;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use eyre::{bail, ensure, OptionExt, Result, WrapErr};
-pub use layers::{expanded_list, open, verify, Initial, Options, Premise, Selector, Verdict};
+pub use layers::{
+    expanded_list, expanded_list_for_output, open, open_for_output, verify, Initial, Options,
+    Premise, Selector, Verdict,
+};
 use std::{
     collections::{HashMap, HashSet},
     fs,
@@ -19,6 +22,31 @@ pub fn open_input(path: &Path) -> Result<fs::File> {
         .wrap_err_with(|| path.display().to_string())?;
     eyre::ensure!(meta.is_file(), "expected input file {}", path.display());
     fs::File::open(path).wrap_err_with(|| path.display().to_string())
+}
+#[derive(Debug)]
+pub struct OutputConflict(std::path::PathBuf, std::path::PathBuf);
+impl std::fmt::Display for OutputConflict {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "output {:?} is input {:?}", self.0, self.1)
+    }
+}
+impl std::error::Error for OutputConflict {}
+pub fn distinct_output<'a>(out: &Path, paths: impl Iterator<Item = &'a Path>) -> Result<()> {
+    use std::os::unix::fs::MetadataExt;
+    let meta = match out.metadata() {
+        Ok(m) => m,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e).wrap_err_with(|| out.display().to_string()),
+    };
+    for path in paths {
+        let input = path
+            .metadata()
+            .wrap_err_with(|| path.display().to_string())?;
+        if (meta.dev(), meta.ino()) == (input.dev(), input.ino()) {
+            return Err(OutputConflict(out.to_owned(), path.to_owned()).into());
+        }
+    }
+    Ok(())
 }
 const CODEC: &str = "openvm-stark-v1";
 
