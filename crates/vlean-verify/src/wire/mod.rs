@@ -102,6 +102,7 @@ impl Document {
                 break;
             }
             ensure!(line.ends_with('\n'), "missing LF");
+            ensure!(!line.ends_with("\r\n"), "unexpected CR before LF");
             let record = (|| -> Result<_> {
                 serde_json::from_str::<crate::json::UniqueFields<true>>(&line)?;
                 Ok(serde_json::from_str::<Record>(&line)?)

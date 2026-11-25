@@ -23,12 +23,12 @@ struct Cli {
 }
 #[derive(Subcommand)]
 enum Command {
-    /// Open declarations by display name or core digest, preserving selector order.
+    /// Open declarations by display name, address or core digest, preserving selector order.
     Open {
         /// Publication containing the proof and newest declaration layer.
         #[arg(value_name = "PUB")]
         publication: PathBuf,
-        /// Display name or core=H (64 lowercase hex digits).
+        /// Display name, address=H or core=H (64 lowercase hex digits).
         #[arg(required=true,num_args=1..,value_name="SELECTOR")]
         selectors: Vec<wire::Selector>,
         /// Write the claim atomically to this file.
@@ -132,25 +132,23 @@ fn run(cli: Cli) -> Result<()> {
             base,
         } => {
             let doc = wire::open(&publication, &selectors, &base)?;
-            doc.save(&output)?;
-            if cli.json {
+            let message = if cli.json {
                 #[derive(serde::Serialize)]
                 struct Written<'a> {
                     file: &'a Path,
                     before: Hex,
                     after: Hex,
                 }
-                println!(
-                    "{}",
-                    serde_json::to_string(&Written {
-                        file: &output,
-                        before: doc.before,
-                        after: doc.after
-                    })?
-                );
+                serde_json::to_string(&Written {
+                    file: &output,
+                    before: doc.before,
+                    after: doc.after,
+                })?
             } else {
-                println!("{}", output.display())
-            }
+                output.display().to_string()
+            };
+            doc.save(&output)?;
+            println!("{message}");
         }
         Command::Verify {
             claim,
@@ -182,19 +180,35 @@ fn run(cli: Cli) -> Result<()> {
                         v.before
                     )
                 }
+                if !v.assumed_axioms_missing_self.is_empty() {
+                    println!(
+                        "Trusted axioms missing self: [{}]",
+                        addresses(&v.assumed_axioms_missing_self)
+                    );
+                }
                 println!("Proven root: {}", v.after);
                 for p in v.proven {
-                    let axioms = p
-                        .axioms
-                        .iter()
-                        .map(ToString::to_string)
-                        .collect::<Vec<_>>()
-                        .join(",");
+                    let axioms = addresses(&p.axioms);
                     println!("Proven: {} axioms=[{axioms}]", p.address)
                 }
-                println!("Result: accepted")
+                if v.conditional {
+                    println!(
+                        "Result: accepted (conditional on {} trusted declarations)",
+                        v.initial.trusted.len()
+                    );
+                } else {
+                    println!("Result: accepted")
+                }
             }
         }
     }
     Ok(())
+}
+
+fn addresses(items: &[Hex]) -> String {
+    items
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join(",")
 }

@@ -685,6 +685,25 @@ impl Resolver<'_> {
     }
 }
 
+fn as_info(decl: &Declaration) -> Result<h::AddrInfo> {
+    let (a, i) = interface(decl)?;
+    Ok(h::AddrInfo {
+        address: a.digest(),
+        info: i.digest(),
+    })
+}
+
+/// Resolves display hints against both digests, sharing dependency hashes across a publication.
+pub struct DeclarationIndex<'a>(Resolver<'a>);
+impl<'a> DeclarationIndex<'a> {
+    pub fn new(export: &'a Export) -> Self {
+        Self(Resolver::new(export))
+    }
+    pub fn opening(&mut self, spelling: &str, address: Hex, info: Hex) -> Result<Declaration> {
+        self.0.match_preimages(spelling, address, info)
+    }
+}
+
 #[cfg(test)]
 mod comparison {
     use super::*;
@@ -738,24 +757,5 @@ mod comparison {
             resolver.addresses.insert(name, actual.address);
         }
         Ok(())
-    }
-}
-
-fn as_info(decl: &Declaration) -> Result<h::AddrInfo> {
-    let (a, i) = interface(decl)?;
-    Ok(h::AddrInfo {
-        address: a.digest(),
-        info: i.digest(),
-    })
-}
-
-/// Resolves display hints against both digests, sharing dependency hashes across a publication.
-pub struct DeclarationIndex<'a>(Resolver<'a>);
-impl<'a> DeclarationIndex<'a> {
-    pub fn new(export: &'a Export) -> Self {
-        Self(Resolver::new(export))
-    }
-    pub fn opening(&mut self, spelling: &str, address: Hex, info: Hex) -> Result<Declaration> {
-        self.0.match_preimages(spelling, address, info)
     }
 }

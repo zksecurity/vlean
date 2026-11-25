@@ -133,6 +133,8 @@ fn malformed_records() {
         src.replace("\"id\":0", "\"id\":0.0"),
         src.replace('\n', "\n\n"),
         src.trim_end().to_owned(),
+        src.replace('\n', "\r\n"),
+        format!("\u{feff}{src}"),
     ] {
         reject(s)
     }

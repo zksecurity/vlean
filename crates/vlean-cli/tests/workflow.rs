@@ -136,8 +136,18 @@ fn phase_a_claims() -> Result<()> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
         .canonicalize()?;
-    let dir = root.join("target/cli/step1");
-    fs::create_dir_all(&dir)?;
+    let parent = root.join("target/cli/step1");
+    fs::create_dir_all(&parent)?;
+    let mut seq = 0;
+    let dir = loop {
+        let path = parent.join(format!("workflow-{}-{seq}", std::process::id()));
+        match fs::create_dir(&path) {
+            Ok(()) => break path,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => seq += 1,
+            Err(e) => return Err(e.into()),
+        }
+    };
+    eprintln!("CLI workflow artifacts: {}", dir.display());
     let input = root.join("tests/lean/PhaseA.ndjson");
     let run = phase_a(&root, &dir, &input)?;
     let p: Plan = serde_json::from_slice(&fs::read(run.join("plan.json"))?)?;
@@ -169,9 +179,23 @@ fn phase_a_claims() -> Result<()> {
     let axioms: Vec<_> = e.axioms.iter().copied().map(hex).collect();
     let before = hex(p.manifest.before_root);
     let after = hex(p.manifest.after_root);
+    cli(
+        &[
+            "open",
+            "phase-a.vlean",
+            &format!("address={address}"),
+            "-o",
+            "by-address.vclaim",
+        ],
+        0,
+    )?;
+    assert_eq!(
+        fs::read(dir.join(name))?,
+        fs::read(dir.join("by-address.vclaim"))?
+    );
     let human=format!("Initial: empty accumulator ({before})\nProven root: {after}\nProven: {address} axioms=[{}]\nResult: accepted\n",axioms.join(","));
     assert_eq!(cli(&["verify", name], 0)?, human);
-    assert_eq!(cli(&["verify",name,"--json"],0)?,format!("{{\"result\":\"accepted\",\"before\":\"{before}\",\"after\":\"{after}\",\"initial\":{{\"basis\":\"empty\",\"trusted\":[]}},\"proven\":[{{\"address\":\"{address}\",\"info\":\"{info}\",\"axioms\":{}}}]}}\n",serde_json::to_string(&axioms)?));
+    assert_eq!(cli(&["verify",name,"--json"],0)?,format!("{{\"result\":\"accepted\",\"conditional\":false,\"before\":\"{before}\",\"after\":\"{after}\",\"initial\":{{\"basis\":\"empty\",\"trusted\":[]}},\"assumed_axioms_missing_self\":[],\"proven\":[{{\"address\":\"{address}\",\"info\":\"{info}\",\"axioms\":{}}}]}}\n",serde_json::to_string(&axioms)?));
     let mut args = vec!["verify", name, "--address", &address];
     for a in &axioms {
         args.extend(["--allow-axiom", a]);
@@ -308,15 +332,20 @@ fn phase_a_claims() -> Result<()> {
         0,
     )?;
     let v: Value = serde_json::from_str(&result)?;
+    assert_eq!(v["conditional"], true);
+    assert_eq!(v["assumed_axioms_missing_self"], json!([]));
     let expected:Vec<_>=base.batches.iter().flatten().map(|e|json!({"address":hex(e.address),"info":hex(e.info),"axioms":e.axioms.iter().copied().map(hex).collect::<Vec<_>>()})).collect();
     assert_eq!(v["initial"], json!({"basis":"trusted","trusted":expected}));
-    assert!(
-        cli(&["verify", id, "--initial", "base.vlean"], 0)?.starts_with(&format!(
-            "Initial: {} trusted declarations ({})\n",
-            expected.len(),
-            hex(base.after_root)
-        ))
-    );
+    let conditional = cli(&["verify", id, "--initial", "base.vlean"], 0)?;
+    assert!(conditional.starts_with(&format!(
+        "Initial: {} trusted declarations ({})\n",
+        expected.len(),
+        hex(base.after_root)
+    )));
+    assert!(conditional.ends_with(&format!(
+        "Result: accepted (conditional on {} trusted declarations)\n",
+        expected.len()
+    )));
     let base_doc = Document::load(&dir.join("base.vlean"))?;
     let mut list = base_doc.records().to_vec();
     list.pop();
@@ -342,7 +371,11 @@ fn phase_a_claims() -> Result<()> {
             5 => record["decl"][0][2][0] = json!(before),
             6 => r[0]["after"] = json!(before),
             7 => *r.last_mut().unwrap() = foreign.clone(),
-            8 => r.last_mut().unwrap()["data"] = json!("AQ=="),
+            8 => {
+                let mut bytes = fs::read(run.join("final.proof"))?;
+                bytes.pop();
+                *r.last_mut().unwrap() = serde_json::to_value(Record::proof(&bytes))?;
+            }
             9 => {
                 let rec = r.last_mut().unwrap();
                 let data = rec["data"].as_str().unwrap();
@@ -353,9 +386,9 @@ fn phase_a_claims() -> Result<()> {
                 ))
             }
             _ => {
-                let rec = r.last_mut().unwrap();
-                let data = rec["data"].as_str().unwrap();
-                rec["data"] = json!(format!("AAAA{data}"))
+                let mut bytes = fs::read(run.join("final.proof"))?;
+                bytes.push(0);
+                *r.last_mut().unwrap() = serde_json::to_value(Record::proof(&bytes))?;
             }
         }
         save_rows(&corrupt, &r)?;

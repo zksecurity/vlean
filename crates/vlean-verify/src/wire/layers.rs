@@ -2,7 +2,7 @@ use super::*;
 use crate::{Export, Verifier};
 use openvm_stark_backend::proof::Proof;
 use serde::Serialize;
-use std::path::PathBuf;
+use std::{io::Seek, path::PathBuf};
 
 /// Only inspect a candidate's header until its kind and root match.
 fn resolve(from: &Path, wanted: Hex, bases: &[PathBuf]) -> Result<(PathBuf, Document)> {
@@ -16,7 +16,13 @@ fn resolve(from: &Path, wanted: Hex, bases: &[PathBuf]) -> Result<(PathBuf, Docu
         r.read_line(&mut line)?;
         if matches!(serde_json::from_str::<Record>(&line),Ok(Record::Header{kind:Kind::Publication|Kind::List,after,..}) if after==wanted)
         {
-            return Ok(Some(Document::load(p)?));
+            r.rewind()?;
+            let doc = Document::read(r)?;
+            ensure!(
+                doc.after == wanted && doc.kind != Kind::Claim,
+                "base root or kind mismatch"
+            );
+            return Ok(Some(doc));
         }
         Ok(None)
     };
@@ -67,48 +73,45 @@ impl<'a> LayerChain<'a> {
         self.layers.push(resolve(path, root, self.bases)?);
         Ok(true)
     }
-    fn premises(
+    /// Visit every occurrence from the deepest base up to the newest layer.
+    fn visit_leaves(
         mut self,
-        mut export: Option<&mut crate::export::Resolver>,
-    ) -> Result<Vec<Premise>> {
+        mut visit: impl FnMut(&str, Hex, Hex, &Declaration, &[Hex]) -> Result<()>,
+    ) -> Result<()> {
         while self.extend()? {}
-        let mut entries = vec![];
         for (_, d) in self.layers.into_iter().rev() {
-            for (idx, ..) in d.layout.leaves.iter().copied() {
+            for &(idx, ..) in &d.layout.leaves {
                 let Record::Leaf {
                     name,
                     address,
                     info,
+                    decl,
                     set,
-                    ..
                 } = &d.records[idx]
                 else {
                     unreachable!()
                 };
-                if let Some(ref mut e) = export {
-                    e.check_interface(name, address.digest(), info.digest())?;
-                }
-                entries.push(Premise {
-                    address: *address,
-                    info: *info,
-                    axioms: d.axioms(*set).to_vec(),
-                });
+                visit(name, *address, *info, decl, d.axioms(*set))?;
             }
         }
-        Ok(entries)
+        Ok(())
     }
 }
 #[derive(Clone, Debug)]
 pub enum Selector {
     Name(String),
     Core(Hex),
+    Address(Hex),
 }
 impl std::str::FromStr for Selector {
     type Err = eyre::Report;
     fn from_str(s: &str) -> Result<Self> {
         Ok(match s.strip_prefix("core=") {
             Some(d) => Self::Core(d.parse()?),
-            None => Self::Name(s.into()),
+            None => match s.strip_prefix("address=") {
+                Some(d) => Self::Address(d.parse()?),
+                None => Self::Name(s.into()),
+            },
         })
     }
 }
@@ -124,12 +127,13 @@ pub fn open(publication: &Path, selectors: &[Selector], bases: &[PathBuf]) -> Re
             let d = &layers.layers[i].1;
             let mut found = None;
             for &(idx, node, hash) in &d.layout.leaves {
-                let Record::Leaf { name, .. } = &d.records[idx] else {
+                let Record::Leaf { name, address, .. } = &d.records[idx] else {
                     unreachable!()
                 };
                 if match selector {
                     Selector::Name(s) => name == s,
                     Selector::Core(c) => *c == hash,
+                    Selector::Address(a) => a == address,
                 } {
                     if let Some((_, _, prev)) = found {
                         ensure!(prev == hash, "ambiguous selector {selector:?}, use core=H")
@@ -194,9 +198,11 @@ pub struct Initial {
 #[derive(Serialize)]
 pub struct Verdict {
     pub result: &'static str,
+    pub conditional: bool,
     pub before: Hex,
     pub after: Hex,
     pub initial: Initial,
+    pub assumed_axioms_missing_self: Vec<Hex>,
     pub proven: Vec<Premise>,
 }
 
@@ -214,6 +220,22 @@ impl Verifier {
         )
     }
 }
+fn initial_entries(chain: LayerChain<'_>) -> Result<(Vec<Premise>, Vec<Hex>)> {
+    let mut trusted = Vec::new();
+    let mut missing_self = Vec::new();
+    chain.visit_leaves(|_, address, info, decl, axioms| {
+        if decl[0].0 == h::tag::ADDR_AXIOM && axioms.binary_search(&address).is_err() {
+            missing_self.push(address);
+        }
+        trusted.push(Premise {
+            address,
+            info,
+            axioms: axioms.to_vec(),
+        });
+        Ok(())
+    })?;
+    Ok((trusted, missing_self))
+}
 pub fn verify(path: &Path, opt: &Options) -> Result<Verdict> {
     let claim = Document::parse(&mut BufReader::new(fs::File::open(path)?), false)?;
     ensure!(claim.kind == Kind::Claim, "expected claim");
@@ -223,18 +245,19 @@ pub fn verify(path: &Path, opt: &Options) -> Result<Verdict> {
         "initial and strict publication conflict"
     );
     Verifier::local()?.authenticate(&claim)?;
-    let trusted = if let (Some(doc), Some(p)) = (initial, opt.initial.as_ref()) {
-        ensure!(
-            doc.kind != Kind::Claim && doc.after == claim.before,
-            "initial root or kind mismatch"
-        );
-        LayerChain::new(p, doc, &opt.bases).premises(None)?
-    } else {
-        ensure!(
-            claim.before == Hex::empty(),
-            "nonempty initial root requires --initial"
-        );
-        vec![]
+    let conditional = claim.before != Hex::empty();
+    let (trusted, missing_self) = match (initial, opt.initial.as_deref()) {
+        (Some(doc), Some(p)) => {
+            ensure!(
+                doc.kind != Kind::Claim && doc.after == claim.before,
+                "initial root or kind mismatch"
+            );
+            initial_entries(LayerChain::new(p, doc, &opt.bases))?
+        }
+        _ => {
+            ensure!(!conditional, "nonempty initial root requires --initial");
+            (vec![], vec![])
+        }
     };
     let allowed = opt
         .allow
@@ -290,21 +313,56 @@ pub fn verify(path: &Path, opt: &Options) -> Result<Verdict> {
             "strict publication proof or roots mismatch"
         );
         let export = Export::read(BufReader::new(fs::File::open(export)?))?;
-        LayerChain::new(p, doc, &opt.bases)
-            .premises(Some(&mut crate::export::Resolver::new(&export)))?;
+        let mut resolver = crate::export::Resolver::new(&export);
+        LayerChain::new(p, doc, &opt.bases).visit_leaves(|name, address, info, _, _| {
+            resolver.check_interface(name, address.digest(), info.digest())
+        })?;
     }
     Ok(Verdict {
         result: "accepted",
+        conditional,
+        assumed_axioms_missing_self: missing_self,
         before: claim.before,
         after: claim.after,
         initial: Initial {
-            basis: if claim.before == Hex::empty() {
-                "empty"
-            } else {
-                "trusted"
-            },
+            basis: if conditional { "trusted" } else { "empty" },
             trusted,
         },
         proven,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn report_each_trusted_axiom_missing_self() -> Result<()> {
+        let name = h::name_str(&h::name_anon(), "assumed")?;
+        let ty = h::expr_sort(&h::level_zero());
+        let ai = h::axiom(0, &name, &ty)?;
+        let leaf = h::leaf(&h::core(&ai.address, &ai.info, &h::axiom_set(&[])?));
+        let entry = Record::Leaf {
+            name: "assumed".into(),
+            address: ai.address.into(),
+            info: ai.info.into(),
+            decl: [
+                Preimage::new(48, &[0], &[name, ty]),
+                Preimage::new(64, &[0], &[ty]),
+            ],
+            set: 0,
+        };
+        let doc = Document::from_records(vec![
+            Record::header(Kind::List, Hex::empty(), h::node(&leaf, &leaf).into()),
+            Record::Set {
+                id: 0,
+                axioms: vec![],
+            },
+            entry.clone(),
+            entry,
+        ])?;
+        let (trusted, missing) = initial_entries(LayerChain::new(Path::new("initial"), doc, &[]))?;
+        assert_eq!(trusted.len(), 2);
+        assert_eq!(missing, [Hex::from(ai.address); 2]);
+        Ok(())
+    }
 }
