@@ -2062,9 +2062,6 @@ impl<'a> TypeChecker<'a> {
     /// constants. The kernel builds the quotient types itself (`environment::add_quot`); here each
     /// exported quotient constant must have exactly that name, universe parameters and type.
     pub fn check_simple(&mut self, c: &ConstInfo) -> R<()> {
-        if crate::inductive::nested::reserved(&self.env.names, c.name) {
-            return err("admitted declaration uses the reserved _nested prefix");
-        }
         let saved = self.lparams.replace(c.lparams.clone());
         let result = self.recording_transaction(|tc| tc.check_simple_core(c), |_| true);
         self.lparams = saved;

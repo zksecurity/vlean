@@ -59,9 +59,17 @@ fn check_all_impl(
         let cp = env.store.checkpoint();
         match d {
             Declaration::Simple(c) => {
+                let check = |tc: &mut TypeChecker<'_>| {
+                    if inductive::nested::reserved(&tc.env.names, c.name) {
+                        return Err(tc::KernelError::operational(
+                            "admitted declaration uses the reserved _nested prefix".into(),
+                        ));
+                    }
+                    tc.check_simple(&c)
+                };
                 let (res, mut selected_stats) = {
                     let mut tc = TypeChecker::new(env, opts);
-                    let r = tc.check_simple(&c);
+                    let r = check(&mut tc);
                     (r, tc.stats)
                 };
                 let res = match res {
@@ -70,7 +78,7 @@ fn check_all_impl(
                             unfold_theorems: true,
                         };
                         let mut tc = TypeChecker::new(env, retry);
-                        if tc.check_simple(&c).is_ok() {
+                        if check(&mut tc).is_ok() {
                             rep.needs_theorem_unfold.push(tc.env.name_string(c.name));
                             selected_stats = tc.stats;
                             Ok(())
