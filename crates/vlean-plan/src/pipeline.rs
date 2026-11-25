@@ -650,7 +650,7 @@ fn paired_jobs(
     Ok(())
 }
 
-// Conservative cutoff from the native worker measurements in docs/reports/proof-optimization.
+// Stay below the last measured kernel gain at 67.6M padded cells; the hint slows proofs at 88.1M.
 const HUGE_PAGE_KERNEL_LIMIT_MIB: u64 = 8704;
 
 fn request_huge_pages(
