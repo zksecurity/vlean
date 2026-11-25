@@ -3975,8 +3975,8 @@ fn certificate_identifier_widths_agree_before_repacking() {
         change(&mut bad);
         reject(&bad, reason);
     }
-    // Build the positive boundary case with v3 expression digests. Only references
-    // to the axiom set move. Other fields with the same numeric value keep their IDs.
+    // Only references to the axiom set move. Other fields with the same numeric value keep
+    // their IDs.
     let with_set_id = |id| {
         let mut sparse = emit(INDUCTIVES, &["Eq"]);
         assert_eq!(sparse.stores.axiom_sets.len(), 1);

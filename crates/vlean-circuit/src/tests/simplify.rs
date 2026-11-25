@@ -70,8 +70,7 @@ fn base() -> Certificate {
 /// Copy the level and level-array stores of `source` into `target` after its own entries, and
 /// the rows of the level-side simplification relations of `source` with their identifiers
 /// moved accordingly. The expression-side rows (`linsts-*`) are left out because they refer to
-/// slots, which are only meaningful with their admissions; nested certificates still stop at
-/// reference-only publication rules.
+/// slots, which are only meaningful with their admissions.
 fn transplant_levels(target: &mut Certificate, source: &Certificate) {
     use vlean_cert::{schema::FieldType, ArrayNode};
     let (levels, arrays) = (

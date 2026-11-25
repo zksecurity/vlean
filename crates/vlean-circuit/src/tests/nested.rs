@@ -40,7 +40,6 @@ pub(super) fn nested_members(importer: &vlean_import::Import, roots: &[&str]) ->
         .collect()
 }
 
-/// Rules whose AIRs serve nested admission.
 fn nested_rule(rule: &str) -> bool {
     rule.starts_with("nested-")
         || rule == "adm-nested-block"
@@ -225,7 +224,6 @@ impl Mutations {
             .collect()
     }
 
-    /// The AIRs with a constraint that fails on some row.
     pub(super) fn failing_airs(&self, traces: &Traces) -> std::collections::BTreeSet<String> {
         let mut failing = std::collections::BTreeSet::new();
         self.each_row(traces, |air, values| {

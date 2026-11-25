@@ -333,7 +333,6 @@ impl Fixture {
             .collect()
     }
 
-    /// Group rows with their member, for every active group.
     fn member_rows(&self) -> Vec<ActiveGroup<'_>> {
         groups(&self.circuit)
             .filter(|(air, _)| self.traces[*air].is_some())
@@ -423,7 +422,6 @@ impl Fixture {
         failures
     }
 
-    /// The debugger's panic message for a trace it must reject.
     fn rejection(&self) -> String {
         let payload = catch_unwind(AssertUnwindSafe(|| {
             self.engine
