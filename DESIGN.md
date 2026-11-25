@@ -306,7 +306,7 @@ Divergences are maintained as an explicit list, in the manner of lean4lean's `di
 | Rules are nondeterministic: the circuit accepts any derivation built from kernel steps, with no fixed strategy. | Each rule is a step the kernel may take, so an accepted derivation corresponds to a kernel that guesses every heuristic choice correctly. Soundness is argued per rule against the reference theory, not by comparison with the C++ search. This is the source of the efficiency. |
 | Theorem bodies are never unfolded. | Completeness risk only. All 739,452 declarations of pinned Mathlib check with theorems opaque (decision 6, section 11.11). |
 | `let` is typed and reduced by substituting the value, with no let-bound free variables. | Inferred types differ syntactically from the C++ kernel's but are definitionally equal. |
-| Declarations are identified by name and content. Name freshness is not checked. | Two declarations with the same name and different content have different addresses and may both be leaves of one tree (after merging two developments, say). A user always verifies a full address, which fixes the content, so this is harmless; a tree is not a Lean environment with unique names. Content-only addresses were rejected: they merge structurally identical constants with different names and make `Foo = Bar` provable for such inductive types. |
+| Declarations are identified by name and content. Name freshness is not checked. Kernel-reserved names require their pinned Init addresses. | Two declarations with the same non-reserved name and different content have different addresses and may both be leaves of one tree (after merging two developments, say). A user always verifies a full address, which fixes the content, so this is harmless; a tree is not a Lean environment with unique names. Content-only addresses were rejected: they merge structurally identical constants with different names and make `Foo = Bar` provable for such inductive types. |
 | `unsafe` and `partial` declarations are not admitted: the importer drops them and no rule admits them. | A safe declaration cannot mention them (section 3.3), so nothing provable is lost. |
 | Targets kernel semantics of Lean v4.35 or later. | v4.34 fixed kernel soundness bugs (reported). |
 
@@ -1216,7 +1216,20 @@ Open question 7 covers what remains to be confirmed here.
 
 The quotient rules bind five additional constant identities, the address of
 the canonical Eq block member and the four addresses derived from its quotient
-package. Together with the 25 primitives, these give 30 key-bound addresses.
+package. K reserves these 30 names at admission, including unpublished slots. It also reserves
+`outParam`, `semiOutParam`, `optParam` and `autoParam`, which Lean strips when deriving
+inductive telescopes, and `eagerReduce`, which selects eager argument conversion.
+For these 35 names only the genuine Init v4.36.0 address is admissible. The slot
+store compares the full name digest before requiring the pinned address.
+The annotation rules use the authenticated address and exact application arity.
+A direct external field must be unchanged by annotation stripping. Other fields
+use family admission, whose telescope checks definitional equality and uses the
+stripped domain in the derived recursor. Its major premise keeps the inductive type.
+
+Lean obtains the Eq constructor from its inductive declaration. The Eq pin
+already binds that constructor. Lean uses `dontcare` for unused substitution
+entries, and fresh-name generator prefixes for local names. These uses do not
+dispatch on a declaration named by the user.
 
 ### 8.11 Batch boundary and public values
 

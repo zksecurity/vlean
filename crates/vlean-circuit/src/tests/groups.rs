@@ -569,7 +569,7 @@ fn non_boolean_selectors_are_rejected_by_selector_booleanity() {
 }
 
 /// A fixture with product uses under non-zero gates: the binder annotations of
-/// `AnnotatedField` are stripped by `annotation-step`, whose name comparison (`digest_equal`)
+/// `AnnotatedField` are stripped by `annotation-step`, whose address comparison (`digest_equal`)
 /// gates each limb's `is_zero` by the equality of the previous limbs. `RightIndex` adds rows of
 /// `annotation-const`, which shares its product slots in `group-occurs`.
 const PRODUCTS: &[&str] = &["AnnotatedField.rec", "RightIndex.rec"];
@@ -659,7 +659,7 @@ fn a_shared_product_slot_is_checked_under_each_members_selector() {
     // On a row of `annotation-const` the same slot holds that member's product, defined under
     // its own selector: forging it fails `annotation-const`'s definition and nothing of
     // `annotation-step`. (Its uses of the slot have zero gates on honest rows, since an ordinary
-    // constant's name differs from every annotation name in the first limb, so the complement
+    // constant's address differs from every annotation address in the first limb, so the complement
     // mutation needs the synthetic group below.)
     let (air, r) = fixture
         .member_rows()

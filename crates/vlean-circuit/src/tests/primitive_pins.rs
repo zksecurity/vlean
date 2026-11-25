@@ -261,3 +261,57 @@ fn circuit_checks_each_pinned_address() {
     binary_cases(check);
     other_cases(check);
 }
+
+#[test]
+fn kernel_names_require_the_init_address_at_admission() {
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+    let original = emit(PHASE, &["polyId"]);
+    let traces = circuit.traces(&original, &vk).unwrap();
+    engine.debug(&circuit.airs(), &proving_ctx(&traces));
+    vlean_refcheck::check(&original).unwrap();
+    for name in ["Nat.add", "outParam", "semiOutParam"] {
+        let mut cert = original.clone();
+        let pin = hash::reserved::reserved_names()
+            .iter()
+            .find(|p| p.spelling == name)
+            .unwrap();
+        let slot = cert
+            .slots
+            .rows
+            .iter_mut()
+            .find(|r| matches!(r.node.role, vlean_cert::SlotRole::Admitted { .. }))
+            .unwrap();
+        slot.node.name = hash::to_u32s(&pin.name);
+        assert!(vlean_refcheck::check(&cert)
+            .unwrap_err()
+            .to_string()
+            .contains("reserved kernel name"));
+        let (traces, _) = crate::witness::build(&circuit, &cert, &vk).unwrap();
+        reject_trace(&engine, &circuit, &traces, name);
+    }
+}
+
+#[test]
+fn defaulted_direct_field_publishes_the_lean_recursor() {
+    let (cert, imported) = emit_with_importer(
+        include_str!("../../../../tests/lean/AnnotatedDirect.ndjson"),
+        &["DefaultNat.rec"],
+    );
+    assert!(cert.rules.iter().any(|r| r.rule == "adm-family-block"));
+    assert!(cert.rules.iter().any(|r| r.rule == "annotation-step"));
+    let batch = vlean_refcheck::check(&cert).unwrap();
+    let rec = imported
+        .decls
+        .iter()
+        .find(|d| imported.name_string(d.name) == "DefaultNat.rec")
+        .unwrap();
+    assert_eq!(batch.exports[0].address, hash::to_u32s(&rec.address));
+    assert_eq!(batch.exports[0].info, hash::to_u32s(&rec.info));
+    let circuit = KernelCircuit::new();
+    let engine = engine();
+    let (_, vk) = circuit.keygen(&engine);
+    let traces = circuit.traces(&cert, &vk).unwrap();
+    engine.debug(&circuit.airs(), &proving_ctx(&traces));
+}

@@ -390,6 +390,13 @@ identifiers as the first `n` Pi binders of `t`, and `tail` is the body under the
 `BvarApp(e, head, index, n)` says that `e` is `head (bvar (index + n - 1)) … (bvar index)`.
 `PiTail` and `LamTail` drop `n` syntactic binders without instantiating them.
 
+Every admitted slot, including a private or unexported block member, must use the
+pinned Init v4.36.0 address if its name digest is reserved (DESIGN §8.10).
+Annotation recognition reads the slot address authenticated by admission or its
+import core. The nested specification, group and scan read local public or
+shadow member types and names only at positive admission ranks. External
+constructor types used in copying come from a ranked `ConstType` premise.
+
 #### Inductive applications, uniform occurrences, and binder annotations
 
 ```
@@ -410,14 +417,14 @@ uniform-let        e = let a v b    Uniform(a, …)    Uniform(v, …)    Unifor
 uniform-proj       e = proj(_, _, x)    Uniform(x, …)                            ==>  Uniform(e, block, params, levels)
 
 annotation-leaf    Spine(e) = (h, args)    kind(h) != const                      ==>  Annotation(e) = e
-annotation-const   Spine(e) = (h, args)    h = const(c, _)    (name(c), len(args)) ∉ W
+annotation-const   Spine(e) = (h, args)    h = const(c, _)    (address(c), len(args)) ∉ W
                                                                                  ==>  Annotation(e) = e
-annotation-step    Spine(e) = (h, args)    h = const(c, _)    (name(c), len(args)) ∈ W
+annotation-step    Spine(e) = (h, args)    h = const(c, _)    (address(c), len(args)) ∈ W
                    Get(args, 0) = inner    inner < e    Annotation(inner) = out  ==>  Annotation(e) = out
 ```
 
-`W = {(optParam, 2), (autoParam, 2), (outParam, 1), (semiOutParam, 1)}`, each name a
-single-component name compared by digest. `Annotation(e)` is the kernel's
+`W = {(optParam, 2), (autoParam, 2), (outParam, 1), (semiOutParam, 1)}`, each constant identified by its pinned
+Init v4.36.0 address. `Annotation(e)` is the kernel's
 `consume_type_annotations`, which `mk_local_decl_for` applies to a binder domain before it makes
 a local (`inductive.cpp`); the identifier comparison `inner < e` makes the recursion
 well-founded.
@@ -1662,7 +1669,7 @@ ctor-field
   kind(c) = inductive    type(c) = sort l_i    LPos(l_i)
   lbr(A) = 0    fvb(A) = 0    lpb(A) <= u(c)    ax(A) ≡ ∅
   self = const(c, _)    block = snoc(_, self)    len(block) = 1    Occurs(A, block) = 0
-  sort_a = sort l_a
+  Annotation(A) = A    sort_a = sort l_a
   Check(A, S) @<r [0]    Red(S, sort_a) @<r (optional) [1]    LvlLeq(l_a, 0, l_i, 0) @<r [2]
   ------------------------------------------------------------------------------
   CtorField(c, k, A) @r
