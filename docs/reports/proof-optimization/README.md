@@ -470,3 +470,39 @@ The disposable directory for this step is `target/step3/`, including the generic
 build, temporary experiment drivers, logs, certificates and publications. The
 native Cargo outputs under `target/release/` can be retained for reuse. The
 read-only Init export and retained certificates are inputs to these measurements.
+
+## Integration verification
+
+On the merged producer and test sources at `66d5e1e`, the native release
+workspace build passed. The production pin test passed and all eight regenerated
+PK/VK files for K, L, J0 and J matched the sizes and SHA-256 hashes in
+[kernel-key-files.json](kernel-key-files.json). The kernel uses 151 distinct
+bus indices (0–150). The `vlean-join` `keys` example at `dbbc065` regenerated
+the [inventory and pin record](kernel-keys.json) byte for byte.
+
+| Native workload | Wall s | Peak RSS KiB | Check |
+|---|---:|---:|---|
+| Unit 3679 recording | 11.33 | 709,340 | Certificate matched the retained SHA-256 |
+| Unit 3679 proof | 7.73 | 2,303,540 | Both replayed public commitments matched |
+| Two-batch PhaseA | 38.03 | 4,189,164 | Independent unconditional verification of `useAxiom` |
+
+The PhaseA total comprised 0.22 s planning, 36.35 s running and 1.46 s
+verifying. The 3679 `trace_bytes` stream matched the canonical SHA-256
+`e34d6dc9dbedbfc1cce92db1db0796f50117b009d4d812bc20e39b7393304606`.
+
+The focused negative filter passed 69 tests. The full release workspace suite
+passed 512 tests across 54 targets, with 0 failures and 7 ignored. It includes
+the two-worker error test and the strengthened mutation sweep. With test-profile
+debug assertions enabled, the canonical-order test, the unprovided-lookup
+negative test and the mutation sweep also passed.
+
+The [integration review](../reviews/proof-optimization-integration.md) and
+[design cold read](../reviews/proof-optimization-design-cold-read.md) informed
+the distinction between standalone and grouped interaction slots, the scope of
+producer key reuse and the fixed widths of the production key. The
+[independent prover verification](../reviews/proof-optimization-step3-verification.md)
+prompted the 3949 comparison, the converse mutation checks, worker diagnostics
+and the dependency-order assertions. The [final cold read](../reviews/proof-optimization-final-cold-read.md)
+checked the six raw runs and the code changes. Its remaining requests are
+reflected in the width, cutoff and decision-source wording, the generated bus
+count and the verification results above.
