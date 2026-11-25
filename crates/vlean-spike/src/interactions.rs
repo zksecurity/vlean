@@ -179,7 +179,6 @@ pub fn collect_lookups(vk: &MultiStarkVerifyingKey<SC>, traces: &Traces) -> Look
         })
 }
 
-/// Add this table's lookup requests to an existing multiset.
 pub fn count_table(
     vk: &MultiStarkVerifyingKey<SC>,
     air_idx: usize,

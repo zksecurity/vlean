@@ -107,7 +107,6 @@ impl ItemTree {
 }
 
 impl JoinKey {
-    /// Locally generated key for decoding a child at the given layer.
     pub fn child_vk(&self, flag: u32) -> Result<&Vk> {
         match (self.flag, flag) {
             (1, 0) | (2, 1) => Ok(&self.child),

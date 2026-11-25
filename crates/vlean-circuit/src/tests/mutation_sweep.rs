@@ -1,4 +1,4 @@
-//! Single-cell differential against the e4aa96f empirical review. For a valid trace,
+//! For a valid trace,
 //! changing one row can affect only its own and its predecessor's evaluation window.
 use super::{emit, nested::Mutations, rule_rows, BATCHES, F};
 use crate::store::{APP, CONST, FVAR, LAM, PI};
@@ -33,7 +33,7 @@ fn active_exception(label: &str, col: usize, replacement: F, row: &[F]) -> bool 
     }
 }
 
-// accepted-new.tsv, excluding the active exceptions above. On these inactive paths
+// On these inactive paths
 // the lookup gates are zero and the cell contributes nothing to the active equations.
 // Some are operands of an ungated product with a zero cofactor on this row,
 // e.g. choose in choose*(a-b) at an inactive tie. Other product cells stay fixed.

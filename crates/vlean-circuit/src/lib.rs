@@ -191,7 +191,6 @@ impl KernelCircuit {
         self.traces_from(Cow::Borrowed(certificate), vk)
     }
 
-    /// Build K traces while consuming the certificate during normalization.
     pub fn traces_owned(
         &self,
         certificate: vlean_cert::Certificate,
