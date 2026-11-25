@@ -560,6 +560,25 @@ fn validate_plan(plan: &Plan) -> Result<()> {
     }
     Ok(())
 }
+// A failed shared worker may already have published a prefix. The ordinary
+// worker validates those files and only records missing or invalid batches.
+fn ordinary_certificates(
+    count: usize,
+    mut job: impl FnMut(&str, usize) -> Result<()>,
+) -> Result<()> {
+    if count > 1 {
+        match job("certificates", 0) {
+            Ok(()) => return Ok(()),
+            Err(error) => eprintln!(
+                "shared certificate worker failed ({error:#}), retrying in per-batch scopes"
+            ),
+        }
+    }
+    for i in 0..count {
+        job("certificate", i)?;
+    }
+    Ok(())
+}
 pub fn execute(bin: &Path, input: &Path, run: &Path) -> Result<()> {
     let _lock = lock_run(run)?;
     let plan = load(run)?;
@@ -592,10 +611,7 @@ pub fn execute(bin: &Path, input: &Path, run: &Path) -> Result<()> {
             .arg(kind)
             .arg(i.to_string())
             .status()?;
-        if !status.success() && kind == "certificates" {
-            eyre::bail!("certificate worker failed ({status}). For a memory limit, repeat the plan with smaller --rows or exclude the failing singleton with --failed-unit. Verified batches can be resumed");
-        }
-        if !status.success() && uses_plan_memory(kind) {
+        if !status.success() && kind != "certificates" && uses_plan_memory(kind) {
             eyre::bail!("{kind} batch {i} failed ({status}). For a memory limit, {} in this run directory, then run again. Verified artifacts with matching statements can be reused", memory_recovery(&plan.batches[i]));
         }
         ensure!(
@@ -609,8 +625,8 @@ pub fn execute(bin: &Path, input: &Path, run: &Path) -> Result<()> {
     if let Some(first) = (0..plan.batches.len()).find(|&i| spooled(i)) {
         job("piece-certificates", first)?;
     }
-    if plan.pieces.is_empty() && plan.batches.len() > 1 {
-        job("certificates", 0)?;
+    if plan.pieces.is_empty() {
+        ordinary_certificates(plan.batches.len(), job)?;
     } else {
         for i in (0..plan.batches.len()).filter(|&i| !spooled(i)) {
             job("certificate", i)?;
@@ -683,6 +699,29 @@ pub fn timed_worker(input: &Path, run: &Path, stage: &str, i: usize) -> Result<(
 mod cut_plan {
     use super::*;
     use crate::{plan_selected, records, Budget, Selection};
+
+    #[test]
+    fn shared_worker_failure_retries_batches_in_order_and_propagates_the_batch_error() {
+        let mut attempts = Vec::new();
+        let error = ordinary_certificates(3, |kind, i| {
+            attempts.push((kind.to_owned(), i));
+            ensure!(kind != "certificates", "scope exhausted");
+            ensure!(i != 2, "certificate batch 2 recovery hint");
+            Ok(())
+        })
+        .unwrap_err();
+        assert_eq!(
+            attempts,
+            [
+                ("certificates", 0),
+                ("certificate", 0),
+                ("certificate", 1),
+                ("certificate", 2)
+            ]
+            .map(|(s, i)| (s.to_owned(), i))
+        );
+        assert_eq!(error.to_string(), "certificate batch 2 recovery hint");
+    }
 
     #[test]
     fn check_piece_prefixes_and_prunes_among_neighbouring_batches() -> Result<()> {
