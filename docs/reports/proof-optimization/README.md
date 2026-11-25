@@ -128,3 +128,72 @@ cmp "$out/1.sha" "$out/2.sha"
 | Owned inputs | 14.32, 14.03 | 3,639,376, 3,639,408 |
 
 The `prove.sh` harness and the production kernel worker now both move the certificate into normalization and the trace matrices and public values into OpenVM's proving context. Both proofs verified with 30,210,046 padded cells and the original replayed public commitments. Peak RSS fell by 47.3 MiB comparing the high-water marks. The measured wall times rose.
+
+## Certificate loading
+
+| Item 5 workload, native build | Before | After |
+|---|---:|---:|
+| Record 3679, wall s | 14.06, 13.47 | 11.87, 11.68 |
+| Record 3679, peak KiB | 702,948, 703,012 | 720,856, 720,768 |
+| PhaseA certificate workers, sum of reported s | .00804, .00685 | .00497, .00372 |
+| PhaseA through independent verification, s | 50.29, 51.30 (item 2) | 52.96, 52.35 (items 4 and 5) |
+
+The timing command for recording alone is the `vlean-certify` invocation in `unit.sh`.
+Each native recorder read the same export. Both new certificates matched the retained 3679 file
+byte for byte. Both sets of PhaseA files matched the generic baseline with
+`diff -qr "$before/certificates" "$after/certificates"`. The two SHA-256 values were
+`bbd4d8774fb7ebd90bad76097df16c482decf0956dfe846093493f37088614f5` and
+`ef0c02ece2ffdd9ba1c39a9c702e6ff4beea7a71af2c8784abc1adb4f0909e23`.
+
+The recorder and planner feed one decoded line to both the importer and the kernel environment.
+For ordinary multi-batch plans a single bounded worker reuses the source and publishes each
+certificate atomically. Its first batch time includes loading the source. Its per-batch cgroup
+peaks are cumulative within that scope.
+
+The bounded planner worker has a larger memory trade-off than the standalone recorder.
+On the full pinned export with an existing G8 extension certificate, validation took
+13.54/13.35 s before and 11.43/11.31 s after. RSS was 497,676/497,656 KiB before and
+745,892/745,868 KiB after. Peak cgroup usage increased from 506,085,376 to
+760,582,144 bytes. Previously the planner freed the full importer before building the
+recording environment. A one-pass loader keeps both live while reading. All four workers
+reported `created=false`. Reproduce with a fresh output directory for each repetition
+and the corresponding before/after planner binary.
+
+```bash
+src=/root/vlean/target/g8/4411-closure/extension
+mkdir "$out"
+cp "$src/plan.json" "$out/"
+cp -r "$src/certificates" "$out/"
+RAYON_NUM_THREADS=16 systemd-run --scope -q -p MemoryMax=10240M -p MemorySwapMax=0 \
+    /usr/bin/time -f '%e %M' timeout 590 "$bin/vlean-plan" worker \
+    /root/vlean/target/c3-native-init.ndjson "$out" certificate 0
+```
+
+## Regression checks
+
+All test commands used the pinned lockfile, the native release build, `CARGO_PROFILE_RELEASE_DEBUG=0`, `RAYON_NUM_THREADS=16` and `RUST_TEST_THREADS=2`. The worktree's `target/c3-native-init.ndjson` was a symlink to the read-only pinned export. The workspace suite ran alone.
+
+| Command after change | Passed | Failed | Ignored |
+|---|---:|---:|---:|
+| Item 2, `cargo test --locked --release -p vlean-join -p vlean-plan` | 46 | 0 | 1 |
+| Item 4, `cargo test --locked --release -p vlean-circuit -p vlean-spike -p vlean-plan` | 206 | 0 | 3 |
+| Item 5, `cargo test --locked --release -p vlean-trace -p vlean-import -p vlean-plan` | 145 | 0 | 1 |
+| Final, `cargo test --locked --release --workspace` | 500 | 0 | 7 |
+
+The workspace run took 829.55 s. All enabled tests ran. The seven explicitly ignored cases cover the two G7 Init census checks, the Init export address comparison, the external real-fit link measurement, two production judgment-proof exercises and the large rank-wraparound cycle.
+
+The optional scheduler experiment was conditional on completing the witness work. Its native four-batch gain was not evaluated in this pass.
+
+## Change and review index
+
+All six commits update the measurement report and DESIGN §10.27. The table lists the other files and the review disposition.
+
+| Item | Other changed files | Pair review and disposition |
+|---|---|---|
+| 0. Baseline | `ROADMAP.md`, report scripts `build.sh`, `unit.sh`, `prove.sh`, `phase.sh`, `results.py` | Verified fresh results. Added attribution to the earlier report, distinguished the four-batch fixture from fresh runs, and clarified paths, RSS and scope accounting. |
+| 1. Build | `.cargo/config.toml`, `README.md`, `ROADMAP.md` | Considered explicit AVX2. Retained the measured host-native default for local builds and documented the portable verifier build. Repeated the noisy THP unit trial and reported the allocator trade-offs against native. |
+| 2. Keys | `crates/vlean-join/src/{lib,trace}.rs`, `crates/vlean-plan/src/pipeline.rs` | Confirmed flag guards, deterministic locally derived pins, race safety and independent key generation on final publication and consumption. Identified the PhaseA before directories in the report. |
+| 3. Trace identity | Report tool `trace_bytes.rs` | Confirmed the baseline row-order issue and the deferral. Added exact certificate locations and the source of the witness timings. |
+| 4. Ownership | `crates/vlean-circuit/src/{lib,witness}.rs`, `crates/vlean-spike/src/kernel/circuit.rs`, `crates/vlean-plan/src/pipeline.rs`, `crates/vlean-plan/examples/census_prove.rs` | Confirmed the moves, borrowed public APIs and validation. Restored the private borrowed test helper after five test callers failed to compile. The three affected suites passed on retry. |
+| 5. Certificates | `crates/vlean-import/src/lib.rs`, `crates/vlean-trace/src/{env.rs,bin/vlean-certify.rs}`, `crates/vlean-plan/src/{pipeline,select}.rs`, `ROADMAP.md` | Confirmed the byte comparisons, source reuse and atomic resume. Measured the full-export planner worker separately after review identified the longer overlap of live allocations. |
+| 6. Scheduling | None | Design consultation recommended admission by summed hard scope limits, a shared thread budget and draining in-flight jobs under the run lock. Deferred with item 3 outstanding. |

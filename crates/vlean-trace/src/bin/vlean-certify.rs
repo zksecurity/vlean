@@ -69,10 +69,8 @@ fn run() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     }
     let input = input.ok_or("missing INPUT")?;
     let output = output.ok_or("missing OUTPUT")?;
-    let mut source = vlean_import::Import::new();
-    source.read(BufReader::new(File::open(&input)?))?;
-    let (env, decls) =
-        env::load(BufReader::new(File::open(&input)?)).map_err(|e| format!("load: {e:?}"))?;
+    let (env, decls, mut source) = env::load_with_import(BufReader::new(File::open(&input)?))
+        .map_err(|e| format!("load: {e}"))?;
     let boundary = Boundary::from_export(&env, &decls, &mut source)?;
     drop(source);
     if all_supported {

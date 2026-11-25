@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use num_bigint::BigUint;
-use vlean_import::{parse_line, InductiveDecl, NameNode};
+use vlean_import::{parse_line, Import, InductiveDecl, NameNode};
 
 use crate::{
     expr::{ExprNode, Store, E, N},
@@ -255,6 +255,22 @@ impl Env {
 /// Reads an export and returns the environment tables (with no constants added) and the
 /// declarations in export order.
 pub fn load(reader: impl std::io::BufRead) -> Result<(Env, Vec<Declaration>), String> {
+    load_inner(reader, None)
+}
+
+/// Build the addressed import and the recording environment from the same parsed records.
+pub fn load_with_import(
+    reader: impl std::io::BufRead,
+) -> Result<(Env, Vec<Declaration>, Import), String> {
+    let mut import = Import::new();
+    let (env, decls) = load_inner(reader, Some(&mut import))?;
+    Ok((env, decls, import))
+}
+
+fn load_inner(
+    reader: impl std::io::BufRead,
+    mut import: Option<&mut Import>,
+) -> Result<(Env, Vec<Declaration>), String> {
     let mut store = Store::new();
     let mut names: Vec<NameNode> = vec![NameNode::Anon];
     // export index -> arena id
@@ -273,10 +289,18 @@ pub fn load(reader: impl std::io::BufRead) -> Result<(Env, Vec<Declaration>), St
     };
     for (lineno, line) in reader.lines().enumerate() {
         let line = line.map_err(|e| e.to_string())?;
+        if let Some(import) = import.as_deref_mut() {
+            import.lines += 1;
+        }
         if line.trim().is_empty() {
             continue;
         }
         let l = parse_line(&line).map_err(|e| format!("line {lineno}: {e}"))?;
+        if let Some(import) = import.as_deref_mut() {
+            import
+                .parsed_line(l.clone(), &line)
+                .map_err(|e| e.to_string())?;
+        }
         let ln = |v: &Vec<u32>, i: u32| v[i as usize];
         if l.meta.is_some() {
             continue;

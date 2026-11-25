@@ -7561,6 +7561,14 @@ Moving the certificate into normalization and the matrices into the K proving co
 reduced peak unit 3679 RSS from 3,687,856 to 3,639,408 KiB. Wall times with ownership
 transfer were 14.32 and 14.03 s versus 13.67 and 13.74 s with borrowed inputs.
 
+Parsing each export line once for the importer and the recording environment reduced native
+3679 recording from 14.06/13.47 to 11.87/11.68 s (peak RSS 703,012 to 720,856 KiB).
+The 3679 certificate and both PhaseA batch files matched the originals byte for byte. Ordinary
+multi-batch plans shared the source within a single memory-bounded certificate worker.
+On the full export a G8 extension certificate worker validating a retained artifact took
+13.54/13.35 s before and 11.43/11.31 s after. Its peak RSS rose from 497,676 to
+745,892 KiB because the two full input representations coexist during the load.
+
 ## 11. Witness generation
 
 ```

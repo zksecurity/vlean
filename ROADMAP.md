@@ -843,6 +843,8 @@ Sections 10.12 and 10.13 record the two implementations and their measurements.
       cheaper digests, hot-table splitting, a restricted `DefEq` transitivity if needed.
       The producer benchmark in `docs/reports/proof-optimization/` covers one retained Init
       certificate and supports two- and four-batch PhaseA publications (DESIGN §10.27). Host-specific builds halved K wall time on the measured AVX2 CPU.
+      The producer reuses recursion keys, moves K traces and shares decoded certificate inputs.
+      Exact witness optimization awaits a repeatable trace baseline (§10.27).
 - [ ] Optimize attempt and rollback search. Live-row caps bound neither time nor total work. Selected
   mode defaults to no cap. The historical 80-certificate audit found 82.7% repeated
   ranked conclusions. `IsLongestMatchAt.sliceTo` had 42,811 ranked rows and 1,179
