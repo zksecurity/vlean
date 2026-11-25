@@ -789,7 +789,7 @@ fn selector_cases(dir: &Path, entry: &vlean_plan::Entry) -> Result<()> {
             "-o",
             "not-a-directory/no.vclaim"
         ],
-        1
+        2
     )?
     .1
     .contains("not-a-directory/no.vclaim"));
