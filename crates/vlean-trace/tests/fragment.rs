@@ -702,6 +702,10 @@ fn cli_writes_deterministic_report_and_keeps_kernel_failure_exit_status() {
     #[cfg(target_os = "linux")]
     {
         let output = Command::new(env!("CARGO_BIN_EXE_vlean-trace"))
+            .arg(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../tests/lean/PhaseA.ndjson"
+            ))
             .args(["--unsupported-report", "/dev/full"])
             .stdin(Stdio::null())
             .output()
